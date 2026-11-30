@@ -12,14 +12,15 @@ export const CATALOG_TOTAL = (rawCatalog as unknown[]).length;
 const CATALOG_COVER_BY_TITLE = new Map<string, string>();
 for (const entry of rawCatalog as Array<{
   title?: string;
+  titleRomaji?: string;
+  titleNative?: string;
   coverImage?: string;
 }>) {
-  if (entry.title && entry.coverImage) {
-    CATALOG_COVER_BY_TITLE.set(
-      entry.title.trim().toLowerCase(),
-      entry.coverImage
-    );
-  }
+  if (!entry.coverImage) continue;
+  [entry.title, entry.titleRomaji, entry.titleNative].forEach((name) => {
+    const key = (name || '').trim().toLowerCase();
+    if (key) CATALOG_COVER_BY_TITLE.set(key, entry.coverImage!);
+  });
 }
 
 export function resolveCoverUrl(rawPath?: string): string {
