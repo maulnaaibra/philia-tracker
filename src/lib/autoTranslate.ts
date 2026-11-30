@@ -1,6 +1,6 @@
 /** Penerjemah otomatis DOM (ID → EN/JA) untuk teks yang belum diterjemahkan manual. */
 
-import { isSupabaseConfigured, supabase } from './supabase';
+import { supabase } from './supabase';
 
 const CACHE_KEY = 'immersiontrack_autotrans_v1';
 
@@ -43,17 +43,6 @@ function translatable(text: string) {
   if (!/[a-zA-Z]/.test(t)) return false;
   if (/^https?:\/\//i.test(t)) return false;
   return true;
-}
-
-async function requestDeepL(text: string, lang: string) {
-  if (!isSupabaseConfigured) throw new Error('deepl off');
-  const { data, error } = await supabase.functions.invoke('translate', {
-    body: { texts: [text], lang },
-  });
-  if (error) throw error;
-  const out = (data as { translations?: string[] } | null)?.translations?.[0]?.trim();
-  if (!out || out === text) throw new Error('deepl empty');
-  return out;
 }
 
 async function requestGoogle(text: string, lang: string) {
@@ -105,15 +94,68 @@ let deeplBlockedUntil = 0;
 let googleBlockedUntil = 0;
 let myMemoryBlockedUntil = 0;
 
+type DeepLJob = {
+  text: string;
+  lang: string;
+  resolve: (value: string | null) => void;
+};
+
+let deeplQueue: DeepLJob[] = [];
+let deeplTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** Kumpulkan beberapa teks sebentar, lalu kirim satu request (hemat invocation). */
+function scheduleDeepL(text: string, lang: string): Promise<string | null> {
+  return new Promise((resolve) => {
+    deeplQueue.push({ text, lang, resolve });
+    if (deeplTimer) return;
+    deeplTimer = setTimeout(() => {
+      deeplTimer = null;
+      void flushDeepL();
+    }, 120);
+  });
+}
+
+async function flushDeepL(): Promise<void> {
+  if (!deeplQueue.length) return;
+  const batchLang = deeplQueue[0].lang;
+  const batch: DeepLJob[] = [];
+  const rest: DeepLJob[] = [];
+  deeplQueue.forEach((job) => {
+    if (job.lang === batchLang && batch.length < 20) batch.push(job);
+    else rest.push(job);
+  });
+  deeplQueue = rest;
+  if (deeplQueue.length) {
+    deeplTimer = setTimeout(() => {
+      deeplTimer = null;
+      void flushDeepL();
+    }, 120);
+  }
+
+  try {
+    const texts = batch.map((job) => job.text);
+    const { data, error } = await supabase.functions.invoke('translate', {
+      body: { texts, lang: batchLang },
+    });
+    if (error) throw error;
+    const list = (data as { translations?: string[] } | null)?.translations;
+    if (!Array.isArray(list) || list.length !== texts.length) {
+      throw new Error('bad batch');
+    }
+    batch.forEach((job, i) => job.resolve(list[i] ?? null));
+  } catch {
+    batch.forEach((job) => job.resolve(null));
+  }
+}
+
 async function request(text: string, lang: string): Promise<string> {
   const now = Date.now();
 
   if (now > deeplBlockedUntil) {
-    try {
-      return await requestDeepL(text, lang);
-    } catch {
-      deeplBlockedUntil = Date.now() + GOOGLE_COOLDOWN_MS;
-    }
+    const out = await scheduleDeepL(text, lang);
+    if (out && out !== text) return out;
+    // Server gagal sesaat: beri jeda singkat sebelum mencoba DeepL lagi.
+    if (out === null) deeplBlockedUntil = Date.now() + 60 * 1000;
   }
 
   if (now > googleBlockedUntil) {
