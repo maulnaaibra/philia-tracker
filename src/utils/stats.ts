@@ -7,7 +7,8 @@ import {
   type SkillTrack,
 } from '../types';
 
-export type JlptLevelCode = 'N5' | 'N4' | 'N3' | 'N2' | 'N1' | 'Native';
+export type CefrLevelCode = 'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'C2';
+export type JlptLevelCode = CefrLevelCode | 'N5' | 'N4' | 'N3' | 'N2' | 'N1' | 'Native';
 export type JlptLevelSetting = 'auto' | JlptLevelCode;
 
 export interface ImmersionStageInfo {
@@ -80,6 +81,16 @@ export const JLPT_STAGES: Array<{
   },
 ];
 
+/** Peta CEFR ke level internal agar progres tetap dihitung. */
+export const CEFR_TO_JLPT: Record<string, string> = {
+  A1: 'N5',
+  A2: 'N4',
+  B1: 'N3',
+  B2: 'N2',
+  C1: 'N1',
+  C2: 'Native',
+};
+
 export const getImmersionStage = (
   totalHours: number,
   manualLevel?: JlptLevelSetting | null
@@ -90,9 +101,13 @@ export const getImmersionStage = (
       .reverse()
       .find((s) => safeHours >= s.minHours) ?? JLPT_STAGES[0];
 
-  const manualStage =
+  const resolvedManual =
     manualLevel && manualLevel !== 'auto'
-      ? JLPT_STAGES.find((s) => s.code === manualLevel)
+      ? CEFR_TO_JLPT[manualLevel] ?? manualLevel
+      : null;
+  const manualStage =
+    resolvedManual
+      ? JLPT_STAGES.find((s) => s.code === resolvedManual)
       : undefined;
 
   const isManual = Boolean(manualStage);

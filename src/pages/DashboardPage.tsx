@@ -1200,11 +1200,11 @@ export const DashboardPage: React.FC = () => {
     setExtProfileOverride(updated);
     const res = await saveExtendedProfileMeta(user?.id ?? 'default', updated);
     if (res.ok) {
-      toast.success(`Level JLPT diubah ke ${level}`);
+      toast.success(`Level bahasa diubah ke ${level}`);
       await refreshProfile();
       void refreshLeaderboard();
     } else {
-      toast.error(res.error || 'Gagal menyimpan level JLPT');
+      toast.error(res.error || 'Gagal menyimpan level bahasa');
     }
   };
 
@@ -1475,7 +1475,7 @@ export const DashboardPage: React.FC = () => {
               <div className="card-pro p-5 space-y-3.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                    Level JLPT
+                    Level Bahasa
                   </span>
                   <span className="inline-flex items-center gap-1 text-xs font-mono text-rose-600">
                     <Award className="w-3.5 h-3.5" />
@@ -1502,7 +1502,7 @@ export const DashboardPage: React.FC = () => {
 
                 {/* 1-Click JLPT Stage Selector */}
                 <div className="flex items-center gap-1 flex-wrap">
-                  {(['N5', 'N4', 'N3', 'N2', 'N1', 'Native'] as const).map(
+                  {(['A1', 'A2', 'B1', 'B2', 'C1', 'C2', 'N5', 'N4', 'N3', 'N2', 'N1'] as const).map(
                     (lvl) => {
                       const activeLvl =
                         ownExtProfile.jlpt_level &&

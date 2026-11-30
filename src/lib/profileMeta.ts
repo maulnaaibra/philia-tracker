@@ -413,7 +413,13 @@ export function normalizeJlptLevelSetting(raw: unknown): JlptLevelSetting {
     raw === 'N3' ||
     raw === 'N2' ||
     raw === 'N1' ||
-    raw === 'Native'
+    raw === 'Native' ||
+    raw === 'A1' ||
+    raw === 'A2' ||
+    raw === 'B1' ||
+    raw === 'B2' ||
+    raw === 'C1' ||
+    raw === 'C2'
   ) {
     return raw;
   }

@@ -968,14 +968,14 @@ export const ProfileDashboardSection: React.FC<
           <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <label className="text-xs font-bold text-slate-800">
-                Level JLPT Saat Ini (Tampil di Profil & Dashboard)
+                Level Bahasa Saat Ini — JLPT / CEFR
               </label>
               <span className="text-[11px] text-slate-500">
-                Pilih level bahasa Jepang Anda saat ini
+                Pilih level JLPT atau CEFR (A1–C2)
               </span>
             </div>
             <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
-              {(['N5', 'N4', 'N3', 'N2', 'N1', 'Native'] as const).map(
+              {(['A1', 'A2', 'B1', 'B2', 'C1', 'C2', 'N5', 'N4', 'N3', 'N2', 'N1'] as const).map(
                 (lvl) => {
                   const activeLvl =
                     form.jlpt_level && form.jlpt_level !== 'auto'
@@ -1208,7 +1208,7 @@ export const ProfileDashboardSection: React.FC<
         <div className="card-pro p-5 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-              Level JLPT
+              Level Bahasa
             </span>
             <Award className="w-4 h-4 text-rose-600" />
           </div>
@@ -1228,7 +1228,7 @@ export const ProfileDashboardSection: React.FC<
           </div>
           {isOwnProfile && onSaveProfile && (
             <div className="flex items-center gap-1 flex-wrap pt-0.5">
-              {(['N5', 'N4', 'N3', 'N2', 'N1', 'Native'] as const).map(
+              {(['A1', 'A2', 'B1', 'B2', 'C1', 'C2', 'N5', 'N4', 'N3', 'N2', 'N1'] as const).map(
                 (lvl) => {
                   const activeLvl =
                     activeProfile.jlpt_level &&
