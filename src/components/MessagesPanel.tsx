@@ -54,17 +54,33 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
   const loadAll = useCallback(async () => {
-    const { data, error } = await supabase
-      .from('messages')
-      .select('*')
-      .or(`sender_id.eq.${currentUserId},recipient_id.eq.${currentUserId}`)
-      .order('created_at', { ascending: false })
-      .limit(300);
-    if (error) {
-      toast.error('Gagal memuat pesan.');
+    if (!currentUserId) return;
+    const [incoming, outgoing] = await Promise.all([
+      supabase
+        .from('messages')
+        .select('*')
+        .eq('recipient_id', currentUserId)
+        .order('created_at', { ascending: false })
+        .limit(200),
+      supabase
+        .from('messages')
+        .select('*')
+        .eq('sender_id', currentUserId)
+        .order('created_at', { ascending: false })
+        .limit(200),
+    ]);
+    if (incoming.error || outgoing.error) {
+      toast.error(
+        (incoming.error ?? outgoing.error)?.message || 'Gagal memuat pesan.'
+      );
+      setLoading(false);
       return;
     }
-    setRows((data ?? []) as MessageRow[]);
+    const merged = [
+      ...((incoming.data ?? []) as MessageRow[]),
+      ...((outgoing.data ?? []) as MessageRow[]),
+    ].sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
+    setRows(merged);
     setLoading(false);
   }, [currentUserId]);
 
@@ -125,16 +141,26 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
   }, [conversations, profiles]);
 
   const loadThread = useCallback(async () => {
-    if (!activePeer) return;
-    const { data } = await supabase
-      .from('messages')
-      .select('*')
-      .or(
-        `and(sender_id.eq.${currentUserId},recipient_id.eq.${activePeer}),and(sender_id.eq.${activePeer},recipient_id.eq.${currentUserId})`
-      )
-      .order('created_at', { ascending: true })
-      .limit(200);
-    setThread((data ?? []) as MessageRow[]);
+    if (!activePeer || !currentUserId) return;
+    const [sent, received] = await Promise.all([
+      supabase
+        .from('messages')
+        .select('*')
+        .eq('sender_id', currentUserId)
+        .eq('recipient_id', activePeer)
+        .limit(200),
+      supabase
+        .from('messages')
+        .select('*')
+        .eq('sender_id', activePeer)
+        .eq('recipient_id', currentUserId)
+        .limit(200),
+    ]);
+    const merged = [
+      ...((sent.data ?? []) as MessageRow[]),
+      ...((received.data ?? []) as MessageRow[]),
+    ].sort((a, b) => (a.created_at > b.created_at ? 1 : -1));
+    setThread(merged);
     await supabase
       .from('messages')
       .update({ read_at: new Date().toISOString() })
