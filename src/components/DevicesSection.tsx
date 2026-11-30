@@ -1166,83 +1166,75 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
               <div className="grid sm:grid-cols-1 xl:grid-cols-2 gap-2.5">
                 {companionStatus.config.rules.map((rule) => {
                   const meta = getCategoryMeta(rule.category);
-                  const isFushiRule = /fushi/i.test(`${rule.name} ${rule.pattern}`);
+                  const hay = `${rule.name} ${rule.pattern}`.toLowerCase();
+                  const icon = hay.includes('fushi')
+                    ? 'fushi'
+                    : hay.includes('yatsu')
+                      ? 'yatsu'
+                      : hay.includes('anki')
+                        ? 'anki'
+                        : null;
                   return (
                     <div
                       key={rule.id}
-                      className={`p-3 rounded-xl border space-y-2 transition ${
+                      className={`flex items-center gap-2.5 p-2.5 rounded-xl border transition ${
                         rule.enabled
-                          ? 'bg-emerald-50/50 border-emerald-200'
+                          ? 'bg-white border-emerald-200'
                           : 'bg-slate-50/80 border-slate-200/70'
                       }`}
                     >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2 min-w-0">
-                            {isFushiRule ? (
-                              <img
-                                src={`${import.meta.env.BASE_URL}app-icons/fushi.png`}
-                                alt="Fushi"
-                                className={`w-5 h-5 rounded-md object-cover shrink-0 ${
-                                  rule.enabled ? '' : 'opacity-50 grayscale'
-                                }`}
-                              />
-                            ) : (
-                              <span
-                                className="w-2 h-2 rounded-full shrink-0"
-                                style={{
-                                  backgroundColor: rule.enabled ? meta.color : '#94a3b8',
-                                }}
-                              />
-                            )}
-                            <span
-                              className={`text-xs font-bold truncate ${
-                                rule.enabled ? 'text-slate-900' : 'text-slate-500'
-                              }`}
-                              title={rule.name}
-                            >
-                              {rule.name}
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
-                            <span className="px-1.5 py-0.5 rounded-md bg-white border border-slate-200 text-[9px] font-bold uppercase tracking-wide text-slate-500">
-                              {rule.matchType === 'process' ? 'Process' : 'Title'}
-                            </span>
-                            <span className="px-1.5 py-0.5 rounded-md bg-white border border-slate-200 text-[9px] font-bold text-slate-600">
-                              {meta.shortLabel}
-                            </span>
-                          </div>
-                        </div>
+                      {icon ? (
+                        <img
+                          src={`${import.meta.env.BASE_URL}app-icons/${icon}.png`}
+                          alt={rule.name}
+                          className={`w-8 h-8 rounded-lg object-contain bg-white border border-slate-200 p-0.5 shrink-0 ${
+                            rule.enabled ? '' : 'opacity-50 grayscale'
+                          }`}
+                        />
+                      ) : (
+                        <span
+                          className={`w-8 h-8 rounded-lg text-[11px] font-extrabold flex items-center justify-center text-white shrink-0 ${
+                            rule.enabled ? '' : 'opacity-50 grayscale'
+                          }`}
+                          style={{ backgroundColor: meta.color }}
+                        >
+                          {rule.name.trim().charAt(0).toUpperCase()}
+                        </span>
+                      )}
 
-                        <div className="flex items-center gap-1 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => handleToggleRule(rule.id)}
-                            className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold inline-flex items-center gap-1 transition cursor-pointer ${
-                              rule.enabled
-                                ? 'bg-emerald-600 text-white'
-                                : 'bg-slate-200 text-slate-600 hover:bg-slate-300'
-                            }`}
-                          >
-                            {rule.enabled ? 'ON' : 'OFF'}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteRule(rule.id)}
-                            title="Hapus aturan"
-                            className="p-1.5 rounded-md text-slate-400 hover:text-red-600 hover:bg-red-50 cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                      <div className="min-w-0 flex-1">
+                        <div
+                          className={`text-xs font-bold truncate ${
+                            rule.enabled ? 'text-slate-900' : 'text-slate-500'
+                          }`}
+                          title={rule.name}
+                        >
+                          {rule.name}
+                        </div>
+                        <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                          {meta.shortLabel}
                         </div>
                       </div>
 
-                      <div
-                        className="text-[10px] font-mono text-slate-400 truncate"
-                        title={`/${rule.pattern}/i`}
+                      <button
+                        type="button"
+                        onClick={() => handleToggleRule(rule.id)}
+                        className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold transition cursor-pointer shrink-0 ${
+                          rule.enabled
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-slate-200 text-slate-600 hover:bg-slate-300'
+                        }`}
                       >
-                        /{rule.pattern}/i
-                      </div>
+                        {rule.enabled ? 'ON' : 'OFF'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteRule(rule.id)}
+                        title="Hapus aturan"
+                        className="p-1.5 rounded-md text-slate-400 hover:text-red-600 hover:bg-red-50 cursor-pointer shrink-0"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
                     </div>
                   );
                 })}
