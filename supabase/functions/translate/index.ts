@@ -9,7 +9,7 @@ const CORS_HEADERS = {
 };
 
 const MAX_TEXTS = 20;
-const MAX_CHARS = 4000;
+const MAX_CHARS = 50000;
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';

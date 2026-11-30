@@ -120,9 +120,18 @@ async function flushDeepL(): Promise<void> {
   const batchLang = deeplQueue[0].lang;
   const batch: DeepLJob[] = [];
   const rest: DeepLJob[] = [];
+  let chars = 0;
   deeplQueue.forEach((job) => {
-    if (job.lang === batchLang && batch.length < 20) batch.push(job);
-    else rest.push(job);
+    const fits =
+      job.lang === batchLang &&
+      batch.length < 12 &&
+      chars + job.text.length < 3500;
+    if (fits) {
+      batch.push(job);
+      chars += job.text.length;
+    } else {
+      rest.push(job);
+    }
   });
   deeplQueue = rest;
   if (deeplQueue.length) {
