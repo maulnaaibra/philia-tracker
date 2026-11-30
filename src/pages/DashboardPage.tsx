@@ -11,6 +11,7 @@ import {
   ExternalLink,
   Flame,
   History,
+  Keyboard,
   Home,
   LayoutDashboard,
   Library,
@@ -1340,7 +1341,7 @@ export const DashboardPage: React.FC = () => {
               title="Buka Pintasan & Command Palette (Ctrl + K)"
               className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-rose-50 border border-slate-200 hover:border-rose-300 text-[11px] font-bold text-slate-700 hover:text-rose-700 transition cursor-pointer"
             >
-              <Zap className="w-3.5 h-3.5 text-rose-600" />
+              <Keyboard className="w-3.5 h-3.5 text-rose-600" />
               <span>{t('header.shortcuts')}</span>
               <kbd className="px-1.5 py-0.2 rounded bg-white border border-slate-200 font-mono text-[10px] text-slate-500">
                 Ctrl+K
@@ -2587,7 +2588,7 @@ export const DashboardPage: React.FC = () => {
                   }}
                   className="w-full py-2 px-3 rounded-xl bg-slate-100 text-xs font-bold text-slate-700 flex items-center gap-2 cursor-pointer"
                 >
-                  <Zap className="w-4 h-4 text-rose-600" />
+                  <Keyboard className="w-4 h-4 text-rose-600" />
                   <span>Pintasan &amp; Portal Web</span>
                 </button>
                 <Link
