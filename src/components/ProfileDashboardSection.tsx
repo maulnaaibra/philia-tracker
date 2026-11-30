@@ -169,13 +169,33 @@ export const ProfileDashboardSection: React.FC<
 
   const matchingCatalogSuggestions = useMemo(() => {
     const q = catalogSearch.trim().toLowerCase();
-    const byCategory = CATALOG_QUICK_LIST.filter(
-      (item) => item.category === form.favorite_category
-    );
-    const pool = byCategory.length > 0 ? byCategory : CATALOG_QUICK_LIST;
-    if (!q) return pool;
-    return pool.filter((item) => item.title.toLowerCase().includes(q));
-  }, [catalogSearch, form.favorite_category]);
+    if (q) {
+      return CATALOG_QUICK_LIST.filter((item) =>
+        item.title.toLowerCase().includes(q)
+      );
+    }
+    // Campur semua kategori (round-robin) supaya tidak menumpuk di satu jenis.
+    const byCat = new Map<string, CatalogQuickItem[]>();
+    CATALOG_QUICK_LIST.forEach((item) => {
+      const list = byCat.get(item.category) ?? [];
+      list.push(item);
+      byCat.set(item.category, list);
+    });
+    const groups = [...byCat.values()];
+    const out: CatalogQuickItem[] = [];
+    for (let i = 0; out.length < CATALOG_QUICK_LIST.length; i += 1) {
+      let added = false;
+      groups.forEach((list) => {
+        const item = list[i];
+        if (item) {
+          out.push(item);
+          added = true;
+        }
+      });
+      if (!added) break;
+    }
+    return out;
+  }, [catalogSearch]);
 
   const showcaseMedia = useMemo(() => topMedia.slice(0, 5), [topMedia]);
 
@@ -1286,9 +1306,12 @@ export const ProfileDashboardSection: React.FC<
                     key={item.id}
                     type="button"
                     onClick={() => addFavorite(item.title, item.category)}
-                    className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-rose-50 border border-slate-200 hover:border-rose-300 text-[11px] font-semibold text-slate-700 hover:text-rose-700 truncate max-w-64 cursor-pointer"
+                    className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-rose-50 border border-slate-200 hover:border-rose-300 text-[11px] font-semibold text-slate-700 hover:text-rose-700 inline-flex items-center gap-1.5 max-w-72 cursor-pointer"
                   >
-                    {item.title}
+                    <span className="truncate max-w-56">{item.title}</span>
+                    <span className="shrink-0 px-1 rounded bg-white border border-slate-200 text-[9px] font-bold uppercase tracking-wide text-slate-500">
+                      {getCategoryMeta(item.category).shortLabel}
+                    </span>
                   </button>
                 ))}
               </div>
