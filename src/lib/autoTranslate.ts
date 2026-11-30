@@ -214,7 +214,7 @@ let queue: Array<() => Promise<void>> = [];
 let running = 0;
 
 function pump() {
-  while (running < 12 && queue.length) {
+  while (running < 40 && queue.length) {
     const task = queue.shift();
     if (!task) return;
     running += 1;
