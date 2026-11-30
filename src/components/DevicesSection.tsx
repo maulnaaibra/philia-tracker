@@ -1163,69 +1163,72 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
                 </button>
               </form>
 
-              <div className="grid md:grid-cols-2 gap-2.5">
+              <div className="grid sm:grid-cols-1 xl:grid-cols-2 gap-2.5">
                 {companionStatus.config.rules.map((rule) => {
                   const meta = getCategoryMeta(rule.category);
                   return (
                     <div
                       key={rule.id}
-                      className={`p-3 rounded-xl border flex items-center justify-between gap-2 transition ${
+                      className={`p-3 rounded-xl border space-y-2 transition ${
                         rule.enabled
-                          ? 'bg-emerald-50/40 border-emerald-200'
-                          : 'bg-slate-50 border-slate-200/70 opacity-75'
+                          ? 'bg-emerald-50/50 border-emerald-200'
+                          : 'bg-slate-50/80 border-slate-200/70'
                       }`}
                     >
-                      <div className="min-w-0 space-y-0.5">
-                        <div className="flex items-center gap-2">
-                          <span
-                            className="w-2.5 h-2.5 rounded-full shrink-0"
-                            style={{
-                              backgroundColor: rule.enabled
-                                ? meta.color
-                                : '#94a3b8',
-                            }}
-                          />
-                          <span
-                            className={`text-xs font-bold truncate ${
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span
+                              className="w-2 h-2 rounded-full shrink-0"
+                              style={{ backgroundColor: rule.enabled ? meta.color : '#94a3b8' }}
+                            />
+                            <span
+                              className={`text-xs font-bold truncate ${
+                                rule.enabled ? 'text-slate-900' : 'text-slate-500'
+                              }`}
+                              title={rule.name}
+                            >
+                              {rule.name}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
+                            <span className="px-1.5 py-0.5 rounded-md bg-white border border-slate-200 text-[9px] font-bold uppercase tracking-wide text-slate-500">
+                              {rule.matchType === 'process' ? 'Process' : 'Title'}
+                            </span>
+                            <span className="px-1.5 py-0.5 rounded-md bg-white border border-slate-200 text-[9px] font-bold text-slate-600">
+                              {meta.shortLabel}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handleToggleRule(rule.id)}
+                            className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold inline-flex items-center gap-1 transition cursor-pointer ${
                               rule.enabled
-                                ? 'text-slate-900'
-                                : 'text-slate-500 line-through'
+                                ? 'bg-emerald-600 text-white'
+                                : 'bg-slate-200 text-slate-600 hover:bg-slate-300'
                             }`}
                           >
-                            {rule.name}
-                          </span>
-                        </div>
-                        <div className="text-[11px] font-mono text-slate-500 truncate">
-                          [{rule.matchType}] /{rule.pattern}/i →{' '}
-                          {meta.shortLabel}
+                            {rule.enabled ? 'ON' : 'OFF'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteRule(rule.id)}
+                            title="Hapus aturan"
+                            className="p-1.5 rounded-md text-slate-400 hover:text-red-600 hover:bg-red-50 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => handleToggleRule(rule.id)}
-                          className={`px-3 py-1 rounded-full text-[11px] font-extrabold inline-flex items-center gap-1.5 transition cursor-pointer ${
-                            rule.enabled
-                              ? 'bg-emerald-600 text-white shadow-2xs'
-                              : 'bg-slate-200 text-slate-600 hover:bg-slate-300'
-                          }`}
-                        >
-                          <span
-                            className={`w-2 h-2 rounded-full ${
-                              rule.enabled ? 'bg-white' : 'bg-slate-400'
-                            }`}
-                          />
-                          {rule.enabled ? 'ON' : 'OFF'}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteRule(rule.id)}
-                          title="Hapus aturan"
-                          className="p-1.5 rounded-md text-slate-400 hover:text-red-600 cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                      <div
+                        className="text-[10px] font-mono text-slate-400 truncate"
+                        title={`/${rule.pattern}/i`}
+                      >
+                        /{rule.pattern}/i
                       </div>
                     </div>
                   );
