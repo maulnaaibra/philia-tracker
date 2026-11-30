@@ -124,8 +124,8 @@ async function flushDeepL(): Promise<void> {
   deeplQueue.forEach((job) => {
     const fits =
       job.lang === batchLang &&
-      batch.length < 12 &&
-      (batch.length === 0 || chars + job.text.length < 3500);
+      batch.length < 20 &&
+      (batch.length === 0 || chars + job.text.length < 5000);
     if (fits) {
       batch.push(job);
       chars += job.text.length;
@@ -167,7 +167,7 @@ async function request(text: string, lang: string): Promise<string> {
       await new Promise((resolve) => setTimeout(resolve, 700));
       out = await scheduleDeepL(text, lang);
     }
-    if (out && out !== text) return out;
+    if (out !== null) return out;
     if (out === null) deeplBlockedUntil = Date.now() + 15 * 1000;
   }
 
