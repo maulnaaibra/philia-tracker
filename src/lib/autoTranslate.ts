@@ -1,5 +1,7 @@
 /** Penerjemah otomatis DOM (ID → EN/JA) untuk teks yang belum diterjemahkan manual. */
 
+import { isSupabaseConfigured, supabase } from './supabase';
+
 const CACHE_KEY = 'immersiontrack_autotrans_v1';
 
 type Cache = Record<string, string>;
@@ -41,6 +43,17 @@ function translatable(text: string) {
   if (!/[a-zA-Z]/.test(t)) return false;
   if (/^https?:\/\//i.test(t)) return false;
   return true;
+}
+
+async function requestDeepL(text: string, lang: string) {
+  if (!isSupabaseConfigured) throw new Error('deepl off');
+  const { data, error } = await supabase.functions.invoke('translate', {
+    body: { texts: [text], lang },
+  });
+  if (error) throw error;
+  const out = (data as { translations?: string[] } | null)?.translations?.[0]?.trim();
+  if (!out || out === text) throw new Error('deepl empty');
+  return out;
 }
 
 async function requestGoogle(text: string, lang: string) {
@@ -88,11 +101,20 @@ async function requestMyMemory(text: string, lang: string) {
 const GOOGLE_COOLDOWN_MS = 10 * 60 * 1000;
 const MYMEMORY_COOLDOWN_MS = 60 * 60 * 1000;
 
+let deeplBlockedUntil = 0;
 let googleBlockedUntil = 0;
 let myMemoryBlockedUntil = 0;
 
 async function request(text: string, lang: string): Promise<string> {
   const now = Date.now();
+
+  if (now > deeplBlockedUntil) {
+    try {
+      return await requestDeepL(text, lang);
+    } catch {
+      deeplBlockedUntil = Date.now() + GOOGLE_COOLDOWN_MS;
+    }
+  }
 
   if (now > googleBlockedUntil) {
     try {
