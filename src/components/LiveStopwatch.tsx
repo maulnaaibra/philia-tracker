@@ -195,135 +195,58 @@ export const LiveStopwatch: React.FC<LiveStopwatchProps> = ({
     ? getCategoryMeta(activeSession.category)
     : null;
 
+  const fushiIcon = `${import.meta.env.BASE_URL}app-icons/fushi.png`;
+  const isFushiProcess = (process?: string | null) =>
+    (process ?? '').trim().toLowerCase().includes('fushi');
+
   return (
     <div className="card-pro p-5 space-y-4 border-emerald-200/90">
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        {/* Left: Status & Real-Time Digital Counter */}
-        <div className="flex flex-col sm:flex-row sm:items-center gap-4 flex-1 min-w-0">
-          <div className="shrink-0">
-            <div className="flex items-center gap-2 flex-wrap">
+      {/* Header: status + timer + master actions */}
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span
+              className={`w-2.5 h-2.5 rounded-full ${
+                !connected
+                  ? 'bg-slate-300'
+                  : !trackingEnabled
+                    ? 'bg-amber-500'
+                    : activeSession
+                      ? 'bg-emerald-500 animate-pulse'
+                      : 'bg-emerald-400'
+              }`}
+            />
+            <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-700">
+              Windows Companion Aktif Merekam
+            </span>
+            {connected ? (
               <span
-                className={`w-2.5 h-2.5 rounded-full ${
-                  !connected
-                    ? 'bg-slate-300'
-                    : !trackingEnabled
-                      ? 'bg-amber-500'
-                      : activeSession
-                        ? 'bg-emerald-500 animate-pulse'
-                        : 'bg-emerald-400'
-                }`}
-              />
-              <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-700">
-                Windows Companion Aktif Merekam
-              </span>
-              {connected ? (
-                <span
-                  className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
-                    trackingEnabled
-                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                      : 'bg-amber-50 text-amber-800 border-amber-200'
-                  }`}
-                >
-                  {trackingEnabled
-                    ? `ON • ${companionStatus?.deviceName}`
-                    : 'PAUSED'}
-                </span>
-              ) : (
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200 inline-flex items-center gap-1">
-                  <WifiOff className="w-3 h-3" />
-                  Offline
-                </span>
-              )}
-            </div>
-
-            <div className="flex items-baseline gap-3 mt-1">
-              <div
-                className={`text-3xl font-mono font-extrabold tabular-nums tracking-tight ${
-                  activeSession && trackingEnabled
-                    ? 'text-emerald-600'
-                    : 'text-slate-900'
+                className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                  trackingEnabled
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                    : 'bg-amber-50 text-amber-800 border-amber-200'
                 }`}
               >
-                {formatTime(activeSession ? liveSec : 0)}
-              </div>
-            </div>
+                {trackingEnabled ? `ON • ${companionStatus?.deviceName}` : 'PAUSED'}
+              </span>
+            ) : (
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200 inline-flex items-center gap-1">
+                <WifiOff className="w-3 h-3" />
+                Offline
+              </span>
+            )}
           </div>
 
-          {/* Middle: Active Recording Info or Quick Window Selector */}
-          <div className="flex-1 min-w-0 space-y-2">
-            {connected ? (
-              activeSession && trackingEnabled ? (
-                <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200/90 flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="px-2 py-0.5 rounded bg-emerald-700 text-white font-mono text-[10px] font-bold">
-                        {activeSession.process}
-                      </span>
-                      <span className="text-[11px] font-bold text-emerald-800">
-                        {activeMeta?.label ?? activeSession.category}
-                      </span>
-                      <span className="text-[10px] text-emerald-700/80">
-                        • Auto-sync ke log setiap 1 menit
-                      </span>
-                    </div>
-                    <div className="text-sm font-extrabold text-slate-900 truncate mt-0.5">
-                      {activeSession.title}
-                    </div>
-                  </div>
-
-                  {pinnedTarget && (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void handleUnpin()}
-                      className="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 text-[11px] font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer"
-                    >
-                      <PinOff className="w-3 h-3" />
-                      Auto
-                    </button>
-                  )}
-                </div>
-              ) : (
-                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-xs text-slate-600">
-                  {trackingEnabled ? (
-                    <span>
-                      <strong>Standby:</strong> Nyalakan tombol{' '}
-                      <strong>ON</strong> pada aplikasi di bawah atau pilih
-                      jendela untuk mulai merekam otomatis.
-                    </span>
-                  ) : (
-                    <span>
-                      <strong>Tracking Di-Pause:</strong> Klik tombol{' '}
-                      <strong>Aktifkan Companion</strong> di sebelah kanan untuk
-                      mulai merekam aplikasi Windows Anda.
-                    </span>
-                  )}
-                </div>
-              )
-            ) : (
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-xs text-slate-600 flex items-center justify-between gap-2">
-                <span>
-                  Windows Companion Agent belum terdeteksi di{' '}
-                  <code className="font-mono text-rose-600">
-                    {companionUrl}
-                  </code>
-                  .
-                </span>
-                <button
-                  type="button"
-                  onClick={() => void onRefreshCompanion()}
-                  className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 inline-flex items-center gap-1 shrink-0 cursor-pointer"
-                >
-                  <RefreshCw className="w-3 h-3" />
-                  Cek
-                </button>
-              </div>
-            )}
+          <div
+            className={`text-3xl font-mono font-extrabold tabular-nums tracking-tight mt-1 ${
+              activeSession && trackingEnabled ? 'text-emerald-600' : 'text-slate-900'
+            }`}
+          >
+            {formatTime(activeSession ? liveSec : 0)}
           </div>
         </div>
 
-        {/* Right: Master Toggle ON/OFF, Save Now, & Manage Devices */}
-        <div className="flex items-center gap-2 flex-wrap shrink-0">
+        <div className="flex items-center gap-2 flex-wrap lg:justify-end">
           {connected && (
             <button
               type="button"
@@ -372,10 +295,94 @@ export const LiveStopwatch: React.FC<LiveStopwatchProps> = ({
         </div>
       </div>
 
+      {/* Active session / standby / offline */}
+      <div className="min-w-0">
+        {connected ? (
+          activeSession && trackingEnabled ? (
+            <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200/90 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                {isFushiProcess(activeSession.process) ? (
+                  <img
+                    src={fushiIcon}
+                    alt="Fushi"
+                    className="w-9 h-9 rounded-lg object-cover shrink-0 ring-1 ring-emerald-200"
+                  />
+                ) : (
+                  <span className="w-9 h-9 rounded-lg bg-emerald-700 text-white text-[10px] font-bold flex items-center justify-center shrink-0 uppercase">
+                    {activeSession.process.slice(0, 2)}
+                  </span>
+                )}
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="px-2 py-0.5 rounded bg-emerald-700 text-white font-mono text-[10px] font-bold">
+                      {activeSession.process}
+                    </span>
+                    <span className="text-[11px] font-bold text-emerald-800">
+                      {activeMeta?.label ?? activeSession.category}
+                    </span>
+                    <span className="text-[10px] text-emerald-700/80">
+                      • Auto-sync ke log setiap 1 menit
+                    </span>
+                  </div>
+                  <div
+                    className="text-sm font-extrabold text-slate-900 truncate mt-0.5"
+                    title={activeSession.title}
+                  >
+                    {activeSession.title}
+                  </div>
+                </div>
+              </div>
+
+              {pinnedTarget && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void handleUnpin()}
+                  className="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 text-[11px] font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                >
+                  <PinOff className="w-3 h-3" />
+                  Auto
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-xs text-slate-600">
+              {trackingEnabled ? (
+                <span>
+                  <strong>Standby:</strong> Nyalakan tombol <strong>ON</strong>{' '}
+                  pada aplikasi di bawah atau pilih jendela untuk mulai merekam
+                  otomatis.
+                </span>
+              ) : (
+                <span>
+                  <strong>Tracking Di-Pause:</strong> Klik tombol{' '}
+                  <strong>Aktifkan Companion</strong> di atas untuk mulai
+                  merekam aplikasi Windows Anda.
+                </span>
+              )}
+            </div>
+          )
+        ) : (
+          <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-xs text-slate-600 flex flex-wrap items-center justify-between gap-2">
+            <span className="min-w-0">
+              Windows Companion Agent belum terdeteksi di{' '}
+              <code className="font-mono text-rose-600 break-all">{companionUrl}</code>.
+            </span>
+            <button
+              type="button"
+              onClick={() => void onRefreshCompanion()}
+              className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 inline-flex items-center gap-1 shrink-0 cursor-pointer"
+            >
+              <RefreshCw className="w-3 h-3" />
+              Cek
+            </button>
+          </div>
+        )}
+      </div>
+
       {/* Bottom Row: Instant App ON/OFF Toggles & Manual Window Picker */}
       {connected && openWindows.length > 0 && (
         <div className="pt-3 border-t border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-3">
-          {/* Quick ON/OFF Chips for Open Windows */}
           <div className="flex items-center gap-1.5 flex-wrap">
             <span className="text-[11px] font-bold text-slate-500 mr-1 flex items-center gap-1">
               <Laptop className="w-3.5 h-3.5 text-rose-600" />
@@ -389,9 +396,7 @@ export const LiveStopwatch: React.FC<LiveStopwatchProps> = ({
                   type="button"
                   disabled={busy}
                   onClick={() => void handleToggleApp(win)}
-                  title={`${win.title} (${
-                    isOn ? 'Klik untuk OFF' : 'Klik untuk ON'
-                  })`}
+                  title={`${win.title} (${isOn ? 'Klik untuk OFF' : 'Klik untuk ON'})`}
                   className={`px-2.5 py-1 rounded-lg border text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
                     win.isTracked
                       ? 'bg-emerald-600 border-emerald-600 text-white shadow-2xs'
@@ -400,15 +405,23 @@ export const LiveStopwatch: React.FC<LiveStopwatchProps> = ({
                         : 'bg-slate-100 border-slate-200 text-slate-500 hover:bg-slate-200'
                   }`}
                 >
-                  <span
-                    className={`w-2 h-2 rounded-full ${
-                      win.isTracked
-                        ? 'bg-white animate-ping'
-                        : isOn
-                          ? 'bg-emerald-500'
-                          : 'bg-slate-400'
-                    }`}
-                  />
+                  {isFushiProcess(win.process) ? (
+                    <img
+                      src={fushiIcon}
+                      alt="Fushi"
+                      className="w-4 h-4 rounded-full object-cover shrink-0"
+                    />
+                  ) : (
+                    <span
+                      className={`w-2 h-2 rounded-full ${
+                        win.isTracked
+                          ? 'bg-white animate-ping'
+                          : isOn
+                            ? 'bg-emerald-500'
+                            : 'bg-slate-400'
+                      }`}
+                    />
+                  )}
                   <span>{win.process}</span>
                   <span
                     className={`text-[10px] font-mono px-1 rounded ${
@@ -424,7 +437,6 @@ export const LiveStopwatch: React.FC<LiveStopwatchProps> = ({
             })}
           </div>
 
-          {/* Direct Window Focus Picker */}
           <div className="flex items-center gap-1.5 flex-wrap shrink-0">
             <select
               value={selectedHwnd || String(openWindows[0]?.hwnd ?? '')}

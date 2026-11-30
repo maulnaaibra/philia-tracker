@@ -1166,6 +1166,7 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
               <div className="grid sm:grid-cols-1 xl:grid-cols-2 gap-2.5">
                 {companionStatus.config.rules.map((rule) => {
                   const meta = getCategoryMeta(rule.category);
+                  const isFushiRule = /fushi/i.test(`${rule.name} ${rule.pattern}`);
                   return (
                     <div
                       key={rule.id}
@@ -1178,10 +1179,22 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
                           <div className="flex items-center gap-2 min-w-0">
-                            <span
-                              className="w-2 h-2 rounded-full shrink-0"
-                              style={{ backgroundColor: rule.enabled ? meta.color : '#94a3b8' }}
-                            />
+                            {isFushiRule ? (
+                              <img
+                                src={`${import.meta.env.BASE_URL}app-icons/fushi.png`}
+                                alt="Fushi"
+                                className={`w-5 h-5 rounded-md object-cover shrink-0 ${
+                                  rule.enabled ? '' : 'opacity-50 grayscale'
+                                }`}
+                              />
+                            ) : (
+                              <span
+                                className="w-2 h-2 rounded-full shrink-0"
+                                style={{
+                                  backgroundColor: rule.enabled ? meta.color : '#94a3b8',
+                                }}
+                              />
+                            )}
                             <span
                               className={`text-xs font-bold truncate ${
                                 rule.enabled ? 'text-slate-900' : 'text-slate-500'
