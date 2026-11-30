@@ -524,7 +524,7 @@ export const LandingPage: React.FC = () => {
                 <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" />
               </div>
               <div className="px-4 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-mono text-slate-500">
-                nihongotracker.my.id/dashboard
+                philiatracker.my.id/dashboard
               </div>
               <button
                 type="button"
@@ -1145,27 +1145,30 @@ export const LandingPage: React.FC = () => {
                     Buat akun gratis dengan Google atau email untuk menyimpan
                     riwayat belajar, jam immersion, dan target harian di cloud.
                   </p>
-                  <div className="flex flex-wrap gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <Link
                       to="/login?mode=signup"
-                      className="btn-crimson px-4 py-2.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5"
+                      className="btn-crimson px-5 py-2.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5"
                     >
                       Gabung & Buat Akun Gratis
                       <ArrowRight className="w-3.5 h-3.5" />
                     </Link>
                     <Link
                       to="/login"
-                      className="px-4 py-2.5 rounded-xl bg-white border border-slate-200 hover:border-rose-300 text-xs font-bold text-slate-700"
+                      className="px-4 py-2.5 rounded-xl bg-white border border-slate-200 hover:border-rose-300 text-xs font-bold text-slate-700 shrink-0"
                     >
                       Masuk
                     </Link>
+                  </div>
+
+                  <div className="pt-2.5 border-t border-slate-200/60">
                     <a
                       href="https://discord.gg/9ZbwNtxe"
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="px-4 py-2.5 rounded-xl bg-[#5865F2] hover:bg-[#4a55d8] text-white text-xs font-bold inline-flex items-center gap-1.5 transition"
+                      className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#5865F2] hover:underline"
                     >
-                      <svg viewBox="0 0 24 24" className="w-4 h-4" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" className="w-3.5 h-3.5" aria-hidden="true">
                         <path
                           fill="currentColor"
                           d="M20.317 4.369A19.79 19.79 0 0 0 15.432 3c-.21.375-.45.88-.63 1.283a18.27 18.27 0 0 0-5.601 0A12.8 12.8 0 0 0 8.57 3a19.74 19.74 0 0 0-4.886 1.369C.558 8.843-.25 13.2.154 17.492a19.9 19.9 0 0 0 6.019 3.045c.485-.66.918-1.362 1.29-2.1-.71-.267-1.388-.595-2.026-.983.17-.123.336-.252.496-.383 3.9 1.8 8.12 1.8 11.975 0 .162.132.328.26.497.383-.638.388-1.318.716-2.03.985.372.737.804 1.44 1.29 2.1a19.87 19.87 0 0 0 6.023-3.045c.474-4.984-.812-9.307-3.364-13.125ZM8.02 14.89c-1.18 0-2.15-1.085-2.15-2.42 0-1.334.95-2.42 2.15-2.42 1.21 0 2.17 1.095 2.15 2.42 0 1.335-.95 2.42-2.15 2.42Zm7.96 0c-1.18 0-2.15-1.085-2.15-2.42 0-1.334.95-2.42 2.15-2.42 1.21 0 2.17 1.095 2.15 2.42 0 1.335-.94 2.42-2.15 2.42Z"
@@ -1188,7 +1191,7 @@ export const LandingPage: React.FC = () => {
             <span className="font-extrabold text-slate-900">
               Philia Tracker
             </span>
-            <span>• nihongotracker.my.id</span>
+            <span>• philiatracker.my.id</span>
           </div>
           <div className="flex flex-wrap items-center gap-5">
             <a href="#kalkulator" className="hover:text-rose-600 transition">

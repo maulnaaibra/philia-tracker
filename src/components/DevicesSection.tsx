@@ -1655,7 +1655,7 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
             </div>
             <p>
               Atau langsung buka{' '}
-              <strong className="text-rose-700">nihongotracker.my.id</strong>{' '}
+              <strong className="text-rose-700">philiatracker.my.id</strong>{' '}
               dari HP Anda, atau jalankan lokal dengan:
             </p>
             <code className="block px-3 py-2 rounded-lg bg-white border border-slate-200 font-mono text-rose-700">
