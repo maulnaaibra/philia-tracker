@@ -129,16 +129,21 @@ const DLPT_LEVELS: LanguageLevelOption[] = [
 
 /** Level yang relevan sesuai bahasa target. */
 export function getLanguageLevels(language?: string | null): LanguageLevelOption[] {
-  const key = (language || '').toLowerCase();
-  if (key.includes('japan') || key === 'jp' || key === 'ja' || key.includes('jepang')) {
-    return JLPT_LEVELS;
+  const key = (language || "").toLowerCase();
+  // Jepang: JLPT sebagai acuan utama, CEFR tetap ditampilkan karena berlaku umum.
+  if (
+    key.includes("japan") ||
+    key === "jp" ||
+    key === "ja" ||
+    key.includes("jepang")
+  ) {
+    return [...JLPT_LEVELS, ...CEFR_LEVELS_EN];
   }
-  if (key.includes('korea') || key.includes('한국')) return TOPIK_LEVELS;
-  if (key.includes('chin') || key.includes('mandarin') || key.includes('cina')) {
-    return HSK_LEVELS;
+  if (key.includes("korea") || key.includes("한국")) {
+    return [...TOPIK_LEVELS, ...CEFR_LEVELS_EN];
   }
-  if (key.includes('arab') || key.includes('russia') || key.includes('spanish') || key.includes('french')) {
-    return CEFR_LEVELS_EN;
+  if (key.includes("chin") || key.includes("mandarin") || key.includes("cina")) {
+    return [...HSK_LEVELS, ...CEFR_LEVELS_EN];
   }
   return CEFR_LEVELS_EN;
 }

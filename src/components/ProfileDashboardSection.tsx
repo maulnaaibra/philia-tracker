@@ -1023,15 +1023,18 @@ export const ProfileDashboardSection: React.FC<
           <div className="grid sm:grid-cols-3 gap-4">
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">
-                Target Level JLPT
+                Target Level
               </label>
               <div className="flex gap-1.5">
-                {(['N5', 'N4', 'N3', 'N2', 'N1'] as const).map((lvl) => (
+                {getLanguageLevels(form.target_language).map(({ code: lvl }) => (
                   <button
                     key={lvl}
                     type="button"
                     onClick={() =>
-                      setForm((prev) => ({ ...prev, jlpt_target: lvl }))
+                      setForm((prev) => ({
+                        ...prev,
+                        jlpt_target: lvl as typeof prev.jlpt_target,
+                      }))
                     }
                     className={`flex-1 py-2 rounded-xl text-xs font-mono font-bold border transition cursor-pointer ${
                       form.jlpt_target === lvl

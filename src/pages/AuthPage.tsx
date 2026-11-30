@@ -351,6 +351,8 @@ export const AuthPage: React.FC = () => {
                 <input
                   type="text"
                   required={loginMethod === 'phone'}
+                  name="fullName"
+                  autoComplete="name"
                   placeholder="Nama Tampilan (misal: Maulana)"
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
@@ -366,6 +368,9 @@ export const AuthPage: React.FC = () => {
                   <input
                     type="tel"
                     required
+                    name="phone"
+                    autoComplete="tel"
+                    inputMode="tel"
                     placeholder="Nomor Telepon / WA (contoh: 081234567890)"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
@@ -378,6 +383,11 @@ export const AuthPage: React.FC = () => {
                   <input
                     type="email"
                     required
+                    name="email"
+                    autoComplete="email"
+                    inputMode="email"
+                    autoCapitalize="none"
+                    spellCheck={false}
                     placeholder="Alamat Email Asli (Gmail, Yahoo, dll.)"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
@@ -393,6 +403,10 @@ export const AuthPage: React.FC = () => {
                   type="password"
                   required
                   minLength={8}
+                  name="password"
+                  autoComplete={
+                    activeMode === 'signin' ? 'current-password' : 'new-password'
+                  }
                   placeholder={
                     activeMode === 'reset'
                       ? 'Password baru (min. 8 karakter)'
@@ -412,6 +426,8 @@ export const AuthPage: React.FC = () => {
                   type="password"
                   required
                   minLength={8}
+                  name="confirmPassword"
+                  autoComplete="new-password"
                   placeholder="Konfirmasi password baru"
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}

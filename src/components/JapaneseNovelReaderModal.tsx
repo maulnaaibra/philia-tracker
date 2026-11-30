@@ -178,6 +178,7 @@ import {
   type VocabDictionaryMap,
   type VocabStatus,
 } from '../lib/vocabTrackerStore';
+import { sanitizeBookHtml } from '../lib/sanitizeHtml';
 
 export interface NovelReaderTarget {
   storageKey: string;
@@ -682,7 +683,7 @@ const ChapterSectionBlock: React.FC<{
         </span>
       </div>
     )}
-    <div dangerouslySetInnerHTML={{ __html: html }} />
+    <div dangerouslySetInnerHTML={{ __html: sanitizeBookHtml(html) }} />
   </section>
 ));
 
@@ -8302,7 +8303,7 @@ export const JapaneseNovelReaderModal: React.FC<
                             </span>
                           </div>
                         )}
-                        <div dangerouslySetInnerHTML={{ __html: blk.html }} />
+                        <div dangerouslySetInnerHTML={{ __html: sanitizeBookHtml(blk.html) }} />
                         {isActive && audioTrackingState?.activeCueText && (
                           <div className="mt-2.5 pt-2 border-t border-sky-400/25 text-xs font-sans text-emerald-300/95 flex items-start gap-1.5">
                             <span className="shrink-0">♪</span>
@@ -8710,7 +8711,7 @@ export const JapaneseNovelReaderModal: React.FC<
                         data-sync-chapter={book.currentChapter}
                         data-sync-para={vnIndex + idx}
                         className="jp-sync-block"
-                        dangerouslySetInnerHTML={{ __html: p.html }}
+                        dangerouslySetInnerHTML={{ __html: sanitizeBookHtml(p.html) }}
                       />
                     ))}
                   </article>
@@ -8775,7 +8776,7 @@ export const JapaneseNovelReaderModal: React.FC<
                         data-sync-chapter={book.currentChapter}
                         data-sync-para={idx}
                         className="jp-sync-block"
-                        dangerouslySetInnerHTML={{ __html: p.html }}
+                        dangerouslySetInnerHTML={{ __html: sanitizeBookHtml(p.html) }}
                       />
                     );
                   })}
