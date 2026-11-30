@@ -553,6 +553,16 @@ export const ProfileDashboardSection: React.FC<
                 </>
               )}
 
+              {!isOwnProfile && (
+                <Link
+                  to={`/dashboard?tab=messages&to=${activeProfile.id}`}
+                  className="px-3 py-1.5 rounded-xl bg-slate-900/85 hover:bg-rose-600 text-white border border-white/20 text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition"
+                >
+                  <MessageSquare className="w-3.5 h-3.5" />
+                  Kirim Pesan
+                </Link>
+              )}
+
               <button
                 type="button"
                 onClick={handleCopyShareLink}

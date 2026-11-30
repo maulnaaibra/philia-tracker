@@ -26,6 +26,7 @@ import {
   Sun,
   Target,
   Trophy,
+  MessageSquare,
   User,
   X,
 } from 'lucide-react';
@@ -104,6 +105,7 @@ import { AchievementsSection } from '../components/AchievementsSection';
 import { ActivityLogList } from '../components/ActivityLogList';
 import { DevicesSection } from '../components/DevicesSection';
 import { LibrarySection } from '../components/LibrarySection';
+import { MessagesPanel } from '../components/MessagesPanel';
 import { MediaCatalogBrowser } from '../components/MediaCatalogBrowser';
 import { pullCloudLibraryState } from '../lib/libraryCloudSync';
 import { PhiliaLogo } from '../components/PhiliaLogo';
@@ -125,6 +127,7 @@ type DashboardTab =
   | 'goals'
   | 'achievements'
   | 'activity'
+  | 'messages'
   | 'devices';
 
 const VALID_DASHBOARD_TABS: DashboardTab[] = [
@@ -137,6 +140,7 @@ const VALID_DASHBOARD_TABS: DashboardTab[] = [
   'goals',
   'achievements',
   'activity',
+  'messages',
   'devices',
 ];
 const ACTIVE_TAB_STORAGE_KEY = 'Philia Tracker_active_tab_v1';
@@ -1180,6 +1184,7 @@ export const DashboardPage: React.FC = () => {
     { id: 'goals', label: t('nav.goals'), icon: Target },
     { id: 'achievements', label: t('nav.achievements'), icon: Award },
     { id: 'activity', label: t('nav.activity'), icon: History },
+    { id: 'messages', label: 'Pesan', icon: MessageSquare },
     {
       id: 'devices',
       label: 'Devices',
@@ -2285,6 +2290,16 @@ export const DashboardPage: React.FC = () => {
         ) : activeTab === 'achievements' ? (
           <div key="tab-achievements" className="animate-tab-in">
             <AchievementsSection logs={logs} />
+          </div>
+        ) : activeTab === 'messages' ? (
+          <div key="tab-messages" className="animate-tab-in">
+            <MessagesPanel
+              currentUserId={user?.id ?? ''}
+              currentUserName={profile?.full_name || 'Kamu'}
+              initialPeerId={
+                new URLSearchParams(window.location.search).get('to') || null
+              }
+            />
           </div>
         ) : activeTab === 'devices' ? (
           <div key="tab-devices" className="animate-tab-in">

@@ -1,0 +1,315 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Send, MessageSquare, ArrowLeft } from 'lucide-react';
+import toast from 'react-hot-toast';
+import { supabase } from '../lib/supabase';
+import { UserAvatar } from './UserAvatar';
+
+interface MessageRow {
+  id: string;
+  sender_id: string;
+  recipient_id: string;
+  body: string;
+  created_at: string;
+  read_at: string | null;
+}
+
+interface PeerProfile {
+  id: string;
+  full_name: string | null;
+  username: string | null;
+  avatar_url: string | null;
+}
+
+interface Conversation {
+  peerId: string;
+  peer?: PeerProfile;
+  last: MessageRow;
+  unread: number;
+}
+
+interface MessagesPanelProps {
+  currentUserId: string;
+  currentUserName: string;
+  initialPeerId?: string | null;
+}
+
+export const MessagesPanel: React.FC<MessagesPanelProps> = ({
+  currentUserId,
+  currentUserName,
+  initialPeerId,
+}) => {
+  const [rows, setRows] = useState<MessageRow[]>([]);
+  const [profiles, setProfiles] = useState<Record<string, PeerProfile>>({});
+  const [activePeer, setActivePeer] = useState<string | null>(
+    initialPeerId ?? null
+  );
+  const [thread, setThread] = useState<MessageRow[]>([]);
+  const [draft, setDraft] = useState('');
+  const [sending, setSending] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const bottomRef = useRef<HTMLDivElement | null>(null);
+
+  const loadAll = useCallback(async () => {
+    const { data, error } = await supabase
+      .from('messages')
+      .select('*')
+      .or(`sender_id.eq.${currentUserId},recipient_id.eq.${currentUserId}`)
+      .order('created_at', { ascending: false })
+      .limit(300);
+    if (error) {
+      toast.error('Gagal memuat pesan.');
+      return;
+    }
+    setRows((data ?? []) as MessageRow[]);
+    setLoading(false);
+  }, [currentUserId]);
+
+  useEffect(() => {
+    void loadAll();
+    const channel = supabase
+      .channel('messages-live')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'messages' },
+        () => void loadAll()
+      )
+      .subscribe();
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [loadAll]);
+
+  const conversations = useMemo<Conversation[]>(() => {
+    const map = new Map<string, Conversation>();
+    rows.forEach((row) => {
+      const peerId =
+        row.sender_id === currentUserId ? row.recipient_id : row.sender_id;
+      const existing = map.get(peerId);
+      const unreadDelta =
+        row.recipient_id === currentUserId && !row.read_at ? 1 : 0;
+      if (!existing) {
+        map.set(peerId, { peerId, last: row, unread: unreadDelta });
+      } else {
+        existing.unread += unreadDelta;
+      }
+    });
+    return Array.from(map.values());
+  }, [rows, currentUserId]);
+
+  // Ambil profil lawan bicara
+  useEffect(() => {
+    const missing = conversations
+      .map((c) => c.peerId)
+      .filter((id) => !profiles[id]);
+    if (!missing.length) return;
+    let active = true;
+    void supabase
+      .from('profiles')
+      .select('id, full_name, username, avatar_url')
+      .in('id', missing)
+      .then(({ data }) => {
+        if (!active || !data) return;
+        setProfiles((prev) => {
+          const next = { ...prev };
+          (data as PeerProfile[]).forEach((p) => {
+            next[p.id] = p;
+          });
+          return next;
+        });
+      });
+    return () => {
+      active = false;
+    };
+  }, [conversations, profiles]);
+
+  const loadThread = useCallback(async () => {
+    if (!activePeer) return;
+    const { data } = await supabase
+      .from('messages')
+      .select('*')
+      .or(
+        `and(sender_id.eq.${currentUserId},recipient_id.eq.${activePeer}),and(sender_id.eq.${activePeer},recipient_id.eq.${currentUserId})`
+      )
+      .order('created_at', { ascending: true })
+      .limit(200);
+    setThread((data ?? []) as MessageRow[]);
+    await supabase
+      .from('messages')
+      .update({ read_at: new Date().toISOString() })
+      .eq('recipient_id', currentUserId)
+      .eq('sender_id', activePeer)
+      .is('read_at', null);
+  }, [activePeer, currentUserId]);
+
+  useEffect(() => {
+    void loadThread();
+  }, [loadThread, rows]);
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [thread]);
+
+  const handleSend = async () => {
+    const text = draft.trim();
+    if (!text || !activePeer) return;
+    setSending(true);
+    const { error } = await supabase.from('messages').insert({
+      sender_id: currentUserId,
+      recipient_id: activePeer,
+      body: text.slice(0, 2000),
+    });
+    setSending(false);
+    if (error) {
+      toast.error('Pesan gagal dikirim.');
+      return;
+    }
+    setDraft('');
+    await loadThread();
+    await loadAll();
+  };
+
+  const activePeerProfile = activePeer ? profiles[activePeer] : null;
+
+  if (loading) {
+    return (
+      <div className="card-pro p-6 text-sm text-slate-500">
+        Memuat pesan…
+      </div>
+    );
+  }
+
+  return (
+    <div className="grid lg:grid-cols-[280px_1fr] gap-4">
+      <div
+        className={`card-pro p-3 space-y-1 ${activePeer ? 'hidden lg:block' : ''}`}
+      >
+        <div className="flex items-center gap-2 px-2 py-1.5 text-xs font-extrabold uppercase tracking-wider text-slate-500">
+          <MessageSquare className="w-3.5 h-3.5 text-rose-600" />
+          Percakapan
+        </div>
+        {conversations.length === 0 && (
+          <p className="px-2 py-3 text-xs text-slate-500">
+            Belum ada pesan. Buka profil pengguna lalu klik “Kirim Pesan”.
+          </p>
+        )}
+        {conversations.map((conversation) => {
+          const peer = profiles[conversation.peerId];
+          return (
+            <button
+              key={conversation.peerId}
+              type="button"
+              onClick={() => setActivePeer(conversation.peerId)}
+              className={`w-full text-left px-2.5 py-2 rounded-xl flex items-center gap-2.5 transition cursor-pointer ${
+                activePeer === conversation.peerId
+                  ? 'bg-rose-50 border border-rose-200'
+                  : 'hover:bg-slate-50 border border-transparent'
+              }`}
+            >
+              <UserAvatar
+                name={peer?.full_name || 'User'}
+                avatarUrl={peer?.avatar_url || undefined}
+                sizeClass="w-8 h-8"
+                textSizeClass="text-xs"
+                ringClass=""
+                roundedClass="rounded-lg"
+              />
+              <div className="min-w-0 flex-1">
+                <div className="text-xs font-bold text-slate-900 truncate">
+                  {peer?.full_name || peer?.username || 'Pengguna'}
+                </div>
+                <div className="text-[11px] text-slate-500 truncate">
+                  {conversation.last.body}
+                </div>
+              </div>
+              {conversation.unread > 0 && (
+                <span className="shrink-0 min-w-5 h-5 px-1 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center">
+                  {conversation.unread}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className={`card-pro p-4 flex flex-col min-h-[420px] ${activePeer ? '' : 'hidden lg:flex'}`}>
+        {!activePeer ? (
+          <div className="flex-1 flex flex-col items-center justify-center gap-2 text-slate-400">
+            <MessageSquare className="w-10 h-10" />
+            <p className="text-xs font-semibold">
+              Pilih percakapan di kiri untuk mulai chat.
+            </p>
+          </div>
+        ) : (
+          <>
+            <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
+              <button
+                type="button"
+                onClick={() => setActivePeer(null)}
+                className="lg:hidden p-1.5 rounded-lg hover:bg-slate-100 cursor-pointer"
+                aria-label="Kembali"
+              >
+                <ArrowLeft className="w-4 h-4" />
+              </button>
+              <div className="text-sm font-extrabold text-slate-900">
+                {activePeerProfile?.full_name ||
+                  activePeerProfile?.username ||
+                  'Pengguna'}
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto py-3 space-y-2 max-h-[50vh]">
+              {thread.map((message) => {
+                const mine = message.sender_id === currentUserId;
+                return (
+                  <div
+                    key={message.id}
+                    className={`flex ${mine ? 'justify-end' : 'justify-start'}`}
+                  >
+                    <div
+                      className={`max-w-[75%] px-3 py-2 rounded-2xl text-xs leading-relaxed ${
+                        mine
+                          ? 'bg-rose-600 text-white rounded-br-sm'
+                          : 'bg-slate-100 text-slate-800 rounded-bl-sm'
+                      }`}
+                    >
+                      {message.body}
+                    </div>
+                  </div>
+                );
+              })}
+              <div ref={bottomRef} />
+            </div>
+
+            <div className="pt-3 border-t border-slate-100 flex items-end gap-2">
+              <textarea
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    void handleSend();
+                  }
+                }}
+                rows={2}
+                maxLength={2000}
+                placeholder={`Tulis pesan untuk ${
+                  activePeerProfile?.full_name || currentUserName
+                }…`}
+                className="flex-1 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:outline-none focus:border-rose-500 focus:bg-white resize-none"
+              />
+              <button
+                type="button"
+                disabled={sending || !draft.trim()}
+                onClick={() => void handleSend()}
+                className="px-3.5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-60 cursor-pointer"
+              >
+                <Send className="w-3.5 h-3.5" />
+                Kirim
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+};

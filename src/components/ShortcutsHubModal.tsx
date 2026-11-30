@@ -34,6 +34,7 @@ export type SidebarDashboardTab =
   | 'goals'
   | 'achievements'
   | 'activity'
+  | 'messages'
   | 'devices';
 
 export interface WebShortcutItem {
