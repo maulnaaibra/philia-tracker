@@ -28,7 +28,6 @@ import {
   Trophy,
   User,
   X,
-  Zap,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import {
@@ -126,50 +125,6 @@ type DashboardTab =
   | 'achievements'
   | 'activity'
   | 'devices';
-
-const QUICK_LOG_PRESETS: Array<{
-  label: string;
-  title: string;
-  category: ImmersionCategory;
-  duration: number;
-}> = [
-  {
-    label: '+24m Anime (1 Eps)',
-    title: 'Anime Episode',
-    category: 'anime',
-    duration: 24,
-  },
-  {
-    label: '+30m Manga',
-    title: 'Manga Reading',
-    category: 'manga',
-    duration: 30,
-  },
-  {
-    label: '+45m Visual Novel',
-    title: 'Visual Novel',
-    category: 'visual_novel',
-    duration: 45,
-  },
-  {
-    label: '+20m Anki Review',
-    title: 'Anki Review',
-    category: 'study',
-    duration: 20,
-  },
-  {
-    label: '+25m Podcast',
-    title: 'Podcast Bahasa',
-    category: 'audio',
-    duration: 25,
-  },
-  {
-    label: '+30m Nulis / Update Web',
-    title: 'Nulis / Update Web',
-    category: 'lainnya',
-    duration: 30,
-  },
-];
 
 const VALID_DASHBOARD_TABS: DashboardTab[] = [
   'overview',
@@ -1731,31 +1686,6 @@ export const DashboardPage: React.FC = () => {
                   </div>
                   <div>{renderDeltaBadge(stats.monthly.deltas.totalPct)}</div>
                 </div>
-              </div>
-            </div>
-
-            <div className="card-pro p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-fade-up delay-3">
-              <div className="flex items-center gap-2 text-xs font-bold text-slate-900 shrink-0">
-                <Zap className="w-4 h-4 text-rose-600" />
-                {t('dashboard.quickLog')}
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {QUICK_LOG_PRESETS.map((preset) => (
-                  <button
-                    key={preset.label}
-                    type="button"
-                    onClick={() =>
-                      openNewLogModal({
-                        title: preset.title,
-                        category: preset.category,
-                        duration: preset.duration,
-                      })
-                    }
-                    className="px-3 py-1.5 rounded-xl bg-slate-50 hover:bg-rose-600 border border-slate-200 hover:border-rose-600 text-xs font-bold text-rose-700 hover:text-white transition cursor-pointer"
-                  >
-                    {preset.label}
-                  </button>
-                ))}
               </div>
             </div>
 
