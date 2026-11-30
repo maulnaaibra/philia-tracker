@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import type { ImmersionLog } from '../types';
 import { getLocalDateString } from '../utils/stats';
+import { ACTIVE_DAY_MIN_MINUTES } from '../utils/stats';
 
 interface ActivityHeatmapProps {
   logs: ImmersionLog[];
@@ -46,8 +47,8 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = ({
       const sessions = sessionsMap.get(dateStr) ?? 0;
 
       if (minutes > 0) {
-        activeCount++;
         totalMins += minutes;
+        if (minutes >= ACTIVE_DAY_MIN_MINUTES) activeCount++;
       }
 
       const month = d.getMonth();

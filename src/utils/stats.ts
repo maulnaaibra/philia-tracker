@@ -339,10 +339,31 @@ export const getSkillLevels = (logs: ImmersionLog[]) => {
   };
 };
 
+/**
+ * Ambang minimal agar sebuah hari dianggap "aktif" untuk streak.
+ * Hari dengan total immersion < 10 menit tidak dihitung (mis. auto-track 1 menit).
+ */
+export const ACTIVE_DAY_MIN_MINUTES = 10;
+
+export const getActiveDates = (logs: ImmersionLog[]): string[] => {
+  const totals = new Map<string, number>();
+  logs.forEach((log) => {
+    const date = log.logged_date;
+    if (!date) return;
+    totals.set(date, (totals.get(date) ?? 0) + (log.duration_minutes || 0));
+  });
+  return Array.from(totals.entries())
+    .filter(([, minutes]) => minutes >= ACTIVE_DAY_MIN_MINUTES)
+    .map(([date]) => date)
+    .sort();
+};
+
 export const calculateStreak = (logs: ImmersionLog[]): number => {
   if (!logs.length) return 0;
 
-  const uniqueDates = new Set(logs.map((l) => l.logged_date));
+  const activeDates = new Set(getActiveDates(logs));
+  if (!activeDates.size) return 0;
+
   const today = new Date();
   const todayStr = getLocalDateString(today);
 
@@ -351,16 +372,16 @@ export const calculateStreak = (logs: ImmersionLog[]): number => {
   const yesterdayStr = getLocalDateString(yesterday);
 
   let cursor = new Date(today);
-  if (uniqueDates.has(todayStr)) {
+  if (activeDates.has(todayStr)) {
     cursor = new Date(today);
-  } else if (uniqueDates.has(yesterdayStr)) {
+  } else if (activeDates.has(yesterdayStr)) {
     cursor = new Date(yesterday);
   } else {
     return 0;
   }
 
   let streak = 0;
-  while (uniqueDates.has(getLocalDateString(cursor))) {
+  while (activeDates.has(getLocalDateString(cursor))) {
     streak++;
     cursor.setDate(cursor.getDate() - 1);
   }
@@ -368,9 +389,9 @@ export const calculateStreak = (logs: ImmersionLog[]): number => {
 };
 
 export const calculateLongestStreak = (logs: ImmersionLog[]): number => {
-  if (!logs.length) return 0;
+  const sortedDates = getActiveDates(logs);
+  if (!sortedDates.length) return 0;
 
-  const sortedDates = Array.from(new Set(logs.map((l) => l.logged_date))).sort();
   let longest = 1;
   let current = 1;
 
