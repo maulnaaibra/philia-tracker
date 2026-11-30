@@ -147,6 +147,29 @@ export const AuthPage: React.FC = () => {
     return false;
   };
 
+  const handleResendVerification = async () => {
+    const emailRes = await validateAndNormalizeEmail(email, true);
+    if (!emailRes.valid) {
+      toast.error(emailRes.error || 'Isi email kamu dulu.');
+      return;
+    }
+    try {
+      const { error } = await supabase.auth.resend({
+        type: 'signup',
+        email: emailRes.email,
+        options: {
+          emailRedirectTo: `${window.location.origin}${import.meta.env.BASE_URL}auth/callback`,
+        },
+      });
+      if (error) throw error;
+      toast.success('Email verifikasi dikirim ulang. Cek inbox & spam.');
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : 'Gagal mengirim ulang email verifikasi.'
+      );
+    }
+  };
+
   const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!ensureConfigured()) return;
@@ -260,7 +283,22 @@ export const AuthPage: React.FC = () => {
         navigate('/dashboard', { replace: true });
       }
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Autentikasi gagal');
+      const raw = err instanceof Error ? err.message : '';
+      if (/email not confirmed/i.test(raw)) {
+        toast.error(
+          'Email belum dikonfirmasi. Cek inbox/spam lalu klik link verifikasi (atau pakai "Kirim ulang" di bawah).'
+        );
+      } else if (/rate limit|too many/i.test(raw)) {
+        toast.error(
+          'Terlalu banyak percobaan email. Tunggu beberapa menit lalu coba lagi.'
+        );
+      } else if (/already registered|already been registered/i.test(raw)) {
+        toast.error(
+          'Email ini sudah terdaftar. Pakai "Masuk" atau "Lupa password".'
+        );
+      } else {
+        toast.error(raw || 'Autentikasi gagal');
+      }
     } finally {
       setSubmitting(false);
     }
@@ -477,6 +515,19 @@ export const AuthPage: React.FC = () => {
                       ? 'Kirim Link Reset Password'
                       : 'Simpan Password Baru'}
             </button>
+
+            {activeMode === 'signin' && (
+              <div className="text-center text-[11px] text-slate-500">
+                Belum dapat email verifikasi?{' '}
+                <button
+                  type="button"
+                  onClick={() => void handleResendVerification()}
+                  className="bg-transparent text-rose-600 font-bold hover:underline cursor-pointer"
+                >
+                  Kirim ulang
+                </button>
+              </div>
+            )}
 
             {(activeMode === 'signin' || activeMode === 'signup') && (
               <div className="text-center text-xs font-medium text-slate-500 pt-1">
