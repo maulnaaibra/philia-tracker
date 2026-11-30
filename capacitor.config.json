@@ -1,0 +1,11 @@
+﻿{
+  "appId": "id.nihongotracker.philiatracker",
+  "appName": "Philia Tracker",
+  "webDir": "dist",
+  "android": {
+    "allowMixedContent": true
+  },
+  "server": {
+    "androidScheme": "https"
+  }
+}

@@ -16,6 +16,8 @@
     "desktop:dist": "npm run build && electron-builder --win"
   },
   "dependencies": {
+    "@capacitor/android": "^7.6.11",
+    "@capacitor/core": "^7.6.11",
     "@supabase/supabase-js": "^2.119.2",
     "jszip": "^3.10.2",
     "lucide-react": "^1.76.0",
@@ -26,6 +28,7 @@
     "recharts": "^3.11.0"
   },
   "devDependencies": {
+    "@capacitor/cli": "^7.6.11",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^24.19.2",
     "@types/react": "^19.3.0",

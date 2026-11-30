@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Philia Tracker</string>
+    <string name="title_activity_main">Philia Tracker</string>
+    <string name="package_name">id.nihongotracker.philiatracker</string>
+    <string name="custom_url_scheme">id.nihongotracker.philiatracker</string>
+</resources>
