@@ -111,7 +111,7 @@ function scheduleDeepL(text: string, lang: string): Promise<string | null> {
     deeplTimer = setTimeout(() => {
       deeplTimer = null;
       void flushDeepL();
-    }, 120);
+    }, 60);
   });
 }
 
@@ -138,7 +138,7 @@ async function flushDeepL(): Promise<void> {
     deeplTimer = setTimeout(() => {
       deeplTimer = null;
       void flushDeepL();
-    }, 120);
+    }, 60);
   }
 
   try {
@@ -214,7 +214,7 @@ let queue: Array<() => Promise<void>> = [];
 let running = 0;
 
 function pump() {
-  while (running < 5 && queue.length) {
+  while (running < 12 && queue.length) {
     const task = queue.shift();
     if (!task) return;
     running += 1;
