@@ -52,6 +52,7 @@ import { UserAvatar } from '../components/UserAvatar';
 import { useAuth } from '../context/AuthContext';
 import { PhiliaLogo } from '../components/PhiliaLogo';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
+import { CATALOG_TOTAL } from '../lib/mediaCovers';
 import { useI18n } from '../lib/i18n';
 
 interface CatalogPreviewItem {
@@ -499,7 +500,7 @@ export const LandingPage: React.FC = () => {
 
           <div className="flex flex-wrap items-center justify-center gap-2 pt-3 text-xs font-semibold text-slate-600 animate-fade-up delay-2">
             {[
-              t('landing.chipCatalog'),
+              t('landing.chipCatalog', { count: CATALOG_TOTAL.toLocaleString('id-ID') }),
               t('landing.chipAnalytics'),
               t('landing.chipTracker'),
               t('landing.chipTheme'),
@@ -832,7 +833,7 @@ export const LandingPage: React.FC = () => {
                   PREVIEW KATALOG MEDIA
                 </div>
                 <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 app-canvas-title">
-                  {t('landing.sectionCatalog')}
+                  {t('landing.sectionCatalog', { count: CATALOG_TOTAL.toLocaleString('id-ID') })}
                 </h2>
                 <p className="text-sm font-medium text-slate-600 app-canvas-subtitle">
                   Berikut 6 contoh tampilan media dari Novel, Anime, Manga,
@@ -895,7 +896,7 @@ export const LandingPage: React.FC = () => {
             <div className="card-pro landing-accent-panel p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
               <div className="space-y-1">
                 <div className="text-sm font-extrabold text-slate-900">
-                  Ingin membuka seluruh 1.130+ katalog &amp; Reader Novel Yomitan?
+                  Ingin membuka seluruh {CATALOG_TOTAL.toLocaleString('id-ID')}+ katalog &amp; Reader Novel Yomitan?
                 </div>
                 <p className="text-xs font-medium text-slate-600">
                   Pencarian penuh, filter JLPT, simpan ke Daftar Saya, dan tombol

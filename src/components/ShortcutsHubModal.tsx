@@ -399,10 +399,7 @@ interface CatalogMinimalEntry {
   ranking: string;
 }
 
-const QUICK_SEARCH_CATALOG = (rawCatalog as CatalogMinimalEntry[]).slice(
-  0,
-  1130
-);
+const QUICK_SEARCH_CATALOG = rawCatalog as CatalogMinimalEntry[];
 
 interface ShortcutsHubModalProps {
   isOpen: boolean;

@@ -138,12 +138,12 @@ const ID: Dict = {
 
   'landing.heroDesc':
     'Catat setiap sesi menonton anime, membaca novel, manga, visual novel, podcast, hingga review Anki dalam satu dashboard modern.',
-  'landing.chipCatalog': '1.130+ Katalog Media Bergambar',
+  'landing.chipCatalog': '{count}+ Katalog Media Bergambar',
   'landing.chipAnalytics': 'Analitik & Tahap JLPT N5–N1',
   'landing.chipTracker': 'Desktop Tracker + AnkiConnect',
   'landing.chipTheme': 'Tema & Background Kustom',
   'landing.sectionCalculator': 'Kalkulator Target & Estimasi JLPT',
-  'landing.sectionCatalog': 'Cuplikan 1.130+ Katalog Media Immersion',
+  'landing.sectionCatalog': 'Cuplikan {count}+ Katalog Media Immersion',
   'landing.sectionFeatures': 'Dirancang untuk Pelajar Bahasa Jangka Panjang',
   'landing.sectionCommunity': 'Peringkat & Aktivitas Pelajar',
   'landing.topLearners': 'Top Pelajar Aktif (Live Database)',
@@ -307,12 +307,12 @@ const EN: Dict = {
 
   'landing.heroDesc':
     'Track every anime, novel, manga, visual novel, podcast, and Anki review session in one modern dashboard.',
-  'landing.chipCatalog': '1,130+ Illustrated Media Catalog',
+  'landing.chipCatalog': '{count}+ Illustrated Media Catalog',
   'landing.chipAnalytics': 'JLPT N5–N1 Analytics & Stages',
   'landing.chipTracker': 'Desktop Tracker + AnkiConnect',
   'landing.chipTheme': 'Custom Themes & Backgrounds',
   'landing.sectionCalculator': 'JLPT Target & Estimate Calculator',
-  'landing.sectionCatalog': 'A Glimpse of 1,130+ Immersion Media',
+  'landing.sectionCatalog': 'A Glimpse of {count}+ Immersion Media',
   'landing.sectionFeatures': 'Built for Long-Term Language Learners',
   'landing.sectionCommunity': 'Learner Rankings & Activity',
   'landing.topLearners': 'Top Active Learners (Live Database)',
@@ -476,12 +476,12 @@ const JA: Dict = {
 
   'landing.heroDesc':
     'アニメ、小説、マンガ、ビジュアルノベル、ポッドキャスト、Anki の復習まで、すべてのセッションを 1 つのモダンなダッシュボードで記録。',
-  'landing.chipCatalog': '1,130+ イラスト付きメディアカタログ',
+  'landing.chipCatalog': '{count}+ イラスト付きメディアカタログ',
   'landing.chipAnalytics': 'JLPT N5–N1 分析とステージ',
   'landing.chipTracker': 'デスクトップトラッカー + AnkiConnect',
   'landing.chipTheme': 'カスタムテーマと背景',
   'landing.sectionCalculator': 'JLPT 目標と推定計算機',
-  'landing.sectionCatalog': '1,130+ イマージョンメディアの抜粋',
+  'landing.sectionCatalog': '{count}+ イマージョンメディアの抜粋',
   'landing.sectionFeatures': '長期的に学ぶ学習者のために設計',
   'landing.sectionCommunity': '学習者ランキングと活動',
   'landing.topLearners': 'トップアクティブ学習者（ライブデータ）',

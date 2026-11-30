@@ -7,6 +7,8 @@ const ANILIST_ENDPOINT = 'https://graphql.anilist.co';
 
 const inflightRequests = new Map<string, Promise<string | null>>();
 
+export const CATALOG_TOTAL = (rawCatalog as unknown[]).length;
+
 const CATALOG_COVER_BY_TITLE = new Map<string, string>();
 for (const entry of rawCatalog as Array<{
   title?: string;

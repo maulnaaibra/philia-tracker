@@ -108,6 +108,7 @@ import { MediaCatalogBrowser } from '../components/MediaCatalogBrowser';
 import { pullCloudLibraryState } from '../lib/libraryCloudSync';
 import { PhiliaLogo } from '../components/PhiliaLogo';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
+import { CATALOG_TOTAL } from '../lib/mediaCovers';
 import { useI18n } from '../lib/i18n';
 import {
   LeftSidebarNavigation,
@@ -2233,7 +2234,7 @@ export const DashboardPage: React.FC = () => {
             <div className="flex items-start justify-between gap-3 flex-wrap">
               <div>
                 <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 app-canvas-title">
-                  Katalog 1.130+ Media & Live Search Semua Judul
+                  Katalog {CATALOG_TOTAL.toLocaleString('id-ID')}+ Media & Live Search Semua Judul
                 </h2>
                 <p className="text-xs font-medium text-slate-500 app-canvas-subtitle mt-0.5">
                   Anime Bettermelon lengkap dengan level bahasa JLPT, Novel Yatsu
