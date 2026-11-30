@@ -106,43 +106,49 @@ export async function signUpWithPhoneOrFallback(input: PhoneAuthInput): Promise<
     };
   }
 
-  const fallback = await supabase.auth.signUp({
-    email: input.syntheticEmail,
-    password: input.password,
-    options: {
-      data: {
-        ...metadata,
-        username:
-          (input.fullName || '').trim().toLowerCase().replace(/[^a-z0-9_.-]/g, '') ||
-          undefined,
-      },
+  // Buat akun lewat Edge Function (email sintetis langsung terkonfirmasi),
+  // supaya tetap bisa dipakai walau "Confirm email" menyala.
+  const created = await supabase.functions.invoke('phone-signup', {
+    body: {
+      phone: input.e164,
+      password: input.password,
+      fullName: metadata.full_name ?? '',
     },
   });
 
-  if (fallback.error) {
-    const raw = fallback.error.message;
-    if (/already registered|already exists/i.test(raw)) {
-      return {
-        usedFallback: true,
-        hasSession: false,
-        error: new Error(
-          'Nomor telepon ini sudah terdaftar. Silakan masuk dengan password Anda.'
-        ),
-      };
+  if (created.error) {
+    // Mungkin nomornya sudah terdaftar -> coba langsung masuk dengan password.
+    const signIn = await supabase.auth.signInWithPassword({
+      email: input.syntheticEmail,
+      password: input.password,
+    });
+    if (!signIn.error) {
+      await syncProfilePhone(input.e164);
+      return { usedFallback: true, hasSession: true, error: null };
     }
     return {
       usedFallback: true,
       hasSession: false,
-      error: toError(fallback.error, 'Gagal membuat akun.'),
+      error: new Error(
+        'Nomor telepon ini sudah terdaftar. Masuk dengan password Anda, atau pakai nomor lain.'
+      ),
     };
   }
 
-  if (fallback.data.session) await syncProfilePhone(input.e164);
-  return {
-    usedFallback: true,
-    hasSession: Boolean(fallback.data.session),
-    error: null,
-  };
+  const signedIn = await supabase.auth.signInWithPassword({
+    email: input.syntheticEmail,
+    password: input.password,
+  });
+  if (signedIn.error) {
+    return {
+      usedFallback: true,
+      hasSession: false,
+      error: toError(signedIn.error, 'Akun dibuat, silakan masuk.'),
+    };
+  }
+
+  await syncProfilePhone(input.e164);
+  return { usedFallback: true, hasSession: true, error: null };
 }
 
 export async function syncProfilePhone(e164: string): Promise<void> {
