@@ -568,19 +568,6 @@ html[data-theme="dark"] [data-mobile-drawer="true"] {
   scrollbar-width: none;
 }
 
-/* Philia logo: versi gelap hanya aktif di dark mode */
-.philia-logo-dark {
-  display: none;
-}
-
-html[data-theme="dark"] .philia-logo-dark {
-  display: block;
-}
-
-html[data-theme="dark"] .philia-logo-light {
-  display: none;
-}
-
 /* Translucent Glass Inner Surfaces in Dark Mode (scoped safely away from Novel Reader paper themes) */
 html[data-theme="dark"] :is(#root, [data-mobile-bottom-nav="true"], [data-mobile-drawer="true"]) .bg-white:not(.text-slate-950):not(.jp-color-swatch),
 html[data-theme="dark"] :is(#root, [data-mobile-bottom-nav="true"], [data-mobile-drawer="true"]) .bg-white\/80:not(.jp-color-swatch),

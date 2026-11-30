@@ -1,49 +1,56 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Philia Tracker">
   <defs>
-    <linearGradient id="philiaSky" x1="0.15" y1="0" x2="0.85" y2="1">
-      <stop offset="0" stop-color="#8be9ff"/>
-      <stop offset="0.45" stop-color="#4cc8f7"/>
-      <stop offset="1" stop-color="#1a9bea"/>
+    <linearGradient id="philiaSky" x1="0" y1="0" x2="1" y2="0.35">
+      <stop offset="0" stop-color="#2f80f7"/>
+      <stop offset="0.55" stop-color="#4fc9f4"/>
+      <stop offset="1" stop-color="#7ff0f5"/>
     </linearGradient>
-    <clipPath id="philiaCircle">
-      <circle cx="256" cy="256" r="244"/>
-    </clipPath>
-    <filter id="philiaSoft" x="-20%" y="-20%" width="140%" height="140%">
-      <feGaussianBlur stdDeviation="3"/>
+    <filter id="philiaGlow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="3.2" result="b"/>
+      <feMerge>
+        <feMergeNode in="b"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
     </filter>
+    <clipPath id="philiaClip">
+      <rect width="512" height="512" rx="56"/>
+    </clipPath>
   </defs>
 
-  <circle cx="256" cy="256" r="248" fill="#eaf9ff"/>
-  <circle cx="256" cy="256" r="244" fill="url(#philiaSky)"/>
+  <g clip-path="url(#philiaClip)">
+    <rect width="512" height="512" fill="url(#philiaSky)"/>
 
-  <g clip-path="url(#philiaCircle)">
-    <path d="M-20 120 C 90 40, 210 20, 330 -10 L 330 30 C 210 60, 100 90, -20 175 Z" fill="#ffffff" opacity="0.92"/>
-    <path d="M-20 170 C 110 85, 240 60, 360 30 L 360 58 C 240 88, 120 120, -20 215 Z" fill="#ffffff" opacity="0.8"/>
-    <path d="M540 402 C 430 470, 300 486, 180 512 L 180 480 C 300 452, 420 425, 540 350 Z" fill="#ffffff" opacity="0.9"/>
-    <path d="M540 352 C 415 430, 290 462, 165 500 L 165 470 C 290 432, 410 400, 540 315 Z" fill="#ffffff" opacity="0.7"/>
-  </g>
+    <!-- gelombang kiri atas -->
+    <g fill="none" stroke="#ffffff" stroke-linecap="round" opacity="0.85">
+      <path d="M-30 150 C 60 130, 120 80, 165 20" stroke-width="2.6"/>
+      <path d="M-30 120 C 70 100, 140 55, 195 -10" stroke-width="2.6"/>
+      <path d="M-30 92 C 80 72, 160 28, 228 -30" stroke-width="2.6"/>
+      <path d="M-30 205 C 90 185, 165 130, 215 60" stroke-width="2.6" opacity="0.7"/>
+    </g>
 
-  <circle cx="256" cy="256" r="232" fill="none" stroke="#ffffff" stroke-opacity="0.55" stroke-width="2"/>
+    <!-- gelombang kanan bawah -->
+    <g fill="none" stroke="#ffffff" stroke-linecap="round" opacity="0.85">
+      <path d="M542 330 C 470 360, 410 420, 360 512" stroke-width="2.6"/>
+      <path d="M542 370 C 460 400, 390 465, 340 542" stroke-width="2.6"/>
+      <path d="M542 412 C 450 442, 372 505, 318 542" stroke-width="2.6"/>
+      <path d="M542 455 C 440 482, 360 530, 300 542" stroke-width="2.6" opacity="0.7"/>
+    </g>
 
-  <g fill="#ffffff" font-family="Georgia, 'Times New Roman', serif">
-    <text x="150" y="214" font-size="46" text-anchor="middle">Philia</text>
-    <text x="352" y="408" font-size="46" text-anchor="middle">Space</text>
-  </g>
+    <!-- karakter utama -->
+    <g fill="#ffffff" font-family="'Yu Mincho', 'MS Mincho', 'Hiragino Mincho ProN', Georgia, serif" text-anchor="middle" filter="url(#philiaGlow)">
+      <text x="258" y="272" font-size="196">愛</text>
+      <text x="258" y="430" font-size="182">問</text>
+    </g>
 
-  <g fill="#ffffff" font-family="'Yu Mincho', 'MS Mincho', 'Hiragino Mincho ProN', serif" text-anchor="middle">
-    <text x="262" y="300" font-size="196" letter-spacing="2">愛</text>
-    <text x="262" y="432" font-size="150" letter-spacing="2">問</text>
-  </g>
-
-  <g fill="#ffffff">
-    <path d="M398 176 C400 194 404 198 422 200 C404 202 400 206 398 224 C396 206 392 202 374 200 C392 198 396 194 398 176 Z"/>
-    <path d="M368 246 C369.5 258 372 260.5 384 262 C372 263.5 369.5 266 368 278 C366.5 266 364 263.5 352 262 C364 260.5 366.5 258 368 246 Z" opacity="0.95"/>
-    <path d="M108 318 C110 338 114.5 342.5 134 344 C114.5 345.5 110 350 108 370 C106 350 101.5 345.5 82 344 C101.5 342.5 106 338 108 318 Z"/>
-    <path d="M148 384 C149.3 395 151.5 397.2 162 398 C151.5 398.8 149.3 401 148 412 C146.7 401 144.5 398.8 134 398 C144.5 397.2 146.7 395 148 384 Z" opacity="0.9"/>
-  </g>
-
-  <g fill="none" stroke="#ffffff" stroke-width="3">
-    <circle cx="72" cy="424" r="15" opacity="0.75"/>
-    <circle cx="166" cy="452" r="11" opacity="0.65"/>
+    <!-- sparkle -->
+    <g fill="#ffffff" filter="url(#philiaGlow)">
+      <path d="M392 168 C394 190 399 195 421 197 C399 199 394 204 392 226 C390 204 385 199 363 197 C385 195 390 190 392 168 Z"/>
+      <path d="M338 238 C339.5 252 342.5 255 356 256.5 C342.5 258 339.5 261 338 275 C336.5 261 333.5 258 320 256.5 C333.5 255 336.5 252 338 238 Z" opacity="0.95"/>
+      <path d="M140 282 C142 302 146.5 306.5 166 308.5 C146.5 310.5 142 315 140 335 C138 315 133.5 310.5 114 308.5 C133.5 306.5 138 302 140 282 Z"/>
+      <path d="M166 318 C167 328 169 330 179 331 C169 332 167 334 166 344 C165 334 163 332 153 331 C163 330 165 328 166 318 Z" opacity="0.9"/>
+      <path d="M122 384 C123.5 398 126.5 401 140 402.5 C126.5 404 123.5 407 122 421 C120.5 407 117.5 404 104 402.5 C117.5 401 120.5 398 122 384 Z" opacity="0.85"/>
+      <path d="M100 412 C101 424 103 426 115 427 C103 428 101 430 100 442 C99 430 97 428 85 427 C97 426 99 424 100 412 Z" opacity="0.8"/>
+      <path d="M76 386 C77 396 79 398 89 399 C79 400 77 402 76 412 C75 402 73 400 63 399 C73 398 75 396 76 386 Z" opacity="0.75"/>
+    </g>
   </g>
 </svg>
