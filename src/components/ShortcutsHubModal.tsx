@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Award,
   BarChart3,
+  MessageSquare,
   ChevronLeft,
   ChevronRight,
   Command,
@@ -321,6 +322,7 @@ export const LeftSidebarNavigation: React.FC<LeftSidebarNavigationProps> = ({
     { id: 'goals', label: 'Goals', icon: Target },
     { id: 'achievements', label: 'Achievements', icon: Award },
     { id: 'activity', label: 'Activity', icon: History },
+    { id: 'messages', label: 'Pesan', icon: MessageSquare },
     {
       id: 'devices',
       label: 'Devices',
