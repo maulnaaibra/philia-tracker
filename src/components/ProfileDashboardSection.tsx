@@ -51,6 +51,21 @@ import {
 import { useI18n } from '../lib/i18n';
 import type { CommunityLearner } from '../lib/publicShowcase';
 import { getLanguageLevels } from '../utils/stats';
+
+const LEARNING_LANGUAGES = [
+  'Japanese',
+  'English',
+  'Korean',
+  'Mandarin',
+  'Spanish',
+  'French',
+  'German',
+  'Arabic',
+  'Russian',
+  'Portuguese',
+  'Italian',
+  'Other',
+];
 import {
   getCategoryMeta,
   PRIMARY_CATEGORIES,
@@ -980,6 +995,46 @@ export const ProfileDashboardSection: React.FC<
                 </button>
               )}
             </div>
+          </div>
+
+          {/* Target bahasa yang sedang dipelajari */}
+          <div className="p-4 rounded-xl bg-rose-50/60 border border-rose-200/80 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label
+                htmlFor="target-language"
+                className="text-xs font-bold text-slate-800"
+              >
+                Target Bahasa
+              </label>
+              <span className="text-[11px] text-slate-500">
+                Level di bawah mengikuti bahasa ini
+              </span>
+            </div>
+            <select
+              id="target-language"
+              value={form.target_language}
+              onChange={(e) => {
+                const next = e.target.value;
+                const codes = getLanguageLevels(next).map((l) => l.code);
+                setForm((prev) => ({
+                  ...prev,
+                  target_language: next,
+                  jlpt_level: codes.includes(prev.jlpt_level)
+                    ? prev.jlpt_level
+                    : ('auto' as typeof prev.jlpt_level),
+                  jlpt_target: (codes.includes(prev.jlpt_target)
+                    ? prev.jlpt_target
+                    : codes[0]) as typeof prev.jlpt_target,
+                }));
+              }}
+              className="w-full sm:max-w-xs px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-slate-900 focus:outline-none focus:border-rose-500"
+            >
+              {LEARNING_LANGUAGES.map((lang) => (
+                <option key={lang} value={lang}>
+                  {lang}
+                </option>
+              ))}
+            </select>
           </div>
 
           {/* Current JLPT Level, JLPT Target, Location, Discord */}
