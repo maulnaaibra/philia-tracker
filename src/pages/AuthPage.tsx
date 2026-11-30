@@ -27,6 +27,8 @@ import {
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { GoogleSignInButton } from '../components/GoogleSignInButton';
 import { DiscordSignInButton } from '../components/DiscordSignInButton';
+import { LanguageSwitcher } from '../components/LanguageSwitcher';
+import { useI18n } from '../lib/i18n';
 import { useAuth } from '../context/AuthContext';
 import { PhiliaLogo } from '../components/PhiliaLogo';
 
@@ -34,6 +36,7 @@ type AuthMode = 'signin' | 'signup' | 'forgot' | 'reset';
 type LoginMethod = 'email' | 'phone';
 
 export const AuthPage: React.FC = () => {
+  const { t } = useI18n();
   const {
     user,
     loading,
@@ -285,6 +288,8 @@ export const AuthPage: React.FC = () => {
           </div>
         )}
 
+        <div className="flex justify-end"><LanguageSwitcher /></div>
+
         <div className="card-pro p-6 sm:p-7 space-y-5 animate-scale-in">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3">
@@ -292,9 +297,9 @@ export const AuthPage: React.FC = () => {
               <div>
                 <h1 className="text-lg font-extrabold text-slate-900 leading-tight">
                   {activeMode === 'signin'
-                    ? 'Masuk ke Philia Tracker'
+                    ? t('auth.signinTitle')
                     : activeMode === 'signup'
-                      ? 'Buat Akun Baru'
+                      ? t('auth.signupTitle')
                       : activeMode === 'forgot'
                         ? 'Reset Password'
                         : 'Atur Password Baru'}
@@ -320,7 +325,7 @@ export const AuthPage: React.FC = () => {
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  Masuk Akun
+                  {t('auth.signinTab')}
                 </button>
                 <button
                   type="button"
@@ -331,7 +336,7 @@ export const AuthPage: React.FC = () => {
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  Daftar Baru
+                  {t('auth.signupTab')}
                 </button>
               </div>
 
@@ -346,7 +351,7 @@ export const AuthPage: React.FC = () => {
                   }`}
                 >
                   <Mail className="w-3.5 h-3.5" />
-                  <span>Email</span>
+                  <span>{t('auth.email')}</span>
                 </button>
                 <button
                   type="button"
@@ -358,7 +363,7 @@ export const AuthPage: React.FC = () => {
                   }`}
                 >
                   <Phone className="w-3.5 h-3.5" />
-                  <span>Nomor Telepon</span>
+                  <span>{t('auth.phone')}</span>
                 </button>
               </div>
             </div>
@@ -447,7 +452,7 @@ export const AuthPage: React.FC = () => {
                   onClick={() => setMode('forgot')}
                   className="text-xs font-semibold text-slate-500 hover:text-rose-600 hover:underline cursor-pointer"
                 >
-                  Lupa password?
+                  {t('auth.forgot')}
                 </button>
               </div>
             )}
@@ -477,7 +482,7 @@ export const AuthPage: React.FC = () => {
             <>
               <div className="flex items-center gap-3 text-xs font-semibold text-slate-400">
                 <div className="h-px flex-1 bg-slate-200" />
-                <span>opsi lain</span>
+                <span>{t('auth.otherOptions')}</span>
                 <div className="h-px flex-1 bg-slate-200" />
               </div>
 

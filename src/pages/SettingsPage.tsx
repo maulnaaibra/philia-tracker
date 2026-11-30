@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  Languages,
   ArrowLeft,
   Download,
   Palette,
@@ -18,10 +19,13 @@ import {
   saveUserGoals,
 } from '../lib/demoData';
 import { useAuth } from '../context/AuthContext';
+import { LanguageSwitcher } from '../components/LanguageSwitcher';
+import { useI18n } from '../lib/i18n';
 import type { ImmersionLog } from '../types';
 import { getLocalDateString } from '../utils/stats';
 
 export const SettingsPage: React.FC = () => {
+  const { t } = useI18n();
   const { user, profile, refreshProfile } = useAuth();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [backingUp, setBackingUp] = useState(false);
@@ -147,6 +151,25 @@ export const SettingsPage: React.FC = () => {
           <ArrowLeft className="w-4 h-4" />
           Kembali ke Dashboard
         </Link>
+
+        <div className="card-pro p-6 space-y-3">
+          <div className="flex items-start gap-3">
+            <div className="p-2.5 rounded-xl bg-sky-50 border border-sky-200 text-sky-600">
+              <Languages className="w-5 h-5" />
+            </div>
+            <div className="flex-1">
+              <h2 className="text-base font-extrabold text-slate-900">
+                {t('settings.language')}
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                {t('settings.languageHint')}
+              </p>
+              <div className="mt-2">
+                <LanguageSwitcher />
+              </div>
+            </div>
+          </div>
+        </div>
 
         <div className="card-pro p-6 space-y-5">
           <div className="flex items-start gap-3">

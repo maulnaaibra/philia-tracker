@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { SuwayomiBrowser } from './SuwayomiBrowser';
+import { useI18n } from '../lib/i18n';
 import {
   DEFAULT_SOURCE_REPOS,
   fetchMangaDexChapters,
@@ -46,6 +47,7 @@ const NOVEL_LINKS = [
 ];
 
 export const BrowseSection: React.FC = () => {
+  const { t } = useI18n();
   const [tab, setTab] = useState<BrowseTab>('manga');
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(false);
@@ -234,7 +236,7 @@ export const BrowseSection: React.FC = () => {
           </div>
           <div>
             <h2 className="text-lg sm:text-xl font-extrabold text-slate-900">
-              Browse &amp; Streaming
+              {t('browse.title')}
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
               Manga, anime, dan novel langsung dari web — plus kelola repo
@@ -249,7 +251,7 @@ export const BrowseSection: React.FC = () => {
             className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-rose-50 border border-slate-200 hover:border-rose-300 text-xs font-bold text-slate-700 hover:text-rose-700 inline-flex items-center gap-1.5 transition cursor-pointer"
           >
             <Globe className="w-3.5 h-3.5" />
-            Kelola Sumber ({repoCount})
+            {t('browse.manageSources', { count: repoCount })}
           </button>
           <button
             type="button"
@@ -267,10 +269,10 @@ export const BrowseSection: React.FC = () => {
         <div className="inline-flex p-1 rounded-xl bg-slate-100 border border-slate-200">
           {(
             [
-              { id: 'manga', label: 'Manga', icon: BookOpen },
-              { id: 'anime', label: 'Anime', icon: Tv },
-              { id: 'novel', label: 'Novel', icon: BookOpen },
-              { id: 'extension', label: 'Extension', icon: Globe },
+              { id: 'manga', label: t('browse.tabManga'), icon: BookOpen },
+              { id: 'anime', label: t('browse.tabAnime'), icon: Tv },
+              { id: 'novel', label: t('browse.tabNovel'), icon: BookOpen },
+              { id: 'extension', label: t('browse.tabExtension'), icon: Globe },
             ] as const
           ).map((item) => {
             const Icon = item.icon;
@@ -312,8 +314,8 @@ export const BrowseSection: React.FC = () => {
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={
                   tab === 'manga'
-                    ? 'Cari manga (contoh: Frieren)'
-                    : 'Cari anime (contoh: Sousou no Frieren)'
+                    ? t('browse.searchManga')
+                    : t('browse.searchAnime')
                 }
                 className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-slate-900 focus:outline-none focus:border-rose-500 focus:bg-white"
               />
@@ -375,7 +377,7 @@ export const BrowseSection: React.FC = () => {
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
                 <h4 className="text-xs font-bold text-slate-700">
-                  Chapter ({chapters.length})
+                  {t('browse.chapters', { count: chapters.length })}
                 </h4>
                 <span className="text-[10px] font-mono text-slate-400">
                   Bahasa Indonesia / English
@@ -387,7 +389,7 @@ export const BrowseSection: React.FC = () => {
                 </div>
               ) : chapters.length === 0 ? (
                 <div className="p-4 text-center text-xs text-slate-500 bg-slate-50 rounded-xl border border-slate-200/70">
-                  Belum ada chapter publik untuk judul ini.
+                  {t('browse.noChapters')}
                 </div>
               ) : (
                 <div className="max-h-72 overflow-y-auto divide-y divide-slate-100 rounded-xl border border-slate-200">
@@ -450,7 +452,7 @@ export const BrowseSection: React.FC = () => {
             ))}
             {!loading && mangaResults.length === 0 && (
               <div className="sm:col-span-2 xl:col-span-3 p-8 text-center text-xs text-slate-500 bg-slate-50 rounded-xl border border-slate-200/70">
-                Tidak ada hasil. Coba kata kunci lain.
+                {t('browse.noResult')}
               </div>
             )}
           </div>
@@ -504,7 +506,7 @@ export const BrowseSection: React.FC = () => {
           ))}
           {!loading && animeResults.length === 0 && (
             <div className="sm:col-span-2 xl:col-span-3 p-8 text-center text-xs text-slate-500 bg-slate-50 rounded-xl border border-slate-200/70">
-              Cari judul anime untuk melihat info &amp; trailer.
+              {t('browse.searchNovel')}
             </div>
           )}
         </div>

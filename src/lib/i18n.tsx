@@ -1,0 +1,446 @@
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
+
+export type Language = 'id' | 'en' | 'ja';
+
+export const LANGUAGES: Array<{ id: Language; label: string; short: string }> = [
+  { id: 'id', label: 'Bahasa Indonesia', short: 'ID' },
+  { id: 'en', label: 'English', short: 'EN' },
+  { id: 'ja', label: '日本語', short: 'JA' },
+];
+
+const STORAGE_KEY = 'immersiontrack_language_v1';
+
+type Dict = Record<string, string>;
+
+const ID: Dict = {
+  'nav.overview': 'Overview',
+  'nav.leaderboard': 'Leaderboard',
+  'nav.profile': 'Profil',
+  'nav.library': 'Library',
+  'nav.browse': 'Browse',
+  'nav.catalog': 'Katalog',
+  'nav.stats': 'Stats',
+  'nav.goals': 'Goals',
+  'nav.achievements': 'Achievements',
+  'nav.activity': 'Activity',
+  'nav.devices': 'Devices',
+  'nav.section': 'Navigasi',
+
+  'header.openMenu': 'Buka menu navigasi',
+  'header.darkTheme': 'Tema Gelap',
+  'header.lightTheme': 'Tema Terang',
+  'header.shortcuts': 'Shortcuts',
+  'header.cloudSynced': 'Cloud Synced',
+  'header.logSession': 'Catat Sesi',
+  'header.logShort': 'Log',
+  'header.settings': 'Pengaturan & Background',
+  'header.logout': 'Keluar',
+  'header.leaderboard': 'Leaderboard',
+  'header.openLeaderboard': 'Buka Leaderboard & Peringkat Komunitas',
+  'header.openShortcuts': 'Buka Pintasan & Command Palette',
+
+  'common.refresh': 'Refresh',
+  'common.search': 'Cari',
+  'common.save': 'Simpan',
+  'common.cancel': 'Batal',
+  'common.close': 'Tutup',
+  'common.loading': 'Memuat...',
+  'common.back': 'Kembali',
+  'common.profile': 'Profil',
+  'common.sessions': 'sesi',
+  'common.hours': 'jam',
+  'common.minutes': 'mnt',
+  'common.cards': 'kartu',
+  'common.days': 'hari',
+  'common.you': 'Anda',
+  'common.level': 'Level',
+
+  'leaderboard.title': 'Leaderboard & Peringkat Komunitas',
+  'leaderboard.subtitle': 'Data asli {count} pelajar aktif dari database — foto profil, progres JLPT, dan streak.',
+  'leaderboard.position': 'Posisi Anda: #{rank} / {total}',
+  'leaderboard.editProfile': 'Edit Foto & Profil Saya',
+  'leaderboard.allRanks': 'Semua Peringkat Pelajar ({count})',
+  'leaderboard.sortBy': 'Urut Total Jam & Sesi',
+  'leaderboard.feed': 'Aktivitas Komunitas Terbaru',
+  'leaderboard.feedEmpty': 'Belum ada sesi immersion publik tercatat.',
+  'leaderboard.viewProfile': 'Cek Profil',
+  'leaderboard.myProfile': 'Profil Saya',
+  'leaderboard.connect': 'Hubungkan Discord / astraJLPT',
+
+  'astra.brand': 'astraJLPT · Philia Space',
+  'astra.subtitle': 'The Philia Space community ranking — terhubung dengan Philia Tracker.',
+  'astra.open': 'Buka Leaderboard Asli',
+  'astra.tabExam': 'JLPT exam',
+  'astra.tabWeek': 'This week',
+  'astra.tabCards': 'Known cards',
+  'astra.combined': 'Gabungan',
+  'astra.combinedTitle': 'Gabungan Immersion + astraJLPT ({count})',
+  'astra.syncMine': 'Sinkronkan Skor Saya',
+
+  'browse.title': 'Browse & Streaming',
+  'browse.subtitle': 'Manga, anime, dan novel langsung dari web — plus kelola repo extension.',
+  'browse.manageSources': 'Kelola Sumber ({count})',
+  'browse.tabManga': 'Manga',
+  'browse.tabAnime': 'Anime',
+  'browse.tabNovel': 'Novel',
+  'browse.tabExtension': 'Extension',
+  'browse.searchManga': 'Cari manga (contoh: Frieren)',
+  'browse.searchAnime': 'Cari anime (contoh: Sousou no Frieren)',
+  'browse.noResult': 'Tidak ada hasil. Coba kata kunci lain.',
+  'browse.chapters': 'Chapter ({count})',
+  'browse.noChapters': 'Belum ada chapter publik untuk judul ini.',
+  'browse.searchNovel': 'Cari judul anime untuk melihat info & trailer.',
+
+  'log.title': 'Catat Sesi Immersion',
+  'log.editTitle': 'Edit Sesi Immersion',
+  'log.mediaTitle': 'Judul Media / Konten',
+  'log.activityName': 'Nama Aktivitas',
+  'log.type': 'Tipe Media / Aktivitas',
+  'log.duration': 'Durasi (menit)',
+  'log.date': 'Tanggal',
+  'log.cardsMined': 'Kartu / Kosakata Baru',
+  'log.notes': 'Catatan Sesi (opsional)',
+  'log.save': 'Simpan Sesi',
+  'log.saveEdit': 'Simpan Perubahan',
+
+  'auth.signinTitle': 'Masuk ke Philia Tracker',
+  'auth.signupTitle': 'Buat Akun Baru',
+  'auth.signinTab': 'Masuk Akun',
+  'auth.signupTab': 'Daftar Baru',
+  'auth.email': 'Email',
+  'auth.phone': 'Nomor Telepon',
+  'auth.password': 'Password (min. 8 karakter)',
+  'auth.forgot': 'Lupa password?',
+  'auth.otherOptions': 'opsi lain',
+  'auth.google': 'Lanjutkan dengan Google',
+  'auth.discord': 'Lanjutkan dengan Discord',
+
+  'landing.navSummary': 'Ringkasan',
+  'landing.navCalculator': 'Kalkulator JLPT',
+  'landing.navCatalog': 'Katalog Media',
+  'landing.navFeatures': 'Fitur',
+  'landing.navLeaderboard': 'Leaderboard',
+  'landing.dashboard': 'Ke Dashboard Anda',
+  'landing.settings': 'Pengaturan & Background',
+  'landing.tagline': 'Platform Pelacakan & Analitik Immersion Bahasa',
+  'landing.heroLine1': 'Ukur Konsistensi & Progres',
+  'landing.heroLine2': 'Immersion Bahasamu',
+  'landing.cta': 'Lanjutkan Progres Saya',
+  'landing.login': 'Login / Daftar',
+
+  'settings.language': 'Bahasa Tampilan',
+  'settings.languageHint': 'Pilih bahasa antarmuka aplikasi.',
+};
+
+const EN: Dict = {
+  'nav.overview': 'Overview',
+  'nav.leaderboard': 'Leaderboard',
+  'nav.profile': 'Profile',
+  'nav.library': 'Library',
+  'nav.browse': 'Browse',
+  'nav.catalog': 'Catalog',
+  'nav.stats': 'Stats',
+  'nav.goals': 'Goals',
+  'nav.achievements': 'Achievements',
+  'nav.activity': 'Activity',
+  'nav.devices': 'Devices',
+  'nav.section': 'Navigation',
+
+  'header.openMenu': 'Open navigation menu',
+  'header.darkTheme': 'Dark theme',
+  'header.lightTheme': 'Light theme',
+  'header.shortcuts': 'Shortcuts',
+  'header.cloudSynced': 'Cloud synced',
+  'header.logSession': 'Log session',
+  'header.logShort': 'Log',
+  'header.settings': 'Settings & background',
+  'header.logout': 'Sign out',
+  'header.leaderboard': 'Leaderboard',
+  'header.openLeaderboard': 'Open community leaderboard',
+  'header.openShortcuts': 'Open shortcuts & command palette',
+
+  'common.refresh': 'Refresh',
+  'common.search': 'Search',
+  'common.save': 'Save',
+  'common.cancel': 'Cancel',
+  'common.close': 'Close',
+  'common.loading': 'Loading...',
+  'common.back': 'Back',
+  'common.profile': 'Profile',
+  'common.sessions': 'sessions',
+  'common.hours': 'hours',
+  'common.minutes': 'min',
+  'common.cards': 'cards',
+  'common.days': 'days',
+  'common.you': 'You',
+  'common.level': 'Level',
+
+  'leaderboard.title': 'Community Leaderboard & Rankings',
+  'leaderboard.subtitle': 'Live data of {count} active learners — profile photos, JLPT progress, and streaks.',
+  'leaderboard.position': 'Your position: #{rank} / {total}',
+  'leaderboard.editProfile': 'Edit My Photo & Profile',
+  'leaderboard.allRanks': 'All Learner Rankings ({count})',
+  'leaderboard.sortBy': 'Sorted by Hours & Sessions',
+  'leaderboard.feed': 'Recent Community Activity',
+  'leaderboard.feedEmpty': 'No public immersion sessions recorded yet.',
+  'leaderboard.viewProfile': 'View Profile',
+  'leaderboard.myProfile': 'My Profile',
+  'leaderboard.connect': 'Connect Discord / astraJLPT',
+
+  'astra.brand': 'astraJLPT · Philia Space',
+  'astra.subtitle': 'The Philia Space community ranking — connected to Philia Tracker.',
+  'astra.open': 'Open Original Leaderboard',
+  'astra.tabExam': 'JLPT exam',
+  'astra.tabWeek': 'This week',
+  'astra.tabCards': 'Known cards',
+  'astra.combined': 'Combined',
+  'astra.combinedTitle': 'Immersion + astraJLPT Combined ({count})',
+  'astra.syncMine': 'Sync My Score',
+
+  'browse.title': 'Browse & Streaming',
+  'browse.subtitle': 'Manga, anime, and novels right in the browser — plus extension repo management.',
+  'browse.manageSources': 'Manage Sources ({count})',
+  'browse.tabManga': 'Manga',
+  'browse.tabAnime': 'Anime',
+  'browse.tabNovel': 'Novel',
+  'browse.tabExtension': 'Extension',
+  'browse.searchManga': 'Search manga (e.g. Frieren)',
+  'browse.searchAnime': 'Search anime (e.g. Sousou no Frieren)',
+  'browse.noResult': 'No results. Try another keyword.',
+  'browse.chapters': 'Chapters ({count})',
+  'browse.noChapters': 'No public chapters for this title yet.',
+  'browse.searchNovel': 'Search an anime title to see info & trailers.',
+
+  'log.title': 'Log Immersion Session',
+  'log.editTitle': 'Edit Immersion Session',
+  'log.mediaTitle': 'Media / Content Title',
+  'log.activityName': 'Activity Name',
+  'log.type': 'Media / Activity Type',
+  'log.duration': 'Duration (minutes)',
+  'log.date': 'Date',
+  'log.cardsMined': 'Cards / New Vocabulary',
+  'log.notes': 'Session Notes (optional)',
+  'log.save': 'Save Session',
+  'log.saveEdit': 'Save Changes',
+
+  'auth.signinTitle': 'Sign in to Philia Tracker',
+  'auth.signupTitle': 'Create New Account',
+  'auth.signinTab': 'Sign In',
+  'auth.signupTab': 'Sign Up',
+  'auth.email': 'Email',
+  'auth.phone': 'Phone Number',
+  'auth.password': 'Password (min. 8 characters)',
+  'auth.forgot': 'Forgot password?',
+  'auth.otherOptions': 'other options',
+  'auth.google': 'Continue with Google',
+  'auth.discord': 'Continue with Discord',
+
+  'landing.navSummary': 'Overview',
+  'landing.navCalculator': 'JLPT Calculator',
+  'landing.navCatalog': 'Media Catalog',
+  'landing.navFeatures': 'Features',
+  'landing.navLeaderboard': 'Leaderboard',
+  'landing.dashboard': 'Go to Dashboard',
+  'landing.settings': 'Settings & Background',
+  'landing.tagline': 'Language Immersion Tracking & Analytics Platform',
+  'landing.heroLine1': 'Measure Consistency & Progress',
+  'landing.heroLine2': 'of Your Language Immersion',
+  'landing.cta': 'Continue My Progress',
+  'landing.login': 'Log In / Sign Up',
+
+  'settings.language': 'Display Language',
+  'settings.languageHint': 'Choose the app interface language.',
+};
+
+const JA: Dict = {
+  'nav.overview': '概要',
+  'nav.leaderboard': 'ランキング',
+  'nav.profile': 'プロフィール',
+  'nav.library': 'ライブラリ',
+  'nav.browse': 'ブラウズ',
+  'nav.catalog': 'カタログ',
+  'nav.stats': '統計',
+  'nav.goals': '目標',
+  'nav.achievements': '実績',
+  'nav.activity': '履歴',
+  'nav.devices': 'デバイス',
+  'nav.section': 'ナビゲーション',
+
+  'header.openMenu': 'ナビゲーションを開く',
+  'header.darkTheme': 'ダークテーマ',
+  'header.lightTheme': 'ライトテーマ',
+  'header.shortcuts': 'ショートカット',
+  'header.cloudSynced': 'クラウド同期済み',
+  'header.logSession': '記録する',
+  'header.logShort': '記録',
+  'header.settings': '設定と背景',
+  'header.logout': 'ログアウト',
+  'header.leaderboard': 'ランキング',
+  'header.openLeaderboard': 'コミュニティランキングを開く',
+  'header.openShortcuts': 'ショートカットを開く',
+
+  'common.refresh': '更新',
+  'common.search': '検索',
+  'common.save': '保存',
+  'common.cancel': 'キャンセル',
+  'common.close': '閉じる',
+  'common.loading': '読み込み中...',
+  'common.back': '戻る',
+  'common.profile': 'プロフィール',
+  'common.sessions': 'セッション',
+  'common.hours': '時間',
+  'common.minutes': '分',
+  'common.cards': 'カード',
+  'common.days': '日',
+  'common.you': 'あなた',
+  'common.level': 'レベル',
+
+  'leaderboard.title': 'コミュニティランキング',
+  'leaderboard.subtitle': 'アクティブな学習者 {count} 人の実際のデータ — プロフィール写真、JLPT進捗、連続記録。',
+  'leaderboard.position': 'あなたの順位: #{rank} / {total}',
+  'leaderboard.editProfile': '写真とプロフィールを編集',
+  'leaderboard.allRanks': '全学習者ランキング ({count})',
+  'leaderboard.sortBy': '合計時間とセッション順',
+  'leaderboard.feed': '最近のコミュニティ活動',
+  'leaderboard.feedEmpty': '公開されているイマージョン記録はまだありません。',
+  'leaderboard.viewProfile': 'プロフィールを見る',
+  'leaderboard.myProfile': 'マイプロフィール',
+  'leaderboard.connect': 'Discord / astraJLPT を連携',
+
+  'astra.brand': 'astraJLPT · Philia Space',
+  'astra.subtitle': 'The Philia Space コミュニティランキング — Philia Tracker と連携。',
+  'astra.open': '元のランキングを開く',
+  'astra.tabExam': 'JLPT exam',
+  'astra.tabWeek': 'This week',
+  'astra.tabCards': 'Known cards',
+  'astra.combined': '統合',
+  'astra.combinedTitle': 'イマージョン + astraJLPT 統合 ({count})',
+  'astra.syncMine': '自分のスコアを同期',
+
+  'browse.title': 'ブラウズ & ストリーミング',
+  'browse.subtitle': 'ブラウザで直接マンガ・アニメ・小説を — 拡張リポジトリ管理も。',
+  'browse.manageSources': 'ソース管理 ({count})',
+  'browse.tabManga': 'マンガ',
+  'browse.tabAnime': 'アニメ',
+  'browse.tabNovel': '小説',
+  'browse.tabExtension': '拡張機能',
+  'browse.searchManga': 'マンガを検索（例: Frieren）',
+  'browse.searchAnime': 'アニメを検索（例: Sousou no Frieren）',
+  'browse.noResult': '結果がありません。別のキーワードを試してください。',
+  'browse.chapters': 'チャプター ({count})',
+  'browse.noChapters': 'この作品の公開チャプターはまだありません。',
+  'browse.searchNovel': 'アニメのタイトルを検索して情報と予告編を見る。',
+
+  'log.title': 'イマージョンセッションを記録',
+  'log.editTitle': 'イマージョンセッションを編集',
+  'log.mediaTitle': 'メディア / コンテンツ名',
+  'log.activityName': 'アクティビティ名',
+  'log.type': 'メディア / アクティビティの種類',
+  'log.duration': '時間（分）',
+  'log.date': '日付',
+  'log.cardsMined': 'カード / 新語彙',
+  'log.notes': 'セッションメモ（任意）',
+  'log.save': 'セッションを保存',
+  'log.saveEdit': '変更を保存',
+
+  'auth.signinTitle': 'Philia Tracker にサインイン',
+  'auth.signupTitle': '新しいアカウントを作成',
+  'auth.signinTab': 'サインイン',
+  'auth.signupTab': '新規登録',
+  'auth.email': 'メール',
+  'auth.phone': '電話番号',
+  'auth.password': 'パスワード（8文字以上）',
+  'auth.forgot': 'パスワードをお忘れですか？',
+  'auth.otherOptions': 'その他の方法',
+  'auth.google': 'Google で続ける',
+  'auth.discord': 'Discord で続ける',
+
+  'landing.navSummary': '概要',
+  'landing.navCalculator': 'JLPT 計算機',
+  'landing.navCatalog': 'メディアカタログ',
+  'landing.navFeatures': '機能',
+  'landing.navLeaderboard': 'ランキング',
+  'landing.dashboard': 'ダッシュボードへ',
+  'landing.settings': '設定と背景',
+  'landing.tagline': '言語イマージョンの記録と分析プラットフォーム',
+  'landing.heroLine1': '継続性と進捗を測定する',
+  'landing.heroLine2': 'あなたの言語イマージョン',
+  'landing.cta': '学習を続ける',
+  'landing.login': 'ログイン / 登録',
+
+  'settings.language': '表示言語',
+  'settings.languageHint': 'アプリの表示言語を選択してください。',
+};
+
+const DICTS: Record<Language, Dict> = { id: ID, en: EN, ja: JA };
+
+interface I18nContextValue {
+  lang: Language;
+  setLang: (lang: Language) => void;
+  t: (key: string, vars?: Record<string, string | number>) => string;
+}
+
+const I18nContext = createContext<I18nContextValue | undefined>(undefined);
+
+function detectInitialLang(): Language {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved === 'id' || saved === 'en' || saved === 'ja') return saved;
+  } catch {
+    // ignore
+  }
+  return 'id';
+}
+
+export const I18nProvider: React.FC<{ children: React.ReactNode }> = ({
+  children,
+}) => {
+  const [lang, setLangState] = useState<Language>(detectInitialLang);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('lang', lang);
+    try {
+      localStorage.setItem(STORAGE_KEY, lang);
+    } catch {
+      // ignore
+    }
+  }, [lang]);
+
+  const setLang = useCallback((next: Language) => {
+    setLangState(next);
+  }, []);
+
+  const t = useCallback(
+    (key: string, vars?: Record<string, string | number>) => {
+      const template = DICTS[lang][key] ?? DICTS.id[key] ?? key;
+      if (!vars) return template;
+      return template.replace(/\{(\w+)\}/g, (_, name: string) =>
+        String(vars[name] ?? `{${name}}`)
+      );
+    },
+    [lang]
+  );
+
+  const value = useMemo(() => ({ lang, setLang, t }), [lang, setLang, t]);
+
+  return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
+};
+
+export function useI18n(): I18nContextValue {
+  const ctx = useContext(I18nContext);
+  if (!ctx) {
+    return {
+      lang: 'id',
+      setLang: () => {},
+      t: (key: string) => key,
+    };
+  }
+  return ctx;
+}

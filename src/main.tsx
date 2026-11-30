@@ -6,11 +6,14 @@ import {
   applyAppearanceToDocument,
   loadAppearanceSettings,
 } from './lib/appearance';
+import { I18nProvider } from './lib/i18n';
 
 applyAppearanceToDocument(loadAppearanceSettings());
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <I18nProvider>
+      <App />
+    </I18nProvider>
   </StrictMode>
 );

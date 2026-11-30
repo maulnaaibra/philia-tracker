@@ -108,6 +108,8 @@ import { LibrarySection } from '../components/LibrarySection';
 import { MediaCatalogBrowser } from '../components/MediaCatalogBrowser';
 import { pullCloudLibraryState } from '../lib/libraryCloudSync';
 import { PhiliaLogo } from '../components/PhiliaLogo';
+import { LanguageSwitcher } from '../components/LanguageSwitcher';
+import { useI18n } from '../lib/i18n';
 import {
   LeftSidebarNavigation,
   ShortcutsHubModal,
@@ -198,6 +200,7 @@ function isValidDashboardTab(val: string | null): val is DashboardTab {
 
 export const DashboardPage: React.FC = () => {
   const { user, profile, refreshProfile, signOut } = useAuth();
+  const { t } = useI18n();
   const [searchParams, setSearchParams] = useSearchParams();
   const urlTabParam = searchParams.get('tab');
 
@@ -1219,16 +1222,16 @@ export const DashboardPage: React.FC = () => {
     icon: React.ComponentType<{ className?: string }>;
     dot?: boolean;
   }> = [
-    { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-    { id: 'leaderboard', label: 'Leaderboard', icon: Trophy },
-    { id: 'profile', label: 'Profil', icon: User },
-    { id: 'library', label: 'Library', icon: Library },
-    { id: 'browse', label: 'Browse', icon: Globe },
-    { id: 'catalog', label: 'Katalog', icon: Compass },
-    { id: 'stats', label: 'Stats', icon: BarChart3 },
-    { id: 'goals', label: 'Goals', icon: Target },
-    { id: 'achievements', label: 'Achievements', icon: Award },
-    { id: 'activity', label: 'Activity', icon: History },
+    { id: 'overview', label: t('nav.overview'), icon: LayoutDashboard },
+    { id: 'leaderboard', label: t('nav.leaderboard'), icon: Trophy },
+    { id: 'profile', label: t('nav.profile'), icon: User },
+    { id: 'library', label: t('nav.library'), icon: Library },
+    { id: 'browse', label: t('nav.browse'), icon: Globe },
+    { id: 'catalog', label: t('nav.catalog'), icon: Compass },
+    { id: 'stats', label: t('nav.stats'), icon: BarChart3 },
+    { id: 'goals', label: t('nav.goals'), icon: Target },
+    { id: 'achievements', label: t('nav.achievements'), icon: Award },
+    { id: 'activity', label: t('nav.activity'), icon: History },
     {
       id: 'devices',
       label: 'Devices',
@@ -1285,6 +1288,8 @@ export const DashboardPage: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <LanguageSwitcher compact className="hidden sm:inline-block" />
+
             <button
               type="button"
               onClick={handleToggleDarkGlassTheme}
@@ -1298,12 +1303,12 @@ export const DashboardPage: React.FC = () => {
               {isDarkTheme ? (
                 <>
                   <Moon className="w-3.5 h-3.5 text-rose-400" />
-                  <span className="hidden xl:inline">Tema Gelap</span>
+                  <span className="hidden xl:inline">{t('header.darkTheme')}</span>
                 </>
               ) : (
                 <>
                   <Sun className="w-3.5 h-3.5 text-amber-500" />
-                  <span className="hidden xl:inline">Tema Terang</span>
+                  <span className="hidden xl:inline">{t('header.lightTheme')}</span>
                 </>
               )}
             </button>
@@ -1327,7 +1332,7 @@ export const DashboardPage: React.FC = () => {
                   activeTab === 'leaderboard' ? 'text-white' : 'text-rose-600'
                 }`}
               />
-              <span className="hidden lg:inline">Leaderboard</span>
+              <span className="hidden lg:inline">{t('header.leaderboard')}</span>
               <span
                 className={`px-1.5 py-0.2 rounded-full font-mono text-[10px] ${
                   activeTab === 'leaderboard'
@@ -1346,7 +1351,7 @@ export const DashboardPage: React.FC = () => {
               className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-rose-50 border border-slate-200 hover:border-rose-300 text-[11px] font-bold text-slate-700 hover:text-rose-700 transition cursor-pointer"
             >
               <Zap className="w-3.5 h-3.5 text-rose-600" />
-              <span>Shortcuts</span>
+              <span>{t('header.shortcuts')}</span>
               <kbd className="px-1.5 py-0.2 rounded bg-white border border-slate-200 font-mono text-[10px] text-slate-500">
                 Ctrl+K
               </kbd>
@@ -1357,7 +1362,7 @@ export const DashboardPage: React.FC = () => {
               className="hidden lg:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-700"
             >
               <Cloud className="w-3.5 h-3.5" />
-              Cloud Synced
+              {t('header.cloudSynced')}
             </span>
 
             <button
@@ -1366,8 +1371,8 @@ export const DashboardPage: React.FC = () => {
               className="btn-crimson px-3 sm:px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-1 cursor-pointer"
             >
               <Plus className="w-4 h-4" />
-              <span className="hidden sm:inline">Catat Sesi</span>
-              <span className="sm:hidden">Log</span>
+              <span className="hidden sm:inline">{t('header.logSession')}</span>
+              <span className="sm:hidden">{t('header.logShort')}</span>
             </button>
 
             <Link
@@ -1889,18 +1894,17 @@ export const DashboardPage: React.FC = () => {
                 </div>
                 <div>
                   <h2 className="text-lg sm:text-xl font-extrabold text-slate-900">
-                    Leaderboard &amp; Peringkat Komunitas
+                    {t('leaderboard.title')}
                   </h2>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    Data asli {rankedLeaderboard.length} pelajar aktif dari database
-                    Supabase — lengkap dengan foto profil, progres JLPT, dan streak.
+                    {t('leaderboard.subtitle', { count: rankedLeaderboard.length })}
                   </p>
                 </div>
               </div>
 
               <div className="flex flex-wrap items-center gap-2 shrink-0">
                 <span className="px-3 py-1.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-mono font-bold text-rose-700">
-                  Posisi Anda: #{myLeaderboardRank} / {rankedLeaderboard.length}
+                  {t('leaderboard.position', { rank: myLeaderboardRank, total: rankedLeaderboard.length })}
                 </span>
                 <button
                   type="button"
@@ -1910,7 +1914,7 @@ export const DashboardPage: React.FC = () => {
                   }}
                   className="px-3 py-1.5 rounded-xl bg-white hover:bg-rose-50 border border-slate-200 hover:border-rose-300 text-xs font-bold text-slate-700 hover:text-rose-700 transition cursor-pointer"
                 >
-                  Edit Foto &amp; Profil Saya
+                  {t('leaderboard.editProfile')}
                 </button>
                 <button
                   type="button"
@@ -1957,7 +1961,7 @@ export const DashboardPage: React.FC = () => {
                 className="px-3 py-1.5 rounded-xl bg-[#5865F2]/10 hover:bg-[#5865F2] border border-[#5865F2]/30 text-[11px] font-bold text-[#4752C4] hover:text-white inline-flex items-center justify-center gap-1.5 transition cursor-pointer shrink-0"
               >
                 <Link2 className="w-3.5 h-3.5" />
-                Hubungkan Discord / astraJLPT
+                {t('leaderboard.connect')}
               </button>
             </div>
 
@@ -2079,10 +2083,10 @@ export const DashboardPage: React.FC = () => {
               <div className="lg:col-span-7 card-pro p-5 space-y-4">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="font-extrabold text-sm text-slate-900">
-                    Semua Peringkat Pelajar ({rankedLeaderboard.length})
+                    {t('leaderboard.allRanks', { count: rankedLeaderboard.length })}
                   </h3>
                   <span className="text-[11px] font-mono text-slate-500">
-                    Urut Total Jam &amp; Sesi
+                    {t('leaderboard.sortBy')}
                   </span>
                 </div>
 
@@ -2187,7 +2191,7 @@ export const DashboardPage: React.FC = () => {
                   <div className="flex items-center gap-2">
                     <BookOpen className="w-4 h-4 text-rose-600" />
                     <h3 className="font-extrabold text-sm text-slate-900">
-                      Aktivitas Komunitas Terbaru
+                      {t('leaderboard.feed')}
                     </h3>
                   </div>
                   <span className="text-[11px] font-mono text-slate-500">
@@ -2435,10 +2439,10 @@ export const DashboardPage: React.FC = () => {
           <div className="grid grid-cols-5 h-16 px-1">
             {(
               [
-                { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-                { id: 'leaderboard', label: 'Leaderboard', icon: Trophy },
-                { id: 'library', label: 'Library', icon: Library },
-                { id: 'catalog', label: 'Katalog', icon: Compass },
+                { id: 'overview', label: t('nav.overview'), icon: LayoutDashboard },
+                { id: 'leaderboard', label: t('nav.leaderboard'), icon: Trophy },
+                { id: 'library', label: t('nav.library'), icon: Library },
+                { id: 'catalog', label: t('nav.catalog'), icon: Compass },
               ] as const
             ).map((item) => {
               const active = activeTab === item.id;

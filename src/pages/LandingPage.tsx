@@ -51,6 +51,8 @@ import { Reveal } from '../components/Reveal';
 import { UserAvatar } from '../components/UserAvatar';
 import { useAuth } from '../context/AuthContext';
 import { PhiliaLogo } from '../components/PhiliaLogo';
+import { LanguageSwitcher } from '../components/LanguageSwitcher';
+import { useI18n } from '../lib/i18n';
 
 interface CatalogPreviewItem {
   id: string;
@@ -99,6 +101,7 @@ const LANDING_CATALOG_PREVIEW: CatalogPreviewItem[] = (() => {
 })();
 
 export const LandingPage: React.FC = () => {
+  const { t } = useI18n();
   const { user, signOut } = useAuth();
   const navigate = useNavigate();
 
@@ -341,36 +344,37 @@ export const LandingPage: React.FC = () => {
 
           <nav className="hidden lg:flex items-center gap-6 text-sm font-semibold text-slate-600">
             <a href="#preview" className="hover:text-rose-600 transition-colors">
-              Ringkasan
+              {t('landing.navSummary')}
             </a>
             <a
               href="#kalkulator"
               className="hover:text-rose-600 transition-colors"
             >
-              Kalkulator JLPT
+              {t('landing.navCalculator')}
             </a>
             <a href="#katalog" className="hover:text-rose-600 transition-colors">
-              Katalog Media
+              {t('landing.navCatalog')}
             </a>
             <a href="#fitur" className="hover:text-rose-600 transition-colors">
-              Fitur
+              {t('landing.navFeatures')}
             </a>
             <a
               href="#komunitas"
               className="hover:text-rose-600 transition-colors"
             >
-              Leaderboard
+              {t('landing.navLeaderboard')}
             </a>
           </nav>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <LanguageSwitcher compact className="hidden sm:inline-block" />
             <Link
               to="/settings"
               title="Pengaturan & Background"
               className="p-2 sm:px-3.5 sm:py-2 rounded-xl bg-slate-100 hover:bg-rose-50 border border-slate-200 hover:border-rose-300 text-xs sm:text-sm font-bold text-slate-700 hover:text-rose-700 inline-flex items-center gap-1.5 transition"
             >
               <Settings className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-rose-600 shrink-0" />
-              <span className="hidden sm:inline">Pengaturan &amp; Background</span>
+              <span className="hidden sm:inline">{t('landing.settings')}</span>
             </Link>
 
             <button
@@ -378,7 +382,7 @@ export const LandingPage: React.FC = () => {
               onClick={handleOpenDashboard}
               className="btn-crimson px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <span className="hidden sm:inline">Ke Dashboard Anda</span>
+              <span className="hidden sm:inline">{t('landing.dashboard')}</span>
               <span className="sm:hidden">Dashboard</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
@@ -394,35 +398,35 @@ export const LandingPage: React.FC = () => {
                 onClick={() => setMobileMenuOpen(false)}
                 className="px-3 py-2 rounded-xl bg-slate-50 text-slate-700 hover:text-rose-600"
               >
-                Ringkasan
+                {t('landing.navSummary')}
               </a>
               <a
                 href="#kalkulator"
                 onClick={() => setMobileMenuOpen(false)}
                 className="px-3 py-2 rounded-xl bg-slate-50 text-slate-700 hover:text-rose-600"
               >
-                Kalkulator JLPT
+                {t('landing.navCalculator')}
               </a>
               <a
                 href="#katalog"
                 onClick={() => setMobileMenuOpen(false)}
                 className="px-3 py-2 rounded-xl bg-slate-50 text-slate-700 hover:text-rose-600"
               >
-                Katalog Media
+                {t('landing.navCatalog')}
               </a>
               <a
                 href="#fitur"
                 onClick={() => setMobileMenuOpen(false)}
                 className="px-3 py-2 rounded-xl bg-slate-50 text-slate-700 hover:text-rose-600"
               >
-                Fitur Utama
+                {t('landing.navFeatures')}
               </a>
               <a
                 href="#komunitas"
                 onClick={() => setMobileMenuOpen(false)}
                 className="px-3 py-2 rounded-xl bg-slate-50 text-slate-700 hover:text-rose-600"
               >
-                Leaderboard
+                {t('landing.navLeaderboard')}
               </a>
               <Link
                 to="/settings"
@@ -456,7 +460,7 @@ export const LandingPage: React.FC = () => {
         <section className="text-center max-w-3xl mx-auto space-y-6 animate-fade-up">
           <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/95 border border-rose-200 text-rose-700 text-xs font-bold shadow-xs">
             <Sparkles className="w-3.5 h-3.5 text-rose-600" />
-            Platform Pelacakan & Analitik Immersion Bahasa
+            {t('landing.tagline')}
           </div>
 
           <h1 className="text-4xl sm:text-6xl font-extrabold tracking-tight leading-[1.08] text-slate-900 app-canvas-title">
@@ -478,7 +482,7 @@ export const LandingPage: React.FC = () => {
               onClick={handleOpenDashboard}
               className="btn-crimson w-full sm:w-auto px-6 py-3.5 rounded-xl font-bold text-sm flex items-center justify-center gap-2 cursor-pointer"
             >
-              <span>Lanjutkan Progres Saya</span>
+              <span>{t('landing.cta')}</span>
               <ArrowRight className="w-4 h-4" />
             </button>
 
@@ -491,7 +495,7 @@ export const LandingPage: React.FC = () => {
               className="w-full sm:w-auto px-6 py-3.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 font-bold text-sm inline-flex items-center justify-center gap-2 transition cursor-pointer shadow-xs"
             >
               <LogIn className="w-4 h-4 text-rose-600" />
-              <span>{isCloudLoggedIn ? 'Akun & Ganti Login' : 'Login / Daftar'}</span>
+              <span>{isCloudLoggedIn ? 'Akun & Ganti Login' : t('landing.login')}</span>
             </button>
           </div>
 
@@ -1176,10 +1180,10 @@ export const LandingPage: React.FC = () => {
           </div>
           <div className="flex flex-wrap items-center gap-5">
             <a href="#kalkulator" className="hover:text-rose-600 transition">
-              Kalkulator JLPT
+              {t('landing.navCalculator')}
             </a>
             <a href="#katalog" className="hover:text-rose-600 transition">
-              Katalog Media
+              {t('landing.navCatalog')}
             </a>
             <Link to="/login" className="hover:text-rose-600 transition">
               Masuk / Daftar
