@@ -219,6 +219,7 @@ export const SettingsPage: React.FC = () => {
           <AppearanceControlsContent />
         </div>
 
+        {!user && (
         <div className="card-pro p-6 space-y-4">
           <div className="flex items-start justify-between gap-3">
             <div>
@@ -280,6 +281,7 @@ export const SettingsPage: React.FC = () => {
             </button>
           )}
         </div>
+        )}
 
         <div className="card-pro p-6 space-y-3 border-red-200/80 bg-red-50/40">
           <div className="flex items-start gap-3">
