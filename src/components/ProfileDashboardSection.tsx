@@ -75,6 +75,7 @@ import {
 } from '../types';
 import { ActivityHeatmap } from './ActivityHeatmap';
 import { MediaCover } from './MediaCover';
+import { findLocalCatalogCover } from '../lib/mediaCovers';
 import { UserAvatar } from './UserAvatar';
 
 interface CatalogQuickItem {
@@ -758,6 +759,7 @@ export const ProfileDashboardSection: React.FC<
                     <MediaCover
                       title={title}
                       category={activeProfile.favorite_category}
+                      coverImage={findLocalCatalogCover(title) ?? undefined}
                       className="w-8 h-11 rounded-md"
                     />
                     <span

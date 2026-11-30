@@ -17,9 +17,16 @@ for (const entry of rawCatalog as Array<{
   coverImage?: string;
 }>) {
   if (!entry.coverImage) continue;
-  [entry.title, entry.titleRomaji, entry.titleNative].forEach((name) => {
-    const key = (name || '').trim().toLowerCase();
-    if (key) CATALOG_COVER_BY_TITLE.set(key, entry.coverImage!);
+  const names = [entry.title, entry.titleRomaji, entry.titleNative];
+  names.forEach((name) => {
+    const value = (name || '').trim();
+    if (!value) return;
+    CATALOG_COVER_BY_TITLE.set(value.toLowerCase(), entry.coverImage!);
+    // alias di dalam tanda kurung: "葬送のフリーレン (Frieren: Beyond Journey's End)"
+    const paren = value.match(/[（(]([^)）]{2,80})[)）]/);
+    if (paren && paren[1]) {
+      CATALOG_COVER_BY_TITLE.set(paren[1].trim().toLowerCase(), entry.coverImage!);
+    }
   });
 }
 
