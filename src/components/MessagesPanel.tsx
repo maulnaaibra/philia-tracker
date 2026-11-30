@@ -108,9 +108,7 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
     if (!missing.length) return;
     let active = true;
     void supabase
-      .from('profiles')
-      .select('id, full_name, username, avatar_url')
-      .in('id', missing)
+      .rpc('get_chat_profiles', { p_ids: missing })
       .then(({ data }) => {
         if (!active || !data) return;
         setProfiles((prev) => {
@@ -198,14 +196,13 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
     setSearching(true);
     const timer = window.setTimeout(() => {
       void supabase
-        .from('profiles')
-        .select('id, full_name, username, avatar_url')
-        .or(`username.ilike.%${q}%,full_name.ilike.%${q}%`)
-        .neq('id', currentUserId)
-        .limit(8)
+        .rpc('search_chat_profiles', { p_query: q })
         .then(({ data }) => {
           if (!active) return;
-          setSearchResults((data ?? []) as PeerProfile[]);
+          const list = ((data ?? []) as PeerProfile[]).filter(
+            (row) => row.id !== currentUserId
+          );
+          setSearchResults(list.slice(0, 8));
           setSearching(false);
         });
     }, 300);
