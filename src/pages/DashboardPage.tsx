@@ -1735,7 +1735,7 @@ export const DashboardPage: React.FC = () => {
             <div className="card-pro p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-fade-up delay-3">
               <div className="flex items-center gap-2 text-xs font-bold text-slate-900 shrink-0">
                 <Zap className="w-4 h-4 text-rose-600" />
-                Catat Cepat 1-Klik:
+                {t('dashboard.quickLog')}
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {QUICK_LOG_PRESETS.map((preset) => (

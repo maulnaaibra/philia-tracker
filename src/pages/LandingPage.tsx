@@ -645,7 +645,7 @@ export const LandingPage: React.FC = () => {
                   SIMULASI RENCANA BELAJAR
                 </div>
                 <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 app-canvas-title">
-                  Kalkulator Target & Estimasi JLPT
+                  {t('landing.sectionCalculator')}
                 </h2>
                 <p className="text-sm font-medium text-slate-600 app-canvas-subtitle">
                   Atur durasi immersion harian untuk menghitung perkiraan waktu
@@ -832,7 +832,7 @@ export const LandingPage: React.FC = () => {
                   PREVIEW KATALOG MEDIA
                 </div>
                 <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 app-canvas-title">
-                  Cuplikan 1.130+ Katalog Media Immersion
+                  {t('landing.sectionCatalog')}
                 </h2>
                 <p className="text-sm font-medium text-slate-600 app-canvas-subtitle">
                   Berikut 6 contoh tampilan media dari Novel, Anime, Manga,
@@ -923,7 +923,7 @@ export const LandingPage: React.FC = () => {
           <section id="fitur" className="space-y-8">
             <div className="text-center space-y-2">
               <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 app-canvas-title">
-                Dirancang untuk Pelajar Bahasa Jangka Panjang
+                {t('landing.sectionFeatures')}
               </h2>
               <p className="text-sm font-medium text-slate-600 app-canvas-subtitle">
                 Pencatatan cepat tanpa gangguan, analitik akurat, dan
@@ -982,7 +982,7 @@ export const LandingPage: React.FC = () => {
                 BELAJAR BERSAMA KOMUNITAS
               </div>
               <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 app-canvas-title">
-                Peringkat & Aktivitas Pelajar
+                {t('landing.sectionCommunity')}
               </h2>
               <p className="text-sm font-medium text-slate-600 app-canvas-subtitle">
                 Pantau progres konsistensi mingguan dan bergabunglah dengan
@@ -996,7 +996,7 @@ export const LandingPage: React.FC = () => {
                   <div className="flex items-center gap-2">
                     <Trophy className="w-4 h-4 text-rose-600" />
                     <h3 className="font-extrabold text-slate-900 text-sm">
-                      Top Pelajar Aktif (Live Database)
+                      {t('landing.topLearners')}
                     </h3>
                   </div>
                   <span className="text-[11px] font-mono text-slate-500">
@@ -1079,7 +1079,7 @@ export const LandingPage: React.FC = () => {
                   <div className="flex items-center gap-2">
                     <BookOpen className="w-4 h-4 text-rose-600" />
                     <h3 className="font-extrabold text-slate-900 text-sm">
-                      Aktivitas Immersion Terbaru
+                      {t('landing.recentActivity')}
                     </h3>
                   </div>
 
@@ -1139,7 +1139,7 @@ export const LandingPage: React.FC = () => {
 
                 <div className="card-pro landing-accent-panel p-5 space-y-3">
                   <h3 className="font-extrabold text-slate-900 text-sm">
-                    Siap mencatatkan perjalanan bahasamu sendiri?
+                    {t('landing.ctaQuestion')}
                   </h3>
                   <p className="text-xs font-medium text-slate-600 leading-relaxed">
                     Buat akun gratis dengan Google atau email untuk menyimpan
@@ -1212,7 +1212,7 @@ export const LandingPage: React.FC = () => {
             <div className="flex items-center justify-between gap-3">
               <div>
                 <h2 className="text-lg font-extrabold text-slate-900">
-                  {isSignUp ? 'Buat Akun Philia Tracker' : 'Masuk ke Akun'}
+                  {isSignUp ? t('landing.authSignup') : t('landing.authSignin')}
                 </h2>
                 <p className="text-xs font-medium text-slate-500 mt-0.5">
                   Sinkronkan progresmu lintas perangkat lewat Supabase.
