@@ -200,6 +200,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
 
       if (event === 'PASSWORD_RECOVERY') {
         setPasswordRecoveryMode(true);
+        // Link reset dari email bisa mendarat di halaman mana saja (Site URL).
+        // Pastikan user langsung dibawa ke form reset password.
+        try {
+          const desired = `${import.meta.env.BASE_URL}login?mode=reset`;
+          if (!window.location.pathname.endsWith('/login')) {
+            window.location.replace(desired);
+          }
+        } catch {
+          // ignore
+        }
       } else if (event === 'SIGNED_OUT') {
         setPasswordRecoveryMode(false);
       }
