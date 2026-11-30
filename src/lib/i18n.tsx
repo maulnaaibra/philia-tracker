@@ -570,6 +570,11 @@ export const I18nProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const setLang = useCallback((next: Language) => {
     setLangState(next);
+    if (next === 'id') {
+      uninstallAutoTranslator();
+    } else {
+      window.setTimeout(() => installAutoTranslator(next), 160);
+    }
   }, []);
 
   const t = useCallback(
