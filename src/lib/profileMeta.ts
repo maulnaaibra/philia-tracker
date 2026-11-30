@@ -705,7 +705,7 @@ export async function saveExtendedProfileMeta(
     avatar_url: safeAvatar,
     banner_url: safeBanner,
     bio: cleanBioText,
-    favorite_media: next.favorite_media.trim().slice(0, 400),
+    favorite_media: next.favorite_media.trim().slice(0, 2000),
     location: next.location.trim().slice(0, 80),
     discord_handle: next.discord_handle.trim().slice(0, 64),
     astra_display_name: (next.astra_display_name || '').trim().slice(0, 64),
@@ -964,7 +964,7 @@ export function decodeProfileSnapshotFromToken(
           bio: String(parsed.profile.bio || '').slice(0, 500),
           favorite_media: String(parsed.profile.favorite_media || '').slice(
             0,
-            400
+            2000
           ),
           location: String(parsed.profile.location || '').slice(0, 80),
           discord_handle: String(parsed.profile.discord_handle || '').slice(

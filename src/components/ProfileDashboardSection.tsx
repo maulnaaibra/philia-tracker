@@ -84,13 +84,33 @@ interface CatalogQuickItem {
   section: string;
 }
 
-const splitFavorites = (raw: string) =>
-  (raw || '')
+const splitFavorites = (raw: string): string[] => {
+  const t = (raw || '').trim();
+  if (!t) return [];
+  if (t.startsWith('[')) {
+    try {
+      const arr = JSON.parse(t) as unknown;
+      return Array.isArray(arr)
+        ? arr.map((x) => String(x).trim()).filter(Boolean)
+        : [];
+    } catch {
+      return [];
+    }
+  }
+  return t
     .split('|')
     .map((x) => x.trim())
     .filter(Boolean);
+};
 
-const joinFavorites = (list: string[]) => list.join(' | ').slice(0, 400);
+const joinFavorites = (list: string[]): string => {
+  const out: string[] = [];
+  for (const item of list) {
+    if (JSON.stringify([...out, item]).length > 2000) break;
+    out.push(item);
+  }
+  return JSON.stringify(out);
+};
 
 const CATALOG_QUICK_LIST = rawCatalog as CatalogQuickItem[];
 
@@ -724,39 +744,38 @@ export const ProfileDashboardSection: React.FC<
 
             {/* Favorite Media Highlight Badge */}
             {splitFavorites(activeProfile.favorite_media).length > 0 && (
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/90 flex items-start gap-3 max-w-sm shrink-0">
-                <MediaCover
-                  title={splitFavorites(activeProfile.favorite_media)[0]}
-                  category={activeProfile.favorite_category}
-                  className="w-11 h-15 rounded-lg shrink-0"
-                />
-                <div className="min-w-0 space-y-1">
-                  <div className="text-[10px] font-bold uppercase tracking-wider text-rose-600">
-                    Media Favorit
-                  </div>
-                  <div className="space-y-0.5 max-h-24 overflow-y-auto pr-1">
-                    {splitFavorites(activeProfile.favorite_media).map((title) => (
-                      <div
-                        key={title}
-                        className="text-xs font-bold text-slate-900 truncate max-w-56"
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/90 max-w-sm shrink-0">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-rose-600 mb-2">
+                  Media Favorit
+                </div>
+                <div className="space-y-1.5">
+                  {splitFavorites(activeProfile.favorite_media).map((title) => (
+                    <div key={title} className="flex items-center gap-2">
+                      <MediaCover
+                        title={title}
+                        category={activeProfile.favorite_category}
+                        className="w-8 h-11 rounded-md"
+                      />
+                      <span
+                        className="text-xs font-bold text-slate-900 truncate max-w-52"
                         title={title}
                       >
                         {title}
-                      </div>
-                    ))}
-                  </div>
-                  {favDestination && (
-                    <a
-                      href={favDestination.primary.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-600 hover:underline"
-                    >
-                      <ExternalLink className="w-3 h-3" />
-                      {favDestination.primary.shortLabel}
-                    </a>
-                  )}
+                      </span>
+                    </div>
+                  ))}
                 </div>
+                {favDestination && (
+                  <a
+                    href={favDestination.primary.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold text-rose-600 hover:underline"
+                  >
+                    <ExternalLink className="w-3 h-3" />
+                    {favDestination.primary.shortLabel}
+                  </a>
+                )}
               </div>
             )}
           </div>
@@ -1288,6 +1307,12 @@ export const ProfileDashboardSection: React.FC<
                 </button>
               </div>
 
+              {splitFavorites(form.favorite_media).length > 0 && (
+                <p className="text-[10px] font-semibold text-amber-600">
+                  Jangan lupa klik “Simpan Perubahan” di bawah agar media
+                  favorit tersimpan ke profil.
+                </p>
+              )}
               {splitFavorites(form.favorite_media).length > 0 && (
                 <div className="flex flex-wrap gap-1.5">
                   {splitFavorites(form.favorite_media).map((title) => (
