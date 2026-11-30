@@ -157,7 +157,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         ...(rawPhone ? { phone: rawPhone.slice(0, 24) } : {}),
         ...(initialBio ? { bio: initialBio } : {}),
         avatar_url: fallbackAvatar,
-        is_public: true,
+        is_public: false,
       })
       .select()
       .single();

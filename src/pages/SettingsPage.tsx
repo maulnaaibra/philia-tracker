@@ -1,10 +1,11 @@
 import React, { useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   Languages,
   ArrowLeft,
   Download,
   Palette,
+  Trash2,
   ShieldCheck,
   Upload,
 } from 'lucide-react';
@@ -26,10 +27,14 @@ import { getLocalDateString } from '../utils/stats';
 
 export const SettingsPage: React.FC = () => {
   const { t } = useI18n();
-  const { user, profile, refreshProfile } = useAuth();
+  const { user, profile, refreshProfile, signOut } = useAuth();
+  const navigate = useNavigate();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [backingUp, setBackingUp] = useState(false);
   const [migratingLogs, setMigratingLogs] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleteWord, setDeleteWord] = useState('');
 
   const handleMigrateLocalToCloud = async () => {
     if (!user) return;
@@ -62,6 +67,31 @@ export const SettingsPage: React.FC = () => {
       );
     } finally {
       setMigratingLogs(false);
+    }
+  };
+
+
+  const handleDeleteAccount = async () => {
+    if (!user) return;
+    if (deleteWord.trim().toUpperCase() !== 'HAPUS') {
+      toast.error('Ketik HAPUS untuk konfirmasi.');
+      return;
+    }
+    setDeletingAccount(true);
+    try {
+      const { error } = await supabase.functions.invoke('delete-account', {
+        body: {},
+      });
+      if (error) throw error;
+      toast.success('Akun dihapus. Sampai jumpa!');
+      await signOut();
+      navigate('/', { replace: true });
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : 'Gagal menghapus akun.'
+      );
+    } finally {
+      setDeletingAccount(false);
     }
   };
 
@@ -248,6 +278,68 @@ export const SettingsPage: React.FC = () => {
                 ? t('settings.syncing')
                 : t('settings.syncLocal')}
             </button>
+          )}
+        </div>
+
+        <div className="card-pro p-6 space-y-3 border-red-200/80 bg-red-50/40">
+          <div className="flex items-start gap-3">
+            <div className="p-2.5 rounded-xl bg-red-100 border border-red-200 text-red-600">
+              <Trash2 className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="text-base font-extrabold text-slate-900">
+                Hapus Akun
+              </h2>
+              <p className="text-xs text-slate-600 mt-0.5">
+                Menghapus akun beserta profil, riwayat sesi, dan data library
+                secara permanen. Tindakan ini tidak bisa dibatalkan.
+              </p>
+            </div>
+          </div>
+
+          {!confirmDelete ? (
+            <button
+              type="button"
+              onClick={() => setConfirmDelete(true)}
+              className="px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold inline-flex items-center gap-2 cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              Hapus Akun Saya
+            </button>
+          ) : (
+            <div className="space-y-2">
+              <p className="text-xs font-semibold text-red-700">
+                Ketik <span className="font-mono">HAPUS</span> lalu klik tombol
+                merah untuk konfirmasi.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <input
+                  type="text"
+                  value={deleteWord}
+                  onChange={(e) => setDeleteWord(e.target.value)}
+                  placeholder="HAPUS"
+                  className="px-3 py-2 rounded-xl bg-white border border-red-200 text-sm font-mono w-40 focus:outline-none focus:border-red-500"
+                />
+                <button
+                  type="button"
+                  disabled={deletingAccount}
+                  onClick={() => void handleDeleteAccount()}
+                  className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+                >
+                  {deletingAccount ? 'Menghapus…' : 'Ya, hapus permanen'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmDelete(false);
+                    setDeleteWord('');
+                  }}
+                  className="px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-slate-600 cursor-pointer"
+                >
+                  Batal
+                </button>
+              </div>
+            </div>
           )}
         </div>
       </div>

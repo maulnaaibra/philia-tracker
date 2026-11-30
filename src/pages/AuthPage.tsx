@@ -62,7 +62,8 @@ export const AuthPage: React.FC = () => {
   const activeMode: AuthMode = passwordRecoveryMode ? 'reset' : mode;
   const isCallbackRoute = location.pathname.endsWith('/auth/callback');
 
-  const [loginMethod, setLoginMethod] = useState<LoginMethod>('email');
+  // Nomor telepon dinonaktifkan: hanya email/Google/Discord (terverifikasi).
+  const [loginMethod] = useState<LoginMethod>('email');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -357,33 +358,9 @@ export const AuthPage: React.FC = () => {
           </div>
 
           {(activeMode === 'signin' || activeMode === 'signup') && (
-            <div className="space-y-2.5">
-              <div className="grid grid-cols-2 p-1 rounded-xl bg-slate-100/80 border border-slate-200/80">
-                <button
-                  type="button"
-                  onClick={() => setLoginMethod('email')}
-                  className={`py-1.5 rounded-lg text-[11px] font-bold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                    loginMethod === 'email'
-                      ? 'bg-gradient-to-r from-rose-600 to-rose-700 text-white shadow-xs'
-                      : 'text-slate-500 hover:text-slate-900'
-                  }`}
-                >
-                  <Mail className="w-3.5 h-3.5" />
-                  <span>{t('auth.email')}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setLoginMethod('phone')}
-                  className={`py-1.5 rounded-lg text-[11px] font-bold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                    loginMethod === 'phone'
-                      ? 'bg-gradient-to-r from-rose-600 to-rose-700 text-white shadow-xs'
-                      : 'text-slate-500 hover:text-slate-900'
-                  }`}
-                >
-                  <Phone className="w-3.5 h-3.5" />
-                  <span>{t('auth.phone')}</span>
-                </button>
-              </div>
+            <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-100/80 border border-slate-200/80 text-[11px] font-semibold text-slate-600">
+              <Mail className="w-3.5 h-3.5 text-rose-600" />
+              {t('auth.email')}
             </div>
           )}
 

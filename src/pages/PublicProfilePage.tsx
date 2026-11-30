@@ -198,11 +198,12 @@ export const PublicProfilePage: React.FC = () => {
         ) : !remoteSnapshot ? (
           <div className="card-pro p-10 text-center max-w-lg mx-auto space-y-4">
             <h1 className="text-lg font-extrabold text-slate-900">
-              Profil Pelajar Tidak Ditemukan
+              Profil Ini Privat atau Belum Dibagikan
             </h1>
             <p className="text-xs text-slate-500 leading-relaxed">
-              Pastikan link profil publik yang Anda buka lengkap, atau pilih
-              salah satu profil pelajar dari direktori komunitas di bawah.
+              Pemilik profil belum mengaktifkan “Izinkan orang lain melihat
+              dashboard profil saya”. Kalau ini profilmu, masuk dengan akunmu
+              untuk membuka dan mengatur siapa yang boleh melihat.
             </p>
             <div className="flex justify-center gap-2">
               <Link

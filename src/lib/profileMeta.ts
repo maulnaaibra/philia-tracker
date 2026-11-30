@@ -681,7 +681,7 @@ export function loadExtendedProfileMeta(
       90,
     is_public:
       cached.is_public ??
-      (typeof meta.is_public === 'boolean' ? meta.is_public : true),
+      (typeof meta.is_public === 'boolean' ? meta.is_public : false),
     created_at: baseProfile?.created_at || new Date().toISOString(),
   };
 }
@@ -1348,7 +1348,7 @@ export function buildPublicShowcaseFromRpc(
       5,
       Math.min(1440, Number(row.daily_goal_minutes) || 90)
     ),
-    is_public: true,
+    is_public: row.is_public ?? false,
     created_at: row.created_at || new Date().toISOString(),
   };
 
