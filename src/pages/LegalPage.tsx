@@ -85,7 +85,7 @@ export const LegalPage: React.FC = () => {
           <div className="space-y-2">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/85 border border-rose-200 text-xs font-bold text-rose-700">
               <ShieldCheck className="w-3.5 h-3.5" />
-              Philia Tracker • nihongotracker.my.id
+              Philia Tracker • philiatracker.my.id
             </div>
             <h1 className="text-2xl font-extrabold text-slate-900">{title}</h1>
             <p className="text-xs font-medium text-slate-500">
