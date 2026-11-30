@@ -160,10 +160,10 @@ export const ProfileDashboardSection: React.FC<
 
   const matchingCatalogSuggestions = useMemo(() => {
     const q = catalogSearch.trim().toLowerCase();
-    if (!q) return CATALOG_QUICK_LIST.slice(0, 5);
+    if (!q) return CATALOG_QUICK_LIST;
     return CATALOG_QUICK_LIST.filter((item) =>
       item.title.toLowerCase().includes(q)
-    ).slice(0, 5);
+    );
   }, [catalogSearch]);
 
   const showcaseMedia = useMemo(() => topMedia.slice(0, 5), [topMedia]);
@@ -1204,8 +1204,8 @@ export const ProfileDashboardSection: React.FC<
                   ))}
                 </select>
               </div>
-              <div className="flex flex-wrap gap-1.5">
-                {matchingCatalogSuggestions.map((item) => (
+              <div className="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto pr-1">
+                {matchingCatalogSuggestions.slice(0, 60).map((item) => (
                   <button
                     key={item.id}
                     type="button"
@@ -1216,12 +1216,18 @@ export const ProfileDashboardSection: React.FC<
                         favorite_category: item.category,
                       }))
                     }
-                    className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-rose-50 border border-slate-200 hover:border-rose-300 text-[11px] font-semibold text-slate-700 hover:text-rose-700 truncate max-w-56 cursor-pointer"
+                    className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-rose-50 border border-slate-200 hover:border-rose-300 text-[11px] font-semibold text-slate-700 hover:text-rose-700 truncate max-w-64 cursor-pointer"
                   >
                     {item.title}
                   </button>
                 ))}
               </div>
+              {matchingCatalogSuggestions.length > 60 && (
+                <p className="text-[10px] text-slate-400">
+                  {matchingCatalogSuggestions.length} judul cocok — ketik di
+                  kolom pencarian untuk mempersempit.
+                </p>
+              )}
             </div>
 
             <div className="space-y-2">
