@@ -742,43 +742,46 @@ export const ProfileDashboardSection: React.FC<
               </div>
             </div>
 
-            {/* Favorite Media Highlight Badge */}
-            {splitFavorites(activeProfile.favorite_media).length > 0 && (
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/90 max-w-sm shrink-0">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-rose-600 mb-2">
-                  Media Favorit
-                </div>
-                <div className="space-y-1.5">
-                  {splitFavorites(activeProfile.favorite_media).map((title) => (
-                    <div key={title} className="flex items-center gap-2">
-                      <MediaCover
-                        title={title}
-                        category={activeProfile.favorite_category}
-                        className="w-8 h-11 rounded-md"
-                      />
-                      <span
-                        className="text-xs font-bold text-slate-900 truncate max-w-52"
-                        title={title}
-                      >
-                        {title}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-                {favDestination && (
-                  <a
-                    href={favDestination.primary.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold text-rose-600 hover:underline"
-                  >
-                    <ExternalLink className="w-3 h-3" />
-                    {favDestination.primary.shortLabel}
-                  </a>
-                )}
-              </div>
-            )}
           </div>
+
+          {splitFavorites(activeProfile.favorite_media).length > 0 && (
+            <div className="mt-3 space-y-1.5">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-rose-600">
+                Media Favorit
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {splitFavorites(activeProfile.favorite_media).map((title) => (
+                  <div
+                    key={title}
+                    className="flex items-center gap-2 pl-1.5 pr-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200/80"
+                  >
+                    <MediaCover
+                      title={title}
+                      category={activeProfile.favorite_category}
+                      className="w-8 h-11 rounded-md"
+                    />
+                    <span
+                      className="text-[11px] font-bold text-slate-800 truncate max-w-44"
+                      title={title}
+                    >
+                      {title}
+                    </span>
+                  </div>
+                ))}
+              </div>
+              {favDestination && (
+                <a
+                  href={favDestination.primary.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-600 hover:underline"
+                >
+                  <ExternalLink className="w-3 h-3" />
+                  {favDestination.primary.shortLabel}
+                </a>
+              )}
+            </div>
+          )}
 
           {/* Public Share Link Bar */}
           <div className="mt-5 p-3 rounded-xl bg-rose-50/70 border border-rose-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
