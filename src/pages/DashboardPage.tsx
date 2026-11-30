@@ -1424,7 +1424,7 @@ export const DashboardPage: React.FC = () => {
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 animate-fade-up">
               <div>
                 <p className="text-[11px] uppercase tracking-wider font-bold text-slate-500 app-canvas-subtitle">
-                  Ringkasan Progres
+                  {t('dashboard.summary')}
                 </p>
                 <h2 className="text-2xl font-extrabold text-slate-900 app-canvas-title mt-0.5">
                   {profile?.full_name || user?.email || 'Learner'}
@@ -1616,7 +1616,7 @@ export const DashboardPage: React.FC = () => {
               <div className="card-pro p-5 flex flex-col justify-between gap-4">
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                    Streak & Akumulasi
+                    {t('dashboard.streakAccum')}
                   </span>
                   <Flame className="w-4 h-4 text-rose-600" />
                 </div>
@@ -1626,7 +1626,7 @@ export const DashboardPage: React.FC = () => {
                     {stats.streak} Hari
                   </span>
                   <span className="text-xs font-semibold text-slate-500">
-                    Terbaik: {stats.longestStreak} hari
+                    {t('dashboard.bestStreak', { days: stats.longestStreak })}
                   </span>
                 </div>
 
@@ -1651,7 +1651,7 @@ export const DashboardPage: React.FC = () => {
               <div className="card-pro p-5 flex flex-col justify-between gap-4">
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                    Target Hari Ini
+                    {t('dashboard.targetToday')}
                   </span>
                   <Target className="w-4 h-4 text-rose-600" />
                 </div>
@@ -1723,7 +1723,7 @@ export const DashboardPage: React.FC = () => {
 
                 <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1.5">
                   <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                    Total Bulan Ini
+                    {t('dashboard.totalMonth')}
                   </div>
                   <div className="text-2xl font-bold font-mono text-slate-900 tabular-nums">
                     {(stats.monthly.thisMonth.totalMin / 60).toFixed(1)} jam

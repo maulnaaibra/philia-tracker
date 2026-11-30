@@ -47,6 +47,7 @@ import {
   type ProfileBannerThemeId,
   type PublicProfileSnapshot,
 } from '../lib/profileMeta';
+import { useI18n } from '../lib/i18n';
 import type { CommunityLearner } from '../lib/publicShowcase';
 import {
   getCategoryMeta,
@@ -88,6 +89,7 @@ export const ProfileDashboardSection: React.FC<
   onSaveProfile,
   onInspectMember,
 }) => {
+  const { t } = useI18n();
   const { profile, stats, topMedia, recentLogs, unlockedBadges } = snapshot;
 
   const [isEditing, setIsEditing] = useState(false);
@@ -421,7 +423,7 @@ export const ProfileDashboardSection: React.FC<
                   className="px-3.5 py-1.5 rounded-xl bg-slate-900/85 hover:bg-slate-900 text-white border border-white/20 text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition cursor-pointer"
                 >
                   <Edit3 className="w-3.5 h-3.5" />
-                  Edit Profil
+                  {t('profile.edit')}
                 </button>
               )}
             </div>
@@ -1193,7 +1195,7 @@ export const ProfileDashboardSection: React.FC<
         <div className="card-pro p-5 space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-              Konsistensi Streak
+              {t('profile.streakConsistency')}
             </span>
             <Flame className="w-4 h-4 text-rose-600" />
           </div>
@@ -1201,7 +1203,7 @@ export const ProfileDashboardSection: React.FC<
             {stats.streak} Hari
           </div>
           <div className="text-xs font-medium text-slate-500">
-            Rekor terbaik: {stats.longestStreak} hari berturut-turut
+            {t('profile.bestStreakLine', { days: stats.longestStreak })}
           </div>
         </div>
 
@@ -1370,7 +1372,7 @@ export const ProfileDashboardSection: React.FC<
           <div className="flex items-center justify-between">
             <div>
               <h3 className="font-extrabold text-slate-900 text-sm">
-                Media yang Dipelajari oleh {activeProfile.full_name}
+                {t('profile.mediaLearned', { name: activeProfile.full_name })}
               </h3>
               <p className="text-xs text-slate-500">
                 Daftar anime, novel, manga, dan media dengan akumulasi jam
@@ -1442,7 +1444,7 @@ export const ProfileDashboardSection: React.FC<
             <div className="flex items-center gap-2">
               <Trophy className="w-4 h-4 text-rose-600" />
               <h3 className="font-extrabold text-slate-900 text-sm">
-                Badge & Pencapaian Terbuka
+                {t('profile.badges')}
               </h3>
             </div>
             <span className="text-xs font-mono text-slate-500">
@@ -1452,7 +1454,7 @@ export const ProfileDashboardSection: React.FC<
 
           {unlockedBadges.length === 0 ? (
             <div className="p-8 text-center text-xs text-slate-400 bg-slate-50 rounded-xl border border-slate-200/70">
-              Catat sesi immersion pertamamu untuk membuka badge pencapaian!
+              {t('profile.noBadges')}
             </div>
           ) : (
             <div className="space-y-2.5">
