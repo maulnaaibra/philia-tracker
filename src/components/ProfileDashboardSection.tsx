@@ -92,7 +92,7 @@ const splitFavorites = (raw: string) =>
 
 const joinFavorites = (list: string[]) => list.join(' | ').slice(0, 400);
 
-const CATALOG_QUICK_LIST = (rawCatalog as CatalogQuickItem[]).slice(0, 745);
+const CATALOG_QUICK_LIST = rawCatalog as CatalogQuickItem[];
 
 interface ProfileDashboardSectionProps {
   snapshot: PublicProfileSnapshot;
