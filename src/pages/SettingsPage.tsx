@@ -149,7 +149,7 @@ export const SettingsPage: React.FC = () => {
           className="inline-flex items-center gap-2 text-sm font-semibold text-slate-600 hover:text-rose-600 app-canvas-subtitle transition"
         >
           <ArrowLeft className="w-4 h-4" />
-          Kembali ke Dashboard
+          {t('settings.backToDashboard')}
         </Link>
 
         <div className="card-pro p-6 space-y-3">
@@ -178,11 +178,10 @@ export const SettingsPage: React.FC = () => {
             </div>
             <div>
               <h2 className="text-base font-extrabold text-slate-900">
-                Tampilan, Wallpaper &amp; Blur Tema
+                {t('settings.appearanceTitle')}
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Atur wallpaper, blur &amp; opacity wallpaper, serta blur kaca
-                tema secara langsung. Tersimpan otomatis di browser Anda.
+                {t('settings.appearanceDesc')}
               </p>
             </div>
           </div>
@@ -194,17 +193,16 @@ export const SettingsPage: React.FC = () => {
           <div className="flex items-start justify-between gap-3">
             <div>
               <h2 className="text-base font-bold text-slate-900">
-                Manajemen Data & Backup Cloud
+                {t('settings.dataTitle')}
               </h2>
               <p className="text-xs text-slate-500 mt-1">
-                Ekspor cadangan riwayat belajar ke file JSON atau impor data
-                cadangan langsung ke akun cloud Anda.
+                {t('settings.dataDesc')}
               </p>
             </div>
             {user && (
               <span className="px-2.5 py-1 rounded-full text-[11px] font-semibold border bg-emerald-50 text-emerald-700 border-emerald-200 inline-flex items-center gap-1.5 shrink-0">
                 <ShieldCheck className="w-3.5 h-3.5" />
-                Terlindung RLS
+                {t('settings.rls')}
               </span>
             )}
           </div>
@@ -217,7 +215,7 @@ export const SettingsPage: React.FC = () => {
               className="px-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:border-slate-300 text-xs font-semibold text-slate-700 flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-60"
             >
               <Download className="w-4 h-4 text-rose-600" />
-              Ekspor Backup JSON
+              {t('settings.export')}
             </button>
 
             <button
@@ -227,7 +225,7 @@ export const SettingsPage: React.FC = () => {
               className="px-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:border-slate-300 text-xs font-semibold text-slate-700 flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-60"
             >
               <Upload className="w-4 h-4 text-slate-500" />
-              Impor Backup JSON
+              {t('settings.import')}
             </button>
             <input
               ref={fileInputRef}
@@ -247,8 +245,8 @@ export const SettingsPage: React.FC = () => {
             >
               <Upload className="w-3.5 h-3.5" />
               {migratingLogs
-                ? 'Mengunggah...'
-                : 'Sinkronkan Data Lokal ke Cloud'}
+                ? t('settings.syncing')
+                : t('settings.syncLocal')}
             </button>
           )}
         </div>

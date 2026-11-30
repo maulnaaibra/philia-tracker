@@ -3,6 +3,7 @@ import { CheckSquare, Clock, Pencil, PenLine, Search, Square, Trash2 } from 'luc
 import { MediaCover } from '../components/MediaCover';
 import { getCategoryMeta, isNoMediaCategory, type ImmersionLog } from '../types';
 import { getLocalDateString } from '../utils/stats';
+import { useI18n } from '../lib/i18n';
 
 interface ActivityLogListProps {
   logs: ImmersionLog[];
@@ -14,6 +15,7 @@ interface ActivityLogListProps {
 }
 
 export const ActivityLogList: React.FC<ActivityLogListProps> = ({
+  // i18n
   logs,
   onEdit,
   onDelete,
@@ -21,6 +23,7 @@ export const ActivityLogList: React.FC<ActivityLogListProps> = ({
   compact = false,
   onViewAll,
 }) => {
+  const { t } = useI18n();
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [todayOnly, setTodayOnly] = useState(false);
@@ -99,10 +102,10 @@ export const ActivityLogList: React.FC<ActivityLogListProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
         <div>
           <h3 className="font-semibold text-slate-900">
-            {compact ? 'Riwayat Sesi Terbaru' : 'Semua Riwayat Immersion'}
+            {compact ? t('activity.recentTitle') : t('activity.allTitle')}
           </h3>
           <p className="text-xs text-slate-500">
-            {filtered.length} sesi tercatat
+            {t('activity.count', { count: filtered.length })}
           </p>
         </div>
 
@@ -112,7 +115,7 @@ export const ActivityLogList: React.FC<ActivityLogListProps> = ({
             onClick={onViewAll}
             className="text-xs font-semibold text-rose-600 hover:text-rose-700 transition-colors cursor-pointer self-start sm:self-center"
           >
-            Lihat Semua ({logs.length}) →
+            {t('activity.viewAll', { count: logs.length })} →
           </button>
         )}
       </div>
@@ -126,7 +129,7 @@ export const ActivityLogList: React.FC<ActivityLogListProps> = ({
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Cari judul atau catatan..."
+                placeholder={t('activity.searchPlaceholder')}
                 className="w-full pl-9 pr-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-rose-500 focus:bg-white"
               />
             </div>
@@ -138,9 +141,9 @@ export const ActivityLogList: React.FC<ActivityLogListProps> = ({
               }
               className="px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-slate-700 focus:outline-none focus:border-rose-500 focus:bg-white"
             >
-              <option value="newest">Urutkan: Terbaru</option>
-              <option value="duration">Urutkan: Durasi Terlama</option>
-              <option value="cards">Urutkan: Kartu Terbanyak</option>
+              <option value="newest">{t('activity.sortNewest')}</option>
+              <option value="duration">{t('activity.sortDuration')}</option>
+              <option value="cards">{t('activity.sortCards')}</option>
             </select>
           </div>
 
@@ -155,7 +158,7 @@ export const ActivityLogList: React.FC<ActivityLogListProps> = ({
                     : 'bg-slate-50 text-slate-600 hover:text-slate-900 border border-slate-200'
                 }`}
               >
-                Hari Ini
+                {t('activity.today')}
               </button>
               <button
                 type="button"
@@ -166,7 +169,7 @@ export const ActivityLogList: React.FC<ActivityLogListProps> = ({
                     : 'bg-slate-50 text-slate-600 hover:text-slate-900 border border-slate-200'
                 }`}
               >
-                Semua
+                {t('activity.all')}
               </button>
               {availableCategories.map(([catKey, shortLabel]) => (
                 <button
@@ -240,7 +243,7 @@ export const ActivityLogList: React.FC<ActivityLogListProps> = ({
 
       {displayLogs.length === 0 ? (
         <p className="text-center text-sm text-slate-400 py-10">
-          Belum ada catatan immersion yang cocok.
+          {t('activity.empty')}
         </p>
       ) : (
         <div className="divide-y divide-slate-100">
