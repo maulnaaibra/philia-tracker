@@ -21,6 +21,7 @@ import {
 } from '../lib/demoData';
 import { useAuth } from '../context/AuthContext';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
+import { LinkedAccountsSection } from '../components/LinkedAccountsSection';
 import { useI18n } from '../lib/i18n';
 import type { ImmersionLog } from '../types';
 import { getLocalDateString } from '../utils/stats';
@@ -282,6 +283,8 @@ export const SettingsPage: React.FC = () => {
           )}
         </div>
         )}
+
+        <LinkedAccountsSection />
 
         <div className="card-pro p-6 space-y-3 border-red-200/80 bg-red-50/40">
           <div className="flex items-start gap-3">
