@@ -378,8 +378,14 @@ export const DashboardPage: React.FC = () => {
         return;
       }
 
+      const JUNK_TITLE =
+        /^(profiles?|anki\s*-?\s*profiles?|anki\s*settings|settings|preferences)$/i;
+
       const freshSessions = sessions.filter(
-        (s) => !importedPendingIdsRef.current.has(s.id)
+        (s) =>
+          !importedPendingIdsRef.current.has(s.id) &&
+          !JUNK_TITLE.test((s.title || '').trim()) &&
+          (s.duration_minutes ?? 0) >= 1
       );
       if (freshSessions.length === 0) {
         if (claimId) {
