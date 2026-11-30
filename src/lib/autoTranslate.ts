@@ -43,19 +43,74 @@ function translatable(text: string) {
   return true;
 }
 
-async function request(text: string, lang: string) {
+async function requestGoogle(text: string, lang: string) {
   const url =
     'https://translate.googleapis.com/translate_a/single?client=gtx' +
     `&sl=id&tl=${lang}&dt=t&q=${encodeURIComponent(text)}`;
   const res = await fetch(url);
-  if (!res.ok) throw new Error(String(res.status));
+  if (!res.ok) throw new Error(`google ${res.status}`);
   const data = (await res.json()) as unknown;
   const first = Array.isArray(data) ? (data[0] as unknown) : null;
-  if (!Array.isArray(first)) return text;
+  if (!Array.isArray(first)) throw new Error('google shape');
   const out = (first as Array<Array<unknown>>)
     .map((c) => (Array.isArray(c) ? String(c[0] ?? '') : ''))
     .join('');
-  return out || text;
+  if (!out || out === text) throw new Error('google empty');
+  return out;
+}
+
+async function requestMyMemory(text: string, lang: string) {
+  const url =
+    'https://api.mymemory.translated.net/get?q=' +
+    encodeURIComponent(text) +
+    `&langpair=id|${encodeURIComponent(lang)}`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`mymemory ${res.status}`);
+  const data = (await res.json()) as {
+    responseData?: { translatedText?: string };
+    responseStatus?: number | string;
+  };
+  const out = (data.responseData?.translatedText || '').trim();
+  if (
+    !out ||
+    out === text ||
+    /MYMEMORY WARNING|QUERY LENGTH LIMIT|INVALID LANGUAGE/i.test(out)
+  ) {
+    throw new Error('mymemory empty');
+  }
+  return out;
+}
+
+/**
+ * Provider dicoba berurutan. Kalau satu kena limit/error, provider itu
+ * dilewati sementara (10 menit) supaya tidak menghajar endpoint yang sama.
+ */
+const GOOGLE_COOLDOWN_MS = 10 * 60 * 1000;
+const MYMEMORY_COOLDOWN_MS = 60 * 60 * 1000;
+
+let googleBlockedUntil = 0;
+let myMemoryBlockedUntil = 0;
+
+async function request(text: string, lang: string): Promise<string> {
+  const now = Date.now();
+
+  if (now > googleBlockedUntil) {
+    try {
+      return await requestGoogle(text, lang);
+    } catch {
+      googleBlockedUntil = Date.now() + GOOGLE_COOLDOWN_MS;
+    }
+  }
+
+  if (now > myMemoryBlockedUntil) {
+    try {
+      return await requestMyMemory(text, lang);
+    } catch {
+      myMemoryBlockedUntil = Date.now() + MYMEMORY_COOLDOWN_MS;
+    }
+  }
+
+  return text;
 }
 
 export async function translateString(text: string, lang: string): Promise<string> {
