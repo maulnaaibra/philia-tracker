@@ -681,7 +681,7 @@ export function loadExtendedProfileMeta(
       90,
     is_public:
       cached.is_public ??
-      (typeof meta.is_public === 'boolean' ? meta.is_public : false),
+      (typeof meta.is_public === 'boolean' ? meta.is_public : true),
     created_at: baseProfile?.created_at || new Date().toISOString(),
   };
 }
