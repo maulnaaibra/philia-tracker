@@ -1506,7 +1506,7 @@ export function parseBannerMedia(raw?: string | null): BannerMediaInfo {
   if (!url || url === 'none') return { kind: 'none', url: '' };
 
   const yt =
-    url.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|shorts\/|embed\/))([\w-]{6,})/i);
+    url.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|shorts\/|embed\/|live\/|v\/))([\w-]{6,})/i);
   if (yt) {
     const id = yt[1];
     return {
@@ -1516,7 +1516,16 @@ export function parseBannerMedia(raw?: string | null): BannerMediaInfo {
     };
   }
 
-  if (/\.(mp4|webm|ogg)([?#].*)?$/i.test(url)) {
+  const vimeo = url.match(/vimeo\.com\/(?:video\/)?(\d{6,})/i);
+  if (vimeo) {
+    return {
+      kind: 'youtube',
+      url,
+      embedUrl: `https://player.vimeo.com/video/${vimeo[1]}?autoplay=1&muted=1&loop=1&background=1`,
+    };
+  }
+
+  if (/\.(mp4|webm|ogg|ogv|m4v|mov)([?#].*)?$/i.test(url)) {
     return { kind: 'video', url };
   }
 

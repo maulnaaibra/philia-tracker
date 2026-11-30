@@ -12,6 +12,7 @@ import {
   Flame,
   Globe,
   Image as ImageIcon,
+  Link2,
   MapPin,
   MessageSquare,
   Palette,
@@ -280,7 +281,14 @@ export const ProfileDashboardSection: React.FC<
   };
 
   const handleApplyBannerUrl = async () => {
-    const clean = bannerUrlInput.trim();
+    let clean = bannerUrlInput.trim();
+    if (!clean) {
+      toast.error('Tempel dulu link gambar / video / YouTube-nya.');
+      return;
+    }
+    if (/^(www\.|youtu\.be\/|youtube\.com\/|m\.youtube\.com\/)/i.test(clean)) {
+      clean = `https://${clean}`;
+    }
     let validHttps = false;
     try {
       const parsed = new URL(clean);
@@ -436,6 +444,22 @@ export const ProfileDashboardSection: React.FC<
                     <Camera className="w-3.5 h-3.5 text-rose-400" />
                     Upload Gambar
                   </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowQuickBgGallery(true);
+                      window.setTimeout(() => {
+                        const el = document.getElementById('banner-url-input');
+                        el?.scrollIntoView({ block: 'center' });
+                        (el as HTMLInputElement | null)?.focus();
+                      }, 250);
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-black/55 hover:bg-black/75 backdrop-blur-md text-white border border-white/25 text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition cursor-pointer"
+                  >
+                    <Link2 className="w-3.5 h-3.5 text-rose-400" />
+                    Pakai Link / Video
+                  </button>
                 </>
               )}
 
@@ -544,10 +568,11 @@ export const ProfileDashboardSection: React.FC<
 
             <div className="flex flex-col sm:flex-row gap-2 pt-1">
               <input
+                id="banner-url-input"
                 type="url"
                 value={bannerUrlInput}
                 onChange={(e) => setBannerUrlInput(e.target.value)}
-                placeholder="Atau tempel URL gambar background apa saja (https://...)"
+                placeholder="https://gambar.jpg · https://video.mp4 · https://youtu.be/..."
                 className="flex-1 px-3 py-2 rounded-xl bg-white/10 border border-white/15 text-xs text-white placeholder:text-slate-400 focus:outline-none focus:border-rose-400"
               />
               <button
@@ -555,9 +580,14 @@ export const ProfileDashboardSection: React.FC<
                 onClick={() => void handleApplyBannerUrl()}
                 className="px-4 py-2 rounded-xl bg-white text-slate-950 hover:bg-slate-200 text-xs font-extrabold cursor-pointer"
               >
-                Pasang URL
+                Pasang Banner
               </button>
             </div>
+            <p className="text-[10px] text-slate-400 leading-relaxed">
+              Bisa gambar (.jpg/.png/.webp), video langsung (.mp4/.webm), atau
+              link YouTube (youtube.com / youtu.be). Video otomatis autoplay,
+              mute, dan loop.
+            </p>
           </div>
         )}
 
