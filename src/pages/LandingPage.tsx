@@ -464,16 +464,14 @@ export const LandingPage: React.FC = () => {
           </div>
 
           <h1 className="text-4xl sm:text-6xl font-extrabold tracking-tight leading-[1.08] text-slate-900 app-canvas-title">
-            Ukur Konsistensi & Progres{' '}
+            {t('landing.heroLine1')}{' '}
             <span className="app-canvas-accent">
-              Immersion Bahasamu
+              {t('landing.heroLine2')}
             </span>
           </h1>
 
           <p className="text-slate-600 app-canvas-subtitle text-base sm:text-lg font-medium leading-relaxed max-w-2xl mx-auto">
-            Catat setiap sesi menonton anime, membaca novel, manga, visual novel,
-            podcast, hingga review Anki dalam satu dashboard modern — lengkap
-            dengan 1.130+ katalog media bergambar dan pelacakan otomatis Windows.
+            {t('landing.heroDesc')}
           </p>
 
           <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2 animate-fade-up delay-1">
@@ -501,10 +499,10 @@ export const LandingPage: React.FC = () => {
 
           <div className="flex flex-wrap items-center justify-center gap-2 pt-3 text-xs font-semibold text-slate-600 animate-fade-up delay-2">
             {[
-              '1.130+ Katalog Media Bergambar',
-              'Analitik & Tahap JLPT N5–N1',
-              'Desktop Tracker + AnkiConnect',
-              'Tema & Background Kustom',
+              t('landing.chipCatalog'),
+              t('landing.chipAnalytics'),
+              t('landing.chipTracker'),
+              t('landing.chipTheme'),
             ].map((pill) => (
               <span
                 key={pill}

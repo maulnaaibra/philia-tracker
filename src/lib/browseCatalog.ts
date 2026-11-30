@@ -412,3 +412,57 @@ export function formatRepoAge(ts: number): string {
   if (hours < 24) return `${hours} jam lalu`;
   return `${Math.round(hours / 24)} hari lalu`;
 }
+
+
+/* ------------------------------ AniList ------------------------------- */
+
+interface AniListMedia {
+  id: number;
+  title?: { romaji?: string; english?: string };
+  coverImage?: { large?: string; extraLarge?: string };
+  averageScore?: number | null;
+  episodes?: number | null;
+  seasonYear?: number | null;
+  format?: string;
+  siteUrl?: string;
+  trailer?: { id?: string | null; site?: string | null };
+}
+
+export async function searchAniListAnime(
+  query: string,
+  limit = 18
+): Promise<AnimeResult[]> {
+  const gql = `query ($q: String, $n: Int) {
+    Page(perPage: $n) {
+      media(search: $q, type: ANIME, isAdult: false) {
+        id
+        title { romaji english }
+        coverImage { large extraLarge }
+        averageScore episodes seasonYear format siteUrl
+        trailer { id site }
+      }
+    }
+  }`;
+
+  const res = await fetch('https://graphql.anilist.co', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ query: gql, variables: { q: query.trim() || 'anime', n: limit } }),
+  });
+  if (!res.ok) throw new Error(`AniList error HTTP ${res.status}`);
+  const json = (await res.json()) as { data?: { Page?: { media?: AniListMedia[] } } };
+  const list = json.data?.Page?.media ?? [];
+  return list.map((m) => ({
+    id: m.id,
+    title: m.title?.romaji || m.title?.english || 'Untitled',
+    titleEnglish: m.title?.english ?? '',
+    synopsis: '',
+    imageUrl: m.coverImage?.extraLarge || m.coverImage?.large || '',
+    score: m.averageScore ?? null,
+    episodes: m.episodes ?? null,
+    year: m.seasonYear ?? null,
+    type: m.format ?? 'TV',
+    youtubeId: m.trailer?.site === 'youtube' ? m.trailer.id ?? null : null,
+    url: m.siteUrl ?? `https://anilist.co/anime/${m.id}`,
+  }));
+}

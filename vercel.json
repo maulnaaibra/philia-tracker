@@ -32,7 +32,7 @@
         },
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https: http://127.0.0.1:* http://localhost:*; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.mangadex.org https://api.jikan.moe https://raw.githubusercontent.com https://cdn.jsdelivr.net http://127.0.0.1:* http://localhost:*; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; frame-src https://www.youtube.com https://www.youtube-nocookie.com; form-action 'self' https://*.supabase.co"
+          "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https: http://127.0.0.1:* http://localhost:*; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.mangadex.org https://api.jikan.moe https://graphql.anilist.co https://raw.githubusercontent.com https://cdn.jsdelivr.net http://127.0.0.1:* http://localhost:*; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; frame-src https://www.youtube.com https://www.youtube-nocookie.com; form-action 'self' https://*.supabase.co"
         }
       ]
     }

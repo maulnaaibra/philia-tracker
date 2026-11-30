@@ -28,7 +28,7 @@ import {
   isSafeRepoUrl,
   resetSourceRepos,
   saveSourceRepos,
-  searchJikanAnime,
+  searchAniListAnime,
   searchMangaDex,
   type AnimeResult,
   type MangaChapter,
@@ -94,7 +94,7 @@ export const BrowseSection: React.FC = () => {
       if (tab === 'manga') {
         setMangaResults(await searchMangaDex(query, 24));
       } else if (tab === 'anime') {
-        setAnimeResults(await searchJikanAnime(query, 24));
+        setAnimeResults(await searchAniListAnime(query, 24));
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Pencarian gagal.');

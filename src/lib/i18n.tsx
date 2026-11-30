@@ -135,6 +135,12 @@ const ID: Dict = {
   'landing.cta': 'Lanjutkan Progres Saya',
   'landing.login': 'Login / Daftar',
 
+  'landing.heroDesc':
+    'Catat setiap sesi menonton anime, membaca novel, manga, visual novel, podcast, hingga review Anki dalam satu dashboard modern.',
+  'landing.chipCatalog': '1.130+ Katalog Media Bergambar',
+  'landing.chipAnalytics': 'Analitik & Tahap JLPT N5–N1',
+  'landing.chipTracker': 'Desktop Tracker + AnkiConnect',
+  'landing.chipTheme': 'Tema & Background Kustom',
   'settings.language': 'Bahasa Tampilan',
   'settings.languageHint': 'Pilih bahasa antarmuka aplikasi.',
 };
@@ -255,6 +261,12 @@ const EN: Dict = {
   'landing.cta': 'Continue My Progress',
   'landing.login': 'Log In / Sign Up',
 
+  'landing.heroDesc':
+    'Track every anime, novel, manga, visual novel, podcast, and Anki review session in one modern dashboard.',
+  'landing.chipCatalog': '1,130+ Illustrated Media Catalog',
+  'landing.chipAnalytics': 'JLPT N5–N1 Analytics & Stages',
+  'landing.chipTracker': 'Desktop Tracker + AnkiConnect',
+  'landing.chipTheme': 'Custom Themes & Backgrounds',
   'settings.language': 'Display Language',
   'settings.languageHint': 'Choose the app interface language.',
 };
@@ -375,6 +387,12 @@ const JA: Dict = {
   'landing.cta': '学習を続ける',
   'landing.login': 'ログイン / 登録',
 
+  'landing.heroDesc':
+    'アニメ、小説、マンガ、ビジュアルノベル、ポッドキャスト、Anki の復習まで、すべてのセッションを 1 つのモダンなダッシュボードで記録。',
+  'landing.chipCatalog': '1,130+ イラスト付きメディアカタログ',
+  'landing.chipAnalytics': 'JLPT N5–N1 分析とステージ',
+  'landing.chipTracker': 'デスクトップトラッカー + AnkiConnect',
+  'landing.chipTheme': 'カスタムテーマと背景',
   'settings.language': '表示言語',
   'settings.languageHint': 'アプリの表示言語を選択してください。',
 };
