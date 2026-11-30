@@ -1348,7 +1348,7 @@ export function buildPublicShowcaseFromRpc(
       5,
       Math.min(1440, Number(row.daily_goal_minutes) || 90)
     ),
-    is_public: row.is_public ?? false,
+    is_public: true,
     created_at: row.created_at || new Date().toISOString(),
   };
 
