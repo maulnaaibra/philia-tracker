@@ -47,6 +47,7 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [blockedPair, setBlockedPair] = useState(false);
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
   const loadAll = useCallback(async () => {
@@ -144,6 +145,22 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
   useEffect(() => {
     void loadThread();
   }, [loadThread, rows]);
+
+  useEffect(() => {
+    if (!activePeer) {
+      setBlockedPair(false);
+      return;
+    }
+    let active = true;
+    void supabase
+      .rpc('is_blocked', { a: currentUserId, b: activePeer })
+      .then(({ data }) => {
+        if (active) setBlockedPair(Boolean(data));
+      });
+    return () => {
+      active = false;
+    };
+  }, [activePeer, currentUserId, rows]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -280,6 +297,12 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
               <div ref={bottomRef} />
             </div>
 
+            {blockedPair ? (
+              <div className="pt-3 border-t border-slate-100 text-xs font-semibold text-red-600">
+                Chat dinonaktifkan: salah satu pihak memblokir. Buka blokir dari
+                profil untuk mengirim pesan lagi.
+              </div>
+            ) : (
             <div className="pt-3 border-t border-slate-100 flex items-end gap-2">
               <textarea
                 value={draft}
@@ -307,6 +330,7 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
                 Kirim
               </button>
             </div>
+            )}
           </>
         )}
       </div>

@@ -25,6 +25,7 @@ import {
   Upload,
   Users,
   X,
+  Ban,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import rawCatalog from '../data/immersionCatalog.json';
@@ -50,6 +51,7 @@ import {
   parseBannerMedia,
 } from '../lib/profileMeta';
 import { useI18n } from '../lib/i18n';
+import { supabase } from '../lib/supabase';
 import type { CommunityLearner } from '../lib/publicShowcase';
 import { getLanguageLevels } from '../utils/stats';
 
@@ -175,6 +177,9 @@ export const ProfileDashboardSection: React.FC<
   const [savedProfile, setSavedProfile] = useState<ExtendedUserProfile | null>(
     null
   );
+  const [myId, setMyId] = useState<string | null>(null);
+  const [blockedByMe, setBlockedByMe] = useState(false);
+  const [blockBusy, setBlockBusy] = useState(false);
   const [favDraft, setFavDraft] = useState('');
   const [appearance, setAppearance] = useState<AppearanceSettings>(
     loadAppearanceSettings
@@ -395,6 +400,55 @@ export const ProfileDashboardSection: React.FC<
     setSavedProfile(null);
   }, [profile]);
 
+
+  useEffect(() => {
+    if (isOwnProfile) return;
+    let active = true;
+    void supabase.auth.getUser().then(async ({ data }) => {
+      const id = data.user?.id ?? null;
+      if (!active || !id) return;
+      setMyId(id);
+      const { data: row } = await supabase
+        .from('user_blocks')
+        .select('blocked_id')
+        .eq('blocker_id', id)
+        .eq('blocked_id', profile.id)
+        .maybeSingle();
+      if (active) setBlockedByMe(Boolean(row));
+    });
+    return () => {
+      active = false;
+    };
+  }, [isOwnProfile, profile.id]);
+
+  const handleToggleBlock = async () => {
+    if (!myId || isOwnProfile) return;
+    setBlockBusy(true);
+    try {
+      if (blockedByMe) {
+        const { error } = await supabase
+          .from('user_blocks')
+          .delete()
+          .eq('blocker_id', myId)
+          .eq('blocked_id', profile.id);
+        if (error) throw error;
+        setBlockedByMe(false);
+        toast.success('Blokir dibuka.');
+      } else {
+        const { error } = await supabase
+          .from('user_blocks')
+          .insert({ blocker_id: myId, blocked_id: profile.id });
+        if (error) throw error;
+        setBlockedByMe(true);
+        toast.success('Pengguna diblokir. Chat dinonaktifkan.');
+      }
+    } catch {
+      toast.error('Gagal mengubah status blokir.');
+    } finally {
+      setBlockBusy(false);
+    }
+  };
+
   const handleSubmitEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!onSaveProfile) return;
@@ -553,7 +607,23 @@ export const ProfileDashboardSection: React.FC<
                 </>
               )}
 
-              {!isOwnProfile && (
+              {!isOwnProfile && myId && (
+                <button
+                  type="button"
+                  disabled={blockBusy}
+                  onClick={() => void handleToggleBlock()}
+                  className={`px-3 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition cursor-pointer disabled:opacity-60 ${
+                    blockedByMe
+                      ? 'bg-emerald-600/90 hover:bg-emerald-600 text-white border-emerald-400/40'
+                      : 'bg-black/55 hover:bg-red-600/90 text-white border-white/25'
+                  }`}
+                >
+                  <Ban className="w-3.5 h-3.5" />
+                  {blockedByMe ? 'Buka Blokir' : 'Blokir'}
+                </button>
+              )}
+
+              {!isOwnProfile && !blockedByMe && (
                 <Link
                   to={`/dashboard?tab=messages&to=${activeProfile.id}`}
                   className="px-3 py-1.5 rounded-xl bg-slate-900/85 hover:bg-rose-600 text-white border border-white/20 text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition"
