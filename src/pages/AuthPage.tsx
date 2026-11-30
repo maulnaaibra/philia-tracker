@@ -315,31 +315,6 @@ export const AuthPage: React.FC = () => {
 
           {(activeMode === 'signin' || activeMode === 'signup') && (
             <div className="space-y-2.5">
-              <div className="grid grid-cols-2 p-1 rounded-xl bg-slate-100 border border-slate-200">
-                <button
-                  type="button"
-                  onClick={() => setMode('signin')}
-                  className={`py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                    activeMode === 'signin'
-                      ? 'bg-gradient-to-r from-rose-600 to-rose-700 text-white shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {t('auth.signinTab')}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMode('signup')}
-                  className={`py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                    activeMode === 'signup'
-                      ? 'bg-gradient-to-r from-rose-600 to-rose-700 text-white shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {t('auth.signupTab')}
-                </button>
-              </div>
-
               <div className="grid grid-cols-2 p-1 rounded-xl bg-slate-100/80 border border-slate-200/80">
                 <button
                   type="button"
@@ -476,6 +451,23 @@ export const AuthPage: React.FC = () => {
                       ? 'Kirim Link Reset Password'
                       : 'Simpan Password Baru'}
             </button>
+
+            {(activeMode === 'signin' || activeMode === 'signup') && (
+              <div className="text-center text-xs font-medium text-slate-500 pt-1">
+                {activeMode === 'signin' ? 'Belum punya akun?' : 'Sudah punya akun?'}{' '}
+                <button
+                  type="button"
+                  onClick={() =>
+                    setMode(activeMode === 'signin' ? 'signup' : 'signin')
+                  }
+                  className="bg-transparent text-rose-600 font-bold hover:underline cursor-pointer"
+                >
+                  {activeMode === 'signin'
+                    ? t('auth.signupTab')
+                    : t('auth.signinTab')}
+                </button>
+              </div>
+            )}
           </form>
 
           {(activeMode === 'signin' || activeMode === 'signup') && (
