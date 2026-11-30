@@ -125,7 +125,7 @@ async function flushDeepL(): Promise<void> {
     const fits =
       job.lang === batchLang &&
       batch.length < 12 &&
-      chars + job.text.length < 3500;
+      (batch.length === 0 || chars + job.text.length < 3500);
     if (fits) {
       batch.push(job);
       chars += job.text.length;
