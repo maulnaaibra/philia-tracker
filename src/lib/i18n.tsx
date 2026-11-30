@@ -6,6 +6,7 @@ import React, {
   useMemo,
   useState,
 } from 'react';
+import { installAutoTranslator, uninstallAutoTranslator } from './autoTranslate';
 
 export type Language = 'id' | 'en' | 'ja';
 
@@ -557,6 +558,13 @@ export const I18nProvider: React.FC<{ children: React.ReactNode }> = ({
       localStorage.setItem(STORAGE_KEY, lang);
     } catch {
       // ignore
+    }
+    if (lang === 'id') {
+      uninstallAutoTranslator();
+    } else {
+      // tunggu render manual selesai, lalu terjemahkan sisa teks
+      const timer = window.setTimeout(() => installAutoTranslator(lang), 120);
+      return () => window.clearTimeout(timer);
     }
   }, [lang]);
 
