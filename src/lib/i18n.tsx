@@ -562,9 +562,12 @@ export const I18nProvider: React.FC<{ children: React.ReactNode }> = ({
     if (lang === 'id') {
       uninstallAutoTranslator();
     } else {
-      // tunggu render manual selesai, lalu terjemahkan sisa teks
-      const timer = window.setTimeout(() => installAutoTranslator(lang), 120);
-      return () => window.clearTimeout(timer);
+      // render manual butuh waktu; beberapa percobaan supaya konten yang
+      // muncul belakangan tetap ikut diterjemahkan
+      const timers = [150, 800, 2500].map((ms) =>
+        window.setTimeout(() => installAutoTranslator(lang), ms)
+      );
+      return () => timers.forEach((timer) => window.clearTimeout(timer));
     }
   }, [lang]);
 
