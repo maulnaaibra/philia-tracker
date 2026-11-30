@@ -285,6 +285,7 @@ export const ActivityLogList: React.FC<ActivityLogListProps> = ({
                     <MediaCover
                       title={log.title}
                       category={log.category}
+                      source={log.notes ?? ''}
                       className="w-12 h-16 rounded-xl"
                     />
                   )}
