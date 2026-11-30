@@ -635,3 +635,28 @@ export function validateAndNormalizePhone(rawPhone: string): {
     syntheticEmail: `hp.${digits}@phone.nihongotracker.my.id`,
   };
 }
+
+
+const COMMON_PASSWORDS = new Set([
+  'password', 'password1', 'password123', '12345678', '123456789',
+  '1234567890', 'qwerty123', 'qwertyui', 'iloveyou', 'admin123',
+  'letmein1', 'welcome1', 'abc12345', 'monkey123', 'dragon123',
+  'football', 'baseball', 'sunshine', 'princess', 'superman',
+  'indonesia', 'jakarta123', 'bismillah', 'rahasia123', 'sayang123',
+]);
+
+/**
+ * Aturan password minimal (dipakai saat daftar & reset password).
+ * Mengembalikan pesan error, atau null kalau lolos.
+ */
+export function validatePasswordStrength(raw: string): string | null {
+  const pw = (raw || '').trim();
+  if (pw.length < 8) return 'Password minimal 8 karakter.';
+  if (pw.length > 72) return 'Password maksimal 72 karakter.';
+  if (!/[A-Za-z]/.test(pw)) return 'Password harus mengandung huruf.';
+  if (!/[0-9]/.test(pw)) return 'Password harus mengandung angka.';
+  if (COMMON_PASSWORDS.has(pw.toLowerCase())) {
+    return 'Password terlalu umum. Pakai kombinasi yang lain.';
+  }
+  return null;
+}

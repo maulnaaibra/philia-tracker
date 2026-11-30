@@ -19,6 +19,7 @@ import toast from 'react-hot-toast';
 import {
   validateAndNormalizeEmail,
   validateAndNormalizePhone,
+  validatePasswordStrength,
 } from '../lib/authValidation';
 import {
   signInWithPhoneOrFallback,
@@ -178,6 +179,8 @@ export const AuthPage: React.FC = () => {
         toast.success('Berhasil masuk!');
         navigate(fromPath, { replace: true });
       } else if (activeMode === 'signup') {
+        const pwError = validatePasswordStrength(password);
+        if (pwError) throw new Error(pwError);
         if (loginMethod === 'phone') {
           if (fullName.trim().length < 2) {
             throw new Error(
@@ -248,6 +251,8 @@ export const AuthPage: React.FC = () => {
         if (password !== confirmPassword) {
           throw new Error('Konfirmasi password tidak cocok.');
         }
+        const resetPwError = validatePasswordStrength(password);
+        if (resetPwError) throw new Error(resetPwError);
         const { error } = await supabase.auth.updateUser({ password });
         if (error) throw error;
         clearPasswordRecovery();
@@ -416,6 +421,11 @@ export const AuthPage: React.FC = () => {
                   onChange={(e) => setPassword(e.target.value)}
                   className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-medium text-slate-900 focus:outline-none focus:border-rose-500 focus:bg-white transition"
                 />
+                {(activeMode === 'signup' || activeMode === 'reset') && (
+                  <p className="mt-1 text-[10px] text-slate-500">
+                    Minimal 8 karakter, kombinasi huruf dan angka.
+                  </p>
+                )}
               </div>
             )}
 
