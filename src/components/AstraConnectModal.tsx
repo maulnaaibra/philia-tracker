@@ -1,9 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  ExternalLink,
   Link2,
   Save,
-  ShieldAlert,
   Sparkles,
   X,
 } from 'lucide-react';
@@ -20,6 +18,7 @@ import {
   type AstraSyncStore,
 } from '../lib/astraLeaderboard';
 import type { AstraExamSummary } from '../lib/publicShowcase';
+import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import type { ExtendedUserProfile } from '../lib/profileMeta';
 
 interface AstraConnectModalProps {
@@ -48,6 +47,7 @@ export const AstraConnectModal: React.FC<AstraConnectModalProps> = ({
   const [total, setTotal] = useState('75');
   const [duration, setDuration] = useState('0:00');
   const [examDate, setExamDate] = useState(todayIso());
+  const [linkingDiscord, setLinkingDiscord] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const [pasteCategory, setPasteCategory] =
@@ -56,8 +56,37 @@ export const AstraConnectModal: React.FC<AstraConnectModalProps> = ({
   const [pasteText, setPasteText] = useState('');
   const [syncing, setSyncing] = useState(false);
 
+  const handleLinkDiscord = async () => {
+    if (!isSupabaseConfigured) {
+      toast.error('Layanan autentikasi belum siap.');
+      return;
+    }
+    setLinkingDiscord(true);
+    try {
+      const { error } = await supabase.auth.linkIdentity({
+        provider: 'discord',
+        options: {
+          redirectTo: `${window.location.origin}${import.meta.env.BASE_URL}auth/callback`,
+        },
+      });
+      if (error) throw error;
+      toast.success('Lanjutkan di Discord untuk menautkan akun…');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (/manual linking|not enabled/i.test(msg)) {
+        toast.error('Penautan akun belum diaktifkan di Supabase.');
+      } else if (/provider is not enabled|unsupported provider/i.test(msg)) {
+        toast.error('Discord OAuth belum aktif.');
+      } else {
+        toast.error(msg || 'Gagal menautkan Discord.');
+      }
+    } finally {
+      setLinkingDiscord(false);
+    }
+  };
+
   useEffect(() => {
-    if (!open) return;
+  if (!open) return;
     setDiscordHandle(profile.discord_handle || '');
     setAstraName(profile.astra_display_name || '');
     const exam = profile.astra_exam;
@@ -195,25 +224,30 @@ export const AstraConnectModal: React.FC<AstraConnectModalProps> = ({
           </button>
         </div>
 
-        <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-[11px] leading-relaxed text-amber-900 flex gap-2">
-          <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
-          <div className="space-y-1">
-            <p>
-              Login OAuth Discord belum diaktifkan di Supabase proyek ini. Kamu
-              tetap bisa menghubungkan akun dengan mengisi username Discord di
-              bawah — atau login lewat astraJLPT langsung.
-            </p>
+        <div className="space-y-2">
+          <button
+            type="button"
+            onClick={() => void handleLinkDiscord()}
+            disabled={linkingDiscord}
+            className="w-full py-2.5 rounded-xl bg-[#5865F2] hover:bg-[#4a55d8] text-white text-sm font-bold inline-flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer"
+          >
+            <Link2 className="w-4 h-4" />
+            {linkingDiscord ? 'Membuka Discord…' : 'Hubungkan dengan Discord'}
+          </button>
+          <p className="text-[11px] text-slate-500 leading-relaxed">
+            Klik tombol di atas untuk menautkan akun Discord lewat OAuth. Kalau
+            tidak muncul apa-apa, isi username Discord manual di bawah atau
+            masuk lewat{' '}
             <a
               href={ASTRA_DISCORD_AUTH_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 font-bold text-[#4752C4] hover:underline"
+              className="font-bold text-[#4752C4] hover:underline"
             >
-              <Link2 className="w-3.5 h-3.5" />
-              Masuk Discord di astraJLPT
-              <ExternalLink className="w-3 h-3" />
+              astraJLPT
             </a>
-          </div>
+            .
+          </p>
         </div>
 
         <div className="grid sm:grid-cols-2 gap-3">
