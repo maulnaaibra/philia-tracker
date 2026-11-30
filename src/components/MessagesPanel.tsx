@@ -240,6 +240,14 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
 
   const activePeerProfile = activePeer ? profiles[activePeer] : null;
 
+  if (!currentUserId) {
+    return (
+      <div className="card-pro p-6 text-sm text-slate-500">
+        Sesi belum siap. Muat ulang halaman sebentar lagi.
+      </div>
+    );
+  }
+
   if (loading) {
     return (
       <div className="card-pro p-6 text-sm text-slate-500">
