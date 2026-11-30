@@ -161,10 +161,14 @@ async function request(text: string, lang: string): Promise<string> {
   const now = Date.now();
 
   if (now > deeplBlockedUntil) {
-    const out = await scheduleDeepL(text, lang);
+    let out = await scheduleDeepL(text, lang);
+    if (out === null) {
+      // sekali coba lagi; kegagalan biasanya cuma sesaat (cold start / jaringan)
+      await new Promise((resolve) => setTimeout(resolve, 700));
+      out = await scheduleDeepL(text, lang);
+    }
     if (out && out !== text) return out;
-    // Server gagal sesaat: beri jeda singkat sebelum mencoba DeepL lagi.
-    if (out === null) deeplBlockedUntil = Date.now() + 60 * 1000;
+    if (out === null) deeplBlockedUntil = Date.now() + 15 * 1000;
   }
 
   if (now > googleBlockedUntil) {
