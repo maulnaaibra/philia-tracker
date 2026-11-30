@@ -11,6 +11,7 @@ import {
   type ImmersionLog,
 } from '../types';
 import { getLocalDateString } from '../utils/stats';
+import { useI18n } from '../lib/i18n';
 
 interface LogModalProps {
   isOpen: boolean;
@@ -40,6 +41,7 @@ export const LogModal: React.FC<LogModalProps> = ({
   initialTitle,
   initialCategory,
 }) => {
+  const { t } = useI18n();
   const [title, setTitle] = useState(
     () => editingLog?.title ?? initialTitle ?? ''
   );
@@ -102,7 +104,7 @@ export const LogModal: React.FC<LogModalProps> = ({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label={editingLog ? 'Edit Sesi Immersion' : 'Catat Sesi Immersion'}
+        aria-label={editingLog ? t('log.editTitle') : t('log.title')}
         className="w-full max-w-lg rounded-2xl bg-white border border-slate-200 p-6 shadow-2xl my-auto animate-scale-in"
       >
         <div className="flex items-center justify-between mb-5">
@@ -141,7 +143,7 @@ export const LogModal: React.FC<LogModalProps> = ({
             )}
             <div className="flex-1 min-w-0">
               <label className="block text-xs font-medium text-slate-600 mb-1.5">
-                {noMedia ? 'Nama Aktivitas' : 'Judul Media / Konten'}
+                {noMedia ? t('log.activityName') : t('log.mediaTitle')}
               </label>
               <input
                 type="text"
@@ -165,7 +167,7 @@ export const LogModal: React.FC<LogModalProps> = ({
 
           <div>
             <label className="block text-xs font-medium text-slate-600 mb-1.5">
-              Tipe Media / Aktivitas
+              {t('log.type')}
             </label>
             <div className="grid grid-cols-3 gap-1.5">
               {selectableCategories.map((cat) => {
@@ -202,7 +204,7 @@ export const LogModal: React.FC<LogModalProps> = ({
           <div>
             <div className="flex items-center justify-between mb-1.5">
               <label className="text-xs font-medium text-slate-600">
-                Durasi (menit)
+                {t('log.duration')}
               </label>
               <div className="flex items-center gap-1 flex-wrap">
                 {DURATION_PRESETS.map((preset) => (
@@ -235,7 +237,7 @@ export const LogModal: React.FC<LogModalProps> = ({
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1.5">
-                Tanggal
+                {t('log.date')}
               </label>
               <input
                 type="date"
@@ -248,7 +250,7 @@ export const LogModal: React.FC<LogModalProps> = ({
 
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1.5">
-                Kartu / Kosakata Baru
+                {t('log.cardsMined')}
               </label>
               <input
                 type="number"
@@ -262,7 +264,7 @@ export const LogModal: React.FC<LogModalProps> = ({
 
           <div>
             <label className="block text-xs font-medium text-slate-600 mb-1.5">
-              Catatan Sesi (opsional)
+              {t('log.notes')}
             </label>
             <textarea
               rows={2}
@@ -279,7 +281,7 @@ export const LogModal: React.FC<LogModalProps> = ({
               onClick={onClose}
               className="px-4 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-sm font-medium text-slate-700 transition cursor-pointer"
             >
-              Batal
+              {t('common.cancel')}
             </button>
             <button
               type="submit"
@@ -289,8 +291,8 @@ export const LogModal: React.FC<LogModalProps> = ({
               {submitting
                 ? 'Menyimpan...'
                 : editingLog
-                  ? 'Simpan Perubahan'
-                  : 'Simpan Sesi'}
+                  ? t('log.saveEdit')
+                  : t('log.save')}
             </button>
           </div>
         </form>
