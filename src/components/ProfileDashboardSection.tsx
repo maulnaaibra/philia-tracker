@@ -148,6 +148,9 @@ export const ProfileDashboardSection: React.FC<
   const membersList = communityMembers ?? fetchedMembers;
   const [bannerUrlInput, setBannerUrlInput] = useState('');
   const [catalogSearch, setCatalogSearch] = useState('');
+  const [savedProfile, setSavedProfile] = useState<ExtendedUserProfile | null>(
+    null
+  );
   const [favDraft, setFavDraft] = useState('');
   const [appearance, setAppearance] = useState<AppearanceSettings>(
     loadAppearanceSettings
@@ -364,6 +367,10 @@ export const ProfileDashboardSection: React.FC<
     }));
   };
 
+  useEffect(() => {
+    setSavedProfile(null);
+  }, [profile]);
+
   const handleSubmitEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!onSaveProfile) return;
@@ -375,6 +382,7 @@ export const ProfileDashboardSection: React.FC<
         return;
       }
       toast.success('Profil & gambar dashboard publik berhasil disimpan!');
+      setSavedProfile({ ...form });
       setIsEditing(false);
     } finally {
       setSaving(false);
@@ -392,10 +400,11 @@ export const ProfileDashboardSection: React.FC<
     }
   };
 
-  const activeProfile = isEditing ? form : profile;
-  const favDestination = activeProfile.favorite_media
+  const activeProfile = isEditing ? form : savedProfile ?? profile;
+  const primaryFavorite = splitFavorites(activeProfile.favorite_media)[0] ?? '';
+  const favDestination = primaryFavorite
     ? getCatalogMediaDestinations({
-        title: activeProfile.favorite_media,
+        title: primaryFavorite,
         category: activeProfile.favorite_category,
       })
     : null;
