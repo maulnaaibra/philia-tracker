@@ -19,7 +19,7 @@ const STARTED_AT = Date.now();
 const DEFAULT_RULES = [
   {
     id: 'rule-fushi',
-    name: 'Fushi / Hoshi Reader (Immersion Suite)',
+    name: 'Fushi',
     enabled: true,
     matchType: 'process',
     pattern: '^fushi$',
@@ -316,7 +316,7 @@ function cleanDisplayTitle(rawTitle, processName, fallbackName) {
     return fallbackName || processName || 'Sesi Immersion';
   }
   if (cleaned.toLowerCase() === 'fushi') {
-    return 'Fushi (Hoshi Reader / Immersion)';
+    return 'Fushi';
   }
   if (/^user \d+ - anki$/i.test(cleaned)) {
     return 'Anki SRS & Mining';
