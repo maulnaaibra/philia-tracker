@@ -81,6 +81,99 @@ export const JLPT_STAGES: Array<{
   },
 ];
 
+export interface LanguageLevelOption {
+  code: string;
+  label: string;
+}
+
+const JLPT_LEVELS: LanguageLevelOption[] = [
+  { code: 'N5', label: 'JLPT N5' },
+  { code: 'N4', label: 'JLPT N4' },
+  { code: 'N3', label: 'JLPT N3' },
+  { code: 'N2', label: 'JLPT N2' },
+  { code: 'N1', label: 'JLPT N1' },
+];
+
+const CEFR_LEVELS_EN: LanguageLevelOption[] = [
+  { code: 'A1', label: 'CEFR A1' },
+  { code: 'A2', label: 'CEFR A2' },
+  { code: 'B1', label: 'CEFR B1' },
+  { code: 'B2', label: 'CEFR B2' },
+  { code: 'C1', label: 'CEFR C1' },
+  { code: 'C2', label: 'CEFR C2' },
+];
+
+const TOPIK_LEVELS: LanguageLevelOption[] = [
+  { code: 'TOPIK1', label: 'TOPIK 1' },
+  { code: 'TOPIK2', label: 'TOPIK 2' },
+  { code: 'TOPIK3', label: 'TOPIK 3' },
+  { code: 'TOPIK4', label: 'TOPIK 4' },
+  { code: 'TOPIK5', label: 'TOPIK 5' },
+  { code: 'TOPIK6', label: 'TOPIK 6' },
+];
+
+const HSK_LEVELS: LanguageLevelOption[] = [
+  { code: 'HSK1', label: 'HSK 1' },
+  { code: 'HSK2', label: 'HSK 2' },
+  { code: 'HSK3', label: 'HSK 3' },
+  { code: 'HSK4', label: 'HSK 4' },
+  { code: 'HSK5', label: 'HSK 5' },
+  { code: 'HSK6', label: 'HSK 6' },
+];
+
+const DLPT_LEVELS: LanguageLevelOption[] = [
+  { code: 'DLPT1', label: 'ILR 1' },
+  { code: 'DLPT2', label: 'ILR 2' },
+  { code: 'DLPT3', label: 'ILR 3' },
+];
+
+/** Level yang relevan sesuai bahasa target. */
+export function getLanguageLevels(language?: string | null): LanguageLevelOption[] {
+  const key = (language || '').toLowerCase();
+  if (key.includes('japan') || key === 'jp' || key === 'ja' || key.includes('jepang')) {
+    return JLPT_LEVELS;
+  }
+  if (key.includes('korea') || key.includes('한국')) return TOPIK_LEVELS;
+  if (key.includes('chin') || key.includes('mandarin') || key.includes('cina')) {
+    return HSK_LEVELS;
+  }
+  if (key.includes('arab') || key.includes('russia') || key.includes('spanish') || key.includes('french')) {
+    return CEFR_LEVELS_EN;
+  }
+  return CEFR_LEVELS_EN;
+}
+
+export function getLevelLabel(code?: string | null): string {
+  if (!code || code === 'auto') return 'Auto';
+  const all = [...JLPT_LEVELS, ...CEFR_LEVELS_EN, ...TOPIK_LEVELS, ...HSK_LEVELS, ...DLPT_LEVELS];
+  return all.find((l) => l.code === code)?.label ?? code;
+}
+
+/** Peta level non-JLPT ke level internal untuk progres. */
+export const LEVEL_TO_JLPT: Record<string, string> = {
+  A1: 'N5',
+  A2: 'N4',
+  B1: 'N3',
+  B2: 'N2',
+  C1: 'N1',
+  C2: 'Native',
+  TOPIK1: 'N5',
+  TOPIK2: 'N4',
+  TOPIK3: 'N3',
+  TOPIK4: 'N2',
+  TOPIK5: 'N1',
+  TOPIK6: 'N1',
+  HSK1: 'N5',
+  HSK2: 'N5',
+  HSK3: 'N4',
+  HSK4: 'N3',
+  HSK5: 'N2',
+  HSK6: 'N1',
+  DLPT1: 'N5',
+  DLPT2: 'N4',
+  DLPT3: 'N3',
+};
+
 /** Peta CEFR ke level internal agar progres tetap dihitung. */
 export const CEFR_TO_JLPT: Record<string, string> = {
   A1: 'N5',
@@ -103,7 +196,7 @@ export const getImmersionStage = (
 
   const resolvedManual =
     manualLevel && manualLevel !== 'auto'
-      ? CEFR_TO_JLPT[manualLevel] ?? manualLevel
+      ? CEFR_TO_JLPT[manualLevel] ?? LEVEL_TO_JLPT[manualLevel] ?? manualLevel
       : null;
   const manualStage =
     resolvedManual

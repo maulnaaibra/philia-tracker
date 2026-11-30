@@ -46,9 +46,11 @@ import {
   type ExtendedUserProfile,
   type ProfileBannerThemeId,
   type PublicProfileSnapshot,
+  parseBannerMedia,
 } from '../lib/profileMeta';
 import { useI18n } from '../lib/i18n';
 import type { CommunityLearner } from '../lib/publicShowcase';
+import { getLanguageLevels } from '../utils/stats';
 import {
   getCategoryMeta,
   PRIMARY_CATEGORIES,
@@ -318,11 +320,8 @@ export const ProfileDashboardSection: React.FC<
       })
     : null;
 
-  const hasCustomBanner = Boolean(
-    activeProfile.banner_url &&
-      activeProfile.banner_url.trim() &&
-      activeProfile.banner_url !== 'none'
-  );
+  const bannerMedia = parseBannerMedia(activeProfile.banner_url);
+  const hasCustomBanner = bannerMedia.kind !== 'none';
 
   return (
     <div className="space-y-6">
@@ -367,12 +366,30 @@ export const ProfileDashboardSection: React.FC<
         >
           {hasCustomBanner && (
             <>
-              <img
-                src={activeProfile.banner_url!}
-                alt="Profile Banner"
-                referrerPolicy="no-referrer"
-                className="absolute inset-0 w-full h-full object-cover object-center"
-              />
+              {bannerMedia.kind === 'video' ? (
+                <video
+                  src={bannerMedia.url}
+                  autoPlay
+                  muted
+                  loop
+                  playsInline
+                  className="absolute inset-0 w-full h-full object-cover object-center"
+                />
+              ) : bannerMedia.kind === 'youtube' ? (
+                <iframe
+                  src={bannerMedia.embedUrl}
+                  title="Profile Banner Video"
+                  allow="autoplay; encrypted-media; picture-in-picture"
+                  className="absolute inset-0 w-[300%] h-[300%] -left-[100%] -top-[100%] pointer-events-none"
+                />
+              ) : (
+                <img
+                  src={bannerMedia.url}
+                  alt="Profile Banner"
+                  referrerPolicy="no-referrer"
+                  className="absolute inset-0 w-full h-full object-cover object-center"
+                />
+              )}
               <div className="absolute inset-0 bg-gradient-to-b from-slate-950/35 via-slate-950/15 to-slate-950/75" />
             </>
           )}
@@ -753,8 +770,7 @@ export const ProfileDashboardSection: React.FC<
                     Gambar Sampul / Banner Dashboard Profil
                   </span>
                   <span className="text-[11px] text-slate-500">
-                    Unggah gambar anime/pemandangan dari perangkat Anda atau
-                    pilih preset Jepang di bawah
+                    Unggah gambar, atau tempel URL gambar / video (mp4/webm) / YouTube di bawah
                   </span>
                 </div>
               </div>
@@ -791,7 +807,7 @@ export const ProfileDashboardSection: React.FC<
                 type="url"
                 value={bannerUrlInput}
                 onChange={(e) => setBannerUrlInput(e.target.value)}
-                placeholder="Atau tempel URL gambar banner (https://...)"
+                placeholder="https://gambar.jpg · https://video.mp4 · https://youtu.be/..."
                 className="flex-1 px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-medium text-slate-900 focus:outline-none focus:border-rose-500"
               />
               <button
@@ -799,7 +815,7 @@ export const ProfileDashboardSection: React.FC<
                 onClick={handleApplyBannerUrl}
                 className="px-4 py-2 rounded-xl bg-white border border-slate-200 hover:border-rose-300 text-xs font-bold text-rose-600 cursor-pointer"
               >
-                Pasang URL Gambar
+                Pasang Banner
               </button>
             </div>
 
@@ -977,8 +993,8 @@ export const ProfileDashboardSection: React.FC<
               </span>
             </div>
             <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
-              {(['A1', 'A2', 'B1', 'B2', 'C1', 'C2', 'N5', 'N4', 'N3', 'N2', 'N1'] as const).map(
-                (lvl) => {
+              {getLanguageLevels(form.target_language).map(
+                ({ code: lvl }) => {
                   const activeLvl =
                     form.jlpt_level && form.jlpt_level !== 'auto'
                       ? form.jlpt_level
@@ -988,7 +1004,7 @@ export const ProfileDashboardSection: React.FC<
                       key={lvl}
                       type="button"
                       onClick={() =>
-                        setForm((prev) => ({ ...prev, jlpt_level: lvl }))
+                        setForm((prev) => ({ ...prev, jlpt_level: lvl as ExtendedUserProfile['jlpt_level'] }))
                       }
                       className={`py-2 rounded-xl text-xs font-mono font-bold border transition cursor-pointer ${
                         activeLvl === lvl
@@ -1243,7 +1259,7 @@ export const ProfileDashboardSection: React.FC<
                       key={lvl}
                       type="button"
                       onClick={async () => {
-                        const updated = { ...activeProfile, jlpt_level: lvl };
+                        const updated = { ...activeProfile, jlpt_level: lvl as ExtendedUserProfile['jlpt_level'] };
                         setForm(updated);
                         const res = await onSaveProfile(updated);
                         if (res.ok) {

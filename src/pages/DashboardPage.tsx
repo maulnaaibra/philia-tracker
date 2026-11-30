@@ -93,6 +93,7 @@ import {
   getMonthlyComparison,
   getReadingListeningBalance,
   getRecentMediaCards,
+  getLanguageLevels,
   type JlptLevelSetting,
 } from '../utils/stats';
 import { LiveStopwatch } from '../components/LiveStopwatch';
@@ -1192,10 +1193,10 @@ export const DashboardPage: React.FC = () => {
     return res;
   };
 
-  const handleQuickChangeJlptLevel = async (level: JlptLevelSetting) => {
+  const handleQuickChangeJlptLevel = async (level: string) => {
     const updated: ExtendedUserProfile = {
       ...ownExtProfile,
-      jlpt_level: level,
+      jlpt_level: level as JlptLevelSetting,
     };
     setExtProfileOverride(updated);
     const res = await saveExtendedProfileMeta(user?.id ?? 'default', updated);
@@ -1502,8 +1503,8 @@ export const DashboardPage: React.FC = () => {
 
                 {/* 1-Click JLPT Stage Selector */}
                 <div className="flex items-center gap-1 flex-wrap">
-                  {(['A1', 'A2', 'B1', 'B2', 'C1', 'C2', 'N5', 'N4', 'N3', 'N2', 'N1'] as const).map(
-                    (lvl) => {
+                  {getLanguageLevels(ownExtProfile.target_language).map(
+                    ({ code: lvl }) => {
                       const activeLvl =
                         ownExtProfile.jlpt_level &&
                         ownExtProfile.jlpt_level !== 'auto'

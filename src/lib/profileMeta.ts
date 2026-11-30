@@ -1492,3 +1492,33 @@ export function buildCommunityMemberSnapshot(
 ): PublicProfileSnapshot | null {
   return null;
 }
+
+
+export interface BannerMediaInfo {
+  kind: 'none' | 'image' | 'video' | 'youtube';
+  url: string;
+  embedUrl?: string;
+}
+
+/** Deteksi jenis banner: gambar biasa, video langsung, atau YouTube. */
+export function parseBannerMedia(raw?: string | null): BannerMediaInfo {
+  const url = (raw || '').trim();
+  if (!url || url === 'none') return { kind: 'none', url: '' };
+
+  const yt =
+    url.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|shorts\/|embed\/))([\w-]{6,})/i);
+  if (yt) {
+    const id = yt[1];
+    return {
+      kind: 'youtube',
+      url,
+      embedUrl: `https://www.youtube.com/embed/${id}?autoplay=1&mute=1&loop=1&playlist=${id}&controls=0&modestbranding=1&rel=0`,
+    };
+  }
+
+  if (/\.(mp4|webm|ogg)([?#].*)?$/i.test(url)) {
+    return { kind: 'video', url };
+  }
+
+  return { kind: 'image', url };
+}
