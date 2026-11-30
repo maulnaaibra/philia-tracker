@@ -1190,7 +1190,7 @@ export const DashboardPage: React.FC = () => {
     { id: 'goals', label: t('nav.goals'), icon: Target },
     { id: 'achievements', label: t('nav.achievements'), icon: Award },
     { id: 'activity', label: t('nav.activity'), icon: History },
-    { id: 'messages', label: 'Pesan', icon: MessageSquare },
+    { id: 'messages', label: 'Messages', icon: MessageSquare },
     {
       id: 'devices',
       label: 'Devices',

@@ -48,6 +48,9 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
   const [sending, setSending] = useState(false);
   const [loading, setLoading] = useState(true);
   const [blockedPair, setBlockedPair] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchResults, setSearchResults] = useState<PeerProfile[]>([]);
+  const [searching, setSearching] = useState(false);
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
   const loadAll = useCallback(async () => {
@@ -177,13 +180,40 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
     });
     setSending(false);
     if (error) {
-      toast.error('Pesan gagal dikirim.');
+      toast.error(error.message || 'Pesan gagal dikirim.');
       return;
     }
     setDraft('');
     await loadThread();
     await loadAll();
   };
+
+  useEffect(() => {
+    const q = searchQuery.trim();
+    if (q.length < 2) {
+      setSearchResults([]);
+      return;
+    }
+    let active = true;
+    setSearching(true);
+    const timer = window.setTimeout(() => {
+      void supabase
+        .from('profiles')
+        .select('id, full_name, username, avatar_url')
+        .or(`username.ilike.%${q}%,full_name.ilike.%${q}%`)
+        .neq('id', currentUserId)
+        .limit(8)
+        .then(({ data }) => {
+          if (!active) return;
+          setSearchResults((data ?? []) as PeerProfile[]);
+          setSearching(false);
+        });
+    }, 300);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [searchQuery, currentUserId]);
 
   const activePeerProfile = activePeer ? profiles[activePeer] : null;
 
@@ -204,6 +234,41 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
           <MessageSquare className="w-3.5 h-3.5 text-rose-600" />
           Percakapan
         </div>
+        <input
+          type="text"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder="Cari username untuk chat…"
+          className="w-full mb-1 px-2.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:outline-none focus:border-rose-500 focus:bg-white"
+        />
+        {searchQuery.trim().length >= 2 && (
+          <div className="mb-1 space-y-1">
+            {searching && (
+              <p className="px-2 text-[11px] text-slate-400">Mencari…</p>
+            )}
+            {!searching && searchResults.length === 0 && (
+              <p className="px-2 text-[11px] text-slate-400">
+                Tidak ada pengguna cocok.
+              </p>
+            )}
+            {searchResults.map((result) => (
+              <button
+                key={result.id}
+                type="button"
+                onClick={() => {
+                  setActivePeer(result.id);
+                  setProfiles((prev) => ({ ...prev, [result.id]: result }));
+                  setSearchQuery('');
+                  setSearchResults([]);
+                }}
+                className="w-full text-left px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-slate-700 hover:bg-rose-50 border border-transparent hover:border-rose-200 cursor-pointer"
+              >
+                {result.full_name || result.username || 'Pengguna'}
+                {result.username ? ` @${result.username}` : ''}
+              </button>
+            ))}
+          </div>
+        )}
         {conversations.length === 0 && (
           <p className="px-2 py-3 text-xs text-slate-500">
             Belum ada pesan. Buka profil pengguna lalu klik “Kirim Pesan”.
