@@ -1,32 +1,62 @@
-# React + TypeScript + Vite
+# Philia Tracker
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Pelacak progres immersion bahasa Jepang — web, desktop, dan Android.
 
-Currently, two official plugins are available:
+- **Web:** https://philiatracker.my.id
+- **Repo:** https://github.com/maulnaaibra/philia-tracker
+- **Release (installer & APK):** https://github.com/maulnaaibra/philia-tracker/releases
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Fitur
 
-## React Compiler
+- Catat sesi immersion (anime, manga, novel, VN, podcast, Anki) + sesi tanpa media (nulis/ngoding)
+- Statistik: total jam, streak, heatmap, grafik bulanan, level JLPT
+- Leaderboard komunitas + integrasi astraJLPT (Philia Space)
+- Profil publik (foto, banner, tema) dengan RLS Supabase
+- Katalog 1.130+ media + reader novel
+- Sinkronisasi Anki lewat AnkiConnect
+- Windows Companion Agent (auto-track aplikasi)
+- Antarmuka 3 bahasa: Indonesia, English, 日本語
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Teknologi
 
-## Expanding the Oxlint configuration
+- React 19 + TypeScript + Vite + Tailwind
+- Supabase (Auth, Postgres, RLS)
+- Electron (desktop) & Capacitor (Android)
+- GitHub Pages + GitHub Actions (deploy web & build APK)
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
+## Pengembangan
 
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+npm install
+npm run dev          # http://localhost:5173
+npm run build        # build produksi ke dist/
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+## Desktop (Windows)
+
+```bash
+npm run desktop      # build web + jalankan Electron
+npm run desktop:dist # buat installer di release/
+```
+
+Installer memuat aplikasi web di `127.0.0.1:5180`; AnkiConnect diizinkan untuk origin tersebut.
+
+## Android
+
+```bash
+npm run build
+npx cap sync android
+cd android && ./gradlew assembleDebug
+```
+
+APK debug juga dibuat otomatis oleh workflow `Build Android APK` dan ditempel ke release.
+
+## Deploy
+
+- Web (GitHub Pages) otomatis dari branch `main` lewat workflow `deploy-pages.yml`.
+- Domain kustom: `philiatracker.my.id` (atur di Settings → Pages repo).
+
+## Catatan
+
+- Kunci Supabase yang dipakai di frontend adalah **anon key** (aman dipublikasikan); akses data dibatasi Row Level Security.
+- Jangan pernah menaruh `service_role` key di repo/client.
