@@ -84,6 +84,14 @@ interface CatalogQuickItem {
   section: string;
 }
 
+const splitFavorites = (raw: string) =>
+  (raw || '')
+    .split('|')
+    .map((x) => x.trim())
+    .filter(Boolean);
+
+const joinFavorites = (list: string[]) => list.join(' | ').slice(0, 400);
+
 const CATALOG_QUICK_LIST = (rawCatalog as CatalogQuickItem[]).slice(0, 745);
 
 interface ProfileDashboardSectionProps {
@@ -140,6 +148,7 @@ export const ProfileDashboardSection: React.FC<
   const membersList = communityMembers ?? fetchedMembers;
   const [bannerUrlInput, setBannerUrlInput] = useState('');
   const [catalogSearch, setCatalogSearch] = useState('');
+  const [favDraft, setFavDraft] = useState('');
   const [appearance, setAppearance] = useState<AppearanceSettings>(
     loadAppearanceSettings
   );
@@ -160,11 +169,13 @@ export const ProfileDashboardSection: React.FC<
 
   const matchingCatalogSuggestions = useMemo(() => {
     const q = catalogSearch.trim().toLowerCase();
-    if (!q) return CATALOG_QUICK_LIST;
-    return CATALOG_QUICK_LIST.filter((item) =>
-      item.title.toLowerCase().includes(q)
+    const byCategory = CATALOG_QUICK_LIST.filter(
+      (item) => item.category === form.favorite_category
     );
-  }, [catalogSearch]);
+    const pool = byCategory.length > 0 ? byCategory : CATALOG_QUICK_LIST;
+    if (!q) return pool;
+    return pool.filter((item) => item.title.toLowerCase().includes(q));
+  }, [catalogSearch, form.favorite_category]);
 
   const showcaseMedia = useMemo(() => topMedia.slice(0, 5), [topMedia]);
 
@@ -305,6 +316,32 @@ export const ProfileDashboardSection: React.FC<
       return;
     }
     await handleQuickSelectBanner(clean);
+  };
+
+
+  const addFavorite = (title: string, category?: PrimaryMediaCategory) => {
+    const t = (title || '').trim().slice(0, 120);
+    if (!t) return;
+    setForm((prev) => {
+      const list = splitFavorites(prev.favorite_media);
+      if (!list.includes(t)) list.push(t);
+      return {
+        ...prev,
+        favorite_media: joinFavorites(list),
+        favorite_category: category ?? prev.favorite_category,
+      };
+    });
+    setFavDraft('');
+    setCatalogSearch('');
+  };
+
+  const removeFavorite = (title: string) => {
+    setForm((prev) => ({
+      ...prev,
+      favorite_media: joinFavorites(
+        splitFavorites(prev.favorite_media).filter((x) => x !== title)
+      ),
+    }));
   };
 
   const handleSubmitEdit = async (e: React.FormEvent) => {
@@ -657,19 +694,27 @@ export const ProfileDashboardSection: React.FC<
             </div>
 
             {/* Favorite Media Highlight Badge */}
-            {activeProfile.favorite_media && (
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/90 flex items-center gap-3 max-w-xs shrink-0">
+            {splitFavorites(activeProfile.favorite_media).length > 0 && (
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/90 flex items-start gap-3 max-w-sm shrink-0">
                 <MediaCover
-                  title={activeProfile.favorite_media}
+                  title={splitFavorites(activeProfile.favorite_media)[0]}
                   category={activeProfile.favorite_category}
                   className="w-11 h-15 rounded-lg shrink-0"
                 />
-                <div className="min-w-0 space-y-0.5">
+                <div className="min-w-0 space-y-1">
                   <div className="text-[10px] font-bold uppercase tracking-wider text-rose-600">
-                    Media Favorit Utama
+                    Media Favorit
                   </div>
-                  <div className="text-xs font-bold text-slate-900 truncate">
-                    {activeProfile.favorite_media}
+                  <div className="space-y-0.5 max-h-24 overflow-y-auto pr-1">
+                    {splitFavorites(activeProfile.favorite_media).map((title) => (
+                      <div
+                        key={title}
+                        className="text-xs font-bold text-slate-900 truncate max-w-56"
+                        title={title}
+                      >
+                        {title}
+                      </div>
+                    ))}
                   </div>
                   {favDestination && (
                     <a
@@ -1175,15 +1220,18 @@ export const ProfileDashboardSection: React.FC<
               <div className="flex gap-2">
                 <input
                   type="text"
-                  value={form.favorite_media}
+                  value={favDraft}
                   onChange={(e) => {
-                    setForm((prev) => ({
-                      ...prev,
-                      favorite_media: e.target.value,
-                    }));
+                    setFavDraft(e.target.value);
                     setCatalogSearch(e.target.value);
                   }}
-                  placeholder="Ketik atau pilih judul anime, novel, manga, VN..."
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      addFavorite(favDraft);
+                    }
+                  }}
+                  placeholder="Ketik judul lalu Enter, atau klik saran di bawah"
                   className="flex-1 px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-900 focus:outline-none focus:border-rose-500 focus:bg-white"
                 />
                 <select
@@ -1191,8 +1239,7 @@ export const ProfileDashboardSection: React.FC<
                   onChange={(e) =>
                     setForm((prev) => ({
                       ...prev,
-                      favorite_category: e.target
-                        .value as PrimaryMediaCategory,
+                      favorite_category: e.target.value as PrimaryMediaCategory,
                     }))
                   }
                   className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-700"
@@ -1203,19 +1250,42 @@ export const ProfileDashboardSection: React.FC<
                     </option>
                   ))}
                 </select>
+                <button
+                  type="button"
+                  onClick={() => addFavorite(favDraft)}
+                  className="px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer"
+                >
+                  Tambah
+                </button>
               </div>
+
+              {splitFavorites(form.favorite_media).length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {splitFavorites(form.favorite_media).map((title) => (
+                    <span
+                      key={title}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-rose-50 border border-rose-200 text-[11px] font-semibold text-rose-700"
+                    >
+                      <span className="truncate max-w-64">{title}</span>
+                      <button
+                        type="button"
+                        onClick={() => removeFavorite(title)}
+                        aria-label={`Hapus ${title}`}
+                        className="text-rose-500 hover:text-rose-800 cursor-pointer"
+                      >
+                        &times;
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+
               <div className="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto pr-1">
                 {matchingCatalogSuggestions.slice(0, 60).map((item) => (
                   <button
                     key={item.id}
                     type="button"
-                    onClick={() =>
-                      setForm((prev) => ({
-                        ...prev,
-                        favorite_media: item.title,
-                        favorite_category: item.category,
-                      }))
-                    }
+                    onClick={() => addFavorite(item.title, item.category)}
                     className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-rose-50 border border-slate-200 hover:border-rose-300 text-[11px] font-semibold text-slate-700 hover:text-rose-700 truncate max-w-64 cursor-pointer"
                   >
                     {item.title}
@@ -1224,8 +1294,8 @@ export const ProfileDashboardSection: React.FC<
               </div>
               {matchingCatalogSuggestions.length > 60 && (
                 <p className="text-[10px] text-slate-400">
-                  {matchingCatalogSuggestions.length} judul cocok — ketik di
-                  kolom pencarian untuk mempersempit.
+                  {matchingCatalogSuggestions.length} judul cocok — ketik untuk
+                  mempersempit.
                 </p>
               )}
             </div>
