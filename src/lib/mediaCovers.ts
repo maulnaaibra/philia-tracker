@@ -10,10 +10,12 @@ const inflightRequests = new Map<string, Promise<string | null>>();
 export const CATALOG_TOTAL = (rawCatalog as unknown[]).length;
 
 const CATALOG_COVER_BY_TITLE = new Map<string, string>();
+const CATALOG_CATEGORY_BY_TITLE = new Map<string, string>();
 for (const entry of rawCatalog as Array<{
   title?: string;
   titleRomaji?: string;
   titleNative?: string;
+  category?: string;
   coverImage?: string;
 }>) {
   if (!entry.coverImage) continue;
@@ -22,10 +24,15 @@ for (const entry of rawCatalog as Array<{
     const value = (name || '').trim();
     if (!value) return;
     CATALOG_COVER_BY_TITLE.set(value.toLowerCase(), entry.coverImage!);
+    if (entry.category) {
+      CATALOG_CATEGORY_BY_TITLE.set(value.toLowerCase(), entry.category);
+    }
     // alias di dalam tanda kurung: "葬送のフリーレン (Frieren: Beyond Journey's End)"
     const paren = value.match(/[（(]([^)）]{2,80})[)）]/);
     if (paren && paren[1]) {
-      CATALOG_COVER_BY_TITLE.set(paren[1].trim().toLowerCase(), entry.coverImage!);
+      const aliasKey = paren[1].trim().toLowerCase();
+      CATALOG_COVER_BY_TITLE.set(aliasKey, entry.coverImage!);
+      if (entry.category) CATALOG_CATEGORY_BY_TITLE.set(aliasKey, entry.category);
     }
   });
 }
@@ -331,4 +338,11 @@ export function useMediaCover(
     fallbackUrl,
     hasRemoteCover: Boolean(remoteUrl),
   };
+}
+
+
+export function findLocalCatalogCategory(title: string): string | null {
+  const key = (title || '').trim().toLowerCase();
+  if (!key) return null;
+  return CATALOG_CATEGORY_BY_TITLE.get(key) ?? null;
 }
