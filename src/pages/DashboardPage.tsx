@@ -2580,17 +2580,6 @@ export const DashboardPage: React.FC = () => {
 
               {/* Drawer Footer Links */}
               <div className="p-3 border-t border-slate-200/80 space-y-1.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileNavOpen(false);
-                    setShortcutsModalOpen(true);
-                  }}
-                  className="w-full py-2 px-3 rounded-xl bg-slate-100 text-xs font-bold text-slate-700 flex items-center gap-2 cursor-pointer"
-                >
-                  <Keyboard className="w-4 h-4 text-rose-600" />
-                  <span>Pintasan &amp; Portal Web</span>
-                </button>
                 <Link
                   to="/settings"
                   onClick={() => setMobileNavOpen(false)}
