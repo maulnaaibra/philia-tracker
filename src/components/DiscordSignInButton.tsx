@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { ExternalLink, Link2, ShieldAlert } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { ExternalLink } from 'lucide-react';
 import toast from 'react-hot-toast';
 import {
   isSupabaseConfigured,
@@ -7,7 +7,8 @@ import {
   SUPABASE_URL,
   supabase,
 } from '../lib/supabase';
-import { ASTRA_DISCORD_AUTH_URL } from '../lib/astraLeaderboard';
+
+const DISCORD_COMMUNITY_URL = 'https://discord.gg/9ZbwNtxe';
 
 interface DiscordSignInButtonProps {
   onSuccess?: () => void;
@@ -53,7 +54,34 @@ export const DiscordSignInButton: React.FC<DiscordSignInButtonProps> = ({
   disabled = false,
 }) => {
   const [busy, setBusy] = useState(false);
-  const [showBanner, setShowBanner] = useState(false);
+  const [providerEnabled, setProviderEnabled] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void isDiscordProviderEnabled().then((enabled) => {
+      if (active) setProviderEnabled(enabled);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  if (providerEnabled === false) {
+    // OAuth Discord belum aktif di Supabase: jangan tampilkan tombol login yang
+    // buntu, arahkan ke server komunitas saja.
+    return (
+      <a
+        href={DISCORD_COMMUNITY_URL}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="w-full py-2.5 px-4 rounded-xl bg-[#5865F2] hover:bg-[#4a55d8] text-white font-bold text-sm flex items-center justify-center gap-2.5 transition shadow-2xs"
+      >
+        <DiscordLogo className="w-4 h-4 shrink-0" />
+        Gabung Discord Komunitas
+        <ExternalLink className="w-3.5 h-3.5 opacity-80" />
+      </a>
+    );
+  }
 
   const handleClick = async () => {
     if (!isSupabaseConfigured) {
@@ -65,7 +93,7 @@ export const DiscordSignInButton: React.FC<DiscordSignInButtonProps> = ({
     try {
       const enabled = await isDiscordProviderEnabled();
       if (!enabled) {
-        setShowBanner(true);
+        setProviderEnabled(false);
         return;
       }
 
@@ -82,7 +110,7 @@ export const DiscordSignInButton: React.FC<DiscordSignInButtonProps> = ({
       const message =
         err instanceof Error ? err.message : 'Gagal membuka login Discord.';
       if (/not enabled|unsupported provider/i.test(message)) {
-        setShowBanner(true);
+        setProviderEnabled(false);
       } else {
         toast.error('Login Discord gagal dimulai. Silakan coba lagi.');
       }
@@ -96,36 +124,12 @@ export const DiscordSignInButton: React.FC<DiscordSignInButtonProps> = ({
       <button
         type="button"
         onClick={() => void handleClick()}
-        disabled={disabled || busy}
+        disabled={disabled || busy || providerEnabled === null}
         className="w-full py-2.5 px-4 rounded-xl bg-[#5865F2] hover:bg-[#4a55d8] text-white font-bold text-sm flex items-center justify-center gap-2.5 transition cursor-pointer shadow-2xs disabled:opacity-60"
       >
         <DiscordLogo className="w-4 h-4 shrink-0" />
         {busy ? 'Menghubungkan Discord...' : 'Lanjutkan dengan Discord'}
       </button>
-
-      {showBanner && (
-        <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-[11px] leading-relaxed text-amber-900 space-y-1.5">
-          <div className="flex items-center gap-1.5 font-bold uppercase tracking-wide text-[10px]">
-            <ShieldAlert className="w-3.5 h-3.5" />
-            Discord OAuth belum aktif di Supabase
-          </div>
-          <p>
-            Masuk dulu dengan Google / Email / Nomor Telepon, lalu hubungkan
-            akun Discord-mu dari menu <strong>Leaderboard</strong> →
-            <strong> Hubungkan Discord</strong>. Atau login langsung di astraJLPT:
-          </p>
-          <a
-            href={ASTRA_DISCORD_AUTH_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 font-bold text-[#4752C4] hover:underline"
-          >
-            <Link2 className="w-3.5 h-3.5" />
-            astra.philiaspace.my.id — Login Discord
-            <ExternalLink className="w-3 h-3" />
-          </a>
-        </div>
-      )}
     </div>
   );
 };
