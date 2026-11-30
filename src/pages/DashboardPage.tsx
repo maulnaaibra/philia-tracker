@@ -12,7 +12,6 @@ import {
   Flame,
   History,
   Home,
-  Globe,
   LayoutDashboard,
   Library,
   Link2,
@@ -50,7 +49,6 @@ import {
   type RpcPublicProfileShowcase,
 } from '../lib/profileMeta';
 import { ProfileDashboardSection } from '../components/ProfileDashboardSection';
-import { BrowseSection } from '../components/BrowseSection';
 import { AstraLeaderboardPanel } from '../components/AstraLeaderboardPanel';
 import { AstraConnectModal } from '../components/AstraConnectModal';
 import {
@@ -120,7 +118,6 @@ type DashboardTab =
   | 'leaderboard'
   | 'profile'
   | 'library'
-  | 'browse'
   | 'catalog'
   | 'stats'
   | 'goals'
@@ -177,7 +174,6 @@ const VALID_DASHBOARD_TABS: DashboardTab[] = [
   'leaderboard',
   'profile',
   'library',
-  'browse',
   'catalog',
   'stats',
   'goals',
@@ -667,11 +663,6 @@ export const DashboardPage: React.FC = () => {
         setModalKey((k) => k + 1);
         setModalOpen(true);
       } else if (!e.ctrlKey && !e.metaKey && !e.altKey) {
-        if (e.key === 'b' || e.key === 'B') {
-          e.preventDefault();
-          setActiveTab('browse');
-          return;
-        }
         const tabMap: Record<string, DashboardTab> = {
           '1': 'overview',
           '0': 'leaderboard',
@@ -1226,7 +1217,6 @@ export const DashboardPage: React.FC = () => {
     { id: 'leaderboard', label: t('nav.leaderboard'), icon: Trophy },
     { id: 'profile', label: t('nav.profile'), icon: User },
     { id: 'library', label: t('nav.library'), icon: Library },
-    { id: 'browse', label: t('nav.browse'), icon: Globe },
     { id: 'catalog', label: t('nav.catalog'), icon: Compass },
     { id: 'stats', label: t('nav.stats'), icon: BarChart3 },
     { id: 'goals', label: t('nav.goals'), icon: Target },
@@ -2306,10 +2296,6 @@ export const DashboardPage: React.FC = () => {
             }}
             onGoToCatalog={() => setActiveTab('catalog')}
           />
-        ) : activeTab === 'browse' ? (
-          <div key="tab-browse" className="animate-tab-in">
-            <BrowseSection />
-          </div>
         ) : activeTab === 'catalog' ? (
           <div key="tab-catalog" className="space-y-4 animate-tab-in">
             <div className="flex items-start justify-between gap-3 flex-wrap">

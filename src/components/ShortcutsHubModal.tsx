@@ -29,7 +29,6 @@ export type SidebarDashboardTab =
   | 'leaderboard'
   | 'profile'
   | 'library'
-  | 'browse'
   | 'catalog'
   | 'stats'
   | 'goals'
@@ -316,7 +315,6 @@ export const LeftSidebarNavigation: React.FC<LeftSidebarNavigationProps> = ({
     { id: 'leaderboard', label: 'Leaderboard', icon: Trophy },
     { id: 'profile', label: 'Profil', icon: User },
     { id: 'library', label: 'Library', icon: Library },
-    { id: 'browse', label: 'Browse', icon: Globe },
     { id: 'catalog', label: 'Katalog', icon: Compass },
     { id: 'stats', label: 'Stats', icon: BarChart3 },
     { id: 'goals', label: 'Goals', icon: Target },
@@ -475,7 +473,6 @@ export const ShortcutsHubModal: React.FC<ShortcutsHubModalProps> = ({
     },
     { keyNum: '2', label: 'Profil & Background', tab: 'profile', icon: User },
     { keyNum: '3', label: 'Library & Riwayat Baca', tab: 'library', icon: Library },
-    { keyNum: 'B', label: 'Browse & Streaming', tab: 'browse', icon: Globe },
     { keyNum: '4', label: 'Katalog Media', tab: 'catalog', icon: Compass },
     { keyNum: '5', label: 'Stats & Grafik', tab: 'stats', icon: BarChart3 },
     { keyNum: '6', label: 'Goals / Target', tab: 'goals', icon: Target },
