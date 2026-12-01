@@ -108,6 +108,7 @@ import { ActivityLogList } from '../components/ActivityLogList';
 import { DevicesSection } from '../components/DevicesSection';
 import { LibrarySection } from '../components/LibrarySection';
 import { MessagesPanel } from '../components/MessagesPanel';
+import { TexthookerSection } from '../components/TexthookerSection';
 import { MediaCatalogBrowser } from '../components/MediaCatalogBrowser';
 import { pullCloudLibraryState } from '../lib/libraryCloudSync';
 import { PhiliaLogo } from '../components/PhiliaLogo';
@@ -130,7 +131,8 @@ type DashboardTab =
   | 'achievements'
   | 'activity'
   | 'messages'
-  | 'devices';
+  | 'devices'
+  | 'texthooker';
 
 const VALID_DASHBOARD_TABS: DashboardTab[] = [
   'overview',
@@ -144,6 +146,7 @@ const VALID_DASHBOARD_TABS: DashboardTab[] = [
   'activity',
   'messages',
   'devices',
+  'texthooker',
 ];
 const ACTIVE_TAB_STORAGE_KEY = 'Philia Tracker_active_tab_v1';
 
@@ -1253,6 +1256,7 @@ export const DashboardPage: React.FC = () => {
     { id: 'goals', label: t('nav.goals'), icon: Target },
     { id: 'achievements', label: t('nav.achievements'), icon: Award },
     { id: 'activity', label: t('nav.activity'), icon: History },
+    { id: 'texthooker', label: 'Texthooker', icon: Keyboard },
     { id: 'messages', label: 'Messages', icon: MessageSquare },
     {
       id: 'devices',
@@ -1268,6 +1272,7 @@ export const DashboardPage: React.FC = () => {
     'achievements',
     'activity',
     'devices',
+    'texthooker',
   ]);
   const isMoreTabActive = moreMobileTabs.has(activeTab);
   const myLeaderboardRank = Math.max(
@@ -2438,6 +2443,13 @@ export const DashboardPage: React.FC = () => {
         ) : activeTab === 'achievements' ? (
           <div key="tab-achievements" className="animate-tab-in">
             <AchievementsSection logs={logs} />
+          </div>
+        ) : activeTab === 'texthooker' ? (
+          <div key="tab-texthooker" className="animate-tab-in">
+            <TexthookerSection
+              userId={user?.id}
+              onSaved={() => setLogsVersion((v) => v + 1)}
+            />
           </div>
         ) : activeTab === 'messages' ? (
           <div key="tab-messages" className="animate-tab-in">

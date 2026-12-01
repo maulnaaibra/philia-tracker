@@ -3,6 +3,7 @@ import {
   BarChart3,
   BookOpen,
   Compass,
+  Keyboard,
   LayoutDashboard,
   MessageSquare,
   MonitorSmartphone,
@@ -113,6 +114,20 @@ const SECTIONS: GuideSection[] = [
       'Goals: buat target (mis. 20 jam/minggu) dan pantau progresnya.',
       'Achievements: badge yang terbuka otomatis dari aktivitasmu.',
       'Activity: riwayat sesi; bisa diedit atau dihapus.',
+    ],
+  },
+  {
+    id: 'texthooker',
+    title: 'Texthooker',
+    tab: 'texthooker',
+    icon: <Keyboard className="w-4 h-4" />,
+    intro:
+      'Catat sesi membaca/visual novel dengan menempel teks Jepang, tanpa hitung manual.',
+    steps: [
+      'Buka tab Texthooker dari sidebar.',
+      'Tempel teks dari game/novel atau clipboard texthooker — timer mulai otomatis dan karakter terhitung.',
+      'Isi judul/sumber dan kategori, lalu Simpan Sesi.',
+      'Karakter tersimpan bersama sesi sehingga muncul di total karakter dan kecepatan baca.',
     ],
   },
   {

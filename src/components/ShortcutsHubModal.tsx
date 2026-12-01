@@ -37,7 +37,8 @@ export type SidebarDashboardTab =
   | 'achievements'
   | 'activity'
   | 'messages'
-  | 'devices';
+  | 'devices'
+  | 'texthooker';
 
 export interface WebShortcutItem {
   id: string;
@@ -326,6 +327,7 @@ export const LeftSidebarNavigation: React.FC<LeftSidebarNavigationProps> = ({
     { id: 'goals', label: 'Goals', icon: Target },
     { id: 'achievements', label: 'Achievements', icon: Award },
     { id: 'activity', label: 'Activity', icon: History },
+    { id: 'texthooker', label: 'Texthooker', icon: Keyboard },
     { id: 'messages', label: 'Messages', icon: MessageSquare },
     {
       id: 'devices',
