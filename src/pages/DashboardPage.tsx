@@ -53,6 +53,7 @@ import {
 } from '../lib/profileMeta';
 import { ProfileDashboardSection } from '../components/ProfileDashboardSection';
 import { AstraLiveLeaderboard } from '../components/AstraLiveLeaderboard';
+import { WebGuideModal } from '../components/WebGuideModal';
 import { AstraConnectModal } from '../components/AstraConnectModal';
 import {
   loadAstraSyncStore,
@@ -300,6 +301,7 @@ export const DashboardPage: React.FC = () => {
   const [modalOpen, setModalOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [shortcutsModalOpen, setShortcutsModalOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
   const [unreadMessages, setUnreadMessages] = useState(0);
   const [isDarkTheme, setIsDarkTheme] = useState<boolean>(
     () => loadAppearanceSettings().darkMode
@@ -1439,6 +1441,7 @@ export const DashboardPage: React.FC = () => {
           unreadMessages={unreadMessages}
           onOpenCommandPalette={() => setShortcutsModalOpen(true)}
           onQuickLog={() => openNewLogModal()}
+          onOpenGuide={() => setGuideOpen(true)}
         />
 
         <main className="flex-1 min-w-0 max-w-6xl mx-auto px-3 sm:px-6 py-4 sm:py-7 pb-[calc(5.25rem+env(safe-area-inset-bottom))] lg:pb-10 space-y-5 sm:space-y-6">
@@ -2508,6 +2511,15 @@ export const DashboardPage: React.FC = () => {
         onStoreChange={setAstraStore}
       />
 
+      <WebGuideModal
+        open={guideOpen}
+        onClose={() => setGuideOpen(false)}
+        onGoTo={(tab) => {
+          setInspectedMemberId(null);
+          setActiveTab(tab as typeof activeTab);
+        }}
+      />
+
       {/* MOBILE BOTTOM NAVIGATION BAR */}
       {createPortal(
         <nav
@@ -2685,6 +2697,17 @@ export const DashboardPage: React.FC = () => {
 
               {/* Drawer Footer Links */}
               <div className="p-3 border-t border-slate-200/80 space-y-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileNavOpen(false);
+                    setGuideOpen(true);
+                  }}
+                  className="w-full py-2 px-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-700 flex items-center gap-2 cursor-pointer"
+                >
+                  <BookOpen className="w-4 h-4" />
+                  <span>Panduan Web</span>
+                </button>
                 <Link
                   to="/settings"
                   onClick={() => setMobileNavOpen(false)}

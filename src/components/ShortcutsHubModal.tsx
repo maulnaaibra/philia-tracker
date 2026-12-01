@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Award,
   BarChart3,
+  BookOpen,
   MessageSquare,
   ChevronLeft,
   ChevronRight,
@@ -295,12 +296,14 @@ interface LeftSidebarNavigationProps {
   unreadMessages?: number;
   onOpenCommandPalette: () => void;
   onQuickLog: () => void;
+  onOpenGuide?: () => void;
 }
 
 export const LeftSidebarNavigation: React.FC<LeftSidebarNavigationProps> = ({
   activeTab,
   onSelectTab,
   unreadMessages = 0,
+  onOpenGuide,
 }) => {
   const [collapsed, setCollapsed] = useState(false);
 
@@ -400,6 +403,21 @@ export const LeftSidebarNavigation: React.FC<LeftSidebarNavigationProps> = ({
             </button>
           );
         })}
+        {onOpenGuide && (
+          <div className="pt-2 mt-1 border-t border-slate-100">
+            <button
+              type="button"
+              onClick={onOpenGuide}
+              title="Panduan Web"
+              className={`w-full py-2.5 px-3 rounded-xl text-xs font-bold flex items-center gap-2.5 transition cursor-pointer text-slate-600 hover:text-rose-700 hover:bg-rose-50 ${
+                collapsed ? 'justify-center px-0' : ''
+              }`}
+            >
+              <BookOpen className="w-4 h-4 shrink-0" />
+              {!collapsed && <span>Panduan Web</span>}
+            </button>
+          </div>
+        )}
       </nav>
     </aside>
   );
