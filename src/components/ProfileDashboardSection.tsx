@@ -889,7 +889,13 @@ export const ProfileDashboardSection: React.FC<
 
                 {shownXp && (
                   <div className="flex items-center gap-2 flex-wrap pt-1">
-                    <span className="px-2 py-0.5 rounded-md bg-gradient-to-r from-amber-400 to-rose-500 text-white text-[10px] font-extrabold">
+                    <span
+                      className="px-2 py-0.5 rounded-md text-white text-[10px] font-extrabold"
+                      style={{
+                        background:
+                          'linear-gradient(90deg, var(--app-accent-grad-from, #f43f5e), var(--app-accent-grad-to, #be123c))',
+                      }}
+                    >
                       Lv {shownXp.level} • {shownXp.title}
                     </span>
                     <span className="text-[10px] font-mono text-slate-500">
@@ -897,8 +903,12 @@ export const ProfileDashboardSection: React.FC<
                     </span>
                     <div className="h-1.5 w-28 rounded-full bg-slate-100 overflow-hidden">
                       <div
-                        className="h-full bg-gradient-to-r from-amber-400 to-rose-500"
-                        style={{ width: `${shownXp.progressPct}%` }}
+                        className="h-full"
+                        style={{
+                          width: `${shownXp.progressPct}%`,
+                          background:
+                            'linear-gradient(90deg, var(--app-accent-grad-from, #f43f5e), var(--app-accent-grad-to, #be123c))',
+                        }}
                       />
                     </div>
                     <span className="text-[10px] font-mono text-slate-400">

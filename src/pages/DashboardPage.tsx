@@ -1546,7 +1546,13 @@ export const DashboardPage: React.FC = () => {
 
             <div className="card-pro p-4 flex flex-col sm:flex-row sm:items-center gap-3 animate-fade-up delay-1">
               <div className="flex items-center gap-2.5">
-                <span className="w-11 h-11 rounded-xl bg-gradient-to-br from-amber-400 to-rose-600 text-white flex items-center justify-center text-sm font-extrabold shrink-0">
+                <span
+                  className="w-11 h-11 rounded-xl text-white flex items-center justify-center text-sm font-extrabold shrink-0"
+                  style={{
+                    background:
+                      'linear-gradient(135deg, var(--app-accent-grad-from, #f43f5e), var(--app-accent-grad-to, #be123c))',
+                  }}
+                >
                   L{levelInfo.level}
                 </span>
                 <div>
@@ -1567,8 +1573,12 @@ export const DashboardPage: React.FC = () => {
               <div className="flex-1 min-w-0">
                 <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
                   <div
-                    className="h-full bg-gradient-to-r from-amber-400 to-rose-500 rounded-full transition-all"
-                    style={{ width: `${levelInfo.progressPct}%` }}
+                    className="h-full rounded-full transition-all"
+                    style={{
+                      width: `${levelInfo.progressPct}%`,
+                      background:
+                        'linear-gradient(90deg, var(--app-accent-grad-from, #f43f5e), var(--app-accent-grad-to, #be123c))',
+                    }}
                   />
                 </div>
                 <div className="text-[10px] font-mono text-slate-400 mt-1">
