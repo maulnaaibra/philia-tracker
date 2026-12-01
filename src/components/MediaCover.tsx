@@ -10,12 +10,31 @@ interface MediaCoverProps {
   className?: string;
 }
 
-/** Deteksi aplikasi sumber sesi: Fushi / Yatsu / Anki. */
-function detectAppIcon(title: string, source?: string): string | null {
+/** Deteksi aplikasi/situs sumber sesi dan tampilkan logonya. */
+function detectAppIconSrc(title: string, source?: string): string | null {
   const hay = `${title} ${source ?? ''}`.toLowerCase();
-  if (hay.includes('fushi')) return 'fushi';
-  if (hay.includes('yatsu')) return 'yatsu';
-  if (hay.includes('anki')) return 'anki';
+  const local = (file: string) =>
+    `${import.meta.env.BASE_URL}app-icons/${file}`;
+  const favicon = (domain: string) =>
+    `https://www.google.com/s2/favicons?domain=${domain}&sz=64`;
+
+  if (hay.includes('fushi')) return local('fushi.png');
+  if (hay.includes('yatsu')) return local('yatsu.png');
+  if (hay.includes('anki')) return local('anki.svg');
+  if (hay.includes('spotify')) return local('spotify.svg');
+  if (hay.includes('youtube')) return local('youtube.svg');
+  if (hay.includes('netflix')) return local('netflix.svg');
+  if (hay.includes('mpv')) return local('mpv.svg');
+  if (hay.includes('vlc') || hay.includes('potplayer')) return local('vlc.svg');
+  if (hay.includes('steam')) return local('steam.svg');
+  if (hay.includes('firefox')) return local('firefox.svg');
+  if (hay.includes('brave')) return local('brave.svg');
+  if (hay.includes('chrome')) return local('chrome.svg');
+  if (hay.includes('manatan')) return favicon('manatan.com');
+  if (hay.includes('mangadex')) return favicon('mangadex.org');
+  if (hay.includes('bettermelon')) return favicon('bettermelon.ru');
+  if (hay.includes('epub.moe')) return favicon('epub.moe');
+  if (hay.includes('ttsu')) return favicon('reader.ttsu.app');
   return null;
 }
 
@@ -26,15 +45,15 @@ export const MediaCover: React.FC<MediaCoverProps> = ({
   source,
   className = 'w-12 h-16 rounded-xl',
 }) => {
-  const appIcon = detectAppIcon(title, source);
-  if (appIcon) {
+  const appIconSrc = detectAppIconSrc(title, source);
+  if (appIconSrc) {
     return (
       <div
         className={`relative overflow-hidden shrink-0 bg-white border border-slate-200 shadow-xs ${className}`}
       >
         <img
-          src={`${import.meta.env.BASE_URL}app-icons/${appIcon}.png`}
-          alt={appIcon}
+          src={appIconSrc}
+          alt={title}
           loading="lazy"
           className="w-full h-full object-contain p-1"
         />
