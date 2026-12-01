@@ -791,8 +791,15 @@ function handleWindowSample(sample) {
 
   // Ekstensi browser Philia: pastikan video benar-benar diputar.
   if (isBrowserProcess(targetProc) && config.browserExtensionVerification !== false) {
-    const fresh = browserMediaState.ts && Date.now() - browserMediaState.ts < 15000;
-    if (fresh) {
+    // Mode verifikasi ON: browser HANYA dicatat kalau ekstensi Philia melapor
+    // bahwa ada video yang benar-benar diputar. Tanpa laporan segar, jangan
+    // mencatat apa pun (biar tidak asal track).
+    const fresh =
+      browserMediaState.ts && Date.now() - browserMediaState.ts < 30000;
+    if (!fresh) {
+      rule = null;
+      source = 'none';
+    } else {
       const stateTitle = browserMediaState.title.toLowerCase();
       const fgTitleLower = fgTitle.toLowerCase();
       const frag = stateTitle.slice(0, 12);
@@ -800,13 +807,11 @@ function handleWindowSample(sample) {
         Boolean(frag) &&
         (fgTitleLower.includes(frag) ||
           stateTitle.includes(fgTitleLower.slice(0, 12)));
-      if (matches) {
-        if (!browserMediaState.playing) {
-          rule = null;
-          source = 'none';
-        } else if (browserMediaState.title) {
-          targetTitle = browserMediaState.title;
-        }
+      if (!browserMediaState.playing || (matches === false && frag)) {
+        rule = null;
+        source = 'none';
+      } else if (browserMediaState.title) {
+        targetTitle = browserMediaState.title;
       }
     }
   }
@@ -1301,7 +1306,7 @@ const server = http.createServer(async (req, res) => {
     reclaimExpiredClaims();
     sendJson(req, res, 200, {
       ok: true,
-      version: '2.3.4',
+      version: '2.3.5',
       deviceName: DEVICE_NAME,
       platform: process.platform,
       trackingEnabled,
@@ -1315,7 +1320,7 @@ const server = http.createServer(async (req, res) => {
     reclaimExpiredClaims();
     sendJson(req, res, 200, {
       ok: true,
-      version: '2.3.4',
+      version: '2.3.5',
       deviceName: DEVICE_NAME,
       trackingEnabled,
       uptimeSeconds: Math.round((Date.now() - STARTED_AT) / 1000),
@@ -1710,6 +1715,10 @@ const server = http.createServer(async (req, res) => {
           typeof incoming.trackBackgroundWindows === 'boolean'
             ? incoming.trackBackgroundWindows
             : (config.trackBackgroundWindows ?? true),
+        browserExtensionVerification:
+          typeof incoming.browserExtensionVerification === 'boolean'
+            ? incoming.browserExtensionVerification
+            : (config.browserExtensionVerification ?? true),
         disabledProcesses: Array.isArray(incoming.disabledProcesses)
           ? incoming.disabledProcesses.map((p) => String(p).toLowerCase())
           : (config.disabledProcesses ?? []),
