@@ -23,6 +23,7 @@ import {
   Trash2,
   Wifi,
   WifiOff,
+  X,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import {
