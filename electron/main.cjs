@@ -7,11 +7,13 @@ const { spawn } = require('node:child_process');
 
 const APP_PORT = 5180;
 const SUWAYOMI_PORT = 4567;
+const TRACKER_PORT = 41937;
 
 const distDir = path.join(__dirname, '..', 'dist');
 const isDev = !app.isPackaged;
 
 let suwayomiProcess = null;
+let trackerProcess = null;
 let staticServer = null;
 
 const MIME = {
@@ -135,6 +137,57 @@ function stopSuwayomi() {
   }
 }
 
+function resolveTrackerScript() {
+  const candidates = isDev
+    ? [path.join(__dirname, '..', 'companion', 'tracker-agent.mjs')]
+    : [path.join(process.resourcesPath, 'companion', 'tracker-agent.mjs')];
+  return candidates.find((p) => p && fs.existsSync(p)) || null;
+}
+
+async function ensureTrackerAgent() {
+  // Kalau agent sudah jalan (mis. dijalankan manual), jangan dobel.
+  if (await isPortOpen(TRACKER_PORT)) return true;
+
+  const script = resolveTrackerScript();
+  if (!script) return false;
+
+  const dataDir = path.join(app.getPath('userData'), 'companion-data');
+  fs.mkdirSync(dataDir, { recursive: true });
+  const logPath = path.join(dataDir, 'tracker.log');
+
+  try {
+    const out = fs.openSync(logPath, 'a');
+    trackerProcess = spawn(process.execPath, [script], {
+      cwd: path.dirname(script),
+      env: {
+        ...process.env,
+        ELECTRON_RUN_AS_NODE: '1',
+        TRACKER_DATA_DIR: dataDir,
+      },
+      stdio: ['ignore', out, out],
+      windowsHide: true,
+    });
+    trackerProcess.on('error', () => {
+      trackerProcess = null;
+    });
+  } catch {
+    return false;
+  }
+
+  return waitForPort(TRACKER_PORT, 20000);
+}
+
+function stopTrackerAgent() {
+  if (trackerProcess && !trackerProcess.killed) {
+    try {
+      trackerProcess.kill();
+    } catch {
+      // ignore
+    }
+    trackerProcess = null;
+  }
+}
+
 async function createWindow() {
   const win = new BrowserWindow({
     width: 1320,
@@ -187,6 +240,7 @@ if (!app.requestSingleInstanceLock()) {
     }
 
     const suwayomiReady = await ensureSuwayomi();
+    void ensureTrackerAgent();
     if (!suwayomiReady) {
       dialog.showMessageBox({
         type: 'warning',
@@ -212,6 +266,7 @@ if (!app.requestSingleInstanceLock()) {
 
   app.on('before-quit', () => {
     stopSuwayomi();
+    stopTrackerAgent();
     if (staticServer) staticServer.close();
   });
 }

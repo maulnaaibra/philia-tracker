@@ -7,7 +7,11 @@ import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const DATA_DIR = path.join(__dirname, 'data');
+// Data agent bisa dialihkan (mis. ke AppData) supaya tetap bisa menulis
+// saat aplikasi dipasang di folder read-only.
+const DATA_DIR = process.env.TRACKER_DATA_DIR
+  ? path.resolve(process.env.TRACKER_DATA_DIR)
+  : path.join(__dirname, 'data');
 const RULES_FILE = path.join(DATA_DIR, 'rules.json');
 const PENDING_FILE = path.join(DATA_DIR, 'pending-sessions.json');
 

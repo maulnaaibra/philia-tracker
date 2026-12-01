@@ -59,6 +59,10 @@
         "filter": [
           "**/*"
         ]
+      },
+      {
+        "from": "companion/tracker-agent.mjs",
+        "to": "companion/tracker-agent.mjs"
       }
     ],
     "win": {
