@@ -615,7 +615,7 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
       ? `${idleSecondsValue} dtk`
       : `${Math.floor(idleSecondsValue / 60)} mnt`;
 
-  const LATEST_AGENT_VERSION = '2.3.5';
+  const LATEST_AGENT_VERSION = '2.3.6';
   const compareVersions = (a: string, b: string) => {
     const pa = a.split('.').map((n) => Number(n) || 0);
     const pb = b.split('.').map((n) => Number(n) || 0);
@@ -900,6 +900,19 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
                       <Save className="w-3.5 h-3.5" />
                       Simpan Sesi Sekarang (
                       {Math.max(1, Math.round(liveElapsedSec / 60))}m)
+                    </button>
+                  )}
+
+                  {activeSession && (
+                    <button
+                      type="button"
+                      disabled={busyAction}
+                      onClick={handleFlushNow}
+                      title="Hentikan sesi ini sekarang"
+                      className="px-3 py-1.5 rounded-lg bg-red-50 hover:bg-red-600 border border-red-200 text-red-600 hover:text-white text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                      Hentikan Sesi
                     </button>
                   )}
 

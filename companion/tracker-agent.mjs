@@ -871,8 +871,18 @@ function handleWindowSample(sample) {
 
     if (activeSession) {
       awaySeconds += deltaSec;
-      if (awaySeconds >= Number(config.inactivityCommitSeconds || 60)) {
+      // Kalau aplikasi/jendela yang direkam sudah ditutup, hentikan cepat.
+      const procStillOpen = rawOpen.some(
+        (w) =>
+          String(w.process || '').toLowerCase() ===
+          String(activeSession.process || '').toLowerCase()
+      );
+      const commitAfterSeconds = procStillOpen
+        ? Number(config.inactivityCommitSeconds || 180)
+        : 15;
+      if (awaySeconds >= commitAfterSeconds) {
         commitActiveSession(false);
+        pinnedTarget = null;
       }
     }
     return;
@@ -1306,7 +1316,7 @@ const server = http.createServer(async (req, res) => {
     reclaimExpiredClaims();
     sendJson(req, res, 200, {
       ok: true,
-      version: '2.3.5',
+      version: '2.3.6',
       deviceName: DEVICE_NAME,
       platform: process.platform,
       trackingEnabled,
@@ -1320,7 +1330,7 @@ const server = http.createServer(async (req, res) => {
     reclaimExpiredClaims();
     sendJson(req, res, 200, {
       ok: true,
-      version: '2.3.5',
+      version: '2.3.6',
       deviceName: DEVICE_NAME,
       trackingEnabled,
       uptimeSeconds: Math.round((Date.now() - STARTED_AT) / 1000),
