@@ -1051,6 +1051,12 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
                   <p className="text-[11px] text-slate-500 mt-0.5">
                     Pola yang menentukan aplikasi/situs mana yang dikenali.
                   </p>
+                  {!connected && (
+                    <p className="text-[11px] text-amber-700 mt-1">
+                      Agent belum terhubung — aturan ini belum mencatat apa pun
+                      sampai agent dijalankan.
+                    </p>
+                  )}
                 </div>
 
                 <div className="flex items-center gap-1.5">
