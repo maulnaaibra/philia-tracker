@@ -1425,6 +1425,42 @@ export const ProfileDashboardSection: React.FC<
                 </div>
               )}
 
+              {splitFavorites(form.favorite_media).length > 0 && (
+                <div className="space-y-1">
+                  <div className="text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                    Link dari katalog
+                  </div>
+                  {splitFavorites(form.favorite_media).map((title) => {
+                    const dest = getCatalogMediaDestinations({
+                      title,
+                      category: form.favorite_category,
+                    });
+                    return (
+                      <div
+                        key={title}
+                        className="flex items-center justify-between gap-2 text-[11px]"
+                      >
+                        <span className="truncate text-slate-600">{title}</span>
+                        {dest ? (
+                          <a
+                            href={dest.primary.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="shrink-0 font-bold text-rose-600 hover:underline"
+                          >
+                            Buka di {dest.primary.shortLabel}
+                          </a>
+                        ) : (
+                          <span className="shrink-0 text-slate-400">
+                            belum ada link
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
               <div className="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto pr-1">
                 {matchingCatalogSuggestions.slice(0, 60).map((item) => (
                   <button
