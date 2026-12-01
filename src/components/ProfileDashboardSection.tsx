@@ -87,6 +87,7 @@ import {
 } from '../lib/mediaCovers';
 import { UserAvatar } from './UserAvatar';
 import { AVATAR_FRAMES } from '../lib/avatarFrames';
+import { levelFromXp } from '../utils/xp';
 
 interface CatalogQuickItem {
   id: string;
@@ -555,6 +556,14 @@ export const ProfileDashboardSection: React.FC<
   };
 
   const activeProfile = isEditing ? form : savedProfile ?? profile;
+  const shownXp =
+    xpInfo ??
+    levelFromXp(
+      Math.floor(
+        (snapshot.stats.totalHours || 0) * 60 +
+          (snapshot.stats.totalCards || 0) * 3
+      )
+    );
   const primaryFavorite = splitFavorites(activeProfile.favorite_media)[0] ?? '';
   const favDestination = primaryFavorite
     ? getCatalogMediaDestinations({
@@ -867,24 +876,24 @@ export const ProfileDashboardSection: React.FC<
                   )}
                 </div>
 
-                {xpInfo && (
+                {shownXp && (
                   <div className="flex items-center gap-2 flex-wrap pt-1">
                     <span className="px-2 py-0.5 rounded-md bg-gradient-to-r from-amber-400 to-rose-500 text-white text-[10px] font-extrabold">
-                      Lv {xpInfo.level} • {xpInfo.title}
+                      Lv {shownXp.level} • {shownXp.title}
                     </span>
                     <span className="text-[10px] font-mono text-slate-500">
-                      {xpInfo.xp.toLocaleString('id-ID')} EXP
+                      {shownXp.xp.toLocaleString('id-ID')} EXP
                     </span>
                     <div className="h-1.5 w-28 rounded-full bg-slate-100 overflow-hidden">
                       <div
                         className="h-full bg-gradient-to-r from-amber-400 to-rose-500"
-                        style={{ width: `${xpInfo.progressPct}%` }}
+                        style={{ width: `${shownXp.progressPct}%` }}
                       />
                     </div>
                     <span className="text-[10px] font-mono text-slate-400">
-                      {xpInfo.level >= 100
+                      {shownXp.level >= 100
                         ? 'MAX'
-                        : `${xpInfo.currentLevelXp}/${xpInfo.nextLevelXp}`}
+                        : `${shownXp.currentLevelXp}/${shownXp.nextLevelXp}`}
                     </span>
                   </div>
                 )}
