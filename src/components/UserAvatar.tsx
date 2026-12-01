@@ -1,18 +1,21 @@
 import React, { useState } from 'react';
+import { getAvatarFrame } from '../lib/avatarFrames';
 
 interface UserAvatarProps {
   name: string;
   avatarUrl?: string | null;
+  frame?: string | null;
   sizeClass?: string;
   textSizeClass?: string;
   ringClass?: string;
   roundedClass?: string;
 }
 
-/** Displays a user's profile picture with no-referrer policy and an initial-letter fallback on missing or broken URLs. */
+/** Displays a user's profile picture with an optional decorative frame. */
 export const UserAvatar: React.FC<UserAvatarProps> = ({
   name,
   avatarUrl,
+  frame,
   sizeClass = 'w-10 h-10',
   textSizeClass = 'text-xs',
   ringClass = 'border border-slate-200/90',
@@ -23,13 +26,14 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
   const initial = cleanName[0].toUpperCase();
   const normalizedUrl = avatarUrl?.trim() || null;
   const showImage = Boolean(normalizedUrl && failedSrc !== normalizedUrl);
+  const frameInfo = getAvatarFrame(frame);
   const isVideo =
     Boolean(normalizedUrl) &&
     /\.(mp4|webm|ogv|ogg|m4v|mov)([?#].*)?$/i.test(normalizedUrl || '');
 
-  if (showImage && normalizedUrl) {
-    if (isVideo) {
-      return (
+  const media =
+    showImage && normalizedUrl ? (
+      isVideo ? (
         <video
           src={normalizedUrl}
           autoPlay
@@ -37,27 +41,43 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
           loop
           playsInline
           onError={() => setFailedSrc(normalizedUrl)}
-          className={`${sizeClass} ${roundedClass} object-cover shrink-0 ${ringClass}`}
+          className={`w-full h-full ${roundedClass} object-cover ${ringClass}`}
         />
-      );
-    }
-    return (
-      <img
-        src={normalizedUrl}
-        alt={cleanName}
-        referrerPolicy="no-referrer"
-        onError={() => setFailedSrc(normalizedUrl)}
-        className={`${sizeClass} ${roundedClass} object-cover shrink-0 ${ringClass}`}
-      />
+      ) : (
+        <img
+          src={normalizedUrl}
+          alt={cleanName}
+          referrerPolicy="no-referrer"
+          onError={() => setFailedSrc(normalizedUrl)}
+          className={`w-full h-full ${roundedClass} object-cover ${ringClass}`}
+        />
+      )
+    ) : (
+      <span
+        aria-label={cleanName}
+        className={`w-full h-full ${roundedClass} bg-gradient-to-br from-rose-500 to-rose-700 text-white flex items-center justify-center ${textSizeClass} font-extrabold ${ringClass}`}
+      >
+        {initial}
+      </span>
     );
-  }
 
   return (
-    <div
-      aria-label={cleanName}
-      className={`${sizeClass} ${roundedClass} bg-gradient-to-br from-rose-500 to-rose-700 text-white flex items-center justify-center ${textSizeClass} font-extrabold shrink-0 ${ringClass}`}
-    >
-      {initial}
-    </div>
+    <span className={`relative inline-flex shrink-0 ${sizeClass}`}>
+      {media}
+      {frameInfo && (
+        <span
+          className={`avatar-frame-ring ${frameInfo.className} ${roundedClass}`}
+          aria-hidden="true"
+        />
+      )}
+      {frameInfo?.emoji && (
+        <span
+          className="absolute -top-1.5 -right-1 text-[11px] leading-none drop-shadow"
+          aria-hidden="true"
+        >
+          {frameInfo.emoji}
+        </span>
+      )}
+    </span>
   );
 };

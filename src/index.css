@@ -1538,3 +1538,36 @@ html[data-custom-text="true"] :is(#root, [data-mobile-bottom-nav="true"], [data-
 .jp-novel-reader-content[data-hide-known-furigana="true"]:not([data-furigana="hide"]) .jp-tok[data-jp-status="known"]:hover rt {
   opacity: 0.92;
 }
+
+/* ==== Avatar frames (gratis untuk member) ==== */
+.avatar-frame-ring {
+  position: absolute;
+  inset: -3px;
+  border-radius: inherit;
+  pointer-events: none;
+  padding: 3px;
+  background: var(--af, conic-gradient(from 0deg, #f43f5e, #f59e0b, #22d3ee, #f43f5e));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  filter: drop-shadow(0 0 5px var(--af-glow, transparent));
+  animation: af-hue 6s linear infinite;
+}
+@keyframes af-hue { to { filter: drop-shadow(0 0 5px var(--af-glow, transparent)) hue-rotate(360deg); } }
+
+.frame-aurora { --af: conic-gradient(from 0deg, #22d3ee, #a78bfa, #f472b6, #22d3ee); --af-glow: #a78bfa; }
+.frame-gold { --af: conic-gradient(from 0deg, #fde047, #f59e0b, #fbbf24, #fde047); --af-glow: #f59e0b; }
+.frame-sakura { --af: linear-gradient(135deg, #fbcfe8, #f472b6, #fb7185); --af-glow: #f472b6; }
+.frame-neon { --af: linear-gradient(135deg, #22d3ee, #3b82f6, #06b6d4); --af-glow: #22d3ee; }
+.frame-blood { --af: conic-gradient(from 0deg, #7f1d1d, #ef4444, #111827, #ef4444, #7f1d1d); --af-glow: #ef4444; }
+.frame-angel { --af: linear-gradient(135deg, #fef3c7, #fbbf24, #f59e0b); --af-glow: #fbbf24; animation: none; }
+.frame-demon { --af: linear-gradient(135deg, #450a0a, #dc2626, #111827); --af-glow: #f87171; }
+.frame-cat { --af: linear-gradient(135deg, #fbcfe8, #f9a8d4, #f472b6); --af-glow: #f9a8d4; animation: none; }
+.frame-fire { --af: conic-gradient(from 0deg, #f97316, #ef4444, #facc15, #f97316); --af-glow: #f97316; }
+.frame-ice { --af: linear-gradient(135deg, #bae6fd, #38bdf8, #0ea5e9); --af-glow: #38bdf8; }
+.frame-galaxy { --af: conic-gradient(from 0deg, #312e81, #8b5cf6, #ec4899, #312e81); --af-glow: #8b5cf6; }
+.frame-rainbow { --af: conic-gradient(from 0deg, #ef4444, #f59e0b, #facc15, #22c55e, #3b82f6, #8b5cf6, #ef4444); --af-glow: #8b5cf6; animation-duration: 3s; }
+.frame-hearts { --af: linear-gradient(135deg, #fecdd3, #fb7185, #f472b6); --af-glow: #fb7185; }
+.frame-emerald { --af: linear-gradient(135deg, #6ee7b7, #10b981, #059669); --af-glow: #10b981; animation: none; }
+.frame-shadow { --af: linear-gradient(135deg, #1f2937, #6b7280, #111827); --af-glow: #6b7280; animation: none; }
+.frame-crimson { --af: linear-gradient(135deg, #f43f5e, #be123c, #881337); --af-glow: #f43f5e; }

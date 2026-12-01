@@ -86,6 +86,7 @@ import {
   toRomajiTitle,
 } from '../lib/mediaCovers';
 import { UserAvatar } from './UserAvatar';
+import { AVATAR_FRAMES } from '../lib/avatarFrames';
 
 interface CatalogQuickItem {
   id: string;
@@ -827,6 +828,7 @@ export const ProfileDashboardSection: React.FC<
                 <UserAvatar
                   name={activeProfile.full_name}
                   avatarUrl={activeProfile.avatar_url}
+                  frame={activeProfile.avatar_frame}
                   sizeClass="w-full h-full"
                   textSizeClass="text-3xl"
                   ringClass=""
@@ -1121,6 +1123,66 @@ export const ProfileDashboardSection: React.FC<
             >
               <X className="w-4 h-4" />
             </button>
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
+              <Sparkles className="w-3.5 h-3.5 text-rose-600" />
+              Bingkai Avatar (gratis untuk member)
+            </div>
+            <div className="grid grid-cols-4 sm:grid-cols-6 lg:grid-cols-9 gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  setForm((prev) => ({ ...prev, avatar_frame: null }))
+                }
+                className={`p-2 rounded-xl border flex flex-col items-center gap-1 transition cursor-pointer ${
+                  !form.avatar_frame
+                    ? 'border-rose-400 bg-rose-50'
+                    : 'border-slate-200 bg-white hover:border-rose-300'
+                }`}
+              >
+                <UserAvatar
+                  name={form.full_name || 'User'}
+                  avatarUrl={form.avatar_url}
+                  sizeClass="w-10 h-10"
+                  textSizeClass="text-xs"
+                  ringClass=""
+                  roundedClass="rounded-full"
+                />
+                <span className="text-[9px] font-bold text-slate-600">
+                  Tanpa
+                </span>
+              </button>
+              {AVATAR_FRAMES.map((frame) => (
+                <button
+                  key={frame.id}
+                  type="button"
+                  onClick={() =>
+                    setForm((prev) => ({ ...prev, avatar_frame: frame.id }))
+                  }
+                  title={frame.label}
+                  className={`p-2 rounded-xl border flex flex-col items-center gap-1 transition cursor-pointer ${
+                    form.avatar_frame === frame.id
+                      ? 'border-rose-400 bg-rose-50'
+                      : 'border-slate-200 bg-white hover:border-rose-300'
+                  }`}
+                >
+                  <UserAvatar
+                    name={form.full_name || 'User'}
+                    avatarUrl={form.avatar_url}
+                    frame={frame.id}
+                    sizeClass="w-10 h-10"
+                    textSizeClass="text-xs"
+                    ringClass=""
+                    roundedClass="rounded-full"
+                  />
+                  <span className="text-[9px] font-bold text-slate-600 truncate max-w-full">
+                    {frame.label}
+                  </span>
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className="grid sm:grid-cols-2 gap-4">

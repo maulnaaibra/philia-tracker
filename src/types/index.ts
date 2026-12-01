@@ -22,6 +22,7 @@ export interface Profile {
   id: string;
   full_name: string | null;
   avatar_url: string | null;
+  avatar_frame?: string | null;
   target_language: string;
   daily_goal_minutes: number;
   created_at: string;

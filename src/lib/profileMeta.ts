@@ -5,6 +5,7 @@ import type {
   CommunityLearner,
 } from './publicShowcase';
 import { findLocalCatalogCategory, toRomajiTitle } from './mediaCovers';
+import { AVATAR_FRAME_IDS } from './avatarFrames';
 import { supabase } from './supabase';
 import {
   getCategoryMeta,
@@ -301,6 +302,7 @@ export interface ExtendedUserProfile {
   full_name: string;
   username: string;
   avatar_url: string | null;
+  avatar_frame?: string | null;
   banner_url?: string | null;
   banner_theme: ProfileBannerThemeId;
   bio: string;
@@ -377,6 +379,12 @@ const BUILT_IN_PRESET_IMAGE_URLS = new Set<string>([
   ...BANNER_IMAGE_PRESETS.map((p) => p.url),
   DEFAULT_PROFILE_BANNER_URL,
 ]);
+
+export function normalizeAvatarFrame(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const clean = raw.trim();
+  return AVATAR_FRAME_IDS.has(clean) ? clean : null;
+}
 
 export function sanitizeSafeImageUrl(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
@@ -669,6 +677,10 @@ export function loadExtendedProfileMeta(
     avatar_url: sanitizeSafeImageUrl(
       cached.avatar_url || baseProfile?.avatar_url
     ),
+    avatar_frame: normalizeAvatarFrame(
+      (cached.avatar_frame as string | undefined) ??
+        (typeof meta.avatar_frame === 'string' ? meta.avatar_frame : null)
+    ),
     banner_url:
       cached.banner_url === 'none'
         ? null
@@ -753,6 +765,7 @@ export async function saveExtendedProfileMeta(
     full_name: next.full_name.trim().slice(0, 80) || 'Pelajar Immersion',
     username: sanitizeUsername(next.username, next.full_name),
     avatar_url: safeAvatar,
+    avatar_frame: normalizeAvatarFrame(next.avatar_frame),
     banner_url: safeBanner,
     bio: cleanBioText,
     favorite_media: next.favorite_media.trim().slice(0, 2000),
@@ -787,6 +800,7 @@ export async function saveExtendedProfileMeta(
     id: userId,
     full_name: cleaned.full_name,
     avatar_url: cleaned.avatar_url,
+    avatar_frame: cleaned.avatar_frame ?? null,
     target_language: cleaned.target_language,
     daily_goal_minutes: cleaned.daily_goal_minutes,
   });
@@ -797,6 +811,7 @@ export async function saveExtendedProfileMeta(
     .update({
       username: cleaned.username,
       bio: storedBioWithTags,
+      avatar_frame: cleaned.avatar_frame ?? null,
       jlpt_level: cleaned.jlpt_level,
       jlpt_target: cleaned.jlpt_target,
       favorite_media: cleaned.favorite_media,
@@ -1074,6 +1089,7 @@ export function decodeProfileSnapshotFromToken(
             64
           ),
           avatar_url: sanitizeSafeImageUrl(parsed.profile.avatar_url),
+          avatar_frame: normalizeAvatarFrame(parsed.profile.avatar_frame),
           banner_url: sanitizeBannerValue(parsed.profile.banner_url),
         },
         topMedia: Array.isArray(parsed.topMedia)
@@ -1111,6 +1127,7 @@ export interface RpcPublicProfileShowcase {
   full_name: string | null;
   username: string | null;
   avatar_url: string | null;
+  avatar_frame?: string | null;
   banner_url?: string | null;
   bio: string | null;
   jlpt_level?: string | null;
@@ -1422,6 +1439,9 @@ export function buildPublicShowcaseFromRpc(
     full_name: fullName,
     username,
     avatar_url: sanitizeSafeImageUrl(row.avatar_url),
+    avatar_frame: normalizeAvatarFrame(
+      (row as unknown as { avatar_frame?: string }).avatar_frame
+    ),
     banner_url:
       row.banner_url === 'none'
         ? null
