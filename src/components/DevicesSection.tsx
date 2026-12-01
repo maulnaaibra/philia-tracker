@@ -1656,17 +1656,44 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
 
           <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2 text-xs text-slate-600">
             <div className="font-semibold text-slate-900">
-              Akses dari HP via Wi-Fi Lokal:
+              Panduan tracking di HP
             </div>
-            <p>
-              Atau langsung buka{' '}
-              <strong className="text-rose-700">philiatracker.my.id</strong>{' '}
-              dari HP Anda, atau jalankan lokal dengan:
-            </p>
-            <code className="block px-3 py-2 rounded-lg bg-white border border-slate-200 font-mono text-rose-700">
-              npm run dev:host
-            </code>
+            <ol className="list-decimal pl-4 space-y-1.5">
+              <li>
+                Buka <strong className="text-rose-700">philiatracker.my.id</strong>{' '}
+                di browser HP, login dengan akun yang sama seperti di PC.
+              </li>
+              <li>
+                Saat mulai membaca/menonton: buka tab <strong>Overview</strong>{' '}
+                → tekan <strong>Mulai</strong> pada timer. Saat selesai tekan{' '}
+                <strong>Selesai</strong>. Waktu tetap akurat walau layar
+                dikunci atau pindah aplikasi.
+              </li>
+              <li>
+                Lupa menyalakan timer? Catat belakangan lewat{' '}
+                <strong>Catat Sesi</strong> (judul, menit, tanggal).
+              </li>
+              <li>
+                Aplikasi di HP (AnkiDroid, manhwa, anime) <strong>tidak bisa</strong>{' '}
+                dideteksi otomatis — itu batasan Android. Deteksi otomatis hanya
+                untuk PC (Agent).
+              </li>
+              <li>
+                Data dari HP dan PC masuk ke akun yang sama, jadi statistik &
+                streak tetap menyatu.
+              </li>
+            </ol>
           </div>
+
+          <a
+            href="https://github.com/maulnaaibra/philia-tracker/releases/latest/download/PhiliaTracker-0.1.0.apk"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="w-full py-2.5 rounded-xl bg-white border border-slate-200 hover:border-rose-300 text-xs font-bold text-slate-700 inline-flex items-center justify-center gap-2"
+          >
+            <Download className="w-4 h-4" />
+            Unduh APK Android (opsional)
+          </a>
 
           {installPrompt ? (
             <button
