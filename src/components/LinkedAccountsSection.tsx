@@ -60,8 +60,16 @@ export const LinkedAccountsSection: React.FC = () => {
       (meta.preferred_username as string) ||
       (meta.username as string) ||
       '';
+    // Jangan pernah menimpa foto profil yang sudah dipilih pengguna.
+    // Avatar Discord hanya dipakai kalau profil belum punya avatar sendiri.
+    const { data: profileRow } = await supabase
+      .from('profiles')
+      .select('avatar_url')
+      .eq('id', user.id)
+      .maybeSingle();
+    const currentAvatar = (profileRow?.avatar_url as string | null) ?? '';
     const patch: Record<string, string> = {};
-    if (avatar) patch.avatar_url = avatar;
+    if (avatar && !currentAvatar) patch.avatar_url = avatar;
     if (handle) patch.discord_handle = handle;
     if (!Object.keys(patch).length) return;
     await supabase.from('profiles').update(patch).eq('id', user.id);

@@ -368,6 +368,9 @@ export interface PublicProfileSnapshot {
 
 const LOCAL_PROFILE_META_PREFIX = 'Philia Tracker_profile_meta_v1_';
 
+/** Penjaga agar pemulihan avatar dari cache tidak berulang-ulang. */
+const healedAvatarUsers = new Set<string>();
+
 const BUILT_IN_PRESET_IMAGE_URLS = new Set<string>([
   ...AVATAR_PRESETS.map((p) => p.url),
   ...BANNER_IMAGE_PRESETS.map((p) => p.url),
@@ -604,6 +607,24 @@ export function loadExtendedProfileMeta(
   }
 
   const meta = (authMeta ?? {}) as Record<string, unknown>;
+
+  // Pemulihan: kalau di cache browser masih ada foto profil kustom (data URI),
+  // tapi database sudah tertimpa foto OAuth (Discord/Google), tulis ulang ke DB.
+  const cachedAvatar = cached.avatar_url;
+  if (
+    baseProfile &&
+    typeof cachedAvatar === 'string' &&
+    cachedAvatar.startsWith('data:image') &&
+    (baseProfile.avatar_url ?? '') !== cachedAvatar &&
+    !healedAvatarUsers.has(userId)
+  ) {
+    healedAvatarUsers.add(userId);
+    void supabase
+      .from('profiles')
+      .update({ avatar_url: cachedAvatar })
+      .eq('id', userId);
+  }
+
   const rowBioRaw =
     (baseProfile as (Profile & { bio?: string | null }) | null)?.bio ?? '';
   const bioParsed = extractBioMetadataTags(rowBioRaw);
