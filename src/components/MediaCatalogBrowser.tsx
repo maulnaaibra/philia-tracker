@@ -136,6 +136,43 @@ export interface SheetCatalogItem {
 
 const ALL_ITEMS = rawCatalog as SheetCatalogItem[];
 
+const PENDING_EPISODE_KEY = 'philia_pending_episode_v1';
+
+interface PendingEpisode {
+  itemId: string;
+  ep: number;
+  minutes: number;
+  startedAt: number;
+}
+
+function savePendingEpisode(pending: PendingEpisode) {
+  try {
+    localStorage.setItem(PENDING_EPISODE_KEY, JSON.stringify(pending));
+  } catch {
+    // ignore storage error
+  }
+}
+
+function loadPendingEpisode(): PendingEpisode | null {
+  try {
+    const raw = localStorage.getItem(PENDING_EPISODE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as PendingEpisode;
+    if (!parsed?.itemId || !parsed.ep || !parsed.startedAt) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function clearPendingEpisode() {
+  try {
+    localStorage.removeItem(PENDING_EPISODE_KEY);
+  } catch {
+    // ignore
+  }
+}
+
 const SECTION_ORDER: CatalogSection[] = [
   'Semua',
   'Novels',
@@ -664,6 +701,40 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
       );
     }
   };
+
+  // Tandai episode selesai otomatis setelah durasi tontonnya lewat.
+  useEffect(() => {
+    const checkPendingEpisode = () => {
+      const pending = loadPendingEpisode();
+      if (!pending) return;
+      const elapsedMs = Date.now() - pending.startedAt;
+      const neededMs = Math.max(5, pending.minutes) * 60_000 * 0.9;
+      if (elapsedMs < neededMs) return;
+
+      const item = ALL_ITEMS.find((entry) => entry.id === pending.itemId);
+      clearPendingEpisode();
+      if (!item) return;
+
+      const watched = loadWatchedEpisodesMap()[item.id] ?? [];
+      if (watched.includes(pending.ep)) return;
+
+      handleToggleEpisodeWatched(item, pending.ep, false);
+      toast.success(
+        `Episode ${pending.ep} ditandai selesai otomatis (${pending.minutes} menit).`
+      );
+    };
+
+    checkPendingEpisode();
+    const timer = window.setInterval(checkPendingEpisode, 30_000);
+    const onFocus = () => checkPendingEpisode();
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onFocus);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onFocus);
+    };
+  }, [handleToggleEpisodeWatched]);
 
   const handleOpenLastOrFirstLibraryBook = () => {
     const lastKey = getLastOpenedNovelKey();
@@ -1271,14 +1342,23 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
                         href={epWatchUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        onClick={() =>
+                        onClick={() => {
+                          savePendingEpisode({
+                            itemId: selectedDetail.id,
+                            ep,
+                            minutes:
+                              enrichedMedia?.durationMinutes ??
+                              selectedDetail.suggestedMinutes ??
+                              24,
+                            startedAt: Date.now(),
+                          });
                           handleExternalLaunch(
                             `${selectedDetail.title} - Episode ${ep}`,
                             dest.primary.siteName,
                             selectedDetail.category,
                             epWatchUrl
-                          )
-                        }
+                          );
+                        }}
                         className={`w-full py-1.5 px-2.5 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 transition ${
                           isDone
                             ? 'bg-emerald-500/25 text-emerald-200 hover:bg-emerald-500/35'
