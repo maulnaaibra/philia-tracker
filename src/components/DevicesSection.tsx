@@ -580,6 +580,21 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
     ? getCategoryMeta(activeSession.category)
     : null;
   const openWindows = companionStatus?.openWindows ?? [];
+
+  const LATEST_AGENT_VERSION = '2.2.1';
+  const compareVersions = (a: string, b: string) => {
+    const pa = a.split('.').map((n) => Number(n) || 0);
+    const pb = b.split('.').map((n) => Number(n) || 0);
+    for (let i = 0; i < Math.max(pa.length, pb.length); i += 1) {
+      const diff = (pa[i] ?? 0) - (pb[i] ?? 0);
+      if (diff !== 0) return diff;
+    }
+    return 0;
+  };
+  const agentVersion = companionStatus?.version || '0';
+  const agentOutdated =
+    Boolean(companionStatus?.ok) &&
+    compareVersions(agentVersion, LATEST_AGENT_VERSION) < 0;
   const matchedWindows = openWindows.filter(
     (win) => Boolean(win.matchedRule) || win.isTracked
   );
@@ -636,11 +651,24 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
                   Windows Desktop Companion Agent
                 </h3>
                 {connected ? (
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[11px] font-semibold text-emerald-700">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                    Terhubung • {companionStatus?.deviceName} (v
-                    {companionStatus?.version ?? '2.1'})
-                  </span>
+                  <>
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[11px] font-semibold text-emerald-700">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                      Terhubung • {companionStatus?.deviceName} (v
+                      {companionStatus?.version ?? '2.1'})
+                    </span>
+                    <span
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-bold ${
+                        agentOutdated
+                          ? 'bg-amber-50 border-amber-200 text-amber-700'
+                          : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                      }`}
+                    >
+                      {agentOutdated
+                        ? `Perlu update → v${LATEST_AGENT_VERSION}`
+                        : 'Versi terbaru'}
+                    </span>
+                  </>
                 ) : (
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-[11px] font-medium text-slate-600">
                     <WifiOff className="w-3 h-3" />
@@ -915,6 +943,24 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
                 </span>
               </div>
             </div>
+
+            {agentOutdated && (
+              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 flex flex-wrap items-center justify-between gap-2">
+                <div className="text-[11px] text-amber-900">
+                  <b>Agent perlu di-update</b> — versi terpasang v
+                  {agentVersion}, terbaru v{LATEST_AGENT_VERSION} (timer antar-tab
+                  & dukungan Manatan). Unduh ulang, tutup agent lama, lalu
+                  jalankan <span className="font-mono">start-hidden.vbs</span>.
+                </div>
+                <a
+                  href={`${import.meta.env.BASE_URL}downloads/Philia-Agent-Windows.zip`}
+                  download="Philia-Agent-Windows.zip"
+                  className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold"
+                >
+                  Unduh Update
+                </a>
+              </div>
+            )}
 
             {/* Live Open Windows Picker */}
             {openWindows.length > 0 && (
