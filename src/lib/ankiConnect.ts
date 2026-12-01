@@ -116,7 +116,11 @@ async function postJson<T>(
       signal: controller.signal,
     });
     if (!res.ok) {
-      throw new Error(`HTTP ${res.status}`);
+      const error = new Error(`HTTP ${res.status}`) as Error & {
+        status?: number;
+      };
+      error.status = res.status;
+      throw error;
     }
     return (await res.json()) as T;
   } finally {
@@ -152,6 +156,44 @@ export async function invokeAnki<T>(
   }
 }
 
+/**
+ * Minta izin origin browser ke AnkiConnect (API v1 `access.requestPermission`).
+ * Biasanya memunculkan dialog konfirmasi di Anki, tanpa perlu edit config manual.
+ */
+export async function requestAnkiOriginPermission(
+  ankiUrl: string
+): Promise<{ ok: boolean; message?: string }> {
+  const clean = ankiUrl.trim().replace(/\/+$/, '') || DEFAULT_ANKI_URL;
+  try {
+    const res = await fetch(`${clean}/api/v1`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'access.requestPermission',
+        params: {},
+      }),
+    });
+    if (!res.ok) {
+      return { ok: false, message: `HTTP ${res.status}` };
+    }
+    const json = (await res.json()) as {
+      result?: unknown;
+      error?: { message?: string };
+    };
+    if (json.error) {
+      return { ok: false, message: json.error.message || 'Ditolak Anki' };
+    }
+    return { ok: true };
+  } catch (err: unknown) {
+    return {
+      ok: false,
+      message: err instanceof Error ? err.message : 'Gagal meminta izin',
+    };
+  }
+}
+
 export interface AnkiConnectionCheck {
   connected: boolean;
   version?: number;
@@ -183,11 +225,23 @@ export async function checkAnkiConnection(
       err instanceof Error
         ? err.message
         : 'Tidak dapat terhubung ke AnkiConnect';
+    const status = (err as { status?: number })?.status;
+    let hint = raw;
+    if (status === 403) {
+      hint =
+        'Origin web ini ditolak AnkiConnect. Buka Anki → Tools → Add-ons → Anki-Connect → Config, tambahkan "https://philiatracker.my.id" ke webCorsOriginList, lalu restart Anki.';
+    } else if (status === 401) {
+      hint =
+        'AnkiConnect meminta API key. Isi apiKey di config add-on lalu cocokkan pengaturannya.';
+    } else if (!companionUrl) {
+      hint =
+        'Tidak bisa menghubungi AnkiConnect. Pastikan Anki terbuka, add-on AnkiConnect (2055492159) aktif, dan origin web diizinkan di config add-on.';
+    } else {
+      hint = `Gagal via Agent juga. Anki mungkin tertutup atau add-on AnkiConnect belum aktif. (${raw})`;
+    }
     return {
       connected: false,
-      error: companionUrl
-        ? `Gagal via Agent juga. Anki mungkin tertutup atau add-on AnkiConnect belum aktif. (${raw})`
-        : `Agent Philia belum terhubung, jadi browser memblokir akses langsung ke AnkiConnect. Nyalakan aplikasi Philia (Agent) lalu coba lagi. (${raw})`,
+      error: hint,
     };
   }
 }

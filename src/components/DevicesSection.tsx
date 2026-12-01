@@ -9,6 +9,7 @@ import {
   Download,
   Laptop,
   Layers,
+  Loader2,
   Pause,
   Pin,
   PinOff,
@@ -51,6 +52,7 @@ import {
   fetchAnkiTodayStats,
   getTopLevelDeck,
   loadAnkiSettings,
+  requestAnkiOriginPermission,
   saveAnkiSettings,
   type AnkiConnectionCheck,
   type AnkiSettings,
@@ -122,6 +124,7 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
   const [ankiStats, setAnkiStats] = useState<AnkiTodayStats | null>(null);
   const [checkingAnki, setCheckingAnki] = useState(false);
   const [syncingAnki, setSyncingAnki] = useState(false);
+  const [requestingAnkiPerm, setRequestingAnkiPerm] = useState(false);
   const [showAnkiGuide, setShowAnkiGuide] = useState(false);
 
   const [installPrompt, setInstallPrompt] =
@@ -436,6 +439,20 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
     },
     [companionStatus?.ok, companionUrl, ankiSettings]
   );
+
+  const handleRequestAnkiPermission = useCallback(async () => {
+    setRequestingAnkiPerm(true);
+    const res = await requestAnkiOriginPermission(ankiSettings.url);
+    if (res.ok) {
+      toast.success('Izin Anki diberikan. Menguji ulang koneksi…');
+      await handleTestAnki(false);
+    } else {
+      toast.error(
+        `Izin otomatis gagal (${res.message ?? 'tidak didukung'}). Ikuti panduan config manual di bawah.`
+      );
+    }
+    setRequestingAnkiPerm(false);
+  }, [ankiSettings.url, handleTestAnki]);
 
   // Auto-probe Anki once on mount or when companion connects
   const initialAnkiProbeRef = useRef<string | null>(null);
@@ -1323,14 +1340,16 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
                   terpasang & Anki sudah di-restart.
                 </li>
                 <li>
-                  Aplikasi/Agent Philia berjalan — status:{' '}
+                  Origin <b>https://philiatracker.my.id</b> sudah ada di{' '}
+                  <span className="font-mono">webCorsOriginList</span> pada Config
+                  add-on (lihat panduan di bawah).
+                </li>
+                <li>
+                  (Opsional) Agent Philia:{' '}
                   <b>
-                    {companionStatus?.ok
-                      ? 'terhubung'
-                      : 'belum terhubung (install & buka Philia Tracker .exe)'}
-                  </b>
-                  . Tanpa agent, browser memblokir akses langsung ke
-                  AnkiConnect.
+                    {companionStatus?.ok ? 'terhubung' : 'belum terhubung'}
+                  </b>{' '}
+                  — agent hanya diperlukan untuk auto-tracking aplikasi.
                 </li>
               </ul>
               {ankiCheck.error && (
@@ -1338,6 +1357,19 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
                   {ankiCheck.error}
                 </div>
               )}
+              <button
+                type="button"
+                disabled={requestingAnkiPerm}
+                onClick={() => void handleRequestAnkiPermission()}
+                className="mt-1 px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold inline-flex items-center gap-1.5 disabled:opacity-60 cursor-pointer"
+              >
+                {requestingAnkiPerm ? (
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                ) : (
+                  <RefreshCw className="w-3 h-3" />
+                )}
+                Minta Izin Anki (1 klik)
+              </button>
             </div>
           )}
 
@@ -1612,8 +1644,17 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
                   lalu restart Anki.
                 </p>
                 <p>
-                  3. Jika Windows Companion Agent di atas sedang aktif, web ini
-                  otomatis mem-proxy koneksi Anki tanpa perlu edit CORS di Anki!
+                  3. Supaya web bisa baca Anki <strong>tanpa aplikasi tambahan</strong>,
+                  buka <strong>Tools → Add-ons → Anki-Connect → Config</strong> dan
+                  pastikan origin web ini diizinkan:
+                </p>
+                <pre className="p-2.5 rounded-lg bg-white border border-slate-200 overflow-x-auto text-[10px] font-mono text-slate-700">{`"webCorsOriginList": [
+  "http://localhost",
+  "https://philiatracker.my.id"
+]`}</pre>
+                <p>
+                  4. Klik <strong>OK</strong>, lalu <strong>restart Anki</strong> dan
+                  tekan <strong>Test Koneksi</strong>.
                 </p>
               </div>
             )}
