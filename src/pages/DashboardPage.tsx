@@ -51,10 +51,9 @@ import {
   type RpcPublicProfileShowcase,
 } from '../lib/profileMeta';
 import { ProfileDashboardSection } from '../components/ProfileDashboardSection';
-import { AstraLeaderboardPanel } from '../components/AstraLeaderboardPanel';
+import { AstraLiveLeaderboard } from '../components/AstraLiveLeaderboard';
 import { AstraConnectModal } from '../components/AstraConnectModal';
 import {
-  buildUnifiedAstraData,
   loadAstraSyncStore,
   type AstraSyncStore,
 } from '../lib/astraLeaderboard';
@@ -222,7 +221,7 @@ export const DashboardPage: React.FC = () => {
   const [leaderboardView, setLeaderboardView] = useState<
     'immersion' | 'astra' | 'combined' | 'reading'
   >('immersion');
-  const [astraStore, setAstraStore] = useState<AstraSyncStore>(() =>
+  const [, setAstraStore] = useState<AstraSyncStore>(() =>
     loadAstraSyncStore()
   );
   const [astraModalOpen, setAstraModalOpen] = useState(false);
@@ -900,21 +899,6 @@ export const DashboardPage: React.FC = () => {
         (b.totalSessions ?? 0) - (a.totalSessions ?? 0)
     );
   }, [user, ownExtProfile, logs, stats, communityMembers]);
-
-  const astraData = useMemo(
-    () => buildUnifiedAstraData(rankedLeaderboard, astraStore),
-    [rankedLeaderboard, astraStore]
-  );
-
-  const astraLastSyncedLabel = useMemo(() => {
-    if (!astraStore.updatedAt) return '';
-    const d = new Date(astraStore.updatedAt);
-    if (Number.isNaN(d.getTime())) return '';
-    return d.toLocaleString('id-ID', {
-      dateStyle: 'medium',
-      timeStyle: 'short',
-    });
-  }, [astraStore.updatedAt]);
 
   const handleSaveLog = async (payload: {
     title: string;
@@ -1973,15 +1957,7 @@ export const DashboardPage: React.FC = () => {
               </button>
             </div>
 
-            {(leaderboardView === 'astra' || leaderboardView === 'combined') && (
-              <AstraLeaderboardPanel
-                view={leaderboardView}
-                data={astraData}
-                users={rankedLeaderboard}
-                lastSyncedAt={astraLastSyncedLabel}
-                onOpenConnect={() => setAstraModalOpen(true)}
-              />
-            )}
+            {leaderboardView === 'astra' && <AstraLiveLeaderboard />}
 
             {leaderboardView === 'reading' && (
               <div className="card-pro p-5 space-y-4">
@@ -2079,7 +2055,8 @@ export const DashboardPage: React.FC = () => {
             )}
 
             {/* Philia Tracker native leaderboard */}
-            {leaderboardView === 'immersion' && (
+            {leaderboardView === 'immersion' ||
+            leaderboardView === 'combined' ? (
               <>
             {/* Top 3 Podium Cards */}
             {rankedLeaderboard.length > 0 && (
@@ -2289,7 +2266,9 @@ export const DashboardPage: React.FC = () => {
               </div>
             </div>
               </>
-            )}
+            ) : null}
+
+            {leaderboardView === 'combined' && <AstraLiveLeaderboard />}
           </div>
         ) : activeTab === 'profile' ? (
           <div key="tab-profile" className="space-y-4 animate-tab-in">
