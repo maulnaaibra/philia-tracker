@@ -1485,6 +1485,38 @@ export async function fetchCommunityLeaderboard(
   });
 }
 
+export interface ReadingLeaderboardEntry {
+  id: string;
+  full_name: string | null;
+  username: string | null;
+  avatar_url: string | null;
+  readingMinutes: number;
+  readingChars: number;
+  readingSessions: number;
+  readingDays: number;
+}
+
+export async function fetchReadingLeaderboard(
+  limit = 50
+): Promise<ReadingLeaderboardEntry[]> {
+  const { data, error } = await supabase.rpc('get_reading_leaderboard', {
+    p_limit: limit,
+  });
+  if (error || !Array.isArray(data)) {
+    return [];
+  }
+  return (data as Array<Record<string, unknown>>).map((row) => ({
+    id: String(row.id ?? ''),
+    full_name: (row.full_name as string | null) ?? null,
+    username: (row.username as string | null) ?? null,
+    avatar_url: (row.avatar_url as string | null) ?? null,
+    readingMinutes: Number(row.reading_minutes) || 0,
+    readingChars: Number(row.reading_chars) || 0,
+    readingSessions: Number(row.reading_sessions) || 0,
+    readingDays: Number(row.reading_days) || 0,
+  }));
+}
+
 export async function fetchCommunityActivityFeed(
   limit = 12
 ): Promise<CommunityFeedItem[]> {

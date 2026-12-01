@@ -43,10 +43,12 @@ import {
   buildPublicShowcaseFromRpc,
   fetchCommunityActivityFeed,
   fetchCommunityLeaderboard,
+  fetchReadingLeaderboard,
   loadExtendedProfileMeta,
   saveExtendedProfileMeta,
   type ExtendedUserProfile,
   type PublicProfileSnapshot,
+  type ReadingLeaderboardEntry,
   type RpcPublicProfileShowcase,
 } from '../lib/profileMeta';
 import { ProfileDashboardSection } from '../components/ProfileDashboardSection';
@@ -215,9 +217,12 @@ export const DashboardPage: React.FC = () => {
   );
   const [communityMembers, setCommunityMembers] = useState<CommunityLearner[]>([]);
   const [communityFeed, setCommunityFeed] = useState<CommunityFeedItem[]>([]);
+  const [readingLeaderboard, setReadingLeaderboard] = useState<
+    ReadingLeaderboardEntry[]
+  >([]);
   const [loadingLeaderboard, setLoadingLeaderboard] = useState(true);
   const [leaderboardView, setLeaderboardView] = useState<
-    'immersion' | 'astra' | 'combined'
+    'immersion' | 'astra' | 'combined' | 'reading'
   >('immersion');
   const [astraStore, setAstraStore] = useState<AstraSyncStore>(() =>
     loadAstraSyncStore()
@@ -237,12 +242,14 @@ export const DashboardPage: React.FC = () => {
   const refreshLeaderboard = useCallback(async () => {
     setLoadingLeaderboard(true);
     try {
-      const [rows, feed] = await Promise.all([
+      const [rows, feed, readers] = await Promise.all([
         fetchCommunityLeaderboard(50),
         fetchCommunityActivityFeed(12),
+        fetchReadingLeaderboard(50),
       ]);
       setCommunityMembers(rows);
       setCommunityFeed(feed);
+      setReadingLeaderboard(readers);
     } finally {
       setLoadingLeaderboard(false);
     }
@@ -1941,6 +1948,7 @@ export const DashboardPage: React.FC = () => {
                 {(
                   [
                     { id: 'immersion', label: 'Philia Tracker' },
+                    { id: 'reading', label: 'Reading' },
                     { id: 'astra', label: 'astraJLPT • Philia Space' },
                     { id: 'combined', label: 'Gabungan' },
                   ] as const
@@ -1969,7 +1977,7 @@ export const DashboardPage: React.FC = () => {
               </button>
             </div>
 
-            {leaderboardView !== 'immersion' && (
+            {(leaderboardView === 'astra' || leaderboardView === 'combined') && (
               <AstraLeaderboardPanel
                 view={leaderboardView}
                 data={astraData}
@@ -1977,6 +1985,101 @@ export const DashboardPage: React.FC = () => {
                 lastSyncedAt={astraLastSyncedLabel}
                 onOpenConnect={() => setAstraModalOpen(true)}
               />
+            )}
+
+            {leaderboardView === 'reading' && (
+              <div className="card-pro p-5 space-y-4">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div>
+                    <h3 className="text-sm font-extrabold text-slate-900">
+                      Leaderboard Reading
+                    </h3>
+                    <p className="text-xs text-slate-500">
+                      Siapa yang paling banyak membaca (novel, light novel,
+                      manga). Diurutkan dari total waktu baca.
+                    </p>
+                  </div>
+                  <span className="text-[11px] font-mono font-bold text-slate-500">
+                    {readingLeaderboard.length} pembaca
+                  </span>
+                </div>
+
+                {readingLeaderboard.length === 0 ? (
+                  <div className="p-6 text-center text-xs text-slate-500 bg-slate-50 rounded-xl border border-slate-200/70">
+                    Belum ada data membaca. Catat sesi reading atau impor
+                    progress Yatsu untuk masuk peringkat.
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {readingLeaderboard.map((entry, idx) => {
+                      const isSelf = entry.id === user?.id;
+                      const minutes = entry.readingMinutes;
+                      const timeLabel =
+                        minutes >= 60
+                          ? `${Math.floor(minutes / 60)} jam${minutes % 60 ? ` ${minutes % 60} mnt` : ''}`
+                          : `${Math.round(minutes)} mnt`;
+                      return (
+                        <div
+                          key={entry.id}
+                          className={`p-3 rounded-xl border flex items-center gap-3 ${
+                            isSelf
+                              ? 'bg-rose-50 border-rose-200'
+                              : 'bg-slate-50 border-slate-200/80'
+                          }`}
+                        >
+                          <span
+                            className={`w-8 h-8 rounded-lg flex items-center justify-center text-xs font-extrabold shrink-0 ${
+                              idx === 0
+                                ? 'bg-amber-400 text-slate-950'
+                                : idx === 1
+                                  ? 'bg-slate-300 text-slate-900'
+                                  : idx === 2
+                                    ? 'bg-orange-400 text-white'
+                                    : 'bg-white text-slate-500 border border-slate-200'
+                            }`}
+                          >
+                            {idx + 1}
+                          </span>
+                          <UserAvatar
+                            name={
+                              entry.full_name || entry.username || 'Pembaca'
+                            }
+                            avatarUrl={entry.avatar_url || undefined}
+                            sizeClass="w-9 h-9"
+                            textSizeClass="text-xs"
+                            ringClass=""
+                            roundedClass="rounded-lg"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="text-xs font-bold text-slate-900 truncate">
+                              {entry.full_name ||
+                                entry.username ||
+                                'Pengguna'}
+                              {isSelf && (
+                                <span className="text-rose-600"> (kamu)</span>
+                              )}
+                            </div>
+                            <div className="text-[11px] text-slate-500 truncate">
+                              @{entry.username || 'learner'} •{' '}
+                              {entry.readingDays} hari •{' '}
+                              {entry.readingSessions} sesi
+                            </div>
+                          </div>
+                          <div className="text-right shrink-0">
+                            <div className="text-xs font-extrabold font-mono text-rose-600">
+                              {timeLabel}
+                            </div>
+                            <div className="text-[10px] text-slate-400">
+                              {entry.readingChars.toLocaleString('id-ID')}{' '}
+                              karakter
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             )}
 
             {/* Philia Tracker native leaderboard */}
