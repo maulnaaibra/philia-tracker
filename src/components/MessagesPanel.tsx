@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Send, MessageSquare, ArrowLeft } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { supabase } from '../lib/supabase';
@@ -292,10 +293,26 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
                   setSearchQuery('');
                   setSearchResults([]);
                 }}
-                className="w-full text-left px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-slate-700 hover:bg-rose-50 border border-transparent hover:border-rose-200 cursor-pointer"
+                className="w-full text-left px-2 py-1.5 rounded-lg flex items-center gap-2 hover:bg-rose-50 border border-transparent hover:border-rose-200 cursor-pointer"
               >
-                {result.full_name || result.username || 'Pengguna'}
-                {result.username ? ` @${result.username}` : ''}
+                <UserAvatar
+                  name={result.full_name || result.username || 'User'}
+                  avatarUrl={result.avatar_url || undefined}
+                  sizeClass="w-7 h-7"
+                  textSizeClass="text-[10px]"
+                  ringClass=""
+                  roundedClass="rounded-lg"
+                />
+                <span className="min-w-0">
+                  <span className="block text-[11px] font-bold text-slate-800 truncate">
+                    {result.full_name || result.username || 'Pengguna'}
+                  </span>
+                  {result.username && (
+                    <span className="block text-[10px] text-slate-500 truncate">
+                      @{result.username}
+                    </span>
+                  )}
+                </span>
               </button>
             ))}
           </div>
@@ -354,7 +371,7 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
           </div>
         ) : (
           <>
-            <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
+            <div className="flex items-center gap-2.5 pb-3 border-b border-slate-100">
               <button
                 type="button"
                 onClick={() => setActivePeer(null)}
@@ -363,10 +380,32 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
               >
                 <ArrowLeft className="w-4 h-4" />
               </button>
-              <div className="text-sm font-extrabold text-slate-900">
-                {activePeerProfile?.full_name ||
+              <UserAvatar
+                name={
+                  activePeerProfile?.full_name ||
                   activePeerProfile?.username ||
-                  'Pengguna'}
+                  'User'
+                }
+                avatarUrl={activePeerProfile?.avatar_url || undefined}
+                sizeClass="w-9 h-9"
+                textSizeClass="text-xs"
+                ringClass=""
+                roundedClass="rounded-xl"
+              />
+              <div className="min-w-0">
+                <div className="text-sm font-extrabold text-slate-900 truncate">
+                  {activePeerProfile?.full_name ||
+                    activePeerProfile?.username ||
+                    'Pengguna'}
+                </div>
+                {activePeerProfile?.username && (
+                  <Link
+                    to={`/u/${activePeerProfile.username}`}
+                    className="text-[11px] font-semibold text-rose-600 hover:underline"
+                  >
+                    @{activePeerProfile.username} · Lihat dashboard
+                  </Link>
+                )}
               </div>
             </div>
 
