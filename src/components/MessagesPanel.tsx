@@ -4,7 +4,6 @@ import { Send, MessageSquare, ArrowLeft, Search, Trash2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { supabase } from '../lib/supabase';
 import { UserAvatar } from './UserAvatar';
-import { ProfileDashboardSection } from './ProfileDashboardSection';
 import {
   buildPublicShowcaseFromRpc,
   type PublicProfileSnapshot,
@@ -601,19 +600,9 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
                     Memuat dashboard…
                   </div>
                 ) : previewSnapshot ? (
-                  <>
-                    <div className="lg:hidden">
-                      {compactProfile(previewSnapshot, previewPeer, () =>
-                        setActivePeer(previewPeer.id)
-                      )}
-                    </div>
-                    <div className="hidden lg:block">
-                      <ProfileDashboardSection
-                        snapshot={previewSnapshot}
-                        isOwnProfile={false}
-                      />
-                    </div>
-                  </>
+                  compactProfile(previewSnapshot, previewPeer, () =>
+                    setActivePeer(previewPeer.id)
+                  )
                 ) : (
                   <div className="p-6 text-sm text-slate-500">
                     Dashboard profil ini tidak publik atau belum dibagikan.
@@ -656,17 +645,7 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
           {peerSnapshotLoading ? (
             <div className="p-6 text-sm text-slate-500">Memuat dashboard…</div>
           ) : peerSnapshot ? (
-            <>
-              <div className="lg:hidden">
-                {compactProfile(peerSnapshot, activePeerProfile, () => null)}
-              </div>
-              <div className="hidden lg:block">
-                <ProfileDashboardSection
-                  snapshot={peerSnapshot}
-                  isOwnProfile={false}
-                />
-              </div>
-            </>
+            compactProfile(peerSnapshot, activePeerProfile, () => null)
           ) : (
             <div className="p-6 text-sm text-slate-500">
               Dashboard profil ini tidak publik atau belum dibagikan.
