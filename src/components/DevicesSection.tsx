@@ -580,6 +580,16 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
     ? getCategoryMeta(activeSession.category)
     : null;
   const openWindows = companionStatus?.openWindows ?? [];
+  const lastWindow = companionStatus?.lastWindow;
+  const lastWindowIsOwnSite = /philia tracker/i.test(
+    `${lastWindow?.title || ''} ${lastWindow?.foregroundTitle || ''}`
+  );
+  const showDetectedTarget = Boolean(lastWindow?.matchedRule) && !lastWindowIsOwnSite;
+  const idleSecondsValue = Math.max(0, Number(lastWindow?.idleSeconds || 0));
+  const idleLabel =
+    idleSecondsValue < 60
+      ? `${idleSecondsValue} dtk`
+      : `${Math.floor(idleSecondsValue / 60)} mnt`;
 
   const LATEST_AGENT_VERSION = '2.2.1';
   const compareVersions = (a: string, b: string) => {
@@ -744,10 +754,10 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
                 <div className="flex items-center justify-between text-xs gap-2 flex-wrap">
                   <span className="font-semibold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
                     <Activity className="w-3.5 h-3.5 text-rose-600" />
-                    Target Jendela Terdeteksi
+                    Media terdeteksi
                   </span>
                   <div className="flex items-center gap-2">
-                    {sourceBadge && (
+                    {showDetectedTarget && sourceBadge && (
                       <span
                         className={`px-2 py-0.5 rounded-full border text-[10px] font-semibold ${sourceBadge.cls}`}
                       >
@@ -755,40 +765,32 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
                       </span>
                     )}
                     <span className="font-mono text-slate-400">
-                      Idle: {companionStatus.lastWindow.idleSeconds}d
+                      Idle: {idleLabel}
                     </span>
                   </div>
                 </div>
-                <div className="text-sm font-semibold text-slate-900 truncate">
-                  {companionStatus.lastWindow.title || '(Tidak ada judul)'}
-                </div>
-                <div className="flex items-center gap-2 text-xs text-slate-500 flex-wrap">
-                  <span className="px-2 py-0.5 rounded-md bg-white border border-slate-200 font-mono text-slate-700">
-                    {companionStatus.lastWindow.process || 'unknown'}
-                  </span>
-                  <span
-                    className={
-                      companionStatus.lastWindow.matchedRule
-                        ? 'text-emerald-700 font-medium'
-                        : 'text-slate-500'
-                    }
-                  >
-                    {companionStatus.lastWindow.matchedRule
-                      ? `✓ Cocok: ${companionStatus.lastWindow.matchedRule}`
-                      : 'Tidak cocok aturan immersion'}
-                  </span>
-                </div>
-                {companionStatus.lastWindow.foregroundTitle &&
-                  companionStatus.lastWindow.foregroundTitle !==
-                    companionStatus.lastWindow.title && (
-                    <div className="text-[11px] text-slate-400 truncate pt-1 border-t border-slate-200/60">
-                      Layar Depan (Foreground):{' '}
-                      <span className="font-mono text-slate-600">
-                        {companionStatus.lastWindow.foregroundProcess}
-                      </span>{' '}
-                      — {companionStatus.lastWindow.foregroundTitle}
+
+                {showDetectedTarget && lastWindow ? (
+                  <>
+                    <div className="text-sm font-semibold text-slate-900 truncate">
+                      {lastWindow.title || '(Tidak ada judul)'}
                     </div>
-                  )}
+                    <div className="flex items-center gap-2 text-xs text-slate-500 flex-wrap">
+                      <span className="px-2 py-0.5 rounded-md bg-white border border-slate-200 font-mono text-slate-700">
+                        {lastWindow.process || 'unknown'}
+                      </span>
+                      <span className="text-emerald-700 font-medium">
+                        Cocok: {lastWindow.matchedRule}
+                      </span>
+                    </div>
+                  </>
+                ) : (
+                  <div className="text-xs text-slate-500 py-1 leading-relaxed">
+                    Tidak ada media immersion terdeteksi
+                    {lastWindowIsOwnSite ? ' (kamu sedang di halaman Philia)' : ''}.
+                    Buka Anki, MPV/VLC, novel, atau video untuk mulai mencatat.
+                  </div>
+                )}
               </div>
 
               <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 flex flex-col justify-between gap-3">
