@@ -1512,12 +1512,12 @@ export async function fetchCommunityActivityFeed(
 export function getPublicProfileShareUrl(
   snapshot: PublicProfileSnapshot
 ): string {
-  const token = encodeProfileSnapshotToToken(snapshot);
+  // Link publik harus bersih & pendek: cukup /u/<username>.
+  // Snapshot dibaca langsung dari database, bukan dari token di URL.
   const handle = encodeURIComponent(
     snapshot.profile.username || snapshot.profile.id
   );
-  const base = `${window.location.origin}${import.meta.env.BASE_URL}u/${handle}`;
-  return token ? `${base}?s=${token}` : base;
+  return `${window.location.origin}${import.meta.env.BASE_URL}u/${handle}`;
 }
 
 export function buildCommunityMemberSnapshot(

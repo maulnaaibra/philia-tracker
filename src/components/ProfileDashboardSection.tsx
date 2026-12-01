@@ -659,103 +659,7 @@ export const ProfileDashboardSection: React.FC<
             </>
           )}
           {!embedded && (
-            <>
-          <div className="flex items-center justify-between gap-2 flex-wrap relative z-10">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/45 backdrop-blur-md border border-white/25 text-white text-xs font-bold shadow-xs">
-              <Globe className="w-3.5 h-3.5" />
-              {activeProfile.is_public
-                ? 'Dashboard Profil Publik'
-                : 'Profil Privat'}
-            </span>
-
-            <div className="flex items-center gap-2 flex-wrap">
-              {isOwnProfile && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => setShowQuickBgGallery((prev) => !prev)}
-                    className="px-3 py-1.5 rounded-xl bg-rose-600/90 hover:bg-rose-600 backdrop-blur-md text-white border border-rose-400/40 text-xs font-bold inline-flex items-center gap-1.5 shadow-md transition cursor-pointer"
-                  >
-                    <ImageIcon className="w-3.5 h-3.5" />
-                    Pilih Background Profil
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => bannerInputRef.current?.click()}
-                    className="px-3 py-1.5 rounded-xl bg-black/55 hover:bg-black/75 backdrop-blur-md text-white border border-white/25 text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition cursor-pointer"
-                  >
-                    <Camera className="w-3.5 h-3.5 text-rose-400" />
-                    Upload Gambar
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowQuickBgGallery(true);
-                      window.setTimeout(() => {
-                        const el = document.getElementById('banner-url-input');
-                        el?.scrollIntoView({ block: 'center' });
-                        (el as HTMLInputElement | null)?.focus();
-                      }, 250);
-                    }}
-                    className="px-3 py-1.5 rounded-xl bg-black/55 hover:bg-black/75 backdrop-blur-md text-white border border-white/25 text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition cursor-pointer"
-                  >
-                    <Link2 className="w-3.5 h-3.5 text-rose-400" />
-                    Pakai Link / Video
-                  </button>
-                </>
-              )}
-
-              {!isOwnProfile && myId && (
-                <button
-                  type="button"
-                  disabled={blockBusy}
-                  onClick={() => void handleToggleBlock()}
-                  className={`px-3 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition cursor-pointer disabled:opacity-60 ${
-                    blockedByMe
-                      ? 'bg-emerald-600/90 hover:bg-emerald-600 text-white border-emerald-400/40'
-                      : 'bg-black/55 hover:bg-red-600/90 text-white border-white/25'
-                  }`}
-                >
-                  <Ban className="w-3.5 h-3.5" />
-                  {blockedByMe ? 'Buka Blokir' : 'Blokir'}
-                </button>
-              )}
-
-              {!isOwnProfile && !blockedByMe && (
-                <Link
-                  to={`/dashboard?tab=messages&to=${activeProfile.id}`}
-                  className="px-3 py-1.5 rounded-xl bg-slate-900/85 hover:bg-rose-600 text-white border border-white/20 text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition"
-                >
-                  <MessageSquare className="w-3.5 h-3.5" />
-                  Kirim Pesan
-                </Link>
-              )}
-
-              <button
-                type="button"
-                onClick={handleCopyShareLink}
-                className="px-3 py-1.5 rounded-xl bg-white/95 hover:bg-white text-slate-900 text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition cursor-pointer"
-              >
-                <Share2 className="w-3.5 h-3.5 text-rose-600" />
-                Bagikan Link Profil
-              </button>
-
-              {isOwnProfile && !isEditing && (
-                <button
-                  type="button"
-                  onClick={handleOpenEditor}
-                  className="px-3.5 py-1.5 rounded-xl bg-slate-900/85 hover:bg-slate-900 text-white border border-white/20 text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition cursor-pointer"
-                >
-                  <Edit3 className="w-3.5 h-3.5" />
-                  {t('profile.edit')}
-                </button>
-              )}
-            </div>
-          </div>
-
-          <div className="flex items-center justify-end gap-2 flex-wrap relative z-10 pl-28 sm:pl-36">
+          <div className="mt-auto flex items-center justify-end gap-2 flex-wrap relative z-10 pl-28 sm:pl-36">
             <div className="flex items-center gap-2 text-white text-xs font-mono">
               <span className="px-2.5 py-0.5 rounded-md bg-black/55 backdrop-blur-xs border border-white/20 font-bold">
                 Level {stats.stageCode}
@@ -765,7 +669,6 @@ export const ProfileDashboardSection: React.FC<
               </span>
             </div>
           </div>
-            </>
           )}
         </div>
 
@@ -973,6 +876,103 @@ export const ProfileDashboardSection: React.FC<
                     Target: {activeProfile.daily_goal_minutes} mnt/hari
                   </span>
                 </div>
+
+                {!embedded && (
+              <div className="flex items-center justify-between gap-2 flex-wrap relative z-10">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/45 backdrop-blur-md border border-white/25 text-white text-xs font-bold shadow-xs">
+                  <Globe className="w-3.5 h-3.5" />
+                  {activeProfile.is_public
+                    ? 'Dashboard Profil Publik'
+                    : 'Profil Privat'}
+                </span>
+
+                <div className="flex items-center gap-2 flex-wrap">
+                  {isOwnProfile && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setShowQuickBgGallery((prev) => !prev)}
+                        className="px-3 py-1.5 rounded-xl bg-rose-600/90 hover:bg-rose-600 backdrop-blur-md text-white border border-rose-400/40 text-xs font-bold inline-flex items-center gap-1.5 shadow-md transition cursor-pointer"
+                      >
+                        <ImageIcon className="w-3.5 h-3.5" />
+                        Pilih Background Profil
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => bannerInputRef.current?.click()}
+                        className="px-3 py-1.5 rounded-xl bg-black/55 hover:bg-black/75 backdrop-blur-md text-white border border-white/25 text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition cursor-pointer"
+                      >
+                        <Camera className="w-3.5 h-3.5 text-rose-400" />
+                        Upload Gambar
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowQuickBgGallery(true);
+                          window.setTimeout(() => {
+                            const el = document.getElementById('banner-url-input');
+                            el?.scrollIntoView({ block: 'center' });
+                            (el as HTMLInputElement | null)?.focus();
+                          }, 250);
+                        }}
+                        className="px-3 py-1.5 rounded-xl bg-black/55 hover:bg-black/75 backdrop-blur-md text-white border border-white/25 text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition cursor-pointer"
+                      >
+                        <Link2 className="w-3.5 h-3.5 text-rose-400" />
+                        Pakai Link / Video
+                      </button>
+                    </>
+                  )}
+
+                  {!isOwnProfile && myId && (
+                    <button
+                      type="button"
+                      disabled={blockBusy}
+                      onClick={() => void handleToggleBlock()}
+                      className={`px-3 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition cursor-pointer disabled:opacity-60 ${
+                        blockedByMe
+                          ? 'bg-emerald-600/90 hover:bg-emerald-600 text-white border-emerald-400/40'
+                          : 'bg-black/55 hover:bg-red-600/90 text-white border-white/25'
+                      }`}
+                    >
+                      <Ban className="w-3.5 h-3.5" />
+                      {blockedByMe ? 'Buka Blokir' : 'Blokir'}
+                    </button>
+                  )}
+
+                  {!isOwnProfile && !blockedByMe && (
+                    <Link
+                      to={`/dashboard?tab=messages&to=${activeProfile.id}`}
+                      className="px-3 py-1.5 rounded-xl bg-slate-900/85 hover:bg-rose-600 text-white border border-white/20 text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition"
+                    >
+                      <MessageSquare className="w-3.5 h-3.5" />
+                      Kirim Pesan
+                    </Link>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={handleCopyShareLink}
+                    className="px-3 py-1.5 rounded-xl bg-white/95 hover:bg-white text-slate-900 text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition cursor-pointer"
+                  >
+                    <Share2 className="w-3.5 h-3.5 text-rose-600" />
+                    Bagikan Link Profil
+                  </button>
+
+                  {isOwnProfile && !isEditing && (
+                    <button
+                      type="button"
+                      onClick={handleOpenEditor}
+                      className="px-3.5 py-1.5 rounded-xl bg-slate-900/85 hover:bg-slate-900 text-white border border-white/20 text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition cursor-pointer"
+                    >
+                      <Edit3 className="w-3.5 h-3.5" />
+                      {t('profile.edit')}
+                    </button>
+                  )}
+                </div>
+              </div>
+                )}
               </div>
             </div>
 
