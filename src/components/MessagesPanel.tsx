@@ -157,6 +157,11 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
         .eq('recipient_id', currentUserId)
         .limit(200),
     ]);
+    if (sent.error || received.error) {
+      toast.error(
+        (sent.error ?? received.error)?.message || 'Gagal memuat percakapan.'
+      );
+    }
     const merged = [
       ...((sent.data ?? []) as MessageRow[]),
       ...((received.data ?? []) as MessageRow[]),
