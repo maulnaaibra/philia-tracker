@@ -1636,3 +1636,39 @@ html[data-custom-text="true"] :is(#root, [data-mobile-bottom-nav="true"], [data-
   animation: af-pulse 2.4s ease-in-out infinite;
 }
 @keyframes af-pulse { 0%,100% { opacity: .55; } 50% { opacity: 1; } }
+
+/* SVG decor: ukuran proporsional terhadap avatar */
+.af-decor {
+  position: absolute;
+  width: 42%;
+  height: 42%;
+  line-height: 0;
+  pointer-events: none;
+  z-index: 0;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.55));
+  animation: af-float 3.4s ease-in-out infinite;
+}
+.af-decor svg { width: 100%; height: 100%; display: block; }
+.af-tl { top: -16%; left: -16%; }
+.af-tr { top: -16%; right: -16%; }
+.af-bl { bottom: -16%; left: -16%; }
+.af-br { bottom: -16%; right: -16%; }
+.af-top {
+  top: -32%;
+  left: 50%;
+  width: 64%;
+  height: 34%;
+  transform: translateX(-50%);
+  animation-name: af-float-top;
+}
+.af-bottom {
+  bottom: -26%;
+  left: 50%;
+  width: 74%;
+  height: 40%;
+  transform: translateX(-50%);
+  animation-name: af-float-bottom;
+}
+.af-lg { width: 62%; height: 62%; }
+
+.avatar-frame-ring { z-index: 3; }

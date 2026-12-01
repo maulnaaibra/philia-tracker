@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { getAvatarFrame } from '../lib/avatarFrames';
+import { FrameDecor } from './FrameDecor';
 
 interface UserAvatarProps {
   name: string;
@@ -41,7 +42,7 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
           loop
           playsInline
           onError={() => setFailedSrc(normalizedUrl)}
-          className={`w-full h-full ${roundedClass} object-cover ${ringClass}`}
+          className={`relative z-[1] w-full h-full ${roundedClass} object-cover ${ringClass}`}
         />
       ) : (
         <img
@@ -49,13 +50,13 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
           alt={cleanName}
           referrerPolicy="no-referrer"
           onError={() => setFailedSrc(normalizedUrl)}
-          className={`w-full h-full ${roundedClass} object-cover ${ringClass}`}
+          className={`relative z-[1] w-full h-full ${roundedClass} object-cover ${ringClass}`}
         />
       )
     ) : (
       <span
         aria-label={cleanName}
-        className={`w-full h-full ${roundedClass} bg-gradient-to-br from-rose-500 to-rose-700 text-white flex items-center justify-center ${textSizeClass} font-extrabold ${ringClass}`}
+        className={`relative z-[1] w-full h-full ${roundedClass} bg-gradient-to-br from-rose-500 to-rose-700 text-white flex items-center justify-center ${textSizeClass} font-extrabold ${ringClass}`}
       >
         {initial}
       </span>
@@ -70,15 +71,7 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
           aria-hidden="true"
         />
       )}
-      {frameInfo?.decor?.map((decor, index) => (
-        <span
-          key={`${decor.char}-${index}`}
-          className={`af-decor ${decor.className}`}
-          aria-hidden="true"
-        >
-          {decor.char}
-        </span>
-      ))}
+      {frameInfo?.id && <FrameDecor frameId={frameInfo.id} />}
     </span>
   );
 };
