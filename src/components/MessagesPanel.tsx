@@ -63,6 +63,96 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
   const [peerSnapshotLoading, setPeerSnapshotLoading] = useState(false);
   const [blockedPair, setBlockedPair] = useState(false);
   const bottomRef = useRef<HTMLDivElement | null>(null);
+  const [isNarrow, setIsNarrow] = useState(
+    typeof window !== 'undefined' ? window.innerWidth < 1024 : false
+  );
+
+  useEffect(() => {
+    const onResize = () => setIsNarrow(window.innerWidth < 1024);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  const compactProfile = (
+    snapshot: PublicProfileSnapshot,
+    peer: PeerProfile | null,
+    onChat: () => void
+  ) => (
+    <div className="space-y-3">
+      <div className="flex items-center gap-2.5">
+        <UserAvatar
+          name={peer?.full_name || peer?.username || 'User'}
+          avatarUrl={peer?.avatar_url || undefined}
+          sizeClass="w-11 h-11"
+          textSizeClass="text-sm"
+          ringClass=""
+          roundedClass="rounded-xl"
+        />
+        <div className="min-w-0">
+          <div className="text-sm font-extrabold text-slate-900 truncate">
+            {peer?.full_name || peer?.username || 'Pengguna'}
+          </div>
+          {peer?.username && (
+            <div className="text-[11px] text-slate-500 truncate">
+              @{peer.username}
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-2">
+        <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+          <div className="text-[9px] font-bold uppercase text-slate-500">Level</div>
+          <div className="text-xs font-extrabold text-slate-900">
+            {snapshot.stats.stageCode}
+          </div>
+        </div>
+        <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+          <div className="text-[9px] font-bold uppercase text-slate-500">Streak</div>
+          <div className="text-xs font-extrabold text-slate-900">
+            {snapshot.stats.streak} hari
+          </div>
+        </div>
+        <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+          <div className="text-[9px] font-bold uppercase text-slate-500">Total</div>
+          <div className="text-xs font-extrabold text-slate-900">
+            {snapshot.stats.totalHours.toFixed(1)} jam
+          </div>
+        </div>
+        <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+          <div className="text-[9px] font-bold uppercase text-slate-500">Sesi</div>
+          <div className="text-xs font-extrabold text-slate-900">
+            {snapshot.stats.totalSessions}
+          </div>
+        </div>
+      </div>
+
+      {snapshot.profile.favorite_media && (
+        <div className="text-[11px] text-slate-600 leading-relaxed">
+          <span className="font-bold">Favorit:</span>{' '}
+          {snapshot.profile.favorite_media.split('|').join(', ')}
+        </div>
+      )}
+
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={onChat}
+          className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold cursor-pointer"
+        >
+          Buka Chat
+        </button>
+        {peer?.username && (
+          <Link
+            to={`/u/${peer.username}`}
+            className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-[11px] font-bold text-slate-700"
+          >
+            Profil lengkap
+          </Link>
+        )}
+      </div>
+    </div>
+  );
 
   const loadAll = useCallback(async () => {
     if (!currentUserId) return;
@@ -473,6 +563,10 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
                   <div className="p-6 text-sm text-slate-500">
                     Memuat dashboard…
                   </div>
+                ) : previewSnapshot && isNarrow ? (
+                  compactProfile(previewSnapshot, previewPeer, () =>
+                    setActivePeer(previewPeer.id)
+                  )
                 ) : previewSnapshot ? (
                   <ProfileDashboardSection
                     snapshot={previewSnapshot}
@@ -519,6 +613,8 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
         <div className="pt-2 overflow-y-auto max-h-[calc(78vh-3rem)]">
           {peerSnapshotLoading ? (
             <div className="p-6 text-sm text-slate-500">Memuat dashboard…</div>
+          ) : peerSnapshot && isNarrow ? (
+            compactProfile(peerSnapshot, activePeerProfile, () => null)
           ) : peerSnapshot ? (
             <ProfileDashboardSection
               snapshot={peerSnapshot}
