@@ -31,6 +31,7 @@ import {
   getCategoryMeta,
   type PrimaryMediaCategory,
 } from '../types';
+import { AppIcon } from './AppIcon';
 import {
   ackCompanionSessions,
   bulkToggleCompanionRules,
@@ -126,6 +127,7 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
   const [syncingAnki, setSyncingAnki] = useState(false);
   const [requestingAnkiPerm, setRequestingAnkiPerm] = useState(false);
   const [showAnkiGuide, setShowAnkiGuide] = useState(false);
+  const [showAddRule, setShowAddRule] = useState(false);
 
   const [installPrompt, setInstallPrompt] =
     useState<BeforeInstallPromptEvent | null>(null);
@@ -910,26 +912,21 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
               </div>
             </div>
 
-            {/* Live Open Windows Picker with ON / OFF Toggles */}
+            {/* Live Open Windows Picker */}
             {openWindows.length > 0 && (
-              <div className="space-y-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
-                      <Layers className="w-3.5 h-3.5 text-rose-600" />
-                      Pilih Aplikasi / Jendela Windows yang Di-Track (
-                      {openWindows.filter((w) => w.appEnabled).length}/
-                      {openWindows.length} Aktif)
-                    </h4>
-                    <p className="text-[11px] text-slate-500 mt-0.5">
-                      Nyalakan tombol <strong>ON / OFF</strong> hanya pada
-                      aplikasi yang ingin Anda track (misalnya hanya Fushi atau
-                      Anki saja).
-                    </p>
-                  </div>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
+                    <Layers className="w-3.5 h-3.5 text-rose-600" />
+                    Aplikasi terdeteksi
+                  </h4>
+                  <span className="text-[10px] font-mono text-slate-500">
+                    {openWindows.filter((w) => w.appEnabled).length}/
+                    {openWindows.length} aktif
+                  </span>
                 </div>
 
-                <div className="grid md:grid-cols-2 gap-2.5 max-h-72 overflow-y-auto pr-1">
+                <div className="grid md:grid-cols-2 gap-2 max-h-72 overflow-y-auto pr-1">
                   {openWindows.map((win) => {
                     const key = `${win.process}::${win.hwnd}`;
                     const selectedCat =
@@ -937,121 +934,107 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
                       win.matchedCategory ??
                       'study';
                     const isAppOn = Boolean(win.appEnabled);
+                    const prettyName = win.process
+                      .replace(/\.exe$/i, '')
+                      .replace(/[-_]/g, ' ')
+                      .replace(/\b\w/g, (c) => c.toUpperCase());
                     return (
                       <div
                         key={key}
-                        className={`p-3 rounded-xl border flex flex-col justify-between gap-2.5 transition ${
+                        className={`p-2 rounded-xl border flex items-center gap-2.5 transition ${
                           win.isTracked
-                            ? 'bg-emerald-50/80 border-emerald-300 shadow-2xs'
+                            ? 'bg-emerald-50/80 border-emerald-300'
                             : isAppOn
                               ? 'bg-white border-emerald-200'
-                              : 'bg-slate-50/80 border-slate-200/70 opacity-80'
+                              : 'bg-slate-50/80 border-slate-200/70'
                         }`}
                       >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0 space-y-1 flex-1">
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              <span
-                                className={`px-2 py-0.5 rounded font-mono text-[10px] font-semibold shrink-0 ${
-                                  isAppOn
-                                    ? 'bg-emerald-700 text-white'
-                                    : 'bg-slate-200 text-slate-700'
-                                }`}
-                              >
-                                {win.process}
-                              </span>
-                              {win.isForeground && (
-                                <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-semibold shrink-0">
-                                  Foreground
-                                </span>
-                              )}
-                              {win.isMinimized && (
-                                <span className="px-1.5 py-0.5 rounded bg-slate-200 text-slate-600 text-[10px] font-semibold shrink-0">
-                                  Minimized
-                                </span>
-                              )}
-                              {win.isTracked && (
-                                <span className="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-semibold shrink-0 inline-flex items-center gap-1">
-                                  <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
-                                  Sedang Direkam
-                                </span>
-                              )}
-                            </div>
-                            <div
-                              className="text-xs font-semibold text-slate-800 truncate"
-                              title={win.title}
-                            >
-                              {win.title}
-                            </div>
-                          </div>
+                        <AppIcon
+                          processName={win.process}
+                          title={win.title}
+                          sizeClass="w-8 h-8"
+                        />
 
-                          {/* ON / OFF Switch per Application */}
-                          <button
-                            type="button"
-                            disabled={busyAction}
-                            onClick={() => void handleToggleWindowApp(win)}
-                            title={
-                              isAppOn
-                                ? `Matikan tracking untuk ${win.process}`
-                                : `Aktifkan tracking untuk ${win.process}`
-                            }
-                            className={`px-2.5 py-1 rounded-full border text-[11px] font-extrabold inline-flex items-center gap-1.5 shrink-0 transition cursor-pointer ${
-                              isAppOn
-                                ? 'bg-emerald-600 border-emerald-600 text-white shadow-2xs'
-                                : 'bg-slate-200 border-slate-300 text-slate-600 hover:bg-slate-300'
-                            }`}
-                          >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5 min-w-0">
                             <span
-                              className={`w-2 h-2 rounded-full ${
-                                isAppOn ? 'bg-white' : 'bg-slate-400'
-                              }`}
-                            />
-                            <span>{isAppOn ? 'ON' : 'OFF'}</span>
-                          </button>
-                        </div>
-
-                        <div className="flex items-center justify-between gap-1.5 pt-1.5 border-t border-slate-200/60">
-                          <select
-                            value={selectedCat}
-                            onChange={(e) =>
-                              setWindowCategoryOverrides((prev) => ({
-                                ...prev,
-                                [key]: e.target.value as PrimaryMediaCategory,
-                              }))
-                            }
-                            aria-label={`Kategori untuk ${win.process}`}
-                            className="px-2 py-1 rounded-md bg-white border border-slate-200 text-[11px] text-slate-700 focus:outline-none focus:border-rose-500"
-                          >
-                            {PRIMARY_CATEGORIES.map((cat) => (
-                              <option key={cat} value={cat}>
-                                {CATEGORY_META[cat].shortLabel}
-                              </option>
-                            ))}
-                          </select>
-
-                          <button
-                            type="button"
-                            disabled={busyAction}
-                            onClick={() => void handlePinWindow(win)}
-                            className={`px-2.5 py-1 rounded-md text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer ${
-                              win.isTracked
-                                ? 'bg-emerald-600 text-white'
-                                : 'bg-white border border-slate-200 hover:border-rose-300 text-slate-700 hover:text-rose-700'
-                            }`}
-                          >
-                            {win.isTracked ? (
-                              <>
-                                <Crosshair className="w-3 h-3" />
-                                Fokus Aktif
-                              </>
-                            ) : (
-                              <>
-                                <Pin className="w-3 h-3" />
-                                Fokus Ini Saja
-                              </>
+                              className="text-xs font-bold text-slate-800 truncate"
+                              title={win.process}
+                            >
+                              {prettyName}
+                            </span>
+                            {win.isForeground && (
+                              <span
+                                className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0"
+                                title="Jendela aktif"
+                              />
                             )}
-                          </button>
+                            {win.isTracked && (
+                              <span
+                                className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse shrink-0"
+                                title="Sedang direkam"
+                              />
+                            )}
+                          </div>
+                          <div
+                            className="text-[10px] text-slate-500 truncate"
+                            title={win.title}
+                          >
+                            {win.title || win.process}
+                          </div>
                         </div>
+
+                        <select
+                          value={selectedCat}
+                          onChange={(e) =>
+                            setWindowCategoryOverrides((prev) => ({
+                              ...prev,
+                              [key]: e.target.value as PrimaryMediaCategory,
+                            }))
+                          }
+                          aria-label={`Kategori untuk ${win.process}`}
+                          className="hidden sm:block px-1.5 py-1 rounded-md bg-white border border-slate-200 text-[10px] text-slate-600 focus:outline-none focus:border-rose-500"
+                        >
+                          {PRIMARY_CATEGORIES.map((cat) => (
+                            <option key={cat} value={cat}>
+                              {CATEGORY_META[cat].shortLabel}
+                            </option>
+                          ))}
+                        </select>
+
+                        <button
+                          type="button"
+                          disabled={busyAction}
+                          onClick={() => void handleToggleWindowApp(win)}
+                          title={isAppOn ? 'Matikan tracking' : 'Aktifkan tracking'}
+                          className={`relative w-9 h-5 rounded-full transition shrink-0 cursor-pointer disabled:opacity-60 ${
+                            isAppOn ? 'bg-emerald-600' : 'bg-slate-300'
+                          }`}
+                        >
+                          <span
+                            className={`absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-all ${
+                              isAppOn ? 'left-[18px]' : 'left-0.5'
+                            }`}
+                          />
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={busyAction}
+                          onClick={() => void handlePinWindow(win)}
+                          title={win.isTracked ? 'Fokus aktif (klik untuk lepas)' : 'Fokus hanya aplikasi ini'}
+                          className={`p-1.5 rounded-lg shrink-0 cursor-pointer disabled:opacity-60 ${
+                            win.isTracked
+                              ? 'bg-emerald-600 text-white'
+                              : 'bg-white border border-slate-200 text-slate-500 hover:text-rose-600 hover:border-rose-300'
+                          }`}
+                        >
+                          {win.isTracked ? (
+                            <Crosshair className="w-3.5 h-3.5" />
+                          ) : (
+                            <Pin className="w-3.5 h-3.5" />
+                          )}
+                        </button>
                       </div>
                     );
                   })}
@@ -1062,22 +1045,26 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-700">
-                    Pilih Aturan Deteksi Aplikasi & Website (
-                    {
-                      companionStatus.config.rules.filter((r) => r.enabled)
-                        .length
-                    }
-                    /{companionStatus.config.rules.length} Aktif)
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                    Aturan deteksi
                   </h4>
                   <p className="text-[11px] text-slate-500 mt-0.5">
-                    Klik tombol <strong>ON / OFF</strong> pada setiap aturan,
-                    atau klik &ldquo;Matikan Semua&rdquo; lalu aktifkan hanya
-                    yang Anda butuhkan.
+                    Pola yang menentukan aplikasi/situs mana yang dikenali.
                   </p>
                 </div>
 
                 <div className="flex items-center gap-1.5">
+                  <span className="text-[10px] font-mono text-slate-500 mr-1">
+                    {companionStatus.config.rules.filter((r) => r.enabled).length}
+                    /{companionStatus.config.rules.length} aktif
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowAddRule((v) => !v)}
+                    className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:border-rose-300 text-slate-700 text-xs font-bold transition cursor-pointer"
+                  >
+                    {showAddRule ? 'Tutup' : '+ Aturan'}
+                  </button>
                   <button
                     type="button"
                     disabled={busyAction}
@@ -1097,6 +1084,7 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
                 </div>
               </div>
 
+              {showAddRule && (
               <form
                 onSubmit={handleAddRule}
                 className="grid sm:grid-cols-12 gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200/80"
@@ -1149,18 +1137,11 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
                   Tambah
                 </button>
               </form>
+              )}
 
               <div className="grid sm:grid-cols-1 xl:grid-cols-2 gap-2.5">
                 {companionStatus.config.rules.map((rule) => {
                   const meta = getCategoryMeta(rule.category);
-                  const hay = `${rule.name} ${rule.pattern}`.toLowerCase();
-                  const icon = hay.includes('fushi')
-                    ? 'fushi'
-                    : hay.includes('yatsu')
-                      ? 'yatsu'
-                      : hay.includes('anki')
-                        ? 'anki'
-                        : null;
                   return (
                     <div
                       key={rule.id}
@@ -1170,24 +1151,11 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
                           : 'bg-slate-50/80 border-slate-200/70'
                       }`}
                     >
-                      {icon ? (
-                        <img
-                          src={`${import.meta.env.BASE_URL}app-icons/${icon}.png`}
-                          alt={rule.name}
-                          className={`w-8 h-8 rounded-lg object-contain bg-white border border-slate-200 p-0.5 shrink-0 ${
-                            rule.enabled ? '' : 'opacity-50 grayscale'
-                          }`}
-                        />
-                      ) : (
-                        <span
-                          className={`w-8 h-8 rounded-lg text-[11px] font-extrabold flex items-center justify-center text-white shrink-0 ${
-                            rule.enabled ? '' : 'opacity-50 grayscale'
-                          }`}
-                          style={{ backgroundColor: meta.color }}
-                        >
-                          {rule.name.trim().charAt(0).toUpperCase()}
-                        </span>
-                      )}
+                      <AppIcon
+                        processName={rule.pattern}
+                        title={rule.name}
+                        sizeClass="w-8 h-8"
+                      />
 
                       <div className="min-w-0 flex-1">
                         <div
@@ -1206,13 +1174,16 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
                       <button
                         type="button"
                         onClick={() => handleToggleRule(rule.id)}
-                        className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold transition cursor-pointer shrink-0 ${
-                          rule.enabled
-                            ? 'bg-emerald-600 text-white'
-                            : 'bg-slate-200 text-slate-600 hover:bg-slate-300'
+                        title={rule.enabled ? 'Matikan aturan' : 'Aktifkan aturan'}
+                        className={`relative w-9 h-5 rounded-full transition shrink-0 cursor-pointer ${
+                          rule.enabled ? 'bg-emerald-600' : 'bg-slate-300'
                         }`}
                       >
-                        {rule.enabled ? 'ON' : 'OFF'}
+                        <span
+                          className={`absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-all ${
+                            rule.enabled ? 'left-[18px]' : 'left-0.5'
+                          }`}
+                        />
                       </button>
                       <button
                         type="button"
