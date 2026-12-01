@@ -334,6 +334,19 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
     );
   }
 
+  const selectPeer = (peer: PeerProfile) => {
+    if (activePeer) {
+      // Sedang di tampilan chat 3 kolom: klik langsung pindah percakapan.
+      setProfiles((prev) => ({ ...prev, [peer.id]: peer }));
+      setActivePeer(peer.id);
+      setSearchQuery('');
+      setSearchResults([]);
+      return;
+    }
+    // Tampilan awal: tampilkan dashboard di panel kanan dulu.
+    setPreviewPeer(peer);
+  };
+
   const listContent = (
     <>
       <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-slate-500">
@@ -366,7 +379,7 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
             <button
               key={result.id}
               type="button"
-              onClick={() => setPreviewPeer(result)}
+              onClick={() => selectPeer(result)}
               className="w-full text-left px-2 py-1.5 rounded-lg flex items-center gap-2 hover:bg-rose-50 border border-transparent hover:border-rose-200 cursor-pointer"
             >
               <UserAvatar
@@ -407,7 +420,7 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
               key={conversation.peerId}
               type="button"
               onClick={() =>
-                setPreviewPeer(
+                selectPeer(
                   peer ?? {
                     id: conversation.peerId,
                     full_name: null,
