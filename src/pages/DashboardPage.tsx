@@ -41,7 +41,6 @@ import { getCatalogMediaDestinations } from '../lib/mediaLinks';
 import {
   buildPublicProfileSnapshot,
   buildPublicShowcaseFromRpc,
-  fetchCommunityActivityFeed,
   fetchCommunityLeaderboard,
   fetchReadingLeaderboard,
   loadExtendedProfileMeta,
@@ -59,7 +58,7 @@ import {
   loadAstraSyncStore,
   type AstraSyncStore,
 } from '../lib/astraLeaderboard';
-import type { CommunityFeedItem, CommunityLearner } from '../lib/publicShowcase';
+import type { CommunityLearner } from '../lib/publicShowcase';
 import { loadUserGoals, saveUserGoals } from '../lib/demoData';
 import { UserAvatar } from '../components/UserAvatar';
 import {
@@ -216,7 +215,6 @@ export const DashboardPage: React.FC = () => {
     null
   );
   const [communityMembers, setCommunityMembers] = useState<CommunityLearner[]>([]);
-  const [communityFeed, setCommunityFeed] = useState<CommunityFeedItem[]>([]);
   const [readingLeaderboard, setReadingLeaderboard] = useState<
     ReadingLeaderboardEntry[]
   >([]);
@@ -242,13 +240,11 @@ export const DashboardPage: React.FC = () => {
   const refreshLeaderboard = useCallback(async () => {
     setLoadingLeaderboard(true);
     try {
-      const [rows, feed, readers] = await Promise.all([
+      const [rows, readers] = await Promise.all([
         fetchCommunityLeaderboard(50),
-        fetchCommunityActivityFeed(12),
         fetchReadingLeaderboard(50),
       ]);
       setCommunityMembers(rows);
-      setCommunityFeed(feed);
       setReadingLeaderboard(readers);
     } finally {
       setLoadingLeaderboard(false);
@@ -2185,9 +2181,9 @@ export const DashboardPage: React.FC = () => {
               </div>
             )}
 
-            <div className="grid lg:grid-cols-12 gap-5">
+            <div className="grid gap-5">
               {/* Full Community Leaderboard List */}
-              <div className="lg:col-span-7 card-pro p-5 space-y-4">
+              <div className="card-pro p-5 space-y-4">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="font-extrabold text-sm text-slate-900">
                     {t('leaderboard.allRanks', { count: rankedLeaderboard.length })}
@@ -2285,79 +2281,6 @@ export const DashboardPage: React.FC = () => {
                           >
                             {member.isSelf ? 'Profil Saya' : 'Cek Profil'}
                           </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {/* Real Community Activity Feed */}
-              <div className="lg:col-span-5 card-pro p-5 space-y-4">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <BookOpen className="w-4 h-4 text-rose-600" />
-                    <h3 className="font-extrabold text-sm text-slate-900">
-                      {t('leaderboard.feed')}
-                    </h3>
-                  </div>
-                  <span className="text-[11px] font-mono text-slate-500">
-                    {communityFeed.length} Sesi
-                  </span>
-                </div>
-
-                {loadingLeaderboard && communityFeed.length === 0 ? (
-                  <div className="space-y-2.5">
-                    {[1, 2, 3].map((i) => (
-                      <div
-                        key={i}
-                        className="h-14 rounded-xl bg-slate-100/80 animate-pulse"
-                      />
-                    ))}
-                  </div>
-                ) : communityFeed.length === 0 ? (
-                  <div className="p-6 text-center text-xs text-slate-500 bg-slate-50 rounded-xl border border-slate-200/70">
-                    Belum ada sesi immersion publik tercatat. Catat sesimu agar
-                    muncul di sini!
-                  </div>
-                ) : (
-                  <div className="space-y-3">
-                    {communityFeed.map((item) => (
-                      <div
-                        key={item.id}
-                        className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center gap-3"
-                      >
-                        <MediaCover
-                          title={item.title}
-                          category={item.category}
-                          className="w-9 h-12 rounded-lg"
-                        />
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1.5 mb-0.5">
-                            <UserAvatar
-                              name={item.userName}
-                              avatarUrl={item.avatarUrl}
-                              sizeClass="w-5 h-5"
-                              textSizeClass="text-[9px]"
-                            />
-                            <span className="text-xs font-bold text-slate-900 truncate">
-                              {item.userName}
-                            </span>
-                            {item.username && (
-                              <span className="text-[10px] font-mono text-slate-400 truncate">
-                                @{item.username}
-                              </span>
-                            )}
-                          </div>
-                          <div className="text-xs text-slate-700 leading-snug">
-                            {item.action}{' '}
-                            <span className="font-bold text-rose-600">
-                              {item.title}
-                            </span>
-                          </div>
-                          <div className="text-[10px] font-mono text-slate-500 mt-0.5">
-                            +{item.minutes} mnt • {item.timeAgo}
-                          </div>
                         </div>
                       </div>
                     ))}
