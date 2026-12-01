@@ -146,7 +146,7 @@ const DEFAULT_RULES = [
 const DEFAULT_CONFIG = {
   idleThresholdSeconds: 1800,
   minSessionMinutes: 1,
-  inactivityCommitSeconds: 60,
+  inactivityCommitSeconds: 180,
   trackBackgroundWindows: true,
   disabledProcesses: [],
   rules: DEFAULT_RULES,
@@ -207,7 +207,7 @@ function upgradeAndMergeConfig(loaded) {
   return {
     idleThresholdSeconds,
     minSessionMinutes: Math.max(1, Number(loaded.minSessionMinutes || 1)),
-    inactivityCommitSeconds: Math.max(20, Number(loaded.inactivityCommitSeconds || 60)),
+    inactivityCommitSeconds: Math.max(120, Number(loaded.inactivityCommitSeconds || 180)),
     trackBackgroundWindows:
       typeof loaded.trackBackgroundWindows === 'boolean'
         ? loaded.trackBackgroundWindows
@@ -705,6 +705,15 @@ function handleWindowSample(sample) {
 
   awaySeconds = 0;
 
+  const graceMs =
+    Math.max(120, Number(config.inactivityCommitSeconds || 180)) * 1000;
+
+  // Sesi yang sempat di-pause (pindah tab/aplikasi sebentar) baru ditutup
+  // setelah melewati masa tenggang, supaya timer tidak mulai dari 0.
+  if (activeSession?.pausedAt && now - activeSession.pausedAt > graceMs) {
+    commitActiveSession(false);
+  }
+
   // Apply catalog hint title if it matches the active category and hasn't expired
   let displayTitle = cleanDisplayTitle(targetTitle, targetProc, rule.name);
   if (
@@ -727,6 +736,7 @@ function handleWindowSample(sample) {
     activeSession.uncommittedSeconds =
       (activeSession.uncommittedSeconds ?? 0) + deltaSec;
     activeSession.lastSeenAt = new Date(now).toISOString();
+    delete activeSession.pausedAt;
     activeSession.trackingSource = source;
     if (!isGenericTitle(displayTitle) && isGenericTitle(activeSession.title)) {
       activeSession.title = displayTitle;
@@ -752,6 +762,14 @@ function handleWindowSample(sample) {
   }
 
   if (activeSession) {
+    const lastSeenMs =
+      Date.parse(activeSession.lastSeenAt || activeSession.startedAt) || now;
+    if (now - lastSeenMs <= graceMs) {
+      // Masih dalam masa tenggang: tahan sesi lama (timer tidak reset),
+      // jangan mulai sesi baru dulu.
+      activeSession.pausedAt = now;
+      return;
+    }
     commitActiveSession(false);
   }
 
@@ -1113,7 +1131,7 @@ const server = http.createServer(async (req, res) => {
     reclaimExpiredClaims();
     sendJson(req, res, 200, {
       ok: true,
-      version: '2.2.0',
+      version: '2.2.1',
       deviceName: DEVICE_NAME,
       platform: process.platform,
       trackingEnabled,
@@ -1127,7 +1145,7 @@ const server = http.createServer(async (req, res) => {
     reclaimExpiredClaims();
     sendJson(req, res, 200, {
       ok: true,
-      version: '2.2.0',
+      version: '2.2.1',
       deviceName: DEVICE_NAME,
       trackingEnabled,
       uptimeSeconds: Math.round((Date.now() - STARTED_AT) / 1000),
