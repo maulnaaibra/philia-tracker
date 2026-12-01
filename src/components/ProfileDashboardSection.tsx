@@ -83,6 +83,7 @@ import { MediaCover } from './MediaCover';
 import {
   findLocalCatalogCategory,
   findLocalCatalogCover,
+  toRomajiTitle,
 } from '../lib/mediaCovers';
 import { UserAvatar } from './UserAvatar';
 
@@ -1001,7 +1002,7 @@ export const ProfileDashboardSection: React.FC<
                       className="text-[11px] font-bold text-slate-800 truncate max-w-44"
                       title={title}
                     >
-                      {title}
+                      {toRomajiTitle(title)}
                     </span>
                   </div>
                 ))}
@@ -2018,7 +2019,7 @@ export const ProfileDashboardSection: React.FC<
                         {meta.shortLabel}
                       </span>
                       <div className="text-xs font-bold text-slate-900 truncate">
-                        {media.title}
+                        {toRomajiTitle(media.title)}
                       </div>
                       <div className="text-[11px] font-mono text-slate-500">
                         {(media.totalMinutes / 60).toFixed(1)} jam •{' '}

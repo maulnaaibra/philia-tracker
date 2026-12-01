@@ -69,7 +69,7 @@ import {
   loadCompanionSettings,
   notifyCompanionMediaLaunch,
 } from '../lib/companionClient';
-import { resolveCoverUrl } from '../lib/mediaCovers';
+import { resolveCoverUrl, toRomajiTitle } from '../lib/mediaCovers';
 import {
   JapaneseNovelReaderModal,
   type NovelReaderTarget,
@@ -959,7 +959,7 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
 
               {/* Big Display Title */}
               <h1 className="text-2xl sm:text-5xl font-black tracking-tight text-white leading-[1.1] drop-shadow-lg">
-                {selectedDetail.title}
+                {toRomajiTitle(selectedDetail.title)}
               </h1>
 
               {/* Metadata Line: ★ Score • ↑ Kanji/Pop • Year • Duration • [4K/HD] [JLPT] */}
@@ -1550,7 +1550,7 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
             {/* Alternative Sources & Portals Bar */}
             <div className="p-4 rounded-2xl bg-white/[0.04] border border-white/10 space-y-3">
               <div className="text-xs font-bold uppercase tracking-wider text-white/60">
-                Semua Server & Portal Akses ({selectedDetail.title})
+                Semua Server & Portal Akses ({toRomajiTitle(selectedDetail.title)})
               </div>
               <div className="flex flex-wrap gap-2">
                 <a
@@ -2037,7 +2037,7 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
                           )}
                       </div>
                       <div className="block font-bold text-sm text-slate-900 leading-snug line-clamp-2 group-hover:text-rose-700 transition-colors">
-                        {item.title}
+                        {toRomajiTitle(item.title)}
                       </div>
                       <div className="text-[11px] font-mono text-slate-500 flex items-center gap-1.5 flex-wrap">
                         <span>

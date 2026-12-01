@@ -4,7 +4,7 @@ import type {
   CommunityFeedItem,
   CommunityLearner,
 } from './publicShowcase';
-import { findLocalCatalogCategory } from './mediaCovers';
+import { findLocalCatalogCategory, toRomajiTitle } from './mediaCovers';
 import { supabase } from './supabase';
 import {
   getCategoryMeta,
@@ -1626,7 +1626,7 @@ export async function fetchCommunityActivityFeed(
         username: sanitizeUsername(row.username || '', userName),
         avatarUrl: sanitizeSafeImageUrl(row.avatar_url),
         action: `${baseVerb}${cardsSuffix}`,
-        title: row.title,
+        title: toRomajiTitle(row.title),
         category: cat,
         minutes: Math.max(0, Number(row.duration_minutes) || 0),
         cardsMined: Math.max(0, Number(row.cards_mined) || 0),

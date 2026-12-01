@@ -129,7 +129,7 @@ export function getCatalogMediaDestinations(
       label: 'Tonton di Anoboy (Sub Indo)',
       shortLabel: 'Anoboy',
       siteName: 'Anoboy',
-      url: `https://anoboy.at/?s=${q}`,
+      url: `https://anoboy.at/?s=${romajiQuery}`,
       description:
         'Streaming anime subtitle Indonesia. Domain Anoboy sering berubah — kalau tidak bisa dibuka, cari domain terbaru mereka.',
     });

@@ -346,3 +346,23 @@ export function findLocalCatalogCategory(title: string): string | null {
   if (!key) return null;
   return CATALOG_CATEGORY_BY_TITLE.get(key) ?? null;
 }
+
+const CATALOG_ROMAJI_BY_TITLE = new Map<string, string>();
+for (const entry of rawCatalog as Array<{
+  title?: string;
+  romajiTitle?: string;
+}>) {
+  if (entry.title && entry.romajiTitle) {
+    CATALOG_ROMAJI_BY_TITLE.set(
+      entry.title.trim().toLowerCase(),
+      entry.romajiTitle.trim()
+    );
+  }
+}
+
+/** Tampilkan judul romaji bila tersedia (bukan judul Jepang asli). */
+export function toRomajiTitle(title: string): string {
+  const clean = (title || '').trim();
+  if (!clean) return clean;
+  return CATALOG_ROMAJI_BY_TITLE.get(clean.toLowerCase()) ?? clean;
+}
