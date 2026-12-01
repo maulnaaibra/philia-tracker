@@ -330,14 +330,22 @@ export const DashboardPage: React.FC = () => {
         { event: '*', schema: 'public', table: 'messages' },
         (payload) => {
           const row = payload.new as
-            | { recipient_id?: string; sender_id?: string; body?: string }
+            | {
+                recipient_id?: string;
+                sender_id?: string;
+                body?: string;
+                attachment_url?: string | null;
+                attachment_type?: string | null;
+              }
             | null;
           if (
             payload.eventType === 'INSERT' &&
             row?.recipient_id === uid &&
             row.sender_id
           ) {
-            const preview = String(row.body ?? '').slice(0, 80);
+            const preview =
+              String(row.body ?? '').slice(0, 80) ||
+              (row.attachment_type === 'video' ? '🎬 Video' : '📷 Foto');
             const senderId = row.sender_id;
             void supabase
               .rpc('get_chat_profiles', { p_ids: [senderId] })

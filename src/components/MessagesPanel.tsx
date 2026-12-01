@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Send, MessageSquare, ArrowLeft, Search, Trash2 } from 'lucide-react';
+import { Send, MessageSquare, ArrowLeft, Search, Trash2, ImagePlus, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { supabase } from '../lib/supabase';
 import { UserAvatar } from './UserAvatar';
@@ -17,6 +17,8 @@ interface MessageRow {
   body: string;
   created_at: string;
   read_at: string | null;
+  attachment_url?: string | null;
+  attachment_type?: string | null;
 }
 
 interface PeerProfile {
@@ -50,6 +52,13 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
   const [thread, setThread] = useState<MessageRow[]>([]);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
+  const [attachment, setAttachment] = useState<{
+    url: string;
+    type: 'image' | 'video';
+    name: string;
+  } | null>(null);
+  const [uploadingAttachment, setUploadingAttachment] = useState(false);
+  const attachmentInputRef = useRef<HTMLInputElement | null>(null);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<PeerProfile[]>([]);
@@ -307,14 +316,64 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
     await loadAll();
   };
 
+  const handlePickAttachment = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const isImage = file.type.startsWith('image/');
+    const isVideo = file.type.startsWith('video/');
+    if (!isImage && !isVideo) {
+      toast.error('Pilih file gambar atau video.');
+      return;
+    }
+    if (file.size > 15 * 1024 * 1024) {
+      toast.error('Ukuran media maksimal 15 MB.');
+      return;
+    }
+    setUploadingAttachment(true);
+    try {
+      const rawExt = file.name.split('.').pop() || (isImage ? 'jpg' : 'mp4');
+      const ext = rawExt.toLowerCase().replace(/[^a-z0-9]/g, '') || 'bin';
+      const path = `${currentUserId}/${Date.now()}-${Math.random()
+        .toString(36)
+        .slice(2, 8)}.${ext}`;
+      const { error } = await supabase.storage
+        .from('chat-media')
+        .upload(path, file, {
+          cacheControl: '3600',
+          upsert: false,
+          contentType: file.type || undefined,
+        });
+      if (error) throw error;
+      const { data } = supabase.storage
+        .from('chat-media')
+        .getPublicUrl(path);
+      setAttachment({
+        url: data.publicUrl,
+        type: isImage ? 'image' : 'video',
+        name: file.name,
+      });
+    } catch (err: unknown) {
+      toast.error(
+        err instanceof Error ? err.message : 'Gagal mengunggah media.'
+      );
+    } finally {
+      setUploadingAttachment(false);
+    }
+  };
+
   const handleSend = async () => {
     const body = draft.trim();
-    if (!body || !activePeer) return;
+    if ((!body && !attachment) || !activePeer) return;
     setSending(true);
     const { error } = await supabase.from('messages').insert({
       sender_id: currentUserId,
       recipient_id: activePeer,
       body: body.slice(0, 2000),
+      attachment_url: attachment?.url ?? null,
+      attachment_type: attachment?.type ?? null,
     });
     setSending(false);
     if (error) {
@@ -322,6 +381,7 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
       return;
     }
     setDraft('');
+    setAttachment(null);
     await loadThread();
     await loadAll();
   };
@@ -448,7 +508,12 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
                   {peer?.full_name || peer?.username || 'Pengguna'}
                 </div>
                 <div className="text-[11px] text-slate-500 truncate">
-                  {conversation.last.body}
+                  {conversation.last.body ||
+                    (conversation.last.attachment_type === 'video'
+                      ? '🎬 Video'
+                      : conversation.last.attachment_url
+                        ? '📷 Foto'
+                        : '')}
                 </div>
               </div>
               {conversation.unread > 0 && (
@@ -638,7 +703,33 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
                       : 'bg-slate-100 text-slate-800 rounded-bl-sm'
                   }`}
                 >
-                  {message.body}
+                  {message.attachment_url &&
+                    (message.attachment_type === 'video' ? (
+                      <video
+                        src={message.attachment_url}
+                        controls
+                        className="w-full max-w-[260px] rounded-xl mb-1 bg-black/20"
+                      />
+                    ) : (
+                      <a
+                        href={message.attachment_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="block"
+                      >
+                        <img
+                          src={message.attachment_url}
+                          alt="Lampiran chat"
+                          loading="lazy"
+                          className="w-full max-w-[260px] rounded-xl mb-1 object-cover"
+                        />
+                      </a>
+                    ))}
+                  {message.body && (
+                    <span className="whitespace-pre-wrap break-words">
+                      {message.body}
+                    </span>
+                  )}
                 </div>
               </div>
             );
@@ -651,30 +742,82 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
             Chat dinonaktifkan: salah satu pihak memblokir.
           </div>
         ) : (
-          <div className="pt-3 border-t border-slate-100 flex items-end gap-2">
-            <textarea
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey) {
-                  e.preventDefault();
-                  void handleSend();
+          <div className="pt-3 border-t border-slate-100 space-y-2">
+            {attachment && (
+              <div className="flex items-center gap-2 p-2 rounded-xl bg-slate-50 border border-slate-200">
+                {attachment.type === 'image' ? (
+                  <img
+                    src={attachment.url}
+                    alt="Lampiran"
+                    className="w-10 h-10 rounded-lg object-cover shrink-0"
+                  />
+                ) : (
+                  <video
+                    src={attachment.url}
+                    className="w-10 h-10 rounded-lg object-cover shrink-0"
+                  />
+                )}
+                <span className="min-w-0 flex-1 truncate text-[11px] font-semibold text-slate-600">
+                  {attachment.name}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setAttachment(null)}
+                  title="Batalkan lampiran"
+                  className="p-1 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
+            <div className="flex items-end gap-2">
+              <input
+                ref={attachmentInputRef}
+                type="file"
+                accept="image/*,video/*"
+                onChange={(e) => void handlePickAttachment(e)}
+                className="hidden"
+              />
+              <button
+                type="button"
+                onClick={() => attachmentInputRef.current?.click()}
+                disabled={uploadingAttachment || sending}
+                title="Kirim foto / video"
+                className="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 disabled:opacity-60 cursor-pointer shrink-0"
+              >
+                <ImagePlus className="w-4 h-4" />
+              </button>
+              <textarea
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    void handleSend();
+                  }
+                }}
+                rows={2}
+                maxLength={2000}
+                placeholder={
+                  uploadingAttachment ? 'Mengunggah media…' : 'Tulis pesan…'
                 }
-              }}
-              rows={2}
-              maxLength={2000}
-              placeholder="Tulis pesan…"
-              className="flex-1 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:outline-none focus:border-rose-500 focus:bg-white resize-none"
-            />
-            <button
-              type="button"
-              disabled={sending || !draft.trim()}
-              onClick={() => void handleSend()}
-              className="px-3.5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-60 cursor-pointer"
-            >
-              <Send className="w-3.5 h-3.5" />
-              Kirim
-            </button>
+                className="flex-1 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:outline-none focus:border-rose-500 focus:bg-white resize-none"
+              />
+              <button
+                type="button"
+                disabled={
+                  sending ||
+                  uploadingAttachment ||
+                  (!draft.trim() && !attachment)
+                }
+                onClick={() => void handleSend()}
+                className="px-3.5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-60 cursor-pointer"
+              >
+                <Send className="w-3.5 h-3.5" />
+                Kirim
+              </button>
+            </div>
           </div>
         )}
       </div>
