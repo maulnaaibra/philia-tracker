@@ -424,7 +424,7 @@ export const ReaderWordColorPanel: React.FC<ReaderWordColorPanelProps> = ({
         </div>
       </div>
 
-      {/* Word Underline Tracker (Migaku / Yomitan style) */}
+      {/* Word Underline Tracker (Migaku / Philia style) */}
       <div className="space-y-2 rounded-xl border border-current/15 p-2.5 bg-black/15">
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">

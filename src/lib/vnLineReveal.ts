@@ -429,7 +429,7 @@ function buildCodepointChunks(
  * Reveals Japanese VN paragraphs strictly one visual line (horizontal) or
  * one column (vertical right-to-left) at a time using pure GPU opacity
  * transitions — zero CSS clip-path or mask-image — then unwraps back to
- * native pristine EPUB DOM so Yomitan lookups stay 100% intact.
+ * native pristine EPUB DOM so Philia lookups stay 100% intact.
  */
 export function startLineByLineReveal(
   elements: HTMLElement[],

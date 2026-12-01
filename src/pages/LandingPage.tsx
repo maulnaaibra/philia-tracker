@@ -838,7 +838,7 @@ export const LandingPage: React.FC = () => {
                 <p className="text-sm font-medium text-slate-600 app-canvas-subtitle">
                   Berikut 6 contoh tampilan media dari Novel, Anime, Manga,
                   Visual Novel, Drama TV hingga Podcast. Masuk ke akun untuk
-                  mencari, membaca dengan Yomitan, dan mencatat progres.
+                  mencari, membaca dengan Philia, dan mencatat progres.
                 </p>
               </div>
               <span className="self-start sm:self-auto px-3 py-1 rounded-full bg-white/95 border border-slate-200 text-[11px] font-bold text-slate-500 inline-flex items-center gap-1.5 shrink-0">
@@ -896,7 +896,7 @@ export const LandingPage: React.FC = () => {
             <div className="card-pro landing-accent-panel p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
               <div className="space-y-1">
                 <div className="text-sm font-extrabold text-slate-900">
-                  Ingin membuka seluruh {CATALOG_TOTAL.toLocaleString('id-ID')}+ katalog &amp; Reader Novel Yomitan?
+                  Ingin membuka seluruh {CATALOG_TOTAL.toLocaleString('id-ID')}+ katalog &amp; Reader Novel Philia?
                 </div>
                 <p className="text-xs font-medium text-slate-600">
                   Pencarian penuh, filter JLPT, simpan ke Daftar Saya, dan tombol

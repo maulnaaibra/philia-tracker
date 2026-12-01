@@ -61,7 +61,7 @@ export function createDemoLogs(): ImmersionLog[] {
     { daysAgo: 16, title: 'Konbini Ningen', category: 'book', duration_minutes: 55, cards_mined: 10, notes: 'Setengah buku terlewati.' },
     { daysAgo: 17, title: 'Yotsuba&! Vol. 4', category: 'manga', duration_minutes: 40, cards_mined: 4, notes: 'Kosa kata sehari-hari.' },
     { daysAgo: 19, title: 'Comprehensible Japanese', category: 'video', duration_minutes: 50, cards_mined: 6, notes: 'Topik kuliner Jepang.' },
-    { daysAgo: 21, title: 'Steins;Gate', category: 'visual_novel', duration_minutes: 85, cards_mined: 14, notes: 'Texthooker + Yomitan lancar.' },
+    { daysAgo: 21, title: 'Steins;Gate', category: 'visual_novel', duration_minutes: 85, cards_mined: 14, notes: 'Texthooker + Philia lancar.' },
     { daysAgo: 23, title: 'Dungeon Meshi', category: 'anime', duration_minutes: 48, cards_mined: 5, notes: 'Episode 7-8.' },
     { daysAgo: 25, title: 'Nihongo con Teppei Z', category: 'audio', duration_minutes: 35, cards_mined: 0, notes: 'Passive listening di perjalanan.' },
     { daysAgo: 27, title: 'Re:Zero kara Hajimeru Isekai Seikatsu Vol. 1', category: 'light_novel', duration_minutes: 60, cards_mined: 12, notes: 'Bab 2.' },

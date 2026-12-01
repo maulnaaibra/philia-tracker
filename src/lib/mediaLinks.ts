@@ -133,7 +133,7 @@ export function getCatalogMediaDestinations(
     };
   }
 
-  // 2. Novels -> Direct Yatsu Reader Library, clipboard-assisted Epub.moe portal, & Yomitan web novel portals
+  // 2. Novels -> Direct Yatsu Reader Library, clipboard-assisted Epub.moe portal, & Philia web novel portals
   if (
     section === 'Novels' ||
     category === 'light_novel' ||
@@ -147,26 +147,26 @@ export function getCatalogMediaDestinations(
 
     const alternatives: ExternalMediaLink[] = [
       {
-        label: 'Baca Online di Syosetu (Support Yomitan)',
+        label: 'Baca Online di Syosetu (Support Philia)',
         shortLabel: 'Syosetu',
         siteName: 'Syosetu',
         url: syosetuUrl,
         description:
-          'Baca web novel Jepang langsung di browser tanpa download (100% kompatibel Yomitan & sentence mining).',
+          'Baca web novel Jepang langsung di browser tanpa download (100% kompatibel Philia & sentence mining).',
       },
       {
-        label: 'Baca Online di Kakuyomu (Support Yomitan)',
+        label: 'Baca Online di Kakuyomu (Support Philia)',
         shortLabel: 'Kakuyomu',
         siteName: 'Kakuyomu',
         url: kakuyomuUrl,
         description:
-          'Baca web novel & light novel di Kakuyomu (100% kompatibel Yomitan & sentence mining).',
+          'Baca web novel & light novel di Kakuyomu (100% kompatibel Philia & sentence mining).',
       },
     ];
 
     if (isAozora && params.sourceUrl) {
       alternatives.push({
-        label: 'Baca di Aozora Bunko (Support Yomitan)',
+        label: 'Baca di Aozora Bunko (Support Philia)',
         shortLabel: 'Aozora Bunko',
         siteName: 'Aozora.gr.jp',
         url: params.sourceUrl,

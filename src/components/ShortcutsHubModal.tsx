@@ -67,7 +67,7 @@ export const BUILTIN_WEB_SHORTCUTS: WebShortcutItem[] = [
     group: 'media',
     category: 'light_novel',
     description:
-      'Baca Light Novel & EPUB bahasa Jepang di Yatsu Library (kompatibel Yomitan)',
+      'Baca Light Novel & EPUB bahasa Jepang di Yatsu Library (kompatibel Philia)',
   },
   {
     id: 'sc-epubmoe',
@@ -85,7 +85,7 @@ export const BUILTIN_WEB_SHORTCUTS: WebShortcutItem[] = [
     badge: 'EPUB Reader',
     group: 'media',
     category: 'light_novel',
-    description: 'Pembaca buku EPUB di browser (kompatibel penuh dengan Yomitan)',
+    description: 'Pembaca buku EPUB di browser (kompatibel penuh dengan Philia)',
   },
   {
     id: 'sc-cinejoy',

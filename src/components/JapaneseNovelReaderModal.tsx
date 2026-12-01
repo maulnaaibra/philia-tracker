@@ -3485,7 +3485,7 @@ export const JapaneseNovelReaderModal: React.FC<
     touchStartRef.current = null;
     if (!start || !book || e.changedTouches.length !== 1) return;
 
-    // Never turn page if user just selected text for Yomitan / copy
+    // Never turn page if user just selected text for Philia / copy
     const activeSel = window.getSelection()?.toString().trim();
     if (activeSel) return;
 
@@ -5125,7 +5125,7 @@ export const JapaneseNovelReaderModal: React.FC<
         }
       }}
     >
-      {/* FULL-BLEED RESPONSIVE READER BACKGROUND LAYER (Yomitan-safe, non-blocking) */}
+      {/* FULL-BLEED RESPONSIVE READER BACKGROUND LAYER (Philia-safe, non-blocking) */}
       {hasActiveBg && (
         <div
           aria-hidden="true"
@@ -5329,7 +5329,7 @@ export const JapaneseNovelReaderModal: React.FC<
         </div>
       )}
 
-      {/* FULLSCREEN / ZEN MODE FLOATING CONTROLS (Yomitan-safe, non-blocking) */}
+      {/* FULLSCREEN / ZEN MODE FLOATING CONTROLS (Philia-safe, non-blocking) */}
       {isFullscreenOrZen && book && (
         <>
           <button
@@ -5489,7 +5489,7 @@ export const JapaneseNovelReaderModal: React.FC<
                       huruf)
                     </span>
                   ) : (
-                    <span>Reader DOM Native • Yomitan Ready</span>
+                    <span>Reader DOM Native • Philia Ready</span>
                   )}
                 </div>
               </div>
@@ -8983,7 +8983,7 @@ export const JapaneseNovelReaderModal: React.FC<
                 className={`rounded-2xl border p-6 text-center space-y-4 ${themeStyle.panel}`}
               >
                 <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-emerald-300 text-xs font-extrabold">
-                  <span>✓ 100% Support Yomitan &amp; Sentence Mining (DOM Murni)</span>
+                  <span>✓ 100% Support Philia &amp; Sentence Mining (DOM Murni)</span>
                 </div>
 
                 <div className="space-y-1.5">
@@ -8994,7 +8994,7 @@ export const JapaneseNovelReaderModal: React.FC<
                     Dilengkapi <strong>Mode VN + Animasi</strong>,{' '}
                     <strong>Vertikal (縦書き)</strong>, pengaturan jumlah
                     paragraf per tampil, Bookmark, &amp; <strong>Shortcut Keyboard</strong>{' '}
-                    — semua merender HTML murni agar <strong>Yomitan</strong>{' '}
+                    — semua merender HTML murni agar <strong>Philia</strong>{' '}
                     lancar scan kata &amp; kalimat.
                   </p>
                 </div>
@@ -9056,10 +9056,10 @@ export const JapaneseNovelReaderModal: React.FC<
                   </button>
                 </div>
 
-                {/* 1-click Pure HTML Web Novel portals for instant Yomitan without downloading */}
+                {/* 1-click Pure HTML Web Novel portals for instant Philia without downloading */}
                 <div className="pt-2 border-t border-white/10 text-left flex flex-wrap items-center justify-between gap-2">
                   <span className={`text-[11px] font-bold ${themeStyle.mutedText}`}>
-                    Atau Baca Langsung Online (Support Yomitan, Tanpa Download):
+                    Atau Baca Langsung Online (Support Philia, Tanpa Download):
                   </span>
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <a

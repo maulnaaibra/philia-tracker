@@ -661,7 +661,7 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
     }
     setReaderTarget({
       storageKey: 'local:library',
-      title: 'Reader Novel EPUB (Support Yomitan)',
+      title: 'Reader Novel EPUB (Support Philia)',
     });
   };
 
@@ -956,8 +956,8 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
                       <BookOpen className="w-4 h-4 text-slate-950 shrink-0" />
                       <span>
                         {hasSavedBook
-                          ? 'Lanjut Baca (Yomitan)'
-                          : 'Baca di Reader (Yomitan)'}
+                          ? 'Lanjut Baca (Philia)'
+                          : 'Baca di Reader (Philia)'}
                       </span>
                     </button>
 
@@ -1000,8 +1000,8 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
                       <Globe className="w-4 h-4 shrink-0" />
                       <span>
                         {isAozoraNovel
-                          ? 'Baca Online (Aozora • Yomitan)'
-                          : 'Baca Online (Syosetu • Yomitan)'}
+                          ? 'Baca Online (Aozora • Philia)'
+                          : 'Baca Online (Syosetu • Philia)'}
                       </span>
                     </a>
                   </>
@@ -1344,7 +1344,7 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
               </div>
             )}
 
-            {/* Novel Yomitan / Yatsu Reader Volumes Timeline */}
+            {/* Novel Philia / Yatsu Reader Volumes Timeline */}
             {dest.volumes && dest.volumes.length > 0 && (
               <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
                 {dest.volumes.map((vol, idx) => {
@@ -1647,7 +1647,7 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
                 className="btn-crimson px-3 py-1.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 shadow-xs transition cursor-pointer"
               >
                 <BookOpen className="w-3.5 h-3.5" />
-                <span>Reader Novel (Yomitan)</span>
+                <span>Reader Novel (Philia)</span>
               </button>
             )}
             <button
@@ -1908,7 +1908,7 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
                         {item.section === 'Novels' &&
                           Boolean(storedBooksMap[`catalog:${item.id}`]) && (
                             <span className="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-[10px] font-bold text-emerald-700">
-                              ✓ Siap Baca (Yomitan)
+                              ✓ Siap Baca (Philia)
                             </span>
                           )}
                       </div>
@@ -1974,7 +1974,7 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
                         <BookOpen className="w-3.5 h-3.5 shrink-0" />
                         <span className="truncate">
                           {storedBooksMap[`catalog:${item.id}`]
-                            ? 'Lanjut Baca (Yomitan)'
+                            ? 'Lanjut Baca (Philia)'
                             : 'Baca Novel & Timeline'}
                         </span>
                       </>
