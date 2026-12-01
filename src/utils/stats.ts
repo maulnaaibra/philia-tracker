@@ -688,7 +688,8 @@ export const computeAchievements = (logs: ImmersionLog[]): AchievementItem[] => 
     icon: AchievementItem['icon'],
     current: number,
     target: number,
-    unit: string
+    unit: string,
+    level = 1
   ): AchievementItem => {
     const unlocked = current >= target;
     const progressPct = Math.min(100, Math.round((current / target) * 100));
@@ -704,29 +705,66 @@ export const computeAchievements = (logs: ImmersionLog[]): AchievementItem[] => 
       currentLabel: `${fmt(Math.min(current, target))} ${unit}`,
       targetLabel: `${fmt(target)} ${unit}`,
       icon,
+      level,
     };
   };
 
   return [
-    makeItem('first-log', 'Langkah Pertama', 'Catat sesi immersion pertamamu.', 'common', 10, 'sparkles', totalLogs, 1, 'sesi'),
-    makeItem('ten-logs', 'Kebiasaan Baru', 'Selesaikan 10 sesi immersion tercatat.', 'common', 15, 'layers', totalLogs, 10, 'sesi'),
-    makeItem('streak-3', 'Pemanasan 3 Hari', 'Pertahankan streak 3 hari berturut-turut.', 'common', 15, 'flame', longestStreak, 3, 'hari'),
-    makeItem('hours-10', 'Sepuluh Jam Pertama', 'Kumpulkan total 10 jam immersion.', 'common', 20, 'clock', totalHours, 10, 'jam'),
+    // Level 1 — pemula
+    makeItem('first-log', 'Langkah Pertama', 'Catat sesi immersion pertamamu.', 'common', 10, 'sparkles', totalLogs, 1, 'sesi', 1),
+    makeItem('hours-3', 'Pemanasan Ringan', 'Kumpulkan total 3 jam immersion.', 'common', 12, 'clock', totalHours, 3, 'jam', 1),
+    makeItem('sessions-5', 'Mulai Konsisten', 'Selesaikan 5 sesi immersion.', 'common', 12, 'layers', totalLogs, 5, 'sesi', 1),
 
-    makeItem('streak-7', 'Minggu Konsisten', 'Capai streak 7 hari berturut-turut.', 'uncommon', 30, 'flame', longestStreak, 7, 'hari'),
-    makeItem('cards-100', 'Penambang Kosakata', 'Tambang 100 kartu / kosakata baru.', 'uncommon', 30, 'zap', totalCards, 100, 'kartu'),
-    makeItem('hours-25', 'Quarter Century', 'Kumpulkan total 25 jam immersion.', 'uncommon', 35, 'clock', totalHours, 25, 'jam'),
-    makeItem('marathon-90', 'Sesi Fokus 90 Menit', 'Catat satu sesi berdurasi minimal 90 menit.', 'uncommon', 30, 'zap', maxSessionMinutes, 90, 'mnt'),
+    // Level 2
+    makeItem('sessions-10', 'Kebiasaan Baru', 'Selesaikan 10 sesi immersion tercatat.', 'common', 15, 'layers', totalLogs, 10, 'sesi', 2),
+    makeItem('streak-3', 'Pemanasan 3 Hari', 'Pertahankan streak 3 hari berturut-turut.', 'common', 15, 'flame', longestStreak, 3, 'hari', 2),
+    makeItem('cards-50', 'Kartu Pertama', 'Tambang 50 kartu / kosakata baru.', 'common', 15, 'zap', totalCards, 50, 'kartu', 2),
 
-    makeItem('variety-4', 'Omnivore Pembelajar', 'Gunakan minimal 4 jenis media berbeda.', 'rare', 50, 'layers', usedCategories.size, 4, 'media'),
-    makeItem('listening-25', 'Telinga Tajam', 'Capai 25 jam listening immersion.', 'rare', 60, 'headphones', trackHours.listening, 25, 'jam'),
-    makeItem('reading-25', 'Kutu Buku', 'Capai 25 jam reading immersion.', 'rare', 60, 'book', trackHours.reading, 25, 'jam'),
-    makeItem('streak-14', 'Dua Minggu Tanpa Putus', 'Capai streak 14 hari berturut-turut.', 'rare', 75, 'flame', longestStreak, 14, 'hari'),
+    // Level 3
+    makeItem('hours-10', 'Sepuluh Jam Pertama', 'Kumpulkan total 10 jam immersion.', 'uncommon', 20, 'clock', totalHours, 10, 'jam', 3),
+    makeItem('streak-7', 'Minggu Konsisten', 'Capai streak 7 hari berturut-turut.', 'uncommon', 30, 'flame', longestStreak, 7, 'hari', 3),
+    makeItem('cards-100', 'Penambang Kosakata', 'Tambang 100 kartu / kosakata baru.', 'uncommon', 30, 'zap', totalCards, 100, 'kartu', 3),
+    makeItem('marathon-60', 'Sesi Fokus 60 Menit', 'Catat satu sesi minimal 60 menit.', 'uncommon', 25, 'zap', maxSessionMinutes, 60, 'mnt', 3),
 
-    makeItem('hours-100', 'Centurion Input', 'Tembus milestone 100 jam total immersion.', 'epic', 120, 'trophy', totalHours, 100, 'jam'),
-    makeItem('cards-500', 'Kolektor 500 Kartu', 'Tambang total 500 kosakata baru.', 'epic', 110, 'zap', totalCards, 500, 'kartu'),
-    makeItem('streak-30', 'Ritual 30 Hari', 'Bangun streak 30 hari penuh tanpa bolong.', 'epic', 150, 'flame', longestStreak, 30, 'hari'),
+    // Level 4
+    makeItem('hours-25', 'Quarter Century', 'Kumpulkan total 25 jam immersion.', 'uncommon', 35, 'clock', totalHours, 25, 'jam', 4),
+    makeItem('streak-14', 'Dua Minggu Tanpa Putus', 'Capai streak 14 hari berturut-turut.', 'rare', 60, 'flame', longestStreak, 14, 'hari', 4),
+    makeItem('cards-250', 'Kolektor Muda', 'Tambang total 250 kartu.', 'uncommon', 40, 'zap', totalCards, 250, 'kartu', 4),
+    makeItem('variety-4', 'Omnivore Pembelajar', 'Gunakan minimal 4 jenis media berbeda.', 'rare', 50, 'layers', usedCategories.size, 4, 'media', 4),
 
-    makeItem('hours-500', 'Master Immersion 500J', 'Capai 500 jam akumulasi immersion.', 'legendary', 300, 'trophy', totalHours, 500, 'jam'),
+    // Level 5
+    makeItem('hours-50', 'Setengah Ratus Jam', 'Tembus 50 jam total immersion.', 'rare', 60, 'clock', totalHours, 50, 'jam', 5),
+    makeItem('streak-21', 'Tiga Minggu Berturut', 'Capai streak 21 hari.', 'rare', 70, 'flame', longestStreak, 21, 'hari', 5),
+    makeItem('cards-500', 'Kolektor 500 Kartu', 'Tambang total 500 kosakata baru.', 'rare', 70, 'zap', totalCards, 500, 'kartu', 5),
+    makeItem('listening-25', 'Telinga Tajam', 'Capai 25 jam listening immersion.', 'rare', 60, 'headphones', trackHours.listening, 25, 'jam', 5),
+    makeItem('reading-25', 'Kutu Buku', 'Capai 25 jam reading immersion.', 'rare', 60, 'book', trackHours.reading, 25, 'jam', 5),
+
+    // Level 6
+    makeItem('hours-100', 'Centurion Input', 'Tembus milestone 100 jam total immersion.', 'epic', 120, 'trophy', totalHours, 100, 'jam', 6),
+    makeItem('streak-30', 'Ritual 30 Hari', 'Bangun streak 30 hari penuh tanpa bolong.', 'epic', 150, 'flame', longestStreak, 30, 'hari', 6),
+    makeItem('cards-1000', 'Sejuta Kata', 'Tambang total 1.000 kartu.', 'epic', 120, 'zap', totalCards, 1000, 'kartu', 6),
+    makeItem('marathon-120', 'Maraton 2 Jam', 'Catat satu sesi minimal 120 menit.', 'rare', 80, 'zap', maxSessionMinutes, 120, 'mnt', 6),
+    makeItem('variety-6', 'Penjelajah Media', 'Gunakan minimal 6 jenis media berbeda.', 'rare', 80, 'layers', usedCategories.size, 6, 'media', 6),
+
+    // Level 7
+    makeItem('hours-200', 'Dua Ratus Jam', 'Kumpulkan total 200 jam immersion.', 'epic', 180, 'clock', totalHours, 200, 'jam', 7),
+    makeItem('streak-45', 'Disiplin 45 Hari', 'Capai streak 45 hari.', 'epic', 180, 'flame', longestStreak, 45, 'hari', 7),
+    makeItem('cards-2000', 'Bank Kosakata', 'Tambang total 2.000 kartu.', 'epic', 160, 'zap', totalCards, 2000, 'kartu', 7),
+    makeItem('listening-50', 'Pendengar Sejati', 'Capai 50 jam listening.', 'epic', 120, 'headphones', trackHours.listening, 50, 'jam', 7),
+    makeItem('reading-50', 'Pembaca Sejati', 'Capai 50 jam reading.', 'epic', 120, 'book', trackHours.reading, 50, 'jam', 7),
+
+    // Level 8
+    makeItem('hours-350', 'Tiga Ratus Lima Puluh', 'Kumpulkan total 350 jam immersion.', 'legendary', 220, 'trophy', totalHours, 350, 'jam', 8),
+    makeItem('streak-60', 'Dua Bulan Tanpa Putus', 'Capai streak 60 hari.', 'legendary', 240, 'flame', longestStreak, 60, 'hari', 8),
+    makeItem('cards-3500', 'Gudang Kosakata', 'Tambang total 3.500 kartu.', 'legendary', 200, 'zap', totalCards, 3500, 'kartu', 8),
+    makeItem('variety-8', 'Poliglot Media', 'Gunakan minimal 8 jenis media berbeda.', 'epic', 120, 'layers', usedCategories.size, 8, 'media', 8),
+
+    // Level 9 — legenda
+    makeItem('hours-500', 'Master Immersion 500J', 'Capai 500 jam akumulasi immersion.', 'legendary', 300, 'trophy', totalHours, 500, 'jam', 9),
+    makeItem('streak-90', 'Tiga Bulan Legenda', 'Capai streak 90 hari berturut-turut.', 'legendary', 300, 'flame', longestStreak, 90, 'hari', 9),
+    makeItem('cards-5000', 'Perpustakaan Hidup', 'Tambang total 5.000 kartu.', 'legendary', 260, 'zap', totalCards, 5000, 'kartu', 9),
+    makeItem('sessions-500', 'Ratusan Sesi', 'Selesaikan 500 sesi immersion.', 'legendary', 240, 'layers', totalLogs, 500, 'sesi', 9),
+    makeItem('listening-100', 'Telinga Emas', 'Capai 100 jam listening.', 'legendary', 200, 'headphones', trackHours.listening, 100, 'jam', 9),
+    makeItem('reading-100', 'Mata Emas', 'Capai 100 jam reading.', 'legendary', 200, 'book', trackHours.reading, 100, 'jam', 9),
   ];
 };

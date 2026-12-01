@@ -66,6 +66,7 @@ export interface AchievementItem {
   progressPct: number;
   currentLabel: string;
   targetLabel: string;
+  level?: number;
   icon:
     | 'clock'
     | 'flame'

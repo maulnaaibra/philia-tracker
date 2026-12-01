@@ -24,6 +24,7 @@ import {
   RefreshCw,
   Settings,
   Sun,
+  Sparkles,
   Target,
   Trophy,
   MessageSquare,
@@ -115,7 +116,9 @@ import { pullCloudLibraryState } from '../lib/libraryCloudSync';
 import { PhiliaLogo } from '../components/PhiliaLogo';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { CATALOG_TOTAL } from '../lib/mediaCovers';
-import { computeXp } from '../utils/xp';
+import { levelFromXp, logXp } from '../utils/xp';
+import { fetchXpClaims } from '../lib/xpClaims';
+import { ExpClaimModal } from '../components/ExpClaimModal';
 import { useI18n } from '../lib/i18n';
 import {
   LeftSidebarNavigation,
@@ -307,6 +310,8 @@ export const DashboardPage: React.FC = () => {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [shortcutsModalOpen, setShortcutsModalOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [claimModalOpen, setClaimModalOpen] = useState(false);
+  const [xpClaims, setXpClaims] = useState<Record<string, number>>({});
   const [unreadMessages, setUnreadMessages] = useState(0);
   const [isDarkTheme, setIsDarkTheme] = useState<boolean>(
     () => loadAppearanceSettings().darkMode
@@ -911,7 +916,26 @@ export const DashboardPage: React.FC = () => {
     );
   }, [user, ownExtProfile, logs, stats, communityMembers]);
 
-  const xpInfo = useMemo(() => computeXp(logs), [logs]);
+  const claimedXp = useMemo(
+    () => Object.values(xpClaims).reduce((sum, value) => sum + value, 0),
+    [xpClaims]
+  );
+  const levelInfo = useMemo(() => levelFromXp(claimedXp), [claimedXp]);
+  const unclaimedLogs = useMemo(
+    () => logs.filter((log) => !xpClaims[log.id] && logXp(log) > 0),
+    [logs, xpClaims]
+  );
+
+  useEffect(() => {
+    if (!user?.id) return;
+    let active = true;
+    void fetchXpClaims(user.id).then((map) => {
+      if (active) setXpClaims(map);
+    });
+    return () => {
+      active = false;
+    };
+  }, [user?.id, logsVersion]);
 
   const handleSaveLog = async (payload: {
     title: string;
@@ -1515,14 +1539,15 @@ export const DashboardPage: React.FC = () => {
             <div className="card-pro p-4 flex flex-col sm:flex-row sm:items-center gap-3 animate-fade-up delay-1">
               <div className="flex items-center gap-2.5">
                 <span className="w-11 h-11 rounded-xl bg-gradient-to-br from-amber-400 to-rose-600 text-white flex items-center justify-center text-sm font-extrabold shrink-0">
-                  L{xpInfo.level}
+                  L{levelInfo.level}
                 </span>
                 <div>
                   <div className="text-xs font-extrabold text-slate-900">
-                    {xpInfo.title}
+                    {levelInfo.title}
                   </div>
                   <div className="text-[10px] font-mono text-slate-500">
-                    {xpInfo.xp.toLocaleString('id-ID')} XP • Level {xpInfo.level}
+                    {levelInfo.xp.toLocaleString('id-ID')} EXP • Level{' '}
+                    {levelInfo.level}
                   </div>
                 </div>
               </div>
@@ -1530,17 +1555,29 @@ export const DashboardPage: React.FC = () => {
                 <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
                   <div
                     className="h-full bg-gradient-to-r from-amber-400 to-rose-500 rounded-full transition-all"
-                    style={{ width: `${xpInfo.progressPct}%` }}
+                    style={{ width: `${levelInfo.progressPct}%` }}
                   />
                 </div>
                 <div className="text-[10px] font-mono text-slate-400 mt-1">
-                  {xpInfo.currentLevelXp}/{xpInfo.nextLevelXp} XP menuju Level{' '}
-                  {xpInfo.level + 1}
+                  {levelInfo.currentLevelXp}/{levelInfo.nextLevelXp} EXP menuju
+                  Level {levelInfo.level + 1}
                 </div>
               </div>
+              <button
+                type="button"
+                disabled={unclaimedLogs.length === 0}
+                onClick={() => setClaimModalOpen(true)}
+                className="btn-crimson px-3.5 py-2 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 shrink-0 disabled:opacity-50 cursor-pointer"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                {unclaimedLogs.length > 0
+                  ? `Klaim EXP (${unclaimedLogs.length})`
+                  : 'EXP sudah diklaim'}
+              </button>
             </div>
 
-            <div className="grid lg:grid-cols-3 gap-4 animate-fade-up delay-1">              <div className="card-pro p-5 space-y-3.5">
+            <div className="grid lg:grid-cols-3 gap-4 animate-fade-up delay-1">
+              <div className="card-pro p-5 space-y-3.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
                     Level Bahasa
@@ -2567,6 +2604,14 @@ export const DashboardPage: React.FC = () => {
           setInspectedMemberId(null);
           setActiveTab(tab as typeof activeTab);
         }}
+      />
+
+      <ExpClaimModal
+        open={claimModalOpen}
+        onClose={() => setClaimModalOpen(false)}
+        userId={user?.id}
+        logs={unclaimedLogs}
+        onClaimed={() => setLogsVersion((v) => v + 1)}
       />
 
       {/* MOBILE BOTTOM NAVIGATION BAR */}

@@ -175,9 +175,16 @@ export const AchievementsSection: React.FC<AchievementsSectionProps> = ({
                 </div>
 
                 <div>
-                  <h4 className="font-semibold text-sm text-slate-900">
-                    {ach.title}
-                  </h4>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h4 className="font-semibold text-sm text-slate-900">
+                      {ach.title}
+                    </h4>
+                    {ach.level && (
+                      <span className="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-[10px] font-bold text-amber-700">
+                        Lv {ach.level}
+                      </span>
+                    )}
+                  </div>
                   <p className="text-xs text-slate-500 mt-1 leading-relaxed">
                     {ach.description}
                   </p>
