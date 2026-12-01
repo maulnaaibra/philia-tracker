@@ -438,10 +438,14 @@ function commitActiveSession(force = false) {
   return committed;
 }
 
+function isBrowserProcess(proc) {
+  return /chrome|firefox|brave|edge|opera|vivaldi|arc|chromium/i.test(
+    String(proc || '')
+  );
+}
+
 function selectTargetWindow(fgProc, fgTitle, rawOpenWindows) {
   const isOwnDashboard = /philia tracker/i.test(fgTitle);
-  const isBrowserProc = (proc) =>
-    /chrome|firefox|brave|edge|opera|vivaldi|arc|chromium/i.test(proc || '');
   // Annotate all open windows with rule match info
   const annotated = [];
   for (const w of rawOpenWindows) {
@@ -474,7 +478,7 @@ function selectTargetWindow(fgProc, fgTitle, rawOpenWindows) {
     );
     if (matchPinned) {
       // Browser hanya dihitung saat jendelanya benar-benar aktif & bukan tab dashboard Philia.
-      if (isBrowserProc(matchPinned.process)) {
+      if (isBrowserProcess(matchPinned.process)) {
         if (!matchPinned.isForeground) return null;
         if (/philia tracker/i.test(matchPinned.title)) return null;
       }
@@ -496,7 +500,7 @@ function selectTargetWindow(fgProc, fgTitle, rawOpenWindows) {
     if (pinnedTarget.fromCatalog) {
       // Jangan hitung kalau user tidak sedang menonton (jendela browser tidak fokus
       // atau yang terbuka justru halaman katalog Philia sendiri).
-      if (isBrowserProc(pinnedTarget.process || fgProc)) {
+      if (isBrowserProcess(pinnedTarget.process || fgProc)) {
         const fragment = String(pinnedTarget.title || '')
           .slice(0, 14)
           .toLowerCase();
@@ -659,8 +663,16 @@ function handleWindowSample(sample) {
   const idleLimit = Number(config.idleThresholdSeconds || 1800);
   // Strict idle limits for active study/reading vs passive media viewing
   let effectiveIdleLimit = idleLimit;
+  const browserTarget = isBrowserProcess(targetProc || '');
   if (source === 'pinned' || source === 'catalog') {
-    effectiveIdleLimit = Math.max(idleLimit, 5400);
+    // Sesi dari katalog di browser = menonton aktif; kalau tidak ada input
+    // sebentar saja, hentikan supaya tidak menghitung saat ditinggal.
+    effectiveIdleLimit = browserTarget
+      ? Math.min(idleLimit, 120)
+      : Math.max(idleLimit, 5400);
+  } else if (browserTarget) {
+    // Browser hanya dianggap menonton kalau jendelanya fokus & user aktif.
+    effectiveIdleLimit = Math.min(idleLimit, 180);
   } else if (rule?.category === 'study') {
     effectiveIdleLimit = Math.min(idleLimit, 180);
   } else if (
