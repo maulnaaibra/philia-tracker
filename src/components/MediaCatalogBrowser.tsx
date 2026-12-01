@@ -2,6 +2,7 @@ import React, {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -331,6 +332,24 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
     }
     setYatsuInputDraft(yatsuLinks[`catalog:${selectedDetail.id}`] ?? '');
   }, [selectedDetail, yatsuLinks]);
+
+  // Deep link dari profil / luar katalog: ?media=<id>&read=1 -> langsung buka Reader Philia.
+  const readDeepLink = searchParams.get('read');
+  const autoReadOpenedRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (readDeepLink !== '1' || !selectedDetail) return;
+    if (selectedDetail.section !== 'Novels') return;
+    if (autoReadOpenedRef.current.has(selectedDetail.id)) return;
+    autoReadOpenedRef.current.add(selectedDetail.id);
+    const dest = getCatalogMediaDestinations(selectedDetail);
+    setReaderTarget({
+      storageKey: `catalog:${selectedDetail.id}`,
+      catalogItemId: selectedDetail.id,
+      title: selectedDetail.title,
+      downloadUrl: 'https://epub.moe/',
+      volumes: dest.volumes,
+    });
+  }, [readDeepLink, selectedDetail]);
 
   const setSelectedDetail = useCallback(
     (item: SheetCatalogItem | null) => {

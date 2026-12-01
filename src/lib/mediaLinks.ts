@@ -53,6 +53,28 @@ for (const entry of rawCatalog as CatalogLinkMetadata[]) {
   }
 }
 
+const READING_CATEGORY_SET = new Set<string>(['light_novel', 'book']);
+const READING_SECTION_SET = new Set<string>(['Novels']);
+
+/**
+ * Link ke Reader Philia (in-app) untuk judul bacaan yang ada di katalog.
+ * Null kalau judul tidak ada di katalog atau bukan media bacaan.
+ */
+export function getPhiliaReaderUrl(
+  title: string,
+  category?: ImmersionCategory | null
+): string | null {
+  const entry = CATALOG_BY_TITLE.get((title || '').trim().toLowerCase());
+  if (!entry || !entry.id) return null;
+  const isReading =
+    READING_CATEGORY_SET.has(String(category || entry.category || '')) ||
+    READING_SECTION_SET.has(String(entry.section || ''));
+  if (!isReading) return null;
+  return `${import.meta.env.BASE_URL}dashboard?tab=catalog&media=${encodeURIComponent(
+    entry.id
+  )}&read=1`;
+}
+
 export function getCatalogMediaDestinations(
   input: CatalogLinkMetadata
 ): MediaDestinationSet {

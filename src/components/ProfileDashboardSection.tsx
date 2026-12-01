@@ -36,7 +36,7 @@ import {
   saveAppearanceSettings,
   type AppearanceSettings,
 } from '../lib/appearance';
-import { getCatalogMediaDestinations } from '../lib/mediaLinks';
+import { getCatalogMediaDestinations, getPhiliaReaderUrl } from '../lib/mediaLinks';
 import {
   AVATAR_PRESETS,
   BANNER_IMAGE_PRESETS,
@@ -548,6 +548,9 @@ export const ProfileDashboardSection: React.FC<
         category: activeProfile.favorite_category,
       })
     : null;
+  const favReaderUrl = primaryFavorite
+    ? getPhiliaReaderUrl(primaryFavorite, activeProfile.favorite_category)
+    : null;
 
   const hasCustomBanner = bannerSlides.length > 0;
   const activeSlide = hasCustomBanner
@@ -1000,16 +1003,26 @@ export const ProfileDashboardSection: React.FC<
                   </div>
                 ))}
               </div>
-              {favDestination && (
-                <a
-                  href={favDestination.primary.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
+              {favReaderUrl ? (
+                <Link
+                  to={favReaderUrl}
                   className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-600 hover:underline"
                 >
-                  <ExternalLink className="w-3 h-3" />
-                  {favDestination.primary.shortLabel}
-                </a>
+                  <BookOpen className="w-3 h-3" />
+                  Baca di Philia
+                </Link>
+              ) : (
+                favDestination && (
+                  <a
+                    href={favDestination.primary.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-600 hover:underline"
+                  >
+                    <ExternalLink className="w-3 h-3" />
+                    {favDestination.primary.shortLabel}
+                  </a>
+                )
               )}
             </div>
           )}
@@ -1983,6 +1996,10 @@ export const ProfileDashboardSection: React.FC<
                         category: media.category,
                       })
                     : null;
+                const readerUrl = getPhiliaReaderUrl(
+                  media.title,
+                  media.category
+                );
                 return (
                   <div
                     key={`${media.title}-${media.category}`}
@@ -2004,16 +2021,26 @@ export const ProfileDashboardSection: React.FC<
                         {(media.totalMinutes / 60).toFixed(1)} jam •{' '}
                         {media.sessions} sesi
                       </div>
-                      {dest && (
-                        <a
-                          href={dest.primary.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
+                      {readerUrl ? (
+                        <Link
+                          to={readerUrl}
                           className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-600 hover:underline"
                         >
-                          <ExternalLink className="w-3 h-3" />
-                          {dest.primary.shortLabel}
-                        </a>
+                          <BookOpen className="w-3 h-3" />
+                          Baca di Philia
+                        </Link>
+                      ) : (
+                        dest && (
+                          <a
+                            href={dest.primary.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-600 hover:underline"
+                          >
+                            <ExternalLink className="w-3 h-3" />
+                            {dest.primary.shortLabel}
+                          </a>
+                        )
                       )}
                     </div>
                   </div>
