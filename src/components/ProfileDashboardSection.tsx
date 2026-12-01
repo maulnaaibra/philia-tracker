@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import {
   Award,
   BookOpen,
+  CalendarDays,
   Camera,
   CheckCircle2,
   Clock,
@@ -564,6 +565,16 @@ export const ProfileDashboardSection: React.FC<
           (snapshot.stats.totalCards || 0) * 3
       )
     );
+  const joinedLabel = (() => {
+    const raw = activeProfile.created_at;
+    if (!raw) return '';
+    const date = new Date(raw);
+    if (Number.isNaN(date.getTime())) return '';
+    return date.toLocaleDateString('id-ID', {
+      month: 'long',
+      year: 'numeric',
+    });
+  })();
   const primaryFavorite = splitFavorites(activeProfile.favorite_media)[0] ?? '';
   const favDestination = primaryFavorite
     ? getCatalogMediaDestinations({
@@ -924,6 +935,12 @@ export const ProfileDashboardSection: React.FC<
                     <Target className="w-3.5 h-3.5 text-rose-600" />
                     Target: {activeProfile.daily_goal_minutes} mnt/hari
                   </span>
+                  {joinedLabel && (
+                    <span className="inline-flex items-center gap-1">
+                      <CalendarDays className="w-3.5 h-3.5 text-slate-400" />
+                      Bergabung sejak {joinedLabel}
+                    </span>
+                  )}
                 </div>
 
                 {!embedded && (
