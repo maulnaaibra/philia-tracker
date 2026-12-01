@@ -377,40 +377,6 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
     setNewRulePattern('');
   };
 
-  const handleDownloadQuickLauncher = () => {
-    const batContent = [
-      '@echo off',
-      'title Philia Tracker Windows Companion Auto-Starter',
-      'echo ========================================================',
-      'echo   Menyiapkan Philia Tracker Windows Companion Agent v2.1',
-      'echo ========================================================',
-      'set "REPO_AGENT=C:\\Users\\mmaul\\immersion-vite\\companion\\tracker-agent.mjs"',
-      'set "REPO_VBS=C:\\Users\\mmaul\\immersion-vite\\companion\\start-hidden.vbs"',
-      'set "STARTUP_DIR=%APPDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Startup"',
-      'if exist "%REPO_VBS%" (',
-      '  copy /Y "%REPO_VBS%" "%STARTUP_DIR%\\Philia Tracker-Companion.vbs" >nul',
-      '  wscript.exe "%REPO_VBS%"',
-      '  echo [OK] Companion Agent dijalankan dan didaftarkan ke Windows Startup!',
-      ') else (',
-      '  echo Pastikan folder proyek C:\\Users\\mmaul\\immersion-vite tersedia.',
-      ')',
-      'timeout /t 3',
-    ].join('\r\n');
-
-    const blob = new Blob([batContent], { type: 'application/bat' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'Philia Tracker-Companion-Start.bat';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
-    toast.success(
-      'File Philia Tracker-Companion-Start.bat diunduh! Klik ganda file tersebut untuk menyalakan Agent.'
-    );
-  };
-
   const updateAnkiSetting = useCallback((patch: Partial<AnkiSettings>) => {
     setAnkiSettings((prev) => {
       const next = { ...prev, ...patch };
@@ -665,29 +631,24 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
                 Cinejoy, YouTube, MangaDex, Visual Novel) di foreground maupun
                 background.
               </p>
+              <p className="text-[11px] text-slate-500 mt-1">
+                Cara pakai: unduh → ekstrak ZIP → klik dua kali{' '}
+                <span className="font-mono font-semibold">start-hidden.vbs</span>{' '}
+                → kembali ke sini dan klik{' '}
+                <span className="font-semibold">Cek Koneksi</span>.
+              </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
             <a
-              href="https://github.com/maulnaaibra/philia-tracker/releases/latest/download/PhiliaCompanionLite.zip"
-              target="_blank"
-              rel="noopener noreferrer"
+              href={`${import.meta.env.BASE_URL}downloads/Philia-Agent-Windows.zip`}
+              download="Philia-Agent-Windows.zip"
               className="btn-crimson px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5"
             >
               <Download className="w-3.5 h-3.5" />
-              Unduh Agent (37 MB, .ZIP)
+              Unduh Agent Windows (37 MB)
             </a>
-            {!connected && (
-              <button
-                type="button"
-                onClick={handleDownloadQuickLauncher}
-                className="btn-crimson px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <Download className="w-3.5 h-3.5" />
-                Download Starter (.BAT)
-              </button>
-            )}
             <form
               onSubmit={handleApplyUrl}
               className="flex items-center gap-2 flex-wrap"
