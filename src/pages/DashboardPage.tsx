@@ -293,6 +293,7 @@ export const DashboardPage: React.FC = () => {
   const [modalOpen, setModalOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [shortcutsModalOpen, setShortcutsModalOpen] = useState(false);
+  const [unreadMessages, setUnreadMessages] = useState(0);
   const [isDarkTheme, setIsDarkTheme] = useState<boolean>(
     () => loadAppearanceSettings().darkMode
   );
@@ -303,6 +304,66 @@ export const DashboardPage: React.FC = () => {
       setIsDarkTheme(next.darkMode);
     });
   }, []);
+
+  // Notifikasi & badge pesan masuk
+  useEffect(() => {
+    const uid = user?.id;
+    if (!uid) {
+      setUnreadMessages(0);
+      return;
+    }
+    let active = true;
+    const recount = async () => {
+      const { count } = await supabase
+        .from('messages')
+        .select('id', { count: 'exact', head: true })
+        .eq('recipient_id', uid)
+        .is('read_at', null);
+      if (active) setUnreadMessages(count ?? 0);
+    };
+    void recount();
+
+    const channel = supabase
+      .channel(`dashboard-unread-${uid}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'messages' },
+        (payload) => {
+          const row = payload.new as
+            | { recipient_id?: string; sender_id?: string; body?: string }
+            | null;
+          if (
+            payload.eventType === 'INSERT' &&
+            row?.recipient_id === uid &&
+            row.sender_id
+          ) {
+            const preview = String(row.body ?? '').slice(0, 80);
+            const senderId = row.sender_id;
+            void supabase
+              .rpc('get_chat_profiles', { p_ids: [senderId] })
+              .then(({ data }) => {
+                const found = Array.isArray(data) ? data[0] : null;
+                const senderName = found
+                  ? found.full_name || found.username
+                  : '';
+                toast(
+                  senderName
+                    ? `Pesan baru dari ${senderName}: ${preview}`
+                    : `Pesan baru masuk: ${preview}`,
+                  { icon: '💬' }
+                );
+              });
+          }
+          void recount();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      active = false;
+      void supabase.removeChannel(channel);
+    };
+  }, [user?.id]);
 
   const handleToggleDarkGlassTheme = () => {
     const next = toggleDarkThemeMode();
@@ -1376,6 +1437,7 @@ export const DashboardPage: React.FC = () => {
           activeTab={activeTab}
           onSelectTab={(t) => setActiveTab(t)}
           companionConnected={companionConnected}
+          unreadMessages={unreadMessages}
           onOpenCommandPalette={() => setShortcutsModalOpen(true)}
           onQuickLog={() => openNewLogModal()}
         />
@@ -2430,6 +2492,11 @@ export const DashboardPage: React.FC = () => {
                 {companionConnected && (
                   <span className="absolute top-0.5 right-2 w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
                 )}
+                {unreadMessages > 0 && (
+                  <span className="absolute top-0 right-1 min-w-4 h-4 px-1 rounded-full bg-rose-600 text-white text-[9px] font-bold flex items-center justify-center">
+                    {unreadMessages > 9 ? '9+' : unreadMessages}
+                  </span>
+                )}
               </div>
               <span>Menu</span>
             </button>
@@ -2517,6 +2584,17 @@ export const DashboardPage: React.FC = () => {
                         <span className="inline-flex items-center gap-2.5">
                           <tab.icon className="w-4 h-4 shrink-0" />
                           <span>{tab.label}</span>
+                          {tab.id === 'messages' && unreadMessages > 0 && (
+                            <span
+                              className={`min-w-5 h-5 px-1 rounded-full text-[10px] font-bold flex items-center justify-center ${
+                                active
+                                  ? 'bg-white text-rose-600'
+                                  : 'bg-rose-600 text-white'
+                              }`}
+                            >
+                              {unreadMessages > 99 ? '99+' : unreadMessages}
+                            </span>
+                          )}
                         </span>
                         {tab.dot && (
                           <span

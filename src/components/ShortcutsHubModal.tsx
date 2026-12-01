@@ -292,6 +292,7 @@ interface LeftSidebarNavigationProps {
   activeTab: SidebarDashboardTab;
   onSelectTab: (tab: SidebarDashboardTab) => void;
   companionConnected: boolean;
+  unreadMessages?: number;
   onOpenCommandPalette: () => void;
   onQuickLog: () => void;
 }
@@ -300,6 +301,7 @@ export const LeftSidebarNavigation: React.FC<LeftSidebarNavigationProps> = ({
   activeTab,
   onSelectTab,
   companionConnected,
+  unreadMessages = 0,
 }) => {
   const [collapsed, setCollapsed] = useState(false);
 
@@ -368,7 +370,7 @@ export const LeftSidebarNavigation: React.FC<LeftSidebarNavigationProps> = ({
               type="button"
               onClick={() => onSelectTab(item.id)}
               title={item.label}
-              className={`w-full py-2.5 px-3 rounded-xl text-xs font-bold flex items-center justify-between gap-2.5 transition-all cursor-pointer ${
+              className={`relative w-full py-2.5 px-3 rounded-xl text-xs font-bold flex items-center justify-between gap-2.5 transition-all cursor-pointer ${
                 active
                   ? 'bg-gradient-to-r from-rose-600 to-rose-500 text-white shadow-xs'
                   : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/90'
@@ -384,6 +386,18 @@ export const LeftSidebarNavigation: React.FC<LeftSidebarNavigationProps> = ({
                     active ? 'bg-white' : 'bg-emerald-500'
                   }`}
                 />
+              )}
+              {item.id === 'messages' && unreadMessages > 0 && !collapsed && (
+                <span
+                  className={`shrink-0 min-w-5 h-5 px-1 rounded-full text-[10px] font-bold flex items-center justify-center ${
+                    active ? 'bg-white text-rose-600' : 'bg-rose-600 text-white'
+                  }`}
+                >
+                  {unreadMessages > 99 ? '99+' : unreadMessages}
+                </span>
+              )}
+              {item.id === 'messages' && unreadMessages > 0 && collapsed && (
+                <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-rose-500 ring-2 ring-white" />
               )}
             </button>
           );
