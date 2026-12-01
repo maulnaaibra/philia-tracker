@@ -656,11 +656,6 @@ export function loadExtendedProfileMeta(
       fullName
   );
 
-  const metaAvatar =
-    (typeof meta.avatar_url === 'string' && meta.avatar_url.trim()) ||
-    (typeof meta.picture === 'string' && meta.picture.trim()) ||
-    null;
-
   const metaAstraExam =
     meta.astra_exam && typeof meta.astra_exam === 'object'
       ? (meta.astra_exam as AstraExamSummary)
@@ -671,7 +666,7 @@ export function loadExtendedProfileMeta(
     full_name: fullName,
     username,
     avatar_url: sanitizeSafeImageUrl(
-      cached.avatar_url || baseProfile?.avatar_url || metaAvatar
+      cached.avatar_url || baseProfile?.avatar_url
     ),
     banner_url:
       cached.banner_url === 'none'

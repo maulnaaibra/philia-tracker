@@ -878,14 +878,7 @@ export const ProfileDashboardSection: React.FC<
                 </div>
 
                 {!embedded && (
-              <div className="flex items-center justify-between gap-2 flex-wrap relative z-10">
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/45 backdrop-blur-md border border-white/25 text-white text-xs font-bold shadow-xs">
-                  <Globe className="w-3.5 h-3.5" />
-                  {activeProfile.is_public
-                    ? 'Dashboard Profil Publik'
-                    : 'Profil Privat'}
-                </span>
-
+              <div className="flex flex-wrap items-center gap-2 relative z-10">
                 <div className="flex items-center gap-2 flex-wrap">
                   {isOwnProfile && (
                     <>

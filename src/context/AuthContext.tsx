@@ -12,7 +12,6 @@ import {
   composeBioWithMetadataTags,
   extractBioMetadataTags,
   extractDiscordIdentityFromAuthMeta,
-  sanitizeSafeImageUrl,
   sanitizeUsername,
 } from '../lib/profileMeta';
 import type { Profile } from '../types';
@@ -90,11 +89,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         fallbackName,
       fallbackName
     );
-    const rawAvatar =
-      (typeof meta.avatar_url === 'string' && meta.avatar_url.trim()) ||
-      (typeof meta.picture === 'string' && meta.picture.trim()) ||
-      null;
-    const fallbackAvatar = sanitizeSafeImageUrl(rawAvatar);
+    // Avatar OAuth (Google/Discord) sengaja tidak dipakai otomatis.
+    // Pengguna memilih sendiri foto profilnya agar tidak tertimpa.
 
     if (data) {
       const existing = data as Profile & {
@@ -106,9 +102,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       const patch: Record<string, unknown> = {};
       if (!existing.full_name && fallbackName) {
         patch.full_name = fallbackName;
-      }
-      if (!existing.avatar_url && fallbackAvatar) {
-        patch.avatar_url = fallbackAvatar;
       }
       if (!existing.username && fallbackUsername) {
         patch.username = fallbackUsername;
@@ -156,7 +149,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         username: fallbackUsername,
         ...(rawPhone ? { phone: rawPhone.slice(0, 24) } : {}),
         ...(initialBio ? { bio: initialBio } : {}),
-        avatar_url: fallbackAvatar,
         is_public: true,
       })
       .select()
