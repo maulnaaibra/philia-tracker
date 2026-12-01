@@ -128,6 +128,7 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
   const [requestingAnkiPerm, setRequestingAnkiPerm] = useState(false);
   const [showAnkiGuide, setShowAnkiGuide] = useState(false);
   const [showAddRule, setShowAddRule] = useState(false);
+  const [showAllWindows, setShowAllWindows] = useState(false);
 
   const [installPrompt, setInstallPrompt] =
     useState<BeforeInstallPromptEvent | null>(null);
@@ -579,6 +580,9 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
     ? getCategoryMeta(activeSession.category)
     : null;
   const openWindows = companionStatus?.openWindows ?? [];
+  const matchedWindows = openWindows.filter(
+    (win) => Boolean(win.matchedRule) || win.isTracked
+  );
   const pinnedTarget = companionStatus?.pinnedTarget ?? null;
 
   const getTrackingSourceBadge = (source?: string) => {
@@ -924,10 +928,26 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
                     {openWindows.filter((w) => w.appEnabled).length}/
                     {openWindows.length} aktif
                   </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowAllWindows((v) => !v)}
+                    className="px-2 py-1 rounded-lg bg-white border border-slate-200 hover:border-rose-300 text-[10px] font-bold text-slate-600 cursor-pointer"
+                  >
+                    {showAllWindows
+                      ? 'Sembunyikan lain'
+                      : `Tampilkan semua (${openWindows.length})`}
+                  </button>
                 </div>
 
+                {(showAllWindows ? openWindows : matchedWindows).length === 0 && (
+                  <p className="px-1 text-[11px] text-slate-500">
+                    Belum ada aplikasi immersion terdeteksi. Buka Anki/MPV/
+                    novel, atau klik “Tampilkan semua”.
+                  </p>
+                )}
+
                 <div className="grid md:grid-cols-2 gap-2 max-h-72 overflow-y-auto pr-1">
-                  {openWindows.map((win) => {
+                  {(showAllWindows ? openWindows : matchedWindows).map((win) => {
                     const key = `${win.process}::${win.hwnd}`;
                     const selectedCat =
                       windowCategoryOverrides[key] ??
@@ -984,30 +1004,44 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
                           </div>
                         </div>
 
-                        <select
-                          value={selectedCat}
-                          onChange={(e) =>
-                            setWindowCategoryOverrides((prev) => ({
-                              ...prev,
-                              [key]: e.target.value as PrimaryMediaCategory,
-                            }))
-                          }
-                          aria-label={`Kategori untuk ${win.process}`}
-                          className="hidden sm:block px-1.5 py-1 rounded-md bg-white border border-slate-200 text-[10px] text-slate-600 focus:outline-none focus:border-rose-500"
-                        >
-                          {PRIMARY_CATEGORIES.map((cat) => (
-                            <option key={cat} value={cat}>
-                              {CATEGORY_META[cat].shortLabel}
-                            </option>
-                          ))}
-                        </select>
+                        {win.matchedRule ? (
+                          <select
+                            value={selectedCat}
+                            onChange={(e) =>
+                              setWindowCategoryOverrides((prev) => ({
+                                ...prev,
+                                [key]: e.target.value as PrimaryMediaCategory,
+                              }))
+                            }
+                            aria-label={`Kategori untuk ${win.process}`}
+                            className="hidden sm:block px-1.5 py-1 rounded-md bg-white border border-slate-200 text-[10px] text-slate-600 focus:outline-none focus:border-rose-500"
+                          >
+                            {PRIMARY_CATEGORIES.map((cat) => (
+                              <option key={cat} value={cat}>
+                                {CATEGORY_META[cat].shortLabel}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <span className="hidden sm:block text-[10px] text-slate-400">
+                            Tanpa aturan
+                          </span>
+                        )}
 
                         <button
                           type="button"
-                          disabled={busyAction}
+                          disabled={
+                            busyAction || (!win.matchedRule && !win.isTracked)
+                          }
                           onClick={() => void handleToggleWindowApp(win)}
-                          title={isAppOn ? 'Matikan tracking' : 'Aktifkan tracking'}
-                          className={`relative w-9 h-5 rounded-full transition shrink-0 cursor-pointer disabled:opacity-60 ${
+                          title={
+                            !win.matchedRule && !win.isTracked
+                              ? 'Tambahkan aturan deteksi dulu'
+                              : isAppOn
+                                ? 'Matikan tracking'
+                                : 'Aktifkan tracking'
+                          }
+                          className={`relative w-9 h-5 rounded-full transition shrink-0 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                             isAppOn ? 'bg-emerald-600' : 'bg-slate-300'
                           }`}
                         >
