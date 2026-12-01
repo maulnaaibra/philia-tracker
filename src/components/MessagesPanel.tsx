@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Send, MessageSquare, ArrowLeft, Search } from 'lucide-react';
+import { Send, MessageSquare, ArrowLeft, Search, Trash2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { supabase } from '../lib/supabase';
 import { UserAvatar } from './UserAvatar';
@@ -368,6 +368,35 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [thread]);
 
+
+  const handleDeleteConversation = async (peerId: string) => {
+    if (
+      !window.confirm(
+        'Hapus seluruh riwayat chat ini? Tidak bisa dibatalkan.'
+      )
+    ) {
+      return;
+    }
+    const mine = await supabase
+      .from('messages')
+      .delete()
+      .eq('sender_id', currentUserId)
+      .eq('recipient_id', peerId);
+    const theirs = await supabase
+      .from('messages')
+      .delete()
+      .eq('sender_id', peerId)
+      .eq('recipient_id', currentUserId);
+    if (mine.error || theirs.error) {
+      toast.error((mine.error ?? theirs.error)?.message || 'Gagal menghapus.');
+      return;
+    }
+    toast.success('Riwayat chat dihapus.');
+    if (activePeer === peerId) setActivePeer(null);
+    if (previewPeer?.id === peerId) setPreviewPeer(null);
+    await loadAll();
+  };
+
   const handleSend = async () => {
     const body = draft.trim();
     if (!body || !activePeer) return;
@@ -504,6 +533,24 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
                   {conversation.unread}
                 </span>
               )}
+              <span
+                role="button"
+                tabIndex={0}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void handleDeleteConversation(conversation.peerId);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.stopPropagation();
+                    void handleDeleteConversation(conversation.peerId);
+                  }
+                }}
+                title="Hapus riwayat chat"
+                className="shrink-0 p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </span>
             </button>
           );
         })
