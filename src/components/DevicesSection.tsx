@@ -129,6 +129,7 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
   const [showAnkiGuide, setShowAnkiGuide] = useState(false);
   const [showAddRule, setShowAddRule] = useState(false);
   const [showAllWindows, setShowAllWindows] = useState(false);
+  const [showExtensionGuide, setShowExtensionGuide] = useState(false);
 
   const [installPrompt, setInstallPrompt] =
     useState<BeforeInstallPromptEvent | null>(null);
@@ -404,6 +405,29 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
     return map;
   }, [ankiStats?.allDecksSummary]);
 
+  const handleToggleBrowserVerification = async (enabled: boolean) => {
+    if (!companionStatus?.config) return;
+    setBusyAction(true);
+    try {
+      const res = await saveCompanionConfig(companionUrl, {
+        ...companionStatus.config,
+        browserExtensionVerification: enabled,
+      });
+      if (res?.ok) {
+        toast.success(
+          enabled
+            ? 'Verifikasi video browser: ON'
+            : 'Verifikasi video browser: OFF'
+        );
+        onRefreshCompanion?.();
+      }
+    } catch {
+      toast.error('Gagal menyimpan pengaturan.');
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
   const handleTestAnki = useCallback(
     async (silent = false) => {
       setCheckingAnki(true);
@@ -591,7 +615,7 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
       ? `${idleSecondsValue} dtk`
       : `${Math.floor(idleSecondsValue / 60)} mnt`;
 
-  const LATEST_AGENT_VERSION = '2.3.1';
+  const LATEST_AGENT_VERSION = '2.3.3';
   const compareVersions = (a: string, b: string) => {
     const pa = a.split('.').map((n) => Number(n) || 0);
     const pb = b.split('.').map((n) => Number(n) || 0);
@@ -1822,34 +1846,87 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
             </div>
           </div>
 
-          <a
-            href={`${import.meta.env.BASE_URL}downloads/Philia-Browser-Extension.zip`}
-            download="Philia-Browser-Extension.zip"
-            className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-rose-600 text-white text-xs font-bold inline-flex items-center gap-1.5"
-          >
-            <Download className="w-3.5 h-3.5" />
-            Unduh Ekstensi (2 KB)
-          </a>
+          <div className="flex items-center justify-between gap-3 flex-wrap p-3 rounded-xl bg-slate-50 border border-slate-200/80">
+            <div className="min-w-0">
+              <div className="text-xs font-bold text-slate-900">
+                Verifikasi video browser
+              </div>
+              <div className="text-[11px] text-slate-500">
+                {companionStatus?.config?.browserExtensionVerification === false
+                  ? 'OFF — browser dihitung dari judul jendela saja.'
+                  : 'ON — hanya dihitung saat video benar-benar diputar.'}
+              </div>
+            </div>
+            <button
+              type="button"
+              disabled={busyAction || !companionStatus?.ok}
+              onClick={() =>
+                void handleToggleBrowserVerification(
+                  companionStatus?.config?.browserExtensionVerification === false
+                )
+              }
+              className={`relative w-11 h-6 rounded-full transition shrink-0 cursor-pointer disabled:opacity-40 ${
+                companionStatus?.config?.browserExtensionVerification === false
+                  ? 'bg-slate-300'
+                  : 'bg-emerald-600'
+              }`}
+            >
+              <span
+                className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-all ${
+                  companionStatus?.config?.browserExtensionVerification === false
+                    ? 'left-0.5'
+                    : 'left-[22px]'
+                }`}
+              />
+            </button>
+          </div>
 
-          <ol className="list-decimal pl-4 space-y-1 text-xs text-slate-600">
-            <li>Ekstrak ZIP-nya di folder permanen.</li>
-            <li>
-              Buka <span className="font-mono">chrome://extensions</span> (atau{' '}
-              <span className="font-mono">edge://extensions</span> /{' '}
-              <span className="font-mono">brave://extensions</span>).
-            </li>
-            <li>
-              Aktifkan <b>Developer mode</b> → klik <b>Load unpacked</b> → pilih
-              folder hasil ekstrak (yang berisi <span className="font-mono">manifest.json</span>).
-            </li>
-            <li>
-              Pastikan Agent Philia berjalan. Buka video → status akan terkirim ke
-              agent otomatis.
-            </li>
-          </ol>
-          <p className="text-[11px] text-slate-400">
-            Hanya mengirim status ke 127.0.0.1 (PC sendiri), tidak ke internet.
-          </p>
+          <button
+            type="button"
+            onClick={() => setShowExtensionGuide((v) => !v)}
+            className="text-[11px] font-bold text-rose-600 hover:text-rose-700 inline-flex items-center gap-1 cursor-pointer"
+          >
+            {showExtensionGuide ? (
+              <ChevronUp className="w-3.5 h-3.5" />
+            ) : (
+              <ChevronDown className="w-3.5 h-3.5" />
+            )}
+            {showExtensionGuide ? 'Sembunyikan' : 'Cara pasang ekstensi (sekali saja)'}
+          </button>
+
+          {showExtensionGuide && (
+            <div className="space-y-2.5">
+              <a
+                href={`${import.meta.env.BASE_URL}downloads/Philia-Browser-Extension.zip`}
+                download="Philia-Browser-Extension.zip"
+                className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-rose-600 text-white text-xs font-bold inline-flex items-center gap-1.5"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Unduh Ekstensi (2 KB)
+              </a>
+              <ol className="list-decimal pl-4 space-y-1 text-xs text-slate-600">
+                <li>Ekstrak ZIP-nya di folder permanen.</li>
+                <li>
+                  Buka <span className="font-mono">chrome://extensions</span>{' '}
+                  (atau <span className="font-mono">edge://extensions</span> /{' '}
+                  <span className="font-mono">brave://extensions</span>).
+                </li>
+                <li>
+                  Aktifkan <b>Developer mode</b> → <b>Load unpacked</b> → pilih
+                  folder hasil ekstrak (berisi{' '}
+                  <span className="font-mono">manifest.json</span>).
+                </li>
+                <li>
+                  Pastikan Agent Philia berjalan. Buka video → status terkirim
+                  otomatis.
+                </li>
+              </ol>
+              <p className="text-[11px] text-slate-400">
+                Hanya mengirim status ke 127.0.0.1 (PC sendiri), tidak ke
+                internet.
+              </p>
+            </div>
+          )}
         </div>
       </div>
     </div>

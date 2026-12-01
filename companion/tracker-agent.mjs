@@ -149,6 +149,7 @@ const DEFAULT_CONFIG = {
   minSessionMinutes: 1,
   inactivityCommitSeconds: 180,
   trackBackgroundWindows: true,
+  browserExtensionVerification: true,
   disabledProcesses: [],
   rules: DEFAULT_RULES,
 };
@@ -212,6 +213,10 @@ function upgradeAndMergeConfig(loaded) {
     trackBackgroundWindows:
       typeof loaded.trackBackgroundWindows === 'boolean'
         ? loaded.trackBackgroundWindows
+        : true,
+    browserExtensionVerification:
+      typeof loaded.browserExtensionVerification === 'boolean'
+        ? loaded.browserExtensionVerification
         : true,
     disabledProcesses: Array.isArray(loaded.disabledProcesses)
       ? loaded.disabledProcesses.map((p) => String(p).toLowerCase())
@@ -345,6 +350,9 @@ function isProcessDisabled(processName) {
   return list.includes(String(processName).toLowerCase());
 }
 
+const UTILITY_WINDOW_RE =
+  /(overlay|オーバーレイ|snipingtool|sniping tool|picture-in-picture|mini player|always on top)/i;
+
 function matchWindowRule(processName, windowTitle) {
   if (!processName && !windowTitle) return null;
   if (isTrackerDashboardWindow(windowTitle)) return null;
@@ -453,7 +461,9 @@ function selectTargetWindow(fgProc, fgTitle, rawOpenWindows) {
     const proc = String(w.process || '');
     const title = String(w.title || '');
     const procDisabled = isProcessDisabled(proc);
-    const rule = matchWindowRule(proc, title);
+    // Jendela utilitas/overlay (mis. SnipingTool) bukan media & bukan sesi review.
+    const isUtilityWindow = UTILITY_WINDOW_RE.test(title);
+    const rule = isUtilityWindow ? null : matchWindowRule(proc, title);
     annotated.push({
       hwnd: Number(w.hwnd || 0),
       pid: Number(w.pid || 0),
@@ -780,7 +790,7 @@ function handleWindowSample(sample) {
   }
 
   // Ekstensi browser Philia: pastikan video benar-benar diputar.
-  if (isBrowserProcess(targetProc)) {
+  if (isBrowserProcess(targetProc) && config.browserExtensionVerification !== false) {
     const fresh = browserMediaState.ts && Date.now() - browserMediaState.ts < 15000;
     if (fresh) {
       const stateTitle = browserMediaState.title.toLowerCase();
@@ -1291,7 +1301,7 @@ const server = http.createServer(async (req, res) => {
     reclaimExpiredClaims();
     sendJson(req, res, 200, {
       ok: true,
-      version: '2.3.1',
+      version: '2.3.3',
       deviceName: DEVICE_NAME,
       platform: process.platform,
       trackingEnabled,
@@ -1305,7 +1315,7 @@ const server = http.createServer(async (req, res) => {
     reclaimExpiredClaims();
     sendJson(req, res, 200, {
       ok: true,
-      version: '2.3.1',
+      version: '2.3.3',
       deviceName: DEVICE_NAME,
       trackingEnabled,
       uptimeSeconds: Math.round((Date.now() - STARTED_AT) / 1000),

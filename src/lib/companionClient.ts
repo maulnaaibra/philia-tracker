@@ -24,6 +24,7 @@ export interface CompanionConfig {
   minSessionMinutes: number;
   inactivityCommitSeconds: number;
   trackBackgroundWindows?: boolean;
+  browserExtensionVerification?: boolean;
   disabledProcesses?: string[];
   rules: TrackerRule[];
 }
