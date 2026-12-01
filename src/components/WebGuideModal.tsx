@@ -144,6 +144,7 @@ const SECTIONS: GuideSection[] = [
       'MPV paling akurat: tambahkan input-ipc-server=\\\\.\\pipe\\mpv-philia ke mpv.conf — sesi hanya dihitung saat video benar-benar diputar.',
       'Anki hanya dihitung saat ada kartu yang sedang direview (butuh add-on AnkiConnect kode 2055492159).',
       'AnkiConnect: buka Anki + add-on kode 2055492159; kalau ditolak, klik "Minta Izin Anki" atau tambahkan origin di webCorsOriginList.',
+      'Ekstensi browser Philia (unduh di Devices) membuat sesi YouTube/Netflix akurat: hanya dihitung saat video diputar.',
       'Di HP tidak ada deteksi otomatis — gunakan timer di Overview atau Catat Sesi.',
     ],
   },

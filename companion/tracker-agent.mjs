@@ -615,6 +615,7 @@ function selectTargetWindow(fgProc, fgTitle, rawOpenWindows) {
 // ==== Verifikasi pemutar media (lebih pintar dari judul jendela) ====
 let mpvStatus = { available: false, playing: false, title: '' };
 let ankiStatus = { available: false, active: false };
+let browserMediaState = { playing: false, title: '', url: '', ts: 0 };
 
 function queryMpv(command) {
   return new Promise((resolve) => {
@@ -776,6 +777,28 @@ function handleWindowSample(sample) {
   if (procKey.includes('anki') && ankiStatus.available && !ankiStatus.active) {
     rule = null;
     source = 'none';
+  }
+
+  // Ekstensi browser Philia: pastikan video benar-benar diputar.
+  if (isBrowserProcess(targetProc)) {
+    const fresh = browserMediaState.ts && Date.now() - browserMediaState.ts < 15000;
+    if (fresh) {
+      const stateTitle = browserMediaState.title.toLowerCase();
+      const fgTitleLower = fgTitle.toLowerCase();
+      const frag = stateTitle.slice(0, 12);
+      const matches =
+        Boolean(frag) &&
+        (fgTitleLower.includes(frag) ||
+          stateTitle.includes(fgTitleLower.slice(0, 12)));
+      if (matches) {
+        if (!browserMediaState.playing) {
+          rule = null;
+          source = 'none';
+        } else if (browserMediaState.title) {
+          targetTitle = browserMediaState.title;
+        }
+      }
+    }
   }
 
   openWindows = annotated.map(({ _rule, ...rest }) => ({
@@ -1268,7 +1291,7 @@ const server = http.createServer(async (req, res) => {
     reclaimExpiredClaims();
     sendJson(req, res, 200, {
       ok: true,
-      version: '2.3.0',
+      version: '2.3.1',
       deviceName: DEVICE_NAME,
       platform: process.platform,
       trackingEnabled,
@@ -1282,7 +1305,7 @@ const server = http.createServer(async (req, res) => {
     reclaimExpiredClaims();
     sendJson(req, res, 200, {
       ok: true,
-      version: '2.3.0',
+      version: '2.3.1',
       deviceName: DEVICE_NAME,
       trackingEnabled,
       uptimeSeconds: Math.round((Date.now() - STARTED_AT) / 1000),
@@ -1687,6 +1710,23 @@ const server = http.createServer(async (req, res) => {
     } catch {
       sendJson(req, res, 400, { ok: false, error: 'Format JSON tidak valid' });
     }
+    return;
+  }
+
+  if (req.method === 'POST' && reqPath === '/media-state') {
+    const raw = await readRequestBody(req);
+    try {
+      const payload = JSON.parse(raw || '{}');
+      browserMediaState = {
+        playing: Boolean(payload.playing),
+        title: String(payload.title || '').slice(0, 300),
+        url: String(payload.url || '').slice(0, 500),
+        ts: Date.now(),
+      };
+    } catch {
+      // ignore invalid payload
+    }
+    sendJson(req, res, 200, { ok: true });
     return;
   }
 

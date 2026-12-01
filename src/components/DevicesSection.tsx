@@ -591,7 +591,7 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
       ? `${idleSecondsValue} dtk`
       : `${Math.floor(idleSecondsValue / 60)} mnt`;
 
-  const LATEST_AGENT_VERSION = '2.3.0';
+  const LATEST_AGENT_VERSION = '2.3.1';
   const compareVersions = (a: string, b: string) => {
     const pa = a.split('.').map((n) => Number(n) || 0);
     const pb = b.split('.').map((n) => Number(n) || 0);
@@ -1804,6 +1804,52 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
               agar Philia Tracker tampil full-screen seperti aplikasi native.
             </div>
           )}
+        </div>
+
+        <div className="card-pro p-5 space-y-4 lg:col-span-2">
+          <div className="flex items-start gap-3">
+            <div className="p-2.5 rounded-xl bg-sky-50 border border-sky-200 text-sky-600">
+              <Sparkles className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="font-semibold text-slate-900">
+                Ekstensi Browser (Philia)
+              </h3>
+              <p className="text-xs text-slate-500 mt-1">
+                Membuat tracking browser/YouTube/Netflix akurat: sesi hanya
+                dihitung saat video benar-benar diputar, berhenti saat di-pause.
+              </p>
+            </div>
+          </div>
+
+          <a
+            href={`${import.meta.env.BASE_URL}downloads/Philia-Browser-Extension.zip`}
+            download="Philia-Browser-Extension.zip"
+            className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-rose-600 text-white text-xs font-bold inline-flex items-center gap-1.5"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Unduh Ekstensi (2 KB)
+          </a>
+
+          <ol className="list-decimal pl-4 space-y-1 text-xs text-slate-600">
+            <li>Ekstrak ZIP-nya di folder permanen.</li>
+            <li>
+              Buka <span className="font-mono">chrome://extensions</span> (atau{' '}
+              <span className="font-mono">edge://extensions</span> /{' '}
+              <span className="font-mono">brave://extensions</span>).
+            </li>
+            <li>
+              Aktifkan <b>Developer mode</b> → klik <b>Load unpacked</b> → pilih
+              folder hasil ekstrak (yang berisi <span className="font-mono">manifest.json</span>).
+            </li>
+            <li>
+              Pastikan Agent Philia berjalan. Buka video → status akan terkirim ke
+              agent otomatis.
+            </li>
+          </ol>
+          <p className="text-[11px] text-slate-400">
+            Hanya mengirim status ke 127.0.0.1 (PC sendiri), tidak ke internet.
+          </p>
         </div>
       </div>
     </div>
