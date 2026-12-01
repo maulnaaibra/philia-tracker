@@ -119,6 +119,21 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
     };
   }, [loadAll]);
 
+  // Fallback polling: realtime bisa tertunda saat tab/HP di-background.
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState === 'visible') void loadAll();
+    };
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    const timer = window.setInterval(refresh, 12000);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [loadAll]);
+
   const conversations = useMemo<Conversation[]>(() => {
     const map = new Map<string, Conversation>();
     rows.forEach((row) => {
