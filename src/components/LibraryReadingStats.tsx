@@ -104,7 +104,9 @@ export const LibraryReadingStats: React.FC<LibraryReadingStatsProps> = ({
     };
   }, [readingLogs]);
 
-  const [historyMode, setHistoryMode] = useState<'daily' | 'monthly'>('monthly');
+  const [historyMode, setHistoryMode] = useState<
+    'daily' | 'monthly' | 'yearly'
+  >('monthly');
 
   const history = useMemo(() => {
     const daily = new Map<
@@ -119,6 +121,17 @@ export const LibraryReadingStats: React.FC<LibraryReadingStatsProps> = ({
         chars: number;
         sessions: number;
         days: Set<string>;
+      }
+    >();
+    const yearly = new Map<
+      string,
+      {
+        key: string;
+        minutes: number;
+        chars: number;
+        sessions: number;
+        days: Set<string>;
+        months: Set<string>;
       }
     >();
 
@@ -143,11 +156,30 @@ export const LibraryReadingStats: React.FC<LibraryReadingStatsProps> = ({
       month.sessions += 1;
       month.days.add(log.logged_date);
       monthly.set(monthKey, month);
+
+      const yearKey = log.logged_date.slice(0, 4);
+      const year =
+        yearly.get(yearKey) ??
+        {
+          key: yearKey,
+          minutes: 0,
+          chars: 0,
+          sessions: 0,
+          days: new Set<string>(),
+          months: new Set<string>(),
+        };
+      year.minutes += minutes;
+      year.chars += chars;
+      year.sessions += 1;
+      year.days.add(log.logged_date);
+      year.months.add(monthKey);
+      yearly.set(yearKey, year);
     });
 
     return {
       daily: [...daily.values()].sort((a, b) => b.key.localeCompare(a.key)),
       monthly: [...monthly.values()].sort((a, b) => b.key.localeCompare(a.key)),
+      yearly: [...yearly.values()].sort((a, b) => b.key.localeCompare(a.key)),
     };
   }, [readingLogs]);
 
@@ -237,11 +269,22 @@ export const LibraryReadingStats: React.FC<LibraryReadingStatsProps> = ({
               Riwayat Baca
             </div>
             <div className="text-[11px] text-slate-500">
-              {history.daily.length} hari • {history.monthly.length} bulan
-              tercatat
+              {history.daily.length} hari • {history.monthly.length} bulan •{' '}
+              {history.yearly.length} tahun tercatat
             </div>
           </div>
           <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setHistoryMode('yearly')}
+              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
+                historyMode === 'yearly'
+                  ? 'bg-slate-900 text-white border-slate-900'
+                  : 'bg-white text-slate-600 border-slate-200 hover:border-rose-300'
+              }`}
+            >
+              Tahunan
+            </button>
             <button
               type="button"
               onClick={() => setHistoryMode('monthly')}
@@ -268,7 +311,28 @@ export const LibraryReadingStats: React.FC<LibraryReadingStatsProps> = ({
         </div>
 
         <div className="max-h-80 overflow-y-auto space-y-1.5 pr-1">
-          {historyMode === 'monthly'
+          {historyMode === 'yearly'
+            ? history.yearly.map((year) => (
+                <div
+                  key={year.key}
+                  className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-slate-900">
+                      Tahun {year.key}
+                    </div>
+                    <div className="text-[11px] text-slate-500">
+                      {year.months.size} bulan • {year.days.size} hari •{' '}
+                      {year.sessions} sesi •{' '}
+                      {year.chars.toLocaleString('id-ID')} karakter
+                    </div>
+                  </div>
+                  <div className="text-xs font-extrabold font-mono text-rose-600 shrink-0">
+                    {formatDuration(year.minutes)}
+                  </div>
+                </div>
+              ))
+            : historyMode === 'monthly'
             ? history.monthly.map((month) => (
                 <div
                   key={month.key}
