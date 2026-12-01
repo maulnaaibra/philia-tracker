@@ -43,9 +43,34 @@ export const LinkedAccountsSection: React.FC = () => {
     setLoading(false);
   }, []);
 
+
+  const syncDiscordProfile = useCallback(async () => {
+    const { data: userData } = await supabase.auth.getUser();
+    const user = userData.user;
+    if (!user) return;
+    const discord = (user.identities ?? []).find(
+      (i) => i.provider === 'discord'
+    );
+    if (!discord) return;
+    const meta = (discord.identity_data ?? {}) as Record<string, unknown>;
+    const avatar =
+      (meta.avatar_url as string) || (meta.picture as string) || '';
+    const handle =
+      (meta.user_name as string) ||
+      (meta.preferred_username as string) ||
+      (meta.username as string) ||
+      '';
+    const patch: Record<string, string> = {};
+    if (avatar) patch.avatar_url = avatar;
+    if (handle) patch.discord_handle = handle;
+    if (!Object.keys(patch).length) return;
+    await supabase.from('profiles').update(patch).eq('id', user.id);
+  }, []);
+
   useEffect(() => {
     void load();
-  }, [load]);
+    void syncDiscordProfile();
+  }, [load, syncDiscordProfile]);
 
   const connect = async (provider: 'discord' | 'google') => {
     setBusy(provider);

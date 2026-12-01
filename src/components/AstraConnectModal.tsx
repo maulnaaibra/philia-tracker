@@ -277,6 +277,7 @@ export const AstraConnectModal: React.FC<AstraConnectModalProps> = ({
           </label>
         </div>
 
+        {false && (
         <div className="space-y-2">
           <div className="text-[11px] font-bold text-slate-600">
             Skor Ujian astraJLPT (opsional)
@@ -340,6 +341,8 @@ export const AstraConnectModal: React.FC<AstraConnectModalProps> = ({
           </label>
         </div>
 
+        )}
+
         <button
           type="button"
           onClick={() => void handleSave()}
@@ -350,6 +353,7 @@ export const AstraConnectModal: React.FC<AstraConnectModalProps> = ({
           {saving ? 'Menyimpan...' : 'Simpan Koneksi & Skor'}
         </button>
 
+        {false && (
         <div className="pt-4 border-t border-slate-100 space-y-3">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <div>
@@ -413,6 +417,7 @@ export const AstraConnectModal: React.FC<AstraConnectModalProps> = ({
             {syncing ? 'Menyinkronkan...' : 'Sinkronkan Data Tempelan'}
           </button>
         </div>
+        )}
       </div>
     </div>
   );
