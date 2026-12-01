@@ -723,6 +723,11 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
                 → kembali ke sini dan klik{' '}
                 <span className="font-semibold">Cek Koneksi</span>.
               </p>
+              <p className="text-[11px] text-emerald-700 mt-1">
+                Web Philia boleh ditutup — agent tetap merekam sesi dan
+                menyimpannya ke antrean, lalu masuk otomatis saat web dibuka
+                lagi.
+              </p>
             </div>
           </div>
 
