@@ -332,6 +332,7 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
                 onClick={() => {
                   setActivePeer(result.id);
                   setProfiles((prev) => ({ ...prev, [result.id]: result }));
+                  setPane('profile');
                   setSearchQuery('');
                   setSearchResults([]);
                 }}
@@ -370,7 +371,10 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
             <button
               key={conversation.peerId}
               type="button"
-              onClick={() => setActivePeer(conversation.peerId)}
+              onClick={() => {
+                  setActivePeer(conversation.peerId);
+                  setPane('profile');
+                }}
               className={`w-full text-left px-2.5 py-2 rounded-xl flex items-center gap-2.5 transition cursor-pointer ${
                 activePeer === conversation.peerId
                   ? 'bg-rose-50 border border-rose-200'
@@ -434,7 +438,7 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
                 </button>
               )}
             </div>
-            <div className="pt-2 overflow-y-auto max-h-[70vh]">
+            <div className="pt-2 overflow-y-auto min-h-[520px]">
               {peerSnapshotLoading ? (
                 <div className="card-pro p-6 text-sm text-slate-500">
                   Memuat dashboard…
