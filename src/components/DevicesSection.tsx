@@ -670,22 +670,13 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
 
           <div className="flex items-center gap-2 flex-wrap">
             <a
-              href="https://github.com/maulnaaibra/philia-tracker/releases/latest/download/Philia.Tracker.Setup.0.1.0.exe"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-rose-600 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition"
-            >
-              <Download className="w-3.5 h-3.5" />
-              Unduh Agent (.EXE)
-            </a>
-            <a
               href="https://github.com/maulnaaibra/philia-tracker/releases/latest/download/PhiliaCompanionLite.zip"
               target="_blank"
               rel="noopener noreferrer"
-              className="px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:border-rose-300 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition"
+              className="btn-crimson px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5"
             >
               <Download className="w-3.5 h-3.5" />
-              Agent Lite (.ZIP)
+              Unduh Agent (37 MB, .ZIP)
             </a>
             {!connected && (
               <button
