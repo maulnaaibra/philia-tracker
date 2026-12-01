@@ -858,6 +858,10 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
         dest.alternatives[0]?.url ||
         dest.primary.url;
 
+    const anoboyAlt = dest.alternatives.find(
+      (alt) => /anoboy/i.test(alt.siteName) || /anoboy/i.test(alt.url)
+    );
+
     const episodeNumbers =
       totalEpisodes > 0
         ? Array.from({ length: Math.min(totalEpisodes, 48) }, (_, i) => i + 1)
@@ -1121,6 +1125,27 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
                           )}`
                         : `(${dest.primary.siteName})`}
                     </span>
+                  </a>
+                )}
+
+                {anoboyAlt && (
+                  <a
+                    href={anoboyAlt.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() =>
+                      handleExternalLaunch(
+                        selectedDetail.title,
+                        anoboyAlt.siteName,
+                        selectedDetail.category,
+                        anoboyAlt.url
+                      )
+                    }
+                    title={anoboyAlt.description}
+                    className="px-4 py-3 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-200 text-sm font-bold inline-flex items-center gap-2 transition"
+                  >
+                    <ExternalLink className="w-4 h-4" />
+                    Anoboy (Sub Indo)
                   </a>
                 )}
 
