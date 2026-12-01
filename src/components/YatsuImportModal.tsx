@@ -211,6 +211,7 @@ export const YatsuImportModal: React.FC<YatsuImportModalProps> = ({
           category: 'light_novel',
           duration_minutes: Math.max(1, Math.ceil(entry.seconds / 60)),
           cards_mined: 0,
+          characters_read: entry.chars,
           notes: `Impor Yatsu • ${entry.chars.toLocaleString('id-ID')} karakter`,
           logged_date: entry.dateKey,
         }));

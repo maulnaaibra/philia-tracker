@@ -18,6 +18,7 @@ import {
   FileUp,
   FileArchive,
   FolderInput,
+  Gauge,
   HardDrive,
   History,
   Library,
@@ -60,18 +61,22 @@ import {
   type NovelReaderTarget,
 } from './JapaneseNovelReaderModal';
 import { YatsuImportModal } from './YatsuImportModal';
+import { LibraryReadingStats } from './LibraryReadingStats';
 import { type SheetCatalogItem } from './MediaCatalogBrowser';
+import type { ImmersionLog } from '../types';
 import { MediaCover } from './MediaCover';
 
 interface LibrarySectionProps {
   userId?: string;
+  logs?: ImmersionLog[];
+  dailyGoal?: number;
   onLogReadingSession: (title: string, durationMinutes: number) => void;
   onOpenCatalogItem: (title: string) => void;
   onGoToCatalog: () => void;
   onImportedProgress?: () => void;
 }
 
-type LibrarySubTab = 'novels' | 'watchlist';
+type LibrarySubTab = 'novels' | 'watchlist' | 'stats';
 type NovelSortMode = 'recent' | 'progress' | 'title';
 
 const ALL_CATALOG_ITEMS = rawCatalog as SheetCatalogItem[];
@@ -117,6 +122,8 @@ function formatCheckpointParts(sb: StoredNovelSummary): string {
 
 export const LibrarySection: React.FC<LibrarySectionProps> = ({
   userId,
+  logs = [],
+  dailyGoal = 0,
   onLogReadingSession,
   onOpenCatalogItem,
   onGoToCatalog,
@@ -558,9 +565,25 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
               <Bookmark className="w-3.5 h-3.5" />
               <span>Daftar Saya / Watchlist ({watchlistIds.length})</span>
             </button>
+            <button
+              type="button"
+              onClick={() => setSubTab('stats')}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold border inline-flex items-center gap-1.5 transition cursor-pointer ${
+                subTab === 'stats'
+                  ? 'bg-slate-900 text-white border-slate-900'
+                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-rose-300'
+              }`}
+            >
+              <Gauge className="w-3.5 h-3.5" />
+              <span>Statistik Baca</span>
+            </button>
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap">
+          <div
+            className={`flex items-center gap-2 flex-wrap ${
+              subTab === 'stats' ? 'hidden' : ''
+            }`}
+          >
             <div className="relative flex-1 sm:w-64">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
               <input
@@ -955,6 +978,8 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
             <span>Buka Katalog Media</span>
           </button>
         </div>
+      ) : subTab === 'stats' ? (
+        <LibraryReadingStats logs={logs} dailyGoal={dailyGoal} />
       ) : (
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
           {watchlistItems.map((item) => {

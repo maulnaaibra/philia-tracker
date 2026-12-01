@@ -2297,6 +2297,8 @@ export const DashboardPage: React.FC = () => {
           <LibrarySection
             key="tab-library"
             userId={user?.id}
+            logs={logs}
+            dailyGoal={stats.dailyGoal}
             onLogReadingSession={(title, mins) =>
               openNewLogModal({
                 title,
