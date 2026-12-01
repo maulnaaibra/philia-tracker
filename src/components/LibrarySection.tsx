@@ -16,6 +16,7 @@ import {
   Download,
   ExternalLink,
   FileUp,
+  FileArchive,
   FolderInput,
   HardDrive,
   History,
@@ -58,6 +59,7 @@ import {
   JapaneseNovelReaderModal,
   type NovelReaderTarget,
 } from './JapaneseNovelReaderModal';
+import { YatsuImportModal } from './YatsuImportModal';
 import { type SheetCatalogItem } from './MediaCatalogBrowser';
 import { MediaCover } from './MediaCover';
 
@@ -66,6 +68,7 @@ interface LibrarySectionProps {
   onLogReadingSession: (title: string, durationMinutes: number) => void;
   onOpenCatalogItem: (title: string) => void;
   onGoToCatalog: () => void;
+  onImportedProgress?: () => void;
 }
 
 type LibrarySubTab = 'novels' | 'watchlist';
@@ -117,11 +120,13 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
   onLogReadingSession,
   onOpenCatalogItem,
   onGoToCatalog,
+  onImportedProgress,
 }) => {
   const uploadInputRef = useRef<HTMLInputElement | null>(null);
   const backupInputRef = useRef<HTMLInputElement | null>(null);
 
   const [savedNovels, setSavedNovels] = useState<StoredNovelSummary[]>([]);
+  const [yatsuImportOpen, setYatsuImportOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [lastOpenedKey, setLastOpenedKeyState] = useState<string>(
     getLastOpenedNovelKey
@@ -503,6 +508,15 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
             >
               <Download className="w-3.5 h-3.5" />
               <span>Backup (.json)</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setYatsuImportOpen(true)}
+              className="px-3 py-2 rounded-xl bg-white border border-slate-200 hover:border-sky-400 text-xs font-bold text-slate-700 hover:text-sky-600 inline-flex items-center gap-1.5 transition cursor-pointer"
+            >
+              <FileArchive className="w-3.5 h-3.5" />
+              <span>Impor Yatsu</span>
             </button>
 
             <button
@@ -1015,6 +1029,13 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
           }}
         />
       )}
+
+      <YatsuImportModal
+        open={yatsuImportOpen}
+        onClose={() => setYatsuImportOpen(false)}
+        userId={userId}
+        onImported={() => onImportedProgress?.()}
+      />
     </div>
   );
 };

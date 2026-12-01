@@ -229,6 +229,7 @@ export const DashboardPage: React.FC = () => {
     useState<ExtendedUserProfile | null>(null);
   const [logs, setLogs] = useState<ImmersionLog[]>([]);
   const [loadingLogs, setLoadingLogs] = useState(true);
+  const [logsVersion, setLogsVersion] = useState(0);
   const [goals, setGoals] = useState<CustomGoal[]>(() =>
     loadUserGoals(user?.id ?? 'default')
   );
@@ -422,7 +423,7 @@ export const DashboardPage: React.FC = () => {
     return () => {
       active = false;
     };
-  }, [user]);
+  }, [user, logsVersion]);
 
   useEffect(() => {
     if (!user?.id) return;
@@ -2308,6 +2309,7 @@ export const DashboardPage: React.FC = () => {
               setActiveTab('catalog');
             }}
             onGoToCatalog={() => setActiveTab('catalog')}
+            onImportedProgress={() => setLogsVersion((v) => v + 1)}
           />
         ) : activeTab === 'catalog' ? (
           <div key="tab-catalog" className="space-y-4 animate-tab-in">
