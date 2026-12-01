@@ -20,7 +20,7 @@ function detectAppIconSrc(title: string, source?: string): string | null {
 
   if (hay.includes('fushi')) return local('fushi.png');
   if (hay.includes('yatsu')) return local('yatsu.png');
-  if (hay.includes('anki')) return local('anki.svg');
+  if (hay.includes('anki')) return local('anki.png');
   if (hay.includes('spotify')) return local('spotify.svg');
   if (hay.includes('youtube')) return local('youtube.svg');
   if (hay.includes('netflix')) return local('netflix.svg');

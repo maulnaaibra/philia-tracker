@@ -41,7 +41,7 @@ function resolveIcon(processName?: string | null, title?: string | null): IconIn
 
   if (hay.includes('fushi')) return icon('fushi.png');
   if (hay.includes('yatsu')) return icon('yatsu.png');
-  if (hay.includes('anki')) return icon('anki.svg');
+  if (hay.includes('anki')) return icon('anki.png');
   if (hay.includes('mpv')) return icon('mpv.svg');
   if (hay.includes('vlc') || hay.includes('potplayer'))
     return icon('vlc.svg');

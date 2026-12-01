@@ -4,6 +4,8 @@ import {
   Clock,
   Eraser,
   Loader2,
+  Pause,
+  Play,
   Save,
   Timer as TimerIcon,
   Type,
@@ -18,7 +20,6 @@ interface TexthookerSectionProps {
 }
 
 const TEXT_KEY = 'philia_texthooker_text_v1';
-const START_KEY = 'philia_texthooker_start_v1';
 
 const CATEGORIES: Array<{ id: PrimaryMediaCategory; label: string }> = [
   { id: 'visual_novel', label: 'Visual Novel' },
@@ -52,14 +53,8 @@ export const TexthookerSection: React.FC<TexthookerSectionProps> = ({
       return '';
     }
   });
-  const [startedAt, setStartedAt] = useState<number | null>(() => {
-    try {
-      const raw = Number(localStorage.getItem(START_KEY) || 0);
-      return raw > 0 ? raw : null;
-    } catch {
-      return null;
-    }
-  });
+  const [elapsedBase, setElapsedBase] = useState(0);
+  const [runStart, setRunStart] = useState<number | null>(null);
   const [now, setNow] = useState(Date.now());
   const [title, setTitle] = useState('');
   const [category, setCategory] =
@@ -80,25 +75,25 @@ export const TexthookerSection: React.FC<TexthookerSectionProps> = ({
     }
   }, [text]);
 
-  useEffect(() => {
-    try {
-      if (startedAt) localStorage.setItem(START_KEY, String(startedAt));
-      else localStorage.removeItem(START_KEY);
-    } catch {
-      // ignore
-    }
-  }, [startedAt]);
-
   const chars = useMemo(() => countChars(text), [text]);
   const uniqueChars = useMemo(() => new Set(text.replace(/\s/g, '')).size, [text]);
-  const elapsedMs = startedAt ? now - startedAt : 0;
+  const elapsedMs =
+    elapsedBase + (runStart !== null ? Math.max(0, now - runStart) : 0);
   const minutes = Math.floor(elapsedMs / 60000);
   const perMinute = minutes > 0 ? Math.round(chars / minutes) : 0;
 
   const handleChange = (value: string) => {
     setText(value);
-    if (!startedAt && countChars(value) > 0) {
-      setStartedAt(Date.now());
+  };
+
+  const handleToggleTimer = () => {
+    if (runStart !== null) {
+      setElapsedBase((prev) => prev + Math.max(0, Date.now() - runStart));
+      setRunStart(null);
+      setNow(Date.now());
+    } else {
+      setRunStart(Date.now());
+      setNow(Date.now());
     }
   };
 
@@ -107,7 +102,9 @@ export const TexthookerSection: React.FC<TexthookerSectionProps> = ({
       return;
     }
     setText('');
-    setStartedAt(null);
+    setElapsedBase(0);
+    setRunStart(null);
+    setNow(Date.now());
   };
 
   const handleSave = async () => {
@@ -145,7 +142,9 @@ export const TexthookerSection: React.FC<TexthookerSectionProps> = ({
       );
       onSaved?.();
       setText('');
-      setStartedAt(null);
+      setElapsedBase(0);
+      setRunStart(null);
+      setNow(Date.now());
       setTitle('');
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Gagal menyimpan sesi.');
@@ -172,6 +171,22 @@ export const TexthookerSection: React.FC<TexthookerSectionProps> = ({
               <TimerIcon className="w-3.5 h-3.5" />
               {formatDuration(elapsedMs)}
             </span>
+            <button
+              type="button"
+              onClick={handleToggleTimer}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer ${
+                runStart !== null
+                  ? 'bg-amber-500 hover:bg-amber-600 text-white'
+                  : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+              }`}
+            >
+              {runStart !== null ? (
+                <Pause className="w-3.5 h-3.5" />
+              ) : (
+                <Play className="w-3.5 h-3.5" />
+              )}
+              {runStart !== null ? 'Jeda' : elapsedBase > 0 ? 'Lanjut' : 'Mulai'}
+            </button>
             <button
               type="button"
               onClick={handleClear}
@@ -278,8 +293,8 @@ export const TexthookerSection: React.FC<TexthookerSectionProps> = ({
         <BookOpen className="w-4 h-4 text-rose-600 shrink-0" />
         <p>
           Tips: gunakan fitur salin teks dari Yomitan/Anki atau clipboard
-          texthooker, tempel di sini, lalu simpan. Timer mulai otomatis saat teks
-          pertama masuk dan karakter dihitung tanpa spasi.
+          texthooker, tempel di sini, lalu tekan Mulai saat mulai membaca dan
+          Simpan Sesi saat selesai. Timer tidak berjalan otomatis.
         </p>
       </div>
     </div>

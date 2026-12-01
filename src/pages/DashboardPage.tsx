@@ -109,6 +109,7 @@ import { DevicesSection } from '../components/DevicesSection';
 import { LibrarySection } from '../components/LibrarySection';
 import { MessagesPanel } from '../components/MessagesPanel';
 import { TexthookerSection } from '../components/TexthookerSection';
+import { FeedEngagement } from '../components/FeedEngagement';
 import { MediaCatalogBrowser } from '../components/MediaCatalogBrowser';
 import { pullCloudLibraryState } from '../lib/libraryCloudSync';
 import { PhiliaLogo } from '../components/PhiliaLogo';
@@ -2299,7 +2300,7 @@ export const DashboardPage: React.FC = () => {
                   {communityFeed.map((item) => (
                     <div
                       key={item.id}
-                      className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center gap-3"
+                      className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 flex flex-wrap items-center gap-3"
                     >
                       <MediaCover
                         title={item.title}
@@ -2332,6 +2333,12 @@ export const DashboardPage: React.FC = () => {
                         <div className="text-[10px] font-mono text-slate-500 mt-0.5">
                           +{item.minutes} mnt • {item.timeAgo}
                         </div>
+                      </div>
+                      <div className="w-full">
+                        <FeedEngagement
+                          logId={item.id}
+                          currentUserId={user?.id}
+                        />
                       </div>
                     </div>
                   ))}
