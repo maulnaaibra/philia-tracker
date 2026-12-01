@@ -2436,6 +2436,7 @@ export const DashboardPage: React.FC = () => {
               snapshot={activeProfileSnapshot}
               logs={inspectedMemberId ? undefined : logs}
               isOwnProfile={!inspectedMemberId}
+              xpInfo={inspectedMemberId ? undefined : levelInfo}
               communityMembers={rankedLeaderboard}
               onSaveProfile={handleSaveProfileMeta}
               onInspectMember={(memberId) => setInspectedMemberId(memberId)}

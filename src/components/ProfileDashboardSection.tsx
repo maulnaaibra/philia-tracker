@@ -129,6 +129,14 @@ interface ProfileDashboardSectionProps {
   logs?: ImmersionLog[];
   isOwnProfile: boolean;
   communityMembers?: CommunityLearner[];
+  xpInfo?: {
+    level: number;
+    title: string;
+    xp: number;
+    progressPct: number;
+    currentLevelXp: number;
+    nextLevelXp: number;
+  } | null;
   /** 'embedded' = tampilkan dashboard penuh di dalam kotak sempit (mis. panel chat). */
   layout?: 'full' | 'embedded';
   onSaveProfile?: (
@@ -145,6 +153,7 @@ export const ProfileDashboardSection: React.FC<
   isOwnProfile,
   communityMembers,
   layout = 'full',
+  xpInfo,
   onSaveProfile,
   onInspectMember,
 }) => {
@@ -855,6 +864,26 @@ export const ProfileDashboardSection: React.FC<
                     </>
                   )}
                 </div>
+
+                {xpInfo && (
+                  <div className="flex items-center gap-2 flex-wrap pt-1">
+                    <span className="px-2 py-0.5 rounded-md bg-gradient-to-r from-amber-400 to-rose-500 text-white text-[10px] font-extrabold">
+                      Lv {xpInfo.level} • {xpInfo.title}
+                    </span>
+                    <span className="text-[10px] font-mono text-slate-500">
+                      {xpInfo.xp.toLocaleString('id-ID')} EXP
+                    </span>
+                    <div className="h-1.5 w-28 rounded-full bg-slate-100 overflow-hidden">
+                      <div
+                        className="h-full bg-gradient-to-r from-amber-400 to-rose-500"
+                        style={{ width: `${xpInfo.progressPct}%` }}
+                      />
+                    </div>
+                    <span className="text-[10px] font-mono text-slate-400">
+                      {xpInfo.currentLevelXp}/{xpInfo.nextLevelXp}
+                    </span>
+                  </div>
+                )}
 
                 <p className="text-xs sm:text-sm text-slate-600 max-w-2xl leading-relaxed">
                   {activeProfile.bio ||
