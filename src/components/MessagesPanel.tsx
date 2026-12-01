@@ -316,12 +316,7 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
     await loadAll();
   };
 
-  const handlePickAttachment = async (
-    e: React.ChangeEvent<HTMLInputElement>
-  ) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
+  const uploadAttachmentFile = async (file: File) => {
     const isImage = file.type.startsWith('image/');
     const isVideo = file.type.startsWith('video/');
     if (!isImage && !isVideo) {
@@ -334,7 +329,9 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
     }
     setUploadingAttachment(true);
     try {
-      const rawExt = file.name.split('.').pop() || (isImage ? 'jpg' : 'mp4');
+      const rawExt =
+        file.name.split('.').pop() ||
+        (isImage ? 'png' : 'mp4');
       const ext = rawExt.toLowerCase().replace(/[^a-z0-9]/g, '') || 'bin';
       const path = `${currentUserId}/${Date.now()}-${Math.random()
         .toString(36)
@@ -353,7 +350,7 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
       setAttachment({
         url: data.publicUrl,
         type: isImage ? 'image' : 'video',
-        name: file.name,
+        name: file.name || (isImage ? 'tempelan.png' : 'video.mp4'),
       });
     } catch (err: unknown) {
       toast.error(
@@ -361,6 +358,33 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
       );
     } finally {
       setUploadingAttachment(false);
+    }
+  };
+
+  const handlePickAttachment = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    await uploadAttachmentFile(file);
+  };
+
+  const handlePasteAttachment = (
+    e: React.ClipboardEvent<HTMLTextAreaElement>
+  ) => {
+    const items = e.clipboardData?.items;
+    if (!items || !items.length) return;
+    for (let i = 0; i < items.length; i += 1) {
+      const item = items[i];
+      if (item.kind === 'file' && item.type.startsWith('image/')) {
+        const file = item.getAsFile();
+        if (file) {
+          e.preventDefault();
+          void uploadAttachmentFile(file);
+          return;
+        }
+      }
     }
   };
 
@@ -791,6 +815,7 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
               <textarea
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
+                onPaste={handlePasteAttachment}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && !e.shiftKey) {
                     e.preventDefault();
@@ -800,7 +825,9 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
                 rows={2}
                 maxLength={2000}
                 placeholder={
-                  uploadingAttachment ? 'Mengunggah media…' : 'Tulis pesan…'
+                  uploadingAttachment
+                    ? 'Mengunggah media…'
+                    : 'Tulis pesan… (bisa tempel gambar Ctrl+V)'
                 }
                 className="flex-1 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:outline-none focus:border-rose-500 focus:bg-white resize-none"
               />
