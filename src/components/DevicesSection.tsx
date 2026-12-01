@@ -678,6 +678,15 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
               <Download className="w-3.5 h-3.5" />
               Unduh Agent (.EXE)
             </a>
+            <a
+              href="https://github.com/maulnaaibra/philia-tracker/releases/latest/download/PhiliaCompanionLite.zip"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:border-rose-300 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Agent Lite (.ZIP)
+            </a>
             {!connected && (
               <button
                 type="button"
