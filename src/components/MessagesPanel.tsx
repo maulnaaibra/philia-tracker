@@ -1,9 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Send, MessageSquare, ArrowLeft } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { supabase } from '../lib/supabase';
 import { UserAvatar } from './UserAvatar';
+import { ProfileDashboardSection } from './ProfileDashboardSection';
+import {
+  buildPublicShowcaseFromRpc,
+  type PublicProfileSnapshot,
+} from '../lib/profileMeta';
 
 interface MessageRow {
   id: string;
@@ -47,8 +52,14 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
   const [thread, setThread] = useState<MessageRow[]>([]);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
+  const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [blockedPair, setBlockedPair] = useState(false);
+  const [peerSnapshot, setPeerSnapshot] = useState<PublicProfileSnapshot | null>(
+    null
+  );
+  const [peerSnapshotLoading, setPeerSnapshotLoading] = useState(false);
+  const [pane, setPane] = useState<'profile' | 'chat'>('profile');
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<PeerProfile[]>([]);
   const [searching, setSearching] = useState(false);
@@ -174,6 +185,32 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
       .eq('sender_id', activePeer)
       .is('read_at', null);
   }, [activePeer, currentUserId]);
+
+
+  useEffect(() => {
+    if (!activePeer) {
+      setPeerSnapshot(null);
+      return;
+    }
+    const username = profiles[activePeer]?.username;
+    if (!username) return;
+    let active = true;
+    setPeerSnapshotLoading(true);
+    setPane('profile');
+    void supabase
+      .rpc('get_public_profile_showcase', { p_handle: username })
+      .then(({ data }) => {
+        if (!active) return;
+        const row = Array.isArray(data) ? data[0] : data;
+        setPeerSnapshot(
+          row ? buildPublicShowcaseFromRpc(row as never) : null
+        );
+        setPeerSnapshotLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [activePeer, profiles]);
 
   useEffect(() => {
     void loadThread();
@@ -374,6 +411,46 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
               Pilih percakapan di kiri untuk mulai chat.
             </p>
           </div>
+        ) : pane === 'profile' ? (
+          <div className="flex flex-col min-h-[420px]">
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
+              <button
+                type="button"
+                onClick={() => setPane('chat')}
+                className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Send className="w-3.5 h-3.5" />
+                Buka Chat
+              </button>
+              {activePeerProfile?.username && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    navigate(`/u/${activePeerProfile.username}`)
+                  }
+                  className="text-[11px] font-semibold text-slate-500 hover:text-rose-600 cursor-pointer"
+                >
+                  Buka halaman profil
+                </button>
+              )}
+            </div>
+            <div className="pt-2 overflow-y-auto max-h-[70vh]">
+              {peerSnapshotLoading ? (
+                <div className="card-pro p-6 text-sm text-slate-500">
+                  Memuat dashboard…
+                </div>
+              ) : peerSnapshot ? (
+                <ProfileDashboardSection
+                  snapshot={peerSnapshot}
+                  isOwnProfile={false}
+                />
+              ) : (
+                <div className="card-pro p-6 text-sm text-slate-500">
+                  Dashboard profil ini tidak publik atau belum dibagikan.
+                </div>
+              )}
+            </div>
+          </div>
         ) : (
           <>
             <div className="flex items-center gap-2.5 pb-3 border-b border-slate-100">
@@ -397,7 +474,7 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
                 ringClass=""
                 roundedClass="rounded-xl"
               />
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <div className="text-sm font-extrabold text-slate-900 truncate">
                   {activePeerProfile?.full_name ||
                     activePeerProfile?.username ||
