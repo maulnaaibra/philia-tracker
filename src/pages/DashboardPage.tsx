@@ -116,7 +116,7 @@ import { pullCloudLibraryState } from '../lib/libraryCloudSync';
 import { PhiliaLogo } from '../components/PhiliaLogo';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { CATALOG_TOTAL } from '../lib/mediaCovers';
-import { levelFromXp, logXp } from '../utils/xp';
+import { levelFromXp, logXp, isDeveloper } from '../utils/xp';
 import { fetchXpClaims } from '../lib/xpClaims';
 import { ExpClaimModal } from '../components/ExpClaimModal';
 import { useI18n } from '../lib/i18n';
@@ -921,6 +921,14 @@ export const DashboardPage: React.FC = () => {
     [xpClaims]
   );
   const levelInfo = useMemo(() => levelFromXp(claimedXp), [claimedXp]);
+  const developerAccount = isDeveloper(user?.id, profile?.username);
+  const displayXpInfo = useMemo(
+    () => ({
+      ...levelInfo,
+      title: developerAccount ? 'Developer' : levelInfo.title,
+    }),
+    [levelInfo, developerAccount]
+  );
   const unclaimedLogs = useMemo(
     () => logs.filter((log) => !xpClaims[log.id] && logXp(log) > 0),
     [logs, xpClaims]
@@ -1542,8 +1550,13 @@ export const DashboardPage: React.FC = () => {
                   L{levelInfo.level}
                 </span>
                 <div>
-                  <div className="text-xs font-extrabold text-slate-900">
-                    {levelInfo.title}
+                  <div className="text-xs font-extrabold text-slate-900 flex items-center gap-1.5">
+                    {displayXpInfo.title}
+                    {developerAccount && (
+                      <span className="px-1.5 py-0.5 rounded bg-slate-900 text-white text-[9px] font-mono font-bold">
+                        DEV
+                      </span>
+                    )}
                   </div>
                   <div className="text-[10px] font-mono text-slate-500">
                     {levelInfo.xp.toLocaleString('id-ID')} EXP • Level{' '}
@@ -2437,7 +2450,7 @@ export const DashboardPage: React.FC = () => {
               snapshot={activeProfileSnapshot}
               logs={inspectedMemberId ? undefined : logs}
               isOwnProfile={!inspectedMemberId}
-              xpInfo={inspectedMemberId ? undefined : levelInfo}
+              xpInfo={inspectedMemberId ? undefined : displayXpInfo}
               communityMembers={rankedLeaderboard}
               onSaveProfile={handleSaveProfileMeta}
               onInspectMember={(memberId) => setInspectedMemberId(memberId)}

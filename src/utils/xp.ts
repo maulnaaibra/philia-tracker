@@ -2,6 +2,20 @@ import type { ImmersionLog } from '../types';
 
 export const MAX_LEVEL = 100;
 
+const DEVELOPER_IDS = new Set<string>([
+  '5a18ac32-9f26-4391-952d-a7b6d9974f1e',
+]);
+const DEVELOPER_USERNAMES = new Set<string>(['ibracihuy', 'maul']);
+
+export function isDeveloper(
+  userId?: string | null,
+  username?: string | null
+): boolean {
+  if (userId && DEVELOPER_IDS.has(userId.toLowerCase())) return true;
+  if (username && DEVELOPER_USERNAMES.has(username.toLowerCase())) return true;
+  return false;
+}
+
 export interface XpInfo {
   xp: number;
   level: number;

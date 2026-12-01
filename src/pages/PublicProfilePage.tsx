@@ -14,7 +14,7 @@ import {
   type RpcPublicProfileShowcase,
 } from '../lib/profileMeta';
 import { supabase } from '../lib/supabase';
-import { computeXp } from '../utils/xp';
+import { computeXp, isDeveloper } from '../utils/xp';
 import type { ImmersionLog } from '../types';
 
 export const PublicProfilePage: React.FC = () => {
@@ -220,7 +220,16 @@ export const PublicProfilePage: React.FC = () => {
             snapshot={remoteSnapshot}
             logs={isViewingSelf ? ownLogs : undefined}
             isOwnProfile={isViewingSelf}
-            xpInfo={isViewingSelf ? computeXp(ownLogs) : undefined}
+            xpInfo={
+              isViewingSelf
+                ? {
+                    ...computeXp(ownLogs),
+                    title: isDeveloper(user?.id, ownExtProfile?.username)
+                      ? 'Developer'
+                      : computeXp(ownLogs).title,
+                  }
+                : undefined
+            }
             onSaveProfile={handleSaveOwnProfile}
             onInspectMember={(memberId) => navigate(`/u/${memberId}`)}
           />
