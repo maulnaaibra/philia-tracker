@@ -880,7 +880,9 @@ export const ProfileDashboardSection: React.FC<
                       />
                     </div>
                     <span className="text-[10px] font-mono text-slate-400">
-                      {xpInfo.currentLevelXp}/{xpInfo.nextLevelXp}
+                      {xpInfo.level >= 100
+                        ? 'MAX'
+                        : `${xpInfo.currentLevelXp}/${xpInfo.nextLevelXp}`}
                     </span>
                   </div>
                 )}

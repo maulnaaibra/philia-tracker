@@ -1559,8 +1559,9 @@ export const DashboardPage: React.FC = () => {
                   />
                 </div>
                 <div className="text-[10px] font-mono text-slate-400 mt-1">
-                  {levelInfo.currentLevelXp}/{levelInfo.nextLevelXp} EXP menuju
-                  Level {levelInfo.level + 1}
+                  {levelInfo.level >= 100
+                    ? 'Level maksimal — Legend'
+                    : `${levelInfo.currentLevelXp}/${levelInfo.nextLevelXp} EXP menuju Level ${levelInfo.level + 1}`}
                 </div>
               </div>
               <button

@@ -1,5 +1,7 @@
 import type { ImmersionLog } from '../types';
 
+export const MAX_LEVEL = 100;
+
 export interface XpInfo {
   xp: number;
   level: number;
@@ -9,17 +11,16 @@ export interface XpInfo {
   title: string;
 }
 
-const LEVEL_TITLES = [
-  'Pemula',
-  'Pelajar',
-  'Pembelajar Rutin',
-  'Pengembara Bahasa',
-  'Pembaca Aktif',
-  'Penikmat Imersi',
-  'Veteran Imersi',
-  'Master Imersi',
-  'Legenda Philia',
-];
+/** Role berdasarkan rentang level (maks Level 100). */
+export function roleForLevel(level: number): string {
+  if (level >= 100) return 'Legend';
+  if (level >= 86) return 'Elite / Vanguard';
+  if (level >= 66) return 'Veteran';
+  if (level >= 46) return 'Contributor';
+  if (level >= 26) return 'Regular';
+  if (level >= 11) return 'Member';
+  return 'Newcomer';
+}
 
 /** EXP satu sesi: menit (1) + kartu (3) + karakter/100. */
 export function logXp(log: ImmersionLog): number {
@@ -35,18 +36,30 @@ export function levelFromXp(xp: number): XpInfo {
   let level = 1;
   let remaining = safeXp;
   let need = 300;
-  while (remaining >= need && level < 99) {
+  while (remaining >= need && level < MAX_LEVEL) {
     remaining -= need;
     level += 1;
     need = 300 + (level - 1) * 120;
   }
+
+  if (level >= MAX_LEVEL) {
+    return {
+      xp: safeXp,
+      level: MAX_LEVEL,
+      currentLevelXp: 0,
+      nextLevelXp: 0,
+      progressPct: 100,
+      title: roleForLevel(MAX_LEVEL),
+    };
+  }
+
   return {
     xp: safeXp,
     level,
     currentLevelXp: remaining,
     nextLevelXp: need,
     progressPct: Math.min(100, Math.round((remaining / need) * 100)),
-    title: LEVEL_TITLES[Math.min(LEVEL_TITLES.length - 1, level - 1)],
+    title: roleForLevel(level),
   };
 }
 
