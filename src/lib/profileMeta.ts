@@ -1569,6 +1569,36 @@ export interface ReadingLeaderboardEntry {
   readingDays: number;
 }
 
+export interface AnkiLeaderboardEntry {
+  id: string;
+  full_name: string | null;
+  username: string | null;
+  avatar_url: string | null;
+  ankiCards: number;
+  ankiMinutes: number;
+  ankiSessions: number;
+  ankiDays: number;
+}
+
+export async function fetchAnkiLeaderboard(
+  limit = 50
+): Promise<AnkiLeaderboardEntry[]> {
+  const { data, error } = await supabase.rpc('get_anki_leaderboard', {
+    p_limit: limit,
+  });
+  if (error || !Array.isArray(data)) return [];
+  return (data as Array<Record<string, unknown>>).map((row) => ({
+    id: String(row.id ?? ''),
+    full_name: (row.full_name as string | null) ?? null,
+    username: (row.username as string | null) ?? null,
+    avatar_url: (row.avatar_url as string | null) ?? null,
+    ankiCards: Number(row.anki_cards) || 0,
+    ankiMinutes: Number(row.anki_minutes) || 0,
+    ankiSessions: Number(row.anki_sessions) || 0,
+    ankiDays: Number(row.anki_days) || 0,
+  }));
+}
+
 export async function fetchReadingLeaderboard(
   limit = 50
 ): Promise<ReadingLeaderboardEntry[]> {

@@ -39,7 +39,6 @@ import {
 } from '../lib/appearance';
 import { getCatalogMediaDestinations, getPhiliaReaderUrl } from '../lib/mediaLinks';
 import {
-  AVATAR_PRESETS,
   BANNER_IMAGE_PRESETS,
   compressBannerFile,
   saveAvatarFile,
@@ -1486,50 +1485,6 @@ export const ProfileDashboardSection: React.FC<
           </div>
 
           {/* 2. FOTO PROFIL / AVATAR */}
-          <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-bold text-slate-800">
-                Foto Profil / Avatar Jepang
-              </span>
-              <button
-                type="button"
-                onClick={() => avatarInputRef.current?.click()}
-                className="btn-crimson px-3 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <Upload className="w-3.5 h-3.5" />
-                Unggah Foto Avatar dari Perangkat
-              </button>
-            </div>
-
-            <div className="grid grid-cols-4 sm:grid-cols-8 gap-2">
-              {AVATAR_PRESETS.map((preset) => {
-                const selected = form.avatar_url === preset.url;
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    onClick={() =>
-                      setForm((prev) => ({ ...prev, avatar_url: preset.url }))
-                    }
-                    className={`p-1.5 rounded-xl border text-center transition cursor-pointer ${
-                      selected
-                        ? 'border-rose-600 bg-rose-50 ring-2 ring-rose-500/20'
-                        : 'border-slate-200 bg-white hover:border-rose-300'
-                    }`}
-                  >
-                    <img
-                      src={preset.url}
-                      alt={preset.label}
-                      className="w-10 h-10 rounded-full mx-auto"
-                    />
-                    <div className="text-[10px] font-bold text-slate-700 mt-1 truncate">
-                      {preset.label}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
 
           {/* 3. BACKGROUND / WALLPAPER SELURUH HALAMAN DASHBOARD */}
           <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 flex flex-wrap items-center justify-between gap-3">
