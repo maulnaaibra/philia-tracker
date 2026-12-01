@@ -477,7 +477,7 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
                   }
                 )
               }
-              className={`w-full text-left px-2.5 py-2 rounded-xl flex items-center gap-2.5 transition cursor-pointer border ${
+              className={`w-full text-left px-2.5 py-2 rounded-xl flex items-center gap-2.5 transition-all duration-200 hover:-translate-y-0.5 cursor-pointer border ${
                 isActive
                   ? 'bg-rose-50 border-rose-200'
                   : 'hover:bg-rose-50 border-transparent hover:border-rose-200'
@@ -515,9 +515,9 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
   if (!activePeer) {
     return (
       <div className="grid sm:grid-cols-[minmax(0,330px)_minmax(0,1fr)] gap-4 items-start">
-        <div className="card-pro p-4 space-y-3">{listContent}</div>
+        <div className="card-pro p-4 space-y-3 animate-fade-up">{listContent}</div>
 
-        <div className="card-pro p-4 min-h-[420px]">
+        <div className="card-pro p-4 min-h-[420px] animate-fade-up delay-1">
           {!previewPeer ? (
             <div className="h-full flex flex-col items-center justify-center text-center gap-2 text-slate-400 py-16">
               <Search className="w-8 h-8" />
@@ -590,7 +590,7 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
   return (
     <div className="grid xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_300px] gap-4 xl:h-[78vh]">
       {/* KIRI: dashboard profil */}
-      <div className="card-pro p-3 min-w-0 xl:h-full flex flex-col">
+      <div className="card-pro p-3 min-w-0 xl:h-full flex flex-col animate-tab-in">
         <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
           <button
             type="button"
@@ -629,7 +629,7 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
       </div>
 
       {/* TENGAH: chat */}
-      <div className="card-pro p-4 flex flex-col min-h-[520px] xl:min-h-0 xl:h-full min-w-0">
+      <div className="card-pro p-4 flex flex-col min-h-[520px] xl:min-h-0 xl:h-full min-w-0 animate-tab-in">
         <div className="flex items-center gap-2.5 pb-3 border-b border-slate-100">
           <UserAvatar
             name={
@@ -663,7 +663,7 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
             return (
               <div
                 key={message.id}
-                className={`flex ${mine ? 'justify-end' : 'justify-start'}`}
+                className={`flex animate-fade-in ${mine ? 'justify-end' : 'justify-start'}`}
               >
                 <div
                   className={`max-w-[80%] px-3 py-2 rounded-2xl text-xs leading-relaxed ${
@@ -714,7 +714,7 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
       </div>
 
       {/* KANAN: riwayat percakapan */}
-      <div className="card-pro p-3 space-y-2 max-h-[calc(78vh-0.5rem)] xl:h-full overflow-y-auto min-w-0">
+      <div className="card-pro p-3 space-y-2 max-h-[calc(78vh-0.5rem)] xl:h-full overflow-y-auto min-w-0 animate-tab-in">
         {listContent}
       </div>
     </div>
