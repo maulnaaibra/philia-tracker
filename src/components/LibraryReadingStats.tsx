@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { BookOpen, Clock, Flame, Gauge, Type } from 'lucide-react';
 import { ActivityHeatmap } from './ActivityHeatmap';
 import type { ImmersionLog } from '../types';
@@ -6,6 +6,36 @@ import type { ImmersionLog } from '../types';
 interface LibraryReadingStatsProps {
   logs: ImmersionLog[];
   dailyGoal: number;
+}
+
+const MONTH_NAMES_ID = [
+  'Januari',
+  'Februari',
+  'Maret',
+  'April',
+  'Mei',
+  'Juni',
+  'Juli',
+  'Agustus',
+  'September',
+  'Oktober',
+  'November',
+  'Desember',
+];
+
+const DAY_NAMES_ID = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+
+function formatDayLabel(dateKey: string): string {
+  const [y, m, d] = dateKey.split('-').map((part) => Number(part));
+  if (!y || !m || !d) return dateKey;
+  const date = new Date(y, m - 1, d);
+  return `${d} ${MONTH_NAMES_ID[m - 1]?.slice(0, 3)} ${y} · ${DAY_NAMES_ID[date.getDay()]}`;
+}
+
+function formatMonthLabel(monthKey: string): string {
+  const [y, m] = monthKey.split('-').map((part) => Number(part));
+  if (!y || !m) return monthKey;
+  return `${MONTH_NAMES_ID[m - 1] ?? m} ${y}`;
 }
 
 const READING_CATEGORIES = new Set<string>([
@@ -71,6 +101,53 @@ export const LibraryReadingStats: React.FC<LibraryReadingStatsProps> = ({
       minutesPerDay,
       speed,
       books: [...byBook.values()].sort((a, b) => b.minutes - a.minutes),
+    };
+  }, [readingLogs]);
+
+  const [historyMode, setHistoryMode] = useState<'daily' | 'monthly'>('monthly');
+
+  const history = useMemo(() => {
+    const daily = new Map<
+      string,
+      { key: string; minutes: number; chars: number; sessions: number }
+    >();
+    const monthly = new Map<
+      string,
+      {
+        key: string;
+        minutes: number;
+        chars: number;
+        sessions: number;
+        days: Set<string>;
+      }
+    >();
+
+    readingLogs.forEach((log) => {
+      const minutes = log.duration_minutes || 0;
+      const chars = log.characters_read ?? 0;
+
+      const day =
+        daily.get(log.logged_date) ??
+        { key: log.logged_date, minutes: 0, chars: 0, sessions: 0 };
+      day.minutes += minutes;
+      day.chars += chars;
+      day.sessions += 1;
+      daily.set(log.logged_date, day);
+
+      const monthKey = log.logged_date.slice(0, 7);
+      const month =
+        monthly.get(monthKey) ??
+        { key: monthKey, minutes: 0, chars: 0, sessions: 0, days: new Set<string>() };
+      month.minutes += minutes;
+      month.chars += chars;
+      month.sessions += 1;
+      month.days.add(log.logged_date);
+      monthly.set(monthKey, month);
+    });
+
+    return {
+      daily: [...daily.values()].sort((a, b) => b.key.localeCompare(a.key)),
+      monthly: [...monthly.values()].sort((a, b) => b.key.localeCompare(a.key)),
     };
   }, [readingLogs]);
 
@@ -151,6 +228,86 @@ export const LibraryReadingStats: React.FC<LibraryReadingStatsProps> = ({
           Aktivitas Baca
         </div>
         <ActivityHeatmap logs={readingLogs} dailyGoal={dailyGoal} />
+      </div>
+
+      <div className="card-pro p-4 space-y-3">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div>
+            <div className="text-xs font-extrabold text-slate-900">
+              Riwayat Baca
+            </div>
+            <div className="text-[11px] text-slate-500">
+              {history.daily.length} hari • {history.monthly.length} bulan
+              tercatat
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setHistoryMode('monthly')}
+              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
+                historyMode === 'monthly'
+                  ? 'bg-slate-900 text-white border-slate-900'
+                  : 'bg-white text-slate-600 border-slate-200 hover:border-rose-300'
+              }`}
+            >
+              Bulanan
+            </button>
+            <button
+              type="button"
+              onClick={() => setHistoryMode('daily')}
+              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
+                historyMode === 'daily'
+                  ? 'bg-slate-900 text-white border-slate-900'
+                  : 'bg-white text-slate-600 border-slate-200 hover:border-rose-300'
+              }`}
+            >
+              Harian
+            </button>
+          </div>
+        </div>
+
+        <div className="max-h-80 overflow-y-auto space-y-1.5 pr-1">
+          {historyMode === 'monthly'
+            ? history.monthly.map((month) => (
+                <div
+                  key={month.key}
+                  className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-slate-900">
+                      {formatMonthLabel(month.key)}
+                    </div>
+                    <div className="text-[11px] text-slate-500">
+                      {month.days.size} hari • {month.sessions} sesi •{' '}
+                      {month.chars.toLocaleString('id-ID')} karakter
+                    </div>
+                  </div>
+                  <div className="text-xs font-extrabold font-mono text-rose-600 shrink-0">
+                    {formatDuration(month.minutes)}
+                  </div>
+                </div>
+              ))
+            : history.daily.map((day) => (
+                <div
+                  key={day.key}
+                  className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-slate-900">
+                      {formatDayLabel(day.key)}
+                    </div>
+                    <div className="text-[11px] text-slate-500">
+                      {day.sessions} sesi •{' '}
+                      {day.chars.toLocaleString('id-ID')} karakter
+                    </div>
+                  </div>
+                  <div className="text-xs font-extrabold font-mono text-rose-600 shrink-0">
+                    {formatDuration(day.minutes)}
+                  </div>
+                </div>
+              ))}
+        </div>
       </div>
 
       <div className="card-pro p-4 space-y-3">
