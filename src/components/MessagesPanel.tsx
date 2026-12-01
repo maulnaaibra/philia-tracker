@@ -825,9 +825,7 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
                 rows={2}
                 maxLength={2000}
                 placeholder={
-                  uploadingAttachment
-                    ? 'Mengunggah media…'
-                    : 'Tulis pesan… (bisa tempel gambar Ctrl+V)'
+                  uploadingAttachment ? 'Mengunggah media…' : 'Tulis pesan…'
                 }
                 className="flex-1 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:outline-none focus:border-rose-500 focus:bg-white resize-none"
               />
