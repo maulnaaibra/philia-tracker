@@ -63,16 +63,6 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
   const [peerSnapshotLoading, setPeerSnapshotLoading] = useState(false);
   const [blockedPair, setBlockedPair] = useState(false);
   const bottomRef = useRef<HTMLDivElement | null>(null);
-  const [isNarrow, setIsNarrow] = useState(
-    typeof window !== 'undefined' ? window.innerWidth < 1024 : false
-  );
-
-  useEffect(() => {
-    const onResize = () => setIsNarrow(window.innerWidth < 1024);
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, []);
-
   const compactProfile = (
     snapshot: PublicProfileSnapshot,
     peer: PeerProfile | null,
@@ -610,15 +600,20 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
                   <div className="p-6 text-sm text-slate-500">
                     Memuat dashboard…
                   </div>
-                ) : previewSnapshot && isNarrow ? (
-                  compactProfile(previewSnapshot, previewPeer, () =>
-                    setActivePeer(previewPeer.id)
-                  )
                 ) : previewSnapshot ? (
-                  <ProfileDashboardSection
-                    snapshot={previewSnapshot}
-                    isOwnProfile={false}
-                  />
+                  <>
+                    <div className="lg:hidden">
+                      {compactProfile(previewSnapshot, previewPeer, () =>
+                        setActivePeer(previewPeer.id)
+                      )}
+                    </div>
+                    <div className="hidden lg:block">
+                      <ProfileDashboardSection
+                        snapshot={previewSnapshot}
+                        isOwnProfile={false}
+                      />
+                    </div>
+                  </>
                 ) : (
                   <div className="p-6 text-sm text-slate-500">
                     Dashboard profil ini tidak publik atau belum dibagikan.
@@ -660,13 +655,18 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
         <div className="pt-2 overflow-y-auto max-h-[calc(78vh-3rem)]">
           {peerSnapshotLoading ? (
             <div className="p-6 text-sm text-slate-500">Memuat dashboard…</div>
-          ) : peerSnapshot && isNarrow ? (
-            compactProfile(peerSnapshot, activePeerProfile, () => null)
           ) : peerSnapshot ? (
-            <ProfileDashboardSection
-              snapshot={peerSnapshot}
-              isOwnProfile={false}
-            />
+            <>
+              <div className="lg:hidden">
+                {compactProfile(peerSnapshot, activePeerProfile, () => null)}
+              </div>
+              <div className="hidden lg:block">
+                <ProfileDashboardSection
+                  snapshot={peerSnapshot}
+                  isOwnProfile={false}
+                />
+              </div>
+            </>
           ) : (
             <div className="p-6 text-sm text-slate-500">
               Dashboard profil ini tidak publik atau belum dibagikan.
