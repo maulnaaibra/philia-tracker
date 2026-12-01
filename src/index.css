@@ -1542,32 +1542,97 @@ html[data-custom-text="true"] :is(#root, [data-mobile-bottom-nav="true"], [data-
 /* ==== Avatar frames (gratis untuk member) ==== */
 .avatar-frame-ring {
   position: absolute;
-  inset: -3px;
+  inset: -4px;
   border-radius: inherit;
   pointer-events: none;
-  padding: 3px;
-  background: var(--af, conic-gradient(from 0deg, #f43f5e, #f59e0b, #22d3ee, #f43f5e));
+  padding: 4px;
+  background: var(--af);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask-composite: exclude;
-  filter: drop-shadow(0 0 5px var(--af-glow, transparent));
-  animation: af-hue 6s linear infinite;
+  filter: drop-shadow(0 0 7px var(--af-glow, transparent)) drop-shadow(0 0 16px var(--af-glow, transparent));
+  animation: af-glow 3.2s ease-in-out infinite;
 }
-@keyframes af-hue { to { filter: drop-shadow(0 0 5px var(--af-glow, transparent)) hue-rotate(360deg); } }
+.avatar-frame-ring::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 4px;
+  background: conic-gradient(from 0deg, transparent 0 62%, rgba(255,255,255,0.95) 74%, transparent 86%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: af-spin 3.4s linear infinite;
+}
+@keyframes af-glow {
+  0%, 100% { filter: drop-shadow(0 0 6px var(--af-glow, transparent)) drop-shadow(0 0 12px var(--af-glow, transparent)); }
+  50% { filter: drop-shadow(0 0 10px var(--af-glow, transparent)) drop-shadow(0 0 22px var(--af-glow, transparent)); }
+}
+@keyframes af-spin { to { transform: rotate(360deg); } }
 
 .frame-aurora { --af: conic-gradient(from 0deg, #22d3ee, #a78bfa, #f472b6, #22d3ee); --af-glow: #a78bfa; }
-.frame-gold { --af: conic-gradient(from 0deg, #fde047, #f59e0b, #fbbf24, #fde047); --af-glow: #f59e0b; }
+.frame-gold { --af: conic-gradient(from 0deg, #fde047, #f59e0b, #fef3c7, #fbbf24, #fde047); --af-glow: #fbbf24; }
 .frame-sakura { --af: linear-gradient(135deg, #fbcfe8, #f472b6, #fb7185); --af-glow: #f472b6; }
-.frame-neon { --af: linear-gradient(135deg, #22d3ee, #3b82f6, #06b6d4); --af-glow: #22d3ee; }
-.frame-blood { --af: conic-gradient(from 0deg, #7f1d1d, #ef4444, #111827, #ef4444, #7f1d1d); --af-glow: #ef4444; }
-.frame-angel { --af: linear-gradient(135deg, #fef3c7, #fbbf24, #f59e0b); --af-glow: #fbbf24; animation: none; }
-.frame-demon { --af: linear-gradient(135deg, #450a0a, #dc2626, #111827); --af-glow: #f87171; }
-.frame-cat { --af: linear-gradient(135deg, #fbcfe8, #f9a8d4, #f472b6); --af-glow: #f9a8d4; animation: none; }
+.frame-neon { --af: conic-gradient(from 0deg, #22d3ee, #3b82f6, #06b6d4, #22d3ee); --af-glow: #22d3ee; }
+.frame-blood { --af: conic-gradient(from 0deg, #7f1d1d, #ef4444, #1f2937, #ef4444, #7f1d1d); --af-glow: #ef4444; }
+.frame-angel { --af: linear-gradient(135deg, #fef3c7, #fde68a, #fbbf24, #fef9c3); --af-glow: #fde68a; }
+.frame-demon { --af: conic-gradient(from 0deg, #450a0a, #dc2626, #7f1d1d, #111827); --af-glow: #ef4444; }
+.frame-cat { --af: linear-gradient(135deg, #fbcfe8, #f9a8d4, #ec4899); --af-glow: #f472b6; }
 .frame-fire { --af: conic-gradient(from 0deg, #f97316, #ef4444, #facc15, #f97316); --af-glow: #f97316; }
-.frame-ice { --af: linear-gradient(135deg, #bae6fd, #38bdf8, #0ea5e9); --af-glow: #38bdf8; }
-.frame-galaxy { --af: conic-gradient(from 0deg, #312e81, #8b5cf6, #ec4899, #312e81); --af-glow: #8b5cf6; }
-.frame-rainbow { --af: conic-gradient(from 0deg, #ef4444, #f59e0b, #facc15, #22c55e, #3b82f6, #8b5cf6, #ef4444); --af-glow: #8b5cf6; animation-duration: 3s; }
-.frame-hearts { --af: linear-gradient(135deg, #fecdd3, #fb7185, #f472b6); --af-glow: #fb7185; }
-.frame-emerald { --af: linear-gradient(135deg, #6ee7b7, #10b981, #059669); --af-glow: #10b981; animation: none; }
-.frame-shadow { --af: linear-gradient(135deg, #1f2937, #6b7280, #111827); --af-glow: #6b7280; animation: none; }
-.frame-crimson { --af: linear-gradient(135deg, #f43f5e, #be123c, #881337); --af-glow: #f43f5e; }
+.frame-ice { --af: conic-gradient(from 0deg, #e0f2fe, #38bdf8, #0ea5e9, #bae6fd, #38bdf8); --af-glow: #38bdf8; }
+.frame-galaxy { --af: conic-gradient(from 0deg, #312e81, #8b5cf6, #ec4899, #1e1b4b, #312e81); --af-glow: #8b5cf6; }
+.frame-rainbow { --af: conic-gradient(from 0deg, #ef4444, #f59e0b, #facc15, #22c55e, #3b82f6, #8b5cf6, #ef4444); --af-glow: #8b5cf6; }
+.frame-hearts { --af: linear-gradient(135deg, #fecdd3, #fb7185, #e11d48); --af-glow: #fb7185; }
+.frame-emerald { --af: linear-gradient(135deg, #6ee7b7, #10b981, #047857); --af-glow: #10b981; }
+.frame-shadow { --af: linear-gradient(135deg, #1f2937, #6b7280, #030712); --af-glow: #6b7280; }
+.frame-crimson { --af: linear-gradient(135deg, #fb7185, #e11d48, #881337); --af-glow: #f43f5e; }
+
+.af-decor {
+  position: absolute;
+  line-height: 1;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.5));
+  animation: af-float 3s ease-in-out infinite;
+  z-index: 2;
+}
+.af-tr { top: -10%; right: -12%; font-size: 15px; }
+.af-tl { top: -10%; left: -12%; font-size: 15px; }
+.af-bl { bottom: -10%; left: -12%; font-size: 15px; }
+.af-br { bottom: -10%; right: -12%; font-size: 15px; }
+.af-top { top: -20%; left: 50%; transform: translateX(-50%); font-size: 18px; }
+.af-bottom { bottom: -14%; left: 50%; transform: translateX(-50%); font-size: 14px; letter-spacing: -4px; }
+.af-lg { font-size: 22px; }
+@keyframes af-float {
+  0%, 100% { transform: translateY(0) rotate(-2deg); }
+  50% { transform: translateY(-3px) rotate(2deg); }
+}
+.af-top { animation-name: af-float-top; }
+@keyframes af-float-top {
+  0%, 100% { transform: translateX(-50%) translateY(0); }
+  50% { transform: translateX(-50%) translateY(-2px); }
+}
+.af-bottom { animation-name: af-float-bottom; }
+@keyframes af-float-bottom {
+  0%, 100% { transform: translateX(-50%) translateY(0); }
+  50% { transform: translateX(-50%) translateY(2px); }
+}
+
+.frame-angry { --af: conic-gradient(from 0deg, #ef4444, #7f1d1d, #f87171, #ef4444); --af-glow: #ef4444; }
+.frame-skull { --af: linear-gradient(135deg, #f3f4f6, #9ca3af, #111827); --af-glow: #9ca3af; }
+.frame-horns { --af: conic-gradient(from 0deg, #dc2626, #111827, #7f1d1d, #dc2626); --af-glow: #dc2626; }
+
+.frame-blood::before {
+  content: '';
+  position: absolute;
+  inset: -8px;
+  border-radius: inherit;
+  background:
+    radial-gradient(circle at 12% 82%, rgba(185, 28, 28, 0.85) 0 3px, transparent 4px),
+    radial-gradient(circle at 88% 18%, rgba(185, 28, 28, 0.8) 0 4px, transparent 5px),
+    radial-gradient(circle at 80% 90%, rgba(127, 29, 29, 0.7) 0 2px, transparent 3px),
+    radial-gradient(circle at 18% 12%, rgba(239, 68, 68, 0.7) 0 2px, transparent 3px);
+  pointer-events: none;
+  animation: af-pulse 2.4s ease-in-out infinite;
+}
+@keyframes af-pulse { 0%,100% { opacity: .55; } 50% { opacity: 1; } }

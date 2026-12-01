@@ -1165,7 +1165,7 @@ export const ProfileDashboardSection: React.FC<
               <Sparkles className="w-3.5 h-3.5 text-rose-600" />
               Bingkai Avatar (gratis untuk member)
             </div>
-            <div className="grid grid-cols-4 sm:grid-cols-6 lg:grid-cols-9 gap-2">
+            <div className="grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-8 gap-2">
               <button
                 type="button"
                 onClick={() =>
@@ -1180,7 +1180,7 @@ export const ProfileDashboardSection: React.FC<
                 <UserAvatar
                   name={form.full_name || 'User'}
                   avatarUrl={form.avatar_url}
-                  sizeClass="w-10 h-10"
+                  sizeClass="w-12 h-12"
                   textSizeClass="text-xs"
                   ringClass=""
                   roundedClass="rounded-full"
@@ -1207,7 +1207,7 @@ export const ProfileDashboardSection: React.FC<
                     name={form.full_name || 'User'}
                     avatarUrl={form.avatar_url}
                     frame={frame.id}
-                    sizeClass="w-10 h-10"
+                    sizeClass="w-12 h-12"
                     textSizeClass="text-xs"
                     ringClass=""
                     roundedClass="rounded-full"
@@ -2289,7 +2289,7 @@ export const ProfileDashboardSection: React.FC<
                     <UserAvatar
                       name={member.name}
                       avatarUrl={member.avatarUrl}
-                      sizeClass="w-10 h-10"
+                      sizeClass="w-12 h-12"
                     />
                     <div className="min-w-0">
                       <div className="text-xs font-extrabold text-slate-900 truncate flex items-center gap-1.5">

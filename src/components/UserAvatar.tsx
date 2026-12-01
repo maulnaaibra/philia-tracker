@@ -70,14 +70,15 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
           aria-hidden="true"
         />
       )}
-      {frameInfo?.emoji && (
+      {frameInfo?.decor?.map((decor, index) => (
         <span
-          className="absolute -top-1.5 -right-1 text-[11px] leading-none drop-shadow"
+          key={`${decor.char}-${index}`}
+          className={`af-decor ${decor.className}`}
           aria-hidden="true"
         >
-          {frameInfo.emoji}
+          {decor.char}
         </span>
-      )}
+      ))}
     </span>
   );
 };
