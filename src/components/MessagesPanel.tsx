@@ -413,9 +413,9 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
   const activePeerProfile = profiles[activePeer] ?? null;
 
   return (
-    <div className="grid xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_300px] gap-4 items-start">
+    <div className="grid xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_300px] gap-4 xl:h-[78vh]">
       {/* KIRI: dashboard profil */}
-      <div className="card-pro p-3 min-w-0">
+      <div className="card-pro p-3 min-w-0 xl:h-full flex flex-col">
         <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
           <button
             type="button"
@@ -435,7 +435,7 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
           )}
         </div>
 
-        <div className="pt-2 overflow-y-auto max-h-[75vh]">
+        <div className="pt-2 overflow-y-auto max-h-[calc(78vh-3rem)]">
           {peerSnapshotLoading ? (
             <div className="p-6 text-sm text-slate-500">Memuat dashboard…</div>
           ) : peerSnapshot ? (
@@ -452,7 +452,7 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
       </div>
 
       {/* TENGAH: chat */}
-      <div className="card-pro p-4 flex flex-col min-h-[520px] min-w-0">
+      <div className="card-pro p-4 flex flex-col min-h-[520px] xl:min-h-0 xl:h-full min-w-0">
         <div className="flex items-center gap-2.5 pb-3 border-b border-slate-100">
           <UserAvatar
             name={
@@ -480,7 +480,7 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto py-3 space-y-2 max-h-[45vh]">
+        <div className="flex-1 min-h-0 overflow-y-auto py-3 space-y-2">
           {thread.map((message) => {
             const mine = message.sender_id === currentUserId;
             return (
@@ -537,7 +537,7 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
       </div>
 
       {/* KANAN: riwayat percakapan */}
-      <div className="card-pro p-3 space-y-2 max-h-[75vh] overflow-y-auto min-w-0">
+      <div className="card-pro p-3 space-y-2 max-h-[calc(78vh-0.5rem)] xl:h-full overflow-y-auto min-w-0">
         {listContent}
       </div>
     </div>
