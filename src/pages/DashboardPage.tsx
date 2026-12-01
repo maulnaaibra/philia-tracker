@@ -921,7 +921,7 @@ export const DashboardPage: React.FC = () => {
     [xpClaims]
   );
   const levelInfo = useMemo(() => levelFromXp(claimedXp), [claimedXp]);
-  const developerAccount = isDeveloper(user?.id, profile?.username);
+  const developerAccount = isDeveloper(user?.id, ownExtProfile?.username);
   const displayXpInfo = useMemo(
     () => ({
       ...levelInfo,
