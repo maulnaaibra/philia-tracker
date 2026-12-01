@@ -44,11 +44,14 @@ import {
   compressBannerFile,
   fetchCommunityLeaderboard,
   getPublicProfileShareUrl,
+  joinBannerUrls,
+  MAX_BANNER_SLIDES,
   PROFILE_BANNER_THEMES,
+  splitBannerUrls,
   type ExtendedUserProfile,
   type ProfileBannerThemeId,
   type PublicProfileSnapshot,
-  parseBannerMedia,
+  parseBannerMediaList,
 } from '../lib/profileMeta';
 import { useI18n } from '../lib/i18n';
 import { supabase } from '../lib/supabase';
@@ -184,6 +187,28 @@ export const ProfileDashboardSection: React.FC<
   const [appearance, setAppearance] = useState<AppearanceSettings>(
     loadAppearanceSettings
   );
+  const [bannerSlide, setBannerSlide] = useState(0);
+
+  const currentBannerValue = (isEditing ? form : savedProfile ?? profile)
+    .banner_url;
+  const bannerSlides = useMemo(
+    () => parseBannerMediaList(currentBannerValue ?? undefined),
+    [currentBannerValue]
+  );
+
+  // Reset ke slide pertama setiap kali daftar banner berubah
+  useEffect(() => {
+    setBannerSlide(0);
+  }, [currentBannerValue]);
+
+  // Slideshow otomatis (hanya jika ada lebih dari satu slide)
+  useEffect(() => {
+    if (bannerSlides.length < 2) return;
+    const timer = window.setInterval(() => {
+      setBannerSlide((prev) => (prev + 1) % bannerSlides.length);
+    }, 6000);
+    return () => window.clearInterval(timer);
+  }, [bannerSlides.length, currentBannerValue]);
 
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
   const bannerInputRef = useRef<HTMLInputElement | null>(null);
@@ -233,9 +258,10 @@ export const ProfileDashboardSection: React.FC<
 
   const handleOpenEditor = () => {
     setForm(profile);
+    const editorBannerList = splitBannerUrls(profile.banner_url);
     setBannerUrlInput(
-      profile.banner_url && !profile.banner_url.startsWith('data:')
-        ? profile.banner_url
+      editorBannerList.length === 1 && !editorBannerList[0].startsWith('data:')
+        ? editorBannerList[0]
         : ''
     );
     setCatalogSearch('');
@@ -278,15 +304,23 @@ export const ProfileDashboardSection: React.FC<
     if (!file) return;
     try {
       const dataUrl = await compressBannerFile(file);
+      const base = isEditing ? form : profile;
+      const existing = splitBannerUrls(base.banner_url);
+      const merged = joinBannerUrls([...existing, dataUrl]);
+      const isMulti = splitBannerUrls(merged).length > 1;
       const updatedProfile: ExtendedUserProfile = {
-        ...(isEditing ? form : profile),
-        banner_url: dataUrl,
+        ...base,
+        banner_url: merged,
       };
       setForm(updatedProfile);
       if (onSaveProfile) {
         const res = await onSaveProfile(updatedProfile);
         if (res.ok) {
-          toast.success('Gambar sampul / banner dashboard berhasil dipasang!');
+          toast.success(
+            isMulti
+              ? 'Gambar ditambahkan ke slideshow banner!'
+              : 'Gambar sampul / banner dashboard berhasil dipasang!'
+          );
         }
       } else {
         toast.success('Gambar banner dashboard siap disimpan!');
@@ -343,31 +377,55 @@ export const ProfileDashboardSection: React.FC<
     }
   };
 
+  /** Tambah/hapus satu gambar dari slideshow banner. */
+  const handleToggleBannerPreset = async (url: string) => {
+    const base = isEditing ? form : profile;
+    const existing = splitBannerUrls(base.banner_url);
+    const exists = existing.includes(url);
+    const next = exists
+      ? existing.filter((item) => item !== url)
+      : [...existing, url];
+    await handleQuickSelectBanner(next.length ? joinBannerUrls(next) : 'none');
+  };
+
   const handleApplyBannerUrl = async () => {
-    let clean = bannerUrlInput.trim();
-    if (!clean) {
+    const raw = bannerUrlInput.trim();
+    if (!raw) {
       toast.error('Tempel dulu link gambar / video / YouTube-nya.');
       return;
     }
-    if (/^(www\.|youtu\.be\/|youtube\.com\/|m\.youtube\.com\/)/i.test(clean)) {
-      clean = `https://${clean}`;
-    }
-    let validHttps = false;
-    try {
-      const parsed = new URL(clean);
-      validHttps =
-        parsed.protocol === 'https:' &&
-        Boolean(parsed.hostname) &&
-        !parsed.username &&
-        !parsed.password;
-    } catch {
-      validHttps = false;
-    }
-    if (!validHttps) {
+    const candidates = raw
+      .split(/[\n,|]+/)
+      .map((part) => part.trim())
+      .filter(Boolean);
+    const valid: string[] = [];
+    candidates.forEach((candidate) => {
+      let clean = candidate;
+      if (/^(www\.|youtu\.be\/|youtube\.com\/|m\.youtube\.com\/)/i.test(clean)) {
+        clean = `https://${clean}`;
+      }
+      try {
+        const parsed = new URL(clean);
+        if (
+          parsed.protocol === 'https:' &&
+          Boolean(parsed.hostname) &&
+          !parsed.username &&
+          !parsed.password
+        ) {
+          valid.push(parsed.toString());
+        }
+      } catch {
+        // bukan URL valid, lewati
+      }
+    });
+    if (!valid.length) {
       toast.error('Masukkan URL gambar yang valid (https://...)');
       return;
     }
-    await handleQuickSelectBanner(clean);
+    const base = isEditing ? form : profile;
+    const existing = splitBannerUrls(base.banner_url);
+    await handleQuickSelectBanner(joinBannerUrls([...existing, ...valid]));
+    setBannerUrlInput('');
   };
 
 
@@ -487,8 +545,10 @@ export const ProfileDashboardSection: React.FC<
       })
     : null;
 
-  const bannerMedia = parseBannerMedia(activeProfile.banner_url);
-  const hasCustomBanner = bannerMedia.kind !== 'none';
+  const hasCustomBanner = bannerSlides.length > 0;
+  const activeSlide = hasCustomBanner
+    ? bannerSlides[bannerSlide % bannerSlides.length]
+    : null;
 
   return (
     <div className="space-y-6">
@@ -531,33 +591,65 @@ export const ProfileDashboardSection: React.FC<
               : undefined
           }
         >
-          {hasCustomBanner && (
+          {hasCustomBanner && activeSlide && (
             <>
-              {bannerMedia.kind === 'video' ? (
-                <video
-                  src={bannerMedia.url}
-                  autoPlay
-                  muted
-                  loop
-                  playsInline
-                  className="absolute inset-0 w-full h-full object-cover object-center"
-                />
-              ) : bannerMedia.kind === 'youtube' ? (
-                <iframe
-                  src={bannerMedia.embedUrl}
-                  title="Profile Banner Video"
-                  allow="autoplay; encrypted-media; picture-in-picture"
-                  className="absolute inset-0 w-[300%] h-[300%] -left-[100%] -top-[100%] pointer-events-none"
-                />
-              ) : (
-                <img
-                  src={bannerMedia.url}
-                  alt="Profile Banner"
-                  referrerPolicy="no-referrer"
-                  className="absolute inset-0 w-full h-full object-cover object-center"
-                />
-              )}
+              <div
+                key={`${bannerSlide}-${activeSlide.url}`}
+                className="absolute inset-0 animate-fade-in"
+              >
+                {activeSlide.kind === 'video' ? (
+                  <video
+                    src={activeSlide.url}
+                    autoPlay
+                    muted
+                    loop
+                    playsInline
+                    className="absolute inset-0 w-full h-full object-cover object-center"
+                  />
+                ) : activeSlide.kind === 'youtube' ? (
+                  <iframe
+                    src={activeSlide.embedUrl}
+                    title="Profile Banner Video"
+                    allow="autoplay; encrypted-media; picture-in-picture"
+                    className="absolute inset-0 w-[300%] h-[300%] -left-[100%] -top-[100%] pointer-events-none"
+                  />
+                ) : (
+                  <img
+                    src={activeSlide.url}
+                    alt="Profile Banner"
+                    referrerPolicy="no-referrer"
+                    className="absolute inset-0 w-full h-full object-cover object-center"
+                  />
+                )}
+              </div>
               <div className="absolute inset-0 bg-gradient-to-b from-slate-950/35 via-slate-950/15 to-slate-950/75" />
+
+              {bannerSlides.length > 1 && (
+                <>
+                  <div className="absolute top-9 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5">
+                    {bannerSlides.map((slide, index) => {
+                      const isActive =
+                        index === bannerSlide % bannerSlides.length;
+                      return (
+                        <button
+                          key={`${slide.url}-${index}`}
+                          type="button"
+                          aria-label={`Slide ${index + 1}`}
+                          onClick={() => setBannerSlide(index)}
+                          className={`h-1.5 rounded-full transition-all duration-300 cursor-pointer ${
+                            isActive
+                              ? 'w-6 bg-white shadow'
+                              : 'w-1.5 bg-white/50 hover:bg-white/80'
+                          }`}
+                        />
+                      );
+                    })}
+                  </div>
+                  <span className="absolute top-2.5 left-1/2 -translate-x-1/2 z-20 px-2 py-0.5 rounded-full bg-black/45 backdrop-blur-md border border-white/20 text-white text-[10px] font-bold">
+                    {bannerSlide % bannerSlides.length + 1}/{bannerSlides.length}
+                  </span>
+                </>
+              )}
             </>
           )}
           <div className="flex items-center justify-between gap-2 flex-wrap relative z-10">
@@ -674,11 +766,11 @@ export const ProfileDashboardSection: React.FC<
               <div>
                 <h4 className="text-sm font-extrabold text-white flex items-center gap-2">
                   <Sparkles className="w-4 h-4 text-rose-400" />
-                  Galeri Background Profil & Anime HD (Klik untuk Langsung Pasang)
+                  Galeri Background Profil & Anime HD (Klik untuk Menambah Slide)
                 </h4>
                 <p className="text-xs text-slate-400">
-                  Pilih salah satu artwork anime HD di bawah atau unggah gambar
-                  sendiri dari perangkat Anda.
+                  Klik beberapa artwork anime HD untuk dijadikan slideshow
+                  otomatis, atau unggah gambar sendiri dari perangkat Anda.
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -700,14 +792,36 @@ export const ProfileDashboardSection: React.FC<
               </div>
             </div>
 
+            <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-300">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/10 border border-white/15 font-bold">
+                <Sparkles className="w-3 h-3 text-rose-400" />
+                Slideshow: {splitBannerUrls(activeProfile.banner_url).length}/
+                {MAX_BANNER_SLIDES} gambar
+              </span>
+              <span className="text-slate-400">
+                Klik beberapa gambar untuk dijadikan slideshow otomatis.
+              </span>
+              {splitBannerUrls(activeProfile.banner_url).length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => void handleQuickSelectBanner('none')}
+                  className="ml-auto px-2.5 py-1 rounded-full bg-red-500/20 hover:bg-red-500/30 border border-red-400/40 text-red-200 font-bold cursor-pointer"
+                >
+                  Hapus semua slide
+                </button>
+              )}
+            </div>
+
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 max-h-72 overflow-y-auto pr-1">
               {BANNER_IMAGE_PRESETS.map((preset) => {
-                const selected = activeProfile.banner_url === preset.url;
+                const selected = splitBannerUrls(
+                  activeProfile.banner_url
+                ).includes(preset.url);
                 return (
                   <button
                     key={preset.id}
                     type="button"
-                    onClick={() => void handleQuickSelectBanner(preset.url)}
+                    onClick={() => void handleToggleBannerPreset(preset.url)}
                     className={`group rounded-xl overflow-hidden border text-left transition cursor-pointer ${
                       selected
                         ? 'border-rose-500 ring-2 ring-rose-500/40 bg-white/10'
@@ -742,7 +856,7 @@ export const ProfileDashboardSection: React.FC<
                 type="url"
                 value={bannerUrlInput}
                 onChange={(e) => setBannerUrlInput(e.target.value)}
-                placeholder="https://gambar.jpg · https://video.mp4 · https://youtu.be/..."
+                placeholder="https://gambar.jpg (boleh beberapa, pisahkan baris baru)"
                 className="flex-1 px-3 py-2 rounded-xl bg-white/10 border border-white/15 text-xs text-white placeholder:text-slate-400 focus:outline-none focus:border-rose-400"
               />
               <button
@@ -1036,7 +1150,7 @@ export const ProfileDashboardSection: React.FC<
                 type="url"
                 value={bannerUrlInput}
                 onChange={(e) => setBannerUrlInput(e.target.value)}
-                placeholder="https://gambar.jpg · https://video.mp4 · https://youtu.be/..."
+                placeholder="https://gambar.jpg (boleh beberapa, pisahkan baris baru)"
                 className="flex-1 px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-medium text-slate-900 focus:outline-none focus:border-rose-500"
               />
               <button
@@ -1048,20 +1162,85 @@ export const ProfileDashboardSection: React.FC<
               </button>
             </div>
 
+            {/* Slideshow banner aktif */}
+            {splitBannerUrls(form.banner_url).length > 0 && (
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-slate-600">
+                  <span>
+                    Slideshow banner aktif (
+                    {splitBannerUrls(form.banner_url).length}/
+                    {MAX_BANNER_SLIDES}):
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setForm((prev) => ({ ...prev, banner_url: '' }))}
+                    className="text-[11px] font-bold text-red-600 hover:underline cursor-pointer"
+                  >
+                    Hapus semua
+                  </button>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {splitBannerUrls(form.banner_url).map((url, index) => (
+                    <div
+                      key={`${url}-${index}`}
+                      className="relative w-20 h-12 rounded-lg overflow-hidden border border-slate-200 bg-slate-100"
+                    >
+                      <div
+                        className="w-full h-full bg-cover bg-center"
+                        style={{ backgroundImage: `url("${url}")` }}
+                      />
+                      <span className="absolute bottom-0.5 left-1 px-1 rounded bg-black/55 text-white text-[9px] font-bold">
+                        {index + 1}
+                      </span>
+                      <button
+                        type="button"
+                        title="Hapus slide ini"
+                        onClick={() =>
+                          setForm((prev) => {
+                            const list = splitBannerUrls(prev.banner_url).filter(
+                              (item) => item !== url
+                            );
+                            return {
+                              ...prev,
+                              banner_url: list.length ? joinBannerUrls(list) : '',
+                            };
+                          })
+                        }
+                        className="absolute top-0.5 right-0.5 p-0.5 rounded-full bg-black/60 hover:bg-red-600 text-white cursor-pointer"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {/* Scenery Image Presets */}
             <div className="space-y-1.5">
               <div className="text-[11px] font-bold text-slate-600">
-                Preset Gambar Pemandangan Jepang:
+                Preset Gambar Pemandangan Jepang (klik beberapa untuk slideshow):
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {BANNER_IMAGE_PRESETS.map((preset) => {
-                  const selected = form.banner_url === preset.url;
+                  const selected = splitBannerUrls(form.banner_url).includes(
+                    preset.url
+                  );
                   return (
                     <button
                       key={preset.id}
                       type="button"
                       onClick={() =>
-                        setForm((prev) => ({ ...prev, banner_url: preset.url }))
+                        setForm((prev) => {
+                          const list = splitBannerUrls(prev.banner_url);
+                          const next = list.includes(preset.url)
+                            ? list.filter((item) => item !== preset.url)
+                            : [...list, preset.url];
+                          return {
+                            ...prev,
+                            banner_url: next.length ? joinBannerUrls(next) : '',
+                          };
+                        })
                       }
                       className={`p-1.5 rounded-xl border text-left transition cursor-pointer ${
                         selected

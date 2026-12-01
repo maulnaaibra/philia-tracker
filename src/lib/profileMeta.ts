@@ -405,6 +405,39 @@ export function sanitizeSafeImageUrl(raw: unknown): string | null {
   return null;
 }
 
+export const MAX_BANNER_SLIDES = 8;
+const BANNER_URL_SEPARATOR = '\n';
+
+/** Pecah banner_url menjadi daftar URL (mendukung slideshow multi-gambar). */
+export function splitBannerUrls(raw?: string | null): string[] {
+  const source = (raw || '').trim();
+  if (!source || source === 'none') return [];
+  return source
+    .split(/[\n|]+/)
+    .map((part) => part.trim())
+    .filter((part) => Boolean(part) && part !== 'none');
+}
+
+/** Gabungkan daftar URL banner jadi satu nilai tersimpan (maksimal 8 slide). */
+export function joinBannerUrls(list: string[]): string {
+  const unique = Array.from(
+    new Set(list.map((url) => url.trim()).filter(Boolean))
+  );
+  return unique.slice(0, MAX_BANNER_SLIDES).join(BANNER_URL_SEPARATOR);
+}
+
+/** Sanitasi nilai banner_url yang mungkin berisi beberapa URL sekaligus. */
+export function sanitizeBannerValue(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed === 'none') return null;
+  const cleaned = splitBannerUrls(trimmed)
+    .map((url) => sanitizeSafeImageUrl(url))
+    .filter((url): url is string => Boolean(url));
+  if (!cleaned.length) return null;
+  return joinBannerUrls(cleaned);
+}
+
 export function normalizeJlptLevelSetting(raw: unknown): JlptLevelSetting {
   if (
     raw === 'auto' ||
@@ -622,7 +655,7 @@ export function loadExtendedProfileMeta(
     banner_url:
       cached.banner_url === 'none'
         ? null
-        : sanitizeSafeImageUrl(
+        : sanitizeBannerValue(
             cached.banner_url ||
               (typeof meta.banner_url === 'string' && meta.banner_url
                 ? meta.banner_url
@@ -694,7 +727,7 @@ export async function saveExtendedProfileMeta(
   const safeBanner =
     next.banner_url === 'none'
       ? 'none'
-      : sanitizeSafeImageUrl(next.banner_url);
+      : sanitizeBannerValue(next.banner_url);
   const cleanBioText = extractBioMetadataTags(next.bio).cleanBio.slice(0, 360);
 
   const cleaned: ExtendedUserProfile = {
@@ -972,7 +1005,7 @@ export function decodeProfileSnapshotFromToken(
             64
           ),
           avatar_url: sanitizeSafeImageUrl(parsed.profile.avatar_url),
-          banner_url: sanitizeSafeImageUrl(parsed.profile.banner_url),
+          banner_url: sanitizeBannerValue(parsed.profile.banner_url),
         },
         topMedia: Array.isArray(parsed.topMedia)
           ? parsed.topMedia.slice(0, 10)
@@ -1323,7 +1356,7 @@ export function buildPublicShowcaseFromRpc(
     banner_url:
       row.banner_url === 'none'
         ? null
-        : sanitizeSafeImageUrl(row.banner_url) || DEFAULT_PROFILE_BANNER_URL,
+        : sanitizeBannerValue(row.banner_url) || DEFAULT_PROFILE_BANNER_URL,
     banner_theme:
       PROFILE_BANNER_THEMES.find((t) => t.id === row.banner_theme)?.id ??
       'sakura-crimson',
@@ -1530,4 +1563,9 @@ export function parseBannerMedia(raw?: string | null): BannerMediaInfo {
   }
 
   return { kind: 'image', url };
+}
+
+/** Pecah banner multi-slide menjadi daftar media (gambar/video/YouTube). */
+export function parseBannerMediaList(raw?: string | null): BannerMediaInfo[] {
+  return splitBannerUrls(raw).map((url) => parseBannerMedia(url));
 }
