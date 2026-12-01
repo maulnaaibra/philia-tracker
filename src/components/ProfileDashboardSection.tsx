@@ -40,8 +40,8 @@ import { getCatalogMediaDestinations, getPhiliaReaderUrl } from '../lib/mediaLin
 import {
   AVATAR_PRESETS,
   BANNER_IMAGE_PRESETS,
-  compressAvatarFile,
   compressBannerFile,
+  saveAvatarFile,
   fetchCommunityLeaderboard,
   getPublicProfileShareUrl,
   joinBannerUrls,
@@ -278,7 +278,10 @@ export const ProfileDashboardSection: React.FC<
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      const dataUrl = await compressAvatarFile(file);
+      const dataUrl = await saveAvatarFile(
+        file,
+        (isEditing ? form : profile).id
+      );
       const updatedProfile: ExtendedUserProfile = {
         ...(isEditing ? form : profile),
         avatar_url: dataUrl,
@@ -565,7 +568,7 @@ export const ProfileDashboardSection: React.FC<
           <input
             ref={avatarInputRef}
             type="file"
-            accept="image/*"
+            accept="image/*,video/mp4,video/webm"
             onChange={handleAvatarFileChange}
             className="hidden"
           />

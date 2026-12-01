@@ -32,6 +32,7 @@ const SECTIONS: GuideSection[] = [
     steps: [
       'Buka philiatracker.my.id lalu login (email/Google/Discord).',
       'Buka Profil → Edit Profil untuk mengatur nama, foto, bio, bahasa target, dan media favorit.',
+      'Foto profil mendukung gambar, GIF/WebP animasi, dan video pendek (MP4/WebM maks 8 MB).',
       'Foto profil hanya berubah kalau kamu ganti sendiri — tidak ditimpa akun Google/Discord.',
     ],
   },

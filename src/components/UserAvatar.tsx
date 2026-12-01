@@ -23,8 +23,24 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
   const initial = cleanName[0].toUpperCase();
   const normalizedUrl = avatarUrl?.trim() || null;
   const showImage = Boolean(normalizedUrl && failedSrc !== normalizedUrl);
+  const isVideo =
+    Boolean(normalizedUrl) &&
+    /\.(mp4|webm|ogv|ogg|m4v|mov)([?#].*)?$/i.test(normalizedUrl || '');
 
   if (showImage && normalizedUrl) {
+    if (isVideo) {
+      return (
+        <video
+          src={normalizedUrl}
+          autoPlay
+          muted
+          loop
+          playsInline
+          onError={() => setFailedSrc(normalizedUrl)}
+          className={`${sizeClass} ${roundedClass} object-cover shrink-0 ${ringClass}`}
+        />
+      );
+    }
     return (
       <img
         src={normalizedUrl}

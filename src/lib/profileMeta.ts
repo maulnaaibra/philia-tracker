@@ -862,6 +862,58 @@ export async function compressAvatarFile(file: File): Promise<string> {
   return compressImageToDataUrl(file, 360);
 }
 
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('Gagal membaca file.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+/**
+ * Simpan avatar: video diunggah ke storage, GIF/WebP animasi dipertahankan,
+ * gambar biasa dikompres menjadi data URI.
+ */
+export async function saveAvatarFile(
+  file: File,
+  userId: string
+): Promise<string> {
+  const isVideo = file.type.startsWith('video/');
+
+  if (isVideo) {
+    if (file.size > 8 * 1024 * 1024) {
+      throw new Error('Video avatar maksimal 8 MB.');
+    }
+    const ext =
+      (file.name.split('.').pop() || 'mp4')
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, '') || 'mp4';
+    const path = `${userId}/avatar-${Date.now()}.${ext}`;
+    const { error } = await supabase.storage.from('avatars').upload(path, file, {
+      cacheControl: '3600',
+      upsert: false,
+      contentType: file.type || undefined,
+    });
+    if (error) throw error;
+    const { data } = supabase.storage.from('avatars').getPublicUrl(path);
+    return data.publicUrl;
+  }
+
+  // GIF / WebP animasi: simpan asli (tanpa kompres) supaya tetap bergerak.
+  if (
+    (file.type === 'image/gif' || file.type === 'image/webp') &&
+    file.size <= 1_000_000
+  ) {
+    return readFileAsDataUrl(file);
+  }
+  if (file.type === 'image/gif' || file.type === 'image/webp') {
+    throw new Error('GIF/WebP animasi maksimal 1 MB. Kompres dulu filenya.');
+  }
+
+  return compressAvatarFile(file);
+}
+
 export async function compressBannerFile(file: File): Promise<string> {
   return compressImageToDataUrl(file, 1360);
 }
