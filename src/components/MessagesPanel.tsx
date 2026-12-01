@@ -514,7 +514,7 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
   // Tanpa peer: hanya daftar percakapan
   if (!activePeer) {
     return (
-      <div className="grid md:grid-cols-[minmax(0,360px)_minmax(0,1fr)] gap-4 items-start">
+      <div className="grid sm:grid-cols-[minmax(0,330px)_minmax(0,1fr)] gap-4 items-start">
         <div className="card-pro p-4 space-y-3">{listContent}</div>
 
         <div className="card-pro p-4 min-h-[420px]">
