@@ -300,7 +300,6 @@ interface LeftSidebarNavigationProps {
 export const LeftSidebarNavigation: React.FC<LeftSidebarNavigationProps> = ({
   activeTab,
   onSelectTab,
-  companionConnected,
   unreadMessages = 0,
 }) => {
   const [collapsed, setCollapsed] = useState(false);
@@ -329,7 +328,6 @@ export const LeftSidebarNavigation: React.FC<LeftSidebarNavigationProps> = ({
       id: 'devices',
       label: 'Devices',
       icon: MonitorSmartphone,
-      dot: companionConnected,
     },
   ];
 

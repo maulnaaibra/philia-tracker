@@ -1264,7 +1264,6 @@ export const DashboardPage: React.FC = () => {
       id: 'devices',
       label: 'Devices',
       icon: MonitorSmartphone,
-      dot: companionConnected,
     },
   ];
 
@@ -2497,9 +2496,6 @@ export const DashboardPage: React.FC = () => {
                 }`}
               >
                 <Menu className="w-4 h-4" />
-                {companionConnected && (
-                  <span className="absolute top-0.5 right-2 w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                )}
                 {unreadMessages > 0 && (
                   <span className="absolute top-0 right-1 min-w-4 h-4 px-1 rounded-full bg-rose-600 text-white text-[9px] font-bold flex items-center justify-center">
                     {unreadMessages > 9 ? '9+' : unreadMessages}
