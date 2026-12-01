@@ -90,7 +90,7 @@ const DEFAULT_RULES = [
     name: 'Manga Reader (MangaDex / Rawkuma / Mokuro / Comick / Mihon)',
     enabled: true,
     matchType: 'title',
-    pattern: 'mangadex|rawkuma|mokuro|comick|mangaplus|shonenjump|comic-walker|カドコミ|tonarinoyj|少年ジャンプ|cmoa|manga|マンガ|漫画|tachiyomi|mihon|suwayomi|houdoku|yomikiru',
+    pattern: 'mangadex|manatan|rawkuma|mokuro|comick|mangaplus|shonenjump|comic-walker|カドコミ|tonarinoyj|少年ジャンプ|cmoa|manga|マンガ|漫画|tachiyomi|mihon|suwayomi|houdoku|yomikiru',
     category: 'manga',
   },
   {
