@@ -1,6 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { PenLine, X } from 'lucide-react';
 import { MediaCover } from '../components/MediaCover';
+import rawCatalog from '../data/immersionCatalog.json';
+import {
+  loadWatchedEpisodesMap,
+  toggleWatchedEpisode,
+} from '../lib/mediaCinematicDetails';
 import {
   ALL_LOG_CATEGORIES,
   CATEGORY_META,
@@ -59,6 +64,44 @@ export const LogModal: React.FC<LogModalProps> = ({
     () => editingLog?.logged_date ?? getLocalDateString()
   );
   const [submitting, setSubmitting] = useState(false);
+  const [episode, setEpisode] = useState(() => {
+    const match = (editingLog?.title ?? '').match(
+      /(?:episode|eps?\.?)\s*(\d+)/i
+    );
+    return match ? match[1] : '';
+  });
+
+  const EPISODE_CATEGORIES = new Set<string>([
+    'anime',
+    'video',
+    'movie',
+    'watching',
+  ]);
+  const showEpisodeField = EPISODE_CATEGORIES.has(String(category));
+
+  const catalogItem = useMemo(() => {
+    const clean = title
+      .replace(/\s*\((?:episode|eps?\.?)\s*\d+\)\s*$/i, '')
+      .trim()
+      .toLowerCase();
+    if (!clean) return null;
+    return (
+      (rawCatalog as Array<{ id?: string; title?: string }>).find(
+        (item) => item.title?.trim().toLowerCase() === clean
+      ) ?? null
+    );
+  }, [title]);
+
+  const watchedEps = useMemo(
+    () =>
+      catalogItem?.id
+        ? loadWatchedEpisodesMap()[catalogItem.id] ?? []
+        : [],
+    [catalogItem?.id]
+  );
+  const episodeNumber = Number(episode);
+  const episodeAlreadyWatched =
+    episodeNumber > 0 && watchedEps.includes(episodeNumber);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -83,16 +126,27 @@ export const LogModal: React.FC<LogModalProps> = ({
     e.preventDefault();
     const trimmedTitle = title.trim();
     if (!noMedia && !trimmedTitle) return;
+    const epNum = Number(episode);
+    const baseTitle = trimmedTitle
+      .replace(/\s*\((?:episode|eps?\.?)\s*\d+\)\s*$/i, '')
+      .trim();
+    const finalTitle =
+      showEpisodeField && epNum > 0
+        ? `${baseTitle} (Episode ${epNum})`
+        : trimmedTitle;
     setSubmitting(true);
     try {
       await onSubmit({
-        title: trimmedTitle || 'Aktivitas Tanpa Media',
+        title: finalTitle || 'Aktivitas Tanpa Media',
         category,
         duration_minutes: Math.max(1, Number(duration)),
         cards_mined: Math.max(0, Number(cardsMined)),
         notes: notes.trim(),
         logged_date: loggedDate,
       });
+      if (showEpisodeField && catalogItem?.id && epNum > 0) {
+        toggleWatchedEpisode(catalogItem.id, epNum);
+      }
       onClose();
     } finally {
       setSubmitting(false);
@@ -200,6 +254,47 @@ export const LogModal: React.FC<LogModalProps> = ({
               </p>
             )}
           </div>
+
+          {showEpisodeField && (
+            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <label className="text-xs font-medium text-slate-600">
+                  Episode
+                </label>
+                {catalogItem && (
+                  <span className="text-[10px] font-mono text-slate-500">
+                    {watchedEps.length} episode sudah ditandai
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <input
+                  type="number"
+                  min={1}
+                  value={episode}
+                  onChange={(e) => setEpisode(e.target.value)}
+                  placeholder="mis. 5"
+                  className="w-24 px-3 py-2 rounded-xl bg-white border border-slate-200 text-sm font-mono focus:outline-none focus:border-rose-500"
+                />
+                <span className="text-[11px] text-slate-500">
+                  Judul otomatis menjadi “Judul (Episode 5)”
+                </span>
+              </div>
+              {episodeNumber > 0 && (
+                <div
+                  className={`text-[11px] font-semibold ${
+                    episodeAlreadyWatched
+                      ? 'text-emerald-700'
+                      : 'text-slate-500'
+                  }`}
+                >
+                  {episodeAlreadyWatched
+                    ? '✔ Episode ini sudah ada di timeline'
+                    : 'Episode ini akan ditandai selesai di timeline saat disimpan'}
+                </div>
+              )}
+            </div>
+          )}
 
           <div>
             <div className="flex items-center justify-between mb-1.5">
