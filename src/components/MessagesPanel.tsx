@@ -287,127 +287,134 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
     );
   }
 
-  // ====== Tanpa peer terpilih: daftar percakapan + pencarian ======
-  if (!activePeer) {
-    return (
-      <div className="card-pro p-4 space-y-3 max-w-2xl">
-        <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-slate-500">
-          <MessageSquare className="w-3.5 h-3.5 text-rose-600" />
-          Percakapan
-        </div>
+  const listContent = (
+    <>
+      <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-slate-500">
+        <MessageSquare className="w-3.5 h-3.5 text-rose-600" />
+        Percakapan
+      </div>
 
-        <div className="relative">
-          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Cari username / nama untuk chat…"
-            className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:outline-none focus:border-rose-500 focus:bg-white"
-          />
-        </div>
+      <div className="relative">
+        <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+        <input
+          type="text"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder="Cari username / nama…"
+          className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:outline-none focus:border-rose-500 focus:bg-white"
+        />
+      </div>
 
-        {searchQuery.trim().replace(/^@+/, '').trim().length >= 2 && (
-          <div className="space-y-1">
-            {searching && (
-              <p className="px-2 text-[11px] text-slate-400">Mencari…</p>
-            )}
-            {!searching && searchResults.length === 0 && (
-              <p className="px-2 text-[11px] text-slate-400">
-                Tidak ada pengguna cocok.
-              </p>
-            )}
-            {searchResults.map((result) => (
-              <button
-                key={result.id}
-                type="button"
-                onClick={() => openPeer(result)}
-                className="w-full text-left px-2 py-1.5 rounded-lg flex items-center gap-2 hover:bg-rose-50 border border-transparent hover:border-rose-200 cursor-pointer"
-              >
-                <UserAvatar
-                  name={result.full_name || result.username || 'User'}
-                  avatarUrl={result.avatar_url || undefined}
-                  sizeClass="w-8 h-8"
-                  textSizeClass="text-[10px]"
-                  ringClass=""
-                  roundedClass="rounded-lg"
-                />
-                <span className="min-w-0">
-                  <span className="block text-[11px] font-bold text-slate-800 truncate">
-                    {result.full_name || result.username || 'Pengguna'}
-                  </span>
-                  {result.username && (
-                    <span className="block text-[10px] text-slate-500 truncate">
-                      @{result.username}
-                    </span>
-                  )}
+      {searchQuery.trim().replace(/^@+/, '').trim().length >= 2 && (
+        <div className="space-y-1">
+          {searching && (
+            <p className="px-2 text-[11px] text-slate-400">Mencari…</p>
+          )}
+          {!searching && searchResults.length === 0 && (
+            <p className="px-2 text-[11px] text-slate-400">
+              Tidak ada pengguna cocok.
+            </p>
+          )}
+          {searchResults.map((result) => (
+            <button
+              key={result.id}
+              type="button"
+              onClick={() => openPeer(result)}
+              className="w-full text-left px-2 py-1.5 rounded-lg flex items-center gap-2 hover:bg-rose-50 border border-transparent hover:border-rose-200 cursor-pointer"
+            >
+              <UserAvatar
+                name={result.full_name || result.username || 'User'}
+                avatarUrl={result.avatar_url || undefined}
+                sizeClass="w-8 h-8"
+                textSizeClass="text-[10px]"
+                ringClass=""
+                roundedClass="rounded-lg"
+              />
+              <span className="min-w-0">
+                <span className="block text-[11px] font-bold text-slate-800 truncate">
+                  {result.full_name || result.username || 'Pengguna'}
                 </span>
-              </button>
-            ))}
-          </div>
-        )}
-
-        {loading ? (
-          <p className="px-2 text-xs text-slate-500">Memuat pesan…</p>
-        ) : conversations.length === 0 ? (
-          <p className="px-2 text-xs text-slate-500">
-            Belum ada pesan. Buka profil pengguna lalu klik “Kirim Pesan”, atau
-            cari username di atas.
-          </p>
-        ) : (
-          conversations.map((conversation) => {
-            const peer = profiles[conversation.peerId];
-            return (
-              <button
-                key={conversation.peerId}
-                type="button"
-                onClick={() =>
-                  openPeer(
-                    peer ?? {
-                      id: conversation.peerId,
-                      full_name: null,
-                      username: null,
-                      avatar_url: null,
-                    }
-                  )
-                }
-                className="w-full text-left px-2.5 py-2 rounded-xl flex items-center gap-2.5 hover:bg-rose-50 border border-transparent hover:border-rose-200 transition cursor-pointer"
-              >
-                <UserAvatar
-                  name={peer?.full_name || 'User'}
-                  avatarUrl={peer?.avatar_url || undefined}
-                  sizeClass="w-9 h-9"
-                  textSizeClass="text-xs"
-                  ringClass=""
-                  roundedClass="rounded-lg"
-                />
-                <div className="min-w-0 flex-1">
-                  <div className="text-xs font-bold text-slate-900 truncate">
-                    {peer?.full_name || peer?.username || 'Pengguna'}
-                  </div>
-                  <div className="text-[11px] text-slate-500 truncate">
-                    {conversation.last.body}
-                  </div>
-                </div>
-                {conversation.unread > 0 && (
-                  <span className="shrink-0 min-w-5 h-5 px-1 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center">
-                    {conversation.unread}
+                {result.username && (
+                  <span className="block text-[10px] text-slate-500 truncate">
+                    @{result.username}
                   </span>
                 )}
-              </button>
-            );
-          })
-        )}
-      </div>
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {loading ? (
+        <p className="px-2 text-xs text-slate-500">Memuat pesan…</p>
+      ) : conversations.length === 0 ? (
+        <p className="px-2 text-xs text-slate-500">
+          Belum ada pesan. Cari username di atas untuk mulai chat.
+        </p>
+      ) : (
+        conversations.map((conversation) => {
+          const peer = profiles[conversation.peerId];
+          const isActive = activePeer === conversation.peerId;
+          return (
+            <button
+              key={conversation.peerId}
+              type="button"
+              onClick={() =>
+                openPeer(
+                  peer ?? {
+                    id: conversation.peerId,
+                    full_name: null,
+                    username: null,
+                    avatar_url: null,
+                  }
+                )
+              }
+              className={`w-full text-left px-2.5 py-2 rounded-xl flex items-center gap-2.5 transition cursor-pointer border ${
+                isActive
+                  ? 'bg-rose-50 border-rose-200'
+                  : 'hover:bg-rose-50 border-transparent hover:border-rose-200'
+              }`}
+            >
+              <UserAvatar
+                name={peer?.full_name || 'User'}
+                avatarUrl={peer?.avatar_url || undefined}
+                sizeClass="w-9 h-9"
+                textSizeClass="text-xs"
+                ringClass=""
+                roundedClass="rounded-lg"
+              />
+              <div className="min-w-0 flex-1">
+                <div className="text-xs font-bold text-slate-900 truncate">
+                  {peer?.full_name || peer?.username || 'Pengguna'}
+                </div>
+                <div className="text-[11px] text-slate-500 truncate">
+                  {conversation.last.body}
+                </div>
+              </div>
+              {conversation.unread > 0 && (
+                <span className="shrink-0 min-w-5 h-5 px-1 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center">
+                  {conversation.unread}
+                </span>
+              )}
+            </button>
+          );
+        })
+      )}
+    </>
+  );
+
+  // Tanpa peer: hanya daftar percakapan
+  if (!activePeer) {
+    return (
+      <div className="card-pro p-4 space-y-3 max-w-2xl">{listContent}</div>
     );
   }
 
-  // ====== Peer terpilih: kiri dashboard, kanan chat ======
   const activePeerProfile = profiles[activePeer] ?? null;
 
   return (
-    <div className="grid xl:grid-cols-[minmax(0,1fr)_minmax(0,0.85fr)] gap-4">
-      {/* KIRI: dashboard user */}
+    <div className="grid xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_300px] gap-4 items-start">
+      {/* KIRI: dashboard profil */}
       <div className="card-pro p-3 min-w-0">
         <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
           <button
@@ -428,7 +435,7 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
           )}
         </div>
 
-        <div className="pt-2 overflow-y-auto min-h-[520px] max-h-[75vh]">
+        <div className="pt-2 overflow-y-auto max-h-[75vh]">
           {peerSnapshotLoading ? (
             <div className="p-6 text-sm text-slate-500">Memuat dashboard…</div>
           ) : peerSnapshot ? (
@@ -444,7 +451,7 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
         </div>
       </div>
 
-      {/* KANAN: chat */}
+      {/* TENGAH: chat */}
       <div className="card-pro p-4 flex flex-col min-h-[520px] min-w-0">
         <div className="flex items-center gap-2.5 pb-3 border-b border-slate-100">
           <UserAvatar
@@ -527,6 +534,11 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
             </button>
           </div>
         )}
+      </div>
+
+      {/* KANAN: riwayat percakapan */}
+      <div className="card-pro p-3 space-y-2 max-h-[75vh] overflow-y-auto min-w-0">
+        {listContent}
       </div>
     </div>
   );
