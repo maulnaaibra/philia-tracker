@@ -115,6 +115,7 @@ import { pullCloudLibraryState } from '../lib/libraryCloudSync';
 import { PhiliaLogo } from '../components/PhiliaLogo';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { CATALOG_TOTAL } from '../lib/mediaCovers';
+import { computeXp } from '../utils/xp';
 import { useI18n } from '../lib/i18n';
 import {
   LeftSidebarNavigation,
@@ -910,6 +911,8 @@ export const DashboardPage: React.FC = () => {
     );
   }, [user, ownExtProfile, logs, stats, communityMembers]);
 
+  const xpInfo = useMemo(() => computeXp(logs), [logs]);
+
   const handleSaveLog = async (payload: {
     title: string;
     category: ImmersionCategory;
@@ -1509,8 +1512,35 @@ export const DashboardPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="grid lg:grid-cols-3 gap-4 animate-fade-up delay-1">
-              <div className="card-pro p-5 space-y-3.5">
+            <div className="card-pro p-4 flex flex-col sm:flex-row sm:items-center gap-3 animate-fade-up delay-1">
+              <div className="flex items-center gap-2.5">
+                <span className="w-11 h-11 rounded-xl bg-gradient-to-br from-amber-400 to-rose-600 text-white flex items-center justify-center text-sm font-extrabold shrink-0">
+                  L{xpInfo.level}
+                </span>
+                <div>
+                  <div className="text-xs font-extrabold text-slate-900">
+                    {xpInfo.title}
+                  </div>
+                  <div className="text-[10px] font-mono text-slate-500">
+                    {xpInfo.xp.toLocaleString('id-ID')} XP • Level {xpInfo.level}
+                  </div>
+                </div>
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
+                  <div
+                    className="h-full bg-gradient-to-r from-amber-400 to-rose-500 rounded-full transition-all"
+                    style={{ width: `${xpInfo.progressPct}%` }}
+                  />
+                </div>
+                <div className="text-[10px] font-mono text-slate-400 mt-1">
+                  {xpInfo.currentLevelXp}/{xpInfo.nextLevelXp} XP menuju Level{' '}
+                  {xpInfo.level + 1}
+                </div>
+              </div>
+            </div>
+
+            <div className="grid lg:grid-cols-3 gap-4 animate-fade-up delay-1">              <div className="card-pro p-5 space-y-3.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
                     Level Bahasa
