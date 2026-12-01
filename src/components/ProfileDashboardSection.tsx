@@ -587,7 +587,7 @@ export const ProfileDashboardSection: React.FC<
       <div className="card-pro overflow-hidden shadow-xl border border-slate-200/90">
         <div
           className={`relative w-full ${
-            embedded ? 'h-36' : 'h-40 sm:h-56 lg:h-64'
+            embedded ? 'h-44' : 'h-40 sm:h-56 lg:h-64'
           } overflow-hidden flex flex-col justify-between p-3.5 sm:p-6`}
           style={
             !hasCustomBanner
@@ -630,7 +630,7 @@ export const ProfileDashboardSection: React.FC<
               </div>
               <div className="absolute inset-0 bg-gradient-to-b from-slate-950/35 via-slate-950/15 to-slate-950/75" />
 
-              {bannerSlides.length > 1 && (
+              {!embedded && bannerSlides.length > 1 && (
                 <>
                   <div className="absolute top-9 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5">
                     {bannerSlides.map((slide, index) => {
@@ -658,6 +658,8 @@ export const ProfileDashboardSection: React.FC<
               )}
             </>
           )}
+          {!embedded && (
+            <>
           <div className="flex items-center justify-between gap-2 flex-wrap relative z-10">
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/45 backdrop-blur-md border border-white/25 text-white text-xs font-bold shadow-xs">
               <Globe className="w-3.5 h-3.5" />
@@ -763,6 +765,8 @@ export const ProfileDashboardSection: React.FC<
               </span>
             </div>
           </div>
+            </>
+          )}
         </div>
 
         {/* 1-Click Quick Background Gallery Drawer */}
@@ -930,6 +934,16 @@ export const ProfileDashboardSection: React.FC<
                   <span className="text-xs font-mono font-bold text-rose-600 bg-rose-50 border border-rose-200 px-2.5 py-0.5 rounded-full">
                     @{activeProfile.username}
                   </span>
+                  {embedded && (
+                    <>
+                      <span className="text-[10px] font-mono font-bold text-white bg-rose-600 px-2 py-0.5 rounded-md">
+                        Level {stats.stageCode}
+                      </span>
+                      <span className="text-[10px] font-mono font-bold text-slate-700 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-md">
+                        Target {activeProfile.jlpt_target}
+                      </span>
+                    </>
+                  )}
                 </div>
 
                 <p className="text-xs sm:text-sm text-slate-600 max-w-2xl leading-relaxed">
@@ -1008,6 +1022,7 @@ export const ProfileDashboardSection: React.FC<
           )}
 
           {/* Public Share Link Bar */}
+          {!embedded && (
           <div className="mt-5 p-3 rounded-xl bg-rose-50/70 border border-rose-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <div className="flex items-center gap-2 min-w-0">
               <Globe className="w-4 h-4 text-rose-600 shrink-0" />
@@ -1041,6 +1056,7 @@ export const ProfileDashboardSection: React.FC<
               </a>
             </div>
           </div>
+          )}
         </div>
       </div>
 
