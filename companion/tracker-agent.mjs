@@ -1,4 +1,5 @@
 import http from 'node:http';
+import net from 'node:net';
 import os from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -610,6 +611,127 @@ function selectTargetWindow(fgProc, fgTitle, rawOpenWindows) {
   };
 }
 
+
+// ==== Verifikasi pemutar media (lebih pintar dari judul jendela) ====
+let mpvStatus = { available: false, playing: false, title: '' };
+let ankiStatus = { available: false, active: false };
+
+function queryMpv(command) {
+  return new Promise((resolve) => {
+    const pipe = process.env.MPV_IPC_PATH || '\\\\.\\pipe\\mpv-philia';
+    let settled = false;
+    const done = (value) => {
+      if (settled) return;
+      settled = true;
+      try {
+        socket.destroy();
+      } catch {
+        // ignore
+      }
+      resolve(value);
+    };
+    let socket;
+    try {
+      socket = net.connect(pipe);
+    } catch {
+      resolve(null);
+      return;
+    }
+    let buffer = '';
+    socket.setTimeout(1200, () => done(null));
+    socket.on('connect', () => {
+      socket.write(JSON.stringify({ command }) + '\n');
+    });
+    socket.on('data', (chunk) => {
+      buffer += chunk.toString('utf8');
+      const line = buffer.split('\n')[0];
+      if (!line) return;
+      try {
+        const parsed = JSON.parse(line);
+        done(parsed.error === 'success' ? parsed.data : null);
+      } catch {
+        // wait for more data
+      }
+    });
+    socket.on('error', () => done(null));
+  });
+}
+
+async function refreshMpvStatus() {
+  const pause = await queryMpv(['get_property', 'pause']);
+  if (pause === null) {
+    mpvStatus = { available: false, playing: false, title: '' };
+    return;
+  }
+  const title =
+    (await queryMpv(['get_property', 'media-title'])) ||
+    (await queryMpv(['get_property', 'path']));
+  mpvStatus = {
+    available: true,
+    playing: pause === false,
+    title: typeof title === 'string' ? title : '',
+  };
+}
+
+function queryAnki(action) {
+  return new Promise((resolve) => {
+    const body = JSON.stringify({ action, version: 6 });
+    const req = http.request(
+      {
+        host: '127.0.0.1',
+        port: 8765,
+        path: '/',
+        method: 'POST',
+        timeout: 1500,
+        headers: {
+          'Content-Type': 'application/json',
+          'Content-Length': Buffer.byteLength(body),
+        },
+      },
+      (res) => {
+        let data = '';
+        res.on('data', (chunk) => {
+          data += chunk;
+        });
+        res.on('end', () => {
+          try {
+            const parsed = JSON.parse(data);
+            resolve(parsed.error ? null : parsed.result);
+          } catch {
+            resolve(null);
+          }
+        });
+      }
+    );
+    req.on('timeout', () => {
+      req.destroy();
+      resolve(null);
+    });
+    req.on('error', () => resolve(null));
+    req.write(body);
+    req.end();
+  });
+}
+
+async function refreshAnkiStatus() {
+  const version = await queryAnki('version');
+  if (version === null) {
+    ankiStatus = { available: false, active: false };
+    return;
+  }
+  const card = await queryAnki('guiCurrentCard');
+  ankiStatus = { available: true, active: Boolean(card) };
+}
+
+setInterval(() => {
+  void refreshMpvStatus();
+}, 5000);
+setInterval(() => {
+  void refreshAnkiStatus();
+}, 10000);
+void refreshMpvStatus();
+void refreshAnkiStatus();
+
 function handleWindowSample(sample) {
   const now = Date.now();
   const deltaSec = Math.min(
@@ -623,7 +745,7 @@ function handleWindowSample(sample) {
   const idle = Number(sample.idleSeconds || 0);
   const rawOpen = Array.isArray(sample.openWindows) ? sample.openWindows : [];
 
-  const { targetProc, targetTitle, rule, source, annotated } = trackingEnabled
+  let { targetProc, targetTitle, rule, source, annotated } = trackingEnabled
     ? selectTargetWindow(fgProc, fgTitle, rawOpen)
     : {
         targetProc: fgProc,
@@ -640,6 +762,21 @@ function handleWindowSample(sample) {
           matchedCategory: null,
         })),
       };
+
+  // Verifikasi nyata: MPV harus sedang playing, Anki harus punya kartu aktif.
+  const procKey = String(targetProc || '').toLowerCase();
+  if (procKey.includes('mpv') && mpvStatus.available) {
+    if (!mpvStatus.playing) {
+      rule = null;
+      source = 'none';
+    } else if (mpvStatus.title) {
+      targetTitle = mpvStatus.title.replace(/^.*[\\/]/, '').replace(/\.[a-z0-9]{2,5}$/i, '');
+    }
+  }
+  if (procKey.includes('anki') && ankiStatus.available && !ankiStatus.active) {
+    rule = null;
+    source = 'none';
+  }
 
   openWindows = annotated.map(({ _rule, ...rest }) => ({
     ...rest,
@@ -1131,7 +1268,7 @@ const server = http.createServer(async (req, res) => {
     reclaimExpiredClaims();
     sendJson(req, res, 200, {
       ok: true,
-      version: '2.2.1',
+      version: '2.3.0',
       deviceName: DEVICE_NAME,
       platform: process.platform,
       trackingEnabled,
@@ -1145,7 +1282,7 @@ const server = http.createServer(async (req, res) => {
     reclaimExpiredClaims();
     sendJson(req, res, 200, {
       ok: true,
-      version: '2.2.1',
+      version: '2.3.0',
       deviceName: DEVICE_NAME,
       trackingEnabled,
       uptimeSeconds: Math.round((Date.now() - STARTED_AT) / 1000),

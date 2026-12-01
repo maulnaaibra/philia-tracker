@@ -141,6 +141,8 @@ const SECTIONS: GuideSection[] = [
       'Di PC: unduh Agent Windows (37 MB) di halaman Devices → ekstrak → klik start-hidden.vbs.',
       'Agent mengenali Anki, Fushi, MPV/VLC, Yatsu, Manatan, MangaDex, Bettermelon, YouTube, dll.',
       'Aplikasi terdeteksi muncul di daftar; nyalakan switch untuk direkam, atau pakai pin untuk fokus satu aplikasi.',
+      'MPV paling akurat: tambahkan input-ipc-server=\\\\.\\pipe\\mpv-philia ke mpv.conf — sesi hanya dihitung saat video benar-benar diputar.',
+      'Anki hanya dihitung saat ada kartu yang sedang direview (butuh add-on AnkiConnect kode 2055492159).',
       'AnkiConnect: buka Anki + add-on kode 2055492159; kalau ditolak, klik "Minta Izin Anki" atau tambahkan origin di webCorsOriginList.',
       'Di HP tidak ada deteksi otomatis — gunakan timer di Overview atau Catat Sesi.',
     ],

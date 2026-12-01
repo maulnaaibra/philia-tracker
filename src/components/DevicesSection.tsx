@@ -591,7 +591,7 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
       ? `${idleSecondsValue} dtk`
       : `${Math.floor(idleSecondsValue / 60)} mnt`;
 
-  const LATEST_AGENT_VERSION = '2.2.1';
+  const LATEST_AGENT_VERSION = '2.3.0';
   const compareVersions = (a: string, b: string) => {
     const pa = a.split('.').map((n) => Number(n) || 0);
     const pb = b.split('.').map((n) => Number(n) || 0);
@@ -1307,27 +1307,31 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
           {showCompanionGuide && (
             <div className="mt-3 p-4 rounded-xl bg-slate-50 border border-slate-200/80 text-xs text-slate-600 space-y-2.5">
               <p>
-                1. Klik tombol <strong>Download Starter (.BAT)</strong> di atas
-                atau klik ganda{' '}
+                1. Unduh <strong>Agent Windows (37 MB)</strong> di atas → ekstrak
+                → klik dua kali{' '}
                 <code className="px-2 py-0.5 rounded bg-white border border-slate-200 font-mono text-slate-800">
-                  companion\start-hidden.vbs
-                </code>{' '}
-                agar berjalan diam-diam di background Windows.
-              </p>
-              <p>
-                2. Atau jalankan lewat terminal di folder proyek:{' '}
-                <code className="px-2 py-0.5 rounded bg-white border border-slate-200 font-mono text-rose-700">
-                  npm run tracker
+                  start-hidden.vbs
                 </code>
+                . Agent jalan diam-diam di background.
               </p>
               <p>
-                3. Agent v2.1 sudah otomatis mendeteksi aplikasi seperti{' '}
-                <strong>Fushi</strong>, <strong>Anki</strong>,{' '}
-                <strong>MPV / VLC</strong>, <strong>Bettermelon</strong>,{' '}
-                <strong>Yatsu Reader</strong>, <strong>Epub.moe</strong>,{' '}
-                <strong>Cinejoy</strong>,{' '}
-                <strong>MangaDex</strong>, dan <strong>YouTube</strong>{' '}
-                dengan akurasi fokus &amp; anti-double-count saat sync.
+                2. <strong>MPV (paling akurat):</strong> tambahkan ke config MPV
+                (<code>mpv.conf</code>):
+              </p>
+              <pre className="p-2.5 rounded-lg bg-white border border-slate-200 overflow-x-auto text-[10px] font-mono text-slate-700">{`input-ipc-server=\\\\.\\pipe\\mpv-philia`}</pre>
+              <p>
+                Agent akan cek posisi video — sesi hanya dihitung saat benar-benar
+                diputar, dan judul diambil dari file yang diputar.
+              </p>
+              <p>
+                3. <strong>Anki:</strong> pasang add-on AnkiConnect (kode{' '}
+                <span className="font-mono font-bold">2055492159</span>). Agent
+                hanya menghitung saat ada kartu yang sedang direview, bukan
+                sekadar jendela Anki terbuka.
+              </p>
+              <p>
+                4. Browser/YouTube: dihitung saat jendela fokus dan kamu masih
+                aktif (idle &lt; 2 menit). VLC/PotPlayer pakai judul + idle.
               </p>
             </div>
           )}
