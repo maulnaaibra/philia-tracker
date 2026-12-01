@@ -4,6 +4,7 @@ import type {
   CommunityFeedItem,
   CommunityLearner,
 } from './publicShowcase';
+import { findLocalCatalogCategory } from './mediaCovers';
 import { supabase } from './supabase';
 import {
   getCategoryMeta,
@@ -1521,40 +1522,67 @@ export async function fetchCommunityActivityFeed(
   limit = 12
 ): Promise<CommunityFeedItem[]> {
   const { data, error } = await supabase.rpc('get_community_activity_feed', {
-    p_limit: limit,
+    p_limit: Math.min(100, Math.max(limit * 4, limit)),
   });
 
   if (error || !Array.isArray(data)) {
     return [];
   }
 
-  return (data as RpcCommunityFeedRow[]).map((row) => {
-    const cat = toPrimaryMediaCategory(row.category);
-    const meta = getCategoryMeta(cat);
-    const userName = row.full_name?.trim() || row.username?.trim() || 'Pelajar Immersion';
-    const baseVerb =
-      meta.track === 'reading'
-        ? 'membaca'
-        : meta.track === 'study'
-          ? 'belajar'
-          : 'menyimak';
-    const cardsSuffix =
-      row.cards_mined > 0 ? ` & mining +${row.cards_mined} kartu` : '';
+  const NON_MEDIA_FILE_RE =
+    /\.(pdf|apk|exe|msi|zip|rar|7z|tar|gz|doc|docx|xls|xlsx|ppt|pptx|iso|dmg|bin|csv)\s*$/i;
+  const MEDIA_CATEGORIES = new Set([
+    'anime',
+    'manga',
+    'light_novel',
+    'visual_novel',
+    'video',
+    'movie',
+    'audio',
+    'book',
+  ]);
 
-    return {
-      id: row.id,
-      userId: row.user_id,
-      userName,
-      username: sanitizeUsername(row.username || '', userName),
-      avatarUrl: sanitizeSafeImageUrl(row.avatar_url),
-      action: `${baseVerb}${cardsSuffix}`,
-      title: row.title,
-      category: cat,
-      minutes: Math.max(0, Number(row.duration_minutes) || 0),
-      cardsMined: Math.max(0, Number(row.cards_mined) || 0),
-      timeAgo: formatRelativeTimeId(row.created_at || row.logged_date),
-    };
-  });
+  const isRealImmersionItem = (title: string, category: string) => {
+    const clean = (title || '').trim();
+    if (!clean) return false;
+    if (NON_MEDIA_FILE_RE.test(clean)) return false;
+    if (/\bpdf\b/i.test(clean)) return false;
+    // Judul yang ada di katalog Philia = media immersion asli.
+    if (findLocalCatalogCategory(clean)) return true;
+    return MEDIA_CATEGORIES.has(category);
+  };
+
+  return (data as RpcCommunityFeedRow[])
+    .map((row) => {
+      const cat = toPrimaryMediaCategory(row.category);
+      const meta = getCategoryMeta(cat);
+      const userName =
+        row.full_name?.trim() || row.username?.trim() || 'Pelajar Immersion';
+      const baseVerb =
+        meta.track === 'reading'
+          ? 'membaca'
+          : meta.track === 'study'
+            ? 'belajar'
+            : 'menyimak';
+      const cardsSuffix =
+        row.cards_mined > 0 ? ` & mining +${row.cards_mined} kartu` : '';
+
+      return {
+        id: row.id,
+        userId: row.user_id,
+        userName,
+        username: sanitizeUsername(row.username || '', userName),
+        avatarUrl: sanitizeSafeImageUrl(row.avatar_url),
+        action: `${baseVerb}${cardsSuffix}`,
+        title: row.title,
+        category: cat,
+        minutes: Math.max(0, Number(row.duration_minutes) || 0),
+        cardsMined: Math.max(0, Number(row.cards_mined) || 0),
+        timeAgo: formatRelativeTimeId(row.created_at || row.logged_date),
+      };
+    })
+    .filter((item) => isRealImmersionItem(item.title, item.category))
+    .slice(0, limit);
 }
 
 export function getPublicProfileShareUrl(
