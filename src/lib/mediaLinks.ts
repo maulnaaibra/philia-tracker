@@ -124,6 +124,15 @@ export function getCatalogMediaDestinations(
         description: 'Detail episode & informasi resmi di AniList.',
       });
     }
+    // Anoboy sering ganti domain. Kalau link mati, perbarui konstanta ini saja.
+    alternatives.push({
+      label: 'Tonton di Anoboy (Sub Indo)',
+      shortLabel: 'Anoboy',
+      siteName: 'Anoboy',
+      url: `https://anoboy.at/?s=${q}`,
+      description:
+        'Streaming anime subtitle Indonesia. Domain Anoboy sering berubah — kalau tidak bisa dibuka, cari domain terbaru mereka.',
+    });
     alternatives.push({
       label: 'Cari Subtitle JP di Jimaku.cc',
       shortLabel: 'Jimaku.cc',

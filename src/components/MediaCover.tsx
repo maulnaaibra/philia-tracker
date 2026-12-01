@@ -33,6 +33,7 @@ function detectAppIconSrc(title: string, source?: string): string | null {
   if (hay.includes('manatan')) return favicon('manatan.com');
   if (hay.includes('mangadex')) return favicon('mangadex.org');
   if (hay.includes('bettermelon')) return favicon('bettermelon.ru');
+  if (hay.includes('anoboy')) return favicon('anoboy.at');
   if (hay.includes('epub.moe')) return favicon('epub.moe');
   if (hay.includes('ttsu')) return favicon('reader.ttsu.app');
   return null;

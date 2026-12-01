@@ -97,6 +97,14 @@ export function getUniversalDirectSearchPortals(
       badgeColor: 'bg-rose-600 text-white border-rose-600',
     },
     {
+      id: 'anoboy-anime',
+      section: 'Anime',
+      label: `Tonton "${clean}" di Anoboy (Sub Indo)`,
+      siteName: 'Anoboy',
+      url: `https://anoboy.at/?s=${q}`,
+      badgeColor: 'bg-emerald-600 text-white border-emerald-600',
+    },
+    {
       id: 'yatsu-novel',
       section: 'Novels',
       label: `Baca Novel "${clean}" di Yatsu Reader`,

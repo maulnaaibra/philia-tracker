@@ -615,7 +615,7 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
       ? `${idleSecondsValue} dtk`
       : `${Math.floor(idleSecondsValue / 60)} mnt`;
 
-  const LATEST_AGENT_VERSION = '2.3.3';
+  const LATEST_AGENT_VERSION = '2.3.4';
   const compareVersions = (a: string, b: string) => {
     const pa = a.split('.').map((n) => Number(n) || 0);
     const pb = b.split('.').map((n) => Number(n) || 0);

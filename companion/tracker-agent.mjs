@@ -43,7 +43,7 @@ const DEFAULT_RULES = [
     name: 'Streaming Anime (Bettermelon / Animelon / Netflix / Crunchyroll / Muse)',
     enabled: true,
     matchType: 'title',
-    pattern: 'bettermelon|animelon|crunchyroll|netflix|muse indonesia|ani-one|bilibili.*anime|hianime|aniwatch|9anime|gogoanime|miruro|animepahe|nyaa|asbplayer|anime',
+    pattern: 'bettermelon|anoboy|animelon|crunchyroll|netflix|muse indonesia|ani-one|bilibili.*anime|hianime|aniwatch|9anime|gogoanime|miruro|animepahe|nyaa|asbplayer|anime',
     category: 'anime',
   },
   {
@@ -1301,7 +1301,7 @@ const server = http.createServer(async (req, res) => {
     reclaimExpiredClaims();
     sendJson(req, res, 200, {
       ok: true,
-      version: '2.3.3',
+      version: '2.3.4',
       deviceName: DEVICE_NAME,
       platform: process.platform,
       trackingEnabled,
@@ -1315,7 +1315,7 @@ const server = http.createServer(async (req, res) => {
     reclaimExpiredClaims();
     sendJson(req, res, 200, {
       ok: true,
-      version: '2.3.3',
+      version: '2.3.4',
       deviceName: DEVICE_NAME,
       trackingEnabled,
       uptimeSeconds: Math.round((Date.now() - STARTED_AT) / 1000),

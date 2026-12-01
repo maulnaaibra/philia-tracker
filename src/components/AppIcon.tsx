@@ -18,6 +18,7 @@ const SITE_FAVICONS: Array<[RegExp, string]> = [
   [/manatan/, 'manatan.com'],
   [/mangadex/, 'mangadex.org'],
   [/bettermelon/, 'bettermelon.ru'],
+  [/anoboy/, 'anoboy.at'],
   [/epub\.moe/, 'epub.moe'],
   [/ttsu/, 'reader.ttsu.app'],
   [/animelon/, 'animelon.com'],
