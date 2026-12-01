@@ -439,6 +439,9 @@ function commitActiveSession(force = false) {
 }
 
 function selectTargetWindow(fgProc, fgTitle, rawOpenWindows) {
+  const isOwnDashboard = /philia tracker/i.test(fgTitle);
+  const isBrowserProc = (proc) =>
+    /chrome|firefox|brave|edge|opera|vivaldi|arc|chromium/i.test(proc || '');
   // Annotate all open windows with rule match info
   const annotated = [];
   for (const w of rawOpenWindows) {
@@ -470,6 +473,11 @@ function selectTargetWindow(fgProc, fgTitle, rawOpenWindows) {
           w.process.toLowerCase() === pinnedTarget.process.toLowerCase())
     );
     if (matchPinned) {
+      // Browser hanya dihitung saat jendelanya benar-benar aktif & bukan tab dashboard Philia.
+      if (isBrowserProc(matchPinned.process)) {
+        if (!matchPinned.isForeground) return null;
+        if (/philia tracker/i.test(matchPinned.title)) return null;
+      }
       return {
         targetProc: matchPinned.process,
         targetTitle:
@@ -486,6 +494,17 @@ function selectTargetWindow(fgProc, fgTitle, rawOpenWindows) {
     }
     // If pinned from catalog hint and still valid
     if (pinnedTarget.fromCatalog) {
+      // Jangan hitung kalau user tidak sedang menonton (jendela browser tidak fokus
+      // atau yang terbuka justru halaman katalog Philia sendiri).
+      if (isBrowserProc(pinnedTarget.process || fgProc)) {
+        const fragment = String(pinnedTarget.title || '')
+          .slice(0, 14)
+          .toLowerCase();
+        if (isOwnDashboard) return null;
+        if (!fragment || !fgTitle.toLowerCase().includes(fragment)) {
+          return null;
+        }
+      }
       return {
         targetProc: pinnedTarget.process || fgProc || 'browser',
         targetTitle: pinnedTarget.title,
@@ -501,7 +520,7 @@ function selectTargetWindow(fgProc, fgTitle, rawOpenWindows) {
   }
 
   // 2. Check if the foreground window itself matches an immersion rule
-  if (fgTitle.trim().toLowerCase() !== 'fushi lookup') {
+  if (!isOwnDashboard && fgTitle.trim().toLowerCase() !== 'fushi lookup') {
     const fgRule = matchWindowRule(fgProc, fgTitle);
     if (fgRule) {
       lastFocusedImmersionKey = `${fgProc.toLowerCase()}::${fgRule.category}`;
@@ -1082,7 +1101,7 @@ const server = http.createServer(async (req, res) => {
     reclaimExpiredClaims();
     sendJson(req, res, 200, {
       ok: true,
-      version: '2.1.0',
+      version: '2.2.0',
       deviceName: DEVICE_NAME,
       platform: process.platform,
       trackingEnabled,
@@ -1096,7 +1115,7 @@ const server = http.createServer(async (req, res) => {
     reclaimExpiredClaims();
     sendJson(req, res, 200, {
       ok: true,
-      version: '2.1.0',
+      version: '2.2.0',
       deviceName: DEVICE_NAME,
       trackingEnabled,
       uptimeSeconds: Math.round((Date.now() - STARTED_AT) / 1000),
