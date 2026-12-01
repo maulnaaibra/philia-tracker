@@ -128,6 +128,8 @@ interface ProfileDashboardSectionProps {
   logs?: ImmersionLog[];
   isOwnProfile: boolean;
   communityMembers?: CommunityLearner[];
+  /** 'embedded' = tampilkan dashboard penuh di dalam kotak sempit (mis. panel chat). */
+  layout?: 'full' | 'embedded';
   onSaveProfile?: (
     updated: ExtendedUserProfile
   ) => Promise<{ ok: boolean; error?: string }>;
@@ -141,10 +143,12 @@ export const ProfileDashboardSection: React.FC<
   logs,
   isOwnProfile,
   communityMembers,
+  layout = 'full',
   onSaveProfile,
   onInspectMember,
 }) => {
   const { t } = useI18n();
+  const embedded = layout === 'embedded';
   const { profile, stats, topMedia, recentLogs, unlockedBadges } = snapshot;
 
   const [isEditing, setIsEditing] = useState(false);
@@ -582,7 +586,9 @@ export const ProfileDashboardSection: React.FC<
       {/* Profile Hero Banner & Identity Card — Proportional Widescreen Banner (Never stretched/gepeng) */}
       <div className="card-pro overflow-hidden shadow-xl border border-slate-200/90">
         <div
-          className="relative w-full h-40 sm:h-56 lg:h-64 overflow-hidden flex flex-col justify-between p-3.5 sm:p-6"
+          className={`relative w-full ${
+            embedded ? 'h-36' : 'h-40 sm:h-56 lg:h-64'
+          } overflow-hidden flex flex-col justify-between p-3.5 sm:p-6`}
           style={
             !hasCustomBanner
               ? {
@@ -875,10 +881,26 @@ export const ProfileDashboardSection: React.FC<
           </div>
         )}
 
-        <div className="px-5 sm:px-7 pb-6 pt-3">
-          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 relative z-10">
-            <div className="flex flex-col sm:flex-row sm:items-start gap-4">
-              <div className="relative group w-24 h-24 sm:w-28 sm:h-28 -mt-14 sm:-mt-16 rounded-2xl bg-white p-1.5 shadow-xl border border-slate-200 shrink-0">
+        <div className={`${embedded ? 'px-3 pb-4 pt-3' : 'px-5 sm:px-7 pb-6 pt-3'}`}>
+          <div
+            className={`${
+              embedded
+                ? 'flex flex-col gap-3'
+                : 'flex flex-col sm:flex-row sm:items-start justify-between gap-4'
+            } relative z-10`}
+          >
+            <div
+              className={`${
+                embedded ? 'flex flex-col gap-2' : 'flex flex-col sm:flex-row sm:items-start gap-4'
+              }`}
+            >
+              <div
+                className={`relative group ${
+                  embedded
+                    ? 'w-20 h-20 -mt-12'
+                    : 'w-24 h-24 sm:w-28 sm:h-28 -mt-14 sm:-mt-16'
+                } rounded-2xl bg-white p-1.5 shadow-xl border border-slate-200 shrink-0`}
+              >
                 <UserAvatar
                   name={activeProfile.full_name}
                   avatarUrl={activeProfile.avatar_url}
@@ -902,7 +924,7 @@ export const ProfileDashboardSection: React.FC<
 
               <div className="space-y-1 pt-0.5">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900">
+                  <h2 className={`${embedded ? 'text-lg' : 'text-xl sm:text-2xl'} font-extrabold text-slate-900`}>
                     {activeProfile.full_name}
                   </h2>
                   <span className="text-xs font-mono font-bold text-rose-600 bg-rose-50 border border-rose-200 px-2.5 py-0.5 rounded-full">
@@ -1719,7 +1741,11 @@ export const ProfileDashboardSection: React.FC<
       )}
 
       {/* 4 Public Dashboard Stat Cards */}
-      <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div
+        className={`grid ${
+          embedded ? 'grid-cols-2' : 'sm:grid-cols-2 lg:grid-cols-4'
+        } gap-3 sm:gap-4`}
+      >
         <div className="card-pro p-5 space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
@@ -1910,8 +1936,12 @@ export const ProfileDashboardSection: React.FC<
       </div>
 
       {/* Media Showcase & Unlocked Achievements */}
-      <div className="grid lg:grid-cols-12 gap-5">
-        <div className="lg:col-span-7 card-pro p-5 space-y-4">
+      <div className={`grid gap-5 ${embedded ? 'grid-cols-1' : 'lg:grid-cols-12'}`}>
+        <div
+          className={`${
+            embedded ? '' : 'lg:col-span-7'
+          } card-pro p-5 space-y-4`}
+        >
           <div className="flex items-center justify-between">
             <div>
               <h3 className="font-extrabold text-slate-900 text-sm">
@@ -1932,7 +1962,9 @@ export const ProfileDashboardSection: React.FC<
               Belum ada media tercatat. Mulai catat sesi dari Katalog Media!
             </div>
           ) : (
-            <div className="grid sm:grid-cols-2 gap-3">
+            <div
+              className={`grid ${embedded ? 'grid-cols-1' : 'sm:grid-cols-2'} gap-3`}
+            >
               {showcaseMedia.map((media) => {
                 const meta = getCategoryMeta(media.category);
                 const dest =
@@ -1982,7 +2014,11 @@ export const ProfileDashboardSection: React.FC<
           )}
         </div>
 
-        <div className="lg:col-span-5 card-pro p-5 space-y-4">
+        <div
+          className={`${
+            embedded ? '' : 'lg:col-span-5'
+          } card-pro p-5 space-y-4`}
+        >
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Trophy className="w-4 h-4 text-rose-600" />
@@ -2096,7 +2132,11 @@ export const ProfileDashboardSection: React.FC<
         </div>
 
         {loadingMembers && membersList.length === 0 ? (
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          <div
+            className={`grid ${
+              embedded ? 'grid-cols-1' : 'sm:grid-cols-2 lg:grid-cols-3'
+            } gap-3`}
+          >
             {[1, 2, 3].map((i) => (
               <div
                 key={i}
@@ -2109,7 +2149,11 @@ export const ProfileDashboardSection: React.FC<
             Belum ada profil publik lainnya yang terdaftar di database.
           </div>
         ) : (
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          <div
+            className={`grid ${
+              embedded ? 'grid-cols-1' : 'sm:grid-cols-2 lg:grid-cols-3'
+            } gap-3`}
+          >
             {membersList.map((member) => {
               const targetHandle = member.username || member.id;
               return (
