@@ -54,6 +54,10 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<PeerProfile[]>([]);
   const [searching, setSearching] = useState(false);
+  const [previewPeer, setPreviewPeer] = useState<PeerProfile | null>(null);
+  const [previewSnapshot, setPreviewSnapshot] =
+    useState<PublicProfileSnapshot | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
   const [peerSnapshot, setPeerSnapshot] =
     useState<PublicProfileSnapshot | null>(null);
   const [peerSnapshotLoading, setPeerSnapshotLoading] = useState(false);
@@ -249,16 +253,30 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
     };
   }, [activePeer, profiles]);
 
+  // Preview dashboard saat memilih nama (sebelum chat)
+  useEffect(() => {
+    if (!previewPeer?.username) {
+      setPreviewSnapshot(null);
+      return;
+    }
+    let active = true;
+    setPreviewLoading(true);
+    void supabase
+      .rpc('get_public_profile_showcase', { p_handle: previewPeer.username })
+      .then(({ data }) => {
+        if (!active) return;
+        const row = Array.isArray(data) ? data[0] : data;
+        setPreviewSnapshot(row ? buildPublicShowcaseFromRpc(row as never) : null);
+        setPreviewLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [previewPeer]);
+
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [thread]);
-
-  const openPeer = (peer: PeerProfile) => {
-    setProfiles((prev) => ({ ...prev, [peer.id]: peer }));
-    setActivePeer(peer.id);
-    setSearchQuery('');
-    setSearchResults([]);
-  };
 
   const handleSend = async () => {
     const body = draft.trim();
@@ -319,7 +337,7 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
             <button
               key={result.id}
               type="button"
-              onClick={() => openPeer(result)}
+              onClick={() => setPreviewPeer(result)}
               className="w-full text-left px-2 py-1.5 rounded-lg flex items-center gap-2 hover:bg-rose-50 border border-transparent hover:border-rose-200 cursor-pointer"
             >
               <UserAvatar
@@ -360,7 +378,7 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
               key={conversation.peerId}
               type="button"
               onClick={() =>
-                openPeer(
+                setPreviewPeer(
                   peer ?? {
                     id: conversation.peerId,
                     full_name: null,
@@ -406,7 +424,70 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
   // Tanpa peer: hanya daftar percakapan
   if (!activePeer) {
     return (
-      <div className="card-pro p-4 space-y-3 max-w-2xl">{listContent}</div>
+      <div className="grid md:grid-cols-[minmax(0,360px)_minmax(0,1fr)] gap-4 items-start">
+        <div className="card-pro p-4 space-y-3">{listContent}</div>
+
+        <div className="card-pro p-4 min-h-[420px]">
+          {!previewPeer ? (
+            <div className="h-full flex flex-col items-center justify-center text-center gap-2 text-slate-400 py-16">
+              <Search className="w-8 h-8" />
+              <p className="text-xs font-semibold">
+                Cari atau pilih nama di kiri untuk melihat dashboard-nya di sini.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <UserAvatar
+                    name={previewPeer.full_name || previewPeer.username || 'User'}
+                    avatarUrl={previewPeer.avatar_url || undefined}
+                    sizeClass="w-9 h-9"
+                    textSizeClass="text-xs"
+                    ringClass=""
+                    roundedClass="rounded-xl"
+                  />
+                  <div className="min-w-0">
+                    <div className="text-sm font-extrabold text-slate-900 truncate">
+                      {previewPeer.full_name || previewPeer.username || 'Pengguna'}
+                    </div>
+                    {previewPeer.username && (
+                      <div className="text-[11px] text-slate-500 truncate">
+                        @{previewPeer.username}
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActivePeer(previewPeer.id)}
+                  className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <MessageSquare className="w-3.5 h-3.5" />
+                  Buka Chat
+                </button>
+              </div>
+
+              <div className="pt-2 border-t border-slate-100 max-h-[70vh] overflow-y-auto">
+                {previewLoading ? (
+                  <div className="p-6 text-sm text-slate-500">
+                    Memuat dashboard…
+                  </div>
+                ) : previewSnapshot ? (
+                  <ProfileDashboardSection
+                    snapshot={previewSnapshot}
+                    isOwnProfile={false}
+                  />
+                ) : (
+                  <div className="p-6 text-sm text-slate-500">
+                    Dashboard profil ini tidak publik atau belum dibagikan.
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
     );
   }
 
