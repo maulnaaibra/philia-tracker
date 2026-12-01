@@ -179,12 +179,15 @@ export async function checkAnkiConnection(
       decks: decksRes.result ?? [],
     };
   } catch (err: unknown) {
+    const raw =
+      err instanceof Error
+        ? err.message
+        : 'Tidak dapat terhubung ke AnkiConnect';
     return {
       connected: false,
-      error:
-        err instanceof Error
-          ? err.message
-          : 'Tidak dapat terhubung ke AnkiConnect',
+      error: companionUrl
+        ? `Gagal via Agent juga. Anki mungkin tertutup atau add-on AnkiConnect belum aktif. (${raw})`
+        : `Agent Philia belum terhubung, jadi browser memblokir akses langsung ke AnkiConnect. Nyalakan aplikasi Philia (Agent) lalu coba lagi. (${raw})`,
     };
   }
 }

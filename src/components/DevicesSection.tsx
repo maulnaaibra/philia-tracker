@@ -1349,6 +1349,37 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
             </button>
           </div>
 
+          {ankiCheck && !ankiCheck.connected && (
+            <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-[11px] text-amber-900 space-y-1.5">
+              <div className="font-bold">Belum terhubung ke Anki</div>
+              <ul className="list-disc pl-4 space-y-0.5">
+                <li>
+                  Anki sedang <b>terbuka</b> di PC ini.
+                </li>
+                <li>
+                  Add-on <b>AnkiConnect</b> (kode{' '}
+                  <span className="font-mono font-bold">2055492159</span>) sudah
+                  terpasang & Anki sudah di-restart.
+                </li>
+                <li>
+                  Aplikasi/Agent Philia berjalan — status:{' '}
+                  <b>
+                    {companionStatus?.ok
+                      ? 'terhubung'
+                      : 'belum terhubung (install & buka Philia Tracker .exe)'}
+                  </b>
+                  . Tanpa agent, browser memblokir akses langsung ke
+                  AnkiConnect.
+                </li>
+              </ul>
+              {ankiCheck.error && (
+                <div className="font-mono text-[10px] text-amber-800 break-words">
+                  {ankiCheck.error}
+                </div>
+              )}
+            </div>
+          )}
+
           {ankiCheck?.connected && (
             <div className="space-y-3.5 pt-1">
               {/* Deck Scope Controls */}
