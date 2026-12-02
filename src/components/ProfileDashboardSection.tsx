@@ -842,7 +842,7 @@ export const ProfileDashboardSection: React.FC<
                   embedded
                     ? 'w-20 h-20 -mt-12'
                     : 'w-24 h-24 sm:w-28 sm:h-28 -mt-14 sm:-mt-16'
-                } rounded-2xl bg-white p-1.5 shadow-xl border border-slate-200 shrink-0`}
+                } rounded-full bg-white p-1 shadow-xl border border-slate-200 shrink-0`}
               >
                 <UserAvatar
                   name={activeProfile.full_name}
@@ -851,7 +851,7 @@ export const ProfileDashboardSection: React.FC<
                   sizeClass="w-full h-full"
                   textSizeClass="text-3xl"
                   ringClass=""
-                  roundedClass="rounded-xl"
+                  roundedClass="rounded-full"
                 />
 
                 {isOwnProfile && (
@@ -859,7 +859,7 @@ export const ProfileDashboardSection: React.FC<
                     type="button"
                     onClick={() => avatarInputRef.current?.click()}
                     title="Ganti foto profil"
-                    className="absolute bottom-2 right-2 p-1.5 rounded-lg bg-slate-900/85 hover:bg-rose-600 text-white shadow-md transition cursor-pointer"
+                    className="absolute bottom-0 right-0 p-1.5 rounded-full bg-slate-900/90 hover:bg-rose-600 text-white shadow-md ring-2 ring-white transition cursor-pointer"
                   >
                     <Camera className="w-3.5 h-3.5" />
                   </button>

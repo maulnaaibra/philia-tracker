@@ -33,6 +33,7 @@ import {
   type PrimaryMediaCategory,
 } from '../types';
 import { AppIcon } from './AppIcon';
+import { PhoneTrackerCard } from './PhoneTrackerCard';
 import {
   ackCompanionSessions,
   bulkToggleCompanionRules,
@@ -1380,6 +1381,8 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
           )}
         </div>
       </div>
+
+      <PhoneTrackerCard />
 
       <div className="grid lg:grid-cols-2 gap-6">
         <div className="card-pro p-5 space-y-4">

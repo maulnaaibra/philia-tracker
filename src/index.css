@@ -1672,3 +1672,20 @@ html[data-custom-text="true"] :is(#root, [data-mobile-bottom-nav="true"], [data-
 .af-lg { width: 62%; height: 62%; }
 
 .avatar-frame-ring { z-index: 3; }
+
+/* Realistic overlay frame art (AI-generated PNG) */
+.avatar-frame-art {
+  position: absolute;
+  inset: -18%;
+  width: 136%;
+  height: 136%;
+  object-fit: contain;
+  pointer-events: none;
+  z-index: 2;
+  mix-blend-mode: screen;
+  animation: af-art-breathe 4.5s ease-in-out infinite;
+}
+@keyframes af-art-breathe {
+  0%, 100% { transform: scale(1); filter: drop-shadow(0 0 4px rgba(0,0,0,0.35)); }
+  50% { transform: scale(1.03); filter: drop-shadow(0 0 12px rgba(255,255,255,0.18)); }
+}

@@ -63,7 +63,7 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
     );
 
   return (
-    <span className={`relative inline-flex shrink-0 ${sizeClass}`}>
+    <span className={`relative inline-flex items-center justify-center align-middle leading-none shrink-0 ${sizeClass}`}>
       {media}
       {frameInfo && (
         <span
