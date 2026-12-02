@@ -450,18 +450,24 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
             toast.success(
               `AnkiConnect v${check.version} terhubung${
                 check.viaProxy ? ' (via Proxy Agent)' : ''
-              }!`
+              }!`,
+              { id: 'anki-status' }
             );
           }
         } catch {
           if (!silent) {
-            toast.success(`AnkiConnect v${check.version} terhubung!`);
+            toast.success(`AnkiConnect v${check.version} terhubung!`, {
+              id: 'anki-status',
+            });
           }
         }
       } else {
         setAnkiStats(null);
         if (!silent) {
-          toast.error(check.error || 'AnkiConnect belum merespons');
+          toast.error(
+            'AnkiConnect belum terhubung — lihat panduan di kartu AnkiConnect.',
+            { id: 'anki-status' }
+          );
         }
       }
       setCheckingAnki(false);
