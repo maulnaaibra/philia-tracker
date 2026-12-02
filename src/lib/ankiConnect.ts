@@ -229,13 +229,20 @@ export async function checkAnkiConnection(
     let hint = raw;
     if (status === 403) {
       hint =
-        'Origin web ini ditolak AnkiConnect. Buka Anki → Tools → Add-ons → Anki-Connect → Config, tambahkan "https://philiatracker.my.id" ke webCorsOriginList, lalu restart Anki.';
+        'Origin web ini ditolak AnkiConnect. Jalankan file "Unduh Setup Anki (.ankiaddon)" di kartu ini, install lewat Tools → Add-ons → Install from file, lalu restart Anki.';
     } else if (status === 401) {
       hint =
         'AnkiConnect meminta API key. Isi apiKey di config add-on lalu cocokkan pengaturannya.';
+    } else if (
+      status === 501 ||
+      status === 404 ||
+      /unexpected token|is not valid json|<!doctype/i.test(raw)
+    ) {
+      hint =
+        'Port 8765 dipakai aplikasi lain (bukan AnkiConnect) — biasanya server python/lainnya. Tutup aplikasi itu, lalu restart Anki.';
     } else if (!companionUrl) {
       hint =
-        'Tidak bisa menghubungi AnkiConnect. Pastikan Anki terbuka, add-on AnkiConnect (2055492159) aktif, dan origin web diizinkan di config add-on.';
+        'Tidak bisa menghubungi AnkiConnect. Pastikan Anki terbuka, add-on AnkiConnect (2055492159) aktif, dan file setup Anki sudah dipasang.';
     } else {
       hint = `Gagal via Agent juga. Anki mungkin tertutup atau add-on AnkiConnect belum aktif. (${raw})`;
     }

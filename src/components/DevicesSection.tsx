@@ -1443,48 +1443,71 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
           </div>
 
           {ankiCheck && !ankiCheck.connected && (
-            <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-[11px] text-amber-900 space-y-1.5">
+            <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-[11px] text-amber-900 space-y-2">
               <div className="font-bold">Belum terhubung ke Anki</div>
-              <ul className="list-disc pl-4 space-y-0.5">
+              <p className="leading-relaxed">
+                Cukup 3 langkah, tanpa edit config manual. Izin web Philia
+                dipasang otomatis oleh file setup.
+              </p>
+              <ol className="list-decimal pl-4 space-y-1">
                 <li>
-                  Anki sedang <b>terbuka</b> di PC ini.
+                  Pastikan <b>Anki terbuka</b> dan add-on <b>AnkiConnect</b>{' '}
+                  (kode <span className="font-mono font-bold">2055492159</span>)
+                  sudah terpasang.
                 </li>
                 <li>
-                  Add-on <b>AnkiConnect</b> (kode{' '}
-                  <span className="font-mono font-bold">2055492159</span>) sudah
-                  terpasang & Anki sudah di-restart.
+                  Unduh file setup, lalu di Anki:{' '}
+                  <b>Tools &rarr; Add-ons &rarr; Install from file…</b> pilih
+                  file itu.
                 </li>
                 <li>
-                  Origin <b>https://philiatracker.my.id</b> sudah ada di{' '}
-                  <span className="font-mono">webCorsOriginList</span> pada Config
-                  add-on (lihat panduan di bawah).
+                  <b>Restart Anki</b>, lalu tekan <b>Test Koneksi</b> di atas.
                 </li>
-                <li>
-                  (Opsional) Agent Philia:{' '}
-                  <b>
-                    {companionStatus?.ok ? 'terhubung' : 'belum terhubung'}
-                  </b>{' '}
-                  — agent hanya diperlukan untuk auto-tracking aplikasi.
-                </li>
-              </ul>
+              </ol>
+              <div className="flex flex-wrap items-center gap-2">
+                <a
+                  href={`${import.meta.env.BASE_URL}downloads/Philia-AnkiSetup.ankiaddon`}
+                  download
+                  className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold inline-flex items-center gap-1.5"
+                >
+                  <Download className="w-3 h-3" />
+                  Unduh Setup Anki (.ankiaddon)
+                </a>
+                <button
+                  type="button"
+                  disabled={requestingAnkiPerm}
+                  onClick={() => void handleRequestAnkiPermission()}
+                  className="px-3 py-1.5 rounded-lg bg-white border border-amber-300 hover:bg-amber-100 text-amber-800 text-[11px] font-bold inline-flex items-center gap-1.5 disabled:opacity-60 cursor-pointer"
+                >
+                  {requestingAnkiPerm ? (
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                  ) : (
+                    <RefreshCw className="w-3 h-3" />
+                  )}
+                  Minta Izin (1 klik)
+                </button>
+                <a
+                  href={`${import.meta.env.BASE_URL}downloads/Setup-AnkiConnect.bat`}
+                  download
+                  className="text-[10px] font-semibold text-amber-700 underline underline-offset-2 hover:text-amber-900"
+                >
+                  Alternatif Windows (.bat)
+                </a>
+              </div>
+              <p className="text-[10px] text-amber-800/90 leading-relaxed">
+                Catatan: kalau add-on lain memakai port <b>8765</b>, AnkiConnect
+                tidak bisa jalan. Tutup aplikasi itu atau ganti port-nya.
+              </p>
               {ankiCheck.error && (
-                <div className="font-mono text-[10px] text-amber-800 break-words">
-                  {ankiCheck.error}
-                </div>
+                <details className="text-[10px] text-amber-800">
+                  <summary className="cursor-pointer font-semibold">
+                    Detail error
+                  </summary>
+                  <div className="font-mono break-words mt-1">
+                    {ankiCheck.error}
+                  </div>
+                </details>
               )}
-              <button
-                type="button"
-                disabled={requestingAnkiPerm}
-                onClick={() => void handleRequestAnkiPermission()}
-                className="mt-1 px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold inline-flex items-center gap-1.5 disabled:opacity-60 cursor-pointer"
-              >
-                {requestingAnkiPerm ? (
-                  <Loader2 className="w-3 h-3 animate-spin" />
-                ) : (
-                  <RefreshCw className="w-3 h-3" />
-                )}
-                Minta Izin Anki (1 klik)
-              </button>
             </div>
           )}
 
@@ -1759,18 +1782,23 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
                   lalu restart Anki.
                 </p>
                 <p>
-                  3. Supaya web bisa baca Anki <strong>tanpa aplikasi tambahan</strong>,
-                  buka <strong>Tools → Add-ons → Anki-Connect → Config</strong> dan
-                  pastikan origin web ini diizinkan:
+                  3. Unduh <strong>Setup Anki (.ankiaddon)</strong> di atas, lalu di
+                  Anki buka <strong>Tools → Add-ons → Install from file…</strong> dan
+                  pilih file itu. Izin web Philia terpasang otomatis.
+                </p>
+                <p>
+                  4. <strong>Restart Anki</strong>, lalu tekan{' '}
+                  <strong>Test Koneksi</strong>. Selesai — tanpa edit config.
+                </p>
+                <p className="text-[11px] text-slate-500">
+                  Kalau mau manual: buka{' '}
+                  <strong>Tools → Add-ons → Anki-Connect → Config</strong> dan
+                  tambahkan origin web ini:
                 </p>
                 <pre className="p-2.5 rounded-lg bg-white border border-slate-200 overflow-x-auto text-[10px] font-mono text-slate-700">{`"webCorsOriginList": [
   "http://localhost",
   "https://philiatracker.my.id"
 ]`}</pre>
-                <p>
-                  4. Klik <strong>OK</strong>, lalu <strong>restart Anki</strong> dan
-                  tekan <strong>Test Koneksi</strong>.
-                </p>
               </div>
             )}
           </div>
