@@ -1250,13 +1250,29 @@ while ($true) {
   return child;
 }
 
+const ALLOWED_ORIGINS = new Set([
+  'https://philiatracker.my.id',
+  'https://www.philiatracker.my.id',
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+  'http://localhost:5180',
+  'http://127.0.0.1:5180',
+  'http://localhost:4173',
+  'null', // aplikasi desktop (file://)
+]);
+
+function isAllowedOrigin(req) {
+  const origin = req.headers.origin;
+  if (!origin) return true; // curl / aplikasi native tanpa Origin
+  return ALLOWED_ORIGINS.has(String(origin));
+}
+
 function getCorsHeaders(req) {
   const origin = req?.headers?.origin || '*';
   return {
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store, no-cache, must-revalidate',
-    'Access-Control-Allow-Origin': origin,
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Origin': origin,    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     'Access-Control-Allow-Headers':
       req?.headers?.['access-control-request-headers'] ||
       'Content-Type, X-Anki-Url',
@@ -1375,6 +1391,11 @@ const server = http.createServer((req, res) => {
 });
 
 async function handleRequest(req, res) {
+  if (!isAllowedOrigin(req)) {
+    sendJson(req, res, 403, { ok: false, error: 'Origin tidak diizinkan' });
+    return;
+  }
+
   if (req.method === 'OPTIONS') {
     res.writeHead(204, getCorsHeaders(req));
     res.end();
