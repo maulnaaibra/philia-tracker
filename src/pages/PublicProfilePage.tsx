@@ -14,6 +14,7 @@ import {
   type RpcPublicProfileShowcase,
 } from '../lib/profileMeta';
 import { supabase } from '../lib/supabase';
+import { fetchAvatarFrames } from '../lib/avatarFramesData';
 import { computeXp, isDeveloper } from '../utils/xp';
 import type { ImmersionLog } from '../types';
 
@@ -104,8 +105,21 @@ export const PublicProfilePage: React.FC = () => {
           : (showcaseData as RpcPublicProfileShowcase | null);
 
         if (row && row.id) {
-          setRemoteSnapshot(buildPublicShowcaseFromRpc(row));
+          const snapshot = buildPublicShowcaseFromRpc(row);
+          setRemoteSnapshot(snapshot);
           setLoading(false);
+          void fetchAvatarFrames([row.id]).then((frames) => {
+            const frame = frames[row.id];
+            if (!active || !frame) return;
+            setRemoteSnapshot((prev) =>
+              prev && prev.profile.id === row.id
+                ? {
+                    ...prev,
+                    profile: { ...prev.profile, avatar_frame: frame },
+                  }
+                : prev
+            );
+          });
           return;
         }
       }

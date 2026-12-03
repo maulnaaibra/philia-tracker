@@ -7,6 +7,7 @@ import React, {
 import { useNavigate } from 'react-router-dom';
 import { ExternalLink, Flame, Loader2, X } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { fetchAvatarFrames } from '../lib/avatarFramesData';
 import {
   ProfilePreviewContext,
   type ProfilePreviewTarget,
@@ -27,6 +28,7 @@ interface ShowcaseRow {
   total_cards: number | null;
   total_sessions: number | null;
   active_dates: string[] | null;
+  avatar_frame?: string | null;
 }
 
 function computeStreak(dates: string[] | null): number {
@@ -84,8 +86,16 @@ const ProfilePreviewModal: React.FC<{
       .then(({ data }) => {
         if (!active) return;
         const first = Array.isArray(data) ? data[0] : data;
-        setRow((first as ShowcaseRow | null) ?? null);
+        const rowValue = (first as ShowcaseRow | null) ?? null;
+        setRow(rowValue);
         setLoading(false);
+        if (rowValue?.id) {
+          void fetchAvatarFrames([rowValue.id]).then((frames) => {
+            if (!active) return;
+            const frame = frames[rowValue.id];
+            if (frame) setRow({ ...rowValue, avatar_frame: frame });
+          });
+        }
       });
     return () => {
       active = false;
@@ -125,7 +135,7 @@ const ProfilePreviewModal: React.FC<{
           <UserAvatar
             name={name}
             avatarUrl={avatarUrl}
-            frame={target.frame}
+            frame={row?.avatar_frame ?? target.frame}
             sizeClass="w-16 h-16"
             textSizeClass="text-lg"
           />

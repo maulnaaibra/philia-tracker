@@ -117,6 +117,7 @@ import { TexthookerSection } from '../components/TexthookerSection';
 import { FeedEngagement } from '../components/FeedEngagement';
 import { FeedSection } from '../components/FeedSection';
 import { ProfilePreviewProvider } from '../components/ProfilePreviewProvider';
+import { fetchAvatarFrames } from '../lib/avatarFramesData';
 import { ExerciseSection } from '../components/ExerciseSection';
 import { MediaCatalogBrowser } from '../components/MediaCatalogBrowser';
 import { pullCloudLibraryState } from '../lib/libraryCloudSync';
@@ -234,7 +235,17 @@ export const DashboardPage: React.FC = () => {
   const [inspectedMemberId, setInspectedMemberId] = useState<string | null>(
     null
   );
+
   const [communityMembers, setCommunityMembers] = useState<CommunityLearner[]>([]);
+  const [memberFrames, setMemberFrames] = useState<Record<string, string | null>>(
+    {}
+  );
+
+  useEffect(() => {
+    const ids = communityMembers.map((member) => member.id);
+    if (ids.length === 0) return;
+    void fetchAvatarFrames(ids).then(setMemberFrames);
+  }, [communityMembers]);
   const [readingLeaderboard, setReadingLeaderboard] = useState<
     ReadingLeaderboardEntry[]
   >([]);
@@ -310,7 +321,17 @@ export const DashboardPage: React.FC = () => {
           ? (data[0] as RpcPublicProfileShowcase | undefined)
           : (data as RpcPublicProfileShowcase | null);
         if (row && row.id) {
-          setInspectedRemoteSnapshot(buildPublicShowcaseFromRpc(row));
+          const snapshot = buildPublicShowcaseFromRpc(row);
+          setInspectedRemoteSnapshot(snapshot);
+          void fetchAvatarFrames([row.id]).then((frames) => {
+            const frame = frames[row.id];
+            if (!active || !frame) return;
+            setInspectedRemoteSnapshot((prev) =>
+              prev && prev.profile.id === row.id
+                ? { ...prev, profile: { ...prev.profile, avatar_frame: frame } }
+                : prev
+            );
+          });
         }
       });
     return () => {
@@ -1544,6 +1565,7 @@ export const DashboardPage: React.FC = () => {
               <UserAvatar
                 name={ownExtProfile.full_name}
                 avatarUrl={ownExtProfile.avatar_url}
+                frame={ownExtProfile.avatar_frame}
                 sizeClass="w-8 h-8"
                 ringClass="border border-slate-200 group-hover:border-rose-500 transition"
               />
@@ -2397,6 +2419,7 @@ export const DashboardPage: React.FC = () => {
                             <UserAvatar
                               name={member.name}
                               avatarUrl={member.avatarUrl}
+                              frame={memberFrames[member.id] ?? null}
                               sizeClass="w-14 h-14"
                               textSizeClass="text-lg"
                               ringClass="border-2 border-white shadow-md"
@@ -2519,6 +2542,7 @@ export const DashboardPage: React.FC = () => {
                           <UserAvatar
                             name={member.name}
                             avatarUrl={member.avatarUrl}
+                            frame={memberFrames[member.id] ?? null}
                             sizeClass="w-11 h-11"
                           />
                           <div className="min-w-0">
@@ -2967,6 +2991,7 @@ export const DashboardPage: React.FC = () => {
                     <UserAvatar
                       name={ownExtProfile.full_name}
                       avatarUrl={ownExtProfile.avatar_url}
+                      frame={ownExtProfile.avatar_frame}
                       sizeClass="w-10 h-10"
                       textSizeClass="text-sm"
                     />

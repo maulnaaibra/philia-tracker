@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowUpRight,
@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { UserAvatar } from './UserAvatar';
 import type { CommunityLearner } from '../lib/publicShowcase';
+import { fetchAvatarFrames } from '../lib/avatarFramesData';
 import {
   ASTRA_JLPT_LEVELS,
   ASTRA_LEADERBOARD_URL,
@@ -85,6 +86,11 @@ export const AstraLeaderboardPanel: React.FC<AstraLeaderboardPanelProps> = ({
 }) => {
   const [category, setCategory] = useState<AstraLeaderboardCategory>('jlpt_exam');
   const [level, setLevel] = useState<AstraJlptLevel>('N4');
+  const [frames, setFrames] = useState<Record<string, string | null>>({});
+
+  useEffect(() => {
+    void fetchAvatarFrames(users.map((item) => item.id)).then(setFrames);
+  }, [users]);
 
   const examRows = data.examsByLevel[level] ?? [];
   const linkedCount = useMemo(
@@ -260,6 +266,7 @@ export const AstraLeaderboardPanel: React.FC<AstraLeaderboardPanelProps> = ({
                       <UserAvatar
                         name={member.name}
                         avatarUrl={member.avatarUrl}
+                        frame={frames[member.id] ?? null}
                         profileHandle={member.name}
                         sizeClass="w-11 h-11"
                       />
