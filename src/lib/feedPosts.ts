@@ -480,6 +480,33 @@ export async function deleteFeedReply(reply: FeedReply): Promise<void> {
   }
 }
 
+/** Edit teks jejak (hanya pemilik, dijaga RLS). */
+export async function updateFeedPostBody(
+  postId: string,
+  body: string
+): Promise<void> {
+  const clean = body.trim().slice(0, 2000);
+  const { error } = await supabase
+    .from('feed_posts')
+    .update({ body: clean })
+    .eq('id', postId);
+  if (error) throw error;
+}
+
+/** Edit teks balasan (hanya pemilik, dijaga RLS). */
+export async function updateFeedReplyBody(
+  replyId: string,
+  body: string
+): Promise<void> {
+  const clean = body.trim().slice(0, 1000);
+  if (!clean) throw new Error('Teks balasan tidak boleh kosong.');
+  const { error } = await supabase
+    .from('feed_post_replies')
+    .update({ body: clean })
+    .eq('id', replyId);
+  if (error) throw error;
+}
+
 /** Jumlah balasan per jejak (dipakai untuk badge di kartu feed). */
 export async function fetchFeedReplyCounts(
   postIds: string[]

@@ -88,6 +88,7 @@ import {
 } from '../lib/mediaCovers';
 import { UserAvatar } from './UserAvatar';
 import { AVATAR_FRAMES } from '../lib/avatarFrames';
+import { fetchAvatarFrames } from '../lib/avatarFramesData';
 import { levelFromXp } from '../utils/xp';
 
 interface CatalogQuickItem {
@@ -557,6 +558,21 @@ export const ProfileDashboardSection: React.FC<
   };
 
   const activeProfile = isEditing ? form : savedProfile ?? profile;
+  const [frameOverride, setFrameOverride] = useState<string | null>(null);
+
+  useEffect(() => {
+    const id = activeProfile?.id;
+    if (!id) return;
+    let alive = true;
+    void fetchAvatarFrames([id]).then((frames) => {
+      if (!alive) return;
+      const next = frames[id];
+      if (next) setFrameOverride(next);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [activeProfile?.id]);
   const shownXp =
     xpInfo ??
     levelFromXp(
@@ -848,7 +864,7 @@ export const ProfileDashboardSection: React.FC<
                 <UserAvatar
                   name={activeProfile.full_name}
                   avatarUrl={activeProfile.avatar_url}
-                  frame={activeProfile.avatar_frame}
+                  frame={frameOverride ?? activeProfile.avatar_frame}
                   sizeClass="w-full h-full"
                   textSizeClass="text-3xl"
                   ringClass=""

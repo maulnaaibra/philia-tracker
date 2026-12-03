@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Camera,
   ImagePlus,
@@ -19,6 +20,7 @@ import {
   fetchFeedPosts,
   fetchFeedReactions,
   fetchFeedReplyCounts,
+  fetchUserFeedPosts,
   setFeedLike,
   setFeedReaction,
   uploadFeedMedia,
@@ -80,6 +82,8 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
   const [viewer, setViewer] = useState<FeedPost | null>(null);
   const imageInputRef = useRef<HTMLInputElement | null>(null);
   const videoInputRef = useRef<HTMLInputElement | null>(null);
+  const [searchParams] = useSearchParams();
+  const deepPostId = searchParams.get('post');
 
   const withReplyCounts = useCallback(async (rows: FeedPost[]) => {
     const counts = await fetchFeedReplyCounts(rows.map((row) => row.id));
@@ -92,12 +96,21 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const rows = await withReplyCounts(await fetchFeedPosts(24));
+      const deepId = searchParams.get('post');
+      const deepUser = searchParams.get('u');
+      let rows = await fetchFeedPosts(24);
+      if (deepId && !rows.some((row) => row.id === deepId) && deepUser) {
+        const extra = await fetchUserFeedPosts(deepUser, 30);
+        const seen = new Set(rows.map((row) => row.id));
+        rows = [...rows, ...extra.filter((row) => !seen.has(row.id))];
+      }
+      rows = await withReplyCounts(rows);
       setPosts(rows);
       setHasMore(rows.length >= 24);
       setReactions(await fetchFeedReactions(rows.map((row) => row.id), userId));
       setSelectedId((current) => {
         if (current && rows.some((row) => row.id === current)) return current;
+        if (deepId && rows.some((row) => row.id === deepId)) return deepId;
         const desktop =
           typeof window !== 'undefined' &&
           window.matchMedia('(min-width: 1024px)').matches;
@@ -106,11 +119,17 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [userId, withReplyCounts]);
+  }, [userId, withReplyCounts, searchParams]);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    if (deepPostId && posts.some((post) => post.id === deepPostId)) {
+      setSelectedId(deepPostId);
+    }
+  }, [deepPostId, posts]);
 
   const refresh = async () => {
     setRefreshing(true);
@@ -329,6 +348,13 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
       onOpenMedia={setViewer}
       onClose={onClose}
       onReplyCountChange={bumpReplyCount}
+      onPostUpdated={(postId, nextBody) =>
+        setPosts((prev) =>
+          prev.map((post) =>
+            post.id === postId ? { ...post, body: nextBody } : post
+          )
+        )
+      }
     />
   );
 
