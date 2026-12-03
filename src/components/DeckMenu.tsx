@@ -1,8 +1,8 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+﻿import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Loader2, MoreVertical, Search, X } from 'lucide-react';
 import type { ExerciseCard } from '../lib/exerciseDeck';
-import { SECTION_LABELS } from '../lib/exerciseDeck';
+import { plainQuestion, SECTION_LABELS } from '../lib/exerciseDeck';
 import type { DeckSettings } from '../lib/deckPrefs';
 import { DEFAULT_DECK_SETTINGS } from '../lib/deckPrefs';
 import type { ReviewState } from '../lib/exerciseSrs';
@@ -161,7 +161,7 @@ export const DeckDetailsModal: React.FC<{
 }) => {
   const [text, setText] = useState(description);
   return (
-    <Modal title={`Deck details · ${label}`} onClose={onClose}>
+    <Modal title={`Deck details Â· ${label}`} onClose={onClose}>
       <div className="space-y-3">
         <div className="grid grid-cols-2 gap-2 text-xs">
           {[
@@ -193,7 +193,7 @@ export const DeckDetailsModal: React.FC<{
             value={text}
             onChange={(e) => setText(e.target.value)}
             rows={3}
-            placeholder="Catatan pribadi untuk deck ini…"
+            placeholder="Catatan pribadi untuk deck iniâ€¦"
             className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:outline-none focus:border-rose-500"
           />
         </label>
@@ -303,7 +303,7 @@ export const BrowseModal: React.FC<{
     return cards
       .filter(
         (card) =>
-          card.q.toLowerCase().includes(q) ||
+          plainQuestion(card.q).toLowerCase().includes(q) ||
           card.o.some((o) => o.toLowerCase().includes(q)) ||
           card.label.toLowerCase().includes(q)
       )
@@ -311,14 +311,14 @@ export const BrowseModal: React.FC<{
   }, [cards, query]);
 
   return (
-    <Modal title={`Browse · ${label} (${cards.length})`} onClose={onClose} wide>
+    <Modal title={`Browse Â· ${label} (${cards.length})`} onClose={onClose} wide>
       <div className="space-y-2">
         <div className="relative">
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Cari teks soal / pilihan…"
+            placeholder="Cari teks soal / pilihanâ€¦"
             className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:outline-none focus:border-rose-500"
           />
         </div>
@@ -338,7 +338,7 @@ export const BrowseModal: React.FC<{
                     {card.label} #{card.no}
                   </span>
                   <span className="text-xs text-slate-800 flex-1 line-clamp-2">
-                    {card.q}
+                    {plainQuestion(card.q)}
                   </span>
                   <span
                     className={`text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0 ${
@@ -354,7 +354,7 @@ export const BrowseModal: React.FC<{
                 </button>
                 {isOpen && (
                   <div className="mt-2 pl-2 space-y-1 text-[11px] text-slate-600">
-                    <div className="whitespace-pre-wrap">{card.q}</div>
+                    <div className="whitespace-pre-wrap">{plainQuestion(card.q)}</div>
                     <div className="grid sm:grid-cols-2 gap-1 pt-1">
                       {card.o.map((o, i) => (
                         <div
@@ -391,7 +391,7 @@ export const DeckSettingsModal: React.FC<{
     ...settings,
   });
   return (
-    <Modal title={`Deck settings · ${label}`} onClose={onClose}>
+    <Modal title={`Deck settings Â· ${label}`} onClose={onClose}>
       <div className="space-y-3 text-xs">
         <label className="block space-y-1">
           <span className="text-[11px] font-bold text-slate-600">

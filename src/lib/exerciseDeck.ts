@@ -109,3 +109,7 @@ export function statCards(
   }
   return { due, fresh: cards.length - learned, learned };
 }
+
+export function plainQuestion(q: string): string {
+  return (q || '').replace(/\[\[\/?u\]\]/g, '');
+}

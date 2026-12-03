@@ -45,7 +45,9 @@ class TextExtractor(HTMLParser):
             return
         if self.skip:
             return
-        if tag == "br":
+        if tag == "u" or "underline" in classes:
+            self.parts.append("[[u]]")
+        elif tag == "br":
             self.parts.append("\n")
         elif tag in ("p", "div", "li", "tr"):
             self.parts.append("\n")
@@ -54,7 +56,9 @@ class TextExtractor(HTMLParser):
         if self.skip:
             self.skip -= 1
             return
-        if tag in ("p", "div", "li", "tr"):
+        if tag == "u":
+            self.parts.append("[[/u]]")
+        elif tag in ("p", "div", "li", "tr"):
             self.parts.append("\n")
 
     def handle_data(self, data):

@@ -22,6 +22,7 @@ import {
   SECTION_NAMES,
   SECTION_ORDER,
   loadLevelBank,
+  plainQuestion,
   statCards,
   type ExerciseBank,
   type ExerciseCard,
@@ -515,7 +516,7 @@ export const ExerciseSection: React.FC<ExerciseSectionProps> = ({ userId }) => {
   ) => {
     const cards = deckCardsFor(level, exam, section);
     const lines = cards.map((card) => {
-      const front = `${card.q}\n\n${card.o
+      const front = `${plainQuestion(card.q)}\n\n${card.o
         .map((option, i) => `${i + 1}. ${option}`)
         .join('\n')}`;
       const back = card.o[card.k - 1] ?? '';
@@ -1404,24 +1405,53 @@ const LevelView: React.FC<{
 
 const BLANK_SPLIT_RE = /(（\s*）|\(\s*\)|_{2,}|＿{2,}|▁+)/g;
 const BLANK_TEST_RE = /^(（\s*）|\(\s*\)|_{2,}|＿{2,}|▁+)$/;
+const UNDERLINE_TOKEN_RE = /(\[\[u\]\]|\[\[\/u\]\])/;
 
-/** Tampilkan bagian kosong yang ditanyakan dengan garis bawah. */
-const QuestionText: React.FC<{ text: string }> = ({ text }) => (
-  <>
-    {text.split(BLANK_SPLIT_RE).map((part, index) =>
-      BLANK_TEST_RE.test(part) ? (
-        <span
-          key={index}
-          className="underline decoration-2 underline-offset-4 decoration-rose-500 font-extrabold"
-        >
-          {part}
+const UNDERLINE_CLASS =
+  'underline decoration-2 underline-offset-4 decoration-rose-500 font-extrabold';
+
+function renderPlainChunk(text: string, keyPrefix: string): React.ReactNode[] {
+  return text.split(BLANK_SPLIT_RE).map((part, index) =>
+    BLANK_TEST_RE.test(part) ? (
+      <span key={`${keyPrefix}-${index}`} className={UNDERLINE_CLASS}>
+        {part}
+      </span>
+    ) : (
+      <React.Fragment key={`${keyPrefix}-${index}`}>{part}</React.Fragment>
+    )
+  );
+}
+
+/**
+ * Tampilkan teks soal: bagian kosong dan kata yang digarisbawahi di PDF
+ * (penanda [[u]]...[[/u]] dari scraper) diberi garis bawah.
+ */
+const QuestionText: React.FC<{ text: string }> = ({ text }) => {
+  const nodes: React.ReactNode[] = [];
+  let underlined = false;
+  text.split(UNDERLINE_TOKEN_RE).forEach((chunk, index) => {
+    if (chunk === '[[u]]') {
+      underlined = true;
+      return;
+    }
+    if (chunk === '[[/u]]') {
+      underlined = false;
+      return;
+    }
+    if (!chunk) return;
+    const pieces = renderPlainChunk(chunk, `chunk-${index}`);
+    nodes.push(
+      underlined ? (
+        <span key={`u-${index}`} className={UNDERLINE_CLASS}>
+          {pieces}
         </span>
       ) : (
-        <React.Fragment key={index}>{part}</React.Fragment>
+        <React.Fragment key={`t-${index}`}>{pieces}</React.Fragment>
       )
-    )}
-  </>
-);
+    );
+  });
+  return <>{nodes}</>;
+};
 
 const ReviewView: React.FC<{
   session: Session;
