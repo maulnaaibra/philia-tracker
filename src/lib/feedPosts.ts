@@ -247,3 +247,83 @@ export async function setFeedLike(
     .eq('user_id', userId);
   if (error) throw error;
 }
+
+export const FEED_QUICK_EMOJIS = [
+  '❤️',
+  '🔥',
+  '😂',
+  '👏',
+  '😮',
+  '🥹',
+  '💀',
+  '🎉',
+];
+
+export interface FeedReactionChip {
+  emoji: string;
+  count: number;
+  mine: boolean;
+}
+
+export type FeedReactionMap = Record<string, FeedReactionChip[]>;
+
+interface FeedReactionRow {
+  post_id: string;
+  user_id: string;
+  emoji: string;
+}
+
+/** Ambil semua reaksi untuk daftar post, dikelompokkan per post & emoji. */
+export async function fetchFeedReactions(
+  postIds: string[],
+  userId?: string
+): Promise<FeedReactionMap> {
+  if (postIds.length === 0) return {};
+  const { data, error } = await supabase
+    .from('feed_post_reactions')
+    .select('post_id,user_id,emoji')
+    .in('post_id', postIds);
+  if (error || !Array.isArray(data)) return {};
+
+  const map: FeedReactionMap = {};
+  for (const row of data as FeedReactionRow[]) {
+    const list = (map[row.post_id] ??= []);
+    const found = list.find((item) => item.emoji === row.emoji);
+    if (found) {
+      found.count += 1;
+      if (row.user_id === userId) found.mine = true;
+    } else {
+      list.push({
+        emoji: row.emoji,
+        count: 1,
+        mine: row.user_id === userId,
+      });
+    }
+  }
+  for (const key of Object.keys(map)) {
+    map[key].sort((a, b) => b.count - a.count);
+  }
+  return map;
+}
+
+export async function setFeedReaction(
+  postId: string,
+  userId: string,
+  emoji: string,
+  active: boolean
+): Promise<void> {
+  if (active) {
+    const { error } = await supabase
+      .from('feed_post_reactions')
+      .insert({ post_id: postId, user_id: userId, emoji });
+    if (error && error.code !== '23505') throw error;
+    return;
+  }
+  const { error } = await supabase
+    .from('feed_post_reactions')
+    .delete()
+    .eq('post_id', postId)
+    .eq('user_id', userId)
+    .eq('emoji', emoji);
+  if (error) throw error;
+}

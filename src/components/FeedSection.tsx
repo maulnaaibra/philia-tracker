@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Camera,
   ImagePlus,
   Loader2,
   Send,
@@ -14,9 +15,12 @@ import {
   createFeedPost,
   deleteFeedPost,
   fetchFeedPosts,
+  fetchFeedReactions,
   setFeedLike,
+  setFeedReaction,
   uploadFeedMedia,
   type FeedPost,
+  type FeedReactionMap,
 } from '../lib/feedPosts';
 import { FeedPostCard, FeedMediaModal } from './FeedPostCard';
 import { UserAvatar } from './UserAvatar';
@@ -27,6 +31,14 @@ interface FeedSectionProps {
   avatarUrl?: string | null;
   avatarFrame?: string | null;
   recentLogs: ImmersionLog[];
+  presetContext?: {
+    logId: string;
+    title: string;
+    category: string;
+    minutes: number;
+  } | null;
+  onClearContext?: () => void;
+  onOpenLogSession?: () => void;
   onPosted?: () => void;
 }
 
@@ -42,9 +54,13 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
   avatarUrl,
   avatarFrame,
   recentLogs,
+  presetContext = null,
+  onClearContext,
+  onOpenLogSession,
   onPosted,
 }) => {
   const [posts, setPosts] = useState<FeedPost[]>([]);
+  const [reactions, setReactions] = useState<FeedReactionMap>({});
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(false);
@@ -63,10 +79,11 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
       const rows = await fetchFeedPosts(24);
       setPosts(rows);
       setHasMore(rows.length >= 24);
+      setReactions(await fetchFeedReactions(rows.map((row) => row.id), userId));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [userId]);
 
   useEffect(() => {
     void load();
@@ -80,6 +97,11 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
       const rows = await fetchFeedPosts(24, last.createdAt);
       setPosts((prev) => [...prev, ...rows]);
       setHasMore(rows.length >= 24);
+      const nextReactions = await fetchFeedReactions(
+        rows.map((row) => row.id),
+        userId
+      );
+      setReactions((prev) => ({ ...prev, ...nextReactions }));
     } finally {
       setLoadingMore(false);
     }
@@ -123,27 +145,34 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
     if (!media || posting) return;
     setPosting(true);
     try {
-      await createFeedPost({
-        userId,
-        body,
-        mediaUrl: media.url,
-        mediaPath: media.path,
-        mediaType: media.type,
-        context: selectedContext
+      const activeContext = presetContext
+        ? presetContext
+        : selectedContext
           ? {
               logId: selectedContext.id,
               title: selectedContext.title,
               category: selectedContext.category,
               minutes: selectedContext.duration_minutes,
             }
-          : null,
+          : null;
+      await createFeedPost({
+        userId,
+        body,
+        mediaUrl: media.url,
+        mediaPath: media.path,
+        mediaType: media.type,
+        context: activeContext,
       });
       setBody('');
       setMedia(null);
       setContextKey('');
+      onClearContext?.();
       const rows = await fetchFeedPosts(24);
       setPosts(rows);
       setHasMore(rows.length >= 24);
+      setReactions(
+        await fetchFeedReactions(rows.map((row) => row.id), userId)
+      );
       toast.success('Jejak berhasil diposting!');
       onPosted?.();
     } catch (err: unknown) {
@@ -183,6 +212,37 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
         )
       );
       toast.error('Gagal menyimpan suka.');
+    }
+  };
+
+  const handleReact = async (post: FeedPost, emoji: string) => {
+    const current = reactions[post.id] ?? [];
+    const chip = current.find((item) => item.emoji === emoji);
+    const active = !chip?.mine;
+    setReactions((prev) => {
+      const list = [...(prev[post.id] ?? [])];
+      const idx = list.findIndex((item) => item.emoji === emoji);
+      if (idx >= 0) {
+        const next = {
+          ...list[idx],
+          mine: active,
+          count: Math.max(0, list[idx].count + (active ? 1 : -1)),
+        };
+        if (next.count === 0) list.splice(idx, 1);
+        else list[idx] = next;
+      } else if (active) {
+        list.push({ emoji, count: 1, mine: true });
+      }
+      return {
+        ...prev,
+        [post.id]: list.sort((a, b) => b.count - a.count),
+      };
+    });
+    try {
+      await setFeedReaction(post.id, userId, emoji, active);
+    } catch {
+      setReactions((prev) => ({ ...prev, [post.id]: current }));
+      toast.error('Gagal menyimpan reaksi.');
     }
   };
 
@@ -254,6 +314,28 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
           </div>
         )}
 
+        {presetContext && (
+          <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200">
+            <div className="text-[11px] text-emerald-900 min-w-0">
+              <span className="font-bold">Sesi tercatat:</span>{' '}
+              <span className="font-semibold">{presetContext.title}</span>{' '}
+              <span className="text-emerald-700">
+                • {presetContext.minutes} menit
+              </span>
+            </div>
+            {onClearContext && (
+              <button
+                type="button"
+                onClick={onClearContext}
+                title="Lepas sesi"
+                className="p-1 rounded-lg text-emerald-700 hover:bg-emerald-100 cursor-pointer shrink-0"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        )}
+
         <div className="flex flex-wrap items-center gap-2">
           <input
             ref={imageInputRef}
@@ -269,6 +351,16 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
             className="hidden"
             onChange={(e) => void handlePick(e)}
           />
+          {onOpenLogSession && (
+            <button
+              type="button"
+              onClick={onOpenLogSession}
+              className="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 hover:bg-emerald-600 hover:text-white hover:border-emerald-600 text-xs font-bold text-emerald-800 inline-flex items-center gap-1.5 transition cursor-pointer"
+            >
+              <Camera className="w-3.5 h-3.5" />
+              Catat Sesi
+            </button>
+          )}
           <button
             type="button"
             disabled={uploading}
@@ -296,7 +388,7 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
             Video
           </button>
 
-          {contextOptions.length > 0 && (
+          {!presetContext && contextOptions.length > 0 && (
             <select
               value={contextKey}
               onChange={(e) => setContextKey(e.target.value)}
@@ -357,6 +449,8 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
               key={post.id}
               post={post}
               currentUserId={userId}
+              reactions={reactions[post.id] ?? []}
+              onReact={(p, emoji) => void handleReact(p, emoji)}
               onDelete={(p) => void handleDelete(p)}
               onToggleLike={(p) => void handleToggleLike(p)}
               onOpenMedia={setViewer}

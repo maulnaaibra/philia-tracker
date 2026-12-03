@@ -319,6 +319,13 @@ export const DashboardPage: React.FC = () => {
 
   const [modalOpen, setModalOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [feedSession, setFeedSession] = useState<{
+    logId: string;
+    title: string;
+    category: string;
+    minutes: number;
+  } | null>(null);
+  const logForFeedRef = useRef(false);
   const [shortcutsModalOpen, setShortcutsModalOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
   const [claimModalOpen, setClaimModalOpen] = useState(false);
@@ -825,8 +832,13 @@ export const DashboardPage: React.FC = () => {
     setModalOpen(true);
   };
 
-  const openEditLogModal = (log: ImmersionLog) => {
-    setEditingLog(log);
+  /** Buka modal catat sesi, lalu hasilnya dipakai sebagai konteks jejak di tab Feed. */
+  const openFeedLogModal = () => {
+    logForFeedRef.current = true;
+    openNewLogModal();
+  };
+
+  const openEditLogModal = (log: ImmersionLog) => {    setEditingLog(log);
     setPrefillDuration(undefined);
     setPrefillTitle(undefined);
     setPrefillCategory(undefined);
@@ -995,6 +1007,16 @@ export const DashboardPage: React.FC = () => {
       }
       setLogs((prev) => [data as ImmersionLog, ...prev]);
       toast.success('Sesi immersion berhasil dicatat!');
+      if (logForFeedRef.current) {
+        logForFeedRef.current = false;
+        const saved = data as ImmersionLog;
+        setFeedSession({
+          logId: saved.id,
+          title: saved.title,
+          category: saved.category,
+          minutes: saved.duration_minutes,
+        });
+      }
     }
 
     setEditingLog(null);
@@ -2543,6 +2565,9 @@ export const DashboardPage: React.FC = () => {
               avatarUrl={profile?.avatar_url}
               avatarFrame={profile?.avatar_frame}
               recentLogs={logs}
+              presetContext={feedSession}
+              onClearContext={() => setFeedSession(null)}
+              onOpenLogSession={openFeedLogModal}
             />
           </div>
         ) : activeTab === 'profile' ? (
@@ -2701,6 +2726,7 @@ export const DashboardPage: React.FC = () => {
         key={modalKey}
         isOpen={modalOpen}
         onClose={() => {
+          logForFeedRef.current = false;
           setModalOpen(false);
           setEditingLog(null);
         }}

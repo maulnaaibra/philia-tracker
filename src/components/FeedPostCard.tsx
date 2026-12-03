@@ -1,19 +1,22 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   BookOpen,
   Clock,
   Heart,
+  Plus,
   Trash2,
   X,
 } from 'lucide-react';
-import type { FeedPost } from '../lib/feedPosts';
-import { formatFeedTime } from '../lib/feedPosts';
+import type { FeedPost, FeedReactionChip } from '../lib/feedPosts';
+import { FEED_QUICK_EMOJIS, formatFeedTime } from '../lib/feedPosts';
 import { getCategoryMeta } from '../types';
 import { UserAvatar } from './UserAvatar';
 
 interface FeedPostCardProps {
   post: FeedPost;
   currentUserId?: string;
+  reactions?: FeedReactionChip[];
+  onReact?: (post: FeedPost, emoji: string) => void;
   onDelete?: (post: FeedPost) => void;
   onToggleLike?: (post: FeedPost) => void;
   onOpenMedia?: (post: FeedPost) => void;
@@ -55,10 +58,13 @@ const MediaBlock: React.FC<{
 export const FeedPostCard: React.FC<FeedPostCardProps> = ({
   post,
   currentUserId,
+  reactions = [],
+  onReact,
   onDelete,
   onToggleLike,
   onOpenMedia,
 }) => {
+  const [pickerOpen, setPickerOpen] = useState(false);
   const meta = post.contextCategory
     ? getCategoryMeta(post.contextCategory)
     : null;
@@ -135,7 +141,7 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
         </p>
       )}
 
-      <footer className="flex items-center gap-3 pt-0.5">
+      <footer className="flex flex-wrap items-center gap-1.5 pt-0.5">
         <button
           type="button"
           onClick={() => onToggleLike?.(post)}
@@ -150,6 +156,59 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
           />
           {post.likeCount > 0 ? post.likeCount : 'Suka'}
         </button>
+
+        {reactions.map((chip) => (
+          <button
+            key={chip.emoji}
+            type="button"
+            onClick={() => onReact?.(post, chip.emoji)}
+            title={chip.mine ? 'Hapus reaksi' : 'Beri reaksi'}
+            className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-bold transition cursor-pointer border ${
+              chip.mine
+                ? 'bg-rose-50 text-rose-700 border-rose-200'
+                : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+            }`}
+          >
+            <span className="text-sm leading-none">{chip.emoji}</span>
+            <span className="tabular-nums">{chip.count}</span>
+          </button>
+        ))}
+
+        {onReact && (
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setPickerOpen((v) => !v)}
+              title="Tambah reaksi"
+              className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-slate-50 border border-slate-200 text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+            </button>
+            {pickerOpen && (
+              <>
+                <div
+                  className="fixed inset-0 z-20"
+                  onClick={() => setPickerOpen(false)}
+                />
+                <div className="absolute bottom-full mb-1.5 left-0 z-30 flex flex-wrap gap-0.5 p-1.5 rounded-xl bg-white border border-slate-200 shadow-xl">
+                  {FEED_QUICK_EMOJIS.map((emoji) => (
+                    <button
+                      key={emoji}
+                      type="button"
+                      onClick={() => {
+                        onReact(post, emoji);
+                        setPickerOpen(false);
+                      }}
+                      className="w-8 h-8 rounded-lg text-lg leading-none hover:bg-slate-100 hover:scale-110 transition cursor-pointer"
+                    >
+                      {emoji}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        )}
       </footer>
     </article>
   );
