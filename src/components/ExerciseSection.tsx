@@ -48,17 +48,7 @@ import {
   saveLook,
   type ExerciseLook,
 } from '../lib/exerciseLook';
-import {
-  buildHistoryRows,
-  buildQueryRows,
-  checkRwkvHealth,
-  loadRwkvSettings,
-  queryRwkvScores,
-  RWKV_DEFAULT_URL,
-  RWKV_LOCAL_URL,
-  saveRwkvSettings,
-  syncRwkvHistory,
-} from '../lib/rwkvQueue';
+
 import {
   DeckMenuButton,
   DeckDetailsModal,
@@ -120,12 +110,7 @@ export const ExerciseSection: React.FC<ExerciseSectionProps> = ({ userId }) => {
   const [session, setSession] = useState<Session | null>(null);
   const [look, setLook] = useState<ExerciseLook>(() => loadLook());
   const [lookOpen, setLookOpen] = useState(false);
-  const [rwkv, setRwkv] = useState(() => loadRwkvSettings());
-  const [rwkvStatus, setRwkvStatus] = useState<
-    'off' | 'checking' | 'on' | 'error'
-  >('off');
-  const [rwkvError, setRwkvError] = useState<string | null>(null);
-  const [rwkvScores, setRwkvScores] = useState<Record<string, number>>({});
+
   const [prefs, setPrefs] = useState<DeckPrefs>(() => loadDeckPrefs());
   const [dialog, setDialog] = useState<null | {
     action: DeckMenuAction;
@@ -177,33 +162,8 @@ export const ExerciseSection: React.FC<ExerciseSectionProps> = ({ userId }) => {
     };
   }, [userId]);
 
-  useEffect(() => {
-    if (!rwkv.enabled) {
-      setRwkvStatus('off');
-      return;
-    }
-    let alive = true;
-    setRwkvStatus('checking');
-    void checkRwkvHealth(rwkv.url).then((res) => {
-      if (!alive) return;
-      setRwkvStatus(res.ok ? 'on' : 'error');
-      setRwkvError(res.ok ? null : res.error ?? 'model belum siap');
-    });
-    return () => {
-      alive = false;
-    };
-  }, [rwkv.enabled, rwkv.url]);
 
-  const allCards = useMemo(
-    () => JLPT_LEVELS.flatMap((level) => banks[level]?.cards ?? []),
-    [banks]
-  );
 
-  const cardsById = useMemo(() => {
-    const map = new Map<string, ExerciseCard>();
-    for (const card of allCards) map.set(card.id, card);
-    return map;
-  }, [allCards]);
 
   const log = useMemo(() => loadReviewLog(userId), [userId, session]);
 
@@ -391,65 +351,14 @@ export const ExerciseSection: React.FC<ExerciseSectionProps> = ({ userId }) => {
         stats: { again: 0, good: 0, correct: 0, answered: 0 },
       });
       setView({ kind: 'review' });
-      setRwkvScores({});
       cardShownAtRef.current = Date.now();
       const retention = opts?.retention ?? settings.desiredRetention;
       if (retention && Math.abs(retention - 0.9) > 0.001) {
         void getScheduler(retention).then(setScheduler);
       }
-      void applyRwkvOrder(pick);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [banks, prefs]
-  );
-
-  const applyRwkvOrder = useCallback(
-    async (cards: ExerciseCard[]) => {
-      if (!rwkv.enabled || cards.length === 0) return;
-      const events = loadReviewLog(userId);
-      const first =
-        events.length > 0
-          ? Math.min(...events.map((e) => new Date(e.at).getTime()))
-          : null;
-      try {
-        await syncRwkvHistory(rwkv.url, userId || 'guest', buildHistoryRows(events, cardsById));
-        const query = buildQueryRows(
-          cards.map((card) => {
-            const meta = cardMeta(statesRef.current[card.id]);
-            return {
-              card,
-              state: meta.state,
-              lastReviewAt: meta.lastReviewAt
-                ? meta.lastReviewAt.getTime()
-                : null,
-            };
-          }),
-          first
-        );
-        const scores = await queryRwkvScores(rwkv.url, userId || 'guest', query);
-        const map: Record<string, number> = {};
-        cards.forEach((card, i) => {
-          if (typeof scores[i] === 'number') map[card.id] = scores[i];
-        });
-        setRwkvScores(map);
-        setRwkvStatus('on');
-        setRwkvError(null);
-        setSession((prev) =>
-          prev
-            ? {
-                ...prev,
-                queue: [...prev.queue].sort(
-                  (a, b) => (map[a.id] ?? 1) - (map[b.id] ?? 1)
-                ),
-              }
-            : prev
-        );
-      } catch (err: unknown) {
-        setRwkvStatus('error');
-        setRwkvError(err instanceof Error ? err.message : 'gagal memanggil RWKV');
-      }
-    },
-    [cardsById, rwkv.enabled, rwkv.url, userId]
   );
 
   const currentCard = session?.queue[session.index] ?? null;
@@ -915,19 +824,6 @@ export const ExerciseSection: React.FC<ExerciseSectionProps> = ({ userId }) => {
             handleMenu(action, level, undefined, label)
           }
           onOpenLevel={(level) => setView({ kind: 'level', level })}
-          rwkv={rwkv}
-          rwkvStatus={rwkvStatus}
-          rwkvError={rwkvError}
-          onToggleRwkv={(enabled) => {
-            const next = { ...rwkv, enabled };
-            setRwkv(next);
-            saveRwkvSettings(next.enabled, next.url);
-          }}
-          onSetRwkvUrl={(url) => {
-            const next = { ...rwkv, url };
-            setRwkv(next);
-            saveRwkvSettings(next.enabled, next.url);
-          }}
         />
       )}
 
@@ -951,7 +847,6 @@ export const ExerciseSection: React.FC<ExerciseSectionProps> = ({ userId }) => {
           card={currentCard}
           scheduler={scheduler}
           states={states}
-          rwkvScore={rwkvScores[currentCard.id]}
           accent={look.accent}
           fontStack={fontStack}
           fontSize={look.fontSize}
@@ -1089,11 +984,6 @@ const HomeView: React.FC<{
   onRestoreHidden: () => void;
   onMenu: (action: DeckMenuAction, level: JlptLevel, label: string) => void;
   onOpenLevel: (level: JlptLevel) => void;
-  rwkv: { enabled: boolean; url: string };
-  rwkvStatus: 'off' | 'checking' | 'on' | 'error';
-  rwkvError: string | null;
-  onToggleRwkv: (enabled: boolean) => void;
-  onSetRwkvUrl: (url: string) => void;
 }> = ({
   levelRows,
   today,
@@ -1104,14 +994,8 @@ const HomeView: React.FC<{
   hiddenCount,
   onRestoreHidden,
   onMenu,
-  rwkv,
-  rwkvStatus,
-  rwkvError,
-  onToggleRwkv,
-  onSetRwkvUrl,
 }) => {
   const max = Math.max(1, ...heatmap.map((d) => d.count));
-  const [showAdvanced, setShowAdvanced] = useState(false);
   return (
     <div className="space-y-4">
       <div className="grid sm:grid-cols-3 gap-3">
@@ -1240,94 +1124,6 @@ const HomeView: React.FC<{
         })}
       </div>
 
-      <button
-        type="button"
-        onClick={() => setShowAdvanced((v) => !v)}
-        className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-[11px] font-bold text-slate-600 hover:border-rose-200 cursor-pointer"
-      >
-        Pengaturan lanjutan · Antrean RWKV
-        {showAdvanced ? (
-          <ChevronUp className="w-3.5 h-3.5" />
-        ) : (
-          <ChevronDown className="w-3.5 h-3.5" />
-        )}
-      </button>
-
-      {showAdvanced && (
-        <div className="card-pro p-4 space-y-2">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <div className="text-xs font-bold text-slate-800">
-                Antrean RWKV (opsional)
-              </div>
-              <p className="text-[10px] text-slate-500 leading-relaxed">
-                Urutkan kartu dari prediksi peluang-ingat model RWKV. Default
-                server rumah, bisa ganti ke lokal PC.
-              </p>
-            </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={rwkv.enabled}
-              onClick={() => onToggleRwkv(!rwkv.enabled)}
-              className={`relative w-11 h-6 rounded-full transition shrink-0 cursor-pointer ${
-                rwkv.enabled ? 'bg-emerald-600' : 'bg-slate-300'
-              }`}
-            >
-              <span
-                className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-all ${
-                  rwkv.enabled ? 'left-[22px]' : 'left-0.5'
-                }`}
-              />
-            </button>
-          </div>
-          {rwkv.enabled && (
-            <div className="space-y-1.5">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span
-                  className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
-                    rwkvStatus === 'on'
-                      ? 'bg-emerald-100 text-emerald-800'
-                      : rwkvStatus === 'checking'
-                        ? 'bg-amber-100 text-amber-800'
-                        : 'bg-rose-100 text-rose-800'
-                  }`}
-                >
-                  {rwkvStatus === 'on'
-                    ? 'RWKV siap'
-                    : rwkvStatus === 'checking'
-                      ? 'Cek service...'
-                      : 'RWKV tidak aktif'}
-                </span>
-                <span className="text-[10px] text-slate-500 font-mono truncate">
-                  {rwkv.url}
-                </span>
-              </div>
-              <div className="flex gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => onSetRwkvUrl(RWKV_DEFAULT_URL)}
-                  className="px-2 py-1 rounded-lg bg-white border border-slate-200 text-[10px] font-bold text-slate-600 hover:border-rose-300 cursor-pointer"
-                >
-                  Server rumah
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onSetRwkvUrl(RWKV_LOCAL_URL)}
-                  className="px-2 py-1 rounded-lg bg-white border border-slate-200 text-[10px] font-bold text-slate-600 hover:border-rose-300 cursor-pointer"
-                >
-                  Lokal PC
-                </button>
-              </div>
-              {rwkvStatus === 'error' && rwkvError && (
-                <p className="text-[10px] text-rose-700 break-words">
-                  {rwkvError}
-                </p>
-              )}
-            </div>
-          )}
-        </div>
-      )}
     </div>
   );
 };
@@ -1574,7 +1370,6 @@ const ReviewView: React.FC<{
   card: ExerciseCard;
   scheduler: Scheduler;
   states: Record<string, ReviewState>;
-  rwkvScore?: number;
   accent: string;
   fontStack: string;
   fontSize: number;
@@ -1586,7 +1381,6 @@ const ReviewView: React.FC<{
   card,
   scheduler,
   states,
-  rwkvScore,
   accent,
   fontStack,
   fontSize,
@@ -1610,11 +1404,6 @@ const ReviewView: React.FC<{
         <span className="px-2 py-1 rounded-lg bg-slate-50 text-[11px] font-bold text-slate-600">
           {SECTION_NAMES[card.bucket] ?? card.bucket} Â· No {card.no}
         </span>
-        {typeof rwkvScore === 'number' && (
-          <span className="px-2 py-1 rounded-lg bg-violet-50 text-[11px] font-bold text-violet-700 font-mono">
-            R {Math.round(rwkvScore * 100)}%
-          </span>
-        )}
         <button
           type="button"
           onClick={onExit}
