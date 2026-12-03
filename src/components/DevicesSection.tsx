@@ -91,6 +91,77 @@ interface DevicesSectionProps {
   }) => Promise<void>;
 }
 
+function detectBrowserGuide(): {
+  name: string;
+  settingsUrl: string | null;
+  steps: string[];
+} {
+  if (typeof navigator === 'undefined') {
+    return { name: 'Browser', settingsUrl: null, steps: [] };
+  }
+  const ua = navigator.userAgent;
+  if (/Edg\//.test(ua)) {
+    return {
+      name: 'Microsoft Edge',
+      settingsUrl: 'edge://settings/content/localNetworkAccess',
+      steps: [
+        'Klik ikon kunci/info di kiri address bar.',
+        'Pilih "Local network access" lalu Allow.',
+        'Kalau tidak muncul: buka edge://settings/content/localNetworkAccess, Add, tempel origin web ini, Allow.',
+      ],
+    };
+  }
+  if (/OPR\//.test(ua)) {
+    return {
+      name: 'Opera',
+      settingsUrl: 'opera://settings/content/localNetworkAccess',
+      steps: [
+        'Klik ikon kunci di kiri address bar.',
+        'Izinkan "Local network access".',
+      ],
+    };
+  }
+  if (/Chrome\//.test(ua)) {
+    return {
+      name: 'Chrome',
+      settingsUrl: 'chrome://settings/content/localNetworkAccess',
+      steps: [
+        'Klik ikon info/kunci di kiri address bar.',
+        'Pilih "Local network access" lalu Allow.',
+        'Belum muncul? Buka chrome://settings/content/localNetworkAccess → Add → tempel origin web ini → Allow.',
+      ],
+    };
+  }
+  if (/Firefox\//.test(ua)) {
+    return {
+      name: 'Firefox',
+      settingsUrl: null,
+      steps: [
+        'Firefox biasanya tidak memblokir 127.0.0.1 dari web HTTPS.',
+        'Kalau tetap gagal, coba Chrome/Edge atau aplikasi Philia (APK/desktop).',
+      ],
+    };
+  }
+  if (/Safari\//.test(ua)) {
+    return {
+      name: 'Safari',
+      settingsUrl: null,
+      steps: [
+        'Safari biasanya mengizinkan 127.0.0.1 dari web HTTPS.',
+        'Kalau gagal, coba Chrome atau aplikasi Philia (APK/desktop).',
+      ],
+    };
+  }
+  return {
+    name: 'Browser ini',
+    settingsUrl: null,
+    steps: [
+      'Cari pengaturan "Local network access" / "akses jaringan lokal" di browser.',
+      'Izinkan untuk origin web ini, lalu Test Koneksi lagi.',
+    ],
+  };
+}
+
 export const DevicesSection: React.FC<DevicesSectionProps> = ({
   companionUrl,
   onChangeCompanionUrl,
@@ -1888,7 +1959,7 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
               onClick={() => setShowAnkiGuide(!showAnkiGuide)}
               className="text-xs font-semibold text-slate-600 hover:text-slate-900 flex items-center gap-1.5 cursor-pointer"
             >
-              Setup Add-on AnkiConnect (Kode: 2055492159)
+              Cara menghubungkan Anki (panduan lengkap)
               {showAnkiGuide ? (
                 <ChevronUp className="w-3.5 h-3.5" />
               ) : (
@@ -1897,33 +1968,102 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
             </button>
 
             {showAnkiGuide && (
-              <div className="mt-2.5 p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 text-xs text-slate-600 space-y-1.5">
-                <p>1. Buka Anki → Tools → Add-ons → Get Add-ons...</p>
-                <p>
-                  2. Masukkan kode{' '}
-                  <strong className="text-slate-900 font-mono">
-                    2055492159
-                  </strong>{' '}
-                  lalu restart Anki.
-                </p>
-                <p>
-                  3. Unduh <strong>Setup Anki (.ankiaddon)</strong> di atas, lalu di
-                  Anki buka <strong>Tools → Add-ons → Install from file…</strong> dan
-                  pilih file itu. Izin web Philia terpasang otomatis.
-                </p>
-                <p>
-                  4. <strong>Restart Anki</strong>, lalu tekan{' '}
-                  <strong>Test Koneksi</strong>. Selesai — tanpa edit config.
-                </p>
-                <p className="text-[11px] text-slate-500">
-                  Kalau mau manual: buka{' '}
-                  <strong>Tools → Add-ons → Anki-Connect → Config</strong> dan
-                  tambahkan origin web ini:
-                </p>
-                <pre className="p-2.5 rounded-lg bg-white border border-slate-200 overflow-x-auto text-[10px] font-mono text-slate-700">{`"webCorsOriginList": [
+              <div className="mt-2.5 space-y-2.5">
+                {(() => {
+                  const guide = detectBrowserGuide();
+                  return (
+                    <>
+                      <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                        <span className="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 font-bold text-slate-700">
+                          Browser terdeteksi: {guide.name}
+                        </span>
+                        {guide.settingsUrl && (
+                          <span className="font-mono text-[10px] text-slate-500 break-all">
+                            {guide.settingsUrl}
+                          </span>
+                        )}
+                      </div>
+
+                      <ol className="space-y-2 text-xs text-slate-600">
+                        <li className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                          <div className="font-bold text-slate-900">
+                            1. Pasang AnkiConnect di Anki
+                          </div>
+                          <p className="mt-0.5 leading-relaxed">
+                            Buka <b>Anki → Tools → Add-ons → Get Add-ons…</b>,
+                            masukkan kode{' '}
+                            <span className="font-mono font-bold">2055492159</span>,
+                            lalu restart Anki. Pastikan Anki tetap terbuka saat
+                            belajar.
+                          </p>
+                        </li>
+
+                        <li className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                          <div className="font-bold text-slate-900">
+                            2. Izinkan web Philia di AnkiConnect
+                          </div>
+                          <p className="mt-0.5 leading-relaxed">
+                            Unduh <b>Setup Anki (.ankiaddon)</b> di kartu ini,
+                            lalu di Anki:{' '}
+                            <b>Tools → Add-ons → Install from file…</b> pilih
+                            file itu → restart Anki. Origin web ini terpasang
+                            otomatis.
+                          </p>
+                          <details className="mt-1.5">
+                            <summary className="cursor-pointer text-[11px] font-bold text-slate-500">
+                              Manual (kalau mau)
+                            </summary>
+                            <p className="mt-1 text-[11px]">
+                              <b>Tools → Add-ons → Anki-Connect → Config</b>,
+                              tambahkan:
+                            </p>
+                            <pre className="mt-1 p-2 rounded-lg bg-white border border-slate-200 overflow-x-auto text-[10px] font-mono text-slate-700">{`"webCorsOriginList": [
   "http://localhost",
   "https://philiatracker.my.id"
 ]`}</pre>
+                          </details>
+                        </li>
+
+                        <li className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                          <div className="font-bold text-slate-900">
+                            3. Izinkan akses jaringan lokal ({guide.name})
+                          </div>
+                          <p className="mt-0.5 leading-relaxed">
+                            Chrome/Edge 141+ memblokir web publik memanggil{' '}
+                            <span className="font-mono">127.0.0.1</span> sampai
+                            kamu memberi izin. Ini wajib sekali per situs.
+                          </p>
+                          <ul className="mt-1 list-disc pl-4 space-y-0.5 text-[11px]">
+                            {guide.steps.map((step) => (
+                              <li key={step}>{step}</li>
+                            ))}
+                            <li>
+                              Origin web ini:{' '}
+                              <span className="font-mono">{location.origin}</span>
+                            </li>
+                          </ul>
+                        </li>
+
+                        <li className="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
+                          <div className="font-bold text-emerald-900">
+                            4. Tes koneksi
+                          </div>
+                          <p className="mt-0.5 leading-relaxed text-emerald-800">
+                            Tekan <b>Test Koneksi</b> di atas. Kalau hijau,
+                            statistik Anki (review & kartu hari ini) langsung
+                            masuk ke profil dan leaderboard.
+                          </p>
+                        </li>
+                      </ol>
+
+                      <p className="text-[10px] text-slate-500 leading-relaxed">
+                        Pakai <b>APK Android</b> atau <b>aplikasi desktop</b>?
+                        Aturan izin jaringan lokal tidak berlaku — AnkiConnect
+                        langsung bisa. Panduan ini untuk pengguna web browser.
+                      </p>
+                    </>
+                  );
+                })()}
               </div>
             )}
           </div>
