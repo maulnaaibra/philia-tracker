@@ -18,6 +18,7 @@ import {
   deleteFeedPost,
   fetchFeedPosts,
   fetchFeedReactions,
+  fetchFeedReplyCounts,
   setFeedLike,
   setFeedReaction,
   uploadFeedMedia,
@@ -79,10 +80,18 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
   const imageInputRef = useRef<HTMLInputElement | null>(null);
   const videoInputRef = useRef<HTMLInputElement | null>(null);
 
+  const withReplyCounts = useCallback(async (rows: FeedPost[]) => {
+    const counts = await fetchFeedReplyCounts(rows.map((row) => row.id));
+    return rows.map((row) => ({
+      ...row,
+      replyCount: counts[row.id] ?? row.replyCount,
+    }));
+  }, []);
+
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const rows = await fetchFeedPosts(24);
+      const rows = await withReplyCounts(await fetchFeedPosts(24));
       setPosts(rows);
       setHasMore(rows.length >= 24);
       setReactions(await fetchFeedReactions(rows.map((row) => row.id), userId));
@@ -96,7 +105,7 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [userId]);
+  }, [userId, withReplyCounts]);
 
   useEffect(() => {
     void load();
@@ -105,7 +114,7 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
   const refresh = async () => {
     setRefreshing(true);
     try {
-      const rows = await fetchFeedPosts(24);
+      const rows = await withReplyCounts(await fetchFeedPosts(24));
       setPosts(rows);
       setHasMore(rows.length >= 24);
       setReactions(await fetchFeedReactions(rows.map((row) => row.id), userId));
@@ -119,7 +128,9 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
     if (!last || loadingMore) return;
     setLoadingMore(true);
     try {
-      const rows = await fetchFeedPosts(24, last.createdAt);
+      const rows = await withReplyCounts(
+        await fetchFeedPosts(24, last.createdAt)
+      );
       setPosts((prev) => [...prev, ...rows]);
       setHasMore(rows.length >= 24);
       const nextReactions = await fetchFeedReactions(
@@ -192,7 +203,7 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
       setMedia(null);
       setContextKey('');
       onClearContext?.();
-      const rows = await fetchFeedPosts(24);
+      const rows = await withReplyCounts(await fetchFeedPosts(24));
       setPosts(rows);
       setHasMore(rows.length >= 24);
       setReactions(

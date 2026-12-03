@@ -418,3 +418,19 @@ export async function deleteFeedReply(replyId: string): Promise<void> {
     .eq('id', replyId);
   if (error) throw error;
 }
+
+/** Jumlah balasan per jejak (dipakai untuk badge di kartu feed). */
+export async function fetchFeedReplyCounts(
+  postIds: string[]
+): Promise<Record<string, number>> {
+  if (postIds.length === 0) return {};
+  const { data, error } = await supabase.rpc('get_feed_reply_counts', {
+    p_post_ids: postIds,
+  });
+  if (error || !Array.isArray(data)) return {};
+  const map: Record<string, number> = {};
+  for (const row of data as Array<{ post_id: string; reply_count: number }>) {
+    map[row.post_id] = Math.max(0, Number(row.reply_count) || 0);
+  }
+  return map;
+}

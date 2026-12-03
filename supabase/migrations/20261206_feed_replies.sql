@@ -1,5 +1,7 @@
 -- ============================================================
--- Balasan (replies) untuk jejak feed + hitungan balasan
+-- Balasan (replies) untuk jejak feed.
+-- Sifat: ADDITIVE saja (tidak mengubah function lama), jadi aman
+-- dijalankan berulang kali di project yang sudah berisi data.
 -- ============================================================
 
 create table if not exists public.feed_post_replies (
@@ -15,7 +17,6 @@ create index if not exists feed_post_replies_post_idx
 
 alter table public.feed_post_replies enable row level security;
 
-revoke all on table public.feed_post_replies from public, anon;
 grant select, insert, delete on table public.feed_post_replies to authenticated;
 
 drop policy if exists "Feed replies viewable by signed in" on public.feed_post_replies;
@@ -40,7 +41,7 @@ create policy "Users delete own feed replies"
     )
   );
 
--- RPC: daftar balasan satu jejak
+-- RPC: daftar balasan satu jejak.
 create or replace function public.get_feed_post_replies(
   p_post_id uuid,
   p_limit integer default 200
@@ -79,116 +80,17 @@ $$;
 
 grant execute on function public.get_feed_post_replies(uuid, integer) to authenticated;
 
--- Perbarui RPC feed agar ikut mengirim jumlah balasan.
--- Kolom return berubah, jadi function lama harus di-drop dulu.
-drop function if exists public.get_feed_posts(integer, timestamptz);
-drop function if exists public.get_user_feed_posts(uuid, integer);
-
-create function public.get_feed_posts(
-  p_limit integer default 30,
-  p_before timestamptz default null
-)
-returns table (
-  id uuid,
-  user_id uuid,
-  body text,
-  media_url text,
-  media_type text,
-  context_title text,
-  context_category text,
-  context_minutes integer,
-  created_at timestamptz,
-  full_name text,
-  username text,
-  avatar_url text,
-  avatar_frame text,
-  like_count integer,
-  liked_by_me boolean,
-  reply_count integer
-)
+-- RPC: hitung jumlah balasan untuk banyak jejak sekaligus.
+create or replace function public.get_feed_reply_counts(p_post_ids uuid[])
+returns table (post_id uuid, reply_count integer)
 language sql
 security definer
 set search_path = public
 as $$
-  select
-    p.id,
-    p.user_id,
-    p.body,
-    p.media_url,
-    p.media_type,
-    p.context_title,
-    p.context_category,
-    p.context_minutes,
-    p.created_at,
-    pr.full_name,
-    pr.username,
-    pr.avatar_url,
-    pr.avatar_frame,
-    (select count(*)::int from public.feed_post_likes l where l.post_id = p.id),
-    exists (
-      select 1 from public.feed_post_likes l2
-      where l2.post_id = p.id and l2.user_id = auth.uid()
-    ),
-    (select count(*)::int from public.feed_post_replies r where r.post_id = p.id)
-  from public.feed_posts p
-  left join public.profiles pr on pr.id = p.user_id
-  where p_before is null or p.created_at < p_before
-  order by p.created_at desc
-  limit least(greatest(coalesce(p_limit, 30), 1), 60);
+  select r.post_id, count(*)::int as reply_count
+  from public.feed_post_replies r
+  where r.post_id = any(coalesce(p_post_ids, '{}'::uuid[]))
+  group by r.post_id;
 $$;
 
-create function public.get_user_feed_posts(
-  p_user_id uuid,
-  p_limit integer default 30
-)
-returns table (
-  id uuid,
-  user_id uuid,
-  body text,
-  media_url text,
-  media_type text,
-  context_title text,
-  context_category text,
-  context_minutes integer,
-  created_at timestamptz,
-  full_name text,
-  username text,
-  avatar_url text,
-  avatar_frame text,
-  like_count integer,
-  liked_by_me boolean,
-  reply_count integer
-)
-language sql
-security definer
-set search_path = public
-as $$
-  select
-    p.id,
-    p.user_id,
-    p.body,
-    p.media_url,
-    p.media_type,
-    p.context_title,
-    p.context_category,
-    p.context_minutes,
-    p.created_at,
-    pr.full_name,
-    pr.username,
-    pr.avatar_url,
-    pr.avatar_frame,
-    (select count(*)::int from public.feed_post_likes l where l.post_id = p.id),
-    exists (
-      select 1 from public.feed_post_likes l2
-      where l2.post_id = p.id and l2.user_id = auth.uid()
-    ),
-    (select count(*)::int from public.feed_post_replies r where r.post_id = p.id)
-  from public.feed_posts p
-  left join public.profiles pr on pr.id = p.user_id
-  where p.user_id = p_user_id
-  order by p.created_at desc
-  limit least(greatest(coalesce(p_limit, 30), 1), 60);
-$$;
-
-grant execute on function public.get_feed_posts(integer, timestamptz) to authenticated, anon;
-grant execute on function public.get_user_feed_posts(uuid, integer) to authenticated, anon;
+grant execute on function public.get_feed_reply_counts(uuid[]) to authenticated, anon;

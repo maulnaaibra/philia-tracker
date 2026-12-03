@@ -93,11 +93,8 @@ export const FeedThread: React.FC<FeedThreadProps> = ({
       });
       if (rows.length === 0) toast.error('Balasan belum tersimpan.');
     } catch (err: unknown) {
-      toast.error(
-        err instanceof Error
-          ? err.message
-          : 'Gagal mengirim balasan. Cek migration feed_replies sudah dijalankan.'
-      );
+      console.error('[feed] gagal mengirim balasan', err);
+      toast.error('Gagal mengirim balasan. Coba lagi sebentar.');
     } finally {
       setSending(false);
     }
