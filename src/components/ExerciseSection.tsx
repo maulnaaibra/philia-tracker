@@ -1,33 +1,49 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  BookOpenCheck,
+  ArrowLeft,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
   Flame,
   Layers,
   Loader2,
+  Palette,
+  Play,
   RotateCcw,
-  Sparkles,
+  Settings2,
+  X,
   XCircle,
 } from 'lucide-react';
+import toast from 'react-hot-toast';
+import {
+  JLPT_LEVELS,
+  SECTION_LABELS,
+  loadLevelBank,
+  statCards,
+  type ExerciseBank,
+  type ExerciseCard,
+  type JlptLevel,
+} from '../lib/exerciseDeck';
 import {
   appendReviewLog,
   applyRating,
   cardMeta,
   getScheduler,
-  loadExerciseBank,
   loadReviewLog,
   loadReviewStates,
   previewIntervals,
   saveReviewStates,
-  type ExerciseBank,
-  type ExerciseCard,
-  type ExerciseDeck,
   type Rating,
   type ReviewState,
   type Scheduler,
 } from '../lib/exerciseSrs';
+import {
+  DEFAULT_LOOK,
+  FONT_OPTIONS,
+  loadLook,
+  saveLook,
+  type ExerciseLook,
+} from '../lib/exerciseLook';
 import {
   buildHistoryRows,
   buildQueryRows,
@@ -44,44 +60,21 @@ interface ExerciseSectionProps {
   userId: string;
 }
 
-const DECKS: Array<{ id: ExerciseDeck; label: string }> = [
-  { id: 'all', label: 'Semua' },
-  { id: 'mojigoi', label: 'Mojigoi' },
-  { id: 'bunpou', label: 'Bunpou' },
-  { id: 'dokkai', label: 'Dokkai' },
-];
+const NEW_PER_SESSION = 20;
+const MAX_SESSION = 60;
+const DAY_MS = 86_400_000;
 
-const RATINGS: Array<{
-  rating: Rating;
-  label: string;
-  hint: string;
-  className: string;
-}> = [
-  {
-    rating: 1,
-    label: 'Lagi',
-    hint: 'lupa',
-    className: 'bg-rose-600 hover:bg-rose-700 text-white',
-  },
-  {
-    rating: 2,
-    label: 'Sulit',
-    hint: 'susah',
-    className: 'bg-amber-500 hover:bg-amber-600 text-white',
-  },
-  {
-    rating: 3,
-    label: 'Bagus',
-    hint: 'ok',
-    className: 'bg-emerald-600 hover:bg-emerald-700 text-white',
-  },
-  {
-    rating: 4,
-    label: 'Mudah',
-    hint: 'gampang',
-    className: 'bg-sky-600 hover:bg-sky-700 text-white',
-  },
-];
+type View =
+  | { kind: 'home' }
+  | { kind: 'level'; level: JlptLevel }
+  | { kind: 'review' };
+
+interface Session {
+  queue: ExerciseCard[];
+  index: number;
+  selected: number | null;
+  stats: { again: number; good: number; correct: number; answered: number };
+}
 
 function shuffle<T>(items: T[]): T[] {
   const arr = [...items];
@@ -92,52 +85,59 @@ function shuffle<T>(items: T[]): T[] {
   return arr;
 }
 
-const NEW_PER_SESSION = 20;
-const MAX_SESSION = 60;
+function dayKey(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
 
 export const ExerciseSection: React.FC<ExerciseSectionProps> = ({ userId }) => {
-  const [bank, setBank] = useState<ExerciseBank | null>(null);
-  const [scheduler, setScheduler] = useState<Scheduler | null>(null);
+  const [banks, setBanks] = useState<Partial<Record<JlptLevel, ExerciseBank>>>(
+    {}
+  );
   const [states, setStates] = useState<Record<string, ReviewState>>({});
-  const [deck, setDeck] = useState<ExerciseDeck>('all');
+  const [scheduler, setScheduler] = useState<Scheduler | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [queue, setQueue] = useState<ExerciseCard[] | null>(null);
-  const [index, setIndex] = useState(0);
-  const [selected, setSelected] = useState<number | null>(null);
-  const [showNote, setShowNote] = useState(false);
-  const [showPassage, setShowPassage] = useState(true);
-  const [session, setSession] = useState({
-    again: 0,
-    hard: 0,
-    good: 0,
-    easy: 0,
-    correct: 0,
-    answered: 0,
-  });
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [view, setView] = useState<View>({ kind: 'home' });
+  const [session, setSession] = useState<Session | null>(null);
+  const [look, setLook] = useState<ExerciseLook>(() => loadLook());
+  const [lookOpen, setLookOpen] = useState(false);
   const [rwkv, setRwkv] = useState(() => loadRwkvSettings());
   const [rwkvStatus, setRwkvStatus] = useState<
     'off' | 'checking' | 'on' | 'error'
   >('off');
   const [rwkvError, setRwkvError] = useState<string | null>(null);
   const [rwkvScores, setRwkvScores] = useState<Record<string, number>>({});
-  const cardShownAtRef = useRef<number>(Date.now());
+  const cardShownAtRef = useRef(Date.now());
   const statesRef = useRef(states);
   statesRef.current = states;
 
   useEffect(() => {
     let alive = true;
-    void Promise.all([loadExerciseBank(), getScheduler()])
-      .then(([data, engine]) => {
+    void Promise.all([
+      Promise.all(
+        JLPT_LEVELS.map((level) =>
+          loadLevelBank(level)
+            .then((bank) => [level, bank] as const)
+            .catch(() => null)
+        )
+      ),
+      getScheduler(),
+    ])
+      .then(([bankList, engine]) => {
         if (!alive) return;
-        setBank(data);
+        const next: Partial<Record<JlptLevel, ExerciseBank>> = {};
+        let loaded = 0;
+        for (const entry of bankList) {
+          if (!entry) continue;
+          next[entry[0]] = entry[1];
+          loaded += 1;
+        }
+        if (loaded === 0) {
+          setLoadError('Bank soal tidak bisa dimuat.');
+        }
+        setBanks(next);
         setScheduler(engine);
         setStates(loadReviewStates(userId));
-      })
-      .catch((err: unknown) => {
-        if (alive) {
-          setError(err instanceof Error ? err.message : 'Gagal memuat soal.');
-        }
       })
       .finally(() => {
         if (alive) setLoading(false);
@@ -146,26 +146,6 @@ export const ExerciseSection: React.FC<ExerciseSectionProps> = ({ userId }) => {
       alive = false;
     };
   }, [userId]);
-
-  const pool = useMemo(() => {
-    if (!bank) return [] as ExerciseCard[];
-    return deck === 'all'
-      ? bank.cards
-      : bank.cards.filter((card) => card.b === deck);
-  }, [bank, deck]);
-
-  const counts = useMemo(() => {
-    const now = Date.now();
-    let due = 0;
-    let learned = 0;
-    for (const card of pool) {
-      const state = states[card.id];
-      if (!state) continue;
-      learned += 1;
-      if (new Date(state.due).getTime() <= now) due += 1;
-    }
-    return { due, learned, fresh: pool.length - learned, total: pool.length };
-  }, [pool, states]);
 
   useEffect(() => {
     if (!rwkv.enabled) {
@@ -184,18 +164,158 @@ export const ExerciseSection: React.FC<ExerciseSectionProps> = ({ userId }) => {
     };
   }, [rwkv.enabled, rwkv.url]);
 
+  const allCards = useMemo(
+    () => JLPT_LEVELS.flatMap((level) => banks[level]?.cards ?? []),
+    [banks]
+  );
+
+  const cardsById = useMemo(() => {
+    const map = new Map<string, ExerciseCard>();
+    for (const card of allCards) map.set(card.id, card);
+    return map;
+  }, [allCards]);
+
+  const log = useMemo(() => loadReviewLog(userId), [userId, session]);
+
+  const todayStats = useMemo(() => {
+    const today = dayKey(new Date());
+    let answers = 0;
+    let seconds = 0;
+    for (const event of log) {
+      if (dayKey(new Date(event.at)) !== today) continue;
+      answers += 1;
+      seconds += event.durationSeconds;
+    }
+    return { answers, minutes: Math.round(seconds / 60) };
+  }, [log]);
+
+  const retention = useMemo(() => {
+    const cutoff = Date.now() - 30 * DAY_MS;
+    let good = 0;
+    let again = 0;
+    for (const event of log) {
+      if (new Date(event.at).getTime() < cutoff) continue;
+      if (event.rating === 2) good += 1;
+      else again += 1;
+    }
+    const total = good + again;
+    return total > 0 ? Math.round((good / total) * 100) : null;
+  }, [log]);
+
+  const streak = useMemo(() => {
+    const days = new Set(log.map((e) => dayKey(new Date(e.at))));
+    let count = 0;
+    const cursor = new Date();
+    for (let i = 0; i < 400; i += 1) {
+      if (days.has(dayKey(cursor))) {
+        count += 1;
+      } else if (i > 0) {
+        break;
+      }
+      cursor.setDate(cursor.getDate() - 1);
+    }
+    return count;
+  }, [log]);
+
+  const heatmap = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const event of log) {
+      const key = dayKey(new Date(event.at));
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    const days: Array<{ key: string; count: number }> = [];
+    const cursor = new Date();
+    cursor.setHours(0, 0, 0, 0);
+    for (let i = 55; i >= 0; i -= 1) {
+      const d = new Date(cursor.getTime() - i * DAY_MS);
+      const key = dayKey(d);
+      days.push({ key, count: counts.get(key) ?? 0 });
+    }
+    return days;
+  }, [log]);
+
+  const levelRows = useMemo(
+    () =>
+      JLPT_LEVELS.map((level) => {
+        const cards = banks[level]?.cards ?? [];
+        const stat = statCards(cards, states);
+        return { level, ...stat, total: cards.length };
+      }),
+    [banks, states]
+  );
+
+  const examRows = useMemo(() => {
+    if (view.kind !== 'level') return [];
+    const cards = banks[view.level]?.cards ?? [];
+    const byExam = new Map<string, ExerciseCard[]>();
+    for (const card of cards) {
+      const list = byExam.get(card.exam) ?? [];
+      list.push(card);
+      byExam.set(card.exam, list);
+    }
+    return [...byExam.entries()]
+      .map(([exam, list]) => {
+        const stat = statCards(list, states);
+        return {
+          exam,
+          label: list[0]?.label ?? exam,
+          year: list[0]?.year ?? '',
+          kind: list[0]?.kind ?? 'ujian',
+          ...stat,
+          total: list.length,
+        };
+      })
+      .sort((a, b) => {
+        if (a.year !== b.year) return b.year.localeCompare(a.year);
+        return b.label.localeCompare(a.label);
+      });
+  }, [banks, states, view]);
+
+  const startSession = useCallback(
+    (level: JlptLevel, exam?: string) => {
+      const cards = (banks[level]?.cards ?? []).filter(
+        (card) => !exam || card.exam === exam
+      );
+      if (cards.length === 0) return;
+      const now = Date.now();
+      const due = cards.filter((card) => {
+        const state = statesRef.current[card.id];
+        return state && new Date(state.due).getTime() <= now;
+      });
+      const fresh = cards.filter((card) => !statesRef.current[card.id]);
+      const pick = [
+        ...shuffle(due),
+        ...shuffle(fresh).slice(0, NEW_PER_SESSION),
+      ].slice(0, MAX_SESSION);
+      if (pick.length === 0) {
+        toast.success('Tidak ada kartu jatuh tempo di deck ini.');
+        return;
+      }
+      setSession({
+        queue: pick,
+        index: 0,
+        selected: null,
+        stats: { again: 0, good: 0, correct: 0, answered: 0 },
+      });
+      setView({ kind: 'review' });
+      setRwkvScores({});
+      cardShownAtRef.current = Date.now();
+      void applyRwkvOrder(pick);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [banks]
+  );
+
   const applyRwkvOrder = useCallback(
     async (cards: ExerciseCard[]) => {
       if (!rwkv.enabled || cards.length === 0) return;
-      const byId = new Map((bank?.cards ?? []).map((c) => [c.id, c]));
       const events = loadReviewLog(userId);
-      const history = buildHistoryRows(events, byId);
       const first =
         events.length > 0
           ? Math.min(...events.map((e) => new Date(e.at).getTime()))
           : null;
       try {
-        await syncRwkvHistory(rwkv.url, userId || 'guest', history);
+        await syncRwkvHistory(rwkv.url, userId || 'guest', buildHistoryRows(events, cardsById));
         const query = buildQueryRows(
           cards.map((card) => {
             const meta = cardMeta(statesRef.current[card.id]);
@@ -209,11 +329,7 @@ export const ExerciseSection: React.FC<ExerciseSectionProps> = ({ userId }) => {
           }),
           first
         );
-        const scores = await queryRwkvScores(
-          rwkv.url,
-          userId || 'guest',
-          query
-        );
+        const scores = await queryRwkvScores(rwkv.url, userId || 'guest', query);
         const map: Record<string, number> = {};
         cards.forEach((card, i) => {
           if (typeof scores[i] === 'number') map[card.id] = scores[i];
@@ -221,111 +337,83 @@ export const ExerciseSection: React.FC<ExerciseSectionProps> = ({ userId }) => {
         setRwkvScores(map);
         setRwkvStatus('on');
         setRwkvError(null);
-        setQueue((prev) =>
+        setSession((prev) =>
           prev
-            ? [...prev].sort(
-                (a, b) => (map[a.id] ?? 1) - (map[b.id] ?? 1)
-              )
+            ? {
+                ...prev,
+                queue: [...prev.queue].sort(
+                  (a, b) => (map[a.id] ?? 1) - (map[b.id] ?? 1)
+                ),
+              }
             : prev
         );
       } catch (err: unknown) {
         setRwkvStatus('error');
-        setRwkvError(
-          err instanceof Error ? err.message : 'gagal memanggil RWKV'
-        );
+        setRwkvError(err instanceof Error ? err.message : 'gagal memanggil RWKV');
       }
     },
-    [bank, rwkv.enabled, rwkv.url, userId]
+    [cardsById, rwkv.enabled, rwkv.url, userId]
   );
 
-  const startSession = useCallback(() => {
-    const now = Date.now();
-    const dueCards = pool.filter((card) => {
-      const state = statesRef.current[card.id];
-      return state && new Date(state.due).getTime() <= now;
-    });
-    const newCards = pool.filter((card) => !statesRef.current[card.id]);
-    const pick = [
-      ...shuffle(dueCards),
-      ...shuffle(newCards).slice(0, NEW_PER_SESSION),
-    ].slice(0, MAX_SESSION);
-    setQueue(pick);
-    setIndex(0);
-    setSelected(null);
-    setShowNote(false);
-    setShowPassage(true);
+  const currentCard = session?.queue[session.index] ?? null;
+  const revealed = session?.selected !== null && session?.selected !== undefined;
+
+  const handleAnswer = (option: number) => {
+    if (!session || !currentCard || session.selected !== null) return;
     setSession({
-      again: 0,
-      hard: 0,
-      good: 0,
-      easy: 0,
-      correct: 0,
-      answered: 0,
+      ...session,
+      selected: option,
+      stats: {
+        ...session.stats,
+        answered: session.stats.answered + 1,
+        correct: session.stats.correct + (option + 1 === currentCard.k ? 1 : 0),
+      },
     });
-    setRwkvScores({});
-    cardShownAtRef.current = Date.now();
-    void applyRwkvOrder(pick);
-  }, [pool, applyRwkvOrder]);
-
-  const card = queue?.[index] ?? null;
-  const revealed = selected !== null;
-
-  const handleAnswer = (optionIndex: number) => {
-    if (!card || selected !== null) return;
-    setSelected(optionIndex);
-    setSession((prev) => ({
-      ...prev,
-      answered: prev.answered + 1,
-      correct: prev.correct + (optionIndex + 1 === card.k ? 1 : 0),
-    }));
   };
 
   const handleRate = (rating: Rating) => {
-    if (!card || !scheduler) return;
-    const prevState = statesRef.current[card.id];
-    const meta = cardMeta(prevState);
+    if (!session || !currentCard || !scheduler) return;
+    const prev = statesRef.current[currentCard.id];
+    const meta = cardMeta(prev);
     const now = new Date();
-    const lastReview = meta.lastReviewAt?.getTime() ?? null;
+    const last = meta.lastReviewAt?.getTime() ?? null;
     appendReviewLog(userId || 'guest', {
-      cardId: card.id,
-      deck: card.b,
+      cardId: currentCard.id,
+      deck: `${currentCard.level}/${currentCard.exam}`,
       rating,
       at: now.toISOString(),
       state: meta.state,
-      elapsedDays: lastReview ? (now.getTime() - lastReview) / 86_400_000 : 0,
-      elapsedSeconds: lastReview ? (now.getTime() - lastReview) / 1000 : 0,
-      durationSeconds: Math.max(
-        1,
-        (Date.now() - cardShownAtRef.current) / 1000
-      ),
+      elapsedDays: last ? (now.getTime() - last) / DAY_MS : 0,
+      elapsedSeconds: last ? (now.getTime() - last) / 1000 : 0,
+      durationSeconds: Math.max(1, (Date.now() - cardShownAtRef.current) / 1000),
     });
-    const nextState = applyRating(
+    const next = applyRating(
       scheduler,
-      statesRef.current[card.id],
-      card.id,
-      card.b,
+      prev,
+      currentCard.id,
+      `${currentCard.level}/${currentCard.exam}`,
       rating
     );
-    const nextStates = { ...statesRef.current, [card.id]: nextState };
+    const nextStates = { ...statesRef.current, [currentCard.id]: next };
     statesRef.current = nextStates;
     setStates(nextStates);
     saveReviewStates(userId, nextStates);
-    setSession((prev) => ({
-      ...prev,
-      again: prev.again + (rating === 1 ? 1 : 0),
-      hard: prev.hard + (rating === 2 ? 1 : 0),
-      good: prev.good + (rating === 3 ? 1 : 0),
-      easy: prev.easy + (rating === 4 ? 1 : 0),
-    }));
-    setSelected(null);
-    setShowNote(false);
-    setIndex((prev) => prev + 1);
+    setSession({
+      ...session,
+      selected: null,
+      index: session.index + 1,
+      stats: {
+        ...session.stats,
+        again: session.stats.again + (rating === 1 ? 1 : 0),
+        good: session.stats.good + (rating === 2 ? 1 : 0),
+      },
+    });
     cardShownAtRef.current = Date.now();
   };
 
   useEffect(() => {
+    if (!currentCard) return;
     const onKey = (e: KeyboardEvent) => {
-      if (!card) return;
       if (!revealed) {
         if (['1', '2', '3', '4'].includes(e.key)) {
           e.preventDefault();
@@ -333,454 +421,787 @@ export const ExerciseSection: React.FC<ExerciseSectionProps> = ({ userId }) => {
         }
         return;
       }
-      if (['1', '2', '3', '4'].includes(e.key)) {
+      if (e.key === '1') {
         e.preventDefault();
-        handleRate(Number(e.key) as Rating);
+        handleRate(1);
+      } else if (e.key === '2' || e.key === 'Enter') {
+        e.preventDefault();
+        handleRate(2);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   });
 
+  const updateLook = (patch: Partial<ExerciseLook>) => {
+    const next = { ...look, ...patch };
+    setLook(next);
+    saveLook(next);
+  };
+
+  const fontStack =
+    FONT_OPTIONS.find((f) => f.id === look.fontFamily)?.stack ?? 'inherit';
+
   if (loading) {
     return (
       <div className="card-pro p-10 flex items-center justify-center gap-2 text-sm text-slate-500">
         <Loader2 className="w-4 h-4 animate-spin" />
-        Memuat bank soal…
+        Memuat bank soal (N5–N1)…
       </div>
     );
   }
 
-  if (error || !bank) {
+  if (loadError) {
     return (
       <div className="card-pro p-8 text-center space-y-2">
         <p className="text-sm font-bold text-slate-800">Bank soal belum siap.</p>
-        <p className="text-xs text-slate-500">{error}</p>
-      </div>
-    );
-  }
-
-  if (queue && index >= queue.length) {
-    const accuracy =
-      session.answered > 0
-        ? Math.round((session.correct / session.answered) * 100)
-        : 0;
-    return (
-      <div className="space-y-4">
-        <div className="card-pro p-8 text-center space-y-3">
-          <div className="w-14 h-14 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center mx-auto">
-            <CheckCircle2 className="w-7 h-7 text-emerald-600" />
-          </div>
-          <h2 className="text-lg font-extrabold text-slate-900">
-            Sesi latihan selesai!
-          </h2>
-          <p className="text-xs text-slate-500">
-            {session.answered} soal dikerjakan · akurasi {accuracy}%
-          </p>
-          <div className="flex flex-wrap justify-center gap-2 pt-1 text-[11px] font-bold">
-            <span className="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700">
-              Lagi {session.again}
-            </span>
-            <span className="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-700">
-              Sulit {session.hard}
-            </span>
-            <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700">
-              Bagus {session.good}
-            </span>
-            <span className="px-2.5 py-1 rounded-lg bg-sky-50 text-sky-700">
-              Mudah {session.easy}
-            </span>
-          </div>
-          <div className="flex justify-center gap-2 pt-2">
-            <button
-              type="button"
-              onClick={startSession}
-              className="btn-crimson px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              Sesi Baru
-            </button>
-            <button
-              type="button"
-              onClick={() => setQueue(null)}
-              className="px-4 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:border-rose-300 cursor-pointer"
-            >
-              Kembali
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (queue && card && scheduler) {
-    const preview = previewIntervals(scheduler, states[card.id]);
-    const nextLabels = [1, 2, 3, 4].map(
-      (rating) => preview[rating as Rating] ?? '—'
-    );
-    const isCorrect = selected !== null && selected + 1 === card.k;
-
-    return (
-      <div className="space-y-4">
-        <div className="flex items-center justify-between gap-3 flex-wrap">
-          <div className="flex items-center gap-2 text-xs font-bold text-slate-500">
-            <span className="px-2 py-1 rounded-lg bg-slate-100 text-slate-700">
-              {index + 1} / {queue.length}
-            </span>
-            <span className="px-2 py-1 rounded-lg bg-rose-50 text-rose-700">
-              {card.l}
-            </span>
-            <span className="px-2 py-1 rounded-lg bg-slate-50 text-slate-600">
-              {card.t} · No {card.n}
-            </span>
-            {typeof rwkvScores[card.id] === 'number' && (
-              <span
-                className="px-2 py-1 rounded-lg bg-violet-50 text-violet-700 font-mono"
-                title="Prediksi peluang ingat (model RWKV)"
-              >
-                R {Math.round(rwkvScores[card.id] * 100)}%
-              </span>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={() => setQueue(null)}
-            className="px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-[11px] font-bold text-slate-600 hover:border-rose-300 cursor-pointer"
-          >
-            Akhiri sesi
-          </button>
-        </div>
-
-        <div className="card-pro p-5 sm:p-6 space-y-4">
-          {card.p && (
-            <div className="rounded-xl bg-slate-50 border border-slate-200 overflow-hidden">
-              <button
-                type="button"
-                onClick={() => setShowPassage((v) => !v)}
-                className="w-full px-3 py-2 flex items-center justify-between text-[11px] font-bold text-slate-600 cursor-pointer"
-              >
-                <span className="inline-flex items-center gap-1.5">
-                  <BookOpenCheck className="w-3.5 h-3.5 text-rose-600" />
-                  Bacaan
-                </span>
-                {showPassage ? (
-                  <ChevronUp className="w-3.5 h-3.5" />
-                ) : (
-                  <ChevronDown className="w-3.5 h-3.5" />
-                )}
-              </button>
-              {showPassage && (
-                <div
-                  className="px-3 pb-3 text-sm leading-relaxed text-slate-700 whitespace-pre-wrap"
-                  dangerouslySetInnerHTML={{ __html: card.p }}
-                />
-              )}
-            </div>
-          )}
-
-          <div className="text-base sm:text-lg font-semibold text-slate-900 leading-relaxed whitespace-pre-wrap">
-            <span
-              dangerouslySetInnerHTML={{ __html: card.q }}
-            />
-          </div>
-
-          <div className="grid sm:grid-cols-2 gap-2">
-            {card.o.map((option, i) => {
-              const isPicked = selected === i;
-              const isRight = i + 1 === card.k;
-              const stateClass = !revealed
-                ? 'bg-white border-slate-200 hover:border-rose-400 hover:bg-rose-50/40'
-                : isRight
-                  ? 'bg-emerald-50 border-emerald-400 text-emerald-900'
-                  : isPicked
-                    ? 'bg-rose-50 border-rose-400 text-rose-900'
-                    : 'bg-white border-slate-200 opacity-60';
-              return (
-                <button
-                  key={`${card.id}-opt-${i}`}
-                  type="button"
-                  onClick={() => handleAnswer(i)}
-                  disabled={revealed}
-                  className={`text-left px-3.5 py-3 rounded-xl border-2 text-sm font-medium transition cursor-pointer disabled:cursor-default ${stateClass}`}
-                >
-                  <span className="inline-flex items-center gap-2">
-                    <span className="w-5 h-5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-bold flex items-center justify-center shrink-0">
-                      {i + 1}
-                    </span>
-                    <span dangerouslySetInnerHTML={{ __html: option }} />
-                    {revealed && isRight && (
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                    )}
-                    {revealed && isPicked && !isRight && (
-                      <XCircle className="w-4 h-4 text-rose-500 shrink-0" />
-                    )}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
-          {revealed && (
-            <div className="space-y-3">
-              <div
-                className={`rounded-xl border p-3 text-xs leading-relaxed ${
-                  isCorrect
-                    ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                    : 'bg-rose-50 border-rose-200 text-rose-900'
-                }`}
-              >
-                <div className="font-bold mb-1">
-                  {isCorrect ? 'Benar!' : 'Belum tepat.'} Jawaban:{' '}
-                  {card.k}.{' '}
-                  <span
-                    dangerouslySetInnerHTML={{ __html: card.o[card.k - 1] }}
-                  />
-                </div>
-                {showNote ? (
-                  <div
-                    className="prose-sm text-[11px] leading-relaxed opacity-90"
-                    dangerouslySetInnerHTML={{ __html: card.x }}
-                  />
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setShowNote(true)}
-                    className="text-[11px] font-bold underline underline-offset-2 cursor-pointer"
-                  >
-                    Lihat pembahasan
-                  </button>
-                )}
-              </div>
-
-              <div>
-                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
-                  Seberapa mudah? (rating menentukan jadwal ulang)
-                </div>
-                <div className="grid grid-cols-4 gap-2">
-                  {RATINGS.map((item, i) => (
-                    <button
-                      key={item.rating}
-                      type="button"
-                      onClick={() => handleRate(item.rating)}
-                      className={`px-2 py-2 rounded-xl text-[11px] font-extrabold flex flex-col items-center gap-0.5 transition cursor-pointer ${item.className}`}
-                    >
-                      <span>{item.label}</span>
-                      <span className="text-[10px] font-semibold opacity-80">
-                        {nextLabels[i]}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-                <p className="text-[10px] text-slate-400 mt-1.5">
-                  Pintasan: 1–4 pilih jawaban, setelah muncul pembahasan 1–4
-                  untuk rating.
-                </p>
-              </div>
-            </div>
-          )}
-        </div>
+        <p className="text-xs text-slate-500">{loadError}</p>
       </div>
     );
   }
 
   return (
-    <div className="space-y-4">
-      <div>
-        <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 app-canvas-title">
-          Latihan Soal
-        </h2>
-        <p className="text-xs sm:text-sm text-slate-500 app-canvas-subtitle">
-          Bank soal JLPT N4 (1990–2026) dengan penjadwalan <b>FSRS-7</b> — mesin
-          jadwal yang dipakai Fushi/Anki modern: tiap kartu punya stability &amp;
-          difficulty sendiri, dan interval dihitung dari rating-mu.
-        </p>
+    <div className="relative space-y-4">
+      {look.bgUrl && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 -z-10 bg-cover bg-center"
+          style={{
+            backgroundImage: `url(${look.bgUrl})`,
+            opacity: look.bgOpacity,
+            filter: look.blur > 0 ? `blur(${look.blur}px)` : undefined,
+          }}
+        />
+      )}
+
+      {/* Header */}
+      <div className="flex items-start justify-between gap-3 flex-wrap">
+        <div>
+          <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 app-canvas-title">
+            Latihan
+          </h2>
+          <p className="text-xs sm:text-sm text-slate-500 app-canvas-subtitle">
+            Bank soal JLPT N5–N1 per tahun · penjadwalan FSRS-7 · dua tombol
+            Again / Good
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setLookOpen((v) => !v)}
+            className="px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 inline-flex items-center gap-1.5 hover:border-rose-300 cursor-pointer"
+          >
+            <Palette className="w-3.5 h-3.5 text-rose-600" />
+            Tampilan
+          </button>
+        </div>
       </div>
 
-      <div className="card-pro p-4 sm:p-5 space-y-4">
-        <div className="flex flex-wrap items-center gap-2">
-          {DECKS.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => {
-                setDeck(item.id);
-                setQueue(null);
-              }}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
-                deck === item.id
-                  ? 'bg-rose-600 text-white shadow-xs'
-                  : 'bg-slate-50 border border-slate-200 text-slate-600 hover:border-rose-300'
-              }`}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-
-        <div className="grid grid-cols-3 gap-2.5">
-          <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3">
-            <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">
-              Baru
-            </div>
-            <div className="text-xl font-extrabold font-mono text-emerald-800">
-              {counts.fresh.toLocaleString('id-ID')}
-            </div>
-          </div>
-          <div className="rounded-xl bg-rose-50 border border-rose-200 p-3">
-            <div className="text-[10px] font-bold uppercase tracking-wider text-rose-700">
-              Jatuh tempo
-            </div>
-            <div className="text-xl font-extrabold font-mono text-rose-800">
-              {counts.due.toLocaleString('id-ID')}
-            </div>
-          </div>
-          <div className="rounded-xl bg-slate-50 border border-slate-200 p-3">
-            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-              Dipelajari
-            </div>
-            <div className="text-xl font-extrabold font-mono text-slate-800">
-              {counts.learned.toLocaleString('id-ID')}
-            </div>
-          </div>
-        </div>
-
-        <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-2">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <div className="text-xs font-bold text-slate-800">
-                Antrean RWKV (opsional)
-              </div>
-              <p className="text-[10px] text-slate-500 leading-relaxed">
-                Urutkan kartu dari prediksi peluang-ingat model RWKV (sama
-                seperti RWKV-Instant di Fushi). Default lewat server rumah;
-                bisa diganti ke service lokal PC.
-              </p>
+      {lookOpen && (
+        <div className="card-pro p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="text-sm font-bold text-slate-900 inline-flex items-center gap-1.5">
+              <Settings2 className="w-4 h-4 text-rose-600" />
+              Atur tampilan latihan
             </div>
             <button
               type="button"
-              role="switch"
-              aria-checked={rwkv.enabled}
-              onClick={() => {
-                const next = { ...rwkv, enabled: !rwkv.enabled };
-                setRwkv(next);
-                saveRwkvSettings(next.enabled, next.url);
-              }}
-              className={`relative w-11 h-6 rounded-full transition shrink-0 cursor-pointer ${
-                rwkv.enabled ? 'bg-emerald-600' : 'bg-slate-300'
-              }`}
+              onClick={() => setLookOpen(false)}
+              className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 cursor-pointer"
             >
-              <span
-                className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-all ${
-                  rwkv.enabled ? 'left-[22px]' : 'left-0.5'
-                }`}
-              />
+              <X className="w-4 h-4" />
             </button>
           </div>
 
-          {rwkv.enabled && (
-            <div className="space-y-1.5">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span
-                  className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
-                    rwkvStatus === 'on'
-                      ? 'bg-emerald-100 text-emerald-800'
-                      : rwkvStatus === 'checking'
-                        ? 'bg-amber-100 text-amber-800'
-                        : 'bg-rose-100 text-rose-800'
-                  }`}
-                >
-                  {rwkvStatus === 'on'
-                    ? 'RWKV siap'
-                    : rwkvStatus === 'checking'
-                      ? 'Cek service…'
-                      : 'RWKV tidak aktif'}
-                </span>
-                <span className="text-[10px] text-slate-500 font-mono truncate">
-                  {rwkv.url}
-                </span>
-              </div>
-              <input
-                value={rwkv.url}
-                onChange={(e) => {
-                  const next = { ...rwkv, url: e.target.value };
-                  setRwkv(next);
-                  saveRwkvSettings(next.enabled, next.url);
-                }}
-                className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-[11px] font-mono text-slate-700 focus:outline-none focus:border-rose-500"
-                aria-label="URL service RWKV"
-              />
+          <div className="grid sm:grid-cols-2 gap-3">
+            <label className="space-y-1 block">
+              <span className="text-[11px] font-bold text-slate-600">
+                Background (URL gambar/link)
+              </span>
               <div className="flex gap-1.5">
+                <input
+                  value={look.bgUrl}
+                  onChange={(e) => updateLook({ bgUrl: e.target.value })}
+                  placeholder="https://… atau kosongkan"
+                  className="flex-1 px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px] font-mono focus:outline-none focus:border-rose-500"
+                />
                 <button
                   type="button"
-                  onClick={() => {
-                    const next = { ...rwkv, url: RWKV_DEFAULT_URL };
-                    setRwkv(next);
-                    saveRwkvSettings(next.enabled, next.url);
-                  }}
-                  className="px-2 py-1 rounded-lg bg-white border border-slate-200 text-[10px] font-bold text-slate-600 hover:border-rose-300 cursor-pointer"
+                  onClick={() => updateLook({ bgUrl: '' })}
+                  className="px-2 rounded-lg bg-slate-100 text-[10px] font-bold text-slate-600 cursor-pointer"
                 >
-                  Server rumah
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const next = { ...rwkv, url: RWKV_LOCAL_URL };
-                    setRwkv(next);
-                    saveRwkvSettings(next.enabled, next.url);
-                  }}
-                  className="px-2 py-1 rounded-lg bg-white border border-slate-200 text-[10px] font-bold text-slate-600 hover:border-rose-300 cursor-pointer"
-                >
-                  Lokal PC
+                  Reset
                 </button>
               </div>
-              {rwkvStatus === 'error' && rwkvError && (
-                <p className="text-[10px] text-rose-700 break-words">
-                  {rwkvError} — jalankan{' '}
-                  <span className="font-mono">
-                    companion/rwkv-service/server.py
-                  </span>
-                </p>
-              )}
-            </div>
-          )}
-        </div>
+            </label>
 
+            <label className="space-y-1 block">
+              <span className="text-[11px] font-bold text-slate-600">
+                Font
+              </span>
+              <select
+                value={look.fontFamily}
+                onChange={(e) => updateLook({ fontFamily: e.target.value })}
+                className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px] font-semibold focus:outline-none focus:border-rose-500"
+              >
+                {FONT_OPTIONS.map((option) => (
+                  <option key={option.id} value={option.id}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="space-y-1 block">
+              <span className="text-[11px] font-bold text-slate-600">
+                Ukuran font: {look.fontSize}px
+              </span>
+              <input
+                type="range"
+                min={13}
+                max={24}
+                value={look.fontSize}
+                onChange={(e) =>
+                  updateLook({ fontSize: Number(e.target.value) })
+                }
+                className="w-full accent-rose-600"
+              />
+            </label>
+
+            <label className="space-y-1 block">
+              <span className="text-[11px] font-bold text-slate-600">
+                Opasitas background: {Math.round(look.bgOpacity * 100)}%
+              </span>
+              <input
+                type="range"
+                min={5}
+                max={100}
+                value={Math.round(look.bgOpacity * 100)}
+                onChange={(e) =>
+                  updateLook({ bgOpacity: Number(e.target.value) / 100 })
+                }
+                className="w-full accent-rose-600"
+              />
+            </label>
+
+            <label className="space-y-1 block">
+              <span className="text-[11px] font-bold text-slate-600">
+                Blur background: {look.blur}px
+              </span>
+              <input
+                type="range"
+                min={0}
+                max={12}
+                value={look.blur}
+                onChange={(e) => updateLook({ blur: Number(e.target.value) })}
+                className="w-full accent-rose-600"
+              />
+            </label>
+
+            <label className="space-y-1 block">
+              <span className="text-[11px] font-bold text-slate-600">
+                Warna aksen
+              </span>
+              <div className="flex items-center gap-2">
+                <input
+                  type="color"
+                  value={look.accent}
+                  onChange={(e) => updateLook({ accent: e.target.value })}
+                  className="w-10 h-8 rounded-lg border border-slate-200 bg-white cursor-pointer"
+                />
+                <span className="text-[11px] font-mono text-slate-500">
+                  {look.accent}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLook({ ...DEFAULT_LOOK });
+                    saveLook({ ...DEFAULT_LOOK });
+                  }}
+                  className="ml-auto px-2 py-1 rounded-lg bg-slate-100 text-[10px] font-bold text-slate-600 cursor-pointer"
+                >
+                  Default
+                </button>
+              </div>
+            </label>
+          </div>
+        </div>
+      )}
+
+      {view.kind === 'home' && (
+        <HomeView
+          levelRows={levelRows}
+          today={todayStats}
+          retention={retention}
+          streak={streak}
+          heatmap={heatmap}
+          onOpenLevel={(level) => setView({ kind: 'level', level })}
+          rwkv={rwkv}
+          rwkvStatus={rwkvStatus}
+          rwkvError={rwkvError}
+          onToggleRwkv={(enabled) => {
+            const next = { ...rwkv, enabled };
+            setRwkv(next);
+            saveRwkvSettings(next.enabled, next.url);
+          }}
+          onSetRwkvUrl={(url) => {
+            const next = { ...rwkv, url };
+            setRwkv(next);
+            saveRwkvSettings(next.enabled, next.url);
+          }}
+        />
+      )}
+
+      {view.kind === 'level' && (
+        <LevelView
+          level={view.level}
+          rows={examRows}
+          onBack={() => setView({ kind: 'home' })}
+          onStart={(exam) => startSession(view.level, exam)}
+        />
+      )}
+
+      {view.kind === 'review' && session && currentCard && scheduler && (
+        <ReviewView
+          session={session}
+          card={currentCard}
+          scheduler={scheduler}
+          states={states}
+          rwkvScore={rwkvScores[currentCard.id]}
+          accent={look.accent}
+          fontStack={fontStack}
+          fontSize={look.fontSize}
+          onAnswer={handleAnswer}
+          onRate={handleRate}
+          onExit={() => {
+            setView({ kind: 'home' });
+            setSession(null);
+          }}
+        />
+      )}
+
+      {view.kind === 'review' && session && session.index >= session.queue.length && (
+        <div className="card-pro p-8 text-center space-y-3">
+          <div className="w-14 h-14 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center mx-auto">
+            <CheckCircle2 className="w-7 h-7 text-emerald-600" />
+          </div>
+          <h2 className="text-lg font-extrabold text-slate-900">
+            Sesi selesai!
+          </h2>
+          <p className="text-xs text-slate-500">
+            {session.stats.answered} soal · Again {session.stats.again} · Good{' '}
+            {session.stats.good}
+          </p>
+          <div className="flex justify-center gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => {
+                setSession(null);
+                setView({ kind: 'home' });
+              }}
+              className="btn-crimson px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              Kembali ke Deck
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+const HomeView: React.FC<{
+  levelRows: Array<{
+    level: JlptLevel;
+    total: number;
+    fresh: number;
+    due: number;
+    learned: number;
+  }>;
+  today: { answers: number; minutes: number };
+  retention: number | null;
+  streak: number;
+  heatmap: Array<{ key: string; count: number }>;
+  onOpenLevel: (level: JlptLevel) => void;
+  rwkv: { enabled: boolean; url: string };
+  rwkvStatus: 'off' | 'checking' | 'on' | 'error';
+  rwkvError: string | null;
+  onToggleRwkv: (enabled: boolean) => void;
+  onSetRwkvUrl: (url: string) => void;
+}> = ({
+  levelRows,
+  today,
+  retention,
+  streak,
+  heatmap,
+  onOpenLevel,
+  rwkv,
+  rwkvStatus,
+  rwkvError,
+  onToggleRwkv,
+  onSetRwkvUrl,
+}) => {
+  const max = Math.max(1, ...heatmap.map((d) => d.count));
+  return (
+    <div className="space-y-4">
+      <div className="grid sm:grid-cols-3 gap-3">
+        <div className="card-pro p-4 space-y-1">
+          <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+            Hari ini
+          </div>
+          <div className="text-3xl font-extrabold font-mono text-slate-900">
+            {today.answers}
+          </div>
+          <div className="text-[11px] text-slate-500">
+            jawaban · {today.minutes} menit
+          </div>
+        </div>
+        <div className="card-pro p-4 space-y-1">
+          <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+            Retensi 30 hari
+          </div>
+          <div className="text-3xl font-extrabold font-mono text-slate-900">
+            {retention === null ? '—' : `${retention}%`}
+          </div>
+          <div className="text-[11px] text-slate-500">Good / (Again+Good)</div>
+        </div>
+        <div className="card-pro p-4 space-y-1">
+          <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 inline-flex items-center gap-1">
+            <Flame className="w-3 h-3 text-orange-500" />
+            Streak
+          </div>
+          <div className="text-3xl font-extrabold font-mono text-slate-900">
+            {streak}
+          </div>
+          <div className="text-[11px] text-slate-500">hari berturut-turut</div>
+        </div>
+      </div>
+
+      <div className="card-pro p-4 space-y-2">
+        <div className="text-[11px] font-bold text-slate-600">
+          8 minggu terakhir
+        </div>
+        <div className="grid grid-flow-col grid-rows-7 gap-1 w-fit">
+          {heatmap.map((day) => {
+            const intensity = day.count === 0 ? 0 : 0.2 + (day.count / max) * 0.8;
+            return (
+              <div
+                key={day.key}
+                title={`${day.key}: ${day.count} jawaban`}
+                className="w-3 h-3 rounded-[3px] border border-black/5"
+                style={{
+                  backgroundColor:
+                    day.count === 0
+                      ? 'rgba(148,163,184,0.18)'
+                      : `rgba(236,72,153,${intensity})`,
+                }}
+              />
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="space-y-2">
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-extrabold text-slate-900">
+            Deck · {levelRows.reduce((n, r) => n + r.total, 0)} kartu
+          </h3>
+          <span className="text-[11px] text-slate-500">N5 → N1</span>
+        </div>
+        {levelRows.map((row) => {
+          const pct = row.total > 0 ? (row.learned / row.total) * 100 : 0;
+          const ready = row.due + Math.min(row.fresh, NEW_PER_SESSION);
+          return (
+            <button
+              key={row.level}
+              type="button"
+              onClick={() => onOpenLevel(row.level)}
+              className="w-full card-pro p-3.5 text-left flex items-center gap-3 hover:border-rose-300 transition cursor-pointer"
+            >
+              <div className="w-10 h-10 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 font-extrabold flex items-center justify-center shrink-0">
+                {row.level}
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-bold text-slate-900">
+                    JLPT {row.level}
+                  </span>
+                  <span className="text-[11px] font-mono text-slate-500">
+                    {row.learned}/{row.total}
+                  </span>
+                </div>
+                <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden mt-1.5">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-rose-500 to-pink-500"
+                    style={{ width: `${Math.max(2, pct)}%` }}
+                  />
+                </div>
+                <div className="flex items-center gap-2 mt-1.5 text-[10px] font-bold">
+                  <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700">
+                    {row.fresh} baru
+                  </span>
+                  <span className="px-1.5 py-0.5 rounded bg-rose-50 text-rose-700">
+                    {row.due} due
+                  </span>
+                  <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">
+                    {row.learned} dipelajari
+                  </span>
+                </div>
+              </div>
+              <Play className="w-4 h-4 text-slate-400 shrink-0" />
+              <span className="sr-only">{ready} siap</span>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="card-pro p-4 space-y-2">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="text-xs font-bold text-slate-800">
+              Antrean RWKV (opsional)
+            </div>
+            <p className="text-[10px] text-slate-500 leading-relaxed">
+              Urutkan kartu dari prediksi peluang-ingat model RWKV. Default
+              server rumah, bisa ganti ke lokal PC.
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={rwkv.enabled}
+            onClick={() => onToggleRwkv(!rwkv.enabled)}
+            className={`relative w-11 h-6 rounded-full transition shrink-0 cursor-pointer ${
+              rwkv.enabled ? 'bg-emerald-600' : 'bg-slate-300'
+            }`}
+          >
+            <span
+              className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-all ${
+                rwkv.enabled ? 'left-[22px]' : 'left-0.5'
+              }`}
+            />
+          </button>
+        </div>
+        {rwkv.enabled && (
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span
+                className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
+                  rwkvStatus === 'on'
+                    ? 'bg-emerald-100 text-emerald-800'
+                    : rwkvStatus === 'checking'
+                      ? 'bg-amber-100 text-amber-800'
+                      : 'bg-rose-100 text-rose-800'
+                }`}
+              >
+                {rwkvStatus === 'on'
+                  ? 'RWKV siap'
+                  : rwkvStatus === 'checking'
+                    ? 'Cek service…'
+                    : 'RWKV tidak aktif'}
+              </span>
+              <span className="text-[10px] text-slate-500 font-mono truncate">
+                {rwkv.url}
+              </span>
+            </div>
+            <div className="flex gap-1.5">
+              <button
+                type="button"
+                onClick={() => onSetRwkvUrl(RWKV_DEFAULT_URL)}
+                className="px-2 py-1 rounded-lg bg-white border border-slate-200 text-[10px] font-bold text-slate-600 hover:border-rose-300 cursor-pointer"
+              >
+                Server rumah
+              </button>
+              <button
+                type="button"
+                onClick={() => onSetRwkvUrl(RWKV_LOCAL_URL)}
+                className="px-2 py-1 rounded-lg bg-white border border-slate-200 text-[10px] font-bold text-slate-600 hover:border-rose-300 cursor-pointer"
+              >
+                Lokal PC
+              </button>
+            </div>
+            {rwkvStatus === 'error' && rwkvError && (
+              <p className="text-[10px] text-rose-700 break-words">{rwkvError}</p>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+const LevelView: React.FC<{
+  level: JlptLevel;
+  rows: Array<{
+    exam: string;
+    label: string;
+    year: string;
+    kind: string;
+    total: number;
+    fresh: number;
+    due: number;
+    learned: number;
+  }>;
+  onBack: () => void;
+  onStart: (exam?: string) => void;
+}> = ({ level, rows, onBack, onStart }) => {
+  const [openYear, setOpenYear] = useState<string | null>(
+    rows[0]?.year ?? null
+  );
+  const years = [...new Set(rows.map((r) => r.year))];
+  const totalDue = rows.reduce((n, r) => n + r.due, 0);
+  const totalFresh = rows.reduce((n, r) => n + r.fresh, 0);
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center gap-2">
         <button
           type="button"
-          onClick={startSession}
-          disabled={counts.due + Math.min(counts.fresh, NEW_PER_SESSION) === 0}
-          className="btn-crimson w-full py-3 rounded-xl text-sm font-extrabold inline-flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
+          onClick={onBack}
+          className="p-2 rounded-xl bg-white border border-slate-200 text-slate-600 hover:border-rose-300 cursor-pointer"
         >
-          <Flame className="w-4 h-4" />
-          Mulai Latihan ({counts.due + Math.min(counts.fresh, NEW_PER_SESSION)}{' '}
-          soal)
+          <ArrowLeft className="w-4 h-4" />
         </button>
+        <div>
+          <div className="text-lg font-extrabold text-slate-900">
+            JLPT {level}
+          </div>
+          <div className="text-[11px] text-slate-500">
+            {rows.length} paper · {rows.reduce((n, r) => n + r.total, 0)} soal
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => onStart()}
+          className="ml-auto btn-crimson px-4 py-2 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+        >
+          <Play className="w-3.5 h-3.5" />
+          Latih {level} ({totalDue + Math.min(totalFresh, NEW_PER_SESSION)})
+        </button>
+      </div>
 
-        <div className="grid sm:grid-cols-3 gap-3 pt-1">
-          {[
-            { icon: Layers, title: 'Mojigoi', desc: 'Kanji, ejaan, kosakata' },
-            { icon: Sparkles, title: 'Bunpou', desc: 'Tata bahasa & susun kalimat' },
-            { icon: BookOpenCheck, title: 'Dokkai', desc: 'Pemahaman bacaan' },
-          ].map((item) => (
-            <div
-              key={item.title}
-              className="p-3 rounded-xl bg-slate-50 border border-slate-200/80"
+      {years.map((year) => {
+        const items = rows.filter((r) => r.year === year);
+        const open = openYear === year;
+        const due = items.reduce((n, r) => n + r.due, 0);
+        const fresh = items.reduce((n, r) => n + r.fresh, 0);
+        return (
+          <div key={year} className="card-pro overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setOpenYear(open ? null : year)}
+              className="w-full px-3.5 py-3 flex items-center gap-2 cursor-pointer hover:bg-slate-50"
             >
-              <div className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800">
-                <item.icon className="w-3.5 h-3.5 text-rose-600" />
-                {item.title}
+              <Layers className="w-4 h-4 text-rose-600 shrink-0" />
+              <span className="text-sm font-bold text-slate-900">
+                {year || 'Lainnya'}
+              </span>
+              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700">
+                {fresh} baru
+              </span>
+              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-50 text-rose-700">
+                {due} due
+              </span>
+              <span className="ml-auto text-slate-400">
+                {open ? (
+                  <ChevronUp className="w-4 h-4" />
+                ) : (
+                  <ChevronDown className="w-4 h-4" />
+                )}
+              </span>
+            </button>
+            {open && (
+              <div className="border-t border-slate-100 divide-y divide-slate-100">
+                {items.map((row) => {
+                  const pct =
+                    row.total > 0 ? (row.learned / row.total) * 100 : 0;
+                  return (
+                    <button
+                      key={row.exam}
+                      type="button"
+                      onClick={() => onStart(row.exam)}
+                      className="w-full px-3.5 py-2.5 flex items-center gap-3 text-left hover:bg-slate-50 cursor-pointer"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-bold text-slate-800 truncate">
+                            {row.label}
+                          </span>
+                          {row.kind !== 'ujian' && (
+                            <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-slate-100 text-slate-500">
+                              {row.kind}
+                            </span>
+                          )}
+                        </div>
+                        <div className="h-1 rounded-full bg-slate-100 mt-1.5 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-rose-500"
+                            style={{ width: `${Math.max(2, pct)}%` }}
+                          />
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <div className="text-[10px] font-mono text-slate-500">
+                          {row.learned}/{row.total}
+                        </div>
+                        <div className="text-[10px] font-bold text-rose-600">
+                          {row.due + Math.min(row.fresh, NEW_PER_SESSION)} siap
+                        </div>
+                      </div>
+                      <Play className="w-3.5 h-3.5 text-slate-300" />
+                    </button>
+                  );
+                })}
               </div>
-              <p className="text-[11px] text-slate-500 mt-0.5">{item.desc}</p>
-            </div>
-          ))}
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+};
+
+const ReviewView: React.FC<{
+  session: Session;
+  card: ExerciseCard;
+  scheduler: Scheduler;
+  states: Record<string, ReviewState>;
+  rwkvScore?: number;
+  accent: string;
+  fontStack: string;
+  fontSize: number;
+  onAnswer: (option: number) => void;
+  onRate: (rating: Rating) => void;
+  onExit: () => void;
+}> = ({
+  session,
+  card,
+  scheduler,
+  states,
+  rwkvScore,
+  accent,
+  fontStack,
+  fontSize,
+  onAnswer,
+  onRate,
+  onExit,
+}) => {
+  const revealed = session.selected !== null;
+  const intervals = previewIntervals(scheduler, states[card.id]);
+  const isCorrect = revealed && (session.selected ?? -1) + 1 === card.k;
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center gap-2 flex-wrap">
+        <span className="px-2 py-1 rounded-lg bg-slate-100 text-[11px] font-bold text-slate-700">
+          {session.index + 1}/{session.queue.length}
+        </span>
+        <span className="px-2 py-1 rounded-lg bg-rose-50 text-[11px] font-bold text-rose-700">
+          {card.level} · {card.label}
+        </span>
+        <span className="px-2 py-1 rounded-lg bg-slate-50 text-[11px] font-bold text-slate-600">
+          {SECTION_LABELS[card.section] ?? card.section} · No {card.no}
+        </span>
+        {typeof rwkvScore === 'number' && (
+          <span className="px-2 py-1 rounded-lg bg-violet-50 text-[11px] font-bold text-violet-700 font-mono">
+            R {Math.round(rwkvScore * 100)}%
+          </span>
+        )}
+        <button
+          type="button"
+          onClick={onExit}
+          className="ml-auto px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-[11px] font-bold text-slate-600 hover:border-rose-300 cursor-pointer"
+        >
+          Akhiri
+        </button>
+      </div>
+
+      <div className="card-pro p-5 sm:p-6 space-y-4">
+        <div
+          className="whitespace-pre-wrap text-slate-900 font-semibold leading-relaxed"
+          style={{ fontFamily: fontStack, fontSize: `${fontSize}px` }}
+        >
+          {card.q}
         </div>
 
-        <p className="text-[10px] text-slate-400 leading-relaxed">
-          Progres latihan disimpan di perangkat ini (per akun). 20 kartu baru
-          per sesi, maksimal 60 soal per sesi. Jadwal memakai FSRS-7; mode RWKV
-          (prediksi retensi pakai model neural seperti di Fushi) butuh model
-          native ~11 MB yang dijalankan di server — belum diaktifkan di web.
-        </p>
+        <div className="grid sm:grid-cols-2 gap-2">
+          {card.o.map((option, i) => {
+            const picked = session.selected === i;
+            const right = i + 1 === card.k;
+            const cls = !revealed
+              ? 'bg-white border-slate-200 hover:border-rose-400 hover:bg-rose-50/40'
+              : right
+                ? 'bg-emerald-50 border-emerald-400 text-emerald-900'
+                : picked
+                  ? 'bg-rose-50 border-rose-400 text-rose-900'
+                  : 'bg-white border-slate-200 opacity-60';
+            return (
+              <button
+                key={`${card.id}-${i}`}
+                type="button"
+                onClick={() => onAnswer(i)}
+                disabled={revealed}
+                className={`text-left px-3.5 py-3 rounded-xl border-2 text-sm font-medium transition cursor-pointer disabled:cursor-default ${cls}`}
+                style={{ fontFamily: fontStack }}
+              >
+                <span className="inline-flex items-center gap-2">
+                  <span className="w-5 h-5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-bold flex items-center justify-center shrink-0">
+                    {i + 1}
+                  </span>
+                  <span>{option}</span>
+                  {revealed && right && (
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                  )}
+                  {revealed && picked && !right && (
+                    <XCircle className="w-4 h-4 text-rose-500 shrink-0" />
+                  )}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        {revealed && (
+          <div className="space-y-3">
+            <div
+              className={`rounded-xl border p-3 text-xs font-bold ${
+                isCorrect
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                  : 'bg-rose-50 border-rose-200 text-rose-900'
+              }`}
+            >
+              {isCorrect ? 'Benar!' : 'Belum tepat.'} Jawaban: {card.k}.{' '}
+              {card.o[card.k - 1]}
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => onRate(1)}
+                className="py-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-extrabold flex flex-col items-center cursor-pointer"
+              >
+                Again
+                <span className="text-[10px] font-semibold opacity-80">
+                  {intervals[1]}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onRate(2)}
+                className="py-3 rounded-xl text-white text-sm font-extrabold flex flex-col items-center cursor-pointer"
+                style={{ backgroundColor: accent }}
+              >
+                Good
+                <span className="text-[10px] font-semibold opacity-80">
+                  {intervals[2]}
+                </span>
+              </button>
+            </div>
+            <p className="text-[10px] text-slate-400">
+              Pintasan: 1–4 pilih jawaban · 1 = Again, 2/Enter = Good
+            </p>
+          </div>
+        )}
       </div>
     </div>
   );

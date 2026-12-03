@@ -1,31 +1,9 @@
 import { DefaultScheduler } from 'ts-fsrs';
 
-export interface ExerciseCard {
-  id: string;
-  u: string;
-  l: string;
-  b: 'mojigoi' | 'bunpou' | 'dokkai' | string;
-  t: string;
-  n: string;
-  q: string;
-  p: string;
-  o: string[];
-  k: number;
-  x: string;
-}
-
-export interface ExerciseBank {
-  version: number;
-  source: string;
-  cards: ExerciseCard[];
-}
-
-export type ExerciseDeck = 'all' | 'mojigoi' | 'bunpou' | 'dokkai';
-
-export type Rating = 1 | 2 | 3 | 4; // lagi, sulit, bagus, mudah
+export type Rating = 1 | 2; // 1 = Again, 2 = Good
 
 export type Scheduler = Awaited<ReturnType<typeof DefaultScheduler>>;
-type FsrsCard = any; // bentuk kartu FSRS-7 (stability, stabilityFast, dueAt, ...)
+type FsrsCard = any;
 
 interface LooseScheduler {
   newCard(input: { now: Date }): FsrsCard;
@@ -40,17 +18,12 @@ function loose(scheduler: Scheduler): LooseScheduler {
   return scheduler as unknown as LooseScheduler;
 }
 
-/** Jadwal kartu (FSRS-7) yang disimpan di localStorage. */
-export interface ReviewState {
-  cardId: string;
-  deck: string;
-  due: string;
-  card: string;
-}
+/** Grade FSRS: Again = 1, Good = 3. */
+const GRADE: Record<Rating, number> = { 1: 1, 2: 3 };
 
 let schedulerPromise: Promise<Scheduler> | null = null;
 
-/** FSRS-7 — mesin jadwal yang dipakai Fushi/Anki modern untuk jatuh tempo kartu. */
+/** FSRS-7 — mesin jadwal yang dipakai Fushi/Anki modern. */
 export function getScheduler(): Promise<Scheduler> {
   if (!schedulerPromise) {
     schedulerPromise = DefaultScheduler({
@@ -66,29 +39,11 @@ export function getScheduler(): Promise<Scheduler> {
   return schedulerPromise;
 }
 
-function serializeCard(card: FsrsCard): string {
-  return JSON.stringify(card, (_key, value) =>
-    value instanceof Date ? { __date: value.toISOString() } : value
-  );
-}
-
-function reviveCard(raw: string): FsrsCard {
-  return JSON.parse(raw, (_key, value) =>
-    value && typeof value === 'object' && typeof value.__date === 'string'
-      ? new Date(value.__date)
-      : value
-  ) as FsrsCard;
-}
-
-const STORE_PREFIX = 'philia_exercise_v3:';
-const LOG_PREFIX = 'philia_exercise_log_v1:';
-
-function storageKey(userId: string): string {
-  return `${STORE_PREFIX}${userId || 'guest'}`;
-}
-
-function logKey(userId: string): string {
-  return `${LOG_PREFIX}${userId || 'guest'}`;
+export interface ReviewState {
+  cardId: string;
+  deck: string;
+  due: string;
+  card: string;
 }
 
 export interface ReviewEvent {
@@ -103,25 +58,15 @@ export interface ReviewEvent {
   durationSeconds: number;
 }
 
-export function loadReviewLog(userId: string): ReviewEvent[] {
-  try {
-    const raw = localStorage.getItem(logKey(userId));
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as ReviewEvent[]) : [];
-  } catch {
-    return [];
-  }
+const STORE_PREFIX = 'philia_exercise_v4:';
+const LOG_PREFIX = 'philia_exercise_log_v2:';
+
+function storageKey(userId: string): string {
+  return `${STORE_PREFIX}${userId || 'guest'}`;
 }
 
-export function appendReviewLog(userId: string, event: ReviewEvent): void {
-  try {
-    const log = loadReviewLog(userId);
-    log.push(event);
-    localStorage.setItem(logKey(userId), JSON.stringify(log.slice(-5000)));
-  } catch {
-    // abaikan
-  }
+function logKey(userId: string): string {
+  return `${LOG_PREFIX}${userId || 'guest'}`;
 }
 
 export function loadReviewStates(userId: string): Record<string, ReviewState> {
@@ -142,8 +87,43 @@ export function saveReviewStates(
   try {
     localStorage.setItem(storageKey(userId), JSON.stringify(states));
   } catch {
-    // private mode / kuota penuh: abaikan
+    // private mode / kuota penuh
   }
+}
+
+export function loadReviewLog(userId: string): ReviewEvent[] {
+  try {
+    const raw = localStorage.getItem(logKey(userId));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as ReviewEvent[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function appendReviewLog(userId: string, event: ReviewEvent): void {
+  try {
+    const log = loadReviewLog(userId);
+    log.push(event);
+    localStorage.setItem(logKey(userId), JSON.stringify(log.slice(-10000)));
+  } catch {
+    // abaikan
+  }
+}
+
+function serializeCard(card: FsrsCard): string {
+  return JSON.stringify(card, (_key, value) =>
+    value instanceof Date ? { __date: value.toISOString() } : value
+  );
+}
+
+function reviveCard(raw: string): FsrsCard {
+  return JSON.parse(raw, (_key, value) =>
+    value && typeof value === 'object' && typeof value.__date === 'string'
+      ? new Date(value.__date)
+      : value
+  ) as FsrsCard;
 }
 
 function cardFor(
@@ -161,12 +141,12 @@ function cardFor(
 }
 
 function dueIso(card: FsrsCard): string {
-  const value = (card as { dueAt?: Date; due?: Date }).dueAt ??
+  const value =
+    (card as { dueAt?: Date; due?: Date }).dueAt ??
     (card as { due?: Date }).due;
   return (value instanceof Date ? value : new Date()).toISOString();
 }
 
-/** Info ringkas kartu FSRS (untuk log & fitur RWKV). */
 export function cardMeta(state: ReviewState | undefined): {
   state: number;
   lastReviewAt: Date | null;
@@ -175,13 +155,7 @@ export function cardMeta(state: ReviewState | undefined): {
   difficulty: number;
 } {
   if (!state) {
-    return {
-      state: 0,
-      lastReviewAt: null,
-      reps: 0,
-      stability: 0,
-      difficulty: 0,
-    };
+    return { state: 0, lastReviewAt: null, reps: 0, stability: 0, difficulty: 0 };
   }
   try {
     const card = reviveCard(state.card);
@@ -198,7 +172,6 @@ export function cardMeta(state: ReviewState | undefined): {
   }
 }
 
-/** Terapkan rating → state baru (FSRS-7). */
 export function applyRating(
   scheduler: Scheduler,
   state: ReviewState | undefined,
@@ -210,7 +183,7 @@ export function applyRating(
   const card = cardFor(scheduler, state, now);
   const result = loose(scheduler).review({
     card,
-    grade: rating,
+    grade: GRADE[rating] ?? 3,
     now,
   });
   return {
@@ -233,39 +206,60 @@ function formatDuration(ms: number): string {
   return `${(days / 365).toFixed(1)} thn`;
 }
 
-/** Label interval untuk tiap tombol rating (Again/Hard/Good/Easy). */
+/** Interval untuk tombol Again / Good. */
 export function previewIntervals(
   scheduler: Scheduler,
   state: ReviewState | undefined,
   now = new Date()
 ): Record<Rating, string> {
-  const labels = { 1: '—', 2: '—', 3: '—', 4: '—' } as Record<Rating, string>;
+  const labels: Record<Rating, string> = { 1: '—', 2: '—' };
   try {
     const card = cardFor(scheduler, state, now);
     const preview = loose(scheduler).preview({ card, now });
     for (const item of preview) {
+      if (item.grade !== 1 && item.grade !== 3) continue;
+      const key: Rating = item.grade === 1 ? 1 : 2;
       const due = item.card?.dueAt;
       const ms = Math.max(
         0,
         (due instanceof Date ? due : new Date()).getTime() - now.getTime()
       );
-      labels[item.grade as Rating] = formatDuration(ms);
+      labels[key] = formatDuration(ms);
     }
   } catch {
-    // biarkan label default
+    // biarkan default
   }
   return labels;
 }
 
-let bankCache: ExerciseBank | null = null;
-
-export async function loadExerciseBank(): Promise<ExerciseBank> {
-  if (bankCache) return bankCache;
-  const res = await fetch(`${import.meta.env.BASE_URL}data/jlpt-n4.json`, {
-    cache: 'force-cache',
-  });
-  if (!res.ok) throw new Error(`Gagal memuat bank soal (${res.status})`);
-  const json = (await res.json()) as ExerciseBank;
-  bankCache = json;
-  return json;
+/** Estimasi retensi sekarang (0..1) untuk badge. */
+export function currentRetention(
+  scheduler: Scheduler,
+  state: ReviewState | undefined,
+  now = new Date()
+): number | null {
+  if (!state) return null;
+  try {
+    const card = cardFor(scheduler, state, now);
+    const meta = card as {
+      lastReviewAt?: Date;
+      stability?: number;
+      stabilityFast?: number;
+      difficulty?: number;
+    };
+    const model = scheduler as unknown as {
+      model?: {
+        forgettingCurve?: (memoryState: unknown, elapsedDays: number) => number;
+      };
+    };
+    if (!meta.lastReviewAt || !model.model?.forgettingCurve) return null;
+    const elapsedDays = Math.max(
+      0,
+      (now.getTime() - meta.lastReviewAt.getTime()) / 86_400_000
+    );
+    const value = model.model.forgettingCurve(meta, elapsedDays);
+    return typeof value === 'number' && Number.isFinite(value) ? value : null;
+  } catch {
+    return null;
+  }
 }

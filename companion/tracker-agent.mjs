@@ -1260,6 +1260,14 @@ function resolveAnkiUrl(headerVal) {
 
 function proxyToAnki(req, targetUrl, bodyStr, res) {
   const parsed = new URL(targetUrl);
+  let finished = false;
+
+  const reply = (statusCode, data) => {
+    if (finished || res.writableEnded) return;
+    finished = true;
+    sendJson(req, res, statusCode, data);
+  };
+
   const proxyReq = http.request(
     {
       hostname: parsed.hostname,
@@ -1278,22 +1286,30 @@ function proxyToAnki(req, targetUrl, bodyStr, res) {
         data += chunk.toString('utf8');
       });
       proxyRes.on('end', () => {
+        if (finished || res.writableEnded) return;
+        finished = true;
         res.writeHead(proxyRes.statusCode || 200, getCorsHeaders(req));
         res.end(data);
+      });
+      proxyRes.on('error', () => {
+        reply(502, {
+          result: null,
+          error: 'Anki / AnkiConnect tidak merespons di port tersebut',
+        });
       });
     }
   );
 
   proxyReq.on('timeout', () => {
     proxyReq.destroy();
-    sendJson(req, res, 504, {
+    reply(504, {
       result: null,
       error: 'Koneksi ke AnkiConnect timeout',
     });
   });
 
   proxyReq.on('error', () => {
-    sendJson(req, res, 502, {
+    reply(502, {
       result: null,
       error: 'Anki / AnkiConnect tidak merespons di port tersebut',
     });
@@ -1303,7 +1319,20 @@ function proxyToAnki(req, targetUrl, bodyStr, res) {
   proxyReq.end();
 }
 
-const server = http.createServer(async (req, res) => {
+const server = http.createServer((req, res) => {
+  handleRequest(req, res).catch((err) => {
+    console.error('[Request Error]', err);
+    try {
+      if (!res.writableEnded) {
+        sendJson(req, res, 500, { ok: false, error: 'Internal error' });
+      }
+    } catch {
+      // abaikan
+    }
+  });
+});
+
+async function handleRequest(req, res) {
   if (req.method === 'OPTIONS') {
     res.writeHead(204, getCorsHeaders(req));
     res.end();
@@ -1767,7 +1796,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   sendJson(req, res, 404, { ok: false, error: 'Endpoint tidak ditemukan' });
-});
+}
 
 let watcher = startWindowsWatcher();
 
@@ -1802,3 +1831,11 @@ function shutdown() {
 
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
+
+// Jangan biarkan satu request/error aneh mematikan agent.
+process.on('uncaughtException', (err) => {
+  console.error('[Uncaught]', err);
+});
+process.on('unhandledRejection', (err) => {
+  console.error('[UnhandledRejection]', err);
+});

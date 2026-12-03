@@ -1,4 +1,5 @@
-import type { ExerciseCard, ReviewEvent } from './exerciseSrs';
+import type { ExerciseCard } from './exerciseDeck';
+import type { ReviewEvent } from './exerciseSrs';
 
 /**
  * Klien layanan RWKV scheduling lokal (companion/rwkv-service).
@@ -41,16 +42,18 @@ export function stableId(text: string): number {
 }
 
 const DECK_IDS: Record<string, number> = {
-  mojigoi: 101,
-  bunpou: 102,
-  dokkai: 103,
+  N5: 1,
+  N4: 2,
+  N3: 3,
+  N2: 4,
+  N1: 5,
 };
 
 function cardIds(card: ExerciseCard) {
   return {
     card_id: stableId(card.id),
-    note_id: stableId(`${card.u}|${card.q}`),
-    deck_id: DECK_IDS[card.b] ?? 100,
+    note_id: stableId(`${card.exam}|${card.no}|${card.q}`),
+    deck_id: DECK_IDS[card.level] ?? 9,
     preset_id: 1,
   };
 }
