@@ -13,6 +13,7 @@ import {
   History,
   Keyboard,
   Home,
+  Images,
   LayoutDashboard,
   Library,
   Link2,
@@ -113,6 +114,7 @@ import { LibrarySection } from '../components/LibrarySection';
 import { MessagesPanel } from '../components/MessagesPanel';
 import { TexthookerSection } from '../components/TexthookerSection';
 import { FeedEngagement } from '../components/FeedEngagement';
+import { FeedSection } from '../components/FeedSection';
 import { MediaCatalogBrowser } from '../components/MediaCatalogBrowser';
 import { pullCloudLibraryState } from '../lib/libraryCloudSync';
 import { PhiliaLogo } from '../components/PhiliaLogo';
@@ -130,6 +132,7 @@ import {
 type DashboardTab =
   | 'overview'
   | 'leaderboard'
+  | 'feed'
   | 'profile'
   | 'library'
   | 'catalog'
@@ -144,6 +147,7 @@ type DashboardTab =
 const VALID_DASHBOARD_TABS: DashboardTab[] = [
   'overview',
   'leaderboard',
+  'feed',
   'profile',
   'library',
   'catalog',
@@ -1292,6 +1296,7 @@ export const DashboardPage: React.FC = () => {
   }> = [
     { id: 'overview', label: t('nav.overview'), icon: LayoutDashboard },
     { id: 'leaderboard', label: t('nav.leaderboard'), icon: Trophy },
+    { id: 'feed', label: 'Feed', icon: Images },
     { id: 'profile', label: t('nav.profile'), icon: User },
     { id: 'library', label: t('nav.library'), icon: Library },
     { id: 'catalog', label: t('nav.catalog'), icon: Compass },
@@ -1309,6 +1314,7 @@ export const DashboardPage: React.FC = () => {
   ];
 
   const moreMobileTabs = new Set<DashboardTab>([
+    'feed',
     'profile',
     'stats',
     'goals',
@@ -2528,6 +2534,16 @@ export const DashboardPage: React.FC = () => {
                 </div>
               </div>
             )}
+          </div>
+        ) : activeTab === 'feed' ? (
+          <div key="tab-feed" className="animate-tab-in">
+            <FeedSection
+              userId={user?.id ?? ''}
+              userName={profile?.full_name || 'Kamu'}
+              avatarUrl={profile?.avatar_url}
+              avatarFrame={profile?.avatar_frame}
+              recentLogs={logs}
+            />
           </div>
         ) : activeTab === 'profile' ? (
           <div key="tab-profile" className="space-y-4 animate-tab-in">

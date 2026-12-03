@@ -80,6 +80,7 @@ import {
 } from '../types';
 import { ActivityHeatmap } from './ActivityHeatmap';
 import { MediaCover } from './MediaCover';
+import { FeedGallery } from './FeedGallery';
 import {
   findLocalCatalogCategory,
   findLocalCatalogCover,
@@ -1098,6 +1099,12 @@ export const ProfileDashboardSection: React.FC<
               )}
             </div>
           )}
+
+          <FeedGallery
+            userId={activeProfile.id}
+            isOwn={isOwnProfile}
+            title="Jejak Immersion"
+          />
 
           {/* Public Share Link Bar */}
           {!embedded && (

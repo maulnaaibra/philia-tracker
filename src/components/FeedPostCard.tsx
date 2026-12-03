@@ -1,0 +1,230 @@
+import React, { useEffect } from 'react';
+import {
+  BookOpen,
+  Clock,
+  Heart,
+  Trash2,
+  X,
+} from 'lucide-react';
+import type { FeedPost } from '../lib/feedPosts';
+import { formatFeedTime } from '../lib/feedPosts';
+import { getCategoryMeta } from '../types';
+import { UserAvatar } from './UserAvatar';
+
+interface FeedPostCardProps {
+  post: FeedPost;
+  currentUserId?: string;
+  onDelete?: (post: FeedPost) => void;
+  onToggleLike?: (post: FeedPost) => void;
+  onOpenMedia?: (post: FeedPost) => void;
+}
+
+const MediaBlock: React.FC<{
+  post: FeedPost;
+  onClick?: () => void;
+  compact?: boolean;
+}> = ({ post, onClick, compact }) => {
+  if (post.mediaType === 'video') {
+    return (
+      <video
+        src={post.mediaUrl}
+        controls={!compact}
+        muted={compact}
+        playsInline
+        preload="metadata"
+        onClick={onClick}
+        className={`w-full rounded-xl bg-black ${
+          compact ? 'object-cover cursor-pointer' : 'max-h-[520px]'
+        }`}
+      />
+    );
+  }
+  return (
+    <img
+      src={post.mediaUrl}
+      alt={post.body || 'Jejak immersion'}
+      loading="lazy"
+      onClick={onClick}
+      className={`w-full rounded-xl bg-slate-100 object-cover ${
+        compact ? 'cursor-pointer' : 'max-h-[560px] cursor-zoom-in'
+      }`}
+    />
+  );
+};
+
+export const FeedPostCard: React.FC<FeedPostCardProps> = ({
+  post,
+  currentUserId,
+  onDelete,
+  onToggleLike,
+  onOpenMedia,
+}) => {
+  const meta = post.contextCategory
+    ? getCategoryMeta(post.contextCategory)
+    : null;
+  const isOwn = currentUserId === post.userId;
+
+  return (
+    <article className="card-pro p-4 sm:p-5 space-y-3">
+      <header className="flex items-start gap-3">
+        <UserAvatar
+          name={post.userName}
+          avatarUrl={post.avatarUrl}
+          frame={post.avatarFrame}
+          sizeClass="w-10 h-10"
+          textSizeClass="text-sm"
+        />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <span className="font-bold text-sm text-slate-900 truncate">
+              {post.userName}
+            </span>
+            {post.username && (
+              <span className="text-[11px] font-mono text-slate-400 truncate">
+                @{post.username}
+              </span>
+            )}
+          </div>
+          <div className="text-[11px] text-slate-500 flex items-center gap-1.5 flex-wrap">
+            <Clock className="w-3 h-3" />
+            {formatFeedTime(post.createdAt)}
+            {meta && (
+              <>
+                <span className="text-slate-300">•</span>
+                <span
+                  className="inline-flex items-center gap-1 font-semibold"
+                  style={{ color: meta.color }}
+                >
+                  <BookOpen className="w-3 h-3" />
+                  {meta.shortLabel}
+                </span>
+              </>
+            )}
+          </div>
+        </div>
+        {isOwn && onDelete && (
+          <button
+            type="button"
+            onClick={() => onDelete(post)}
+            title="Hapus jejak"
+            className="p-1.5 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50 transition cursor-pointer shrink-0"
+          >
+            <Trash2 className="w-4 h-4" />
+          </button>
+        )}
+      </header>
+
+      {post.contextTitle && (
+        <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 text-[11px] text-slate-600 max-w-full">
+          <span className="truncate">
+            Sesi: <b className="text-slate-800">{post.contextTitle}</b>
+          </span>
+          {post.contextMinutes ? (
+            <span className="text-slate-400 shrink-0">
+              • {post.contextMinutes} mnt
+            </span>
+          ) : null}
+        </div>
+      )}
+
+      <MediaBlock post={post} onClick={() => onOpenMedia?.(post)} />
+
+      {post.body && (
+        <p className="text-sm text-slate-700 whitespace-pre-wrap break-words leading-relaxed">
+          {post.body}
+        </p>
+      )}
+
+      <footer className="flex items-center gap-3 pt-0.5">
+        <button
+          type="button"
+          onClick={() => onToggleLike?.(post)}
+          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+            post.likedByMe
+              ? 'bg-rose-50 text-rose-600 border border-rose-200'
+              : 'text-slate-500 hover:text-rose-600 hover:bg-rose-50 border border-transparent'
+          }`}
+        >
+          <Heart
+            className={`w-4 h-4 ${post.likedByMe ? 'fill-rose-500 text-rose-500' : ''}`}
+          />
+          {post.likeCount > 0 ? post.likeCount : 'Suka'}
+        </button>
+      </footer>
+    </article>
+  );
+};
+
+export const FeedMediaModal: React.FC<{
+  post: FeedPost | null;
+  onClose: () => void;
+}> = ({ post, onClose }) => {
+  useEffect(() => {
+    if (!post) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [post, onClose]);
+
+  if (!post) return null;
+
+  return (
+    <div
+      className="fixed inset-0 z-[80] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6"
+      onClick={onClose}
+    >
+      <div
+        className="bg-slate-900 rounded-2xl shadow-2xl max-w-3xl w-full max-h-[92vh] overflow-y-auto"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between px-4 py-3 border-b border-white/10">
+          <div className="text-white text-sm font-bold truncate">
+            {post.userName}
+            {post.contextTitle ? ` • ${post.contextTitle}` : ''}
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 cursor-pointer"
+            aria-label="Tutup"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+        <div className="p-3 sm:p-4 space-y-3">
+          {post.mediaType === 'video' ? (
+            <video
+              src={post.mediaUrl}
+              controls
+              autoPlay
+              playsInline
+              className="w-full rounded-xl bg-black max-h-[70vh]"
+            />
+          ) : (
+            <img
+              src={post.mediaUrl}
+              alt={post.body || 'Jejak immersion'}
+              className="w-full rounded-xl object-contain max-h-[70vh] bg-black"
+            />
+          )}
+          {post.body && (
+            <p className="text-sm text-slate-200 whitespace-pre-wrap break-words">
+              {post.body}
+            </p>
+          )}
+          <div className="text-[11px] text-slate-400 flex items-center gap-2 flex-wrap">
+            <span>{formatFeedTime(post.createdAt)}</span>
+            {post.contextMinutes ? (
+              <span>• {post.contextMinutes} menit</span>
+            ) : null}
+            {post.likeCount > 0 ? <span>• {post.likeCount} suka</span> : null}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export { MediaBlock };
