@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Heart, MessageCircle, Play } from 'lucide-react';
 import type { FeedPost, FeedReactionChip } from '../lib/feedPosts';
 import { formatFeedTime } from '../lib/feedPosts';
+import { AppIcon } from './AppIcon';
 import { useProfilePreview } from '../lib/profilePreview';
 import { UserAvatar } from './UserAvatar';
 
@@ -95,6 +96,12 @@ export const FeedPostTile: React.FC<FeedPostTileProps> = ({
       </p>
 
       <div className="relative rounded-xl overflow-hidden bg-slate-900 aspect-[16/10]">
+        <AppIcon
+          processName={post.contextCategory || ''}
+          title={post.contextTitle || post.body}
+          sizeClass="w-6 h-6 absolute top-1.5 left-1.5 z-10"
+          roundedClass="rounded-md"
+        />
         {post.mediaType === 'video' ? (
           <>
             <video

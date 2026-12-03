@@ -22,6 +22,7 @@ import {
   type FeedReply,
 } from '../lib/feedPosts';
 import { EmojiPicker } from './EmojiPicker';
+import { AppIcon } from './AppIcon';
 import { useProfilePreview } from '../lib/profilePreview';
 import { UserAvatar } from './UserAvatar';
 
@@ -247,11 +248,19 @@ export const FeedThread: React.FC<FeedThreadProps> = ({
           <h3 className="text-base font-extrabold text-slate-900 leading-snug whitespace-pre-wrap break-words">
             {post.body || post.contextTitle || 'Jejak immersion'}
           </h3>
-          {post.contextTitle && post.body && (
-            <p className="text-[11px] text-slate-500">
-              Sesi: <b className="text-slate-700">{post.contextTitle}</b>
-              {post.contextMinutes ? ` • ${post.contextMinutes} menit` : ''}
-            </p>
+          {post.contextTitle && (
+            <div className="flex items-center gap-1.5">
+              <AppIcon
+                processName={post.contextCategory || ''}
+                title={post.contextTitle}
+                sizeClass="w-5 h-5"
+                roundedClass="rounded-md"
+              />
+              <p className="text-[11px] text-slate-500 min-w-0 truncate">
+                Sesi: <b className="text-slate-700">{post.contextTitle}</b>
+                {post.contextMinutes ? ` • ${post.contextMinutes} menit` : ''}
+              </p>
+            </div>
           )}
           {post.mediaType === 'video' ? (
             <video

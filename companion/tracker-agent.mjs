@@ -1447,6 +1447,7 @@ async function handleRequest(req, res) {
       activeSession,
       pendingCount: pendingSessions.length,
       pending: pendingSessions,
+      browserMedia: browserMediaState,
     });
     return;
   }
