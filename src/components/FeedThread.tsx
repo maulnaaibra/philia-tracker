@@ -3,6 +3,7 @@ import {
   Heart,
   Loader2,
   MessageCircle,
+  Paperclip,
   Plus,
   Send,
   Trash2,
@@ -15,12 +16,19 @@ import {
   fetchFeedReplies,
   formatFeedDateTime,
   formatFeedTime,
+  uploadReplyMedia,
   type FeedPost,
   type FeedReactionChip,
   type FeedReply,
 } from '../lib/feedPosts';
 import { EmojiPicker } from './EmojiPicker';
 import { UserAvatar } from './UserAvatar';
+
+interface PendingReplyMedia {
+  url: string;
+  path: string;
+  type: 'image' | 'video' | 'audio';
+}
 
 interface FeedThreadProps {
   post: FeedPost;
@@ -51,7 +59,13 @@ export const FeedThread: React.FC<FeedThreadProps> = ({
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [pendingMedia, setPendingMedia] = useState<PendingReplyMedia | null>(
+    null
+  );
+  const [uploading, setUploading] = useState(false);
+  const [lightbox, setLightbox] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const postId = post.id;
 
   const load = useCallback(async () => {
@@ -64,6 +78,8 @@ export const FeedThread: React.FC<FeedThreadProps> = ({
   useEffect(() => {
     setLoading(true);
     setReplies([]);
+    setPendingMedia(null);
+    setDraft('');
     void load().then(() => {
       if (scrollRef.current) scrollRef.current.scrollTop = 0;
     });
@@ -77,21 +93,40 @@ export const FeedThread: React.FC<FeedThreadProps> = ({
     return () => window.clearInterval(id);
   }, [postId]);
 
+  const handlePick = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !currentUserId) return;
+    setUploading(true);
+    try {
+      const uploaded = await uploadReplyMedia(currentUserId, file);
+      setPendingMedia(uploaded);
+    } catch (err: unknown) {
+      toast.error(
+        err instanceof Error ? err.message : 'Gagal mengunggah lampiran.'
+      );
+    } finally {
+      setUploading(false);
+    }
+  };
+
   const send = async () => {
     const body = draft.trim();
-    if (!body || sending || !currentUserId) return;
+    if ((!body && !pendingMedia) || sending || uploading || !currentUserId) {
+      return;
+    }
     setSending(true);
     try {
-      await createFeedReply(postId, currentUserId, body);
+      await createFeedReply(postId, currentUserId, body, pendingMedia);
       setDraft('');
-      const rows = await load();
+      setPendingMedia(null);
+      await load();
       onReplyCountChange?.(postId, 1);
       requestAnimationFrame(() => {
         if (scrollRef.current) {
           scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
         }
       });
-      if (rows.length === 0) toast.error('Balasan belum tersimpan.');
     } catch (err: unknown) {
       console.error('[feed] gagal mengirim balasan', err);
       toast.error('Gagal mengirim balasan. Coba lagi sebentar.');
@@ -102,7 +137,7 @@ export const FeedThread: React.FC<FeedThreadProps> = ({
 
   const removeReply = async (reply: FeedReply) => {
     try {
-      await deleteFeedReply(reply.id);
+      await deleteFeedReply(reply);
       setReplies((prev) => prev.filter((item) => item.id !== reply.id));
       onReplyCountChange?.(postId, -1);
     } catch {
@@ -163,7 +198,10 @@ export const FeedThread: React.FC<FeedThreadProps> = ({
         )}
       </header>
 
-      <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto px-4 py-3 space-y-3">
+      <div
+        ref={scrollRef}
+        className="flex-1 min-h-0 overflow-y-auto px-4 py-3 space-y-3"
+      >
         <div className="space-y-2">
           <h3 className="text-base font-extrabold text-slate-900 leading-snug whitespace-pre-wrap break-words">
             {post.body || post.contextTitle || 'Jejak immersion'}
@@ -272,7 +310,7 @@ export const FeedThread: React.FC<FeedThreadProps> = ({
                   textSizeClass="text-[10px]"
                   ringClass=""
                 />
-                <div className="min-w-0 flex-1 rounded-xl bg-slate-50/80 border border-slate-200/70 px-3 py-2">
+                <div className="min-w-0 flex-1 rounded-xl bg-slate-50/80 border border-slate-200/70 px-3 py-2 space-y-1.5">
                   <div className="flex items-baseline gap-1.5 flex-wrap">
                     <span className="text-[11px] font-extrabold text-slate-800 truncate">
                       {reply.userName}
@@ -286,9 +324,38 @@ export const FeedThread: React.FC<FeedThreadProps> = ({
                       </span>
                     )}
                   </div>
-                  <p className="text-xs text-slate-700 whitespace-pre-wrap break-words leading-relaxed">
-                    {reply.body}
-                  </p>
+
+                  {reply.body && (
+                    <p className="text-xs text-slate-700 whitespace-pre-wrap break-words leading-relaxed">
+                      {reply.body}
+                    </p>
+                  )}
+
+                  {reply.mediaUrl && reply.mediaType === 'image' && (
+                    <img
+                      src={reply.mediaUrl}
+                      alt="Lampiran balasan"
+                      loading="lazy"
+                      onClick={() => setLightbox(reply.mediaUrl)}
+                      className="rounded-lg max-h-60 w-auto cursor-zoom-in bg-slate-100"
+                    />
+                  )}
+                  {reply.mediaUrl && reply.mediaType === 'video' && (
+                    <video
+                      src={reply.mediaUrl}
+                      controls
+                      playsInline
+                      preload="metadata"
+                      className="rounded-lg max-h-60 w-full bg-black"
+                    />
+                  )}
+                  {reply.mediaUrl && reply.mediaType === 'audio' && (
+                    <audio
+                      src={reply.mediaUrl}
+                      controls
+                      className="w-full max-w-xs"
+                    />
+                  )}
                 </div>
                 {canDeleteReply(reply) && (
                   <button
@@ -306,8 +373,52 @@ export const FeedThread: React.FC<FeedThreadProps> = ({
         )}
       </div>
 
-      <div className="p-3 border-t border-slate-200/70">
+      <div className="p-3 border-t border-slate-200/70 space-y-2">
+        {pendingMedia && (
+          <div className="relative rounded-lg overflow-hidden border border-slate-200 bg-slate-50 max-w-xs">
+            {pendingMedia.type === 'video' ? (
+              <video src={pendingMedia.url} muted className="max-h-32 w-full" />
+            ) : pendingMedia.type === 'audio' ? (
+              <audio src={pendingMedia.url} controls className="w-full p-2" />
+            ) : (
+              <img
+                src={pendingMedia.url}
+                alt="Lampiran"
+                className="max-h-32 w-auto"
+              />
+            )}
+            <button
+              type="button"
+              onClick={() => setPendingMedia(null)}
+              title="Hapus lampiran"
+              className="absolute top-1 right-1 p-1 rounded-full bg-slate-900/80 text-white hover:bg-red-600 cursor-pointer"
+            >
+              <X className="w-3 h-3" />
+            </button>
+          </div>
+        )}
+
         <div className="flex items-end gap-2">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*,video/*,audio/*"
+            className="hidden"
+            onChange={(e) => void handlePick(e)}
+          />
+          <button
+            type="button"
+            disabled={uploading || sending}
+            onClick={() => fileInputRef.current?.click()}
+            title="Lampirkan gambar / GIF / video / audio"
+            className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-500 hover:text-rose-600 hover:border-rose-300 disabled:opacity-50 cursor-pointer shrink-0"
+          >
+            {uploading ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <Paperclip className="w-4 h-4" />
+            )}
+          </button>
           <textarea
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
@@ -324,7 +435,7 @@ export const FeedThread: React.FC<FeedThreadProps> = ({
           />
           <button
             type="button"
-            disabled={sending || !draft.trim()}
+            disabled={sending || uploading || (!draft.trim() && !pendingMedia)}
             onClick={() => void send()}
             className="btn-crimson p-2.5 rounded-xl disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
             title="Kirim balasan"
@@ -337,6 +448,19 @@ export const FeedThread: React.FC<FeedThreadProps> = ({
           </button>
         </div>
       </div>
+
+      {lightbox && (
+        <div
+          className="fixed inset-0 z-[90] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setLightbox(null)}
+        >
+          <img
+            src={lightbox}
+            alt="Lampiran balasan"
+            className="max-h-[90vh] max-w-full rounded-xl object-contain"
+          />
+        </div>
+      )}
     </div>
   );
 };

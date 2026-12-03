@@ -7,6 +7,7 @@ import {
 export const FEED_MEDIA_BUCKET = 'feed-media';
 export const FEED_MAX_IMAGE_BYTES = 12 * 1024 * 1024;
 export const FEED_MAX_VIDEO_BYTES = 40 * 1024 * 1024;
+export const FEED_MAX_AUDIO_BYTES = 20 * 1024 * 1024;
 
 export interface FeedPost {
   id: string;
@@ -128,6 +129,8 @@ export async function fetchUserFeedPosts(
 }
 
 async function compressFeedImage(file: File): Promise<File> {
+  // GIF/WebP animasi jangan dikompres ke WebP statis.
+  if (file.type === 'image/gif' || file.type === 'image/webp') return file;
   if (file.size <= 900 * 1024) return file;
   try {
     const bitmap = await createImageBitmap(file);
@@ -156,16 +159,40 @@ export async function uploadFeedMedia(
   userId: string,
   file: File
 ): Promise<{ url: string; path: string; type: 'image' | 'video' }> {
+  const uploaded = await uploadMediaFile(userId, file, false);
+  return { ...uploaded, type: uploaded.type === 'video' ? 'video' : 'image' };
+}
+
+export async function uploadReplyMedia(
+  userId: string,
+  file: File
+): Promise<{ url: string; path: string; type: 'image' | 'video' | 'audio' }> {
+  return uploadMediaFile(userId, file, true);
+}
+
+async function uploadMediaFile(
+  userId: string,
+  file: File,
+  allowAudio: boolean
+): Promise<{ url: string; path: string; type: 'image' | 'video' | 'audio' }> {
   const isImage = file.type.startsWith('image/');
   const isVideo = file.type.startsWith('video/');
-  if (!isImage && !isVideo) {
-    throw new Error('Pilih file gambar atau video.');
+  const isAudio = file.type.startsWith('audio/');
+  if (!isImage && !isVideo && !(allowAudio && isAudio)) {
+    throw new Error(
+      allowAudio
+        ? 'Pilih file gambar, GIF, video, atau audio.'
+        : 'Pilih file gambar atau video.'
+    );
   }
   if (isImage && file.size > FEED_MAX_IMAGE_BYTES) {
     throw new Error('Ukuran gambar maksimal 12 MB.');
   }
   if (isVideo && file.size > FEED_MAX_VIDEO_BYTES) {
     throw new Error('Ukuran video maksimal 40 MB.');
+  }
+  if (isAudio && file.size > FEED_MAX_AUDIO_BYTES) {
+    throw new Error('Ukuran audio maksimal 20 MB.');
   }
 
   const prepared = isImage ? await compressFeedImage(file) : file;
@@ -190,7 +217,7 @@ export async function uploadFeedMedia(
   return {
     url: data.publicUrl,
     path,
-    type: isImage ? 'image' : 'video',
+    type: isImage ? 'image' : isVideo ? 'video' : 'audio',
   };
 }
 
@@ -354,6 +381,9 @@ export interface FeedReply {
   avatarUrl: string | null;
   avatarFrame: string | null;
   body: string;
+  mediaUrl: string | null;
+  mediaType: 'image' | 'video' | 'audio' | null;
+  mediaPath: string | null;
   createdAt: string;
 }
 
@@ -367,9 +397,20 @@ interface FeedReplyRow {
   username: string | null;
   avatar_url: string | null;
   avatar_frame: string | null;
+  media_url?: string | null;
+  media_type?: string | null;
+  media_path?: string | null;
 }
 
 function mapReplyRow(row: FeedReplyRow): FeedReply {
+  const mediaType =
+    row.media_type === 'video'
+      ? 'video'
+      : row.media_type === 'audio'
+        ? 'audio'
+        : row.media_type === 'image'
+          ? 'image'
+          : null;
   return {
     id: row.id,
     postId: row.post_id,
@@ -380,6 +421,9 @@ function mapReplyRow(row: FeedReplyRow): FeedReply {
     avatarUrl: sanitizeSafeImageUrl(row.avatar_url),
     avatarFrame: normalizeAvatarFrame(row.avatar_frame),
     body: (row.body ?? '').trim(),
+    mediaUrl: row.media_url ?? null,
+    mediaType,
+    mediaPath: row.media_path ?? null,
     createdAt: row.created_at,
   };
 }
@@ -399,24 +443,41 @@ export async function fetchFeedReplies(
 export async function createFeedReply(
   postId: string,
   userId: string,
-  body: string
+  body: string,
+  media?: { url: string; path: string; type: 'image' | 'video' | 'audio' } | null
 ): Promise<void> {
   const clean = body.trim().slice(0, 1000);
-  if (!clean) return;
-  const { error } = await supabase.from('feed_post_replies').insert({
+  if (!clean && !media) return;
+  const payload: {
+    post_id: string;
+    user_id: string;
+    body: string;
+    media_url?: string;
+    media_path?: string;
+    media_type?: string;
+  } = {
     post_id: postId,
     user_id: userId,
     body: clean,
-  });
+  };
+  if (media) {
+    payload.media_url = media.url;
+    payload.media_path = media.path;
+    payload.media_type = media.type;
+  }
+  const { error } = await supabase.from('feed_post_replies').insert(payload);
   if (error) throw error;
 }
 
-export async function deleteFeedReply(replyId: string): Promise<void> {
+export async function deleteFeedReply(reply: FeedReply): Promise<void> {
   const { error } = await supabase
     .from('feed_post_replies')
     .delete()
-    .eq('id', replyId);
+    .eq('id', reply.id);
   if (error) throw error;
+  if (reply.mediaPath) {
+    await supabase.storage.from(FEED_MEDIA_BUCKET).remove([reply.mediaPath]);
+  }
 }
 
 /** Jumlah balasan per jejak (dipakai untuk badge di kartu feed). */
