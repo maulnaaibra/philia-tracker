@@ -618,7 +618,7 @@ export const ExerciseSection: React.FC<ExerciseSectionProps> = ({ userId }) => {
       {look.bgUrl && (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 -z-10 bg-cover bg-center rounded-2xl"
+          className="pointer-events-none fixed inset-0 -z-10 bg-cover bg-center"
           style={{
             backgroundImage: `url(${look.bgUrl})`,
             opacity: look.bgOpacity,
@@ -783,6 +783,38 @@ export const ExerciseSection: React.FC<ExerciseSectionProps> = ({ userId }) => {
 
             <label className="space-y-1 block">
               <span className="text-[11px] font-bold text-slate-600">
+                Opasitas kotak soal: {Math.round(look.cardOpacity * 100)}%
+              </span>
+              <input
+                type="range"
+                min={25}
+                max={100}
+                value={Math.round(look.cardOpacity * 100)}
+                onChange={(e) =>
+                  updateLook({ cardOpacity: Number(e.target.value) / 100 })
+                }
+                className="w-full accent-rose-600"
+              />
+            </label>
+
+            <label className="space-y-1 block">
+              <span className="text-[11px] font-bold text-slate-600">
+                Blur kotak soal: {look.cardBlur}px
+              </span>
+              <input
+                type="range"
+                min={0}
+                max={24}
+                value={look.cardBlur}
+                onChange={(e) =>
+                  updateLook({ cardBlur: Number(e.target.value) })
+                }
+                className="w-full accent-rose-600"
+              />
+            </label>
+
+            <label className="space-y-1 block">
+              <span className="text-[11px] font-bold text-slate-600">
                 Warna aksen
               </span>
               <div className="flex items-center gap-2">
@@ -850,6 +882,8 @@ export const ExerciseSection: React.FC<ExerciseSectionProps> = ({ userId }) => {
           accent={look.accent}
           fontStack={fontStack}
           fontSize={look.fontSize}
+          cardOpacity={look.cardOpacity}
+          cardBlur={look.cardBlur}
           onAnswer={handleAnswer}
           onRate={handleRate}
           onExit={() => {
@@ -1368,6 +1402,27 @@ const LevelView: React.FC<{
   );
 };
 
+const BLANK_SPLIT_RE = /(（\s*）|\(\s*\)|_{2,}|＿{2,}|▁+)/g;
+const BLANK_TEST_RE = /^(（\s*）|\(\s*\)|_{2,}|＿{2,}|▁+)$/;
+
+/** Tampilkan bagian kosong yang ditanyakan dengan garis bawah. */
+const QuestionText: React.FC<{ text: string }> = ({ text }) => (
+  <>
+    {text.split(BLANK_SPLIT_RE).map((part, index) =>
+      BLANK_TEST_RE.test(part) ? (
+        <span
+          key={index}
+          className="underline decoration-2 underline-offset-4 decoration-rose-500 font-extrabold"
+        >
+          {part}
+        </span>
+      ) : (
+        <React.Fragment key={index}>{part}</React.Fragment>
+      )
+    )}
+  </>
+);
+
 const ReviewView: React.FC<{
   session: Session;
   card: ExerciseCard;
@@ -1376,6 +1431,8 @@ const ReviewView: React.FC<{
   accent: string;
   fontStack: string;
   fontSize: number;
+  cardOpacity: number;
+  cardBlur: number;
   onAnswer: (option: number) => void;
   onRate: (rating: Rating) => void;
   onExit: () => void;
@@ -1387,6 +1444,8 @@ const ReviewView: React.FC<{
   accent,
   fontStack,
   fontSize,
+  cardOpacity,
+  cardBlur,
   onAnswer,
   onRate,
   onExit,
@@ -1416,12 +1475,20 @@ const ReviewView: React.FC<{
         </button>
       </div>
 
-      <div className="card-pro p-5 sm:p-6 space-y-4">
+      <div
+        className="card-pro p-5 sm:p-6 space-y-4"
+        style={{
+          backgroundColor: `rgba(255, 255, 255, ${cardOpacity})`,
+          backdropFilter: cardBlur > 0 ? `blur(${cardBlur}px)` : undefined,
+          WebkitBackdropFilter:
+            cardBlur > 0 ? `blur(${cardBlur}px)` : undefined,
+        }}
+      >
         <div
           className="whitespace-pre-wrap text-slate-900 font-semibold leading-relaxed"
           style={{ fontFamily: fontStack, fontSize: `${fontSize}px` }}
         >
-          {card.q}
+          <QuestionText text={card.q} />
         </div>
 
         <div className="grid sm:grid-cols-2 gap-2">

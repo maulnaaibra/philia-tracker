@@ -5,6 +5,8 @@ export interface ExerciseLook {
   fontSize: number;
   accent: string;
   blur: number;
+  cardOpacity: number;
+  cardBlur: number;
 }
 
 export const DEFAULT_LOOK: ExerciseLook = {
@@ -14,6 +16,8 @@ export const DEFAULT_LOOK: ExerciseLook = {
   fontSize: 16,
   accent: '#ec4899',
   blur: 0,
+  cardOpacity: 0.82,
+  cardBlur: 0,
 };
 
 export const LOOK_KEY = 'philia_exercise_look_v1';
