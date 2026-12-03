@@ -11,7 +11,11 @@ interface MediaCoverProps {
 }
 
 /** Deteksi aplikasi/situs sumber sesi dan tampilkan logonya. */
-function detectAppIconSrc(title: string, source?: string): string | null {
+function detectAppIconSrc(
+  title: string,
+  source?: string,
+  category?: string
+): string | null {
   const hay = `${title} ${source ?? ''}`.toLowerCase();
   const local = (file: string) =>
     `${import.meta.env.BASE_URL}app-icons/${file}`;
@@ -21,6 +25,10 @@ function detectAppIconSrc(title: string, source?: string): string | null {
   if (hay.includes('fushi')) return local('fushi.png');
   if (hay.includes('yatsu')) return local('yatsu.png');
   if (hay.includes('anki')) return local('anki.png');
+  if (hay.includes('wanikani')) return favicon('wanikani.com');
+  if (hay.includes('bunpro')) return favicon('bunpro.jp');
+  if (hay.includes('jpdb')) return favicon('jpdb.io');
+  if (hay.includes('migaku')) return favicon('migaku.com');
   if (hay.includes('spotify')) return local('spotify.svg');
   if (hay.includes('youtube')) return local('youtube.svg');
   if (hay.includes('netflix')) return local('netflix.svg');
@@ -36,6 +44,9 @@ function detectAppIconSrc(title: string, source?: string): string | null {
   if (hay.includes('anoboy')) return favicon('anoboy.at');
   if (hay.includes('epub.moe')) return favicon('epub.moe');
   if (hay.includes('ttsu')) return favicon('reader.ttsu.app');
+  // Sesi kategori "study" di Philia praktis selalu dari Anki
+  // (judulnya bisa "Syncing...", "Adding...", nama deck, dll).
+  if (category === 'study') return local('anki.png');
   return null;
 }
 
@@ -46,7 +57,7 @@ export const MediaCover: React.FC<MediaCoverProps> = ({
   source,
   className = 'w-12 h-16 rounded-xl',
 }) => {
-  const appIconSrc = detectAppIconSrc(title, source);
+  const appIconSrc = detectAppIconSrc(title, source, category);
   if (appIconSrc) {
     return (
       <div
