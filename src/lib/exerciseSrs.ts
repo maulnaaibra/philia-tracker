@@ -1,3 +1,5 @@
+import { DefaultScheduler } from 'ts-fsrs';
+
 export interface ExerciseCard {
   id: string;
   u: string;
@@ -20,20 +22,65 @@ export interface ExerciseBank {
 
 export type ExerciseDeck = 'all' | 'mojigoi' | 'bunpou' | 'dokkai';
 
+export type Rating = 1 | 2 | 3 | 4; // lagi, sulit, bagus, mudah
+
+export type Scheduler = Awaited<ReturnType<typeof DefaultScheduler>>;
+type FsrsCard = any; // bentuk kartu FSRS-7 (stability, stabilityFast, dueAt, ...)
+
+interface LooseScheduler {
+  newCard(input: { now: Date }): FsrsCard;
+  review(input: { card: FsrsCard; grade: number; now: Date }): { card: FsrsCard };
+  preview(input: { card: FsrsCard; now: Date }): Iterable<{
+    grade: number;
+    card: FsrsCard;
+  }>;
+}
+
+function loose(scheduler: Scheduler): LooseScheduler {
+  return scheduler as unknown as LooseScheduler;
+}
+
+/** Jadwal kartu (FSRS-7) yang disimpan di localStorage. */
 export interface ReviewState {
   cardId: string;
   deck: string;
   due: string;
-  intervalDays: number;
-  ease: number;
-  reps: number;
-  lapses: number;
-  lastRating: number | null;
+  card: string;
 }
 
-export type Rating = 1 | 2 | 3 | 4; // lagi, sulit, bagus, mudah
+let schedulerPromise: Promise<Scheduler> | null = null;
 
-const STORE_PREFIX = 'philia_exercise_v1:';
+/** FSRS-7 — mesin jadwal yang dipakai Fushi/Anki modern untuk jatuh tempo kartu. */
+export function getScheduler(): Promise<Scheduler> {
+  if (!schedulerPromise) {
+    schedulerPromise = DefaultScheduler({
+      version: 'FSRS-7',
+      desiredRetention: 0.9,
+      enableShortTerm: true,
+      learningSteps: ['1m', '10m'],
+      relearningSteps: ['10m'],
+      enableFuzz: false,
+      maximumInterval: 36500,
+    });
+  }
+  return schedulerPromise;
+}
+
+function serializeCard(card: FsrsCard): string {
+  return JSON.stringify(card, (_key, value) =>
+    value instanceof Date ? { __date: value.toISOString() } : value
+  );
+}
+
+function reviveCard(raw: string): FsrsCard {
+  return JSON.parse(raw, (_key, value) =>
+    value && typeof value === 'object' && typeof value.__date === 'string'
+      ? new Date(value.__date)
+      : value
+  ) as FsrsCard;
+}
+
+const STORE_PREFIX = 'philia_exercise_v3:';
 
 function storageKey(userId: string): string {
   return `${STORE_PREFIX}${userId || 'guest'}`;
@@ -57,90 +104,87 @@ export function saveReviewStates(
   try {
     localStorage.setItem(storageKey(userId), JSON.stringify(states));
   } catch {
-    // storage penuh / private mode: abaikan
+    // private mode / kuota penuh: abaikan
   }
 }
 
-const MINUTE = 60_000;
-const DAY = 24 * 60 * MINUTE;
+function cardFor(
+  scheduler: Scheduler,
+  state: ReviewState | undefined,
+  now: Date
+): FsrsCard {
+  const s = loose(scheduler);
+  if (!state) return s.newCard({ now });
+  try {
+    return reviveCard(state.card);
+  } catch {
+    return s.newCard({ now });
+  }
+}
 
-/** Jadwal ala Anki: 4 tombol rating. */
-export function scheduleReview(
-  current: ReviewState | undefined,
+function dueIso(card: FsrsCard): string {
+  const value = (card as { dueAt?: Date; due?: Date }).dueAt ??
+    (card as { due?: Date }).due;
+  return (value instanceof Date ? value : new Date()).toISOString();
+}
+
+/** Terapkan rating → state baru (FSRS-7). */
+export function applyRating(
+  scheduler: Scheduler,
+  state: ReviewState | undefined,
   cardId: string,
   deck: string,
   rating: Rating,
-  now = Date.now()
+  now = new Date()
 ): ReviewState {
-  const isNew = !current || current.reps === 0;
-  let ease = current?.ease ?? 2.5;
-  let intervalDays = current?.intervalDays ?? 0;
-  let reps = current?.reps ?? 0;
-  let lapses = current?.lapses ?? 0;
-  let dueAt = now;
-
-  if (isNew) {
-    if (rating === 1) {
-      intervalDays = 10 / (24 * 60);
-      dueAt = now + 10 * MINUTE;
-    } else if (rating === 2) {
-      intervalDays = 6 / 24;
-      dueAt = now + 6 * 60 * MINUTE;
-    } else if (rating === 3) {
-      intervalDays = 1;
-      dueAt = now + DAY;
-    } else {
-      intervalDays = 4;
-      dueAt = now + 4 * DAY;
-    }
-    reps = 1;
-  } else {
-    if (rating === 1) {
-      lapses += 1;
-      ease = Math.max(1.3, ease - 0.2);
-      intervalDays = 10 / (24 * 60);
-      dueAt = now + 10 * MINUTE;
-    } else if (rating === 2) {
-      ease = Math.max(1.3, ease - 0.15);
-      intervalDays = Math.max(1, intervalDays * 1.2);
-      dueAt = now + intervalDays * DAY;
-    } else if (rating === 3) {
-      intervalDays = Math.max(1, intervalDays * ease);
-      dueAt = now + intervalDays * DAY;
-    } else {
-      ease = Math.min(3.2, ease + 0.15);
-      intervalDays = Math.max(2, intervalDays * ease * 1.3);
-      dueAt = now + intervalDays * DAY;
-    }
-    reps += 1;
-  }
-
+  const card = cardFor(scheduler, state, now);
+  const result = loose(scheduler).review({
+    card,
+    grade: rating,
+    now,
+  });
   return {
     cardId,
     deck,
-    due: new Date(dueAt).toISOString(),
-    intervalDays,
-    ease,
-    reps,
-    lapses,
-    lastRating: rating,
+    due: dueIso(result.card),
+    card: serializeCard(result.card),
   };
 }
 
-export function describeNextInterval(
-  current: ReviewState | undefined,
-  cardId: string,
-  deck: string,
-  rating: Rating
-): string {
-  const next = scheduleReview(current, cardId, deck, rating);
-  const ms = new Date(next.due).getTime() - Date.now();
-  if (ms < 60 * MINUTE) return `${Math.max(1, Math.round(ms / MINUTE))} mnt`;
-  if (ms < DAY) return `${Math.round(ms / (60 * MINUTE))} jam`;
-  const days = Math.round(ms / DAY);
-  if (days < 30) return `${days} hari`;
+function formatDuration(ms: number): string {
+  const minute = 60_000;
+  const day = 24 * 60 * minute;
+  if (ms < minute) return '<1 mnt';
+  if (ms < 60 * minute) return `${Math.round(ms / minute)} mnt`;
+  if (ms < day) return `${Math.round(ms / (60 * minute))} jam`;
+  const days = ms / day;
+  if (days < 31) return `${Math.round(days)} hr`;
   if (days < 365) return `${Math.round(days / 30)} bln`;
   return `${(days / 365).toFixed(1)} thn`;
+}
+
+/** Label interval untuk tiap tombol rating (Again/Hard/Good/Easy). */
+export function previewIntervals(
+  scheduler: Scheduler,
+  state: ReviewState | undefined,
+  now = new Date()
+): Record<Rating, string> {
+  const labels = { 1: '—', 2: '—', 3: '—', 4: '—' } as Record<Rating, string>;
+  try {
+    const card = cardFor(scheduler, state, now);
+    const preview = loose(scheduler).preview({ card, now });
+    for (const item of preview) {
+      const due = item.card?.dueAt;
+      const ms = Math.max(
+        0,
+        (due instanceof Date ? due : new Date()).getTime() - now.getTime()
+      );
+      labels[item.grade as Rating] = formatDuration(ms);
+    }
+  } catch {
+    // biarkan label default
+  }
+  return labels;
 }
 
 let bankCache: ExerciseBank | null = null;

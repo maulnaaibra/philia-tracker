@@ -12,16 +12,18 @@ import {
   XCircle,
 } from 'lucide-react';
 import {
-  describeNextInterval,
+  applyRating,
+  getScheduler,
   loadExerciseBank,
   loadReviewStates,
+  previewIntervals,
   saveReviewStates,
-  scheduleReview,
   type ExerciseBank,
   type ExerciseCard,
   type ExerciseDeck,
   type Rating,
   type ReviewState,
+  type Scheduler,
 } from '../lib/exerciseSrs';
 
 interface ExerciseSectionProps {
@@ -81,6 +83,7 @@ const MAX_SESSION = 60;
 
 export const ExerciseSection: React.FC<ExerciseSectionProps> = ({ userId }) => {
   const [bank, setBank] = useState<ExerciseBank | null>(null);
+  const [scheduler, setScheduler] = useState<Scheduler | null>(null);
   const [states, setStates] = useState<Record<string, ReviewState>>({});
   const [deck, setDeck] = useState<ExerciseDeck>('all');
   const [loading, setLoading] = useState(true);
@@ -103,10 +106,11 @@ export const ExerciseSection: React.FC<ExerciseSectionProps> = ({ userId }) => {
 
   useEffect(() => {
     let alive = true;
-    void loadExerciseBank()
-      .then((data) => {
+    void Promise.all([loadExerciseBank(), getScheduler()])
+      .then(([data, engine]) => {
         if (!alive) return;
         setBank(data);
+        setScheduler(engine);
         setStates(loadReviewStates(userId));
       })
       .catch((err: unknown) => {
@@ -182,8 +186,9 @@ export const ExerciseSection: React.FC<ExerciseSectionProps> = ({ userId }) => {
   };
 
   const handleRate = (rating: Rating) => {
-    if (!card) return;
-    const nextState = scheduleReview(
+    if (!card || !scheduler) return;
+    const nextState = applyRating(
+      scheduler,
       statesRef.current[card.id],
       card.id,
       card.b,
@@ -295,14 +300,10 @@ export const ExerciseSection: React.FC<ExerciseSectionProps> = ({ userId }) => {
     );
   }
 
-  if (queue && card) {
-    const nextLabels = [1, 2, 3, 4].map((rating) =>
-      describeNextInterval(
-        states[card.id],
-        card.id,
-        card.b,
-        rating as Rating
-      )
+  if (queue && card && scheduler) {
+    const preview = previewIntervals(scheduler, states[card.id]);
+    const nextLabels = [1, 2, 3, 4].map(
+      (rating) => preview[rating as Rating] ?? '—'
     );
     const isCorrect = selected !== null && selected + 1 === card.k;
 
@@ -468,8 +469,9 @@ export const ExerciseSection: React.FC<ExerciseSectionProps> = ({ userId }) => {
           Latihan Soal
         </h2>
         <p className="text-xs sm:text-sm text-slate-500 app-canvas-subtitle">
-          Bank soal JLPT N4 (1990–2026) dengan penjadwalan ulang ala Anki:
-          kartu yang sudah kamu jawab muncul lagi sesuai rating-mu.
+          Bank soal JLPT N4 (1990–2026) dengan penjadwalan <b>FSRS-7</b> — mesin
+          jadwal yang dipakai Fushi/Anki modern: tiap kartu punya stability &amp;
+          difficulty sendiri, dan interval dihitung dari rating-mu.
         </p>
       </div>
 
@@ -553,7 +555,9 @@ export const ExerciseSection: React.FC<ExerciseSectionProps> = ({ userId }) => {
 
         <p className="text-[10px] text-slate-400 leading-relaxed">
           Progres latihan disimpan di perangkat ini (per akun). 20 kartu baru
-          per sesi, maksimal 60 soal per sesi.
+          per sesi, maksimal 60 soal per sesi. Jadwal memakai FSRS-7; mode RWKV
+          (prediksi retensi pakai model neural seperti di Fushi) butuh model
+          native ~11 MB yang dijalankan di server — belum diaktifkan di web.
         </p>
       </div>
     </div>
