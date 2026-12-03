@@ -10,6 +10,7 @@ import {
   Compass,
   ExternalLink,
   Flame,
+  GraduationCap,
   History,
   Keyboard,
   Home,
@@ -115,6 +116,7 @@ import { MessagesPanel } from '../components/MessagesPanel';
 import { TexthookerSection } from '../components/TexthookerSection';
 import { FeedEngagement } from '../components/FeedEngagement';
 import { FeedSection } from '../components/FeedSection';
+import { ExerciseSection } from '../components/ExerciseSection';
 import { MediaCatalogBrowser } from '../components/MediaCatalogBrowser';
 import { pullCloudLibraryState } from '../lib/libraryCloudSync';
 import { PhiliaLogo } from '../components/PhiliaLogo';
@@ -133,6 +135,7 @@ type DashboardTab =
   | 'overview'
   | 'leaderboard'
   | 'feed'
+  | 'exercise'
   | 'profile'
   | 'library'
   | 'catalog'
@@ -148,6 +151,7 @@ const VALID_DASHBOARD_TABS: DashboardTab[] = [
   'overview',
   'leaderboard',
   'feed',
+  'exercise',
   'profile',
   'library',
   'catalog',
@@ -1319,6 +1323,7 @@ export const DashboardPage: React.FC = () => {
     { id: 'overview', label: t('nav.overview'), icon: LayoutDashboard },
     { id: 'leaderboard', label: t('nav.leaderboard'), icon: Trophy },
     { id: 'feed', label: 'Feed', icon: Images },
+    { id: 'exercise', label: 'Latihan', icon: GraduationCap },
     { id: 'profile', label: t('nav.profile'), icon: User },
     { id: 'library', label: t('nav.library'), icon: Library },
     { id: 'catalog', label: t('nav.catalog'), icon: Compass },
@@ -1337,6 +1342,7 @@ export const DashboardPage: React.FC = () => {
 
   const moreMobileTabs = new Set<DashboardTab>([
     'feed',
+    'exercise',
     'profile',
     'stats',
     'goals',
@@ -2569,6 +2575,10 @@ export const DashboardPage: React.FC = () => {
               onClearContext={() => setFeedSession(null)}
               onOpenLogSession={openFeedLogModal}
             />
+          </div>
+        ) : activeTab === 'exercise' ? (
+          <div key="tab-exercise" className="animate-tab-in">
+            <ExerciseSection userId={user?.id ?? ''} />
           </div>
         ) : activeTab === 'profile' ? (
           <div key="tab-profile" className="space-y-4 animate-tab-in">
