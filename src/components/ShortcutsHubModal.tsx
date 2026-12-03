@@ -325,7 +325,7 @@ export const LeftSidebarNavigation: React.FC<LeftSidebarNavigationProps> = ({
     },
     { id: 'leaderboard', label: 'Leaderboard', icon: Trophy },
     { id: 'feed', label: 'Feed', icon: Images },
-    { id: 'exercise', label: 'Latihan', icon: GraduationCap },
+    { id: 'exercise', label: 'Practice', icon: GraduationCap },
     { id: 'profile', label: 'Profil', icon: User },
     { id: 'library', label: 'Library', icon: Library },
     { id: 'catalog', label: 'Katalog', icon: Compass },

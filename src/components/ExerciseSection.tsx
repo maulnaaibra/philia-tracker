@@ -583,7 +583,7 @@ export const ExerciseSection: React.FC<ExerciseSectionProps> = ({ userId }) => {
     }
     if (action === 'newSubdeck') {
       toast(
-        'Subdeck kustom belum didukung â€” pakai "Custom study" untuk memfilter per bagian (æ–‡è„ˆ/æ–‡æ³•/èª­è§£).'
+        'Subdeck kustom belum didukung — pakai "Custom study" untuk memfilter per bagian (æ–‡è„ˆ/æ–‡æ³•/èª­è§£).'
       );
       return;
     }
@@ -599,7 +599,7 @@ export const ExerciseSection: React.FC<ExerciseSectionProps> = ({ userId }) => {
     return (
       <div className="card-pro p-10 flex items-center justify-center gap-2 text-sm text-slate-500">
         <Loader2 className="w-4 h-4 animate-spin" />
-        Memuat bank soal (N5â€“N1)â€¦
+        Memuat bank soal (N5–N1)…
       </div>
     );
   }
@@ -631,10 +631,10 @@ export const ExerciseSection: React.FC<ExerciseSectionProps> = ({ userId }) => {
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <div>
           <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 app-canvas-title">
-            Latihan
+            Practice
           </h2>
           <p className="text-xs sm:text-sm text-slate-500 app-canvas-subtitle">
-            Bank soal JLPT N5â€“N1 per tahun Â· penjadwalan FSRS-7 Â· dua tombol
+            Bank soal JLPT N5–N1 per tahun · penjadwalan FSRS-7 · dua tombol
             Again / Good
           </p>
         </div>
@@ -868,7 +868,7 @@ export const ExerciseSection: React.FC<ExerciseSectionProps> = ({ userId }) => {
             Sesi selesai!
           </h2>
           <p className="text-xs text-slate-500">
-            {session.stats.answered} soal Â· Again {session.stats.again} Â· Good{' '}
+            {session.stats.answered} soal · Again {session.stats.again} · Good{' '}
             {session.stats.good}
           </p>
           <div className="flex justify-center gap-2 pt-1">
@@ -1007,7 +1007,7 @@ const HomeView: React.FC<{
             {today.answers}
           </div>
           <div className="text-[11px] text-slate-500">
-            jawaban Â· {today.minutes} menit
+            jawaban · {today.minutes} menit
           </div>
         </div>
         <div className="card-pro p-4 space-y-1">
@@ -1015,7 +1015,7 @@ const HomeView: React.FC<{
             Retensi 30 hari
           </div>
           <div className="text-3xl font-extrabold font-mono text-slate-900">
-            {retention === null ? 'â€”' : `${retention}%`}
+            {retention === null ? '—' : `${retention}%`}
           </div>
           <div className="text-[11px] text-slate-500">Good / (Again+Good)</div>
         </div>
@@ -1058,9 +1058,9 @@ const HomeView: React.FC<{
       <div className="space-y-2">
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-extrabold text-slate-900">
-            Deck Â· {levelRows.reduce((n, r) => n + r.total, 0)} kartu
+            Deck · {levelRows.reduce((n, r) => n + r.total, 0)} kartu
           </h3>
-          <span className="text-[11px] text-slate-500">N5 â†’ N1</span>
+          <span className="text-[11px] text-slate-500">N5 → N1</span>
           {hiddenCount > 0 && (
             <button
               type="button"
@@ -1180,7 +1180,7 @@ const LevelView: React.FC<{
             JLPT {level}
           </div>
           <div className="text-[11px] text-slate-500">
-            {rows.length} paper Â· {rows.reduce((n, r) => n + r.total, 0)} soal Â·
+            {rows.length} paper · {rows.reduce((n, r) => n + r.total, 0)} soal ·
             per tahun & per bagian
           </div>
         </div>
@@ -1254,6 +1254,9 @@ const LevelView: React.FC<{
                                 {row.kind}
                               </span>
                             )}
+                            <span className="text-[9px] font-mono text-slate-400 truncate">
+                              {row.exam}
+                            </span>
                             <span className="text-[10px] font-mono text-slate-400">
                               {row.learned}/{row.total}
                             </span>
@@ -1340,7 +1343,7 @@ const LevelView: React.FC<{
                                     onMenu(
                                       action,
                                       row.exam,
-                                      `${row.label} Â· ${
+                                      `${row.label} · ${
                                         SECTION_NAMES[sec.section] ??
                                         sec.section
                                       }`,
@@ -1399,10 +1402,10 @@ const ReviewView: React.FC<{
           {session.index + 1}/{session.queue.length}
         </span>
         <span className="px-2 py-1 rounded-lg bg-rose-50 text-[11px] font-bold text-rose-700">
-          {card.level} Â· {card.label}
+          {card.level} · {card.label}
         </span>
         <span className="px-2 py-1 rounded-lg bg-slate-50 text-[11px] font-bold text-slate-600">
-          {SECTION_NAMES[card.bucket] ?? card.bucket} Â· No {card.no}
+          {SECTION_NAMES[card.bucket] ?? card.bucket} · No {card.no}
         </span>
         <button
           type="button"
@@ -1494,7 +1497,7 @@ const ReviewView: React.FC<{
               </button>
             </div>
             <p className="text-[10px] text-slate-400">
-              Pintasan: 1â€“4 pilih jawaban Â· 1 = Again, 2/Enter = Good
+              Pintasan: 1–4 pilih jawaban · 1 = Again, 2/Enter = Good
             </p>
           </div>
         )}

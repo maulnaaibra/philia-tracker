@@ -1367,7 +1367,7 @@ export const DashboardPage: React.FC = () => {
     { id: 'overview', label: t('nav.overview'), icon: LayoutDashboard },
     { id: 'leaderboard', label: t('nav.leaderboard'), icon: Trophy },
     { id: 'feed', label: 'Feed', icon: Images },
-    { id: 'exercise', label: 'Latihan', icon: GraduationCap },
+    { id: 'exercise', label: 'Practice', icon: GraduationCap },
     { id: 'profile', label: t('nav.profile'), icon: User },
     { id: 'library', label: t('nav.library'), icon: Library },
     { id: 'catalog', label: t('nav.catalog'), icon: Compass },
