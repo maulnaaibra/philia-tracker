@@ -5,7 +5,8 @@ import type { ExerciseCard, ReviewEvent } from './exerciseSrs';
  * Service dijalankan di PC: `python server.py` (port 42510).
  */
 
-export const RWKV_DEFAULT_URL = 'http://127.0.0.1:42510';
+export const RWKV_DEFAULT_URL = 'https://homeserver.tailabb513.ts.net/rwkv';
+export const RWKV_LOCAL_URL = 'http://127.0.0.1:42510';
 export const RWKV_ENABLED_KEY = 'philia_rwkv_enabled_v1';
 export const RWKV_URL_KEY = 'philia_rwkv_url_v1';
 

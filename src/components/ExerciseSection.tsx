@@ -34,6 +34,8 @@ import {
   checkRwkvHealth,
   loadRwkvSettings,
   queryRwkvScores,
+  RWKV_DEFAULT_URL,
+  RWKV_LOCAL_URL,
   saveRwkvSettings,
   syncRwkvHistory,
 } from '../lib/rwkvQueue';
@@ -650,7 +652,8 @@ export const ExerciseSection: React.FC<ExerciseSectionProps> = ({ userId }) => {
               </div>
               <p className="text-[10px] text-slate-500 leading-relaxed">
                 Urutkan kartu dari prediksi peluang-ingat model RWKV (sama
-                seperti RWKV-Instant di Fushi). Butuh service lokal di PC.
+                seperti RWKV-Instant di Fushi). Default lewat server rumah;
+                bisa diganti ke service lokal PC.
               </p>
             </div>
             <button
@@ -706,6 +709,30 @@ export const ExerciseSection: React.FC<ExerciseSectionProps> = ({ userId }) => {
                 className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-[11px] font-mono text-slate-700 focus:outline-none focus:border-rose-500"
                 aria-label="URL service RWKV"
               />
+              <div className="flex gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = { ...rwkv, url: RWKV_DEFAULT_URL };
+                    setRwkv(next);
+                    saveRwkvSettings(next.enabled, next.url);
+                  }}
+                  className="px-2 py-1 rounded-lg bg-white border border-slate-200 text-[10px] font-bold text-slate-600 hover:border-rose-300 cursor-pointer"
+                >
+                  Server rumah
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = { ...rwkv, url: RWKV_LOCAL_URL };
+                    setRwkv(next);
+                    saveRwkvSettings(next.enabled, next.url);
+                  }}
+                  className="px-2 py-1 rounded-lg bg-white border border-slate-200 text-[10px] font-bold text-slate-600 hover:border-rose-300 cursor-pointer"
+                >
+                  Lokal PC
+                </button>
+              </div>
               {rwkvStatus === 'error' && rwkvError && (
                 <p className="text-[10px] text-rose-700 break-words">
                   {rwkvError} — jalankan{' '}
