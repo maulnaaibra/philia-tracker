@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Images, Play, Sparkles } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { fetchUserFeedPosts, type FeedPost } from '../lib/feedPosts';
+import { fetchUserFeedPosts, formatFeedDateTime, type FeedPost } from '../lib/feedPosts';
 import { FeedMediaModal } from './FeedPostCard';
 
 interface FeedGalleryProps {
@@ -118,7 +118,7 @@ export const FeedGallery: React.FC<FeedGalleryProps> = ({
               type="button"
               onClick={() => setViewer(post)}
               className="group relative aspect-square rounded-xl overflow-hidden bg-slate-100 border border-slate-200 cursor-pointer"
-              title={post.body || post.contextTitle || 'Jejak immersion'}
+              title={`${formatFeedDateTime(post.createdAt)}${post.contextTitle ? ` • ${post.contextTitle}` : ''}`}
             >
               {post.mediaType === 'video' ? (
                 <>

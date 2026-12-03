@@ -79,11 +79,25 @@ export function formatFeedTime(iso: string): string {
   if (hour < 24) return `${hour} jam lalu`;
   const day = Math.floor(hour / 24);
   if (day < 7) return `${day} hari lalu`;
-  return new Date(iso).toLocaleDateString('id-ID', {
-    day: 'numeric',
+  if (day < 30) return `${Math.floor(day / 7)} minggu lalu`;
+  if (day < 365) return `${Math.floor(day / 30)} bulan lalu`;
+  return `${Math.floor(day / 365)} tahun lalu`;
+}
+
+/** Tanggal + jam lengkap, mis. "03 Des 2026 • 14:32". */
+export function formatFeedDateTime(iso: string): string {
+  const date = new Date(iso);
+  if (!Number.isFinite(date.getTime())) return '';
+  const datePart = date.toLocaleDateString('id-ID', {
+    day: '2-digit',
     month: 'short',
     year: 'numeric',
   });
+  const timePart = date.toLocaleTimeString('id-ID', {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+  return `${datePart} • ${timePart.replace(/\./g, ':')}`;
 }
 
 export async function fetchFeedPosts(

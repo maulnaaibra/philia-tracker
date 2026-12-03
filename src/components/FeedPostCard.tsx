@@ -8,7 +8,7 @@ import {
   X,
 } from 'lucide-react';
 import type { FeedPost, FeedReactionChip } from '../lib/feedPosts';
-import { formatFeedTime } from '../lib/feedPosts';
+import { formatFeedDateTime, formatFeedTime } from '../lib/feedPosts';
 import { EmojiPicker } from './EmojiPicker';
 import { getCategoryMeta } from '../types';
 import { UserAvatar } from './UserAvatar';
@@ -94,7 +94,13 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
           </div>
           <div className="text-[11px] text-slate-500 flex items-center gap-1.5 flex-wrap">
             <Clock className="w-3 h-3" />
-            {formatFeedTime(post.createdAt)}
+            <span title={new Date(post.createdAt).toLocaleString('id-ID')}>
+              {formatFeedTime(post.createdAt)}
+            </span>
+            <span className="text-slate-300">•</span>
+            <span className="font-mono text-[10px] text-slate-400">
+              {formatFeedDateTime(post.createdAt)}
+            </span>
             {meta && (
               <>
                 <span className="text-slate-300">•</span>
@@ -263,6 +269,8 @@ export const FeedMediaModal: React.FC<{
           )}
           <div className="text-[11px] text-slate-400 flex items-center gap-2 flex-wrap">
             <span>{formatFeedTime(post.createdAt)}</span>
+            <span>•</span>
+            <span className="font-mono">{formatFeedDateTime(post.createdAt)}</span>
             {post.contextMinutes ? (
               <span>• {post.contextMinutes} menit</span>
             ) : null}
