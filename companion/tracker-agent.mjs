@@ -625,6 +625,14 @@ function selectTargetWindow(fgProc, fgTitle, rawOpenWindows) {
 // ==== Verifikasi pemutar media (lebih pintar dari judul jendela) ====
 let mpvStatus = { available: false, playing: false, title: '' };
 let ankiStatus = { available: false, active: false };
+let ankiLive = {
+  day: new Date().toDateString(),
+  reviewsToday: 0,
+  activeSeconds: 0,
+  lastAnswerAt: null,
+  lastCardId: null,
+  updatedAt: null,
+};
 let browserMediaState = { playing: false, title: '', url: '', ts: 0 };
 
 function queryMpv(command) {
@@ -732,6 +740,40 @@ async function refreshAnkiStatus() {
   }
   const card = await queryAnki('guiCurrentCard');
   ankiStatus = { available: true, active: Boolean(card) };
+
+  const today = new Date().toDateString();
+  if (ankiLive.day !== today) {
+    ankiLive = {
+      day: today,
+      reviewsToday: 0,
+      activeSeconds: 0,
+      lastAnswerAt: null,
+      lastCardId: null,
+      updatedAt: null,
+    };
+  }
+
+  // Hitungan review langsung dari AnkiConnect (real-time per jawaban).
+  const reviewed = await queryAnki('getNumCardsReviewedToday');
+  if (typeof reviewed === 'number' && Number.isFinite(reviewed)) {
+    ankiLive.reviewsToday = Math.max(ankiLive.reviewsToday, reviewed);
+  }
+
+  const cardId = card && card.cardId != null ? String(card.cardId) : null;
+  if (cardId && cardId !== ankiLive.lastCardId) {
+    // Kartu baru tampil = jawaban sebelumnya sudah tercatat.
+    if (ankiLive.lastCardId) {
+      ankiLive.lastAnswerAt = new Date().toISOString();
+    }
+    if (typeof reviewed === 'number' && reviewed > 0) {
+      ankiLive.reviewsToday = Math.max(ankiLive.reviewsToday, reviewed);
+    }
+    ankiLive.lastCardId = cardId;
+  }
+  if (card) {
+    ankiLive.activeSeconds += 5;
+  }
+  ankiLive.updatedAt = new Date().toISOString();
 }
 
 setInterval(() => {
@@ -739,7 +781,7 @@ setInterval(() => {
 }, 5000);
 setInterval(() => {
   void refreshAnkiStatus();
-}, 10000);
+}, 5000);
 void refreshMpvStatus();
 void refreshAnkiStatus();
 
@@ -933,7 +975,7 @@ function handleWindowSample(sample) {
     }
 
     // Auto-checkpoint every 60 seconds so dashboard logs update live without waiting for app close!
-    if (activeSession.uncommittedSeconds >= 60) {
+    if (activeSession.uncommittedSeconds >= 15) {
       const minsToCheckpoint = Math.floor(
         activeSession.uncommittedSeconds / 60
       );
@@ -1351,6 +1393,20 @@ async function handleRequest(req, res) {
       trackingEnabled,
       uptimeSeconds: Math.round((Date.now() - STARTED_AT) / 1000),
       pendingCount: pendingSessions.length,
+    });
+    return;
+  }
+
+  if (req.method === 'GET' && reqPath === '/anki-live') {
+    sendJson(req, res, 200, {
+      ok: true,
+      available: ankiStatus.available,
+      active: ankiStatus.active,
+      reviewsToday: ankiLive.reviewsToday,
+      activeMinutes: Math.round(ankiLive.activeSeconds / 60),
+      lastAnswerAt: ankiLive.lastAnswerAt,
+      serverTime: new Date().toISOString(),
+      updatedAt: ankiLive.updatedAt,
     });
     return;
   }

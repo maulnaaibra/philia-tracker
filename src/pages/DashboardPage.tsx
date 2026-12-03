@@ -241,6 +241,14 @@ export const DashboardPage: React.FC = () => {
   const [ankiLeaderboard, setAnkiLeaderboard] = useState<
     AnkiLeaderboardEntry[]
   >([]);
+  const [ankiLive, setAnkiLive] = useState<{
+    ok: boolean;
+    available: boolean;
+    active: boolean;
+    reviewsToday: number;
+    activeMinutes: number;
+    lastAnswerAt: string | null;
+  } | null>(null);
   const [loadingLeaderboard, setLoadingLeaderboard] = useState(true);
   const [leaderboardView, setLeaderboardView] = useState<
     'immersion' | 'astra' | 'combined' | 'reading' | 'anki'
@@ -630,6 +638,38 @@ export const DashboardPage: React.FC = () => {
   const activeTabRef = useRef<DashboardTab>(activeTab);
   activeTabRef.current = activeTab;
 
+  // Live stats Anki langsung dari AnkiConnect via agent (poll 5 detik).
+  useEffect(() => {
+    if (activeTab !== 'leaderboard' || leaderboardView !== 'anki') return;
+    if (!companionStatus?.ok) return;
+    const base = companionSettings.url.trim().replace(/\/+$/, '');
+    if (!base) return;
+    let alive = true;
+    const load = async () => {
+      try {
+        const res = await fetch(`${base}/anki-live`, { cache: 'no-store' });
+        if (!res.ok) return;
+        const json = (await res.json()) as {
+          ok: boolean;
+          available: boolean;
+          active: boolean;
+          reviewsToday: number;
+          activeMinutes: number;
+          lastAnswerAt: string | null;
+        };
+        if (alive) setAnkiLive(json);
+      } catch {
+        // agent offline
+      }
+    };
+    void load();
+    const timer = window.setInterval(() => void load(), 5000);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  }, [activeTab, leaderboardView, companionStatus?.ok, companionSettings.url]);
+
   const pollCompanion = useCallback(async () => {
     if (isPollingCompanionRef.current) return;
     isPollingCompanionRef.current = true;
@@ -672,7 +712,11 @@ export const DashboardPage: React.FC = () => {
 
     const getPollIntervalMs = () => {
       if (companionOnlineRef.current) return 2500;
-      return activeTabRef.current === 'devices' ? 4000 : 15000;
+      return activeTabRef.current === 'devices'
+        ? 4000
+        : activeTabRef.current === 'leaderboard'
+          ? 5000
+          : 15000;
     };
 
     const scheduleNext = () => {
@@ -2216,6 +2260,46 @@ export const DashboardPage: React.FC = () => {
                     {ankiLeaderboard.length} pengguna
                   </span>
                 </div>
+
+                {ankiLive && (
+                  <div
+                    className={`rounded-xl border p-3 flex items-center gap-3 flex-wrap ${
+                      ankiLive.active
+                        ? 'bg-emerald-50 border-emerald-200'
+                        : 'bg-slate-50 border-slate-200'
+                    }`}
+                  >
+                    <span className="relative flex w-2.5 h-2.5">
+                      {ankiLive.active && (
+                        <span className="absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75 animate-ping" />
+                      )}
+                      <span
+                        className={`relative inline-flex rounded-full w-2.5 h-2.5 ${
+                          ankiLive.active ? 'bg-emerald-600' : 'bg-slate-400'
+                        }`}
+                      />
+                    </span>
+                    <span className="text-xs font-extrabold text-slate-900">
+                      Live Anki (kamu)
+                    </span>
+                    <span className="text-xs text-slate-700">
+                      {ankiLive.reviewsToday.toLocaleString('id-ID')} review hari
+                      ini
+                    </span>
+                    <span className="text-xs text-slate-500">
+                      · {ankiLive.activeMinutes} menit aktif
+                    </span>
+                    <span
+                      className={`ml-auto text-[10px] font-bold px-2 py-0.5 rounded ${
+                        ankiLive.active
+                          ? 'bg-emerald-600 text-white'
+                          : 'bg-slate-200 text-slate-600'
+                      }`}
+                    >
+                      {ankiLive.active ? 'sedang review' : 'idle'}
+                    </span>
+                  </div>
+                )}
 
                 {ankiLeaderboard.length === 0 ? (
                   <div className="p-6 text-center text-xs text-slate-500 bg-slate-50 rounded-xl border border-slate-200/70">
