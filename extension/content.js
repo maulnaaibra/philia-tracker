@@ -51,3 +51,73 @@
   window.addEventListener('beforeunload', () => report(true));
   report(true);
 })();
+
+/* ------------------------------------------------------------------
+ * Jembatan AnkiConnect / agent untuk halaman web Philia Tracker.
+ * Halaman mengirim postMessage, lalu diteruskan ke service worker
+ * (punya izin host ke 127.0.0.1) supaya tidak kena blokir local network.
+ * ------------------------------------------------------------------ */
+(() => {
+  const host = location.hostname;
+  const isPhiliaSite =
+    /(^|\.)philiatracker\.my\.id$/i.test(host) ||
+    host === 'localhost' ||
+    host === '127.0.0.1';
+  if (!isPhiliaSite) return;
+
+  const WEB_SOURCE = 'philia-tracker-web';
+  const EXT_SOURCE = 'philia-extension';
+  const EXT_VERSION = '1.1.0';
+
+  function reply(payload) {
+    window.postMessage({ source: EXT_SOURCE, ...payload }, location.origin);
+  }
+
+  window.addEventListener('message', (event) => {
+    if (event.source !== window) return;
+    const data = event.data;
+    if (!data || data.source !== WEB_SOURCE) return;
+
+    if (data.kind === 'ping') {
+      reply({ kind: 'pong', ok: true, id: data.id, version: EXT_VERSION });
+      return;
+    }
+
+    if (data.kind !== 'http' || !data.id) return;
+
+    try {
+      chrome.runtime.sendMessage(
+        {
+          type: 'philia-local-request',
+          url: data.url,
+          method: data.method,
+          headers: data.headers,
+          body: data.body,
+        },
+        (res) => {
+          if (chrome.runtime.lastError) {
+            reply({
+              kind: 'http-response',
+              id: data.id,
+              ok: false,
+              error: chrome.runtime.lastError.message,
+            });
+            return;
+          }
+          reply({
+            kind: 'http-response',
+            id: data.id,
+            ...(res || { ok: false, error: 'Tidak ada respons' }),
+          });
+        }
+      );
+    } catch (err) {
+      reply({
+        kind: 'http-response',
+        id: data.id,
+        ok: false,
+        error: String(err),
+      });
+    }
+  });
+})();

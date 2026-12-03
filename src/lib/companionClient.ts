@@ -1,4 +1,5 @@
 import type { PrimaryMediaCategory } from '../types';
+import { bridgeFetch } from './localBridge';
 
 export const DEFAULT_COMPANION_URL = 'http://127.0.0.1:41937';
 const COMPANION_SETTINGS_KEY = 'immersiontrack_companion_settings_v1';
@@ -161,6 +162,20 @@ async function fetchJsonWithTimeout<T>(
       throw new Error(`HTTP ${res.status}`);
     }
     return (await res.json()) as T;
+  } catch (directErr) {
+    const bridged = await bridgeFetch(url, init, timeoutMs + 3000);
+    if (!bridged) throw directErr;
+    if (!bridged.ok) {
+      throw new Error(bridged.error || 'Agent tidak merespons');
+    }
+    if (bridged.status && bridged.status >= 400) {
+      throw new Error(`HTTP ${bridged.status}`);
+    }
+    try {
+      return JSON.parse(bridged.text ?? '') as T;
+    } catch {
+      throw directErr;
+    }
   } finally {
     clearTimeout(timer);
   }

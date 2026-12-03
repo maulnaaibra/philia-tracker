@@ -55,13 +55,28 @@ import {
   saveRwkvSettings,
   syncRwkvHistory,
 } from '../lib/rwkvQueue';
+import {
+  DeckMenuButton,
+  DeckDetailsModal,
+  CustomStudyModal,
+  BrowseModal,
+  DeckSettingsModal,
+  PromptModal,
+  type DeckMenuAction,
+} from './DeckMenu';
+import {
+  DEFAULT_DECK_SETTINGS,
+  loadDeckPrefs,
+  saveDeckPrefs,
+  type DeckPrefs,
+  type DeckSettings,
+} from '../lib/deckPrefs';
 
 interface ExerciseSectionProps {
   userId: string;
 }
 
 const NEW_PER_SESSION = 20;
-const MAX_SESSION = 60;
 const DAY_MS = 86_400_000;
 
 type View =
@@ -107,6 +122,14 @@ export const ExerciseSection: React.FC<ExerciseSectionProps> = ({ userId }) => {
   >('off');
   const [rwkvError, setRwkvError] = useState<string | null>(null);
   const [rwkvScores, setRwkvScores] = useState<Record<string, number>>({});
+  const [prefs, setPrefs] = useState<DeckPrefs>(() => loadDeckPrefs());
+  const [dialog, setDialog] = useState<null | {
+    action: DeckMenuAction;
+    deckKey: string;
+    level: JlptLevel;
+    exam?: string;
+    label: string;
+  }>(null);
   const cardShownAtRef = useRef(Date.now());
   const statesRef = useRef(states);
   statesRef.current = states;
@@ -234,15 +257,28 @@ export const ExerciseSection: React.FC<ExerciseSectionProps> = ({ userId }) => {
     return days;
   }, [log]);
 
-  const levelRows = useMemo(
-    () =>
-      JLPT_LEVELS.map((level) => {
-        const cards = banks[level]?.cards ?? [];
-        const stat = statCards(cards, states);
-        return { level, ...stat, total: cards.length };
-      }),
-    [banks, states]
-  );
+  const levelRows = useMemo(() => {
+    const rows = JLPT_LEVELS.map((level) => {
+      const cards = banks[level]?.cards ?? [];
+      const stat = statCards(cards, states);
+      return {
+        level,
+        key: `level:${level}`,
+        label: prefs.names[`level:${level}`] ?? `JLPT ${level}`,
+        ...stat,
+        total: cards.length,
+      };
+    }).filter((row) => !prefs.hidden.includes(row.key));
+    const order = prefs.order.levels;
+    if (order && order.length > 0) {
+      rows.sort((a, b) => {
+        const ia = order.indexOf(a.level);
+        const ib = order.indexOf(b.level);
+        return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+      });
+    }
+    return rows;
+  }, [banks, states, prefs]);
 
   const examRows = useMemo(() => {
     if (view.kind !== 'level') return [];
@@ -258,23 +294,53 @@ export const ExerciseSection: React.FC<ExerciseSectionProps> = ({ userId }) => {
         const stat = statCards(list, states);
         return {
           exam,
-          label: list[0]?.label ?? exam,
+          key: `exam:${exam}`,
+          label:
+            prefs.names[`exam:${exam}`] ??
+            (list[0]?.label ?? exam),
           year: list[0]?.year ?? '',
           kind: list[0]?.kind ?? 'ujian',
           ...stat,
           total: list.length,
         };
       })
+      .filter((row) => !prefs.hidden.includes(row.key))
       .sort((a, b) => {
+        const order = prefs.order[`level:${view.level}`];
+        if (order && order.length > 0) {
+          const ia = order.indexOf(a.exam);
+          const ib = order.indexOf(b.exam);
+          if (ia !== -1 || ib !== -1) {
+            return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib);
+          }
+        }
         if (a.year !== b.year) return b.year.localeCompare(a.year);
         return b.label.localeCompare(a.label);
       });
-  }, [banks, states, view]);
+  }, [banks, states, view, prefs]);
 
   const startSession = useCallback(
-    (level: JlptLevel, exam?: string) => {
+    (
+      level: JlptLevel,
+      exam?: string,
+      opts?: {
+        mode?: 'extra' | 'ahead' | 'cram';
+        count?: number;
+        section?: string;
+        retention?: number;
+        newPerDay?: number;
+        maxReviews?: number;
+      }
+    ) => {
+      const key = exam ? `exam:${exam}` : `level:${level}`;
+      const settings: DeckSettings =
+        prefs.settings[key] ??
+        prefs.settings[`level:${level}`] ??
+        DEFAULT_DECK_SETTINGS;
       const cards = (banks[level]?.cards ?? []).filter(
-        (card) => !exam || card.exam === exam
+        (card) =>
+          (!exam || card.exam === exam) &&
+          (!opts?.section || card.section === opts.section)
       );
       if (cards.length === 0) return;
       const now = Date.now();
@@ -283,10 +349,22 @@ export const ExerciseSection: React.FC<ExerciseSectionProps> = ({ userId }) => {
         return state && new Date(state.due).getTime() <= now;
       });
       const fresh = cards.filter((card) => !statesRef.current[card.id]);
-      const pick = [
-        ...shuffle(due),
-        ...shuffle(fresh).slice(0, NEW_PER_SESSION),
-      ].slice(0, MAX_SESSION);
+      const learned = cards.filter((card) => statesRef.current[card.id]);
+      const newLimit = opts?.newPerDay ?? settings.newPerDay;
+      const maxReviews = opts?.maxReviews ?? settings.maxReviewsPerDay;
+      const mode = opts?.mode ?? 'extra';
+      const count = opts?.count ?? 20;
+      let pick: ExerciseCard[] = [];
+      if (mode === 'cram') {
+        pick = shuffle(cards).slice(0, Math.min(count, 100));
+      } else if (mode === 'ahead') {
+        pick = shuffle(learned).slice(0, count);
+      } else {
+        pick = [
+          ...shuffle(due),
+          ...shuffle(fresh).slice(0, newLimit),
+        ].slice(0, maxReviews);
+      }
       if (pick.length === 0) {
         toast.success('Tidak ada kartu jatuh tempo di deck ini.');
         return;
@@ -300,10 +378,14 @@ export const ExerciseSection: React.FC<ExerciseSectionProps> = ({ userId }) => {
       setView({ kind: 'review' });
       setRwkvScores({});
       cardShownAtRef.current = Date.now();
+      const retention = opts?.retention ?? settings.desiredRetention;
+      if (retention && Math.abs(retention - 0.9) > 0.001) {
+        void getScheduler(retention).then(setScheduler);
+      }
       void applyRwkvOrder(pick);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [banks]
+    [banks, prefs]
   );
 
   const applyRwkvOrder = useCallback(
@@ -441,6 +523,107 @@ export const ExerciseSection: React.FC<ExerciseSectionProps> = ({ userId }) => {
 
   const fontStack =
     FONT_OPTIONS.find((f) => f.id === look.fontFamily)?.stack ?? 'inherit';
+
+  const updatePrefs = (next: DeckPrefs) => {
+    setPrefs(next);
+    saveDeckPrefs(next);
+  };
+
+  const deckCardsFor = (level: JlptLevel, exam?: string) =>
+    (banks[level]?.cards ?? []).filter((card) => !exam || card.exam === exam);
+
+  const retentionForCards = (cards: ExerciseCard[]): number | null => {
+    const ids = new Set(cards.map((card) => card.id));
+    const cutoff = Date.now() - 30 * DAY_MS;
+    let good = 0;
+    let again = 0;
+    for (const event of log) {
+      if (!ids.has(event.cardId)) continue;
+      if (new Date(event.at).getTime() < cutoff) continue;
+      if (event.rating === 2) good += 1;
+      else again += 1;
+    }
+    const total = good + again;
+    return total > 0 ? Math.round((good / total) * 100) : null;
+  };
+
+  const exportDeck = (level: JlptLevel, exam: string | undefined, label: string) => {
+    const cards = deckCardsFor(level, exam);
+    const lines = cards.map((card) => {
+      const front = `${card.q}\n\n${card.o
+        .map((option, i) => `${i + 1}. ${option}`)
+        .join('\n')}`;
+      const back = card.o[card.k - 1] ?? '';
+      const esc = (value: string) => `"${value.replace(/"/g, '""')}"`;
+      return [esc(front), esc(back)].join('\t');
+    });
+    const blob = new Blob([lines.join('\n')], {
+      type: 'text/tab-separated-values;charset=utf-8',
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${label.replace(/[^\w\-]+/g, '_')}.tsv`;
+    link.click();
+    URL.revokeObjectURL(url);
+    toast.success('Deck diekspor (format TSV, bisa diimpor Anki).');
+  };
+
+  const handleMenu = (
+    action: DeckMenuAction,
+    level: JlptLevel,
+    exam: string | undefined,
+    label: string
+  ) => {
+    const key = exam ? `exam:${exam}` : `level:${level}`;
+    if (action === 'moveUp') {
+      if (exam) {
+        const scope = `level:${level}`;
+        const current = prefs.order[scope] ?? examRows.map((row) => row.exam);
+        const index = current.indexOf(exam);
+        if (index > 0) {
+          const next = [...current];
+          [next[index - 1], next[index]] = [next[index], next[index - 1]];
+          updatePrefs({ ...prefs, order: { ...prefs.order, [scope]: next } });
+        }
+      } else {
+        const current =
+          prefs.order.levels ?? levelRows.map((row) => row.level);
+        const index = current.indexOf(level);
+        if (index > 0) {
+          const next = [...current];
+          [next[index - 1], next[index]] = [next[index], next[index - 1]];
+          updatePrefs({ ...prefs, order: { ...prefs.order, levels: next } });
+        }
+      }
+      return;
+    }
+    if (action === 'export') {
+      exportDeck(level, exam, label);
+      return;
+    }
+    if (action === 'delete') {
+      if (!window.confirm(`Sembunyikan deck "${label}"?`)) return;
+      updatePrefs({ ...prefs, hidden: [...prefs.hidden, key] });
+      return;
+    }
+    if (action === 'moveTo') {
+      toast(
+        'Deck ini berasal dari bank PDF per level/tahun, jadi tidak bisa dipindah ke deck lain.'
+      );
+      return;
+    }
+    if (action === 'newSubdeck') {
+      toast(
+        'Subdeck kustom belum didukung — pakai "Custom study" untuk memfilter per bagian (文脈/文法/読解).'
+      );
+      return;
+    }
+    setDialog({ action, deckKey: key, level, exam, label });
+  };
+
+  const dialogCards = dialog ? deckCardsFor(dialog.level, dialog.exam) : [];
+  const dialogStats = statCards(dialogCards, states);
 
   if (loading) {
     return (
@@ -635,6 +818,11 @@ export const ExerciseSection: React.FC<ExerciseSectionProps> = ({ userId }) => {
           retention={retention}
           streak={streak}
           heatmap={heatmap}
+          hiddenCount={prefs.hidden.length}
+          onRestoreHidden={() => updatePrefs({ ...prefs, hidden: [] })}
+          onMenu={(action, level, label) =>
+            handleMenu(action, level, undefined, label)
+          }
           onOpenLevel={(level) => setView({ kind: 'level', level })}
           rwkv={rwkv}
           rwkvStatus={rwkvStatus}
@@ -658,6 +846,9 @@ export const ExerciseSection: React.FC<ExerciseSectionProps> = ({ userId }) => {
           rows={examRows}
           onBack={() => setView({ kind: 'home' })}
           onStart={(exam) => startSession(view.level, exam)}
+          onMenu={(action, exam, label) =>
+            handleMenu(action, view.level, exam, label)
+          }
         />
       )}
 
@@ -707,6 +898,82 @@ export const ExerciseSection: React.FC<ExerciseSectionProps> = ({ userId }) => {
           </div>
         </div>
       )}
+
+      {dialog?.action === 'details' && (
+        <DeckDetailsModal
+          label={dialog.label}
+          total={dialogCards.length}
+          fresh={dialogStats.fresh}
+          due={dialogStats.due}
+          learned={dialogStats.learned}
+          retention={retentionForCards(dialogCards)}
+          description={prefs.descriptions[dialog.deckKey] ?? ''}
+          onClose={() => setDialog(null)}
+          onSaveDescription={(text) =>
+            updatePrefs({
+              ...prefs,
+              descriptions: { ...prefs.descriptions, [dialog.deckKey]: text },
+            })
+          }
+        />
+      )}
+
+      {dialog?.action === 'custom' && (
+        <CustomStudyModal
+          onClose={() => setDialog(null)}
+          sections={[...new Set(dialogCards.map((card) => card.section))]}
+          onStart={(mode, count, section) => {
+            const target = dialog;
+            setDialog(null);
+            startSession(target.level, target.exam, {
+              mode,
+              count,
+              section: section || undefined,
+            });
+          }}
+        />
+      )}
+
+      {dialog?.action === 'browse' && (
+        <BrowseModal
+          onClose={() => setDialog(null)}
+          label={dialog.label}
+          cards={dialogCards}
+          states={states}
+        />
+      )}
+
+      {dialog?.action === 'settings' && (
+        <DeckSettingsModal
+          label={dialog.label}
+          settings={
+            prefs.settings[dialog.deckKey] ?? DEFAULT_DECK_SETTINGS
+          }
+          onClose={() => setDialog(null)}
+          onSave={(settings) =>
+            updatePrefs({
+              ...prefs,
+              settings: { ...prefs.settings, [dialog.deckKey]: settings },
+            })
+          }
+        />
+      )}
+
+      {dialog?.action === 'rename' && (
+        <PromptModal
+          title="Rename deck"
+          label="Nama deck"
+          initial={prefs.names[dialog.deckKey] ?? dialog.label}
+          onClose={() => setDialog(null)}
+          onSubmit={(value) => {
+            if (!value) return;
+            updatePrefs({
+              ...prefs,
+              names: { ...prefs.names, [dialog.deckKey]: value },
+            });
+          }}
+        />
+      )}
     </div>
   );
 };
@@ -714,6 +981,8 @@ export const ExerciseSection: React.FC<ExerciseSectionProps> = ({ userId }) => {
 const HomeView: React.FC<{
   levelRows: Array<{
     level: JlptLevel;
+    key: string;
+    label: string;
     total: number;
     fresh: number;
     due: number;
@@ -723,6 +992,9 @@ const HomeView: React.FC<{
   retention: number | null;
   streak: number;
   heatmap: Array<{ key: string; count: number }>;
+  hiddenCount: number;
+  onRestoreHidden: () => void;
+  onMenu: (action: DeckMenuAction, level: JlptLevel, label: string) => void;
   onOpenLevel: (level: JlptLevel) => void;
   rwkv: { enabled: boolean; url: string };
   rwkvStatus: 'off' | 'checking' | 'on' | 'error';
@@ -736,6 +1008,9 @@ const HomeView: React.FC<{
   streak,
   heatmap,
   onOpenLevel,
+  hiddenCount,
+  onRestoreHidden,
+  onMenu,
   rwkv,
   rwkvStatus,
   rwkvError,
@@ -808,50 +1083,65 @@ const HomeView: React.FC<{
             Deck · {levelRows.reduce((n, r) => n + r.total, 0)} kartu
           </h3>
           <span className="text-[11px] text-slate-500">N5 → N1</span>
+          {hiddenCount > 0 && (
+            <button
+              type="button"
+              onClick={onRestoreHidden}
+              className="text-[10px] font-bold text-rose-600 underline underline-offset-2 cursor-pointer"
+            >
+              Pulihkan {hiddenCount} deck
+            </button>
+          )}
         </div>
         {levelRows.map((row) => {
           const pct = row.total > 0 ? (row.learned / row.total) * 100 : 0;
           const ready = row.due + Math.min(row.fresh, NEW_PER_SESSION);
           return (
-            <button
+            <div
               key={row.level}
-              type="button"
-              onClick={() => onOpenLevel(row.level)}
-              className="w-full card-pro p-3.5 text-left flex items-center gap-3 hover:border-rose-300 transition cursor-pointer"
+              className="w-full card-pro p-3 flex items-center gap-2 hover:border-rose-300 transition"
             >
-              <div className="w-10 h-10 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 font-extrabold flex items-center justify-center shrink-0">
-                {row.level}
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-bold text-slate-900">
-                    JLPT {row.level}
-                  </span>
-                  <span className="text-[11px] font-mono text-slate-500">
-                    {row.learned}/{row.total}
-                  </span>
+              <button
+                type="button"
+                onClick={() => onOpenLevel(row.level)}
+                className="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer"
+              >
+                <div className="w-10 h-10 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 font-extrabold flex items-center justify-center shrink-0">
+                  {row.level}
                 </div>
-                <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden mt-1.5">
-                  <div
-                    className="h-full rounded-full bg-gradient-to-r from-rose-500 to-pink-500"
-                    style={{ width: `${Math.max(2, pct)}%` }}
-                  />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-bold text-slate-900">
+                      {row.label}
+                    </span>
+                    <span className="text-[11px] font-mono text-slate-500">
+                      {row.learned}/{row.total}
+                    </span>
+                  </div>
+                  <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden mt-1.5">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-rose-500 to-pink-500"
+                      style={{ width: `${Math.max(2, pct)}%` }}
+                    />
+                  </div>
+                  <div className="flex items-center gap-2 mt-1.5 text-[10px] font-bold">
+                    <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700">
+                      {row.fresh} baru
+                    </span>
+                    <span className="px-1.5 py-0.5 rounded bg-rose-50 text-rose-700">
+                      {row.due} due
+                    </span>
+                    <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">
+                      {row.learned} dipelajari
+                    </span>
+                  </div>
                 </div>
-                <div className="flex items-center gap-2 mt-1.5 text-[10px] font-bold">
-                  <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700">
-                    {row.fresh} baru
-                  </span>
-                  <span className="px-1.5 py-0.5 rounded bg-rose-50 text-rose-700">
-                    {row.due} due
-                  </span>
-                  <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">
-                    {row.learned} dipelajari
-                  </span>
-                </div>
-              </div>
-              <Play className="w-4 h-4 text-slate-400 shrink-0" />
+              </button>
               <span className="sr-only">{ready} siap</span>
-            </button>
+              <DeckMenuButton
+                onAction={(action) => onMenu(action, row.level, row.label)}
+              />
+            </div>
           );
         })}
       </div>
@@ -935,6 +1225,7 @@ const LevelView: React.FC<{
   level: JlptLevel;
   rows: Array<{
     exam: string;
+    key: string;
     label: string;
     year: string;
     kind: string;
@@ -945,7 +1236,8 @@ const LevelView: React.FC<{
   }>;
   onBack: () => void;
   onStart: (exam?: string) => void;
-}> = ({ level, rows, onBack, onStart }) => {
+  onMenu: (action: DeckMenuAction, exam: string, label: string) => void;
+}> = ({ level, rows, onBack, onStart, onMenu }) => {
   const [openYear, setOpenYear] = useState<string | null>(
     rows[0]?.year ?? null
   );
@@ -1017,40 +1309,49 @@ const LevelView: React.FC<{
                   const pct =
                     row.total > 0 ? (row.learned / row.total) * 100 : 0;
                   return (
-                    <button
+                    <div
                       key={row.exam}
-                      type="button"
-                      onClick={() => onStart(row.exam)}
-                      className="w-full px-3.5 py-2.5 flex items-center gap-3 text-left hover:bg-slate-50 cursor-pointer"
+                      className="w-full px-3.5 py-1.5 flex items-center gap-1 hover:bg-slate-50"
                     >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs font-bold text-slate-800 truncate">
-                            {row.label}
-                          </span>
-                          {row.kind !== 'ujian' && (
-                            <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-slate-100 text-slate-500">
-                              {row.kind}
+                      <button
+                        type="button"
+                        onClick={() => onStart(row.exam)}
+                        className="flex items-center gap-3 flex-1 min-w-0 text-left py-1 cursor-pointer"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs font-bold text-slate-800 truncate">
+                              {row.label}
                             </span>
-                          )}
+                            {row.kind !== 'ujian' && (
+                              <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-slate-100 text-slate-500">
+                                {row.kind}
+                              </span>
+                            )}
+                          </div>
+                          <div className="h-1 rounded-full bg-slate-100 mt-1.5 overflow-hidden">
+                            <div
+                              className="h-full rounded-full bg-rose-500"
+                              style={{ width: `${Math.max(2, pct)}%` }}
+                            />
+                          </div>
                         </div>
-                        <div className="h-1 rounded-full bg-slate-100 mt-1.5 overflow-hidden">
-                          <div
-                            className="h-full rounded-full bg-rose-500"
-                            style={{ width: `${Math.max(2, pct)}%` }}
-                          />
+                        <div className="text-right shrink-0">
+                          <div className="text-[10px] font-mono text-slate-500">
+                            {row.learned}/{row.total}
+                          </div>
+                          <div className="text-[10px] font-bold text-rose-600">
+                            {row.due + Math.min(row.fresh, NEW_PER_SESSION)} siap
+                          </div>
                         </div>
-                      </div>
-                      <div className="text-right shrink-0">
-                        <div className="text-[10px] font-mono text-slate-500">
-                          {row.learned}/{row.total}
-                        </div>
-                        <div className="text-[10px] font-bold text-rose-600">
-                          {row.due + Math.min(row.fresh, NEW_PER_SESSION)} siap
-                        </div>
-                      </div>
-                      <Play className="w-3.5 h-3.5 text-slate-300" />
-                    </button>
+                        <Play className="w-3.5 h-3.5 text-slate-300" />
+                      </button>
+                      <DeckMenuButton
+                        onAction={(action) =>
+                          onMenu(action, row.exam, row.label)
+                        }
+                      />
+                    </div>
                   );
                 })}
               </div>

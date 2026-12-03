@@ -1,3 +1,5 @@
+import { bridgeFetch } from './localBridge';
+
 export const DEFAULT_ANKI_URL = 'http://127.0.0.1:8765';
 const ANKI_SETTINGS_KEY = 'immersiontrack_anki_settings_v1';
 
@@ -103,15 +105,16 @@ async function postJson<T>(
   extraHeaders?: Record<string, string>,
   timeoutMs = 10000
 ): Promise<T> {
+  const headers = {
+    'Content-Type': 'application/json',
+    ...(extraHeaders ?? {}),
+  };
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetch(url, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(extraHeaders ?? {}),
-      },
+      headers,
       body,
       signal: controller.signal,
     });
@@ -123,6 +126,30 @@ async function postJson<T>(
       throw error;
     }
     return (await res.json()) as T;
+  } catch (directErr) {
+    // Browser bisa memblokir akses ke 127.0.0.1 (Local Network Access).
+    // Ekstensi Philia punya izin host, jadi dipakai sebagai jalur cadangan.
+    const bridged = await bridgeFetch(
+      url,
+      { method: 'POST', headers, body },
+      timeoutMs + 3000
+    );
+    if (!bridged) throw directErr;
+    if (!bridged.ok) {
+      throw new Error(bridged.error || 'Gagal menghubungi AnkiConnect');
+    }
+    if (bridged.status && bridged.status >= 400) {
+      const error = new Error(`HTTP ${bridged.status}`) as Error & {
+        status?: number;
+      };
+      error.status = bridged.status;
+      throw error;
+    }
+    try {
+      return JSON.parse(bridged.text ?? '') as T;
+    } catch {
+      throw directErr;
+    }
   } finally {
     clearTimeout(timer);
   }

@@ -22,21 +22,37 @@ function loose(scheduler: Scheduler): LooseScheduler {
 const GRADE: Record<Rating, number> = { 1: 1, 2: 3 };
 
 let schedulerPromise: Promise<Scheduler> | null = null;
+const retentionSchedulers = new Map<number, Promise<Scheduler>>();
 
 /** FSRS-7 — mesin jadwal yang dipakai Fushi/Anki modern. */
-export function getScheduler(): Promise<Scheduler> {
-  if (!schedulerPromise) {
-    schedulerPromise = DefaultScheduler({
-      version: 'FSRS-7',
-      desiredRetention: 0.9,
-      enableShortTerm: true,
-      learningSteps: ['1m', '10m'],
-      relearningSteps: ['10m'],
-      enableFuzz: false,
-      maximumInterval: 36500,
-    });
+export function getScheduler(retention = 0.9): Promise<Scheduler> {
+  if (retention === 0.9) {
+    if (!schedulerPromise) {
+      schedulerPromise = DefaultScheduler({
+        version: 'FSRS-7',
+        desiredRetention: 0.9,
+        enableShortTerm: true,
+        learningSteps: ['1m', '10m'],
+        relearningSteps: ['10m'],
+        enableFuzz: false,
+        maximumInterval: 36500,
+      });
+    }
+    return schedulerPromise;
   }
-  return schedulerPromise;
+  const cached = retentionSchedulers.get(retention);
+  if (cached) return cached;
+  const promise = DefaultScheduler({
+    version: 'FSRS-7',
+    desiredRetention: retention,
+    enableShortTerm: true,
+    learningSteps: ['1m', '10m'],
+    relearningSteps: ['10m'],
+    enableFuzz: false,
+    maximumInterval: 36500,
+  });
+  retentionSchedulers.set(retention, promise);
+  return promise;
 }
 
 export interface ReviewState {

@@ -1,13 +1,4 @@
-const {
-  app,
-  BrowserWindow,
-  dialog,
-  shell,
-  Tray,
-  Menu,
-  Notification,
-  nativeImage,
-} = require('electron');
+const { app, BrowserWindow, dialog, shell } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const http = require('node:http');
@@ -17,21 +8,13 @@ const { spawn } = require('node:child_process');
 const APP_PORT = 5180;
 const SUWAYOMI_PORT = 4567;
 const TRACKER_PORT = 41937;
-const APP_ID = 'id.nihongotracker.philiatracker';
 
 const distDir = path.join(__dirname, '..', 'dist');
 const isDev = !app.isPackaged;
-const startHidden = process.argv.includes('--hidden');
 
 let suwayomiProcess = null;
 let trackerProcess = null;
 let staticServer = null;
-let mainWindow = null;
-let tray = null;
-let agentMonitor = null;
-let isQuitting = false;
-let closeHintShown = false;
-
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -71,64 +54,6 @@ async function waitForPort(port, timeoutMs = 60000) {
     await new Promise((r) => setTimeout(r, 700));
   }
   return false;
-}
-
-function settingsFile() {
-  return path.join(app.getPath('userData'), 'app-settings.json');
-}
-
-function readSettings() {
-  try {
-    return JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) || {};
-  } catch {
-    return {};
-  }
-}
-
-function writeSettings(patch) {
-  try {
-    const next = { ...readSettings(), ...patch };
-    fs.mkdirSync(path.dirname(settingsFile()), { recursive: true });
-    fs.writeFileSync(settingsFile(), JSON.stringify(next, null, 2), 'utf8');
-    return next;
-  } catch {
-    return readSettings();
-  }
-}
-
-function isAutostartEnabled() {
-  return readSettings().autoStart !== false;
-}
-
-// Daftarkan app ke startup Windows (per-user) supaya agent hidup tiap login.
-function applyAutostart(enabled) {
-  if (isDev) return;
-  try {
-    app.setLoginItemSettings({
-      openAtLogin: enabled,
-      path: process.execPath,
-      args: enabled ? ['--hidden'] : [],
-    });
-  } catch {
-    // abaikan: sebagian sistem memblokir perubahan startup
-  }
-}
-
-function pingAgent() {
-  return new Promise((resolve) => {
-    const req = http.get(
-      { host: '127.0.0.1', port: TRACKER_PORT, path: '/health', timeout: 2500 },
-      (res) => {
-        res.resume();
-        resolve(res.statusCode === 200);
-      }
-    );
-    req.on('error', () => resolve(false));
-    req.on('timeout', () => {
-      req.destroy();
-      resolve(false);
-    });
-  });
 }
 
 function startStaticServer() {
@@ -263,37 +188,7 @@ function stopTrackerAgent() {
   }
 }
 
-function resolveTrayIcon() {
-  const candidates = isDev
-    ? [
-        path.join(__dirname, '..', 'extension', 'icon32.png'),
-        path.join(__dirname, '..', 'dist', 'tray.png'),
-        path.join(process.env.USERPROFILE || '', 'tray.png'),
-      ]
-    : [path.join(process.resourcesPath, 'tray.png')];
-  const file = candidates.find((p) => p && fs.existsSync(p));
-  return file ? nativeImage.createFromPath(file) : nativeImage.createEmpty();
-}
-
-async function openMainWindow() {
-  if (mainWindow && !mainWindow.isDestroyed()) {
-    mainWindow.show();
-    mainWindow.focus();
-    return mainWindow;
-  }
-
-  if (!staticServer) {
-    try {
-      await startStaticServer();
-    } catch (err) {
-      dialog.showErrorBox(
-        'Philia Tracker',
-        `Gagal menyiapkan aplikasi: ${err instanceof Error ? err.message : err}`
-      );
-      return null;
-    }
-  }
-
+async function createWindow() {
   const win = new BrowserWindow({
     width: 1320,
     height: 880,
@@ -309,7 +204,6 @@ async function openMainWindow() {
       sandbox: true,
     },
   });
-  mainWindow = win;
 
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:/i.test(url)) {
@@ -319,108 +213,7 @@ async function openMainWindow() {
     return { action: 'allow' };
   });
 
-  // Klik X = sembunyikan ke tray, agent tetap jalan.
-  win.on('close', (event) => {
-    if (isQuitting) return;
-    event.preventDefault();
-    win.hide();
-    if (!closeHintShown && Notification.isSupported()) {
-      closeHintShown = true;
-      writeSettings({ closeHintShown: true });
-      try {
-        new Notification({
-          title: 'Philia Tracker masih berjalan',
-          body: 'Tracking tetap aktif di background. Buka lewat ikon tray untuk keluar total.',
-        }).show();
-      } catch {
-        // abaikan
-      }
-    }
-  });
-
-  win.on('closed', () => {
-    if (mainWindow === win) mainWindow = null;
-  });
-
   await win.loadURL(`http://127.0.0.1:${APP_PORT}`);
-  return win;
-}
-
-function buildTrayMenu(agentOk) {
-  return Menu.buildFromTemplate([
-    { label: 'Buka Philia Tracker', click: () => void openMainWindow() },
-    { type: 'separator' },
-    {
-      label: agentOk ? 'Agent tracking: aktif' : 'Agent tracking: mati',
-      enabled: false,
-    },
-    {
-      label: 'Nyalakan ulang agent',
-      click: async () => {
-        stopTrackerAgent();
-        await new Promise((r) => setTimeout(r, 500));
-        await ensureTrackerAgent();
-        await refreshTray();
-      },
-    },
-    { type: 'separator' },
-    {
-      label: 'Mulai otomatis saat login',
-      type: 'checkbox',
-      checked: isAutostartEnabled(),
-      click: (item) => {
-        writeSettings({ autoStart: item.checked });
-        applyAutostart(item.checked);
-      },
-    },
-    {
-      label: 'Buka folder data agent',
-      click: () => {
-        const dir = path.join(app.getPath('userData'), 'companion-data');
-        fs.mkdirSync(dir, { recursive: true });
-        void shell.openPath(dir);
-      },
-    },
-    { type: 'separator' },
-    {
-      label: 'Keluar',
-      click: () => {
-        isQuitting = true;
-        app.quit();
-      },
-    },
-  ]);
-}
-
-let lastAgentOk = false;
-
-async function refreshTray() {
-  if (!tray) return;
-  lastAgentOk = await pingAgent();
-  tray.setToolTip(
-    lastAgentOk ? 'Philia Tracker — agent aktif' : 'Philia Tracker — agent mati'
-  );
-  tray.setContextMenu(buildTrayMenu(lastAgentOk));
-}
-
-function createTray() {
-  if (tray) return;
-  tray = new Tray(resolveTrayIcon());
-  tray.setToolTip('Philia Tracker');
-  tray.setContextMenu(buildTrayMenu(false));
-  tray.on('double-click', () => void openMainWindow());
-  void refreshTray();
-}
-
-// Jaga agent tetap hidup selama app berjalan.
-function startAgentMonitor() {
-  if (agentMonitor) clearInterval(agentMonitor);
-  agentMonitor = setInterval(async () => {
-    if (!(await pingAgent())) {
-      await ensureTrackerAgent();
-    }
-    await refreshTray();
-  }, 60_000);
 }
 
 if (!app.requestSingleInstanceLock()) {
