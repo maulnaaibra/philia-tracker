@@ -194,18 +194,68 @@ export async function requestAnkiOriginPermission(
   }
 }
 
+export type AnkiErrorKind =
+  | 'permission'
+  | 'wrong-host'
+  | 'insecure-remote'
+  | 'cors'
+  | 'apikey'
+  | 'port'
+  | 'closed';
+
+export type LocalNetworkPermissionState =
+  | 'granted'
+  | 'prompt'
+  | 'denied'
+  | 'unsupported';
+
 export interface AnkiConnectionCheck {
   connected: boolean;
   version?: number;
   viaProxy?: boolean;
   decks?: string[];
   error?: string;
+  errorKind?: AnkiErrorKind;
+  permissionState?: LocalNetworkPermissionState;
+}
+
+/** URL yang menunjuk ke komputer yang sedang dipakai browser. */
+export function isLoopbackAnkiUrl(url: string): boolean {
+  return /\/\/(127\.0\.0\.1|localhost|\[::1\])(?:[:/]|$)/i.test(url.trim());
+}
+
+export function isMobileBrowser(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  return /android|iphone|ipad|ipod|mobile/i.test(navigator.userAgent);
+}
+
+/**
+ * Chrome 141+ meminta izin "Local network access" sebelum web publik boleh
+ * menghubungi 127.0.0.1. Status izinnya bisa dibaca dari Permissions API.
+ */
+export async function queryLocalNetworkPermission(): Promise<LocalNetworkPermissionState> {
+  const permissions =
+    typeof navigator !== 'undefined' ? navigator.permissions : undefined;
+  if (!permissions?.query) return 'unsupported';
+  const names = ['loopback-network', 'local-network-access'];
+  for (const name of names) {
+    try {
+      const status = await permissions.query({
+        name,
+      } as unknown as PermissionDescriptor);
+      return status.state as LocalNetworkPermissionState;
+    } catch {
+      // Nama permission tidak dikenal di browser ini, coba berikutnya.
+    }
+  }
+  return 'unsupported';
 }
 
 export async function checkAnkiConnection(
   ankiUrl: string,
   companionUrl?: string
 ): Promise<AnkiConnectionCheck> {
+  const startedAt = Date.now();
   try {
     const ver = await invokeAnki<number>('version', {}, ankiUrl, companionUrl);
     const decksRes = await invokeAnki<string[]>(
@@ -226,11 +276,26 @@ export async function checkAnkiConnection(
         ? err.message
         : 'Tidak dapat terhubung ke AnkiConnect';
     const status = (err as { status?: number })?.status;
+    const elapsedMs = Date.now() - startedAt;
+    const aborted = err instanceof Error && err.name === 'AbortError';
+    const loopback = isLoopbackAnkiUrl(ankiUrl);
+    const mobile = isMobileBrowser();
+    const httpsPage =
+      typeof location !== 'undefined' && location.protocol === 'https:';
+
+    const permissionState = loopback
+      ? await queryLocalNetworkPermission()
+      : 'unsupported';
+
+    let kind: AnkiErrorKind = 'closed';
     let hint = raw;
+
     if (status === 403) {
+      kind = 'cors';
       hint =
         'Origin web ini ditolak AnkiConnect. Jalankan file "Unduh Setup Anki (.ankiaddon)" di kartu ini, install lewat Tools → Add-ons → Install from file, lalu restart Anki.';
     } else if (status === 401) {
+      kind = 'apikey';
       hint =
         'AnkiConnect meminta API key. Isi apiKey di config add-on lalu cocokkan pengaturannya.';
     } else if (
@@ -238,17 +303,39 @@ export async function checkAnkiConnection(
       status === 404 ||
       /unexpected token|is not valid json|<!doctype/i.test(raw)
     ) {
+      kind = 'port';
       hint =
         'Port 8765 dipakai aplikasi lain (bukan AnkiConnect) — biasanya server python/lainnya. Tutup aplikasi itu, lalu restart Anki.';
+    } else if (loopback && mobile) {
+      kind = 'wrong-host';
+      hint =
+        'Di HP, 127.0.0.1 menunjuk ke HP itu sendiri, bukan ke PC. Isi URL AnkiConnect milik PC/server (contoh https://nama-pc.tailxxxx.ts.net:8443).';
+    } else if (
+      loopback &&
+      permissionState !== 'granted' &&
+      (aborted || elapsedMs > 3000 || /failed to fetch/i.test(raw))
+    ) {
+      kind = 'permission';
+      hint =
+        'Browser memblokir akses ke jaringan lokal (Chrome 141+). Klik ikon di kiri address bar lalu pilih "Izinkan", atau buka chrome://settings/content/localNetworkAccess dan tambahkan origin web ini.';
+    } else if (httpsPage && /^http:\/\//i.test(ankiUrl) && !loopback) {
+      kind = 'insecure-remote';
+      hint =
+        'Halaman HTTPS tidak boleh memanggil AnkiConnect lewat http:// ke perangkat lain (mixed content). Pakai endpoint https:// (mis. Tailscale Serve / reverse proxy), atau akses web lewat http://localhost saat develop.';
     } else if (!companionUrl) {
+      kind = 'closed';
       hint =
         'Tidak bisa menghubungi AnkiConnect. Pastikan Anki terbuka, add-on AnkiConnect (2055492159) aktif, dan file setup Anki sudah dipasang.';
     } else {
+      kind = 'closed';
       hint = `Gagal via Agent juga. Anki mungkin tertutup atau add-on AnkiConnect belum aktif. (${raw})`;
     }
+
     return {
       connected: false,
       error: hint,
+      errorKind: kind,
+      permissionState,
     };
   }
 }

@@ -55,6 +55,8 @@ import {
   detectJapaneseDecks,
   fetchAnkiTodayStats,
   getTopLevelDeck,
+  isLoopbackAnkiUrl,
+  isMobileBrowser,
   loadAnkiSettings,
   requestAnkiOriginPermission,
   saveAnkiSettings,
@@ -479,7 +481,11 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
         setAnkiStats(null);
         if (!silent) {
           toast.error(
-            'AnkiConnect belum terhubung — lihat panduan di kartu AnkiConnect.',
+            check.errorKind === 'permission'
+              ? 'Chrome memblokir akses jaringan lokal — klik Izinkan di address bar, lalu Test Koneksi lagi.'
+              : check.errorKind === 'wrong-host'
+                ? 'Di HP, 127.0.0.1 bukan alamat PC. Isi URL AnkiConnect milik PC (https://…).'
+                : 'AnkiConnect belum terhubung — lihat panduan di kartu AnkiConnect.',
             { id: 'anki-status' }
           );
         }
@@ -577,6 +583,20 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
   const handleSelectAllDecks = () => {
     updateAnkiSetting({ selectedDecks: [], selectedDeck: 'all' });
   };
+
+  const ankiUrlIsLoopback = isLoopbackAnkiUrl(ankiSettings.url);
+  const ankiBrowserIsMobile = isMobileBrowser();
+  const ankiUrlIsPlainHttp =
+    typeof window !== 'undefined' &&
+    window.location.protocol === 'https:' &&
+    /^http:\/\//i.test(ankiSettings.url.trim()) &&
+    !ankiUrlIsLoopback;
+  const ankiNeedsLocalNetworkPermission = ankiCheck?.errorKind === 'permission';
+  const ankiShowGenericGuide =
+    Boolean(ankiCheck) &&
+    !ankiCheck?.connected &&
+    ankiCheck?.errorKind !== 'permission' &&
+    ankiCheck?.errorKind !== 'wrong-host';
 
   const handleSyncAnki = async () => {
     setSyncingAnki(true);
@@ -1456,7 +1476,97 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
             </button>
           </div>
 
-          {ankiCheck && !ankiCheck.connected && (
+          {ankiUrlIsPlainHttp && (
+            <p className="text-[10px] text-amber-700 leading-relaxed">
+              URL <span className="font-mono">http://</span> ke perangkat lain
+              akan diblokir browser (mixed content). Pakai endpoint{' '}
+              <span className="font-mono">https://</span> — misalnya Tailscale
+              Serve (<span className="font-mono">tailscale serve</span>) di PC
+              yang menjalankan Anki.
+            </p>
+          )}
+
+          {ankiBrowserIsMobile && ankiUrlIsLoopback && (
+            <p className="text-[10px] text-amber-700 leading-relaxed">
+              Di HP, <span className="font-mono">127.0.0.1</span> menunjuk ke HP
+              itu sendiri. Isi alamat PC/server Anki kamu, contoh{' '}
+              <span className="font-mono">
+                https://nama-pc.tailxxxx.ts.net:8443
+              </span>
+              .
+            </p>
+          )}
+
+          {ankiNeedsLocalNetworkPermission && (
+            <div className="rounded-xl bg-sky-50 border border-sky-200 p-3 text-[11px] text-sky-900 space-y-2">
+              <div className="font-bold">
+                Browser memblokir akses ke jaringan lokal
+              </div>
+              <p className="leading-relaxed">
+                Chrome 141+ minta izin dulu sebelum web publik boleh menghubungi{' '}
+                <span className="font-mono">127.0.0.1</span>. Anki-nya sendiri
+                tidak bermasalah.
+              </p>
+              <ol className="list-decimal pl-4 space-y-1">
+                <li>
+                  Klik ikon{' '}
+                  <span className="font-mono font-bold">&#9432;</span> di kiri
+                  address bar (sebelah URL).
+                </li>
+                <li>
+                  Pilih <b>Izinkan / Allow</b> pada &ldquo;jaringan lokal&rdquo;.
+                </li>
+                <li>
+                  Klik <b>Test Koneksi</b> lagi.
+                </li>
+              </ol>
+              <p className="text-[10px] leading-relaxed">
+                Belum muncul? Buka{' '}
+                <span className="font-mono">
+                  chrome://settings/content/localNetworkAccess
+                </span>{' '}
+                &rarr; Add &rarr; masukkan{' '}
+                <span className="font-mono">{location.origin}</span> &rarr; Allow.
+              </p>
+              <button
+                type="button"
+                disabled={checkingAnki}
+                onClick={() => void handleTestAnki(false)}
+                className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-bold inline-flex items-center gap-1.5 disabled:opacity-60 cursor-pointer"
+              >
+                {checkingAnki ? (
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                ) : (
+                  <RefreshCw className="w-3 h-3" />
+                )}
+                Coba Lagi
+              </button>
+            </div>
+          )}
+
+          {ankiCheck?.errorKind === 'wrong-host' && (
+            <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-[11px] text-amber-900 space-y-2">
+              <div className="font-bold">
+                Alamat AnkiConnect tidak bisa dipakai di HP
+              </div>
+              <p className="leading-relaxed">
+                <span className="font-mono">127.0.0.1</span> di HP berarti HP itu
+                sendiri. Ganti URL di atas dengan alamat PC/server yang
+                menjalankan Anki, dan pastikan pakai{' '}
+                <span className="font-mono">https://</span>.
+              </p>
+              <p className="text-[10px] leading-relaxed">
+                Contoh di PC: <span className="font-mono">tailscale serve --bg
+                --https=8443 http://127.0.0.1:8765</span> lalu isi{' '}
+                <span className="font-mono">
+                  https://nama-pc.tailxxxx.ts.net:8443
+                </span>
+                . HP cukup terhubung ke Tailscale yang sama.
+              </p>
+            </div>
+          )}
+
+          {ankiShowGenericGuide && (
             <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-[11px] text-amber-900 space-y-2">
               <div className="font-bold">Belum terhubung ke Anki</div>
               <p className="leading-relaxed">
@@ -1512,7 +1622,7 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
                 Catatan: kalau add-on lain memakai port <b>8765</b>, AnkiConnect
                 tidak bisa jalan. Tutup aplikasi itu atau ganti port-nya.
               </p>
-              {ankiCheck.error && (
+              {ankiCheck?.error && (
                 <details className="text-[10px] text-amber-800">
                   <summary className="cursor-pointer font-semibold">
                     Detail error
