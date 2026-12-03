@@ -3,6 +3,8 @@ import {
   Camera,
   ImagePlus,
   Loader2,
+  MessageSquare,
+  RefreshCw,
   Send,
   Sparkles,
   Video,
@@ -22,7 +24,9 @@ import {
   type FeedPost,
   type FeedReactionMap,
 } from '../lib/feedPosts';
-import { FeedPostCard, FeedMediaModal } from './FeedPostCard';
+import { FeedMediaModal } from './FeedPostCard';
+import { FeedPostTile } from './FeedPostTile';
+import { FeedThread } from './FeedThread';
 import { UserAvatar } from './UserAvatar';
 
 interface FeedSectionProps {
@@ -62,8 +66,10 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
   const [posts, setPosts] = useState<FeedPost[]>([]);
   const [reactions, setReactions] = useState<FeedReactionMap>({});
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [body, setBody] = useState('');
   const [media, setMedia] = useState<PendingMedia | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -80,6 +86,13 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
       setPosts(rows);
       setHasMore(rows.length >= 24);
       setReactions(await fetchFeedReactions(rows.map((row) => row.id), userId));
+      setSelectedId((current) => {
+        if (current && rows.some((row) => row.id === current)) return current;
+        const desktop =
+          typeof window !== 'undefined' &&
+          window.matchMedia('(min-width: 1024px)').matches;
+        return desktop ? (rows[0]?.id ?? null) : null;
+      });
     } finally {
       setLoading(false);
     }
@@ -88,6 +101,18 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
   useEffect(() => {
     void load();
   }, [load]);
+
+  const refresh = async () => {
+    setRefreshing(true);
+    try {
+      const rows = await fetchFeedPosts(24);
+      setPosts(rows);
+      setHasMore(rows.length >= 24);
+      setReactions(await fetchFeedReactions(rows.map((row) => row.id), userId));
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   const loadMore = async () => {
     const last = posts[posts.length - 1];
@@ -155,7 +180,7 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
               minutes: selectedContext.duration_minutes,
             }
           : null;
-      await createFeedPost({
+      const created = await createFeedPost({
         userId,
         body,
         mediaUrl: media.url,
@@ -173,6 +198,12 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
       setReactions(
         await fetchFeedReactions(rows.map((row) => row.id), userId)
       );
+      if (created) {
+        const desktop =
+          typeof window !== 'undefined' &&
+          window.matchMedia('(min-width: 1024px)').matches;
+        if (desktop) setSelectedId(created.id);
+      }
       toast.success('Jejak berhasil diposting!');
       onPosted?.();
     } catch (err: unknown) {
@@ -250,41 +281,85 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
     if (!window.confirm('Hapus jejak ini? Media ikut terhapus.')) return;
     try {
       await deleteFeedPost(post);
-      setPosts((prev) => prev.filter((p) => p.id !== post.id));
+      setPosts((prev) => {
+        const next = prev.filter((p) => p.id !== post.id);
+        setSelectedId((current) =>
+          current === post.id ? (next[0]?.id ?? null) : current
+        );
+        return next;
+      });
       toast.success('Jejak dihapus.');
     } catch {
       toast.error('Gagal menghapus jejak.');
     }
   };
 
+  const bumpReplyCount = (postId: string, delta: number) => {
+    setPosts((prev) =>
+      prev.map((post) =>
+        post.id === postId
+          ? { ...post, replyCount: Math.max(0, post.replyCount + delta) }
+          : post
+      )
+    );
+  };
+
+  const selectedPost = posts.find((post) => post.id === selectedId) ?? null;
+
+  const renderThread = (post: FeedPost, onClose?: () => void) => (
+    <FeedThread
+      post={post}
+      currentUserId={userId}
+      reactions={reactions[post.id] ?? []}
+      onToggleLike={(p) => void handleToggleLike(p)}
+      onReact={(p, emoji) => void handleReact(p, emoji)}
+      onDelete={(p) => void handleDelete(p)}
+      onOpenMedia={setViewer}
+      onClose={onClose}
+      onReplyCountChange={bumpReplyCount}
+    />
+  );
+
   return (
-    <div className="space-y-5">
-      <div>
-        <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 app-canvas-title">
-          Jejak Immersion
-        </h2>
-        <p className="text-xs sm:text-sm text-slate-500 app-canvas-subtitle">
-          Upload screenshot / clip proses immersion kamu. Jejak ini tampil di
-          feed dan di profilmu, bisa dilihat anggota lain.
-        </p>
+    <div className="space-y-4">
+      <div className="flex items-end justify-between gap-3 flex-wrap">
+        <div>
+          <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 app-canvas-title">
+            Jejak Immersion
+          </h2>
+          <p className="text-xs sm:text-sm text-slate-500 app-canvas-subtitle">
+            Forum jejak immersion. Klik kartu untuk baca dan balas.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => void refresh()}
+          disabled={refreshing}
+          className="px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-600 inline-flex items-center gap-1.5 hover:border-rose-300 disabled:opacity-60 cursor-pointer"
+        >
+          <RefreshCw
+            className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`}
+          />
+          Segarkan
+        </button>
       </div>
 
-      <div className="card-pro p-4 sm:p-5 space-y-3">
+      <div className="card-pro p-4 space-y-3">
         <div className="flex items-start gap-3">
           <UserAvatar
             name={userName}
             avatarUrl={avatarUrl}
             frame={avatarFrame}
-            sizeClass="w-10 h-10"
-            textSizeClass="text-sm"
+            sizeClass="w-9 h-9"
+            textSizeClass="text-xs"
           />
           <textarea
             value={body}
             onChange={(e) => setBody(e.target.value)}
             maxLength={2000}
-            rows={3}
+            rows={2}
             placeholder="Ceritakan sesi immersion kamu… (mis. nonton 1 episode, mining 30 kartu)"
-            className="flex-1 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-rose-500 focus:bg-white resize-y min-h-[76px]"
+            className="flex-1 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-rose-500 focus:bg-white resize-y min-h-[56px]"
           />
         </div>
 
@@ -294,13 +369,13 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
               <video
                 src={media.url}
                 controls
-                className="w-full max-h-72 bg-black"
+                className="w-full max-h-64 bg-black"
               />
             ) : (
               <img
                 src={media.url}
                 alt="Pratinjau"
-                className="w-full max-h-72 object-contain bg-black"
+                className="w-full max-h-64 object-contain bg-black"
               />
             )}
             <button
@@ -426,46 +501,94 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
         </p>
       </div>
 
-      {loading ? (
-        <div className="space-y-4">
-          {[1, 2].map((i) => (
-            <div key={i} className="card-pro h-64 animate-pulse" />
-          ))}
+      <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(360px,420px)] lg:gap-4 lg:items-start">
+        <div className="space-y-3">
+          <div className="flex items-center justify-between px-1">
+            <span className="text-[11px] font-extrabold uppercase tracking-wide text-slate-500">
+              {posts.length} jejak terbaru
+            </span>
+          </div>
+
+          {loading ? (
+            <div className="grid gap-3 sm:grid-cols-2">
+              {[1, 2, 4, 5].map((i) => (
+                <div key={i} className="card-pro h-56 animate-pulse" />
+              ))}
+            </div>
+          ) : posts.length === 0 ? (
+            <div className="card-pro p-10 text-center space-y-2">
+              <Sparkles className="w-7 h-7 text-rose-500 mx-auto" />
+              <p className="text-sm font-bold text-slate-800">
+                Belum ada jejak dari komunitas.
+              </p>
+              <p className="text-xs text-slate-500">
+                Jadilah yang pertama upload screenshot sesi immersion!
+              </p>
+            </div>
+          ) : (
+            <>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {posts.map((post) => (
+                  <FeedPostTile
+                    key={post.id}
+                    post={post}
+                    reactions={reactions[post.id] ?? []}
+                    active={post.id === selectedId}
+                    onOpen={(p) => setSelectedId(p.id)}
+                  />
+                ))}
+              </div>
+              {hasMore && (
+                <button
+                  type="button"
+                  disabled={loadingMore}
+                  onClick={() => void loadMore()}
+                  className="w-full py-3 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:border-rose-300 disabled:opacity-60 cursor-pointer"
+                >
+                  {loadingMore ? 'Memuat…' : 'Muat lebih banyak'}
+                </button>
+              )}
+            </>
+          )}
         </div>
-      ) : posts.length === 0 ? (
-        <div className="card-pro p-10 text-center space-y-2">
-          <Sparkles className="w-7 h-7 text-rose-500 mx-auto" />
-          <p className="text-sm font-bold text-slate-800">
-            Belum ada jejak dari komunitas.
-          </p>
-          <p className="text-xs text-slate-500">
-            Jadilah yang pertama upload screenshot sesi immersion!
-          </p>
-        </div>
-      ) : (
-        <div className="space-y-4">
-          {posts.map((post) => (
-            <FeedPostCard
-              key={post.id}
-              post={post}
-              currentUserId={userId}
-              reactions={reactions[post.id] ?? []}
-              onReact={(p, emoji) => void handleReact(p, emoji)}
-              onDelete={(p) => void handleDelete(p)}
-              onToggleLike={(p) => void handleToggleLike(p)}
-              onOpenMedia={setViewer}
-            />
-          ))}
-          {hasMore && (
+
+        <aside className="hidden lg:block lg:sticky lg:top-4">
+          <div className="card-pro overflow-hidden flex flex-col h-[min(74vh,720px)]">
+            {selectedPost ? (
+              renderThread(selectedPost)
+            ) : (
+              <div className="flex-1 flex flex-col items-center justify-center gap-2 px-6 text-center">
+                <MessageSquare className="w-8 h-8 text-slate-300" />
+                <p className="text-sm font-bold text-slate-700">
+                  Pilih jejak untuk dibuka
+                </p>
+                <p className="text-xs text-slate-500">
+                  Balasan dan reaksi muncul di panel ini, mirip thread forum.
+                </p>
+              </div>
+            )}
+          </div>
+        </aside>
+      </div>
+
+      {selectedPost && (
+        <div className="lg:hidden fixed inset-0 z-[70] bg-white flex flex-col">
+          <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-200">
+            <span className="text-sm font-extrabold text-slate-900">
+              Thread jejak
+            </span>
             <button
               type="button"
-              disabled={loadingMore}
-              onClick={() => void loadMore()}
-              className="w-full py-3 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:border-rose-300 disabled:opacity-60 cursor-pointer"
+              onClick={() => setSelectedId(null)}
+              className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer"
+              aria-label="Tutup thread"
             >
-              {loadingMore ? 'Memuat…' : 'Muat lebih banyak'}
+              <X className="w-4 h-4" />
             </button>
-          )}
+          </div>
+          <div className="flex-1 min-h-0">
+            {renderThread(selectedPost, () => setSelectedId(null))}
+          </div>
         </div>
       )}
 

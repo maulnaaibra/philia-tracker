@@ -1,0 +1,345 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  Heart,
+  Loader2,
+  MessageCircle,
+  Plus,
+  Send,
+  Trash2,
+  X,
+} from 'lucide-react';
+import toast from 'react-hot-toast';
+import {
+  createFeedReply,
+  deleteFeedReply,
+  fetchFeedReplies,
+  formatFeedDateTime,
+  formatFeedTime,
+  type FeedPost,
+  type FeedReactionChip,
+  type FeedReply,
+} from '../lib/feedPosts';
+import { EmojiPicker } from './EmojiPicker';
+import { UserAvatar } from './UserAvatar';
+
+interface FeedThreadProps {
+  post: FeedPost;
+  currentUserId?: string;
+  reactions?: FeedReactionChip[];
+  onToggleLike?: (post: FeedPost) => void;
+  onReact?: (post: FeedPost, emoji: string) => void;
+  onDelete?: (post: FeedPost) => void;
+  onOpenMedia?: (post: FeedPost) => void;
+  onClose?: () => void;
+  onReplyCountChange?: (postId: string, delta: number) => void;
+}
+
+/** Panel thread ala Discord: postingan induk + balasan + kolom balas. */
+export const FeedThread: React.FC<FeedThreadProps> = ({
+  post,
+  currentUserId,
+  reactions = [],
+  onToggleLike,
+  onReact,
+  onDelete,
+  onOpenMedia,
+  onClose,
+  onReplyCountChange,
+}) => {
+  const [replies, setReplies] = useState<FeedReply[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [draft, setDraft] = useState('');
+  const [sending, setSending] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const postId = post.id;
+
+  const load = useCallback(async () => {
+    const rows = await fetchFeedReplies(postId);
+    setReplies(rows);
+    setLoading(false);
+    return rows;
+  }, [postId]);
+
+  useEffect(() => {
+    setLoading(true);
+    setReplies([]);
+    void load().then(() => {
+      if (scrollRef.current) scrollRef.current.scrollTop = 0;
+    });
+  }, [load]);
+
+  // Polling ringan supaya balasan orang lain muncul tanpa refresh.
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      void fetchFeedReplies(postId).then(setReplies);
+    }, 20_000);
+    return () => window.clearInterval(id);
+  }, [postId]);
+
+  const send = async () => {
+    const body = draft.trim();
+    if (!body || sending || !currentUserId) return;
+    setSending(true);
+    try {
+      await createFeedReply(postId, currentUserId, body);
+      setDraft('');
+      const rows = await load();
+      onReplyCountChange?.(postId, 1);
+      requestAnimationFrame(() => {
+        if (scrollRef.current) {
+          scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+        }
+      });
+      if (rows.length === 0) toast.error('Balasan belum tersimpan.');
+    } catch (err: unknown) {
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : 'Gagal mengirim balasan. Cek migration feed_replies sudah dijalankan.'
+      );
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const removeReply = async (reply: FeedReply) => {
+    try {
+      await deleteFeedReply(reply.id);
+      setReplies((prev) => prev.filter((item) => item.id !== reply.id));
+      onReplyCountChange?.(postId, -1);
+    } catch {
+      toast.error('Gagal menghapus balasan.');
+    }
+  };
+
+  const canDeleteReply = (reply: FeedReply) =>
+    reply.userId === currentUserId || post.userId === currentUserId;
+
+  return (
+    <div className="flex flex-col min-h-0 h-full">
+      <header className="flex items-start gap-2.5 px-4 py-3 border-b border-slate-200/70">
+        <UserAvatar
+          name={post.userName}
+          avatarUrl={post.avatarUrl}
+          frame={post.avatarFrame}
+          sizeClass="w-9 h-9"
+          textSizeClass="text-xs"
+        />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <span className="text-sm font-extrabold text-slate-900 truncate">
+              {post.userName}
+            </span>
+            {post.username && (
+              <span className="text-[11px] font-mono text-slate-400 truncate">
+                @{post.username}
+              </span>
+            )}
+          </div>
+          <div className="text-[11px] text-slate-500">
+            {formatFeedTime(post.createdAt)} ·{' '}
+            <span className="font-mono text-[10px]">
+              {formatFeedDateTime(post.createdAt)}
+            </span>
+          </div>
+        </div>
+        {post.userId === currentUserId && onDelete && (
+          <button
+            type="button"
+            onClick={() => onDelete(post)}
+            title="Hapus jejak"
+            className="p-1.5 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50 transition cursor-pointer"
+          >
+            <Trash2 className="w-4 h-4" />
+          </button>
+        )}
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            title="Tutup thread"
+            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-900 hover:bg-slate-100 transition cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        )}
+      </header>
+
+      <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto px-4 py-3 space-y-3">
+        <div className="space-y-2">
+          <h3 className="text-base font-extrabold text-slate-900 leading-snug whitespace-pre-wrap break-words">
+            {post.body || post.contextTitle || 'Jejak immersion'}
+          </h3>
+          {post.contextTitle && post.body && (
+            <p className="text-[11px] text-slate-500">
+              Sesi: <b className="text-slate-700">{post.contextTitle}</b>
+              {post.contextMinutes ? ` • ${post.contextMinutes} menit` : ''}
+            </p>
+          )}
+          {post.mediaType === 'video' ? (
+            <video
+              src={post.mediaUrl}
+              controls
+              playsInline
+              className="w-full rounded-xl bg-black max-h-72"
+            />
+          ) : (
+            <img
+              src={post.mediaUrl}
+              alt={post.body || 'Jejak immersion'}
+              onClick={() => onOpenMedia?.(post)}
+              className="w-full rounded-xl object-cover max-h-72 cursor-zoom-in bg-slate-100"
+            />
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => onToggleLike?.(post)}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+              post.likedByMe
+                ? 'bg-rose-50 text-rose-600 border border-rose-200'
+                : 'text-slate-500 hover:text-rose-600 hover:bg-rose-50 border border-transparent'
+            }`}
+          >
+            <Heart
+              className={`w-4 h-4 ${post.likedByMe ? 'fill-rose-500 text-rose-500' : ''}`}
+            />
+            {post.likeCount > 0 ? post.likeCount : 'Suka'}
+          </button>
+
+          {reactions.map((chip) => (
+            <button
+              key={chip.emoji}
+              type="button"
+              onClick={() => onReact?.(post, chip.emoji)}
+              title={chip.mine ? 'Hapus reaksi' : 'Beri reaksi'}
+              className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-bold transition cursor-pointer border ${
+                chip.mine
+                  ? 'bg-rose-50 text-rose-700 border-rose-200'
+                  : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+              }`}
+            >
+              <span className="text-sm leading-none">{chip.emoji}</span>
+              <span className="tabular-nums">{chip.count}</span>
+            </button>
+          ))}
+
+          {onReact && (
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setPickerOpen(true)}
+                title="Tambah reaksi"
+                className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-slate-50 border border-slate-200 text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+              </button>
+              {pickerOpen && (
+                <EmojiPicker
+                  title="Pilih reaksi"
+                  onClose={() => setPickerOpen(false)}
+                  onPick={(emoji) => {
+                    onReact(post, emoji);
+                    setPickerOpen(false);
+                  }}
+                />
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-500 pt-1">
+          <MessageCircle className="w-3.5 h-3.5" />
+          {replies.length > 0
+            ? `${replies.length} balasan`
+            : 'Belum ada balasan'}
+        </div>
+
+        {loading ? (
+          <div className="space-y-2">
+            <div className="h-10 rounded-lg bg-slate-100 animate-pulse" />
+            <div className="h-10 rounded-lg bg-slate-100 animate-pulse" />
+          </div>
+        ) : (
+          <div className="space-y-2.5">
+            {replies.map((reply) => (
+              <div key={reply.id} className="flex items-start gap-2 group">
+                <UserAvatar
+                  name={reply.userName}
+                  avatarUrl={reply.avatarUrl}
+                  frame={reply.avatarFrame}
+                  sizeClass="w-7 h-7"
+                  textSizeClass="text-[10px]"
+                  ringClass=""
+                />
+                <div className="min-w-0 flex-1 rounded-xl bg-slate-50/80 border border-slate-200/70 px-3 py-2">
+                  <div className="flex items-baseline gap-1.5 flex-wrap">
+                    <span className="text-[11px] font-extrabold text-slate-800 truncate">
+                      {reply.userName}
+                    </span>
+                    <span className="text-[10px] text-slate-400">
+                      {formatFeedTime(reply.createdAt)}
+                    </span>
+                    {reply.userId === post.userId && (
+                      <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-900 text-white">
+                        OP
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-slate-700 whitespace-pre-wrap break-words leading-relaxed">
+                    {reply.body}
+                  </p>
+                </div>
+                {canDeleteReply(reply) && (
+                  <button
+                    type="button"
+                    onClick={() => void removeReply(reply)}
+                    title="Hapus balasan"
+                    className="p-1 rounded text-slate-300 hover:text-red-500 cursor-pointer opacity-0 group-hover:opacity-100 transition"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="p-3 border-t border-slate-200/70">
+        <div className="flex items-end gap-2">
+          <textarea
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                void send();
+              }
+            }}
+            rows={2}
+            maxLength={1000}
+            placeholder="Balas jejak ini… (Enter kirim, Shift+Enter baris baru)"
+            className="flex-1 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-rose-500 focus:bg-white resize-none"
+          />
+          <button
+            type="button"
+            disabled={sending || !draft.trim()}
+            onClick={() => void send()}
+            className="btn-crimson p-2.5 rounded-xl disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+            title="Kirim balasan"
+          >
+            {sending ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <Send className="w-4 h-4" />
+            )}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};

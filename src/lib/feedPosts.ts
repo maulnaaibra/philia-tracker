@@ -24,6 +24,7 @@ export interface FeedPost {
   createdAt: string;
   likeCount: number;
   likedByMe: boolean;
+  replyCount: number;
 }
 
 interface FeedPostRow {
@@ -42,6 +43,7 @@ interface FeedPostRow {
   avatar_frame: string | null;
   like_count: number | null;
   liked_by_me: boolean | null;
+  reply_count: number | null;
 }
 
 function mapRow(row: FeedPostRow): FeedPost {
@@ -65,6 +67,7 @@ function mapRow(row: FeedPostRow): FeedPost {
     createdAt: row.created_at,
     likeCount: Math.max(0, Number(row.like_count) || 0),
     likedByMe: Boolean(row.liked_by_me),
+    replyCount: Math.max(0, Number(row.reply_count) || 0),
   };
 }
 
@@ -339,5 +342,79 @@ export async function setFeedReaction(
     .eq('post_id', postId)
     .eq('user_id', userId)
     .eq('emoji', emoji);
+  if (error) throw error;
+}
+
+export interface FeedReply {
+  id: string;
+  postId: string;
+  userId: string;
+  userName: string;
+  username: string;
+  avatarUrl: string | null;
+  avatarFrame: string | null;
+  body: string;
+  createdAt: string;
+}
+
+interface FeedReplyRow {
+  id: string;
+  post_id: string;
+  user_id: string;
+  body: string;
+  created_at: string;
+  full_name: string | null;
+  username: string | null;
+  avatar_url: string | null;
+  avatar_frame: string | null;
+}
+
+function mapReplyRow(row: FeedReplyRow): FeedReply {
+  return {
+    id: row.id,
+    postId: row.post_id,
+    userId: row.user_id,
+    userName:
+      row.full_name?.trim() || row.username?.trim() || 'Pelajar Immersion',
+    username: row.username?.trim() || '',
+    avatarUrl: sanitizeSafeImageUrl(row.avatar_url),
+    avatarFrame: normalizeAvatarFrame(row.avatar_frame),
+    body: (row.body ?? '').trim(),
+    createdAt: row.created_at,
+  };
+}
+
+export async function fetchFeedReplies(
+  postId: string,
+  limit = 200
+): Promise<FeedReply[]> {
+  const { data, error } = await supabase.rpc('get_feed_post_replies', {
+    p_post_id: postId,
+    p_limit: limit,
+  });
+  if (error || !Array.isArray(data)) return [];
+  return (data as FeedReplyRow[]).map(mapReplyRow);
+}
+
+export async function createFeedReply(
+  postId: string,
+  userId: string,
+  body: string
+): Promise<void> {
+  const clean = body.trim().slice(0, 1000);
+  if (!clean) return;
+  const { error } = await supabase.from('feed_post_replies').insert({
+    post_id: postId,
+    user_id: userId,
+    body: clean,
+  });
+  if (error) throw error;
+}
+
+export async function deleteFeedReply(replyId: string): Promise<void> {
+  const { error } = await supabase
+    .from('feed_post_replies')
+    .delete()
+    .eq('id', replyId);
   if (error) throw error;
 }
