@@ -58,10 +58,34 @@ export function loadLook(): ExerciseLook {
   }
 }
 
-export function saveLook(look: ExerciseLook): void {
+export function saveLook(look: ExerciseLook): boolean {
   try {
     localStorage.setItem(LOOK_KEY, JSON.stringify(look));
+    return true;
   } catch {
-    // abaikan
+    return false;
   }
+}
+
+/** Kompres foto background jadi data URL kecil (biar muat di localStorage). */
+export async function compressBackground(file: File): Promise<string> {
+  const bitmap = await createImageBitmap(file);
+  const maxSide = 1600;
+  const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+  const width = Math.max(1, Math.round(bitmap.width * scale));
+  const height = Math.max(1, Math.round(bitmap.height * scale));
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Canvas tidak didukung');
+  ctx.drawImage(bitmap, 0, 0, width, height);
+  let quality = 0.82;
+  let dataUrl = canvas.toDataURL('image/webp', quality);
+  // target < 1.2 MB supaya aman di localStorage
+  while (dataUrl.length > 1_600_000 && quality > 0.45) {
+    quality -= 0.12;
+    dataUrl = canvas.toDataURL('image/webp', quality);
+  }
+  return dataUrl;
 }

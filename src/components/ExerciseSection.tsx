@@ -5,6 +5,7 @@ import {
   ChevronDown,
   ChevronUp,
   Flame,
+  ImagePlus,
   Layers,
   Loader2,
   Palette,
@@ -42,6 +43,7 @@ import {
 import {
   DEFAULT_LOOK,
   FONT_OPTIONS,
+  compressBackground,
   loadLook,
   saveLook,
   type ExerciseLook,
@@ -134,6 +136,8 @@ export const ExerciseSection: React.FC<ExerciseSectionProps> = ({ userId }) => {
     label: string;
   }>(null);
   const cardShownAtRef = useRef(Date.now());
+  const bgFileRef = useRef<HTMLInputElement | null>(null);
+  const [bgBusy, setBgBusy] = useState(false);
   const statesRef = useRef(states);
   statesRef.current = states;
 
@@ -529,7 +533,35 @@ export const ExerciseSection: React.FC<ExerciseSectionProps> = ({ userId }) => {
   const updateLook = (patch: Partial<ExerciseLook>) => {
     const next = { ...look, ...patch };
     setLook(next);
-    saveLook(next);
+    const saved = saveLook(next);
+    if (!saved) {
+      toast.error(
+        'Foto terlalu besar untuk disimpan. Coba gambar yang lebih kecil.'
+      );
+    }
+  };
+
+  const handleBgFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      toast.error('Pilih file gambar (JPG/PNG/WebP).');
+      return;
+    }
+    setBgBusy(true);
+    try {
+      const dataUrl = await compressBackground(file);
+      updateLook({
+        bgUrl: dataUrl,
+        bgOpacity: Math.max(look.bgOpacity, 0.55),
+      });
+      toast.success('Background foto dipasang.');
+    } catch {
+      toast.error('Gagal memproses gambar.');
+    } finally {
+      setBgBusy(false);
+    }
   };
 
   const fontStack =
@@ -726,26 +758,56 @@ export const ExerciseSection: React.FC<ExerciseSectionProps> = ({ userId }) => {
           </div>
 
           <div className="grid sm:grid-cols-2 gap-3">
-            <label className="space-y-1 block">
+            <div className="space-y-1 sm:col-span-2">
               <span className="text-[11px] font-bold text-slate-600">
-                Background (URL gambar/link)
+                Background (upload foto sendiri atau pakai link)
               </span>
-              <div className="flex gap-1.5">
+              <div className="flex flex-wrap gap-1.5">
                 <input
-                  value={look.bgUrl}
+                  value={look.bgUrl.startsWith('data:') ? '' : look.bgUrl}
                   onChange={(e) => updateLook({ bgUrl: e.target.value })}
-                  placeholder="https://â€¦ atau kosongkan"
-                  className="flex-1 px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px] font-mono focus:outline-none focus:border-rose-500"
+                  placeholder={look.bgUrl.startsWith('data:') ? 'Foto dari perangkat aktif' : 'https://...'}
+                  className="flex-1 min-w-[160px] px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px] font-mono focus:outline-none focus:border-rose-500"
+                />
+                <button
+                  type="button"
+                  disabled={bgBusy}
+                  onClick={() => bgFileRef.current?.click()}
+                  className="px-2.5 py-1.5 rounded-lg bg-rose-50 border border-rose-200 text-[10px] font-bold text-rose-700 inline-flex items-center gap-1 disabled:opacity-50 cursor-pointer"
+                >
+                  <ImagePlus className="w-3 h-3" />
+                  {bgBusy ? 'Memproses...' : 'Upload foto'}
+                </button>
+                <input
+                  ref={bgFileRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => void handleBgFile(e)}
                 />
                 <button
                   type="button"
                   onClick={() => updateLook({ bgUrl: '' })}
-                  className="px-2 rounded-lg bg-slate-100 text-[10px] font-bold text-slate-600 cursor-pointer"
+                  className="px-2 py-1.5 rounded-lg bg-slate-100 text-[10px] font-bold text-slate-600 cursor-pointer"
                 >
-                  Reset
+                  Hapus
                 </button>
               </div>
-            </label>
+              {look.bgUrl && (
+                <div className="flex items-center gap-2 pt-1">
+                  <img
+                    src={look.bgUrl}
+                    alt="Background"
+                    className="h-12 w-20 object-cover rounded-lg border border-slate-200"
+                  />
+                  <span className="text-[10px] text-slate-500">
+                    {look.bgUrl.startsWith('data:')
+                      ? 'Foto dari perangkat'
+                      : 'Dari link'}
+                  </span>
+                </div>
+              )}
+            </div>
 
             <label className="space-y-1 block">
               <span className="text-[11px] font-bold text-slate-600">
