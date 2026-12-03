@@ -202,6 +202,7 @@ export const AstraLiveLeaderboard: React.FC<AstraLiveLeaderboardProps> = ({
               <UserAvatar
                 name={row.name}
                 avatarUrl={row.avatar || undefined}
+                profileHandle={row.name}
                 sizeClass="w-9 h-9"
                 textSizeClass="text-xs"
                 ringClass=""

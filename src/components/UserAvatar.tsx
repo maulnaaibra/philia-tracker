@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { getAvatarFrame } from '../lib/avatarFrames';
 import { FrameDecor } from './FrameDecor';
+import { useProfilePreview } from '../lib/profilePreview';
 
 interface UserAvatarProps {
   name: string;
@@ -10,6 +11,8 @@ interface UserAvatarProps {
   textSizeClass?: string;
   ringClass?: string;
   roundedClass?: string;
+  /** Kalau diisi, avatar bisa diklik untuk membuka preview profil. */
+  profileHandle?: string | null;
 }
 
 /** Displays a user's profile picture with an optional decorative frame. */
@@ -21,7 +24,9 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
   textSizeClass = 'text-xs',
   ringClass = 'border border-slate-200/90',
   roundedClass = 'rounded-full',
+  profileHandle = null,
 }) => {
+  const preview = useProfilePreview();
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const cleanName = name.trim() || 'U';
   const initial = cleanName[0].toUpperCase();
@@ -62,7 +67,7 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
       </span>
     );
 
-  return (
+  const avatar = (
     <span
       className={`relative inline-flex items-center justify-center align-middle leading-none shrink-0 ${sizeClass} ${roundedClass}`}
     >
@@ -76,4 +81,28 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
       {frameInfo?.id && <FrameDecor frameId={frameInfo.id} />}
     </span>
   );
+
+  if (profileHandle && preview) {
+    return (
+      <button
+        type="button"
+        title={`Lihat profil ${cleanName}`}
+        onClick={(event) => {
+          event.stopPropagation();
+          event.preventDefault();
+          preview.openProfile({
+            handle: profileHandle,
+            name: cleanName,
+            avatarUrl: normalizedUrl,
+            frame,
+          });
+        }}
+        className="cursor-pointer rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
+      >
+        {avatar}
+      </button>
+    );
+  }
+
+  return avatar;
 };

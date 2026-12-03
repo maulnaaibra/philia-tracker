@@ -260,6 +260,7 @@ export const AstraLeaderboardPanel: React.FC<AstraLeaderboardPanelProps> = ({
                       <UserAvatar
                         name={member.name}
                         avatarUrl={member.avatarUrl}
+                        profileHandle={member.name}
                         sizeClass="w-11 h-11"
                       />
                       <div className="min-w-0">
@@ -356,6 +357,7 @@ export const AstraLeaderboardPanel: React.FC<AstraLeaderboardPanelProps> = ({
                     <UserAvatar
                       name={entry.name}
                       avatarUrl={entry.avatarUrl}
+                      profileHandle={entry.name}
                       sizeClass="w-11 h-11"
                     />
                     <div className="min-w-0">
@@ -439,6 +441,7 @@ export const AstraLeaderboardPanel: React.FC<AstraLeaderboardPanelProps> = ({
                     <UserAvatar
                       name={entry.name}
                       avatarUrl={entry.avatarUrl}
+                      profileHandle={entry.name}
                       sizeClass="w-11 h-11"
                     />
                     <div className="min-w-0">
@@ -503,6 +506,7 @@ export const AstraLeaderboardPanel: React.FC<AstraLeaderboardPanelProps> = ({
                     <UserAvatar
                       name={entry.name}
                       avatarUrl={entry.avatarUrl}
+                      profileHandle={entry.name}
                       sizeClass="w-11 h-11"
                     />
                     <div className="min-w-0">

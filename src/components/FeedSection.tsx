@@ -28,6 +28,7 @@ import {
 import { FeedMediaModal } from './FeedPostCard';
 import { FeedPostTile } from './FeedPostTile';
 import { FeedThread } from './FeedThread';
+import { ProfilePreviewProvider } from './ProfilePreviewProvider';
 import { UserAvatar } from './UserAvatar';
 
 interface FeedSectionProps {
@@ -332,8 +333,9 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
   );
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-end justify-between gap-3 flex-wrap">
+    <ProfilePreviewProvider>
+      <div className="space-y-4">
+        <div className="flex items-end justify-between gap-3 flex-wrap">
         <div>
           <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 app-canvas-title">
             Jejak Immersion
@@ -604,6 +606,7 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
       )}
 
       <FeedMediaModal post={viewer} onClose={() => setViewer(null)} />
-    </div>
+      </div>
+    </ProfilePreviewProvider>
   );
 };

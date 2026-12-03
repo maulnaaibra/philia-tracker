@@ -116,6 +116,7 @@ import { MessagesPanel } from '../components/MessagesPanel';
 import { TexthookerSection } from '../components/TexthookerSection';
 import { FeedEngagement } from '../components/FeedEngagement';
 import { FeedSection } from '../components/FeedSection';
+import { ProfilePreviewProvider } from '../components/ProfilePreviewProvider';
 import { ExerciseSection } from '../components/ExerciseSection';
 import { MediaCatalogBrowser } from '../components/MediaCatalogBrowser';
 import { pullCloudLibraryState } from '../lib/libraryCloudSync';
@@ -1402,6 +1403,7 @@ export const DashboardPage: React.FC = () => {
   );
 
   return (
+    <ProfilePreviewProvider>
     <div className="min-h-screen app-bg-canvas text-slate-900">
       <header className="sticky top-0 z-30 pt-[env(safe-area-inset-top)] bg-white/90 backdrop-blur-md border-b border-slate-200/80 shadow-2xs">
         <div className="px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
@@ -3090,5 +3092,6 @@ export const DashboardPage: React.FC = () => {
           document.body
         )}
     </div>
+    </ProfilePreviewProvider>
   );
 };

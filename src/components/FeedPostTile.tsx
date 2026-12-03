@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Heart, MessageCircle, Play } from 'lucide-react';
 import type { FeedPost, FeedReactionChip } from '../lib/feedPosts';
 import { formatFeedTime } from '../lib/feedPosts';
+import { useProfilePreview } from '../lib/profilePreview';
 import { UserAvatar } from './UserAvatar';
 
 interface FeedPostTileProps {
@@ -33,11 +34,28 @@ export const FeedPostTile: React.FC<FeedPostTileProps> = ({
   }, []);
 
   const reactionTotal = reactions.reduce((sum, chip) => sum + chip.count, 0);
+  const preview = useProfilePreview();
+  const openAuthor = (event: React.MouseEvent) => {
+    event.stopPropagation();
+    preview?.openProfile({
+      handle: post.username || post.userName,
+      name: post.userName,
+      avatarUrl: post.avatarUrl,
+      frame: post.avatarFrame,
+    });
+  };
 
   return (
-    <button
-      type="button"
+    <div
+      role="button"
+      tabIndex={0}
       onClick={() => onOpen(post)}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          onOpen(post);
+        }
+      }}
       className={`card-pro group text-left p-3 flex flex-col gap-2.5 transition cursor-pointer w-full ${
         active
           ? 'ring-2 ring-rose-400 border-rose-300'
@@ -45,17 +63,28 @@ export const FeedPostTile: React.FC<FeedPostTileProps> = ({
       }`}
     >
       <div className="flex items-center gap-2 min-w-0">
-        <UserAvatar
-          name={post.userName}
-          avatarUrl={post.avatarUrl}
-          frame={post.avatarFrame}
-          sizeClass="w-6 h-6"
-          textSizeClass="text-[10px]"
-          ringClass=""
-        />
-        <span className="text-[11px] font-bold text-slate-700 truncate">
+        <button
+          type="button"
+          onClick={openAuthor}
+          title="Lihat profil"
+          className="shrink-0 rounded-full cursor-pointer"
+        >
+          <UserAvatar
+            name={post.userName}
+            avatarUrl={post.avatarUrl}
+            frame={post.avatarFrame}
+            sizeClass="w-6 h-6"
+            textSizeClass="text-[10px]"
+            ringClass=""
+          />
+        </button>
+        <button
+          type="button"
+          onClick={openAuthor}
+          className="text-[11px] font-bold text-slate-700 truncate hover:text-rose-600 hover:underline cursor-pointer"
+        >
           {post.userName}
-        </span>
+        </button>
         <span className="text-[10px] text-slate-400 ml-auto shrink-0">
           {formatFeedTime(post.createdAt)}
         </span>
@@ -112,6 +141,6 @@ export const FeedPostTile: React.FC<FeedPostTileProps> = ({
           </span>
         )}
       </div>
-    </button>
+    </div>
   );
 };

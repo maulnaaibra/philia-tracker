@@ -22,6 +22,7 @@ import {
   type FeedReply,
 } from '../lib/feedPosts';
 import { EmojiPicker } from './EmojiPicker';
+import { useProfilePreview } from '../lib/profilePreview';
 import { UserAvatar } from './UserAvatar';
 
 interface PendingReplyMedia {
@@ -148,21 +149,61 @@ export const FeedThread: React.FC<FeedThreadProps> = ({
   const canDeleteReply = (reply: FeedReply) =>
     reply.userId === currentUserId || post.userId === currentUserId;
 
+  const preview = useProfilePreview();
+  const openUser = (user: {
+    username?: string;
+    name: string;
+    avatarUrl?: string | null;
+    frame?: string | null;
+  }) => {
+    preview?.openProfile({
+      handle: user.username || user.name,
+      name: user.name,
+      avatarUrl: user.avatarUrl,
+      frame: user.frame,
+    });
+  };
+
   return (
     <div className="flex flex-col min-h-0 h-full">
       <header className="flex items-start gap-2.5 px-4 py-3 border-b border-slate-200/70">
-        <UserAvatar
-          name={post.userName}
-          avatarUrl={post.avatarUrl}
-          frame={post.avatarFrame}
-          sizeClass="w-9 h-9"
-          textSizeClass="text-xs"
-        />
+        <button
+          type="button"
+          onClick={() =>
+            openUser({
+              username: post.username,
+              name: post.userName,
+              avatarUrl: post.avatarUrl,
+              frame: post.avatarFrame,
+            })
+          }
+          title="Lihat profil"
+          className="shrink-0 rounded-full cursor-pointer"
+        >
+          <UserAvatar
+            name={post.userName}
+            avatarUrl={post.avatarUrl}
+            frame={post.avatarFrame}
+            sizeClass="w-9 h-9"
+            textSizeClass="text-xs"
+          />
+        </button>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="text-sm font-extrabold text-slate-900 truncate">
+            <button
+              type="button"
+              onClick={() =>
+                openUser({
+                  username: post.username,
+                  name: post.userName,
+                  avatarUrl: post.avatarUrl,
+                  frame: post.avatarFrame,
+                })
+              }
+              className="text-sm font-extrabold text-slate-900 truncate hover:text-rose-600 hover:underline cursor-pointer"
+            >
               {post.userName}
-            </span>
+            </button>
             {post.username && (
               <span className="text-[11px] font-mono text-slate-400 truncate">
                 @{post.username}
@@ -302,19 +343,44 @@ export const FeedThread: React.FC<FeedThreadProps> = ({
           <div className="space-y-2.5">
             {replies.map((reply) => (
               <div key={reply.id} className="flex items-start gap-2 group">
-                <UserAvatar
-                  name={reply.userName}
-                  avatarUrl={reply.avatarUrl}
-                  frame={reply.avatarFrame}
-                  sizeClass="w-7 h-7"
-                  textSizeClass="text-[10px]"
-                  ringClass=""
-                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    openUser({
+                      username: reply.username,
+                      name: reply.userName,
+                      avatarUrl: reply.avatarUrl,
+                      frame: reply.avatarFrame,
+                    })
+                  }
+                  title="Lihat profil"
+                  className="shrink-0 rounded-full cursor-pointer"
+                >
+                  <UserAvatar
+                    name={reply.userName}
+                    avatarUrl={reply.avatarUrl}
+                    frame={reply.avatarFrame}
+                    sizeClass="w-7 h-7"
+                    textSizeClass="text-[10px]"
+                    ringClass=""
+                  />
+                </button>
                 <div className="min-w-0 flex-1 rounded-xl bg-slate-50/80 border border-slate-200/70 px-3 py-2 space-y-1.5">
                   <div className="flex items-baseline gap-1.5 flex-wrap">
-                    <span className="text-[11px] font-extrabold text-slate-800 truncate">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openUser({
+                          username: reply.username,
+                          name: reply.userName,
+                          avatarUrl: reply.avatarUrl,
+                          frame: reply.avatarFrame,
+                        })
+                      }
+                      className="text-[11px] font-extrabold text-slate-800 truncate hover:text-rose-600 hover:underline cursor-pointer"
+                    >
                       {reply.userName}
-                    </span>
+                    </button>
                     <span className="text-[10px] text-slate-400">
                       {formatFeedTime(reply.createdAt)}
                     </span>
