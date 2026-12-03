@@ -11,6 +11,8 @@ export interface ExerciseCard {
   kind: string;
   label: string;
   section: string;
+  bucket: 'mojigoi' | 'bunpou' | 'dokkai' | string;
+  task: string;
   no: number;
   q: string;
   o: string[];
@@ -25,11 +27,24 @@ export interface ExerciseBank {
 }
 
 export const SECTION_LABELS: Record<string, string> = {
+  mojigoi: '文字・語彙',
+  bunpou: '文法',
+  dokkai: '読解',
   vocab: '文字・語彙',
   grammar: '文法',
   reading: '読解',
   misc: 'その他',
 };
+
+/** Subdeck gaya Anki. */
+export const SECTION_NAMES: Record<string, string> = {
+  mojigoi: 'Mojigoi',
+  bunpou: 'Bunpou',
+  dokkai: 'Dokkai',
+  misc: 'Lainnya',
+};
+
+export const SECTION_ORDER = ['mojigoi', 'bunpou', 'dokkai', 'misc'];
 
 const cache = new Map<JlptLevel, ExerciseBank>();
 const inflight = new Map<JlptLevel, Promise<ExerciseBank>>();

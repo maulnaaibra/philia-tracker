@@ -18,6 +18,8 @@ import toast from 'react-hot-toast';
 import {
   JLPT_LEVELS,
   SECTION_LABELS,
+  SECTION_NAMES,
+  SECTION_ORDER,
   loadLevelBank,
   statCards,
   type ExerciseBank,
@@ -128,6 +130,7 @@ export const ExerciseSection: React.FC<ExerciseSectionProps> = ({ userId }) => {
     deckKey: string;
     level: JlptLevel;
     exam?: string;
+    section?: string;
     label: string;
   }>(null);
   const cardShownAtRef = useRef(Date.now());
@@ -292,6 +295,13 @@ export const ExerciseSection: React.FC<ExerciseSectionProps> = ({ userId }) => {
     return [...byExam.entries()]
       .map(([exam, list]) => {
         const stat = statCards(list, states);
+        const sections = SECTION_ORDER.filter((section) =>
+          list.some((card) => card.bucket === section)
+        ).map((section) => {
+          const sectionCards = list.filter((card) => card.bucket === section);
+          const sectionStat = statCards(sectionCards, states);
+          return { section, ...sectionStat, total: sectionCards.length };
+        });
         return {
           exam,
           key: `exam:${exam}`,
@@ -300,6 +310,7 @@ export const ExerciseSection: React.FC<ExerciseSectionProps> = ({ userId }) => {
             (list[0]?.label ?? exam),
           year: list[0]?.year ?? '',
           kind: list[0]?.kind ?? 'ujian',
+          sections,
           ...stat,
           total: list.length,
         };
@@ -340,7 +351,7 @@ export const ExerciseSection: React.FC<ExerciseSectionProps> = ({ userId }) => {
       const cards = (banks[level]?.cards ?? []).filter(
         (card) =>
           (!exam || card.exam === exam) &&
-          (!opts?.section || card.section === opts.section)
+          (!opts?.section || card.bucket === opts.section)
       );
       if (cards.length === 0) return;
       const now = Date.now();
@@ -529,8 +540,16 @@ export const ExerciseSection: React.FC<ExerciseSectionProps> = ({ userId }) => {
     saveDeckPrefs(next);
   };
 
-  const deckCardsFor = (level: JlptLevel, exam?: string) =>
-    (banks[level]?.cards ?? []).filter((card) => !exam || card.exam === exam);
+  const deckCardsFor = (
+    level: JlptLevel,
+    exam?: string,
+    section?: string
+  ) =>
+    (banks[level]?.cards ?? []).filter(
+      (card) =>
+        (!exam || card.exam === exam) &&
+        (!section || card.bucket === section)
+    );
 
   const retentionForCards = (cards: ExerciseCard[]): number | null => {
     const ids = new Set(cards.map((card) => card.id));
@@ -547,8 +566,13 @@ export const ExerciseSection: React.FC<ExerciseSectionProps> = ({ userId }) => {
     return total > 0 ? Math.round((good / total) * 100) : null;
   };
 
-  const exportDeck = (level: JlptLevel, exam: string | undefined, label: string) => {
-    const cards = deckCardsFor(level, exam);
+  const exportDeck = (
+    level: JlptLevel,
+    exam: string | undefined,
+    label: string,
+    section?: string
+  ) => {
+    const cards = deckCardsFor(level, exam, section);
     const lines = cards.map((card) => {
       const front = `${card.q}\n\n${card.o
         .map((option, i) => `${i + 1}. ${option}`)
@@ -573,9 +597,12 @@ export const ExerciseSection: React.FC<ExerciseSectionProps> = ({ userId }) => {
     action: DeckMenuAction,
     level: JlptLevel,
     exam: string | undefined,
-    label: string
+    label: string,
+    section?: string
   ) => {
-    const key = exam ? `exam:${exam}` : `level:${level}`;
+    const key = `${exam ? `exam:${exam}` : `level:${level}`}${
+      section ? `::${section}` : ''
+    }`;
     if (action === 'moveUp') {
       if (exam) {
         const scope = `level:${level}`;
@@ -599,7 +626,7 @@ export const ExerciseSection: React.FC<ExerciseSectionProps> = ({ userId }) => {
       return;
     }
     if (action === 'export') {
-      exportDeck(level, exam, label);
+      exportDeck(level, exam, label, section);
       return;
     }
     if (action === 'delete') {
@@ -615,21 +642,23 @@ export const ExerciseSection: React.FC<ExerciseSectionProps> = ({ userId }) => {
     }
     if (action === 'newSubdeck') {
       toast(
-        'Subdeck kustom belum didukung — pakai "Custom study" untuk memfilter per bagian (文脈/文法/読解).'
+        'Subdeck kustom belum didukung â€” pakai "Custom study" untuk memfilter per bagian (æ–‡è„ˆ/æ–‡æ³•/èª­è§£).'
       );
       return;
     }
-    setDialog({ action, deckKey: key, level, exam, label });
+    setDialog({ action, deckKey: key, level, exam, section, label });
   };
 
-  const dialogCards = dialog ? deckCardsFor(dialog.level, dialog.exam) : [];
+  const dialogCards = dialog
+    ? deckCardsFor(dialog.level, dialog.exam, dialog.section)
+    : [];
   const dialogStats = statCards(dialogCards, states);
 
   if (loading) {
     return (
       <div className="card-pro p-10 flex items-center justify-center gap-2 text-sm text-slate-500">
         <Loader2 className="w-4 h-4 animate-spin" />
-        Memuat bank soal (N5–N1)…
+        Memuat bank soal (N5â€“N1)â€¦
       </div>
     );
   }
@@ -664,7 +693,7 @@ export const ExerciseSection: React.FC<ExerciseSectionProps> = ({ userId }) => {
             Latihan
           </h2>
           <p className="text-xs sm:text-sm text-slate-500 app-canvas-subtitle">
-            Bank soal JLPT N5–N1 per tahun · penjadwalan FSRS-7 · dua tombol
+            Bank soal JLPT N5â€“N1 per tahun Â· penjadwalan FSRS-7 Â· dua tombol
             Again / Good
           </p>
         </div>
@@ -705,7 +734,7 @@ export const ExerciseSection: React.FC<ExerciseSectionProps> = ({ userId }) => {
                 <input
                   value={look.bgUrl}
                   onChange={(e) => updateLook({ bgUrl: e.target.value })}
-                  placeholder="https://… atau kosongkan"
+                  placeholder="https://â€¦ atau kosongkan"
                   className="flex-1 px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px] font-mono focus:outline-none focus:border-rose-500"
                 />
                 <button
@@ -845,9 +874,11 @@ export const ExerciseSection: React.FC<ExerciseSectionProps> = ({ userId }) => {
           level={view.level}
           rows={examRows}
           onBack={() => setView({ kind: 'home' })}
-          onStart={(exam) => startSession(view.level, exam)}
-          onMenu={(action, exam, label) =>
-            handleMenu(action, view.level, exam, label)
+          onStart={(exam, section) =>
+            startSession(view.level, exam, section ? { section } : undefined)
+          }
+          onMenu={(action, exam, label, section) =>
+            handleMenu(action, view.level, exam, label, section)
           }
         />
       )}
@@ -880,7 +911,7 @@ export const ExerciseSection: React.FC<ExerciseSectionProps> = ({ userId }) => {
             Sesi selesai!
           </h2>
           <p className="text-xs text-slate-500">
-            {session.stats.answered} soal · Again {session.stats.again} · Good{' '}
+            {session.stats.answered} soal Â· Again {session.stats.again} Â· Good{' '}
             {session.stats.good}
           </p>
           <div className="flex justify-center gap-2 pt-1">
@@ -921,7 +952,7 @@ export const ExerciseSection: React.FC<ExerciseSectionProps> = ({ userId }) => {
       {dialog?.action === 'custom' && (
         <CustomStudyModal
           onClose={() => setDialog(null)}
-          sections={[...new Set(dialogCards.map((card) => card.section))]}
+          sections={[...new Set(dialogCards.map((card) => card.bucket))]}
           onStart={(mode, count, section) => {
             const target = dialog;
             setDialog(null);
@@ -1029,7 +1060,7 @@ const HomeView: React.FC<{
             {today.answers}
           </div>
           <div className="text-[11px] text-slate-500">
-            jawaban · {today.minutes} menit
+            jawaban Â· {today.minutes} menit
           </div>
         </div>
         <div className="card-pro p-4 space-y-1">
@@ -1037,7 +1068,7 @@ const HomeView: React.FC<{
             Retensi 30 hari
           </div>
           <div className="text-3xl font-extrabold font-mono text-slate-900">
-            {retention === null ? '—' : `${retention}%`}
+            {retention === null ? 'â€”' : `${retention}%`}
           </div>
           <div className="text-[11px] text-slate-500">Good / (Again+Good)</div>
         </div>
@@ -1080,9 +1111,9 @@ const HomeView: React.FC<{
       <div className="space-y-2">
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-extrabold text-slate-900">
-            Deck · {levelRows.reduce((n, r) => n + r.total, 0)} kartu
+            Deck Â· {levelRows.reduce((n, r) => n + r.total, 0)} kartu
           </h3>
-          <span className="text-[11px] text-slate-500">N5 → N1</span>
+          <span className="text-[11px] text-slate-500">N5 â†’ N1</span>
           {hiddenCount > 0 && (
             <button
               type="button"
@@ -1188,7 +1219,7 @@ const HomeView: React.FC<{
                 {rwkvStatus === 'on'
                   ? 'RWKV siap'
                   : rwkvStatus === 'checking'
-                    ? 'Cek service…'
+                    ? 'Cek serviceâ€¦'
                     : 'RWKV tidak aktif'}
               </span>
               <span className="text-[10px] text-slate-500 font-mono truncate">
@@ -1233,14 +1264,27 @@ const LevelView: React.FC<{
     fresh: number;
     due: number;
     learned: number;
+    sections: Array<{
+      section: string;
+      total: number;
+      fresh: number;
+      due: number;
+      learned: number;
+    }>;
   }>;
   onBack: () => void;
-  onStart: (exam?: string) => void;
-  onMenu: (action: DeckMenuAction, exam: string, label: string) => void;
+  onStart: (exam?: string, section?: string) => void;
+  onMenu: (
+    action: DeckMenuAction,
+    exam: string,
+    label: string,
+    section?: string
+  ) => void;
 }> = ({ level, rows, onBack, onStart, onMenu }) => {
   const [openYear, setOpenYear] = useState<string | null>(
     rows[0]?.year ?? null
   );
+  const [openPaper, setOpenPaper] = useState<string | null>(null);
   const years = [...new Set(rows.map((r) => r.year))];
   const totalDue = rows.reduce((n, r) => n + r.due, 0);
   const totalFresh = rows.reduce((n, r) => n + r.fresh, 0);
@@ -1260,7 +1304,8 @@ const LevelView: React.FC<{
             JLPT {level}
           </div>
           <div className="text-[11px] text-slate-500">
-            {rows.length} paper · {rows.reduce((n, r) => n + r.total, 0)} soal
+            {rows.length} paper Â· {rows.reduce((n, r) => n + r.total, 0)} soal Â·
+            per tahun & per bagian
           </div>
         </div>
         <button
@@ -1308,18 +1353,23 @@ const LevelView: React.FC<{
                 {items.map((row) => {
                   const pct =
                     row.total > 0 ? (row.learned / row.total) * 100 : 0;
+                  const paperOpen = openPaper === row.exam;
                   return (
-                    <div
-                      key={row.exam}
-                      className="w-full px-3.5 py-1.5 flex items-center gap-1 hover:bg-slate-50"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => onStart(row.exam)}
-                        className="flex items-center gap-3 flex-1 min-w-0 text-left py-1 cursor-pointer"
-                      >
-                        <div className="min-w-0 flex-1">
+                    <div key={row.exam} className="px-2">
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setOpenPaper(paperOpen ? null : row.exam)
+                          }
+                          className="flex-1 min-w-0 text-left py-2.5 px-1.5 cursor-pointer"
+                        >
                           <div className="flex items-center gap-2">
+                            <ChevronDown
+                              className={`w-3.5 h-3.5 text-slate-400 transition-transform ${
+                                paperOpen ? '' : '-rotate-90'
+                              }`}
+                            />
                             <span className="text-xs font-bold text-slate-800 truncate">
                               {row.label}
                             </span>
@@ -1328,29 +1378,105 @@ const LevelView: React.FC<{
                                 {row.kind}
                               </span>
                             )}
+                            <span className="text-[10px] font-mono text-slate-400">
+                              {row.learned}/{row.total}
+                            </span>
                           </div>
-                          <div className="h-1 rounded-full bg-slate-100 mt-1.5 overflow-hidden">
+                          <div className="h-1 rounded-full bg-slate-100 mt-1.5 ml-5 overflow-hidden">
                             <div
                               className="h-full rounded-full bg-rose-500"
                               style={{ width: `${Math.max(2, pct)}%` }}
                             />
                           </div>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onStart(row.exam)}
+                          title="Latih semua bagian paper ini"
+                          className="p-2 rounded-lg text-rose-600 hover:bg-rose-50 cursor-pointer"
+                        >
+                          <Play className="w-3.5 h-3.5" />
+                        </button>
+                        <DeckMenuButton
+                          onAction={(action) =>
+                            onMenu(action, row.exam, row.label)
+                          }
+                        />
+                      </div>
+
+                      {paperOpen && (
+                        <div className="pb-2 pl-5 space-y-1">
+                          {row.sections.map((sec) => {
+                            const secPct =
+                              sec.total > 0
+                                ? (sec.learned / sec.total) * 100
+                                : 0;
+                            return (
+                              <div
+                                key={sec.section}
+                                className="flex items-center gap-1 rounded-xl bg-slate-50/70 border border-slate-100 pr-1"
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onStart(row.exam, sec.section)
+                                  }
+                                  className="flex-1 min-w-0 text-left px-2.5 py-1.5 cursor-pointer"
+                                >
+                                  <div className="flex items-center gap-2">
+                                    <span className="text-[11px] font-bold text-slate-700">
+                                      {SECTION_NAMES[sec.section] ??
+                                        sec.section}
+                                    </span>
+                                    <span className="text-[9px] text-slate-400">
+                                      {SECTION_LABELS[sec.section] ?? ''}
+                                    </span>
+                                    <span className="text-[10px] font-mono text-slate-400">
+                                      {sec.learned}/{sec.total}
+                                    </span>
+                                    {sec.due > 0 && (
+                                      <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-rose-50 text-rose-700">
+                                        {sec.due} due
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="h-1 rounded-full bg-slate-200/70 mt-1 overflow-hidden">
+                                    <div
+                                      className="h-full rounded-full bg-emerald-500"
+                                      style={{
+                                        width: `${Math.max(2, secPct)}%`,
+                                      }}
+                                    />
+                                  </div>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onStart(row.exam, sec.section)
+                                  }
+                                  className="p-1.5 rounded-lg text-emerald-600 hover:bg-emerald-50 cursor-pointer"
+                                  title={`Latih ${SECTION_NAMES[sec.section] ?? sec.section}`}
+                                >
+                                  <Play className="w-3 h-3" />
+                                </button>
+                                <DeckMenuButton
+                                  onAction={(action) =>
+                                    onMenu(
+                                      action,
+                                      row.exam,
+                                      `${row.label} Â· ${
+                                        SECTION_NAMES[sec.section] ??
+                                        sec.section
+                                      }`,
+                                      sec.section
+                                    )
+                                  }
+                                />
+                              </div>
+                            );
+                          })}
                         </div>
-                        <div className="text-right shrink-0">
-                          <div className="text-[10px] font-mono text-slate-500">
-                            {row.learned}/{row.total}
-                          </div>
-                          <div className="text-[10px] font-bold text-rose-600">
-                            {row.due + Math.min(row.fresh, NEW_PER_SESSION)} siap
-                          </div>
-                        </div>
-                        <Play className="w-3.5 h-3.5 text-slate-300" />
-                      </button>
-                      <DeckMenuButton
-                        onAction={(action) =>
-                          onMenu(action, row.exam, row.label)
-                        }
-                      />
+                      )}
                     </div>
                   );
                 })}
@@ -1399,10 +1525,10 @@ const ReviewView: React.FC<{
           {session.index + 1}/{session.queue.length}
         </span>
         <span className="px-2 py-1 rounded-lg bg-rose-50 text-[11px] font-bold text-rose-700">
-          {card.level} · {card.label}
+          {card.level} Â· {card.label}
         </span>
         <span className="px-2 py-1 rounded-lg bg-slate-50 text-[11px] font-bold text-slate-600">
-          {SECTION_LABELS[card.section] ?? card.section} · No {card.no}
+          {SECTION_NAMES[card.bucket] ?? card.bucket} Â· No {card.no}
         </span>
         {typeof rwkvScore === 'number' && (
           <span className="px-2 py-1 rounded-lg bg-violet-50 text-[11px] font-bold text-violet-700 font-mono">
@@ -1499,7 +1625,7 @@ const ReviewView: React.FC<{
               </button>
             </div>
             <p className="text-[10px] text-slate-400">
-              Pintasan: 1–4 pilih jawaban · 1 = Again, 2/Enter = Good
+              Pintasan: 1â€“4 pilih jawaban Â· 1 = Again, 2/Enter = Good
             </p>
           </div>
         )}
@@ -1507,3 +1633,4 @@ const ReviewView: React.FC<{
     </div>
   );
 };
+

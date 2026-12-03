@@ -80,7 +80,23 @@ ARTICLE_RE = re.compile(
     r'<article class="question[^"]*"(?P<attrs>[^>]*)>(?P<body>.*?)</article>',
     re.S,
 )
+SECTION_RE = re.compile(
+    r'<section class="exam-section[^"]*"(?P<attrs>[^>]*)>', re.S
+)
 ATTR_RE = re.compile(r'data-([a-z-]+)="([^"]*)"')
+
+TASK_BUCKET = {
+    "reading_test": "mojigoi",
+    "orthography_test": "mojigoi",
+    "vocabulary": "mojigoi",
+    "paraphrase": "mojigoi",
+    "usage": "mojigoi",
+    "grammar": "bunpou",
+    "sentence_composition": "bunpou",
+    "cloze": "bunpou",
+    "reading": "dokkai",
+    "information_retrieval": "dokkai",
+}
 STEM_RE = re.compile(r'<div class="question-content"[^>]*>(?P<html>.*?)</div>', re.S)
 OPTION_RE = re.compile(
     r'<label class="option"[^>]*>.*?</label>', re.S
@@ -100,6 +116,11 @@ def parse_paper(html: str) -> list[dict]:
         stem = STEM_RE.search(body)
         if not stem:
             continue
+        # task dari <section class="exam-section" data-task="..."> terdekat sebelumnya
+        task = ""
+        for section in SECTION_RE.finditer(html, 0, match.start()):
+            section_attrs = dict(ATTR_RE.findall(section.group("attrs")))
+            task = section_attrs.get("task", task)
         options = []
         for opt in OPTION_RE.finditer(body):
             text = OPTION_TEXT_RE.search(opt.group(0))
@@ -121,6 +142,8 @@ def parse_paper(html: str) -> list[dict]:
                 "options": options,
                 "key": key,
                 "section": qid.split("-")[0] if "-" in qid else "misc",
+                "task": task,
+                "bucket": TASK_BUCKET.get(task, "mojigoi"),
             }
         )
     return items
@@ -197,6 +220,8 @@ def main() -> None:
                         "id": f"{name}-{item['id'] or index}",
                         **meta,
                         "section": item["section"],
+                        "bucket": item["bucket"],
+                        "task": item["task"],
                         "no": index,
                         "q": item["stem"],
                         "o": item["options"],
