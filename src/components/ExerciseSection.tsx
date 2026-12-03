@@ -461,11 +461,11 @@ export const ExerciseSection: React.FC<ExerciseSectionProps> = ({ userId }) => {
   }
 
   return (
-    <div className="relative space-y-4">
+    <div className="relative isolate space-y-4">
       {look.bgUrl && (
         <div
           aria-hidden="true"
-          className="pointer-events-none fixed inset-0 -z-10 bg-cover bg-center"
+          className="pointer-events-none absolute inset-0 -z-10 bg-cover bg-center rounded-2xl"
           style={{
             backgroundImage: `url(${look.bgUrl})`,
             opacity: look.bgOpacity,
