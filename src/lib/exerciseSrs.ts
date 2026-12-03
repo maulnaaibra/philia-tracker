@@ -81,9 +81,47 @@ function reviveCard(raw: string): FsrsCard {
 }
 
 const STORE_PREFIX = 'philia_exercise_v3:';
+const LOG_PREFIX = 'philia_exercise_log_v1:';
 
 function storageKey(userId: string): string {
   return `${STORE_PREFIX}${userId || 'guest'}`;
+}
+
+function logKey(userId: string): string {
+  return `${LOG_PREFIX}${userId || 'guest'}`;
+}
+
+export interface ReviewEvent {
+  cardId: string;
+  deck: string;
+  rating: Rating;
+  at: string;
+  /** state FSRS sebelum jawaban: 0 new, 1 learning, 2 review, 3 relearning */
+  state: number;
+  elapsedDays: number;
+  elapsedSeconds: number;
+  durationSeconds: number;
+}
+
+export function loadReviewLog(userId: string): ReviewEvent[] {
+  try {
+    const raw = localStorage.getItem(logKey(userId));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as ReviewEvent[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function appendReviewLog(userId: string, event: ReviewEvent): void {
+  try {
+    const log = loadReviewLog(userId);
+    log.push(event);
+    localStorage.setItem(logKey(userId), JSON.stringify(log.slice(-5000)));
+  } catch {
+    // abaikan
+  }
 }
 
 export function loadReviewStates(userId: string): Record<string, ReviewState> {
@@ -126,6 +164,38 @@ function dueIso(card: FsrsCard): string {
   const value = (card as { dueAt?: Date; due?: Date }).dueAt ??
     (card as { due?: Date }).due;
   return (value instanceof Date ? value : new Date()).toISOString();
+}
+
+/** Info ringkas kartu FSRS (untuk log & fitur RWKV). */
+export function cardMeta(state: ReviewState | undefined): {
+  state: number;
+  lastReviewAt: Date | null;
+  reps: number;
+  stability: number;
+  difficulty: number;
+} {
+  if (!state) {
+    return {
+      state: 0,
+      lastReviewAt: null,
+      reps: 0,
+      stability: 0,
+      difficulty: 0,
+    };
+  }
+  try {
+    const card = reviveCard(state.card);
+    return {
+      state: Number(card?.state ?? 0),
+      lastReviewAt:
+        card?.lastReviewAt instanceof Date ? card.lastReviewAt : null,
+      reps: Number(card?.reps ?? 0),
+      stability: Number(card?.stability ?? 0),
+      difficulty: Number(card?.difficulty ?? 0),
+    };
+  } catch {
+    return { state: 0, lastReviewAt: null, reps: 0, stability: 0, difficulty: 0 };
+  }
 }
 
 /** Terapkan rating → state baru (FSRS-7). */

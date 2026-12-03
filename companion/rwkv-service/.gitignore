@@ -1,0 +1,6 @@
+# Bobot RWKV tidak ikut repo (11 MB, AGPL). Unduh dengan:
+#   powershell -ExecutionPolicy Bypass -File fetch_model.ps1
+model/
+.venv/
+__pycache__/
+*.pyc
