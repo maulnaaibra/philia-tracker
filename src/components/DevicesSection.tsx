@@ -1498,19 +1498,20 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
           )}
 
           {ankiNeedsLocalNetworkPermission && (
-            <div className="rounded-xl bg-sky-50 border border-sky-200 p-3 text-[11px] text-sky-900 space-y-2">
-              <div className="font-bold">
+            <div className="rounded-xl bg-white border border-slate-300 p-3 text-[11px] text-slate-800 space-y-2 shadow-sm">
+              <div className="font-bold text-slate-900">
                 Browser memblokir akses ke jaringan lokal
               </div>
-              <p className="leading-relaxed">
+              <p className="leading-relaxed text-slate-700">
                 Chrome 141+ minta izin dulu sebelum web publik boleh menghubungi{' '}
                 <span className="font-mono">127.0.0.1</span>. Anki-nya sendiri
                 tidak bermasalah.
               </p>
-              <ol className="list-decimal pl-4 space-y-1">
+              <ol className="list-decimal pl-4 space-y-1 text-slate-700">
                 <li>
                   Klik ikon{' '}
-                  <span className="font-mono font-bold">&#9432;</span> di kiri
+                  <span className="font-mono font-bold">&#9432;</span> /{' '}
+                  <span className="font-mono font-bold">&#128274;</span> di kiri
                   address bar (sebelah URL).
                 </li>
                 <li>
@@ -1520,7 +1521,7 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
                   Klik <b>Test Koneksi</b> lagi.
                 </li>
               </ol>
-              <p className="text-[10px] leading-relaxed">
+              <p className="text-[10px] leading-relaxed text-slate-600">
                 Belum muncul? Buka{' '}
                 <span className="font-mono">
                   chrome://settings/content/localNetworkAccess
@@ -1532,7 +1533,7 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
                 type="button"
                 disabled={checkingAnki}
                 onClick={() => void handleTestAnki(false)}
-                className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-bold inline-flex items-center gap-1.5 disabled:opacity-60 cursor-pointer"
+                className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold inline-flex items-center gap-1.5 disabled:opacity-60 cursor-pointer"
               >
                 {checkingAnki ? (
                   <Loader2 className="w-3 h-3 animate-spin" />

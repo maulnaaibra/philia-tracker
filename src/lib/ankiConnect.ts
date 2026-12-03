@@ -164,23 +164,38 @@ export async function invokeAnki<T>(
   const cleanAnkiUrl = ankiUrl.trim().replace(/\/+$/, '') || DEFAULT_ANKI_URL;
   const payload = JSON.stringify({ action, version: 6, params });
 
-  try {
-    const direct = await postJson<AnkiConnectResponse<T>>(cleanAnkiUrl, payload);
-    if (direct.error) throw new Error(direct.error);
-    return { result: direct.result, viaProxy: false };
-  } catch (directErr) {
-    if (!companionUrl) {
-      throw directErr;
-    }
-    const proxyBase = companionUrl.trim().replace(/\/+$/, '');
-    const proxied = await postJson<AnkiConnectResponse<T>>(
-      `${proxyBase}/anki`,
-      payload,
-      { 'X-Anki-Url': cleanAnkiUrl }
-    );
-    if (proxied.error) throw new Error(proxied.error);
-    return { result: proxied.result, viaProxy: true };
+  const hosts = [cleanAnkiUrl];
+  if (cleanAnkiUrl.includes('127.0.0.1')) {
+    hosts.push(cleanAnkiUrl.replace('127.0.0.1', 'localhost'));
+  } else if (cleanAnkiUrl.includes('localhost')) {
+    hosts.push(cleanAnkiUrl.replace('localhost', '127.0.0.1'));
   }
+
+  let directErr: unknown = null;
+  for (const host of hosts) {
+    try {
+      const direct = await postJson<AnkiConnectResponse<T>>(host, payload);
+      if (direct.error) throw new Error(direct.error);
+      return { result: direct.result, viaProxy: false };
+    } catch (err) {
+      if (!directErr) directErr = err;
+      const status = (err as { status?: number })?.status;
+      // 4xx/5xx dari AnkiConnect = sudah nyambung, tidak perlu coba host lain.
+      if (status) throw err;
+    }
+  }
+
+  if (!companionUrl) {
+    throw directErr ?? new Error('Tidak bisa menghubungi AnkiConnect');
+  }
+  const proxyBase = companionUrl.trim().replace(/\/+$/, '');
+  const proxied = await postJson<AnkiConnectResponse<T>>(
+    `${proxyBase}/anki`,
+    payload,
+    { 'X-Anki-Url': cleanAnkiUrl }
+  );
+  if (proxied.error) throw new Error(proxied.error);
+  return { result: proxied.result, viaProxy: true };
 }
 
 /**
