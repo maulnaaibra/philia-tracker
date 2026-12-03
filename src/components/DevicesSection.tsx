@@ -37,6 +37,7 @@ import { PhoneTrackerCard } from './PhoneTrackerCard';
 import {
   ackCompanionSessions,
   bulkToggleCompanionRules,
+  fetchCompanionStatus,
   flushCompanionSession,
   pinCompanionWindow,
   saveCompanionConfig,
@@ -185,8 +186,21 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
 
   const handleApplyUrl = async (e: React.FormEvent) => {
     e.preventDefault();
+    const targetUrl = urlDraft.trim() || companionUrl;
     onChangeCompanionUrl(urlDraft);
     await onRefreshCompanion();
+    const fresh = await fetchCompanionStatus(targetUrl);
+    if (fresh?.ok) {
+      toast.success(
+        `Companion Agent terhubung — ${fresh.deviceName} v${fresh.version ?? '?'}`,
+        { id: 'companion-check' }
+      );
+    } else {
+      toast.error(
+        `Agent tidak merespons di ${targetUrl}. Pastikan agent sudah jalan (start-hidden.vbs).`,
+        { id: 'companion-check' }
+      );
+    }
   };
 
   const handleToggleTracking = async () => {

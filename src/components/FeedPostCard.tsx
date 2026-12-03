@@ -66,6 +66,12 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
   onOpenMedia,
 }) => {
   const [pickerOpen, setPickerOpen] = useState(false);
+  // Segarkan label waktu ("baru saja diupload" -> "1 menit lalu") tiap menit.
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const id = window.setInterval(() => setTick((t) => t + 1), 60_000);
+    return () => window.clearInterval(id);
+  }, []);
   const meta = post.contextCategory
     ? getCategoryMeta(post.contextCategory)
     : null;

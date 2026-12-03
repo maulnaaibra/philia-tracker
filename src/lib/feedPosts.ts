@@ -72,7 +72,7 @@ export function formatFeedTime(iso: string): string {
   const then = new Date(iso).getTime();
   if (!Number.isFinite(then)) return '';
   const diffSec = Math.max(0, Math.round((Date.now() - then) / 1000));
-  if (diffSec < 60) return 'baru saja';
+  if (diffSec < 60) return 'baru saja diupload';
   const min = Math.floor(diffSec / 60);
   if (min < 60) return `${min} menit lalu`;
   const hour = Math.floor(min / 60);
