@@ -384,6 +384,7 @@ export interface FeedReply {
   mediaUrl: string | null;
   mediaType: 'image' | 'video' | 'audio' | null;
   mediaPath: string | null;
+  replyToId: string | null;
   createdAt: string;
 }
 
@@ -400,6 +401,7 @@ interface FeedReplyRow {
   media_url?: string | null;
   media_type?: string | null;
   media_path?: string | null;
+  reply_to_id?: string | null;
 }
 
 function mapReplyRow(row: FeedReplyRow): FeedReply {
@@ -424,6 +426,7 @@ function mapReplyRow(row: FeedReplyRow): FeedReply {
     mediaUrl: row.media_url ?? null,
     mediaType,
     mediaPath: row.media_path ?? null,
+    replyToId: row.reply_to_id ?? null,
     createdAt: row.created_at,
   };
 }
@@ -444,7 +447,8 @@ export async function createFeedReply(
   postId: string,
   userId: string,
   body: string,
-  media?: { url: string; path: string; type: 'image' | 'video' | 'audio' } | null
+  media?: { url: string; path: string; type: 'image' | 'video' | 'audio' } | null,
+  replyToId?: string | null
 ): Promise<void> {
   const clean = body.trim().slice(0, 1000);
   if (!clean && !media) return;
@@ -455,6 +459,7 @@ export async function createFeedReply(
     media_url?: string;
     media_path?: string;
     media_type?: string;
+    reply_to_id?: string;
   } = {
     post_id: postId,
     user_id: userId,
@@ -465,6 +470,7 @@ export async function createFeedReply(
     payload.media_path = media.path;
     payload.media_type = media.type;
   }
+  if (replyToId) payload.reply_to_id = replyToId;
   const { error } = await supabase.from('feed_post_replies').insert(payload);
   if (error) throw error;
 }

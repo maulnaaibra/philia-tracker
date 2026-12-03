@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Send, MessageSquare, ArrowLeft, Search, Trash2, ImagePlus, X } from 'lucide-react';
+import { Send, MessageSquare, ArrowLeft, Search, Trash2, ImagePlus, X, Reply } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { supabase } from '../lib/supabase';
 import { UserAvatar } from './UserAvatar';
@@ -19,6 +19,7 @@ interface MessageRow {
   read_at: string | null;
   attachment_url?: string | null;
   attachment_type?: string | null;
+  reply_to_id?: string | null;
 }
 
 interface PeerProfile {
@@ -58,6 +59,7 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
     name: string;
   } | null>(null);
   const [uploadingAttachment, setUploadingAttachment] = useState(false);
+  const [replyTo, setReplyTo] = useState<MessageRow | null>(null);
   const attachmentInputRef = useRef<HTMLInputElement | null>(null);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -413,6 +415,7 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
       body: body.slice(0, 2000),
       attachment_url: attachment?.url ?? null,
       attachment_type: attachment?.type ?? null,
+      reply_to_id: replyTo?.id ?? null,
     });
     setSending(false);
     if (error) {
@@ -421,6 +424,7 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
     }
     setDraft('');
     setAttachment(null);
+    setReplyTo(null);
     await loadThread();
     await loadAll();
   };
@@ -434,6 +438,7 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
   }
 
   const selectPeer = (peer: PeerProfile) => {
+    setReplyTo(null);
     if (activePeer) {
       // Sedang di tampilan chat 3 kolom: klik langsung pindah percakapan.
       setProfiles((prev) => ({ ...prev, [peer.id]: peer }));
@@ -730,11 +735,29 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
         <div className="flex-1 min-h-0 overflow-y-auto py-3 space-y-2">
           {thread.map((message) => {
             const mine = message.sender_id === currentUserId;
+            const quoted = message.reply_to_id
+              ? (thread.find((item) => item.id === message.reply_to_id) ??
+                rows.find((item) => item.id === message.reply_to_id) ??
+                null)
+              : null;
+            const quotedMine = quoted
+              ? quoted.sender_id === currentUserId
+              : false;
             return (
               <div
                 key={message.id}
-                className={`flex animate-fade-in ${mine ? 'justify-end' : 'justify-start'}`}
+                className={`flex items-end gap-1 group animate-fade-in ${mine ? 'justify-end' : 'justify-start'}`}
               >
+                {!mine && (
+                  <button
+                    type="button"
+                    onClick={() => setReplyTo(message)}
+                    title="Balas pesan ini"
+                    className="p-1 rounded-lg text-slate-300 hover:text-rose-600 hover:bg-rose-50 opacity-0 group-hover:opacity-100 transition cursor-pointer shrink-0"
+                  >
+                    <Reply className="w-3.5 h-3.5" />
+                  </button>
+                )}
                 <div
                   className={`max-w-[80%] px-3 py-2 rounded-2xl text-xs leading-relaxed ${
                     mine
@@ -742,6 +765,27 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
                       : 'bg-slate-100 text-slate-800 rounded-bl-sm'
                   }`}
                 >
+                  {quoted && (
+                    <div
+                      className={`mb-1 px-2 py-1 rounded-lg border-l-2 ${
+                        mine
+                          ? 'bg-white/15 border-white/60 text-white/85'
+                          : 'bg-white/80 border-rose-400 text-slate-600'
+                      }`}
+                    >
+                      <div className="text-[10px] font-extrabold truncate">
+                        {quotedMine
+                          ? 'Kamu'
+                          : activePeerProfile?.full_name ||
+                            activePeerProfile?.username ||
+                            'Lawan bicara'}
+                      </div>
+                      <div className="text-[10px] truncate opacity-90">
+                        {quoted.body ||
+                          (quoted.attachment_url ? '📷 Media' : 'Pesan')}
+                      </div>
+                    </div>
+                  )}
                   {message.attachment_url &&
                     (message.attachment_type === 'video' ? (
                       <video
@@ -770,6 +814,16 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
                     </span>
                   )}
                 </div>
+                {mine && (
+                  <button
+                    type="button"
+                    onClick={() => setReplyTo(message)}
+                    title="Balas pesan ini"
+                    className="p-1 rounded-lg text-slate-300 hover:text-rose-600 hover:bg-rose-50 opacity-0 group-hover:opacity-100 transition cursor-pointer shrink-0"
+                  >
+                    <Reply className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
             );
           })}
@@ -782,6 +836,33 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
           </div>
         ) : (
           <div className="pt-3 border-t border-slate-100 space-y-2">
+            {replyTo && (
+              <div className="flex items-center gap-2 p-2 rounded-xl bg-rose-50 border border-rose-200">
+                <Reply className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                <div className="min-w-0 flex-1">
+                  <div className="text-[10px] font-extrabold text-rose-700 truncate">
+                    Membalas{' '}
+                    {replyTo.sender_id === currentUserId
+                      ? 'diri sendiri'
+                      : activePeerProfile?.full_name ||
+                        activePeerProfile?.username ||
+                        'pesan'}
+                  </div>
+                  <div className="text-[10px] text-slate-500 truncate">
+                    {replyTo.body ||
+                      (replyTo.attachment_url ? '📷 Media' : 'Pesan')}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setReplyTo(null)}
+                  title="Batalkan balasan"
+                  className="p-1 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 cursor-pointer shrink-0"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
             {attachment && (
               <div className="flex items-center gap-2 p-2 rounded-xl bg-slate-50 border border-slate-200">
                 {attachment.type === 'image' ? (

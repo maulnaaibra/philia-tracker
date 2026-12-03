@@ -7,6 +7,7 @@ import {
   Paperclip,
   Pencil,
   Plus,
+  Reply as ReplyIcon,
   Send,
   Trash2,
   X,
@@ -79,6 +80,7 @@ export const FeedThread: React.FC<FeedThreadProps> = ({
   const [editingReplyId, setEditingReplyId] = useState<string | null>(null);
   const [replyDraft, setReplyDraft] = useState('');
   const [savingReply, setSavingReply] = useState(false);
+  const [replyTarget, setReplyTarget] = useState<FeedReply | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const postId = post.id;
@@ -98,6 +100,7 @@ export const FeedThread: React.FC<FeedThreadProps> = ({
     setBodyOverride(null);
     setEditingPost(false);
     setEditingReplyId(null);
+    setReplyTarget(null);
     void load().then(() => {
       if (scrollRef.current) scrollRef.current.scrollTop = 0;
     });
@@ -135,9 +138,10 @@ export const FeedThread: React.FC<FeedThreadProps> = ({
     }
     setSending(true);
     try {
-      await createFeedReply(postId, currentUserId, body, pendingMedia);
+      await createFeedReply(postId, currentUserId, body, pendingMedia, replyTarget?.id ?? null);
       setDraft('');
       setPendingMedia(null);
+      setReplyTarget(null);
       await load();
       onReplyCountChange?.(postId, 1);
       requestAnimationFrame(() => {
@@ -507,6 +511,25 @@ export const FeedThread: React.FC<FeedThreadProps> = ({
                     )}
                   </div>
 
+                  {(() => {
+                    const quoted = reply.replyToId
+                      ? replies.find((item) => item.id === reply.replyToId)
+                      : null;
+                    if (!quoted) return null;
+                    return (
+                      <div className="rounded-lg bg-white/70 border-l-2 border-rose-400 px-2 py-1">
+                        <div className="text-[10px] font-extrabold text-rose-600 truncate">
+                          {quoted.userName}
+                          {quoted.userId === post.userId ? ' (OP)' : ''}
+                        </div>
+                        <div className="text-[10px] text-slate-500 truncate">
+                          {quoted.body ||
+                            (quoted.mediaUrl ? '📷 Media' : 'Balasan')}
+                        </div>
+                      </div>
+                    );
+                  })()}
+
                   {editingReplyId === reply.id ? (
                     <div className="space-y-1.5">
                       <textarea
@@ -573,6 +596,14 @@ export const FeedThread: React.FC<FeedThreadProps> = ({
                     />
                   )}
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setReplyTarget(reply)}
+                  title="Balas balasan ini"
+                  className="p-1 rounded text-slate-300 hover:text-rose-600 cursor-pointer opacity-0 group-hover:opacity-100 transition"
+                >
+                  <ReplyIcon className="w-3.5 h-3.5" />
+                </button>
                 {reply.userId === currentUserId && (
                   <button
                     type="button"
@@ -600,6 +631,28 @@ export const FeedThread: React.FC<FeedThreadProps> = ({
       </div>
 
       <div className="p-3 border-t border-slate-200/70 space-y-2">
+        {replyTarget && (
+          <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-rose-50 border border-rose-200">
+            <ReplyIcon className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+            <div className="min-w-0 flex-1">
+              <div className="text-[10px] font-extrabold text-rose-700 truncate">
+                Membalas {replyTarget.userName}
+              </div>
+              <div className="text-[10px] text-slate-500 truncate">
+                {replyTarget.body ||
+                  (replyTarget.mediaUrl ? '📷 Media' : 'Balasan')}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setReplyTarget(null)}
+              title="Batalkan balasan"
+              className="p-1 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 cursor-pointer shrink-0"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
         {pendingMedia && (
           <div className="relative rounded-lg overflow-hidden border border-slate-200 bg-slate-50 max-w-xs">
             {pendingMedia.type === 'video' ? (
