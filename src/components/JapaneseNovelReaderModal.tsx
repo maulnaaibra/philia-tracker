@@ -113,6 +113,7 @@ import {
 import {
   exportFullLibraryBackup,
   importFullLibraryBackup,
+  pullCloudLibraryState,
   pushCloudLibraryNow,
   scheduleCloudLibraryPush,
 } from '../lib/libraryCloudSync';
@@ -1430,6 +1431,27 @@ export const JapaneseNovelReaderModal: React.FC<
     syncReaderTheme();
     return subscribeAppearanceChanges(syncReaderTheme);
   }, [updatePrefs]);
+
+  // Sinkron progress baca lintas perangkat selama reader terbuka.
+  useEffect(() => {
+    const userId = userIdRef.current;
+    if (!userId) return;
+    void pullCloudLibraryState(userId);
+    const timer = window.setInterval(() => {
+      if (userIdRef.current) scheduleCloudLibraryPush(userIdRef.current);
+    }, 30_000);
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') {
+        scheduleCloudLibraryPush(userIdRef.current);
+      }
+    };
+    document.addEventListener('visibilitychange', onHide);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onHide);
+      scheduleCloudLibraryPush(userIdRef.current);
+    };
+  }, []);
 
   const handleAddSlideFiles = useCallback(
     async (files: FileList | File[]) => {

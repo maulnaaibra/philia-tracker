@@ -120,7 +120,7 @@ import { ProfilePreviewProvider } from '../components/ProfilePreviewProvider';
 import { fetchAvatarFrames } from '../lib/avatarFramesData';
 import { ExerciseSection } from '../components/ExerciseSection';
 import { MediaCatalogBrowser } from '../components/MediaCatalogBrowser';
-import { pullCloudLibraryState } from '../lib/libraryCloudSync';
+import { pullCloudLibraryState, startLibraryCloudAutoSync } from '../lib/libraryCloudSync';
 import { PhiliaLogo } from '../components/PhiliaLogo';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { CATALOG_TOTAL } from '../lib/mediaCovers';
@@ -498,6 +498,8 @@ export const DashboardPage: React.FC = () => {
   useEffect(() => {
     if (!user?.id) return;
     void pullCloudLibraryState(user.id);
+    const stop = startLibraryCloudAutoSync(user.id);
+    return stop;
   }, [user?.id]);
 
   const logsRef = useRef<ImmersionLog[]>([]);

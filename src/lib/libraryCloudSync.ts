@@ -384,6 +384,20 @@ async function performCloudLibraryUpsert(
     return 'local-only';
   }
   try {
+    // Gabung dulu dengan data cloud supaya perangkat yang progress-nya lebih
+    // lama tidak menimpa progress perangkat lain.
+    const { data: cloudRow, error: readError } = await supabase
+      .from('user_library_state')
+      .select('novel_progress')
+      .eq('user_id', userId)
+      .maybeSingle();
+    if (!readError && cloudRow?.novel_progress) {
+      const merged = mergeNovelProgressSnapshots(
+        cloudRow.novel_progress as Record<string, NovelProgressSnapshot>
+      );
+      await applyMergedSnapshotsToStoredBooks(merged);
+    }
+
     const { error } = await supabase.from('user_library_state').upsert(
       {
         user_id: userId,
@@ -436,4 +450,29 @@ export function scheduleCloudLibraryPush(userId?: string): void {
     cloudSyncTimer = null;
     void performCloudLibraryUpsert(userId);
   }, 1500);
+}
+
+/**
+ * Sinkron otomatis dua arah: tarik data cloud saat tab kembali aktif/fokus,
+ * saat jaringan kembali, dan tiap 2 menit. Jadi buka di HP setelah baca di
+ * laptop tetap dapat posisi terbaru.
+ */
+export function startLibraryCloudAutoSync(userId?: string): () => void {
+  if (!userId || typeof window === 'undefined') return () => {};
+  const run = () => {
+    void pullCloudLibraryState(userId);
+  };
+  const onVisible = () => {
+    if (document.visibilityState === 'visible') run();
+  };
+  window.addEventListener('focus', run);
+  window.addEventListener('online', run);
+  document.addEventListener('visibilitychange', onVisible);
+  const timer = window.setInterval(run, 120_000);
+  return () => {
+    window.removeEventListener('focus', run);
+    window.removeEventListener('online', run);
+    document.removeEventListener('visibilitychange', onVisible);
+    window.clearInterval(timer);
+  };
 }
