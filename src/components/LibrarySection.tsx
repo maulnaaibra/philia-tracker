@@ -38,9 +38,11 @@ import {
   getLibraryStorageInfo,
   importNovelFileToLibrary,
   listStoredNovelBooks,
+  loadNovelProgressMirror,
   requestPersistentLibraryStorage,
   setLastOpenedNovelKey,
   type NovelBookmark,
+  type NovelProgressSnapshot,
   type StoredNovelSummary,
 } from '../lib/epubReaderStore';
 import {
@@ -164,6 +166,12 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
   const [readerTarget, setReaderTarget] = useState<NovelReaderTarget | null>(
     null
   );
+  const [cloudOnlyNovels, setCloudOnlyNovels] = useState<
+    NovelProgressSnapshot[]
+  >([]);
+  const [missingBook, setMissingBook] = useState<NovelProgressSnapshot | null>(
+    null
+  );
 
   const refreshLibrary = useCallback(async () => {
     const [books, info] = await Promise.all([
@@ -175,6 +183,13 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
     setLastOpenedKeyState(getLastOpenedNovelKey());
     setWatchlistIds(loadUserWatchlist());
     setWatchedEpisodesMap(loadWatchedEpisodesMap());
+    const localKeys = new Set(books.map((book) => book.storageKey));
+    const mirror = loadNovelProgressMirror();
+    setCloudOnlyNovels(
+      Object.values(mirror)
+        .filter((snap) => !localKeys.has(snap.storageKey))
+        .sort((a, b) => b.updatedAt - a.updatedAt)
+    );
     setLoading(false);
   }, []);
 
@@ -771,6 +786,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
             </button>
           </div>
         ) : (
+          <div className="space-y-4">
           <div className="grid md:grid-cols-2 gap-4">
             {filteredNovels.map((sb) => {
               const pct = computeBookProgressPct(sb);
@@ -952,6 +968,63 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
               );
             })}
           </div>
+
+          {cloudOnlyNovels.length > 0 && (
+            <div className="space-y-2">
+              <div className="flex items-center gap-1.5 px-1">
+                <Cloud className="w-3.5 h-3.5 text-sky-500" />
+                <span className="text-[11px] font-extrabold uppercase tracking-wide text-slate-500">
+                  Dari perangkat lain ({cloudOnlyNovels.length})
+                </span>
+              </div>
+              <div className="grid md:grid-cols-2 gap-3">
+                {cloudOnlyNovels.map((snap) => {
+                  const pct = Math.min(
+                    100,
+                    Math.max(
+                      0,
+                      Math.round(
+                        ((snap.currentChapter + (snap.scrollRatio || 0)) /
+                          Math.max(1, snap.chapterCount)) *
+                          100
+                      )
+                    )
+                  );
+                  return (
+                    <button
+                      key={snap.storageKey}
+                      type="button"
+                      onClick={() => setMissingBook(snap)}
+                      className="card-pro p-3.5 flex items-start gap-3 text-left hover:-translate-y-0.5 hover:shadow-lg transition cursor-pointer"
+                    >
+                      <MediaCover
+                        title={snap.title}
+                        category="light_novel"
+                        className="w-14 h-20 rounded-xl shrink-0"
+                      />
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <span className="inline-flex items-center gap-1 text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-sky-50 border border-sky-200 text-sky-700">
+                          <Cloud className="w-2.5 h-2.5" />
+                          Di perangkat lain
+                        </span>
+                        <div className="text-sm font-bold text-slate-900 truncate">
+                          {snap.title}
+                        </div>
+                        <div className="text-[11px] text-slate-500">
+                          Bab {snap.currentChapter + 1}/{snap.chapterCount} •{' '}
+                          {pct}%
+                        </div>
+                        <div className="text-[11px] font-bold text-rose-600">
+                          Klik untuk info cara buka
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+          </div>
         )
       ) : watchlistItems.length === 0 ? (
         <div className="card-pro p-8 sm:p-10 text-center space-y-3">
@@ -1037,6 +1110,57 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
               </div>
             );
           })}
+        </div>
+      )}
+
+      {missingBook && (
+        <div
+          className="fixed inset-0 z-[120] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setMissingBook(null)}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl bg-white p-5 space-y-3 shadow-2xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="flex items-center gap-2">
+              <div className="p-2 rounded-xl bg-sky-50 border border-sky-200 text-sky-600">
+                <Cloud className="w-4 h-4" />
+              </div>
+              <h3 className="text-sm font-extrabold text-slate-900">
+                Buku ini ada di perangkat lain
+              </h3>
+            </div>
+            <p className="text-xs text-slate-600">
+              <b>{missingBook.title}</b> sedang dibaca di perangkat lain (Bab{' '}
+              {missingBook.currentChapter + 1},{' '}
+              {Math.min(
+                100,
+                Math.round(
+                  ((missingBook.currentChapter + (missingBook.scrollRatio || 0)) /
+                    Math.max(1, missingBook.chapterCount)) *
+                    100
+                )
+              )}
+              %). File bukunya belum ada di perangkat ini.
+            </p>
+            <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 text-[11px] text-slate-600 space-y-1">
+              <p className="font-bold text-slate-800">Cara melanjutkan:</p>
+              <p>
+                1. Import file EPUB/TXT yang sama lewat tombol “Tambah Novel”.
+              </p>
+              <p>
+                2. Posisi baca otomatis nyambung ke Bab{' '}
+                {missingBook.currentChapter + 1}.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setMissingBook(null)}
+              className="w-full btn-crimson py-2 rounded-xl text-xs font-extrabold cursor-pointer"
+            >
+              Mengerti
+            </button>
+          </div>
         </div>
       )}
 

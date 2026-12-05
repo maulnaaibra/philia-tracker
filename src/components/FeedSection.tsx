@@ -611,7 +611,7 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
       </div>
 
       {selectedPost && (
-        <div className="lg:hidden fixed inset-0 z-[70] bg-white flex flex-col">
+        <div className="lg:hidden fixed inset-0 z-[70] bg-white flex flex-col pb-[env(safe-area-inset-bottom)]">
           <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-200">
             <span className="text-sm font-extrabold text-slate-900">
               Thread jejak

@@ -630,7 +630,7 @@ export const FeedThread: React.FC<FeedThreadProps> = ({
         )}
       </div>
 
-      <div className="p-3 border-t border-slate-200/70 space-y-2">
+      <div className="p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-slate-200/70 space-y-2">
         {replyTarget && (
           <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-rose-50 border border-rose-200">
             <ReplyIcon className="w-3.5 h-3.5 text-rose-600 shrink-0" />
