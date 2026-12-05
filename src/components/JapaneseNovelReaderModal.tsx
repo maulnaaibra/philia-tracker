@@ -59,6 +59,7 @@ import toast from 'react-hot-toast';
 import {
   compressImageToDataUrl,
   loadAppearanceSettings,
+  normalizeHexColor,
   subscribeAppearanceChanges,
 } from '../lib/appearance';
 import {
@@ -1399,6 +1400,36 @@ export const JapaneseNovelReaderModal: React.FC<
     scheduleCloudLibraryPush(userIdRef.current);
     return saved;
   }, []);
+
+  // Ikuti tema web global (Tema & BG) supaya reader tidak beda warna sendiri.
+  useEffect(() => {
+    const syncReaderTheme = () => {
+      const appearance = loadAppearanceSettings();
+      const dark = appearance.darkMode;
+      const bgHex =
+        normalizeHexColor(appearance.customBgColor) ||
+        (dark ? '#0f172a' : '#ffffff');
+      const textHex =
+        normalizeHexColor(appearance.customTextColor) ||
+        (dark ? '#e5e7eb' : '#111827');
+      const nextTheme = dark ? 'charcoal' : 'light';
+      const current = prefsRef.current;
+      if (
+        current.customBgColor === bgHex &&
+        current.customTextColor === textHex &&
+        current.theme === nextTheme
+      ) {
+        return;
+      }
+      updatePrefs({
+        theme: nextTheme,
+        customBgColor: bgHex,
+        customTextColor: textHex,
+      });
+    };
+    syncReaderTheme();
+    return subscribeAppearanceChanges(syncReaderTheme);
+  }, [updatePrefs]);
 
   const handleAddSlideFiles = useCallback(
     async (files: FileList | File[]) => {

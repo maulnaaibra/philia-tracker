@@ -636,6 +636,8 @@ export function applyAppearanceToDocument(settings: AppearanceSettings): void {
     root.setAttribute('data-custom-accent', 'true');
     for (const k of ACCENT_SHADE_KEYS) {
       root.style.setProperty(`--color-rose-${k}`, acc.ramp[k]);
+      // Sky dipakai panel reader & tombol sekunder; ikut tema biar menyeluruh.
+      root.style.setProperty(`--color-sky-${k}`, acc.ramp[k]);
     }
     root.style.setProperty('--app-accent-primary', accentHex);
     root.style.setProperty('--app-accent-grad-from', acc.gradFrom);
@@ -652,6 +654,7 @@ export function applyAppearanceToDocument(settings: AppearanceSettings): void {
     root.setAttribute('data-custom-accent', 'false');
     for (const k of ACCENT_SHADE_KEYS) {
       root.style.removeProperty(`--color-rose-${k}`);
+      root.style.removeProperty(`--color-sky-${k}`);
     }
     [
       '--app-accent-primary',
