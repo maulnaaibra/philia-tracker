@@ -26,11 +26,11 @@ const MODE_INDEX: Record<ThermalCanvasMode, number> = {
 };
 
 const STYLE_INDEX: Record<WrappedVisualStyle, number> = {
-  velvet: 0,
-  dusk: 1,
-  fluted: 2,
-  fjord: 3,
-  noir: 4,
+  ocean: 0,
+  glacier: 1,
+  horizon: 2,
+  twilight: 3,
+  silver: 4,
 };
 
 const VERT_SHADER = `
@@ -79,137 +79,151 @@ float fbm(vec2 p) {
   return v;
 }
 
-// Calm low-glare chiaroscuro palette LUT (never neon rainbow)
-vec3 calmPalette(float t, vec3 shadow, vec3 midtone, vec3 highlight) {
+vec3 triPalette(float t, vec3 a, vec3 b, vec3 c) {
   t = clamp(t, 0.0, 1.0);
   if (t < 0.5) {
-    return mix(shadow, midtone, smoothstep(0.04, 0.5, t));
+    return mix(a, b, smoothstep(0.0, 0.5, t));
   }
-  return mix(midtone, highlight, smoothstep(0.5, 1.0, t));
+  return mix(b, c, smoothstep(0.5, 1.0, t));
 }
 
 void main() {
   vec2 aspect = vec2(u_res.x / max(1.0, u_res.y), 1.0);
   vec2 rawUv = (v_uv - 0.5) * aspect;
   vec2 uv = rawUv;
+  float t = u_time;
 
-  // Optical vertical fluted-glass cylindrical refraction when u_style == 2 (Fluted Glass)
+  // Optical vertical fluted-glass cylindrical refraction when u_style == 1 (Glacier Prism)
   float fluteDepth = 0.0;
-  if (abs(u_style - 2.0) < 0.5) {
+  float fluteCaustic = 0.0;
+  if (abs(u_style - 1.0) < 0.5) {
     float cols = max(20.0, floor(u_res.x / 34.0));
     float phase = fract(v_uv.x * cols);
     float lens = sin((phase - 0.5) * 3.14159);
-    uv.x += lens * 0.038 * aspect.x;
+    uv.x += lens * 0.04 * aspect.x;
     float ribCurve = smoothstep(0.0, 0.18, phase) * (1.0 - smoothstep(0.82, 1.0, phase));
-    float glassSpec = exp(-abs(phase - 0.16) * 20.0) * 0.06;
-    fluteDepth = (ribCurve - 0.5) * 0.08 + glassSpec;
+    float glassSpec = exp(-abs(phase - 0.16) * 18.0) * 0.065;
+    fluteDepth = (ribCurve - 0.5) * 0.075 + glassSpec;
+    fluteCaustic = 0.5 + 0.5 * sin(v_uv.x * 2.6 - t * 1.35 + rawUv.y * 1.2);
   }
 
-  float t = u_time;
-
-  // Dynamic dual-octave FBM domain warp so background visibly breathes & flows
-  float n1 = fbm(uv * 1.48 + vec2(t * 0.32, -t * 0.24));
-  float n2 = fbm(uv * 2.15 - vec2(t * 0.28, t * 0.34) + n1 * 0.58);
-  vec2 flowUv = uv + vec2(n1 - 0.5, n2 - 0.5) * 0.42;
+  float n1 = fbm(uv * 1.45 + vec2(t * 0.42, -t * 0.34));
+  float n2 = fbm(uv * 2.1 - vec2(t * 0.36, t * 0.44) + n1 * 0.55);
+  vec2 flowUv = uv + vec2(n1 - 0.5, n2 - 0.5) * 0.32;
   float dist = length(flowUv);
 
   float field = 0.0;
 
   if (u_mode < 0.5) {
-    // 0: waves — gliding silk ribbon + drifting chiaroscuro highlight orb
-    float silk = sin(flowUv.x * 2.35 - flowUv.y * 1.9 + n1 * 4.0 + t * 0.92) * 0.5 + 0.5;
-    vec2 orbPos = vec2(0.32 * cos(t * 0.62), 0.24 * sin(t * 0.48));
-    float orbGlow = exp(-length(flowUv - orbPos) * 2.75) * 0.55;
-    float edgeMask = smoothstep(0.04, 0.85, length(rawUv));
-    field = clamp((0.12 + 0.64 * pow(silk, 1.32)) * (0.5 + 0.5 * n2) * (0.42 + 0.58 * edgeMask) + orbGlow, 0.0, 1.0);
+    // 0: waves — two unmistakable fluid liquid-aurora silk ribbons + gliding orb
+    float wave1 = 0.24 * sin(flowUv.x * 2.0 - t * 1.35 + n1 * 1.7) - 0.14;
+    float ribbon1 = exp(-abs(flowUv.y - wave1) * 3.8);
+    float wave2 = 0.27 * cos(flowUv.x * 1.6 + t * 1.05 - n2 * 1.5) + 0.16;
+    float ribbon2 = exp(-abs(flowUv.y - wave2) * 4.2);
+    vec2 orbPos = vec2(0.58 * sin(t * 0.78), 0.30 * cos(t * 0.60));
+    float orbGlow = exp(-length(flowUv - orbPos) * 2.2) * 0.58;
+    field = clamp(ribbon1 * 0.74 + ribbon2 * 0.62 + orbGlow + n2 * 0.18, 0.0, 1.0);
   } else if (u_mode < 1.5) {
-    // 1: rings — breathing chromatic halo ring + orbiting glint
+    // 1: rings — expanding ocean ripples + orbiting glint on breathing halo
     float ang = atan(flowUv.y, flowUv.x);
-    float breath = 0.36 + 0.045 * sin(t * 0.78) + 0.03 * sin(ang * 2.0 + t * 0.9 + n1 * 2.2);
-    float ringDist = abs(dist - breath);
-    float halo = exp(-ringDist * 6.0);
-    float orbitGlint = 0.66 + 0.34 * cos(ang - t * 0.86);
-    field = clamp(halo * orbitGlint + smoothstep(0.45, 0.96, dist) * 0.22 * n1, 0.0, 1.0);
+    float ripples = pow(1.0 - abs(fract(dist * 2.0 - t * 0.45) * 2.0 - 1.0), 2.2) * 0.65;
+    float breath = 0.38 + 0.05 * sin(t * 0.92);
+    float halo = exp(-abs(dist - breath) * 5.2);
+    float comet = 0.65 + 0.35 * cos(ang - t * 1.45);
+    field = clamp(ripples * 0.58 + halo * comet + n1 * 0.16, 0.0, 1.0);
   } else if (u_mode < 2.5) {
-    // 2: prism — sweeping diagonal velvet curtain folds
-    float diag = sin((flowUv.x * 0.9 - flowUv.y * 1.2) * 3.6 + n1 * 3.4 - t * 0.86) * 0.5 + 0.5;
-    field = clamp((diag * 0.7 + n2 * 0.32) * (0.38 + 0.62 * smoothstep(0.05, 0.72, dist)), 0.0, 1.0);
+    // 2: prism — diagonal multi-color aurora silk curtains + counter-wave
+    float diagA = pow(sin((flowUv.x * 1.2 - flowUv.y * 0.85) * 3.1 - t * 1.28 + n1 * 2.1) * 0.5 + 0.5, 1.65);
+    float diagB = pow(sin((flowUv.x * 0.7 + flowUv.y * 1.1) * 2.3 + t * 0.95) * 0.5 + 0.5, 1.8);
+    field = clamp(diagA * 0.68 + diagB * 0.44 + n2 * 0.15, 0.0, 1.0);
   } else if (u_mode < 3.5) {
-    // 3: orbit — orbiting dual nebula spheres
-    vec2 p1 = vec2(-0.24 * cos(t * 0.72), 0.2 * sin(t * 0.64));
-    vec2 p2 = vec2(0.24 * cos(t * 0.72), -0.2 * sin(t * 0.64));
-    float o1 = exp(-length(flowUv - p1) * 3.6);
-    float o2 = exp(-length(flowUv - p2) * 3.6);
-    field = clamp((o1 + o2) * 0.62 + n1 * 0.24, 0.0, 1.0);
+    // 3: orbit — dual wide-orbiting multi-color aurora spheres
+    vec2 p1 = vec2(-0.36 * cos(t * 0.96), 0.24 * sin(t * 0.82));
+    vec2 p2 = vec2(0.36 * cos(t * 0.96), -0.24 * sin(t * 0.82));
+    float o1 = exp(-length(flowUv - p1) * 2.9);
+    float o2 = exp(-length(flowUv - p2) * 2.9);
+    field = clamp((o1 + o2) * 0.72 + n1 * 0.18, 0.0, 1.0);
   } else if (u_mode < 4.5) {
-    // 4: warp — slowly rotating midnight silver rays
+    // 4: warp — smoothly rotating radial aurora rays + traveling wave pulse
     float ang = atan(flowUv.y, flowUv.x);
-    float rays = pow(abs(sin(ang * 10.0 + t * 0.64 + n1 * 1.5)), 5.8);
-    float mask = smoothstep(0.12, 0.78, length(rawUv));
-    field = clamp(mask * 0.44 * n2 + smoothstep(0.45, 0.92, rays) * mask * 0.58, 0.0, 1.0);
+    float rays = pow(abs(sin(ang * 8.0 + t * 0.82 + n1 * 1.4)), 4.6);
+    float pulse = 0.5 + 0.5 * sin(dist * 6.5 - t * 2.1);
+    float mask = smoothstep(0.10, 0.82, length(rawUv));
+    field = clamp(rays * mask * 0.68 + pulse * mask * 0.34 + n2 * 0.16, 0.0, 1.0);
   } else {
-    // 5: arc — billowing twin horizon silk waves
-    float wave = sin(flowUv.x * 2.5 + t * 0.9 + n1 * 2.2) * 0.125;
-    float bandLow = exp(-abs(flowUv.y + 0.28 + wave) * 4.5);
-    float bandHigh = exp(-abs(flowUv.y - 0.34 - wave * 0.75) * 5.0);
-    field = clamp((bandLow * 0.78 + bandHigh * 0.58) * (0.58 + 0.42 * n2), 0.0, 1.0);
+    // 5: arc — flowing top & bottom horizon ribbons keeping center poster clean
+    float waveTop = 0.38 + 0.11 * sin(flowUv.x * 2.3 + t * 1.18 + n1 * 1.6);
+    float waveBot = -0.38 + 0.11 * cos(flowUv.x * 2.1 - t * 1.05 + n2 * 1.5);
+    float arcT = exp(-abs(flowUv.y - waveTop) * 4.4);
+    float arcB = exp(-abs(flowUv.y - waveBot) * 4.4);
+    field = clamp(arcT * 0.78 + arcB * 0.78 + n1 * 0.16, 0.0, 1.0);
   }
 
-  // Curated soothing dark chiaroscuro palettes with living directional sweeps
-  vec3 cShadow = vec3(0.020, 0.008, 0.040);
-  vec3 cMid = vec3(0.16, 0.055, 0.28);
-  vec3 cHigh = vec3(0.42, 0.22, 0.62);
-  float grainAmp = 0.095;
+  // Flowing multi-color spectrum coordinate decoupled from shape luminance
+  float chroma = clamp(
+    0.5 + 0.5 * sin(uv.x * 1.5 - uv.y * 1.1 + t * 0.72 + n2 * 2.2),
+    0.0,
+    1.0
+  );
+
+  vec3 cBase = vec3(0.024, 0.048, 0.098);
+  vec3 cToneA = vec3(0.10, 0.38, 0.78);
+  vec3 cToneB = vec3(0.20, 0.72, 0.92);
+  vec3 cToneC = vec3(0.34, 0.82, 0.76);
+  vec3 cCrest = vec3(0.70, 0.92, 0.98);
+  float grainAmp = 0.028;
 
   if (u_style < 0.5) {
-    // 0: Velvet Orchid — moving purple silk fold ripple across void obsidian
-    float silkRipple = smoothstep(0.14, 0.92, sin((v_uv.x * 2.4 - v_uv.y * 1.9) + t * 0.72 + n1 * 2.5) * 0.5 + 0.5);
-    field = clamp(field * 0.64 + silkRipple * 0.36, 0.0, 1.0);
-    cShadow = vec3(0.018, 0.007, 0.036);
-    cMid = vec3(0.175, 0.056, 0.32);
-    cHigh = vec3(0.50, 0.26, 0.74);
+    // 0: Philia Aurora (Ocean Blue -> Sky Cyan -> Seafoam Mint + subtle periwinkle shimmer)
+    cBase = vec3(0.024, 0.048, 0.098);
+    cToneA = vec3(0.10, 0.38, 0.78);
+    cToneB = vec3(0.20, 0.72, 0.92);
+    cToneC = mix(vec3(0.34, 0.82, 0.76), vec3(0.48, 0.52, 0.88), n1 * 0.45);
+    cCrest = vec3(0.68, 0.91, 0.99);
   } else if (u_style < 1.5) {
-    // 1: Equipp Dusk — breathing warm copper-amber horizon tide over midnight navy
-    float horizon = smoothstep(0.08, 0.94, v_uv.x * 0.52 + (1.0 - v_uv.y) * 0.48 + sin(t * 0.55) * 0.12 + (n1 - 0.5) * 0.22);
-    field = clamp(field * 0.54 + horizon * 0.46, 0.0, 1.0);
-    cShadow = vec3(0.032, 0.048, 0.090);
-    cMid = vec3(0.24, 0.132, 0.165);
-    cHigh = vec3(0.58, 0.325, 0.168);
+    // 1: Glacier Prism (Sapphire -> Ice Cyan -> Soft Lavender Mist behind optical fluted glass)
+    field = clamp(field * 0.78 + fluteCaustic * 0.24, 0.0, 1.0);
+    cBase = vec3(0.024, 0.050, 0.105);
+    cToneA = vec3(0.14, 0.38, 0.80);
+    cToneB = vec3(0.30, 0.76, 0.94);
+    cToneC = vec3(0.62, 0.54, 0.88);
+    cCrest = vec3(0.76, 0.91, 0.99);
   } else if (u_style < 2.5) {
-    // 2: Fluted Glass — horizontal optical light caustic sweep refracted through glass lenses
-    float caustic = 0.5 + 0.5 * sin(v_uv.x * 3.8 - t * 0.92 + n1 * 1.7);
-    float blushZone = smoothstep(0.25, 0.95, caustic * 0.55 + (1.0 - v_uv.y) * 0.45);
-    field = clamp(field * 0.68 + caustic * 0.32, 0.0, 1.0);
-    cShadow = vec3(0.024, 0.035, 0.070);
-    cMid = vec3(0.125, 0.245, 0.46);
-    cHigh = mix(vec3(0.30, 0.39, 0.66), vec3(0.47, 0.30, 0.45), blushZone);
-    grainAmp = 0.088;
+    // 2: Calm Horizon (Spotify-like soothing blend: Deep Teal -> Calm Mint -> Soft Peach-Coral mist)
+    cBase = vec3(0.028, 0.054, 0.084);
+    cToneA = vec3(0.09, 0.48, 0.54);
+    cToneB = vec3(0.32, 0.78, 0.70);
+    cToneC = vec3(0.84, 0.58, 0.52);
+    cCrest = vec3(0.82, 0.94, 0.90);
   } else if (u_style < 3.5) {
-    // 3: Frosted Fjord — rolling cool slate-teal mist & soft lavender-blush swells
-    field = clamp(field * 0.76 + (0.5 + 0.5 * sin(v_uv.y * 2.8 + t * 0.68 + n2 * 2.0)) * 0.24, 0.0, 1.0);
-    cShadow = vec3(0.032, 0.054, 0.096);
-    cMid = vec3(0.145, 0.325, 0.385);
-    cHigh = vec3(0.46, 0.305, 0.40);
+    // 3: Soft Twilight (Cobalt -> Soft Periwinkle -> Dewy Cyan)
+    cBase = vec3(0.028, 0.040, 0.096);
+    cToneA = vec3(0.18, 0.38, 0.84);
+    cToneB = vec3(0.48, 0.54, 0.92);
+    cToneC = vec3(0.34, 0.80, 0.90);
+    cCrest = vec3(0.76, 0.86, 0.99);
   } else {
-    // 4: Denoise Noir — fluid monochrome chiaroscuro graphite mist
-    field = clamp(field * 0.74 + (n1 - n2 + 0.5) * 0.26, 0.0, 1.0);
-    cShadow = vec3(0.020, 0.023, 0.032);
-    cMid = vec3(0.105, 0.125, 0.175);
-    cHigh = vec3(0.265, 0.305, 0.39);
-    grainAmp = 0.118;
+    // 4: Denoise Mist (Clean matte obsidian -> Cool Ice-Slate -> Silver Mist)
+    cBase = vec3(0.028, 0.036, 0.056);
+    cToneA = vec3(0.18, 0.24, 0.35);
+    cToneB = vec3(0.38, 0.48, 0.64);
+    cToneC = vec3(0.62, 0.70, 0.80);
+    cCrest = vec3(0.82, 0.87, 0.94);
+    grainAmp = 0.044;
   }
 
-  vec3 col = calmPalette(field, cShadow, cMid, cHigh);
-  col += vec3(fluteDepth * 0.55, fluteDepth * 0.6, fluteDepth * 0.72);
+  vec3 auroraHue = triPalette(chroma, cToneA, cToneB, cToneC);
+  float glowMix = smoothstep(0.04, 0.92, field);
+  vec3 col = mix(cBase, auroraHue, glowMix * 0.84);
+  col += cCrest * smoothstep(0.72, 1.0, field) * 0.16;
+  col += vec3(fluteDepth * 0.45, fluteDepth * 0.62, fluteDepth * 0.82);
 
-  // Pure isotropic analog stipple grain (zero periodic grid/moire lines)
+  // Subtle silky isotropic analog grain (zero grid/moire, never clouds colors)
   float grainFine = hash21(gl_FragCoord.xy) - 0.5;
-  float grainSub = (hash21(gl_FragCoord.xy * 0.5 + 17.3) - 0.5) * 0.45;
-  float midWeight = 0.72 + 0.5 * sin(clamp(field * 3.14159, 0.0, 3.14159));
-  col += (grainFine * grainAmp + grainSub * (grainAmp * 0.44)) * midWeight;
+  col += grainFine * grainAmp;
 
-  // Soft edge vignette so foreground typography stays crisp
-  col *= 1.0 - smoothstep(0.42, 1.1, length(rawUv)) * 0.34;
+  // Soft edge vignette so UI text stays sharp & restful
+  col *= 1.0 - smoothstep(0.48, 1.15, length(rawUv)) * 0.26;
 
   gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
 }
@@ -217,43 +231,94 @@ void main() {
 
 const CANVAS2D_FALLBACK_STYLES: Record<
   WrappedVisualStyle,
-  { bg: string; mid: string; glow: string; rim: string }
+  { bg: string; toneA: string; toneB: string; toneC: string; waveA: string; waveB: string }
 > = {
-  velvet: {
-    bg: '#06030c',
-    mid: 'rgba(82, 24, 140, 0.62)',
-    glow: 'rgba(148, 86, 224, 0.38)',
-    rim: 'rgba(42, 12, 74, 0.48)',
+  ocean: {
+    bg: '#060c18',
+    toneA: 'rgba(26, 98, 198, 0.56)',
+    toneB: 'rgba(52, 184, 236, 0.44)',
+    toneC: 'rgba(86, 210, 194, 0.38)',
+    waveA: 'rgba(125, 211, 252, 0.34)',
+    waveB: 'rgba(94, 234, 212, 0.28)',
   },
-  dusk: {
-    bg: '#090d16',
-    mid: 'rgba(72, 38, 48, 0.6)',
-    glow: 'rgba(164, 92, 48, 0.4)',
-    rim: 'rgba(24, 38, 68, 0.5)',
+  glacier: {
+    bg: '#060d1a',
+    toneA: 'rgba(36, 98, 204, 0.54)',
+    toneB: 'rgba(76, 194, 240, 0.44)',
+    toneC: 'rgba(158, 138, 224, 0.36)',
+    waveA: 'rgba(186, 230, 253, 0.32)',
+    waveB: 'rgba(167, 139, 250, 0.26)',
   },
-  fluted: {
-    bg: '#070a12',
-    mid: 'rgba(34, 68, 132, 0.6)',
-    glow: 'rgba(132, 82, 120, 0.38)',
-    rim: 'rgba(64, 88, 152, 0.44)',
+  horizon: {
+    bg: '#070e15',
+    toneA: 'rgba(22, 122, 138, 0.54)',
+    toneB: 'rgba(82, 200, 178, 0.42)',
+    toneC: 'rgba(214, 148, 132, 0.34)',
+    waveA: 'rgba(94, 234, 212, 0.30)',
+    waveB: 'rgba(242, 181, 159, 0.26)',
   },
-  fjord: {
-    bg: '#080e17',
-    mid: 'rgba(46, 102, 118, 0.58)',
-    glow: 'rgba(136, 88, 112, 0.36)',
-    rim: 'rgba(26, 56, 78, 0.48)',
+  twilight: {
+    bg: '#070a16',
+    toneA: 'rgba(46, 98, 214, 0.54)',
+    toneB: 'rgba(122, 138, 235, 0.42)',
+    toneC: 'rgba(86, 204, 230, 0.36)',
+    waveA: 'rgba(165, 180, 252, 0.32)',
+    waveB: 'rgba(103, 232, 249, 0.26)',
   },
-  noir: {
-    bg: '#06070a',
-    mid: 'rgba(42, 52, 70, 0.58)',
-    glow: 'rgba(84, 98, 122, 0.34)',
-    rim: 'rgba(22, 26, 36, 0.5)',
+  silver: {
+    bg: '#07090e',
+    toneA: 'rgba(46, 62, 88, 0.54)',
+    toneB: 'rgba(96, 122, 162, 0.42)',
+    toneC: 'rgba(158, 178, 204, 0.32)',
+    waveA: 'rgba(203, 213, 225, 0.26)',
+    waveB: 'rgba(148, 163, 184, 0.22)',
   },
 };
 
+function probeWebglSupport(): boolean {
+  try {
+    const probe = document.createElement('canvas');
+    probe.width = 4;
+    probe.height = 4;
+    const pgl = probe.getContext('webgl', { alpha: false, depth: false });
+    if (!pgl) return false;
+    const compile = (type: number, source: string) => {
+      const sh = pgl.createShader(type);
+      if (!sh) return null;
+      pgl.shaderSource(sh, source);
+      pgl.compileShader(sh);
+      if (!pgl.getShaderParameter(sh, pgl.COMPILE_STATUS)) {
+        console.warn('[PhiliaWrapped] Shader compile check failed:', pgl.getShaderInfoLog(sh));
+        pgl.deleteShader(sh);
+        return null;
+      }
+      return sh;
+    };
+    const vs = compile(pgl.VERTEX_SHADER, VERT_SHADER);
+    const fs = compile(pgl.FRAGMENT_SHADER, FRAG_SHADER);
+    const prog = vs && fs ? pgl.createProgram() : null;
+    let ok = false;
+    if (prog && vs && fs) {
+      pgl.attachShader(prog, vs);
+      pgl.attachShader(prog, fs);
+      pgl.linkProgram(prog);
+      ok = Boolean(pgl.getProgramParameter(prog, pgl.LINK_STATUS));
+      if (!ok) {
+        console.warn('[PhiliaWrapped] Shader link check failed:', pgl.getProgramInfoLog(prog));
+      }
+      pgl.deleteProgram(prog);
+    }
+    if (vs) pgl.deleteShader(vs);
+    if (fs) pgl.deleteShader(fs);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
 export const WrappedThermalCanvas: React.FC<WrappedThermalCanvasProps> = ({
   mode,
-  visualStyle = 'velvet',
+  visualStyle = 'ocean',
   paused = false,
   className = '',
 }) => {
@@ -272,7 +337,7 @@ export const WrappedThermalCanvas: React.FC<WrappedThermalCanvasProps> = ({
 
     let rafId = 0;
     let resizeObserver: ResizeObserver | null = null;
-    let timeAcc = 1.4;
+    let timeAcc = 1.6;
     let lastNow = performance.now();
 
     const syncSize = () => {
@@ -294,13 +359,16 @@ export const WrappedThermalCanvas: React.FC<WrappedThermalCanvasProps> = ({
       resizeObserver.observe(canvas.parentElement);
     }
 
-    const gl = canvas.getContext('webgl', {
-      alpha: false,
-      antialias: false,
-      depth: false,
-      stencil: false,
-      powerPreference: 'high-performance',
-    });
+    const canUseWebgl = probeWebglSupport();
+    const gl = canUseWebgl
+      ? canvas.getContext('webgl', {
+          alpha: false,
+          antialias: false,
+          depth: false,
+          stencil: false,
+          powerPreference: 'high-performance',
+        })
+      : null;
 
     if (gl) {
       const compile = (type: number, source: string) => {
@@ -325,6 +393,7 @@ export const WrappedThermalCanvas: React.FC<WrappedThermalCanvasProps> = ({
         gl.linkProgram(program);
 
         if (gl.getProgramParameter(program, gl.LINK_STATUS)) {
+          canvas.dataset.renderer = 'webgl';
           const buf = gl.createBuffer();
           gl.bindBuffer(gl.ARRAY_BUFFER, buf);
           gl.bufferData(
@@ -356,7 +425,7 @@ export const WrappedThermalCanvas: React.FC<WrappedThermalCanvasProps> = ({
             if (styleLoc) {
               gl.uniform1f(
                 styleLoc,
-                STYLE_INDEX[styleRef.current] ?? STYLE_INDEX.velvet
+                STYLE_INDEX[styleRef.current] ?? STYLE_INDEX.ocean
               );
             }
 
@@ -378,7 +447,8 @@ export const WrappedThermalCanvas: React.FC<WrappedThermalCanvasProps> = ({
       }
     }
 
-    // Canvas2D dark chiaroscuro fallback + visible orbiting aura clouds + fluted light sweep
+    // Canvas2D multi-color flowing aurora waves & orbiting orbs fallback
+    canvas.dataset.renderer = '2d';
     const ctx2d = canvas.getContext('2d');
     if (!ctx2d) {
       return () => resizeObserver?.disconnect();
@@ -395,11 +465,41 @@ export const WrappedThermalCanvas: React.FC<WrappedThermalCanvasProps> = ({
         img.data[i] = v;
         img.data[i + 1] = v;
         img.data[i + 2] = v;
-        img.data[i + 3] = 28;
+        img.data[i + 3] = 14;
       }
       gctx.putImageData(img, 0, 0);
     }
     const grainPattern = ctx2d.createPattern(grainTile, 'repeat');
+
+    const drawSineRibbon = (
+      w: number,
+      h: number,
+      yBaseRatio: number,
+      ampRatio: number,
+      freq: number,
+      phase: number,
+      color: string,
+      thickness: number
+    ) => {
+      ctx2d.save();
+      ctx2d.beginPath();
+      const step = Math.max(12, Math.round(w / 32));
+      for (let x = -20; x <= w + 20; x += step) {
+        const nx = (x / Math.max(1, w)) * Math.PI * 2 * freq;
+        const y =
+          h * yBaseRatio +
+          Math.sin(nx + phase) * (h * ampRatio) +
+          Math.cos(nx * 0.65 - phase * 0.7) * (h * ampRatio * 0.45);
+        if (x <= -20) ctx2d.moveTo(x, y);
+        else ctx2d.lineTo(x, y);
+      }
+      ctx2d.strokeStyle = color;
+      ctx2d.lineWidth = thickness;
+      ctx2d.lineCap = 'round';
+      ctx2d.globalCompositeOperation = 'screen';
+      ctx2d.stroke();
+      ctx2d.restore();
+    };
 
     const renderFallback = (now: number) => {
       const dt = Math.min(0.05, Math.max(0, (now - lastNow) / 1000));
@@ -411,46 +511,59 @@ export const WrappedThermalCanvas: React.FC<WrappedThermalCanvasProps> = ({
       const activeStyle = styleRef.current;
       const tone =
         CANVAS2D_FALLBACK_STYLES[activeStyle] ||
-        CANVAS2D_FALLBACK_STYLES.velvet;
+        CANVAS2D_FALLBACK_STYLES.ocean;
 
       ctx2d.fillStyle = tone.bg;
       ctx2d.fillRect(0, 0, w, h);
 
-      const cx1 = w * (0.42 + 0.24 * Math.cos(timeAcc * 0.72));
-      const cy1 = h * (0.36 + 0.2 * Math.sin(timeAcc * 0.58));
-      const g1 = ctx2d.createRadialGradient(cx1, cy1, 10, cx1, cy1, w * 0.62);
-      g1.addColorStop(0, tone.mid);
-      g1.addColorStop(0.52, tone.glow);
+      const cx1 = w * (0.45 + 0.28 * Math.cos(timeAcc * 0.78));
+      const cy1 = h * (0.36 + 0.22 * Math.sin(timeAcc * 0.64));
+      const g1 = ctx2d.createRadialGradient(cx1, cy1, 10, cx1, cy1, w * 0.6);
+      g1.addColorStop(0, tone.toneA);
+      g1.addColorStop(0.55, tone.toneB);
       g1.addColorStop(1, 'rgba(0, 0, 0, 0)');
       ctx2d.fillStyle = g1;
       ctx2d.fillRect(0, 0, w, h);
 
-      const cx2 = w * (0.58 - 0.24 * Math.sin(timeAcc * 0.64));
-      const cy2 = h * (0.64 - 0.2 * Math.cos(timeAcc * 0.52));
-      const g2 = ctx2d.createRadialGradient(cx2, cy2, 10, cx2, cy2, w * 0.64);
-      g2.addColorStop(0, tone.glow);
-      g2.addColorStop(0.55, tone.mid);
+      const cx2 = w * (0.55 - 0.28 * Math.sin(timeAcc * 0.68));
+      const cy2 = h * (0.62 - 0.22 * Math.cos(timeAcc * 0.56));
+      const g2 = ctx2d.createRadialGradient(cx2, cy2, 10, cx2, cy2, w * 0.62);
+      g2.addColorStop(0, tone.toneB);
+      g2.addColorStop(0.58, tone.toneC);
       g2.addColorStop(1, 'rgba(0, 0, 0, 0)');
       ctx2d.fillStyle = g2;
       ctx2d.fillRect(0, 0, w, h);
 
-      const cx3 = w * (0.5 + 0.28 * Math.sin(timeAcc * 0.46));
-      const cy3 = h * (0.5 + 0.22 * Math.cos(timeAcc * 0.42));
-      const g3 = ctx2d.createRadialGradient(cx3, cy3, 8, cx3, cy3, w * 0.52);
-      g3.addColorStop(0, tone.rim);
-      g3.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      ctx2d.fillStyle = g3;
-      ctx2d.fillRect(0, 0, w, h);
+      drawSineRibbon(
+        w,
+        h,
+        0.42,
+        0.13,
+        1.2,
+        -timeAcc * 1.3,
+        tone.waveA,
+        Math.max(36, h * 0.14)
+      );
+      drawSineRibbon(
+        w,
+        h,
+        0.58,
+        0.15,
+        0.95,
+        timeAcc * 1.05,
+        tone.waveB,
+        Math.max(42, h * 0.16)
+      );
 
-      if (activeStyle === 'fluted') {
+      if (activeStyle === 'glacier') {
         const ribW = Math.max(18, Math.round(w / 26));
         for (let rx = 0; rx < w; rx += ribW) {
-          const sweep = 0.04 + 0.035 * Math.sin(rx * 0.025 - timeAcc * 1.6);
+          const sweep = 0.04 + 0.038 * Math.sin(rx * 0.025 - timeAcc * 1.65);
           const rg = ctx2d.createLinearGradient(rx, 0, rx + ribW, 0);
-          rg.addColorStop(0, `rgba(255, 255, 255, ${sweep.toFixed(3)})`);
+          rg.addColorStop(0, `rgba(186, 230, 253, ${sweep.toFixed(3)})`);
           rg.addColorStop(0.35, 'rgba(255, 255, 255, 0.01)');
-          rg.addColorStop(0.65, 'rgba(5, 7, 13, 0.22)');
-          rg.addColorStop(1, `rgba(255, 255, 255, ${sweep.toFixed(3)})`);
+          rg.addColorStop(0.65, 'rgba(5, 11, 24, 0.2)');
+          rg.addColorStop(1, `rgba(186, 230, 253, ${sweep.toFixed(3)})`);
           ctx2d.fillStyle = rg;
           ctx2d.fillRect(rx, 0, ribW, h);
         }

@@ -98,13 +98,13 @@ const SLIDE_SHADER_MODE: Record<WrappedSlideId, ThermalCanvasMode> = {
   summary: 'arc',
 };
 
-const WRAPPED_STYLE_STORAGE_KEY = 'philia_wrapped_style_v1';
+const WRAPPED_STYLE_STORAGE_KEY = 'philia_wrapped_style_v2';
 const VALID_VISUAL_STYLES: WrappedVisualStyle[] = [
-  'velvet',
-  'dusk',
-  'fluted',
-  'fjord',
-  'noir',
+  'ocean',
+  'glacier',
+  'horizon',
+  'twilight',
+  'silver',
 ];
 
 function loadVisualStyle(): WrappedVisualStyle {
@@ -112,9 +112,9 @@ function loadVisualStyle(): WrappedVisualStyle {
     const raw = window.localStorage.getItem(
       WRAPPED_STYLE_STORAGE_KEY
     ) as WrappedVisualStyle | null;
-    return raw && VALID_VISUAL_STYLES.includes(raw) ? raw : 'velvet';
+    return raw && VALID_VISUAL_STYLES.includes(raw) ? raw : 'ocean';
   } catch {
-    return 'velvet';
+    return 'ocean';
   }
 }
 
@@ -738,11 +738,11 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
               <span className="text-zinc-300">{summary.userName}</span>
             </h2>
 
-            <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
-              Nikmati kilas balik {summary.targetLanguage}-mu dengan nuansa gelap
-              klasik bertekstur <strong className="text-white">denoise</strong>{' '}
-              yang nyaman di mata, diiringi soundtrack dari audio &amp; media
-              yang paling sering kamu putar.
+            <p className="text-xs sm:text-sm text-zinc-200 leading-relaxed">
+              Nikmati kilas balik {summary.targetLanguage}-mu dengan perpaduan
+              warna <strong className="text-sky-200">aurora sejuk</strong> yang
+              mengalir halus dan nyaman di mata, diiringi soundtrack yang
+              menyesuaikan setiap babak ceritamu.
             </p>
 
             {/* Quick Period Filter + Preview Toggle */}
@@ -1013,12 +1013,11 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                   : 'w-full h-full md:w-[430px] md:h-[min(90dvh,820px)] md:rounded-[28px] md:border md:border-white/15 shadow-2xl p-4 sm:p-5'
               }`}
             >
-              {/* Calm WebGL Chiaroscuro Shader + Pure Isotropic Grain */}
+              {/* Calm Multi-Color Fluid Aurora WebGL Shader + Soft Isotropic Grain */}
               <div className="absolute inset-0 pointer-events-none overflow-hidden rounded-[inherit]">
                 <WrappedThermalCanvas
                   mode={SLIDE_SHADER_MODE[activeSlideId]}
                   visualStyle={visualStyle}
-                  paused={paused}
                 />
               </div>
 
@@ -2159,7 +2158,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                       style={{
                         backgroundColor: (
                           WRAPPED_CARD_THEMES[cardTheme] ||
-                          WRAPPED_VISUAL_STYLES.velvet
+                          WRAPPED_VISUAL_STYLES.ocean
                         ).bg,
                       }}
                       className="pw-stagger-1 relative overflow-hidden rounded-3xl border border-white/15 p-5 space-y-4 shadow-2xl"
@@ -2167,12 +2166,12 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                       <div
                         className="absolute -inset-6 pointer-events-none pw-ambient-drift"
                         style={{
-                          background: `radial-gradient(circle at 18% 16%, ${(WRAPPED_CARD_THEMES[cardTheme] || WRAPPED_VISUAL_STYLES.velvet).glowA}, transparent 60%), radial-gradient(circle at 86% 84%, ${(WRAPPED_CARD_THEMES[cardTheme] || WRAPPED_VISUAL_STYLES.velvet).glowB}, transparent 62%)`,
+                          background: `radial-gradient(circle at 18% 16%, ${(WRAPPED_CARD_THEMES[cardTheme] || WRAPPED_VISUAL_STYLES.ocean).glowA}, transparent 58%), radial-gradient(circle at 86% 84%, ${(WRAPPED_CARD_THEMES[cardTheme] || WRAPPED_VISUAL_STYLES.ocean).glowB}, transparent 60%), radial-gradient(circle at 75% 22%, ${(WRAPPED_CARD_THEMES[cardTheme] || WRAPPED_VISUAL_STYLES.ocean).glowC}, transparent 56%)`,
                         }}
                       />
                       {(
                         WRAPPED_CARD_THEMES[cardTheme] ||
-                        WRAPPED_VISUAL_STYLES.velvet
+                        WRAPPED_VISUAL_STYLES.ocean
                       ).fluted && <div className="pw-fluted-glass" />}
                       <div className="pw-denoise-grain" />
                       <div className="relative z-10 flex items-center justify-between">

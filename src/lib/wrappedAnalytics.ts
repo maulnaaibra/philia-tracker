@@ -17,7 +17,12 @@ import {
 import { levelFromXp, logXp, type XpInfo } from '../utils/xp';
 
 export type WrappedPeriod = 'year' | 'month' | 'all';
-export type WrappedVisualStyle = 'velvet' | 'dusk' | 'fluted' | 'fjord' | 'noir';
+export type WrappedVisualStyle =
+  | 'ocean'
+  | 'glacier'
+  | 'horizon'
+  | 'twilight'
+  | 'silver';
 export type WrappedCardTheme = WrappedVisualStyle;
 export type WrappedSlideId =
   | 'intro'
@@ -1046,61 +1051,66 @@ export const WRAPPED_VISUAL_STYLES: Record<
   WrappedVisualStyle,
   WrappedVisualStyleConfig
 > = {
-  velvet: {
-    label: 'Velvet Orchid',
-    shortDesc: 'Obsidian & Sutera Ungu',
-    swatchGradient: 'linear-gradient(135deg, #07030f 0%, #2b0f4e 52%, #8a4fd1 100%)',
-    bg: '#06030c',
-    glowA: 'rgba(69, 20, 117, 0.56)',
-    glowB: 'rgba(138, 79, 209, 0.36)',
-    glowC: 'rgba(36, 9, 63, 0.5)',
-    accent: '#d8b4fe',
-    pillBg: 'rgba(216, 180, 254, 0.14)',
+  ocean: {
+    label: 'Philia Aurora',
+    shortDesc: 'Langit Cyan, Mint & Biru Malam',
+    swatchGradient:
+      'linear-gradient(135deg, #061020 0%, #1d64b8 36%, #38bdf8 68%, #5eead4 100%)',
+    bg: '#060c18',
+    glowA: 'rgba(56, 189, 248, 0.44)',
+    glowB: 'rgba(94, 234, 212, 0.34)',
+    glowC: 'rgba(129, 140, 248, 0.34)',
+    accent: '#7dd3fc',
+    pillBg: 'rgba(125, 211, 252, 0.14)',
   },
-  dusk: {
-    label: 'Equipp Dusk',
-    shortDesc: 'Midnight Navy & Amber',
-    swatchGradient: 'linear-gradient(135deg, #0d1526 0%, #3e232b 52%, #94522a 100%)',
-    bg: '#090d16',
-    glowA: 'rgba(24, 38, 68, 0.55)',
-    glowB: 'rgba(148, 82, 42, 0.42)',
-    glowC: 'rgba(62, 35, 43, 0.48)',
-    accent: '#e6b89c',
-    pillBg: 'rgba(230, 184, 156, 0.14)',
-  },
-  fluted: {
-    label: 'Fluted Glass',
-    shortDesc: 'Kaca Beralur Optik',
-    swatchGradient: 'linear-gradient(90deg, #0c162b 0%, #244787 28%, #1a2c56 50%, #586ab8 76%, #784a6d 100%)',
-    bg: '#070a12',
-    glowA: 'rgba(29, 59, 112, 0.54)',
-    glowB: 'rgba(73, 92, 166, 0.4)',
-    glowC: 'rgba(120, 74, 109, 0.34)',
-    accent: '#bfdbfe',
-    pillBg: 'rgba(191, 219, 254, 0.14)',
+  glacier: {
+    label: 'Glacier Prism',
+    shortDesc: 'Kaca Beralur Cyan & Lavender',
+    swatchGradient:
+      'linear-gradient(90deg, #081428 0%, #2563eb 28%, #56ccf2 58%, #c4b5fd 85%, #93c5fd 100%)',
+    bg: '#060d1a',
+    glowA: 'rgba(56, 189, 248, 0.42)',
+    glowB: 'rgba(167, 139, 250, 0.34)',
+    glowC: 'rgba(37, 99, 235, 0.4)',
+    accent: '#bae6fd',
+    pillBg: 'rgba(186, 230, 253, 0.14)',
     fluted: true,
   },
-  fjord: {
-    label: 'Frosted Fjord',
-    shortDesc: 'Fjord Kabut & Mawar',
-    swatchGradient: 'linear-gradient(135deg, #0c1424 0%, #2a5c6a 52%, #7e5168 100%)',
-    bg: '#080e17',
-    glowA: 'rgba(42, 92, 106, 0.5)',
-    glowB: 'rgba(126, 81, 104, 0.38)',
-    glowC: 'rgba(22, 42, 66, 0.5)',
-    accent: '#b8dfe6',
-    pillBg: 'rgba(184, 223, 230, 0.14)',
+  horizon: {
+    label: 'Calm Horizon',
+    shortDesc: 'Teal, Mint & Sentuhan Peach Adem',
+    swatchGradient:
+      'linear-gradient(135deg, #071018 0%, #0f766e 38%, #5eead4 68%, #f2b59f 100%)',
+    bg: '#070e15',
+    glowA: 'rgba(45, 212, 191, 0.4)',
+    glowB: 'rgba(242, 181, 159, 0.32)',
+    glowC: 'rgba(56, 189, 248, 0.32)',
+    accent: '#99f6e4',
+    pillBg: 'rgba(153, 246, 228, 0.14)',
   },
-  noir: {
-    label: 'Denoise Noir',
-    shortDesc: 'Monokrom Film Klasik',
-    swatchGradient: 'linear-gradient(135deg, #06070a 0%, #1c222e 55%, #475569 100%)',
-    bg: '#06070a',
-    glowA: 'rgba(45, 54, 72, 0.52)',
-    glowB: 'rgba(30, 36, 48, 0.45)',
-    glowC: 'rgba(71, 85, 105, 0.32)',
-    accent: '#cbd5e1',
-    pillBg: 'rgba(203, 213, 225, 0.12)',
+  twilight: {
+    label: 'Soft Twilight',
+    shortDesc: 'Cobalt, Cyan & Kabut Periwinkle',
+    swatchGradient:
+      'linear-gradient(135deg, #070b18 0%, #2563eb 36%, #818cf8 68%, #67e8f9 100%)',
+    bg: '#070a16',
+    glowA: 'rgba(99, 102, 241, 0.4)',
+    glowB: 'rgba(103, 232, 249, 0.36)',
+    glowC: 'rgba(232, 165, 200, 0.28)',
+    accent: '#a5b4fc',
+    pillBg: 'rgba(165, 180, 252, 0.14)',
+  },
+  silver: {
+    label: 'Denoise Mist',
+    shortDesc: 'Obsidian & Kabut Perak Sejuk',
+    swatchGradient:
+      'linear-gradient(135deg, #07090e 0%, #26354a 48%, #7ea2c7 78%, #cbd5e1 100%)',
+    bg: '#07090e',
+    glowA: 'rgba(126, 162, 199, 0.36)',
+    glowB: 'rgba(148, 163, 184, 0.3)',
+    glowC: 'rgba(51, 65, 85, 0.36)',
+    accent: '#e2e8f0',
+    pillBg: 'rgba(226, 232, 240, 0.12)',
   },
 };
 
@@ -1153,7 +1163,7 @@ export async function exportWrappedCardPng(
     throw new Error('Canvas 2D context unavailable');
   }
 
-  const palette = WRAPPED_CARD_THEMES[theme] || WRAPPED_VISUAL_STYLES.velvet;
+  const palette = WRAPPED_CARD_THEMES[theme] || WRAPPED_VISUAL_STYLES.ocean;
 
   // Obsidian background
   ctx.fillStyle = palette.bg;
@@ -1344,7 +1354,7 @@ export async function exportWrappedCardPng(
         img.data[i] = v;
         img.data[i + 1] = v;
         img.data[i + 2] = v;
-        img.data[i + 3] = 28;
+        img.data[i + 3] = 14;
       }
       gctx.putImageData(img, 0, 0);
       const pattern = ctx.createPattern(grainCanvas, 'repeat');

@@ -16,93 +16,98 @@ interface WrappedHubThumbProps {
 }
 
 const TITLE_ACCENT: Record<WrappedSlideId, string> = {
-  intro: '#f1f5f9',
-  minutes: '#d8e3d8',
-  quiz: '#cbd5e1',
-  categories: '#e5d4df',
-  reading: '#cfe4ea',
-  'top-media': '#f3d9d4',
+  intro: '#e0f2fe',
+  minutes: '#bbf7d0',
+  quiz: '#c7d2fe',
+  categories: '#bae6fd',
+  reading: '#a5f3fc',
+  'top-media': '#fed7aa',
   'pack-rip': '#e2e8f0',
-  atmosphere: '#dbe6de',
-  twin: '#d0e2df',
-  'time-machine': '#cbd5f5',
-  summary: '#ead8cc',
+  atmosphere: '#99f6e4',
+  twin: '#bfdbfe',
+  'time-machine': '#ddd6fe',
+  summary: '#fde68a',
 };
 
 const renderMotif = (slideId: WrappedSlideId): React.ReactNode => {
   switch (slideId) {
     case 'atmosphere':
-      // Soft smoked-indigo & slate misty O-ring (calm matte chiaroscuro)
+      // Spotify-style multi-color soothing perimeter halo ring spinning slowly around calm matte center
       return (
-        <div
-          className="absolute inset-0 pointer-events-none"
-          style={{
-            background:
-              'radial-gradient(circle at 50% 50%, #0b0c10 42%, rgba(58,72,96,0.42) 52%, rgba(92,108,136,0.28) 58%, #0b0c10 72%)',
-          }}
-        />
+        <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
+          <div
+            className="w-56 h-56 rounded-full pw-motif-spin opacity-80"
+            style={{
+              background:
+                'conic-gradient(from 0deg, rgba(56,189,248,0.68), rgba(94,234,212,0.64), rgba(129,140,248,0.62), rgba(242,181,159,0.52), rgba(56,189,248,0.68))',
+              filter: 'blur(14px)',
+            }}
+          />
+          <div className="absolute w-36 h-36 rounded-full bg-[#070d18]/92 shadow-[0_0_24px_rgba(6,12,24,0.95)]" />
+        </div>
       );
 
     case 'pack-rip':
-      // Brushed dark titanium & silver foil collector card peeking cleanly from bottom edge
+      // Multi-color cyan-periwinkle aura + brushed ice-titanium collector card peeking from bottom
       return (
         <>
           <div
-            className="absolute inset-0 pointer-events-none"
+            className="absolute -inset-4 pointer-events-none pw-motif-pulse"
             style={{
               background:
-                'radial-gradient(circle at 55% 25%, rgba(71,85,105,0.28), transparent 64%)',
+                'radial-gradient(circle at 52% 24%, rgba(56,189,248,0.34), rgba(129,140,248,0.16) 45%, transparent 72%)',
             }}
           />
           <div
-            className="absolute -bottom-5 left-5 right-5 h-16 rounded-t-xl border-t border-x border-white/30 shadow-2xl pointer-events-none flex items-center justify-between px-3 pt-1"
+            className="absolute -bottom-5 left-5 right-5 h-16 rounded-t-xl border-t border-x border-white/40 shadow-2xl pointer-events-none flex items-center justify-between px-3 pt-1"
             style={{
               background:
-                'linear-gradient(125deg, #27272a 0%, #52525b 42%, #d4d4d8 64%, #3f3f46 100%)',
+                'linear-gradient(125deg, #1e293b 0%, #38bdf8 34%, #e0f2fe 56%, #818cf8 78%, #1e293b 100%)',
             }}
           >
-            <span className="text-[9px] font-black tracking-widest text-white">
+            <span className="text-[9px] font-black tracking-widest text-slate-950">
               PHILIA #1–5
             </span>
-            <span className="text-[9px] font-mono font-bold text-zinc-200">
-              TITANIUM
+            <span className="text-[9px] font-mono font-bold text-slate-900">
+              AURORA
             </span>
           </div>
         </>
       );
 
     case 'categories':
-      // Smoked plum-rose glass heart emblem peeking from bottom edge
+      // Soothing multi-color pastel aurora glass heart breathing along bottom edge
       return (
         <>
           <div
-            className="absolute inset-0 pointer-events-none"
+            className="absolute -inset-4 pointer-events-none pw-motif-pulse"
             style={{
               background:
-                'radial-gradient(circle at 50% 95%, rgba(88,52,74,0.34), transparent 62%)',
+                'radial-gradient(circle at 50% 92%, rgba(94,234,212,0.32), rgba(129,140,248,0.22) 48%, transparent 72%)',
             }}
           />
           <svg
             viewBox="0 0 180 90"
-            className="absolute -bottom-2 left-1/2 -translate-x-1/2 w-36 h-20 pointer-events-none opacity-85"
+            className="absolute -bottom-2 left-1/2 -translate-x-1/2 w-36 h-20 pointer-events-none opacity-95 pw-motif-pulse"
           >
             <defs>
               <linearGradient
-                id="pw-muted-heart-grad"
+                id="pw-aurora-heart-grad"
                 x1="0%"
                 y1="0%"
                 x2="100%"
                 y2="100%"
               >
-                <stop offset="0%" stopColor="#4c2c3d" />
-                <stop offset="50%" stopColor="#7a4c62" />
-                <stop offset="100%" stopColor="#465573" />
+                <stop offset="0%" stopColor="#38bdf8" />
+                <stop offset="42%" stopColor="#5eead4" />
+                <stop offset="76%" stopColor="#818cf8" />
+                <stop offset="100%" stopColor="#f2b59f" />
               </linearGradient>
             </defs>
             <path
               d="M90 88 C45 64 20 42 20 24 C20 10 32 2 46 2 C63 2 78 13 90 27 C102 13 117 2 134 2 C148 2 160 10 160 24 C160 42 135 64 90 88 Z"
-              fill="url(#pw-muted-heart-grad)"
-              stroke="rgba(255,255,255,0.22)"
+              fill="url(#pw-aurora-heart-grad)"
+              stroke="rgba(255,255,255,0.35)"
               strokeWidth="1.5"
             />
           </svg>
@@ -110,22 +115,22 @@ const renderMotif = (slideId: WrappedSlideId): React.ReactNode => {
       );
 
     case 'top-media':
-      // Soft smoked-crimson & charcoal velvet chiaroscuro arcs at corners
+      // Flowing multi-color top & bottom aurora waves (Coral-Peach + Cyan + Mint)
       return (
         <>
           <div
-            className="absolute -top-10 -left-8 w-48 h-28 rounded-full pointer-events-none"
+            className="absolute -top-10 -left-8 w-52 h-32 rounded-full pointer-events-none pw-motif-float"
             style={{
               background:
-                'radial-gradient(ellipse at 45% 45%, rgba(168,108,104,0.42) 0%, rgba(92,52,58,0.28) 52%, transparent 82%)',
+                'radial-gradient(ellipse at 45% 45%, rgba(242,181,159,0.52) 0%, rgba(56,189,248,0.38) 54%, transparent 82%)',
               transform: 'rotate(-14deg)',
             }}
           />
           <div
-            className="absolute -bottom-10 -right-8 w-44 h-24 rounded-full pointer-events-none"
+            className="absolute -bottom-10 -right-8 w-48 h-28 rounded-full pointer-events-none pw-ambient-drift-alt"
             style={{
               background:
-                'radial-gradient(ellipse at 50% 50%, rgba(92,108,136,0.34) 0%, rgba(44,54,78,0.22) 55%, transparent 84%)',
+                'radial-gradient(ellipse at 50% 50%, rgba(94,234,212,0.46) 0%, rgba(129,140,248,0.32) 55%, transparent 84%)',
               transform: 'rotate(-16deg)',
             }}
           />
@@ -133,143 +138,143 @@ const renderMotif = (slideId: WrappedSlideId): React.ReactNode => {
       );
 
     case 'time-machine':
-      // Quiet midnight cosmos + delicate muted silver-slate radial streaks
+      // Deep midnight ocean warp + multi-color cyan/mint/lavender starlight streaks
       return (
         <svg
           viewBox="0 0 240 300"
           preserveAspectRatio="none"
-          className="absolute inset-0 w-full h-full pointer-events-none"
+          className="absolute inset-0 w-full h-full pointer-events-none pw-motif-pulse"
         >
           <defs>
-            <radialGradient id="pw-warp-calm" cx="50%" cy="50%" r="72%">
-              <stop offset="0%" stopColor="#14182a" stopOpacity="0.95" />
-              <stop offset="72%" stopColor="#0d0f18" stopOpacity="0.98" />
-              <stop offset="100%" stopColor="#090a0e" stopOpacity="1" />
+            <radialGradient id="pw-warp-ocean" cx="50%" cy="50%" r="72%">
+              <stop offset="0%" stopColor="#0f2342" stopOpacity="0.88" />
+              <stop offset="68%" stopColor="#091324" stopOpacity="0.96" />
+              <stop offset="100%" stopColor="#060c18" stopOpacity="1" />
             </radialGradient>
-            <linearGradient id="pw-streak-calm" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#64748b" stopOpacity="0" />
-              <stop offset="70%" stopColor="#94a3b8" stopOpacity="0.45" />
-              <stop offset="100%" stopColor="#cbd5e1" stopOpacity="0.7" />
+            <linearGradient id="pw-streak-cyan" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#38bdf8" stopOpacity="0" />
+              <stop offset="65%" stopColor="#5eead4" stopOpacity="0.6" />
+              <stop offset="100%" stopColor="#c4b5fd" stopOpacity="0.85" />
             </linearGradient>
           </defs>
-          <rect width="240" height="300" fill="url(#pw-warp-calm)" />
-          <line x1="90" y1="90" x2="-20" y2="-20" stroke="url(#pw-streak-calm)" strokeWidth="1.5" />
-          <line x1="150" y1="88" x2="255" y2="-15" stroke="url(#pw-streak-calm)" strokeWidth="1.4" />
-          <line x1="80" y1="145" x2="-25" y2="145" stroke="url(#pw-streak-calm)" strokeWidth="1.6" />
-          <line x1="162" y1="152" x2="260" y2="155" stroke="url(#pw-streak-calm)" strokeWidth="1.5" />
-          <line x1="88" y1="205" x2="-20" y2="315" stroke="url(#pw-streak-calm)" strokeWidth="1.4" />
-          <line x1="154" y1="205" x2="255" y2="310" stroke="url(#pw-streak-calm)" strokeWidth="1.8" />
+          <rect width="240" height="300" fill="url(#pw-warp-ocean)" />
+          <line x1="90" y1="90" x2="-20" y2="-20" stroke="url(#pw-streak-cyan)" strokeWidth="1.8" />
+          <line x1="150" y1="88" x2="255" y2="-15" stroke="url(#pw-streak-cyan)" strokeWidth="1.6" />
+          <line x1="80" y1="145" x2="-25" y2="145" stroke="url(#pw-streak-cyan)" strokeWidth="1.8" />
+          <line x1="162" y1="152" x2="260" y2="155" stroke="url(#pw-streak-cyan)" strokeWidth="1.6" />
+          <line x1="88" y1="205" x2="-20" y2="315" stroke="url(#pw-streak-cyan)" strokeWidth="1.6" />
+          <line x1="154" y1="205" x2="255" y2="310" stroke="url(#pw-streak-cyan)" strokeWidth="2" />
         </svg>
       );
 
     case 'reading':
-      // Calm smoked slate-cyan corner mist + subtle kanji 語 watermark
+      // Calm Seafoam Mint + Ice Cyan sweep with subtle kanji 語 watermark
       return (
         <>
           <div
-            className="absolute -top-8 -right-8 w-44 h-24 rounded-full pointer-events-none"
+            className="absolute -top-8 -right-8 w-48 h-28 rounded-full pointer-events-none pw-motif-float"
             style={{
               background:
-                'radial-gradient(ellipse at center, rgba(84,126,144,0.34), transparent 76%)',
+                'radial-gradient(ellipse at center, rgba(56,189,248,0.46), rgba(94,234,212,0.3) 55%, transparent 78%)',
               transform: 'rotate(22deg)',
             }}
           />
-          <div className="absolute bottom-2 right-3 text-6xl font-black text-white/[0.045] select-none pointer-events-none font-japanese">
+          <div className="absolute bottom-2 right-3 text-6xl font-black text-sky-200/[0.06] select-none pointer-events-none font-japanese">
             語
           </div>
           <div
-            className="absolute -bottom-8 -left-6 w-40 h-20 rounded-full pointer-events-none"
+            className="absolute -bottom-8 -left-6 w-44 h-24 rounded-full pointer-events-none pw-ambient-drift-alt"
             style={{
               background:
-                'radial-gradient(ellipse at center, rgba(64,104,108,0.28), transparent 78%)',
+                'radial-gradient(ellipse at center, rgba(129,140,248,0.36), rgba(242,181,159,0.22) 60%, transparent 80%)',
             }}
           />
         </>
       );
 
     case 'twin':
-      // Deep fjord slate-teal Horizon twin orbs
+      // Converging Ice Cyan + Periwinkle Horizon orbs
       return (
         <>
           <div
-            className="absolute -bottom-10 left-1/4 -translate-x-1/2 w-36 h-24 rounded-full pointer-events-none"
+            className="absolute -bottom-10 left-1/4 -translate-x-1/2 w-40 h-28 rounded-full pointer-events-none pw-motif-float"
             style={{
               background:
-                'radial-gradient(circle, rgba(68,120,124,0.42), rgba(28,54,64,0.24) 64%, transparent 86%)',
+                'radial-gradient(circle, rgba(56,189,248,0.52), rgba(94,234,212,0.3) 64%, transparent 86%)',
             }}
           />
           <div
-            className="absolute -bottom-10 left-2/3 -translate-x-1/2 w-36 h-24 rounded-full pointer-events-none"
+            className="absolute -bottom-10 left-2/3 -translate-x-1/2 w-40 h-28 rounded-full pointer-events-none pw-ambient-drift-alt"
             style={{
               background:
-                'radial-gradient(circle, rgba(110,96,136,0.38), rgba(46,42,68,0.22) 64%, transparent 86%)',
+                'radial-gradient(circle, rgba(167,139,250,0.46), rgba(242,181,159,0.24) 64%, transparent 86%)',
             }}
           />
         </>
       );
 
     case 'minutes':
-      // Muted sage-slate mist clouds
+      // Drifting Mint + Ocean Sky clouds at top & bottom borders
       return (
         <>
           <div
-            className="absolute -top-9 right-2 w-44 h-20 rounded-full pointer-events-none"
+            className="absolute -top-9 right-2 w-48 h-24 rounded-full pointer-events-none pw-motif-float"
             style={{
               background:
-                'radial-gradient(ellipse, rgba(96,120,104,0.34), transparent 78%)',
+                'radial-gradient(ellipse, rgba(94,234,212,0.46), rgba(56,189,248,0.28) 55%, transparent 78%)',
             }}
           />
           <div
-            className="absolute -bottom-9 left-2 w-44 h-20 rounded-full pointer-events-none"
+            className="absolute -bottom-9 left-2 w-48 h-24 rounded-full pointer-events-none pw-ambient-drift-alt"
             style={{
               background:
-                'radial-gradient(ellipse, rgba(72,96,112,0.32), transparent 80%)',
+                'radial-gradient(ellipse, rgba(129,140,248,0.42), rgba(56,189,248,0.24) 58%, transparent 80%)',
             }}
           />
         </>
       );
 
     case 'quiz':
-      // Smoked violet-slate concentric arc
+      // Breathing Periwinkle + Ice Cyan concentric horizon arc
       return (
         <div
-          className="absolute inset-0 pointer-events-none"
+          className="absolute -inset-4 pointer-events-none pw-motif-pulse"
           style={{
             background:
-              'radial-gradient(circle at 50% 108%, rgba(92,98,148,0.42) 10%, rgba(56,60,96,0.3) 26%, #0b0c10 42%, rgba(74,80,122,0.2) 48%, #0b0c10 66%)',
+              'radial-gradient(circle at 50% 105%, rgba(129,140,248,0.52) 10%, rgba(56,189,248,0.38) 28%, rgba(6,12,24,0.85) 44%, rgba(94,234,212,0.28) 52%, transparent 70%)',
           }}
         />
       );
 
     case 'summary':
-      // Smoked espresso & warm bronze subtle bottom arc
+      // Pastel Peach + Teal + Cyan multi-color aurora horizon
       return (
         <div
-          className="absolute -bottom-10 left-1/2 -translate-x-1/2 w-60 h-28 rounded-full pointer-events-none"
+          className="absolute -bottom-10 left-1/2 -translate-x-1/2 w-64 h-32 rounded-full pointer-events-none pw-motif-float"
           style={{
             background:
-              'radial-gradient(ellipse at 50% 60%, rgba(164,126,92,0.36) 0%, rgba(96,72,56,0.22) 55%, transparent 86%)',
+              'radial-gradient(ellipse at 50% 60%, rgba(242,181,159,0.48) 0%, rgba(56,189,248,0.36) 52%, transparent 86%)',
           }}
         />
       );
 
     case 'intro':
     default:
-      // Quiet graphite mist top & bottom
+      // Smooth Ocean Cyan + Periwinkle top & bottom aurora sweeps
       return (
         <>
           <div
-            className="absolute -top-10 left-1/2 -translate-x-1/2 w-52 h-24 rounded-full pointer-events-none"
+            className="absolute -top-10 left-1/2 -translate-x-1/2 w-56 h-28 rounded-full pointer-events-none pw-motif-float"
             style={{
               background:
-                'radial-gradient(ellipse, rgba(116,134,158,0.34), rgba(44,54,72,0.18) 60%, transparent 85%)',
+                'radial-gradient(ellipse, rgba(56,189,248,0.48), rgba(94,234,212,0.28) 58%, transparent 85%)',
             }}
           />
           <div
-            className="absolute -bottom-8 -right-6 w-36 h-20 rounded-full pointer-events-none"
+            className="absolute -bottom-8 -right-6 w-40 h-24 rounded-full pointer-events-none pw-ambient-drift-alt"
             style={{
               background:
-                'radial-gradient(ellipse, rgba(108,82,98,0.26), transparent 78%)',
+                'radial-gradient(ellipse, rgba(167,139,250,0.38), rgba(242,181,159,0.24) 58%, transparent 78%)',
             }}
           />
         </>
@@ -279,30 +284,30 @@ const renderMotif = (slideId: WrappedSlideId): React.ReactNode => {
 
 const SLIDE_DRIFT_DELAY: Record<WrappedSlideId, string> = {
   intro: '0s',
-  minutes: '-2.1s',
-  quiz: '-4.4s',
-  categories: '-1.3s',
-  reading: '-5.6s',
-  'top-media': '-3.2s',
-  'pack-rip': '-6.5s',
-  atmosphere: '-1.8s',
-  twin: '-4.9s',
-  'time-machine': '-2.7s',
-  summary: '-7.1s',
+  minutes: '-1.5s',
+  quiz: '-3.1s',
+  categories: '-0.9s',
+  reading: '-4.2s',
+  'top-media': '-2.3s',
+  'pack-rip': '-4.8s',
+  atmosphere: '-1.2s',
+  twin: '-3.6s',
+  'time-machine': '-1.9s',
+  summary: '-5.1s',
 };
 
 export const WrappedHubThumb: React.FC<WrappedHubThumbProps> = ({
   slideId,
-  visualStyle = 'velvet',
+  visualStyle = 'ocean',
   title,
   subtitle,
   seen,
   onClick,
 }) => {
   const styleMeta =
-    WRAPPED_VISUAL_STYLES[visualStyle] || WRAPPED_VISUAL_STYLES.velvet;
+    WRAPPED_VISUAL_STYLES[visualStyle] || WRAPPED_VISUAL_STYLES.ocean;
   const accentColor =
-    visualStyle === 'noir'
+    visualStyle === 'silver'
       ? '#e2e8f0'
       : slideId === 'intro' || slideId === 'summary'
         ? styleMeta.accent
@@ -315,34 +320,34 @@ export const WrappedHubThumb: React.FC<WrappedHubThumbProps> = ({
       data-testid={`wrapped-hub-card-${slideId}`}
       onClick={onClick}
       style={{ backgroundColor: styleMeta.bg }}
-      className="group relative aspect-[3/4] min-h-[215px] rounded-[22px] border border-white/[0.1] hover:border-white/28 overflow-hidden p-4 flex flex-col justify-center items-center text-center transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl cursor-pointer"
+      className="group relative aspect-[3/4] min-h-[215px] rounded-[22px] border border-white/[0.12] hover:border-white/32 overflow-hidden p-4 flex flex-col justify-center items-center text-center transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl cursor-pointer"
     >
-      {/* Selected Color Preset Animated Ambient Chiaroscuro Layer */}
+      {/* Selected Color Preset Animated Multi-Color Aurora Wash */}
       <div
         className={`absolute -inset-6 pointer-events-none ${
           driftAlt ? 'pw-ambient-drift-alt' : 'pw-ambient-drift'
         }`}
         style={{
-          background: `radial-gradient(circle at 22% 18%, ${styleMeta.glowA} 0%, transparent 60%), radial-gradient(circle at 82% 84%, ${styleMeta.glowB} 0%, transparent 62%)`,
+          background: `radial-gradient(circle at 20% 18%, ${styleMeta.glowA} 0%, transparent 58%), radial-gradient(circle at 82% 84%, ${styleMeta.glowB} 0%, transparent 60%), radial-gradient(circle at 75% 20%, ${styleMeta.glowC} 0%, transparent 56%)`,
           animationDelay: SLIDE_DRIFT_DELAY[slideId],
         }}
       />
 
-      {/* Muted Dark Chiaroscuro Motif */}
+      {/* Soothing Spotify-Style Animated Motif */}
       {renderMotif(slideId)}
 
       {/* Optional Fluted Glass Vertical Optical Ribs */}
       {styleMeta.fluted && <div className="pw-fluted-glass" />}
 
-      {/* Steady Fine Denoise / Stipple Film Grain */}
+      {/* Refined Soft Film Grain */}
       <div className="pw-denoise-grain" />
 
-      {/* Center Vignette ensuring crisp calm typography */}
+      {/* Center Matte Readability Shield */}
       <div
         className="absolute inset-0 pointer-events-none"
         style={{
           background:
-            'radial-gradient(circle at 50% 50%, rgba(10,11,14,0.45) 0%, rgba(10,11,14,0.08) 72%, transparent 100%)',
+            'radial-gradient(circle at 50% 50%, rgba(7,12,24,0.46) 0%, rgba(7,12,24,0.12) 72%, transparent 100%)',
         }}
       />
 
@@ -356,13 +361,13 @@ export const WrappedHubThumb: React.FC<WrappedHubThumbProps> = ({
         </span>
 
         {seen ? (
-          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-zinc-400">
-            <Check className="w-3.5 h-3.5 shrink-0 text-zinc-300" />
+          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-zinc-300">
+            <Check className="w-3.5 h-3.5 shrink-0 text-sky-300" />
             Story yang sudah dilihat
           </span>
         ) : (
-          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-400 group-hover:text-zinc-200 transition truncate max-w-full">
-            <Play className="w-3 h-3 fill-current shrink-0 opacity-75" />
+          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-300 group-hover:text-white transition truncate max-w-full">
+            <Play className="w-3 h-3 fill-current shrink-0 opacity-80" />
             <span className="truncate">{subtitle}</span>
           </span>
         )}
