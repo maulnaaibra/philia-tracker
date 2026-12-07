@@ -9,9 +9,11 @@ import {
   Download,
   Flame,
   Layers,
+  Maximize2,
   Pause,
   Play,
   RotateCcw,
+  Smartphone,
   Sparkles,
   Trophy,
   Users,
@@ -23,6 +25,11 @@ import toast from 'react-hot-toast';
 import { AppIcon } from './AppIcon';
 import { MediaCover } from './MediaCover';
 import { UserAvatar } from './UserAvatar';
+import { WrappedHubThumb } from './WrappedHubThumb';
+import {
+  WrappedThermalCanvas,
+  type ThermalCanvasMode,
+} from './WrappedThermalCanvas';
 import { WrappedAudioEngine } from '../lib/wrappedAudio';
 import {
   buildWrappedShareText,
@@ -52,13 +59,6 @@ interface PhiliaWrappedSectionProps {
   onQuickLog?: () => void;
 }
 
-interface HubCardMeta {
-  slideId: WrappedSlideId;
-  eyebrow: string;
-  title: string;
-  accentStyle: React.CSSProperties;
-}
-
 const SLIDE_ORDER: WrappedSlideId[] = [
   'intro',
   'minutes',
@@ -73,10 +73,52 @@ const SLIDE_ORDER: WrappedSlideId[] = [
   'summary',
 ];
 
+const SLIDE_SHADER_MODE: Record<WrappedSlideId, ThermalCanvasMode> = {
+  intro: 'arc',
+  minutes: 'waves',
+  quiz: 'rings',
+  categories: 'prism',
+  reading: 'waves',
+  'top-media': 'arc',
+  'pack-rip': 'prism',
+  atmosphere: 'rings',
+  twin: 'orbit',
+  'time-machine': 'warp',
+  summary: 'waves',
+};
+
+function loadSeenSlides(userId: string): WrappedSlideId[] {
+  try {
+    const raw = window.localStorage.getItem(
+      `philia_wrapped_seen_v1_${userId || 'anon'}`
+    );
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((x): x is WrappedSlideId =>
+          SLIDE_ORDER.includes(x as WrappedSlideId)
+        )
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveSeenSlides(userId: string, slides: WrappedSlideId[]): void {
+  try {
+    window.localStorage.setItem(
+      `philia_wrapped_seen_v1_${userId || 'anon'}`,
+      JSON.stringify(slides)
+    );
+  } catch {
+    // ignore storage errors
+  }
+}
+
 function useAnimatedNumber(
   target: number,
   active: boolean,
-  durationMs = 1100
+  durationMs = 1250
 ): number {
   const [val, setVal] = useState(0);
 
@@ -123,24 +165,39 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
   const [period, setPeriod] = useState<WrappedPeriod>('year');
   const [forceSample, setForceSample] = useState(false);
   const [storyOpen, setStoryOpen] = useState(false);
+  const [viewportMode, setViewportMode] = useState<'cinema' | 'phone'>(
+    'cinema'
+  );
   const [slideIndex, setSlideIndex] = useState(0);
+  const [navDirection, setNavDirection] = useState<'next' | 'prev'>('next');
   const [paused, setPaused] = useState(false);
   const [muted, setMuted] = useState(true);
   const [cardTheme, setCardTheme] = useState<WrappedCardTheme>('thermal');
-  const [exportFormat, setExportFormat] = useState<'story' | 'wide'>('story');
+  const [exportFormat, setExportFormat] = useState<'story' | 'wide'>('wide');
   const [exportingPng, setExportingPng] = useState(false);
   const [copiedSummary, setCopiedSummary] = useState(false);
+  const [seenSlides, setSeenSlides] = useState<WrappedSlideId[]>(() =>
+    loadSeenSlides(userId)
+  );
 
   // Interactive slide states
   const [quizChoice, setQuizChoice] = useState<string | null>(null);
+  const [slotAge, setSlotAge] = useState<number | null>(null);
   const [packStage, setPackStage] = useState<
     'sealed' | 'ripping' | 'deck' | 'grid'
   >('sealed');
   const [packDeckIdx, setPackDeckIdx] = useState(0);
   const [cardFlipped, setCardFlipped] = useState(false);
+  const [tilt, setTilt] = useState({ rx: 0, ry: 0, gx: 50, gy: 50 });
 
   const audioRef = useRef<WrappedAudioEngine | null>(null);
+  const touchStartYRef = useRef<number | null>(null);
   const touchStartXRef = useRef<number | null>(null);
+  const wheelLockRef = useRef<number>(0);
+
+  useEffect(() => {
+    setSeenSlides(loadSeenSlides(userId));
+  }, [userId]);
 
   useEffect(() => {
     const engine = new WrappedAudioEngine();
@@ -179,30 +236,65 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
   );
 
   const activeSlideId = SLIDE_ORDER[slideIndex] ?? 'intro';
+  const isInteractiveSlide =
+    activeSlideId === 'quiz' ||
+    activeSlideId === 'pack-rip' ||
+    activeSlideId === 'summary';
+
+  // Persist seen slides automatically while browsing story
+  useEffect(() => {
+    if (!storyOpen) return;
+    setSeenSlides((prev) => {
+      if (prev.includes(activeSlideId)) return prev;
+      const next = [...prev, activeSlideId];
+      saveSeenSlides(userId, next);
+      return next;
+    });
+  }, [storyOpen, activeSlideId, userId]);
+
   const animatedMinutes = useAnimatedNumber(
     summary.totalMinutes,
     storyOpen && activeSlideId === 'minutes',
-    1250
+    1400
   );
-  const animatedAge = useAnimatedNumber(
-    summary.immersionAge.age,
-    storyOpen && activeSlideId === 'quiz' && quizChoice !== null,
-    900
-  );
+
+  // Slot-machine age flicker when user answers Quiz
+  useEffect(() => {
+    if (!storyOpen || activeSlideId !== 'quiz' || quizChoice === null) {
+      setSlotAge(null);
+      return;
+    }
+    let step = 0;
+    const target = summary.immersionAge.age;
+    const timer = window.setInterval(() => {
+      step += 1;
+      if (step < 11) {
+        setSlotAge(18 + ((step * 7) % 27));
+      } else {
+        setSlotAge(target);
+        window.clearInterval(timer);
+      }
+    }, 55);
+    return () => window.clearInterval(timer);
+  }, [storyOpen, activeSlideId, quizChoice, summary.immersionAge.age]);
 
   const openStoryAt = (slideId: WrappedSlideId) => {
     const idx = Math.max(0, SLIDE_ORDER.indexOf(slideId));
+    setNavDirection('next');
     setSlideIndex(idx);
     setPaused(false);
     setQuizChoice(null);
+    setSlotAge(null);
     setPackStage('sealed');
     setPackDeckIdx(0);
     setCardFlipped(false);
+    setTilt({ rx: 0, ry: 0, gx: 50, gy: 50 });
     setStoryOpen(true);
     audioRef.current?.playTick();
   };
 
   const goNextSlide = () => {
+    setNavDirection('next');
     setSlideIndex((prev) => {
       if (prev >= SLIDE_ORDER.length - 1) return prev;
       audioRef.current?.playTick();
@@ -211,6 +303,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
   };
 
   const goPrevSlide = () => {
+    setNavDirection('prev');
     setSlideIndex((prev) => {
       if (prev <= 0) return 0;
       audioRef.current?.playTick();
@@ -224,23 +317,17 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
     audioRef.current?.setMuted(nextMuted);
   };
 
-  // Auto-advance timer on passive slides
+  // Auto-advance timer on passive slides (6.8s)
   useEffect(() => {
-    if (!storyOpen || paused) return;
-    if (
-      activeSlideId === 'quiz' ||
-      activeSlideId === 'pack-rip' ||
-      activeSlideId === 'summary'
-    ) {
-      return;
-    }
+    if (!storyOpen || paused || isInteractiveSlide) return;
     const timer = window.setTimeout(() => {
+      setNavDirection('next');
       setSlideIndex((prev) =>
         prev < SLIDE_ORDER.length - 1 ? prev + 1 : prev
       );
-    }, 6500);
+    }, 6800);
     return () => window.clearTimeout(timer);
-  }, [storyOpen, paused, activeSlideId, slideIndex]);
+  }, [storyOpen, paused, isInteractiveSlide, slideIndex]);
 
   // Keyboard shortcuts when story player is open
   useEffect(() => {
@@ -248,9 +335,11 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setStoryOpen(false);
-      } else if (e.key === 'ArrowRight') {
+      } else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+        e.preventDefault();
         goNextSlide();
-      } else if (e.key === 'ArrowLeft') {
+      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+        e.preventDefault();
         goPrevSlide();
       } else if (e.key === ' ') {
         e.preventDefault();
@@ -261,6 +350,15 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
     return () => window.removeEventListener('keydown', onKey);
   }, [storyOpen]);
 
+  const handleWheelStep = (e: React.WheelEvent<HTMLDivElement>) => {
+    if (Math.abs(e.deltaY) < 28) return;
+    const now = Date.now();
+    if (now - wheelLockRef.current < 560) return;
+    wheelLockRef.current = now;
+    if (e.deltaY > 0) goNextSlide();
+    else goPrevSlide();
+  };
+
   const handleRipPack = () => {
     if (packStage !== 'sealed') return;
     setPackStage('ripping');
@@ -269,18 +367,31 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
       setPackStage('deck');
       setPackDeckIdx(0);
       setCardFlipped(false);
-    }, 430);
+    }, 460);
   };
 
   const handleNextCollectible = () => {
     audioRef.current?.playCardFlip();
     setCardFlipped(false);
+    setTilt({ rx: 0, ry: 0, gx: 50, gy: 50 });
     if (packDeckIdx < summary.collectibleDeck.length - 1) {
       setPackDeckIdx((i) => i + 1);
     } else {
       setPackStage('grid');
       audioRef.current?.playReveal();
     }
+  };
+
+  const handleTiltMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const px = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    const py = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+    setTilt({
+      rx: (0.5 - py) * 14,
+      ry: (px - 0.5) * 16,
+      gx: Math.round(px * 100),
+      gy: Math.round(py * 100),
+    });
   };
 
   const handleDownloadPng = async () => {
@@ -306,116 +417,78 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
     }
   };
 
-  const hubCards: HubCardMeta[] = [
+  const seenSet = useMemo(() => new Set(seenSlides), [seenSlides]);
+
+  const hubCards: Array<{
+    slideId: WrappedSlideId;
+    title: string;
+    subtitle: string;
+  }> = [
     {
       slideId: 'intro',
-      eyebrow: 'Bagian 01',
       title: 'Pembuka Perjalanan',
-      accentStyle: {
-        background:
-          'radial-gradient(circle at 20% 20%, rgba(56,189,248,0.48), transparent 62%), radial-gradient(circle at 85% 90%, rgba(244,63,94,0.42), transparent 60%), #090a10',
-      },
+      subtitle: summary.firstLog.dateFormatted,
     },
     {
       slideId: 'minutes',
-      eyebrow: `${summary.totalMinutes.toLocaleString('id-ID')} menit`,
       title: 'Menit Immersion',
-      accentStyle: {
-        background:
-          'radial-gradient(circle at 80% 18%, rgba(163,230,53,0.48), transparent 58%), radial-gradient(circle at 20% 85%, rgba(249,115,22,0.45), transparent 60%), #090a10',
-      },
+      subtitle: `${summary.totalMinutes.toLocaleString('id-ID')} menit`,
     },
     {
       slideId: 'quiz',
-      eyebrow: 'Kuis Interaktif',
       title: 'Usia Jiwa Immersion',
-      accentStyle: {
-        background:
-          'radial-gradient(circle at 50% 82%, rgba(139,92,246,0.58), transparent 64%), radial-gradient(circle at 20% 15%, rgba(56,189,248,0.35), transparent 55%), #090a10',
-      },
+      subtitle: 'Tebak profilmu',
     },
     {
       slideId: 'categories',
-      eyebrow: `${summary.categoriesExplored} Kategori`,
-      title: 'Kategori & Chemistry',
-      accentStyle: {
-        background:
-          'radial-gradient(circle at 80% 80%, rgba(244,63,94,0.5), transparent 62%), radial-gradient(circle at 18% 20%, rgba(45,212,191,0.38), transparent 58%), #090a10',
-      },
+      title: 'Status & Persona',
+      subtitle: summary.persona.title,
     },
     {
       slideId: 'reading',
-      eyebrow: `${summary.totalChars.toLocaleString('id-ID')} kar`,
       title: 'Rekor Baca & Anki',
-      accentStyle: {
-        background:
-          'radial-gradient(circle at 25% 80%, rgba(6,182,212,0.52), transparent 60%), radial-gradient(circle at 82% 20%, rgba(251,191,36,0.35), transparent 55%), #090a10',
-      },
+      subtitle: `${summary.totalChars.toLocaleString('id-ID')} karakter JP`,
     },
     {
       slideId: 'top-media',
-      eyebrow: summary.topMedia[0]?.title || 'Top 5',
       title: 'Media Teratas',
-      accentStyle: {
-        background:
-          'radial-gradient(circle at 50% 15%, rgba(244,63,94,0.52), transparent 62%), radial-gradient(circle at 85% 85%, rgba(59,130,246,0.4), transparent 60%), #090a10',
-      },
+      subtitle: summary.topMedia[0]?.title || 'Top 5 Media',
     },
     {
       slideId: 'pack-rip',
-      eyebrow: 'Holographic 3D Pack',
-      title: 'Paket Kartu Koleksi',
-      accentStyle: {
-        background:
-          'radial-gradient(circle at 22% 22%, rgba(232,121,249,0.52), transparent 58%), radial-gradient(circle at 82% 78%, rgba(56,189,248,0.48), transparent 58%), #090a10',
-      },
+      title: 'Kartu Koleksi',
+      subtitle: 'Holographic 3D Pack',
     },
     {
       slideId: 'atmosphere',
-      eyebrow: summary.atmosphere.peakHourLabel,
-      title: 'Suasana & Jam Gacor',
-      accentStyle: {
-        background:
-          'radial-gradient(circle at 75% 22%, rgba(251,146,60,0.48), transparent 60%), radial-gradient(circle at 22% 84%, rgba(20,184,166,0.45), transparent 58%), #090a10',
-      },
+      title: 'Lokasi & Jam Gacor',
+      subtitle: `${summary.atmosphere.peakHourLabel} • ${summary.atmosphere.peakDayName}`,
     },
     {
       slideId: 'twin',
-      eyebrow: `${summary.communityTwin.similarityPct}% Cocok`,
       title: 'Kembaran Komunitas',
-      accentStyle: {
-        background:
-          'radial-gradient(circle at 50% 85%, rgba(16,185,129,0.5), transparent 62%), radial-gradient(circle at 20% 20%, rgba(56,189,248,0.4), transparent 58%), #090a10',
-      },
+      subtitle: `${summary.communityTwin.similarityPct}% cocok`,
     },
     {
       slideId: 'time-machine',
-      eyebrow: `Puncak: ${summary.atmosphere.peakMonthName}`,
       title: 'Mesin Waktu',
-      accentStyle: {
-        background:
-          'radial-gradient(circle at 85% 20%, rgba(99,102,241,0.58), transparent 60%), radial-gradient(circle at 18% 85%, rgba(236,72,153,0.42), transparent 58%), #090a10',
-      },
+      subtitle: `Puncak: ${summary.atmosphere.peakMonthName}`,
     },
     {
       slideId: 'summary',
-      eyebrow: 'Unduh Poster HD',
-      title: 'Ringkasan & Bagikan',
-      accentStyle: {
-        background:
-          'radial-gradient(circle at 20% 18%, rgba(251,191,36,0.5), transparent 56%), radial-gradient(circle at 82% 84%, rgba(34,211,238,0.48), transparent 60%), #090a10',
-      },
+      title: 'Ringkasan',
+      subtitle: 'Poster HD 16:9 / 9:16',
     },
   ];
 
-  const minutesMilestoneLabel =
+  const minutesPhase =
     animatedMinutes >= summary.totalMinutes * 0.85
-      ? 'Mengesankan!'
+      ? { label: 'Mengesankan!', color: '#fef3c7' }
       : animatedMinutes >= summary.totalMinutes * 0.55
-        ? 'Hebat!'
+        ? { label: 'Hebat!', color: '#bef264' }
         : animatedMinutes >= summary.totalMinutes * 0.25
-          ? 'Mantap'
-          : 'Bagus';
+          ? { label: 'Mantap', color: '#67e8f9' }
+          : { label: 'Bagus', color: '#a5b4fc' };
 
   const maxMonthMinutes = Math.max(
     1,
@@ -423,23 +496,26 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
   );
   const currentCard =
     summary.collectibleDeck[packDeckIdx] ?? summary.collectibleDeck[0];
+  const slideAnimClass =
+    navDirection === 'prev' ? 'pw-enter-down' : 'pw-enter-up';
 
   return (
-    <div className="space-y-5">
-      {/* Main Dark Thermal Hero Banner */}
-      <div className="pw-thermal-stage rounded-3xl border border-zinc-800/90 p-5 sm:p-7 shadow-2xl">
-        <div className="pw-blob-a" />
-        <div className="pw-blob-b" />
-        <div className="pw-blob-c" />
+    <div className="pw-wrapped-root space-y-5">
+      {/* Main Thermal Shader Hero Banner */}
+      <div className="pw-thermal-stage rounded-3xl border border-white/[0.09] p-5 sm:p-8 shadow-2xl">
+        <div className="absolute inset-0 pointer-events-none">
+          <WrappedThermalCanvas mode="waves" />
+          <div className="pw-film-grain" />
+        </div>
 
-        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="space-y-3 max-w-2xl">
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-extrabold tracking-wider uppercase bg-black/50 border border-cyan-400/35 text-cyan-300">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-extrabold tracking-wider uppercase bg-black/55 border border-cyan-300/35 text-cyan-200">
                 <Sparkles className="w-3.5 h-3.5" />
                 Philia Wrapped {summary.year}
               </span>
-              <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-black/45 border border-zinc-700 text-zinc-200">
+              <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-black/50 border border-zinc-700 text-zinc-200">
                 {summary.periodLabel}
               </span>
               {summary.isSampleData && (
@@ -449,20 +525,18 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
               )}
             </div>
 
-            <h2 className="text-2xl sm:text-4xl font-black tracking-tight text-white">
+            <h2 className="text-2xl sm:text-4xl font-black tracking-tight text-white leading-tight">
               Kilas Balik Immersion{' '}
-              <span className="bg-gradient-to-r from-cyan-300 via-rose-400 to-amber-300 bg-clip-text text-transparent">
+              <span className="bg-gradient-to-r from-cyan-300 via-rose-400 to-lime-300 bg-clip-text text-transparent">
                 {summary.userName}
               </span>
             </h2>
 
-            <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
-              Jelajahi perjalanan {summary.targetLanguage}-mu selama{' '}
-              <strong className="text-white">
-                {summary.totalMinutes.toLocaleString('id-ID')} menit
-              </strong>
-              , paket kartu koleksi holografik 3D, kembaran belajarmu di
-              komunitas, dan poster ringkasan siap bagikan.
+            <p className="text-xs sm:text-sm text-zinc-200 leading-relaxed">
+              Nikmati kilas balik {summary.targetLanguage}-mu dalam tampilan
+              sinematik layar penuh Windows &amp; HP — lengkap dengan efek
+              infrared termal klasik, kartu koleksi 3D, kembaran komunitas, dan
+              poster HD.
             </p>
 
             {/* Quick Period Filter + Preview Toggle */}
@@ -481,7 +555,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                   className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer border ${
                     period === opt.id
                       ? 'bg-gradient-to-r from-rose-500 to-amber-500 text-white border-transparent shadow-lg'
-                      : 'bg-black/45 text-zinc-300 border-zinc-700 hover:border-zinc-500 hover:text-white'
+                      : 'bg-black/50 text-zinc-200 border-zinc-700 hover:border-zinc-500 hover:text-white'
                   }`}
                 >
                   {opt.label}
@@ -495,7 +569,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                   className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer border ${
                     forceSample
                       ? 'bg-cyan-500/25 text-cyan-200 border-cyan-400/50'
-                      : 'bg-black/45 text-zinc-400 border-zinc-700 hover:text-white'
+                      : 'bg-black/50 text-zinc-300 border-zinc-700 hover:text-white'
                   }`}
                 >
                   {forceSample ? 'Pakai Data Asli' : 'Preview Data Penuh'}
@@ -509,27 +583,27 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
               type="button"
               data-testid="wrapped-play-all-btn"
               onClick={() => openStoryAt('intro')}
-              className="px-5 py-3.5 rounded-2xl bg-gradient-to-r from-rose-500 via-amber-400 to-cyan-400 text-zinc-950 font-black text-sm inline-flex items-center justify-center gap-2 shadow-xl hover:brightness-110 active:scale-[0.98] transition cursor-pointer"
+              className="px-6 py-3.5 rounded-2xl bg-gradient-to-r from-rose-500 via-amber-400 to-cyan-400 text-zinc-950 font-black text-sm inline-flex items-center justify-center gap-2 shadow-xl hover:brightness-110 active:scale-[0.98] transition cursor-pointer"
             >
               <Play className="w-4 h-4 fill-current" />
-              Putar Story Wrapped (11 Slide)
+              Putar Story Wrapped
             </button>
 
             <div className="flex items-center gap-2 flex-wrap justify-end">
-              <div className="px-3 py-1.5 rounded-xl bg-black/50 border border-zinc-700/80 text-xs font-mono text-zinc-200">
+              <div className="px-3 py-1.5 rounded-xl bg-black/55 border border-zinc-700/80 text-xs font-mono text-zinc-200">
                 <span className="text-zinc-400">Jam:</span>{' '}
                 <strong className="text-cyan-300">{summary.totalHours}j</strong>
               </div>
-              <div className="px-3 py-1.5 rounded-xl bg-black/50 border border-zinc-700/80 text-xs font-mono text-zinc-200">
+              <div className="px-3 py-1.5 rounded-xl bg-black/55 border border-zinc-700/80 text-xs font-mono text-zinc-200">
                 <span className="text-zinc-400">Streak:</span>{' '}
                 <strong className="text-amber-300">
                   {summary.longestStreak}h
                 </strong>
               </div>
-              <div className="px-3 py-1.5 rounded-xl bg-black/50 border border-zinc-700/80 text-xs font-mono text-zinc-200">
-                <span className="text-zinc-400">EXP:</span>{' '}
-                <strong className="text-rose-300">
-                  +{summary.totalXp.toLocaleString('id-ID')}
+              <div className="px-3 py-1.5 rounded-xl bg-black/55 border border-zinc-700/80 text-xs font-mono text-zinc-200">
+                <span className="text-zinc-400">Top:</span>{' '}
+                <strong className="text-rose-300 truncate max-w-[120px] inline-block align-bottom">
+                  {summary.topMedia[0]?.title || '-'}
                 </strong>
               </div>
             </div>
@@ -537,7 +611,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
         </div>
 
         {summary.isSampleData && (
-          <div className="relative z-10 mt-4 px-3.5 py-2.5 rounded-2xl bg-black/50 border border-amber-400/35 flex items-center justify-between gap-3 flex-wrap">
+          <div className="relative z-10 mt-4 px-3.5 py-2.5 rounded-2xl bg-black/55 border border-amber-400/35 flex items-center justify-between gap-3 flex-wrap">
             <span className="text-xs text-amber-100">
               {logs.length === 0
                 ? 'Kamu belum punya catatan log di periode ini — menampilkan preview interaktif agar semua animasi tetap bisa dicoba.'
@@ -556,102 +630,122 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
         )}
       </div>
 
-      {/* Hub Grid ("Lanjut jelajahi Wrapped-mu") */}
-      <div className="pw-thermal-stage rounded-3xl border border-zinc-800/90 p-5 sm:p-6 space-y-4 shadow-xl">
+      {/* Spotify-Inspired Hub Grid ("Lanjut jelajahi Wrapped-mu") */}
+      <div className="rounded-3xl bg-[#0e0e11] border border-white/[0.08] p-5 sm:p-7 space-y-5 shadow-xl text-white">
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div>
-            <h3 className="text-lg font-extrabold text-white">
+            <h3 className="text-lg sm:text-xl font-black tracking-tight text-white">
               Lanjut jelajahi Wrapped-mu
             </h3>
-            <p className="text-xs text-zinc-400">
-              Ketuk kartu mana saja untuk langsung melompat ke slide story-nya.
+            <p className="text-xs text-zinc-400 mt-0.5">
+              Pilih kartu mana saja untuk memutar animasi layar penuh atau buka
+              paket kartu koleksimu.
             </p>
           </div>
           <button
             type="button"
             onClick={() => openStoryAt('pack-rip')}
-            className="px-3.5 py-1.5 rounded-xl bg-zinc-900/90 border border-fuchsia-400/40 text-xs font-bold text-fuchsia-200 hover:bg-fuchsia-500/20 inline-flex items-center gap-1.5 cursor-pointer"
+            className="px-3.5 py-1.5 rounded-xl bg-zinc-900 border border-fuchsia-400/40 text-xs font-bold text-fuchsia-200 hover:bg-fuchsia-500/20 inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Layers className="w-3.5 h-3.5" />
-            Buka Paket Kartu 3D
+            Buka Kartu Koleksi
           </button>
         </div>
 
         <div
           data-testid="wrapped-hub-grid"
-          className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5"
+          className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-4"
         >
-          {hubCards.map((card, idx) => (
-            <button
+          {hubCards.map((card) => (
+            <WrappedHubThumb
               key={card.slideId}
-              type="button"
-              data-testid={`wrapped-hub-card-${card.slideId}`}
+              slideId={card.slideId}
+              title={card.title}
+              subtitle={card.subtitle}
+              seen={seenSet.has(card.slideId)}
               onClick={() => openStoryAt(card.slideId)}
-              style={card.accentStyle}
-              className="group relative aspect-[3/4] rounded-2xl border border-zinc-800 hover:border-zinc-500 p-4 flex flex-col justify-between text-left overflow-hidden transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl cursor-pointer"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-zinc-300 bg-black/50 px-2 py-0.5 rounded-md border border-zinc-700/60">
-                  {String(idx + 1).padStart(2, '0')}
-                </span>
-                <Play className="w-3.5 h-3.5 text-zinc-400 group-hover:text-white transition" />
-              </div>
-
-              <div className="space-y-1.5">
-                <div className="text-[11px] font-semibold text-zinc-300 truncate">
-                  {card.eyebrow}
-                </div>
-                <div className="text-base sm:text-lg font-black leading-tight text-white group-hover:text-cyan-200 transition">
-                  {card.title}
-                </div>
-              </div>
-            </button>
+            />
           ))}
+        </div>
+
+        {/* Classic White Pill Replay Button (Spotify Wrapped Hub Footer) */}
+        <div className="pt-2 flex justify-center">
+          <button
+            type="button"
+            onClick={() => openStoryAt('intro')}
+            style={{ backgroundColor: '#ffffff', color: '#09090b' }}
+            className="px-6 py-2.5 rounded-full text-xs font-black shadow-lg hover:scale-[1.03] active:scale-[0.98] transition inline-flex items-center gap-2 cursor-pointer"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            Putar lagi
+          </button>
         </div>
       </div>
 
-      {/* Fullscreen Interactive Story Player Portal */}
+      {/* Fullscreen Windows Desktop Cinema Theater & Mobile Portrait Toggle */}
       {storyOpen &&
         createPortal(
           <div
             data-testid="wrapped-story-player"
-            className="fixed inset-0 z-[70] bg-black/90 backdrop-blur-xl flex items-center justify-center sm:p-4 select-none"
+            onWheel={handleWheelStep}
+            className={`pw-wrapped-root fixed inset-0 z-[70] flex items-center justify-center select-none ${
+              viewportMode === 'cinema'
+                ? 'bg-[#121215]'
+                : 'bg-black/95 backdrop-blur-xl sm:p-4'
+            }`}
           >
-            {/* Desktop prev arrow */}
-            <button
-              type="button"
-              aria-label="Slide sebelumnya"
-              disabled={slideIndex === 0}
-              onClick={goPrevSlide}
-              className="hidden md:flex w-11 h-11 rounded-full bg-zinc-900/90 border border-zinc-700 text-white items-center justify-center hover:bg-zinc-800 disabled:opacity-30 cursor-pointer mr-4 transition"
-            >
-              <ChevronLeft className="w-5 h-5" />
-            </button>
-
-            {/* 9:16 Story Viewport */}
+            {/* Outer viewport container: edge-to-edge on Windows Cinema, 9:16 portrait when toggled */}
             <div
               onTouchStart={(e) => {
+                touchStartYRef.current = e.changedTouches[0]?.clientY ?? null;
                 touchStartXRef.current = e.changedTouches[0]?.clientX ?? null;
               }}
               onTouchEnd={(e) => {
+                const startY = touchStartYRef.current;
+                const endY = e.changedTouches[0]?.clientY ?? null;
                 const startX = touchStartXRef.current;
                 const endX = e.changedTouches[0]?.clientX ?? null;
+                touchStartYRef.current = null;
                 touchStartXRef.current = null;
-                if (startX === null || endX === null) return;
-                const delta = endX - startX;
-                if (delta < -50) goNextSlide();
-                else if (delta > 50) goPrevSlide();
+                if (startY !== null && endY !== null) {
+                  const dy = endY - startY;
+                  if (dy < -48) {
+                    goNextSlide();
+                    return;
+                  }
+                  if (dy > 48) {
+                    goPrevSlide();
+                    return;
+                  }
+                }
+                if (startX !== null && endX !== null) {
+                  const dx = endX - startX;
+                  if (dx < -50) goNextSlide();
+                  else if (dx > 50) goPrevSlide();
+                }
               }}
-              className="pw-thermal-stage relative w-full h-full sm:w-[430px] sm:h-[min(90dvh,820px)] sm:rounded-[28px] border-0 sm:border sm:border-zinc-700/80 shadow-2xl flex flex-col justify-between p-4 sm:p-5"
+              className={`pw-thermal-stage relative flex flex-col justify-between text-white ${
+                viewportMode === 'cinema'
+                  ? 'w-screen h-screen p-4 sm:p-6 md:px-10 md:py-6'
+                  : 'w-full h-full md:w-[430px] md:h-[min(90dvh,820px)] md:rounded-[28px] md:border md:border-zinc-700/80 shadow-2xl p-4 sm:p-5'
+              }`}
             >
-              <div className="absolute inset-0 overflow-hidden rounded-[inherit] pointer-events-none">
-                <div className="pw-blob-a" />
-                <div className="pw-blob-b" />
+              {/* Live WebGL Thermal Shader + Classic Film Grain Canvas */}
+              <div className="absolute inset-0 pointer-events-none overflow-hidden rounded-[inherit]">
+                <WrappedThermalCanvas
+                  mode={SLIDE_SHADER_MODE[activeSlideId]}
+                  paused={paused}
+                />
+                <div className="pw-film-grain" />
               </div>
 
-              {/* Top Progress Segments + Chrome Controls */}
-              <div className="relative z-20 shrink-0 space-y-3">
-                <div className="grid grid-cols-11 gap-1">
+              {/* Top Animated Progress Bar & Controls */}
+              <div
+                className={`relative z-20 shrink-0 w-full mx-auto space-y-3 ${
+                  viewportMode === 'cinema' ? 'max-w-5xl' : ''
+                }`}
+              >
+                <div className="grid grid-cols-11 gap-1.5">
                   {SLIDE_ORDER.map((sid, idx) => (
                     <button
                       key={sid}
@@ -660,63 +754,100 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                       onClick={() => openStoryAt(sid)}
                       className="h-1.5 rounded-full overflow-hidden bg-zinc-700/70 cursor-pointer"
                     >
-                      <div
-                        className={`h-full rounded-full transition-all duration-300 ${
-                          idx < slideIndex
-                            ? 'w-full bg-white'
-                            : idx === slideIndex
-                              ? 'w-full bg-gradient-to-r from-cyan-300 via-rose-400 to-amber-300'
-                              : 'w-0 bg-transparent'
-                        }`}
-                      />
+                      {idx < slideIndex ? (
+                        <div className="h-full w-full rounded-full bg-white" />
+                      ) : idx === slideIndex ? (
+                        <div
+                          key={`prog-${slideIndex}-${paused ? 'p' : 'r'}`}
+                          className={`h-full rounded-full bg-gradient-to-r from-cyan-300 via-rose-400 to-lime-300 ${
+                            isInteractiveSlide
+                              ? 'w-full'
+                              : paused
+                                ? 'pw-progress-active pw-progress-paused'
+                                : 'pw-progress-active'
+                          }`}
+                        />
+                      ) : (
+                        <div className="h-full w-0" />
+                      )}
                     </button>
                   ))}
                 </div>
 
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="px-2.5 py-1 rounded-full bg-black/50 border border-zinc-700 text-[11px] font-black tracking-wide text-white">
+                  <div className="flex items-center gap-2.5">
+                    <span className="px-3 py-1 rounded-full bg-black/55 border border-white/15 text-[11px] font-black tracking-wide text-white">
                       PHILIA WRAPPED {summary.year}
                     </span>
-                    <span className="text-[11px] font-mono text-zinc-300">
+                    <span className="text-xs font-mono text-zinc-200">
                       {slideIndex + 1}/{SLIDE_ORDER.length}
                     </span>
                   </div>
 
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      data-testid="wrapped-viewport-toggle"
+                      onClick={() =>
+                        setViewportMode((m) =>
+                          m === 'cinema' ? 'phone' : 'cinema'
+                        )
+                      }
+                      title={
+                        viewportMode === 'cinema'
+                          ? 'Ganti ke Preview Portrait HP (9:16)'
+                          : 'Kembali ke Layar Penuh Windows'
+                      }
+                      className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/55 border border-white/15 text-[11px] font-bold text-zinc-200 hover:text-white hover:border-white/35 cursor-pointer transition"
+                    >
+                      {viewportMode === 'cinema' ? (
+                        <>
+                          <Smartphone className="w-3.5 h-3.5" />
+                          <span>Mode HP</span>
+                        </>
+                      ) : (
+                        <>
+                          <Maximize2 className="w-3.5 h-3.5" />
+                          <span>Layar Penuh PC</span>
+                        </>
+                      )}
+                    </button>
+
                     <button
                       type="button"
                       onClick={() => setPaused((p) => !p)}
                       aria-label={paused ? 'Lanjutkan' : 'Jeda'}
-                      className="w-8 h-8 rounded-full bg-black/50 border border-zinc-700 text-zinc-200 hover:text-white flex items-center justify-center cursor-pointer"
+                      className="w-9 h-9 rounded-full bg-black/55 border border-white/15 text-zinc-200 hover:text-white flex items-center justify-center cursor-pointer transition"
                     >
                       {paused ? (
-                        <Play className="w-3.5 h-3.5" />
+                        <Play className="w-4 h-4" />
                       ) : (
-                        <Pause className="w-3.5 h-3.5" />
+                        <Pause className="w-4 h-4" />
                       )}
                     </button>
+
                     <button
                       type="button"
                       onClick={toggleMute}
                       aria-label={muted ? 'Nyalakan musik' : 'Matikan musik'}
-                      className={`w-8 h-8 rounded-full border flex items-center justify-center cursor-pointer ${
+                      className={`w-9 h-9 rounded-full border flex items-center justify-center cursor-pointer transition ${
                         muted
-                          ? 'bg-black/50 border-zinc-700 text-zinc-300'
-                          : 'bg-cyan-500/25 border-cyan-400/60 text-cyan-200'
+                          ? 'bg-black/55 border-white/15 text-zinc-300'
+                          : 'bg-cyan-500/25 border-cyan-300/60 text-cyan-200'
                       }`}
                     >
                       {muted ? (
-                        <VolumeX className="w-3.5 h-3.5" />
+                        <VolumeX className="w-4 h-4" />
                       ) : (
-                        <Volume2 className="w-3.5 h-3.5" />
+                        <Volume2 className="w-4 h-4" />
                       )}
                     </button>
+
                     <button
                       type="button"
                       onClick={() => setStoryOpen(false)}
                       aria-label="Tutup Wrapped"
-                      className="w-8 h-8 rounded-full bg-black/50 border border-zinc-700 text-zinc-200 hover:text-white flex items-center justify-center cursor-pointer"
+                      className="w-9 h-9 rounded-full bg-black/55 border border-white/15 text-zinc-200 hover:text-white flex items-center justify-center cursor-pointer transition"
                     >
                       <X className="w-4 h-4" />
                     </button>
@@ -724,47 +855,91 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                 </div>
               </div>
 
-              {/* Active Slide Body */}
+              {/* Desktop Edge Arrow Controls */}
+              {viewportMode === 'cinema' && (
+                <>
+                  <button
+                    type="button"
+                    aria-label="Slide sebelumnya"
+                    disabled={slideIndex === 0}
+                    onClick={goPrevSlide}
+                    className="hidden lg:flex fixed left-6 top-1/2 -translate-y-1/2 z-30 w-12 h-12 rounded-full bg-black/50 border border-white/15 text-white items-center justify-center hover:bg-black/80 hover:border-white/35 disabled:opacity-20 cursor-pointer transition"
+                  >
+                    <ChevronLeft className="w-6 h-6" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Slide berikutnya"
+                    disabled={slideIndex >= SLIDE_ORDER.length - 1}
+                    onClick={goNextSlide}
+                    className="hidden lg:flex fixed right-6 top-1/2 -translate-y-1/2 z-30 w-12 h-12 rounded-full bg-black/50 border border-white/15 text-white items-center justify-center hover:bg-black/80 hover:border-white/35 disabled:opacity-20 cursor-pointer transition"
+                  >
+                    <ChevronRight className="w-6 h-6" />
+                  </button>
+                </>
+              )}
+
+              {/* Active Slide Main Stage */}
               <div
                 key={activeSlideId}
-                className="pw-slide-enter relative z-20 flex-1 min-h-0 flex flex-col justify-center py-3 overflow-y-auto"
+                className={`${slideAnimClass} relative z-20 flex-1 min-h-0 flex flex-col justify-center overflow-y-auto py-4 ${
+                  viewportMode === 'cinema'
+                    ? 'max-w-4xl w-full mx-auto px-2 sm:px-6'
+                    : 'w-full px-1'
+                }`}
               >
                 {activeSlideId === 'intro' && (
-                  <div className="space-y-6 text-center px-2">
-                    <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-black/50 border border-cyan-400/40 text-xs font-bold text-cyan-200 mx-auto">
+                  <div className="space-y-6 text-center my-auto">
+                    <div className="pw-stagger-1 inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-black/55 border border-cyan-300/40 text-xs font-bold text-cyan-200">
                       <Sparkles className="w-3.5 h-3.5" />
                       Ayo mulai dari titik paling awal
                     </div>
 
-                    <div className="space-y-2">
-                      <div className="text-3xl sm:text-4xl font-black text-rose-400 tracking-tight">
+                    <div className="pw-stagger-2 space-y-2">
+                      <div
+                        className={`font-black tracking-tight text-rose-300 drop-shadow ${
+                          viewportMode === 'cinema'
+                            ? 'text-4xl sm:text-6xl'
+                            : 'text-3xl sm:text-4xl'
+                        }`}
+                      >
                         {summary.firstLog.dateFormatted}
                       </div>
-                      <p className="text-xs text-zinc-300">
+                      <p className="text-xs sm:text-sm text-zinc-200">
                         Hari pertama tercatat di {summary.periodLabel} bersama:
                       </p>
-                      <div className="mx-auto max-w-xs p-3.5 rounded-2xl bg-black/55 border border-zinc-700/80 text-sm font-extrabold text-white">
-                        {summary.firstLog.title}
-                        <div className="text-[11px] font-medium text-cyan-300 mt-0.5">
+                    </div>
+
+                    <div className="pw-stagger-3 mx-auto max-w-md p-4 sm:p-5 rounded-3xl bg-black/55 border border-white/15 flex items-center gap-4 text-left backdrop-blur-md">
+                      <MediaCover
+                        title={summary.firstLog.title}
+                        category="anime"
+                        className="w-14 h-20 rounded-2xl shrink-0 shadow-lg"
+                      />
+                      <div className="min-w-0">
+                        <div className="text-[11px] font-bold uppercase tracking-wider text-cyan-300">
                           {summary.firstLog.categoryLabel}
+                        </div>
+                        <div className="text-base sm:text-xl font-black text-white leading-snug line-clamp-2 mt-0.5">
+                          {summary.firstLog.title}
                         </div>
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-3 pt-2">
-                      <div className="p-3.5 rounded-2xl bg-black/50 border border-zinc-800">
-                        <div className="text-2xl font-black text-white">
+                    <div className="pw-stagger-4 grid grid-cols-2 gap-3 max-w-md mx-auto">
+                      <div className="p-4 rounded-2xl bg-black/55 border border-white/10">
+                        <div className="text-3xl font-black text-white">
                           {summary.totalSessions}
                         </div>
-                        <div className="text-[11px] text-zinc-400">
+                        <div className="text-xs text-zinc-300">
                           Total Sesi Dicatat
                         </div>
                       </div>
-                      <div className="p-3.5 rounded-2xl bg-black/50 border border-zinc-800">
-                        <div className="text-2xl font-black text-amber-300">
+                      <div className="p-4 rounded-2xl bg-black/55 border border-white/10">
+                        <div className="text-3xl font-black text-amber-300">
                           {summary.activeDays}
                         </div>
-                        <div className="text-[11px] text-zinc-400">
+                        <div className="text-xs text-zinc-300">
                           Hari Aktif Belajar
                         </div>
                       </div>
@@ -773,18 +948,29 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                 )}
 
                 {activeSlideId === 'minutes' && (
-                  <div className="space-y-5 text-center px-2">
-                    <div className="text-xs font-extrabold uppercase tracking-widest text-lime-300">
-                      {minutesMilestoneLabel}
+                  <div className="space-y-6 text-center my-auto">
+                    <div
+                      className="pw-stagger-1 text-sm sm:text-base font-black uppercase tracking-[0.22em] transition-colors duration-300"
+                      style={{ color: minutesPhase.color }}
+                    >
+                      {minutesPhase.label}
                     </div>
-                    <div className="space-y-1">
-                      <div className="text-6xl sm:text-7xl font-black tracking-tight tabular-nums text-lime-200 drop-shadow">
+
+                    <div className="pw-stagger-2 space-y-2">
+                      <div
+                        className={`font-black tracking-tight tabular-nums leading-none transition-colors duration-300 ${
+                          viewportMode === 'cinema'
+                            ? 'text-7xl sm:text-8xl md:text-9xl'
+                            : 'text-6xl sm:text-7xl'
+                        }`}
+                        style={{ color: minutesPhase.color }}
+                      >
                         {animatedMinutes.toLocaleString('id-ID')}
                       </div>
-                      <div className="text-xl font-extrabold text-white">
+                      <div className="text-xl sm:text-2xl font-extrabold text-white">
                         menit immersion
                       </div>
-                      <div className="text-xs text-zinc-300">
+                      <div className="text-xs sm:text-sm text-zinc-200">
                         atau sekitar{' '}
                         <strong className="text-cyan-300">
                           {summary.totalHours} jam
@@ -793,20 +979,20 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-3 pt-2">
-                      <div className="p-3.5 rounded-2xl bg-black/55 border border-zinc-800">
-                        <div className="text-lg font-black text-white">
+                    <div className="pw-stagger-3 grid grid-cols-2 gap-3 max-w-lg mx-auto">
+                      <div className="p-4 rounded-2xl bg-black/55 border border-white/10">
+                        <div className="text-xl font-black text-white">
                           ~{summary.animeEpisodesEq} eps
                         </div>
-                        <div className="text-[11px] text-zinc-400">
+                        <div className="text-xs text-zinc-300">
                           Setara episode anime 24 mnt
                         </div>
                       </div>
-                      <div className="p-3.5 rounded-2xl bg-black/55 border border-zinc-800">
-                        <div className="text-lg font-black text-rose-300">
+                      <div className="p-4 rounded-2xl bg-black/55 border border-white/10">
+                        <div className="text-xl font-black text-rose-300">
                           +{summary.totalXp.toLocaleString('id-ID')} EXP
                         </div>
-                        <div className="text-[11px] text-zinc-400">
+                        <div className="text-xs text-zinc-300">
                           Level {summary.levelInfo.level} •{' '}
                           {summary.levelInfo.title}
                         </div>
@@ -816,48 +1002,60 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                 )}
 
                 {activeSlideId === 'quiz' && (
-                  <div className="space-y-5 text-center px-2">
-                    <div className="space-y-1">
-                      <div className="text-[11px] font-bold uppercase tracking-widest text-indigo-300">
+                  <div className="space-y-6 text-center my-auto">
+                    <div className="pw-stagger-1 space-y-2">
+                      <div className="text-xs font-bold uppercase tracking-widest text-indigo-300">
                         Tebak Usia Jiwa Immersion
                       </div>
-                      <h3 className="text-2xl font-black text-white leading-tight">
+                      <h3
+                        className={`font-black text-white leading-tight max-w-xl mx-auto ${
+                          viewportMode === 'cinema'
+                            ? 'text-3xl sm:text-4xl'
+                            : 'text-2xl'
+                        }`}
+                      >
                         {quizChoice
                           ? 'Usia selera immersion-mu adalah...'
-                          : 'Kira-kira seberapa matang ritme belajarmu?'}
+                          : 'Menurutmu, seberapa matang ritme belajarmu?'}
                       </h3>
                     </div>
 
                     {quizChoice ? (
                       <div className="pw-card-reveal space-y-4">
-                        <div className="text-7xl font-black tabular-nums text-indigo-300">
-                          {animatedAge}
+                        <div
+                          className={`font-black tabular-nums leading-none text-indigo-200 ${
+                            viewportMode === 'cinema'
+                              ? 'text-8xl sm:text-9xl'
+                              : 'text-7xl'
+                          }`}
+                        >
+                          {slotAge ?? summary.immersionAge.age}
                         </div>
-                        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-500/25 border border-indigo-400/40 text-xs font-bold text-indigo-200">
+                        <div className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-indigo-500/30 border border-indigo-300/50 text-xs sm:text-sm font-bold text-indigo-100">
                           {quizChoice === summary.immersionAge.quizAnswer
                             ? `Tebakanmu tepat: ${summary.immersionAge.quizAnswer}!`
                             : `Profil asli kamu: ${summary.immersionAge.quizAnswer}`}
                         </div>
-                        <p className="text-xs text-zinc-300 leading-relaxed max-w-xs mx-auto">
+                        <p className="text-xs sm:text-sm text-zinc-200 leading-relaxed max-w-md mx-auto">
                           {summary.immersionAge.explanation}
                         </p>
-                        <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-black/55 border border-zinc-800 text-xs font-bold text-amber-300">
+                        <div className="inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-black/55 border border-white/15 text-xs font-bold text-amber-300">
                           <Flame className="w-4 h-4" />
                           Rekor streak terbaik: {summary.longestStreak} hari
                         </div>
                       </div>
                     ) : (
-                      <div className="space-y-2.5 max-w-xs mx-auto w-full pt-2">
+                      <div className="pw-stagger-2 space-y-3 max-w-sm mx-auto w-full pt-2">
                         {summary.immersionAge.quizOptions.map((option) => (
                           <button
                             key={option}
                             type="button"
-                            data-testid={`wrapped-quiz-option`}
+                            data-testid="wrapped-quiz-option"
                             onClick={() => {
                               setQuizChoice(option);
                               audioRef.current?.playReveal();
                             }}
-                            className="w-full py-3 px-4 rounded-2xl bg-black/55 hover:bg-indigo-500/30 border border-zinc-700 hover:border-indigo-400 text-sm font-extrabold text-white transition cursor-pointer"
+                            className="w-full py-3.5 px-5 rounded-2xl bg-black/55 hover:bg-indigo-500/35 border border-white/20 hover:border-indigo-300 text-sm sm:text-base font-black text-white transition cursor-pointer"
                           >
                             {option}
                           </button>
@@ -868,26 +1066,61 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                 )}
 
                 {activeSlideId === 'categories' && (
-                  <div className="space-y-4 px-1">
-                    <div className="text-center space-y-1">
-                      <div className="text-[11px] font-bold uppercase tracking-widest text-rose-300">
-                        Kamu menjelajahi {summary.categoriesExplored} kategori
+                  <div
+                    className={`my-auto gap-6 items-center ${
+                      viewportMode === 'cinema'
+                        ? 'grid md:grid-cols-2'
+                        : 'space-y-4'
+                    }`}
+                  >
+                    <div className="pw-stagger-1 text-center md:text-left space-y-4">
+                      <div className="pw-emblem-float mx-auto md:mx-0 w-24 h-24 sm:w-28 sm:h-28 flex items-center justify-center">
+                        <svg viewBox="0 0 120 120" className="w-full h-full drop-shadow-2xl">
+                          <defs>
+                            <linearGradient id="pw-cat-emblem" x1="0%" y1="0%" x2="100%" y2="100%">
+                              <stop offset="0%" stopColor="#ff4238" />
+                              <stop offset="35%" stopColor="#bef264" />
+                              <stop offset="70%" stopColor="#22d3ee" />
+                              <stop offset="100%" stopColor="#8b5cf6" />
+                            </linearGradient>
+                          </defs>
+                          <path
+                            d="M60 105 C22 80 8 56 8 36 C8 19 21 8 36 8 C48 8 56 16 60 25 C64 16 72 8 84 8 C99 8 112 19 112 36 C112 56 98 80 60 105 Z"
+                            fill="url(#pw-cat-emblem)"
+                            stroke="rgba(255,255,255,0.55)"
+                            strokeWidth="2.5"
+                          />
+                        </svg>
                       </div>
-                      <h3 className="text-xl font-black text-white">
-                        {summary.persona.title}
-                      </h3>
-                      <p className="text-xs text-zinc-300">
-                        {summary.persona.subtitle}
-                      </p>
+
+                      <div className="space-y-1.5">
+                        <div className="text-xs font-bold uppercase tracking-widest text-rose-300">
+                          {summary.categoriesExplored} Kategori Dijelajahi
+                        </div>
+                        <h3 className="text-2xl sm:text-3xl font-black text-white">
+                          {summary.persona.title}
+                        </h3>
+                        <p className="text-xs sm:text-sm text-zinc-200 max-w-md mx-auto md:mx-0">
+                          {summary.persona.subtitle}
+                        </p>
+                      </div>
+
+                      <div className="p-3 rounded-2xl bg-black/55 border border-white/15 text-xs text-zinc-200 inline-flex items-center gap-3">
+                        <span>Listening {summary.listeningPct}%</span>
+                        <span>•</span>
+                        <span>Reading {summary.readingPct}%</span>
+                        <span>•</span>
+                        <span>Study {summary.studyPct}%</span>
+                      </div>
                     </div>
 
-                    <div className="space-y-2.5 pt-1">
+                    <div className="space-y-2.5">
                       {summary.topCategories.map((cat, idx) => (
                         <div
                           key={cat.id}
-                          className="p-2.5 rounded-2xl bg-black/55 border border-zinc-800 space-y-1.5"
+                          className={`pw-stagger-${Math.min(5, idx + 1)} p-3 rounded-2xl bg-black/55 border border-white/10 space-y-1.5`}
                         >
-                          <div className="flex items-center justify-between text-xs font-bold">
+                          <div className="flex items-center justify-between text-xs sm:text-sm font-bold">
                             <span className="text-white">
                               #{idx + 1} {cat.label}
                             </span>
@@ -896,7 +1129,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                               %)
                             </span>
                           </div>
-                          <div className="h-2 rounded-full bg-zinc-800 overflow-hidden">
+                          <div className="h-2.5 rounded-full bg-zinc-800 overflow-hidden">
                             <div
                               className="h-full rounded-full transition-all duration-700"
                               style={{
@@ -908,65 +1141,69 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                         </div>
                       ))}
                     </div>
-
-                    <div className="p-3 rounded-2xl bg-black/55 border border-zinc-800 text-[11px] text-zinc-300 flex items-center justify-between">
-                      <span>Listening {summary.listeningPct}%</span>
-                      <span>•</span>
-                      <span>Reading {summary.readingPct}%</span>
-                      <span>•</span>
-                      <span>Study {summary.studyPct}%</span>
-                    </div>
                   </div>
                 )}
 
                 {activeSlideId === 'reading' && (
-                  <div className="space-y-4 px-1 text-center">
-                    <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/50 border border-cyan-400/40 text-xs font-bold text-cyan-200 mx-auto">
+                  <div className="space-y-6 text-center my-auto">
+                    <div className="pw-stagger-1 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-black/55 border border-cyan-300/40 text-xs font-bold text-cyan-200">
                       <BookOpen className="w-3.5 h-3.5" />
                       Rekor Baca &amp; Sentence Mining
                     </div>
 
-                    <div>
-                      <div className="text-4xl sm:text-5xl font-black font-mono text-white tabular-nums">
+                    <div className="pw-stagger-2">
+                      <div
+                        className={`font-black font-mono text-white tabular-nums leading-none ${
+                          viewportMode === 'cinema'
+                            ? 'text-6xl sm:text-7xl md:text-8xl'
+                            : 'text-4xl sm:text-5xl'
+                        }`}
+                      >
                         {summary.totalChars.toLocaleString('id-ID')}
                       </div>
-                      <div className="text-sm font-bold text-cyan-300 mt-1">
+                      <div className="text-base sm:text-lg font-extrabold text-cyan-300 mt-2">
                         karakter Jepang dibaca
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-2.5 text-left">
-                      <div className="p-3 rounded-2xl bg-black/55 border border-zinc-800">
+                    <div
+                      className={`pw-stagger-3 grid gap-3 text-left mx-auto ${
+                        viewportMode === 'cinema'
+                          ? 'grid-cols-2 sm:grid-cols-4 max-w-3xl'
+                          : 'grid-cols-2 max-w-md'
+                      }`}
+                    >
+                      <div className="p-3.5 rounded-2xl bg-black/55 border border-white/10">
                         <div className="text-[10px] font-bold uppercase text-zinc-400">
                           Perkiraan Kata
                         </div>
-                        <div className="text-lg font-black font-mono text-white">
+                        <div className="text-xl font-black font-mono text-white mt-0.5">
                           ~{summary.totalWords.toLocaleString('id-ID')}
                         </div>
                       </div>
-                      <div className="p-3 rounded-2xl bg-black/55 border border-zinc-800">
+                      <div className="p-3.5 rounded-2xl bg-black/55 border border-white/10">
                         <div className="text-[10px] font-bold uppercase text-zinc-400">
                           Kecepatan Rata-rata
                         </div>
-                        <div className="text-lg font-black font-mono text-lime-300">
+                        <div className="text-xl font-black font-mono text-lime-300 mt-0.5">
                           {summary.avgCharsPerHour.toLocaleString('id-ID')}{' '}
                           <span className="text-xs">kar/j</span>
                         </div>
                       </div>
-                      <div className="p-3 rounded-2xl bg-black/55 border border-zinc-800">
+                      <div className="p-3.5 rounded-2xl bg-black/55 border border-white/10">
                         <div className="text-[10px] font-bold uppercase text-zinc-400">
                           Halaman &amp; LN
                         </div>
-                        <div className="text-lg font-black font-mono text-amber-300">
+                        <div className="text-xl font-black font-mono text-amber-300 mt-0.5">
                           {summary.totalPages} hal • {summary.lightNovelsEq} LN
                         </div>
                       </div>
-                      <div className="p-3 rounded-2xl bg-black/55 border border-zinc-800">
+                      <div className="p-3.5 rounded-2xl bg-black/55 border border-white/10">
                         <div className="text-[10px] font-bold uppercase text-zinc-400">
                           Kartu Anki Ditambang
                         </div>
-                        <div className="text-lg font-black font-mono text-rose-300">
-                          +{summary.totalCards.toLocaleString('id-ID')} kartu
+                        <div className="text-xl font-black font-mono text-rose-300 mt-0.5">
+                          +{summary.totalCards.toLocaleString('id-ID')}
                         </div>
                       </div>
                     </div>
@@ -974,58 +1211,69 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                 )}
 
                 {activeSlideId === 'top-media' && (
-                  <div className="space-y-4 px-1">
-                    <div className="text-center space-y-1">
-                      <div className="text-[11px] font-bold uppercase tracking-widest text-amber-300">
-                        Dari {summary.uniqueTitlesCount} judul yang kamu ikuti
+                  <div
+                    className={`my-auto gap-6 items-center ${
+                      viewportMode === 'cinema'
+                        ? 'grid md:grid-cols-2'
+                        : 'space-y-4'
+                    }`}
+                  >
+                    <div className="space-y-3">
+                      <div className="pw-stagger-1 text-center md:text-left">
+                        <div className="text-xs font-bold uppercase tracking-widest text-amber-300">
+                          Dari {summary.uniqueTitlesCount} judul yang kamu ikuti
+                        </div>
+                        <h3 className="text-2xl sm:text-3xl font-black text-white mt-0.5">
+                          Media Teratas Kamu
+                        </h3>
                       </div>
-                      <h3 className="text-xl font-black text-white">
-                        Media Teratas Kamu
-                      </h3>
-                    </div>
 
-                    {summary.topMedia[0] && (
-                      <div className="p-3.5 rounded-2xl bg-gradient-to-br from-rose-500/25 via-black/60 to-amber-500/20 border border-rose-400/40 flex items-center gap-3.5">
-                        <MediaCover
-                          title={summary.topMedia[0].title}
-                          category={summary.topMedia[0].category}
-                          className="w-14 h-20 rounded-xl shrink-0"
-                        />
-                        <div className="min-w-0 flex-1">
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-400 text-zinc-950 text-[10px] font-black">
-                            <Trophy className="w-3 h-3" /> #1 JUARA
-                          </span>
-                          <div className="text-base font-black text-white truncate mt-1">
-                            {summary.topMedia[0].title}
-                          </div>
-                          <div className="text-xs font-mono text-cyan-200 mt-0.5">
-                            {summary.topMedia[0].minutes.toLocaleString('id-ID')}{' '}
-                            menit • {summary.topMedia[0].sharePct}% waktu
+                      {summary.topMedia[0] && (
+                        <div className="pw-stagger-2 p-4 rounded-3xl bg-gradient-to-br from-rose-500/30 via-black/70 to-amber-500/20 border border-rose-300/40 flex items-center gap-4 backdrop-blur-md">
+                          <MediaCover
+                            title={summary.topMedia[0].title}
+                            category={summary.topMedia[0].category}
+                            className="w-20 h-28 rounded-2xl shrink-0 shadow-2xl"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-amber-400 text-zinc-950 text-[10px] font-black">
+                              <Trophy className="w-3 h-3" /> #1 JUARA
+                            </span>
+                            <div className="text-lg sm:text-xl font-black text-white line-clamp-2 mt-1">
+                              {summary.topMedia[0].title}
+                            </div>
+                            <div className="text-xs font-mono text-cyan-200 mt-1">
+                              {summary.topMedia[0].minutes.toLocaleString(
+                                'id-ID'
+                              )}{' '}
+                              menit • {summary.topMedia[0].sharePct}% waktu
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    )}
+                      )}
+                    </div>
 
                     <div className="space-y-2">
-                      {summary.topMedia.slice(1, 5).map((item) => (
+                      {summary.topMedia.slice(1, 5).map((item, idx) => (
                         <div
                           key={`${item.category}-${item.title}`}
-                          className="p-2.5 rounded-xl bg-black/55 border border-zinc-800 flex items-center gap-3"
+                          className={`pw-stagger-${Math.min(5, idx + 2)} p-2.5 sm:p-3 rounded-2xl bg-black/55 border border-white/10 flex items-center gap-3`}
                         >
-                          <span className="w-6 text-center font-mono text-xs font-black text-zinc-400">
+                          <span className="w-7 text-center font-mono text-sm font-black text-zinc-300">
                             #{item.rank}
                           </span>
                           <MediaCover
                             title={item.title}
                             category={item.category}
-                            className="w-8 h-11 rounded-md shrink-0"
+                            className="w-9 h-12 rounded-lg shrink-0"
                           />
                           <div className="min-w-0 flex-1">
-                            <div className="text-xs font-extrabold text-white truncate">
+                            <div className="text-sm font-extrabold text-white truncate">
                               {item.title}
                             </div>
-                            <div className="text-[11px] text-zinc-400">
-                              {item.categoryLabel} • {item.minutes}m
+                            <div className="text-xs text-zinc-300">
+                              {item.categoryLabel} • {item.minutes}m (
+                              {item.sharePct}%)
                             </div>
                           </div>
                         </div>
@@ -1035,17 +1283,29 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                 )}
 
                 {activeSlideId === 'pack-rip' && (
-                  <div className="space-y-4 px-1 text-center">
-                    <div className="text-[11px] font-bold uppercase tracking-widest text-fuchsia-300">
+                  <div className="space-y-4 text-center my-auto">
+                    <div className="pw-stagger-1 text-xs font-bold uppercase tracking-widest text-fuchsia-200">
                       Paket Kartu Koleksi #{summary.year}
                     </div>
 
                     {(packStage === 'sealed' || packStage === 'ripping') && (
-                      <div className="flex flex-col items-center space-y-4">
-                        <div className="w-64 rounded-3xl overflow-hidden border-2 border-zinc-300/60 shadow-2xl">
-                          {/* Tear Strip */}
+                      <div className="pw-stagger-2 flex flex-col items-center space-y-5">
+                        <div
+                          onMouseMove={handleTiltMove}
+                          onMouseLeave={() =>
+                            setTilt({ rx: 0, ry: 0, gx: 50, gy: 50 })
+                          }
+                          style={{
+                            transform: `perspective(900px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg)`,
+                            transition: 'transform 160ms ease-out',
+                          }}
+                          className={`relative w-64 sm:w-72 rounded-3xl overflow-hidden border-2 border-white/60 shadow-2xl ${
+                            packStage === 'ripping' ? 'pw-pack-pouch-drop' : ''
+                          }`}
+                        >
+                          {/* Top Foil Tear Strip */}
                           <div
-                            className={`h-8 pw-holo-foil border-b-2 border-dashed border-zinc-900/50 flex items-center justify-center text-[10px] font-black tracking-widest text-zinc-900 ${
+                            className={`h-9 pw-holo-foil border-b-2 border-dashed border-zinc-900/55 flex items-center justify-center text-[10px] font-black tracking-widest text-zinc-900 ${
                               packStage === 'ripping'
                                 ? 'pw-pack-strip-ripped'
                                 : ''
@@ -1053,22 +1313,33 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                           >
                             ✂ SOBEK DI SINI ✂
                           </div>
-                          {/* Booster Pack Body */}
-                          <div className="pw-holo-foil p-6 h-72 flex flex-col justify-between text-left text-zinc-950">
-                            <div className="flex items-start justify-between">
-                              <span className="px-2 py-0.5 rounded bg-zinc-950 text-white text-[10px] font-black">
+
+                          {/* Foil Body matching Spotify Wrapped Artist Card Pack */}
+                          <div className="relative pw-holo-foil p-6 h-80 flex flex-col justify-between text-left text-zinc-950">
+                            <div
+                              className="absolute inset-0 pointer-events-none"
+                              style={{
+                                background: `radial-gradient(circle at ${tilt.gx}% ${tilt.gy}%, rgba(255,255,255,0.55), transparent 52%)`,
+                              }}
+                            />
+                            <div className="relative z-10 flex items-start justify-between">
+                              <span className="px-2.5 py-0.5 rounded bg-zinc-950 text-white text-[10px] font-black">
                                 5 KARTU #1–5
                               </span>
-                              <span className="text-[10px] font-mono font-black tracking-widest">
-                                PHILIA EDITION
+                              <span
+                                style={{ writingMode: 'vertical-rl' }}
+                                className="text-xs font-black tracking-widest text-zinc-950/90"
+                              >
+                                {summary.year} WRAPPED
                               </span>
                             </div>
-                            <div>
+
+                            <div className="relative z-10">
                               <div className="text-3xl font-black leading-none tracking-tight">
                                 Media &amp; App Teratasmu
                               </div>
                               <p className="text-xs font-bold text-zinc-800 mt-2">
-                                Edisi kolektor holografik khusus pencapaianmu!
+                                Edisi kolektor holografik 3D khusus immersion-mu!
                               </p>
                             </div>
                           </div>
@@ -1079,10 +1350,10 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                           data-testid="wrapped-rip-pack-btn"
                           onClick={handleRipPack}
                           disabled={packStage === 'ripping'}
-                          className="px-5 py-2.5 rounded-2xl bg-gradient-to-r from-fuchsia-400 via-cyan-300 to-amber-300 text-zinc-950 font-black text-xs shadow-lg hover:brightness-110 cursor-pointer"
+                          className="px-6 py-3 rounded-2xl bg-gradient-to-r from-fuchsia-300 via-cyan-300 to-amber-300 text-zinc-950 font-black text-xs sm:text-sm shadow-xl hover:brightness-110 cursor-pointer"
                         >
                           {packStage === 'ripping'
-                            ? 'Membuka Paket...'
+                            ? 'Menyobek Paket...'
                             : 'Sobek Paket Kartu'}
                         </button>
                       </div>
@@ -1091,14 +1362,22 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                     {packStage === 'deck' && currentCard && (
                       <div
                         data-testid="wrapped-pack-deck"
-                        className="pw-card-reveal flex flex-col items-center space-y-3"
+                        className="pw-card-emerge flex flex-col items-center space-y-4"
                       >
                         <div
+                          onMouseMove={handleTiltMove}
+                          onMouseLeave={() =>
+                            setTilt({ rx: 0, ry: 0, gx: 50, gy: 50 })
+                          }
                           onClick={() => {
                             setCardFlipped((f) => !f);
                             audioRef.current?.playCardFlip();
                           }}
-                          className="pw-perspective w-64 h-80 cursor-pointer"
+                          style={{
+                            transform: `perspective(1000px) rotateX(${tilt.rx * 0.7}deg) rotateY(${tilt.ry * 0.7}deg)`,
+                            transition: 'transform 160ms ease-out',
+                          }}
+                          className="pw-perspective w-64 sm:w-72 h-80 sm:h-88 cursor-pointer"
                         >
                           <div
                             className={`pw-card-inner ${
@@ -1106,9 +1385,15 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                             }`}
                           >
                             {/* Front Face */}
-                            <div className="pw-card-face rounded-3xl p-4 bg-gradient-to-br from-zinc-900 via-zinc-950 to-zinc-900 border-2 border-cyan-300/60 shadow-2xl flex flex-col justify-between text-left">
-                              <div className="flex items-center justify-between">
-                                <span className="px-2 py-0.5 rounded-md bg-gradient-to-r from-amber-300 to-rose-400 text-zinc-950 text-[10px] font-black">
+                            <div className="pw-card-face rounded-3xl p-5 bg-[#121319] border-2 border-cyan-300/65 shadow-2xl flex flex-col justify-between text-left overflow-hidden">
+                              <div
+                                className="absolute inset-0 pointer-events-none"
+                                style={{
+                                  background: `radial-gradient(circle at ${tilt.gx}% ${tilt.gy}%, rgba(103,232,249,0.22), transparent 55%)`,
+                                }}
+                              />
+                              <div className="relative z-10 flex items-center justify-between">
+                                <span className="px-2.5 py-0.5 rounded-md bg-gradient-to-r from-amber-300 to-rose-400 text-zinc-950 text-[10px] font-black">
                                   #{currentCard.rank} • {currentCard.rarity}
                                 </span>
                                 <span className="text-[11px] font-mono text-cyan-300">
@@ -1116,29 +1401,29 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                                 </span>
                               </div>
 
-                              <div className="flex flex-col items-center my-auto">
+                              <div className="relative z-10 flex flex-col items-center my-auto">
                                 {currentCard.kind === 'app' &&
                                 currentCard.appId ? (
                                   <AppIcon
                                     processName={currentCard.appId}
                                     title={currentCard.title}
-                                    sizeClass="w-20 h-20"
+                                    sizeClass="w-24 h-24"
                                     roundedClass="rounded-2xl"
                                   />
                                 ) : (
                                   <MediaCover
                                     title={currentCard.title}
                                     category={currentCard.category}
-                                    className="w-24 h-32 rounded-2xl shadow-xl"
+                                    className="w-28 h-36 rounded-2xl shadow-2xl"
                                   />
                                 )}
                               </div>
 
-                              <div>
+                              <div className="relative z-10">
                                 <div className="text-[10px] text-zinc-400">
                                   {currentCard.subtitle}
                                 </div>
-                                <div className="text-base font-black text-white truncate">
+                                <div className="text-base sm:text-lg font-black text-white truncate">
                                   {currentCard.title}
                                 </div>
                                 <div className="text-xs font-mono text-amber-300 mt-0.5">
@@ -1152,14 +1437,14 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                               <div className="text-[11px] font-black uppercase tracking-wider">
                                 STATS KARTU #{currentCard.rank}
                               </div>
-                              <div className="space-y-2">
-                                <div className="text-lg font-black leading-tight">
+                              <div className="space-y-2.5">
+                                <div className="text-xl font-black leading-tight">
                                   {currentCard.title}
                                 </div>
                                 <p className="text-xs font-bold text-zinc-900">
                                   {currentCard.funFact}
                                 </p>
-                                <div className="p-2.5 rounded-xl bg-black/15 text-xs font-extrabold">
+                                <div className="p-3 rounded-xl bg-black/15 text-xs font-extrabold">
                                   {currentCard.statSecondary}
                                 </div>
                               </div>
@@ -1170,7 +1455,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                           </div>
                         </div>
 
-                        <div className="text-[11px] text-zinc-400">
+                        <div className="text-xs text-zinc-300">
                           Ketuk kartu untuk membalik ({packDeckIdx + 1}/
                           {summary.collectibleDeck.length})
                         </div>
@@ -1179,7 +1464,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                           type="button"
                           data-testid="wrapped-next-card-btn"
                           onClick={handleNextCollectible}
-                          className="px-4 py-2 rounded-xl bg-white/[0.14] hover:bg-white/[0.22] border border-zinc-600 text-xs font-extrabold text-white cursor-pointer"
+                          className="px-5 py-2.5 rounded-xl bg-white/[0.16] hover:bg-white/[0.25] border border-white/25 text-xs font-extrabold text-white cursor-pointer"
                         >
                           {packDeckIdx < summary.collectibleDeck.length - 1
                             ? 'Kartu Berikutnya →'
@@ -1191,33 +1476,45 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                     {packStage === 'grid' && (
                       <div
                         data-testid="wrapped-pack-grid"
-                        className="pw-card-reveal space-y-2.5"
+                        className="pw-card-emerge space-y-4"
                       >
-                        {summary.collectibleDeck.map((card) => (
-                          <div
-                            key={`${card.rank}-${card.title}`}
-                            className="p-2.5 rounded-2xl bg-black/55 border border-zinc-800 flex items-center gap-3 text-left"
-                          >
-                            <span className="w-7 h-7 rounded-lg bg-gradient-to-br from-amber-300 to-rose-400 text-zinc-950 font-black text-xs flex items-center justify-center shrink-0">
-                              #{card.rank}
-                            </span>
-                            <div className="min-w-0 flex-1">
-                              <div className="text-xs font-extrabold text-white truncate">
-                                {card.title}
-                              </div>
-                              <div className="text-[10px] text-zinc-400">
-                                {card.statPrimary} • {card.rarity}
+                        <div
+                          className={`grid gap-2.5 ${
+                            viewportMode === 'cinema'
+                              ? 'grid-cols-2 sm:grid-cols-5'
+                              : 'grid-cols-1'
+                          }`}
+                        >
+                          {summary.collectibleDeck.map((card) => (
+                            <div
+                              key={`${card.rank}-${card.title}`}
+                              className={`p-3 rounded-2xl bg-black/60 border border-white/15 flex ${
+                                viewportMode === 'cinema'
+                                  ? 'sm:flex-col sm:text-center sm:items-center gap-2'
+                                  : 'items-center gap-3 text-left'
+                              }`}
+                            >
+                              <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-amber-300 to-rose-400 text-zinc-950 font-black text-xs flex items-center justify-center shrink-0">
+                                #{card.rank}
+                              </span>
+                              <div className="min-w-0 flex-1">
+                                <div className="text-xs font-extrabold text-white truncate">
+                                  {card.title}
+                                </div>
+                                <div className="text-[10px] text-zinc-300">
+                                  {card.statPrimary} • {card.rarity}
+                                </div>
                               </div>
                             </div>
-                          </div>
-                        ))}
+                          ))}
+                        </div>
                         <button
                           type="button"
                           onClick={() => {
                             setPackStage('sealed');
                             setPackDeckIdx(0);
                           }}
-                          className="text-[11px] font-bold text-cyan-300 hover:underline cursor-pointer"
+                          className="text-xs font-bold text-cyan-300 hover:underline cursor-pointer"
                         >
                           Sobek ulang paket
                         </button>
@@ -1227,52 +1524,58 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                 )}
 
                 {activeSlideId === 'atmosphere' && (
-                  <div className="space-y-5 text-center px-2">
-                    <div className="text-[11px] font-bold uppercase tracking-widest text-amber-300">
+                  <div className="space-y-6 text-center my-auto">
+                    <div className="pw-stagger-1 text-xs font-bold uppercase tracking-widest text-amber-300">
                       Lokasi &amp; Suasana Immersion-mu
                     </div>
-                    <h3 className="text-2xl sm:text-3xl font-black text-white leading-tight">
+                    <h3
+                      className={`pw-stagger-2 font-black text-white leading-tight max-w-2xl mx-auto ${
+                        viewportMode === 'cinema'
+                          ? 'text-3xl sm:text-5xl'
+                          : 'text-2xl sm:text-3xl'
+                      }`}
+                    >
                       {summary.atmosphere.locationTitle}
                     </h3>
-                    <p className="text-xs text-zinc-300 max-w-xs mx-auto leading-relaxed">
+                    <p className="pw-stagger-3 text-xs sm:text-sm text-zinc-200 max-w-md mx-auto leading-relaxed">
                       {summary.atmosphere.locationSubtitle}
                     </p>
 
-                    <div className="grid grid-cols-2 gap-3 pt-1">
-                      <div className="p-3.5 rounded-2xl bg-black/55 border border-zinc-800">
+                    <div className="pw-stagger-4 grid grid-cols-2 gap-3 max-w-md mx-auto">
+                      <div className="p-4 rounded-2xl bg-black/55 border border-white/10">
                         <div className="text-[10px] uppercase text-zinc-400 font-bold">
                           Hari Paling Rajin
                         </div>
-                        <div className="text-lg font-black text-cyan-300 mt-0.5">
+                        <div className="text-xl font-black text-cyan-300 mt-0.5">
                           {summary.atmosphere.peakDayName}
                         </div>
                       </div>
-                      <div className="p-3.5 rounded-2xl bg-black/55 border border-zinc-800">
+                      <div className="p-4 rounded-2xl bg-black/55 border border-white/10">
                         <div className="text-[10px] uppercase text-zinc-400 font-bold">
                           Jam Favorit
                         </div>
-                        <div className="text-lg font-black text-rose-300 mt-0.5">
+                        <div className="text-xl font-black text-rose-300 mt-0.5">
                           {summary.atmosphere.peakHourLabel}
                         </div>
                       </div>
                     </div>
 
                     {summary.atmosphere.favoriteApp && (
-                      <div className="p-3.5 rounded-2xl bg-black/55 border border-zinc-800 flex items-center gap-3 text-left max-w-xs mx-auto">
+                      <div className="pw-stagger-5 p-4 rounded-2xl bg-black/55 border border-white/15 flex items-center gap-3.5 text-left max-w-md mx-auto">
                         <AppIcon
                           processName={summary.atmosphere.favoriteApp.id}
                           title={summary.atmosphere.favoriteApp.label}
-                          sizeClass="w-11 h-11"
+                          sizeClass="w-12 h-12"
                           roundedClass="rounded-xl"
                         />
                         <div className="min-w-0">
                           <div className="text-[10px] font-bold uppercase text-zinc-400">
                             Alat Tempur Utama
                           </div>
-                          <div className="text-sm font-black text-white truncate">
+                          <div className="text-sm sm:text-base font-black text-white truncate">
                             {summary.atmosphere.favoriteApp.label}
                           </div>
-                          <div className="text-[11px] text-emerald-300">
+                          <div className="text-xs text-emerald-300">
                             {summary.atmosphere.favoriteApp.minutes.toLocaleString(
                               'id-ID'
                             )}{' '}
@@ -1286,57 +1589,59 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                 )}
 
                 {activeSlideId === 'twin' && (
-                  <div className="space-y-4 text-center px-2">
-                    <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/50 border border-emerald-400/40 text-xs font-bold text-emerald-200 mx-auto">
+                  <div className="space-y-5 text-center my-auto">
+                    <div className="pw-stagger-1 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-black/55 border border-emerald-300/40 text-xs font-bold text-emerald-200">
                       <Users className="w-3.5 h-3.5" />
                       Kembaran Komunitas
                     </div>
 
-                    {/* Dual Orbit Avatars */}
-                    <div className="flex items-center justify-center gap-3 py-2">
-                      <UserAvatar
-                        name={summary.userName}
-                        avatarUrl={summary.avatarUrl}
-                        frame={avatarFrame}
-                        sizeClass="w-16 h-16"
-                        textSizeClass="text-lg"
-                        ringClass="border-2 border-cyan-300"
-                      />
-                      <div className="px-3 py-1 rounded-full bg-gradient-to-r from-emerald-400 to-cyan-400 text-zinc-950 font-black text-xs">
+                    <div className="pw-stagger-2 flex items-center justify-center gap-4 py-2">
+                      <div className="pw-orb-left">
+                        <UserAvatar
+                          name={summary.userName}
+                          avatarUrl={summary.avatarUrl}
+                          frame={avatarFrame}
+                          sizeClass="w-20 h-20"
+                          textSizeClass="text-xl"
+                          ringClass="border-2 border-cyan-300"
+                        />
+                      </div>
+                      <div className="px-3.5 py-1.5 rounded-full bg-gradient-to-r from-emerald-400 to-cyan-300 text-zinc-950 font-black text-xs shadow-lg">
                         {summary.communityTwin.similarityPct}% COCOK
                       </div>
-                      <UserAvatar
-                        name={summary.communityTwin.name}
-                        avatarUrl={summary.communityTwin.avatarUrl}
-                        sizeClass="w-16 h-16"
-                        textSizeClass="text-lg"
-                        ringClass="border-2 border-rose-400"
-                      />
+                      <div className="pw-orb-right">
+                        <UserAvatar
+                          name={summary.communityTwin.name}
+                          avatarUrl={summary.communityTwin.avatarUrl}
+                          sizeClass="w-20 h-20"
+                          textSizeClass="text-xl"
+                          ringClass="border-2 border-rose-400"
+                        />
+                      </div>
                     </div>
 
-                    <div>
-                      <div className="text-xl font-black text-white">
+                    <div className="pw-stagger-3">
+                      <div className="text-2xl font-black text-white">
                         {summary.communityTwin.name}
                       </div>
-                      <div className="text-xs text-zinc-400">
+                      <div className="text-xs text-zinc-300 mt-0.5">
                         @{summary.communityTwin.username} •{' '}
                         {summary.communityTwin.locationLabel} •{' '}
                         {summary.communityTwin.stageCode}
                       </div>
+                      <p className="text-xs sm:text-sm text-zinc-200 max-w-md mx-auto mt-2">
+                        {summary.communityTwin.sharedHabitText}
+                      </p>
                     </div>
 
-                    <p className="text-xs text-zinc-300 max-w-xs mx-auto">
-                      {summary.communityTwin.sharedHabitText}
-                    </p>
-
-                    <div className="p-3.5 rounded-2xl bg-black/55 border border-zinc-800 text-left space-y-1">
+                    <div className="pw-stagger-4 p-4 rounded-2xl bg-black/55 border border-white/15 text-left space-y-1 max-w-md mx-auto">
                       <div className="text-[10px] font-bold uppercase text-cyan-300">
                         Dari Koleksi Kembaranmu
                       </div>
-                      <div className="text-sm font-black text-white">
+                      <div className="text-base font-black text-white">
                         {summary.communityTwin.recommendationTitle}
                       </div>
-                      <div className="text-[11px] text-zinc-400">
+                      <div className="text-xs text-zinc-300">
                         {summary.communityTwin.recommendationNote}
                       </div>
                       {!summary.communityTwin.isVirtual &&
@@ -1348,7 +1653,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                               setStoryOpen(false);
                               onInspectMember(summary.communityTwin.id!);
                             }}
-                            className="mt-1.5 text-[11px] font-bold text-rose-300 hover:underline cursor-pointer"
+                            className="mt-2 text-xs font-bold text-rose-300 hover:underline cursor-pointer"
                           >
                             Lihat Profil di Leaderboard →
                           </button>
@@ -1358,15 +1663,15 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                 )}
 
                 {activeSlideId === 'time-machine' && (
-                  <div className="space-y-4 px-1">
-                    <div className="text-center space-y-1">
-                      <div className="text-[11px] font-bold uppercase tracking-widest text-indigo-300">
+                  <div className="space-y-5 my-auto max-w-2xl mx-auto w-full">
+                    <div className="pw-stagger-1 text-center space-y-1">
+                      <div className="text-xs font-bold uppercase tracking-widest text-indigo-300">
                         Mesin Waktu Bulanan {summary.year}
                       </div>
-                      <h3 className="text-xl font-black text-white">
+                      <h3 className="text-2xl sm:text-3xl font-black text-white">
                         Puncak di Bulan {summary.atmosphere.peakMonthName}
                       </h3>
-                      <p className="text-xs text-zinc-300">
+                      <p className="text-xs sm:text-sm text-zinc-200">
                         {summary.atmosphere.peakMonthMinutes.toLocaleString(
                           'id-ID'
                         )}{' '}
@@ -1374,8 +1679,8 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                       </p>
                     </div>
 
-                    <div className="p-4 rounded-2xl bg-black/55 border border-zinc-800">
-                      <div className="h-40 flex items-end justify-between gap-1.5">
+                    <div className="pw-stagger-2 p-5 rounded-3xl bg-black/55 border border-white/15 backdrop-blur-md">
+                      <div className="h-44 sm:h-52 flex items-end justify-between gap-2">
                         {summary.monthlyJourney.map((pt) => {
                           const hPct = Math.max(
                             8,
@@ -1388,20 +1693,20 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                             >
                               <div
                                 title={`${pt.label}: ${pt.minutes} menit`}
-                                className={`w-full rounded-t-md transition-all duration-700 ${
+                                className={`w-full rounded-t-lg transition-all duration-700 ${
                                   pt.isPeak
                                     ? 'bg-gradient-to-t from-rose-500 via-amber-400 to-cyan-300 shadow-lg'
                                     : pt.minutes > 0
-                                      ? 'bg-cyan-400/60'
-                                      : 'bg-zinc-800'
+                                      ? 'bg-cyan-400/70'
+                                      : 'bg-zinc-800/80'
                                 }`}
                                 style={{ height: `${hPct}%` }}
                               />
                               <span
-                                className={`text-[9px] font-mono ${
+                                className={`text-[10px] font-mono ${
                                   pt.isPeak
                                     ? 'text-amber-300 font-black'
-                                    : 'text-zinc-400'
+                                    : 'text-zinc-300'
                                 }`}
                               >
                                 {pt.label}
@@ -1412,16 +1717,16 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                       </div>
                     </div>
 
-                    <div className="p-3.5 rounded-2xl bg-black/55 border border-zinc-800 space-y-1.5">
+                    <div className="pw-stagger-3 p-4 rounded-2xl bg-black/55 border border-white/15 space-y-2">
                       <div className="flex items-center justify-between text-xs font-bold">
-                        <span className="text-zinc-300">
+                        <span className="text-zinc-200">
                           Progres {summary.stageInfo.label}
                         </span>
                         <span className="text-cyan-300 font-mono">
                           {summary.stageInfo.progressPct}%
                         </span>
                       </div>
-                      <div className="h-2 rounded-full bg-zinc-800 overflow-hidden">
+                      <div className="h-2.5 rounded-full bg-zinc-800 overflow-hidden">
                         <div
                           className="h-full rounded-full bg-gradient-to-r from-indigo-400 via-rose-400 to-amber-300"
                           style={{ width: `${summary.stageInfo.progressPct}%` }}
@@ -1432,66 +1737,77 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                 )}
 
                 {activeSlideId === 'summary' && (
-                  <div className="space-y-3.5 px-1">
-                    {/* Preview Poster Card */}
+                  <div
+                    className={`my-auto gap-6 items-center ${
+                      viewportMode === 'cinema'
+                        ? 'grid md:grid-cols-2'
+                        : 'space-y-3.5'
+                    }`}
+                  >
+                    {/* Live Textured Poster Preview */}
                     <div
                       data-testid="wrapped-summary-poster"
                       style={{
                         backgroundColor: WRAPPED_CARD_THEMES[cardTheme].bg,
                       }}
-                      className="relative overflow-hidden rounded-2xl border border-zinc-700 p-4 space-y-3"
+                      className="pw-stagger-1 relative overflow-hidden rounded-3xl border border-white/20 p-5 space-y-4 shadow-2xl"
                     >
-                      <div className="flex items-center justify-between">
-                        <span className="text-[10px] font-mono font-bold text-zinc-400">
+                      <div className="pw-film-grain" />
+                      <div className="relative z-10 flex items-center justify-between">
+                        <span className="text-[11px] font-mono font-bold text-zinc-300">
                           PHILIA WRAPPED {summary.year}
                         </span>
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-black/50 text-cyan-300 border border-zinc-700">
+                        <span className="text-[10px] font-black px-2.5 py-0.5 rounded bg-black/55 text-cyan-300 border border-white/15">
                           {summary.jlptLevel}
                         </span>
                       </div>
 
-                      <div>
-                        <div className="text-xl font-black text-white truncate">
+                      <div className="relative z-10">
+                        <div className="text-2xl font-black text-white truncate">
                           {summary.userName}
                         </div>
-                        <div className="text-[11px] text-zinc-300">
+                        <div className="text-xs text-zinc-300">
                           {summary.persona.title}
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-3 gap-2 text-center">
-                        <div className="p-2 rounded-xl bg-black/55 border border-zinc-800">
-                          <div className="text-sm font-black text-white">
+                      <div className="relative z-10 grid grid-cols-3 gap-2 text-center">
+                        <div className="p-2.5 rounded-xl bg-black/60 border border-white/10">
+                          <div className="text-base font-black text-white">
                             {summary.totalHours}j
                           </div>
-                          <div className="text-[9px] text-zinc-400">Durasi</div>
+                          <div className="text-[10px] text-zinc-400">
+                            Durasi
+                          </div>
                         </div>
-                        <div className="p-2 rounded-xl bg-black/55 border border-zinc-800">
-                          <div className="text-sm font-black text-amber-300">
+                        <div className="p-2.5 rounded-xl bg-black/60 border border-white/10">
+                          <div className="text-base font-black text-amber-300">
                             {summary.longestStreak}h
                           </div>
-                          <div className="text-[9px] text-zinc-400">Streak</div>
+                          <div className="text-[10px] text-zinc-400">
+                            Streak
+                          </div>
                         </div>
-                        <div className="p-2 rounded-xl bg-black/55 border border-zinc-800">
-                          <div className="text-sm font-black text-cyan-300">
+                        <div className="p-2.5 rounded-xl bg-black/60 border border-white/10">
+                          <div className="text-base font-black text-cyan-300">
                             {(summary.totalChars / 1000).toFixed(1)}k
                           </div>
-                          <div className="text-[9px] text-zinc-400">
+                          <div className="text-[10px] text-zinc-400">
                             Kar JP
                           </div>
                         </div>
                       </div>
 
-                      <div className="space-y-1 pt-1">
+                      <div className="relative z-10 space-y-1.5 pt-1">
                         {summary.topMedia.slice(0, 3).map((m) => (
                           <div
                             key={`${m.rank}-${m.title}`}
-                            className="flex items-center justify-between text-[11px]"
+                            className="flex items-center justify-between text-xs"
                           >
-                            <span className="text-zinc-200 font-bold truncate max-w-[210px]">
+                            <span className="text-zinc-100 font-bold truncate max-w-[230px]">
                               #{m.rank} {m.title}
                             </span>
-                            <span className="font-mono text-zinc-400">
+                            <span className="font-mono text-zinc-300">
                               {m.minutes}m
                             </span>
                           </div>
@@ -1499,17 +1815,32 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                       </div>
                     </div>
 
-                    {/* Theme & Export Size Pickers */}
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <div className="flex items-center gap-1.5">
-                        {(Object.keys(WRAPPED_CARD_THEMES) as WrappedCardTheme[]).map(
-                          (tKey) => (
+                    {/* Controls & Share Export Column */}
+                    <div className="pw-stagger-2 space-y-4">
+                      <div className="space-y-1 hidden md:block">
+                        <div className="text-xs font-bold uppercase tracking-widest text-amber-300">
+                          Bagikan Perjalananmu
+                        </div>
+                        <h3 className="text-2xl font-black text-white">
+                          Simpan Poster HD {summary.year}
+                        </h3>
+                        <p className="text-xs text-zinc-300">
+                          Pilih nuansa warna &amp; rasio poster lalu unduh PNG
+                          atau salin ringkasan untuk Discord &amp; media sosial.
+                        </p>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <div className="flex items-center gap-2">
+                          {(
+                            Object.keys(WRAPPED_CARD_THEMES) as WrappedCardTheme[]
+                          ).map((tKey) => (
                             <button
                               key={tKey}
                               type="button"
                               onClick={() => setCardTheme(tKey)}
                               title={WRAPPED_CARD_THEMES[tKey].label}
-                              className={`w-6 h-6 rounded-full border-2 cursor-pointer transition ${
+                              className={`w-7 h-7 rounded-full border-2 cursor-pointer transition ${
                                 cardTheme === tKey
                                   ? 'border-white scale-110'
                                   : 'border-zinc-700 opacity-75'
@@ -1518,77 +1849,84 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                                 background: WRAPPED_CARD_THEMES[tKey].accent,
                               }}
                             />
-                          )
-                        )}
+                          ))}
+                        </div>
+
+                        <div className="flex items-center gap-1 rounded-xl bg-black/60 border border-white/15 p-1">
+                          {(['story', 'wide'] as const).map((fmt) => (
+                            <button
+                              key={fmt}
+                              type="button"
+                              onClick={() => setExportFormat(fmt)}
+                              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
+                                exportFormat === fmt
+                                  ? 'bg-zinc-700 text-white'
+                                  : 'text-zinc-400'
+                              }`}
+                            >
+                              {fmt === 'story' ? '9:16' : '16:9'}
+                            </button>
+                          ))}
+                        </div>
                       </div>
 
-                      <div className="flex items-center gap-1 rounded-xl bg-black/55 border border-zinc-800 p-0.5">
-                        {(['story', 'wide'] as const).map((fmt) => (
-                          <button
-                            key={fmt}
-                            type="button"
-                            onClick={() => setExportFormat(fmt)}
-                            className={`px-2 py-1 rounded-lg text-[10px] font-bold cursor-pointer ${
-                              exportFormat === fmt
-                                ? 'bg-zinc-700 text-white'
-                                : 'text-zinc-400'
-                            }`}
-                          >
-                            {fmt === 'story' ? '9:16' : '16:9'}
-                          </button>
-                        ))}
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <button
+                          type="button"
+                          data-testid="wrapped-download-png-btn"
+                          disabled={exportingPng}
+                          onClick={() => void handleDownloadPng()}
+                          className="py-3 px-4 rounded-xl bg-gradient-to-r from-rose-500 to-amber-400 text-zinc-950 font-black text-xs sm:text-sm inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                        >
+                          <Download className="w-4 h-4" />
+                          {exportingPng ? 'Menyiapkan...' : 'Unduh PNG'}
+                        </button>
+
+                        <button
+                          type="button"
+                          data-testid="wrapped-copy-share-btn"
+                          onClick={() => void handleCopyShare()}
+                          className="py-3 px-4 rounded-xl bg-black/60 hover:bg-zinc-800 border border-white/20 text-white font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-2 cursor-pointer"
+                        >
+                          {copiedSummary ? (
+                            <Check className="w-4 h-4 text-emerald-400" />
+                          ) : (
+                            <Copy className="w-4 h-4" />
+                          )}
+                          {copiedSummary ? 'Disalin!' : 'Salin Ringkasan'}
+                        </button>
                       </div>
-                    </div>
-
-                    {/* Download & Share Buttons */}
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        data-testid="wrapped-download-png-btn"
-                        disabled={exportingPng}
-                        onClick={() => void handleDownloadPng()}
-                        className="py-2.5 px-3 rounded-xl bg-gradient-to-r from-rose-500 to-amber-400 text-zinc-950 font-black text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
-                      >
-                        <Download className="w-3.5 h-3.5" />
-                        {exportingPng ? 'Menyiapkan...' : 'Unduh PNG'}
-                      </button>
-
-                      <button
-                        type="button"
-                        data-testid="wrapped-copy-share-btn"
-                        onClick={() => void handleCopyShare()}
-                        className="py-2.5 px-3 rounded-xl bg-black/60 hover:bg-zinc-800 border border-zinc-700 text-white font-bold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                      >
-                        {copiedSummary ? (
-                          <Check className="w-3.5 h-3.5 text-emerald-400" />
-                        ) : (
-                          <Copy className="w-3.5 h-3.5" />
-                        )}
-                        {copiedSummary ? 'Disalin!' : 'Salin Ringkasan'}
-                      </button>
                     </div>
                   </div>
                 )}
               </div>
 
               {/* Bottom Navigation Footer */}
-              <div className="relative z-20 shrink-0 flex items-center justify-between gap-2 pt-2 border-t border-zinc-800/80">
+              <div
+                className={`relative z-20 shrink-0 w-full mx-auto flex items-center justify-between gap-2 pt-3 border-t border-white/10 ${
+                  viewportMode === 'cinema' ? 'max-w-5xl' : ''
+                }`}
+              >
                 <button
                   type="button"
                   disabled={slideIndex === 0}
                   onClick={goPrevSlide}
-                  className="px-3 py-2 rounded-xl bg-black/50 border border-zinc-800 text-xs font-bold text-zinc-300 hover:text-white disabled:opacity-35 inline-flex items-center gap-1 cursor-pointer"
+                  className="px-3.5 py-2 rounded-xl bg-black/55 border border-white/15 text-xs font-bold text-zinc-200 hover:text-white disabled:opacity-35 inline-flex items-center gap-1 cursor-pointer"
                 >
                   <ChevronLeft className="w-3.5 h-3.5" />
                   Sebelumnya
                 </button>
+
+                <span className="hidden sm:inline text-[11px] font-mono text-zinc-400">
+                  Scroll / Panah / Spasi
+                </span>
 
                 {slideIndex < SLIDE_ORDER.length - 1 ? (
                   <button
                     type="button"
                     data-testid="wrapped-next-slide-btn"
                     onClick={goNextSlide}
-                    className="px-4 py-2 rounded-xl bg-white/[0.15] hover:bg-white/[0.24] border border-zinc-600 text-xs font-extrabold text-white inline-flex items-center gap-1 cursor-pointer"
+                    className="px-4 py-2 rounded-xl bg-white/[0.16] hover:bg-white/[0.25] border border-white/25 text-xs font-extrabold text-white inline-flex items-center gap-1 cursor-pointer"
                   >
                     Berikutnya
                     <ChevronRight className="w-3.5 h-3.5" />
@@ -1597,7 +1935,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                   <button
                     type="button"
                     onClick={() => openStoryAt('intro')}
-                    className="px-4 py-2 rounded-xl bg-cyan-400/20 hover:bg-cyan-400/30 border border-cyan-400/50 text-xs font-extrabold text-cyan-200 inline-flex items-center gap-1.5 cursor-pointer"
+                    className="px-4 py-2 rounded-xl bg-cyan-400/20 hover:bg-cyan-400/30 border border-cyan-300/50 text-xs font-extrabold text-cyan-200 inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                     Putar Ulang
@@ -1605,17 +1943,6 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                 )}
               </div>
             </div>
-
-            {/* Desktop next arrow */}
-            <button
-              type="button"
-              aria-label="Slide berikutnya"
-              disabled={slideIndex >= SLIDE_ORDER.length - 1}
-              onClick={goNextSlide}
-              className="hidden md:flex w-11 h-11 rounded-full bg-zinc-900/90 border border-zinc-700 text-white items-center justify-center hover:bg-zinc-800 disabled:opacity-30 cursor-pointer ml-4 transition"
-            >
-              <ChevronRight className="w-5 h-5" />
-            </button>
           </div>,
           document.body
         )}

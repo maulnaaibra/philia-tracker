@@ -1978,3 +1978,175 @@ html[data-theme="dark"] .app-surface .bg-slate-100 {
 .pw-card-back {
   transform: rotateY(180deg);
 }
+
+
+/* === Philia Wrapped v2: Vintage Film Grain, Display Font & Smooth Spring Motion === */
+.pw-wrapped-root {
+  font-family: 'Plus Jakarta Sans', 'Noto Sans JP', system-ui, -apple-system, sans-serif;
+}
+
+.pw-thermal-stage {
+  background: #121215;
+}
+
+.pw-film-grain {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  opacity: 0.24;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.9'/%3E%3C/svg%3E");
+  background-size: 160px 160px;
+}
+
+@keyframes pwEnterUp {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 28px, 0) scale(0.98);
+    filter: blur(4px);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes pwEnterDown {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -24px, 0) scale(0.98);
+    filter: blur(4px);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes pwStaggerIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes pwProgressFill {
+  0% {
+    width: 0%;
+  }
+  100% {
+    width: 100%;
+  }
+}
+
+@keyframes pwPackPouchDrop {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, 72px, 0) scale(0.92);
+    opacity: 0;
+  }
+}
+
+@keyframes pwCardEmerge {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 56px, 0) scale(0.84) rotateZ(-3deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1) rotateZ(0deg);
+  }
+}
+
+@keyframes pwEmblemFloat {
+  0%, 100% {
+    transform: translate3d(0, -4px, 0) rotate(-2deg) scale(1);
+  }
+  50% {
+    transform: translate3d(0, 8px, 0) rotate(3deg) scale(1.04);
+  }
+}
+
+@keyframes pwOrbMergeLeft {
+  0%, 100% {
+    transform: translate3d(-10px, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(10px, -6px, 0) scale(1.06);
+  }
+}
+
+@keyframes pwOrbMergeRight {
+  0%, 100% {
+    transform: translate3d(10px, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(-10px, 6px, 0) scale(1.06);
+  }
+}
+
+.pw-enter-up {
+  animation: pwEnterUp 0.56s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.pw-enter-down {
+  animation: pwEnterDown 0.52s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.pw-stagger-1 {
+  animation: pwStaggerIn 0.54s cubic-bezier(0.16, 1, 0.3, 1) 0.06s both;
+}
+
+.pw-stagger-2 {
+  animation: pwStaggerIn 0.54s cubic-bezier(0.16, 1, 0.3, 1) 0.14s both;
+}
+
+.pw-stagger-3 {
+  animation: pwStaggerIn 0.54s cubic-bezier(0.16, 1, 0.3, 1) 0.22s both;
+}
+
+.pw-stagger-4 {
+  animation: pwStaggerIn 0.54s cubic-bezier(0.16, 1, 0.3, 1) 0.30s both;
+}
+
+.pw-stagger-5 {
+  animation: pwStaggerIn 0.54s cubic-bezier(0.16, 1, 0.3, 1) 0.38s both;
+}
+
+.pw-progress-active {
+  animation: pwProgressFill 6.8s linear forwards;
+}
+
+.pw-progress-paused {
+  animation-play-state: paused !important;
+}
+
+.pw-pack-pouch-drop {
+  animation: pwPackPouchDrop 0.45s cubic-bezier(0.22, 1, 0.36, 1) 0.1s forwards;
+}
+
+.pw-card-emerge {
+  animation: pwCardEmerge 0.62s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.pw-emblem-float {
+  animation: pwEmblemFloat 4.8s ease-in-out infinite;
+}
+
+.pw-orb-left {
+  animation: pwOrbMergeLeft 5.2s ease-in-out infinite;
+}
+
+.pw-orb-right {
+  animation: pwOrbMergeRight 5.2s ease-in-out infinite;
+}

@@ -657,8 +657,16 @@ export function computePhiliaWrapped(
       };
     });
 
-  const topMedia: WrappedMediaItem[] = Array.from(mediaMap.values())
-    .sort((a, b) => b.minutes - a.minutes)
+  const allMediaEntries = Array.from(mediaMap.values()).sort(
+    (a, b) => b.minutes - a.minutes
+  );
+  const immersionMediaEntries = allMediaEntries.filter(
+    (item) => item.category !== 'study' && item.category !== 'lainnya'
+  );
+  const preferredMediaEntries =
+    immersionMediaEntries.length > 0 ? immersionMediaEntries : allMediaEntries;
+
+  const topMedia: WrappedMediaItem[] = preferredMediaEntries
     .slice(0, 5)
     .map((item, idx) => {
       const rank = idx + 1;
@@ -1234,6 +1242,34 @@ export async function exportWrappedCardPng(
     pad + 40,
     statsY + statsH - 42
   );
+
+  // Subtle classic analog film grain pass
+  try {
+    const grainCanvas = document.createElement('canvas');
+    grainCanvas.width = 128;
+    grainCanvas.height = 128;
+    const gctx = grainCanvas.getContext('2d');
+    if (gctx) {
+      const img = gctx.createImageData(128, 128);
+      for (let i = 0; i < img.data.length; i += 4) {
+        const v = Math.floor(Math.random() * 255);
+        img.data[i] = v;
+        img.data[i + 1] = v;
+        img.data[i + 2] = v;
+        img.data[i + 3] = 28;
+      }
+      gctx.putImageData(img, 0, 0);
+      const pattern = ctx.createPattern(grainCanvas, 'repeat');
+      if (pattern) {
+        ctx.save();
+        ctx.fillStyle = pattern;
+        ctx.fillRect(0, 0, width, height);
+        ctx.restore();
+      }
+    }
+  } catch {
+    // ignore grain overlay failure in headless environments
+  }
 
   // Watermark
   ctx.fillStyle = 'rgba(255,255,255,0.52)';
