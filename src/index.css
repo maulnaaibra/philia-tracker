@@ -1702,3 +1702,12 @@ html[data-theme="light"][data-custom-card="true"] :is(#root, [data-mobile-bottom
 [data-reader-zoom] {
   zoom: var(--reader-zoom, 1);
 }
+
+/* Cegah iOS auto-zoom saat fokus ke input/textarea/select di HP. */
+@media (max-width: 900px) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']),
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+}
