@@ -1476,7 +1476,10 @@ export function saveAllYatsuBookLinks(
 }
 
 export function makeLibraryStorageKey(fileName: string, title?: string): string {
-  const source = (fileName || title || 'novel').trim().toLowerCase();
+  const source = (fileName || title || 'novel')
+    .normalize('NFC')
+    .trim()
+    .toLowerCase();
   let hash = 2166136261;
   for (let i = 0; i < source.length; i++) {
     hash ^= source.charCodeAt(i);
@@ -1673,6 +1676,16 @@ export function saveNovelProgressSync(snapshot: NovelProgressSnapshot): void {
     return;
   }
   mirror[snapshot.storageKey] = snapshot;
+  // Buang salinan buku yang sama dengan kunci berbeda (mis. nama file
+  // beda normalisasi Unicode antar perangkat) supaya progres tidak pecah.
+  const identity = novelIdentityOf(snapshot);
+  for (const [key, val] of Object.entries(mirror)) {
+    if (key === snapshot.storageKey) continue;
+    if (novelIdentityOf(val) !== identity) continue;
+    if ((val.updatedAt ?? 0) <= (snapshot.updatedAt ?? 0)) {
+      delete mirror[key];
+    }
+  }
   writeNovelProgressMirror(mirror);
 }
 
@@ -1726,10 +1739,18 @@ export function mergeNovelProgressSnapshots(
       changed = true;
     }
   }
-  if (changed) {
+  const collapsed = collapseMirrorByIdentity(current);
+  if (changed || collapsed) {
     writeNovelProgressMirror(current);
   }
   return current;
+}
+
+export function getNovelIdentity(book: {
+  fileName?: string;
+  title?: string;
+}): string {
+  return novelIdentityOf(book);
 }
 
 export function findExistingProgressForBook(
@@ -1739,13 +1760,13 @@ export function findExistingProgressForBook(
 ): NovelProgressSnapshot | null {
   const mirror = loadNovelProgressMirror();
   if (mirror[storageKey]) return mirror[storageKey];
-  const normFile = fileName.trim().toLowerCase();
-  const normTitle = title.trim().toLowerCase();
+  const normFile = normalizeBookText(fileName);
+  const normTitle = normalizeBookText(title);
   for (const snap of Object.values(mirror)) {
-    if (normFile && snap.fileName.trim().toLowerCase() === normFile) {
+    if (normFile && normalizeBookText(snap.fileName) === normFile) {
       return snap;
     }
-    if (normTitle && snap.title.trim().toLowerCase() === normTitle) {
+    if (normTitle && normalizeBookText(snap.title) === normTitle) {
       return snap;
     }
   }
@@ -1814,7 +1835,7 @@ function reconcileBookWithMirror(
   book: StoredNovelBook,
   mirror: Record<string, NovelProgressSnapshot>
 ): { book: StoredNovelBook; updatedFromMirror: boolean } {
-  const snap = mirror[book.storageKey];
+  const snap = findMirrorSnapshotForBook(mirror, book);
   if (!snap || snap.updatedAt <= book.updatedAt) {
     return { book, updatedFromMirror: false };
   }
@@ -1869,7 +1890,62 @@ export async function getStoredNovelBook(
 }
 
 function normalizeBookText(value: string): string {
-  return value.trim().toLowerCase().replace(/\s+/g, ' ');
+  return value
+    .normalize('NFC')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, ' ');
+}
+
+function novelIdentityOf(
+  book: { fileName?: string; title?: string }
+): string {
+  const file = normalizeBookText(book.fileName ?? '');
+  if (file) return `file:${file}`;
+  return `title:${normalizeBookText(book.title ?? '')}`;
+}
+
+function findMirrorSnapshotForBook(
+  mirror: Record<string, NovelProgressSnapshot>,
+  book: { storageKey: string; fileName?: string; title?: string }
+): NovelProgressSnapshot | null {
+  const direct = mirror[book.storageKey];
+  if (direct) return direct;
+  const id = novelIdentityOf(book);
+  let best: NovelProgressSnapshot | null = null;
+  for (const snap of Object.values(mirror)) {
+    if (novelIdentityOf(snap) !== id) continue;
+    if (!best || (snap.updatedAt ?? 0) > (best.updatedAt ?? 0)) best = snap;
+  }
+  return best;
+}
+
+function collapseMirrorByIdentity(
+  mirror: Record<string, NovelProgressSnapshot>
+): boolean {
+  const groups = new Map<string, string[]>();
+  for (const [key, snap] of Object.entries(mirror)) {
+    const id = novelIdentityOf(snap);
+    const list = groups.get(id);
+    if (list) list.push(key);
+    else groups.set(id, [key]);
+  }
+  let changed = false;
+  for (const keys of groups.values()) {
+    if (keys.length < 2) continue;
+    let winner = keys[0];
+    for (const key of keys) {
+      if ((mirror[key].updatedAt ?? 0) > (mirror[winner].updatedAt ?? 0)) {
+        winner = key;
+      }
+    }
+    for (const key of keys) {
+      if (key === winner) continue;
+      delete mirror[key];
+      changed = true;
+    }
+  }
+  return changed;
 }
 
 function getBookProgressScore(
@@ -2020,7 +2096,7 @@ export async function listStoredNovelBooks(): Promise<StoredNovelSummary[]> {
   const fullBooks = await listAllStoredNovelBooksFull();
   const mirror = loadNovelProgressMirror();
   const items: StoredNovelSummary[] = fullBooks.map((b) => {
-    if (!mirror[b.storageKey]) {
+    if (!findMirrorSnapshotForBook(mirror, b)) {
       saveNovelProgressSync(bookToProgressSnapshot(b));
     }
     return {

@@ -23,7 +23,6 @@ import {
   FileUp,
   FolderInput,
   Gauge,
-  HardDrive,
   Headphones,
   History,
   Image as ImageIcon,
@@ -7814,21 +7813,6 @@ export const JapaneseNovelReaderModal: React.FC<
             ) : (
               /* PERMANENT LIBRARY TAB */
               <div className="flex-1 flex flex-col min-h-0 gap-2.5">
-                <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-400/25 flex items-center justify-between gap-2 text-[11px]">
-                  <span className="inline-flex items-center gap-1.5 font-bold text-emerald-400 min-w-0">
-                    <HardDrive className="w-3.5 h-3.5 shrink-0" />
-                    <span className="truncate">
-                      {storageInfo.persisted
-                        ? 'Anti-Reset Permanen Aktif'
-                        : 'Penyimpanan IndexedDB Aman'}
-                    </span>
-                  </span>
-                  {storageInfo.usageMb !== null && (
-                    <span className={`font-mono shrink-0 ${themeStyle.mutedText}`}>
-                      {storageInfo.usageMb} MB
-                    </span>
-                  )}
-                </div>
 
                 <div className="grid grid-cols-3 gap-1.5 shrink-0">
                   <button

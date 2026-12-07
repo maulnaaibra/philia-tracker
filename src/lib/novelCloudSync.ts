@@ -1,5 +1,6 @@
 import { supabase } from './supabase';
 import {
+  getNovelIdentity,
   listAllStoredNovelBooksFull,
   saveStoredNovelBook,
   type StoredNovelBook,
@@ -22,6 +23,8 @@ interface ManifestEntry {
   file: string;
   updatedAt: number;
   sig: string;
+  identity?: string;
+  fileName?: string;
 }
 
 interface Manifest {
@@ -156,13 +159,21 @@ export function syncNovelsWithCloud(
       );
 
       // 1. Unduh buku yang belum ada / lebih baru di cloud.
+      const localIdentitySet = new Set(
+        localBooks.map((book) => getNovelIdentity(book))
+      );
       for (const entry of manifest.books) {
         const local = localByKey.get(entry.key);
         if (local && local.updatedAt >= entry.updatedAt) continue;
         const remote = await downloadBook(userId, entry.file);
         if (!remote) continue;
+        // Buku yang sama tapi kunci berbeda (nama file beda normalisasi)
+        // jangan diduplikasi.
+        const identity = getNovelIdentity(remote);
+        if (localIdentitySet.has(identity) && !local) continue;
         await saveStoredNovelBook(remote);
         localByKey.set(remote.storageKey, remote);
+        localIdentitySet.add(identity);
         pulled += 1;
       }
 
@@ -176,15 +187,31 @@ export function syncNovelsWithCloud(
         }
         try {
           const file = await uploadBook(userId, book);
-          manifest.books = manifest.books.filter(
-            (entry) => entry.key !== book.storageKey
-          );
+          const identity = getNovelIdentity(book);
+          const stale: ManifestEntry[] = [];
+          manifest.books = manifest.books.filter((entry) => {
+            if (entry.key === book.storageKey) return false;
+            const otherIdentity =
+              entry.identity ?? getNovelIdentity({ title: entry.title });
+            if (otherIdentity === identity) {
+              stale.push(entry);
+              return false;
+            }
+            return true;
+          });
+          for (const entry of stale) {
+            await supabase.storage
+              .from(BUCKET)
+              .remove([bookPath(userId, entry.file)]);
+          }
           manifest.books.push({
             key: book.storageKey,
             title: book.title,
             file,
             updatedAt: book.updatedAt,
             sig,
+            identity,
+            fileName: book.fileName,
           });
           manifestDirty = true;
           pushed += 1;
