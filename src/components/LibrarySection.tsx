@@ -5,6 +5,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Bookmark,
   BookOpen,
@@ -1140,11 +1141,13 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
         </div>
       )}
 
-      {missingBook && (
-        <div
-          className="fixed inset-0 z-[120] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4"
-          onClick={() => setMissingBook(null)}
-        >
+      {missingBook &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[120] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4"
+            onClick={() => setMissingBook(null)}
+          >
           <div
             className="w-full max-w-sm rounded-2xl bg-white p-5 space-y-3 shadow-2xl"
             onClick={(event) => event.stopPropagation()}
@@ -1188,8 +1191,9 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
               Mengerti
             </button>
           </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
 
       {readerTarget && (
         <JapaneseNovelReaderModal

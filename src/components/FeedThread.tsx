@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Check,
   Heart,
@@ -728,18 +729,20 @@ export const FeedThread: React.FC<FeedThreadProps> = ({
         </div>
       </div>
 
-      {lightbox && (
-        <div
-          className="fixed inset-0 z-[90] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4"
-          onClick={() => setLightbox(null)}
-        >
-          <img
-            src={lightbox}
-            alt="Lampiran balasan"
-            className="max-h-[90vh] max-w-full rounded-xl object-contain"
-          />
-        </div>
-      )}
+      {lightbox &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[90] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4"
+            onClick={() => setLightbox(null)}
+          >
+            <img
+              src={lightbox}
+              alt="Lampiran balasan"
+              className="max-h-[90vh] max-w-full rounded-xl object-contain"
+            />
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

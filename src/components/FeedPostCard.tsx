@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   BookOpen,
   Clock,
@@ -229,7 +230,7 @@ export const FeedMediaModal: React.FC<{
 
   if (!post) return null;
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-[80] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6"
       onClick={onClose}
@@ -284,7 +285,8 @@ export const FeedMediaModal: React.FC<{
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 

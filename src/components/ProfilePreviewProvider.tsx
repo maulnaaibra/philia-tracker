@@ -4,6 +4,7 @@ import React, {
   useMemo,
   useState,
 } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { ExternalLink, Flame, Loader2, X } from 'lucide-react';
 import { supabase } from '../lib/supabase';
@@ -111,7 +112,7 @@ const ProfilePreviewModal: React.FC<{
   const streak = computeStreak(row?.active_dates ?? null);
   const canOpenProfile = Boolean(username);
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-[85] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4"
       onClick={onClose}
@@ -224,7 +225,8 @@ const ProfilePreviewModal: React.FC<{
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 
