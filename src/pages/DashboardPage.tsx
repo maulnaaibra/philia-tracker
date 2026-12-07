@@ -2712,6 +2712,14 @@ export const DashboardPage: React.FC = () => {
                 </button>
                 <button
                   type="button"
+                  onClick={() => setActiveTab('community')}
+                  className="px-3 py-1.5 rounded-xl bg-white hover:bg-rose-50 border border-slate-200 hover:border-rose-300 text-xs font-bold text-slate-700 hover:text-rose-700 transition cursor-pointer inline-flex items-center gap-1.5"
+                >
+                  <Users className="w-3.5 h-3.5" />
+                  Log Komunitas
+                </button>
+                <button
+                  type="button"
                   onClick={() => void refreshLeaderboard()}
                   disabled={loadingLeaderboard}
                   title="Muat ulang peringkat terbaru dari database"
