@@ -32,6 +32,7 @@ export type SidebarDashboardTab =
   | 'overview'
   | 'wrapped'
   | 'leaderboard'
+  | 'community'
   | 'feed'
   | 'exercise'
   | 'profile'
@@ -326,6 +327,7 @@ export const LeftSidebarNavigation: React.FC<LeftSidebarNavigationProps> = ({
     },
     { id: 'wrapped', label: 'Wrapped', icon: Sparkles, dot: true },
     { id: 'leaderboard', label: 'Leaderboard', icon: Trophy },
+    { id: 'community', label: 'Community', icon: Globe },
     { id: 'feed', label: 'Feed', icon: Images },
     { id: 'exercise', label: 'Practice', icon: GraduationCap },
     { id: 'profile', label: 'Profil', icon: User },

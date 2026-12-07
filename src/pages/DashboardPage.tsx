@@ -31,6 +31,7 @@ import {
   Trophy,
   MessageSquare,
   User,
+  Users,
   X,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -164,6 +165,7 @@ type DashboardTab =
   | 'overview'
   | 'wrapped'
   | 'leaderboard'
+  | 'community'
   | 'feed'
   | 'exercise'
   | 'profile'
@@ -181,6 +183,7 @@ const VALID_DASHBOARD_TABS: DashboardTab[] = [
   'overview',
   'wrapped',
   'leaderboard',
+  'community',
   'feed',
   'exercise',
   'profile',
@@ -1918,6 +1921,7 @@ export const DashboardPage: React.FC = () => {
     { id: 'overview', label: t('nav.overview'), icon: LayoutDashboard },
     { id: 'wrapped', label: 'Wrapped', icon: Sparkles, dot: true },
     { id: 'leaderboard', label: t('nav.leaderboard'), icon: Trophy },
+    { id: 'community', label: 'Community', icon: Users },
     { id: 'feed', label: 'Feed', icon: Images },
     { id: 'exercise', label: 'Practice', icon: GraduationCap },
     { id: 'profile', label: t('nav.profile'), icon: User },
@@ -1938,6 +1942,7 @@ export const DashboardPage: React.FC = () => {
 
   const moreMobileTabs = new Set<DashboardTab>([
     'wrapped',
+    'community',
     'feed',
     'exercise',
     'profile',
@@ -3198,7 +3203,34 @@ export const DashboardPage: React.FC = () => {
 
             {leaderboardView === 'combined' && <AstraLiveLeaderboard />}
 
-            {communityFeed.length > 0 && (
+          </div>
+        ) : activeTab === 'community' ? (
+          <div key="tab-community" className="space-y-4 animate-tab-in">
+            <div className="card-pro p-4 sm:p-5 flex items-center justify-between gap-3 flex-wrap">
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-xl bg-rose-50 border border-rose-200 flex items-center justify-center">
+                  <Users className="w-5 h-5 text-rose-600" />
+                </div>
+                <div>
+                  <h2 className="text-base sm:text-lg font-extrabold text-slate-900">
+                    Log Komunitas
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Sesi immersion terbaru dari semua pelajar Philia.
+                  </p>
+                </div>
+              </div>
+              <span className="text-[11px] font-mono text-slate-500">
+                {communityFeed.length} sesi
+              </span>
+            </div>
+
+            {communityFeed.length === 0 ? (
+              <div className="card-pro p-8 text-center text-xs text-slate-500 border border-dashed border-slate-200">
+                Belum ada sesi komunitas. Catat sesi pertamamu di Overview —
+                nanti muncul di sini.
+              </div>
+            ) : (
               <div className="card-pro p-5 space-y-4">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
@@ -3207,9 +3239,6 @@ export const DashboardPage: React.FC = () => {
                       {t('leaderboard.feed')}
                     </h3>
                   </div>
-                  <span className="text-[11px] font-mono text-slate-500">
-                    {communityFeed.length} sesi
-                  </span>
                 </div>
                 <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                   {communityFeed.map((item) => (
