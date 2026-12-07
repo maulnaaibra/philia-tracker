@@ -20,7 +20,6 @@ import {
   FileArchive,
   FolderInput,
   Gauge,
-  HardDrive,
   History,
   Library,
   Loader2,
@@ -36,7 +35,6 @@ import {
   deleteStoredNovelBook,
   deleteStoredNovelBookmark,
   getLastOpenedNovelKey,
-  getLibraryStorageInfo,
   importNovelFileToLibrary,
   listStoredNovelBooks,
   loadNovelProgressMirror,
@@ -142,11 +140,6 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
   const [lastOpenedKey, setLastOpenedKeyState] = useState<string>(
     getLastOpenedNovelKey
   );
-  const [storageInfo, setStorageInfo] = useState<{
-    persisted: boolean;
-    usageMb: number | null;
-    quotaMb: number | null;
-  }>({ persisted: false, usageMb: null, quotaMb: null });
 
   const [watchlistIds, setWatchlistIds] = useState<string[]>(loadUserWatchlist);
   const [watchedEpisodesMap, setWatchedEpisodesMap] = useState<
@@ -176,12 +169,8 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
   );
 
   const refreshLibrary = useCallback(async () => {
-    const [books, info] = await Promise.all([
-      listStoredNovelBooks(),
-      getLibraryStorageInfo(),
-    ]);
+    const books = await listStoredNovelBooks();
     setSavedNovels(books);
-    setStorageInfo(info);
     setLastOpenedKeyState(getLastOpenedNovelKey());
     setWatchlistIds(loadUserWatchlist());
     setWatchedEpisodesMap(loadWatchedEpisodesMap());
@@ -512,22 +501,14 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
 
       {/* TOP HEADER & ACTIONS */}
       <div className="card-pro p-4 sm:p-5 space-y-4">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="space-y-1.5 min-w-0">
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+          <div className="space-y-1.5 min-w-0 xl:flex-1">
             <div className="flex items-center gap-2 flex-wrap">
               <Library className="w-5 h-5 text-rose-600 shrink-0" />
               <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 app-canvas-title">
                 Library &amp; Riwayat Baca
               </h2>
-              <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[10px] font-bold text-emerald-700 inline-flex items-center gap-1">
-                <HardDrive className="w-3 h-3 shrink-0" />
-                {storageInfo.persisted
-                  ? 'Anti-Reset Permanen'
-                  : 'IndexedDB Aman'}
-                {storageInfo.usageMb !== null
-                  ? ` â€¢ ${storageInfo.usageMb} MB`
-                  : ''}
-              </span>
+
             </div>
             <p className="text-xs text-slate-500">
               Semua novel, titik terakhir Anda membaca (bab &amp; paragraf),
@@ -536,7 +517,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
             </p>
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap shrink-0">
+          <div className="flex items-center gap-2 flex-wrap shrink-0 w-full xl:w-auto">
             <button
               type="button"
               disabled={importing}
