@@ -956,6 +956,23 @@ export const JapaneseNovelReaderModal: React.FC<
     'chapters'
   );
   const [showSettings, setShowSettings] = useState(false);
+  const [contentZoom, setContentZoom] = useState(() => {
+    try {
+      const raw = Number(localStorage.getItem('philia_reader_zoom_v1'));
+      return Number.isFinite(raw) && raw >= 0.6 && raw <= 2.5 ? raw : 1;
+    } catch {
+      return 1;
+    }
+  });
+  const applyContentZoom = (next: number) => {
+    const clamped = Math.min(2.5, Math.max(0.6, Math.round(next * 20) / 20));
+    setContentZoom(clamped);
+    try {
+      localStorage.setItem('philia_reader_zoom_v1', String(clamped));
+    } catch {
+      // ignore
+    }
+  };
   const [settingsTab, setSettingsTab] = useState<
     'reading' | 'colors' | 'vn' | 'background'
   >('reading');
@@ -3171,6 +3188,14 @@ export const JapaneseNovelReaderModal: React.FC<
             ? 'Garis Bawah Kata: Aktif'
             : 'Garis Bawah Kata: Mati'
         );
+      } else if (
+        (e.ctrlKey || e.metaKey) &&
+        (e.key === '+' || e.key === '=' || e.key === '-' || e.key === '0')
+      ) {
+        e.preventDefault();
+        if (e.key === '0') applyContentZoom(1);
+        else if (e.key === '-') applyContentZoom(contentZoom - 0.1);
+        else applyContentZoom(contentZoom + 0.1);
       } else if (e.key === '+' || e.key === '=') {
         e.preventDefault();
         updatePrefs({ fontSize: Math.min(34, prefs.fontSize + 1) });
@@ -3501,6 +3526,16 @@ export const JapaneseNovelReaderModal: React.FC<
     const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight);
     el.scrollTo({ top: Math.round(maxScroll * clickRatio), behavior: 'smooth' });
   };
+
+  useEffect(() => {
+    document.documentElement.style.setProperty(
+      '--reader-zoom',
+      String(contentZoom)
+    );
+    return () => {
+      document.documentElement.style.removeProperty('--reader-zoom');
+    };
+  }, [contentZoom]);
 
   const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
     if (prefs.readingMode === 'paginated') {
@@ -6241,6 +6276,52 @@ export const JapaneseNovelReaderModal: React.FC<
                     </div>
                   </div>
 
+                  {/* Zoom Konten */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className={`font-bold ${themeStyle.mutedText}`}>
+                        Zoom konten (toolbar tetap)
+                      </span>
+                      <span className="font-mono font-bold">
+                        {Math.round(contentZoom * 100)}%
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => applyContentZoom(contentZoom - 0.1)}
+                        className={`px-2.5 py-1 rounded-lg border text-xs font-bold cursor-pointer ${themeStyle.subtleBtn}`}
+                      >
+                        -
+                      </button>
+                      <input
+                        type="range"
+                        min={60}
+                        max={200}
+                        step={5}
+                        value={Math.round(contentZoom * 100)}
+                        onChange={(e) =>
+                          applyContentZoom(Number(e.target.value) / 100)
+                        }
+                        className="flex-1 h-2 accent-sky-400 cursor-pointer"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => applyContentZoom(contentZoom + 0.1)}
+                        className={`px-2.5 py-1 rounded-lg border text-xs font-bold cursor-pointer ${themeStyle.subtleBtn}`}
+                      >
+                        +
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => applyContentZoom(1)}
+                        className={`px-2 py-1 rounded-lg border text-[10px] font-bold cursor-pointer ${themeStyle.subtleBtn}`}
+                      >
+                        100%
+                      </button>
+                    </div>
+                  </div>
+
                   {/* Font Weight */}
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between text-[11px]">
@@ -8746,7 +8827,7 @@ export const JapaneseNovelReaderModal: React.FC<
                     ...vnCardStyle,
                   }}
                 >
-                  <article
+                  <article data-reader-zoom="1"
                     ref={articleRef}
                     onClick={handleArticleClickForAudio}
                     data-furigana={prefs.furigana}
@@ -8792,7 +8873,7 @@ export const JapaneseNovelReaderModal: React.FC<
                     : 'overflow-y-auto py-4'
                 }`}
               >
-                <article
+                <article data-reader-zoom="1"
                   ref={articleRef}
                   onClick={handleArticleClickForAudio}
                   data-furigana={prefs.furigana}
@@ -8930,7 +9011,7 @@ export const JapaneseNovelReaderModal: React.FC<
                     : 'jp-paged-h-viewport'
                 }
               >
-                <article
+                <article data-reader-zoom="1"
                   ref={articleRef}
                   onClick={handleArticleClickForAudio}
                   data-furigana={prefs.furigana}
@@ -8994,7 +9075,7 @@ export const JapaneseNovelReaderModal: React.FC<
                   }`
             }`}
           >
-            <article
+            <article data-reader-zoom="1"
               ref={articleRef}
               onClick={handleArticleClickForAudio}
               data-furigana={prefs.furigana}

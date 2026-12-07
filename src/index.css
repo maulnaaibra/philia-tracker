@@ -1697,3 +1697,8 @@ html[data-theme="light"][data-custom-card="true"] :is(#root, [data-mobile-bottom
   background-color: #ffffff !important;
   border-color: rgba(148, 163, 184, 0.35) !important;
 }
+
+/* Zoom konten reader (toolbar tidak ikut zoom) */
+[data-reader-zoom] {
+  zoom: var(--reader-zoom, 1);
+}
