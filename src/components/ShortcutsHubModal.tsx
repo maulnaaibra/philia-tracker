@@ -348,6 +348,7 @@ export const LeftSidebarNavigation: React.FC<LeftSidebarNavigationProps> = ({
 
   return (
     <aside
+      aria-label="Navigasi dashboard"
       className={`hidden lg:flex flex-col shrink-0 sticky top-16 h-[calc(100vh-4rem)] bg-white/95 backdrop-blur-md border-r border-slate-200/85 transition-all duration-300 select-none ${
         collapsed ? 'w-16' : 'w-56'
       }`}
@@ -374,7 +375,7 @@ export const LeftSidebarNavigation: React.FC<LeftSidebarNavigationProps> = ({
         </button>
       </div>
 
-      <nav className="p-2.5 space-y-1">
+      <nav className="p-2.5 space-y-1 overflow-y-auto flex-1 min-h-0 scrollbar-thin">
         {navItems.map((item) => {
           const active = activeTab === item.id;
           return (

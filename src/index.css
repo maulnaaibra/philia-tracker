@@ -2150,3 +2150,10 @@ html[data-theme="dark"] .app-surface .bg-slate-100 {
 .pw-orb-right {
   animation: pwOrbMergeRight 5.2s ease-in-out infinite;
 }
+
+/* Pastikan sidebar desktop tidak muncul di layar HP, apa pun kondisinya. */
+@media (max-width: 1023.98px) {
+  #root aside[aria-label="Navigasi dashboard"] {
+    display: none !important;
+  }
+}
