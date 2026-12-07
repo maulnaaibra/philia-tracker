@@ -473,10 +473,10 @@ function enqueuePendingMinutes(sessionObj, durationMinutes) {
       ? sessionObj.chapter || extractChapterNumber(sessionObj.title)
       : sessionObj.episode || extractEpisodeNumber(sessionObj.title);
     const unitLabel = isReadingMedia ? 'Chapter' : 'Episode';
-    const cleanTitle = stripEpisodeSuffix(sessionObj.title).replace(
-      /\s*\(chapter\s*\d+\)\s*$/i,
-      ''
-    );
+    const cleanTitle = stripEpisodeSuffix(sessionObj.title)
+      .replace(/\s*\(chapter\s*\d+\)\s*$/i, '')
+      .replace(/\.(mp4|mkv|webm|avi|mov|m4v|flv|ts|wmv)$/i, '')
+      .trim();
     const displayTitle = unitNo
       ? `${cleanTitle} (${unitLabel} ${unitNo})`
       : sessionObj.title;
