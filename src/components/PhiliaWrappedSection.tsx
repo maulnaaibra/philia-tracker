@@ -209,6 +209,9 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
   const [cardTheme, setCardTheme] = useState<WrappedCardTheme>(() =>
     loadVisualStyle()
   );
+  // Warna teks mengikuti preset tema aktif (bukan putih polos)
+  const wrappedPalette =
+    WRAPPED_CARD_THEMES[cardTheme] || WRAPPED_VISUAL_STYLES.ocean;
 
   const selectVisualStyle = (nextStyle: WrappedVisualStyle) => {
     setVisualStyle(nextStyle);
@@ -1825,13 +1828,28 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                               </div>
 
                               <div className="relative z-10">
-                                <div className="text-[10px] text-zinc-400">
+                                <div
+                                  className="text-[10px]"
+                                  style={{
+                                    color: wrappedPalette.accent,
+                                    opacity: 0.62,
+                                  }}
+                                >
                                   {currentCard.subtitle}
                                 </div>
-                                <div className="text-base sm:text-lg font-black text-white truncate">
+                                <div
+                                  className="text-base sm:text-lg font-black truncate"
+                                  style={{ color: wrappedPalette.accent }}
+                                >
                                   {currentCard.title}
                                 </div>
-                                <div className="text-xs font-mono text-zinc-300 mt-0.5">
+                                <div
+                                  className="text-xs font-mono mt-0.5"
+                                  style={{
+                                    color: wrappedPalette.accent,
+                                    opacity: 0.78,
+                                  }}
+                                >
                                   {currentCard.statPrimary}
                                 </div>
                               </div>
@@ -1910,10 +1928,19 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                                     : 'min-w-0 flex-1'
                                 }
                               >
-                                <div className="text-xs font-extrabold text-white leading-snug line-clamp-2 break-words">
+                                <div
+                                  className="text-xs font-extrabold leading-snug line-clamp-2 break-words"
+                                  style={{ color: wrappedPalette.accent }}
+                                >
                                   {card.title}
                                 </div>
-                                <div className="text-[10px] text-zinc-400 truncate">
+                                <div
+                                  className="text-[10px] truncate"
+                                  style={{
+                                    color: wrappedPalette.accent,
+                                    opacity: 0.62,
+                                  }}
+                                >
                                   {card.statPrimary} • {card.rarity}
                                 </div>
                               </div>
@@ -2168,7 +2195,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                           WRAPPED_VISUAL_STYLES.ocean
                         ).bg,
                       }}
-                      className="pw-stagger-1 relative overflow-hidden rounded-3xl border border-white/15 p-5 space-y-4 shadow-2xl"
+                      className="pw-poster-emerge relative overflow-hidden rounded-3xl border border-white/15 p-5 space-y-4 shadow-2xl"
                     >
                       <div
                         className="absolute -inset-6 pointer-events-none pw-ambient-drift"
@@ -2181,8 +2208,15 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                         WRAPPED_VISUAL_STYLES.ocean
                       ).fluted && <div className="pw-fluted-glass" />}
                       <div className="pw-denoise-grain" />
-                      <div className="relative z-10 flex items-center justify-between">
-                        <span className="inline-flex items-center gap-2 text-[11px] font-mono font-bold text-zinc-300">
+                      <div className="pw-poster-sheen" />
+                      <div
+                        className="pw-poster-item relative z-10 flex items-center justify-between"
+                        style={{ animationDelay: '0.30s' }}
+                      >
+                        <span
+                          className="inline-flex items-center gap-2 text-[11px] font-mono font-bold"
+                          style={{ color: wrappedPalette.accent, opacity: 0.8 }}
+                        >
                           <span
                             data-testid="wrapped-philia-logo-poster"
                             className="inline-flex shrink-0"
@@ -2194,57 +2228,103 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                           </span>
                           <span>PHILIA WRAPPED {summary.year}</span>
                         </span>
-                        <span className="text-[10px] font-black px-2.5 py-0.5 rounded bg-black/55 text-zinc-200 border border-white/15">
+                        <span
+                          className="text-[10px] font-black px-2.5 py-0.5 rounded bg-black/55 border border-white/15"
+                          style={{ color: wrappedPalette.accent }}
+                        >
                           {summary.jlptLevel}
                         </span>
                       </div>
 
-                      <div className="relative z-10">
-                        <div className="text-2xl font-black text-white truncate">
+                      <div
+                        className="pw-poster-item relative z-10"
+                        style={{ animationDelay: '0.36s' }}
+                      >
+                        <div
+                          className="text-2xl font-black truncate"
+                          style={{ color: wrappedPalette.accent }}
+                        >
                           {summary.userName}
                         </div>
-                        <div className="text-xs text-zinc-300">
+                        <div
+                          className="text-xs"
+                          style={{ color: wrappedPalette.accent, opacity: 0.7 }}
+                        >
                           {summary.persona.title}
                         </div>
                       </div>
 
-                      <div className="relative z-10 grid grid-cols-3 gap-2 text-center">
+                      <div
+                        className="pw-poster-item relative z-10 grid grid-cols-3 gap-2 text-center"
+                        style={{ animationDelay: '0.42s' }}
+                      >
                         <div className="p-2.5 rounded-xl bg-black/60 border border-white/10">
-                          <div className="text-base font-black text-white">
+                          <div
+                            className="text-base font-black"
+                            style={{ color: wrappedPalette.accent }}
+                          >
                             {summary.totalHours}j
                           </div>
-                          <div className="text-[10px] text-zinc-400">
+                          <div
+                            className="text-[10px]"
+                            style={{ color: wrappedPalette.accent, opacity: 0.6 }}
+                          >
                             Durasi
                           </div>
                         </div>
                         <div className="p-2.5 rounded-xl bg-black/60 border border-white/10">
-                          <div className="text-base font-black text-zinc-100">
+                          <div
+                            className="text-base font-black"
+                            style={{ color: wrappedPalette.accent }}
+                          >
                             {summary.longestStreak}h
                           </div>
-                          <div className="text-[10px] text-zinc-400">
+                          <div
+                            className="text-[10px]"
+                            style={{ color: wrappedPalette.accent, opacity: 0.6 }}
+                          >
                             Streak
                           </div>
                         </div>
                         <div className="p-2.5 rounded-xl bg-black/60 border border-white/10">
-                          <div className="text-base font-black text-zinc-100">
+                          <div
+                            className="text-base font-black"
+                            style={{ color: wrappedPalette.accent }}
+                          >
                             {(summary.totalChars / 1000).toFixed(1)}k
                           </div>
-                          <div className="text-[10px] text-zinc-400">
+                          <div
+                            className="text-[10px]"
+                            style={{ color: wrappedPalette.accent, opacity: 0.6 }}
+                          >
                             Kar JP
                           </div>
                         </div>
                       </div>
 
                       <div className="relative z-10 space-y-1.5 pt-1">
-                        {summary.topMedia.slice(0, 3).map((m) => (
+                        {summary.topMedia.slice(0, 3).map((m, mIdx) => (
                           <div
                             key={`${m.rank}-${m.title}`}
-                            className="flex items-center justify-between text-xs"
+                            className="pw-poster-item flex items-center justify-between text-xs"
+                            style={{ animationDelay: `${0.50 + mIdx * 0.06}s` }}
                           >
-                            <span className="text-zinc-200 font-bold truncate max-w-[230px]">
+                            <span
+                              className="font-bold truncate max-w-[230px]"
+                              style={{
+                                color: wrappedPalette.accent,
+                                opacity: 0.92,
+                              }}
+                            >
                               #{m.rank} {m.title}
                             </span>
-                            <span className="font-mono text-zinc-400">
+                            <span
+                              className="font-mono"
+                              style={{
+                                color: wrappedPalette.accent,
+                                opacity: 0.6,
+                              }}
+                            >
                               {m.minutes}m
                             </span>
                           </div>

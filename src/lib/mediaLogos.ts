@@ -49,7 +49,12 @@ const TV_CHANNEL_RULES: Array<[RegExp, string, string]> = [
 ];
 
 const LOCAL_APP_RULES: Array<[RegExp, string, string, boolean]> = [
-  [/^\s*fushi(?:\s+(?:screen\s+ocr|ocr|reader|app))?\s*$|(?:\bfushi\.exe\b|process:\s*fushi)/i, 'fushi.png', 'Fushi', true],
+  [
+    /^\s*fushi\b|(?:\bfushi\.exe\b|process:\s*fushi)/i,
+    'fushi.png',
+    'Fushi',
+    true,
+  ],
   [/^\s*yatsu\b|yatsu\s*(?:reader|moe)|app\.yatsu/i, 'yatsu.png', 'Yatsu', true],
   [/philia\s*reader|epub\s*reader/i, 'reader.svg', 'Philia Reader', false],
   [/mokuro/i, 'mokuro.svg', 'Mokuro', false],
@@ -150,6 +155,23 @@ const SITE_FAVICON_RULES: Array<[RegExp, string, string]> = [
   [/reddit/i, 'reddit.com', 'Reddit'],
   [/github/i, 'github.com', 'GitHub'],
 ];
+
+/**
+ * Judul yang isinya cuma nama aplikasi (mis. "Fushi (Hoshi Reader / Immersion)")
+ * dirapikan jadi label bersih supaya tidak muncul teks kepanjangan di kartu.
+ */
+const APP_DISPLAY_TITLE_FIXES: Array<[RegExp, string]> = [
+  [/^\s*fushi\b[^\n]{0,60}$/i, 'Fushi'],
+];
+
+export function normalizeMediaDisplayTitle(raw?: string | null): string {
+  const title = String(raw || '').trim();
+  if (!title) return '';
+  for (const [pattern, label] of APP_DISPLAY_TITLE_FIXES) {
+    if (pattern.test(title)) return label;
+  }
+  return title;
+}
 
 /**
  * Resolves an official channel, app, tool, or website logo for a session title/source.

@@ -1,4 +1,4 @@
-import { parseLogSourceAndMeta } from './mediaLogos';
+import { normalizeMediaDisplayTitle, parseLogSourceAndMeta } from './mediaLogos';
 import type { CommunityLearner } from './publicShowcase';
 import {
   getCategoryMeta,
@@ -691,7 +691,7 @@ export function computePhiliaWrapped(
       const meta = getCategoryMeta(item.category);
       return {
         rank,
-        title: item.title,
+        title: normalizeMediaDisplayTitle(item.title),
         category: item.category,
         categoryLabel: meta.label,
         minutes: item.minutes,

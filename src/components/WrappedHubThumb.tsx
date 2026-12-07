@@ -320,7 +320,7 @@ export const WrappedHubThumb: React.FC<WrappedHubThumbProps> = ({
       data-testid={`wrapped-hub-card-${slideId}`}
       onClick={onClick}
       style={{ backgroundColor: styleMeta.bg }}
-      className="group relative aspect-[3/4] min-h-[215px] rounded-[22px] border border-white/[0.12] hover:border-white/32 overflow-hidden p-4 flex flex-col justify-center items-center text-center transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl cursor-pointer"
+      className="group relative isolate aspect-[3/4] min-h-[215px] rounded-[22px] border border-white/[0.12] hover:border-white/32 overflow-hidden p-4 flex flex-col justify-center items-center text-center transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl cursor-pointer"
     >
       {/* Selected Color Preset Animated Multi-Color Aurora Wash */}
       <div

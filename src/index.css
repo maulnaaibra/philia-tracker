@@ -1987,6 +1987,8 @@ html[data-theme="dark"] .app-surface .bg-slate-100 {
 
 .pw-thermal-stage {
   background: #121215;
+  /* Cegah layer blend/grain bocor keluar sudut rounded saat ada transform animasi */
+  isolation: isolate;
 }
 
 .pw-film-grain {
@@ -2137,6 +2139,92 @@ html[data-theme="dark"] .app-surface .bg-slate-100 {
 
 .pw-card-emerge {
   animation: pwCardEmerge 0.62s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* === Poster entrance: cinematic unfold + light sweep (pengganti stagger biasa) === */
+@keyframes pwPosterEmerge {
+  0% {
+    opacity: 0;
+    transform: perspective(900px) translate3d(0, 34px, 0) rotateX(9deg) rotateZ(-1.4deg)
+      scale(0.9);
+    filter: blur(6px);
+  }
+  62% {
+    opacity: 1;
+    transform: perspective(900px) translate3d(0, -4px, 0) rotateX(-1.5deg) rotateZ(0.3deg)
+      scale(1.015);
+    filter: blur(0);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(900px) translate3d(0, 0, 0) rotateX(0deg) rotateZ(0deg) scale(1);
+    filter: blur(0);
+  }
+}
+
+.pw-poster-emerge {
+  animation: pwPosterEmerge 0.78s cubic-bezier(0.22, 1, 0.36, 1) both;
+  transform-origin: 50% 60%;
+  /* Isolate blend/grain layer supaya tidak "bocor" keluar sudut rounded saat animasi */
+  isolation: isolate;
+}
+
+@keyframes pwPosterSheen {
+  0% {
+    transform: translate3d(-130%, 0, 0) skewX(-14deg);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.6;
+  }
+  100% {
+    transform: translate3d(140%, 0, 0) skewX(-14deg);
+    opacity: 0;
+  }
+}
+
+.pw-poster-sheen {
+  position: absolute;
+  top: -20%;
+  bottom: -20%;
+  left: 0;
+  width: 55%;
+  pointer-events: none;
+  z-index: 3;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.16) 45%,
+    rgba(255, 255, 255, 0.05) 62%,
+    transparent 100%
+  );
+  animation: pwPosterSheen 1.35s cubic-bezier(0.33, 1, 0.68, 1) 0.28s both;
+}
+
+@keyframes pwPosterItem {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.pw-poster-item {
+  animation: pwPosterItem 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pw-poster-emerge,
+  .pw-poster-item {
+    animation: none;
+  }
+
+  .pw-poster-sheen {
+    display: none;
+  }
 }
 
 .pw-emblem-float {
