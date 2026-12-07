@@ -593,14 +593,17 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
       if (tierFilter !== 'all' && item.difficultyTier !== tierFilter)
         return false;
       if (!q) return true;
-      return (
-        item.title.toLowerCase().includes(q) ||
-        (item.romajiTitle && item.romajiTitle.toLowerCase().includes(q)) ||
-        item.description.toLowerCase().includes(q) ||
-        item.difficultyExplanation.toLowerCase().includes(q) ||
-        item.ranking.toLowerCase().includes(q) ||
-        item.section.toLowerCase().includes(q)
-      );
+      const haystack = [
+        item.title ?? '',
+        item.romajiTitle ?? '',
+        item.description ?? '',
+        item.difficultyExplanation ?? '',
+        item.ranking ?? '',
+        item.section ?? '',
+      ]
+        .join(' ')
+        .toLowerCase();
+      return haystack.includes(q);
     });
 
     if (!q || liveResults.length === 0 || onlyWatchlist) {
