@@ -1762,3 +1762,23 @@ html[data-theme="dark"] .app-surface .bg-slate-50,
 html[data-theme="dark"] .app-surface .bg-slate-100 {
   background-color: rgba(255, 255, 255, 0.06) !important;
 }
+
+/* Gambar/cover EPUB: jangan gepeng walau EPUB punya width/height inline. */
+.jp-novel-reader-content img,
+.jp-novel-reader-content svg {
+  width: auto !important;
+  height: auto !important;
+  max-width: min(100%, 92vw) !important;
+  max-height: 80vh !important;
+  object-fit: contain !important;
+}
+
+/* Di halaman berbingkai tetap, biarkan tinggi mengikuti rasio. */
+.jp-paged-h-article img,
+.jp-paged-h-article svg,
+.jp-paged-v-article img,
+.jp-paged-v-article svg {
+  max-height: min(88%, 80vh) !important;
+  height: auto !important;
+  width: auto !important;
+}
