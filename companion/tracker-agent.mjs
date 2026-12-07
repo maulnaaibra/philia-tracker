@@ -373,6 +373,23 @@ function matchWindowRule(processName, windowTitle) {
   return null;
 }
 
+function extractChapterNumber(text) {
+  const raw = String(text || '');
+  if (!raw) return null;
+  const patterns = [
+    /第\s*(\d{1,4})\s*[章回]/,
+    /(\d{1,4})\s*[章回]/,
+    /(?:chapter|chap\.?|ch\.?|bab)\s*(\d{1,4})(?:[^\d]|$)/i,
+  ];
+  for (const re of patterns) {
+    const m = raw.match(re);
+    if (!m) continue;
+    const n = Number(m[1]);
+    if (Number.isFinite(n) && n > 0 && n <= 5000) return n;
+  }
+  return null;
+}
+
 function extractEpisodeNumber(text) {
   const raw = String(text || '');
   if (!raw) return null;
@@ -420,18 +437,28 @@ function enqueuePendingMinutes(sessionObj, durationMinutes) {
     pendingSessions[existingIdx].created_at = now.toISOString();
     committed = pendingSessions[existingIdx];
   } else {
-    const episodeNo = sessionObj.episode || extractEpisodeNumber(sessionObj.title);
-    const cleanTitle = stripEpisodeSuffix(sessionObj.title);
-    const displayTitle = episodeNo ? `${cleanTitle} (Episode ${episodeNo})` : sessionObj.title;
+    const isReadingMedia = ['light_novel', 'book'].includes(sessionObj.category);
+    const unitNo = isReadingMedia
+      ? sessionObj.chapter || extractChapterNumber(sessionObj.title)
+      : sessionObj.episode || extractEpisodeNumber(sessionObj.title);
+    const unitLabel = isReadingMedia ? 'Chapter' : 'Episode';
+    const cleanTitle = stripEpisodeSuffix(sessionObj.title).replace(
+      /\s*\(chapter\s*\d+\)\s*$/i,
+      ''
+    );
+    const displayTitle = unitNo
+      ? `${cleanTitle} (${unitLabel} ${unitNo})`
+      : sessionObj.title;
     committed = {
       id: `pc-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       title: displayTitle,
-      episode: episodeNo || null,
+      episode: unitNo || null,
+      unit: unitLabel,
       category: sessionObj.category,
       duration_minutes: safeMinutes,
       cards_mined: 0,
       notes: `Auto-tracked dari ${DEVICE_NAME} (${sessionObj.process || 'Windows'})${
-        episodeNo ? ` • Episode ${episodeNo}` : ''
+        unitNo ? ` • ${unitLabel} ${unitNo}` : ''
       }`,
       logged_date: todayStr,
       created_at: now.toISOString(),
@@ -1036,6 +1063,7 @@ function handleWindowSample(sample) {
   activeSession = {
     title: displayTitle,
     episode: extractEpisodeNumber(displayTitle),
+    chapter: extractChapterNumber(displayTitle),
     category: rule.category,
     process: targetProc,
     ruleId: rule.id,

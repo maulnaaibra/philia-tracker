@@ -66,7 +66,7 @@ export const LogModal: React.FC<LogModalProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [episode, setEpisode] = useState(() => {
     const match = (editingLog?.title ?? '').match(
-      /(?:episode|eps?\.?)\s*(\d+)/i
+      /(?:episode|eps?\.?|chapter|ch\.?|bab)\s*(\d+)/i
     );
     return match ? match[1] : '';
   });
@@ -76,12 +76,17 @@ export const LogModal: React.FC<LogModalProps> = ({
     'video',
     'movie',
     'watching',
+    'manga',
+    'light_novel',
+    'book',
   ]);
   const showEpisodeField = EPISODE_CATEGORIES.has(String(category));
+  const isChapterMedia = ['light_novel', 'book'].includes(String(category));
+  const unitLabel = isChapterMedia ? 'Chapter' : 'Episode';
 
   const catalogItem = useMemo(() => {
     const clean = title
-      .replace(/\s*\((?:episode|eps?\.?)\s*\d+\)\s*$/i, '')
+      .replace(/\s*\((?:episode|eps?\.?|chapter|ch\.?|bab)\s*\d+\)\s*$/i, '')
       .trim()
       .toLowerCase();
     if (!clean) return null;
@@ -128,11 +133,11 @@ export const LogModal: React.FC<LogModalProps> = ({
     if (!noMedia && !trimmedTitle) return;
     const epNum = Number(episode);
     const baseTitle = trimmedTitle
-      .replace(/\s*\((?:episode|eps?\.?)\s*\d+\)\s*$/i, '')
+      .replace(/\s*\((?:episode|eps?\.?|chapter|ch\.?|bab)\s*\d+\)\s*$/i, '')
       .trim();
     const finalTitle =
       showEpisodeField && epNum > 0
-        ? `${baseTitle} (Episode ${epNum})`
+        ? `${baseTitle} (${unitLabel} ${epNum})`
         : trimmedTitle;
     setSubmitting(true);
     try {
@@ -259,11 +264,11 @@ export const LogModal: React.FC<LogModalProps> = ({
             <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <label className="text-xs font-medium text-slate-600">
-                  Episode
+                  {unitLabel}
                 </label>
                 {catalogItem && (
                   <span className="text-[10px] font-mono text-slate-500">
-                    {watchedEps.length} episode sudah ditandai
+                    {watchedEps.length} {isChapterMedia ? 'chapter' : 'episode'} sudah ditandai
                   </span>
                 )}
               </div>
@@ -277,7 +282,7 @@ export const LogModal: React.FC<LogModalProps> = ({
                   className="w-24 px-3 py-2 rounded-xl bg-white border border-slate-200 text-sm font-mono focus:outline-none focus:border-rose-500"
                 />
                 <span className="text-[11px] text-slate-500">
-                  Judul otomatis menjadi “Judul (Episode 5)”
+                  Judul otomatis menjadi "Judul ({unitLabel} 5)"
                 </span>
               </div>
               {episodeNumber > 0 && (

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router-dom';
 import {
   Camera,
@@ -610,26 +611,29 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
         </aside>
       </div>
 
-      {selectedPost && (
-        <div className="lg:hidden fixed inset-0 z-[70] bg-white flex flex-col pb-[env(safe-area-inset-bottom)]">
-          <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-200">
-            <span className="text-sm font-extrabold text-slate-900">
-              Thread jejak
-            </span>
-            <button
-              type="button"
-              onClick={() => setSelectedId(null)}
-              className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer"
-              aria-label="Tutup thread"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-          <div className="flex-1 min-h-0">
-            {renderThread(selectedPost, () => setSelectedId(null))}
-          </div>
-        </div>
-      )}
+      {selectedPost &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="lg:hidden fixed inset-0 z-[70] bg-white flex flex-col pb-[env(safe-area-inset-bottom)]">
+            <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-200">
+              <span className="text-sm font-extrabold text-slate-900">
+                Thread jejak
+              </span>
+              <button
+                type="button"
+                onClick={() => setSelectedId(null)}
+                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer"
+                aria-label="Tutup thread"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="flex-1 min-h-0">
+              {renderThread(selectedPost, () => setSelectedId(null))}
+            </div>
+          </div>,
+          document.body
+        )}
 
       <FeedMediaModal post={viewer} onClose={() => setViewer(null)} />
       </div>
