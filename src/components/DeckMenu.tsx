@@ -161,7 +161,7 @@ export const DeckDetailsModal: React.FC<{
 }) => {
   const [text, setText] = useState(description);
   return (
-    <Modal title={`Deck details Â· ${label}`} onClose={onClose}>
+    <Modal title={`Deck details · ${label}`} onClose={onClose}>
       <div className="space-y-3">
         <div className="grid grid-cols-2 gap-2 text-xs">
           {[
@@ -193,7 +193,7 @@ export const DeckDetailsModal: React.FC<{
             value={text}
             onChange={(e) => setText(e.target.value)}
             rows={3}
-            placeholder="Catatan pribadi untuk deck iniâ€¦"
+            placeholder="Catatan pribadi untuk deck ini…"
             className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:outline-none focus:border-rose-500"
           />
         </label>
@@ -311,14 +311,14 @@ export const BrowseModal: React.FC<{
   }, [cards, query]);
 
   return (
-    <Modal title={`Browse Â· ${label} (${cards.length})`} onClose={onClose} wide>
+    <Modal title={`Browse · ${label} (${cards.length})`} onClose={onClose} wide>
       <div className="space-y-2">
         <div className="relative">
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Cari teks soal / pilihanâ€¦"
+            placeholder="Cari teks soal / pilihan…"
             className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:outline-none focus:border-rose-500"
           />
         </div>
@@ -391,7 +391,7 @@ export const DeckSettingsModal: React.FC<{
     ...settings,
   });
   return (
-    <Modal title={`Deck settings Â· ${label}`} onClose={onClose}>
+    <Modal title={`Deck settings · ${label}`} onClose={onClose}>
       <div className="space-y-3 text-xs">
         <label className="block space-y-1">
           <span className="text-[11px] font-bold text-slate-600">

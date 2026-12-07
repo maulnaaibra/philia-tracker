@@ -651,7 +651,7 @@ export const ProfileDashboardSection: React.FC<
         </>
       )}
 
-      {/* Profile Hero Banner & Identity Card â€” Proportional Widescreen Banner (Never stretched/gepeng) */}
+      {/* Profile Hero Banner & Identity Card — Proportional Widescreen Banner (Never stretched/gepeng) */}
       <div className="card-pro overflow-hidden shadow-xl border border-slate-200/90">
         <div
           className={`relative w-full ${
@@ -933,7 +933,7 @@ export const ProfileDashboardSection: React.FC<
                           'linear-gradient(90deg, var(--app-accent-grad-from, #f43f5e), var(--app-accent-grad-to, #be123c))',
                       }}
                     >
-                      Lv {shownXp.level} â€¢ {shownXp.title}
+                      Lv {shownXp.level} • {shownXp.title}
                     </span>
                     <span className="text-[10px] font-mono text-slate-500">
                       {shownXp.xp.toLocaleString('id-ID')} EXP
@@ -1610,10 +1610,10 @@ export const ProfileDashboardSection: React.FC<
           <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <label className="text-xs font-bold text-slate-800">
-                Level Bahasa Saat Ini â€” JLPT / CEFR
+                Level Bahasa Saat Ini — JLPT / CEFR
               </label>
               <span className="text-[11px] text-slate-500">
-                Pilih level JLPT atau CEFR (A1â€“C2)
+                Pilih level JLPT atau CEFR (A1–C2)
               </span>
             </div>
             <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
@@ -1755,7 +1755,7 @@ export const ProfileDashboardSection: React.FC<
 
               {splitFavorites(form.favorite_media).length > 0 && (
                 <p className="text-[10px] font-semibold text-amber-600">
-                  Jangan lupa klik â€œSimpan Perubahanâ€ di bawah agar media
+                  Jangan lupa klik “Simpan Perubahan” di bawah agar media
                   favorit tersimpan ke profil.
                 </p>
               )}
@@ -1833,7 +1833,7 @@ export const ProfileDashboardSection: React.FC<
               </div>
               {matchingCatalogSuggestions.length > 60 && (
                 <p className="text-[10px] text-slate-400">
-                  {matchingCatalogSuggestions.length} judul cocok â€” ketik untuk
+                  {matchingCatalogSuggestions.length} judul cocok — ketik untuk
                   mempersempit.
                 </p>
               )}
@@ -1911,7 +1911,7 @@ export const ProfileDashboardSection: React.FC<
             {stats.totalHours.toFixed(1)} Jam
           </div>
           <div className="text-xs font-medium text-slate-500">
-            {stats.totalSessions} sesi tercatat â€¢ Hari ini {stats.todayMinutes}m
+            {stats.totalSessions} sesi tercatat • Hari ini {stats.todayMinutes}m
           </div>
         </div>
 
@@ -2150,7 +2150,7 @@ export const ProfileDashboardSection: React.FC<
                         {toRomajiTitle(media.title)}
                       </div>
                       <div className="text-[11px] font-mono text-slate-500">
-                        {(media.totalMinutes / 60).toFixed(1)} jam â€¢{' '}
+                        {(media.totalMinutes / 60).toFixed(1)} jam •{' '}
                         {media.sessions} sesi
                       </div>
                       {readerUrl ? (
@@ -2262,9 +2262,9 @@ export const ProfileDashboardSection: React.FC<
                         {log.title}
                       </div>
                       <div className="text-[11px] font-mono text-slate-500">
-                        {meta.shortLabel} â€¢ {log.logged_date}
+                        {meta.shortLabel} • {log.logged_date}
                         {log.cards_mined > 0
-                          ? ` â€¢ +${log.cards_mined} kartu`
+                          ? ` • +${log.cards_mined} kartu`
                           : ''}
                       </div>
                     </div>
@@ -2289,7 +2289,7 @@ export const ProfileDashboardSection: React.FC<
                 Direktori Profil Pelajar Aktif (Cek Dashboard Komunitas)
               </h3>
               <p className="text-xs text-slate-500">
-                Data asli pengguna yang terhubung di database â€” klik untuk melihat
+                Data asli pengguna yang terhubung di database — klik untuk melihat
                 foto profil, streak, dan media favorit mereka.
               </p>
             </div>
@@ -2345,10 +2345,10 @@ export const ProfileDashboardSection: React.FC<
                         )}
                       </div>
                       <div className="text-[10px] font-mono text-slate-500 truncate">
-                        @{member.username || 'learner'} â€¢ {member.favoriteMedia}
+                        @{member.username || 'learner'} • {member.favoriteMedia}
                       </div>
                       <div className="text-[11px] font-mono text-rose-600 font-bold">
-                        {member.totalHours.toLocaleString('id-ID')}j â€¢ {member.streak}h streak â€¢{' '}
+                        {member.totalHours.toLocaleString('id-ID')}j • {member.streak}h streak •{' '}
                         {member.totalSessions ?? 0} sesi
                       </div>
                     </div>

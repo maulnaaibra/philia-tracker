@@ -398,7 +398,7 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
             onChange={(e) => setBody(e.target.value)}
             maxLength={2000}
             rows={2}
-            placeholder="Ceritakan sesi immersion kamuâ€¦ (mis. nonton 1 episode, mining 30 kartu)"
+            placeholder="Ceritakan sesi immersion kamu… (mis. nonton 1 episode, mining 30 kartu)"
             className="flex-1 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-rose-500 focus:bg-white resize-y min-h-[56px]"
           />
         </div>
@@ -435,7 +435,7 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
               <span className="font-bold">Sesi tercatat:</span>{' '}
               <span className="font-semibold">{presetContext.title}</span>{' '}
               <span className="text-emerald-700">
-                â€¢ {presetContext.minutes} menit
+                • {presetContext.minutes} menit
               </span>
             </div>
             {onClearContext && (
@@ -514,7 +514,7 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
                 const meta = getCategoryMeta(log.category);
                 return (
                   <option key={log.id} value={log.id}>
-                    {meta.shortLabel} â€¢ {log.title} ({log.duration_minutes}m)
+                    {meta.shortLabel} • {log.title} ({log.duration_minutes}m)
                   </option>
                 );
               })}
@@ -585,7 +585,7 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
                   onClick={() => void loadMore()}
                   className="w-full py-3 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:border-rose-300 disabled:opacity-60 cursor-pointer"
                 >
-                  {loadingMore ? 'Memuatâ€¦' : 'Muat lebih banyak'}
+                  {loadingMore ? 'Memuat…' : 'Muat lebih banyak'}
                 </button>
               )}
             </>

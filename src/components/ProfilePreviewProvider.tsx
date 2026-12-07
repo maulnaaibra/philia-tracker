@@ -162,7 +162,7 @@ const ProfilePreviewModal: React.FC<{
           {loading ? (
             <div className="mt-3 flex items-center gap-2 text-xs text-slate-500">
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              Memuat profilâ€¦
+              Memuat profil…
             </div>
           ) : (
             <>
