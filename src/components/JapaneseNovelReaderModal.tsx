@@ -1244,7 +1244,7 @@ export const JapaneseNovelReaderModal: React.FC<
   }, []);
 
   const hydrateSlidesFromMetas = useCallback(
-    async (metas: StoredReaderBgSlideMeta[]) => {
+    async (metas: StoredReaderBgSlideMeta[], shuffle = false) => {
       const keepIds = new Set(metas.map((m) => m.id));
       for (const [id, objUrl] of slideBlobUrlsRef.current.entries()) {
         if (!keepIds.has(id)) {
@@ -1283,9 +1283,20 @@ export const JapaneseNovelReaderModal: React.FC<
       );
 
       const cleanSlides = resolved.filter((s) => Boolean(s.resolvedUrl));
+      if (shuffle) {
+        // Acak urutan tiap kali pembaca dibuka/di-refresh (Fisher-Yates).
+        for (let i = cleanSlides.length - 1; i > 0; i -= 1) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [cleanSlides[i], cleanSlides[j]] = [cleanSlides[j], cleanSlides[i]];
+        }
+      }
       setSlideshowSlides(cleanSlides);
       setSlideshowIndex((prev) =>
-        cleanSlides.length === 0 ? 0 : Math.min(cleanSlides.length - 1, prev)
+        cleanSlides.length === 0
+          ? 0
+          : shuffle
+            ? Math.floor(Math.random() * cleanSlides.length)
+            : Math.min(cleanSlides.length - 1, prev)
       );
       return cleanSlides;
     },
@@ -1295,7 +1306,7 @@ export const JapaneseNovelReaderModal: React.FC<
   useEffect(() => {
     let active = true;
     void loadReaderBgSlideMetas().then((metas) => {
-      if (active) void hydrateSlidesFromMetas(metas);
+      if (active) void hydrateSlidesFromMetas(metas, true);
     });
     return () => {
       active = false;

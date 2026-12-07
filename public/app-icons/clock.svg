@@ -1,0 +1,5 @@
+<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Clock">
+  <circle cx="12" cy="12" r="10" fill="#0F172A" stroke="#38BDF8" stroke-width="2"/>
+  <path d="M12 6.5V12L15.8 14.2" fill="none" stroke="#38BDF8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="12" cy="12" r="1.4" fill="#F8FAFC"/>
+</svg>

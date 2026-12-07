@@ -328,6 +328,11 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
   ) => {
     setLastOpenedNovelKey(sb.storageKey);
     setLastOpenedKeyState(sb.storageKey);
+    try {
+      localStorage.setItem('philia_reader_open_v1', '1');
+    } catch {
+      // abaikan
+    }
     setReaderTarget({
       storageKey: sb.storageKey,
       catalogItemId: sb.catalogItemId,
@@ -374,6 +379,28 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
     }
     return savedNovels[0];
   }, [savedNovels, lastOpenedKey]);
+
+  // Setelah refresh, buka lagi buku yang terakhir dibaca (posisi tetap tersimpan).
+  const readerRestoredRef = useRef(false);
+  useEffect(() => {
+    if (readerRestoredRef.current) return;
+    if (loading || savedNovels.length === 0) return;
+    let wasOpen = false;
+    try {
+      wasOpen = localStorage.getItem('philia_reader_open_v1') === '1';
+    } catch {
+      wasOpen = false;
+    }
+    if (!wasOpen) return;
+    const book = lastOpenedBook ?? savedNovels[0];
+    if (!book) return;
+    readerRestoredRef.current = true;
+    setReaderTarget({
+      storageKey: book.storageKey,
+      catalogItemId: book.catalogItemId,
+      title: book.title,
+    });
+  }, [loading, savedNovels, lastOpenedBook]);
 
   const filteredNovels = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -1168,7 +1195,14 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
         <JapaneseNovelReaderModal
           target={readerTarget}
           userId={userId}
-          onClose={() => setReaderTarget(null)}
+          onClose={() => {
+            try {
+              localStorage.removeItem('philia_reader_open_v1');
+            } catch {
+              // abaikan
+            }
+            setReaderTarget(null);
+          }}
           onLogReadingSession={(title, mins) =>
             onLogReadingSession(title, mins)
           }
