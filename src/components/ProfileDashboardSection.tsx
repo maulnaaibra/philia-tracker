@@ -2094,11 +2094,11 @@ export const ProfileDashboardSection: React.FC<
         <div
           className={`${
             embedded ? '' : 'lg:col-span-7'
-          } card-pro p-5 space-y-4`}
+          } card-pro p-5 space-y-4 min-w-0 overflow-hidden`}
         >
-          <div className="flex items-center justify-between">
-            <div>
-              <h3 className="font-extrabold text-slate-900 text-sm">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="min-w-0">
+              <h3 className="font-extrabold text-slate-900 text-sm truncate">
                 {t('profile.mediaLearned', { name: activeProfile.full_name })}
               </h3>
               <p className="text-xs text-slate-500">
@@ -2135,7 +2135,7 @@ export const ProfileDashboardSection: React.FC<
                 return (
                   <div
                     key={`${media.title}-${media.category}`}
-                    className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center gap-3"
+                    className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center gap-3 min-w-0 overflow-hidden"
                   >
                     <MediaCover
                       title={media.title}
