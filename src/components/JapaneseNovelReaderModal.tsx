@@ -955,6 +955,7 @@ export const JapaneseNovelReaderModal: React.FC<
     'chapters'
   );
   const [showSettings, setShowSettings] = useState(false);
+  const [readerAccent, setReaderAccent] = useState('');
   const [contentZoom, setContentZoom] = useState(() => {
     try {
       const raw = Number(localStorage.getItem('philia_reader_zoom_v1'));
@@ -1433,6 +1434,7 @@ export const JapaneseNovelReaderModal: React.FC<
   useEffect(() => {
     const syncReaderTheme = () => {
       const appearance = loadAppearanceSettings();
+      setReaderAccent(normalizeHexColor(appearance.customAccentColor));
       const dark = appearance.darkMode;
       const bgHex =
         normalizeHexColor(appearance.customBgColor) ||
@@ -5216,6 +5218,14 @@ export const JapaneseNovelReaderModal: React.FC<
       style={{
         ...(customPalette.hasCustomBg ? { backgroundColor: customPalette.bgHex } : {}),
         ...(activeCustomTextStyle ?? {}),
+        ...(readerAccent
+          ? {
+              '--color-sky-300': `color-mix(in oklab, ${readerAccent} 74%, white)`,
+              '--color-sky-400': readerAccent,
+              '--color-sky-500': `color-mix(in oklab, ${readerAccent} 88%, black)`,
+              '--color-sky-600': `color-mix(in oklab, ${readerAccent} 76%, black)`,
+            }
+          : {}),
       }}
       onDragOver={(e) => {
         e.preventDefault();
