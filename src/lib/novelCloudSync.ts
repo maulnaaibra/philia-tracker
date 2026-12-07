@@ -189,11 +189,19 @@ export function syncNovelsWithCloud(
           const file = await uploadBook(userId, book);
           const identity = getNovelIdentity(book);
           const stale: ManifestEntry[] = [];
+          const bookTitleIdentity = getNovelIdentity({ title: book.title });
           manifest.books = manifest.books.filter((entry) => {
             if (entry.key === book.storageKey) return false;
             const otherIdentity =
-              entry.identity ?? getNovelIdentity({ title: entry.title });
-            if (otherIdentity === identity) {
+              entry.identity ??
+              getNovelIdentity({
+                fileName: entry.fileName,
+                title: entry.title,
+              });
+            if (
+              otherIdentity === identity ||
+              getNovelIdentity({ title: entry.title }) === bookTitleIdentity
+            ) {
               stale.push(entry);
               return false;
             }
