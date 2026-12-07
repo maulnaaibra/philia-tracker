@@ -718,6 +718,7 @@ html[data-theme="dark"] .from-rose-50\/90 {
 }
 
 /* Soft Tinted Glass Badges & Banners in Dark Mode */
+html[data-theme="dark"] .bg-emerald-50\/85,
 html[data-theme="dark"] .bg-emerald-50,
 html[data-theme="dark"] .bg-emerald-50\/90,
 html[data-theme="dark"] .bg-emerald-50\/80,
@@ -762,19 +763,31 @@ html[data-theme="dark"] .bg-amber-100 {
 }
 
 html[data-theme="dark"] .text-amber-900,
+html[data-theme="dark"] .text-amber-700,
 html[data-theme="dark"] .text-amber-800 {
   color: #fcd34d !important;
 }
 
+html[data-theme="dark"] .bg-sky-50\/80,
+html[data-theme="dark"] .bg-sky-50\/70,
+html[data-theme="dark"] .bg-sky-50\/40,
 html[data-theme="dark"] .bg-sky-50,
 html[data-theme="dark"] .bg-indigo-50 {
   background-color: rgba(30, 58, 138, 0.42) !important;
   border-color: rgba(56, 189, 248, 0.35) !important;
 }
 
+html[data-theme="dark"] .text-sky-800,
 html[data-theme="dark"] .text-sky-700,
 html[data-theme="dark"] .text-indigo-700 {
   color: #7dd3fc !important;
+}
+
+html[data-theme="dark"] :is(#root, [data-mobile-bottom-nav="true"], [data-mobile-drawer="true"]) .bg-white.philia-solid-popover,
+html[data-theme="dark"] .philia-solid-popover {
+  background-color: #0f172a !important;
+  border-color: rgba(148, 179, 214, 0.32) !important;
+  color: #f3f7fc !important;
 }
 
 html[data-theme="dark"] ::-webkit-scrollbar-track {

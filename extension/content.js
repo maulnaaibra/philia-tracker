@@ -1,8 +1,34 @@
-/* Philia Tracker — content script
- * Mengirim status video yang sedang diputar ke agent lokal.
+/* Philia Tracker Extension v2.0 - Content Script
+ * 1) Semua frame (termasuk iframe pemutar anime): melacak <video> playing.
+ * 2) Top frame (non-Philia): deteksi situs anime/manga/novel, hitung karakter &
+ *    kata Jepang live (Intl.Segmenter), deteksi OCR Mokuro/Manatan/clipboard, dan
+ *    tampilkan Floating HUD pill yang bisa digeser & disimpan 1-klik.
+ * 3) Top frame (halaman Philia): jembatan postMessage <-> service worker.
  */
+
+const EXT_VERSION = '2.0.0';
+
+function detectBrowserName() {
+  const ua = navigator.userAgent || '';
+  if (/Edg\//i.test(ua)) return 'edge';
+  if (/OPR\//i.test(ua)) return 'opera';
+  if (/Firefox\//i.test(ua)) return 'firefox';
+  if (typeof navigator.brave !== 'undefined' || /Brave/i.test(ua)) {
+    return 'brave';
+  }
+  return 'chrome';
+}
+
+/* ---------------- 1. Video Frame Detector (all_frames: true) ---------------- */
 (() => {
-  const AGENT_URL = 'http://127.0.0.1:41937/media-state';
+  const host = location.hostname;
+  const isPhiliaHost =
+    /(^|\.)philiatracker\.my\.id$/i.test(host) ||
+    ((host === 'localhost' || host === '127.0.0.1') &&
+      document.title.toLowerCase().includes('philia tracker'));
+  if (isPhiliaHost) return;
+
+  const browser = detectBrowserName();
 
   function pickVideo() {
     const videos = Array.from(document.querySelectorAll('video'));
@@ -14,110 +40,571 @@
     );
   }
 
-  function collect() {
+  let lastSig = '';
+  function reportVideo(force = false) {
     const video = pickVideo();
     const playing = Boolean(
       video && !video.paused && !video.ended && video.readyState >= 2
     );
-    return {
-      playing,
-      title: document.title,
-      url: location.href,
-      time: video ? Number(video.currentTime) || 0 : 0,
-      duration:
-        video && Number.isFinite(video.duration) ? Number(video.duration) : 0,
-      ts: Date.now(),
-    };
-  }
-
-  let lastSignature = '';
-
-  function report(force = false) {
-    const payload = collect();
-    const signature = `${payload.playing}|${payload.title}|${Math.floor(
-      payload.time
-    )}`;
-    if (!force && signature === lastSignature) return;
-    lastSignature = signature;
+    const sig = `${playing}|${video ? Math.floor(video.currentTime) : -1}`;
+    if (!force && sig === lastSig && !playing) return;
+    lastSig = sig;
     try {
-      chrome.runtime.sendMessage({ type: 'philia-media-state', payload });
+      chrome.runtime.sendMessage({
+        type: 'philia-frame-video',
+        payload: {
+          playing,
+          time: video ? Number(video.currentTime) || 0 : 0,
+          duration:
+            video && Number.isFinite(video.duration)
+              ? Number(video.duration)
+              : 0,
+          title: document.title || '',
+          url: location.href,
+          browser,
+        },
+      });
     } catch {
       // extension context invalidated
     }
   }
 
-  setInterval(() => report(false), 4000);
-  document.addEventListener('visibilitychange', () => report(true));
-  window.addEventListener('beforeunload', () => report(true));
-  report(true);
+  document.addEventListener(
+    'play',
+    (e) => {
+      if (e.target && e.target.tagName === 'VIDEO') reportVideo(true);
+    },
+    true
+  );
+  document.addEventListener(
+    'pause',
+    (e) => {
+      if (e.target && e.target.tagName === 'VIDEO') reportVideo(true);
+    },
+    true
+  );
+  document.addEventListener(
+    'ended',
+    (e) => {
+      if (e.target && e.target.tagName === 'VIDEO') reportVideo(true);
+    },
+    true
+  );
+
+  setInterval(() => reportVideo(false), 3000);
+  reportVideo(true);
 })();
 
-/* ------------------------------------------------------------------
- * Jembatan AnkiConnect / agent untuk halaman web Philia Tracker.
- * Halaman mengirim postMessage, lalu diteruskan ke service worker
- * (punya izin host ke 127.0.0.1) supaya tidak kena blokir local network.
- * ------------------------------------------------------------------ */
+/* ---------------- 2. Top-Frame Manga/Reader/Site Tracker + HUD ---------------- */
 (() => {
-  const host = location.hostname;
+  if (window !== window.top) return;
+
+  const host = location.hostname.toLowerCase();
   const isPhiliaSite =
     /(^|\.)philiatracker\.my\.id$/i.test(host) ||
     host === 'localhost' ||
     host === '127.0.0.1';
-  if (!isPhiliaSite) return;
 
-  const WEB_SOURCE = 'philia-tracker-web';
-  const EXT_SOURCE = 'philia-extension';
-  const EXT_VERSION = '1.1.0';
+  if (isPhiliaSite) {
+    const WEB_SOURCE = 'philia-tracker-web';
+    const EXT_SOURCE = 'philia-extension';
 
-  function reply(payload) {
-    window.postMessage({ source: EXT_SOURCE, ...payload }, location.origin);
-  }
-
-  window.addEventListener('message', (event) => {
-    if (event.source !== window) return;
-    const data = event.data;
-    if (!data || data.source !== WEB_SOURCE) return;
-
-    if (data.kind === 'ping') {
-      reply({ kind: 'pong', ok: true, id: data.id, version: EXT_VERSION });
-      return;
+    function reply(payload) {
+      window.postMessage({ source: EXT_SOURCE, ...payload }, location.origin);
     }
 
-    if (data.kind !== 'http' || !data.id) return;
+    window.addEventListener('message', (event) => {
+      if (event.source !== window) return;
+      const data = event.data;
+      if (!data || data.source !== WEB_SOURCE) return;
 
-    try {
-      chrome.runtime.sendMessage(
-        {
-          type: 'philia-local-request',
-          url: data.url,
-          method: data.method,
-          headers: data.headers,
-          body: data.body,
-        },
-        (res) => {
-          if (chrome.runtime.lastError) {
+      if (data.kind === 'ping') {
+        reply({ kind: 'pong', ok: true, id: data.id, version: EXT_VERSION });
+        return;
+      }
+
+      const passthroughTypes = {
+        'get-live-state': 'philia-get-live-state',
+        'flush-live-session': 'philia-flush-session',
+        'claim-ext-logs': 'philia-claim-logs',
+      };
+
+      if (data.kind && passthroughTypes[data.kind]) {
+        try {
+          chrome.runtime.sendMessage(
+            { type: passthroughTypes[data.kind] },
+            (res) => {
+              if (chrome.runtime.lastError) {
+                reply({
+                  kind: `${data.kind}-response`,
+                  id: data.id,
+                  ok: false,
+                  error: chrome.runtime.lastError.message,
+                });
+                return;
+              }
+              reply({
+                kind: `${data.kind}-response`,
+                id: data.id,
+                ...(res || { ok: false }),
+              });
+            }
+          );
+        } catch (err) {
+          reply({
+            kind: `${data.kind}-response`,
+            id: data.id,
+            ok: false,
+            error: String(err),
+          });
+        }
+        return;
+      }
+
+      if (data.kind === 'ack-ext-logs') {
+        try {
+          chrome.runtime.sendMessage(
+            { type: 'philia-ack-logs', ids: data.ids || [] },
+            (res) => {
+              reply({
+                kind: 'ack-ext-logs-response',
+                id: data.id,
+                ...(res || { ok: true }),
+              });
+            }
+          );
+        } catch {
+          reply({ kind: 'ack-ext-logs-response', id: data.id, ok: false });
+        }
+        return;
+      }
+
+      if (data.kind !== 'http' || !data.id) return;
+
+      try {
+        chrome.runtime.sendMessage(
+          {
+            type: 'philia-local-request',
+            url: data.url,
+            method: data.method,
+            headers: data.headers,
+            body: data.body,
+          },
+          (res) => {
+            if (chrome.runtime.lastError) {
+              reply({
+                kind: 'http-response',
+                id: data.id,
+                ok: false,
+                error: chrome.runtime.lastError.message,
+              });
+              return;
+            }
             reply({
               kind: 'http-response',
               id: data.id,
-              ok: false,
-              error: chrome.runtime.lastError.message,
+              ...(res || { ok: false, error: 'Tidak ada respons' }),
             });
-            return;
           }
-          reply({
-            kind: 'http-response',
-            id: data.id,
-            ...(res || { ok: false, error: 'Tidak ada respons' }),
-          });
-        }
-      );
-    } catch (err) {
-      reply({
-        kind: 'http-response',
-        id: data.id,
-        ok: false,
-        error: String(err),
-      });
+        );
+      } catch (err) {
+        reply({
+          kind: 'http-response',
+          id: data.id,
+          ok: false,
+          error: String(err),
+        });
+      }
+    });
+    return;
+  }
+
+  // ---- Non-Philia Site: Live Video + Manga/Reading Counter & Floating HUD ----
+  const browser = detectBrowserName();
+  const JP_CHAR_RE =
+    /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/gu;
+  const WORD_LIKE_RE =
+    /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}0-9a-zA-Z]/;
+
+  let segmenter = null;
+  try {
+    if (typeof Intl !== 'undefined' && 'Segmenter' in Intl) {
+      segmenter = new Intl.Segmenter('ja', { granularity: 'word' });
     }
+  } catch {
+    segmenter = null;
+  }
+
+  function countJaStats(text) {
+    const raw = String(text || '');
+    const chars = (raw.match(JP_CHAR_RE) || []).length;
+    if (!chars) return { chars: 0, words: 0 };
+    let words = 0;
+    if (segmenter) {
+      for (const seg of segmenter.segment(raw)) {
+        if (seg.isWordLike && WORD_LIKE_RE.test(seg.segment)) {
+          words += 1;
+        }
+      }
+    } else {
+      words = Math.max(1, Math.round(chars / 2.6));
+    }
+    return { chars, words };
+  }
+
+  const SITE_RULES = [
+    { re: /bettermelon/i, site: 'bettermelon', label: 'Bettermelon', category: 'anime', mode: 'video' },
+    { re: /anoboy/i, site: 'bettermelon', label: 'Anoboy', category: 'anime', mode: 'video' },
+    { re: /animelon|crunchyroll|hianime|miruro|animepahe|aniwatch/i, site: 'browser', label: 'Anime Stream', category: 'anime', mode: 'video' },
+    { re: /netflix/i, site: 'netflix', label: 'Netflix', category: 'anime', mode: 'video' },
+    { re: /youtube|youtu\.be/i, site: 'youtube', label: 'YouTube', category: 'video', mode: 'video' },
+    { re: /twitch/i, site: 'twitch', label: 'Twitch', category: 'video', mode: 'video' },
+    { re: /nicovideo|niconico/i, site: 'browser', label: 'Niconico', category: 'video', mode: 'video' },
+    { re: /bilibili/i, site: 'browser', label: 'Bilibili', category: 'anime', mode: 'video' },
+    { re: /abema|tver/i, site: 'browser', label: 'JP TV', category: 'video', mode: 'video' },
+    { re: /mokuro|manatan/i, site: 'mokuro', label: 'Mokuro OCR', category: 'manga', mode: 'reading' },
+    { re: /mangadex/i, site: 'mangadex', label: 'MangaDex', category: 'manga', mode: 'reading' },
+    { re: /rawkuma|comick|mangaplus|shonenjump|comic-walker|tonarinoyj|cmoa|pixiv\.net\/user|comic\.pixiv/i, site: 'mangadex', label: 'Manga Reader', category: 'manga', mode: 'reading' },
+    { re: /yatsu\.moe/i, site: 'yatsu', label: 'Yatsu Reader', category: 'light_novel', mode: 'reading' },
+    { re: /ttsu|epub\.moe|syosetu|kakuyomu|aozora|tmw|satorireader|bookwalker|read\.amazon|nhk\.or\.jp\/news\/easy/i, site: 'reader', label: 'Novel / Reading', category: 'light_novel', mode: 'reading' },
+    { re: /open\.spotify/i, site: 'spotify', label: 'Spotify', category: 'audio', mode: 'video' },
+    { re: /wanikani|jpdb|bunpro|renshuu|marumori/i, site: 'anki', label: 'SRS Study', category: 'study', mode: 'reading' },
+  ];
+
+  function detectSiteProfile() {
+    const target = `${location.hostname} ${location.pathname}`;
+    for (const rule of SITE_RULES) {
+      if (rule.re.test(target)) return rule;
+    }
+    if (document.querySelector('.textBox, .pageContainer')) {
+      return { site: 'mokuro', label: 'Mokuro OCR', category: 'manga', mode: 'reading' };
+    }
+    return null;
+  }
+
+  function cleanPageTitle(rawTitle) {
+    return String(rawTitle || '')
+      .replace(/^\(\d+\)\s+/, '')
+      .replace(/\s+[-—|]\s+(YouTube|Netflix|Crunchyroll|Bettermelon|MangaDex|Google Chrome|Brave|Microsoft Edge|Mozilla Firefox).*$/i, '')
+      .trim();
+  }
+
+  function extractChapterOrEpisode(text) {
+    const mCh = String(text || '').match(/(?:chapter|ch\.?|bab|第\s*)(\d{1,4})(?:\s*[章話話]|[^\d]|$)/i);
+    if (mCh) return Number(mCh[1]) || null;
+    const mEp = String(text || '').match(/(?:episode|ep\.?|S\d+E)(\d{1,4})/i);
+    return mEp ? Number(mEp[1]) || null : null;
+  }
+
+  const seenHashes = new Set();
+  let totalCharsRead = 0;
+  let totalWordsRead = 0;
+  let totalPagesRead = 0;
+  let lastSeenPageKey = '';
+  let lastInputAt = Date.now();
+  let manualPinned = false;
+  let hudHiddenByUser = false;
+
+  const bumpActivity = () => {
+    lastInputAt = Date.now();
+  };
+  ['mousemove', 'scroll', 'keydown', 'wheel', 'pointerdown', 'touchstart'].forEach(
+    (evt) => {
+      window.addEventListener(evt, bumpActivity, { passive: true });
+    }
+  );
+
+  function addJapaneseTextSample(rawText) {
+    const clean = String(rawText || '').trim();
+    if (clean.length < 2) return;
+    const key = clean.slice(0, 120);
+    if (seenHashes.has(key)) return;
+    const st = countJaStats(clean);
+    if (st.chars < 1) return;
+    seenHashes.add(key);
+    totalCharsRead += st.chars;
+    totalWordsRead += st.words;
+    lastInputAt = Date.now();
+  }
+
+  // Count copied OCR/Yomitan lookups as read text on manga/novel sites
+  document.addEventListener('copy', () => {
+    const sel = String(window.getSelection?.()?.toString() || '').trim();
+    if (sel) addJapaneseTextSample(sel);
   });
+
+  const READABLE_SELECTORS =
+    '.textBox, [class*="textBox"], [class*="ocr"], [data-ocr], .p-novel__text, .widget-episodeBody p, .book-content p, article p, .reader-content p';
+
+  let visibleObserver = null;
+  if (typeof IntersectionObserver !== 'undefined') {
+    visibleObserver = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting && entry.intersectionRatio >= 0.35) {
+            const text = entry.target.textContent || '';
+            addJapaneseTextSample(text);
+          }
+        }
+      },
+      { threshold: 0.35 }
+    );
+  }
+
+  function scanReadableElements() {
+    const prof = detectSiteProfile();
+    if (!prof || prof.mode !== 'reading') return;
+    const nodes = document.querySelectorAll(READABLE_SELECTORS);
+    for (const el of nodes) {
+      if (el.dataset.philiaObserved === '1') continue;
+      el.dataset.philiaObserved = '1';
+      if (visibleObserver) {
+        visibleObserver.observe(el);
+      } else {
+        addJapaneseTextSample(el.textContent || '');
+      }
+    }
+
+    // Track Mokuro / Manga reader page progress
+    const pageBadge = document.querySelector(
+      '#pageIdxInput, .pageNumber, [class*="page-number"], [aria-label*="Page"]'
+    );
+    const pageText =
+      (pageBadge && ('value' in pageBadge ? pageBadge.value : pageBadge.textContent)) ||
+      location.hash ||
+      location.pathname;
+    const pageMatch = String(pageText || '').match(/(\d{1,4})/);
+    if (pageMatch && pageMatch[1] !== lastSeenPageKey) {
+      lastSeenPageKey = pageMatch[1];
+      totalPagesRead = Math.max(totalPagesRead, Number(pageMatch[1]) || 1);
+    }
+  }
+
+  const mo = new MutationObserver(() => {
+    scanReadableElements();
+  });
+  if (document.body) {
+    mo.observe(document.body, { childList: true, subtree: true });
+  }
+  scanReadableElements();
+
+  // ---- Shadow-DOM Floating Live HUD Pill ----
+  let hudHost = null;
+  let hudTitleEl = null;
+  let hudMetaEl = null;
+  let hudTimerEl = null;
+  let hudStatsEl = null;
+  let hudCollapsed = false;
+  let latestRemoteSession = null;
+
+  function formatSec(sec) {
+    const s = Math.max(0, Math.floor(sec || 0));
+    const m = Math.floor(s / 60);
+    const rem = s % 60;
+    return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+  }
+
+  function ensureHud() {
+    if (hudHost || hudHiddenByUser || !document.body) return;
+    hudHost = document.createElement('div');
+    hudHost.id = 'philia-live-hud-host';
+    hudHost.style.cssText =
+      'position:fixed;bottom:16px;right:16px;z-index:2147483647;font-family:system-ui,-apple-system,sans-serif;';
+    const shadow = hudHost.attachShadow({ mode: 'open' });
+    shadow.innerHTML = `
+      <style>
+        .pill {
+          background: rgba(11, 18, 28, 0.92);
+          color: #f8fafc;
+          border: 1px solid rgba(56, 189, 248, 0.35);
+          border-radius: 14px;
+          padding: 9px 12px;
+          box-shadow: 0 10px 28px rgba(0,0,0,0.42);
+          backdrop-filter: blur(10px);
+          min-width: 225px;
+          max-width: 300px;
+          font-size: 12px;
+          user-select: none;
+        }
+        .row { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+        .dot { width:8px; height:8px; border-radius:99px; background:#10b981; display:inline-block; box-shadow:0 0 8px #10b981; }
+        .title { font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:175px; }
+        .meta { font-size:10px; color:#94a3b8; margin-top:2px; }
+        .timer { font-family:monospace; font-weight:800; font-size:14px; color:#38bdf8; }
+        .stats { font-size:11px; color:#cbd5e1; margin-top:5px; font-family:monospace; }
+        .actions { display:flex; gap:6px; margin-top:7px; }
+        button {
+          background: rgba(255,255,255,0.08);
+          color: #f8fafc;
+          border: 1px solid rgba(255,255,255,0.14);
+          border-radius: 8px;
+          padding: 3px 8px;
+          font-size: 11px;
+          font-weight: 700;
+          cursor: pointer;
+        }
+        button:hover { background: rgba(56, 189, 248, 0.25); }
+        button.primary { background: #e11d48; border-color: #e11d48; }
+        button.icon { padding: 1px 6px; font-size: 10px; }
+      </style>
+      <div class="pill" id="pill">
+        <div class="row" style="cursor:grab;" id="dragBar">
+          <div class="row" style="gap:6px;min-width:0;">
+            <span class="dot"></span>
+            <span class="title" id="hudTitle">Philia Live</span>
+          </div>
+          <div class="row" style="gap:4px;">
+            <span class="timer" id="hudTimer">00:00</span>
+            <button type="button" class="icon" id="btnCollapse">-</button>
+            <button type="button" class="icon" id="btnClose">x</button>
+          </div>
+        </div>
+        <div id="hudBody">
+          <div class="meta" id="hudMeta">Tracking aktif</div>
+          <div class="stats" id="hudStats"></div>
+          <div class="actions">
+            <button type="button" id="btnPage">+1 Hal</button>
+            <button type="button" class="primary" id="btnSave">Simpan ke Log</button>
+          </div>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(hudHost);
+
+    hudTitleEl = shadow.getElementById('hudTitle');
+    hudMetaEl = shadow.getElementById('hudMeta');
+    hudTimerEl = shadow.getElementById('hudTimer');
+    hudStatsEl = shadow.getElementById('hudStats');
+    const hudBody = shadow.getElementById('hudBody');
+    const dragBar = shadow.getElementById('dragBar');
+
+    shadow.getElementById('btnCollapse').addEventListener('click', () => {
+      hudCollapsed = !hudCollapsed;
+      hudBody.style.display = hudCollapsed ? 'none' : 'block';
+    });
+    shadow.getElementById('btnClose').addEventListener('click', () => {
+      hudHiddenByUser = true;
+      hudHost?.remove();
+      hudHost = null;
+    });
+    shadow.getElementById('btnPage').addEventListener('click', () => {
+      totalPagesRead += 1;
+      pushPageState(true);
+    });
+    shadow.getElementById('btnSave').addEventListener('click', () => {
+      try {
+        chrome.runtime.sendMessage({ type: 'philia-flush-session' }, () => {
+          hudMetaEl.textContent = 'Tersimpan! Cek tab Overview / Activity Philia.';
+          totalCharsRead = 0;
+          totalWordsRead = 0;
+        });
+      } catch {
+        // ignore
+      }
+    });
+
+    // Basic drag support
+    let dragging = false;
+    let startX = 0;
+    let startY = 0;
+    let origRight = 16;
+    let origBottom = 16;
+    dragBar.addEventListener('mousedown', (e) => {
+      if (e.target.tagName === 'BUTTON') return;
+      dragging = true;
+      startX = e.clientX;
+      startY = e.clientY;
+      origRight = parseInt(hudHost.style.right || '16', 10) || 16;
+      origBottom = parseInt(hudHost.style.bottom || '16', 10) || 16;
+    });
+    window.addEventListener('mousemove', (e) => {
+      if (!dragging || !hudHost) return;
+      const dx = startX - e.clientX;
+      const dy = startY - e.clientY;
+      hudHost.style.right = `${Math.max(8, origRight + dx)}px`;
+      hudHost.style.bottom = `${Math.max(8, origBottom + dy)}px`;
+    });
+    window.addEventListener('mouseup', () => {
+      dragging = false;
+    });
+  }
+
+  function updateHud(stateRes) {
+    if (!stateRes || !stateRes.settings || stateRes.settings.showHud === false) {
+      if (hudHost) hudHost.style.display = 'none';
+      return;
+    }
+    const sess = stateRes.tabSession || stateRes.liveSession;
+    if (!sess || !sess.active) {
+      if (hudHost) hudHost.style.display = 'none';
+      return;
+    }
+    ensureHud();
+    if (!hudHost) return;
+    hudHost.style.display = 'block';
+    latestRemoteSession = sess;
+    if (hudTitleEl) hudTitleEl.textContent = sess.title || cleanPageTitle(document.title);
+    if (hudMetaEl) {
+      hudMetaEl.textContent = `${sess.site || sess.category} • ${sess.browser || browser}`;
+    }
+    if (hudTimerEl) {
+      hudTimerEl.textContent = formatSec(sess.activeSeconds || 0);
+    }
+    if (hudStatsEl) {
+      const parts = [];
+      if (sess.chars > 0) parts.push(`${sess.chars.toLocaleString('id-ID')} kar`);
+      if (sess.words > 0) parts.push(`${sess.words.toLocaleString('id-ID')} kata`);
+      if (sess.pages > 0) parts.push(`Hal ${sess.pages}`);
+      hudStatsEl.textContent = parts.join(' • ');
+      hudStatsEl.style.display = parts.length > 0 ? 'block' : 'none';
+    }
+  }
+
+  function pushPageState(forceRefreshHud = false) {
+    scanReadableElements();
+    const prof = detectSiteProfile();
+    if (!prof && !manualPinned) return;
+    const isActive =
+      !document.hidden && Date.now() - lastInputAt < 65000;
+    const cleanTitle = cleanPageTitle(document.title);
+    const num = extractChapterOrEpisode(`${cleanTitle} ${location.pathname}`);
+    const payload = {
+      url: location.href,
+      title: cleanTitle,
+      browser,
+      site: prof?.site || 'browser',
+      category: prof?.category || 'manga',
+      mode: prof?.mode || 'reading',
+      active: isActive,
+      chars: totalCharsRead,
+      words: totalWordsRead,
+      pages: totalPagesRead,
+      episode: prof?.category === 'anime' ? num : null,
+      chapter: prof?.category === 'manga' || prof?.category === 'light_novel' ? num : null,
+      manualPinned,
+    };
+
+    try {
+      chrome.runtime.sendMessage({ type: 'philia-page-state', payload });
+      if (forceRefreshHud || isActive) {
+        chrome.runtime.sendMessage({ type: 'philia-get-live-state' }, (res) => {
+          if (!chrome.runtime.lastError && res) updateHud(res);
+        });
+      }
+    } catch {
+      // extension invalidated
+    }
+  }
+
+  setInterval(() => pushPageState(false), 3500);
+  setInterval(() => {
+    if (latestRemoteSession && latestRemoteSession.active && hudTimerEl) {
+      latestRemoteSession.activeSeconds =
+        (latestRemoteSession.activeSeconds || 0) + 1;
+      hudTimerEl.textContent = formatSec(latestRemoteSession.activeSeconds);
+    }
+  }, 1000);
+
+  document.addEventListener('visibilitychange', () => pushPageState(true));
+  pushPageState(true);
 })();

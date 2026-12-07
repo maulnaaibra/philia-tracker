@@ -1,7 +1,16 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { PenLine, X } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { BookOpen, PenLine, Search, Sparkles, X } from 'lucide-react';
 import { MediaCover } from '../components/MediaCover';
 import rawCatalog from '../data/immersionCatalog.json';
+import { searchLiveCatalogMedia } from '../lib/liveCatalogSearch';
+import {
+  composeLogNotesWithMeta,
+  detectCurrentBrowserBadgeId,
+  normalizeSourceBadgeId,
+  parseLogSourceAndMeta,
+  SOURCE_APP_OPTIONS,
+} from '../lib/mediaLogos';
+import { logXp } from '../utils/xp';
 import {
   loadWatchedEpisodesMap,
   toggleWatchedEpisode,
@@ -26,6 +35,7 @@ interface LogModalProps {
     category: ImmersionCategory;
     duration_minutes: number;
     cards_mined: number;
+    characters_read?: number | null;
     notes: string;
     logged_date: string;
   }) => Promise<void>;
@@ -35,7 +45,23 @@ interface LogModalProps {
   initialCategory?: ImmersionCategory;
 }
 
+interface AutocompleteSuggestion {
+  key: string;
+  title: string;
+  category: ImmersionCategory;
+  badge?: string;
+  suggestedMinutes?: number;
+  directUrl?: string;
+}
+
 const DURATION_PRESETS = [15, 25, 30, 45, 60, 90];
+const READING_METRICS_CATEGORIES = new Set<string>([
+  'manga',
+  'light_novel',
+  'visual_novel',
+  'book',
+  'reading',
+]);
 
 export const LogModal: React.FC<LogModalProps> = ({
   isOpen,
@@ -47,6 +73,11 @@ export const LogModal: React.FC<LogModalProps> = ({
   initialCategory,
 }) => {
   const { t } = useI18n();
+  const parsedExisting = useMemo(
+    () => (editingLog ? parseLogSourceAndMeta(editingLog) : null),
+    [editingLog]
+  );
+
   const [title, setTitle] = useState(
     () => editingLog?.title ?? initialTitle ?? ''
   );
@@ -59,7 +90,33 @@ export const LogModal: React.FC<LogModalProps> = ({
   const [cardsMined, setCardsMined] = useState(
     () => editingLog?.cards_mined ?? 0
   );
-  const [notes, setNotes] = useState(() => editingLog?.notes ?? '');
+  const [charactersRead, setCharactersRead] = useState(() =>
+    editingLog?.characters_read ? String(editingLog.characters_read) : ''
+  );
+  const [wordsReadInput, setWordsReadInput] = useState(() =>
+    parsedExisting && parsedExisting.wordsRead > 0 && !editingLog?.characters_read
+      ? String(parsedExisting.wordsRead)
+      : parsedExisting && parsedExisting.wordsRead > 0
+        ? String(parsedExisting.wordsRead)
+        : ''
+  );
+  const [pagesReadInput, setPagesReadInput] = useState(() =>
+    parsedExisting && parsedExisting.pagesRead > 0
+      ? String(parsedExisting.pagesRead)
+      : ''
+  );
+  const [sourceAppId, setSourceAppId] = useState<string>(() => {
+    if (parsedExisting) return parsedExisting.appId;
+    if ((initialCategory ?? 'anime') === 'study') return 'anki';
+    return detectCurrentBrowserBadgeId();
+  });
+  const [sourceAppTouched, setSourceAppTouched] = useState(Boolean(editingLog));
+  const [sourceSiteId, setSourceSiteId] = useState<string>(
+    () => parsedExisting?.siteId ?? ''
+  );
+  const [notes, setNotes] = useState(
+    () => parsedExisting?.cleanNotes ?? editingLog?.notes ?? ''
+  );
   const [loggedDate, setLoggedDate] = useState(
     () => editingLog?.logged_date ?? getLocalDateString()
   );
@@ -71,6 +128,11 @@ export const LogModal: React.FC<LogModalProps> = ({
     return match ? match[1] : '';
   });
 
+  const [titleFocused, setTitleFocused] = useState(false);
+  const [liveResults, setLiveResults] = useState<AutocompleteSuggestion[]>([]);
+  const [searchingLive, setSearchingLive] = useState(false);
+  const autocompleteWrapRef = useRef<HTMLDivElement | null>(null);
+
   const EPISODE_CATEGORIES = new Set<string>([
     'anime',
     'video',
@@ -81,7 +143,10 @@ export const LogModal: React.FC<LogModalProps> = ({
     'book',
   ]);
   const showEpisodeField = EPISODE_CATEGORIES.has(String(category));
-  const isChapterMedia = ['light_novel', 'book'].includes(String(category));
+  const isChapterMedia = ['manga', 'light_novel', 'book'].includes(
+    String(category)
+  );
+  const showReadingMetrics = READING_METRICS_CATEGORIES.has(String(category));
   const unitLabel = isChapterMedia ? 'Chapter' : 'Episode';
 
   const catalogItem = useMemo(() => {
@@ -91,11 +156,103 @@ export const LogModal: React.FC<LogModalProps> = ({
       .toLowerCase();
     if (!clean) return null;
     return (
-      (rawCatalog as Array<{ id?: string; title?: string }>).find(
-        (item) => item.title?.trim().toLowerCase() === clean
+      (
+        rawCatalog as Array<{
+          id?: string;
+          title?: string;
+          romajiTitle?: string;
+        }>
+      ).find(
+        (item) =>
+          item.title?.trim().toLowerCase() === clean ||
+          item.romajiTitle?.trim().toLowerCase() === clean
       ) ?? null
     );
   }, [title]);
+
+  const localSuggestions = useMemo<AutocompleteSuggestion[]>(() => {
+    const q = title.trim().toLowerCase();
+    if (q.length < 1 || isNoMediaCategory(category)) return [];
+    const out: AutocompleteSuggestion[] = [];
+    for (const raw of rawCatalog as Array<{
+      id?: string;
+      title?: string;
+      romajiTitle?: string;
+      category?: string;
+      difficultyTier?: string;
+      suggestedMinutes?: number;
+      directUrl?: string;
+    }>) {
+      const tStr = raw.title?.trim() || '';
+      const rStr = raw.romajiTitle?.trim() || '';
+      if (
+        tStr.toLowerCase().includes(q) ||
+        rStr.toLowerCase().includes(q)
+      ) {
+        out.push({
+          key: `local-${raw.id || tStr}`,
+          title: tStr,
+          category: (raw.category as ImmersionCategory) || 'anime',
+          badge: raw.difficultyTier,
+          suggestedMinutes: raw.suggestedMinutes,
+          directUrl: raw.directUrl,
+        });
+        if (out.length >= 6) break;
+      }
+    }
+    return out;
+  }, [title, category]);
+
+  useEffect(() => {
+    const q = title.trim();
+    if (!isOpen || !titleFocused || isNoMediaCategory(category) || q.length < 2) {
+      setLiveResults([]);
+      setSearchingLive(false);
+      return;
+    }
+    let alive = true;
+    setSearchingLive(true);
+    const timer = window.setTimeout(() => {
+      void searchLiveCatalogMedia(q, 'Semua')
+        .then((items) => {
+          if (!alive) return;
+          setLiveResults(
+            items.slice(0, 6).map((item) => ({
+              key: `live-${item.id}`,
+              title: item.title,
+              category: (item.category as ImmersionCategory) || 'anime',
+              badge: item.ranking || item.difficultyTier,
+              suggestedMinutes: item.suggestedMinutes,
+              directUrl: item.directUrl,
+            }))
+          );
+        })
+        .catch(() => {
+          if (alive) setLiveResults([]);
+        })
+        .finally(() => {
+          if (alive) setSearchingLive(false);
+        });
+    }, 350);
+
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
+  }, [isOpen, titleFocused, title, category]);
+
+  const combinedSuggestions = useMemo(() => {
+    const seen = new Set<string>();
+    const merged: AutocompleteSuggestion[] = [];
+    for (const s of [...localSuggestions, ...liveResults]) {
+      const key = s.title.trim().toLowerCase();
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      merged.push(s);
+      if (merged.length >= 8) break;
+    }
+    return merged;
+  }, [localSuggestions, liveResults]);
 
   const watchedEps = useMemo(
     () =>
@@ -127,6 +284,56 @@ export const LogModal: React.FC<LogModalProps> = ({
       ? ALL_LOG_CATEGORIES
       : [category, ...ALL_LOG_CATEGORIES];
 
+  const parsedChars = Math.max(0, Math.round(Number(charactersRead) || 0));
+  const parsedWords = Math.max(0, Math.round(Number(wordsReadInput) || 0));
+  const parsedPages = Math.max(0, Math.round(Number(pagesReadInput) || 0));
+  const estimatedWords =
+    parsedWords > 0
+      ? parsedWords
+      : parsedChars > 0
+        ? Math.max(1, Math.round(parsedChars / 2.7))
+        : 0;
+  const safeDuration = Math.max(1, Math.round(Number(duration) || 1));
+  const charsPerHour =
+    parsedChars > 0 ? Math.round((parsedChars * 60) / safeDuration) : 0;
+  const wordsPerMin =
+    estimatedWords > 0 ? Math.round(estimatedWords / safeDuration) : 0;
+
+  const previewXp = logXp({
+    id: editingLog?.id ?? 'preview',
+    user_id: editingLog?.user_id ?? 'preview',
+    title: title || 'Media',
+    category,
+    duration_minutes: safeDuration,
+    cards_mined: Math.max(0, Number(cardsMined) || 0),
+    characters_read: parsedChars,
+    notes: null,
+    logged_date: loggedDate,
+    created_at: '',
+  });
+
+  const handleSelectSuggestion = (s: AutocompleteSuggestion) => {
+    setTitle(s.title);
+    setCategory(s.category);
+    if (!editingLog && s.suggestedMinutes && s.suggestedMinutes > 0) {
+      setDuration(s.suggestedMinutes);
+    }
+    if (s.directUrl) {
+      const inferredSite = normalizeSourceBadgeId(s.directUrl);
+      if (inferredSite) setSourceSiteId(inferredSite);
+    }
+    setTitleFocused(false);
+  };
+
+  const handleSelectCategory = (nextCat: ImmersionCategory) => {
+    setCategory(nextCat);
+    if (!sourceAppTouched && !editingLog) {
+      if (nextCat === 'study') setSourceAppId('anki');
+      else if (nextCat === 'visual_novel') setSourceAppId('texthooker');
+      else setSourceAppId(detectCurrentBrowserBadgeId());
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmedTitle = title.trim();
@@ -139,17 +346,33 @@ export const LogModal: React.FC<LogModalProps> = ({
       showEpisodeField && epNum > 0
         ? `${baseTitle} (${unitLabel} ${epNum})`
         : trimmedTitle;
+
+    const composedNotes = composeLogNotesWithMeta(notes, {
+      appId: sourceAppId || null,
+      siteId: sourceSiteId || null,
+      wordsRead: showReadingMetrics && parsedWords > 0 ? parsedWords : null,
+      pagesRead: showReadingMetrics && parsedPages > 0 ? parsedPages : null,
+    });
+
     setSubmitting(true);
     try {
       await onSubmit({
         title: finalTitle || 'Aktivitas Tanpa Media',
         category,
-        duration_minutes: Math.max(1, Number(duration)),
-        cards_mined: Math.max(0, Number(cardsMined)),
-        notes: notes.trim(),
+        duration_minutes: safeDuration,
+        cards_mined: Math.max(0, Number(cardsMined) || 0),
+        characters_read:
+          showReadingMetrics && parsedChars > 0 ? parsedChars : null,
+        notes: composedNotes,
         logged_date: loggedDate,
       });
-      if (showEpisodeField && catalogItem?.id && epNum > 0) {
+      if (
+        !editingLog &&
+        showEpisodeField &&
+        catalogItem?.id &&
+        epNum > 0 &&
+        !episodeAlreadyWatched
+      ) {
         toggleWatchedEpisode(catalogItem.id, epNum);
       }
       onClose();
@@ -171,6 +394,9 @@ export const LogModal: React.FC<LogModalProps> = ({
             <h2 className="text-lg font-bold text-slate-900">
               {editingLog ? 'Edit Sesi Immersion' : 'Catat Sesi Immersion'}
             </h2>
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-[11px] font-mono font-bold text-amber-800">
+              <Sparkles className="w-3 h-3" />+{previewXp} EXP
+            </span>
           </div>
           <button
             type="button"
@@ -197,29 +423,84 @@ export const LogModal: React.FC<LogModalProps> = ({
               <MediaCover
                 title={title || currentMeta.label}
                 category={category}
+                source={sourceAppId || notes}
                 className="w-14 h-20 rounded-xl mt-0.5"
               />
             )}
-            <div className="flex-1 min-w-0">
+            <div className="flex-1 min-w-0 relative" ref={autocompleteWrapRef}>
               <label className="block text-xs font-medium text-slate-600 mb-1.5">
                 {noMedia ? t('log.activityName') : t('log.mediaTitle')}
               </label>
-              <input
-                type="text"
-                required={!noMedia}
-                placeholder={
-                  noMedia
-                    ? 'Contoh: Nulis artikel, update web portofolio, ngoding'
-                    : 'Contoh: Sousou no Frieren / Steins;Gate'
-                }
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-rose-500 focus:bg-white"
-              />
+              <div className="relative">
+                <input
+                  type="text"
+                  required={!noMedia}
+                  placeholder={
+                    noMedia
+                      ? 'Contoh: Nulis artikel, update web portofolio, ngoding'
+                      : 'Cari / ketik judul: Frieren, Yotsuba, Steins;Gate...'
+                  }
+                  value={title}
+                  onFocus={() => setTitleFocused(true)}
+                  onBlur={() => {
+                    window.setTimeout(() => setTitleFocused(false), 180);
+                  }}
+                  onChange={(e) => {
+                    setTitle(e.target.value);
+                    setTitleFocused(true);
+                  }}
+                  className="w-full px-3.5 py-2.5 pr-8 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-rose-500 focus:bg-white"
+                />
+                {!noMedia && (
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-3 pointer-events-none" />
+                )}
+              </div>
+
+              {titleFocused &&
+                !noMedia &&
+                (combinedSuggestions.length > 0 || searchingLive) && (
+                  <div className="philia-solid-popover absolute z-30 left-0 right-0 mt-1 rounded-xl bg-white border border-slate-200 shadow-xl max-h-60 overflow-y-auto divide-y divide-slate-100">
+                    {combinedSuggestions.map((item) => {
+                      const catMeta = getCategoryMeta(item.category);
+                      return (
+                        <button
+                          key={item.key}
+                          type="button"
+                          onMouseDown={(ev) => {
+                            ev.preventDefault();
+                            handleSelectSuggestion(item);
+                          }}
+                          className="w-full px-2.5 py-2 flex items-center gap-2.5 hover:bg-rose-50/70 text-left transition cursor-pointer"
+                        >
+                          <MediaCover
+                            title={item.title}
+                            category={item.category}
+                            className="w-8 h-11 rounded-md"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="text-xs font-bold text-slate-900 truncate">
+                              {item.title}
+                            </div>
+                            <div className="text-[10px] text-slate-500 flex items-center gap-1.5">
+                              <span>{catMeta.shortLabel}</span>
+                              {item.badge && <span>• {item.badge}</span>}
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                    {searchingLive && (
+                      <div className="px-3 py-2 text-[11px] text-slate-400">
+                        Mencari di AniList &amp; VNDB...
+                      </div>
+                    )}
+                  </div>
+                )}
+
               <p className="text-[11px] text-slate-400 mt-1.5">
                 {noMedia
-                  ? 'Dipakai untuk kegiatan tanpa media seperti menulis, ngoding, atau update proyek. Tetap dihitung ke total jam & study.'
-                  : 'Sampul media otomatis ditampilkan di riwayat aktivitas Anda.'}
+                  ? 'Dipakai untuk kegiatan tanpa media seperti menulis atau review umum.'
+                  : 'Autocomplete otomatis dari Katalog, AniList & VNDB.'}
               </p>
             </div>
           </div>
@@ -236,7 +517,7 @@ export const LogModal: React.FC<LogModalProps> = ({
                   <button
                     key={cat}
                     type="button"
-                    onClick={() => setCategory(cat)}
+                    onClick={() => handleSelectCategory(cat)}
                     className={`px-2.5 py-2 rounded-xl text-xs font-semibold border flex items-center gap-2 transition cursor-pointer text-left ${
                       active
                         ? 'bg-rose-50 border-rose-500 text-rose-700 font-bold'
@@ -252,12 +533,6 @@ export const LogModal: React.FC<LogModalProps> = ({
                 );
               })}
             </div>
-            {noMedia && (
-              <p className="text-[11px] text-slate-400 mt-1.5">
-                Aktivitas tanpa media masuk ke track <strong>Study</strong> dan
-                tetap muncul di riwayat, streak, serta leaderboard.
-              </p>
-            )}
           </div>
 
           {showEpisodeField && (
@@ -268,7 +543,8 @@ export const LogModal: React.FC<LogModalProps> = ({
                 </label>
                 {catalogItem && (
                   <span className="text-[10px] font-mono text-slate-500">
-                    {watchedEps.length} {isChapterMedia ? 'chapter' : 'episode'} sudah ditandai
+                    {watchedEps.length}{' '}
+                    {isChapterMedia ? 'chapter' : 'episode'} sudah ditandai
                   </span>
                 )}
               </div>
@@ -282,24 +558,131 @@ export const LogModal: React.FC<LogModalProps> = ({
                   className="w-24 px-3 py-2 rounded-xl bg-white border border-slate-200 text-sm font-mono focus:outline-none focus:border-rose-500"
                 />
                 <span className="text-[11px] text-slate-500">
-                  Judul otomatis menjadi "Judul ({unitLabel} 5)"
+                  Judul otomatis menjadi &quot;Judul ({unitLabel} 5)&quot;
                 </span>
               </div>
               {episodeNumber > 0 && (
                 <div
                   className={`text-[11px] font-semibold ${
-                    episodeAlreadyWatched
-                      ? 'text-emerald-700'
-                      : 'text-slate-500'
+                    episodeAlreadyWatched ? 'text-emerald-700' : 'text-slate-500'
                   }`}
                 >
                   {episodeAlreadyWatched
-                    ? '✔ Episode ini sudah ada di timeline'
-                    : 'Episode ini akan ditandai selesai di timeline saat disimpan'}
+                    ? `✔ ${unitLabel} ini sudah ada di timeline`
+                    : `${unitLabel} ini akan ditandai selesai di timeline saat disimpan`}
                 </div>
               )}
             </div>
           )}
+
+          {showReadingMetrics && (
+            <div className="p-3 rounded-xl bg-sky-50/70 border border-sky-200/80 space-y-2.5">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <span className="text-xs font-bold text-slate-800 inline-flex items-center gap-1.5">
+                  <BookOpen className="w-3.5 h-3.5 text-sky-600" />
+                  Detail Bacaan (Karakter, Kata &amp; Halaman)
+                </span>
+                {charsPerHour > 0 && (
+                  <span className="text-[11px] font-mono font-bold text-sky-700">
+                    {charsPerHour.toLocaleString('id-ID')} kar/jam •{' '}
+                    {wordsPerMin.toLocaleString('id-ID')} kata/mnt
+                  </span>
+                )}
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-600 mb-1">
+                    Karakter Dibaca
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={charactersRead}
+                    onChange={(e) => setCharactersRead(e.target.value)}
+                    placeholder="mis. 1500"
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-mono text-slate-900 focus:outline-none focus:border-rose-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-600 mb-1">
+                    Kata Dibaca
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={wordsReadInput}
+                    onChange={(e) => setWordsReadInput(e.target.value)}
+                    placeholder={
+                      parsedChars > 0
+                        ? `~${Math.round(parsedChars / 2.7)}`
+                        : 'opsional'
+                    }
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-mono text-slate-900 focus:outline-none focus:border-rose-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-600 mb-1">
+                    Halaman
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={pagesReadInput}
+                    onChange={(e) => setPagesReadInput(e.target.value)}
+                    placeholder="mis. 24"
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-mono text-slate-900 focus:outline-none focus:border-rose-500"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div>
+            <div className="flex items-center justify-between gap-2 mb-1.5">
+              <label className="text-xs font-medium text-slate-600">
+                Aplikasi / Browser Sumber (Logo di Log)
+              </label>
+              {sourceAppId && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSourceAppTouched(true);
+                    setSourceAppId('');
+                  }}
+                  className="text-[10px] font-bold text-slate-400 hover:text-rose-600 cursor-pointer"
+                >
+                  Reset
+                </button>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {SOURCE_APP_OPTIONS.map((opt) => {
+                const selected = sourceAppId === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      setSourceAppTouched(true);
+                      setSourceAppId(selected ? '' : opt.id);
+                    }}
+                    className={`px-2 py-1 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1.5 transition cursor-pointer ${
+                      selected
+                        ? 'bg-rose-50 border-rose-500 text-rose-700 font-bold'
+                        : 'bg-slate-50 border-slate-200 text-slate-600 hover:border-slate-300'
+                    }`}
+                  >
+                    <img
+                      src={opt.src}
+                      alt={opt.label}
+                      className="w-3.5 h-3.5 rounded-2xs object-contain"
+                    />
+                    <span>{opt.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
           <div>
             <div className="flex items-center justify-between mb-1.5">
@@ -368,32 +751,37 @@ export const LogModal: React.FC<LogModalProps> = ({
             </label>
             <textarea
               rows={2}
-              placeholder="Episode berapa, tingkat pemahaman, atau kosakata menarik..."
+              placeholder="Episode/chapter berapa, tingkat pemahaman, atau kosakata menarik..."
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-rose-500 focus:bg-white resize-none"
             />
           </div>
 
-          <div className="sticky bottom-0 -mx-4 sm:-mx-6 px-4 sm:px-6 py-3 bg-white/95 backdrop-blur border-t border-slate-100 flex items-center justify-end gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-sm font-medium text-slate-700 transition cursor-pointer"
-            >
-              {t('common.cancel')}
-            </button>
-            <button
-              type="submit"
-              disabled={submitting}
-              className="btn-crimson px-5 py-2 rounded-xl text-sm font-semibold disabled:opacity-60 cursor-pointer"
-            >
-              {submitting
-                ? 'Menyimpan...'
-                : editingLog
-                  ? t('log.saveEdit')
-                  : t('log.save')}
-            </button>
+          <div className="sticky bottom-0 -mx-4 sm:-mx-6 px-4 sm:px-6 py-3 bg-white/95 backdrop-blur border-t border-slate-100 flex items-center justify-between gap-2">
+            <span className="text-[11px] font-mono font-bold text-amber-700">
+              Estimasi: +{previewXp} EXP
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-4 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-sm font-medium text-slate-700 transition cursor-pointer"
+              >
+                {t('common.cancel')}
+              </button>
+              <button
+                type="submit"
+                disabled={submitting}
+                className="btn-crimson px-5 py-2 rounded-xl text-sm font-semibold disabled:opacity-60 cursor-pointer"
+              >
+                {submitting
+                  ? 'Menyimpan...'
+                  : editingLog
+                    ? t('log.saveEdit')
+                    : t('log.save')}
+              </button>
+            </div>
           </div>
         </form>
       </div>

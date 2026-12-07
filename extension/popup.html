@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Philia Tracker</title>
+    <style>
+      body {
+        width: 340px;
+        margin: 0;
+        padding: 14px;
+        background: #0b121c;
+        color: #f8fafc;
+        font-family: system-ui, -apple-system, sans-serif;
+        font-size: 12px;
+      }
+      .header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 12px;
+      }
+      .brand {
+        font-weight: 800;
+        font-size: 14px;
+        color: #fff;
+      }
+      .badge {
+        font-size: 10px;
+        font-weight: 700;
+        padding: 2px 8px;
+        border-radius: 99px;
+        background: rgba(16, 185, 129, 0.16);
+        color: #34d399;
+        border: 1px solid rgba(16, 185, 129, 0.35);
+      }
+      .card {
+        background: #111c2d;
+        border: 1px solid rgba(148, 163, 184, 0.22);
+        border-radius: 12px;
+        padding: 11px;
+        margin-bottom: 10px;
+      }
+      .title {
+        font-weight: 700;
+        font-size: 13px;
+        margin-bottom: 4px;
+        word-break: break-word;
+      }
+      .muted {
+        color: #94a3b8;
+        font-size: 11px;
+      }
+      .timer {
+        font-family: monospace;
+        font-weight: 800;
+        font-size: 22px;
+        color: #38bdf8;
+        margin: 4px 0;
+      }
+      .stats {
+        font-family: monospace;
+        font-size: 11px;
+        color: #e2e8f0;
+        margin-top: 4px;
+      }
+      .row {
+        display: flex;
+        gap: 8px;
+        margin-top: 8px;
+      }
+      button,
+      a.btn {
+        flex: 1;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border: 1px solid rgba(148, 163, 184, 0.28);
+        background: #1e293b;
+        color: #f8fafc;
+        border-radius: 9px;
+        padding: 7px 10px;
+        font-weight: 700;
+        font-size: 11px;
+        cursor: pointer;
+        text-decoration: none;
+      }
+      button.primary {
+        background: #e11d48;
+        border-color: #e11d48;
+      }
+      button:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+      label.toggle {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 6px 0;
+        font-size: 11px;
+        cursor: pointer;
+      }
+      input[type='checkbox'] {
+        accent-color: #e11d48;
+        width: 15px;
+        height: 15px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="header">
+      <span class="brand">Philia Tracker v2.0</span>
+      <span class="badge" id="statusBadge">Memuat...</span>
+    </div>
+
+    <div class="card">
+      <div class="title" id="sessionTitle">Belum ada sesi aktif</div>
+      <div class="muted" id="sessionMeta">
+        Buka YouTube, Netflix, Bettermelon, MangaDex, atau Mokuro OCR.
+      </div>
+      <div class="timer" id="sessionTimer">00:00</div>
+      <div class="stats" id="sessionStats"></div>
+      <div class="row">
+        <button type="button" class="primary" id="btnFlush" disabled>
+          Simpan Log Sekarang
+        </button>
+        <button type="button" id="btnPinTab">Track Tab Ini</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <label class="toggle">
+        <span>Auto-track Anime &amp; Video</span>
+        <input type="checkbox" id="optVideo" checked />
+      </label>
+      <label class="toggle">
+        <span>Auto-track Manga &amp; Novel (Kar/Kata)</span>
+        <input type="checkbox" id="optReading" checked />
+      </label>
+      <label class="toggle">
+        <span>Tampilkan Floating HUD Melayang</span>
+        <input type="checkbox" id="optHud" checked />
+      </label>
+    </div>
+
+    <div class="row">
+      <a
+        href="https://philiatracker.my.id/dashboard"
+        target="_blank"
+        rel="noreferrer"
+        class="btn"
+        id="btnOpenApp"
+      >
+        Buka Dashboard Philia Tracker
+      </a>
+    </div>
+    <div class="muted" id="pendingNote" style="margin-top: 8px; text-align: center"></div>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

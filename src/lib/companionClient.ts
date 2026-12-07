@@ -58,6 +58,11 @@ export interface ActiveTrackedSession {
   title: string;
   category: PrimaryMediaCategory;
   process: string;
+  browser?: string;
+  site?: string;
+  charactersRead?: number;
+  wordsRead?: number;
+  pagesRead?: number;
   ruleId?: string;
   ruleName: string;
   trackingSource?: TrackingSourceMode;
@@ -72,6 +77,7 @@ export interface PendingTrackedSession {
   category: PrimaryMediaCategory;
   duration_minutes: number;
   cards_mined: number;
+  characters_read?: number;
   notes: string;
   logged_date: string;
   created_at: string;
@@ -83,6 +89,7 @@ export interface CompanionStatus {
   version?: string;
   deviceName: string;
   trackingEnabled: boolean;
+  extensionConnected?: boolean;
   uptimeSeconds: number;
   config: CompanionConfig;
   lastWindow: {

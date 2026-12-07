@@ -91,7 +91,7 @@ const DEFAULT_RULES = [
     name: 'Manga Reader (MangaDex / Rawkuma / Mokuro / Comick / Mihon)',
     enabled: true,
     matchType: 'title',
-    pattern: 'mangadex|manatan|rawkuma|mokuro|comick|mangaplus|shonenjump|comic-walker|カドコミ|tonarinoyj|少年ジャンプ|cmoa|manga|マンガ|漫画|tachiyomi|mihon|suwayomi|houdoku|yomikiru',
+    pattern: 'mangadex|manatan|rawkuma|mokuro|comick|mangaplus|shonenjump|shonenjumpplus|comic-walker|カドコミ|tonarinoyj|少年ジャンプ|cmoa|tmw archive|comic\\.pixiv|readmanga|senmanga|klmanga|manga|マンガ|漫画|tachiyomi|mihon|suwayomi|houdoku|yomikiru',
     category: 'manga',
   },
   {
@@ -195,9 +195,15 @@ function upgradeAndMergeConfig(loaded) {
     }
     seenIds.add(defRule.id);
   }
-  // Preserve custom user-added rules
+  // Preserve custom user-added rules (but never keep accidental dashboard self-tracking rules)
   for (const r of loaded.rules) {
-    if (r && r.id && !seenIds.has(r.id)) {
+    if (
+      r &&
+      r.id &&
+      !seenIds.has(r.id) &&
+      !isTrackerDashboardWindow(r.name) &&
+      !isTrackerDashboardWindow(r.pattern)
+    ) {
       mergedRules.push(r);
     }
   }
@@ -342,6 +348,8 @@ function isTrackerDashboardWindow(title) {
   return (
     t.includes('immersiontrack') ||
     t.includes('nihongotracker') ||
+    t.includes('philia tracker') ||
+    t.includes('philiatracker') ||
     t.includes('pelacak progres immersion')
   );
 }
@@ -485,55 +493,99 @@ function stripEpisodeSuffix(text) {
     .trim();
 }
 
+function normalizeAppTagId(rawProc, rawBrowser) {
+  const s = String(rawBrowser || rawProc || '')
+    .trim()
+    .toLowerCase()
+    .replace(/\.exe$/i, '');
+  if (!s) return '';
+  if (s.includes('brave')) return 'brave';
+  if (s.includes('msedge') || s === 'edge') return 'edge';
+  if (s.includes('firefox')) return 'firefox';
+  if (s.includes('opera')) return 'opera';
+  if (s.includes('chrome')) return 'chrome';
+  if (s.includes('mpv')) return 'mpv';
+  if (s.includes('vlc') || s.includes('potplayer') || s.includes('mpc')) return 'vlc';
+  if (s.includes('fushi')) return 'fushi';
+  if (s.includes('anki')) return 'anki';
+  if (s.includes('spotify')) return 'spotify';
+  if (s.includes('textractor') || s.includes('lunatranslator')) return 'texthooker';
+  if (s.includes('mokuro') || s.includes('manatan')) return 'mokuro';
+  return s.replace(/[^a-z0-9_-]/g, '').slice(0, 32);
+}
+
 function enqueuePendingMinutes(sessionObj, durationMinutes) {
   const safeMinutes = Math.min(60, Math.max(0, Math.round(Number(durationMinutes || 0))));
   if (!sessionObj || safeMinutes <= 0) return null;
   const now = new Date();
   const todayStr = getLocalDateString(now);
 
-  const existingIdx = pendingSessions.findIndex(
-    (p) =>
-      p.logged_date === todayStr &&
-      p.category === sessionObj.category &&
-      p.title === sessionObj.title
+  const isReadingMedia = ['manga', 'light_novel', 'book'].includes(
+    sessionObj.category
   );
+  const unitNo = isReadingMedia
+    ? sessionObj.chapter || extractChapterNumber(sessionObj.title)
+    : sessionObj.episode || extractEpisodeNumber(sessionObj.title);
+  const unitLabel = isReadingMedia ? 'Chapter' : 'Episode';
+  const cleanTitle = stripEpisodeSuffix(sessionObj.title)
+    .replace(/\s*\(chapter\s*\d+\)\s*$/i, '')
+    .replace(/\.(mp4|mkv|webm|avi|mov|m4v|flv|ts|wmv)$/i, '')
+    .trim();
+  const displayTitle = unitNo
+    ? `${cleanTitle} (${unitLabel} ${unitNo})`
+    : sessionObj.title;
 
-  let committed = null;
-  if (existingIdx >= 0) {
-    // Keep existing id immutable so parallel claim/ack calls never lose or duplicate IDs
-    pendingSessions[existingIdx].duration_minutes += safeMinutes;
-    pendingSessions[existingIdx].created_at = now.toISOString();
-    committed = pendingSessions[existingIdx];
-  } else {
-    const isReadingMedia = ['light_novel', 'book'].includes(sessionObj.category);
-    const unitNo = isReadingMedia
-      ? sessionObj.chapter || extractChapterNumber(sessionObj.title)
-      : sessionObj.episode || extractEpisodeNumber(sessionObj.title);
-    const unitLabel = isReadingMedia ? 'Chapter' : 'Episode';
-    const cleanTitle = stripEpisodeSuffix(sessionObj.title)
-      .replace(/\s*\(chapter\s*\d+\)\s*$/i, '')
-      .replace(/\.(mp4|mkv|webm|avi|mov|m4v|flv|ts|wmv)$/i, '')
-      .trim();
-    const displayTitle = unitNo
-      ? `${cleanTitle} (${unitLabel} ${unitNo})`
-      : sessionObj.title;
-    committed = {
-      id: `pc-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      title: displayTitle,
-      episode: unitNo || null,
-      unit: unitLabel,
-      category: sessionObj.category,
-      duration_minutes: safeMinutes,
-      cards_mined: 0,
-      notes: `Auto-tracked dari ${DEVICE_NAME} (${sessionObj.process || 'Windows'})${
-        unitNo ? ` • ${unitLabel} ${unitNo}` : ''
-      }`,
-      logged_date: todayStr,
-      created_at: now.toISOString(),
-      source_device: DEVICE_NAME,
-    };
-    pendingSessions.push(committed);
-  }
+  const appTag = normalizeAppTagId(sessionObj.process, sessionObj.browser);
+  const siteTag = sessionObj.site
+    ? String(sessionObj.site).trim().toLowerCase().slice(0, 32)
+    : '';
+  const wordsCount = Math.max(0, Math.round(Number(sessionObj.wordsRead || 0)));
+  const pagesCount = Math.max(0, Math.round(Number(sessionObj.pagesRead || 0)));
+  const charsCount = Math.max(0, Math.round(Number(sessionObj.charactersRead || 0)));
+  const metaParts = [];
+  if (appTag) metaParts.push(`[app:${appTag}]`);
+  if (siteTag && siteTag !== appTag) metaParts.push(`[site:${siteTag}]`);
+  if (wordsCount > 0) metaParts.push(`[words:${wordsCount}]`);
+  if (pagesCount > 0) metaParts.push(`[pages:${pagesCount}]`);
+  const metaSuffix = metaParts.length > 0 ? ` ${metaParts.join(' ')}` : '';
+
+  const committed = {
+    id: `pc-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    title: displayTitle,
+    episode: unitNo || null,
+    unit: unitLabel,
+    category: sessionObj.category,
+    duration_minutes: safeMinutes,
+    cards_mined: 0,
+    characters_read: charsCount,
+    notes: `Auto-tracked dari ${DEVICE_NAME} (${sessionObj.process || 'Windows'})${
+      unitNo ? ` • ${unitLabel} ${unitNo}` : ''
+    }${metaSuffix}`,
+    logged_date: todayStr,
+    created_at: now.toISOString(),
+    source_device: DEVICE_NAME,
+  };
+
+  const mergeLocalPending = (item) => {
+    const existingIdx = pendingSessions.findIndex(
+      (p) =>
+        p.logged_date === item.logged_date &&
+        p.category === item.category &&
+        p.title === item.title
+    );
+    if (existingIdx >= 0) {
+      pendingSessions[existingIdx].duration_minutes += item.duration_minutes;
+      pendingSessions[existingIdx].characters_read = Math.max(
+        pendingSessions[existingIdx].characters_read || 0,
+        item.characters_read || 0
+      );
+      pendingSessions[existingIdx].notes = item.notes;
+      pendingSessions[existingIdx].created_at = now.toISOString();
+    } else {
+      pendingSessions.push(item);
+    }
+    writeJsonSafe(PENDING_FILE, pendingSessions);
+  };
 
   const sourceKey = `${todayStr}|${committed.category}|${committed.title}`;
 
@@ -541,20 +593,8 @@ function enqueuePendingMinutes(sessionObj, durationMinutes) {
     void pushSessionsToCloud([{ ...committed, source_key: sourceKey }]).then(
       (ok) => {
         if (ok) return;
-        // Fallback: simpan lokal kalau cloud tidak bisa dihubungi.
-        const idx = pendingSessions.findIndex(
-          (item) =>
-            item.logged_date === committed.logged_date &&
-            item.category === committed.category &&
-            item.title === committed.title
-        );
-        if (idx >= 0) {
-          pendingSessions[idx].duration_minutes += committed.duration_minutes;
-          pendingSessions[idx].created_at = new Date().toISOString();
-        } else {
-          pendingSessions.push(committed);
-        }
-        writeJsonSafe(PENDING_FILE, pendingSessions);
+        // Fallback: simpan lokal hanya bila push cloud gagal
+        mergeLocalPending(committed);
       }
     );
     console.log(
@@ -563,7 +603,7 @@ function enqueuePendingMinutes(sessionObj, durationMinutes) {
     return committed;
   }
 
-  writeJsonSafe(PENDING_FILE, pendingSessions);
+  mergeLocalPending(committed);
   console.log(
     `[Checkpoint] +${safeMinutes}m | ${committed.category} | ${committed.title}`
   );
@@ -800,7 +840,46 @@ let ankiLive = {
   lastCardId: null,
   updatedAt: null,
 };
-let browserMediaState = { playing: false, title: '', url: '', ts: 0 };
+const browserTabs = new Map(); // tabKey -> latest extension payload
+let browserMediaState = {
+  playing: false,
+  active: false,
+  mode: 'idle',
+  title: '',
+  url: '',
+  site: '',
+  browser: '',
+  category: '',
+  chars: 0,
+  words: 0,
+  pages: 0,
+  ts: 0,
+};
+
+function pickFreshBrowserTab(fgTitle = '') {
+  const now = Date.now();
+  const freshTabs = [];
+  for (const [k, item] of browserTabs.entries()) {
+    if (!item || now - (item.ts || 0) > 45000) {
+      browserTabs.delete(k);
+    } else {
+      freshTabs.push(item);
+    }
+  }
+  if (freshTabs.length === 0) return null;
+  const fgLower = String(fgTitle || '').toLowerCase();
+  freshTabs.sort((a, b) => {
+    if (Boolean(a.playing) !== Boolean(b.playing)) return a.playing ? -1 : 1;
+    const aFrag = String(a.title || '').toLowerCase().slice(0, 12);
+    const bFrag = String(b.title || '').toLowerCase().slice(0, 12);
+    const aMatch = Boolean(aFrag && fgLower.includes(aFrag));
+    const bMatch = Boolean(bFrag && fgLower.includes(bFrag));
+    if (aMatch !== bMatch) return aMatch ? -1 : 1;
+    if (Boolean(a.active) !== Boolean(b.active)) return a.active ? -1 : 1;
+    return (b.ts || 0) - (a.ts || 0);
+  });
+  return freshTabs[0];
+}
 
 function queryMpv(command) {
   return new Promise((resolve) => {
@@ -1002,30 +1081,50 @@ function handleWindowSample(sample) {
     source = 'none';
   }
 
-  // Ekstensi browser Philia: pastikan video benar-benar diputar.
-  if (isBrowserProcess(targetProc) && config.browserExtensionVerification !== false) {
-    // Mode verifikasi ON: browser HANYA dicatat kalau ekstensi Philia melapor
-    // bahwa ada video yang benar-benar diputar. Tanpa laporan segar, jangan
-    // mencatat apa pun (biar tidak asal track).
-    const fresh =
-      browserMediaState.ts && Date.now() - browserMediaState.ts < 30000;
-    if (!fresh) {
-      rule = null;
-      source = 'none';
-    } else {
-      const stateTitle = browserMediaState.title.toLowerCase();
-      const fgTitleLower = fgTitle.toLowerCase();
-      const frag = stateTitle.slice(0, 12);
-      const matches =
-        Boolean(frag) &&
-        (fgTitleLower.includes(frag) ||
-          stateTitle.includes(fgTitleLower.slice(0, 12)));
-      if (!browserMediaState.playing || (matches === false && frag)) {
+  // Ekstensi browser Philia: verifikasi pintar untuk video & bacaan manga/novel.
+  let extTab = null;
+  if (isBrowserProcess(targetProc)) {
+    const candidate = pickFreshBrowserTab(fgTitle);
+    const fresh = candidate && Date.now() - candidate.ts < 35000;
+    if (fresh) {
+      extTab = candidate;
+    }
+
+    if (config.browserExtensionVerification !== false) {
+      if (!fresh || !extTab) {
         rule = null;
         source = 'none';
-      } else if (browserMediaState.title) {
-        targetTitle = browserMediaState.title;
+      } else {
+        const stateTitle = String(extTab.title || '').toLowerCase();
+        const fgTitleLower = fgTitle.toLowerCase();
+        const frag = stateTitle.slice(0, 12);
+        const matches =
+          Boolean(frag) &&
+          (fgTitleLower.includes(frag) ||
+            stateTitle.includes(fgTitleLower.slice(0, 12)));
+        const isVideoCategory =
+          ['anime', 'video', 'movie'].includes(rule?.category) &&
+          extTab.mode !== 'reading';
+
+        if (isVideoCategory) {
+          if (!extTab.playing || (source !== 'background' && matches === false && frag)) {
+            rule = null;
+            source = 'none';
+          }
+        } else {
+          // Manga / Light Novel / Study: hanya butuh tab aktif membaca atau manual
+          if (!extTab.active && !extTab.playing) {
+            rule = null;
+            source = 'none';
+          }
+        }
+
+        if (rule && extTab.title) {
+          targetTitle = extTab.title;
+        }
       }
+    } else if (extTab && extTab.title) {
+      targetTitle = extTab.title;
     }
   }
 
@@ -1136,6 +1235,22 @@ function handleWindowSample(sample) {
     activeSession.lastSeenAt = new Date(now).toISOString();
     delete activeSession.pausedAt;
     activeSession.trackingSource = source;
+    if (extTab) {
+      activeSession.charactersRead = Math.max(
+        activeSession.charactersRead || 0,
+        Number(extTab.chars || 0)
+      );
+      activeSession.wordsRead = Math.max(
+        activeSession.wordsRead || 0,
+        Number(extTab.words || 0)
+      );
+      activeSession.pagesRead = Math.max(
+        activeSession.pagesRead || 0,
+        Number(extTab.pages || 0)
+      );
+      if (extTab.site) activeSession.site = extTab.site;
+      if (extTab.browser) activeSession.browser = extTab.browser;
+    }
     if (!isGenericTitle(displayTitle) && isGenericTitle(activeSession.title)) {
       activeSession.title = displayTitle;
     } else if (
@@ -1178,6 +1293,11 @@ function handleWindowSample(sample) {
     chapter: extractChapterNumber(displayTitle),
     category: rule.category,
     process: targetProc,
+    browser: extTab?.browser || undefined,
+    site: extTab?.site || undefined,
+    charactersRead: extTab ? Number(extTab.chars || 0) : 0,
+    wordsRead: extTab ? Number(extTab.words || 0) : 0,
+    pagesRead: extTab ? Number(extTab.pages || 0) : 0,
     ruleId: rule.id,
     ruleName: rule.name,
     trackingSource: source,
@@ -1676,6 +1796,11 @@ async function handleRequest(req, res) {
       pendingCount: pendingSessions.length,
       pending: pendingSessions,
       cloudConfigured: cloudEnabled(),
+      extensionConnected:
+        browserTabs.size > 0 ||
+        (Boolean(browserMediaState.ts) &&
+          Date.now() - browserMediaState.ts < 35000),
+      browserActiveTab: browserMediaState,
       browserMedia: browserMediaState,
     });
     return;
@@ -2082,16 +2207,46 @@ async function handleRequest(req, res) {
     const raw = await readRequestBody(req);
     try {
       const payload = JSON.parse(raw || '{}');
-      browserMediaState = {
+      const tabKey = String(payload.tabId ?? payload.url ?? 'default').slice(0, 120);
+      const entry = {
+        tabId: payload.tabId ?? null,
         playing: Boolean(payload.playing),
+        active: Boolean(payload.active ?? payload.playing),
+        mode: String(payload.mode || (payload.playing ? 'video' : 'idle')),
         title: String(payload.title || '').slice(0, 300),
         url: String(payload.url || '').slice(0, 500),
+        site: String(payload.site || '').slice(0, 64),
+        browser: String(payload.browser || '').slice(0, 32),
+        category: String(payload.category || '').slice(0, 32),
+        chars: Math.max(0, Math.round(Number(payload.chars || 0))),
+        words: Math.max(0, Math.round(Number(payload.words || 0))),
+        pages: Math.max(0, Math.round(Number(payload.pages || 0))),
         ts: Date.now(),
       };
+      if (entry.playing || entry.active || entry.title) {
+        browserTabs.set(tabKey, entry);
+      } else {
+        browserTabs.delete(tabKey);
+      }
+      browserMediaState =
+        pickFreshBrowserTab() ?? {
+          playing: false,
+          active: false,
+          mode: 'idle',
+          title: '',
+          url: '',
+          site: '',
+          browser: '',
+          category: '',
+          chars: 0,
+          words: 0,
+          pages: 0,
+          ts: Date.now(),
+        };
     } catch {
       // ignore invalid payload
     }
-    sendJson(req, res, 200, { ok: true });
+    sendJson(req, res, 200, { ok: true, received: true });
     return;
   }
 

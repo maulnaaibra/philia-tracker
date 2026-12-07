@@ -1,3 +1,4 @@
+import { bridgeFetch } from './localBridge';
 import { supabase } from './supabase';
 
 export interface CloudTrackerSession {
@@ -74,16 +75,20 @@ export async function pushCloudConfigToAgent(
   agentUrl: string,
   config: TrackerCloudConfig
 ): Promise<boolean> {
+  const endpoint = `${agentUrl.replace(/\/$/, '')}/cloud-config`;
+  const init: RequestInit = {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(config),
+  };
   try {
-    const res = await fetch(`${agentUrl.replace(/\/$/, '')}/cloud-config`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(config),
-    });
-    return res.ok;
+    const res = await fetch(endpoint, init);
+    if (res.ok) return true;
   } catch {
-    return false;
+    // fallback through Chrome extension bridge below
   }
+  const bridged = await bridgeFetch(endpoint, init, 6000);
+  return Boolean(bridged && bridged.ok && (!bridged.status || bridged.status < 400));
 }
 
 export async function fetchCloudPendingSessions(): Promise<

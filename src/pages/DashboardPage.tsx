@@ -83,6 +83,7 @@ import {
   ackCompanionSessions,
   claimCompanionSessions,
   fetchCompanionStatus,
+  flushCompanionSession,
   loadCompanionSettings,
   releaseCompanionClaim,
   saveCompanionSettings,
@@ -90,6 +91,16 @@ import {
   type CompanionStatus,
   type PendingTrackedSession,
 } from '../lib/companionClient';
+import {
+  ackExtensionLogs,
+  bridgeFetch,
+  claimExtensionLogs,
+  flushExtensionLiveSession,
+  getExtensionLiveState,
+  type ExtensionLiveState,
+  type ExtensionPendingLog,
+} from '../lib/localBridge';
+import { composeLogNotesWithMeta } from '../lib/mediaLogos';
 import {
   fetchAnkiTodayStats,
   loadAnkiSettings,
@@ -372,10 +383,20 @@ export const DashboardPage: React.FC = () => {
     null
   );
   const [companionChecking, setCompanionChecking] = useState(false);
+  const [extensionState, setExtensionState] =
+    useState<ExtensionLiveState | null>(null);
   const importedPendingIdsRef = useRef<Set<string>>(new Set());
+  const importedExtIdsRef = useRef<Set<string>>(new Set());
+  const isSyncingExtensionRef = useRef(false);
   const logsLoadedRef = useRef(false);
   const isPollingCompanionRef = useRef(false);
   const ankiSyncInFlightRef = useRef(false);
+
+  const [resumeRequest, setResumeRequest] = useState<{
+    title: string;
+    category: ImmersionCategory;
+    nonce: number;
+  } | null>(null);
 
   const [modalOpen, setModalOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -615,12 +636,36 @@ export const DashboardPage: React.FC = () => {
 
         if (existingAutoLog) {
           const nextDuration = existingAutoLog.duration_minutes + safeDuration;
-          const { data, error } = await supabase
+          const addedChars = Math.max(
+            0,
+            Math.round(Number(s.characters_read ?? 0))
+          );
+          const updatePayload: {
+            duration_minutes: number;
+            characters_read?: number;
+          } = { duration_minutes: nextDuration };
+          if (addedChars > 0) {
+            updatePayload.characters_read =
+              (existingAutoLog.characters_read ?? 0) + addedChars;
+          }
+
+          let { data, error } = await supabase
             .from('immersion_logs')
-            .update({ duration_minutes: nextDuration })
+            .update(updatePayload)
             .eq('id', existingAutoLog.id)
             .select()
             .single();
+
+          if (error && error.message.toLowerCase().includes('characters_read')) {
+            const retry = await supabase
+              .from('immersion_logs')
+              .update({ duration_minutes: nextDuration })
+              .eq('id', existingAutoLog.id)
+              .select()
+              .single();
+            data = retry.data;
+            error = retry.error;
+          }
 
           if (error) {
             importedPendingIdsRef.current.delete(s.id);
@@ -638,19 +683,39 @@ export const DashboardPage: React.FC = () => {
             anyInsertedOrUpdated = true;
           }
         } else {
-          const { data, error } = await supabase
+          const addedChars = Math.max(
+            0,
+            Math.round(Number(s.characters_read ?? 0))
+          );
+          const baseInsert = {
+            user_id: user.id,
+            title: s.title,
+            category: s.category,
+            duration_minutes: safeDuration,
+            cards_mined: s.cards_mined,
+            notes: s.notes,
+            logged_date: s.logged_date,
+          };
+          const fullInsert: typeof baseInsert & { characters_read?: number } =
+            addedChars > 0
+              ? { ...baseInsert, characters_read: addedChars }
+              : baseInsert;
+
+          let { data, error } = await supabase
             .from('immersion_logs')
-            .insert({
-              user_id: user.id,
-              title: s.title,
-              category: s.category,
-              duration_minutes: safeDuration,
-              cards_mined: s.cards_mined,
-              notes: s.notes,
-              logged_date: s.logged_date,
-            })
+            .insert([fullInsert])
             .select()
             .single();
+
+          if (error && error.message.toLowerCase().includes('characters_read')) {
+            const retry = await supabase
+              .from('immersion_logs')
+              .insert(baseInsert)
+              .select()
+              .single();
+            data = retry.data;
+            error = retry.error;
+          }
 
           if (error) {
             importedPendingIdsRef.current.delete(s.id);
@@ -714,17 +779,32 @@ export const DashboardPage: React.FC = () => {
     let alive = true;
     const load = async () => {
       try {
-        const res = await fetch(`${base}/anki-live`, { cache: 'no-store' });
-        if (!res.ok) return;
-        const json = (await res.json()) as {
+        let json: {
           ok: boolean;
           available: boolean;
           active: boolean;
           reviewsToday: number;
           activeMinutes: number;
           lastAnswerAt: string | null;
-        };
-        if (alive) setAnkiLive(json);
+        } | null = null;
+
+        try {
+          const res = await fetch(`${base}/anki-live`, { cache: 'no-store' });
+          if (res.ok) {
+            json = (await res.json()) as typeof json;
+          }
+        } catch {
+          // fallback via extension bridge for Chrome local network restrictions
+        }
+
+        if (!json) {
+          const bridged = await bridgeFetch(`${base}/anki-live`, undefined, 4000);
+          if (bridged?.ok && bridged.text) {
+            json = JSON.parse(bridged.text) as typeof json;
+          }
+        }
+
+        if (alive && json) setAnkiLive(json);
       } catch {
         // agent offline
       }
@@ -965,6 +1045,220 @@ export const DashboardPage: React.FC = () => {
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
   }, [user, pollCompanion]);
+
+  // === Sinkronisasi langsung Ekstensi Browser v2.0 (standalone video/manga/reading) ===
+  const syncExtensionLogs = useCallback(async () => {
+    if (!user || !logsLoadedRef.current || isSyncingExtensionRef.current) return;
+    isSyncingExtensionRef.current = true;
+    try {
+      const claimed = await claimExtensionLogs();
+      const fresh: ExtensionPendingLog[] = claimed.filter(
+        (item) =>
+          item &&
+          item.id &&
+          !importedExtIdsRef.current.has(item.id) &&
+          (item.duration_minutes >= 1 || item.chars >= 50)
+      );
+      if (fresh.length === 0) return;
+
+      fresh.forEach((item) => importedExtIdsRef.current.add(item.id));
+      const ackedIds: string[] = [];
+      let changedCount = 0;
+
+      for (const item of fresh) {
+        const safeDuration = Math.min(
+          240,
+          Math.max(1, Math.round(Number(item.duration_minutes || 1)))
+        );
+        const category = (item.category || 'reading') as ImmersionCategory;
+        const addedChars = Math.max(0, Math.round(Number(item.chars || 0)));
+        const wordsRead = Math.max(0, Math.round(Number(item.words || 0)));
+        const pagesRead = Math.max(0, Math.round(Number(item.pages || 0)));
+
+        const notes = composeLogNotesWithMeta('Auto-tracked ekstensi browser', {
+          appId: item.appId || 'browser',
+          siteId: item.siteId || undefined,
+          wordsRead: wordsRead > 0 ? wordsRead : undefined,
+          pagesRead: pagesRead > 0 ? pagesRead : undefined,
+        });
+
+        const existingAutoLog = logsRef.current.find(
+          (l) =>
+            l.logged_date === item.logged_date &&
+            l.category === category &&
+            l.title === item.title &&
+            (l.notes ?? '').startsWith('Auto-tracked')
+        );
+
+        if (existingAutoLog) {
+          const nextDuration = Math.min(
+            1440,
+            existingAutoLog.duration_minutes + safeDuration
+          );
+          const updatePayload: {
+            duration_minutes: number;
+            characters_read?: number;
+            notes?: string;
+          } = { duration_minutes: nextDuration, notes };
+          if (addedChars > 0) {
+            updatePayload.characters_read =
+              (existingAutoLog.characters_read ?? 0) + addedChars;
+          }
+
+          let { data, error } = await supabase
+            .from('immersion_logs')
+            .update(updatePayload)
+            .eq('id', existingAutoLog.id)
+            .select()
+            .single();
+
+          if (error && error.message.toLowerCase().includes('characters_read')) {
+            const retry = await supabase
+              .from('immersion_logs')
+              .update({ duration_minutes: nextDuration, notes })
+              .eq('id', existingAutoLog.id)
+              .select()
+              .single();
+            data = retry.data;
+            error = retry.error;
+          }
+
+          if (error) {
+            importedExtIdsRef.current.delete(item.id);
+            continue;
+          }
+          ackedIds.push(item.id);
+          if (data) {
+            const updatedRow = data as ImmersionLog;
+            logsRef.current = logsRef.current.map((l) =>
+              l.id === updatedRow.id ? updatedRow : l
+            );
+            setLogs((prev) =>
+              prev.map((l) => (l.id === updatedRow.id ? updatedRow : l))
+            );
+            changedCount += 1;
+          }
+        } else {
+          const baseInsert = {
+            user_id: user.id,
+            title: item.title,
+            category,
+            duration_minutes: safeDuration,
+            cards_mined: 0,
+            notes,
+            logged_date: item.logged_date,
+          };
+          const fullInsert: typeof baseInsert & { characters_read?: number } =
+            addedChars > 0
+              ? { ...baseInsert, characters_read: addedChars }
+              : baseInsert;
+
+          let { data, error } = await supabase
+            .from('immersion_logs')
+            .insert([fullInsert])
+            .select()
+            .single();
+
+          if (error && error.message.toLowerCase().includes('characters_read')) {
+            const retry = await supabase
+              .from('immersion_logs')
+              .insert(baseInsert)
+              .select()
+              .single();
+            data = retry.data;
+            error = retry.error;
+          }
+
+          if (error) {
+            importedExtIdsRef.current.delete(item.id);
+            continue;
+          }
+          ackedIds.push(item.id);
+          if (data) {
+            const insertedRow = data as ImmersionLog;
+            logsRef.current = [insertedRow, ...logsRef.current];
+            setLogs((prev) => [insertedRow, ...prev]);
+            changedCount += 1;
+          }
+        }
+      }
+
+      if (ackedIds.length > 0) {
+        await ackExtensionLogs(ackedIds);
+      }
+      if (changedCount > 0) {
+        toast.success(
+          changedCount === 1
+            ? 'Sesi dari ekstensi browser tersimpan otomatis!'
+            : `${changedCount} sesi dari ekstensi browser tersimpan!`
+        );
+        void refreshLeaderboard();
+      }
+    } finally {
+      isSyncingExtensionRef.current = false;
+    }
+  }, [user, refreshLeaderboard]);
+
+  useEffect(() => {
+    if (!user) return;
+    let alive = true;
+    const pollExtension = async () => {
+      try {
+        const state = await getExtensionLiveState();
+        if (!alive) return;
+        setExtensionState(state);
+        if (
+          state?.ok &&
+          (state.pendingCount ?? 0) > 0 &&
+          logsLoadedRef.current
+        ) {
+          await syncExtensionLogs();
+          const refreshed = await getExtensionLiveState();
+          if (alive) setExtensionState(refreshed);
+        }
+      } catch {
+        // extension unavailable
+      }
+    };
+    void pollExtension();
+    const timer = window.setInterval(() => {
+      if (document.visibilityState !== 'hidden') void pollExtension();
+    }, 3000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void pollExtension();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [user, syncExtensionLogs]);
+
+  const handleFlushExtension = useCallback(async () => {
+    const flushed = await flushExtensionLiveSession();
+    await syncExtensionLogs();
+    const refreshed = await getExtensionLiveState();
+    setExtensionState(refreshed);
+    if (flushed.ok) {
+      toast.success('Sesi live browser berhasil disimpan!');
+    }
+  }, [syncExtensionLogs]);
+
+  const handleFlushCompanion = useCallback(async () => {
+    await flushCompanionSession(companionSettings.url);
+    await pollCompanion();
+  }, [companionSettings.url, pollCompanion]);
+
+  const handleResumeSession = useCallback((log: ImmersionLog) => {
+    setResumeRequest({
+      title: log.title,
+      category: log.category,
+      nonce: Date.now(),
+    });
+    setActiveTab('overview');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
 
   // Global keyboard shortcuts (Ctrl+K, /, ?, N, 1..8, Esc)
   useEffect(() => {
@@ -1236,18 +1530,37 @@ export const DashboardPage: React.FC = () => {
     category: ImmersionCategory;
     duration_minutes: number;
     cards_mined: number;
+    characters_read?: number | null;
     notes: string;
     logged_date: string;
   }) => {
     if (!user) return;
 
+    const stripCharsPayload = (
+      src: typeof payload
+    ): Omit<typeof payload, 'characters_read'> => {
+      const { characters_read: _omit, ...rest } = src;
+      return rest;
+    };
+
     if (editingLog) {
-      const { data, error } = await supabase
+      let { data, error } = await supabase
         .from('immersion_logs')
         .update(payload)
         .eq('id', editingLog.id)
         .select()
         .single();
+
+      if (error && error.message.toLowerCase().includes('characters_read')) {
+        const retry = await supabase
+          .from('immersion_logs')
+          .update(stripCharsPayload(payload))
+          .eq('id', editingLog.id)
+          .select()
+          .single();
+        data = retry.data;
+        error = retry.error;
+      }
 
       if (error) {
         toast.error('Gagal memperbarui log');
@@ -1258,11 +1571,21 @@ export const DashboardPage: React.FC = () => {
       );
       toast.success('Sesi berhasil diperbarui');
     } else {
-      const { data, error } = await supabase
+      let { data, error } = await supabase
         .from('immersion_logs')
         .insert([{ ...payload, user_id: user.id }])
         .select()
         .single();
+
+      if (error && error.message.toLowerCase().includes('characters_read')) {
+        const retry = await supabase
+          .from('immersion_logs')
+          .insert([{ ...stripCharsPayload(payload), user_id: user.id }])
+          .select()
+          .single();
+        data = retry.data;
+        error = retry.error;
+      }
 
       if (error) {
         toast.error('Gagal menyimpan log');
@@ -1854,6 +2177,15 @@ export const DashboardPage: React.FC = () => {
                 logs={logs}
                 userId={user?.id ?? ''}
                 onSaved={() => setLogsVersion((v) => v + 1)}
+                extensionLive={
+                  extensionState?.ok ? extensionState.liveSession : null
+                }
+                companionStatus={companionStatus}
+                onFlushExtension={handleFlushExtension}
+                onFlushCompanion={handleFlushCompanion}
+                onOpenTexthooker={() => setActiveTab('texthooker')}
+                onOpenDevices={() => setActiveTab('devices')}
+                resumeRequest={resumeRequest}
               />
             </div>
 
@@ -2297,6 +2629,7 @@ export const DashboardPage: React.FC = () => {
               compact
               onEdit={openEditLogModal}
               onDelete={handleDeleteLog}
+              onResumeSession={handleResumeSession}
               onViewAll={() => setActiveTab('activity')}
             />
           </div>
@@ -3051,6 +3384,7 @@ export const DashboardPage: React.FC = () => {
               onEdit={openEditLogModal}
               onDelete={handleDeleteLog}
               onDeleteMultiple={handleDeleteMultipleLogs}
+              onResumeSession={handleResumeSession}
             />
           </div>
         )}

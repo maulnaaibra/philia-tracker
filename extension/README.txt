@@ -1,9 +1,10 @@
-PHILIA BROWSER EXTENSION (Chrome / Edge / Brave)
+PHILIA BROWSER EXTENSION v2.0 (Chrome / Edge / Brave)
 
 Fungsi:
-- Memberi tahu Philia Tracker apakah video di browser benar-benar diputar.
-- Menjadi jembatan AnkiConnect & agent untuk web Philia, jadi browser yang
-  memblokir akses 127.0.0.1 (Chrome 141+) tetap bisa terhubung.
+- Mendeteksi pemutaran video anime (termasuk player iframe di Bettermelon/HiAnime/Miruro/YouTube/Netflix) secara live per tab.
+- Menghitung karakter & kata Jepang serta halaman saat membaca manga/novel (Mokuro OCR, Manatan, MangaDex, Yatsu, Ttsu, Syosetu, Kakuyomu).
+- Menampilkan Floating Live HUD pill yang bisa digeser + tombol Simpan Log 1-klik.
+- Menyimpan sesi & pending log langsung di browser walau tanpa Agent PC Windows, serta menjadi jembatan AnkiConnect & agent untuk Chrome 141+.
 
 Cara pasang:
 1. Ekstrak folder ini di tempat permanen (jangan dihapus setelah dipasang).
@@ -11,9 +12,7 @@ Cara pasang:
 3. Aktifkan "Developer mode" (kanan atas).
 4. Klik "Load unpacked" / "Muat yang belum dikemas".
 5. Pilih folder hasil ekstrak (yang berisi manifest.json).
-6. Buka https://philiatracker.my.id -> Devices -> Cek Koneksi.
+6. Buka https://philiatracker.my.id -> Overview atau Devices.
 
 Catatan:
-- Ekstensi hanya mengakses 127.0.0.1 di PC sendiri (port 41937 dan 8765).
-- Tidak ada data yang dikirim ke internet.
-- Setelah update ekstensi, klik "Reload" di halaman extensions.
+- Setelah update ke v2.0, klik ikon "Reload" di halaman extensions browser Anda.

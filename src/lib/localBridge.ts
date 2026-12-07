@@ -16,13 +16,61 @@ export interface BridgeResponse {
   error?: string;
 }
 
+export interface ExtensionLiveSession {
+  tabId?: number;
+  title: string;
+  category: string;
+  site: string;
+  browser: string;
+  mode: 'video' | 'reading' | 'idle' | string;
+  playing: boolean;
+  active: boolean;
+  chars: number;
+  words: number;
+  pages: number;
+  episode?: number | null;
+  chapter?: number | null;
+  url?: string;
+  startedAt?: number;
+  activeSeconds: number;
+  updatedAt?: number;
+}
+
+export interface ExtensionPendingLog {
+  id: string;
+  title: string;
+  category: string;
+  duration_minutes: number;
+  chars: number;
+  words: number;
+  pages: number;
+  appId: string;
+  siteId: string;
+  logged_date: string;
+  updated_at?: number;
+}
+
+export interface ExtensionLiveState {
+  ok: boolean;
+  version?: string;
+  liveSession: ExtensionLiveSession | null;
+  pendingCount: number;
+  agentOnline?: boolean;
+  settings?: {
+    autoVideo?: boolean;
+    autoReading?: boolean;
+    showHud?: boolean;
+  };
+}
+
 interface PendingResolver {
-  resolve: (value: BridgeResponse | null) => void;
+  resolve: (value: Record<string, unknown> | null) => void;
 }
 
 const waiters = new Map<string, PendingResolver>();
 let listening = false;
 let available: boolean | null = null;
+let extensionVersion: string | null = null;
 let lastCheck = 0;
 
 function isLoopbackUrl(url: string): boolean {
@@ -34,20 +82,24 @@ function ensureListener(): void {
   listening = true;
   window.addEventListener('message', (event: MessageEvent) => {
     if (event.source !== window) return;
-    const data = event.data as
-      | { source?: string; kind?: string; id?: string }
-      | null;
+    const data = event.data as Record<string, unknown> | null;
     if (!data || data.source !== EXT_SOURCE) return;
-    const id = data.id;
+    if (typeof data.version === 'string' && data.version) {
+      extensionVersion = data.version;
+    }
+    const id = typeof data.id === 'string' ? data.id : '';
     if (!id) return;
     const waiter = waiters.get(id);
     if (!waiter) return;
     waiters.delete(id);
-    waiter.resolve(data as unknown as BridgeResponse);
+    waiter.resolve(data);
   });
 }
 
-function send(payload: Record<string, unknown>, timeoutMs: number): Promise<BridgeResponse | null> {
+function sendRaw(
+  payload: Record<string, unknown>,
+  timeoutMs: number
+): Promise<Record<string, unknown> | null> {
   if (typeof window === 'undefined') return Promise.resolve(null);
   ensureListener();
   const id =
@@ -68,7 +120,10 @@ function send(payload: Record<string, unknown>, timeoutMs: number): Promise<Brid
       },
     });
 
-    window.postMessage({ source: WEB_SOURCE, id, ...payload }, window.location.origin);
+    window.postMessage(
+      { source: WEB_SOURCE, id, ...payload },
+      window.location.origin
+    );
   });
 }
 
@@ -78,10 +133,62 @@ export async function hasPhiliaExtension(force = false): Promise<boolean> {
   if (available === false && !force && Date.now() - lastCheck < 30_000) {
     return false;
   }
-  const res = await send({ kind: 'ping' }, 800);
+  const res = await sendRaw({ kind: 'ping' }, 800);
   lastCheck = Date.now();
   available = Boolean(res && res.ok);
+  if (res && typeof res.version === 'string') {
+    extensionVersion = res.version;
+  }
   return available;
+}
+
+export function getExtensionVersion(): string | null {
+  return extensionVersion;
+}
+
+export async function getExtensionLiveState(): Promise<ExtensionLiveState | null> {
+  if (!(await hasPhiliaExtension())) return null;
+  const res = await sendRaw({ kind: 'get-live-state' }, 1500);
+  if (!res || !res.ok) return null;
+  return {
+    ok: true,
+    version:
+      typeof res.version === 'string'
+        ? res.version
+        : extensionVersion ?? undefined,
+    liveSession: (res.liveSession as ExtensionLiveSession | null) ?? null,
+    pendingCount: Number(res.pendingCount) || 0,
+    agentOnline: Boolean(res.agentOnline),
+    settings:
+      (res.settings as ExtensionLiveState['settings']) ?? undefined,
+  };
+}
+
+export async function flushExtensionLiveSession(): Promise<{
+  ok: boolean;
+  committed: ExtensionPendingLog | null;
+}> {
+  if (!(await hasPhiliaExtension())) {
+    return { ok: false, committed: null };
+  }
+  const res = await sendRaw({ kind: 'flush-live-session' }, 2000);
+  return {
+    ok: Boolean(res && res.ok),
+    committed: (res?.committed as ExtensionPendingLog | null) ?? null,
+  };
+}
+
+export async function claimExtensionLogs(): Promise<ExtensionPendingLog[]> {
+  if (!(await hasPhiliaExtension())) return [];
+  const res = await sendRaw({ kind: 'claim-ext-logs' }, 2000);
+  if (!res || !res.ok || !Array.isArray(res.logs)) return [];
+  return res.logs as ExtensionPendingLog[];
+}
+
+export async function ackExtensionLogs(ids: string[]): Promise<boolean> {
+  if (!ids.length || !(await hasPhiliaExtension())) return false;
+  const res = await sendRaw({ kind: 'ack-ext-logs', ids }, 2000);
+  return Boolean(res && res.ok);
 }
 
 /**
@@ -110,10 +217,9 @@ export async function bridgeFetch(
     }
   }
 
-  const body =
-    typeof init?.body === 'string' ? init.body : undefined;
+  const body = typeof init?.body === 'string' ? init.body : undefined;
 
-  return send(
+  const res = await sendRaw(
     {
       kind: 'http',
       url,
@@ -123,4 +229,5 @@ export async function bridgeFetch(
     },
     timeoutMs
   );
+  return (res as BridgeResponse | null) ?? null;
 }

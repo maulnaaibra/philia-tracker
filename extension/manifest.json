@@ -1,8 +1,9 @@
 {
   "manifest_version": 3,
   "name": "Philia — Immersion Tracker",
-  "version": "1.1.0",
-  "description": "Melacak pemutaran video dan menjadi jembatan AnkiConnect untuk Philia Tracker.",
+  "version": "2.0.0",
+  "description": "Live tracking otomatis video anime, pembaca manga/novel (karakter & kata Jepang), floating HUD, dan jembatan AnkiConnect untuk Philia Tracker.",
+  "permissions": ["storage", "tabs"],
   "host_permissions": [
     "http://127.0.0.1:41937/*",
     "http://127.0.0.1:8765/*",
@@ -22,11 +23,12 @@
       "matches": ["http://*/*", "https://*/*"],
       "js": ["content.js"],
       "run_at": "document_idle",
-      "all_frames": false
+      "all_frames": true
     }
   ],
   "action": {
-    "default_title": "Philia Tracker",
+    "default_title": "Philia Tracker — Live Immersion",
+    "default_popup": "popup.html",
     "default_icon": {
       "16": "icons/icon16.png",
       "32": "icons/icon32.png",
