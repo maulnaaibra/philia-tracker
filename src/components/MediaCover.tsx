@@ -1,5 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { useMediaCover } from '../lib/mediaCovers';
+import { findLocalCatalogCover, useMediaCover } from '../lib/mediaCovers';
+import {
+  detectMediaLogo,
+  looksLikeLiveTvTitle,
+  resolveDynamicIptvLogo,
+} from '../lib/mediaLogos';
 import type { ImmersionCategory } from '../types';
 
 interface MediaCoverProps {
@@ -10,46 +15,6 @@ interface MediaCoverProps {
   className?: string;
 }
 
-/** Deteksi aplikasi/situs sumber sesi dan tampilkan logonya. */
-function detectAppIconSrc(
-  title: string,
-  source?: string,
-  category?: string
-): string | null {
-  const hay = `${title} ${source ?? ''}`.toLowerCase();
-  const local = (file: string) =>
-    `${import.meta.env.BASE_URL}app-icons/${file}`;
-  const favicon = (domain: string) =>
-    `https://www.google.com/s2/favicons?domain=${domain}&sz=64`;
-
-  if (hay.includes('fushi')) return local('fushi.png');
-  if (hay.includes('yatsu')) return local('yatsu.png');
-  if (hay.includes('anki')) return local('anki.png');
-  if (hay.includes('wanikani')) return favicon('wanikani.com');
-  if (hay.includes('bunpro')) return favicon('bunpro.jp');
-  if (hay.includes('jpdb')) return favicon('jpdb.io');
-  if (hay.includes('migaku')) return favicon('migaku.com');
-  if (hay.includes('spotify')) return local('spotify.svg');
-  if (hay.includes('youtube')) return local('youtube.svg');
-  if (hay.includes('netflix')) return local('netflix.svg');
-  if (hay.includes('mpv')) return local('mpv.svg');
-  if (hay.includes('vlc') || hay.includes('potplayer')) return local('vlc.svg');
-  if (hay.includes('steam')) return local('steam.svg');
-  if (hay.includes('firefox')) return local('firefox.svg');
-  if (hay.includes('brave')) return local('brave.svg');
-  if (hay.includes('chrome')) return local('chrome.svg');
-  if (hay.includes('manatan')) return favicon('manatan.com');
-  if (hay.includes('mangadex')) return favicon('mangadex.org');
-  if (hay.includes('bettermelon')) return favicon('bettermelon.ru');
-  if (hay.includes('anoboy')) return favicon('anoboy.at');
-  if (hay.includes('epub.moe')) return favicon('epub.moe');
-  if (hay.includes('ttsu')) return favicon('reader.ttsu.app');
-  // Sesi kategori "study" di Philia praktis selalu dari Anki
-  // (judulnya bisa "Syncing...", "Adding...", nama deck, dll).
-  if (category === 'study') return local('anki.png');
-  return null;
-}
-
 export const MediaCover: React.FC<MediaCoverProps> = ({
   title,
   category,
@@ -57,26 +22,39 @@ export const MediaCover: React.FC<MediaCoverProps> = ({
   source,
   className = 'w-12 h-16 rounded-xl',
 }) => {
-  const appIconSrc = detectAppIconSrc(title, source, category);
-  if (appIconSrc) {
-    return (
-      <div
-        className={`relative overflow-hidden shrink-0 bg-white border border-slate-200 shadow-xs ${className}`}
-      >
-        <img
-          src={appIconSrc}
-          alt={title}
-          loading="lazy"
-          className="w-full h-full object-contain p-1"
-        />
-      </div>
-    );
-  }
-
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [inView, setInView] = useState(
     () => Boolean(coverImage) || typeof IntersectionObserver === 'undefined'
   );
+  const [dynamicTvState, setDynamicTvState] = useState<{
+    title: string;
+    url: string | null;
+  }>({ title: '', url: null });
+  const [logoAttempt, setLogoAttempt] = useState<{
+    key: string;
+    stage: 0 | 1 | 2;
+  }>({ key: '', stage: 0 });
+
+  // Respect known catalog media (e.g. "NHKにようこそ!" / anime covers) before app/TV logos
+  const hasExplicitOrCatalogCover = Boolean(
+    coverImage || findLocalCatalogCover(title)
+  );
+  const staticLogo = hasExplicitOrCatalogCover
+    ? null
+    : detectMediaLogo(title, source, category);
+
+  const dynamicTvLogoUrl =
+    dynamicTvState.title === title ? dynamicTvState.url : null;
+  const activeLogo =
+    staticLogo ??
+    (dynamicTvLogoUrl
+      ? {
+          src: dynamicTvLogoUrl,
+          label: title,
+          kind: 'tv' as const,
+          lightPlate: true,
+        }
+      : null);
 
   useEffect(() => {
     if (inView || !containerRef.current) return;
@@ -93,12 +71,68 @@ export const MediaCover: React.FC<MediaCoverProps> = ({
     return () => observer.disconnect();
   }, [inView]);
 
+  useEffect(() => {
+    if (!inView || staticLogo || hasExplicitOrCatalogCover || !looksLikeLiveTvTitle(title)) {
+      return;
+    }
+    let active = true;
+    void resolveDynamicIptvLogo(title).then((url) => {
+      if (active) {
+        setDynamicTvState({ title, url });
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [inView, staticLogo, hasExplicitOrCatalogCover, title]);
+
   const { coverUrl, fallbackUrl } = useMediaCover(
     title,
     category,
-    inView,
+    inView && !activeLogo,
     coverImage
   );
+
+  const logoKey = `${title}::${activeLogo?.src ?? ''}`;
+  const currentStage = logoAttempt.key === logoKey ? logoAttempt.stage : 0;
+
+  let effectiveLogoSrc: string | null = null;
+  if (activeLogo) {
+    if (currentStage === 0) {
+      effectiveLogoSrc = activeLogo.src;
+    } else if (currentStage === 1 && activeLogo.fallbackSrc) {
+      effectiveLogoSrc = activeLogo.fallbackSrc;
+    }
+  }
+
+  if (activeLogo && effectiveLogoSrc) {
+    const surfaceClass = activeLogo.lightPlate
+      ? 'media-logo-light-plate border border-slate-200/90'
+      : 'bg-slate-900/5 border border-slate-200/70';
+    return (
+      <div
+        ref={containerRef}
+        className={`relative overflow-hidden shrink-0 flex items-center justify-center shadow-xs ${surfaceClass} ${className}`}
+      >
+        <img
+          src={effectiveLogoSrc}
+          alt={activeLogo.label || title}
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          onError={() => {
+            setLogoAttempt((prev) => {
+              const prevStage = prev.key === logoKey ? prev.stage : 0;
+              if (prevStage === 0 && activeLogo.fallbackSrc) {
+                return { key: logoKey, stage: 1 };
+              }
+              return { key: logoKey, stage: 2 };
+            });
+          }}
+          className="w-full h-full object-contain p-1"
+        />
+      </div>
+    );
+  }
 
   return (
     <div
@@ -109,6 +143,7 @@ export const MediaCover: React.FC<MediaCoverProps> = ({
         src={coverUrl}
         alt={title}
         loading="lazy"
+        referrerPolicy="no-referrer"
         onError={(e) => {
           if (e.currentTarget.src !== fallbackUrl) {
             e.currentTarget.src = fallbackUrl;

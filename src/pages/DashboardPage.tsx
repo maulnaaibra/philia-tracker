@@ -2634,7 +2634,7 @@ export const DashboardPage: React.FC = () => {
                       <MediaCover
                         title={item.title}
                         category={item.category}
-                        className="w-9 h-12 rounded-lg"
+                        className="w-11 h-12 rounded-lg"
                       />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5 mb-0.5">

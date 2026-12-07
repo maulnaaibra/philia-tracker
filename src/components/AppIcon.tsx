@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { detectMediaLogo } from '../lib/mediaLogos';
 
 interface AppIconProps {
   processName?: string | null;
@@ -7,110 +8,78 @@ interface AppIconProps {
   roundedClass?: string;
 }
 
-interface IconInfo {
-  img?: string;
-  letter: string;
-  bg: string;
-  fg: string;
-}
-
-const SITE_FAVICONS: Array<[RegExp, string]> = [
-  [/manatan/, 'manatan.com'],
-  [/mangadex/, 'mangadex.org'],
-  [/bettermelon/, 'bettermelon.ru'],
-  [/anoboy/, 'anoboy.at'],
-  [/epub\.moe/, 'epub.moe'],
-  [/ttsu/, 'reader.ttsu.app'],
-  [/animelon/, 'animelon.com'],
-  [/crunchyroll/, 'crunchyroll.com'],
-  [/bilibili/, 'bilibili.com'],
-  [/syosetu|syosetsu/, 'syosetu.com'],
-  [/kakuyomu/, 'kakuyomu.jp'],
-  [/nhk/, 'nhk.or.jp'],
-  [/abema/, 'abema.tv'],
-  [/cinejoy/, 'cinejoy.id'],
-];
-
-function resolveIcon(processName?: string | null, title?: string | null): IconInfo {
-  const hay = `${processName ?? ''} ${title ?? ''}`.toLowerCase();
-  const icon = (file: string): IconInfo => ({
-    img: `${import.meta.env.BASE_URL}app-icons/${file}`,
-    letter: '',
-    bg: '#ffffff',
-    fg: '#0f172a',
-  });
-
-  if (hay.includes('fushi')) return icon('fushi.png');
-  if (hay.includes('yatsu')) return icon('yatsu.png');
-  if (hay.includes('anki')) return icon('anki.png');
-  if (hay.includes('mpv')) return icon('mpv.svg');
-  if (hay.includes('vlc') || hay.includes('potplayer'))
-    return icon('vlc.svg');
-  if (hay.includes('firefox')) return icon('firefox.svg');
-  if (hay.includes('brave')) return icon('brave.svg');
-  if (hay.includes('chrome')) return icon('chrome.svg');
-  if (hay.includes('steam')) return icon('steam.svg');
-  if (hay.includes('netflix')) return icon('netflix.svg');
-  if (hay.includes('youtube')) return icon('youtube.svg');
-
-  for (const [pattern, domain] of SITE_FAVICONS) {
-    if (pattern.test(hay)) {
-      return {
-        img: `https://www.google.com/s2/favicons?domain=${domain}&sz=64`,
-        letter: '',
-        bg: '#ffffff',
-        fg: '#0f172a',
-      };
-    }
-  }
-
-  if (hay.includes('edge')) {
-    return { letter: 'E', bg: '#0ea5e9', fg: '#ffffff' };
-  }
-
-  const letters = (processName || title || '?')
-    .replace(/[^a-zA-Z0-9]/g, '')
-    .slice(0, 2)
-    .toUpperCase();
-  return {
-    letter: letters || '?',
-    bg: '#e2e8f0',
-    fg: '#334155',
-  };
-}
-
 export const AppIcon: React.FC<AppIconProps> = ({
   processName,
   title,
   sizeClass = 'w-8 h-8',
   roundedClass = 'rounded-lg',
 }) => {
-  const info = resolveIcon(processName, title);
+  const logo = detectMediaLogo(title || '', processName || '');
+  const hay = `${processName ?? ''} ${title ?? ''}`.toLowerCase();
+  const logoKey = `${processName ?? ''}::${title ?? ''}::${logo?.src ?? ''}`;
+  const [attempt, setAttempt] = useState<{ key: string; stage: 0 | 1 | 2 }>({
+    key: '',
+    stage: 0,
+  });
 
-  if (info.img) {
+  const stage = attempt.key === logoKey ? attempt.stage : 0;
+  const imgSrc =
+    logo && stage === 0
+      ? logo.src
+      : logo && stage === 1 && logo.fallbackSrc
+        ? logo.fallbackSrc
+        : null;
+
+  if (logo && imgSrc) {
+    const surfaceClass = logo.lightPlate
+      ? 'media-logo-light-plate border border-slate-200/90'
+      : 'bg-slate-900/10 border border-slate-200/80';
     return (
       <span
-        className={`${sizeClass} ${roundedClass} bg-white border border-slate-200 flex items-center justify-center overflow-hidden shrink-0`}
+        className={`${sizeClass} ${roundedClass} ${surfaceClass} flex items-center justify-center overflow-hidden shrink-0`}
       >
         <img
-          src={info.img}
-          alt=""
+          src={imgSrc}
+          alt={logo.label}
           loading="lazy"
-          className="w-[70%] h-[70%] object-contain"
-          onError={(e) => {
-            (e.currentTarget as HTMLImageElement).style.display = 'none';
+          referrerPolicy="no-referrer"
+          className="w-[78%] h-[78%] object-contain"
+          onError={() => {
+            setAttempt((prev) => {
+              const prevStage = prev.key === logoKey ? prev.stage : 0;
+              if (prevStage === 0 && logo.fallbackSrc) {
+                return { key: logoKey, stage: 1 };
+              }
+              return { key: logoKey, stage: 2 };
+            });
           }}
         />
       </span>
     );
   }
 
+  if (hay.includes('edge')) {
+    return (
+      <span
+        className={`${sizeClass} ${roundedClass} flex items-center justify-center text-[10px] font-extrabold shrink-0 border border-white/20`}
+        style={{ backgroundColor: '#0ea5e9', color: '#ffffff' }}
+      >
+        E
+      </span>
+    );
+  }
+
+  const letters = (processName || title || '?')
+    .replace(/[^a-zA-Z0-9]/g, '')
+    .slice(0, 2)
+    .toUpperCase();
+
   return (
     <span
       className={`${sizeClass} ${roundedClass} flex items-center justify-center text-[10px] font-extrabold shrink-0 border border-white/20`}
-      style={{ backgroundColor: info.bg, color: info.fg }}
+      style={{ backgroundColor: '#1e293b', color: '#e2e8f0' }}
     >
-      {info.letter}
+      {letters || '?'}
     </span>
   );
 };

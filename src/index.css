@@ -1689,3 +1689,11 @@ html[data-custom-text="true"] :is(#root, [data-mobile-bottom-nav="true"], [data-
   0%, 100% { transform: scale(1); filter: drop-shadow(0 0 4px rgba(0,0,0,0.35)); }
   50% { transform: scale(1.03); filter: drop-shadow(0 0 12px rgba(255,255,255,0.18)); }
 }
+
+/* Keep dark-ink channel wordmarks and site icons crisp on a white plate across dark & custom card themes */
+html[data-theme="dark"] :is(#root, [data-mobile-bottom-nav="true"], [data-mobile-drawer="true"]) .media-logo-light-plate,
+html[data-theme="light"][data-custom-card="true"] :is(#root, [data-mobile-bottom-nav="true"], [data-mobile-drawer="true"]) .media-logo-light-plate,
+.media-logo-light-plate {
+  background-color: #ffffff !important;
+  border-color: rgba(148, 163, 184, 0.35) !important;
+}
