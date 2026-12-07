@@ -1080,11 +1080,12 @@ function handleWindowSample(sample) {
       activeSession.title = displayTitle;
     }
 
-    // Auto-checkpoint every 60 seconds so dashboard logs update live without waiting for app close!
-    if (activeSession.uncommittedSeconds >= 15) {
+    // Checkpoint tiap 60 detik (log disimpan per menit).
+    if (activeSession.uncommittedSeconds >= 60) {
       const minsToCheckpoint = Math.floor(
         activeSession.uncommittedSeconds / 60
       );
+      if (minsToCheckpoint < 1) return;
       activeSession.uncommittedSeconds =
         activeSession.uncommittedSeconds % 60;
       activeSession.checkpointedMinutes =
