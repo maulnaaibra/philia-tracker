@@ -51,6 +51,11 @@ const TV_CHANNEL_RULES: Array<[RegExp, string, string]> = [
 const LOCAL_APP_RULES: Array<[RegExp, string, string, boolean]> = [
   [/^\s*fushi(?:\s+(?:screen\s+ocr|ocr|reader|app))?\s*$|(?:\bfushi\.exe\b|process:\s*fushi)/i, 'fushi.png', 'Fushi', true],
   [/^\s*yatsu\b|yatsu\s*(?:reader|moe)|app\.yatsu/i, 'yatsu.png', 'Yatsu', true],
+  [/philia\s*reader|epub\s*reader/i, 'reader.svg', 'Philia Reader', false],
+  [/mokuro/i, 'mokuro.svg', 'Mokuro', false],
+  [/textractor|texthooker|lunatranslator/i, 'textractor.svg', 'Texthooker', false],
+  [/mangadex/i, 'mangadex.svg', 'MangaDex', false],
+  [/bettermelon/i, 'bettermelon.svg', 'Bettermelon', false],
   [/google\s*gemini|\bgemini\b(?![^]*of\s+the\s+meteor)/i, 'gemini.svg', 'Google Gemini', false],
   [/snipping\s*tool|screen\s*sketch|スクリーンショット/i, 'snipping-tool.svg', 'Snipping Tool', false],
   [/クロック|alarm\s*&\s*clock|windows\s*clock|\bstopwatch\b|\bpomodoro\b|^\s*clock\s*$/i, 'clock.svg', 'Clock', false],
@@ -63,9 +68,12 @@ const LOCAL_APP_RULES: Array<[RegExp, string, string, boolean]> = [
   [/\bmpv\b/i, 'mpv.svg', 'mpv', true],
   [/\bvlc\b|potplayer|mpc-hc|mpc-be/i, 'vlc.svg', 'VLC Media Player', false],
   [/\bsteam\b/i, 'steam.svg', 'Steam', true],
+  [/\bmsedge(?:\.exe)?\b|microsoft\s*edge|\(edge\)/i, 'edge.svg', 'Microsoft Edge', false],
+  [/\bopera(?:\.exe)?\b/i, 'opera.svg', 'Opera', false],
   [/firefox/i, 'firefox.svg', 'Firefox', false],
   [/\bbrave\b/i, 'brave.svg', 'Brave', false],
   [/chrome|chromium/i, 'chrome.svg', 'Chrome', false],
+  [/\bandroid\b|\bmobile\s*app\b|\bhp\s*\/\s*android\b/i, 'mobile.svg', 'HP / Android', false],
 ];
 
 const SITE_FAVICON_RULES: Array<[RegExp, string, string]> = [
@@ -347,4 +355,386 @@ export async function resolveDynamicIptvLogo(title: string): Promise<string | nu
 
   memoryLogoMap.set(query, null);
   return null;
+}
+
+const JAPANESE_CHAR_RE =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/gu;
+const WORD_LIKE_RE =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}0-9a-zA-Z]/u;
+
+let jaWordSegmenter: Intl.Segmenter | null | undefined;
+function getJaWordSegmenter(): Intl.Segmenter | null {
+  if (jaWordSegmenter !== undefined) return jaWordSegmenter;
+  try {
+    if (typeof Intl !== 'undefined' && 'Segmenter' in Intl) {
+      jaWordSegmenter = new Intl.Segmenter('ja', { granularity: 'word' });
+      return jaWordSegmenter;
+    }
+  } catch {
+    // ignore unsupported runtime
+  }
+  jaWordSegmenter = null;
+  return null;
+}
+
+/**
+ * Hitung jumlah karakter Jepang (Kanji/Hiragana/Katakana), perkiraan kata
+ * menggunakan Intl.Segmenter Bahasa Jepang, dan jumlah huruf unik.
+ */
+export function countJapaneseReadingStats(text: string): {
+  chars: number;
+  words: number;
+  uniqueChars: number;
+} {
+  const source = String(text || '');
+  const jpMatches = source.match(JAPANESE_CHAR_RE) ?? [];
+  const chars = jpMatches.length;
+  const uniqueChars = new Set(jpMatches).size;
+  if (!source.trim()) {
+    return { chars: 0, words: 0, uniqueChars: 0 };
+  }
+
+  const segmenter = getJaWordSegmenter();
+  let words = 0;
+  if (segmenter) {
+    for (const seg of segmenter.segment(source)) {
+      if (seg.isWordLike && WORD_LIKE_RE.test(seg.segment)) {
+        words += 1;
+      }
+    }
+  } else if (chars > 0) {
+    words = Math.max(1, Math.round(chars / 2.6));
+  }
+
+  return { chars, words, uniqueChars };
+}
+
+export interface LogSourceBadge {
+  id: string;
+  label: string;
+  src: string;
+  fallbackSrc?: string;
+  kind: 'browser' | 'app' | 'site' | 'tool';
+  lightPlate: boolean;
+}
+
+const KNOWN_SOURCE_BADGE_MAP: Record<string, Omit<LogSourceBadge, 'src'>> = {
+  chrome: { id: 'chrome', label: 'Chrome', kind: 'browser', lightPlate: false },
+  brave: { id: 'brave', label: 'Brave', kind: 'browser', lightPlate: false },
+  edge: { id: 'edge', label: 'Edge', kind: 'browser', lightPlate: false },
+  firefox: { id: 'firefox', label: 'Firefox', kind: 'browser', lightPlate: false },
+  opera: { id: 'opera', label: 'Opera', kind: 'browser', lightPlate: false },
+  browser: { id: 'browser', label: 'Browser', kind: 'browser', lightPlate: false },
+  mpv: { id: 'mpv', label: 'mpv', kind: 'app', lightPlate: true },
+  vlc: { id: 'vlc', label: 'VLC', kind: 'app', lightPlate: false },
+  fushi: { id: 'fushi', label: 'Fushi', kind: 'app', lightPlate: true },
+  anki: { id: 'anki', label: 'Anki', kind: 'app', lightPlate: true },
+  mokuro: { id: 'mokuro', label: 'Mokuro', kind: 'tool', lightPlate: false },
+  mangadex: { id: 'mangadex', label: 'MangaDex', kind: 'site', lightPlate: false },
+  youtube: { id: 'youtube', label: 'YouTube', kind: 'site', lightPlate: false },
+  netflix: { id: 'netflix', label: 'Netflix', kind: 'site', lightPlate: false },
+  bettermelon: { id: 'bettermelon', label: 'Bettermelon', kind: 'site', lightPlate: false },
+  spotify: { id: 'spotify', label: 'Spotify', kind: 'app', lightPlate: false },
+  texthooker: { id: 'texthooker', label: 'Texthooker', kind: 'tool', lightPlate: false },
+  reader: { id: 'reader', label: 'Philia Reader', kind: 'tool', lightPlate: false },
+  mobile: { id: 'mobile', label: 'HP / Android', kind: 'app', lightPlate: false },
+  yatsu: { id: 'yatsu', label: 'Yatsu', kind: 'site', lightPlate: true },
+  steam: { id: 'steam', label: 'Steam', kind: 'app', lightPlate: true },
+  twitch: { id: 'twitch', label: 'Twitch', kind: 'site', lightPlate: false },
+  discord: { id: 'discord', label: 'Discord', kind: 'app', lightPlate: false },
+};
+
+const KNOWN_SOURCE_ICON_FILE: Record<string, string> = {
+  chrome: 'chrome.svg',
+  brave: 'brave.svg',
+  edge: 'edge.svg',
+  firefox: 'firefox.svg',
+  opera: 'opera.svg',
+  browser: 'browser.svg',
+  mpv: 'mpv.svg',
+  vlc: 'vlc.svg',
+  fushi: 'fushi.png',
+  anki: 'anki.png',
+  mokuro: 'mokuro.svg',
+  mangadex: 'mangadex.svg',
+  youtube: 'youtube.svg',
+  netflix: 'netflix.svg',
+  bettermelon: 'bettermelon.svg',
+  spotify: 'spotify.svg',
+  texthooker: 'textractor.svg',
+  reader: 'reader.svg',
+  mobile: 'mobile.svg',
+  yatsu: 'yatsu.png',
+  steam: 'steam.svg',
+  twitch: 'twitch.svg',
+  discord: 'discord.svg',
+};
+
+export function normalizeSourceBadgeId(raw?: string | null): string {
+  const clean = String(raw || '')
+    .trim()
+    .toLowerCase()
+    .replace(/\.exe$/i, '');
+  if (!clean) return '';
+  if (clean.includes('brave')) return 'brave';
+  if (clean.includes('msedge') || clean === 'edge' || clean.includes('microsoft edge')) {
+    return 'edge';
+  }
+  if (clean.includes('firefox')) return 'firefox';
+  if (clean.includes('opera')) return 'opera';
+  if (clean.includes('chrome') || clean.includes('chromium') || clean.includes('vivaldi') || clean === 'arc') {
+    return clean === 'browser' ? 'browser' : 'chrome';
+  }
+  if (clean === 'browser') return 'browser';
+  if (clean.includes('mpv')) return 'mpv';
+  if (clean.includes('vlc') || clean.includes('potplayer') || clean.includes('mpc-') || clean.includes('kmplayer')) {
+    return 'vlc';
+  }
+  if (clean.includes('fushi')) return 'fushi';
+  if (clean.includes('anki')) return 'anki';
+  if (clean.includes('mokuro') || clean.includes('manatan')) return 'mokuro';
+  if (clean.includes('mangadex')) return 'mangadex';
+  if (clean.includes('youtube') || clean.includes('youtu.be')) return 'youtube';
+  if (clean.includes('netflix')) return 'netflix';
+  if (clean.includes('bettermelon')) return 'bettermelon';
+  if (clean.includes('spotify')) return 'spotify';
+  if (clean.includes('textractor') || clean.includes('texthooker') || clean.includes('lunatranslator')) {
+    return 'texthooker';
+  }
+  if (clean.includes('philia reader') || clean === 'reader' || clean.includes('epub')) {
+    return 'reader';
+  }
+  if (clean.includes('yatsu')) return 'yatsu';
+  if (clean.includes('android') || clean.includes('mobile') || clean === 'hp') {
+    return 'mobile';
+  }
+  if (clean.includes('steam')) return 'steam';
+  if (clean.includes('twitch')) return 'twitch';
+  if (clean.includes('discord')) return 'discord';
+  return clean.replace(/[^a-z0-9_.-]/g, '').slice(0, 32);
+}
+
+export function resolveSourceBadgeById(raw?: string | null): LogSourceBadge | null {
+  const norm = normalizeSourceBadgeId(raw);
+  if (!norm) return null;
+  const known = KNOWN_SOURCE_BADGE_MAP[norm];
+  const file = KNOWN_SOURCE_ICON_FILE[norm];
+  if (known && file) {
+    return {
+      ...known,
+      src: localAppIcon(file),
+    };
+  }
+  for (const [pattern, domain, label] of SITE_FAVICON_RULES) {
+    if (pattern.test(norm)) {
+      return {
+        id: norm,
+        label,
+        src: googleFavicon(domain),
+        fallbackSrc: ddgFavicon(domain),
+        kind: 'site',
+        lightPlate: true,
+      };
+    }
+  }
+  return null;
+}
+
+const SELECTABLE_SOURCE_IDS = [
+  'chrome',
+  'brave',
+  'edge',
+  'firefox',
+  'mpv',
+  'vlc',
+  'fushi',
+  'anki',
+  'mokuro',
+  'mangadex',
+  'youtube',
+  'netflix',
+  'bettermelon',
+  'spotify',
+  'texthooker',
+  'reader',
+  'mobile',
+] as const;
+
+export const SOURCE_APP_OPTIONS: LogSourceBadge[] = SELECTABLE_SOURCE_IDS.map(
+  (id) => resolveSourceBadgeById(id)!
+);
+
+export function detectCurrentBrowserBadgeId(): string {
+  if (typeof navigator === 'undefined') return 'browser';
+  const ua = navigator.userAgent || '';
+  if (/Android|iPhone|iPad|Mobile/i.test(ua)) return 'mobile';
+  if (/Edg\//i.test(ua)) return 'edge';
+  if (/OPR\//i.test(ua)) return 'opera';
+  if (/Firefox\//i.test(ua)) return 'firefox';
+  const navWithBrave = navigator as Navigator & { brave?: unknown };
+  if (navWithBrave.brave || /Brave/i.test(ua)) return 'brave';
+  if (/Chrome\//i.test(ua)) return 'chrome';
+  return 'browser';
+}
+
+const LOG_APP_TAG_RE = /\[app:([^\]\n]{1,40})\]/i;
+const LOG_SITE_TAG_RE = /\[site:([^\]\n]{1,40})\]/i;
+const LOG_WORDS_TAG_RE = /\[words:(\d{1,8})\]/i;
+const LOG_PAGES_TAG_RE = /\[pages:(\d{1,6})\]/i;
+
+export function stripLogMetaTags(raw?: string | null): string {
+  return String(raw || '')
+    .replace(/\[app:[^\]\n]+\]/gi, '')
+    .replace(/\[site:[^\]\n]+\]/gi, '')
+    .replace(/\[words:\d+\]/gi, '')
+    .replace(/\[pages:\d+\]/gi, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
+export function composeLogNotesWithMeta(
+  cleanNotes: string,
+  meta: {
+    appId?: string | null;
+    siteId?: string | null;
+    wordsRead?: number | null;
+    pagesRead?: number | null;
+  }
+): string {
+  const base = stripLogMetaTags(cleanNotes);
+  const tags: string[] = [];
+  const appNorm = normalizeSourceBadgeId(meta.appId);
+  const siteNorm = normalizeSourceBadgeId(meta.siteId);
+  if (appNorm) tags.push(`[app:${appNorm}]`);
+  if (siteNorm && siteNorm !== appNorm) tags.push(`[site:${siteNorm}]`);
+  if (typeof meta.wordsRead === 'number' && meta.wordsRead > 0) {
+    tags.push(`[words:${Math.round(meta.wordsRead)}]`);
+  }
+  if (typeof meta.pagesRead === 'number' && meta.pagesRead > 0) {
+    tags.push(`[pages:${Math.round(meta.pagesRead)}]`);
+  }
+  const suffix = tags.join(' ');
+  const combined = base && suffix ? `${base} ${suffix}` : base || suffix;
+  return combined.slice(0, 4800);
+}
+
+export interface ParsedLogSourceAndMeta {
+  appId: string;
+  siteId: string;
+  appBadge: LogSourceBadge | null;
+  siteBadge: LogSourceBadge | null;
+  primaryBadge: LogSourceBadge | null;
+  wordsRead: number;
+  pagesRead: number;
+  episodeOrChapter: string | null;
+  cleanNotes: string;
+}
+
+const BOILERPLATE_AUTO_NOTE_RE =
+  /^(?:Auto-tracked dari [^\n•]+(?:\([^)]*\))?(?:\s*•\s*(?:Episode|Chapter|Bab)\s*\d+)?|Live session \(timer otomatis\)|Texthooker(?:\s+Live)?|Auto-log ekstensi browser(?:\s*\([^)]*\))?)$/i;
+
+export function parseLogSourceAndMeta(log: {
+  title: string;
+  notes?: string | null;
+  category?: string | null;
+  characters_read?: number | null;
+}): ParsedLogSourceAndMeta {
+  const notes = String(log.notes || '');
+  const title = String(log.title || '');
+
+  const appTagMatch = notes.match(LOG_APP_TAG_RE);
+  const siteTagMatch = notes.match(LOG_SITE_TAG_RE);
+  const wordsTagMatch = notes.match(LOG_WORDS_TAG_RE);
+  const pagesTagMatch = notes.match(LOG_PAGES_TAG_RE);
+
+  let appBadge = appTagMatch ? resolveSourceBadgeById(appTagMatch[1]) : null;
+  let siteBadge = siteTagMatch ? resolveSourceBadgeById(siteTagMatch[1]) : null;
+
+  // Infer source app/browser badge from legacy notes when tags are absent
+  if (!appBadge) {
+    const procMatch = notes.match(
+      /\b(brave|chrome|chromium|msedge|microsoft\s*edge|firefox|opera|mpv|vlc|potplayer|mpc-hc|fushi|anki|spotify|textractor|lunatranslator|mokuro|steam|android|mobile)\b/i
+    );
+    if (procMatch) {
+      appBadge = resolveSourceBadgeById(procMatch[1]);
+    } else if (/ankiconnect/i.test(notes) || log.category === 'study') {
+      appBadge = resolveSourceBadgeById('anki');
+    } else if (/texthooker/i.test(notes)) {
+      appBadge = resolveSourceBadgeById('texthooker');
+    } else if (/philia\s*reader/i.test(notes)) {
+      appBadge = resolveSourceBadgeById('reader');
+    } else if (/live session/i.test(notes) || /ekstensi/i.test(notes)) {
+      appBadge = resolveSourceBadgeById('browser');
+    }
+  }
+
+  // Infer streaming/reading platform from title or notes
+  if (!siteBadge) {
+    const hay = `${title} ${notes}`;
+    for (const [pattern, domain, label] of SITE_FAVICON_RULES) {
+      if (pattern.test(hay)) {
+        const localMatch = resolveSourceBadgeById(domain) || resolveSourceBadgeById(label);
+        siteBadge =
+          localMatch ?? {
+            id: domain.split('.')[0].toLowerCase(),
+            label,
+            src: googleFavicon(domain),
+            fallbackSrc: ddgFavicon(domain),
+            kind: 'site',
+            lightPlate: true,
+          };
+        break;
+      }
+    }
+    if (!siteBadge) {
+      const localAppSite = detectMediaLogo(title, notes, log.category);
+      if (localAppSite && (localAppSite.kind === 'site' || localAppSite.kind === 'tv')) {
+        siteBadge = {
+          id: normalizeSourceBadgeId(localAppSite.label) || 'site',
+          label: localAppSite.label,
+          src: localAppSite.src,
+          fallbackSrc: localAppSite.fallbackSrc,
+          kind: 'site',
+          lightPlate: localAppSite.lightPlate,
+        };
+      }
+    }
+  }
+
+  // Avoid duplicate app vs site badge
+  if (appBadge && siteBadge && appBadge.id === siteBadge.id) {
+    siteBadge = null;
+  }
+
+  const stripped = stripLogMetaTags(notes);
+  const unwrapped = stripped
+    .replace(/^Auto-tracked dari PC \((Auto-tracked dari [^)]+(?:\([^)]*\))?)\)$/i, '$1')
+    .trim();
+  const cleanNotes = BOILERPLATE_AUTO_NOTE_RE.test(unwrapped) ? '' : unwrapped;
+
+  const explicitWords = wordsTagMatch ? Number(wordsTagMatch[1]) || 0 : 0;
+  const charsRead = Math.max(0, Number(log.characters_read) || 0);
+  const wordsRead =
+    explicitWords > 0
+      ? explicitWords
+      : charsRead > 0
+        ? Math.max(1, Math.round(charsRead / 2.7))
+        : 0;
+  const pagesRead = pagesTagMatch ? Number(pagesTagMatch[1]) || 0 : 0;
+
+  const epTitleMatch = title.match(/\(((?:Episode|Chapter|Bab|Ep\.?|Ch\.?)\s*\d+)\)/i);
+  const epNotesMatch = stripped.match(/•\s*((?:Episode|Chapter|Bab)\s*\d+)/i);
+  const episodeOrChapter = epTitleMatch?.[1] ?? epNotesMatch?.[1] ?? null;
+
+  return {
+    appId: appBadge?.id ?? '',
+    siteId: siteBadge?.id ?? '',
+    appBadge,
+    siteBadge,
+    primaryBadge: appBadge ?? siteBadge,
+    wordsRead,
+    pagesRead,
+    episodeOrChapter,
+    cleanNotes,
+  };
 }
