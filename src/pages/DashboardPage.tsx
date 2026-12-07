@@ -2613,8 +2613,8 @@ export const DashboardPage: React.FC = () => {
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-3 shrink-0">
-                          <div className="text-right">
+                        <div className="flex items-center gap-2 shrink-0">
+                          <div className="text-right hidden sm:block">
                             <div className="text-sm font-mono font-bold text-slate-900">
                               {member.totalHours.toLocaleString('id-ID')} j
                             </div>
@@ -2632,9 +2632,12 @@ export const DashboardPage: React.FC = () => {
                               );
                               setActiveTab('profile');
                             }}
-                            className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-rose-600 hover:text-white border border-slate-200 text-xs font-bold text-rose-600 transition cursor-pointer"
+                            className="px-2 py-1.5 rounded-lg bg-white hover:bg-rose-600 hover:text-white border border-slate-200 text-xs font-bold text-rose-600 transition cursor-pointer inline-flex items-center gap-1"
                           >
-                            {member.isSelf ? 'Profil Saya' : 'Cek Profil'}
+                            <User className="w-3.5 h-3.5" />
+                            <span className="hidden sm:inline">
+                              {member.isSelf ? 'Profil Saya' : 'Cek Profil'}
+                            </span>
                           </button>
                         </div>
                       </div>
