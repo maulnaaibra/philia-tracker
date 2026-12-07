@@ -228,6 +228,43 @@ function upgradeAndMergeConfig(loaded) {
 let config = upgradeAndMergeConfig(readJsonSafe(RULES_FILE, null));
 writeJsonSafe(RULES_FILE, config);
 
+const CLOUD_FILE = path.join(DATA_DIR, 'cloud.json');
+let cloudConfig = readJsonSafe(CLOUD_FILE, null);
+
+function cloudEnabled() {
+  return Boolean(cloudConfig && cloudConfig.url && cloudConfig.token);
+}
+
+async function pushSessionsToCloud(sessions) {
+  if (!cloudEnabled() || !Array.isArray(sessions) || sessions.length === 0) {
+    return false;
+  }
+  try {
+    const base = String(cloudConfig.url).replace(/\/$/, '');
+    const res = await fetch(`${base}/rest/v1/rpc/tracker_ingest`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        apikey: String(cloudConfig.anonKey || ''),
+        Authorization: `Bearer ${cloudConfig.anonKey || ''}`,
+      },
+      body: JSON.stringify({
+        p_token: String(cloudConfig.token),
+        p_sessions: sessions,
+      }),
+    });
+    if (!res.ok) {
+      console.log('[Cloud] push failed', res.status);
+      return false;
+    }
+    const json = await res.json();
+    return Boolean(json && json.ok);
+  } catch (error) {
+    console.log('[Cloud] push error', error && error.message);
+    return false;
+  }
+}
+
 let pendingSessions = readJsonSafe(PENDING_FILE, []);
 if (!Array.isArray(pendingSessions)) {
   pendingSessions = [];
@@ -496,6 +533,34 @@ function enqueuePendingMinutes(sessionObj, durationMinutes) {
       source_device: DEVICE_NAME,
     };
     pendingSessions.push(committed);
+  }
+
+  const sourceKey = `${todayStr}|${committed.category}|${committed.title}`;
+
+  if (cloudEnabled()) {
+    void pushSessionsToCloud([{ ...committed, source_key: sourceKey }]).then(
+      (ok) => {
+        if (ok) return;
+        // Fallback: simpan lokal kalau cloud tidak bisa dihubungi.
+        const idx = pendingSessions.findIndex(
+          (item) =>
+            item.logged_date === committed.logged_date &&
+            item.category === committed.category &&
+            item.title === committed.title
+        );
+        if (idx >= 0) {
+          pendingSessions[idx].duration_minutes += committed.duration_minutes;
+          pendingSessions[idx].created_at = new Date().toISOString();
+        } else {
+          pendingSessions.push(committed);
+        }
+        writeJsonSafe(PENDING_FILE, pendingSessions);
+      }
+    );
+    console.log(
+      `[Cloud] +${safeMinutes}m | ${committed.category} | ${committed.title}`
+    );
+    return committed;
   }
 
   writeJsonSafe(PENDING_FILE, pendingSessions);
@@ -1558,6 +1623,43 @@ async function handleRequest(req, res) {
     return;
   }
 
+  if (req.method === 'POST' && reqPath === '/cloud-config') {
+    const raw = await readRequestBody(req);
+    let parsed = {};
+    try {
+      parsed = raw ? JSON.parse(raw) : {};
+    } catch {
+      parsed = {};
+    }
+    if (parsed && parsed.url && parsed.token) {
+      cloudConfig = {
+        url: String(parsed.url),
+        anonKey: String(parsed.anonKey || ''),
+        token: String(parsed.token),
+      };
+      writeJsonSafe(CLOUD_FILE, cloudConfig);
+      // Kirim antrean lokal yang belum terkirim.
+      if (pendingSessions.length > 0) {
+        const queued = pendingSessions.map((item) => ({
+          ...item,
+          source_key: `${item.logged_date}|${item.category}|${item.title}`,
+        }));
+        void pushSessionsToCloud(queued).then((ok) => {
+          if (!ok) return;
+          pendingSessions = [];
+          writeJsonSafe(PENDING_FILE, pendingSessions);
+          console.log('[Cloud] flushed local pending');
+        });
+      }
+      sendJson(req, res, 200, { ok: true, cloudConfigured: true });
+    } else {
+      cloudConfig = null;
+      writeJsonSafe(CLOUD_FILE, null);
+      sendJson(req, res, 200, { ok: true, cloudConfigured: false });
+    }
+    return;
+  }
+
   if (req.method === 'GET' && reqPath === '/status') {
     reclaimExpiredClaims();
     sendJson(req, res, 200, {
@@ -1573,6 +1675,7 @@ async function handleRequest(req, res) {
       activeSession,
       pendingCount: pendingSessions.length,
       pending: pendingSessions,
+      cloudConfigured: cloudEnabled(),
       browserMedia: browserMediaState,
     });
     return;

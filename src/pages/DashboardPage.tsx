@@ -39,7 +39,15 @@ import {
   subscribeAppearanceChanges,
   toggleDarkThemeMode,
 } from '../lib/appearance';
-import { supabase } from '../lib/supabase';
+import { supabase, SUPABASE_ANON_KEY, SUPABASE_URL } from '../lib/supabase';
+import {
+  ensureTrackerDevice,
+  fetchCloudPendingSessions,
+  markCloudSessionImported,
+  pushCloudConfigToAgent,
+  savePairedConfig,
+  type CloudTrackerSession,
+} from '../lib/trackerCloud';
 import { getCatalogMediaDestinations } from '../lib/mediaLinks';
 import {
   buildPublicProfileSnapshot,
@@ -763,6 +771,154 @@ export const DashboardPage: React.FC = () => {
       isPollingCompanionRef.current = false;
     }
   }, [companionSettings.url, companionSettings.autoSync, importPendingSessions]);
+
+  // === Sinkron sesi dari PC lewat Supabase (jalan di HP juga) ===
+  const importedCloudIdsRef = useRef<Set<string>>(new Set());
+  const cloudPairedRef = useRef(false);
+
+  const importCloudSessions = useCallback(
+    async (rows: CloudTrackerSession[]) => {
+      if (!user || rows.length === 0) return;
+      const fresh = rows.filter(
+        (row) =>
+          !importedCloudIdsRef.current.has(row.id) &&
+          (row.duration_minutes ?? 0) >= 1 &&
+          !/^(profiles?|anki\s*-?\s*profiles?|settings|preferences)$/i.test(
+            (row.title || '').trim()
+          )
+      );
+      if (fresh.length === 0) return;
+      fresh.forEach((row) => importedCloudIdsRef.current.add(row.id));
+
+      let changed = 0;
+      for (const row of fresh) {
+        const safeDuration = Math.min(
+          60,
+          Math.max(1, Math.round(Number(row.duration_minutes || 0)))
+        );
+        const existing = logsRef.current.find(
+          (log) =>
+            log.logged_date === row.logged_date &&
+            log.category === row.category &&
+            log.title === row.title &&
+            (log.notes ?? '').startsWith('Auto-tracked')
+        );
+
+        if (existing) {
+          const nextDuration = Math.min(
+            1440,
+            existing.duration_minutes + safeDuration
+          );
+          const { data, error } = await supabase
+            .from('immersion_logs')
+            .update({ duration_minutes: nextDuration })
+            .eq('id', existing.id)
+            .select()
+            .single();
+          if (error) {
+            importedCloudIdsRef.current.delete(row.id);
+            continue;
+          }
+          if (data) {
+            const updatedRow = data as ImmersionLog;
+            logsRef.current = logsRef.current.map((log) =>
+              log.id === updatedRow.id ? updatedRow : log
+            );
+            setLogs((prev) =>
+              prev.map((log) => (log.id === updatedRow.id ? updatedRow : log))
+            );
+          }
+          await markCloudSessionImported(row.id, existing.id);
+          changed += 1;
+        } else {
+          const { data, error } = await supabase
+            .from('immersion_logs')
+            .insert({
+              user_id: user.id,
+              title: row.title,
+              category: row.category,
+              duration_minutes: safeDuration,
+              cards_mined: row.cards_mined ?? 0,
+              notes: `Auto-tracked dari PC (${row.notes ?? 'tracker'})`,
+              logged_date: row.logged_date,
+            })
+            .select()
+            .single();
+          if (error) {
+            importedCloudIdsRef.current.delete(row.id);
+            continue;
+          }
+          if (data) {
+            const insertedRow = data as ImmersionLog;
+            logsRef.current = [insertedRow, ...logsRef.current];
+            setLogs((prev) => [insertedRow, ...prev]);
+          }
+          await markCloudSessionImported(row.id, (data as ImmersionLog)?.id ?? null);
+          changed += 1;
+        }
+      }
+
+      if (changed > 0) {
+        toast.success(
+          changed === 1
+            ? 'Sesi dari PC tersimpan otomatis'
+            : `${changed} sesi dari PC tersimpan otomatis`
+        );
+      }
+    },
+    [user]
+  );
+
+  // Pasangkan agent PC ke cloud sekali, lalu agent kirim sesi langsung ke Supabase.
+  useEffect(() => {
+    if (!user || !companionStatus?.ok) return;
+    if (cloudPairedRef.current) return;
+    cloudPairedRef.current = true;
+    void (async () => {
+      try {
+        const deviceName = companionStatus.deviceName || 'PC';
+        const device = await ensureTrackerDevice(deviceName);
+        if (!device) {
+          cloudPairedRef.current = false;
+          return;
+        }
+        const config = {
+          url: SUPABASE_URL,
+          anonKey: SUPABASE_ANON_KEY,
+          token: device.token,
+        };
+        const ok = await pushCloudConfigToAgent(companionSettings.url, config);
+        if (ok) savePairedConfig(config);
+        else cloudPairedRef.current = false;
+      } catch {
+        cloudPairedRef.current = false;
+      }
+    })();
+  }, [
+    user,
+    companionStatus?.ok,
+    companionStatus?.deviceName,
+    companionSettings.url,
+  ]);
+
+  // Tarik sesi pending dari Supabase (tetap jalan walau agent di PC lain).
+  useEffect(() => {
+    if (!user) return;
+    let alive = true;
+    const run = async () => {
+      if (!logsLoadedRef.current) return;
+      const rows = await fetchCloudPendingSessions();
+      if (!alive || rows.length === 0) return;
+      await importCloudSessions(rows);
+    };
+    void run();
+    const timer = window.setInterval(() => void run(), 10000);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  }, [user, importCloudSessions]);
+
 
   useEffect(() => {
     if (!user) return;
