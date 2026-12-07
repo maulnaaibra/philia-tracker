@@ -53,6 +53,7 @@ import {
   pushCloudLibraryNow,
   scheduleCloudLibraryPush,
 } from '../lib/libraryCloudSync';
+import { syncNovelsWithCloud, deleteNovelFromCloud } from '../lib/novelCloudSync';
 import {
   LIBRARY_DATA_CHANGED_EVENT,
   loadUserWatchlist,
@@ -205,6 +206,16 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
         void refreshLibrary();
       }
     });
+    void syncNovelsWithCloud(userId).then(({ pulled }) => {
+      if (pulled > 0) {
+        void refreshLibrary();
+        toast.success(
+          pulled === 1
+            ? '1 novel diambil dari cloud'
+            : `${pulled} novel diambil dari cloud`
+        );
+      }
+    });
   }, [userId, refreshLibrary]);
 
   useEffect(() => {
@@ -239,6 +250,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
 
       await refreshLibrary();
       scheduleCloudLibraryPush(userId);
+      if (userId) void syncNovelsWithCloud(userId);
       setSubTab('novels');
 
       if (fileArray.length === 1) {
@@ -310,6 +322,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
       const raw = await file.text();
       const res = await importFullLibraryBackup(raw, userId);
       await refreshLibrary();
+      if (userId) void syncNovelsWithCloud(userId);
       toast.success(
         `Dipulihkan: ${res.booksImported} novel & ${res.watchlistCount} Daftar Saya!`
       );
@@ -350,6 +363,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
 
   const handleDeleteBook = async (sb: StoredNovelSummary) => {
     await deleteStoredNovelBook(sb.storageKey);
+    if (userId) await deleteNovelFromCloud(userId, sb.storageKey);
     await refreshLibrary();
     scheduleCloudLibraryPush(userId);
     toast.success(`ã€Œ${sb.title}ã€ dihapus dari Library.`);
