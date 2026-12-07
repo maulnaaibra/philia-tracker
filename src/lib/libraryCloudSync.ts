@@ -357,6 +357,8 @@ export async function pullCloudLibraryState(userId: string): Promise<boolean> {
         row.novel_progress as Record<string, NovelProgressSnapshot>
       );
       await applyMergedSnapshotsToStoredBooks(mergedMirror);
+      // Simpan balik hasil gabungan supaya salinan dobel di cloud ikut rapi.
+      scheduleCloudLibraryPush(userId);
     }
 
     if (
