@@ -1843,7 +1843,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                                 STATS KARTU #{currentCard.rank}
                               </div>
                               <div className="space-y-2.5">
-                                <div className="text-xl font-black leading-tight">
+                                <div className="text-xl font-black leading-tight line-clamp-3 break-words">
                                   {currentCard.title}
                                 </div>
                                 <p className="text-xs font-bold text-zinc-900">
@@ -1893,7 +1893,8 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                           {summary.collectibleDeck.map((card) => (
                             <div
                               key={`${card.rank}-${card.title}`}
-                              className={`p-3 rounded-2xl bg-black/60 border border-white/15 flex ${
+                              title={card.title}
+                              className={`p-3 rounded-2xl bg-black/60 border border-white/15 overflow-hidden flex ${
                                 viewportMode === 'cinema'
                                   ? 'sm:flex-col sm:text-center sm:items-center gap-2'
                                   : 'items-center gap-3 text-left'
@@ -1902,11 +1903,17 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                               <span className="w-8 h-8 rounded-xl bg-zinc-200 text-zinc-950 font-black text-xs flex items-center justify-center shrink-0">
                                 #{card.rank}
                               </span>
-                              <div className="min-w-0 flex-1">
-                                <div className="text-xs font-extrabold text-white truncate">
+                              <div
+                                className={
+                                  viewportMode === 'cinema'
+                                    ? 'min-w-0 w-full'
+                                    : 'min-w-0 flex-1'
+                                }
+                              >
+                                <div className="text-xs font-extrabold text-white leading-snug line-clamp-2 break-words">
                                   {card.title}
                                 </div>
-                                <div className="text-[10px] text-zinc-400">
+                                <div className="text-[10px] text-zinc-400 truncate">
                                   {card.statPrimary} • {card.rarity}
                                 </div>
                               </div>
@@ -2334,33 +2341,13 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                 )}
               </div>
 
-              {/* Bottom Navigation Footer */}
-              <div
-                className={`relative z-20 shrink-0 w-full mx-auto flex items-center justify-between gap-2 pt-3 border-t border-white/10 ${
-                  viewportMode === 'cinema' ? 'max-w-5xl' : ''
-                }`}
-              >
-                <button
-                  type="button"
-                  disabled={slideIndex === 0}
-                  onClick={goPrevSlide}
-                  className="px-3.5 py-2 rounded-xl bg-black/55 border border-white/15 text-xs font-bold text-zinc-200 hover:text-white disabled:opacity-35 inline-flex items-center gap-1 cursor-pointer"
+              {/* Putar ulang hanya di slide terakhir (tanpa tombol navigasi bawah) */}
+              {slideIndex === SLIDE_ORDER.length - 1 && (
+                <div
+                  className={`relative z-20 shrink-0 w-full mx-auto flex justify-center pt-3 ${
+                    viewportMode === 'cinema' ? 'max-w-5xl' : ''
+                  }`}
                 >
-                  <ChevronLeft className="w-3.5 h-3.5" />
-                  Sebelumnya
-                </button>
-
-                {slideIndex < SLIDE_ORDER.length - 1 ? (
-                  <button
-                    type="button"
-                    data-testid="wrapped-next-slide-btn"
-                    onClick={goNextSlide}
-                    className="px-4 py-2 rounded-xl bg-white/[0.14] hover:bg-white/[0.22] border border-white/25 text-xs font-extrabold text-white inline-flex items-center gap-1 cursor-pointer"
-                  >
-                    Berikutnya
-                    <ChevronRight className="w-3.5 h-3.5" />
-                  </button>
-                ) : (
                   <button
                     type="button"
                     onClick={() => openStoryAt('intro')}
@@ -2370,8 +2357,8 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                     <RotateCcw className="w-3.5 h-3.5" />
                     Putar Ulang
                   </button>
-                )}
-              </div>
+                </div>
+              )}
             </div>
           </div>,
           document.body
