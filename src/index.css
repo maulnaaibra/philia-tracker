@@ -1720,3 +1720,12 @@ html[data-theme="light"][data-custom-card="true"] :is(#root, [data-mobile-bottom
   0% { opacity: 0; transform: translateY(14px) scale(0.97); }
   100% { opacity: 1; transform: translateY(0) scale(1); }
 }
+
+/* Cegah konten melebar keluar layar (mobile) */
+html, body, #root {
+  max-width: 100%;
+  overflow-x: clip;
+}
+.card-pro {
+  min-width: 0;
+}
