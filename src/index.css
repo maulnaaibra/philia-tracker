@@ -1991,6 +1991,21 @@ html[data-theme="dark"] .app-surface .bg-slate-100 {
   isolation: isolate;
 }
 
+/* Teks mengikuti warna aksen preset tema aktif */
+.pw-t-strong {
+  color: var(--pw-accent, #ffffff);
+  text-shadow: 0 2px 18px rgba(4, 10, 20, 0.5);
+}
+
+.pw-t-soft {
+  color: var(--pw-accent-soft, rgba(255, 255, 255, 0.78));
+  text-shadow: 0 1px 10px rgba(4, 10, 20, 0.35);
+}
+
+.pw-t-dim {
+  color: var(--pw-accent-dim, rgba(255, 255, 255, 0.56));
+}
+
 .pw-film-grain {
   position: absolute;
   inset: 0;
