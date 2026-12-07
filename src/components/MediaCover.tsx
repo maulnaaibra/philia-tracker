@@ -106,9 +106,12 @@ export const MediaCover: React.FC<MediaCoverProps> = ({
   }
 
   if (activeLogo && effectiveLogoSrc) {
-    const surfaceClass = activeLogo.lightPlate
-      ? 'media-logo-light-plate border border-slate-200/90'
-      : 'bg-slate-900/5 border border-slate-200/70';
+    const fullBleed = /app-icons\/[^/]+\.png(\?|$)/i.test(effectiveLogoSrc);
+    const surfaceClass = fullBleed
+      ? 'bg-transparent'
+      : activeLogo.lightPlate
+        ? 'media-logo-light-plate border border-slate-200/90'
+        : 'bg-slate-900/5 border border-slate-200/70';
     return (
       <div
         ref={containerRef}
@@ -128,7 +131,11 @@ export const MediaCover: React.FC<MediaCoverProps> = ({
               return { key: logoKey, stage: 2 };
             });
           }}
-          className="w-full h-full object-contain p-1"
+          className={
+            fullBleed
+              ? 'w-full h-full object-cover'
+              : 'w-full h-full object-contain p-1'
+          }
         />
       </div>
     );
