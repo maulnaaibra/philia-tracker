@@ -17,7 +17,8 @@ import {
 import { levelFromXp, logXp, type XpInfo } from '../utils/xp';
 
 export type WrappedPeriod = 'year' | 'month' | 'all';
-export type WrappedCardTheme = 'thermal' | 'sakura' | 'cyber' | 'gold';
+export type WrappedVisualStyle = 'velvet' | 'dusk' | 'fluted' | 'fjord' | 'noir';
+export type WrappedCardTheme = WrappedVisualStyle;
 export type WrappedSlideId =
   | 'intro'
   | 'minutes'
@@ -1028,55 +1029,82 @@ export function computePhiliaWrapped(
   };
 }
 
-export const WRAPPED_CARD_THEMES: Record<
-  WrappedCardTheme,
-  {
-    label: string;
-    bg: string;
-    glowA: string;
-    glowB: string;
-    glowC: string;
-    accent: string;
-    pillBg: string;
-  }
+export interface WrappedVisualStyleConfig {
+  label: string;
+  shortDesc: string;
+  swatchGradient: string;
+  bg: string;
+  glowA: string;
+  glowB: string;
+  glowC: string;
+  accent: string;
+  pillBg: string;
+  fluted?: boolean;
+}
+
+export const WRAPPED_VISUAL_STYLES: Record<
+  WrappedVisualStyle,
+  WrappedVisualStyleConfig
 > = {
-  thermal: {
-    label: 'Obsidian Mist',
-    bg: '#08090c',
-    glowA: 'rgba(54, 70, 96, 0.45)',
-    glowB: 'rgba(38, 48, 68, 0.42)',
-    glowC: 'rgba(72, 88, 114, 0.28)',
+  velvet: {
+    label: 'Velvet Orchid',
+    shortDesc: 'Obsidian & Sutera Ungu',
+    swatchGradient: 'linear-gradient(135deg, #07030f 0%, #2b0f4e 52%, #8a4fd1 100%)',
+    bg: '#06030c',
+    glowA: 'rgba(69, 20, 117, 0.56)',
+    glowB: 'rgba(138, 79, 209, 0.36)',
+    glowC: 'rgba(36, 9, 63, 0.5)',
+    accent: '#d8b4fe',
+    pillBg: 'rgba(216, 180, 254, 0.14)',
+  },
+  dusk: {
+    label: 'Equipp Dusk',
+    shortDesc: 'Midnight Navy & Amber',
+    swatchGradient: 'linear-gradient(135deg, #0d1526 0%, #3e232b 52%, #94522a 100%)',
+    bg: '#090d16',
+    glowA: 'rgba(24, 38, 68, 0.55)',
+    glowB: 'rgba(148, 82, 42, 0.42)',
+    glowC: 'rgba(62, 35, 43, 0.48)',
+    accent: '#e6b89c',
+    pillBg: 'rgba(230, 184, 156, 0.14)',
+  },
+  fluted: {
+    label: 'Fluted Glass',
+    shortDesc: 'Kaca Beralur Optik',
+    swatchGradient: 'linear-gradient(90deg, #0c162b 0%, #244787 28%, #1a2c56 50%, #586ab8 76%, #784a6d 100%)',
+    bg: '#070a12',
+    glowA: 'rgba(29, 59, 112, 0.54)',
+    glowB: 'rgba(73, 92, 166, 0.4)',
+    glowC: 'rgba(120, 74, 109, 0.34)',
+    accent: '#bfdbfe',
+    pillBg: 'rgba(191, 219, 254, 0.14)',
+    fluted: true,
+  },
+  fjord: {
+    label: 'Frosted Fjord',
+    shortDesc: 'Fjord Kabut & Mawar',
+    swatchGradient: 'linear-gradient(135deg, #0c1424 0%, #2a5c6a 52%, #7e5168 100%)',
+    bg: '#080e17',
+    glowA: 'rgba(42, 92, 106, 0.5)',
+    glowB: 'rgba(126, 81, 104, 0.38)',
+    glowC: 'rgba(22, 42, 66, 0.5)',
+    accent: '#b8dfe6',
+    pillBg: 'rgba(184, 223, 230, 0.14)',
+  },
+  noir: {
+    label: 'Denoise Noir',
+    shortDesc: 'Monokrom Film Klasik',
+    swatchGradient: 'linear-gradient(135deg, #06070a 0%, #1c222e 55%, #475569 100%)',
+    bg: '#06070a',
+    glowA: 'rgba(45, 54, 72, 0.52)',
+    glowB: 'rgba(30, 36, 48, 0.45)',
+    glowC: 'rgba(71, 85, 105, 0.32)',
     accent: '#cbd5e1',
-    pillBg: 'rgba(255, 255, 255, 0.1)',
-  },
-  sakura: {
-    label: 'Velvet Plum',
-    bg: '#0c080b',
-    glowA: 'rgba(84, 48, 68, 0.48)',
-    glowB: 'rgba(64, 38, 56, 0.4)',
-    glowC: 'rgba(116, 72, 92, 0.28)',
-    accent: '#e2c2ce',
-    pillBg: 'rgba(226, 194, 206, 0.14)',
-  },
-  cyber: {
-    label: 'Midnight Slate',
-    bg: '#070910',
-    glowA: 'rgba(42, 58, 92, 0.48)',
-    glowB: 'rgba(32, 48, 76, 0.42)',
-    glowC: 'rgba(64, 88, 124, 0.28)',
-    accent: '#a5b4fc',
-    pillBg: 'rgba(165, 180, 252, 0.14)',
-  },
-  gold: {
-    label: 'Smoked Bronze',
-    bg: '#0c0a08',
-    glowA: 'rgba(82, 62, 42, 0.48)',
-    glowB: 'rgba(58, 44, 30, 0.4)',
-    glowC: 'rgba(112, 86, 58, 0.28)',
-    accent: '#d6c2a5',
-    pillBg: 'rgba(214, 194, 165, 0.14)',
+    pillBg: 'rgba(203, 213, 225, 0.12)',
   },
 };
+
+export const WRAPPED_CARD_THEMES = WRAPPED_VISUAL_STYLES;
 
 function drawRoundRect(
   ctx: CanvasRenderingContext2D,
@@ -1091,11 +1119,30 @@ function drawRoundRect(
   ctx.closePath();
 }
 
+function loadPhiliaLogoImage(): Promise<HTMLImageElement | null> {
+  if (typeof Image === 'undefined') return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const img = new Image();
+    const timer = window.setTimeout(() => resolve(null), 1500);
+    img.onload = () => {
+      window.clearTimeout(timer);
+      resolve(img);
+    };
+    img.onerror = () => {
+      window.clearTimeout(timer);
+      resolve(null);
+    };
+    const baseUrl = import.meta.env.BASE_URL || '/';
+    img.src = `${baseUrl}philia-logo.svg`;
+  });
+}
+
 export async function exportWrappedCardPng(
   summary: WrappedSummary,
   theme: WrappedCardTheme,
   format: 'story' | 'wide' = 'story'
 ): Promise<void> {
+  const logoImg = await loadPhiliaLogoImage();
   const width = format === 'story' ? 1080 : 1600;
   const height = format === 'story' ? 1920 : 900;
   const canvas = document.createElement('canvas');
@@ -1106,7 +1153,7 @@ export async function exportWrappedCardPng(
     throw new Error('Canvas 2D context unavailable');
   }
 
-  const palette = WRAPPED_CARD_THEMES[theme];
+  const palette = WRAPPED_CARD_THEMES[theme] || WRAPPED_VISUAL_STYLES.velvet;
 
   // Obsidian background
   ctx.fillStyle = palette.bg;
@@ -1126,10 +1173,39 @@ export async function exportWrappedCardPng(
     ctx.fillRect(0, 0, width, height);
   }
 
+  // Optical vertical fluted-glass refraction ribs when selected
+  if (palette.fluted) {
+    const ribWidth = format === 'story' ? 32 : 38;
+    for (let rx = 0; rx < width; rx += ribWidth) {
+      const ribGrad = ctx.createLinearGradient(rx, 0, rx + ribWidth, 0);
+      ribGrad.addColorStop(0, 'rgba(255, 255, 255, 0.055)');
+      ribGrad.addColorStop(0.28, 'rgba(255, 255, 255, 0.014)');
+      ribGrad.addColorStop(0.58, 'rgba(5, 7, 13, 0.22)');
+      ribGrad.addColorStop(0.85, 'rgba(255, 255, 255, 0.02)');
+      ribGrad.addColorStop(1, 'rgba(255, 255, 255, 0.055)');
+      ctx.fillStyle = ribGrad;
+      ctx.fillRect(rx, 0, ribWidth, height);
+    }
+  }
+
   const pad = format === 'story' ? 72 : 64;
+  const headerLogoSize = format === 'story' ? 44 : 38;
+  let headerTextX = pad;
+  if (logoImg) {
+    ctx.save();
+    drawRoundRect(ctx, pad, pad, headerLogoSize, headerLogoSize, 10);
+    ctx.clip();
+    ctx.drawImage(logoImg, pad, pad, headerLogoSize, headerLogoSize);
+    ctx.restore();
+    headerTextX = pad + headerLogoSize + 14;
+  }
   ctx.fillStyle = '#ffffff';
   ctx.font = `800 ${format === 'story' ? 28 : 22}px system-ui, -apple-system, sans-serif`;
-  ctx.fillText(`PHILIA WRAPPED ${summary.year} • ${summary.periodLabel.toUpperCase()}`, pad, pad + 32);
+  ctx.fillText(
+    `PHILIA WRAPPED ${summary.year} • ${summary.periodLabel.toUpperCase()}`,
+    headerTextX,
+    pad + (logoImg ? Math.round(headerLogoSize * 0.68) : 32)
+  );
 
   ctx.fillStyle = palette.accent;
   ctx.font = `900 ${format === 'story' ? 68 : 52}px system-ui, -apple-system, sans-serif`;
@@ -1283,12 +1359,23 @@ export async function exportWrappedCardPng(
     // ignore grain overlay failure in headless environments
   }
 
-  // Watermark
+  // Watermark + official Philia logo badge
+  let watermarkX = pad;
+  if (logoImg) {
+    const wmSize = 24;
+    const wmY = height - 56;
+    ctx.save();
+    drawRoundRect(ctx, pad, wmY, wmSize, wmSize, 6);
+    ctx.clip();
+    ctx.drawImage(logoImg, pad, wmY, wmSize, wmSize);
+    ctx.restore();
+    watermarkX = pad + wmSize + 10;
+  }
   ctx.fillStyle = 'rgba(255,255,255,0.52)';
   ctx.font = '700 22px system-ui, -apple-system, sans-serif';
   ctx.fillText(
     `philiatracker.my.id • Philia Wrapped ${summary.year}`,
-    pad,
+    watermarkX,
     height - 38
   );
 

@@ -26,6 +26,7 @@ import {
 import toast from 'react-hot-toast';
 import { AppIcon } from './AppIcon';
 import { MediaCover } from './MediaCover';
+import { PhiliaLogo } from './PhiliaLogo';
 import { UserAvatar } from './UserAvatar';
 import { WrappedHubThumb } from './WrappedHubThumb';
 import {
@@ -34,6 +35,7 @@ import {
 } from './WrappedThermalCanvas';
 import { WrappedAudioEngine } from '../lib/wrappedAudio';
 import {
+  pickTrackForWrappedCue,
   resolveWrappedSoundtracks,
   WrappedSoundtrackPlayer,
   type WrappedSoundtrackTrack,
@@ -43,10 +45,12 @@ import {
   computePhiliaWrapped,
   exportWrappedCardPng,
   WRAPPED_CARD_THEMES,
+  WRAPPED_VISUAL_STYLES,
   type WrappedCardTheme,
   type WrappedPeriod,
   type WrappedSlideId,
   type WrappedSummary,
+  type WrappedVisualStyle,
 } from '../lib/wrappedAnalytics';
 import type { CommunityLearner } from '../lib/publicShowcase';
 import type { ImmersionLog } from '../types';
@@ -93,6 +97,26 @@ const SLIDE_SHADER_MODE: Record<WrappedSlideId, ThermalCanvasMode> = {
   'time-machine': 'warp',
   summary: 'arc',
 };
+
+const WRAPPED_STYLE_STORAGE_KEY = 'philia_wrapped_style_v1';
+const VALID_VISUAL_STYLES: WrappedVisualStyle[] = [
+  'velvet',
+  'dusk',
+  'fluted',
+  'fjord',
+  'noir',
+];
+
+function loadVisualStyle(): WrappedVisualStyle {
+  try {
+    const raw = window.localStorage.getItem(
+      WRAPPED_STYLE_STORAGE_KEY
+    ) as WrappedVisualStyle | null;
+    return raw && VALID_VISUAL_STYLES.includes(raw) ? raw : 'velvet';
+  } catch {
+    return 'velvet';
+  }
+}
 
 function loadSeenSlides(userId: string): WrappedSlideId[] {
   try {
@@ -179,7 +203,22 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
   const [navDirection, setNavDirection] = useState<'next' | 'prev'>('next');
   const [paused, setPaused] = useState(false);
   const [muted, setMuted] = useState(true);
-  const [cardTheme, setCardTheme] = useState<WrappedCardTheme>('thermal');
+  const [visualStyle, setVisualStyle] = useState<WrappedVisualStyle>(() =>
+    loadVisualStyle()
+  );
+  const [cardTheme, setCardTheme] = useState<WrappedCardTheme>(() =>
+    loadVisualStyle()
+  );
+
+  const selectVisualStyle = (nextStyle: WrappedVisualStyle) => {
+    setVisualStyle(nextStyle);
+    setCardTheme(nextStyle);
+    try {
+      window.localStorage.setItem(WRAPPED_STYLE_STORAGE_KEY, nextStyle);
+    } catch {
+      // ignore storage errors
+    }
+  };
   const [exportFormat, setExportFormat] = useState<'story' | 'wide'>('wide');
   const [exportingPng, setExportingPng] = useState(false);
   const [copiedSummary, setCopiedSummary] = useState(false);
@@ -192,6 +231,10 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
   const [currentTrack, setCurrentTrack] =
     useState<WrappedSoundtrackTrack | null>(null);
   const [loadingSoundtracks, setLoadingSoundtracks] = useState(false);
+  const [trackCueLabel, setTrackCueLabel] = useState<string>('Lagu Andalanmu');
+  const [spotlightMediaTitle, setSpotlightMediaTitle] = useState<string | null>(
+    null
+  );
 
   // Interactive slide states
   const [quizChoice, setQuizChoice] = useState<string | null>(null);
@@ -205,6 +248,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
 
   const sfxEngineRef = useRef<WrappedAudioEngine | null>(null);
   const trackPlayerRef = useRef<WrappedSoundtrackPlayer | null>(null);
+  const manualTrackLockRef = useRef<boolean>(false);
   const touchStartYRef = useRef<number | null>(null);
   const touchStartXRef = useRef<number | null>(null);
   const wheelLockRef = useRef<number>(0);
@@ -262,13 +306,16 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
     let alive = true;
     setLoadingSoundtracks(true);
     const sourceLogs = logs.length > 0 ? logs : [];
-    void resolveWrappedSoundtracks(sourceLogs, summary.topMedia)
+    void resolveWrappedSoundtracks(sourceLogs, summary.topMedia, {
+      firstLogTitle: summary.firstLog.title,
+      twinRecTitle: summary.communityTwin.recommendationTitle,
+    })
       .then((tracks) => {
         if (!alive) return;
         setSoundtracks(tracks);
         trackPlayerRef.current?.setTracks(tracks);
         if (tracks.length > 0) {
-          setCurrentTrack(tracks[0]);
+          setCurrentTrack((prev) => prev ?? tracks[0]);
         }
       })
       .finally(() => {
@@ -277,7 +324,12 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
     return () => {
       alive = false;
     };
-  }, [logs, summary.topMedia]);
+  }, [
+    logs,
+    summary.topMedia,
+    summary.firstLog.title,
+    summary.communityTwin.recommendationTitle,
+  ]);
 
   const activeSlideId = SLIDE_ORDER[slideIndex] ?? 'intro';
   const isInteractiveSlide =
@@ -302,6 +354,46 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
     trackPlayerRef.current?.stopPlayback();
     sfxEngineRef.current?.setMuted(true);
   }, [storyOpen]);
+
+  // Reset manual track override when navigating slides or spotlighting media
+  useEffect(() => {
+    manualTrackLockRef.current = false;
+  }, [slideIndex, spotlightMediaTitle]);
+
+  useEffect(() => {
+    if (activeSlideId !== 'top-media') {
+      setSpotlightMediaTitle(null);
+    }
+  }, [activeSlideId]);
+
+  // Smart slide-synchronized soundtrack selector
+  useEffect(() => {
+    if (!storyOpen || soundtracks.length === 0 || manualTrackLockRef.current) {
+      return;
+    }
+    const activeCardTitle =
+      activeSlideId === 'pack-rip' && packStage === 'deck'
+        ? (summary.collectibleDeck[packDeckIdx]?.title ?? null)
+        : null;
+    const decision = pickTrackForWrappedCue(soundtracks, {
+      slideId: activeSlideId,
+      packStage,
+      activeCardTitle,
+      spotlightMediaTitle,
+      summary,
+    });
+    if (!decision) return;
+    setTrackCueLabel(decision.cueLabel);
+    void trackPlayerRef.current?.switchToTrack(decision.track.id);
+  }, [
+    storyOpen,
+    activeSlideId,
+    packStage,
+    packDeckIdx,
+    spotlightMediaTitle,
+    soundtracks,
+    summary,
+  ]);
 
   const animatedMinutes = useAnimatedNumber(
     summary.totalMinutes,
@@ -329,12 +421,13 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
     return () => window.clearInterval(timer);
   }, [storyOpen, activeSlideId, quizChoice, summary.immersionAge.age]);
 
-  const beginAudioOnUserGesture = async () => {
+  const beginAudioOnUserGesture = async (initialTrackId?: string) => {
     const trackPlayer = trackPlayerRef.current;
     const sfx = sfxEngineRef.current;
     if (trackPlayer && trackPlayer.hasTracks()) {
       sfx?.setMuted(true);
-      const ok = await trackPlayer.startPlayback();
+      sfx?.setSfxMuted(false);
+      const ok = await trackPlayer.startPlayback(initialTrackId);
       setMuted(!ok);
     } else if (sfx) {
       sfx.setMuted(false);
@@ -344,6 +437,8 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
 
   const openStoryAt = (slideId: WrappedSlideId) => {
     const idx = Math.max(0, SLIDE_ORDER.indexOf(slideId));
+    manualTrackLockRef.current = false;
+    setSpotlightMediaTitle(null);
     setNavDirection('next');
     setSlideIndex(idx);
     setPaused(false);
@@ -354,7 +449,21 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
     setCardFlipped(false);
     setTilt({ rx: 0, ry: 0, gx: 50, gy: 50 });
     setStoryOpen(true);
-    void beginAudioOnUserGesture();
+
+    const initialCue = pickTrackForWrappedCue(soundtracks, {
+      slideId,
+      packStage: 'sealed',
+      activeCardTitle:
+        slideId === 'pack-rip'
+          ? (summary.collectibleDeck[0]?.title ?? null)
+          : null,
+      spotlightMediaTitle: null,
+      summary,
+    });
+    if (initialCue) {
+      setTrackCueLabel(initialCue.cueLabel);
+    }
+    void beginAudioOnUserGesture(initialCue?.track.id);
   };
 
   const closeStory = () => {
@@ -390,6 +499,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
     setMuted(nextMuted);
     if (trackPlayerRef.current?.hasTracks()) {
       sfxEngineRef.current?.setMuted(true);
+      sfxEngineRef.current?.setSfxMuted(nextMuted);
       void trackPlayerRef.current.setMuted(nextMuted).then((ok) => {
         if (!nextMuted && !ok) setMuted(true);
       });
@@ -400,8 +510,11 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
 
   const handleNextTrack = () => {
     if (!trackPlayerRef.current?.hasTracks()) return;
+    manualTrackLockRef.current = true;
+    setTrackCueLabel('Pilihan Manual');
     if (muted) {
       setMuted(false);
+      sfxEngineRef.current?.setSfxMuted(false);
       void trackPlayerRef.current.setMuted(false);
     }
     trackPlayerRef.current.next();
@@ -594,14 +707,20 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
       {/* Main Calm Dark Chiaroscuro + Steady Denoise Hero Banner */}
       <div className="pw-thermal-stage rounded-3xl border border-white/10 p-5 sm:p-8 shadow-2xl">
         <div className="absolute inset-0 pointer-events-none">
-          <WrappedThermalCanvas mode="waves" />
+          <WrappedThermalCanvas mode="waves" visualStyle={visualStyle} />
         </div>
 
         <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="space-y-3 max-w-2xl">
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-extrabold tracking-wider uppercase bg-black/55 border border-white/15 text-zinc-100">
-                <Sparkles className="w-3.5 h-3.5 text-zinc-300" />
+              <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-[11px] font-extrabold tracking-wider uppercase bg-black/55 border border-white/15 text-zinc-100">
+                <span
+                  data-testid="wrapped-philia-logo-hero"
+                  className="inline-flex shrink-0"
+                >
+                  <PhiliaLogo className="w-4 h-4 rounded" withShadow={false} />
+                </span>
+                <Sparkles className="w-3 h-3 text-zinc-300" />
                 Philia Wrapped {summary.year}
               </span>
               <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-black/45 border border-white/10 text-zinc-300">
@@ -667,6 +786,42 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                   {forceSample ? 'Pakai Data Asli' : 'Preview Data Penuh'}
                 </button>
               )}
+            </div>
+
+            {/* Curated Pinterest Dark Color & Texture Picker */}
+            <div
+              data-testid="wrapped-style-picker"
+              className="flex items-center gap-1.5 flex-wrap pt-1"
+            >
+              <span className="text-[11px] font-bold text-zinc-400 mr-1">
+                Warna &amp; Tekstur:
+              </span>
+              {VALID_VISUAL_STYLES.map((styleId) => {
+                const meta = WRAPPED_VISUAL_STYLES[styleId];
+                const active = visualStyle === styleId;
+                return (
+                  <button
+                    key={styleId}
+                    type="button"
+                    data-testid={`wrapped-style-option-${styleId}`}
+                    aria-pressed={active}
+                    title={`${meta.label} — ${meta.shortDesc}`}
+                    onClick={() => selectVisualStyle(styleId)}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border transition cursor-pointer ${
+                      active
+                        ? 'bg-white/15 border-white/55 text-white shadow-md'
+                        : 'bg-black/50 border-white/12 text-zinc-300 hover:border-white/30 hover:text-white'
+                    }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="w-3 h-3 rounded-full shrink-0 border border-white/25"
+                      style={{ background: meta.swatchGradient }}
+                    />
+                    <span>{meta.label}</span>
+                  </button>
+                );
+              })}
             </div>
 
             {/* Hub Resolved Soundtrack Preview Strip */}
@@ -758,14 +913,17 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
       {/* Calm Dark Matte Hub Grid ("Lanjut jelajahi Wrapped-mu") */}
       <div className="rounded-3xl bg-[#0b0c10] border border-white/[0.08] p-5 sm:p-7 space-y-5 shadow-xl text-white">
         <div className="flex items-center justify-between gap-2 flex-wrap">
-          <div>
-            <h3 className="text-lg sm:text-xl font-black tracking-tight text-white">
-              Lanjut jelajahi Wrapped-mu
-            </h3>
-            <p className="text-xs text-zinc-400 mt-0.5">
-              Pilih kartu mana saja untuk memutar story layar penuh dengan
-              soundtrack pilihan dari riwayatmu.
-            </p>
+          <div className="flex items-center gap-3">
+            <PhiliaLogo className="w-8 h-8 rounded-xl" />
+            <div>
+              <h3 className="text-lg sm:text-xl font-black tracking-tight text-white">
+                Lanjut jelajahi Wrapped-mu
+              </h3>
+              <p className="text-xs text-zinc-400 mt-0.5">
+                Pilih kartu mana saja untuk memutar story layar penuh dengan
+                soundtrack pintar yang menyesuaikan tiap babak.
+              </p>
+            </div>
           </div>
           <button
             type="button"
@@ -785,6 +943,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
             <WrappedHubThumb
               key={card.slideId}
               slideId={card.slideId}
+              visualStyle={visualStyle}
               title={card.title}
               subtitle={card.subtitle}
               seen={seenSet.has(card.slideId)}
@@ -858,6 +1017,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
               <div className="absolute inset-0 pointer-events-none overflow-hidden rounded-[inherit]">
                 <WrappedThermalCanvas
                   mode={SLIDE_SHADER_MODE[activeSlideId]}
+                  visualStyle={visualStyle}
                   paused={paused}
                 />
               </div>
@@ -899,17 +1059,28 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
 
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="px-3 py-1 rounded-full bg-black/55 border border-white/15 text-[11px] font-black tracking-wide text-zinc-100 shrink-0">
-                      PHILIA WRAPPED {summary.year}
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/55 border border-white/15 text-[11px] font-black tracking-wide text-zinc-100 shrink-0">
+                      <span
+                        data-testid="wrapped-philia-logo-player"
+                        className="inline-flex shrink-0"
+                      >
+                        <PhiliaLogo className="w-4 h-4 rounded" withShadow={false} />
+                      </span>
+                      <span>PHILIA WRAPPED {summary.year}</span>
                     </span>
                     <span className="text-xs font-mono text-zinc-300 shrink-0">
                       {slideIndex + 1}/{SLIDE_ORDER.length}
                     </span>
 
-                    {/* Live Personalized Soundtrack Pill */}
+                    {/* Live Smart Slide-Aware Soundtrack Pill */}
                     <div
                       data-testid="wrapped-soundtrack-pill"
-                      className="hidden sm:flex items-center gap-2 px-2.5 py-1 rounded-full bg-black/55 border border-white/15 text-xs min-w-0 max-w-[300px]"
+                      title={
+                        currentTrack
+                          ? `${trackCueLabel}: ${currentTrack.title} — ${currentTrack.artist}`
+                          : trackCueLabel
+                      }
+                      className="hidden sm:flex items-center gap-2 px-2.5 py-1 rounded-full bg-black/55 border border-white/15 text-xs min-w-0 max-w-[380px]"
                     >
                       {currentTrack?.artworkUrl ? (
                         <img
@@ -927,6 +1098,12 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                           <span className="pw-eq-bar pw-eq-bar-3 h-2 bg-zinc-200" />
                         </span>
                       )}
+                      <span
+                        data-testid="wrapped-soundtrack-cue"
+                        className="hidden lg:inline-block px-1.5 py-0.5 rounded bg-white/10 text-[9px] font-bold uppercase tracking-wider text-zinc-300 shrink-0 max-w-[125px] truncate"
+                      >
+                        {trackCueLabel}
+                      </span>
                       <span className="text-[11px] font-semibold text-zinc-100 truncate">
                         {currentTrack
                           ? `${currentTrack.title} — ${currentTrack.artist}`
@@ -947,6 +1124,33 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                   </div>
 
                   <div className="flex items-center gap-2">
+                    {/* Compact Live Texture/Color Switcher */}
+                    <div
+                      data-testid="wrapped-player-style-picker"
+                      className="flex items-center gap-1 px-2 py-1 rounded-full bg-black/55 border border-white/15"
+                    >
+                      {VALID_VISUAL_STYLES.map((styleId) => {
+                        const meta = WRAPPED_VISUAL_STYLES[styleId];
+                        const active = visualStyle === styleId;
+                        return (
+                          <button
+                            key={styleId}
+                            type="button"
+                            data-testid={`wrapped-player-style-${styleId}`}
+                            aria-label={`Tekstur ${meta.label}`}
+                            title={`${meta.label} — ${meta.shortDesc}`}
+                            onClick={() => selectVisualStyle(styleId)}
+                            className={`w-4 h-4 rounded-full border transition cursor-pointer ${
+                              active
+                                ? 'border-white scale-115 shadow'
+                                : 'border-white/25 opacity-75 hover:opacity-100'
+                            }`}
+                            style={{ background: meta.swatchGradient }}
+                          />
+                        );
+                      })}
+                    </div>
+
                     <button
                       type="button"
                       data-testid="wrapped-viewport-toggle"
@@ -1389,7 +1593,22 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                       </div>
 
                       {summary.topMedia[0] && (
-                        <div className="pw-stagger-2 p-4 rounded-3xl bg-black/65 border border-white/15 flex items-center gap-4 backdrop-blur-md">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSpotlightMediaTitle((prev) =>
+                              prev === summary.topMedia[0].title
+                                ? null
+                                : summary.topMedia[0].title
+                            )
+                          }
+                          title="Putar soundtrack yang cocok dengan media ini"
+                          className={`pw-stagger-2 w-full text-left p-4 rounded-3xl bg-black/65 border flex items-center gap-4 backdrop-blur-md transition cursor-pointer ${
+                            spotlightMediaTitle === summary.topMedia[0].title
+                              ? 'border-white/45 shadow-2xl'
+                              : 'border-white/15 hover:border-white/35'
+                          }`}
+                        >
                           <MediaCover
                             title={summary.topMedia[0].title}
                             category={summary.topMedia[0].category}
@@ -1409,35 +1628,55 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                               menit • {summary.topMedia[0].sharePct}% waktu
                             </div>
                           </div>
-                        </div>
+                          {spotlightMediaTitle === summary.topMedia[0].title && (
+                            <Volume2 className="w-4 h-4 text-zinc-200 shrink-0" />
+                          )}
+                        </button>
                       )}
                     </div>
 
                     <div className="space-y-2">
-                      {summary.topMedia.slice(1, 5).map((item, idx) => (
-                        <div
-                          key={`${item.category}-${item.title}`}
-                          className={`pw-stagger-${Math.min(5, idx + 2)} p-2.5 sm:p-3 rounded-2xl bg-black/55 border border-white/10 flex items-center gap-3`}
-                        >
-                          <span className="w-7 text-center font-mono text-sm font-black text-zinc-400">
-                            #{item.rank}
-                          </span>
-                          <MediaCover
-                            title={item.title}
-                            category={item.category}
-                            className="w-9 h-12 rounded-lg shrink-0"
-                          />
-                          <div className="min-w-0 flex-1">
-                            <div className="text-sm font-extrabold text-white truncate">
-                              {item.title}
+                      {summary.topMedia.slice(1, 5).map((item, idx) => {
+                        const isSpot = spotlightMediaTitle === item.title;
+                        return (
+                          <button
+                            key={`${item.category}-${item.title}`}
+                            type="button"
+                            onClick={() =>
+                              setSpotlightMediaTitle((prev) =>
+                                prev === item.title ? null : item.title
+                              )
+                            }
+                            title={`Putar soundtrack ${item.title}`}
+                            className={`pw-stagger-${Math.min(5, idx + 2)} w-full text-left p-2.5 sm:p-3 rounded-2xl bg-black/55 border flex items-center gap-3 transition cursor-pointer ${
+                              isSpot
+                                ? 'border-white/40 bg-black/75'
+                                : 'border-white/10 hover:border-white/30'
+                            }`}
+                          >
+                            <span className="w-7 text-center font-mono text-sm font-black text-zinc-400">
+                              #{item.rank}
+                            </span>
+                            <MediaCover
+                              title={item.title}
+                              category={item.category}
+                              className="w-9 h-12 rounded-lg shrink-0"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="text-sm font-extrabold text-white truncate">
+                                {item.title}
+                              </div>
+                              <div className="text-xs text-zinc-400">
+                                {item.categoryLabel} • {item.minutes}m (
+                                {item.sharePct}%)
+                              </div>
                             </div>
-                            <div className="text-xs text-zinc-400">
-                              {item.categoryLabel} • {item.minutes}m (
-                              {item.sharePct}%)
-                            </div>
-                          </div>
-                        </div>
-                      ))}
+                            {isSpot && (
+                              <Volume2 className="w-3.5 h-3.5 text-zinc-200 shrink-0" />
+                            )}
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
                 )}
@@ -1483,9 +1722,15 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                               }}
                             />
                             <div className="relative z-10 flex items-start justify-between">
-                              <span className="px-2.5 py-0.5 rounded bg-zinc-950 text-white text-[10px] font-black">
-                                5 KARTU #1–5
-                              </span>
+                              <div className="flex items-center gap-1.5">
+                                <PhiliaLogo
+                                  className="w-6 h-6 rounded-md border border-black/25"
+                                  withShadow={false}
+                                />
+                                <span className="px-2.5 py-0.5 rounded bg-zinc-950 text-white text-[10px] font-black">
+                                  5 KARTU #1–5
+                                </span>
+                              </div>
                               <span
                                 style={{ writingMode: 'vertical-rl' }}
                                 className="text-xs font-black tracking-widest text-zinc-950/85"
@@ -1912,14 +2157,36 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                     <div
                       data-testid="wrapped-summary-poster"
                       style={{
-                        backgroundColor: WRAPPED_CARD_THEMES[cardTheme].bg,
+                        backgroundColor: (
+                          WRAPPED_CARD_THEMES[cardTheme] ||
+                          WRAPPED_VISUAL_STYLES.velvet
+                        ).bg,
                       }}
                       className="pw-stagger-1 relative overflow-hidden rounded-3xl border border-white/15 p-5 space-y-4 shadow-2xl"
                     >
+                      <div
+                        className="absolute -inset-6 pointer-events-none pw-ambient-drift"
+                        style={{
+                          background: `radial-gradient(circle at 18% 16%, ${(WRAPPED_CARD_THEMES[cardTheme] || WRAPPED_VISUAL_STYLES.velvet).glowA}, transparent 60%), radial-gradient(circle at 86% 84%, ${(WRAPPED_CARD_THEMES[cardTheme] || WRAPPED_VISUAL_STYLES.velvet).glowB}, transparent 62%)`,
+                        }}
+                      />
+                      {(
+                        WRAPPED_CARD_THEMES[cardTheme] ||
+                        WRAPPED_VISUAL_STYLES.velvet
+                      ).fluted && <div className="pw-fluted-glass" />}
                       <div className="pw-denoise-grain" />
                       <div className="relative z-10 flex items-center justify-between">
-                        <span className="text-[11px] font-mono font-bold text-zinc-400">
-                          PHILIA WRAPPED {summary.year}
+                        <span className="inline-flex items-center gap-2 text-[11px] font-mono font-bold text-zinc-300">
+                          <span
+                            data-testid="wrapped-philia-logo-poster"
+                            className="inline-flex shrink-0"
+                          >
+                            <PhiliaLogo
+                              className="w-5 h-5 rounded-md"
+                              withShadow={false}
+                            />
+                          </span>
+                          <span>PHILIA WRAPPED {summary.year}</span>
                         </span>
                         <span className="text-[10px] font-black px-2.5 py-0.5 rounded bg-black/55 text-zinc-200 border border-white/15">
                           {summary.jlptLevel}
@@ -2002,15 +2269,17 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                             <button
                               key={tKey}
                               type="button"
-                              onClick={() => setCardTheme(tKey)}
-                              title={WRAPPED_CARD_THEMES[tKey].label}
+                              data-testid={`wrapped-poster-theme-${tKey}`}
+                              onClick={() => selectVisualStyle(tKey)}
+                              title={`${WRAPPED_CARD_THEMES[tKey].label} — ${WRAPPED_CARD_THEMES[tKey].shortDesc}`}
                               className={`w-7 h-7 rounded-full border-2 cursor-pointer transition ${
                                 cardTheme === tKey
                                   ? 'border-white scale-110'
-                                  : 'border-zinc-700 opacity-75'
+                                  : 'border-zinc-700 opacity-75 hover:opacity-100'
                               }`}
                               style={{
-                                background: WRAPPED_CARD_THEMES[tKey].accent,
+                                background:
+                                  WRAPPED_CARD_THEMES[tKey].swatchGradient,
                               }}
                             />
                           ))}

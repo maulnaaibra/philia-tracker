@@ -6,6 +6,7 @@
 export class WrappedAudioEngine {
   private ctx: AudioContext | null = null;
   private muted = true;
+  private sfxMuted = true;
   private loopTimer: number | null = null;
   private chordStep = 0;
 
@@ -29,8 +30,17 @@ export class WrappedAudioEngine {
     return this.muted;
   }
 
+  /** Atur mute khusus efek suara UI (sobek paket, flip kartu) tanpa menyalakan pad synth. */
+  public setSfxMuted(muted: boolean): void {
+    this.sfxMuted = muted;
+    if (!muted) {
+      this.ensureContext();
+    }
+  }
+
   public setMuted(muted: boolean): void {
     this.muted = muted;
+    this.sfxMuted = muted;
     if (muted) {
       this.stopAmbientLoop();
       return;
@@ -94,7 +104,7 @@ export class WrappedAudioEngine {
   }
 
   public playTick(): void {
-    if (this.muted) return;
+    if (this.sfxMuted) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime;
@@ -112,7 +122,7 @@ export class WrappedAudioEngine {
   }
 
   public playCardFlip(): void {
-    if (this.muted) return;
+    if (this.sfxMuted) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime;
@@ -130,7 +140,7 @@ export class WrappedAudioEngine {
   }
 
   public playReveal(): void {
-    if (this.muted) return;
+    if (this.sfxMuted) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
     const notes = [523.25, 659.25, 783.99, 987.77];
@@ -150,7 +160,7 @@ export class WrappedAudioEngine {
   }
 
   public playPackRip(): void {
-    if (this.muted) return;
+    if (this.sfxMuted) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime;

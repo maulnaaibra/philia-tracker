@@ -1,9 +1,14 @@
 import React from 'react';
 import { Check, Play } from 'lucide-react';
-import type { WrappedSlideId } from '../lib/wrappedAnalytics';
+import {
+  WRAPPED_VISUAL_STYLES,
+  type WrappedSlideId,
+  type WrappedVisualStyle,
+} from '../lib/wrappedAnalytics';
 
 interface WrappedHubThumbProps {
   slideId: WrappedSlideId;
+  visualStyle?: WrappedVisualStyle;
   title: string;
   subtitle: string;
   seen: boolean;
@@ -272,26 +277,64 @@ const renderMotif = (slideId: WrappedSlideId): React.ReactNode => {
   }
 };
 
+const SLIDE_DRIFT_DELAY: Record<WrappedSlideId, string> = {
+  intro: '0s',
+  minutes: '-2.1s',
+  quiz: '-4.4s',
+  categories: '-1.3s',
+  reading: '-5.6s',
+  'top-media': '-3.2s',
+  'pack-rip': '-6.5s',
+  atmosphere: '-1.8s',
+  twin: '-4.9s',
+  'time-machine': '-2.7s',
+  summary: '-7.1s',
+};
+
 export const WrappedHubThumb: React.FC<WrappedHubThumbProps> = ({
   slideId,
+  visualStyle = 'velvet',
   title,
   subtitle,
   seen,
   onClick,
 }) => {
-  const accentColor = TITLE_ACCENT[slideId];
+  const styleMeta =
+    WRAPPED_VISUAL_STYLES[visualStyle] || WRAPPED_VISUAL_STYLES.velvet;
+  const accentColor =
+    visualStyle === 'noir'
+      ? '#e2e8f0'
+      : slideId === 'intro' || slideId === 'summary'
+        ? styleMeta.accent
+        : TITLE_ACCENT[slideId];
+  const driftAlt = slideId.length % 2 === 1;
 
   return (
     <button
       type="button"
       data-testid={`wrapped-hub-card-${slideId}`}
       onClick={onClick}
-      className="group relative aspect-[3/4] min-h-[215px] rounded-[22px] bg-[#0b0c10] border border-white/[0.08] hover:border-white/25 overflow-hidden p-4 flex flex-col justify-center items-center text-center transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl cursor-pointer"
+      style={{ backgroundColor: styleMeta.bg }}
+      className="group relative aspect-[3/4] min-h-[215px] rounded-[22px] border border-white/[0.1] hover:border-white/28 overflow-hidden p-4 flex flex-col justify-center items-center text-center transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl cursor-pointer"
     >
+      {/* Selected Color Preset Animated Ambient Chiaroscuro Layer */}
+      <div
+        className={`absolute -inset-6 pointer-events-none ${
+          driftAlt ? 'pw-ambient-drift-alt' : 'pw-ambient-drift'
+        }`}
+        style={{
+          background: `radial-gradient(circle at 22% 18%, ${styleMeta.glowA} 0%, transparent 60%), radial-gradient(circle at 82% 84%, ${styleMeta.glowB} 0%, transparent 62%)`,
+          animationDelay: SLIDE_DRIFT_DELAY[slideId],
+        }}
+      />
+
       {/* Muted Dark Chiaroscuro Motif */}
       {renderMotif(slideId)}
 
-      {/* Steady Fine Denoise / Stipple Film Grain (Image 2 texture) */}
+      {/* Optional Fluted Glass Vertical Optical Ribs */}
+      {styleMeta.fluted && <div className="pw-fluted-glass" />}
+
+      {/* Steady Fine Denoise / Stipple Film Grain */}
       <div className="pw-denoise-grain" />
 
       {/* Center Vignette ensuring crisp calm typography */}

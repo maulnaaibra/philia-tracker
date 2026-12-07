@@ -1,6 +1,16 @@
 import { parseLogSourceAndMeta } from './mediaLogos';
-import type { WrappedMediaItem } from './wrappedAnalytics';
+import type {
+  WrappedMediaItem,
+  WrappedSlideId,
+  WrappedSummary,
+} from './wrappedAnalytics';
 import type { ImmersionLog } from '../types';
+
+export type WrappedTrackCueKind =
+  | 'signature'
+  | 'audio-favorite'
+  | 'media-ost'
+  | 'ambient';
 
 export interface WrappedSoundtrackTrack {
   id: string;
@@ -10,6 +20,8 @@ export interface WrappedSoundtrackTrack {
   previewUrl: string;
   sourceTitle: string;
   sourceReason: string;
+  matchKeys: string[];
+  cueKind: WrappedTrackCueKind;
   durationMs?: number;
 }
 
@@ -17,24 +29,60 @@ export interface SoundtrackQueryCandidate {
   query: string;
   sourceTitle: string;
   reason: string;
+  cueKind: WrappedTrackCueKind;
 }
 
 const GENERIC_MEDIA_NAME_RE =
-  /^(?:spotify(?:\s*[–-]\s*web player(?:\s*:\s*music for everyone)?)?|youtube(?:\s*music)?|apple\s*music|netflix|crunchyroll|bilibili|unknown|idle|browser|desktop|anki\s*review|podcast|audio)$/i;
+  /^(?:spotify(?:\s*[–-]\s*web player(?:\s*:\s*music for everyone)?)?|youtube(?:\s*music)?|apple\s*music|netflix|crunchyroll|bilibili|unknown|idle|browser|desktop|anki(?:\s*review)?|podcast|audio)$/i;
 
 function cleanAudioSearchTerm(rawTitle: string): string {
   return String(rawTitle || '')
-    .replace(/\s*\((?:episode|eps?\.?|chapter|ch\.?|bab|official[^)]*|mv|lyric[^)]*|audio|live[^)]*)\)\s*/gi, ' ')
+    .replace(
+      /\s*\((?:episode|eps?\.?|chapter|ch\.?|bab|official[^)]*|mv|lyric[^)]*|audio|live[^)]*|vol\.?\s*\d+)\)\s*/gi,
+      ' '
+    )
     .replace(/\s*\[[^\]]+\]\s*/g, ' ')
-    .replace(/\s*[–|-]\s*(?:youtube|spotify|web player|music\.youtube|soundcloud).*$/i, '')
+    .replace(
+      /\s*[–|-]\s*(?:youtube|spotify|web player|music\.youtube|soundcloud).*$/i,
+      ''
+    )
     .replace(/\s*:\s*listen to music.*$/i, '')
+    .replace(/\bvol\.?\s*\d+\b/gi, '')
     .replace(/\s+/g, ' ')
     .trim();
 }
 
+function normalizeMatchText(raw: string): string {
+  return cleanAudioSearchTerm(raw)
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]+/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function buildMatchKeys(
+  sourceTitle: string,
+  trackName?: string,
+  artistName?: string
+): string[] {
+  const keys = new Set<string>();
+  const add = (val?: string) => {
+    if (!val) return;
+    const norm = normalizeMatchText(val);
+    if (norm.length >= 2) keys.add(norm);
+    const shortColon = norm.split(':')[0]?.trim();
+    if (shortColon && shortColon.length >= 3) keys.add(shortColon);
+  };
+  add(sourceTitle);
+  add(trackName);
+  add(artistName);
+  return Array.from(keys);
+}
+
 export function extractSoundtrackQueries(
   logs: ImmersionLog[],
-  topMedia: WrappedMediaItem[]
+  topMedia: WrappedMediaItem[],
+  extras?: { firstLogTitle?: string; twinRecTitle?: string }
 ): SoundtrackQueryCandidate[] {
   const candidates: SoundtrackQueryCandidate[] = [];
   const seenQuery = new Set<string>();
@@ -42,7 +90,8 @@ export function extractSoundtrackQueries(
   const addCandidate = (
     query: string,
     sourceTitle: string,
-    reason: string
+    reason: string,
+    cueKind: WrappedTrackCueKind
   ) => {
     const clean = cleanAudioSearchTerm(query);
     if (!clean || clean.length < 2) return;
@@ -50,7 +99,12 @@ export function extractSoundtrackQueries(
     const key = clean.toLowerCase();
     if (seenQuery.has(key)) return;
     seenQuery.add(key);
-    candidates.push({ query: clean, sourceTitle: sourceTitle || clean, reason });
+    candidates.push({
+      query: clean,
+      sourceTitle: cleanAudioSearchTerm(sourceTitle) || clean,
+      reason,
+      cueKind,
+    });
   };
 
   // Priority 1: Audio / Listening / Spotify / YouTube Music logs sorted by minutes
@@ -83,27 +137,77 @@ export function extractSoundtrackQueries(
   const topAudioLogs = Array.from(audioScoreMap.values())
     .sort((a, b) => b.minutes - a.minutes)
     .slice(0, 3);
-  for (const item of topAudioLogs) {
-    addCandidate(item.title, item.title, 'Audio yang sering kamu dengar');
-  }
+  topAudioLogs.forEach((item, idx) => {
+    addCandidate(
+      item.title,
+      item.title,
+      idx === 0 ? 'Audio paling sering kamu dengar' : 'Favorit audio dari riwayatmu',
+      idx === 0 ? 'signature' : 'audio-favorite'
+    );
+  });
 
   // Priority 2: Top immersion media OSTs / themes
-  for (const media of topMedia.slice(0, 3)) {
-    if (GENERIC_MEDIA_NAME_RE.test(media.title)) continue;
-    addCandidate(
-      `${media.title} OST`,
-      media.title,
-      `Soundtrack ${media.title}`
-    );
-    addCandidate(media.title, media.title, `Soundtrack ${media.title}`);
+  for (const media of topMedia.slice(0, 4)) {
+    const cleanMedia = cleanAudioSearchTerm(media.title);
+    if (!cleanMedia || GENERIC_MEDIA_NAME_RE.test(cleanMedia)) continue;
+    if (media.category === 'audio' || media.category === 'listening') {
+      addCandidate(cleanMedia, cleanMedia, `Soundtrack ${cleanMedia}`, 'media-ost');
+    } else {
+      addCandidate(
+        `${cleanMedia} OST`,
+        cleanMedia,
+        `Soundtrack ${cleanMedia}`,
+        'media-ost'
+      );
+      addCandidate(cleanMedia, cleanMedia, `Soundtrack ${cleanMedia}`, 'media-ost');
+    }
   }
 
-  // Priority 3: Calm Japanese ambient / iconic soundtrack fallbacks
-  addCandidate('RADWIMPS Theme of Mitsuha', 'Theme of Mitsuha', 'Suasana Wrapped Jepang');
-  addCandidate('back number', 'back number', 'Rekomendasi musik Jepang');
-  addCandidate('Japanese lofi chill', 'Lo-Fi Jepang', 'Soundtrack fokus malam');
+  // Priority 3: First logged media & community twin recommendation
+  if (extras?.firstLogTitle) {
+    const cleanFirst = cleanAudioSearchTerm(extras.firstLogTitle);
+    if (cleanFirst && !GENERIC_MEDIA_NAME_RE.test(cleanFirst)) {
+      addCandidate(
+        `${cleanFirst} OST`,
+        cleanFirst,
+        `Tema pembuka: ${cleanFirst}`,
+        'media-ost'
+      );
+    }
+  }
+  if (extras?.twinRecTitle) {
+    const cleanTwin = cleanAudioSearchTerm(extras.twinRecTitle);
+    if (cleanTwin && !GENERIC_MEDIA_NAME_RE.test(cleanTwin)) {
+      addCandidate(
+        `${cleanTwin} OP`,
+        cleanTwin,
+        `Rekomendasi kembaran: ${cleanTwin}`,
+        'media-ost'
+      );
+    }
+  }
 
-  return candidates.slice(0, 6);
+  // Priority 4: Calm Japanese ambient / iconic soundtrack fallbacks
+  addCandidate(
+    'RADWIMPS Theme of Mitsuha',
+    'Theme of Mitsuha',
+    'Suasana Wrapped Jepang',
+    'ambient'
+  );
+  addCandidate(
+    'back number',
+    'back number',
+    'Rekomendasi musik Jepang',
+    'ambient'
+  );
+  addCandidate(
+    'Japanese lofi chill',
+    'Lo-Fi Jepang',
+    'Soundtrack fokus malam',
+    'ambient'
+  );
+
+  return candidates.slice(0, 9);
 }
 
 interface ItunesSearchResultItem {
@@ -115,7 +219,7 @@ interface ItunesSearchResultItem {
   trackTimeMillis?: number;
 }
 
-const SESSION_CACHE_KEY = 'philia_wrapped_tracks_v1';
+const SESSION_CACHE_KEY = 'philia_wrapped_tracks_v2';
 
 async function fetchItunesTrack(
   candidate: SoundtrackQueryCandidate
@@ -135,16 +239,20 @@ async function fetchItunesTrack(
         item.previewUrl.startsWith('https://')
     );
     if (!match || !match.previewUrl) return null;
+    const title = match.trackName || candidate.sourceTitle;
+    const artist = match.artistName || 'Soundtrack';
     return {
       id: String(match.trackId ?? candidate.query),
-      title: match.trackName || candidate.sourceTitle,
-      artist: match.artistName || 'Soundtrack',
+      title,
+      artist,
       artworkUrl: match.artworkUrl100
         ? match.artworkUrl100.replace('100x100bb', '200x200bb')
         : null,
       previewUrl: match.previewUrl,
       sourceTitle: candidate.sourceTitle,
       sourceReason: candidate.reason,
+      matchKeys: buildMatchKeys(candidate.sourceTitle, title, artist),
+      cueKind: candidate.cueKind,
       durationMs: match.trackTimeMillis,
     };
   } catch {
@@ -156,9 +264,10 @@ async function fetchItunesTrack(
 
 export async function resolveWrappedSoundtracks(
   logs: ImmersionLog[],
-  topMedia: WrappedMediaItem[]
+  topMedia: WrappedMediaItem[],
+  extras?: { firstLogTitle?: string; twinRecTitle?: string }
 ): Promise<WrappedSoundtrackTrack[]> {
-  const candidates = extractSoundtrackQueries(logs, topMedia);
+  const candidates = extractSoundtrackQueries(logs, topMedia, extras);
   if (candidates.length === 0) return [];
 
   const cacheSignature = candidates.map((c) => c.query).join('|');
@@ -180,12 +289,15 @@ export async function resolveWrappedSoundtracks(
   const resolved: WrappedSoundtrackTrack[] = [];
   const seenPreview = new Set<string>();
 
-  for (const cand of candidates) {
-    if (resolved.length >= 4) break;
-    const track = await fetchItunesTrack(cand);
-    if (track && !seenPreview.has(track.previewUrl)) {
-      seenPreview.add(track.previewUrl);
-      resolved.push(track);
+  for (let i = 0; i < candidates.length && resolved.length < 6; i += 3) {
+    const batch = candidates.slice(i, i + 3);
+    const settled = await Promise.all(batch.map((cand) => fetchItunesTrack(cand)));
+    for (const track of settled) {
+      if (resolved.length >= 6) break;
+      if (track && !seenPreview.has(track.previewUrl)) {
+        seenPreview.add(track.previewUrl);
+        resolved.push(track);
+      }
     }
   }
 
@@ -203,6 +315,177 @@ export async function resolveWrappedSoundtracks(
   return resolved;
 }
 
+export function findMatchingTrack(
+  tracks: WrappedSoundtrackTrack[],
+  rawTitle?: string | null
+): WrappedSoundtrackTrack | null {
+  if (!rawTitle || tracks.length === 0) return null;
+  const target = normalizeMatchText(rawTitle);
+  if (!target || GENERIC_MEDIA_NAME_RE.test(target)) return null;
+
+  const targetTokens = target.split(' ').filter((w) => w.length >= 3);
+
+  for (const track of tracks) {
+    for (const key of track.matchKeys) {
+      if (key === target || target.includes(key) || key.includes(target)) {
+        return track;
+      }
+    }
+  }
+
+  if (targetTokens.length > 0) {
+    for (const track of tracks) {
+      const hay = `${track.matchKeys.join(' ')} ${track.sourceTitle.toLowerCase()} ${track.title.toLowerCase()} ${track.artist.toLowerCase()}`;
+      if (targetTokens.some((tok) => hay.includes(tok))) {
+        return track;
+      }
+    }
+  }
+
+  return null;
+}
+
+export interface WrappedSoundtrackCueInput {
+  slideId: WrappedSlideId;
+  packStage?: 'sealed' | 'ripping' | 'deck' | 'grid';
+  activeCardTitle?: string | null;
+  spotlightMediaTitle?: string | null;
+  summary: WrappedSummary;
+}
+
+export interface WrappedTrackCueDecision {
+  track: WrappedSoundtrackTrack;
+  cueLabel: string;
+}
+
+/** Pilih soundtrack secara pintar sesuai konteks slide & media yang sedang disorot. */
+export function pickTrackForWrappedCue(
+  tracks: WrappedSoundtrackTrack[],
+  cue: WrappedSoundtrackCueInput
+): WrappedTrackCueDecision | null {
+  if (tracks.length === 0) return null;
+
+  if (cue.spotlightMediaTitle) {
+    const spotlightMatch = findMatchingTrack(tracks, cue.spotlightMediaTitle);
+    if (spotlightMatch) {
+      return {
+        track: spotlightMatch,
+        cueLabel: `Diputar: ${cleanAudioSearchTerm(cue.spotlightMediaTitle)}`,
+      };
+    }
+  }
+
+  const primaryTopMedia =
+    cue.summary.topMedia.find((m) => !GENERIC_MEDIA_NAME_RE.test(m.title))
+      ?.title ?? cue.summary.topMedia[0]?.title;
+
+  switch (cue.slideId) {
+    case 'intro':
+    case 'minutes':
+    case 'quiz':
+      return {
+        track: tracks[0],
+        cueLabel: 'Lagu Andalanmu',
+      };
+
+    case 'categories':
+    case 'reading': {
+      const act2 =
+        tracks.find((t, idx) => idx > 0 && t.cueKind === 'audio-favorite') ??
+        tracks[1] ??
+        tracks[0];
+      return {
+        track: act2,
+        cueLabel: 'Babak Persona & Baca',
+      };
+    }
+
+    case 'top-media': {
+      const topTrack =
+        findMatchingTrack(tracks, primaryTopMedia) ??
+        tracks.find((t) => t.cueKind === 'media-ost') ??
+        tracks[1] ??
+        tracks[0];
+      return {
+        track: topTrack,
+        cueLabel: primaryTopMedia
+          ? `OST ${cleanAudioSearchTerm(primaryTopMedia)}`
+          : 'Menyesuaikan #1 Media',
+      };
+    }
+
+    case 'pack-rip': {
+      if (cue.packStage === 'deck' && cue.activeCardTitle) {
+        const cardMatch = findMatchingTrack(tracks, cue.activeCardTitle);
+        if (!cardMatch) {
+          // Pertahankan lagu saat ini tanpa restart jika kartu tidak punya OST khusus
+          return null;
+        }
+        return {
+          track: cardMatch,
+          cueLabel: `Tema Kartu: ${cleanAudioSearchTerm(cue.activeCardTitle)}`,
+        };
+      }
+      const packTrack =
+        findMatchingTrack(tracks, primaryTopMedia) ??
+        tracks.find((t) => t.cueKind === 'media-ost') ??
+        tracks[0];
+      return {
+        track: packTrack,
+        cueLabel: 'Tema Paket Koleksi',
+      };
+    }
+
+    case 'twin': {
+      const twinMatch = findMatchingTrack(
+        tracks,
+        cue.summary.communityTwin.recommendationTitle
+      );
+      if (twinMatch) {
+        return {
+          track: twinMatch,
+          cueLabel: `Rekomendasi ${cue.summary.communityTwin.name}`,
+        };
+      }
+      const chillTrack =
+        tracks.find((t) => t.cueKind === 'ambient') ??
+        tracks[2] ??
+        tracks[1] ??
+        tracks[0];
+      return {
+        track: chillTrack,
+        cueLabel: 'Nuansa Kilas Balik',
+      };
+    }
+
+    case 'atmosphere':
+    case 'time-machine': {
+      const midChapterTrack =
+        tracks.find((t, idx) => idx >= 2 && t.cueKind === 'media-ost') ??
+        tracks.find((t) => t.cueKind === 'ambient') ??
+        tracks[2] ??
+        tracks[1] ??
+        tracks[0];
+      return {
+        track: midChapterTrack,
+        cueLabel: 'Nuansa Kilas Balik',
+      };
+    }
+
+    case 'summary':
+      return {
+        track: tracks[0],
+        cueLabel: 'Anthem Penutup',
+      };
+
+    default:
+      return {
+        track: tracks[0],
+        cueLabel: tracks[0].sourceReason,
+      };
+  }
+}
+
 export class WrappedSoundtrackPlayer {
   private audio: HTMLAudioElement | null = null;
   private tracks: WrappedSoundtrackTrack[] = [];
@@ -210,7 +493,11 @@ export class WrappedSoundtrackPlayer {
   private muted = true;
   private active = false;
   private fadeTimer: number | null = null;
-  private listeners = new Set<(track: WrappedSoundtrackTrack | null, idx: number) => void>();
+  private swapTimer: number | null = null;
+  private switchToken = 0;
+  private listeners = new Set<
+    (track: WrappedSoundtrackTrack | null, idx: number) => void
+  >();
 
   private ensureAudio(): HTMLAudioElement | null {
     if (typeof window === 'undefined' || typeof Audio === 'undefined') {
@@ -246,15 +533,19 @@ export class WrappedSoundtrackPlayer {
   }
 
   public setTracks(tracks: WrappedSoundtrackTrack[]): void {
-    const sameFirst =
-      tracks[0]?.previewUrl &&
-      this.tracks[0]?.previewUrl === tracks[0].previewUrl;
+    const prevUrl = this.tracks[this.currentIndex]?.previewUrl;
     this.tracks = tracks;
-    if (!sameFirst) {
-      this.currentIndex = 0;
-      if (this.active && !this.muted && tracks.length > 0) {
-        void this.playIndex(0);
+    if (prevUrl) {
+      const keepIdx = tracks.findIndex((t) => t.previewUrl === prevUrl);
+      if (keepIdx >= 0) {
+        this.currentIndex = keepIdx;
+        this.notify();
+        return;
       }
+    }
+    this.currentIndex = 0;
+    if (this.active && !this.muted && tracks.length > 0) {
+      void this.playIndex(0);
     }
     this.notify();
   }
@@ -267,7 +558,7 @@ export class WrappedSoundtrackPlayer {
     return this.tracks.length > 0;
   }
 
-  private fadeVolumeTo(target: number): void {
+  private fadeVolumeTo(target: number, durationMs = 420): void {
     const el = this.audio;
     if (!el) return;
     if (this.fadeTimer !== null) {
@@ -275,7 +566,7 @@ export class WrappedSoundtrackPlayer {
       this.fadeTimer = null;
     }
     const startVol = el.volume;
-    const steps = 12;
+    const steps = Math.max(4, Math.round(durationMs / 35));
     let step = 0;
     this.fadeTimer = window.setInterval(() => {
       step += 1;
@@ -298,6 +589,12 @@ export class WrappedSoundtrackPlayer {
 
   public async playIndex(index: number): Promise<boolean> {
     if (this.tracks.length === 0) return false;
+    this.switchToken += 1;
+    if (this.swapTimer !== null) {
+      window.clearTimeout(this.swapTimer);
+      this.swapTimer = null;
+    }
+
     this.currentIndex =
       ((index % this.tracks.length) + this.tracks.length) % this.tracks.length;
     const track = this.tracks[this.currentIndex];
@@ -314,23 +611,108 @@ export class WrappedSoundtrackPlayer {
     try {
       el.volume = 0.04;
       await el.play();
-      this.fadeVolumeTo(0.36);
+      this.fadeVolumeTo(0.36, 420);
       return true;
     } catch {
       return false;
     }
   }
 
-  public async startPlayback(): Promise<boolean> {
+  /**
+   * Berpindah ke lagu tertentu secara halus (crossfade) tanpa merestart lagu yang sama.
+   */
+  public async switchToTrack(trackId: string): Promise<boolean> {
+    if (this.tracks.length === 0) return false;
+    const targetIdx = this.tracks.findIndex((t) => t.id === trackId);
+    if (targetIdx < 0) return false;
+
+    const targetTrack = this.tracks[targetIdx];
+    const el = this.ensureAudio();
+    if (!el || !targetTrack) return false;
+
+    if (
+      targetIdx === this.currentIndex &&
+      el.src === targetTrack.previewUrl
+    ) {
+      if (this.active && !this.muted && el.paused) {
+        try {
+          el.volume = 0.04;
+          await el.play();
+          this.fadeVolumeTo(0.36, 360);
+        } catch {
+          return false;
+        }
+      }
+      return true;
+    }
+
+    const token = ++this.switchToken;
+    if (this.swapTimer !== null) {
+      window.clearTimeout(this.swapTimer);
+      this.swapTimer = null;
+    }
+
+    // Jika sedang mute atau belum aktif, cukup sinkronkan lagu agar pill tetap relevan
+    if (this.muted || !this.active || el.paused) {
+      this.currentIndex = targetIdx;
+      if (el.src !== targetTrack.previewUrl) {
+        el.src = targetTrack.previewUrl;
+        el.load();
+      }
+      this.notify();
+      return true;
+    }
+
+    this.fadeVolumeTo(0, 210);
+    await new Promise<void>((resolve) => {
+      this.swapTimer = window.setTimeout(() => {
+        this.swapTimer = null;
+        resolve();
+      }, 220);
+    });
+
+    if (token !== this.switchToken || this.muted || !this.active) {
+      return false;
+    }
+
+    this.currentIndex = targetIdx;
+    if (el.src !== targetTrack.previewUrl) {
+      el.src = targetTrack.previewUrl;
+      el.load();
+    }
+    this.notify();
+
+    try {
+      el.volume = 0.04;
+      await el.play();
+      this.fadeVolumeTo(0.36, 420);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  public async startPlayback(initialTrackId?: string): Promise<boolean> {
     this.active = true;
     this.muted = false;
+    if (initialTrackId) {
+      const idx = this.tracks.findIndex((t) => t.id === initialTrackId);
+      if (idx >= 0) {
+        this.currentIndex = idx;
+      }
+    }
     return this.playIndex(this.currentIndex);
   }
 
   public stopPlayback(): void {
     this.active = false;
+    this.switchToken += 1;
+    if (this.swapTimer !== null) {
+      window.clearTimeout(this.swapTimer);
+      this.swapTimer = null;
+    }
     if (this.audio) {
-      this.fadeVolumeTo(0);
+      this.fadeVolumeTo(0, 320);
     }
   }
 
@@ -339,10 +721,10 @@ export class WrappedSoundtrackPlayer {
     const el = this.audio;
     if (muted) {
       if (el) {
-        this.fadeVolumeTo(0);
+        this.fadeVolumeTo(0, 360);
         window.setTimeout(() => {
           if (this.muted && this.audio) this.audio.pause();
-        }, 420);
+        }, 400);
       }
       return true;
     }
@@ -362,9 +744,14 @@ export class WrappedSoundtrackPlayer {
 
   public dispose(): void {
     this.active = false;
+    this.switchToken += 1;
     if (this.fadeTimer !== null) {
       window.clearInterval(this.fadeTimer);
       this.fadeTimer = null;
+    }
+    if (this.swapTimer !== null) {
+      window.clearTimeout(this.swapTimer);
+      this.swapTimer = null;
     }
     if (this.audio) {
       this.audio.pause();
