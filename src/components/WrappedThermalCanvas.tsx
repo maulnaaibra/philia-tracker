@@ -226,9 +226,11 @@ void main() {
   float luma = clamp(dot(col, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
   col = clamp(col / (1.0 + luma * 0.55), 0.0, 1.0);
 
-  // Visible silky two-octave analog grain (matte denoise texture, zero grid/moire, never clouds colors)
-  float grainFine = hash21(gl_FragCoord.xy) - 0.5;
-  float grainSub = (hash21(gl_FragCoord.xy * 0.5 + 17.3) - 0.5) * 0.45;
+  // Crackly analog grain (kresek-kresek): re-seeded ~24x per second so it never looks frozen
+  float gFrame = mod(floor(u_time * 24.0), 23.0);
+  float grainFine = hash21(gl_FragCoord.xy + gFrame * vec2(13.0, 29.0)) - 0.5;
+  float grainSub =
+    (hash21(gl_FragCoord.xy * 0.5 + 17.3 + gFrame * vec2(7.0, 19.0)) - 0.5) * 0.45;
   float midWeight = 0.74 + 0.46 * sin(clamp(field * 3.14159, 0.0, 3.14159));
   col += (grainFine * grainAmp + grainSub * (grainAmp * 0.44)) * midWeight;
 
@@ -464,12 +466,15 @@ export const WrappedThermalCanvas: React.FC<WrappedThermalCanvasProps> = ({
       return () => resizeObserver?.disconnect();
     }
 
-    const grainTile = document.createElement('canvas');
-    grainTile.width = 128;
-    grainTile.height = 128;
-    const gctx = grainTile.getContext('2d');
-    if (gctx) {
-      const img = gctx.createImageData(128, 128);
+    // Crackly grain: 4 pre-baked noise tiles cycled ~20x/second (cheap enough for weak phones)
+    const grainTiles: CanvasPattern[] = [];
+    for (let t = 0; t < 4; t++) {
+      const tile = document.createElement('canvas');
+      tile.width = 128;
+      tile.height = 128;
+      const tctx = tile.getContext('2d');
+      if (!tctx) continue;
+      const img = tctx.createImageData(128, 128);
       for (let i = 0; i < img.data.length; i += 4) {
         const v = Math.floor(Math.random() * 255);
         img.data[i] = v;
@@ -477,9 +482,10 @@ export const WrappedThermalCanvas: React.FC<WrappedThermalCanvasProps> = ({
         img.data[i + 2] = v;
         img.data[i + 3] = 30;
       }
-      gctx.putImageData(img, 0, 0);
+      tctx.putImageData(img, 0, 0);
+      const pat = ctx2d.createPattern(tile, 'repeat');
+      if (pat) grainTiles.push(pat);
     }
-    const grainPattern = ctx2d.createPattern(grainTile, 'repeat');
 
     const drawSineRibbon = (
       w: number,
@@ -579,9 +585,16 @@ export const WrappedThermalCanvas: React.FC<WrappedThermalCanvasProps> = ({
         }
       }
 
-      if (grainPattern) {
-        ctx2d.fillStyle = grainPattern;
-        ctx2d.fillRect(0, 0, w, h);
+      if (grainTiles.length) {
+        const gStep = Math.floor(timeAcc * 20);
+        const gPattern = grainTiles[gStep % grainTiles.length];
+        const gx = (gStep * 41) % 128;
+        const gy = (gStep * 73) % 128;
+        ctx2d.save();
+        ctx2d.translate(-gx, -gy);
+        ctx2d.fillStyle = gPattern;
+        ctx2d.fillRect(0, 0, w + 128, h + 128);
+        ctx2d.restore();
       }
       rafId = requestAnimationFrame(renderFallback);
     };

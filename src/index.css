@@ -2163,13 +2163,64 @@ html[data-theme="dark"] .app-surface .bg-slate-100 {
 .pw-denoise-grain,
 .pw-film-grain {
   position: absolute;
-  inset: 0;
+  /* Overscan so the animated jitter never exposes a bare edge */
+  inset: -14%;
   pointer-events: none;
   z-index: 2;
   opacity: 0.28;
   mix-blend-mode: overlay;
   background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 260 260' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='dn'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23dn)' opacity='0.9'/%3E%3C/svg%3E");
   background-size: 260px 260px;
+  animation: pwGrainJitter 0.5s steps(1, end) infinite;
+  will-change: transform;
+}
+
+/* Living crackly grain (kresek-kresek): posisi noise diacak tiap ~45ms, bukan tekstur diam */
+@keyframes pwGrainJitter {
+  0% {
+    transform: translate3d(-28%, -24%, 0);
+  }
+  9% {
+    transform: translate3d(31%, 18%, 0);
+  }
+  18% {
+    transform: translate3d(-19%, 33%, 0);
+  }
+  27% {
+    transform: translate3d(26%, -31%, 0);
+  }
+  36% {
+    transform: translate3d(-33%, 12%, 0);
+  }
+  45% {
+    transform: translate3d(22%, 29%, 0);
+  }
+  54% {
+    transform: translate3d(-12%, -27%, 0);
+  }
+  63% {
+    transform: translate3d(34%, -16%, 0);
+  }
+  72% {
+    transform: translate3d(-25%, 21%, 0);
+  }
+  81% {
+    transform: translate3d(16%, -33%, 0);
+  }
+  90% {
+    transform: translate3d(-31%, -11%, 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pw-denoise-grain,
+  .pw-film-grain {
+    animation: none;
+    will-change: auto;
+  }
 }
 
 .pw-holo-foil {
