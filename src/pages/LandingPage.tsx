@@ -120,13 +120,15 @@ export const LandingPage: React.FC = () => {
   const [catalogPreview, setCatalogPreview] = useState<CatalogPreviewItem[]>(
     () => pickLandingPreview()
   );
+  const [catalogCycle, setCatalogCycle] = useState(0);
 
   useEffect(() => {
     const rotate = window.setInterval(() => {
       setCatalogPreview((prev) =>
         pickLandingPreview(new Set(prev.map((item) => item.id)))
       );
-    }, 12000);
+      setCatalogCycle((c) => c + 1);
+    }, 5000);
     return () => window.clearInterval(rotate);
   }, []);
   const [isSignUp, setIsSignUp] = useState(false);
@@ -855,7 +857,7 @@ export const LandingPage: React.FC = () => {
                   {t('landing.sectionCatalog', { count: CATALOG_TOTAL.toLocaleString('id-ID') })}
                 </h2>
                 <p className="text-sm font-medium text-slate-600 app-canvas-subtitle">
-                  Berikut 6 contoh acak (berganti tiap 12 detik) dari Novel, Anime, Manga,
+                  Berikut 6 contoh acak (berganti tiap 5 detik) dari Novel, Anime, Manga,
                   Visual Novel, Drama TV hingga Podcast. Masuk ke akun untuk
                   mencari, membaca dengan Philia, dan mencatat progres.
                 </p>
@@ -867,11 +869,12 @@ export const LandingPage: React.FC = () => {
             </div>
 
             <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {catalogPreview.map((item) => (
+              {catalogPreview.map((item, previewIndex) => (
                 <article
-                  key={item.id}
+                  key={`${catalogCycle}-${item.id}`}
+                  style={{ animationDelay: `${previewIndex * 55}ms` }}
                   aria-label={`Preview ${item.title}`}
-                  className="card-pro p-4 flex items-start gap-3.5 select-none pointer-events-none cursor-default"
+                  className="card-pro landing-preview-card p-4 flex items-start gap-3.5 select-none pointer-events-none cursor-default"
                 >
                   <MediaCover
                     title={item.title}
