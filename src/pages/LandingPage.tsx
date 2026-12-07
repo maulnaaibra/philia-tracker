@@ -67,39 +67,46 @@ interface CatalogPreviewItem {
   isNsfw?: boolean;
 }
 
-const PREVIEW_SHOWCASE_IDS = [
-  '2065345633-3',
-  '1019246469-3',
-  '1293737411-2',
-  '1514303440-1',
-  '1215607333-3',
-  '304582628-1',
-] as const;
+const LANDING_PREVIEW_SECTIONS = [
+  'Novels',
+  'Anime',
+  'Manga',
+  'Visual Novels',
+  'Drama & TV',
+  'Podcasts',
+  'Movies',
+  'Video Games',
+  'YouTube',
+  'VTubers',
+];
 
-const LANDING_CATALOG_PREVIEW: CatalogPreviewItem[] = (() => {
-  const all = rawCatalog as CatalogPreviewItem[];
-  const byId = new Map(all.map((item) => [item.id, item]));
-  const picked: CatalogPreviewItem[] = [];
-  const usedIds = new Set<string>();
-
-  for (const id of PREVIEW_SHOWCASE_IDS) {
-    const match = byId.get(id);
-    if (match && !match.isNsfw) {
-      picked.push(match);
-      usedIds.add(match.id);
-    }
-  }
-
+function pickLandingPreview(excludeIds: Set<string> = new Set()): CatalogPreviewItem[] {
+  const all = (rawCatalog as CatalogPreviewItem[]).filter((item) => !item.isNsfw);
+  const bySection = new Map<string, CatalogPreviewItem[]>();
   for (const item of all) {
-    if (picked.length >= 6) break;
-    if (!item.isNsfw && !usedIds.has(item.id)) {
-      picked.push(item);
-      usedIds.add(item.id);
-    }
+    const list = bySection.get(item.section) ?? [];
+    list.push(item);
+    bySection.set(item.section, list);
   }
 
-  return picked.slice(0, 6);
-})();
+  const sections = [...LANDING_PREVIEW_SECTIONS];
+  for (let i = sections.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [sections[i], sections[j]] = [sections[j], sections[i]];
+  }
+
+  const picked: CatalogPreviewItem[] = [];
+  for (const section of sections) {
+    if (picked.length >= 6) break;
+    const list = bySection.get(section) ?? [];
+    if (list.length === 0) continue;
+    const fresh = list.filter((item) => !excludeIds.has(item.id));
+    const pool = fresh.length > 0 ? fresh : list;
+    picked.push(pool[Math.floor(Math.random() * pool.length)]);
+  }
+
+  return picked;
+}
 
 export const LandingPage: React.FC = () => {
   const { t } = useI18n();
@@ -110,6 +117,18 @@ export const LandingPage: React.FC = () => {
 
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [catalogPreview, setCatalogPreview] = useState<CatalogPreviewItem[]>(
+    () => pickLandingPreview()
+  );
+
+  useEffect(() => {
+    const rotate = window.setInterval(() => {
+      setCatalogPreview((prev) =>
+        pickLandingPreview(new Set(prev.map((item) => item.id)))
+      );
+    }, 12000);
+    return () => window.clearInterval(rotate);
+  }, []);
   const [isSignUp, setIsSignUp] = useState(false);
   const [loginMethod, setLoginMethod] = useState<'email' | 'phone'>('email');
   const [fullName, setFullName] = useState('');
@@ -836,19 +855,19 @@ export const LandingPage: React.FC = () => {
                   {t('landing.sectionCatalog', { count: CATALOG_TOTAL.toLocaleString('id-ID') })}
                 </h2>
                 <p className="text-sm font-medium text-slate-600 app-canvas-subtitle">
-                  Berikut 6 contoh tampilan media dari Novel, Anime, Manga,
+                  Berikut 6 contoh acak (berganti tiap 12 detik) dari Novel, Anime, Manga,
                   Visual Novel, Drama TV hingga Podcast. Masuk ke akun untuk
                   mencari, membaca dengan Philia, dan mencatat progres.
                 </p>
               </div>
               <span className="self-start sm:self-auto px-3 py-1 rounded-full bg-white/95 border border-slate-200 text-[11px] font-bold text-slate-500 inline-flex items-center gap-1.5 shrink-0">
                 <Lock className="w-3 h-3 text-rose-600" />
-                Hanya Tampilan Preview (6 Item)
+                Hanya Tampilan Preview (6 acak)
               </span>
             </div>
 
             <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {LANDING_CATALOG_PREVIEW.map((item) => (
+              {catalogPreview.map((item) => (
                 <article
                   key={item.id}
                   aria-label={`Preview ${item.title}`}
