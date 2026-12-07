@@ -3537,6 +3537,18 @@ export const JapaneseNovelReaderModal: React.FC<
     };
   }, [contentZoom]);
 
+  // Ctrl/Cmd + scroll = zoom teks saja (jangan zoom seluruh halaman/browser).
+  useEffect(() => {
+    const onWheel = (event: WheelEvent) => {
+      if (!event.ctrlKey && !event.metaKey) return;
+      event.preventDefault();
+      const step = event.deltaY > 0 ? -0.1 : 0.1;
+      applyContentZoom(contentZoom + step);
+    };
+    window.addEventListener('wheel', onWheel, { passive: false });
+    return () => window.removeEventListener('wheel', onWheel);
+  }, [contentZoom]);
+
   const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
     if (prefs.readingMode === 'paginated') {
       if (Math.abs(e.deltaY) < 8 && Math.abs(e.deltaX) < 8) return;
