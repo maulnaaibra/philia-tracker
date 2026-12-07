@@ -108,6 +108,7 @@ import {
   type JlptLevelSetting,
 } from '../utils/stats';
 import { LiveStopwatch } from '../components/LiveStopwatch';
+import { LiveSessionCard } from '../components/LiveSessionCard';
 import { LogModal } from '../components/LogModal';
 import { ActivityHeatmap } from '../components/ActivityHeatmap';
 import { ChartsSection } from '../components/ChartsSection';
@@ -2007,6 +2008,14 @@ export const DashboardPage: React.FC = () => {
                   <div>{renderDeltaBadge(stats.monthly.deltas.totalPct)}</div>
                 </div>
               </div>
+            </div>
+
+            <div className="animate-fade-up delay-2">
+              <LiveSessionCard
+                logs={logs}
+                userId={user?.id ?? ''}
+                onSaved={() => setLogsVersion((v) => v + 1)}
+              />
             </div>
 
             <div className="animate-fade-up delay-3">
