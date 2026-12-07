@@ -296,6 +296,7 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
   } | null>(null);
   const autoPlayTrackRef = useRef(false);
   const lastFilePersistMsRef = useRef(0);
+  const pendingAutoAiSyncRef = useRef(false);
 
   const [tracks, setTracks] = useState<StoredAudiobookTrack[]>([]);
   const [loadingTracks, setLoadingTracks] = useState(false);
@@ -1517,8 +1518,13 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
       if (!trackingPrefs.liveTracking) {
         updateTrackingPrefs({ liveTracking: true });
       }
+      if (hasAudioAiKey) {
+        pendingAutoAiSyncRef.current = true;
+      }
       toast.success(
-        `${files.length} file audiobook disimpan & Live Tracking teks aktif! Klik paragraf mana saja untuk loncat ke sana.`
+        `${files.length} file audiobook disimpan & Live Tracking teks aktif!${
+          hasAudioAiKey ? ' Sinkron AI dijalankan otomatis…' : ' Klik paragraf mana saja untuk loncat ke sana.'
+        }`
       );
     } catch (err: unknown) {
       toast.error(
@@ -1549,8 +1555,13 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
       if (!trackingPrefs.liveTracking) {
         updateTrackingPrefs({ liveTracking: true });
       }
+      if (hasAudioAiKey) {
+        pendingAutoAiSyncRef.current = true;
+      }
       toast.success(
-        'URL audio ditambahkan & Live Tracking teks aktif! Klik paragraf mana saja untuk loncat ke sana.'
+        `URL audio ditambahkan & Live Tracking teks aktif!${
+          hasAudioAiKey ? ' Sinkron AI dijalankan otomatis…' : ' Klik paragraf mana saja untuk loncat ke sana.'
+        }`
       );
     } catch (err: unknown) {
       toast.error(
@@ -2116,6 +2127,13 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
           setFileDuration(dur);
           el.playbackRate = filePlaybackRate;
           el.volume = fileVolume;
+
+          if (pendingAutoAiSyncRef.current && hasAudioAiKey) {
+            pendingAutoAiSyncRef.current = false;
+            window.setTimeout(() => {
+              void handleAiAudioSync();
+            }, 900);
+          }
 
           const pendingJump = pendingTrackJumpParaRef.current;
           if (pendingJump && activeTrack && pendingJump.trackId === activeTrack.id) {
