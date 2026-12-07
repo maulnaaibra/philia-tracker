@@ -316,6 +316,31 @@ let lastWindow = {
 };
 let openWindows = [];
 let activeSession = null;
+
+// Resume: kalau media yang sama muncul lagi dalam 30 menit, timer tidak
+// mulai dari nol (dulu bikin kelihatan "berhenti lalu refresh").
+const SESSION_RESUME_WINDOW_MS = 30 * 60 * 1000;
+let sessionCarry = null;
+
+function sessionBaseTitle(title) {
+  return String(title || "")
+    .replace(/\s*\((?:episode|eps?\.?|chapter|ch\.?|bab)\s*\d+\)\s*$/i, "")
+    .replace(/\s*[(\[]?(?:episode|eps?\.?|chapter|bab)\s*\d+[)\]]?\s*$/i, "")
+    .trim()
+    .toLowerCase();
+}
+
+function sessionIdentity(session) {
+  if (!session) return "";
+  return `${String(session.category || "").toLowerCase()}|${sessionBaseTitle(session.title)}`;
+}
+
+function resumeCarryFor(session) {
+  if (!sessionCarry) return null;
+  if (Date.now() - sessionCarry.endedAt > SESSION_RESUME_WINDOW_MS) return null;
+  return sessionCarry.key === sessionIdentity(session) ? sessionCarry : null;
+}
+
 let pinnedTarget = null; // { process, title, category, ruleName }
 let catalogHint = null; // { title, category, url, expiresAt }
 let lastFocusedImmersionKey = null; // "process::category"
@@ -636,6 +661,18 @@ function commitActiveSession(force = false) {
   let committed = null;
   if (extraMinutes > 0) {
     committed = enqueuePendingMinutes(activeSession, extraMinutes);
+  }
+
+  if (activeSession) {
+    const parsedStart = Date.parse(activeSession.startedAt || "");
+    const activeMs = Number.isFinite(parsedStart)
+      ? Math.max(0, Date.now() - parsedStart)
+      : Math.max(0, Number(activeSession.activeSeconds || 0) * 1000);
+    sessionCarry = {
+      key: sessionIdentity(activeSession),
+      activeMs,
+      endedAt: Date.now(),
+    };
   }
 
   activeSession = null;
@@ -1170,6 +1207,27 @@ function handleWindowSample(sample) {
   }
   const isIdle = idle >= effectiveIdleLimit;
 
+  // Lagi buka dashboard Philia: media pasif yang benar-benar baru terdeteksi
+  // (mis. Spotify/MPV masih jalan) tetap dihitung, biar tidak "berhenti".
+  if (
+    !rule &&
+    activeSession &&
+    trackingEnabled &&
+    !isIdle &&
+    isTrackerDashboardWindow(fgTitle) &&
+    PASSIVE_MEDIA_CATEGORIES.has(activeSession.category) &&
+    Date.now() - Number(activeSession.lastRealMatchAt || 0) < 3 * 60 * 1000
+  ) {
+    rule = {
+      id: activeSession.ruleId,
+      name: activeSession.ruleName,
+      category: activeSession.category,
+    };
+    targetProc = activeSession.process;
+    targetTitle = activeSession.title;
+    source = 'background';
+  }
+
   if (!trackingEnabled || isIdle || !rule) {
     // If user is simply checking the ImmersionTrack dashboard tab, don't kill the active session!
     if (
@@ -1190,7 +1248,7 @@ function handleWindowSample(sample) {
           String(activeSession.process || '').toLowerCase()
       );
       const commitAfterSeconds = procStillOpen
-        ? Number(config.inactivityCommitSeconds || 180)
+        ? Math.max(Number(config.inactivityCommitSeconds || 180), 900)
         : 15;
       if (awaySeconds >= commitAfterSeconds) {
         commitActiveSession(false);
@@ -1201,6 +1259,14 @@ function handleWindowSample(sample) {
   }
 
   awaySeconds = 0;
+
+  if (activeSession) {
+    if (!isTrackerDashboardWindow(fgTitle)) {
+      activeSession.lastRealMatchAt = now;
+    } else if (source !== 'background') {
+      activeSession.lastRealMatchAt = now;
+    }
+  }
 
   const graceMs =
     Math.max(120, Number(config.inactivityCommitSeconds || 180)) * 1000;
@@ -1287,7 +1353,7 @@ function handleWindowSample(sample) {
     commitActiveSession(false);
   }
 
-  activeSession = {
+  const freshSession = {
     title: displayTitle,
     episode: extractEpisodeNumber(displayTitle),
     chapter: extractChapterNumber(displayTitle),
@@ -1306,7 +1372,18 @@ function handleWindowSample(sample) {
     activeSeconds: deltaSec,
     uncommittedSeconds: deltaSec,
     checkpointedMinutes: 0,
+    lastRealMatchAt: now,
   };
+  const carry = resumeCarryFor(freshSession);
+  if (carry) {
+    freshSession.startedAt = new Date(now - carry.activeMs).toISOString();
+  }
+  activeSession = freshSession;
+  if (carry) {
+    console.log(
+      `[Resume] ${freshSession.category} | ${freshSession.title} (lanjut ${Math.round(carry.activeMs / 60000)}m)`
+    );
+  }
 }
 
 function startWindowsWatcher() {
@@ -1702,7 +1779,7 @@ async function handleRequest(req, res) {
     reclaimExpiredClaims();
     sendJson(req, res, 200, {
       ok: true,
-      version: '2.3.6',
+      version: '2.3.7',
       deviceName: DEVICE_NAME,
       platform: process.platform,
       trackingEnabled,
@@ -1784,7 +1861,7 @@ async function handleRequest(req, res) {
     reclaimExpiredClaims();
     sendJson(req, res, 200, {
       ok: true,
-      version: '2.3.6',
+      version: '2.3.7',
       deviceName: DEVICE_NAME,
       trackingEnabled,
       uptimeSeconds: Math.round((Date.now() - STARTED_AT) / 1000),
@@ -1873,6 +1950,12 @@ async function handleRequest(req, res) {
           uncommittedSeconds: 1,
           checkpointedMinutes: 0,
         };
+        const manualCarry = resumeCarryFor(activeSession);
+        if (manualCarry) {
+          activeSession.startedAt = new Date(
+            Date.now() - manualCarry.activeMs
+          ).toISOString();
+        }
       }
 
       sendJson(req, res, 200, {
@@ -1936,6 +2019,12 @@ async function handleRequest(req, res) {
           uncommittedSeconds: 1,
           checkpointedMinutes: 0,
         };
+        const manualCarry = resumeCarryFor(activeSession);
+        if (manualCarry) {
+          activeSession.startedAt = new Date(
+            Date.now() - manualCarry.activeMs
+          ).toISOString();
+        }
       }
 
       sendJson(req, res, 200, {

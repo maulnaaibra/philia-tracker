@@ -245,14 +245,22 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
       window.removeEventListener('beforeinstallprompt', onBeforeInstall);
   }, []);
 
+  const lastSessionIdentityRef = useRef('');
   useEffect(() => {
-    const remoteSec = companionStatus?.activeSession?.activeSeconds ?? 0;
-    setLiveElapsedSec(remoteSec);
-  }, [
-    companionStatus?.activeSession?.activeSeconds,
-    companionStatus?.activeSession?.title,
-    companionStatus?.activeSession?.startedAt,
-  ]);
+    const session = companionStatus?.activeSession;
+    const remoteSec = session?.activeSeconds ?? 0;
+    const identity = session
+      ? `${session.title}|${session.category}|${session.startedAt}`
+      : '';
+    const changed = identity !== lastSessionIdentityRef.current;
+    lastSessionIdentityRef.current = identity;
+    setLiveElapsedSec((prev) => {
+      if (!session) return 0;
+      if (changed) return remoteSec;
+      // Jangan mundur cuma karena polling datang sedikit lebih lambat.
+      return Math.max(prev, remoteSec);
+    });
+  }, [companionStatus?.activeSession]);
 
   useEffect(() => {
     if (
@@ -753,7 +761,7 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
       ? `${idleSecondsValue} dtk`
       : `${Math.floor(idleSecondsValue / 60)} mnt`;
 
-  const LATEST_AGENT_VERSION = '2.3.6';
+  const LATEST_AGENT_VERSION = '2.3.7';
   const compareVersions = (a: string, b: string) => {
     const pa = a.split('.').map((n) => Number(n) || 0);
     const pb = b.split('.').map((n) => Number(n) || 0);
@@ -948,6 +956,21 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
                       </span>
                       <span className="text-emerald-700 font-medium">
                         Cocok: {lastWindow.matchedRule}
+                      </span>
+                    </div>
+                  </>
+                ) : activeSession && activeMeta ? (
+                  <>
+                    <div className="text-sm font-semibold text-slate-900 truncate">
+                      {activeSession.title}
+                    </div>
+                    <div className="flex items-center gap-2 text-xs text-slate-500 flex-wrap">
+                      <span className="px-2 py-0.5 rounded-md bg-white border border-slate-200 font-mono text-slate-700">
+                        {activeSession.process || 'unknown'}
+                      </span>
+                      <span className="text-sky-700 font-medium">
+                        Direkam di background
+                        {lastWindowIsOwnSite ? ' (kamu di halaman Philia)' : ''}
                       </span>
                     </div>
                   </>
