@@ -159,12 +159,12 @@ export const LogModal: React.FC<LogModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto animate-fade-in">
+    <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-start sm:items-center justify-center p-0 sm:p-4 overflow-y-auto overscroll-contain animate-fade-in">
       <div
         role="dialog"
         aria-modal="true"
         aria-label={editingLog ? t('log.editTitle') : t('log.title')}
-        className="w-full max-w-lg rounded-2xl bg-white border border-slate-200 p-6 shadow-2xl my-auto animate-scale-in"
+        className="w-full max-w-lg rounded-t-2xl sm:rounded-2xl bg-white border border-slate-200 p-4 sm:p-6 shadow-2xl animate-scale-in max-h-[92dvh] overflow-y-auto overscroll-contain"
       >
         <div className="flex items-center justify-between mb-5">
           <div className="flex items-center gap-2.5 flex-wrap">

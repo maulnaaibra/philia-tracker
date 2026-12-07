@@ -47,10 +47,27 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({
 }) => {
   const [rows, setRows] = useState<MessageRow[]>([]);
   const [profiles, setProfiles] = useState<Record<string, PeerProfile>>({});
-  const [activePeer, setActivePeer] = useState<string | null>(
-    initialPeerId ?? null
-  );
+  const [activePeer, setActivePeer] = useState<string | null>(() => {
+    if (initialPeerId) return initialPeerId;
+    try {
+      return localStorage.getItem('philia_last_peer_v1') || null;
+    } catch {
+      return null;
+    }
+  });
   const [thread, setThread] = useState<MessageRow[]>([]);
+
+  useEffect(() => {
+    try {
+      if (activePeer) {
+        localStorage.setItem('philia_last_peer_v1', activePeer);
+      } else {
+        localStorage.removeItem('philia_last_peer_v1');
+      }
+    } catch {
+      // abaikan
+    }
+  }, [activePeer]);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [attachment, setAttachment] = useState<{

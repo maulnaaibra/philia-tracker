@@ -1632,7 +1632,7 @@ export const DashboardPage: React.FC = () => {
           onOpenGuide={() => setGuideOpen(true)}
         />
 
-        <main className="flex-1 min-w-0 max-w-6xl mx-auto px-3 sm:px-6 py-4 sm:py-7 pb-[calc(5.25rem+env(safe-area-inset-bottom))] lg:pb-10 space-y-5 sm:space-y-6">
+        <main className="flex-1 min-w-0 overflow-x-hidden max-w-6xl mx-auto px-3 sm:px-6 py-4 sm:py-7 pb-[calc(5.25rem+env(safe-area-inset-bottom))] lg:pb-10 space-y-5 sm:space-y-6">
         {loadingLogs ? (
           <div className="grid sm:grid-cols-3 gap-4">
             {[1, 2, 3].map((i) => (
@@ -2453,7 +2453,7 @@ export const DashboardPage: React.FC = () => {
                     >
                       <div className="space-y-3">
                         <div className="flex items-start justify-between gap-2">
-                          <div className="flex items-center gap-3 min-w-0">
+                          <div className="flex items-center gap-3 min-w-0 flex-1">
                             <UserAvatar
                               name={member.name}
                               avatarUrl={member.avatarUrl}
@@ -2561,13 +2561,13 @@ export const DashboardPage: React.FC = () => {
                     {rankedLeaderboard.map((member, idx) => (
                       <div
                         key={member.id}
-                        className={`py-3 px-3 rounded-xl flex items-center justify-between gap-3 ${
+                        className={`py-3 px-3 rounded-xl flex items-center justify-between gap-3 overflow-hidden ${
                           member.isSelf
                             ? 'bg-rose-50/80 border border-rose-200 my-1'
                             : ''
                         }`}
                       >
-                        <div className="flex items-center gap-3 min-w-0">
+                        <div className="flex items-center gap-3 min-w-0 flex-1">
                           <span
                             className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs font-mono shrink-0 ${
                               member.isSelf || idx === 0
@@ -2583,15 +2583,15 @@ export const DashboardPage: React.FC = () => {
                             frame={memberFrames[member.id] ?? null}
                             sizeClass="w-11 h-11"
                           />
-                          <div className="min-w-0">
+                          <div className="min-w-0 flex-1">
                             <div className="text-sm font-bold text-slate-900 truncate flex items-center gap-1.5 flex-wrap">
-                              <span className="truncate">{member.name}</span>
+                              <span className="truncate max-w-[55%]">{member.name}</span>
                               {member.isSelf && (
                                 <span className="px-1.5 py-0.2 rounded-full bg-rose-600 text-white text-[10px] font-bold shrink-0">
                                   Anda
                                 </span>
                               )}
-                              <span className="text-[11px] font-mono font-normal text-slate-500">
+                              <span className="text-[11px] font-mono font-normal text-slate-500 truncate hidden sm:inline">
                                 @{member.username || 'learner'}
                               </span>
                               <span className="px-1.5 py-0.2 rounded bg-rose-50 border border-rose-200 text-[10px] font-mono text-rose-700 shrink-0">
