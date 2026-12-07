@@ -1692,6 +1692,14 @@ export const DashboardPage: React.FC = () => {
               </div>
             </div>
 
+            <div className="animate-fade-up delay-1">
+              <LiveSessionCard
+                logs={logs}
+                userId={user?.id ?? ''}
+                onSaved={() => setLogsVersion((v) => v + 1)}
+              />
+            </div>
+
             <div className="card-pro p-4 flex flex-col sm:flex-row sm:items-center gap-3 animate-fade-up delay-1">
               <div className="flex items-center gap-2.5">
                 <span
@@ -2008,14 +2016,6 @@ export const DashboardPage: React.FC = () => {
                   <div>{renderDeltaBadge(stats.monthly.deltas.totalPct)}</div>
                 </div>
               </div>
-            </div>
-
-            <div className="animate-fade-up delay-2">
-              <LiveSessionCard
-                logs={logs}
-                userId={user?.id ?? ''}
-                onSaved={() => setLogsVersion((v) => v + 1)}
-              />
             </div>
 
             <div className="animate-fade-up delay-3">

@@ -365,8 +365,8 @@ export const LiveStopwatch: React.FC<LiveStopwatchProps> = ({
         ) : (
           <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-xs text-slate-600 flex flex-wrap items-center justify-between gap-2">
             <span className="min-w-0">
-              Windows Companion Agent belum terdeteksi di{' '}
-              <code className="font-mono text-rose-600 break-all">{companionUrl}</code>.
+              Agent PC belum terdeteksi. Timer <strong>Mulai Sesi</strong> di
+              atas tetap bisa dipakai dari HP/PC mana pun.
             </span>
             <button
               type="button"
