@@ -4,7 +4,9 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  ExternalLink,
   Flame,
+  Globe,
   ImagePlus,
   Layers,
   Loader2,
@@ -640,6 +642,23 @@ export const ExerciseSection: React.FC<ExerciseSectionProps> = ({ userId }) => {
           </p>
         </div>
         <div className="flex items-center gap-2">
+          {view.kind !== 'review' && (
+            <button
+              type="button"
+              onClick={() => {
+                if (view.kind !== 'home') setView({ kind: 'home' });
+                window.setTimeout(() => {
+                  document
+                    .getElementById('exercise-web-sources')
+                    ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }, 60);
+              }}
+              className="px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 inline-flex items-center gap-1.5 hover:border-rose-300 cursor-pointer"
+            >
+              <Globe className="w-3.5 h-3.5 text-rose-600" />
+              Sumber Web ({EXTERNAL_JLPT_SOURCES.length})
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setLookOpen((v) => !v)}
@@ -1159,9 +1178,191 @@ const HomeView: React.FC<{
         })}
       </div>
 
+      <ExternalJlptSourcesSection />
     </div>
   );
 };
+
+interface ExternalJlptSource {
+  id: string;
+  name: string;
+  url: string;
+  domain: string;
+  badge: string;
+  description: string;
+  icon: string;
+  fallbackIcon?: string;
+  lightPlate: boolean;
+}
+
+const EXTERNAL_JLPT_SOURCES: ExternalJlptSource[] = [
+  {
+    id: 'nihonez',
+    name: 'Nihonez — JLPT N4 Mock Test (July 2025)',
+    url: 'https://nihonez.com/jlpt-test/jlpt-n4-mock-test-july-2025/?start=test&mode=real#question-11158',
+    domain: 'nihonez.com',
+    badge: 'N4 · Real Mode',
+    description:
+      'Simulasi ujian JLPT N4 Juli 2025 mode real lengkap dengan kosakata, tata bahasa, membaca, dan mendengarkan.',
+    icon: 'https://www.google.com/s2/favicons?domain=nihonez.com&sz=128',
+    fallbackIcon: 'https://icons.duckduckgo.com/ip3/nihonez.com.ico',
+    lightPlate: true,
+  },
+  {
+    id: 'ten-jlpt',
+    name: 'Ten JLPT Practice',
+    url: 'https://ten-jlpt-site.vercel.app/',
+    domain: 'ten-jlpt-site.vercel.app',
+    badge: 'N5–N1 · Latihan',
+    description:
+      'Situs latihan soal JLPT interaktif untuk mengasah pemahaman kosakata dan tata bahasa Jepang.',
+    icon: 'https://ten-jlpt-site.vercel.app/%E5%A4%A9Logo.png',
+    fallbackIcon: 'https://ten-jlpt-site.vercel.app/favicon.ico',
+    lightPlate: true,
+  },
+  {
+    id: 'dethitiengnhat',
+    name: 'Dethitiengnhat',
+    url: 'https://dethitiengnhat.com/',
+    domain: 'dethitiengnhat.com',
+    badge: 'N5–N1 · Tryout & Kunci',
+    description:
+      'Bank soal ujian asli & tryout JLPT gratis lintas tahun lengkap dengan kunci jawaban.',
+    icon: 'https://dethitiengnhat.com/img/favicon.png',
+    fallbackIcon: 'https://icons.duckduckgo.com/ip3/dethitiengnhat.com.ico',
+    lightPlate: true,
+  },
+  {
+    id: 'bunpro',
+    name: 'Bunpro — Tes Latihan JLPT',
+    url: 'https://bunpro.jp/id/jlpt_practice_tests',
+    domain: 'bunpro.jp',
+    badge: 'N5–N1 · Bahasa Indonesia',
+    description:
+      'Tes latihan JLPT dari Bunpro dengan antarmuka bahasa Indonesia serta penjelasan tata bahasa.',
+    icon: 'https://www.google.com/s2/favicons?domain=bunpro.jp&sz=128',
+    fallbackIcon: 'https://icons.duckduckgo.com/ip3/bunpro.jp.ico',
+    lightPlate: true,
+  },
+  {
+    id: 'astra-jlpt',
+    name: 'astraJLPT (Philia Space)',
+    url: 'https://astra.philiaspace.my.id/',
+    domain: 'astra.philiaspace.my.id',
+    badge: 'N5–N1 · Komunitas Philia',
+    description:
+      'Simulasi ujian JLPT penuh komunitas Philia Space yang terhubung dengan papan peringkat astraJLPT.',
+    icon: `${import.meta.env.BASE_URL}philia-logo.svg`,
+    lightPlate: false,
+  },
+  {
+    id: 'jlpt-open-catalogue',
+    name: 'JLPT Open Catalogue',
+    url: 'https://jlptopencatalogue.com/',
+    domain: 'jlptopencatalogue.com',
+    badge: 'N5–N1 · 16 Format Soal',
+    description:
+      'Kumpulan soal latihan JLPT N5–N1 gratis berdasarkan 16 format soal resmi (mojigoi, bunpou, dokkai, choukai).',
+    icon: 'https://www.google.com/s2/favicons?domain=jlptopencatalogue.com&sz=128',
+    fallbackIcon: 'https://icons.duckduckgo.com/ip3/jlptopencatalogue.com.ico',
+    lightPlate: true,
+  },
+];
+
+const ExternalSourceIcon: React.FC<{ source: ExternalJlptSource }> = ({
+  source,
+}) => {
+  const [stage, setStage] = useState<0 | 1 | 2>(0);
+  const src =
+    stage === 0 ? source.icon : stage === 1 ? source.fallbackIcon : undefined;
+  const plateClass = source.lightPlate
+    ? 'media-logo-light-plate border border-slate-200/90'
+    : 'bg-slate-900/5 border border-slate-200/80';
+
+  if (!src) {
+    return (
+      <div
+        className={`w-10 h-10 rounded-xl ${plateClass} flex items-center justify-center shrink-0`}
+      >
+        <Globe className="w-5 h-5 text-rose-600" />
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className={`w-10 h-10 rounded-xl ${plateClass} flex items-center justify-center overflow-hidden p-1.5 shrink-0`}
+    >
+      <img
+        src={src}
+        alt={source.name}
+        loading="lazy"
+        referrerPolicy="no-referrer"
+        onError={() =>
+          setStage((prev) =>
+            prev === 0 && source.fallbackIcon ? 1 : 2
+          )
+        }
+        className="w-full h-full object-contain"
+      />
+    </div>
+  );
+};
+
+const ExternalJlptSourcesSection: React.FC = () => (
+  <div id="exercise-web-sources" className="space-y-2.5 pt-2 scroll-mt-20">
+    <div className="flex items-center justify-between gap-2 flex-wrap">
+      <div>
+        <h3 className="text-sm font-extrabold text-slate-900 inline-flex items-center gap-1.5">
+          <Globe className="w-4 h-4 text-rose-600" />
+          Sumber Web Latihan JLPT
+        </h3>
+        <p className="text-[11px] text-slate-500">
+          Latihan &amp; simulasi ujian JLPT tambahan di luar bank soal FSRS —
+          klik untuk langsung membuka situs.
+        </p>
+      </div>
+      <span className="text-[11px] font-mono text-slate-500">
+        {EXTERNAL_JLPT_SOURCES.length} situs
+      </span>
+    </div>
+
+    <div className="grid sm:grid-cols-2 gap-2.5">
+      {EXTERNAL_JLPT_SOURCES.map((source) => (
+        <a
+          key={source.id}
+          href={source.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="card-pro p-3.5 flex items-start gap-3 hover:border-rose-300 transition group"
+        >
+          <ExternalSourceIcon source={source} />
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-xs sm:text-sm font-bold text-slate-900 group-hover:text-rose-600 transition truncate">
+                  {source.name}
+                </div>
+                <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
+                  <span className="px-1.5 py-0.5 rounded bg-rose-50 border border-rose-200/80 text-[10px] font-bold text-rose-700">
+                    {source.badge}
+                  </span>
+                  <span className="text-[10px] font-mono text-slate-400 truncate">
+                    {source.domain}
+                  </span>
+                </div>
+              </div>
+              <ExternalLink className="w-3.5 h-3.5 text-slate-400 group-hover:text-rose-600 shrink-0 mt-0.5 transition" />
+            </div>
+            <p className="text-[11px] text-slate-600 leading-relaxed line-clamp-2">
+              {source.description}
+            </p>
+          </div>
+        </a>
+      ))}
+    </div>
+  </div>
+);
 
 const LevelView: React.FC<{
   level: JlptLevel;
