@@ -332,7 +332,7 @@ export const LandingPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen app-bg-canvas text-slate-900 flex flex-col relative overflow-x-hidden">
+    <div className="min-h-screen overflow-x-hidden app-bg-canvas text-slate-900 flex flex-col relative overflow-x-hidden">
       {/* Subtle floating ambient orbs */}
       <div
         aria-hidden="true"
@@ -1047,9 +1047,9 @@ export const LandingPage: React.FC = () => {
                       <Link
                         key={member.id}
                         to={`/u/${encodeURIComponent(member.username || member.id)}`}
-                        className="py-3 px-2 -mx-2 rounded-xl hover:bg-rose-50/50 flex items-center justify-between gap-3 transition"
+                        className="py-3 px-2 -mx-2 rounded-xl hover:bg-rose-50/50 flex items-center justify-between gap-3 transition overflow-hidden"
                       >
-                        <div className="flex items-center gap-3 min-w-0">
+                        <div className="flex items-center gap-3 min-w-0 flex-1">
                           <span
                             className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs font-mono shrink-0 ${
                               idx === 0
@@ -1066,9 +1066,9 @@ export const LandingPage: React.FC = () => {
                             avatarUrl={member.avatarUrl}
                             sizeClass="w-10 h-10"
                           />
-                          <div className="min-w-0">
+                          <div className="min-w-0 flex-1">
                             <div className="font-bold text-sm text-slate-900 truncate flex items-center gap-1.5">
-                              <span className="truncate">{member.name}</span>
+                              <span className="truncate max-w-[60%]">{member.name}</span>
                               {member.stageCode && (
                                 <span className="px-1.5 py-0.2 rounded bg-rose-50 border border-rose-200 text-[10px] font-mono text-rose-700 shrink-0">
                                   {member.stageCode}
@@ -1082,7 +1082,7 @@ export const LandingPage: React.FC = () => {
                           </div>
                         </div>
 
-                        <div className="text-right shrink-0">
+                        <div className="text-right shrink-0 hidden sm:block">
                           <div className="text-sm font-mono font-bold text-slate-900">
                             {member.totalHours.toLocaleString('id-ID')} j
                           </div>
