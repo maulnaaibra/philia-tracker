@@ -373,6 +373,33 @@ function matchWindowRule(processName, windowTitle) {
   return null;
 }
 
+function extractEpisodeNumber(text) {
+  const raw = String(text || '');
+  if (!raw) return null;
+  const patterns = [
+    /(?:^|[^\d])S\d{1,2}E(\d{1,3})(?:[^\d]|$)/i,
+    /(?:^|[^\d])ep(?:isode)?[\s._-]*(\d{1,4})(?:[^\d]|$)/i,
+    /(?:^|[^\d])e(\d{1,3})(?:[^\d]|$)/i,
+    /第\s*(\d{1,4})\s*[話话集]/,
+    /(\d{1,4})\s*[話话集]/,
+    /[-–—_]\s*(\d{1,4})(?=\s*(?:v\d|fhd|hd|\[|\(|\.mkv|\.mp4|$))/i,
+    /\[(\d{1,4})\]/,
+  ];
+  for (const re of patterns) {
+    const m = raw.match(re);
+    if (!m) continue;
+    const n = Number(m[1]);
+    if (Number.isFinite(n) && n > 0 && n <= 2000) return n;
+  }
+  return null;
+}
+
+function stripEpisodeSuffix(text) {
+  return String(text || '')
+    .replace(/\s*\((?:episode|eps?\.?)\s*\d+\)\s*$/i, '')
+    .trim();
+}
+
 function enqueuePendingMinutes(sessionObj, durationMinutes) {
   const safeMinutes = Math.min(60, Math.max(0, Math.round(Number(durationMinutes || 0))));
   if (!sessionObj || safeMinutes <= 0) return null;
@@ -393,13 +420,19 @@ function enqueuePendingMinutes(sessionObj, durationMinutes) {
     pendingSessions[existingIdx].created_at = now.toISOString();
     committed = pendingSessions[existingIdx];
   } else {
+    const episodeNo = sessionObj.episode || extractEpisodeNumber(sessionObj.title);
+    const cleanTitle = stripEpisodeSuffix(sessionObj.title);
+    const displayTitle = episodeNo ? `${cleanTitle} (Episode ${episodeNo})` : sessionObj.title;
     committed = {
       id: `pc-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      title: sessionObj.title,
+      title: displayTitle,
+      episode: episodeNo || null,
       category: sessionObj.category,
       duration_minutes: safeMinutes,
       cards_mined: 0,
-      notes: `Auto-tracked dari ${DEVICE_NAME} (${sessionObj.process || 'Windows'})`,
+      notes: `Auto-tracked dari ${DEVICE_NAME} (${sessionObj.process || 'Windows'})${
+        episodeNo ? ` • Episode ${episodeNo}` : ''
+      }`,
       logged_date: todayStr,
       created_at: now.toISOString(),
       source_device: DEVICE_NAME,
@@ -1002,6 +1035,7 @@ function handleWindowSample(sample) {
 
   activeSession = {
     title: displayTitle,
+    episode: extractEpisodeNumber(displayTitle),
     category: rule.category,
     process: targetProc,
     ruleId: rule.id,

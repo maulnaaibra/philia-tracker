@@ -773,7 +773,7 @@ export const DashboardPage: React.FC = () => {
         ? 4000
         : activeTabRef.current === 'leaderboard'
           ? 5000
-          : 15000;
+          : 8000;
     };
 
     const scheduleNext = () => {
