@@ -373,6 +373,37 @@ function matchWindowRule(processName, windowTitle) {
   return null;
 }
 
+function ensureMpvIpcConfig() {
+  try {
+    if (process.platform !== 'win32') return { ok: false };
+    const dir = path.join(process.env.APPDATA || '', 'mpv');
+    if (!process.env.APPDATA) return { ok: false };
+    fs.mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, 'mpv.conf');
+    const line = 'input-ipc-server=\\\\.\\pipe\\mpv-philia';
+    let content = '';
+    try {
+      content = fs.readFileSync(file, 'utf8');
+    } catch {
+      content = '';
+    }
+    if (/input-ipc-server\s*=/.test(content)) {
+      const updated = content.replace(/^.*input-ipc-server.*$/gm, line);
+      if (updated !== content) fs.writeFileSync(file, updated, 'utf8');
+      return { ok: true, path: file, changed: updated !== content };
+    }
+    const next =
+      (content.trimEnd() ? content.trimEnd() + '\n' : '') +
+      '# Philia Tracker (otomatis)\n' +
+      line +
+      '\n';
+    fs.writeFileSync(file, next, 'utf8');
+    return { ok: true, path: file, changed: true };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+}
+
 function extractChapterNumber(text) {
   const raw = String(text || '');
   if (!raw) return null;
@@ -684,6 +715,17 @@ function selectTargetWindow(fgProc, fgTitle, rawOpenWindows) {
 
 // ==== Verifikasi pemutar media (lebih pintar dari judul jendela) ====
 let mpvStatus = { available: false, playing: false, title: '' };
+const recentWindows = [];
+function rememberWindow(proc, title, matched) {
+  recentWindows.push({
+    at: new Date().toISOString(),
+    proc: String(proc || ''),
+    title: String(title || '').slice(0, 160),
+    matched,
+  });
+  if (recentWindows.length > 25) recentWindows.shift();
+}
+
 let ankiStatus = { available: false, active: false };
 let ankiLive = {
   day: new Date().toDateString(),
@@ -844,6 +886,8 @@ setInterval(() => {
 }, 5000);
 void refreshMpvStatus();
 void refreshAnkiStatus();
+const mpvIpcSetup = ensureMpvIpcConfig();
+console.log('[Setup] mpv IPC:', JSON.stringify(mpvIpcSetup));
 
 function handleWindowSample(sample) {
   const now = Date.now();
@@ -875,6 +919,8 @@ function handleWindowSample(sample) {
           matchedCategory: null,
         })),
       };
+
+  rememberWindow(targetProc || fgProc, targetTitle || fgTitle, Boolean(rule));
 
   // Verifikasi nyata: MPV harus sedang playing, Anki harus punya kartu aktif.
   const procKey = String(targetProc || '').toLowerCase();
@@ -1476,6 +1522,23 @@ async function handleRequest(req, res) {
       trackingEnabled,
       uptimeSeconds: Math.round((Date.now() - STARTED_AT) / 1000),
       pendingCount: pendingSessions.length,
+    });
+    return;
+  }
+
+  if (req.method === 'GET' && reqPath === '/debug-windows') {
+    sendJson(req, res, 200, {
+      ok: true,
+      active: activeSession
+        ? {
+            title: activeSession.title,
+            category: activeSession.category,
+            episode: activeSession.episode ?? null,
+            chapter: activeSession.chapter ?? null,
+            seconds: activeSession.activeSeconds,
+          }
+        : null,
+      windows: recentWindows,
     });
     return;
   }
