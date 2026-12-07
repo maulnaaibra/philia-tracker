@@ -40,6 +40,7 @@ import {
   toggleDarkThemeMode,
 } from '../lib/appearance';
 import { supabase, SUPABASE_ANON_KEY, SUPABASE_URL } from '../lib/supabase';
+import { sanitizeLogTags } from '../lib/tags';
 import {
   ensureTrackerDevice,
   fetchCloudPendingSessions,
@@ -1536,12 +1537,18 @@ export const DashboardPage: React.FC = () => {
     characters_read?: number | null;
     notes: string;
     logged_date: string;
+    tags?: string[];
   }) => {
     if (!user) return;
 
+    const normalizedPayload = {
+      ...payload,
+      tags: sanitizeLogTags(payload.tags),
+    };
+
     const stripCharsPayload = (
-      src: typeof payload
-    ): Omit<typeof payload, 'characters_read'> => {
+      src: typeof normalizedPayload
+    ): Omit<typeof normalizedPayload, 'characters_read'> => {
       const { characters_read: _omit, ...rest } = src;
       return rest;
     };
@@ -1549,7 +1556,7 @@ export const DashboardPage: React.FC = () => {
     if (editingLog) {
       let { data, error } = await supabase
         .from('immersion_logs')
-        .update(payload)
+        .update(normalizedPayload)
         .eq('id', editingLog.id)
         .select()
         .single();
@@ -1557,7 +1564,7 @@ export const DashboardPage: React.FC = () => {
       if (error && error.message.toLowerCase().includes('characters_read')) {
         const retry = await supabase
           .from('immersion_logs')
-          .update(stripCharsPayload(payload))
+          .update(stripCharsPayload(normalizedPayload))
           .eq('id', editingLog.id)
           .select()
           .single();
@@ -1576,14 +1583,14 @@ export const DashboardPage: React.FC = () => {
     } else {
       let { data, error } = await supabase
         .from('immersion_logs')
-        .insert([{ ...payload, user_id: user.id }])
+        .insert([{ ...normalizedPayload, user_id: user.id }])
         .select()
         .single();
 
       if (error && error.message.toLowerCase().includes('characters_read')) {
         const retry = await supabase
           .from('immersion_logs')
-          .insert([{ ...stripCharsPayload(payload), user_id: user.id }])
+          .insert([{ ...stripCharsPayload(normalizedPayload), user_id: user.id }])
           .select()
           .single();
         data = retry.data;

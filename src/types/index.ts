@@ -49,6 +49,7 @@ export interface ImmersionLog {
   logged_date: string;
   created_at: string;
   characters_read?: number | null;
+  tags?: string[] | null;
 }
 
 export interface CustomGoal {

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BookOpen, PenLine, Search, Sparkles, X } from 'lucide-react';
 import { MediaCover } from '../components/MediaCover';
+import { TagSelector } from './TagSelector';
 import rawCatalog from '../data/immersionCatalog.json';
 import { searchLiveCatalogMedia } from '../lib/liveCatalogSearch';
 import {
@@ -38,6 +39,7 @@ interface LogModalProps {
     characters_read?: number | null;
     notes: string;
     logged_date: string;
+    tags: string[];
   }) => Promise<void>;
   editingLog?: ImmersionLog | null;
   initialDuration?: number;
@@ -116,6 +118,9 @@ export const LogModal: React.FC<LogModalProps> = ({
   );
   const [notes, setNotes] = useState(
     () => parsedExisting?.cleanNotes ?? editingLog?.notes ?? ''
+  );
+  const [tags, setTags] = useState<string[]>(() =>
+    Array.isArray(editingLog?.tags) ? editingLog!.tags!.slice(0, 6) : []
   );
   const [loggedDate, setLoggedDate] = useState(
     () => editingLog?.logged_date ?? getLocalDateString()
@@ -365,6 +370,7 @@ export const LogModal: React.FC<LogModalProps> = ({
           showReadingMetrics && parsedChars > 0 ? parsedChars : null,
         notes: composedNotes,
         logged_date: loggedDate,
+        tags,
       });
       if (
         !editingLog &&
@@ -743,6 +749,18 @@ export const LogModal: React.FC<LogModalProps> = ({
                 className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-mono text-slate-900 focus:outline-none focus:border-rose-500 focus:bg-white"
               />
             </div>
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between gap-2 mb-1.5">
+              <label className="text-xs font-medium text-slate-600">
+                Tag Sesi
+              </label>
+              <span className="text-[10px] font-bold text-slate-400">
+                {tags.length}/6 dipilih
+              </span>
+            </div>
+            <TagSelector selected={tags} onChange={setTags} />
           </div>
 
           <div>

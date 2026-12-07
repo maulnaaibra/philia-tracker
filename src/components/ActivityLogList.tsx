@@ -12,6 +12,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { MediaCover } from '../components/MediaCover';
+import { loadTagPalette, tagColorOf } from '../lib/tags';
 import {
   parseLogSourceAndMeta,
   type LogSourceBadge,
@@ -463,6 +464,22 @@ export const ActivityLogList: React.FC<ActivityLogListProps> = ({
                         />
                         {meta.label}
                       </span>
+                      {(log.tags ?? []).map((tagName) => {
+                        const color = tagColorOf(tagName, loadTagPalette());
+                        return (
+                          <span
+                            key={tagName}
+                            className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full border"
+                            style={{
+                              backgroundColor: `${color}18`,
+                              borderColor: `${color}66`,
+                              color,
+                            }}
+                          >
+                            #{tagName}
+                          </span>
+                        );
+                      })}
                       {sourceBadges.map((sb) => (
                         <span
                           key={sb.id}

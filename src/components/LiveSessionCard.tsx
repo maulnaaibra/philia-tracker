@@ -15,6 +15,8 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { AppIcon } from './AppIcon';
+import { MediaCover } from './MediaCover';
+import { TagSelector } from './TagSelector';
 import type { CompanionStatus } from '../lib/companionClient';
 import type { ExtensionLiveSession } from '../lib/localBridge';
 import {
@@ -31,6 +33,7 @@ import {
   type ImmersionCategory,
   type ImmersionLog,
 } from '../types';
+import { sanitizeLogTags } from '../lib/tags';
 
 const STORAGE_KEY = 'philia_live_session_v1';
 
@@ -65,6 +68,7 @@ interface LiveSessionState {
   charactersRead?: number;
   wordsRead?: number;
   pagesRead?: number;
+  tags?: string[];
 }
 
 interface LiveSessionCardProps {
@@ -137,6 +141,7 @@ export const LiveSessionCard: React.FC<LiveSessionCardProps> = ({
   const [draftCategory, setDraftCategory] =
     useState<ImmersionCategory>('anime');
   const [draftEpisode, setDraftEpisode] = useState('');
+  const [draftTags, setDraftTags] = useState<string[]>([]);
   const [episodeTouched, setEpisodeTouched] = useState(false);
 
   const savingRef = useRef(false);
@@ -252,6 +257,7 @@ export const LiveSessionCard: React.FC<LiveSessionCardProps> = ({
         const updatePayload: Record<string, unknown> = {
           duration_minutes: safe,
           notes,
+          tags: sanitizeLogTags(target.tags),
           ...(chars > 0 ? { characters_read: chars } : {}),
         };
         let { error } = await supabase
@@ -275,6 +281,7 @@ export const LiveSessionCard: React.FC<LiveSessionCardProps> = ({
           cards_mined: 0,
           notes,
           logged_date: target.loggedDate,
+          tags: sanitizeLogTags(target.tags),
           ...(chars > 0 ? { characters_read: chars } : {}),
         };
         let { data, error } = await supabase
@@ -355,6 +362,7 @@ export const LiveSessionCard: React.FC<LiveSessionCardProps> = ({
       charactersRead: 0,
       wordsRead: 0,
       pagesRead: 0,
+      tags: sanitizeLogTags(draftTags),
     });
     toast.success('Sesi dimulai — menit dihitung otomatis');
   };
@@ -373,6 +381,18 @@ export const LiveSessionCard: React.FC<LiveSessionCardProps> = ({
       }
       return { ...prev, paused: true, pausedMs: Date.now() };
     });
+  };
+
+  const updateSessionTags = (next: string[]) => {
+    const clean = sanitizeLogTags(next);
+    setSession((prev) => (prev ? { ...prev, tags: clean } : prev));
+    const activeLogId = session?.logId;
+    if (activeLogId) {
+      void supabase
+        .from('immersion_logs')
+        .update({ tags: clean })
+        .eq('id', activeLogId);
+    }
   };
 
   const handleAddSnippet = (e: React.FormEvent) => {
@@ -410,6 +430,7 @@ export const LiveSessionCard: React.FC<LiveSessionCardProps> = ({
       setSession(null);
       setDraftTitle('');
       setDraftEpisode('');
+      setDraftTags([]);
       setEpisodeTouched(false);
       setSnippetDraft('');
       setBusy(false);
@@ -560,6 +581,15 @@ export const LiveSessionCard: React.FC<LiveSessionCardProps> = ({
             </div>
             <div className="text-sm font-bold text-slate-900 mt-1 truncate">
               {session.title}
+            </div>
+
+            <div className="mt-1.5">
+              <TagSelector
+                compact
+                selected={session.tags ?? []}
+                onChange={updateSessionTags}
+                userId={userId}
+              />
             </div>
           </div>
 
@@ -784,13 +814,18 @@ export const LiveSessionCard: React.FC<LiveSessionCardProps> = ({
         </div>
       </div>
 
-      <div className="grid sm:grid-cols-12 gap-2">
-        <div className="sm:col-span-5">
+      <div className="flex items-start gap-2.5">
+        <MediaCover
+          title={draftTitle || 'Katalog'}
+          category={draftCategory}
+          className="w-14 h-20 rounded-xl shrink-0 border border-slate-200"
+        />
+        <div className="flex-1 min-w-0 space-y-2">
           <input
             list="philia-live-title-suggestions"
             value={draftTitle}
             onChange={(e) => handleTitleChange(e.target.value)}
-            placeholder="Judul anime / manga / novel…"
+            placeholder="Judul anime / video / manga / novel..."
             className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-rose-500 focus:bg-white"
           />
           <datalist id="philia-live-title-suggestions">
@@ -798,25 +833,39 @@ export const LiveSessionCard: React.FC<LiveSessionCardProps> = ({
               <option key={item.title} value={item.title} />
             ))}
           </datalist>
-        </div>
 
-        <div className="sm:col-span-3">
-          <select
-            value={draftCategory}
-            onChange={(e) =>
-              setDraftCategory(e.target.value as ImmersionCategory)
-            }
-            className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-rose-500 focus:bg-white"
-          >
-            {ALL_LOG_CATEGORIES.map((cat) => (
-              <option key={cat} value={cat}>
-                {CATEGORY_META[cat]?.label ?? cat}
-              </option>
-            ))}
-          </select>
+          <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
+            {ALL_LOG_CATEGORIES.map((cat) => {
+              const meta = CATEGORY_META[cat];
+              const active = draftCategory === cat;
+              return (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setDraftCategory(cat)}
+                  className={`px-2 py-1.5 rounded-xl text-[11px] font-semibold border flex items-center gap-1.5 transition cursor-pointer text-left ${
+                    active
+                      ? 'bg-rose-50 border-rose-500 text-rose-700 font-bold'
+                      : 'bg-slate-50 border-slate-200 text-slate-600 hover:border-slate-300'
+                  }`}
+                >
+                  <span
+                    className="w-1.5 h-1.5 rounded-full shrink-0"
+                    style={{ backgroundColor: meta?.color ?? '#94a3b8' }}
+                  />
+                  <span className="truncate">{meta?.shortLabel ?? cat}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
+      </div>
 
-        <div className="sm:col-span-2">
+      <div className="flex items-end gap-2 flex-wrap">
+        <div>
+          <div className="text-[11px] font-bold text-slate-600 mb-1">
+            {unitLabel}
+          </div>
           <input
             type="number"
             min={0}
@@ -835,19 +884,33 @@ export const LiveSessionCard: React.FC<LiveSessionCardProps> = ({
             }}
             placeholder={unitLabel}
             title={`${unitLabel} otomatis dari riwayat`}
-            className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-mono text-slate-900 focus:outline-none focus:border-rose-500 focus:bg-white disabled:opacity-50"
+            className="w-24 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm font-mono text-slate-900 focus:outline-none focus:border-rose-500 focus:bg-white disabled:opacity-50"
           />
         </div>
 
-        <div className="sm:col-span-2">
-          <button
-            type="button"
-            onClick={startSession}
-            className="btn-crimson w-full px-3 py-2.5 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-          >
-            <Play className="w-3.5 h-3.5 fill-white" /> Mulai
-          </button>
-        </div>
+        {episodeAllowed && (
+          <span className="text-[11px] text-slate-400 pb-2.5">
+            otomatis {autoEpisode} dari riwayat
+          </span>
+        )}
+
+        <button
+          type="button"
+          onClick={startSession}
+          className="btn-crimson ml-auto px-4 py-2.5 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+        >
+          <Play className="w-3.5 h-3.5 fill-white" /> Mulai
+        </button>
+      </div>
+
+      <div>
+        <div className="text-[11px] font-bold text-slate-600 mb-1">Tag Sesi</div>
+        <TagSelector
+          compact
+          selected={draftTags}
+          onChange={setDraftTags}
+          userId={userId}
+        />
       </div>
 
       <p className="text-[11px] text-slate-500">
