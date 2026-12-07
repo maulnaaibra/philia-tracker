@@ -35,12 +35,13 @@ import {
   DEFAULT_APPEARANCE,
   loadAppearanceSettings,
   saveAppearanceSettings,
+  subscribeAppearanceChanges,
   type AppearanceSettings,
 } from '../lib/appearance';
 import { getCatalogMediaDestinations, getPhiliaReaderUrl } from '../lib/mediaLinks';
 import {
   BANNER_IMAGE_PRESETS,
-  compressBannerFile,
+  saveBannerFile,
   saveAvatarFile,
   fetchCommunityLeaderboard,
   getPublicProfileShareUrl,
@@ -205,6 +206,8 @@ export const ProfileDashboardSection: React.FC<
   const [appearance, setAppearance] = useState<AppearanceSettings>(
     loadAppearanceSettings
   );
+
+  useEffect(() => subscribeAppearanceChanges(setAppearance), []);
   const [bannerSlide, setBannerSlide] = useState(0);
 
   const currentBannerValue = (isEditing ? form : savedProfile ?? profile)
@@ -305,6 +308,8 @@ export const ProfileDashboardSection: React.FC<
         const res = await onSaveProfile(updatedProfile);
         if (res.ok) {
           toast.success('Foto profil berhasil diperbarui!');
+        } else {
+          toast.error(res.error || 'Gagal menyimpan foto profil');
         }
       } else {
         toast.success('Foto profil siap disimpan!');
@@ -324,8 +329,8 @@ export const ProfileDashboardSection: React.FC<
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      const dataUrl = await compressBannerFile(file);
       const base = isEditing ? form : profile;
+      const dataUrl = await saveBannerFile(file, base.id);
       const existing = splitBannerUrls(base.banner_url);
       const merged = joinBannerUrls([...existing, dataUrl]);
       const isMulti = splitBannerUrls(merged).length > 1;
@@ -342,6 +347,8 @@ export const ProfileDashboardSection: React.FC<
               ? 'Gambar ditambahkan ke slideshow banner!'
               : 'Gambar sampul / banner dashboard berhasil dipasang!'
           );
+        } else {
+          toast.error(res.error || 'Gagal menyimpan gambar banner');
         }
       } else {
         toast.success('Gambar banner dashboard siap disimpan!');
@@ -394,6 +401,8 @@ export const ProfileDashboardSection: React.FC<
       const res = await onSaveProfile(updatedProfile);
       if (res.ok) {
         toast.success('Background profil berhasil diperbarui!');
+      } else {
+        toast.error(res.error || 'Gagal memperbarui background profil');
       }
     }
   };
@@ -539,7 +548,7 @@ export const ProfileDashboardSection: React.FC<
         return;
       }
       toast.success('Profil & gambar dashboard publik berhasil disimpan!');
-      setSavedProfile({ ...form });
+      setSavedProfile(null);
       setIsEditing(false);
     } finally {
       setSaving(false);
@@ -561,18 +570,24 @@ export const ProfileDashboardSection: React.FC<
   const [frameOverride, setFrameOverride] = useState<string | null>(null);
 
   useEffect(() => {
+    if (isOwnProfile) {
+      setFrameOverride(null);
+      return;
+    }
     const id = activeProfile?.id;
-    if (!id) return;
+    if (!id) {
+      setFrameOverride(null);
+      return;
+    }
     let alive = true;
     void fetchAvatarFrames([id]).then((frames) => {
       if (!alive) return;
-      const next = frames[id];
-      if (next) setFrameOverride(next);
+      setFrameOverride(frames[id] ?? null);
     });
     return () => {
       alive = false;
     };
-  }, [activeProfile?.id]);
+  }, [activeProfile?.id, isOwnProfile]);
   const shownXp =
     xpInfo ??
     levelFromXp(
@@ -864,7 +879,13 @@ export const ProfileDashboardSection: React.FC<
                 <UserAvatar
                   name={activeProfile.full_name}
                   avatarUrl={activeProfile.avatar_url}
-                  frame={frameOverride ?? activeProfile.avatar_frame}
+                  frame={
+                    isEditing
+                      ? form.avatar_frame
+                      : isOwnProfile
+                        ? activeProfile.avatar_frame
+                        : (frameOverride ?? activeProfile.avatar_frame)
+                  }
                   sizeClass="w-full h-full"
                   textSizeClass="text-3xl"
                   ringClass=""

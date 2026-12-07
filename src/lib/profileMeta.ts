@@ -1,4 +1,3 @@
-import { compressImageToDataUrl } from './appearance';
 import type {
   AstraExamSummary,
   CommunityFeedItem,
@@ -371,9 +370,6 @@ export interface PublicProfileSnapshot {
 
 const LOCAL_PROFILE_META_PREFIX = 'Philia Tracker_profile_meta_v1_';
 
-/** Penjaga agar pemulihan avatar dari cache tidak berulang-ulang. */
-const healedAvatarUsers = new Set<string>();
-
 const BUILT_IN_PRESET_IMAGE_URLS = new Set<string>([
   ...AVATAR_PRESETS.map((p) => p.url),
   ...BANNER_IMAGE_PRESETS.map((p) => p.url),
@@ -599,6 +595,67 @@ export function extractDiscordIdentityFromAuthMeta(
   return { discordHandle: '', displayName: '' };
 }
 
+const MAX_DB_MEDIA_DATA_LENGTH = 240_000;
+const MAX_DB_FAVORITE_MEDIA_LENGTH = 180;
+
+function trimFavoriteMediaForDb(
+  raw: string,
+  maxLen = MAX_DB_FAVORITE_MEDIA_LENGTH
+): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  if (trimmed.length <= maxLen) return trimmed;
+  if (trimmed.startsWith('[')) {
+    try {
+      const arr = JSON.parse(trimmed) as unknown;
+      if (Array.isArray(arr)) {
+        const items = arr.map((x) => String(x).trim()).filter(Boolean);
+        while (items.length > 0 && JSON.stringify(items).length > maxLen) {
+          if (items.length > 1) {
+            items.pop();
+          } else {
+            const overhead = JSON.stringify(['']).length;
+            items[0] = items[0].slice(0, Math.max(1, maxLen - overhead));
+          }
+        }
+        return items.length > 0 ? JSON.stringify(items) : '';
+      }
+    } catch {
+      // ignore invalid JSON, slice string below
+    }
+  }
+  return trimmed.slice(0, maxLen);
+}
+
+function fitBannerUrlsForDb(
+  bannerUrl: string | null | undefined,
+  maxLen = MAX_DB_MEDIA_DATA_LENGTH
+): string | null {
+  if (bannerUrl === 'none') return 'none';
+  if (!bannerUrl) return null;
+  if (bannerUrl.length <= maxLen) return bannerUrl;
+  const slides = splitBannerUrls(bannerUrl);
+  const kept: string[] = [];
+  for (let i = slides.length - 1; i >= 0; i -= 1) {
+    const candidate = slides[i];
+    if (candidate.length > maxLen) continue;
+    const next = joinBannerUrls([candidate, ...kept]);
+    if (next.length <= maxLen) {
+      kept.unshift(candidate);
+    }
+  }
+  return kept.length > 0 ? joinBannerUrls(kept) : null;
+}
+
+export function clearProfileMetaCache(userId?: string | null): void {
+  if (!userId) return;
+  try {
+    localStorage.removeItem(`${LOCAL_PROFILE_META_PREFIX}${userId}`);
+  } catch {
+    // ignore storage error
+  }
+}
+
 export function loadExtendedProfileMeta(
   userId: string,
   baseProfile: Profile | null,
@@ -606,36 +663,19 @@ export function loadExtendedProfileMeta(
   authMeta?: Record<string, unknown> | null
 ): ExtendedUserProfile {
   let cached: Partial<ExtendedUserProfile> = {};
-  try {
-    const raw = localStorage.getItem(`${LOCAL_PROFILE_META_PREFIX}${userId}`);
-    if (raw) {
-      cached = JSON.parse(raw) as Partial<ExtendedUserProfile>;
+  if (!baseProfile) {
+    try {
+      const raw = localStorage.getItem(`${LOCAL_PROFILE_META_PREFIX}${userId}`);
+      if (raw) {
+        cached = JSON.parse(raw) as Partial<ExtendedUserProfile>;
+      }
+    } catch {
+      // ignore storage error
     }
-  } catch {
-    // ignore storage error
   }
 
   const meta = (authMeta ?? {}) as Record<string, unknown>;
-
-  // Pemulihan: kalau di cache browser masih ada foto profil kustom (data URI),
-  // tapi database sudah tertimpa foto OAuth (Discord/Google), tulis ulang ke DB.
-  const cachedAvatar = cached.avatar_url;
-  if (
-    baseProfile &&
-    typeof cachedAvatar === 'string' &&
-    cachedAvatar.startsWith('data:image') &&
-    (baseProfile.avatar_url ?? '') !== cachedAvatar &&
-    !healedAvatarUsers.has(userId)
-  ) {
-    healedAvatarUsers.add(userId);
-    void supabase
-      .from('profiles')
-      .update({ avatar_url: cachedAvatar })
-      .eq('id', userId);
-  }
-
-  const rowBioRaw =
-    (baseProfile as (Profile & { bio?: string | null }) | null)?.bio ?? '';
+  const rowBioRaw = baseProfile?.bio ?? null;
   const bioParsed = extractBioMetadataTags(rowBioRaw);
   const metaDiscord = extractDiscordIdentityFromAuthMeta(
     meta,
@@ -653,16 +693,18 @@ export function loadExtendedProfileMeta(
     '';
   const fullName =
     baseProfile?.full_name?.trim() ||
-    cached.full_name?.trim() ||
+    (!baseProfile ? cached.full_name?.trim() || '' : '') ||
     metaFullName ||
     emailLocal ||
     'Pelajar Immersion';
 
   const username = sanitizeUsername(
-    cached.username ||
+    (baseProfile?.username?.trim() || '') ||
+      (!baseProfile ? cached.username || '' : '') ||
       (typeof meta.username === 'string' ? meta.username : '') ||
       emailLocal ||
-      fullName
+      fullName,
+    fullName
   );
 
   const metaAstraExam =
@@ -670,82 +712,197 @@ export function loadExtendedProfileMeta(
       ? (meta.astra_exam as AstraExamSummary)
       : null;
 
-  return {
-    id: userId,
-    full_name: fullName,
-    username,
-    avatar_url: sanitizeSafeImageUrl(
-      cached.avatar_url || baseProfile?.avatar_url
-    ),
-    avatar_frame: normalizeAvatarFrame(
-      (cached.avatar_frame as string | undefined) ??
-        (typeof meta.avatar_frame === 'string' ? meta.avatar_frame : null)
-    ),
-    banner_url:
-      cached.banner_url === 'none'
-        ? null
-        : sanitizeBannerValue(
-            cached.banner_url ||
-              (typeof meta.banner_url === 'string' && meta.banner_url
-                ? meta.banner_url
-                : DEFAULT_PROFILE_BANNER_URL)
-          ),
-    banner_theme:
-      cached.banner_theme ||
-      (meta.banner_theme as ProfileBannerThemeId | undefined) ||
-      'sakura-crimson',
-    bio:
-      cached.bio !== undefined
-        ? extractBioMetadataTags(cached.bio).cleanBio
-        : bioParsed.cleanBio ||
-          (typeof meta.bio === 'string'
-            ? extractBioMetadataTags(meta.bio).cleanBio
-            : '') ||
-          'Belajar bahasa Jepang setiap hari melalui immersion anime, novel, dan Anki.',
-    jlpt_level: normalizeJlptLevelSetting(cached.jlpt_level ?? meta.jlpt_level),
-    jlpt_target:
-      cached.jlpt_target ||
-      (meta.jlpt_target as ExtendedUserProfile['jlpt_target'] | undefined) ||
-      'N2',
-    favorite_media:
-      cached.favorite_media ??
-      (typeof meta.favorite_media === 'string' ? meta.favorite_media : '') ??
-      "葬送のフリーレン (Frieren: Beyond Journey's End)",
-    favorite_category:
-      cached.favorite_category ||
-      (meta.favorite_category as PrimaryMediaCategory | undefined) ||
-      'anime',
-    location:
-      cached.location ??
-      (typeof meta.location === 'string' ? meta.location : '') ??
-      'Indonesia',
-    discord_handle:
-      cached.discord_handle ||
+  const avatarUrl = baseProfile
+    ? sanitizeSafeImageUrl(baseProfile.avatar_url)
+    : sanitizeSafeImageUrl(cached.avatar_url);
+
+  const avatarFrame = baseProfile
+    ? 'avatar_frame' in baseProfile
+      ? normalizeAvatarFrame(baseProfile.avatar_frame)
+      : normalizeAvatarFrame(
+          typeof meta.avatar_frame === 'string' ? meta.avatar_frame : null
+        )
+    : normalizeAvatarFrame(
+        (cached.avatar_frame as string | undefined) ??
+          (typeof meta.avatar_frame === 'string' ? meta.avatar_frame : null)
+      );
+
+  const rawDbBanner =
+    typeof baseProfile?.banner_url === 'string'
+      ? baseProfile.banner_url.trim()
+      : '';
+  const rawMetaBanner =
+    typeof meta.banner_url === 'string' ? meta.banner_url.trim() : '';
+  const hasExplicitEmptyCachedBanner =
+    !baseProfile &&
+    'banner_url' in cached &&
+    (cached.banner_url === null || cached.banner_url === 'none');
+  const rawBanner = baseProfile
+    ? rawDbBanner || rawMetaBanner || DEFAULT_PROFILE_BANNER_URL
+    : hasExplicitEmptyCachedBanner
+      ? 'none'
+      : (typeof cached.banner_url === 'string' && cached.banner_url.trim()) ||
+        rawMetaBanner ||
+        DEFAULT_PROFILE_BANNER_URL;
+  const resolvedBannerUrl =
+    rawBanner === 'none'
+      ? null
+      : sanitizeBannerValue(rawBanner) || DEFAULT_PROFILE_BANNER_URL;
+
+  const candidateBannerTheme = baseProfile
+    ? baseProfile.banner_theme ||
+      (typeof meta.banner_theme === 'string' ? meta.banner_theme : undefined)
+    : cached.banner_theme ||
+      (typeof meta.banner_theme === 'string' ? meta.banner_theme : undefined);
+  const resolvedBannerTheme =
+    PROFILE_BANNER_THEMES.find((t) => t.id === candidateBannerTheme)?.id ??
+    'sakura-crimson';
+
+  const metaBioClean =
+    typeof meta.bio === 'string'
+      ? extractBioMetadataTags(meta.bio).cleanBio
+      : '';
+  const resolvedBio = baseProfile
+    ? rowBioRaw !== null && rowBioRaw !== undefined
+      ? bioParsed.cleanBio
+      : metaBioClean ||
+        'Belajar bahasa Jepang setiap hari melalui immersion anime, novel, dan Anki.'
+    : cached.bio !== undefined
+      ? extractBioMetadataTags(cached.bio).cleanBio
+      : metaBioClean ||
+        'Belajar bahasa Jepang setiap hari melalui immersion anime, novel, dan Anki.';
+
+  const resolvedJlptLevel = normalizeJlptLevelSetting(
+    baseProfile
+      ? (baseProfile.jlpt_level ?? meta.jlpt_level)
+      : (cached.jlpt_level ?? meta.jlpt_level)
+  );
+
+  const rawTarget = baseProfile
+    ? baseProfile.jlpt_target ||
+      (typeof meta.jlpt_target === 'string' ? meta.jlpt_target : undefined)
+    : cached.jlpt_target ||
+      (typeof meta.jlpt_target === 'string' ? meta.jlpt_target : undefined);
+  const resolvedJlptTarget: ExtendedUserProfile['jlpt_target'] =
+    rawTarget === 'N5' ||
+    rawTarget === 'N4' ||
+    rawTarget === 'N3' ||
+    rawTarget === 'N2' ||
+    rawTarget === 'N1'
+      ? rawTarget
+      : 'N2';
+
+  const defaultFavorite = "葬送のフリーレン (Frieren: Beyond Journey's End)";
+  const resolvedFavoriteMedia = baseProfile
+    ? baseProfile.favorite_media !== null &&
+      baseProfile.favorite_media !== undefined
+      ? baseProfile.favorite_media
+      : typeof meta.favorite_media === 'string'
+        ? meta.favorite_media
+        : defaultFavorite
+    : cached.favorite_media ??
+      (typeof meta.favorite_media === 'string'
+        ? meta.favorite_media
+        : defaultFavorite);
+
+  const resolvedFavoriteCategory: PrimaryMediaCategory =
+    (!baseProfile ? cached.favorite_category : undefined) ||
+    (meta.favorite_category as PrimaryMediaCategory | undefined) ||
+    'anime';
+
+  const resolvedLocation =
+    (!baseProfile ? cached.location : undefined) ??
+    (typeof meta.location === 'string' ? meta.location : undefined) ??
+    'Indonesia';
+
+  const resolvedDiscordHandle = baseProfile
+    ? bioParsed.discordHandle || metaDiscord.discordHandle || ''
+    : cached.discord_handle ||
       bioParsed.discordHandle ||
       metaDiscord.discordHandle ||
-      '',
-    astra_display_name:
-      cached.astra_display_name ||
+      '';
+
+  const resolvedAstraDisplayName = baseProfile
+    ? bioParsed.astraDisplayName ||
+      (typeof meta.astra_display_name === 'string'
+        ? meta.astra_display_name
+        : '') ||
+      metaDiscord.displayName ||
+      ''
+    : cached.astra_display_name ||
       bioParsed.astraDisplayName ||
       (typeof meta.astra_display_name === 'string'
         ? meta.astra_display_name
         : '') ||
       metaDiscord.displayName ||
-      '',
-    astra_exam: cached.astra_exam ?? bioParsed.astraExam ?? metaAstraExam ?? null,
+      '';
+
+  const resolvedAstraExam = baseProfile
+    ? bioParsed.astraExam ?? metaAstraExam ?? null
+    : cached.astra_exam ?? bioParsed.astraExam ?? metaAstraExam ?? null;
+
+  const resolvedIsPublic =
+    typeof baseProfile?.is_public === 'boolean'
+      ? baseProfile.is_public
+      : typeof meta.is_public === 'boolean'
+        ? meta.is_public
+        : !baseProfile && typeof cached.is_public === 'boolean'
+          ? cached.is_public
+          : true;
+
+  return {
+    id: userId,
+    full_name: fullName,
+    username,
+    avatar_url: avatarUrl,
+    avatar_frame: avatarFrame,
+    banner_url: resolvedBannerUrl,
+    banner_theme: resolvedBannerTheme,
+    bio: resolvedBio,
+    jlpt_level: resolvedJlptLevel,
+    jlpt_target: resolvedJlptTarget,
+    favorite_media: resolvedFavoriteMedia,
+    favorite_category: resolvedFavoriteCategory,
+    location: resolvedLocation,
+    discord_handle: resolvedDiscordHandle,
+    astra_display_name: resolvedAstraDisplayName,
+    astra_exam: resolvedAstraExam,
     target_language:
       baseProfile?.target_language ||
-      cached.target_language ||
+      (!baseProfile ? cached.target_language : '') ||
       'Japanese',
     daily_goal_minutes:
       baseProfile?.daily_goal_minutes ||
-      cached.daily_goal_minutes ||
+      (!baseProfile ? cached.daily_goal_minutes : 0) ||
       90,
-    is_public:
-      cached.is_public ??
-      (typeof meta.is_public === 'boolean' ? meta.is_public : true),
+    is_public: resolvedIsPublic,
     created_at: baseProfile?.created_at || new Date().toISOString(),
   };
+}
+
+export function syncProfileCacheFromCloud(
+  userId: string,
+  baseProfile: Profile | null,
+  userEmail?: string | null,
+  authMeta?: Record<string, unknown> | null
+): ExtendedUserProfile {
+  const resolved = loadExtendedProfileMeta(
+    userId,
+    baseProfile,
+    userEmail,
+    authMeta
+  );
+  if (baseProfile) {
+    try {
+      localStorage.setItem(
+        `${LOCAL_PROFILE_META_PREFIX}${userId}`,
+        JSON.stringify(resolved)
+      );
+    } catch {
+      // ignore storage quota errors
+    }
+  }
+  return resolved;
 }
 
 export async function saveExtendedProfileMeta(
@@ -753,6 +910,14 @@ export async function saveExtendedProfileMeta(
   next: ExtendedUserProfile
 ): Promise<{ ok: boolean; error?: string }> {
   const safeAvatar = sanitizeSafeImageUrl(next.avatar_url);
+  if (safeAvatar && safeAvatar.length > MAX_DB_MEDIA_DATA_LENGTH) {
+    return {
+      ok: false,
+      error:
+        'Ukuran foto profil terlalu besar untuk disinkronkan ke cloud. Pilih gambar yang lebih kecil.',
+    };
+  }
+
   const safeBanner =
     next.banner_url === 'none'
       ? 'none'
@@ -780,14 +945,14 @@ export async function saveExtendedProfileMeta(
     ),
   };
 
-  try {
-    localStorage.setItem(
-      `${LOCAL_PROFILE_META_PREFIX}${userId}`,
-      JSON.stringify(cleaned)
-    );
-  } catch {
-    // ignore storage errors
-  }
+  const dbBannerUrl = fitBannerUrlsForDb(
+    cleaned.banner_url,
+    MAX_DB_MEDIA_DATA_LENGTH
+  );
+  const dbFavoriteMedia = trimFavoriteMediaForDb(
+    cleaned.favorite_media,
+    MAX_DB_FAVORITE_MEDIA_LENGTH
+  );
 
   const storedBioWithTags = composeBioWithMetadataTags(cleaned.bio, {
     discordHandle: cleaned.discord_handle,
@@ -795,18 +960,40 @@ export async function saveExtendedProfileMeta(
     astraExam: cleaned.astra_exam,
   });
 
+  const nowIso = new Date().toISOString();
+
   // 1. Update core columns in public.profiles
-  const { error: profileErr } = await supabase.from('profiles').upsert({
+  let { error: profileErr } = await supabase.from('profiles').upsert({
     id: userId,
     full_name: cleaned.full_name,
     avatar_url: cleaned.avatar_url,
     avatar_frame: cleaned.avatar_frame ?? null,
     target_language: cleaned.target_language,
     daily_goal_minutes: cleaned.daily_goal_minutes,
+    updated_at: nowIso,
   });
 
-  // 2. Also attempt updating extended columns in public.profiles
-  const { error: extErr } = await supabase
+  if (
+    profileErr &&
+    profileErr.message.toLowerCase().includes('avatar_frame')
+  ) {
+    const retryCore = await supabase.from('profiles').upsert({
+      id: userId,
+      full_name: cleaned.full_name,
+      avatar_url: cleaned.avatar_url,
+      target_language: cleaned.target_language,
+      daily_goal_minutes: cleaned.daily_goal_minutes,
+      updated_at: nowIso,
+    });
+    profileErr = retryCore.error;
+  }
+
+  if (profileErr) {
+    return { ok: false, error: profileErr.message };
+  }
+
+  // 2. Update extended columns in public.profiles
+  let { error: extErr } = await supabase
     .from('profiles')
     .update({
       username: cleaned.username,
@@ -814,32 +1001,50 @@ export async function saveExtendedProfileMeta(
       avatar_frame: cleaned.avatar_frame ?? null,
       jlpt_level: cleaned.jlpt_level,
       jlpt_target: cleaned.jlpt_target,
-      favorite_media: cleaned.favorite_media,
+      favorite_media: dbFavoriteMedia,
       banner_theme: cleaned.banner_theme,
-      banner_url:
-        cleaned.banner_url === 'none'
-          ? 'none'
-          : cleaned.banner_url && cleaned.banner_url.length <= 240000
-            ? cleaned.banner_url
-            : null,
+      banner_url: dbBannerUrl,
       is_public: cleaned.is_public,
+      updated_at: nowIso,
     })
     .eq('id', userId);
 
-  if (extErr && !extErr.message.toLowerCase().includes('column')) {
-    // Ignore missing-column mismatch on legacy schemas; log real RLS/constraint issues cleanly
+  if (extErr && extErr.message.toLowerCase().includes('avatar_frame')) {
+    const retryExt = await supabase
+      .from('profiles')
+      .update({
+        username: cleaned.username,
+        bio: storedBioWithTags,
+        jlpt_level: cleaned.jlpt_level,
+        jlpt_target: cleaned.jlpt_target,
+        favorite_media: dbFavoriteMedia,
+        banner_theme: cleaned.banner_theme,
+        banner_url: dbBannerUrl,
+        is_public: cleaned.is_public,
+        updated_at: nowIso,
+      })
+      .eq('id', userId);
+    extErr = retryExt.error;
+  }
+
+  if (extErr) {
+    return { ok: false, error: extErr.message };
   }
 
   // 3. Persist lightweight extended profile fields in Supabase Auth user_metadata
   // Avoid stuffing large base64 data URLs (>2000 chars) into JWT user_metadata
   const safeJwtAvatar =
-    cleaned.avatar_url && cleaned.avatar_url.length <= 2000
-      ? cleaned.avatar_url
-      : undefined;
+    cleaned.avatar_url === null
+      ? null
+      : cleaned.avatar_url.length <= 2000
+        ? cleaned.avatar_url
+        : undefined;
   const safeJwtBanner =
-    cleaned.banner_url && cleaned.banner_url.length <= 2000
-      ? cleaned.banner_url
-      : undefined;
+    dbBannerUrl === null || dbBannerUrl === 'none'
+      ? dbBannerUrl
+      : dbBannerUrl.length <= 2000
+        ? dbBannerUrl
+        : undefined;
 
   try {
     await supabase.auth.updateUser({
@@ -847,12 +1052,13 @@ export async function saveExtendedProfileMeta(
         full_name: cleaned.full_name,
         ...(safeJwtAvatar !== undefined ? { avatar_url: safeJwtAvatar } : {}),
         ...(safeJwtBanner !== undefined ? { banner_url: safeJwtBanner } : {}),
+        avatar_frame: cleaned.avatar_frame ?? null,
         username: cleaned.username,
         banner_theme: cleaned.banner_theme,
         bio: cleaned.bio,
         jlpt_level: cleaned.jlpt_level,
         jlpt_target: cleaned.jlpt_target,
-        favorite_media: cleaned.favorite_media,
+        favorite_media: dbFavoriteMedia,
         favorite_category: cleaned.favorite_category,
         location: cleaned.location,
         discord_handle: cleaned.discord_handle,
@@ -867,14 +1073,91 @@ export async function saveExtendedProfileMeta(
     // ignore JWT metadata size warnings
   }
 
-  if (profileErr) {
-    return { ok: false, error: profileErr.message };
+  // 4. Mirror exact saved cloud state into local cache only after DB write succeeded
+  const syncedCopy: ExtendedUserProfile = {
+    ...cleaned,
+    banner_url: dbBannerUrl === 'none' ? null : dbBannerUrl,
+    favorite_media: dbFavoriteMedia,
+  };
+  try {
+    localStorage.setItem(
+      `${LOCAL_PROFILE_META_PREFIX}${userId}`,
+      JSON.stringify(syncedCopy)
+    );
+  } catch {
+    // ignore storage errors
   }
+
   return { ok: true };
 }
 
+async function uploadMediaToAvatarsBucket(
+  fileOrBlob: Blob,
+  path: string,
+  contentType?: string
+): Promise<string | null> {
+  try {
+    const { error } = await supabase.storage
+      .from('avatars')
+      .upload(path, fileOrBlob, {
+        cacheControl: '3600',
+        upsert: false,
+        contentType: contentType || undefined,
+      });
+    if (error) return null;
+    const { data } = supabase.storage.from('avatars').getPublicUrl(path);
+    return sanitizeSafeImageUrl(data.publicUrl);
+  } catch {
+    return null;
+  }
+}
+
+async function compressImageWithinLimit(
+  file: File,
+  maxChars: number,
+  steps: Array<[number, number]>
+): Promise<string> {
+  const loadedImg = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Gagal membaca file gambar.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () =>
+        reject(new Error('Format gambar tidak valid atau rusak.'));
+      img.onload = () => resolve(img);
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  });
+
+  let lastDataUrl = '';
+  for (const [maxWidth, quality] of steps) {
+    const scale = Math.min(1, maxWidth / Math.max(1, loadedImg.width));
+    const width = Math.max(1, Math.round(loadedImg.width * scale));
+    const height = Math.max(1, Math.round(loadedImg.height * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      throw new Error('Canvas tidak tersedia.');
+    }
+    ctx.drawImage(loadedImg, 0, 0, width, height);
+    lastDataUrl = canvas.toDataURL('image/jpeg', quality);
+    if (lastDataUrl.length <= maxChars) {
+      return lastDataUrl;
+    }
+  }
+  return lastDataUrl;
+}
+
 export async function compressAvatarFile(file: File): Promise<string> {
-  return compressImageToDataUrl(file, 360);
+  return compressImageWithinLimit(file, 220_000, [
+    [360, 0.82],
+    [300, 0.75],
+    [240, 0.68],
+    [192, 0.6],
+  ]);
 }
 
 function readFileAsDataUrl(file: File): Promise<string> {
@@ -887,8 +1170,8 @@ function readFileAsDataUrl(file: File): Promise<string> {
 }
 
 /**
- * Simpan avatar: video diunggah ke storage, GIF/WebP animasi dipertahankan,
- * gambar biasa dikompres menjadi data URI.
+ * Simpan avatar: video diunggah ke storage, GIF/WebP animasi coba diunggah ke storage
+ * (fallback data URI jika muat), gambar biasa dikompres agar selalu muat di cloud DB.
  */
 export async function saveAvatarFile(
   file: File,
@@ -915,12 +1198,24 @@ export async function saveAvatarFile(
     return data.publicUrl;
   }
 
-  // GIF / WebP animasi: simpan asli (tanpa kompres) supaya tetap bergerak.
+  // GIF / WebP animasi: usahakan unggah ke storage agar muat di cloud lintas perangkat.
   if (
     (file.type === 'image/gif' || file.type === 'image/webp') &&
     file.size <= 1_000_000
   ) {
-    return readFileAsDataUrl(file);
+    const ext = file.type === 'image/gif' ? 'gif' : 'webp';
+    const uploadedUrl = await uploadMediaToAvatarsBucket(
+      file,
+      `${userId}/avatar-${Date.now()}.${ext}`,
+      file.type
+    );
+    if (uploadedUrl) return uploadedUrl;
+
+    const rawDataUrl = await readFileAsDataUrl(file);
+    if (rawDataUrl.length <= MAX_DB_MEDIA_DATA_LENGTH) {
+      return rawDataUrl;
+    }
+    return compressAvatarFile(file);
   }
   if (file.type === 'image/gif' || file.type === 'image/webp') {
     throw new Error('GIF/WebP animasi maksimal 1 MB. Kompres dulu filenya.');
@@ -930,7 +1225,32 @@ export async function saveAvatarFile(
 }
 
 export async function compressBannerFile(file: File): Promise<string> {
-  return compressImageToDataUrl(file, 1360);
+  return compressImageWithinLimit(file, 180_000, [
+    [1280, 0.78],
+    [1024, 0.7],
+    [860, 0.62],
+    [720, 0.55],
+    [560, 0.5],
+  ]);
+}
+
+export async function saveBannerFile(
+  file: File,
+  userId: string
+): Promise<string> {
+  if (file.type.startsWith('image/') && file.size <= 6 * 1024 * 1024) {
+    const ext =
+      (file.name.split('.').pop() || 'jpg')
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, '') || 'jpg';
+    const uploadedUrl = await uploadMediaToAvatarsBucket(
+      file,
+      `${userId}/banner-${Date.now()}.${ext}`,
+      file.type || undefined
+    );
+    if (uploadedUrl) return uploadedUrl;
+  }
+  return compressBannerFile(file);
 }
 
 export function buildPublicProfileSnapshot(

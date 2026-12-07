@@ -58,6 +58,10 @@ export const PublicProfilePage: React.FC = () => {
     useState<ExtendedUserProfile | null>(null);
 
   useEffect(() => {
+    setLocalExtOverride(null);
+  }, [profile, user?.id]);
+
+  useEffect(() => {
     let active = true;
 
     const load = async () => {
@@ -149,6 +153,7 @@ export const PublicProfilePage: React.FC = () => {
     if (res.ok) {
       setLocalExtOverride(updated);
       await refreshProfile();
+      setLocalExtOverride(null);
     }
     return res;
   };

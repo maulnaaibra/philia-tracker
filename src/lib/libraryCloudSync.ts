@@ -1,4 +1,5 @@
 import {
+  getReaderPrefsUpdatedAt,
   getStoredNovelBook,
   listAllStoredNovelBooksFull,
   loadNovelProgressMirror,
@@ -336,6 +337,7 @@ export async function pullCloudLibraryState(userId: string): Promise<boolean> {
       yatsu_links?: unknown;
       novel_progress?: unknown;
       reader_prefs?: unknown;
+      updated_at?: string | null;
     };
 
     saveUserWatchlist(mergeWatchlistIds(loadUserWatchlist(), row.watchlist));
@@ -362,12 +364,35 @@ export async function pullCloudLibraryState(userId: string): Promise<boolean> {
       typeof row.reader_prefs === 'object' &&
       !Array.isArray(row.reader_prefs)
     ) {
-      const localPrefs = loadReaderPrefs();
-      const cloudPrefs = row.reader_prefs as Partial<ReaderPreferences>;
-      saveReaderPrefs({
-        ...cloudPrefs,
-        ...localPrefs,
-      });
+      const localUpdatedAt = getReaderPrefsUpdatedAt();
+      const cloudUpdatedAt = row.updated_at ? Date.parse(row.updated_at) : 0;
+      if (
+        localUpdatedAt === 0 ||
+        (Number.isFinite(cloudUpdatedAt) && cloudUpdatedAt > localUpdatedAt)
+      ) {
+        const localPrefs = loadReaderPrefs();
+        const cloudPrefs = row.reader_prefs as Partial<ReaderPreferences>;
+        const keepLocalBinaryBg =
+          Boolean(localPrefs.bgImageUrl) &&
+          (localPrefs.bgImageUrl.startsWith('data:') ||
+            localPrefs.bgImageUrl.startsWith('idb:'));
+        saveReaderPrefs(
+          {
+            ...localPrefs,
+            ...cloudPrefs,
+            bgImageUrl: keepLocalBinaryBg
+              ? localPrefs.bgImageUrl
+              : (cloudPrefs.bgImageUrl ?? localPrefs.bgImageUrl),
+          },
+          {
+            fromCloud: true,
+            updatedAt:
+              Number.isFinite(cloudUpdatedAt) && cloudUpdatedAt > 0
+                ? cloudUpdatedAt
+                : Date.now(),
+          }
+        );
+      }
     }
 
     dispatchLibraryChanged();
@@ -388,14 +413,38 @@ async function performCloudLibraryUpsert(
     // lama tidak menimpa progress perangkat lain.
     const { data: cloudRow, error: readError } = await supabase
       .from('user_library_state')
-      .select('novel_progress')
+      .select('watchlist, watched_episodes, yatsu_links, novel_progress')
       .eq('user_id', userId)
       .maybeSingle();
-    if (!readError && cloudRow?.novel_progress) {
-      const merged = mergeNovelProgressSnapshots(
-        cloudRow.novel_progress as Record<string, NovelProgressSnapshot>
-      );
-      await applyMergedSnapshotsToStoredBooks(merged);
+    if (!readError && cloudRow) {
+      const cr = cloudRow as {
+        watchlist?: unknown;
+        watched_episodes?: unknown;
+        yatsu_links?: unknown;
+        novel_progress?: unknown;
+      };
+      if (cr.watchlist !== undefined) {
+        saveUserWatchlist(mergeWatchlistIds(loadUserWatchlist(), cr.watchlist));
+      }
+      if (cr.watched_episodes !== undefined) {
+        saveWatchedEpisodesMap(
+          mergeWatchedEpisodesMaps(
+            loadWatchedEpisodesMap(),
+            cr.watched_episodes
+          )
+        );
+      }
+      if (cr.yatsu_links !== undefined) {
+        saveAllYatsuBookLinks(
+          mergeYatsuLinkMaps(loadYatsuBookLinks(), cr.yatsu_links)
+        );
+      }
+      if (cr.novel_progress) {
+        const merged = mergeNovelProgressSnapshots(
+          cr.novel_progress as Record<string, NovelProgressSnapshot>
+        );
+        await applyMergedSnapshotsToStoredBooks(merged);
+      }
     }
 
     const { error } = await supabase.from('user_library_state').upsert(

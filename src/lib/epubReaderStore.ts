@@ -581,6 +581,7 @@ export function buildWordMarkerCssVars(
 }
 
 const READER_PREFS_STORAGE_KEY = 'immersiontrack_reader_prefs_v1';
+const READER_PREFS_UPDATED_AT_KEY = 'immersiontrack_reader_prefs_updated_at_v1';
 const YATSU_LINKS_STORAGE_KEY = 'immersiontrack_yatsu_links_v1';
 const NOVEL_PROGRESS_MIRROR_KEY = 'immersiontrack_novel_progress_mirror_v1';
 const LAST_OPENED_NOVEL_KEY = 'immersiontrack_last_novel_key_v1';
@@ -928,9 +929,27 @@ export function loadReaderPrefs(): ReaderPreferences {
   return DEFAULT_READER_PREFS;
 }
 
-export function saveReaderPrefs(prefs: ReaderPreferences): boolean {
+export function getReaderPrefsUpdatedAt(): number {
+  try {
+    const raw = localStorage.getItem(READER_PREFS_UPDATED_AT_KEY);
+    const num = Number(raw || '0');
+    return Number.isFinite(num) && num > 0 ? num : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function saveReaderPrefs(
+  prefs: ReaderPreferences,
+  opts?: { fromCloud?: boolean; updatedAt?: number }
+): boolean {
+  const ts =
+    typeof opts?.updatedAt === 'number' && Number.isFinite(opts.updatedAt)
+      ? opts.updatedAt
+      : Date.now();
   try {
     localStorage.setItem(READER_PREFS_STORAGE_KEY, JSON.stringify(prefs));
+    localStorage.setItem(READER_PREFS_UPDATED_AT_KEY, String(ts));
     return true;
   } catch {
     return false;

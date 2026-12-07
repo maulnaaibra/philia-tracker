@@ -21,11 +21,21 @@ export type ImmersionCategory =
 export interface Profile {
   id: string;
   full_name: string | null;
+  username?: string | null;
+  phone?: string | null;
   avatar_url: string | null;
   avatar_frame?: string | null;
+  banner_url?: string | null;
+  banner_theme?: string | null;
+  bio?: string | null;
+  jlpt_level?: string | null;
+  jlpt_target?: string | null;
+  favorite_media?: string | null;
+  is_public?: boolean | null;
   target_language: string;
   daily_goal_minutes: number;
   created_at: string;
+  updated_at?: string | null;
 }
 
 export interface ImmersionLog {

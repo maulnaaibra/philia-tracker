@@ -1,3 +1,5 @@
+import { isSupabaseConfigured, supabase } from './supabase';
+
 export type BackgroundPresetId =
   | 'porcelain-clean'
   | 'sakura-mist'
@@ -43,7 +45,9 @@ export interface CustomThemePaletteMeta {
 }
 
 const APPEARANCE_STORAGE_KEY = 'immersiontrack_appearance_v2';
+const APPEARANCE_UPDATED_AT_KEY = 'immersiontrack_appearance_updated_at_v2';
 const APPEARANCE_EVENT_NAME = 'immersiontrack:appearance-changed';
+let appearancePushTimer: number | null = null;
 
 export const BACKGROUND_PRESETS: BackgroundPresetMeta[] = [
   {
@@ -440,75 +444,152 @@ function buildAccentRamp(accentHex: string) {
   };
 }
 
+const VALID_APPEARANCE_PRESETS: BackgroundPresetId[] = [
+  'porcelain-clean',
+  'sakura-mist',
+  'sky-breeze',
+  'warm-cream',
+  'midnight-slate',
+  'custom',
+];
+
+function parseAppearanceObject(raw: unknown): AppearanceSettings {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return DEFAULT_APPEARANCE;
+  }
+  const parsed = raw as Partial<AppearanceSettings>;
+  const preset = VALID_APPEARANCE_PRESETS.includes(
+    parsed.preset as BackgroundPresetId
+  )
+    ? (parsed.preset as BackgroundPresetId)
+    : DEFAULT_APPEARANCE.preset;
+  const overlay: CustomOverlayStrength =
+    parsed.customOverlayStrength === 'light' ||
+    parsed.customOverlayStrength === 'strong'
+      ? parsed.customOverlayStrength
+      : 'medium';
+  const legacyOpacity =
+    overlay === 'light' ? 82 : overlay === 'strong' ? 35 : 65;
+  const darkMode =
+    typeof parsed.darkMode === 'boolean' ? parsed.darkMode : true;
+  const glassMode =
+    typeof parsed.glassMode === 'boolean' ? parsed.glassMode : true;
+  return {
+    preset,
+    customImageUrl:
+      typeof parsed.customImageUrl === 'string' ? parsed.customImageUrl : '',
+    customOverlayStrength: overlay,
+    darkMode,
+    glassMode,
+    wallpaperBlur: clampNumber(
+      parsed.wallpaperBlur,
+      0,
+      28,
+      DEFAULT_APPEARANCE.wallpaperBlur
+    ),
+    wallpaperOpacity: clampNumber(
+      parsed.wallpaperOpacity,
+      0,
+      100,
+      legacyOpacity
+    ),
+    themeBlur: clampNumber(
+      parsed.themeBlur,
+      0,
+      36,
+      DEFAULT_APPEARANCE.themeBlur
+    ),
+    themeGlassOpacity: clampNumber(
+      parsed.themeGlassOpacity,
+      15,
+      95,
+      DEFAULT_APPEARANCE.themeGlassOpacity
+    ),
+    customAccentColor: normalizeHexColor(parsed.customAccentColor),
+    customBgColor: normalizeHexColor(parsed.customBgColor),
+    customCardColor: normalizeHexColor(parsed.customCardColor),
+    customTextColor: normalizeHexColor(parsed.customTextColor),
+  };
+}
+
+function getLocalAppearanceUpdatedAt(): number {
+  try {
+    const raw = localStorage.getItem(APPEARANCE_UPDATED_AT_KEY);
+    const num = Number(raw || '0');
+    return Number.isFinite(num) && num > 0 ? num : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function isCloudSafeWallpaperUrl(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 1000) return false;
+  try {
+    const parsed = new URL(trimmed);
+    return (
+      parsed.protocol === 'https:' &&
+      Boolean(parsed.hostname) &&
+      !parsed.username &&
+      !parsed.password
+    );
+  } catch {
+    return false;
+  }
+}
+
+function sanitizeAppearanceForCloud(
+  settings: AppearanceSettings,
+  updatedAt: number
+): AppearanceSettings & { updatedAt: number } {
+  const safeImageUrl = isCloudSafeWallpaperUrl(settings.customImageUrl)
+    ? settings.customImageUrl.trim()
+    : '';
+  const cloudPreset: BackgroundPresetId =
+    settings.preset === 'custom' && !safeImageUrl
+      ? settings.darkMode
+        ? 'midnight-slate'
+        : 'porcelain-clean'
+      : settings.preset;
+  return {
+    ...settings,
+    preset: cloudPreset,
+    customImageUrl: safeImageUrl,
+    updatedAt,
+  };
+}
+
+function scheduleAppearanceCloudPush(
+  settings: AppearanceSettings,
+  updatedAt: number
+): void {
+  if (!isSupabaseConfigured || typeof window === 'undefined') return;
+  if (appearancePushTimer !== null) {
+    window.clearTimeout(appearancePushTimer);
+  }
+  appearancePushTimer = window.setTimeout(() => {
+    appearancePushTimer = null;
+    void (async () => {
+      try {
+        const { data } = await supabase.auth.getSession();
+        if (!data.session?.user) return;
+        await supabase.auth.updateUser({
+          data: {
+            app_appearance: sanitizeAppearanceForCloud(settings, updatedAt),
+          },
+        });
+      } catch {
+        // ignore cloud sync failure for appearance
+      }
+    })();
+  }, 600);
+}
+
 export function loadAppearanceSettings(): AppearanceSettings {
   try {
     const raw = localStorage.getItem(APPEARANCE_STORAGE_KEY);
     if (raw) {
-      const parsed = JSON.parse(raw) as Partial<AppearanceSettings>;
-      const validPresets: BackgroundPresetId[] = [
-        'porcelain-clean',
-        'sakura-mist',
-        'sky-breeze',
-        'warm-cream',
-        'midnight-slate',
-        'custom',
-      ];
-      const preset = validPresets.includes(parsed.preset as BackgroundPresetId)
-        ? (parsed.preset as BackgroundPresetId)
-        : DEFAULT_APPEARANCE.preset;
-      const overlay: CustomOverlayStrength =
-        parsed.customOverlayStrength === 'light' ||
-        parsed.customOverlayStrength === 'strong'
-          ? parsed.customOverlayStrength
-          : 'medium';
-      const legacyOpacity =
-        overlay === 'light' ? 82 : overlay === 'strong' ? 35 : 65;
-      const darkMode =
-        typeof parsed.darkMode === 'boolean'
-          ? parsed.darkMode
-          : true;
-      const glassMode =
-        typeof parsed.glassMode === 'boolean'
-          ? parsed.glassMode
-          : true;
-      return {
-        preset,
-        customImageUrl:
-          typeof parsed.customImageUrl === 'string'
-            ? parsed.customImageUrl
-            : '',
-        customOverlayStrength: overlay,
-        darkMode,
-        glassMode,
-        wallpaperBlur: clampNumber(
-          parsed.wallpaperBlur,
-          0,
-          28,
-          DEFAULT_APPEARANCE.wallpaperBlur
-        ),
-        wallpaperOpacity: clampNumber(
-          parsed.wallpaperOpacity,
-          0,
-          100,
-          legacyOpacity
-        ),
-        themeBlur: clampNumber(
-          parsed.themeBlur,
-          0,
-          36,
-          DEFAULT_APPEARANCE.themeBlur
-        ),
-        themeGlassOpacity: clampNumber(
-          parsed.themeGlassOpacity,
-          15,
-          95,
-          DEFAULT_APPEARANCE.themeGlassOpacity
-        ),
-        customAccentColor: normalizeHexColor(parsed.customAccentColor),
-        customBgColor: normalizeHexColor(parsed.customBgColor),
-        customCardColor: normalizeHexColor(parsed.customCardColor),
-        customTextColor: normalizeHexColor(parsed.customTextColor),
-      };
+      return parseAppearanceObject(JSON.parse(raw));
     }
   } catch {
     // ignore storage errors
@@ -516,9 +597,17 @@ export function loadAppearanceSettings(): AppearanceSettings {
   return DEFAULT_APPEARANCE;
 }
 
-export function saveAppearanceSettings(settings: AppearanceSettings): void {
+export function saveAppearanceSettings(
+  settings: AppearanceSettings,
+  opts?: { fromCloud?: boolean; updatedAt?: number }
+): void {
+  const ts =
+    typeof opts?.updatedAt === 'number' && Number.isFinite(opts.updatedAt)
+      ? opts.updatedAt
+      : Date.now();
   try {
     localStorage.setItem(APPEARANCE_STORAGE_KEY, JSON.stringify(settings));
+    localStorage.setItem(APPEARANCE_UPDATED_AT_KEY, String(ts));
   } catch {
     // ignore storage quota errors
   }
@@ -526,6 +615,41 @@ export function saveAppearanceSettings(settings: AppearanceSettings): void {
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent(APPEARANCE_EVENT_NAME));
   }
+  if (!opts?.fromCloud) {
+    scheduleAppearanceCloudPush(settings, ts);
+  }
+}
+
+export function pullAppearanceFromUserMeta(
+  authMeta?: Record<string, unknown> | null
+): boolean {
+  const raw = authMeta?.app_appearance;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false;
+  const cloudObj = raw as Record<string, unknown>;
+  const cloudUpdatedAt = Number(cloudObj.updatedAt);
+  if (!Number.isFinite(cloudUpdatedAt) || cloudUpdatedAt <= 0) return false;
+  if (cloudUpdatedAt <= getLocalAppearanceUpdatedAt()) return false;
+
+  const cloudSettings = parseAppearanceObject(cloudObj);
+  const current = loadAppearanceSettings();
+  const hasLocalBinaryBg =
+    current.customImageUrl.startsWith('data:') ||
+    current.customImageUrl.startsWith('idb:');
+  const nextImageUrl =
+    cloudSettings.preset === 'custom' &&
+    !cloudSettings.customImageUrl &&
+    hasLocalBinaryBg
+      ? current.customImageUrl
+      : cloudSettings.customImageUrl;
+
+  saveAppearanceSettings(
+    {
+      ...cloudSettings,
+      customImageUrl: nextImageUrl,
+    },
+    { fromCloud: true, updatedAt: cloudUpdatedAt }
+  );
+  return true;
 }
 
 export function toggleDarkThemeMode(): AppearanceSettings {

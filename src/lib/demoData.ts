@@ -1,10 +1,14 @@
 import type { CustomGoal, ImmersionLog, Profile } from '../types';
 import { getLocalDateString } from '../utils/stats';
+import { isSupabaseConfigured, supabase } from './supabase';
 
 export const DEMO_MODE_KEY = 'immersiontrack_demo_mode';
 const DEMO_LOGS_KEY = 'immersiontrack_demo_logs_v2';
 const DEMO_PROFILE_KEY = 'immersiontrack_demo_profile_v2';
 const GOALS_STORAGE_PREFIX = 'immersiontrack_goals_v1_';
+const GOALS_UPDATED_AT_PREFIX = 'immersiontrack_goals_updated_at_v1_';
+const GOALS_CHANGED_EVENT = 'immersiontrack:goals-changed';
+const goalsPushTimers = new Map<string, number>();
 
 export const DEMO_USER_ID = 'local-workspace-user';
 
@@ -185,6 +189,103 @@ export function clearDemoLogs(): ImmersionLog[] {
   return [];
 }
 
+function parseValidGoals(rawList: unknown): CustomGoal[] {
+  if (!Array.isArray(rawList)) return [];
+  const out: CustomGoal[] = [];
+  for (const item of rawList) {
+    if (!item || typeof item !== 'object') continue;
+    const g = item as Partial<CustomGoal>;
+    const id = typeof g.id === 'string' ? g.id.trim().slice(0, 80) : '';
+    const title =
+      typeof g.title === 'string' ? g.title.trim().slice(0, 120) : '';
+    const targetHours = Number(g.targetHours);
+    const track =
+      g.track === 'all' ||
+      g.track === 'listening' ||
+      g.track === 'reading' ||
+      g.track === 'study'
+        ? g.track
+        : 'all';
+    const startDate =
+      typeof g.startDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(g.startDate)
+        ? g.startDate
+        : '';
+    const deadline =
+      typeof g.deadline === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(g.deadline)
+        ? g.deadline
+        : '';
+    if (
+      !id ||
+      !title ||
+      !Number.isFinite(targetHours) ||
+      targetHours <= 0 ||
+      !startDate ||
+      !deadline
+    ) {
+      continue;
+    }
+    out.push({
+      id,
+      title,
+      targetHours: Math.round(targetHours * 10) / 10,
+      track,
+      startDate,
+      deadline,
+    });
+  }
+  return out.slice(0, 30);
+}
+
+function getLocalGoalsUpdatedAt(userId: string): number {
+  try {
+    const raw = localStorage.getItem(`${GOALS_UPDATED_AT_PREFIX}${userId}`);
+    const num = Number(raw || '0');
+    return Number.isFinite(num) && num > 0 ? num : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function scheduleUserGoalsCloudPush(
+  userId: string,
+  goals: CustomGoal[],
+  updatedAt: number
+): void {
+  if (
+    !userId ||
+    userId === DEMO_USER_ID ||
+    userId === 'default' ||
+    !isSupabaseConfigured ||
+    typeof window === 'undefined'
+  ) {
+    return;
+  }
+  const existing = goalsPushTimers.get(userId);
+  if (existing !== undefined) {
+    window.clearTimeout(existing);
+  }
+  const timer = window.setTimeout(() => {
+    goalsPushTimers.delete(userId);
+    void (async () => {
+      try {
+        const { data } = await supabase.auth.getSession();
+        if (data.session?.user?.id !== userId) return;
+        await supabase.auth.updateUser({
+          data: {
+            user_goals_v1: {
+              updatedAt,
+              goals: goals.slice(0, 30),
+            },
+          },
+        });
+      } catch {
+        // ignore cloud sync error for goals
+      }
+    })();
+  }, 600);
+  goalsPushTimers.set(userId, timer);
+}
+
 export function loadUserGoals(userId: string): CustomGoal[] {
   try {
     const raw = localStorage.getItem(`${GOALS_STORAGE_PREFIX}${userId}`);
@@ -195,16 +296,88 @@ export function loadUserGoals(userId: string): CustomGoal[] {
     // ignore storage errors
   }
   const defaults = createDefaultGoals();
-  saveUserGoals(userId, defaults);
-  return defaults;
-}
-
-export function saveUserGoals(userId: string, goals: CustomGoal[]): void {
   try {
-    localStorage.setItem(`${GOALS_STORAGE_PREFIX}${userId}`, JSON.stringify(goals));
+    localStorage.setItem(
+      `${GOALS_STORAGE_PREFIX}${userId}`,
+      JSON.stringify(defaults)
+    );
   } catch {
     // ignore storage errors
   }
+  return defaults;
+}
+
+export function saveUserGoals(
+  userId: string,
+  goals: CustomGoal[],
+  opts?: { fromCloud?: boolean; updatedAt?: number }
+): void {
+  const ts =
+    typeof opts?.updatedAt === 'number' && Number.isFinite(opts.updatedAt)
+      ? opts.updatedAt
+      : Date.now();
+  try {
+    localStorage.setItem(
+      `${GOALS_STORAGE_PREFIX}${userId}`,
+      JSON.stringify(goals)
+    );
+    localStorage.setItem(`${GOALS_UPDATED_AT_PREFIX}${userId}`, String(ts));
+  } catch {
+    // ignore storage errors
+  }
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(
+      new CustomEvent(GOALS_CHANGED_EVENT, { detail: { userId } })
+    );
+  }
+  if (!opts?.fromCloud) {
+    scheduleUserGoalsCloudPush(userId, goals, ts);
+  }
+}
+
+export function pullUserGoalsFromUserMeta(
+  userId: string,
+  authMeta?: Record<string, unknown> | null
+): boolean {
+  if (!userId || userId === DEMO_USER_ID || userId === 'default') return false;
+  const raw = authMeta?.user_goals_v1;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false;
+  const cloud = raw as { updatedAt?: unknown; goals?: unknown };
+  const cloudUpdatedAt = Number(cloud.updatedAt);
+  if (!Number.isFinite(cloudUpdatedAt) || cloudUpdatedAt <= 0) return false;
+  if (!Array.isArray(cloud.goals)) return false;
+  if (cloudUpdatedAt <= getLocalGoalsUpdatedAt(userId)) return false;
+
+  const validGoals = parseValidGoals(cloud.goals);
+  saveUserGoals(userId, validGoals, {
+    fromCloud: true,
+    updatedAt: cloudUpdatedAt,
+  });
+  return true;
+}
+
+export function subscribeUserGoalsChanges(
+  userId: string,
+  callback: (goals: CustomGoal[]) => void
+): () => void {
+  if (typeof window === 'undefined' || !userId) return () => {};
+  const customHandler = (e: Event) => {
+    const detail = (e as CustomEvent<{ userId?: string }>).detail;
+    if (!detail?.userId || detail.userId === userId) {
+      callback(loadUserGoals(userId));
+    }
+  };
+  const storageHandler = (e: StorageEvent) => {
+    if (!e.key || e.key === `${GOALS_STORAGE_PREFIX}${userId}`) {
+      callback(loadUserGoals(userId));
+    }
+  };
+  window.addEventListener(GOALS_CHANGED_EVENT, customHandler);
+  window.addEventListener('storage', storageHandler);
+  return () => {
+    window.removeEventListener(GOALS_CHANGED_EVENT, customHandler);
+    window.removeEventListener('storage', storageHandler);
+  };
 }
 
 export interface WorkspaceBackup {

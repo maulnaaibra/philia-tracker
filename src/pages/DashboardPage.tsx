@@ -65,7 +65,11 @@ import {
   type AstraSyncStore,
 } from '../lib/astraLeaderboard';
 import type { CommunityFeedItem, CommunityLearner } from '../lib/publicShowcase';
-import { loadUserGoals, saveUserGoals } from '../lib/demoData';
+import {
+  loadUserGoals,
+  saveUserGoals,
+  subscribeUserGoalsChanges,
+} from '../lib/demoData';
 import { UserAvatar } from '../components/UserAvatar';
 import {
   ackCompanionSessions,
@@ -273,12 +277,24 @@ export const DashboardPage: React.FC = () => {
     useState<PublicProfileSnapshot | null>(null);
   const [extProfileOverride, setExtProfileOverride] =
     useState<ExtendedUserProfile | null>(null);
+
+  useEffect(() => {
+    setExtProfileOverride(null);
+  }, [profile, user?.id]);
+
   const [logs, setLogs] = useState<ImmersionLog[]>([]);
   const [loadingLogs, setLoadingLogs] = useState(true);
   const [logsVersion, setLogsVersion] = useState(0);
   const [goals, setGoals] = useState<CustomGoal[]>(() =>
     loadUserGoals(user?.id ?? 'default')
   );
+
+  useEffect(() => {
+    const uid = user?.id;
+    if (!uid) return;
+    setGoals(loadUserGoals(uid));
+    return subscribeUserGoalsChanges(uid, setGoals);
+  }, [user?.id, user?.user_metadata]);
 
   const refreshLeaderboard = useCallback(async () => {
     setLoadingLeaderboard(true);
@@ -495,11 +511,28 @@ export const DashboardPage: React.FC = () => {
     };
   }, [user, logsVersion]);
 
+  const lastTabCloudSyncRef = useRef<number>(Date.now());
+
   useEffect(() => {
-    if (!user?.id) return;
-    void pullCloudLibraryState(user.id);
-    const stop = startLibraryCloudAutoSync(user.id);
-    return stop;
+    const uid = user?.id;
+    if (!uid) return;
+    void pullCloudLibraryState(uid);
+    const stop = startLibraryCloudAutoSync(uid);
+
+    const onVisibilityRefresh = () => {
+      if (document.visibilityState !== 'visible') return;
+      const now = Date.now();
+      if (now - lastTabCloudSyncRef.current < 15_000) return;
+      lastTabCloudSyncRef.current = now;
+      setLogsVersion((v) => v + 1);
+      void pullCloudLibraryState(uid);
+    };
+    document.addEventListener('visibilitychange', onVisibilityRefresh);
+
+    return () => {
+      stop();
+      document.removeEventListener('visibilitychange', onVisibilityRefresh);
+    };
   }, [user?.id]);
 
   const logsRef = useRef<ImmersionLog[]>([]);
@@ -1361,6 +1394,7 @@ export const DashboardPage: React.FC = () => {
     if (res.ok) {
       setExtProfileOverride(updated);
       await refreshProfile();
+      setExtProfileOverride(null);
       void refreshLeaderboard();
     }
     return res;
@@ -1376,8 +1410,10 @@ export const DashboardPage: React.FC = () => {
     if (res.ok) {
       toast.success(`Level bahasa diubah ke ${level}`);
       await refreshProfile();
+      setExtProfileOverride(null);
       void refreshLeaderboard();
     } else {
+      setExtProfileOverride(null);
       toast.error(res.error || 'Gagal menyimpan level bahasa');
     }
   };
