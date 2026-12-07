@@ -1,4 +1,4 @@
-import React from 'react';
+﻿import React from 'react';
 
 interface State {
   error: Error | null;
@@ -27,7 +27,7 @@ export class AppErrorBoundary extends React.Component<
 
     return (
       <div className="min-h-screen app-bg-canvas flex items-center justify-center p-6 text-slate-900">
-        <div className="w-full max-w-md rounded-2xl bg-white/95 backdrop-blur p-6 space-y-3 shadow-xl border border-slate-200">
+        <div className="w-full max-w-md rounded-2xl app-surface backdrop-blur p-6 space-y-3 shadow-xl border border-slate-200">
           <h1 className="text-base font-extrabold">Halaman ini error</h1>
           <p className="text-xs text-slate-600">
             Ada masalah saat memuat bagian ini. Coba muat ulang; kalau masih

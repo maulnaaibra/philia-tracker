@@ -1,4 +1,4 @@
-import React, {
+﻿import React, {
   useCallback,
   useEffect,
   useMemo,
@@ -118,7 +118,7 @@ const ProfilePreviewModal: React.FC<{
       onClick={onClose}
     >
       <div
-        className="w-full max-w-sm rounded-2xl bg-white shadow-2xl overflow-hidden"
+        className="w-full max-w-sm rounded-2xl app-surface shadow-2xl overflow-hidden"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="relative h-20 bg-gradient-to-r from-rose-500 via-rose-600 to-slate-900">
@@ -153,7 +153,7 @@ const ProfilePreviewModal: React.FC<{
               <span className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-lg bg-emerald-50 border border-emerald-200 text-[10px] font-bold text-emerald-700">
                 JLPT {row.jlpt_level}
                 {row.jlpt_target && row.jlpt_target !== row.jlpt_level
-                  ? ` → ${row.jlpt_target}`
+                  ? ` â†’ ${row.jlpt_target}`
                   : ''}
               </span>
             )}
@@ -162,7 +162,7 @@ const ProfilePreviewModal: React.FC<{
           {loading ? (
             <div className="mt-3 flex items-center gap-2 text-xs text-slate-500">
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              Memuat profil…
+              Memuat profilâ€¦
             </div>
           ) : (
             <>

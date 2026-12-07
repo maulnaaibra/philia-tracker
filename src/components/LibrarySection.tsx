@@ -1,4 +1,4 @@
-import React, {
+﻿import React, {
   useCallback,
   useEffect,
   useMemo,
@@ -120,7 +120,7 @@ function formatCheckpointParts(sb: StoredNovelSummary): string {
   } else if (sb.scrollRatio > 0.005) {
     parts.push(`${Math.round(sb.scrollRatio * 100)}% bab`);
   }
-  return parts.join(' • ');
+  return parts.join(' â€¢ ');
 }
 
 export const LibrarySection: React.FC<LibrarySectionProps> = ({
@@ -244,8 +244,8 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
       if (fileArray.length === 1) {
         toast.success(
           updatedCount > 0
-            ? `「${lastTitle}」 sudah ada di Library — progres baca tetap terjaga!`
-            : `「${lastTitle}」 tersimpan di Library permanen!`
+            ? `ã€Œ${lastTitle}ã€ sudah ada di Library â€” progres baca tetap terjaga!`
+            : `ã€Œ${lastTitle}ã€ tersimpan di Library permanen!`
         );
       } else {
         toast.success(
@@ -352,7 +352,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
     await deleteStoredNovelBook(sb.storageKey);
     await refreshLibrary();
     scheduleCloudLibraryPush(userId);
-    toast.success(`「${sb.title}」 dihapus dari Library.`);
+    toast.success(`ã€Œ${sb.title}ã€ dihapus dari Library.`);
   };
 
   const handleDeleteBookmark = async (
@@ -369,7 +369,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
     const res = toggleUserWatchlistItem(item.id);
     setWatchlistIds(res.list);
     scheduleCloudLibraryPush(userId);
-    toast.success(`「${item.title}」 dihapus dari Daftar Saya.`);
+    toast.success(`ã€Œ${item.title}ã€ dihapus dari Daftar Saya.`);
   };
 
   const lastOpenedBook = useMemo<StoredNovelSummary | null>(() => {
@@ -511,13 +511,13 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                   ? 'Anti-Reset Permanen'
                   : 'IndexedDB Aman'}
                 {storageInfo.usageMb !== null
-                  ? ` • ${storageInfo.usageMb} MB`
+                  ? ` â€¢ ${storageInfo.usageMb} MB`
                   : ''}
               </span>
             </div>
             <p className="text-xs text-slate-500">
               Semua novel, titik terakhir Anda membaca (bab &amp; paragraf),
-              bookmark, dan Daftar Saya tersimpan otomatis — langsung lanjutkan
+              bookmark, dan Daftar Saya tersimpan otomatis â€” langsung lanjutkan
               kapan saja tanpa perlu mengulang.
             </p>
           </div>
@@ -651,7 +651,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
               >
                 <option value="recent">Terakhir Dibaca</option>
                 <option value="progress">Progres Tertinggi</option>
-                <option value="title">Judul A–Z</option>
+                <option value="title">Judul Aâ€“Z</option>
               </select>
             )}
           </div>
@@ -664,7 +664,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <span className="px-2.5 py-0.5 rounded-full bg-sky-50 border border-sky-200 text-[11px] font-extrabold text-sky-700 inline-flex items-center gap-1.5">
               <Clock className="w-3 h-3" />
-              <span>Terakhir Dibaca • Lanjutkan Tanpa Ngulang</span>
+              <span>Terakhir Dibaca â€¢ Lanjutkan Tanpa Ngulang</span>
             </span>
             <span className="text-[11px] font-mono text-slate-500 inline-flex items-center gap-1">
               <Cloud className="w-3 h-3 text-emerald-500" />
@@ -694,11 +694,11 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                 </h3>
                 <div className="text-xs text-slate-500 truncate mt-0.5">
                   {lastOpenedBook.author
-                    ? `${lastOpenedBook.author} • `
+                    ? `${lastOpenedBook.author} â€¢ `
                     : ''}
                   {lastOpenedBook.totalChars.toLocaleString('id-ID')} huruf
                   {lastOpenedBook.bookmarkCount > 0
-                    ? ` • ${lastOpenedBook.bookmarkCount} bookmark`
+                    ? ` â€¢ ${lastOpenedBook.bookmarkCount} bookmark`
                     : ''}
                 </div>
               </div>
@@ -868,7 +868,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
 
                       <div className="text-[11px] text-slate-500 flex flex-wrap items-center gap-x-2 gap-y-0.5">
                         <span>{formatRelativeTimeId(sb.updatedAt)}</span>
-                        <span>•</span>
+                        <span>â€¢</span>
                         <span>
                           {sb.totalChars.toLocaleString('id-ID')} huruf
                         </span>
@@ -935,7 +935,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                                   Bab {bm.chapterIndex + 1}:{' '}
                                   {bm.chapterTitle || `Bagian ${bm.chapterIndex + 1}`}
                                   {typeof bm.vnIndex === 'number' && bm.vnIndex > 0
-                                    ? ` • Paragraf #${bm.vnIndex + 1}`
+                                    ? ` â€¢ Paragraf #${bm.vnIndex + 1}`
                                     : ''}
                                 </div>
                                 {bm.excerpt && (
@@ -1039,7 +1039,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                           {snap.title}
                         </div>
                         <div className="text-[11px] text-slate-500">
-                          Bab {snap.currentChapter + 1}/{snap.chapterCount} •{' '}
+                          Bab {snap.currentChapter + 1}/{snap.chapterCount} â€¢{' '}
                           {pct}%
                         </div>
                         <div className="text-[11px] font-bold text-rose-600">
@@ -1111,7 +1111,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                     </div>
                     {watchedEps.length > 0 && (
                       <div className="text-[11px] font-mono text-emerald-700 font-bold">
-                        ✓ {watchedEps.length} episode ditandai
+                        âœ“ {watchedEps.length} episode ditandai
                       </div>
                     )}
                   </div>
@@ -1149,7 +1149,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
             onClick={() => setMissingBook(null)}
           >
           <div
-            className="w-full max-w-sm rounded-2xl bg-white p-5 space-y-3 shadow-2xl"
+            className="w-full max-w-sm rounded-2xl app-surface p-5 space-y-3 shadow-2xl"
             onClick={(event) => event.stopPropagation()}
           >
             <div className="flex items-center gap-2">
@@ -1176,7 +1176,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
             <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 text-[11px] text-slate-600 space-y-1">
               <p className="font-bold text-slate-800">Cara melanjutkan:</p>
               <p>
-                1. Import file EPUB/TXT yang sama lewat tombol “Tambah Novel”.
+                1. Import file EPUB/TXT yang sama lewat tombol â€œTambah Novelâ€.
               </p>
               <p>
                 2. Posisi baca otomatis nyambung ke Bab{' '}

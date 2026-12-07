@@ -1729,3 +1729,36 @@ html, body, #root {
 .card-pro {
   min-width: 0;
 }
+
+/* Permukaan overlay (thread, popup profil, modal) yang ikut tema global. */
+.app-surface {
+  background-color: rgba(var(--app-card-rgb, 250 251 253), 0.98);
+  color: var(--app-ink-primary, #0f172a);
+}
+
+html[data-theme="dark"] .app-surface {
+  background-color: rgba(var(--app-card-rgb, 15 24 38), 0.98);
+  color: var(--app-ink-primary, #f3f7fc);
+}
+
+html[data-theme="dark"] .app-surface .text-slate-900,
+html[data-theme="dark"] .app-surface .text-slate-800,
+html[data-theme="dark"] .app-surface .text-slate-700 {
+  color: var(--app-ink-primary, #f3f7fc) !important;
+}
+
+html[data-theme="dark"] .app-surface .text-slate-600,
+html[data-theme="dark"] .app-surface .text-slate-500,
+html[data-theme="dark"] .app-surface .text-slate-400 {
+  color: var(--app-ink-secondary, #b8c7d9) !important;
+}
+
+html[data-theme="dark"] .app-surface .border-slate-200,
+html[data-theme="dark"] .app-surface .border-slate-100 {
+  border-color: rgba(var(--app-border-rgb, 148 179 214), 0.22) !important;
+}
+
+html[data-theme="dark"] .app-surface .bg-slate-50,
+html[data-theme="dark"] .app-surface .bg-slate-100 {
+  background-color: rgba(255, 255, 255, 0.06) !important;
+}
