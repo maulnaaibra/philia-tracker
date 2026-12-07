@@ -1354,7 +1354,7 @@ export async function exportWrappedCardPng(
         img.data[i] = v;
         img.data[i + 1] = v;
         img.data[i + 2] = v;
-        img.data[i + 3] = 14;
+        img.data[i + 3] = 26;
       }
       gctx.putImageData(img, 0, 0);
       const pattern = ctx.createPattern(grainCanvas, 'repeat');

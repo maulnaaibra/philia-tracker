@@ -2350,10 +2350,6 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                   Sebelumnya
                 </button>
 
-                <span className="hidden sm:inline text-[11px] font-mono text-zinc-400">
-                  Scroll / Panah / Spasi
-                </span>
-
                 {slideIndex < SLIDE_ORDER.length - 1 ? (
                   <button
                     type="button"

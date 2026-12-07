@@ -171,7 +171,7 @@ void main() {
   vec3 cToneB = vec3(0.20, 0.72, 0.92);
   vec3 cToneC = vec3(0.34, 0.82, 0.76);
   vec3 cCrest = vec3(0.70, 0.92, 0.98);
-  float grainAmp = 0.028;
+  float grainAmp = 0.094;
 
   if (u_style < 0.5) {
     // 0: Philia Aurora (Ocean Blue -> Sky Cyan -> Seafoam Mint + subtle periwinkle shimmer)
@@ -180,6 +180,7 @@ void main() {
     cToneB = vec3(0.20, 0.72, 0.92);
     cToneC = mix(vec3(0.34, 0.82, 0.76), vec3(0.48, 0.52, 0.88), n1 * 0.45);
     cCrest = vec3(0.68, 0.91, 0.99);
+    grainAmp = 0.094;
   } else if (u_style < 1.5) {
     // 1: Glacier Prism (Sapphire -> Ice Cyan -> Soft Lavender Mist behind optical fluted glass)
     field = clamp(field * 0.78 + fluteCaustic * 0.24, 0.0, 1.0);
@@ -188,6 +189,7 @@ void main() {
     cToneB = vec3(0.30, 0.76, 0.94);
     cToneC = vec3(0.62, 0.54, 0.88);
     cCrest = vec3(0.76, 0.91, 0.99);
+    grainAmp = 0.104;
   } else if (u_style < 2.5) {
     // 2: Calm Horizon (Spotify-like soothing blend: Deep Teal -> Calm Mint -> Soft Peach-Coral mist)
     cBase = vec3(0.028, 0.054, 0.084);
@@ -195,6 +197,7 @@ void main() {
     cToneB = vec3(0.32, 0.78, 0.70);
     cToneC = vec3(0.84, 0.58, 0.52);
     cCrest = vec3(0.82, 0.94, 0.90);
+    grainAmp = 0.088;
   } else if (u_style < 3.5) {
     // 3: Soft Twilight (Cobalt -> Soft Periwinkle -> Dewy Cyan)
     cBase = vec3(0.028, 0.040, 0.096);
@@ -202,6 +205,7 @@ void main() {
     cToneB = vec3(0.48, 0.54, 0.92);
     cToneC = vec3(0.34, 0.80, 0.90);
     cCrest = vec3(0.76, 0.86, 0.99);
+    grainAmp = 0.096;
   } else {
     // 4: Denoise Mist (Clean matte obsidian -> Cool Ice-Slate -> Silver Mist)
     cBase = vec3(0.028, 0.036, 0.056);
@@ -209,21 +213,27 @@ void main() {
     cToneB = vec3(0.38, 0.48, 0.64);
     cToneC = vec3(0.62, 0.70, 0.80);
     cCrest = vec3(0.82, 0.87, 0.94);
-    grainAmp = 0.044;
+    grainAmp = 0.112;
   }
 
   vec3 auroraHue = triPalette(chroma, cToneA, cToneB, cToneC);
   float glowMix = smoothstep(0.04, 0.92, field);
-  vec3 col = mix(cBase, auroraHue, glowMix * 0.84);
-  col += cCrest * smoothstep(0.72, 1.0, field) * 0.16;
-  col += vec3(fluteDepth * 0.45, fluteDepth * 0.62, fluteDepth * 0.82);
+  vec3 col = mix(cBase, auroraHue, glowMix * 0.74);
+  col += cCrest * smoothstep(0.72, 1.0, field) * 0.10;
+  col += vec3(fluteDepth * 0.34, fluteDepth * 0.48, fluteDepth * 0.64);
 
-  // Subtle silky isotropic analog grain (zero grid/moire, never clouds colors)
+  // Calm chiaroscuro tone map: compress the bright wash so hue stays alive without glare
+  float luma = clamp(dot(col, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
+  col = clamp(col / (1.0 + luma * 0.55), 0.0, 1.0);
+
+  // Visible silky two-octave analog grain (matte denoise texture, zero grid/moire, never clouds colors)
   float grainFine = hash21(gl_FragCoord.xy) - 0.5;
-  col += grainFine * grainAmp;
+  float grainSub = (hash21(gl_FragCoord.xy * 0.5 + 17.3) - 0.5) * 0.45;
+  float midWeight = 0.74 + 0.46 * sin(clamp(field * 3.14159, 0.0, 3.14159));
+  col += (grainFine * grainAmp + grainSub * (grainAmp * 0.44)) * midWeight;
 
-  // Soft edge vignette so UI text stays sharp & restful
-  col *= 1.0 - smoothstep(0.48, 1.15, length(rawUv)) * 0.26;
+  // Deep edge vignette so UI text stays sharp & restful
+  col *= 1.0 - smoothstep(0.42, 1.10, length(rawUv)) * 0.34;
 
   gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
 }
@@ -465,7 +475,7 @@ export const WrappedThermalCanvas: React.FC<WrappedThermalCanvasProps> = ({
         img.data[i] = v;
         img.data[i + 1] = v;
         img.data[i + 2] = v;
-        img.data[i + 3] = 14;
+        img.data[i + 3] = 30;
       }
       gctx.putImageData(img, 0, 0);
     }
