@@ -657,14 +657,26 @@ export function computePhiliaWrapped(
       };
     });
 
+  const GENERIC_BROWSER_MEDIA_RE =
+    /^(?:spotify(?:\s*[–-]\s*web player(?:\s*:\s*music for everyone)?)?|youtube(?:\s*music)?|apple\s*music|netflix|twitch|browser|unknown|idle)$/i;
   const allMediaEntries = Array.from(mediaMap.values()).sort(
     (a, b) => b.minutes - a.minutes
   );
   const immersionMediaEntries = allMediaEntries.filter(
-    (item) => item.category !== 'study' && item.category !== 'lainnya'
+    (item) =>
+      item.category !== 'study' &&
+      item.category !== 'lainnya' &&
+      !GENERIC_BROWSER_MEDIA_RE.test(item.title.trim())
+  );
+  const nonGenericEntries = allMediaEntries.filter(
+    (item) => !GENERIC_BROWSER_MEDIA_RE.test(item.title.trim())
   );
   const preferredMediaEntries =
-    immersionMediaEntries.length > 0 ? immersionMediaEntries : allMediaEntries;
+    immersionMediaEntries.length > 0
+      ? immersionMediaEntries
+      : nonGenericEntries.length > 0
+        ? nonGenericEntries
+        : allMediaEntries;
 
   const topMedia: WrappedMediaItem[] = preferredMediaEntries
     .slice(0, 5)
@@ -1029,40 +1041,40 @@ export const WRAPPED_CARD_THEMES: Record<
   }
 > = {
   thermal: {
-    label: 'Thermal Aurora',
-    bg: '#08080c',
-    glowA: 'rgba(255, 68, 56, 0.55)',
-    glowB: 'rgba(34, 211, 238, 0.5)',
-    glowC: 'rgba(163, 230, 53, 0.42)',
-    accent: '#38bdf8',
+    label: 'Obsidian Mist',
+    bg: '#08090c',
+    glowA: 'rgba(54, 70, 96, 0.45)',
+    glowB: 'rgba(38, 48, 68, 0.42)',
+    glowC: 'rgba(72, 88, 114, 0.28)',
+    accent: '#cbd5e1',
     pillBg: 'rgba(255, 255, 255, 0.1)',
   },
   sakura: {
-    label: 'Sakura Crimson',
-    bg: '#13070e',
-    glowA: 'rgba(244, 63, 94, 0.6)',
-    glowB: 'rgba(251, 146, 60, 0.45)',
-    glowC: 'rgba(232, 121, 249, 0.4)',
-    accent: '#fb7185',
-    pillBg: 'rgba(244, 63, 94, 0.18)',
+    label: 'Velvet Plum',
+    bg: '#0c080b',
+    glowA: 'rgba(84, 48, 68, 0.48)',
+    glowB: 'rgba(64, 38, 56, 0.4)',
+    glowC: 'rgba(116, 72, 92, 0.28)',
+    accent: '#e2c2ce',
+    pillBg: 'rgba(226, 194, 206, 0.14)',
   },
   cyber: {
-    label: 'Cyber Neon',
-    bg: '#060a17',
-    glowA: 'rgba(56, 189, 248, 0.55)',
-    glowB: 'rgba(139, 92, 246, 0.55)',
-    glowC: 'rgba(45, 212, 191, 0.4)',
-    accent: '#22d3ee',
-    pillBg: 'rgba(56, 189, 248, 0.16)',
+    label: 'Midnight Slate',
+    bg: '#070910',
+    glowA: 'rgba(42, 58, 92, 0.48)',
+    glowB: 'rgba(32, 48, 76, 0.42)',
+    glowC: 'rgba(64, 88, 124, 0.28)',
+    accent: '#a5b4fc',
+    pillBg: 'rgba(165, 180, 252, 0.14)',
   },
   gold: {
-    label: 'Solar Gold',
-    bg: '#120d05',
-    glowA: 'rgba(245, 158, 11, 0.58)',
-    glowB: 'rgba(249, 115, 22, 0.48)',
-    glowC: 'rgba(250, 204, 21, 0.35)',
-    accent: '#fbbf24',
-    pillBg: 'rgba(251, 191, 36, 0.16)',
+    label: 'Smoked Bronze',
+    bg: '#0c0a08',
+    glowA: 'rgba(82, 62, 42, 0.48)',
+    glowB: 'rgba(58, 44, 30, 0.4)',
+    glowC: 'rgba(112, 86, 58, 0.28)',
+    accent: '#d6c2a5',
+    pillBg: 'rgba(214, 194, 165, 0.14)',
   },
 };
 

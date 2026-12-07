@@ -2191,27 +2191,31 @@ export const DashboardPage: React.FC = () => {
 
             <div
               data-testid="overview-wrapped-banner"
-              className="pw-thermal-stage rounded-2xl border border-zinc-800 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-fade-up shadow-lg"
+              className="pw-wrapped-root pw-thermal-stage rounded-2xl border border-white/10 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-fade-up shadow-lg"
+              style={{
+                background:
+                  'radial-gradient(circle at 18% 20%, rgba(48, 64, 92, 0.34), transparent 55%), radial-gradient(circle at 86% 85%, rgba(68, 52, 74, 0.28), transparent 58%), #0b0c10',
+              }}
             >
-              <div className="pw-blob-a" />
-              <div className="pw-blob-b" />
+              <div className="pw-denoise-grain" />
               <div className="relative z-10 flex items-center gap-3 min-w-0">
-                <span className="w-10 h-10 rounded-xl bg-gradient-to-br from-rose-500 via-amber-400 to-cyan-400 text-zinc-950 flex items-center justify-center shrink-0 shadow-md">
+                <span className="w-10 h-10 rounded-xl bg-white/10 border border-white/15 text-zinc-100 flex items-center justify-center shrink-0 shadow-md">
                   <Sparkles className="w-5 h-5" />
                 </span>
                 <div className="min-w-0">
                   <div className="text-xs sm:text-sm font-black text-white truncate">
-                    Philia Wrapped {new Date().getFullYear()} Siap Dibuka ✨
+                    Philia Wrapped {new Date().getFullYear()} Siap Dibuka
                   </div>
                   <div className="text-[11px] text-zinc-300 truncate">
-                    Lihat kilas balik immersion, paket kartu koleksi 3D &amp; kembaran belajarmu.
+                    Kilas balik immersion bertekstur klasik &amp; soundtrack dari riwayat dengarmu.
                   </div>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setActiveTab('wrapped')}
-                className="relative z-10 px-4 py-2 rounded-xl bg-gradient-to-r from-rose-500 via-amber-400 to-cyan-400 text-zinc-950 font-black text-xs shrink-0 hover:brightness-110 transition cursor-pointer"
+                style={{ backgroundColor: '#f4f4f5', color: '#09090b' }}
+                className="relative z-10 px-4 py-2 rounded-xl font-black text-xs shrink-0 hover:brightness-95 transition cursor-pointer"
               >
                 Buka Wrapped
               </button>

@@ -2157,3 +2157,59 @@ html[data-theme="dark"] .app-surface .bg-slate-100 {
     display: none !important;
   }
 }
+
+
+/* === Philia Wrapped Calm Dark Chiaroscuro Denoise & Soundtrack Equalizer === */
+.pw-denoise-grain,
+.pw-film-grain {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  opacity: 0.24;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 260 260' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='dn'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23dn)' opacity='0.9'/%3E%3C/svg%3E");
+  background-size: 260px 260px;
+}
+
+.pw-holo-foil {
+  background: linear-gradient(
+    125deg,
+    #27272f 0%,
+    #4b5563 22%,
+    #cbd5e1 44%,
+    #64748b 68%,
+    #94a3b8 85%,
+    #27272f 100%
+  );
+  background-size: 240% 240%;
+  animation: pwHoloShimmer 6.5s ease infinite;
+}
+
+@keyframes pwEqBounce {
+  0%, 100% {
+    transform: scaleY(0.35);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.pw-eq-bar {
+  display: inline-block;
+  width: 2.5px;
+  border-radius: 9999px;
+  transform-origin: bottom;
+}
+
+.pw-eq-bar-1 {
+  animation: pwEqBounce 0.72s ease-in-out infinite;
+}
+
+.pw-eq-bar-2 {
+  animation: pwEqBounce 0.56s ease-in-out 0.18s infinite;
+}
+
+.pw-eq-bar-3 {
+  animation: pwEqBounce 0.84s ease-in-out 0.32s infinite;
+}
