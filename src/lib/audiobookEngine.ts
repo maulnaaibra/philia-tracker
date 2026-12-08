@@ -630,6 +630,13 @@ function base64ToUint8Array(base64: string): Uint8Array {
   return bytes;
 }
 
+type VoicevoxAgentResult = {
+  ok?: boolean;
+  audioBase64?: string;
+  error?: string;
+  speakers?: Array<{ name: string; styles?: Array<{ id: number; name: string }> }>;
+} | null;
+
 async function synthesizeVoicevoxViaAgent(
   text: string,
   speaker: number,
@@ -643,10 +650,10 @@ async function synthesizeVoicevoxViaAgent(
   const body = JSON.stringify({ text, speaker, speedScale });
   const headers = { 'Content-Type': 'application/json' };
 
-  let payload: { ok?: boolean; audioBase64?: string; error?: string } | null = null;
+  let payload: VoicevoxAgentResult = null;
   try {
     const res = await fetch(endpoint, { method: 'POST', headers, body });
-    payload = (await res.json()) as typeof payload;
+    payload = (await res.json()) as VoicevoxAgentResult;
   } catch {
     const bridged = await bridgeFetch(
       endpoint,
@@ -659,7 +666,7 @@ async function synthesizeVoicevoxViaAgent(
       );
     }
     try {
-      payload = JSON.parse(bridged.text ?? '{}') as typeof payload;
+      payload = JSON.parse(bridged.text ?? '{}') as VoicevoxAgentResult;
     } catch {
       payload = null;
     }
@@ -864,21 +871,15 @@ async function fetchVoicevoxSpeakersViaAgent(cleanUrl: string): Promise<
     ''
   );
   const endpoint = `${base}/voicevox-speakers?baseUrl=${encodeURIComponent(cleanUrl)}`;
-  let payload: {
-    ok?: boolean;
-    speakers?: Array<{
-      name: string;
-      styles?: Array<{ id: number; name: string }>;
-    }>;
-  } | null = null;
+  let payload: VoicevoxAgentResult = null;
   try {
     const res = await fetch(endpoint);
-    payload = (await res.json()) as typeof payload;
+    payload = (await res.json()) as VoicevoxAgentResult;
   } catch {
     const bridged = await bridgeFetch(endpoint, undefined, 20000);
     if (!bridged || !bridged.ok) return null;
     try {
-      payload = JSON.parse(bridged.text ?? '{}') as typeof payload;
+      payload = JSON.parse(bridged.text ?? '{}') as VoicevoxAgentResult;
     } catch {
       return null;
     }
