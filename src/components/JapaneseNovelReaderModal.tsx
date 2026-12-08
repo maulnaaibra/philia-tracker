@@ -2922,6 +2922,44 @@ export const JapaneseNovelReaderModal: React.FC<
     handleSwitchChapter,
   ]);
 
+  // Scroll mouse (wheel) di Mode VN: maju/mundur paragraf
+  useEffect(() => {
+    if (prefs.readingMode !== 'vn' || prefs.writingMode !== 'horizontal') return;
+    const el = vnCardScrollRef.current;
+    if (!el) return;
+
+    const onWheelNative = (e: WheelEvent) => {
+      const delta =
+        Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+      if (Math.abs(delta) < 6) return;
+      // Kalau kartu masih bisa discroll, biarkan scroll native dulu
+      const canScroll = el.scrollHeight - el.clientHeight > 4;
+      if (canScroll) {
+        const atTop = el.scrollTop <= 0;
+        const atBottom =
+          el.scrollTop + el.clientHeight >= el.scrollHeight - 4;
+        if (delta > 0 && !atBottom) return;
+        if (delta < 0 && !atTop) return;
+      }
+      e.preventDefault();
+      const now = Date.now();
+      if (now - wheelPageCooldownRef.current < 320) return;
+      wheelPageCooldownRef.current = now;
+      if (delta > 0) handleStepForward();
+      else handleStepBackward();
+    };
+
+    el.addEventListener('wheel', onWheelNative, { passive: false });
+    return () => el.removeEventListener('wheel', onWheelNative);
+  }, [
+    prefs.readingMode,
+    prefs.writingMode,
+    vnIndex,
+    chapterParagraphs.length,
+    handleStepForward,
+    handleStepBackward,
+  ]);
+
   const handleAddBookmark = useCallback(async () => {
     if (!book || !activeChapter) return;
     const isVn = prefs.readingMode === 'vn';
@@ -8995,14 +9033,7 @@ export const JapaneseNovelReaderModal: React.FC<
                   <span>Mundur</span>
                 </button>
 
-                <div className={`text-[11px] hidden sm:block ${themeStyle.mutedText}`}>
-                  Tekan <kbd className="px-1.5 py-0.5 rounded bg-white/10 font-mono">Space</kbd> /{' '}
-                  <kbd className="px-1.5 py-0.5 rounded bg-white/10 font-mono">Enter</kbd> /{' '}
-                  <kbd className="px-1.5 py-0.5 rounded bg-white/10 font-mono">
-                    {prefs.writingMode === 'vertical' ? '←' : '→'}
-                  </kbd>{' '}
-                  atau swipe di HP untuk lanjut
-                </div>
+                <div className="flex-1" />
 
                 <button
                   type="button"
