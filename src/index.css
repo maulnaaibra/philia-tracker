@@ -2518,3 +2518,42 @@ html[data-theme="dark"] .app-surface .bg-slate-100 {
     transform: translateX(0);
   }
 }
+
+
+/* ==== VN block reveal (tanpa mutasi DOM) ==== */
+@keyframes philia-vn-block-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes philia-vn-block-blur {
+  from {
+    opacity: 0;
+    filter: blur(4px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+  }
+}
+@keyframes philia-vn-wipe-h {
+  from {
+    clip-path: inset(0 0 100% 0);
+    transform: translateY(6px);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+    transform: translateY(0);
+  }
+}
+@keyframes philia-vn-wipe-v {
+  from {
+    clip-path: inset(0 0 0 100%);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
