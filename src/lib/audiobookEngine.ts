@@ -1,3 +1,6 @@
+import { loadCompanionSettings } from './companionClient';
+import { bridgeFetch } from './localBridge';
+
 export type AiTtsProvider = 'browser' | 'gemini' | 'openai' | 'voicevox';
 
 export interface AiTtsSettings {
@@ -627,6 +630,54 @@ function base64ToUint8Array(base64: string): Uint8Array {
   return bytes;
 }
 
+async function synthesizeVoicevoxViaAgent(
+  text: string,
+  speaker: number,
+  speedScale: number
+): Promise<Blob> {
+  const base = (loadCompanionSettings().url || 'http://127.0.0.1:41937').replace(
+    /\/+$/,
+    ''
+  );
+  const endpoint = `${base}/voicevox-tts`;
+  const body = JSON.stringify({ text, speaker, speedScale });
+  const headers = { 'Content-Type': 'application/json' };
+
+  let payload: { ok?: boolean; audioBase64?: string; error?: string } | null = null;
+  try {
+    const res = await fetch(endpoint, { method: 'POST', headers, body });
+    payload = (await res.json()) as typeof payload;
+  } catch {
+    const bridged = await bridgeFetch(
+      endpoint,
+      { method: 'POST', headers, body },
+      30000
+    );
+    if (!bridged || !bridged.ok) {
+      throw new Error(
+        'VOICEVOX tidak bisa dihubungi dari browser. Pastikan aplikasi VOICEVOX terbuka dan agent Philia berjalan.'
+      );
+    }
+    try {
+      payload = JSON.parse(bridged.text ?? '{}') as typeof payload;
+    } catch {
+      payload = null;
+    }
+  }
+
+  if (!payload?.ok || !payload.audioBase64) {
+    throw new Error(
+      payload?.error ||
+        'VOICEVOX gagal membuat suara. Pastikan aplikasi VOICEVOX terbuka.'
+    );
+  }
+
+  const binary = atob(payload.audioBase64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+  return new Blob([bytes], { type: 'audio/wav' });
+}
+
 export async function synthesizeAiSpeechBlob(
   text: string,
   settings: AiTtsSettings,
@@ -772,40 +823,69 @@ export async function synthesizeAiSpeechBlob(
       settings.voicevoxUrl.trim() || 'http://127.0.0.1:50021'
     ).replace(/\/+$/, '');
     const speaker = Math.max(0, Math.round(settings.voicevoxSpeakerId || 0));
+    const speedScale = clampNum(settings.rate, 1.0, 0.5, 2.0);
 
-    let queryRes: Response;
     try {
-      queryRes = await fetch(
+      const queryRes = await fetch(
         `${baseUrl}/audio_query?text=${encodeURIComponent(cleanText)}&speaker=${speaker}`,
         { method: 'POST', signal }
       );
-    } catch {
-      throw new Error(
-        `Tidak bisa terhubung ke VOICEVOX di ${baseUrl}. Pastikan aplikasi VOICEVOX Engine sudah berjalan di PC dan mengizinkan CORS.`
-      );
-    }
-    if (!queryRes.ok) {
-      throw new Error(`VOICEVOX audio_query gagal (HTTP ${queryRes.status}).`);
-    }
-    const queryJson = (await queryRes.json()) as Record<string, unknown>;
-    queryJson.speedScale = clampNum(settings.rate, 1.0, 0.5, 2.0);
+      if (!queryRes.ok) {
+        throw new Error(`VOICEVOX audio_query gagal (HTTP ${queryRes.status}).`);
+      }
+      const queryJson = (await queryRes.json()) as Record<string, unknown>;
+      queryJson.speedScale = speedScale;
 
-    const synthRes = await fetch(
-      `${baseUrl}/synthesis?speaker=${speaker}`,
-      {
+      const synthRes = await fetch(`${baseUrl}/synthesis?speaker=${speaker}`, {
         method: 'POST',
         signal,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(queryJson),
+      });
+      if (!synthRes.ok) {
+        throw new Error(`VOICEVOX synthesis gagal (HTTP ${synthRes.status}).`);
       }
-    );
-    if (!synthRes.ok) {
-      throw new Error(`VOICEVOX synthesis gagal (HTTP ${synthRes.status}).`);
+      return synthRes.blob();
+    } catch {
+      // Browser bisa memblokir akses langsung (CORS / Local Network Access).
+      // Fallback: minta agent lokal yang mem-proxy ke VOICEVOX.
+      return synthesizeVoicevoxViaAgent(cleanText, speaker, speedScale);
     }
-    return synthRes.blob();
   }
 
   throw new Error('Provider TTS ini menggunakan SpeechSynthesis bawaan browser.');
+}
+
+async function fetchVoicevoxSpeakersViaAgent(cleanUrl: string): Promise<
+  Array<{ name: string; styles?: Array<{ id: number; name: string }> }> | null
+> {
+  const base = (loadCompanionSettings().url || 'http://127.0.0.1:41937').replace(
+    /\/+$/,
+    ''
+  );
+  const endpoint = `${base}/voicevox-speakers?baseUrl=${encodeURIComponent(cleanUrl)}`;
+  let payload: {
+    ok?: boolean;
+    speakers?: Array<{
+      name: string;
+      styles?: Array<{ id: number; name: string }>;
+    }>;
+  } | null = null;
+  try {
+    const res = await fetch(endpoint);
+    payload = (await res.json()) as typeof payload;
+  } catch {
+    const bridged = await bridgeFetch(endpoint, undefined, 20000);
+    if (!bridged || !bridged.ok) return null;
+    try {
+      payload = JSON.parse(bridged.text ?? '{}') as typeof payload;
+    } catch {
+      return null;
+    }
+  }
+  return payload?.ok && Array.isArray(payload.speakers)
+    ? payload.speakers
+    : null;
 }
 
 export async function fetchVoicevoxSpeakers(
@@ -815,14 +895,26 @@ export async function fetchVoicevoxSpeakers(
     /\/+$/,
     ''
   );
-  const res = await fetch(`${cleanUrl}/speakers`);
-  if (!res.ok) {
-    throw new Error(`Gagal memuat speaker VOICEVOX (HTTP ${res.status}).`);
-  }
-  const speakers = (await res.json()) as Array<{
+  let speakers: Array<{
     name: string;
     styles?: Array<{ id: number; name: string }>;
-  }>;
+  }> | null = null;
+
+  try {
+    const res = await fetch(`${cleanUrl}/speakers`);
+    if (!res.ok) {
+      throw new Error(`Gagal memuat speaker VOICEVOX (HTTP ${res.status}).`);
+    }
+    speakers = (await res.json()) as typeof speakers;
+  } catch {
+    speakers = await fetchVoicevoxSpeakersViaAgent(cleanUrl);
+  }
+
+  if (!speakers) {
+    throw new Error(
+      'Gagal memuat speaker VOICEVOX. Pastikan aplikasi VOICEVOX terbuka.'
+    );
+  }
   const flattened: Array<{ id: number; label: string }> = [];
   for (const sp of speakers) {
     for (const st of sp.styles ?? []) {

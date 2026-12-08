@@ -2346,6 +2346,94 @@ async function handleRequest(req, res) {
     return;
   }
 
+  // Proxy VOICEVOX (browser tidak boleh akses langsung karena CORS/LNA).
+  if (req.method === 'POST' && reqPath === '/voicevox-tts') {
+    const raw = await readRequestBody(req);
+    try {
+      const payload = JSON.parse(raw || '{}');
+      const base = String(payload.baseUrl || 'http://127.0.0.1:50021').replace(
+        /\/+$/,
+        ''
+      );
+      if (!/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(base)) {
+        sendJson(req, res, 400, { ok: false, error: 'baseUrl tidak diizinkan' });
+        return;
+      }
+      const text = String(payload.text || '').slice(0, 3000);
+      if (!text.trim()) {
+        sendJson(req, res, 400, { ok: false, error: 'Teks kosong' });
+        return;
+      }
+      const speaker = Math.max(0, Math.round(Number(payload.speaker) || 0));
+      const speedScale = Math.min(
+        2,
+        Math.max(0.5, Number(payload.speedScale) || 1)
+      );
+
+      const queryRes = await fetch(
+        `${base}/audio_query?text=${encodeURIComponent(text)}&speaker=${speaker}`,
+        { method: 'POST' }
+      );
+      if (!queryRes.ok) {
+        sendJson(req, res, 502, {
+          ok: false,
+          error: `audio_query HTTP ${queryRes.status}`,
+        });
+        return;
+      }
+      const query = await queryRes.json();
+      query.speedScale = speedScale;
+      const synthRes = await fetch(`${base}/synthesis?speaker=${speaker}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(query),
+      });
+      if (!synthRes.ok) {
+        sendJson(req, res, 502, {
+          ok: false,
+          error: `synthesis HTTP ${synthRes.status}`,
+        });
+        return;
+      }
+      const audio = Buffer.from(await synthRes.arrayBuffer());
+      sendJson(req, res, 200, { ok: true, audioBase64: audio.toString('base64') });
+    } catch (err) {
+      sendJson(req, res, 502, {
+        ok: false,
+        error: String((err && err.message) || err),
+      });
+    }
+    return;
+  }
+
+  if (req.method === 'GET' && reqPath === '/voicevox-speakers') {
+    try {
+      const parsedUrl = new URL(req.url || '/', `http://${HOST}:${PORT}`);
+      const base = (parsedUrl.searchParams.get('baseUrl') ||
+        'http://127.0.0.1:50021').replace(/\/+$/, '');
+      if (!/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(base)) {
+        sendJson(req, res, 400, { ok: false, error: 'baseUrl tidak diizinkan' });
+        return;
+      }
+      const speakersRes = await fetch(`${base}/speakers`);
+      if (!speakersRes.ok) {
+        sendJson(req, res, 502, {
+          ok: false,
+          error: `speakers HTTP ${speakersRes.status}`,
+        });
+        return;
+      }
+      const speakers = await speakersRes.json();
+      sendJson(req, res, 200, { ok: true, speakers });
+    } catch (err) {
+      sendJson(req, res, 502, {
+        ok: false,
+        error: String((err && err.message) || err),
+      });
+    }
+    return;
+  }
+
   sendJson(req, res, 404, { ok: false, error: 'Endpoint tidak ditemukan' });
 }
 
