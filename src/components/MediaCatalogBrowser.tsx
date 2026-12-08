@@ -216,7 +216,8 @@ interface MediaCatalogBrowserProps {
   onStartMedia: (
     title: string,
     category: PrimaryMediaCategory,
-    suggestedMinutes: number
+    suggestedMinutes: number,
+    characters?: number
   ) => void;
   defaultSection?: CatalogSection;
   pageSize?: number;
@@ -783,8 +784,8 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
       target={readerTarget}
       userId={user?.id}
       onClose={() => setReaderTarget(null)}
-      onLogReadingSession={(title, mins) =>
-        onStartMedia(title, 'light_novel', mins)
+      onLogReadingSession={(title, mins, chars) =>
+        onStartMedia(title, 'light_novel', mins, chars)
       }
       onBookLibraryChanged={() => {
         void refreshStoredBooks();

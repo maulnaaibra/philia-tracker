@@ -72,7 +72,11 @@ interface LibrarySectionProps {
   userId?: string;
   logs?: ImmersionLog[];
   dailyGoal?: number;
-  onLogReadingSession: (title: string, durationMinutes: number) => void;
+  onLogReadingSession: (
+    title: string,
+    durationMinutes: number,
+    characters?: number
+  ) => void;
   onOpenCatalogItem: (title: string) => void;
   onGoToCatalog: () => void;
   onImportedProgress?: () => void;
@@ -1231,8 +1235,8 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
             }
             setReaderTarget(null);
           }}
-          onLogReadingSession={(title, mins) =>
-            onLogReadingSession(title, mins)
+          onLogReadingSession={(title, mins, chars) =>
+            onLogReadingSession(title, mins, chars)
           }
           onBookLibraryChanged={() => {
             void refreshLibrary();

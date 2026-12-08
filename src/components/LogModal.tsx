@@ -45,6 +45,7 @@ interface LogModalProps {
   initialDuration?: number;
   initialTitle?: string;
   initialCategory?: ImmersionCategory;
+  initialCharacters?: number;
 }
 
 interface AutocompleteSuggestion {
@@ -73,6 +74,7 @@ export const LogModal: React.FC<LogModalProps> = ({
   initialDuration,
   initialTitle,
   initialCategory,
+  initialCharacters,
 }) => {
   const { t } = useI18n();
   const parsedExisting = useMemo(
@@ -93,7 +95,11 @@ export const LogModal: React.FC<LogModalProps> = ({
     () => editingLog?.cards_mined ?? 0
   );
   const [charactersRead, setCharactersRead] = useState(() =>
-    editingLog?.characters_read ? String(editingLog.characters_read) : ''
+    editingLog?.characters_read
+      ? String(editingLog.characters_read)
+      : initialCharacters && initialCharacters > 0
+        ? String(Math.round(initialCharacters))
+        : ''
   );
   const [wordsReadInput, setWordsReadInput] = useState(() =>
     parsedExisting && parsedExisting.wordsRead > 0 && !editingLog?.characters_read

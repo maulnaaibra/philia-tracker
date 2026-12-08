@@ -197,7 +197,7 @@ interface JapaneseNovelReaderModalProps {
   target: NovelReaderTarget;
   userId?: string;
   onClose: () => void;
-  onLogReadingSession: (title: string, minutes: number) => void;
+  onLogReadingSession: (title: string, minutes: number, characters?: number) => void;
   onBookLibraryChanged?: () => void;
 }
 
@@ -3822,7 +3822,11 @@ export const JapaneseNovelReaderModal: React.FC<
   const handleLogTimerSession = useCallback(
     (mins: number) => {
       flushStatsToStore();
-      onLogReadingSession(bookRef.current?.title || target.title, mins);
+      onLogReadingSession(
+        bookRef.current?.title || target.title,
+        mins,
+        Math.round(sessionCharsReadRef.current)
+      );
     },
     [flushStatsToStore, onLogReadingSession, target.title]
   );

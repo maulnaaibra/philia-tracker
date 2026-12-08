@@ -517,6 +517,9 @@ export const DashboardPage: React.FC = () => {
   const [prefillCategory, setPrefillCategory] = useState<
     ImmersionCategory | undefined
   >(undefined);
+  const [prefillCharacters, setPrefillCharacters] = useState<
+    number | undefined
+  >(undefined);
 
   useEffect(() => {
     if (!user) return;
@@ -1387,11 +1390,13 @@ export const DashboardPage: React.FC = () => {
     duration?: number;
     title?: string;
     category?: ImmersionCategory;
+    characters?: number;
   }) => {
     setEditingLog(null);
     setPrefillDuration(opts?.duration);
     setPrefillTitle(opts?.title);
     setPrefillCategory(opts?.category);
+    setPrefillCharacters(opts?.characters);
     setModalKey((k) => k + 1);
     setModalOpen(true);
   };
@@ -3354,11 +3359,12 @@ export const DashboardPage: React.FC = () => {
             userId={user?.id}
             logs={logs}
             dailyGoal={stats.dailyGoal}
-            onLogReadingSession={(title, mins) =>
+            onLogReadingSession={(title, mins, chars) =>
               openNewLogModal({
                 title,
                 category: 'light_novel',
                 duration: mins,
+                characters: chars,
               })
             }
             onOpenCatalogItem={(title) => {
@@ -3398,11 +3404,12 @@ export const DashboardPage: React.FC = () => {
               onClearInitialSelected={() => setInitialCatalogTitle(null)}
               onBackToOverview={() => setActiveTab('overview')}
               onOpenLibrary={() => setActiveTab('library')}
-              onStartMedia={(title, category, suggestedMinutes) =>
+              onStartMedia={(title, category, suggestedMinutes, characters) =>
                 openNewLogModal({
                   title,
                   category,
                   duration: suggestedMinutes,
+                  characters,
                 })
               }
             />
@@ -3505,6 +3512,7 @@ export const DashboardPage: React.FC = () => {
         initialDuration={prefillDuration}
         initialTitle={prefillTitle}
         initialCategory={prefillCategory}
+        initialCharacters={prefillCharacters}
       />
 
       <ShortcutsHubModal
