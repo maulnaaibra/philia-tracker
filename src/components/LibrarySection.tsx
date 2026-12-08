@@ -332,7 +332,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
     setLastOpenedNovelKey(sb.storageKey);
     setLastOpenedKeyState(sb.storageKey);
     try {
-      localStorage.setItem('philia_reader_open_v1', '1');
+      localStorage.setItem('philia_reader_open_v1', String(Date.now()));
     } catch {
       // abaikan
     }
@@ -389,13 +389,17 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
   useEffect(() => {
     if (readerRestoredRef.current) return;
     if (loading || savedNovels.length === 0) return;
-    let wasOpen = false;
+    let lastOpenTs = 0;
     try {
-      wasOpen = localStorage.getItem('philia_reader_open_v1') === '1';
+      const raw = localStorage.getItem('philia_reader_open_v1');
+      lastOpenTs = raw && raw !== '1' ? Number(raw) : 0;
+      // Flag sekali pakai: hapus biar tidak buka buku sendiri lagi
+      localStorage.removeItem('philia_reader_open_v1');
     } catch {
-      wasOpen = false;
+      lastOpenTs = 0;
     }
-    if (!wasOpen) return;
+    // Hanya pulihkan kalau halaman barusan di-reload saat reader masih terbuka
+    if (!lastOpenTs || Date.now() - lastOpenTs > 15_000) return;
     const book = lastOpenedBook ?? savedNovels[0];
     if (!book) return;
     readerRestoredRef.current = true;
@@ -405,6 +409,31 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
       title: book.title,
     });
   }, [loading, savedNovels, lastOpenedBook]);
+
+  // Tandai reader sedang terbuka. Kalau user pindah tab (komponen unmount),
+  // flag dihapus supaya tidak tiba-tiba masuk ke buku lagi saat balik.
+  useEffect(() => {
+    if (!readerTarget) return;
+    const markOpen = () => {
+      try {
+        localStorage.setItem('philia_reader_open_v1', String(Date.now()));
+      } catch {
+        // abaikan
+      }
+    };
+    markOpen();
+    window.addEventListener('pagehide', markOpen);
+    window.addEventListener('beforeunload', markOpen);
+    return () => {
+      window.removeEventListener('pagehide', markOpen);
+      window.removeEventListener('beforeunload', markOpen);
+      try {
+        localStorage.removeItem('philia_reader_open_v1');
+      } catch {
+        // abaikan
+      }
+    };
+  }, [readerTarget]);
 
   const filteredNovels = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
