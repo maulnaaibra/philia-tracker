@@ -317,11 +317,28 @@ export const DashboardPage: React.FC = () => {
   // Sumber app dari log milik sendiri (notes menyimpan "Aplikasi: YouTube" dsb),
   // dipakai supaya kartu Log Komunitas menampilkan logo sumber aslinya.
   const ownLogSourceById = useMemo(() => {
+    const BROWSER_APPS = new Set([
+      'brave',
+      'chrome',
+      'browser',
+      'edge',
+      'firefox',
+      'safari',
+      'opera',
+      'vivaldi',
+      'microsoft-edge',
+    ]);
     const map = new Map<string, string>();
     for (const log of logs) {
       const parsed = parseLogSourceAndMeta(log);
-      const source = parsed?.appId || parsed?.siteId;
-      if (source) map.set(log.id, source);
+      const app = (parsed?.appId || '').toLowerCase();
+      // Browser cuma perantara — biarkan judul yang menentukan logonya.
+      if (app && !BROWSER_APPS.has(app)) {
+        map.set(log.id, app);
+        continue;
+      }
+      const site = (parsed?.siteId || '').toLowerCase();
+      if (site) map.set(log.id, site);
     }
     return map;
   }, [logs]);
