@@ -6188,8 +6188,9 @@ export const JapaneseNovelReaderModal: React.FC<
       {showSettings && (
         <>
           <div
-            className="sm:hidden fixed inset-0 z-[105] bg-black/35"
+            className="fixed inset-0 z-[105] bg-black/35 sm:bg-transparent"
             onClick={() => setShowSettings(false)}
+            aria-hidden="true"
           />
           <div
             role="dialog"
