@@ -256,6 +256,8 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
   aiSettingsRef.current = aiSettings;
 
   const [aiPlaying, setAiPlaying] = useState(false);
+  const [aiPaused, setAiPaused] = useState(false);
+  const aiPausedRef = useRef(false);
   const aiPlayingRef = useRef(false);
   const [aiLoading, setAiLoading] = useState(false);
   const [aiCurrentParaIdx, setAiCurrentParaIdx] = useState(0);
@@ -658,7 +660,7 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
         ? Math.max(1, tracks.findIndex((t) => t.id === activeTrack.id) + 1)
         : 0,
       trackCount: tracks.length,
-      isPlaying: Boolean(aiPlaying || aiLoading || filePlaying),
+      isPlaying: Boolean((aiPlaying || aiLoading || filePlaying) && !aiPaused),
       syncingSpotAudio,
       hasAiKey: hasAudioAiKey,
       resolvedScope: activeTimeline.resolvedScope,
@@ -675,6 +677,7 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
   }, [
     aiPlaying,
     aiLoading,
+    aiPaused,
     isOneShotActive,
     currentChapterIndex,
     aiCurrentParaIdx,
@@ -760,8 +763,10 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
     lastSpokenVnKeyRef.current = '';
     isOneShotRef.current = false;
     aiPlayingRef.current = false;
+    aiPausedRef.current = false;
     setIsOneShotActive(false);
     setAiPlaying(false);
+    setAiPaused(false);
     setAiLoading(false);
 
     if (abortControllerRef.current) {
@@ -790,6 +795,34 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
       audio.pause();
     }
     setFilePlaying(false);
+  }, []);
+
+  // Jeda / lanjutkan AI Narator
+  const toggleAiPause = useCallback(() => {
+    if (!aiPlayingRef.current) return;
+    const next = !aiPausedRef.current;
+    aiPausedRef.current = next;
+    setAiPaused(next);
+    try {
+      if (next) {
+        if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+          window.speechSynthesis.pause();
+        }
+        aiAudioRef.current?.pause();
+      } else {
+        if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+          window.speechSynthesis.resume();
+        }
+        const audio = aiAudioRef.current;
+        if (audio && audio.src) {
+          void audio.play().catch(() => {
+            // abaikan autoplay block saat resume
+          });
+        }
+      }
+    } catch {
+      // ignore pause/resume error
+    }
   }, []);
 
   // Build stable prefetch cache key & 1-item cache for non-browser TTS
@@ -1017,6 +1050,18 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
 
         if (readingModeRef.current === 'vn') {
           const paras = chapterParagraphsRef.current;
+          const step = Math.max(1, vnStepRef.current);
+          const windowEnd = Math.min(paras.length, vnIndexRef.current + step);
+          // Lanjutkan paragraf berikutnya di step VN yang sama,
+          // supaya kotak highlight ikut pindah seiring suara.
+          for (let i = paraIdx + 1; i < windowEnd; i += 1) {
+            const p = paras[i];
+            if (!p || p.isMediaOnly) continue;
+            const text = extractSpeakableJapaneseText(p.html);
+            if (!text) continue;
+            void runSpeakLoop(text, i, myRunId, false);
+            return;
+          }
           const nextVn = vnIndexRef.current + vnStepRef.current;
           const hasNextChapter =
             currentChapterIndexRef.current < chapterCountRef.current - 1;
@@ -1073,23 +1118,21 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
 
       if (readingModeRef.current === 'vn') {
         const paras = chapterParagraphsRef.current;
-        const batch = paras.slice(
-          vnIndexRef.current,
-          vnIndexRef.current + vnStepRef.current
-        );
-        const batchText = batch
-          .filter((p) => !p.isMediaOnly)
-          .map((p) => extractSpeakableJapaneseText(p.html))
-          .filter(Boolean)
-          .join('\n');
-        if (!batchText) {
-          toast.error('Paragraf VN saat ini tidak berisi teks Jepang.');
+        const step = Math.max(1, vnStepRef.current);
+        const windowStart = vnIndexRef.current;
+        const windowEnd = Math.min(paras.length, windowStart + step);
+        for (let i = windowStart; i < windowEnd; i += 1) {
+          const p = paras[i];
+          if (!p || p.isMediaOnly) continue;
+          const text = extractSpeakableJapaneseText(p.html);
+          if (!text) continue;
+          lastSpokenVnKeyRef.current = `${currentChapterIndexRef.current}:${windowStart}`;
+          aiPlayingRef.current = true;
+          setAiPlaying(true);
+          void runSpeakLoop(text, i, myRunId, false);
           return;
         }
-        lastSpokenVnKeyRef.current = `${currentChapterIndexRef.current}:${vnIndexRef.current}`;
-        aiPlayingRef.current = true;
-        setAiPlaying(true);
-        void runSpeakLoop(batchText, vnIndexRef.current, myRunId, false);
+        toast.error('Paragraf VN saat ini tidak berisi teks Jepang.');
         return;
       }
 
@@ -1151,16 +1194,22 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
     if (readingMode === 'vn') {
       const key = `${currentChapterIndex}:${vnIndex}`;
       if (lastSpokenVnKeyRef.current === key) return;
-      const batch = chapterParagraphs.slice(vnIndex, vnIndex + vnParagraphsPerStep);
-      const batchText = batch
-        .filter((p) => !p.isMediaOnly)
-        .map((p) => extractSpeakableJapaneseText(p.html))
-        .filter(Boolean)
-        .join('\n');
-      if (!batchText) return;
-      lastSpokenVnKeyRef.current = key;
-      const myRunId = ++runIdRef.current;
-      void runSpeakLoop(batchText, vnIndex, myRunId, false);
+      if (aiPausedRef.current) {
+        lastSpokenVnKeyRef.current = key;
+        return;
+      }
+      const step = Math.max(1, vnParagraphsPerStep);
+      const windowEnd = Math.min(chapterParagraphs.length, vnIndex + step);
+      for (let i = vnIndex; i < windowEnd; i += 1) {
+        const p = chapterParagraphs[i];
+        if (!p || p.isMediaOnly) continue;
+        const text = extractSpeakableJapaneseText(p.html);
+        if (!text) continue;
+        lastSpokenVnKeyRef.current = key;
+        const myRunId = ++runIdRef.current;
+        void runSpeakLoop(text, i, myRunId, false);
+        return;
+      }
       return;
     }
 
@@ -2264,15 +2313,26 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
             <>
               <button
                 type="button"
+                onClick={toggleAiPause}
+                title={aiPaused ? 'Lanjutkan AI Narator' : 'Jeda AI Narator'}
+                className="p-1.5 rounded-xl bg-sky-500 text-slate-950 hover:bg-sky-400 cursor-pointer shrink-0"
+              >
+                {aiPaused ? (
+                  <Play className="w-3.5 h-3.5" />
+                ) : aiLoading ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Pause className="w-3.5 h-3.5" />
+                )}
+              </button>
+
+              <button
+                type="button"
                 onClick={stopAiNarrator}
                 title="Hentikan AI Narator"
                 className="p-1.5 rounded-xl bg-rose-500/20 border border-rose-400/40 text-rose-300 hover:bg-rose-500/30 cursor-pointer shrink-0"
               >
-                {aiLoading ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <Square className="w-3.5 h-3.5 fill-current" />
-                )}
+                <Square className="w-3.5 h-3.5 fill-current" />
               </button>
 
               {!isOneShotActive && readingMode !== 'vn' && (
@@ -2312,6 +2372,11 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
                       ? 'AI Membaca Pilihan'
                       : `AI Bab ${currentChapterIndex + 1} (${aiSettings.provider.toUpperCase()})`}
                   </span>
+                  {aiPaused && (
+                    <span className="px-1.5 rounded bg-amber-500/20 border border-amber-400/40 text-amber-300 text-[9px] font-extrabold shrink-0">
+                      JEDA
+                    </span>
+                  )}
                 </div>
                 <div className="text-[11px] truncate opacity-85">
                   {aiCurrentText || 'Menyiapkan suara Jepang...'}

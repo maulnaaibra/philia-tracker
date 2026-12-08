@@ -9483,6 +9483,85 @@ export const JapaneseNovelReaderModal: React.FC<
         />
       )}
 
+      {/* Mini player audiobook (ala Spotify) */}
+      {audioTrackingState?.hasAudiobookTracks &&
+        !audioFocusMode &&
+        (audioTrackingState.isPlaying ||
+          audioTrackingState.currentTimeSec > 0) && (
+          <div className="pointer-events-none absolute inset-x-0 bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-40 flex justify-center px-3">
+            <div
+              className={`pointer-events-auto w-full max-w-xl rounded-2xl border px-3 py-2 flex items-center gap-3 shadow-2xl backdrop-blur-md ${
+                hasActiveBg ? themeStyle.toolbarGlass : themeStyle.toolbar
+              }`}
+            >
+              <div className="w-10 h-10 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center shrink-0">
+                <Headphones className="w-4 h-4 opacity-80" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="text-xs font-extrabold truncate">
+                  {audioTrackingState.trackName || 'Audiobook'}
+                </div>
+                <div
+                  className={`text-[10px] font-mono truncate ${themeStyle.mutedText}`}
+                >
+                  {audioTrackingState.trackIndex}/
+                  {audioTrackingState.trackCount} •{' '}
+                  {formatFocusAudioTime(audioTrackingState.currentTimeSec)} /{' '}
+                  {formatFocusAudioTime(audioTrackingState.durationSec)}
+                </div>
+                <div className="mt-1 h-1 rounded-full bg-white/15 overflow-hidden">
+                  <div
+                    className="h-full bg-gradient-to-r from-sky-400 to-cyan-300 transition-[width] duration-150"
+                    style={{
+                      width: `${Math.min(
+                        100,
+                        Math.max(
+                          0,
+                          audioTrackingState.durationSec > 0
+                            ? (audioTrackingState.currentTimeSec /
+                                audioTrackingState.durationSec) *
+                                100
+                            : 0
+                        )
+                      )}%`,
+                    }}
+                  />
+                </div>
+              </div>
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => sendAudioControl('prevItem')}
+                  title="Track sebelumnya"
+                  className={`p-2 rounded-xl border cursor-pointer ${themeStyle.subtleBtn}`}
+                >
+                  <ChevronsLeft className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => sendAudioControl('togglePlay')}
+                  title={audioTrackingState.isPlaying ? 'Jeda' : 'Lanjutkan'}
+                  className="p-2.5 rounded-full bg-white text-slate-900 hover:bg-white/90 cursor-pointer"
+                >
+                  {audioTrackingState.isPlaying ? (
+                    <Pause className="w-4 h-4" />
+                  ) : (
+                    <Play className="w-4 h-4" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => sendAudioControl('nextItem')}
+                  title="Track berikutnya"
+                  className={`p-2 rounded-xl border cursor-pointer ${themeStyle.subtleBtn}`}
+                >
+                  <ChevronsRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
       {/* BOTTOM SLIDE / PAGE & CHAPTER NAVIGATION BAR */}
       {!hideChrome &&
         !audioFocusMode &&
