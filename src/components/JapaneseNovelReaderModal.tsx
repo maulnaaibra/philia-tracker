@@ -57,6 +57,7 @@ import {
 import toast from 'react-hot-toast';
 import {
   compressImageToDataUrl,
+  isHexColorDark,
   loadAppearanceSettings,
   normalizeHexColor,
   subscribeAppearanceChanges,
@@ -1439,10 +1440,13 @@ export const JapaneseNovelReaderModal: React.FC<
       const bgHex =
         normalizeHexColor(appearance.customBgColor) ||
         (dark ? '#0f172a' : '#ffffff');
+      // Warna teks ditentukan dari kecerahan background, bukan cuma darkMode,
+      // supaya tidak jadi putih-di-atas-putih (layar blank).
+      const bgIsDark = isHexColorDark(bgHex);
       const textHex =
         normalizeHexColor(appearance.customTextColor) ||
-        (dark ? '#e5e7eb' : '#111827');
-      const nextTheme = dark ? 'charcoal' : 'light';
+        (bgIsDark ? '#e5e7eb' : '#111827');
+      const nextTheme = bgIsDark ? 'charcoal' : 'light';
       const current = prefsRef.current;
       if (
         current.customBgColor === bgHex &&
