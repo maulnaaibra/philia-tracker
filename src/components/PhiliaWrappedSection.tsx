@@ -2217,7 +2217,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                           <span>PHILIA WRAPPED {summary.year}</span>
                         </span>
                         <span
-                          className="text-[10px] font-black px-2.5 py-0.5 rounded bg-black/55 border border-white/15"
+                          className="text-[10px] font-black px-2.5 py-0.5 rounded-md bg-white/10 border border-white/25 backdrop-blur-sm"
                           style={{ color: wrappedPalette.accent }}
                         >
                           {summary.jlptLevel}
@@ -2243,51 +2243,44 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                       </div>
 
                       <div
-                        className="pw-poster-item relative z-10 grid grid-cols-3 gap-2 text-center"
+                        className="pw-poster-item relative z-10 grid grid-cols-3"
                         style={{ animationDelay: '0.42s' }}
                       >
-                        <div className="p-2.5 rounded-xl bg-black/60 border border-white/10">
+                        {[
+                          { value: `${summary.totalHours}j`, label: 'Durasi' },
+                          {
+                            value: `${summary.longestStreak}h`,
+                            label: 'Streak',
+                          },
+                          {
+                            value: `${(summary.totalChars / 1000).toFixed(1)}k`,
+                            label: 'Kar JP',
+                          },
+                        ].map((stat, idx) => (
                           <div
-                            className="text-base font-black"
-                            style={{ color: wrappedPalette.accent }}
+                            key={stat.label}
+                            className={`px-2 py-1 text-center ${
+                              idx > 0 ? 'border-l' : ''
+                            }`}
+                            style={{ borderColor: 'rgba(255,255,255,0.14)' }}
                           >
-                            {summary.totalHours}j
+                            <div
+                              className="text-xl font-black leading-tight"
+                              style={{ color: wrappedPalette.accent }}
+                            >
+                              {stat.value}
+                            </div>
+                            <div
+                              className="text-[10px] font-semibold uppercase tracking-[0.18em]"
+                              style={{
+                                color: wrappedPalette.accent,
+                                opacity: 0.5,
+                              }}
+                            >
+                              {stat.label}
+                            </div>
                           </div>
-                          <div
-                            className="text-[10px]"
-                            style={{ color: wrappedPalette.accent, opacity: 0.6 }}
-                          >
-                            Durasi
-                          </div>
-                        </div>
-                        <div className="p-2.5 rounded-xl bg-black/60 border border-white/10">
-                          <div
-                            className="text-base font-black"
-                            style={{ color: wrappedPalette.accent }}
-                          >
-                            {summary.longestStreak}h
-                          </div>
-                          <div
-                            className="text-[10px]"
-                            style={{ color: wrappedPalette.accent, opacity: 0.6 }}
-                          >
-                            Streak
-                          </div>
-                        </div>
-                        <div className="p-2.5 rounded-xl bg-black/60 border border-white/10">
-                          <div
-                            className="text-base font-black"
-                            style={{ color: wrappedPalette.accent }}
-                          >
-                            {(summary.totalChars / 1000).toFixed(1)}k
-                          </div>
-                          <div
-                            className="text-[10px]"
-                            style={{ color: wrappedPalette.accent, opacity: 0.6 }}
-                          >
-                            Kar JP
-                          </div>
-                        </div>
+                        ))}
                       </div>
 
                       <div className="relative z-10 space-y-1.5 pt-1">
