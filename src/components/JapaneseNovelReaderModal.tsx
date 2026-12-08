@@ -8802,7 +8802,7 @@ export const JapaneseNovelReaderModal: React.FC<
                 onWheel={
                   prefs.writingMode === 'horizontal' ? handleWheel : undefined
                 }
-                className={`flex-1 min-h-0 flex items-end justify-center ${
+                className={`flex-1 min-h-0 flex items-center justify-center ${
                   prefs.writingMode === 'vertical'
                     ? 'overflow-hidden px-2 sm:px-6 py-2'
                     : 'overflow-y-auto px-1 sm:px-4'
