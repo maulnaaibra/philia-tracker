@@ -518,7 +518,16 @@ export function startLineByLineReveal(
     };
   }
 
-  const stepMs = Math.max(40, durationPerLineMs);
+  const rawStepMs = Math.max(40, durationPerLineMs);
+  // Batasi total animasi satu slide biar scroll tetap responsif di HP/laptop.
+  const SLIDE_ANIMATION_CAP_MS = 4500;
+  const stepMs =
+    flatLines.length * rawStepMs > SLIDE_ANIMATION_CAP_MS
+      ? Math.max(
+          45,
+          Math.floor(SLIDE_ANIMATION_CAP_MS / Math.max(1, flatLines.length))
+        )
+      : rawStepMs;
   const textNodeSpecs = new Map<Text, TextSegmentSpec[]>();
   const directRestores: DirectElementRestore[] = [];
   const entries: RevealEntry[] = [];
