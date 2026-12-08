@@ -2518,9 +2518,3 @@ html[data-theme="dark"] .app-surface .bg-slate-100 {
     transform: translateX(0);
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  [data-vn-seg] {
-    animation: none !important;
-    opacity: 1 !important;
-  }
-}
