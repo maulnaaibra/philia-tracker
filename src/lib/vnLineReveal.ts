@@ -62,7 +62,7 @@ function estimateLineCount(el: HTMLElement): number {
     const vertical = style.writingMode?.startsWith('vertical');
     const extent = vertical ? rect.width : rect.height;
     if (!Number.isFinite(extent) || extent <= 0) return 1;
-    return Math.max(1, Math.round(extent / lh));
+    return Math.max(1, Math.ceil(extent / lh));
   } catch {
     return 1;
   }
