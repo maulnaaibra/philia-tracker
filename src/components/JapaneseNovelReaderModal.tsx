@@ -4005,11 +4005,11 @@ export const JapaneseNovelReaderModal: React.FC<
         const style = window.getComputedStyle(node);
         const canScroll =
           /(auto|scroll)/.test(style.overflowY) &&
-          node.scrollHeight - node.clientHeight > 4;
+          node.scrollHeight - node.clientHeight > 24;
         if (canScroll) {
           const atTop = node.scrollTop <= 0;
           const atBottom =
-            node.scrollTop + node.clientHeight >= node.scrollHeight - 4;
+            node.scrollTop + node.clientHeight >= node.scrollHeight - 24;
           if ((delta > 0 && !atBottom) || (delta < 0 && !atTop)) return;
           break;
         }
