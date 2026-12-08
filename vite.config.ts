@@ -39,4 +39,7 @@ function securityHeadersPlugin() {
 export default defineConfig({
   base: process.env.VITE_BASE_PATH || '/',
   plugins: [react(), tailwindcss(), securityHeadersPlugin()],
+  define: {
+    __PHILIA_BUILD__: JSON.stringify(new Date().toISOString()),
+  },
 });

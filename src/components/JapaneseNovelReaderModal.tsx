@@ -7800,6 +7800,12 @@ export const JapaneseNovelReaderModal: React.FC<
                 <RotateCcw className="w-3 h-3" />
                 <span>Reset Pengaturan</span>
               </button>
+              <span
+                title="Versi build web"
+                className="text-[10px] font-mono opacity-40 select-all"
+              >
+                build {__PHILIA_BUILD__.slice(5, 16).replace('T', ' ')}
+              </span>
               {book && (
                 <button
                   type="button"
