@@ -90,6 +90,9 @@ export interface AudioTrackingStatusPayload {
   clickToJump: boolean;
   hasAudiobookTracks: boolean;
   syncLabel: string;
+  trackName: string;
+  trackIndex: number;
+  trackCount: number;
   isPlaying: boolean;
   syncingSpotAudio: boolean;
   hasAiKey: boolean;
@@ -650,6 +653,11 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
       clickToJump: trackingPrefs.clickToJump,
       hasAudiobookTracks: tracks.length > 0,
       syncLabel,
+      trackName: activeTrack?.name ?? '',
+      trackIndex: activeTrack
+        ? Math.max(1, tracks.findIndex((t) => t.id === activeTrack.id) + 1)
+        : 0,
+      trackCount: tracks.length,
       isPlaying: Boolean(aiPlaying || aiLoading || filePlaying),
       syncingSpotAudio,
       hasAiKey: hasAudioAiKey,
