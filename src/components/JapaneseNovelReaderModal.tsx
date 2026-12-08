@@ -2926,44 +2926,6 @@ export const JapaneseNovelReaderModal: React.FC<
     handleSwitchChapter,
   ]);
 
-  // Scroll mouse (wheel) di Mode VN: maju/mundur paragraf
-  useEffect(() => {
-    if (prefs.readingMode !== 'vn' || prefs.writingMode !== 'horizontal') return;
-    const el = vnCardScrollRef.current;
-    if (!el) return;
-
-    const onWheelNative = (e: WheelEvent) => {
-      const delta =
-        Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
-      if (Math.abs(delta) < 6) return;
-      // Kalau kartu masih bisa discroll, biarkan scroll native dulu
-      const canScroll = el.scrollHeight - el.clientHeight > 4;
-      if (canScroll) {
-        const atTop = el.scrollTop <= 0;
-        const atBottom =
-          el.scrollTop + el.clientHeight >= el.scrollHeight - 4;
-        if (delta > 0 && !atBottom) return;
-        if (delta < 0 && !atTop) return;
-      }
-      e.preventDefault();
-      const now = Date.now();
-      if (now - wheelPageCooldownRef.current < 320) return;
-      wheelPageCooldownRef.current = now;
-      if (delta > 0) handleStepForward();
-      else handleStepBackward();
-    };
-
-    el.addEventListener('wheel', onWheelNative, { passive: false });
-    return () => el.removeEventListener('wheel', onWheelNative);
-  }, [
-    prefs.readingMode,
-    prefs.writingMode,
-    vnIndex,
-    chapterParagraphs.length,
-    handleStepForward,
-    handleStepBackward,
-  ]);
-
   const handleAddBookmark = useCallback(async () => {
     if (!book || !activeChapter) return;
     const isVn = prefs.readingMode === 'vn';
@@ -4015,6 +3977,69 @@ export const JapaneseNovelReaderModal: React.FC<
   const [audioControlRequest, setAudioControlRequest] =
     useState<AudioFocusControlRequest | null>(null);
   const audioControlSeqRef = useRef(0);
+
+  // Mode VN: scroll mouse (wheel) = maju/mundur paragraf
+  useEffect(() => {
+    if (prefs.readingMode !== 'vn' || loadingBook || !book) return;
+
+    const onWheelNative = (e: WheelEvent) => {
+      if (
+        showSettings ||
+        showToc ||
+        showBacklog ||
+        showAudioPanel ||
+        showShortcuts ||
+        showStatsModal ||
+        audioFocusMode
+      ) {
+        return;
+      }
+      const delta =
+        Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+      if (Math.abs(delta) < 6) return;
+
+      // Biarkan scroll native dulu kalau ada panel/teks yang memang
+      // masih bisa discroll (baru pindah paragraf saat sudah mentok).
+      let node = e.target as HTMLElement | null;
+      while (node && node !== document.body) {
+        const style = window.getComputedStyle(node);
+        const canScroll =
+          /(auto|scroll)/.test(style.overflowY) &&
+          node.scrollHeight - node.clientHeight > 4;
+        if (canScroll) {
+          const atTop = node.scrollTop <= 0;
+          const atBottom =
+            node.scrollTop + node.clientHeight >= node.scrollHeight - 4;
+          if ((delta > 0 && !atBottom) || (delta < 0 && !atTop)) return;
+          break;
+        }
+        node = node.parentElement;
+      }
+
+      e.preventDefault();
+      const now = Date.now();
+      if (now - wheelPageCooldownRef.current < 320) return;
+      wheelPageCooldownRef.current = now;
+      if (delta > 0) handleStepForward();
+      else handleStepBackward();
+    };
+
+    window.addEventListener('wheel', onWheelNative, { passive: false });
+    return () => window.removeEventListener('wheel', onWheelNative);
+  }, [
+    prefs.readingMode,
+    loadingBook,
+    book,
+    showSettings,
+    showToc,
+    showBacklog,
+    showAudioPanel,
+    showShortcuts,
+    showStatsModal,
+    audioFocusMode,
+    handleStepForward,
+    handleStepBackward,
+  ]);
 
   const annotatedBook = useMemo(() => {
     if (!book) {
