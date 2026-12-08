@@ -102,7 +102,7 @@ import {
   type ExtensionLiveState,
   type ExtensionPendingLog,
 } from '../lib/localBridge';
-import { composeLogNotesWithMeta } from '../lib/mediaLogos';
+import { composeLogNotesWithMeta, parseLogSourceAndMeta } from '../lib/mediaLogos';
 import {
   fetchAnkiTodayStats,
   loadAnkiSettings,
@@ -313,6 +313,18 @@ export const DashboardPage: React.FC = () => {
   const [logs, setLogs] = useState<ImmersionLog[]>([]);
   const [loadingLogs, setLoadingLogs] = useState(true);
   const [logsVersion, setLogsVersion] = useState(0);
+
+  // Sumber app dari log milik sendiri (notes menyimpan "Aplikasi: YouTube" dsb),
+  // dipakai supaya kartu Log Komunitas menampilkan logo sumber aslinya.
+  const ownLogSourceById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const log of logs) {
+      const parsed = parseLogSourceAndMeta(log);
+      const source = parsed?.appId || parsed?.siteId;
+      if (source) map.set(log.id, source);
+    }
+    return map;
+  }, [logs]);
   const [goals, setGoals] = useState<CustomGoal[]>(() =>
     loadUserGoals(user?.id ?? 'default')
   );
@@ -3266,6 +3278,7 @@ export const DashboardPage: React.FC = () => {
                       <MediaCover
                         title={item.title}
                         category={item.category}
+                        source={ownLogSourceById.get(item.id)}
                         className="w-11 h-12 rounded-lg"
                       />
                       <div className="min-w-0 flex-1">
