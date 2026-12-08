@@ -2468,3 +2468,12 @@ html[data-theme="dark"] .app-surface .bg-slate-100 {
   transform-origin: center center;
   will-change: transform, opacity;
 }
+
+/* Grain "kresek-kresek" di kartu ringkas Wrapped biar serasi dengan layar utama. */
+[data-testid^="wrapped-hub-card-"] .pw-denoise-grain,
+[data-wrapped-thumb="true"] .pw-denoise-grain {
+  opacity: 0.42;
+  z-index: 6;
+  mix-blend-mode: soft-light;
+  background-size: 150px 150px;
+}
