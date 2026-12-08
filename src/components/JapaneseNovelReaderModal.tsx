@@ -2465,6 +2465,18 @@ export const JapaneseNovelReaderModal: React.FC<
       syncVocabTokensInContainer(article, loadVocabStore());
     }
 
+    // Bersihkan sisa segmen animasi apa pun sebelum memulai yang baru.
+    article
+      .querySelectorAll<HTMLSpanElement>('[data-vn-seg]')
+      .forEach((span) => {
+        span.style.transition = 'none';
+        span.style.opacity = '1';
+        const parent = span.parentNode;
+        if (!parent) return;
+        while (span.firstChild) parent.insertBefore(span.firstChild, span);
+        parent.removeChild(span);
+      });
+
     const targets = Array.from(
       article.querySelectorAll<HTMLElement>('[data-vn-reveal="true"]')
     );

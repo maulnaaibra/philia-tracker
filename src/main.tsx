@@ -7,6 +7,7 @@ import {
   loadAppearanceSettings,
 } from './lib/appearance';
 import { I18nProvider } from './lib/i18n';
+import toast from 'react-hot-toast';
 
 applyAppearanceToDocument(loadAppearanceSettings());
 
@@ -55,8 +56,51 @@ if (typeof window !== 'undefined') {
       );
       // Jangan reload berulang tiap balik ke tab, dan jangan potong sesi live
       // yang sedang berjalan.
-      if (Date.now() - lastReload < RELOAD_GUARD_MS) return;
-      if (hasRunningLiveSession()) return;
+      if (Date.now() - lastReload < RELOAD_GUARD_MS || hasRunningLiveSession()) {
+        const noticeKey = 'philia_update_notice_v1';
+        if (window.sessionStorage.getItem(noticeKey) !== match[0]) {
+          window.sessionStorage.setItem(noticeKey, match[0]);
+          toast.custom(
+            (t) => (
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '10px',
+                  padding: '10px 14px',
+                  borderRadius: '12px',
+                  background: '#0f172a',
+                  color: '#fff',
+                  fontSize: '12px',
+                  fontWeight: 700,
+                  boxShadow: '0 10px 30px rgba(0,0,0,0.35)',
+                  opacity: t.visible ? 1 : 0,
+                  transition: 'opacity .2s ease',
+                }}
+              >
+                <span>Versi baru Philia tersedia.</span>
+                <button
+                  type="button"
+                  onClick={() => window.location.reload()}
+                  style={{
+                    padding: '4px 10px',
+                    borderRadius: '8px',
+                    background: '#e11d48',
+                    color: '#fff',
+                    fontWeight: 800,
+                    fontSize: '11px',
+                    cursor: 'pointer',
+                  }}
+                >
+                  Muat ulang
+                </button>
+              </div>
+            ),
+            { duration: 20000, position: 'bottom-center' }
+          );
+        }
+        return;
+      }
 
       reloading = true;
       window.localStorage.setItem(RELOAD_GUARD_KEY, String(Date.now()));

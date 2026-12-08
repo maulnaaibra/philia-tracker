@@ -699,6 +699,7 @@ export function startLineByLineReveal(
   let startTime: number | null = null;
   let nextIdx = 0;
   let running = true;
+  let watchdogId: number | null = null;
   const finishAtMs =
     Math.max(0, flatLines.length - 1) * stepMs + transitionTailMs + 30;
 
@@ -747,34 +748,61 @@ export function startLineByLineReveal(
       cancelAnimationFrame(rafId);
       rafId = null;
     }
+    if (watchdogId !== null) {
+      window.clearTimeout(watchdogId);
+      watchdogId = null;
+    }
+    try {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    } catch {
+      // ignore
+    }
     restoreAllDom();
+  };
+
+  // Jaring pengaman: kalau rAF macet (tab ketutup / device lemot), teks tidak
+  // boleh tertinggal samar. Paksa selesai & tampil semua.
+  const emergencyFinish = () => {
+    if (!running) return;
+    cleanup();
+    onComplete?.();
+  };
+
+  const handleVisibilityChange = () => {
+    if (document.visibilityState === 'hidden') emergencyFinish();
   };
 
   const tick = (now: number) => {
     if (!running) return;
-    // Frame 0 only anchors startTime so browsers commit initial opacity: 0 before transitioning
-    if (startTime === null) {
-      startTime = now;
+    try {
+      // Frame 0 only anchors startTime so browsers commit initial opacity: 0 before transitioning
+      if (startTime === null) {
+        startTime = now;
+        rafId = requestAnimationFrame(tick);
+        return;
+      }
+
+      const elapsed = now - startTime;
+      while (nextIdx < entries.length && elapsed >= entries[nextIdx].revealAtMs) {
+        entries[nextIdx].target.style.opacity = '1';
+        nextIdx += 1;
+      }
+
+      if (elapsed >= finishAtMs && nextIdx >= entries.length) {
+        cleanup();
+        onComplete?.();
+        return;
+      }
+
       rafId = requestAnimationFrame(tick);
-      return;
+    } catch {
+      emergencyFinish();
     }
-
-    const elapsed = now - startTime;
-    while (nextIdx < entries.length && elapsed >= entries[nextIdx].revealAtMs) {
-      entries[nextIdx].target.style.opacity = '1';
-      nextIdx += 1;
-    }
-
-    if (elapsed >= finishAtMs && nextIdx >= entries.length) {
-      cleanup();
-      onComplete?.();
-      return;
-    }
-
-    rafId = requestAnimationFrame(tick);
   };
 
   rafId = requestAnimationFrame(tick);
+  watchdogId = window.setTimeout(emergencyFinish, finishAtMs + 1200);
+  document.addEventListener('visibilitychange', handleVisibilityChange);
 
   return {
     finishNow: () => {
