@@ -923,7 +923,7 @@ export const JapaneseNovelReaderModal: React.FC<
   const vnRevealControllerRef = useRef<VnRevealController | null>(null);
   // Paragraf yang sudah pernah dianimasikan: jangan diputar ulang (penyebab
   // teks berkedip). Kalau user skip, paragraf berikutnya tampil langsung.
-  const vnRevealedKeysRef = useRef<Set<string>>(new Set());
+  const vnLastRevealKeyRef = useRef('');
   const vnSkipInstantRef = useRef(false);
   const vnPreviewContainerRef = useRef<HTMLDivElement | null>(null);
   const vnPreviewControllerRef = useRef<VnRevealController | null>(null);
@@ -2486,26 +2486,20 @@ export const JapaneseNovelReaderModal: React.FC<
     const skipInstant = vnSkipInstantRef.current;
     vnSkipInstantRef.current = false;
 
-    // Sudah pernah tampil / user minta skip: tampilkan apa adanya, tanpa
-    // animasi ulang. Ini yang dulu bikin sisa teks samar & kedip-kedip.
-    if (skipInstant || vnRevealedKeysRef.current.has(revealKey)) {
-      if (vnRevealedKeysRef.current.size > 400) {
-        vnRevealedKeysRef.current.clear();
-      }
-      vnRevealedKeysRef.current.add(revealKey);
+    // Kalau ini render ulang untuk paragraf yang sama (mis. ganti setting),
+    // jangan animasi ulang. Tapi pindah slide selalu dianimasikan, termasuk
+    // saat balik ke paragraf sebelumnya.
+    if (skipInstant || vnLastRevealKeyRef.current === revealKey) {
       return;
     }
-
-    if (vnRevealedKeysRef.current.size > 400) {
-      vnRevealedKeysRef.current.clear();
-    }
+    vnLastRevealKeyRef.current = revealKey;
 
     const controller = startLineByLineReveal(targets, {
       style: prefs.vnAnimation,
       writingMode: prefs.writingMode,
       durationPerLineMs: prefsRef.current.vnAnimationDurationMs,
       onComplete: () => {
-        vnRevealedKeysRef.current.add(revealKey);
+        // tidak perlu apa-apa: key sudah ditandai saat mulai
       },
     });
     vnRevealControllerRef.current = controller;
@@ -2723,7 +2717,7 @@ export const JapaneseNovelReaderModal: React.FC<
         }
         return;
       }
-      vnSkipInstantRef.current = skippingAnimation;
+      vnSkipInstantRef.current = false;
       vnIndexRef.current = nextVn;
       setVnIndex(nextVn);
       setSelectedSentence('');
@@ -2842,7 +2836,7 @@ export const JapaneseNovelReaderModal: React.FC<
         return;
       }
       const prevVn = Math.max(0, vnIndex - prefs.vnParagraphsPerStep);
-      vnSkipInstantRef.current = skippingBack;
+      vnSkipInstantRef.current = false;
       vnIndexRef.current = prevVn;
       setVnIndex(prevVn);
       setSelectedSentence('');
@@ -4037,10 +4031,12 @@ export const JapaneseNovelReaderModal: React.FC<
 
       e.preventDefault();
 
-      // Di mode VN: putaran pertama wheel menyelesaikan animasi yang sedang
-      // jalan dulu (biar tidak "hilang"), baru putaran berikutnya pindah slide.
-      if (prefs.readingMode === 'vn' && vnRevealControllerRef.current?.isRunning()) {
-        vnRevealControllerRef.current.finishNow();
+      // Di mode VN: jangan pindah slide selagi animasi masih jalan, supaya tiap
+      // slide selalu dapat animasi (dulu scroll cepat = animasi hilang).
+      if (
+        prefs.readingMode === 'vn' &&
+        vnRevealControllerRef.current?.isRunning()
+      ) {
         return;
       }
 
@@ -9101,7 +9097,7 @@ export const JapaneseNovelReaderModal: React.FC<
               <div className="max-w-3xl w-full mx-auto pt-3 flex items-center justify-between gap-2 pb-[env(safe-area-inset-bottom)]">
                 <button
                   type="button"
-                  onClick={handleStepBackward}
+                  onClick={() => handleStepBackward()}
                   className={`px-4 py-2.5 rounded-xl border text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer ${themeStyle.subtleBtn}`}
                 >
                   <ChevronLeft className="w-4 h-4" />
@@ -9112,7 +9108,7 @@ export const JapaneseNovelReaderModal: React.FC<
 
                 <button
                   type="button"
-                  onClick={handleStepForward}
+                  onClick={() => handleStepForward()}
                   className="btn-crimson px-5 sm:px-7 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <span>Lanjut</span>
@@ -9732,7 +9728,7 @@ export const JapaneseNovelReaderModal: React.FC<
               </button>
               <button
                 type="button"
-                onClick={handleStepBackward}
+                onClick={() => handleStepBackward()}
                 title="Halaman / Slide Sebelumnya"
                 className={`px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer ${themeStyle.subtleBtn}`}
               >
@@ -9775,7 +9771,7 @@ export const JapaneseNovelReaderModal: React.FC<
             <div className="flex items-center gap-1 shrink-0">
               <button
                 type="button"
-                onClick={handleStepForward}
+                onClick={() => handleStepForward()}
                 title="Halaman / Slide Berikutnya"
                 className="btn-crimson px-2.5 sm:px-3.5 py-1.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer"
               >
