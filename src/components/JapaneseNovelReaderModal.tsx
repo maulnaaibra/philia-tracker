@@ -2696,10 +2696,11 @@ export const JapaneseNovelReaderModal: React.FC<
     userInteractedSinceRestoreRef.current = true;
 
     if (prefs.readingMode === 'vn') {
-      if (vnRevealControllerRef.current?.isRunning()) {
-        vnRevealControllerRef.current.finishNow();
+      const skippingAnimation =
+        Boolean(vnRevealControllerRef.current?.isRunning());
+      if (skippingAnimation) {
+        vnRevealControllerRef.current?.finishNow();
       }
-      vnSkipInstantRef.current = true;
       const nextVn = vnIndex + prefs.vnParagraphsPerStep;
       if (nextVn >= chapterParagraphs.length) {
         if (book.currentChapter < book.chapters.length - 1) {
@@ -2710,6 +2711,7 @@ export const JapaneseNovelReaderModal: React.FC<
         }
         return;
       }
+      vnSkipInstantRef.current = skippingAnimation;
       vnIndexRef.current = nextVn;
       setVnIndex(nextVn);
       setSelectedSentence('');
@@ -2814,10 +2816,11 @@ export const JapaneseNovelReaderModal: React.FC<
     userInteractedSinceRestoreRef.current = true;
 
     if (prefs.readingMode === 'vn') {
-      if (vnRevealControllerRef.current?.isRunning()) {
-        vnRevealControllerRef.current.finishNow();
+      const skippingBack =
+        Boolean(vnRevealControllerRef.current?.isRunning());
+      if (skippingBack) {
+        vnRevealControllerRef.current?.finishNow();
       }
-      if (vnIndex > 0) vnSkipInstantRef.current = true;
       if (vnIndex <= 0) {
         if (book.currentChapter > 0) {
           handleSwitchChapter(book.currentChapter - 1, { jumpToEnd: true });
@@ -2827,6 +2830,7 @@ export const JapaneseNovelReaderModal: React.FC<
         return;
       }
       const prevVn = Math.max(0, vnIndex - prefs.vnParagraphsPerStep);
+      vnSkipInstantRef.current = skippingBack;
       vnIndexRef.current = prevVn;
       setVnIndex(prevVn);
       setSelectedSentence('');
