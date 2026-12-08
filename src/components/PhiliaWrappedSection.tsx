@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   BookOpen,
@@ -668,7 +668,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
     {
       slideId: 'atmosphere',
       title: 'Lokasi & Jam Gacor',
-      subtitle: `${summary.atmosphere.peakHourLabel} â€¢ ${summary.atmosphere.peakDayName}`,
+      subtitle: `${summary.atmosphere.peakHourLabel} • ${summary.atmosphere.peakDayName}`,
     },
     {
       slideId: 'twin',
@@ -817,7 +817,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                     type="button"
                     data-testid={`wrapped-style-option-${styleId}`}
                     aria-pressed={active}
-                    title={`${meta.label} â€” ${meta.shortDesc}`}
+                    title={`${meta.label} — ${meta.shortDesc}`}
                     onClick={() => selectVisualStyle(styleId)}
                     className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border transition cursor-pointer ${
                       active
@@ -855,7 +855,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                 <div className="min-w-0">
                   <div className="text-[11px] font-bold pw-t-strong truncate max-w-[260px]">
                     {currentTrack
-                      ? `${currentTrack.title} â€” ${currentTrack.artist}`
+                      ? `${currentTrack.title} — ${currentTrack.artist}`
                       : 'Menyiapkan soundtrack Wrapped-mu...'}
                   </div>
                   {currentTrack && (
@@ -905,7 +905,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
           <div className="relative z-10 mt-4 px-3.5 py-2.5 rounded-2xl bg-black/55 border border-white/15 flex items-center justify-between gap-3 flex-wrap">
             <span className="text-xs pw-t-strong">
               {logs.length === 0
-                ? 'Kamu belum punya catatan log di periode ini â€” menampilkan preview interaktif agar semua animasi tetap bisa dicoba.'
+                ? 'Kamu belum punya catatan log di periode ini — menampilkan preview interaktif agar semua animasi tetap bisa dicoba.'
                 : 'Sedang menampilkan simulasi dataset tahunan penuh.'}
             </span>
             {onQuickLog && logs.length === 0 && (
@@ -1095,7 +1095,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                       data-testid="wrapped-soundtrack-pill"
                       title={
                         currentTrack
-                          ? `${trackCueLabel}: ${currentTrack.title} â€” ${currentTrack.artist}`
+                          ? `${trackCueLabel}: ${currentTrack.title} — ${currentTrack.artist}`
                           : trackCueLabel
                       }
                       className="hidden sm:flex items-center gap-2 px-2.5 py-1 rounded-full bg-black/55 border border-white/15 text-xs min-w-0 max-w-[380px]"
@@ -1124,7 +1124,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                       </span>
                       <span className="text-[11px] font-semibold pw-t-strong truncate">
                         {currentTrack
-                          ? `${currentTrack.title} â€” ${currentTrack.artist}`
+                          ? `${currentTrack.title} — ${currentTrack.artist}`
                           : 'Musik Ambient Philia'}
                       </span>
                       {soundtracks.length > 1 && (
@@ -1156,7 +1156,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                             type="button"
                             data-testid={`wrapped-player-style-${styleId}`}
                             aria-label={`Tekstur ${meta.label}`}
-                            title={`${meta.label} â€” ${meta.shortDesc}`}
+                            title={`${meta.label} — ${meta.shortDesc}`}
                             onClick={() => selectVisualStyle(styleId)}
                             className={`w-4 h-4 rounded-full border transition cursor-pointer ${
                               active
@@ -1349,7 +1349,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                           +{summary.totalXp.toLocaleString('id-ID')} EXP
                         </div>
                         <div className="text-xs pw-t-dim">
-                          Level {summary.levelInfo.level} â€¢{' '}
+                          Level {summary.levelInfo.level} •{' '}
                           {summary.levelInfo.title}
                         </div>
                       </div>
@@ -1464,9 +1464,9 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
 
                       <div className="p-3 rounded-2xl bg-black/55 border border-white/12 text-xs pw-t-strong inline-flex items-center gap-3">
                         <span>Listening {summary.listeningPct}%</span>
-                        <span>â€¢</span>
+                        <span>•</span>
                         <span>Reading {summary.readingPct}%</span>
-                        <span>â€¢</span>
+                        <span>•</span>
                         <span>Study {summary.studyPct}%</span>
                       </div>
                     </div>
@@ -1549,7 +1549,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                           Halaman &amp; LN
                         </div>
                         <div className="text-xl font-black font-mono pw-t-strong mt-0.5">
-                          {summary.totalPages} hal â€¢ {summary.lightNovelsEq} LN
+                          {summary.totalPages} hal • {summary.lightNovelsEq} LN
                         </div>
                       </div>
                       <div className="p-3.5 rounded-2xl bg-black/55 border border-white/10">
@@ -1615,7 +1615,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                               {summary.topMedia[0].minutes.toLocaleString(
                                 'id-ID'
                               )}{' '}
-                              menit â€¢ {summary.topMedia[0].sharePct}% waktu
+                              menit • {summary.topMedia[0].sharePct}% waktu
                             </div>
                           </div>
                           {spotlightMediaTitle === summary.topMedia[0].title && (
@@ -1657,7 +1657,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                                 {item.title}
                               </div>
                               <div className="text-xs pw-t-dim">
-                                {item.categoryLabel} â€¢ {item.minutes}m (
+                                {item.categoryLabel} • {item.minutes}m (
                                 {item.sharePct}%)
                               </div>
                             </div>
@@ -1700,7 +1700,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                                 : ''
                             }`}
                           >
-                            âœ‚ SOBEK DI SINI âœ‚
+                            ✂ SOBEK DI SINI ✂
                           </div>
 
                           {/* Brushed Titanium Collector Foil Body */}
@@ -1718,7 +1718,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                                   withShadow={false}
                                 />
                                 <span className="px-2.5 py-0.5 rounded bg-zinc-950 pw-t-strong text-[10px] font-black">
-                                  5 KARTU #1â€“5
+                                  5 KARTU #1–5
                                 </span>
                               </div>
                               <span
@@ -1790,7 +1790,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                               />
                               <div className="relative z-10 flex items-center justify-between">
                                 <span className="px-2.5 py-0.5 rounded-md bg-zinc-200 text-zinc-950 text-[10px] font-black">
-                                  #{currentCard.rank} â€¢ {currentCard.rarity}
+                                  #{currentCard.rank} • {currentCard.rarity}
                                 </span>
                                 <span className="text-[11px] font-mono pw-t-soft">
                                   {currentCard.sharePct}% share
@@ -1878,7 +1878,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                           className="px-5 py-2.5 rounded-xl bg-white/[0.12] hover:bg-white/[0.2] border border-white/20 text-xs font-extrabold pw-t-strong cursor-pointer"
                         >
                           {packDeckIdx < summary.collectibleDeck.length - 1
-                            ? 'Kartu Berikutnya â†’'
+                            ? 'Kartu Berikutnya →'
                             : 'Lihat Semua 5 Kartu'}
                         </button>
                       </div>
@@ -1929,7 +1929,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                                     opacity: 0.62,
                                   }}
                                 >
-                                  {card.statPrimary} â€¢ {card.rarity}
+                                  {card.statPrimary} • {card.rarity}
                                 </div>
                               </div>
                             </div>
@@ -2055,8 +2055,8 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                         {summary.communityTwin.name}
                       </div>
                       <div className="text-xs pw-t-dim mt-0.5">
-                        @{summary.communityTwin.username} â€¢{' '}
-                        {summary.communityTwin.locationLabel} â€¢{' '}
+                        @{summary.communityTwin.username} •{' '}
+                        {summary.communityTwin.locationLabel} •{' '}
                         {summary.communityTwin.stageCode}
                       </div>
                       <p className="text-xs sm:text-sm pw-t-soft max-w-md mx-auto mt-2">
@@ -2085,7 +2085,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                             }}
                             className="mt-2 text-xs font-bold pw-t-strong hover:underline cursor-pointer"
                           >
-                            Lihat Profil di Leaderboard â†’
+                            Lihat Profil di Leaderboard →
                           </button>
                         )}
                     </div>
@@ -2345,7 +2345,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                               type="button"
                               data-testid={`wrapped-poster-theme-${tKey}`}
                               onClick={() => selectVisualStyle(tKey)}
-                              title={`${WRAPPED_CARD_THEMES[tKey].label} â€” ${WRAPPED_CARD_THEMES[tKey].shortDesc}`}
+                              title={`${WRAPPED_CARD_THEMES[tKey].label} — ${WRAPPED_CARD_THEMES[tKey].shortDesc}`}
                               className={`w-7 h-7 rounded-full border-2 cursor-pointer transition ${
                                 cardTheme === tKey
                                   ? 'border-white scale-110'

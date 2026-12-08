@@ -1,4 +1,4 @@
-﻿import React, {
+import React, {
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -327,13 +327,13 @@ const READER_SHORTCUTS: Array<{ keys: string[]; desc: string }> = [
   { keys: ['Space', 'Enter', 'PageDown'], desc: 'Halaman / Paragraf VN berikutnya' },
   { keys: ['Backspace', 'PageUp'], desc: 'Halaman / Paragraf VN sebelumnya' },
   { keys: ['Swipe Kiri / Kanan'], desc: 'Geser layar di HP untuk pindah slide / halaman' },
-  { keys: ['â†’ / J'], desc: 'Maju (Horizontal) / Mundur (Vertikal)' },
-  { keys: ['â† / K'], desc: 'Mundur (Horizontal) / Maju (Vertikal)' },
+  { keys: ['→ / J'], desc: 'Maju (Horizontal) / Mundur (Vertikal)' },
+  { keys: ['← / K'], desc: 'Mundur (Horizontal) / Maju (Vertikal)' },
   { keys: ['['], desc: 'Bab sebelumnya' },
   { keys: [']'], desc: 'Bab berikutnya' },
   { keys: ['V'], desc: 'Aktif / matikan Mode VN' },
   { keys: ['P'], desc: 'Ganti mode baca (Continuous / Page / VN)' },
-  { keys: ['T'], desc: 'Ganti arah baca (Horizontal â†” Vertikal ç¸¦æ›¸ã)' },
+  { keys: ['T'], desc: 'Ganti arah baca (Horizontal ↔ Vertikal 縦書き)' },
   { keys: ['F'], desc: 'Ganti mode Furigana (Tampil / Hover / Sembunyi)' },
   { keys: ['W'], desc: 'Ganti mode Warna Kata (Vocab / Kelas Kata / Pitch / Mati)' },
   { keys: ['U'], desc: 'Aktif / matikan Garis Bawah Kata (Gaya Migaku)' },
@@ -423,10 +423,10 @@ const ReaderSessionTimerButton: React.FC<{
       onClick={() => onLog(Math.max(1, Math.round(effectiveSec / 60)))}
       title={
         paused
-          ? 'Stopwatch dijeda (idle/pause) â€” Klik untuk catat durasi ke Immersion Log'
+          ? 'Stopwatch dijeda (idle/pause) — Klik untuk catat durasi ke Immersion Log'
           : 'Catat durasi baca aktif saat ini ke Immersion Log'
       }
-      className={`px-2 sm:px-2.5 py-1.5 rounded-xl border text-xs font-mono font-bold inline-flex items-center gap-1 transition cursor-pointer ${
+      className={`h-8 px-2 sm:px-2.5 rounded-lg border text-[11px] font-mono font-bold inline-flex items-center gap-1 transition cursor-pointer ${
         paused
           ? 'bg-amber-500/15 hover:bg-amber-500/25 border-amber-400/40 text-amber-200'
           : 'bg-emerald-500/20 hover:bg-emerald-500/30 border-emerald-400/40 text-emerald-300'
@@ -488,7 +488,7 @@ const ReaderLiveSpeedTriggerButton: React.FC<{
         <button
           type="button"
           onClick={onOpenStats}
-          className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer ${
+          className={`h-8 px-2.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer ${
             charsPerHour > 0
               ? 'bg-sky-500/20 border-sky-400/40 text-sky-300'
               : subtleBtnClass
@@ -505,7 +505,7 @@ const ReaderLiveSpeedTriggerButton: React.FC<{
         type="button"
         onClick={onOpenStats}
         title="Statistik & Kecepatan Membaca (I)"
-        className={`hidden sm:inline-flex p-1.5 sm:px-2.5 sm:py-1.5 rounded-xl border text-xs font-bold items-center gap-1 transition cursor-pointer ${
+        className={`hidden sm:inline-flex h-8 px-2.5 rounded-lg border text-[11px] font-bold items-center gap-1 transition cursor-pointer ${
           showStatsModal
             ? 'bg-sky-500 text-slate-950 border-sky-400'
             : charsPerHour > 0
@@ -534,7 +534,7 @@ const ReaderLiveFooterSpeedButton: React.FC<{
       title="Klik untuk buka Statistik & Grafik Kecepatan Membaca (I)"
       className="hidden md:inline-flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-white/10 text-sky-400 font-bold transition cursor-pointer shrink-0"
     >
-      <span>â€¢</span>
+      <span>•</span>
       <span>~{charsPerHour.toLocaleString('id-ID')} huruf/jam</span>
     </button>
   );
@@ -583,7 +583,7 @@ const ReaderLiveFloatingSpeedHud: React.FC<{
         <span className="opacity-65">{formatStopwatchClock(sessionActiveSec)}</span>
         {charsPerHour >= 100 && (
           <span className="hidden sm:inline text-violet-300">
-            â€¢ {formatEstimatedRemaining(remainingBookChars, charsPerHour)}
+            • {formatEstimatedRemaining(remainingBookChars, charsPerHour)}
           </span>
         )}
       </button>
@@ -681,7 +681,7 @@ const ChapterSectionBlock: React.FC<{
       <div className="jp-chapter-divider" aria-label={`Bab ${idx + 1}: ${title}`}>
         <span className="jp-chapter-badge">
           <span>Bab {idx + 1}</span>
-          {title && <span className="opacity-80">â€¢ {title}</span>}
+          {title && <span className="opacity-80">• {title}</span>}
         </span>
       </div>
     )}
@@ -2671,9 +2671,6 @@ export const JapaneseNovelReaderModal: React.FC<
     userInteractedSinceRestoreRef.current = true;
 
     if (prefs.readingMode === 'vn') {
-      // Selesaikan animasi reveal yang sedang jalan, lalu LANGSUNG maju.
-      // Sebelumnya tombol skip cuma menyelesaikan animasi (teks lama tetap,
-      // kelihatan seperti "teks ketinggalan").
       if (vnRevealControllerRef.current?.isRunning()) {
         vnRevealControllerRef.current.finishNow();
       }
@@ -2966,7 +2963,7 @@ export const JapaneseNovelReaderModal: React.FC<
     const pct = Math.min(100, Math.max(0, Math.round(saved.ratio * 100)));
     toast.success(
       `Posisi tersimpan: Bab ${saved.chapterIndex + 1}/${currentBook.chapters.length} (${pct}%)${
-        cloudRes === 'synced' ? ' â€¢ Cloud' : ''
+        cloudRes === 'synced' ? ' • Cloud' : ''
       }`
     );
   }, [persistCurrentProgress, onBookLibraryChanged]);
@@ -3156,7 +3153,7 @@ export const JapaneseNovelReaderModal: React.FC<
         updatePrefs({ writingMode: nextWriting });
         toast.success(
           nextWriting === 'vertical'
-            ? 'Teks Vertikal (ç¸¦æ›¸ã) aktif'
+            ? 'Teks Vertikal (縦書き) aktif'
             : 'Teks Horizontal aktif'
         );
       } else if (lower === 'f') {
@@ -3372,8 +3369,8 @@ export const JapaneseNovelReaderModal: React.FC<
       if (importedCount === 1 && lastParsed) {
         toast.success(
           lastDeduplicated
-            ? `ã€Œ${lastParsed.title}ã€ dilanjutkan dari Library (Bab ${lastParsed.currentChapter + 1}/${lastParsed.chapters.length})!`
-            : `ã€Œ${lastParsed.title}ã€ (${lastParsed.chapters.length} bab) tersimpan di Library permanen!`
+            ? `「${lastParsed.title}」 dilanjutkan dari Library (Bab ${lastParsed.currentChapter + 1}/${lastParsed.chapters.length})!`
+            : `「${lastParsed.title}」 (${lastParsed.chapters.length} bab) tersimpan di Library permanen!`
         );
       } else if (importedCount > 1) {
         toast.success(
@@ -3663,7 +3660,7 @@ export const JapaneseNovelReaderModal: React.FC<
       // ignore clipboard errors
     }
     toast.success(
-      `Judul ã€Œ${copyTitle}ã€ disalin! Tempel (Ctrl+V) di Epub.moe â†’ Enter â†’ klik Download.`
+      `Judul 「${copyTitle}」 disalin! Tempel (Ctrl+V) di Epub.moe → Enter → klik Download.`
     );
   };
 
@@ -3693,7 +3690,7 @@ export const JapaneseNovelReaderModal: React.FC<
       const added = await saveCustomFontFile(file);
       setCustomFonts(loadCustomReaderFonts());
       updatePrefs({ fontFamily: added.id });
-      toast.success(`Font ã€Œ${added.name}ã€ berhasil dipasang!`);
+      toast.success(`Font 「${added.name}」 berhasil dipasang!`);
     } catch (err: unknown) {
       toast.error(
         err instanceof Error ? err.message : 'Gagal memuat file font kustom.'
@@ -3714,7 +3711,7 @@ export const JapaneseNovelReaderModal: React.FC<
       setCustomFonts(loadCustomReaderFonts());
       updatePrefs({ fontFamily: added.id });
       setCustomFontNameDraft('');
-      toast.success(`Font ã€Œ${added.name}ã€ ditambahkan & diterapkan!`);
+      toast.success(`Font 「${added.name}」 ditambahkan & diterapkan!`);
     } catch (err: unknown) {
       toast.error(
         err instanceof Error ? err.message : 'Gagal menambahkan nama font.'
@@ -4328,7 +4325,7 @@ export const JapaneseNovelReaderModal: React.FC<
             : nextSt === 'learning'
               ? 'Belajar'
               : 'Baru';
-        toast.success(`ã€Œ${keyTarget}ã€ â†’ ${label}`, { duration: 1400 });
+        toast.success(`「${keyTarget}」 → ${label}`, { duration: 1400 });
         return true;
       }
 
@@ -5607,7 +5604,7 @@ export const JapaneseNovelReaderModal: React.FC<
               <button
                 type="button"
                 onClick={() => void handleCloseReader()}
-                className={`px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs font-extrabold inline-flex items-center gap-1 transition cursor-pointer shrink-0 ${themeStyle.subtleBtn}`}
+                className={`h-8 px-2.5 sm:px-3 rounded-lg border text-[11px] font-extrabold inline-flex items-center gap-1 transition cursor-pointer shrink-0 ${themeStyle.subtleBtn}`}
               >
                 <ChevronLeft className="w-4 h-4" />
                 <span>Tutup</span>
@@ -5619,14 +5616,20 @@ export const JapaneseNovelReaderModal: React.FC<
                 </div>
                 <div className={`text-[10px] sm:text-[11px] truncate ${themeStyle.mutedText}`}>
                   {book ? (
-                    <span>
-                      Bab {book.currentChapter + 1}/{book.chapters.length} â€¢{' '}
-                      {readingProgressStats.bookPct}% (
-                      {readingProgressStats.totalChars.toLocaleString('id-ID')}{' '}
-                      huruf)
+                    <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                      <span>
+                        Bab {book.currentChapter + 1}/{book.chapters.length}
+                      </span>
+                      <span className="opacity-60">•</span>
+                      <span>{readingProgressStats.bookPct}%</span>
+                      <span className="opacity-60">•</span>
+                      <span>
+                        {readingProgressStats.totalChars.toLocaleString('id-ID')}{' '}
+                        huruf
+                      </span>
                     </span>
                   ) : (
-                    <span>Reader DOM Native â€¢ Philia Ready</span>
+                    <span>Reader DOM Native • Philia Ready</span>
                   )}
                 </div>
               </div>
@@ -5641,7 +5644,7 @@ export const JapaneseNovelReaderModal: React.FC<
                 <>
                   {/* Desktop/Tablet Reading Mode Switcher */}
                   <div
-                    className={`hidden md:inline-flex items-center p-0.5 rounded-xl border shrink-0 ${themeStyle.subtleBtn}`}
+                    className={`hidden md:inline-flex items-center h-8 p-0.5 rounded-lg border shrink-0 ${themeStyle.subtleBtn}`}
                   >
                     {(
                       [
@@ -5654,7 +5657,7 @@ export const JapaneseNovelReaderModal: React.FC<
                         key={rm.id}
                         type="button"
                         onClick={() => updatePrefs({ readingMode: rm.id })}
-                        className={`px-2 lg:px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                        className={`h-7 px-2 lg:px-2.5 rounded-md text-[11px] font-bold transition cursor-pointer ${
                           prefs.readingMode === rm.id
                             ? 'bg-sky-500 text-slate-950'
                             : 'opacity-75 hover:opacity-100'
@@ -5677,14 +5680,14 @@ export const JapaneseNovelReaderModal: React.FC<
                             : 'vertical',
                       })
                     }
-                    title="Ganti Arah Baca: Vertikal ç¸¦æ›¸ã / Horizontal (T)"
-                    className={`hidden lg:inline-flex px-2.5 py-1.5 rounded-xl border text-xs font-extrabold transition cursor-pointer shrink-0 ${
+                    title="Ganti Arah Baca: Vertikal 縦書き / Horizontal (T)"
+                    className={`hidden lg:inline-flex h-8 px-2.5 rounded-lg border text-[11px] font-extrabold transition cursor-pointer shrink-0 ${
                       prefs.writingMode === 'vertical'
                         ? 'bg-sky-500 text-slate-950 border-sky-400'
                         : themeStyle.subtleBtn
                     }`}
                   >
-                    {prefs.writingMode === 'vertical' ? 'ç¸¦æ›¸ã' : 'æ¨ªæ›¸ã'}
+                    {prefs.writingMode === 'vertical' ? '縦書き' : '横書き'}
                   </button>
 
                   {/* Isolated Live Timer & Save to Log */}
@@ -5721,7 +5724,7 @@ export const JapaneseNovelReaderModal: React.FC<
                       setShowAudioPanel(false);
                     }}
                     title="Daftar Bab & Bookmark (C)"
-                    className={`p-1.5 sm:px-2.5 sm:py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1 transition cursor-pointer shrink-0 ${
+                    className={`h-8 px-2 sm:px-2.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 transition cursor-pointer shrink-0 ${
                       showToc && tocTab !== 'library'
                         ? 'bg-sky-500 text-slate-950 border-sky-400'
                         : themeStyle.subtleBtn
@@ -5731,13 +5734,13 @@ export const JapaneseNovelReaderModal: React.FC<
                     <span className="hidden lg:inline">Bab</span>
                   </button>
 
-                  {/* Real Fullscreen / Zen Mode â€” VISIBLE ON MOBILE & DESKTOP */}
+                  {/* Real Fullscreen / Zen Mode — VISIBLE ON MOBILE & DESKTOP */}
                   <button
                     type="button"
                     onClick={() => void handleToggleFullscreen()}
                     title="Mode Fullscreen / Fokus (M)"
                     aria-label="Fullscreen"
-                    className={`p-1.5 sm:px-2.5 sm:py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1 transition cursor-pointer shrink-0 ${themeStyle.subtleBtn}`}
+                    className={`h-8 px-2 sm:px-2.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 transition cursor-pointer shrink-0 ${themeStyle.subtleBtn}`}
                   >
                     <Maximize2 className="w-3.5 h-3.5 text-sky-400" />
                     <span className="hidden xl:inline">Fullscreen</span>
@@ -5759,7 +5762,7 @@ export const JapaneseNovelReaderModal: React.FC<
                   setShowAudioPanel(false);
                 }}
                 title="Library Buku Permanen & Backup"
-                className={`p-1.5 sm:px-2.5 sm:py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1 transition cursor-pointer shrink-0 ${
+                className={`h-8 px-2 sm:px-2.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 transition cursor-pointer shrink-0 ${
                   showToc && tocTab === 'library'
                     ? 'bg-sky-500 text-slate-950 border-sky-400'
                     : themeStyle.subtleBtn
@@ -5783,7 +5786,7 @@ export const JapaneseNovelReaderModal: React.FC<
                   setShowAudioPanel(false);
                 }}
                 title="Pengaturan Baca, Mode VN & Background (S)"
-                className={`p-1.5 sm:px-2.5 sm:py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1 transition cursor-pointer shrink-0 ${
+                className={`h-8 px-2 sm:px-2.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 transition cursor-pointer shrink-0 ${
                   showSettings
                     ? 'bg-sky-500 text-slate-950 border-sky-400'
                     : themeStyle.subtleBtn
@@ -5804,7 +5807,7 @@ export const JapaneseNovelReaderModal: React.FC<
             {book && (
               <>
                 <div
-                  className={`md:hidden inline-flex items-center p-0.5 rounded-lg border shrink-0 ${themeStyle.subtleBtn}`}
+                  className={`md:hidden inline-flex items-center h-8 p-0.5 rounded-lg border shrink-0 ${themeStyle.subtleBtn}`}
                 >
                   {(
                     [
@@ -5817,7 +5820,7 @@ export const JapaneseNovelReaderModal: React.FC<
                       key={rm.id}
                       type="button"
                       onClick={() => updatePrefs({ readingMode: rm.id })}
-                      className={`px-2 py-0.5 rounded-md text-[11px] font-bold transition cursor-pointer ${
+                      className={`h-7 px-2 rounded-md text-[11px] font-bold transition cursor-pointer ${
                         prefs.readingMode === rm.id
                           ? 'bg-sky-500 text-slate-950'
                           : 'opacity-75'
@@ -5838,14 +5841,14 @@ export const JapaneseNovelReaderModal: React.FC<
                           : 'vertical',
                     })
                   }
-                  title="Ganti Arah Baca: Vertikal ç¸¦æ›¸ã / Horizontal (T)"
-                  className={`lg:hidden px-2.5 py-1 rounded-lg border text-[11px] font-extrabold shrink-0 cursor-pointer transition ${
+                  title="Ganti Arah Baca: Vertikal 縦書き / Horizontal (T)"
+                  className={`lg:hidden h-8 px-2.5 rounded-lg border text-[11px] font-extrabold inline-flex items-center shrink-0 cursor-pointer transition ${
                     prefs.writingMode === 'vertical'
                       ? 'bg-sky-500 text-slate-950 border-sky-400'
                       : themeStyle.subtleBtn
                   }`}
                 >
-                  {prefs.writingMode === 'vertical' ? 'ç¸¦æ›¸ã' : 'æ¨ªæ›¸ã'}
+                  {prefs.writingMode === 'vertical' ? '縦書き' : '横書き'}
                 </button>
 
                 <div className="md:hidden shrink-0">
@@ -5863,7 +5866,7 @@ export const JapaneseNovelReaderModal: React.FC<
                   type="button"
                   onClick={() => void handleAddBookmark()}
                   title="Simpan Bookmark (B)"
-                  className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer transition ${themeStyle.subtleBtn}`}
+                  className={`h-8 px-2.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer transition ${themeStyle.subtleBtn}`}
                 >
                   <Bookmark className="w-3.5 h-3.5 text-sky-400" />
                   <span>Bookmark</span>
@@ -5873,7 +5876,7 @@ export const JapaneseNovelReaderModal: React.FC<
                   type="button"
                   onClick={() => void handleSavePositionNow()}
                   title="Simpan progres baca ke Library & Cloud sekarang"
-                  className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer transition ${themeStyle.subtleBtn}`}
+                  className={`h-8 px-2.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer transition ${themeStyle.subtleBtn}`}
                 >
                   <Save className="w-3.5 h-3.5 text-emerald-400" />
                   <span>Simpan</span>
@@ -5888,7 +5891,7 @@ export const JapaneseNovelReaderModal: React.FC<
                     setShowBacklog(false);
                   }}
                   title="Audiobook & AI Narator (A)"
-                  className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer transition ${
+                  className={`h-8 px-2.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer transition ${
                     showAudioPanel
                       ? 'bg-sky-500 text-slate-950 border-sky-400'
                       : audioPlaybackActive
@@ -5906,8 +5909,8 @@ export const JapaneseNovelReaderModal: React.FC<
                 <button
                   type="button"
                   onClick={() => updatePrefs({ cleanMode: !prefs.cleanMode })}
-                  title="Mode Clean ala Ttsu â€” teks penuh tanpa kotak & toolbar (Z)"
-                  className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer transition ${
+                  title="Mode Clean ala Ttsu — teks penuh tanpa kotak & toolbar (Z)"
+                  className={`h-8 px-2.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer transition ${
                     prefs.cleanMode
                       ? 'bg-sky-500 text-slate-950 border-sky-400'
                       : themeStyle.subtleBtn
@@ -5924,7 +5927,7 @@ export const JapaneseNovelReaderModal: React.FC<
               onClick={() => addBookInputRef.current?.click()}
               disabled={importing}
               title="Tambah buku EPUB/TXT ke Library (tanpa menimpa buku lain)"
-              className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer transition ${themeStyle.subtleBtn}`}
+              className={`h-8 px-2.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer transition ${themeStyle.subtleBtn}`}
             >
               {importing ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -5944,7 +5947,7 @@ export const JapaneseNovelReaderModal: React.FC<
                     : 'Bisukan Suara Video Background'
                 }
                 aria-label="Audio Background Video"
-                className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer transition ${
+                className={`h-8 px-2.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer transition ${
                   !prefs.bgVideoMuted
                     ? 'bg-emerald-500/20 border-emerald-400/45 text-emerald-300'
                     : themeStyle.subtleBtn
@@ -5974,7 +5977,7 @@ export const JapaneseNovelReaderModal: React.FC<
               }}
               title="Pewarnaan Kata (Status Kosakata / Kelas Kata / Pitch) (W)"
               aria-label="Warna Kata Reader"
-              className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer transition ${
+              className={`h-8 px-2.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer transition ${
                 showSettings && settingsTab === 'colors'
                   ? 'bg-sky-500 text-slate-950 border-sky-400'
                   : prefs.textColorMode !== 'off'
@@ -6007,7 +6010,7 @@ export const JapaneseNovelReaderModal: React.FC<
               }}
               title="Garis Bawah Kata Status Kosakata (U)"
               aria-label="Garis Bawah Kata Reader"
-              className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer transition ${
+              className={`h-8 px-2.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer transition ${
                 prefs.wordUnderline
                   ? 'bg-rose-500/25 border-rose-400/50 text-rose-200'
                   : themeStyle.subtleBtn
@@ -6022,7 +6025,7 @@ export const JapaneseNovelReaderModal: React.FC<
                 type="button"
                 onClick={() => advanceSlide(1)}
                 title={`Ganti ke foto slideshow berikutnya (${slideshowIndex + 1}/${slideshowSlides.length})`}
-                className={`px-2 py-1 rounded-lg border text-[11px] font-mono font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer transition ${themeStyle.subtleBtn}`}
+                className={`h-8 px-2 rounded-lg border text-[11px] font-mono font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer transition ${themeStyle.subtleBtn}`}
               >
                 <Images className="w-3.5 h-3.5 text-sky-400 shrink-0" />
                 <span>
@@ -6046,7 +6049,7 @@ export const JapaneseNovelReaderModal: React.FC<
               }}
               title="Atur Background, Slideshow, Video, Blur & Opacity Reader"
               aria-label="Background Reader"
-              className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer transition ${
+              className={`h-8 px-2.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer transition ${
                 showSettings && settingsTab === 'background'
                   ? 'bg-sky-500 text-slate-950 border-sky-400'
                   : hasActiveBg
@@ -6063,7 +6066,7 @@ export const JapaneseNovelReaderModal: React.FC<
               onClick={() => setShowShortcuts((prev) => !prev)}
               title="Panduan Shortcut Keyboard (?)"
               aria-label="Shortcut Keyboard"
-              className={`px-2 sm:px-2.5 py-1 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer transition ${
+              className={`h-8 px-2 sm:px-2.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer transition ${
                 showShortcuts
                   ? 'bg-sky-500 text-slate-950 border-sky-400'
                   : themeStyle.subtleBtn
@@ -6078,7 +6081,7 @@ export const JapaneseNovelReaderModal: React.FC<
               target="_blank"
               rel="noopener noreferrer"
               title="Buka di Yatsu Reader"
-              className="btn-crimson px-2.5 py-1 rounded-lg text-[11px] font-extrabold inline-flex items-center gap-1 shrink-0 cursor-pointer"
+              className="btn-crimson h-8 px-2.5 rounded-lg text-[11px] font-extrabold inline-flex items-center gap-1 shrink-0 cursor-pointer"
             >
               <ExternalLink className="w-3.5 h-3.5" />
               <span>Yatsu</span>
@@ -6224,8 +6227,8 @@ export const JapaneseNovelReaderModal: React.FC<
                     <div className="grid grid-cols-2 gap-1.5">
                       {(
                         [
-                          { id: 'horizontal', label: 'Horizontal (æ¨ªæ›¸ã)' },
-                          { id: 'vertical', label: 'Vertikal (ç¸¦æ›¸ã)' },
+                          { id: 'horizontal', label: 'Horizontal (横書き)' },
+                          { id: 'vertical', label: 'Vertikal (縦書き)' },
                         ] as const
                       ).map((m) => (
                         <button
@@ -6719,7 +6722,7 @@ export const JapaneseNovelReaderModal: React.FC<
 
                     <div className="flex items-center justify-between gap-2">
                       <span className={`text-[11px] font-bold ${themeStyle.mutedText}`}>
-                        Indent Paragraf (å­—ä¸‹ã’)
+                        Indent Paragraf (字下げ)
                       </span>
                       <button
                         type="button"
@@ -6734,7 +6737,7 @@ export const JapaneseNovelReaderModal: React.FC<
                             : themeStyle.subtleBtn
                         }`}
                       >
-                        {prefs.indentParagraphs ? 'Aktif (å­—ä¸‹ã’)' : 'Mati'}
+                        {prefs.indentParagraphs ? 'Aktif (字下げ)' : 'Mati'}
                       </button>
                     </div>
                   </div>
@@ -6769,7 +6772,7 @@ export const JapaneseNovelReaderModal: React.FC<
                         letterSpacing: `${prefs.letterSpacing}em`,
                       }}
                     >
-                      ã€Œæ¡œã®èŠ±ã³ã‚‰ãŒé™ã‹ã«èˆžã„è½ã¡ã‚‹ã€‚ã€
+                      「桜の花びらが静かに舞い落ちる。」
                     </div>
 
                     {/* Built-in Japanese Presets Grid */}
@@ -6929,7 +6932,7 @@ export const JapaneseNovelReaderModal: React.FC<
                         }}
                         className="text-[10px] font-bold text-sky-400 hover:underline cursor-pointer"
                       >
-                        Atur Warna Sendiri / Novel â†’
+                        Atur Warna Sendiri / Novel →
                       </button>
                     </div>
                     <div className="grid grid-cols-3 gap-1.5">
@@ -7154,9 +7157,9 @@ export const JapaneseNovelReaderModal: React.FC<
                           letterSpacing: `${prefs.letterSpacing}em`,
                         }}
                       >
-                        å±é™ºå›žé¿ã®ãŸã‚ã€è„³å†…ã‚³ãƒ³ãƒ”ãƒ¥ãƒ¼ã‚¿ãƒ¼ã‚’
+                        危険回避のため、脳内コンピューターを
                         <br />
-                        ãƒ•ãƒ«ç¨¼åƒã•ã›ã€çž¬æ™‚ã«ç­”ãˆã‚’å°Žãå‡ºã™ã€‚
+                        フル稼働させ、瞬時に答えを導き出す。
                       </div>
                       <button
                         type="button"
@@ -7290,20 +7293,20 @@ export const JapaneseNovelReaderModal: React.FC<
                             letterSpacing: `${prefs.letterSpacing}em`,
                           }}
                         >
-                          æ—¥æœ¬èªžã®èª­æ›¸
+                          日本語の読書
                         </span>
                       </div>
                       <span className="px-2 py-0.5 rounded-md bg-black/55 text-white font-mono text-[10px]">
                         {hasActiveBg
                           ? `${
                               isSlideshowBg
-                                ? `Slide ${slideshowIndex + 1}/${slideshowSlides.length} â€¢ `
+                                ? `Slide ${slideshowIndex + 1}/${slideshowSlides.length} • `
                                 : bgMedia.kind === 'youtube'
-                                  ? 'YT â€¢ '
+                                  ? 'YT • '
                                   : isVideoBg
-                                    ? 'Video â€¢ '
+                                    ? 'Video • '
                                     : ''
-                            }Blur ${prefs.bgBlur}px â€¢ ${prefs.bgOpacity}%`
+                            }Blur ${prefs.bgBlur}px • ${prefs.bgOpacity}%`
                           : prefs.novelTexture !== 'none'
                             ? `${
                                 prefs.novelTexture === 'bunkobon'
@@ -7311,7 +7314,7 @@ export const JapaneseNovelReaderModal: React.FC<
                                   : prefs.novelTexture === 'washi'
                                     ? 'Washi'
                                     : 'Matte'
-                              }${customPalette.hasCustomBg ? ` â€¢ ${customPalette.bgHex}` : ''}`
+                              }${customPalette.hasCustomBg ? ` • ${customPalette.bgHex}` : ''}`
                             : customPalette.hasCustomBg
                               ? customPalette.bgHex
                               : 'Tema'}
@@ -7720,7 +7723,7 @@ export const JapaneseNovelReaderModal: React.FC<
                       ? 'Penyimpanan Permanen Aktif'
                       : 'Tersimpan di IndexedDB Browser'
                     : book
-                      ? `${book.chapters.length} bab â€¢ ${book.bookmarks?.length ?? 0} bookmark`
+                      ? `${book.chapters.length} bab • ${book.bookmarks?.length ?? 0} bookmark`
                       : 'Belum ada buku terbuka'}
                 </div>
               </div>
@@ -7929,10 +7932,10 @@ export const JapaneseNovelReaderModal: React.FC<
                                 {sb.title}
                               </div>
                               <div className={`text-[10px] font-mono ${themeStyle.mutedText}`}>
-                                Bab {sb.currentChapter + 1}/{sb.chapterCount} â€¢{' '}
+                                Bab {sb.currentChapter + 1}/{sb.chapterCount} •{' '}
                                 {chapterPct}%
                                 {sb.bookmarkCount > 0
-                                  ? ` â€¢ ${sb.bookmarkCount} mark`
+                                  ? ` • ${sb.bookmarkCount} mark`
                                   : ''}
                               </div>
                               <div className="h-1 rounded-full bg-black/25 overflow-hidden">
@@ -8083,7 +8086,7 @@ export const JapaneseNovelReaderModal: React.FC<
         }`}
         style={activeCustomTextStyle}
       >
-        {/* Live Audiobook â†” Text Tracking Status, Quick Calibration & Focus Mode Pills */}
+        {/* Live Audiobook ↔ Text Tracking Status, Quick Calibration & Focus Mode Pills */}
         {!audioFocusMode &&
           book &&
           activeChapter &&
@@ -8126,7 +8129,7 @@ export const JapaneseNovelReaderModal: React.FC<
                       {audioTrackingState.isPlaying
                         ? 'LIVE TRACKING'
                         : 'TRACKING'}{' '}
-                      â€¢ Bab {audioTrackingState.activeTarget.chapterIndex + 1} â€¢
+                      • Bab {audioTrackingState.activeTarget.chapterIndex + 1} •
                       #{audioTrackingState.activeTarget.paraIndex + 1}
                     </span>
                     {audioTrackingState.syncLabel && (
@@ -8143,7 +8146,7 @@ export const JapaneseNovelReaderModal: React.FC<
                   setAudioFocusMode(true);
                   setShowAudioPanel(false);
                 }}
-                title="Buka Layar Fokus Audio â€” teks terkunci di tengah mengikuti audio tanpa perlu scroll"
+                title="Buka Layar Fokus Audio — teks terkunci di tengah mengikuti audio tanpa perlu scroll"
                 className="px-2.5 py-1 rounded-full border border-emerald-400/50 bg-emerald-950/85 hover:bg-emerald-500/25 text-emerald-200 text-[11px] font-extrabold backdrop-blur-md shadow-lg inline-flex items-center gap-1 transition cursor-pointer"
               >
                 <Eye className="w-3 h-3 shrink-0" />
@@ -8212,8 +8215,8 @@ export const JapaneseNovelReaderModal: React.FC<
               }
               title={
                 prefs.writingMode === 'vertical'
-                  ? 'Halaman Berikutnya (â†)'
-                  : 'Halaman Sebelumnya (â†)'
+                  ? 'Halaman Berikutnya (←)'
+                  : 'Halaman Sebelumnya (←)'
               }
               className={`hidden sm:flex fixed left-3 top-1/2 -translate-y-1/2 z-20 w-9 h-16 rounded-2xl border items-center justify-center opacity-35 hover:opacity-95 transition cursor-pointer ${themeStyle.subtleBtn}`}
             >
@@ -8228,8 +8231,8 @@ export const JapaneseNovelReaderModal: React.FC<
               }
               title={
                 prefs.writingMode === 'vertical'
-                  ? 'Halaman Sebelumnya (â†’)'
-                  : 'Halaman Berikutnya (â†’)'
+                  ? 'Halaman Sebelumnya (→)'
+                  : 'Halaman Berikutnya (→)'
               }
               className={`hidden sm:flex fixed right-3 top-1/2 -translate-y-1/2 z-20 w-9 h-16 rounded-2xl border items-center justify-center opacity-35 hover:opacity-95 transition cursor-pointer ${themeStyle.subtleBtn}`}
             >
@@ -8246,7 +8249,7 @@ export const JapaneseNovelReaderModal: React.FC<
             </div>
           </div>
         ) : book && activeChapter && audioFocusMode ? (
-          /* ZERO-SCROLL AUDIO FOCUS MODE STAGE â€” Locked to Active Audio Track / SRT */
+          /* ZERO-SCROLL AUDIO FOCUS MODE STAGE — Locked to Active Audio Track / SRT */
           <div className="flex-1 min-h-0 flex flex-col justify-between overflow-hidden">
             {/* Focus Top Status & Source Toggle Bar */}
             <div
@@ -8265,16 +8268,16 @@ export const JapaneseNovelReaderModal: React.FC<
                     {audioFocusSource === 'subtitle' &&
                     audioTrackingState &&
                     audioTrackingState.subtitleCuesCount > 0
-                      ? `LIVE SRT â€¢ Baris #${
+                      ? `LIVE SRT • Baris #${
                           audioTrackingState.activeCueIndex >= 0
                             ? audioTrackingState.activeCueIndex + 1
                             : 1
                         }/${audioTrackingState.subtitleCuesCount}`
                       : audioTrackingState?.activeTarget
-                        ? `LIVE FOKUS â€¢ Bab ${
+                        ? `LIVE FOKUS • Bab ${
                             audioTrackingState.activeTarget.chapterIndex + 1
-                          } â€¢ #${audioTrackingState.activeTarget.paraIndex + 1}`
-                        : `FOKUS AUDIO â€¢ Bab ${book.currentChapter + 1}`}
+                          } • #${audioTrackingState.activeTarget.paraIndex + 1}`
+                        : `FOKUS AUDIO • Bab ${book.currentChapter + 1}`}
                   </span>
                 </span>
                 {audioTrackingState?.syncLabel && (
@@ -8416,7 +8419,7 @@ export const JapaneseNovelReaderModal: React.FC<
                             }`}
                           >
                             <span>{formatFocusAudioTime(item.startSec)}</span>
-                            <span>â€¢ Baris #{item.index + 1}</span>
+                            <span>• Baris #{item.index + 1}</span>
                           </div>
                           <div className={isActive ? 'leading-relaxed' : ''}>
                             {item.text}
@@ -8463,7 +8466,7 @@ export const JapaneseNovelReaderModal: React.FC<
                         {isActive && (
                           <div className="text-[11px] font-mono font-bold text-sky-400 mb-1.5 flex items-center justify-between gap-2">
                             <span>
-                              â— Bab {blk.chapterIndex + 1} â€¢ Paragraf #
+                              ● Bab {blk.chapterIndex + 1} • Paragraf #
                               {blk.paraIndex + 1}
                             </span>
                             <span className="opacity-75 font-normal">
@@ -8474,7 +8477,7 @@ export const JapaneseNovelReaderModal: React.FC<
                         <div dangerouslySetInnerHTML={{ __html: sanitizeBookHtml(blk.html) }} />
                         {isActive && audioTrackingState?.activeCueText && (
                           <div className="mt-2.5 pt-2 border-t border-sky-400/25 text-xs font-sans text-emerald-300/95 flex items-start gap-1.5">
-                            <span className="shrink-0">â™ª</span>
+                            <span className="shrink-0">♪</span>
                             <span>{audioTrackingState.activeCueText}</span>
                           </div>
                         )}
@@ -8678,7 +8681,7 @@ export const JapaneseNovelReaderModal: React.FC<
             </div>
           </div>
         ) : book && activeChapter && prefs.readingMode === 'vn' ? (
-          /* VISUAL NOVEL (VN) MODE STAGE â€” Horizontal & Vertical Tategaki + Animations */
+          /* VISUAL NOVEL (VN) MODE STAGE — Horizontal & Vertical Tategaki + Animations */
           <div
             onTouchStart={handleTouchStart}
             onTouchEnd={handleTouchEnd}
@@ -8776,7 +8779,7 @@ export const JapaneseNovelReaderModal: React.FC<
                 </div>
 
                 <div className={`text-[11px] font-mono ${themeStyle.mutedText}`}>
-                  Paragraf {Math.min(vnIndex + 1, chapterParagraphs.length)}â€“
+                  Paragraf {Math.min(vnIndex + 1, chapterParagraphs.length)}–
                   {Math.min(
                     vnIndex + prefs.vnParagraphsPerStep,
                     chapterParagraphs.length
@@ -8969,7 +8972,7 @@ export const JapaneseNovelReaderModal: React.FC<
                   Tekan <kbd className="px-1.5 py-0.5 rounded bg-white/10 font-mono">Space</kbd> /{' '}
                   <kbd className="px-1.5 py-0.5 rounded bg-white/10 font-mono">Enter</kbd> /{' '}
                   <kbd className="px-1.5 py-0.5 rounded bg-white/10 font-mono">
-                    {prefs.writingMode === 'vertical' ? 'â†' : 'â†’'}
+                    {prefs.writingMode === 'vertical' ? '←' : '→'}
                   </kbd>{' '}
                   atau swipe di HP untuk lanjut
                 </div>
@@ -9151,7 +9154,7 @@ export const JapaneseNovelReaderModal: React.FC<
                 className={`rounded-2xl border p-6 text-center space-y-4 ${themeStyle.panel}`}
               >
                 <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-emerald-300 text-xs font-extrabold">
-                  <span>âœ“ 100% Support Philia &amp; Sentence Mining (DOM Murni)</span>
+                  <span>✓ 100% Support Philia &amp; Sentence Mining (DOM Murni)</span>
                 </div>
 
                 <div className="space-y-1.5">
@@ -9160,9 +9163,9 @@ export const JapaneseNovelReaderModal: React.FC<
                   </h2>
                   <p className={`text-xs sm:text-sm leading-relaxed ${themeStyle.mutedText}`}>
                     Dilengkapi <strong>Mode VN + Animasi</strong>,{' '}
-                    <strong>Vertikal (ç¸¦æ›¸ã)</strong>, pengaturan jumlah
+                    <strong>Vertikal (縦書き)</strong>, pengaturan jumlah
                     paragraf per tampil, Bookmark, &amp; <strong>Shortcut Keyboard</strong>{' '}
-                    â€” semua merender HTML murni agar <strong>Philia</strong>{' '}
+                    — semua merender HTML murni agar <strong>Philia</strong>{' '}
                     lancar scan kata &amp; kalimat.
                   </p>
                 </div>
@@ -9185,8 +9188,8 @@ export const JapaneseNovelReaderModal: React.FC<
                         <span>Unduh .EPUB di Epub.moe</span>
                       </div>
                       <p className={`text-[11px] ${themeStyle.mutedText}`}>
-                        Buka Epub.moe (judul otomatis disalin â€” cukup tekan
-                        Ctrl+V â†’ Enter â†’ Download), lalu tarik file .epub ke
+                        Buka Epub.moe (judul otomatis disalin — cukup tekan
+                        Ctrl+V → Enter → Download), lalu tarik file .epub ke
                         kotak di kanan.
                       </p>
                     </a>
@@ -9239,7 +9242,7 @@ export const JapaneseNovelReaderModal: React.FC<
                       className="px-3 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/35 text-emerald-300 text-[11px] font-bold inline-flex items-center gap-1"
                     >
                       <ExternalLink className="w-3 h-3" />
-                      Syosetu (ãªã‚ã†)
+                      Syosetu (なろう)
                     </a>
                     <a
                       href={`https://kakuyomu.jp/search?q=${encodeURIComponent(
@@ -9323,7 +9326,7 @@ export const JapaneseNovelReaderModal: React.FC<
             <div className="flex items-center gap-1.5 text-xs font-extrabold text-sky-300 min-w-0">
               <Sparkles className="w-3.5 h-3.5 shrink-0" />
               <span className="truncate">
-                Penjelasan AI: ã€Œ{aiExplainState.sentence}ã€
+                Penjelasan AI: 「{aiExplainState.sentence}」
               </span>
             </div>
             <button
@@ -9356,7 +9359,7 @@ export const JapaneseNovelReaderModal: React.FC<
       {selectedSentence && book && (
         <div className="fixed bottom-16 left-1/2 -translate-x-1/2 z-30 px-3 py-2 rounded-2xl bg-[#0b121c]/95 border border-sky-400/40 text-white shadow-2xl flex items-center gap-1.5 sm:gap-2 max-w-[94vw] flex-wrap sm:flex-nowrap backdrop-blur-md">
           <span className="text-xs truncate max-w-[11rem] sm:max-w-[14rem] font-medium text-sky-100">
-            ã€Œ{selectedSentence}ã€
+            「{selectedSentence}」
           </span>
           <button
             type="button"
@@ -9480,85 +9483,6 @@ export const JapaneseNovelReaderModal: React.FC<
         />
       )}
 
-      {/* Mini player audiobook (ala Spotify) */}
-      {audioTrackingState?.hasAudiobookTracks &&
-        !audioFocusMode &&
-        (audioTrackingState.isPlaying ||
-          audioTrackingState.currentTimeSec > 0) && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-40 flex justify-center px-3">
-            <div
-              className={`pointer-events-auto w-full max-w-xl rounded-2xl border px-3 py-2 flex items-center gap-3 shadow-2xl backdrop-blur-md ${
-                hasActiveBg ? themeStyle.toolbarGlass : themeStyle.toolbar
-              }`}
-            >
-              <div className="w-10 h-10 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center shrink-0">
-                <Headphones className="w-4 h-4 opacity-80" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="text-xs font-extrabold truncate">
-                  {audioTrackingState.trackName || 'Audiobook'}
-                </div>
-                <div
-                  className={`text-[10px] font-mono truncate ${themeStyle.mutedText}`}
-                >
-                  {audioTrackingState.trackIndex}/
-                  {audioTrackingState.trackCount} â€¢{' '}
-                  {formatFocusAudioTime(audioTrackingState.currentTimeSec)} /{' '}
-                  {formatFocusAudioTime(audioTrackingState.durationSec)}
-                </div>
-                <div className="mt-1 h-1 rounded-full bg-white/15 overflow-hidden">
-                  <div
-                    className="h-full bg-gradient-to-r from-sky-400 to-cyan-300 transition-[width] duration-150"
-                    style={{
-                      width: `${Math.min(
-                        100,
-                        Math.max(
-                          0,
-                          audioTrackingState.durationSec > 0
-                            ? (audioTrackingState.currentTimeSec /
-                                audioTrackingState.durationSec) *
-                                100
-                            : 0
-                        )
-                      )}%`,
-                    }}
-                  />
-                </div>
-              </div>
-              <div className="flex items-center gap-1 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => sendAudioControl('prevItem')}
-                  title="Track sebelumnya"
-                  className={`p-2 rounded-xl border cursor-pointer ${themeStyle.subtleBtn}`}
-                >
-                  <ChevronsLeft className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => sendAudioControl('togglePlay')}
-                  title={audioTrackingState.isPlaying ? 'Jeda' : 'Lanjutkan'}
-                  className="p-2.5 rounded-full bg-white text-slate-900 hover:bg-white/90 cursor-pointer"
-                >
-                  {audioTrackingState.isPlaying ? (
-                    <Pause className="w-4 h-4" />
-                  ) : (
-                    <Play className="w-4 h-4" />
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => sendAudioControl('nextItem')}
-                  title="Track berikutnya"
-                  className={`p-2 rounded-xl border cursor-pointer ${themeStyle.subtleBtn}`}
-                >
-                  <ChevronsRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-
       {/* BOTTOM SLIDE / PAGE & CHAPTER NAVIGATION BAR */}
       {!hideChrome &&
         !audioFocusMode &&
@@ -9622,11 +9546,11 @@ export const JapaneseNovelReaderModal: React.FC<
                 <span className="truncate max-w-[8rem] sm:max-w-xs font-semibold">
                   Bab {book.currentChapter + 1}/{book.chapters.length}
                 </span>
-                <span>â€¢</span>
+                <span>•</span>
                 <span>
                   Hal {pageInfo.current}/{pageInfo.total}
                 </span>
-                <span>â€¢</span>
+                <span>•</span>
                 <span>{readingProgressStats.bookPct}%</span>
               </button>
               <ReaderLiveFooterSpeedButton
