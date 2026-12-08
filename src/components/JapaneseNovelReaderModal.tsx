@@ -921,6 +921,10 @@ export const JapaneseNovelReaderModal: React.FC<
   const articleRef = useRef<HTMLElement | null>(null);
   const focusArticleRef = useRef<HTMLDivElement | null>(null);
   const vnRevealControllerRef = useRef<VnRevealController | null>(null);
+  // Paragraf yang sudah pernah dianimasikan: jangan diputar ulang (penyebab
+  // teks berkedip). Kalau user skip, paragraf berikutnya tampil langsung.
+  const vnRevealedKeysRef = useRef<Set<string>>(new Set());
+  const vnSkipInstantRef = useRef(false);
   const vnPreviewContainerRef = useRef<HTMLDivElement | null>(null);
   const vnPreviewControllerRef = useRef<VnRevealController | null>(null);
   const progressTimerRef = useRef<number | null>(null);
@@ -2466,10 +2470,31 @@ export const JapaneseNovelReaderModal: React.FC<
     );
     if (targets.length === 0) return;
 
+    const revealKey = `${book.storageKey}|${book.currentChapter}|${vnIndex}`;
+    const skipInstant = vnSkipInstantRef.current;
+    vnSkipInstantRef.current = false;
+
+    // Sudah pernah tampil / user minta skip: tampilkan apa adanya, tanpa
+    // animasi ulang. Ini yang dulu bikin sisa teks samar & kedip-kedip.
+    if (skipInstant || vnRevealedKeysRef.current.has(revealKey)) {
+      if (vnRevealedKeysRef.current.size > 400) {
+        vnRevealedKeysRef.current.clear();
+      }
+      vnRevealedKeysRef.current.add(revealKey);
+      return;
+    }
+
+    if (vnRevealedKeysRef.current.size > 400) {
+      vnRevealedKeysRef.current.clear();
+    }
+
     const controller = startLineByLineReveal(targets, {
       style: prefs.vnAnimation,
       writingMode: prefs.writingMode,
       durationPerLineMs: prefsRef.current.vnAnimationDurationMs,
+      onComplete: () => {
+        vnRevealedKeysRef.current.add(revealKey);
+      },
     });
     vnRevealControllerRef.current = controller;
 
@@ -2674,6 +2699,7 @@ export const JapaneseNovelReaderModal: React.FC<
       if (vnRevealControllerRef.current?.isRunning()) {
         vnRevealControllerRef.current.finishNow();
       }
+      vnSkipInstantRef.current = true;
       const nextVn = vnIndex + prefs.vnParagraphsPerStep;
       if (nextVn >= chapterParagraphs.length) {
         if (book.currentChapter < book.chapters.length - 1) {
@@ -2791,6 +2817,7 @@ export const JapaneseNovelReaderModal: React.FC<
       if (vnRevealControllerRef.current?.isRunning()) {
         vnRevealControllerRef.current.finishNow();
       }
+      if (vnIndex > 0) vnSkipInstantRef.current = true;
       if (vnIndex <= 0) {
         if (book.currentChapter > 0) {
           handleSwitchChapter(book.currentChapter - 1, { jumpToEnd: true });

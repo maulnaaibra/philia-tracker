@@ -545,12 +545,14 @@ export function startLineByLineReveal(
 
       for (const u of lineUnits) {
         if (u.kind === 'element' && u.el) {
-          directRestores.push({
-            el: u.el,
-            prevOpacity: u.el.style.opacity,
-            prevTransition: u.el.style.transition,
-            prevWillChange: u.el.style.willChange,
-          });
+          if (!directRestores.some((r) => r.el === u.el)) {
+            directRestores.push({
+              el: u.el,
+              prevOpacity: u.el.style.opacity,
+              prevTransition: u.el.style.transition,
+              prevWillChange: u.el.style.willChange,
+            });
+          }
           u.el.style.willChange = 'opacity';
           u.el.style.transition = transitionCss;
           u.el.style.opacity = '0';
@@ -615,12 +617,14 @@ export function startLineByLineReveal(
       const chunkDelayMs =
         lineStartMs + (chunkIdx / totalChunks) * (stepMs * 0.92);
       if (chunk.kind === 'element') {
-        directRestores.push({
-          el: chunk.el,
-          prevOpacity: chunk.el.style.opacity,
-          prevTransition: chunk.el.style.transition,
-          prevWillChange: chunk.el.style.willChange,
-        });
+        if (!directRestores.some((r) => r.el === chunk.el)) {
+          directRestores.push({
+            el: chunk.el,
+            prevOpacity: chunk.el.style.opacity,
+            prevTransition: chunk.el.style.transition,
+            prevWillChange: chunk.el.style.willChange,
+          });
+        }
         chunk.el.style.willChange = 'opacity';
         if (transitionCss) chunk.el.style.transition = transitionCss;
         chunk.el.style.opacity = '0';
@@ -698,21 +702,34 @@ export function startLineByLineReveal(
   const finishAtMs =
     Math.max(0, flatLines.length - 1) * stepMs + transitionTailMs + 30;
 
+  const unwrapSpan = (span: HTMLSpanElement) => {
+    const parent = span.parentNode;
+    if (!parent) return;
+    span.style.transition = 'none';
+    span.style.opacity = '1';
+    while (span.firstChild) {
+      parent.insertBefore(span.firstChild, span);
+    }
+    parent.removeChild(span);
+  };
+
   const restoreAllDom = () => {
+    for (const span of createdSpans) {
+      if (span.isConnected) unwrapSpan(span);
+    }
+
+    // Sapu sisa span animasi (mis. dari render sebelumnya) supaya tidak ada
+    // teks yang tertinggal samar.
+    for (const rootEl of elements) {
+      rootEl
+        .querySelectorAll<HTMLSpanElement>('[data-vn-seg]')
+        .forEach(unwrapSpan);
+    }
+
     for (const r of directRestores) {
       r.el.style.transition = r.prevTransition;
       r.el.style.opacity = r.prevOpacity;
       r.el.style.willChange = r.prevWillChange;
-    }
-
-    for (let i = createdSpans.length - 1; i >= 0; i -= 1) {
-      const span = createdSpans[i];
-      const parent = span.parentNode;
-      if (!parent) continue;
-      while (span.firstChild) {
-        parent.insertBefore(span.firstChild, span);
-      }
-      parent.removeChild(span);
     }
 
     for (const rootEl of elements) {
