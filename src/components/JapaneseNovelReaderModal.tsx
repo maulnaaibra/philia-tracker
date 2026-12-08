@@ -2671,10 +2671,9 @@ export const JapaneseNovelReaderModal: React.FC<
     userInteractedSinceRestoreRef.current = true;
 
     if (prefs.readingMode === 'vn') {
-      if (vnRevealControllerRef.current?.hasUnrevealedLines()) {
-        vnRevealControllerRef.current.finishNow();
-        return;
-      }
+      // Selesaikan animasi reveal yang sedang jalan, lalu LANGSUNG maju.
+      // Sebelumnya tombol skip cuma menyelesaikan animasi (teks lama tetap,
+      // kelihatan seperti "teks ketinggalan").
       if (vnRevealControllerRef.current?.isRunning()) {
         vnRevealControllerRef.current.finishNow();
       }
