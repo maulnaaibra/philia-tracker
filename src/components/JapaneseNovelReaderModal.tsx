@@ -4467,9 +4467,16 @@ export const JapaneseNovelReaderModal: React.FC<
 
     const article = articleRef.current;
     if (article) {
-      const blockEl = article.querySelector<HTMLElement>(
+      let blockEl = article.querySelector<HTMLElement>(
         `[data-sync-chapter="${targetTrack.chapterIndex}"][data-sync-para="${targetTrack.paraIndex}"]`
       );
+      if (!blockEl) {
+        // Jaga-jaga kalau nomor bab dari dock beda dengan bab yang tampil:
+        // cari berdasarkan nomor paragraf saja.
+        blockEl = article.querySelector<HTMLElement>(
+          `[data-sync-para="${targetTrack.paraIndex}"]`
+        );
+      }
       if (blockEl) {
         blockEl.classList.add('jp-audio-tracking-active');
         prevTrackedDomElRef.current = blockEl;
