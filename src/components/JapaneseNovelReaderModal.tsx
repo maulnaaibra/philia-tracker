@@ -960,7 +960,14 @@ export const JapaneseNovelReaderModal: React.FC<
   const [contentZoom, setContentZoom] = useState(() => {
     try {
       const raw = Number(localStorage.getItem('philia_reader_zoom_v1'));
-      return Number.isFinite(raw) && raw >= 0.6 && raw <= 2.5 ? raw : 1;
+      if (!Number.isFinite(raw) || raw < 0.6) return 1;
+      // Pengaman: nilai zoom tersimpan yang ekstrem (pernah kecatat) bikin
+      // halaman cuma tampil 1 kolom raksasa. Balikin ke 100% saat buka.
+      if (raw > 1.6) {
+        localStorage.setItem('philia_reader_zoom_v1', '1');
+        return 1;
+      }
+      return raw;
     } catch {
       return 1;
     }
