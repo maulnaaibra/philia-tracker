@@ -1855,7 +1855,7 @@ html[data-theme="dark"] .app-surface .bg-slate-100 {
   }
   100% {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: none;
   }
 }
 
@@ -1866,7 +1866,7 @@ html[data-theme="dark"] .app-surface .bg-slate-100 {
   }
   100% {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: none;
   }
 }
 
@@ -2460,4 +2460,11 @@ html[data-theme="dark"] .app-surface .bg-slate-100 {
 .pw-motif-spin {
   animation: pwMotifSpinSlow 14s linear infinite;
   will-change: transform;
+}
+
+/* Kartu Wrapped muncul dari tengah, tanpa transform sisa yang bikin geser/bayangan. */
+.pw-card-reveal,
+.pw-slide-enter {
+  transform-origin: center center;
+  will-change: transform, opacity;
 }
