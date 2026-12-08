@@ -3992,7 +3992,14 @@ export const JapaneseNovelReaderModal: React.FC<
 
   // Mode VN: scroll mouse (wheel) = maju/mundur paragraf
   useEffect(() => {
-    if (prefs.readingMode !== 'vn' || loadingBook || !book) return;
+    if (
+      prefs.readingMode !== 'vn' ||
+      prefs.writingMode !== 'horizontal' ||
+      loadingBook ||
+      !book
+    ) {
+      return;
+    }
 
     const onWheelNative = (e: WheelEvent) => {
       if (
@@ -4048,6 +4055,7 @@ export const JapaneseNovelReaderModal: React.FC<
     return () => window.removeEventListener('wheel', onWheelNative);
   }, [
     prefs.readingMode,
+    prefs.writingMode,
     loadingBook,
     book,
     showSettings,
@@ -8900,12 +8908,23 @@ export const JapaneseNovelReaderModal: React.FC<
                 </div>
 
                 <div className={`text-[11px] font-mono ${themeStyle.mutedText}`}>
-                  Paragraf {Math.min(vnIndex + 1, chapterParagraphs.length)}–
-                  {Math.min(
-                    vnIndex + prefs.vnParagraphsPerStep,
-                    chapterParagraphs.length
-                  )}{' '}
-                  / {chapterParagraphs.length}
+                  {(() => {
+                    const startNo = Math.min(
+                      vnIndex + 1,
+                      chapterParagraphs.length
+                    );
+                    const endNo = Math.min(
+                      vnIndex + prefs.vnParagraphsPerStep,
+                      chapterParagraphs.length
+                    );
+                    return (
+                      <>
+                        Paragraf {startNo}
+                        {endNo > startNo ? `–${endNo}` : ''} /{' '}
+                        {chapterParagraphs.length}
+                      </>
+                    );
+                  })()}
                 </div>
               </div>
             )}
@@ -8920,7 +8939,7 @@ export const JapaneseNovelReaderModal: React.FC<
               <div
                 ref={
                   prefs.writingMode === 'horizontal'
-                    ? vnVerticalViewportRef
+                    ? vnCardScrollRef
                     : undefined
                 }
                 onWheel={
@@ -8936,7 +8955,7 @@ export const JapaneseNovelReaderModal: React.FC<
                   ref={
                     prefs.writingMode === 'vertical'
                       ? vnVerticalViewportRef
-                      : vnCardScrollRef
+                      : undefined
                   }
                   onWheel={
                     prefs.writingMode === 'vertical' ? handleWheel : undefined
@@ -8956,7 +8975,7 @@ export const JapaneseNovelReaderModal: React.FC<
                   } ${
                     prefs.writingMode === 'vertical'
                       ? 'jp-scroll-viewport-vertical w-full max-w-4xl h-full max-h-[38rem] sm:max-h-[42rem] px-3 sm:px-6 py-3 sm:py-5'
-                      : 'w-full max-h-full overflow-y-auto p-5 sm:p-8'
+                      : 'm-auto w-full p-5 sm:p-8'
                   }`}
                   data-paper-tone={customPalette.isDark ? 'dark' : 'light'}
                   data-writing-mode={prefs.writingMode}
