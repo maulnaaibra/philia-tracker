@@ -192,6 +192,8 @@ function formatBytesMb(bytes?: number): string {
   return `${mb.toFixed(1)} MB`;
 }
 
+let lastMissingAudioToastAt = 0;
+
 export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
   open,
   initialTab,
@@ -1483,7 +1485,11 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
   const handleToggleFilePlay = useCallback(() => {
     const audio = fileAudioRef.current;
     if (!audio || !activeTrack) {
-      toast.error('Tambahkan file atau URL audiobook terlebih dahulu.');
+      const now = Date.now();
+      if (now - lastMissingAudioToastAt > 5000) {
+        lastMissingAudioToastAt = now;
+        toast.error('Tambahkan file atau URL audiobook terlebih dahulu.');
+      }
       return;
     }
     if (!audio.paused) {

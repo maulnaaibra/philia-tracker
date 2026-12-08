@@ -2477,3 +2477,50 @@ html[data-theme="dark"] .app-surface .bg-slate-100 {
   mix-blend-mode: soft-light;
   background-size: 150px 150px;
 }
+
+
+/* ==== VN line reveal (CSS-based, tahan throttling & tidak bisa nyangkut) ==== */
+@keyframes philia-vn-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes philia-vn-up {
+  from {
+    opacity: 0;
+    transform: translateY(0.35em);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes philia-vn-blur {
+  from {
+    opacity: 0;
+    filter: blur(3px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+  }
+}
+@keyframes philia-vn-slide {
+  from {
+    opacity: 0;
+    transform: translateX(0.5em);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-vn-seg] {
+    animation: none !important;
+    opacity: 1 !important;
+  }
+}

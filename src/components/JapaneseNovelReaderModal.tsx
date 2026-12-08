@@ -4029,6 +4029,14 @@ export const JapaneseNovelReaderModal: React.FC<
       }
 
       e.preventDefault();
+
+      // Di mode VN: putaran pertama wheel menyelesaikan animasi yang sedang
+      // jalan dulu (biar tidak "hilang"), baru putaran berikutnya pindah slide.
+      if (prefs.readingMode === 'vn' && vnRevealControllerRef.current?.isRunning()) {
+        vnRevealControllerRef.current.finishNow();
+        return;
+      }
+
       const now = Date.now();
       if (now - wheelPageCooldownRef.current < 320) return;
       wheelPageCooldownRef.current = now;

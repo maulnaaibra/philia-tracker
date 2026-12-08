@@ -695,18 +695,47 @@ export function startLineByLineReveal(
 
   entries.sort((a, b) => a.revealAtMs - b.revealAtMs);
 
-  let rafId: number | null = null;
-  let startTime: number | null = null;
-  let nextIdx = 0;
   let running = true;
-  let watchdogId: number | null = null;
+  let finishTimerId: number | null = null;
+
+  const animationName =
+    style === 'blur-in'
+      ? 'philia-vn-blur'
+      : style === 'slide'
+        ? 'philia-vn-slide'
+        : style === 'fade-up'
+          ? 'philia-vn-up'
+          : 'philia-vn-fade';
+  const animationEasing =
+    style === 'blur-in'
+      ? 'cubic-bezier(0.37, 0, 0.63, 1)'
+      : 'cubic-bezier(0.22, 1, 0.36, 1)';
+
+  // Animasi CSS (bukan rAF): berjalan di compositor, tetap selesai walau tab
+  // di-throttle, dan `both` menjamin teks berakhir opacity 1 — jadi tidak
+  // mungkin nyangkut samar.
+  for (const entry of entries) {
+    const target = entry.target;
+    target.style.transition = 'none';
+    target.style.willChange = 'auto';
+    target.style.opacity = '';
+    target.style.animation = `${animationName} ${stepMs}ms ${animationEasing} ${Math.max(
+      0,
+      Math.round(entry.revealAtMs)
+    )}ms both`;
+  }
+
   const finishAtMs =
-    Math.max(0, flatLines.length - 1) * stepMs + transitionTailMs + 30;
+    (entries.length > 0 ? entries[entries.length - 1].revealAtMs : 0) +
+    stepMs +
+    transitionTailMs +
+    80;
 
   const unwrapSpan = (span: HTMLSpanElement) => {
     const parent = span.parentNode;
     if (!parent) return;
     span.style.transition = 'none';
+    span.style.animation = 'none';
     span.style.opacity = '1';
     while (span.firstChild) {
       parent.insertBefore(span.firstChild, span);
@@ -728,6 +757,8 @@ export function startLineByLineReveal(
     }
 
     for (const r of directRestores) {
+      r.el.style.animation = '';
+      r.el.style.animationDelay = '';
       r.el.style.transition = r.prevTransition;
       r.el.style.opacity = r.prevOpacity;
       r.el.style.willChange = r.prevWillChange;
@@ -744,65 +775,18 @@ export function startLineByLineReveal(
 
   const cleanup = () => {
     running = false;
-    if (rafId !== null) {
-      cancelAnimationFrame(rafId);
-      rafId = null;
-    }
-    if (watchdogId !== null) {
-      window.clearTimeout(watchdogId);
-      watchdogId = null;
-    }
-    try {
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-    } catch {
-      // ignore
+    if (finishTimerId !== null) {
+      window.clearTimeout(finishTimerId);
+      finishTimerId = null;
     }
     restoreAllDom();
   };
 
-  // Jaring pengaman: kalau rAF macet (tab ketutup / device lemot), teks tidak
-  // boleh tertinggal samar. Paksa selesai & tampil semua.
-  const emergencyFinish = () => {
+  finishTimerId = window.setTimeout(() => {
     if (!running) return;
     cleanup();
     onComplete?.();
-  };
-
-  const handleVisibilityChange = () => {
-    if (document.visibilityState === 'hidden') emergencyFinish();
-  };
-
-  const tick = (now: number) => {
-    if (!running) return;
-    try {
-      // Frame 0 only anchors startTime so browsers commit initial opacity: 0 before transitioning
-      if (startTime === null) {
-        startTime = now;
-        rafId = requestAnimationFrame(tick);
-        return;
-      }
-
-      const elapsed = now - startTime;
-      while (nextIdx < entries.length && elapsed >= entries[nextIdx].revealAtMs) {
-        entries[nextIdx].target.style.opacity = '1';
-        nextIdx += 1;
-      }
-
-      if (elapsed >= finishAtMs && nextIdx >= entries.length) {
-        cleanup();
-        onComplete?.();
-        return;
-      }
-
-      rafId = requestAnimationFrame(tick);
-    } catch {
-      emergencyFinish();
-    }
-  };
-
-  rafId = requestAnimationFrame(tick);
-  watchdogId = window.setTimeout(emergencyFinish, finishAtMs + 1200);
-  document.addEventListener('visibilitychange', handleVisibilityChange);
+  }, finishAtMs);
 
   return {
     finishNow: () => {
@@ -815,6 +799,6 @@ export function startLineByLineReveal(
       cleanup();
     },
     isRunning: () => running,
-    hasUnrevealedLines: () => running && nextIdx < entries.length,
+    hasUnrevealedLines: () => running,
   };
 }
