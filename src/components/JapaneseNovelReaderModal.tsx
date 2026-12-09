@@ -2484,7 +2484,10 @@ export const JapaneseNovelReaderModal: React.FC<
     if (targets.length === 0) return;
 
     const revealKey = `${book.storageKey}|${book.currentChapter}|${vnIndex}`;
-    const skipInstant = vnSkipInstantRef.current;
+    // Tulisan vertikal: animasi per baris bikin kolom lama kelihatan
+    // "nyangkut" di tepi kiri. Tampilkan langsung (instant) saja.
+    const skipInstant =
+      vnSkipInstantRef.current || prefs.writingMode === 'vertical';
     vnSkipInstantRef.current = false;
 
     // Kalau ini render ulang untuk paragraf yang sama (mis. ganti setting),
