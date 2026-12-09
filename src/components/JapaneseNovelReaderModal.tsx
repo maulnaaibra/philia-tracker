@@ -4051,13 +4051,13 @@ export const JapaneseNovelReaderModal: React.FC<
 
       e.preventDefault();
 
-      // Di mode VN: jangan pindah slide selagi animasi masih jalan, supaya tiap
-      // slide selalu dapat animasi (dulu scroll cepat = animasi hilang).
+      // Kalau animasi reveal masih jalan, selesaikan dulu lalu tetap maju —
+      // dulu scroll cepat malah diabaikan (kelihatan seperti wheel tidak jalan).
       if (
         prefs.readingMode === 'vn' &&
         vnRevealControllerRef.current?.isRunning()
       ) {
-        return;
+        vnRevealControllerRef.current.finishNow();
       }
 
       const now = Date.now();
