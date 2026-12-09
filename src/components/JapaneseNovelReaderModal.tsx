@@ -935,6 +935,7 @@ export const JapaneseNovelReaderModal: React.FC<
   } | null>(null);
   const restoringScrollRef = useRef(false);
   const wheelPageCooldownRef = useRef(0);
+  const vnWheelEndArmedRef = useRef(0);
   const touchStartRef = useRef<{ x: number; y: number; time: number } | null>(
     null
   );
@@ -4010,6 +4011,28 @@ export const JapaneseNovelReaderModal: React.FC<
         Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
       if (Math.abs(delta) < 6) return;
 
+      // "Sabar": setelah konten mentok di ujung, butuh satu scroll LAGI
+      // (dalam 800ms) baru pindah paragraf. Scroll pertama cuma menandai.
+      const advanceStep = (dir: number) => {
+        const now = Date.now();
+        e.preventDefault();
+        if (now - vnWheelEndArmedRef.current > 800) {
+          vnWheelEndArmedRef.current = now;
+          return;
+        }
+        vnWheelEndArmedRef.current = 0;
+        if (now - wheelPageCooldownRef.current < 320) return;
+        wheelPageCooldownRef.current = now;
+        if (
+          prefs.readingMode === 'vn' &&
+          vnRevealControllerRef.current?.isRunning()
+        ) {
+          vnRevealControllerRef.current.finishNow();
+        }
+        if (dir > 0) handleStepForward();
+        else handleStepBackward();
+      };
+
       // Tulisan vertikal (縦書き): kolom digeser oleh handler bawaan dulu;
       // kita baru pindah paragraf kalau kolom sudah habis.
       if (prefs.writingMode === 'vertical') {
@@ -4018,16 +4041,17 @@ export const JapaneseNovelReaderModal: React.FC<
           const maxLeft = vEl.scrollWidth - vEl.clientWidth;
           const cur = Math.abs(vEl.scrollLeft);
           if (maxLeft > 8) {
-            if (delta > 0 && cur < maxLeft - 8) return;
-            if (delta < 0 && cur > 8) return;
+            if (delta > 0 && cur < maxLeft - 8) {
+              vnWheelEndArmedRef.current = 0;
+              return;
+            }
+            if (delta < 0 && cur > 8) {
+              vnWheelEndArmedRef.current = 0;
+              return;
+            }
           }
         }
-        e.preventDefault();
-        const nowV = Date.now();
-        if (nowV - wheelPageCooldownRef.current < 320) return;
-        wheelPageCooldownRef.current = nowV;
-        if (delta > 0) handleStepForward();
-        else handleStepBackward();
+        advanceStep(delta > 0 ? 1 : -1);
         return;
       }
 
@@ -4049,22 +4073,7 @@ export const JapaneseNovelReaderModal: React.FC<
         node = node.parentElement;
       }
 
-      e.preventDefault();
-
-      // Kalau animasi reveal masih jalan, selesaikan dulu lalu tetap maju —
-      // dulu scroll cepat malah diabaikan (kelihatan seperti wheel tidak jalan).
-      if (
-        prefs.readingMode === 'vn' &&
-        vnRevealControllerRef.current?.isRunning()
-      ) {
-        vnRevealControllerRef.current.finishNow();
-      }
-
-      const now = Date.now();
-      if (now - wheelPageCooldownRef.current < 320) return;
-      wheelPageCooldownRef.current = now;
-      if (delta > 0) handleStepForward();
-      else handleStepBackward();
+      advanceStep(delta > 0 ? 1 : -1);
     };
 
     window.addEventListener('wheel', onWheelNative, { passive: false });
