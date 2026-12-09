@@ -2157,23 +2157,9 @@ html[data-theme="dark"] .app-surface .bg-slate-100 {
 }
 
 /* === Poster entrance: cinematic unfold + light sweep (pengganti stagger biasa) === */
-@keyframes pwPosterEmerge {
-  0% {
-    opacity: 0;
-    clip-path: inset(50% 0 50% 0 round 24px);
-  }
-  55% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 1;
-    clip-path: inset(0 0 0 0 round 24px);
-  }
-}
 
 .pw-poster-emerge {
-  animation: pwPosterEmerge 0.62s cubic-bezier(0.16, 1, 0.3, 1) both;
-  will-change: clip-path;
+  animation: none;
   transform-origin: 50% 60%;
   /* Isolate blend/grain layer supaya tidak "bocor" keluar sudut rounded saat animasi */
   isolation: isolate;
@@ -2194,6 +2180,7 @@ html[data-theme="dark"] .app-surface .bg-slate-100 {
 }
 
 .pw-poster-sheen {
+  display: none;
   position: absolute;
   top: -20%;
   bottom: -20%;
