@@ -725,7 +725,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
         <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="space-y-3 max-w-2xl">
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-[11px] font-extrabold tracking-wider uppercase bg-black/55 border border-white/15 pw-t-strong">
+              <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-[11px] font-extrabold tracking-wider uppercase bg-white/5 backdrop-blur-md border border-white/15 pw-t-strong">
                 <span
                   data-testid="wrapped-philia-logo-hero"
                   className="inline-flex shrink-0"
@@ -881,17 +881,17 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
             </button>
 
             <div className="flex items-center gap-2 flex-wrap justify-end">
-              <div className="px-3 py-1.5 rounded-xl bg-black/55 border border-white/12 text-xs font-mono pw-t-strong">
+              <div className="px-3 py-1.5 rounded-xl bg-white/5 backdrop-blur-md border border-white/12 text-xs font-mono pw-t-strong">
                 <span className="pw-t-dim">Jam:</span>{' '}
                 <strong className="pw-t-strong">{summary.totalHours}j</strong>
               </div>
-              <div className="px-3 py-1.5 rounded-xl bg-black/55 border border-white/12 text-xs font-mono pw-t-strong">
+              <div className="px-3 py-1.5 rounded-xl bg-white/5 backdrop-blur-md border border-white/12 text-xs font-mono pw-t-strong">
                 <span className="pw-t-dim">Streak:</span>{' '}
                 <strong className="pw-t-strong">
                   {summary.longestStreak}h
                 </strong>
               </div>
-              <div className="px-3 py-1.5 rounded-xl bg-black/55 border border-white/12 text-xs font-mono pw-t-strong">
+              <div className="px-3 py-1.5 rounded-xl bg-white/5 backdrop-blur-md border border-white/12 text-xs font-mono pw-t-strong">
                 <span className="pw-t-dim">Top:</span>{' '}
                 <strong className="pw-t-strong truncate max-w-[140px] inline-block align-bottom">
                   {summary.topMedia[0]?.title || '-'}
@@ -902,7 +902,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
         </div>
 
         {summary.isSampleData && (
-          <div className="relative z-10 mt-4 px-3.5 py-2.5 rounded-2xl bg-black/55 border border-white/15 flex items-center justify-between gap-3 flex-wrap">
+          <div className="relative z-10 mt-4 px-3.5 py-2.5 rounded-2xl bg-white/5 backdrop-blur-md border border-white/15 flex items-center justify-between gap-3 flex-wrap">
             <span className="text-xs pw-t-strong">
               {logs.length === 0
                 ? 'Kamu belum punya catatan log di periode ini — menampilkan preview interaktif agar semua animasi tetap bisa dicoba.'
@@ -1077,7 +1077,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
 
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/55 border border-white/15 text-[11px] font-black tracking-wide pw-t-strong shrink-0">
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/5 backdrop-blur-md border border-white/15 text-[11px] font-black tracking-wide pw-t-strong shrink-0">
                       <span
                         data-testid="wrapped-philia-logo-player"
                         className="inline-flex shrink-0"
@@ -1098,7 +1098,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                           ? `${trackCueLabel}: ${currentTrack.title} — ${currentTrack.artist}`
                           : trackCueLabel
                       }
-                      className="hidden sm:flex items-center gap-2 px-2.5 py-1 rounded-full bg-black/55 border border-white/15 text-xs min-w-0 max-w-[380px]"
+                      className="hidden sm:flex items-center gap-2 px-2.5 py-1 rounded-full bg-white/5 backdrop-blur-md border border-white/15 text-xs min-w-0 max-w-[380px]"
                     >
                       {currentTrack?.artworkUrl ? (
                         <img
@@ -1145,7 +1145,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                     {/* Compact Live Texture/Color Switcher */}
                     <div
                       data-testid="wrapped-player-style-picker"
-                      className="flex items-center gap-1 px-2 py-1 rounded-full bg-black/55 border border-white/15"
+                      className="flex items-center gap-1 px-2 py-1 rounded-full bg-white/5 backdrop-blur-md border border-white/15"
                     >
                       {VALID_VISUAL_STYLES.map((styleId) => {
                         const meta = WRAPPED_VISUAL_STYLES[styleId];
@@ -1173,7 +1173,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                       type="button"
                       onClick={() => setPaused((p) => !p)}
                       aria-label={paused ? 'Lanjutkan' : 'Jeda'}
-                      className="w-9 h-9 rounded-full bg-black/55 border border-white/15 pw-t-strong hover:brightness-110 flex items-center justify-center cursor-pointer transition"
+                      className="w-9 h-9 rounded-full bg-white/5 backdrop-blur-md border border-white/15 pw-t-strong hover:brightness-110 flex items-center justify-center cursor-pointer transition"
                     >
                       {paused ? (
                         <Play className="w-4 h-4" />
@@ -1188,7 +1188,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                       aria-label={muted ? 'Nyalakan musik' : 'Matikan musik'}
                       className={`w-9 h-9 rounded-full border flex items-center justify-center cursor-pointer transition ${
                         muted
-                          ? 'bg-black/55 border-white/15 pw-t-dim'
+                          ? 'bg-white/5 backdrop-blur-md border-white/15 pw-t-dim'
                           : 'bg-white/20 border-white/40 pw-t-strong'
                       }`}
                     >
@@ -1203,7 +1203,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                       type="button"
                       onClick={closeStory}
                       aria-label="Tutup Wrapped"
-                      className="w-9 h-9 rounded-full bg-black/55 border border-white/15 pw-t-strong hover:brightness-110 flex items-center justify-center cursor-pointer transition"
+                      className="w-9 h-9 rounded-full bg-white/5 backdrop-blur-md border border-white/15 pw-t-strong hover:brightness-110 flex items-center justify-center cursor-pointer transition"
                     >
                       <X className="w-4 h-4" />
                     </button>
@@ -1219,7 +1219,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                     aria-label="Slide sebelumnya"
                     disabled={slideIndex === 0}
                     onClick={goPrevSlide}
-                    className="hidden lg:flex fixed left-6 top-1/2 -translate-y-1/2 z-30 w-12 h-12 rounded-full bg-black/50 border border-white/15 pw-t-strong items-center justify-center hover:bg-black/80 hover:border-white/35 disabled:opacity-20 cursor-pointer transition"
+                    className="hidden lg:flex fixed left-6 top-1/2 -translate-y-1/2 z-30 w-12 h-12 rounded-full bg-black/50 border border-white/15 pw-t-strong items-center justify-center hover:bg-white/5 backdrop-blur-md hover:border-white/35 disabled:opacity-20 cursor-pointer transition"
                   >
                     <ChevronLeft className="w-6 h-6" />
                   </button>
@@ -1228,7 +1228,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                     aria-label="Slide berikutnya"
                     disabled={slideIndex >= SLIDE_ORDER.length - 1}
                     onClick={goNextSlide}
-                    className="hidden lg:flex fixed right-6 top-1/2 -translate-y-1/2 z-30 w-12 h-12 rounded-full bg-black/50 border border-white/15 pw-t-strong items-center justify-center hover:bg-black/80 hover:border-white/35 disabled:opacity-20 cursor-pointer transition"
+                    className="hidden lg:flex fixed right-6 top-1/2 -translate-y-1/2 z-30 w-12 h-12 rounded-full bg-black/50 border border-white/15 pw-t-strong items-center justify-center hover:bg-white/5 backdrop-blur-md hover:border-white/35 disabled:opacity-20 cursor-pointer transition"
                   >
                     <ChevronRight className="w-6 h-6" />
                   </button>
@@ -1246,7 +1246,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
               >
                 {activeSlideId === 'intro' && (
                   <div className="space-y-6 text-center my-auto">
-                    <div className="pw-stagger-1 inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-black/55 border border-white/15 text-xs font-bold pw-t-strong">
+                    <div className="pw-stagger-1 inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/5 backdrop-blur-md border border-white/15 text-xs font-bold pw-t-strong">
                       <Sparkles className="w-3.5 h-3.5 pw-t-soft" />
                       Ayo mulai dari titik paling awal
                     </div>
@@ -1266,7 +1266,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                       </p>
                     </div>
 
-                    <div className="pw-stagger-3 mx-auto max-w-md p-4 sm:p-5 rounded-3xl bg-black/55 border border-white/12 flex items-center gap-4 text-left backdrop-blur-md">
+                    <div className="pw-stagger-3 mx-auto max-w-md p-4 sm:p-5 rounded-3xl bg-white/5 backdrop-blur-md border border-white/12 flex items-center gap-4 text-left backdrop-blur-md">
                       <MediaCover
                         title={summary.firstLog.title}
                         category="anime"
@@ -1283,7 +1283,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                     </div>
 
                     <div className="pw-stagger-4 grid grid-cols-2 gap-3 max-w-md mx-auto">
-                      <div className="p-4 rounded-2xl bg-black/55 border border-white/10">
+                      <div className="p-4 rounded-2xl bg-white/5 backdrop-blur-md border border-white/10">
                         <div className="text-3xl font-black pw-t-strong">
                           {summary.totalSessions}
                         </div>
@@ -1291,7 +1291,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                           Total Sesi Dicatat
                         </div>
                       </div>
-                      <div className="p-4 rounded-2xl bg-black/55 border border-white/10">
+                      <div className="p-4 rounded-2xl bg-white/5 backdrop-blur-md border border-white/10">
                         <div className="text-3xl font-black pw-t-strong">
                           {summary.activeDays}
                         </div>
@@ -1336,7 +1336,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                     </div>
 
                     <div className="pw-stagger-3 grid grid-cols-2 gap-3 max-w-lg mx-auto">
-                      <div className="p-4 rounded-2xl bg-black/55 border border-white/10">
+                      <div className="p-4 rounded-2xl bg-white/5 backdrop-blur-md border border-white/10">
                         <div className="text-xl font-black pw-t-strong">
                           ~{summary.animeEpisodesEq} eps
                         </div>
@@ -1344,7 +1344,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                           Setara episode anime 24 mnt
                         </div>
                       </div>
-                      <div className="p-4 rounded-2xl bg-black/55 border border-white/10">
+                      <div className="p-4 rounded-2xl bg-white/5 backdrop-blur-md border border-white/10">
                         <div className="text-xl font-black pw-t-strong">
                           +{summary.totalXp.toLocaleString('id-ID')} EXP
                         </div>
@@ -1395,7 +1395,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                         <p className="text-xs sm:text-sm pw-t-soft leading-relaxed max-w-md mx-auto">
                           {summary.immersionAge.explanation}
                         </p>
-                        <div className="inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-black/55 border border-white/15 text-xs font-bold pw-t-strong">
+                        <div className="inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-white/5 backdrop-blur-md border border-white/15 text-xs font-bold pw-t-strong">
                           <Flame className="w-4 h-4 pw-t-soft" />
                           Rekor streak terbaik: {summary.longestStreak} hari
                         </div>
@@ -1413,7 +1413,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                                 sfxEngineRef.current?.playReveal();
                               }
                             }}
-                            className="w-full py-3.5 px-5 rounded-2xl bg-black/55 hover:bg-white/15 border border-white/18 hover:border-white/40 text-sm sm:text-base font-black pw-t-strong transition cursor-pointer"
+                            className="w-full py-3.5 px-5 rounded-2xl bg-white/5 backdrop-blur-md hover:bg-white/15 border border-white/18 hover:border-white/40 text-sm sm:text-base font-black pw-t-strong transition cursor-pointer"
                           >
                             {option}
                           </button>
@@ -1462,7 +1462,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                         </p>
                       </div>
 
-                      <div className="p-3 rounded-2xl bg-black/55 border border-white/12 text-xs pw-t-strong inline-flex items-center gap-3">
+                      <div className="p-3 rounded-2xl bg-white/5 backdrop-blur-md border border-white/12 text-xs pw-t-strong inline-flex items-center gap-3">
                         <span>Listening {summary.listeningPct}%</span>
                         <span>•</span>
                         <span>Reading {summary.readingPct}%</span>
@@ -1475,7 +1475,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                       {summary.topCategories.map((cat, idx) => (
                         <div
                           key={cat.id}
-                          className={`pw-stagger-${Math.min(5, idx + 1)} p-3 rounded-2xl bg-black/55 border border-white/10 space-y-1.5`}
+                          className={`pw-stagger-${Math.min(5, idx + 1)} p-3 rounded-2xl bg-white/5 backdrop-blur-md border border-white/10 space-y-1.5`}
                         >
                           <div className="flex items-center justify-between text-xs sm:text-sm font-bold">
                             <span className="pw-t-strong">
@@ -1500,7 +1500,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
 
                 {activeSlideId === 'reading' && (
                   <div className="space-y-6 text-center my-auto">
-                    <div className="pw-stagger-1 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-black/55 border border-white/15 text-xs font-bold pw-t-strong">
+                    <div className="pw-stagger-1 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white/5 backdrop-blur-md border border-white/15 text-xs font-bold pw-t-strong">
                       <BookOpen className="w-3.5 h-3.5 pw-t-soft" />
                       Rekor Baca &amp; Sentence Mining
                     </div>
@@ -1527,7 +1527,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                           : 'grid-cols-2 max-w-md'
                       }`}
                     >
-                      <div className="p-3.5 rounded-2xl bg-black/55 border border-white/10">
+                      <div className="p-3.5 rounded-2xl bg-white/5 backdrop-blur-md border border-white/10">
                         <div className="text-[10px] font-bold uppercase pw-t-dim">
                           Perkiraan Kata
                         </div>
@@ -1535,7 +1535,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                           ~{summary.totalWords.toLocaleString('id-ID')}
                         </div>
                       </div>
-                      <div className="p-3.5 rounded-2xl bg-black/55 border border-white/10">
+                      <div className="p-3.5 rounded-2xl bg-white/5 backdrop-blur-md border border-white/10">
                         <div className="text-[10px] font-bold uppercase pw-t-dim">
                           Kecepatan Rata-rata
                         </div>
@@ -1544,7 +1544,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                           <span className="text-xs">kar/j</span>
                         </div>
                       </div>
-                      <div className="p-3.5 rounded-2xl bg-black/55 border border-white/10">
+                      <div className="p-3.5 rounded-2xl bg-white/5 backdrop-blur-md border border-white/10">
                         <div className="text-[10px] font-bold uppercase pw-t-dim">
                           Halaman &amp; LN
                         </div>
@@ -1552,7 +1552,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                           {summary.totalPages} hal • {summary.lightNovelsEq} LN
                         </div>
                       </div>
-                      <div className="p-3.5 rounded-2xl bg-black/55 border border-white/10">
+                      <div className="p-3.5 rounded-2xl bg-white/5 backdrop-blur-md border border-white/10">
                         <div className="text-[10px] font-bold uppercase pw-t-dim">
                           Kartu Anki Ditambang
                         </div>
@@ -1593,7 +1593,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                             )
                           }
                           title="Putar soundtrack yang cocok dengan media ini"
-                          className={`pw-stagger-2 w-full text-left p-4 rounded-3xl bg-black/65 border flex items-center gap-4 backdrop-blur-md transition cursor-pointer ${
+                          className={`pw-stagger-2 w-full text-left p-4 rounded-3xl bg-white/5 backdrop-blur-md border flex items-center gap-4 backdrop-blur-md transition cursor-pointer ${
                             spotlightMediaTitle === summary.topMedia[0].title
                               ? 'border-white/45 shadow-2xl'
                               : 'border-white/15 hover:border-white/35'
@@ -1638,9 +1638,9 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                               )
                             }
                             title={`Putar soundtrack ${item.title}`}
-                            className={`pw-stagger-${Math.min(5, idx + 2)} w-full text-left p-2.5 sm:p-3 rounded-2xl bg-black/55 border flex items-center gap-3 transition cursor-pointer ${
+                            className={`pw-stagger-${Math.min(5, idx + 2)} w-full text-left p-2.5 sm:p-3 rounded-2xl bg-white/5 backdrop-blur-md border flex items-center gap-3 transition cursor-pointer ${
                               isSpot
-                                ? 'border-white/40 bg-black/75'
+                                ? 'border-white/40 bg-white/5 backdrop-blur-md'
                                 : 'border-white/10 hover:border-white/30'
                             }`}
                           >
@@ -1900,7 +1900,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                             <div
                               key={`${card.rank}-${card.title}`}
                               title={card.title}
-                              className={`p-3 rounded-2xl bg-black/60 border border-white/15 overflow-hidden flex ${
+                              className={`p-3 rounded-2xl bg-white/5 backdrop-blur-md border border-white/15 overflow-hidden flex ${
                                 viewportMode === 'cinema'
                                   ? 'sm:flex-col sm:text-center sm:items-center gap-2'
                                   : 'items-center gap-3 text-left'
@@ -1969,7 +1969,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                     </p>
 
                     <div className="pw-stagger-4 grid grid-cols-2 gap-3 max-w-md mx-auto">
-                      <div className="p-4 rounded-2xl bg-black/55 border border-white/10">
+                      <div className="p-4 rounded-2xl bg-white/5 backdrop-blur-md border border-white/10">
                         <div className="text-[10px] uppercase pw-t-dim font-bold">
                           Hari Paling Rajin
                         </div>
@@ -1977,7 +1977,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                           {summary.atmosphere.peakDayName}
                         </div>
                       </div>
-                      <div className="p-4 rounded-2xl bg-black/55 border border-white/10">
+                      <div className="p-4 rounded-2xl bg-white/5 backdrop-blur-md border border-white/10">
                         <div className="text-[10px] uppercase pw-t-dim font-bold">
                           Jam Favorit
                         </div>
@@ -1988,7 +1988,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                     </div>
 
                     {summary.atmosphere.favoriteApp && (
-                      <div className="pw-stagger-5 p-4 rounded-2xl bg-black/55 border border-white/15 flex items-center gap-3.5 text-left max-w-md mx-auto">
+                      <div className="pw-stagger-5 p-4 rounded-2xl bg-white/5 backdrop-blur-md border border-white/15 flex items-center gap-3.5 text-left max-w-md mx-auto">
                         <AppIcon
                           processName={summary.atmosphere.favoriteApp.id}
                           title={summary.atmosphere.favoriteApp.label}
@@ -2017,7 +2017,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
 
                 {activeSlideId === 'twin' && (
                   <div className="space-y-5 text-center my-auto">
-                    <div className="pw-stagger-1 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-black/55 border border-white/15 text-xs font-bold pw-t-strong">
+                    <div className="pw-stagger-1 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white/5 backdrop-blur-md border border-white/15 text-xs font-bold pw-t-strong">
                       <Users className="w-3.5 h-3.5 pw-t-soft" />
                       Kembaran Komunitas
                     </div>
@@ -2064,7 +2064,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                       </p>
                     </div>
 
-                    <div className="pw-stagger-4 p-4 rounded-2xl bg-black/55 border border-white/15 text-left space-y-1 max-w-md mx-auto">
+                    <div className="pw-stagger-4 p-4 rounded-2xl bg-white/5 backdrop-blur-md border border-white/15 text-left space-y-1 max-w-md mx-auto">
                       <div className="text-[10px] font-bold uppercase pw-t-dim">
                         Dari Koleksi Kembaranmu
                       </div>
@@ -2109,7 +2109,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                       </p>
                     </div>
 
-                    <div className="pw-stagger-2 p-5 rounded-3xl bg-black/55 border border-white/15 backdrop-blur-md">
+                    <div className="pw-stagger-2 p-5 rounded-3xl bg-white/5 backdrop-blur-md border border-white/15 backdrop-blur-md">
                       <div className="h-44 sm:h-52 flex items-end justify-between gap-2">
                         {summary.monthlyJourney.map((pt) => {
                           const hPct = Math.max(
@@ -2147,7 +2147,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                       </div>
                     </div>
 
-                    <div className="pw-stagger-3 p-4 rounded-2xl bg-black/55 border border-white/15 space-y-2">
+                    <div className="pw-stagger-3 p-4 rounded-2xl bg-white/5 backdrop-blur-md border border-white/15 space-y-2">
                       <div className="flex items-center justify-between text-xs font-bold">
                         <span className="pw-t-soft">
                           Progres {summary.stageInfo.label}
@@ -2351,7 +2351,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                           ))}
                         </div>
 
-                        <div className="flex items-center gap-1 rounded-xl bg-black/60 border border-white/15 p-1">
+                        <div className="flex items-center gap-1 rounded-xl bg-white/5 backdrop-blur-md border border-white/15 p-1">
                           {(['story', 'wide'] as const).map((fmt) => (
                             <button
                               key={fmt}
@@ -2386,7 +2386,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                           type="button"
                           data-testid="wrapped-copy-share-btn"
                           onClick={() => void handleCopyShare()}
-                          className="py-3 px-4 rounded-xl bg-black/60 hover:bg-zinc-800 border border-white/20 pw-t-strong font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-2 cursor-pointer"
+                          className="py-3 px-4 rounded-xl bg-white/5 backdrop-blur-md hover:bg-zinc-800 border border-white/20 pw-t-strong font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-2 cursor-pointer"
                         >
                           {copiedSummary ? (
                             <Check className="w-4 h-4 pw-t-strong" />

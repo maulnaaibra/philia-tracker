@@ -2539,3 +2539,30 @@ html[data-theme="dark"] .app-surface .bg-slate-100 {
     clip-path: inset(0 0 0 0);
   }
 }
+
+
+/* Wrapped: no pop-in / no item-by-item appearance inside the card */
+.pw-stagger-1,
+.pw-stagger-2,
+.pw-stagger-3,
+.pw-stagger-4,
+.pw-stagger-5,
+.pw-slide-enter,
+.pw-enter-up,
+.pw-enter-down,
+.pw-card-emerge,
+.pw-pack-pouch-drop,
+.pw-card-reveal,
+.pw-poster-emerge,
+.pw-poster-item,
+.pw-emblem-float,
+.pw-orb-left,
+.pw-orb-right,
+.pw-ambient-drift,
+.pw-poster-sheen {
+  animation: none !important;
+  opacity: 1 !important;
+  transform: none !important;
+  filter: none !important;
+  clip-path: none !important;
+}
