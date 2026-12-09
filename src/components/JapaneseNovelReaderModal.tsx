@@ -4010,23 +4010,16 @@ export const JapaneseNovelReaderModal: React.FC<
         Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
       if (Math.abs(delta) < 6) return;
 
-      // Tulisan vertikal (縦書き): kolom bergerak ke kiri dulu; kalau kolom
-      // sudah habis baru pindah paragraf.
+      // Tulisan vertikal (縦書き): kolom digeser oleh handler bawaan dulu;
+      // kita baru pindah paragraf kalau kolom sudah habis.
       if (prefs.writingMode === 'vertical') {
         const vEl = vnVerticalViewportRef.current;
         if (vEl) {
           const maxLeft = vEl.scrollWidth - vEl.clientWidth;
           const cur = Math.abs(vEl.scrollLeft);
-          const panStep = Math.max(48, Math.abs(delta) * 1.6);
-          if (maxLeft > 8 && delta > 0 && cur < maxLeft - 8) {
-            e.preventDefault();
-            vEl.scrollLeft -= panStep;
-            return;
-          }
-          if (maxLeft > 8 && delta < 0 && cur > 8) {
-            e.preventDefault();
-            vEl.scrollLeft += panStep;
-            return;
+          if (maxLeft > 8) {
+            if (delta > 0 && cur < maxLeft - 8) return;
+            if (delta < 0 && cur > 8) return;
           }
         }
         e.preventDefault();
