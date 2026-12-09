@@ -3243,7 +3243,7 @@ export const JapaneseNovelReaderModal: React.FC<
         else applyContentZoom(contentZoom + 0.1);
       } else if (e.key === '+' || e.key === '=') {
         e.preventDefault();
-        updatePrefs({ fontSize: Math.min(34, prefs.fontSize + 1) });
+        updatePrefs({ fontSize: Math.min(72, prefs.fontSize + 1) });
       } else if (e.key === '-') {
         e.preventDefault();
         updatePrefs({ fontSize: Math.max(16, prefs.fontSize - 1) });
@@ -6420,7 +6420,7 @@ export const JapaneseNovelReaderModal: React.FC<
                       <input
                         type="range"
                         min={16}
-                        max={34}
+                        max={72}
                         step={1}
                         value={prefs.fontSize}
                         onChange={(e) =>
@@ -6431,7 +6431,7 @@ export const JapaneseNovelReaderModal: React.FC<
                       <button
                         type="button"
                         onClick={() =>
-                          updatePrefs({ fontSize: Math.min(34, prefs.fontSize + 1) })
+                          updatePrefs({ fontSize: Math.min(72, prefs.fontSize + 1) })
                         }
                         className={`px-2.5 py-1 rounded-lg border text-xs font-bold cursor-pointer ${themeStyle.subtleBtn}`}
                       >
@@ -8975,7 +8975,7 @@ export const JapaneseNovelReaderModal: React.FC<
                   } ${
                     prefs.writingMode === 'vertical'
                       ? 'jp-scroll-viewport-vertical w-full max-w-4xl h-full max-h-[38rem] sm:max-h-[42rem] px-3 sm:px-6 py-3 sm:py-5'
-                      : 'm-auto w-full p-5 sm:p-8'
+                      : 'm-auto w-fit min-w-[min(100%,20rem)] max-w-full p-5 sm:p-8'
                   }`}
                   data-paper-tone={customPalette.isDark ? 'dark' : 'light'}
                   data-writing-mode={prefs.writingMode}

@@ -608,7 +608,7 @@ export function loadReaderPrefs(): ReaderPreferences {
           : 'show';
       const fontSize =
         typeof parsed.fontSize === 'number' && Number.isFinite(parsed.fontSize)
-          ? Math.min(34, Math.max(16, Math.round(parsed.fontSize)))
+          ? Math.min(72, Math.max(16, Math.round(parsed.fontSize)))
           : DEFAULT_READER_PREFS.fontSize;
       const fontWeight =
         typeof parsed.fontWeight === 'number' &&
