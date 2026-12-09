@@ -8975,7 +8975,7 @@ export const JapaneseNovelReaderModal: React.FC<
                   } ${
                     prefs.writingMode === 'vertical'
                       ? 'jp-scroll-viewport-vertical w-full max-w-4xl h-full max-h-[38rem] sm:max-h-[42rem] px-3 sm:px-6 py-3 sm:py-5'
-                      : 'm-auto w-fit min-w-[min(100%,20rem)] max-w-full p-5 sm:p-8'
+                      : 'm-auto w-fit min-w-[min(100%,20rem)] max-w-full min-h-[clamp(9rem,28vh,18rem)] flex items-center p-5 sm:p-8'
                   }`}
                   data-paper-tone={customPalette.isDark ? 'dark' : 'light'}
                   data-writing-mode={prefs.writingMode}
