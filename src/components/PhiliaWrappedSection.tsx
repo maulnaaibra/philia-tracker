@@ -2178,12 +2178,11 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                     <div
                       data-testid="wrapped-summary-poster"
                       style={{
-                        backgroundColor: (
-                          WRAPPED_CARD_THEMES[cardTheme] ||
-                          WRAPPED_VISUAL_STYLES.ocean
-                        ).bg,
+                        backgroundColor: 'rgba(8, 12, 20, 0.34)',
+                        backdropFilter: 'blur(16px) saturate(130%)',
+                        WebkitBackdropFilter: 'blur(16px) saturate(130%)',
                       }}
-                      className="pw-poster-emerge relative overflow-hidden rounded-3xl border border-white/15 p-5 space-y-4 shadow-2xl"
+                      className="pw-poster-emerge relative overflow-hidden rounded-3xl border border-white/20 p-5 space-y-4 shadow-2xl"
                     >
                       <div
                         className="absolute -inset-6 pointer-events-none pw-ambient-drift"
