@@ -3988,14 +3988,9 @@ export const JapaneseNovelReaderModal: React.FC<
     useState<AudioFocusControlRequest | null>(null);
   const audioControlSeqRef = useRef(0);
 
-  // Mode VN: scroll mouse (wheel) = maju/mundur paragraf
+  // Mode VN: scroll mouse (wheel) = maju/mundur paragraf (horizontal & vertikal)
   useEffect(() => {
-    if (
-      prefs.readingMode !== 'vn' ||
-      prefs.writingMode !== 'horizontal' ||
-      loadingBook ||
-      !book
-    ) {
+    if (prefs.readingMode !== 'vn' || loadingBook || !book) {
       return;
     }
 
@@ -4014,6 +4009,34 @@ export const JapaneseNovelReaderModal: React.FC<
       const delta =
         Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
       if (Math.abs(delta) < 6) return;
+
+      // Tulisan vertikal (縦書き): kolom bergerak ke kiri dulu; kalau kolom
+      // sudah habis baru pindah paragraf.
+      if (prefs.writingMode === 'vertical') {
+        const vEl = vnVerticalViewportRef.current;
+        if (vEl) {
+          const maxLeft = vEl.scrollWidth - vEl.clientWidth;
+          const cur = Math.abs(vEl.scrollLeft);
+          const panStep = Math.max(48, Math.abs(delta) * 1.6);
+          if (maxLeft > 8 && delta > 0 && cur < maxLeft - 8) {
+            e.preventDefault();
+            vEl.scrollLeft -= panStep;
+            return;
+          }
+          if (maxLeft > 8 && delta < 0 && cur > 8) {
+            e.preventDefault();
+            vEl.scrollLeft += panStep;
+            return;
+          }
+        }
+        e.preventDefault();
+        const nowV = Date.now();
+        if (nowV - wheelPageCooldownRef.current < 320) return;
+        wheelPageCooldownRef.current = nowV;
+        if (delta > 0) handleStepForward();
+        else handleStepBackward();
+        return;
+      }
 
       // Biarkan scroll native dulu kalau ada panel/teks yang memang
       // masih bisa discroll (baru pindah paragraf saat sudah mentok).
@@ -8974,7 +8997,7 @@ export const JapaneseNovelReaderModal: React.FC<
                       : ''
                   } ${
                     prefs.writingMode === 'vertical'
-                      ? 'jp-scroll-viewport-vertical w-full max-w-4xl h-full max-h-[38rem] sm:max-h-[42rem] px-3 sm:px-6 py-3 sm:py-5'
+                      ? 'jp-scroll-viewport-vertical w-fit max-w-4xl h-full max-h-[38rem] sm:max-h-[42rem] px-3 sm:px-6 py-3 sm:py-5'
                       : 'm-auto w-fit min-w-[min(100%,20rem)] max-w-full min-h-[clamp(9rem,28vh,18rem)] flex items-center p-5 sm:p-8'
                   }`}
                   data-paper-tone={customPalette.isDark ? 'dark' : 'light'}
