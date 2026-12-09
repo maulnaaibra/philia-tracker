@@ -2160,16 +2160,14 @@ html[data-theme="dark"] .app-surface .bg-slate-100 {
 @keyframes pwPosterEmerge {
   0% {
     opacity: 0;
-    transform: translate3d(0, 16px, 0);
   }
   100% {
     opacity: 1;
-    transform: translate3d(0, 0, 0);
   }
 }
 
 .pw-poster-emerge {
-  animation: pwPosterEmerge 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: pwPosterEmerge 0.22s ease-out both;
   transform-origin: 50% 60%;
   /* Isolate blend/grain layer supaya tidak "bocor" keluar sudut rounded saat animasi */
   isolation: isolate;
@@ -2219,7 +2217,7 @@ html[data-theme="dark"] .app-surface .bg-slate-100 {
 }
 
 .pw-poster-item {
-  animation: pwPosterItem 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
