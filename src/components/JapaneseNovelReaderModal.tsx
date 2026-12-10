@@ -935,10 +935,49 @@ export const JapaneseNovelReaderModal: React.FC<
   } | null>(null);
   const restoringScrollRef = useRef(false);
   const wheelPageCooldownRef = useRef(0);
-  const vnWheelEndArmedRef = useRef(0);
+  const vnLastWheelEventAtRef = useRef(0);
+  const vnLastInnerScrollAtRef = useRef(0);
+  const vnWheelEdgeReadyAtRef = useRef(0);
+  const vnWheelEdgeDirRef = useRef<0 | 1 | -1>(0);
+  const vnWheelFinishLockUntilRef = useRef(0);
+  const vnWheelEdgeHintTimerRef = useRef<number | null>(null);
+  const [vnWheelEdgeHint, setVnWheelEdgeHint] = useState<'next' | 'prev' | null>(
+    null
+  );
   const touchStartRef = useRef<{ x: number; y: number; time: number } | null>(
     null
   );
+
+  const resetVnWheelGuards = useCallback(() => {
+    vnLastInnerScrollAtRef.current = 0;
+    vnWheelEdgeReadyAtRef.current = 0;
+    vnWheelEdgeDirRef.current = 0;
+    vnWheelFinishLockUntilRef.current = 0;
+    if (vnWheelEdgeHintTimerRef.current !== null) {
+      window.clearTimeout(vnWheelEdgeHintTimerRef.current);
+      vnWheelEdgeHintTimerRef.current = null;
+    }
+    setVnWheelEdgeHint(null);
+  }, []);
+
+  const flashVnEdgeHint = useCallback((dir: 'next' | 'prev') => {
+    setVnWheelEdgeHint(dir);
+    if (vnWheelEdgeHintTimerRef.current !== null) {
+      window.clearTimeout(vnWheelEdgeHintTimerRef.current);
+    }
+    vnWheelEdgeHintTimerRef.current = window.setTimeout(() => {
+      vnWheelEdgeHintTimerRef.current = null;
+      setVnWheelEdgeHint(null);
+    }, 1400);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (vnWheelEdgeHintTimerRef.current !== null) {
+        window.clearTimeout(vnWheelEdgeHintTimerRef.current);
+      }
+    };
+  }, []);
 
   const [activeKey, setActiveKey] = useState(target.storageKey);
   const [book, setBook] = useState<StoredNovelBook | null>(null);
@@ -2427,14 +2466,7 @@ export const JapaneseNovelReaderModal: React.FC<
     }
   }, [chapterParagraphs.length, vnIndex]);
 
-  // Reset vertical scroll position inside VN vertical viewport when advancing/stepping
-  useEffect(() => {
-    if (prefs.readingMode !== 'vn' || prefs.writingMode !== 'vertical') return;
-    const el = vnVerticalViewportRef.current;
-    if (el) el.scrollLeft = 0;
-  }, [vnIndex, book?.currentChapter, prefs.readingMode, prefs.writingMode]);
-
-  // Synchronously initialize strict line-by-line reveal in VN mode before frame paint
+  // Synchronously reset scroll & initialize strict line-by-line/column-by-column reveal before paint
   useLayoutEffect(() => {
     if (
       loadingBook ||
@@ -2443,12 +2475,22 @@ export const JapaneseNovelReaderModal: React.FC<
       prefs.readingMode !== 'vn' ||
       chapterParagraphs.length === 0
     ) {
-      vnRevealControllerRef.current?.cancel();
+      vnRevealControllerRef.current?.cancelSilent();
       vnRevealControllerRef.current = null;
       return;
     }
 
-    if (prefs.vnDisplayStyle === 'card' && prefs.writingMode === 'horizontal') {
+    if (prefs.writingMode === 'vertical') {
+      const vEl = vnVerticalViewportRef.current;
+      if (vEl) {
+        if (prefs.vnDisplayStyle === 'card') {
+          vEl.scrollLeft = 0;
+        } else {
+          const maxLeft = Math.max(0, vEl.scrollWidth - vEl.clientWidth);
+          vEl.scrollLeft = maxLeft > 0 ? -maxLeft : 0;
+        }
+      }
+    } else if (prefs.vnDisplayStyle === 'card') {
       if (vnCardScrollRef.current) {
         vnCardScrollRef.current.scrollTop = 0;
       }
@@ -2483,16 +2525,12 @@ export const JapaneseNovelReaderModal: React.FC<
     );
     if (targets.length === 0) return;
 
-    const revealKey = `${book.storageKey}|${book.currentChapter}|${vnIndex}`;
-    // Tulisan vertikal: animasi per baris bikin kolom lama kelihatan
-    // "nyangkut" di tepi kiri. Tampilkan langsung (instant) saja.
-    const skipInstant =
-      vnSkipInstantRef.current || prefs.writingMode === 'vertical';
+    const revealKey = `${book.storageKey}|${book.currentChapter}|${vnIndex}|${prefs.writingMode}|${prefs.vnDisplayStyle}|${prefs.vnAnimation}|${prefs.vnParagraphsPerStep}|${animPreviewTick}`;
+    const skipInstant = vnSkipInstantRef.current;
     vnSkipInstantRef.current = false;
 
-    // Kalau ini render ulang untuk paragraf yang sama (mis. ganti setting),
-    // jangan animasi ulang. Tapi pindah slide selalu dianimasikan, termasuk
-    // saat balik ke paragraf sebelumnya.
+    // Kalau ini render ulang untuk paragraf & tata letak yang sama,
+    // jangan animasi ulang. Pindah slide atau ganti mode selalu dianimasikan.
     if (skipInstant || vnLastRevealKeyRef.current === revealKey) {
       return;
     }
@@ -2503,13 +2541,18 @@ export const JapaneseNovelReaderModal: React.FC<
       writingMode: prefs.writingMode,
       durationPerLineMs: prefsRef.current.vnAnimationDurationMs,
       onComplete: () => {
-        // tidak perlu apa-apa: key sudah ditandai saat mulai
+        // key sudah ditandai saat mulai
       },
     });
     vnRevealControllerRef.current = controller;
 
     return () => {
-      controller.cancel();
+      const stillAttached = targets.some((el) => el.isConnected);
+      if (stillAttached) {
+        controller.cancel();
+      } else {
+        controller.cancelSilent();
+      }
       if (vnRevealControllerRef.current === controller) {
         vnRevealControllerRef.current = null;
       }
@@ -2706,11 +2749,9 @@ export const JapaneseNovelReaderModal: React.FC<
     userInteractedSinceRestoreRef.current = true;
 
     if (prefs.readingMode === 'vn') {
-      const skippingAnimation =
-        Boolean(vnRevealControllerRef.current?.isRunning());
-      if (skippingAnimation) {
-        vnRevealControllerRef.current?.finishNow();
-      }
+      vnRevealControllerRef.current?.cancelSilent();
+      vnRevealControllerRef.current = null;
+      resetVnWheelGuards();
       const nextVn = vnIndex + prefs.vnParagraphsPerStep;
       if (nextVn >= chapterParagraphs.length) {
         if (book.currentChapter < book.chapters.length - 1) {
@@ -2819,6 +2860,7 @@ export const JapaneseNovelReaderModal: React.FC<
     flushProgressSyncNow,
     syncProgressFromViewport,
     handleSwitchChapter,
+    resetVnWheelGuards,
   ]);
 
   const handleStepBackward = useCallback(() => {
@@ -2826,11 +2868,9 @@ export const JapaneseNovelReaderModal: React.FC<
     userInteractedSinceRestoreRef.current = true;
 
     if (prefs.readingMode === 'vn') {
-      const skippingBack =
-        Boolean(vnRevealControllerRef.current?.isRunning());
-      if (skippingBack) {
-        vnRevealControllerRef.current?.finishNow();
-      }
+      vnRevealControllerRef.current?.cancelSilent();
+      vnRevealControllerRef.current = null;
+      resetVnWheelGuards();
       if (vnIndex <= 0) {
         if (book.currentChapter > 0) {
           handleSwitchChapter(book.currentChapter - 1, { jumpToEnd: true });
@@ -2934,6 +2974,7 @@ export const JapaneseNovelReaderModal: React.FC<
     flushProgressSyncNow,
     syncProgressFromViewport,
     handleSwitchChapter,
+    resetVnWheelGuards,
   ]);
 
   const handleAddBookmark = useCallback(async () => {
@@ -3599,6 +3640,7 @@ export const JapaneseNovelReaderModal: React.FC<
   }, [contentZoom]);
 
   const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    if (prefs.readingMode === 'vn') return;
     if (prefs.readingMode === 'paginated') {
       if (Math.abs(e.deltaY) < 8 && Math.abs(e.deltaX) < 8) return;
       e.preventDefault();
@@ -3620,10 +3662,7 @@ export const JapaneseNovelReaderModal: React.FC<
     }
 
     if (prefs.writingMode !== 'vertical') return;
-    const el =
-      prefs.readingMode === 'vn'
-        ? vnVerticalViewportRef.current
-        : scrollContainerRef.current;
+    const el = scrollContainerRef.current;
     if (!el || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
     e.preventDefault();
     userInteractedSinceRestoreRef.current = true;
@@ -3992,7 +4031,7 @@ export const JapaneseNovelReaderModal: React.FC<
     useState<AudioFocusControlRequest | null>(null);
   const audioControlSeqRef = useRef(0);
 
-  // Mode VN: scroll mouse (wheel) = maju/mundur paragraf (horizontal & vertikal)
+  // Mode VN: scroll paragraf panjang sampai ujung dulu + redam inersia sebelum ganti halaman
   useEffect(() => {
     if (prefs.readingMode !== 'vn' || loadingBook || !book) {
       return;
@@ -4006,77 +4045,131 @@ export const JapaneseNovelReaderModal: React.FC<
         showAudioPanel ||
         showShortcuts ||
         showStatsModal ||
-        audioFocusMode
+        audioFocusMode ||
+        e.ctrlKey ||
+        e.metaKey
       ) {
         return;
       }
-      const delta =
-        Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
-      if (Math.abs(delta) < 6) return;
 
-      // "Sabar": setelah konten mentok di ujung, butuh satu scroll LAGI
-      // (dalam 800ms) baru pindah paragraf. Scroll pertama cuma menandai.
-      const advanceStep = (dir: number) => {
-        const now = Date.now();
+      const isVertical = prefs.writingMode === 'vertical';
+      const delta = isVertical
+        ? Math.abs(e.deltaY) >= Math.abs(e.deltaX)
+          ? e.deltaY
+          : -e.deltaX
+        : Math.abs(e.deltaY) >= Math.abs(e.deltaX)
+          ? e.deltaY
+          : e.deltaX;
+      if (Math.abs(delta) < 5) return;
+
+      const now = Date.now();
+      const gapMs = now - vnLastWheelEventAtRef.current;
+      vnLastWheelEventAtRef.current = now;
+      const dir: 1 | -1 = delta > 0 ? 1 : -1;
+
+      // Redam sisa inersia sesaat setelah baru pindah halaman
+      if (gapMs < 140 && now - wheelPageCooldownRef.current < 550) {
         e.preventDefault();
-        if (now - vnWheelEndArmedRef.current > 800) {
-          vnWheelEndArmedRef.current = now;
-          return;
-        }
-        vnWheelEndArmedRef.current = 0;
-        if (now - wheelPageCooldownRef.current < 320) return;
-        wheelPageCooldownRef.current = now;
-        if (
-          prefs.readingMode === 'vn' &&
-          vnRevealControllerRef.current?.isRunning()
-        ) {
-          vnRevealControllerRef.current.finishNow();
-        }
-        if (dir > 0) handleStepForward();
-        else handleStepBackward();
-      };
-
-      // Tulisan vertikal (縦書き): kolom digeser oleh handler bawaan dulu;
-      // kita baru pindah paragraf kalau kolom sudah habis.
-      if (prefs.writingMode === 'vertical') {
-        const vEl = vnVerticalViewportRef.current;
-        if (vEl) {
-          const maxLeft = vEl.scrollWidth - vEl.clientWidth;
-          const cur = Math.abs(vEl.scrollLeft);
-          if (maxLeft > 8) {
-            if (delta > 0 && cur < maxLeft - 8) {
-              vnWheelEndArmedRef.current = 0;
-              return;
-            }
-            if (delta < 0 && cur > 8) {
-              vnWheelEndArmedRef.current = 0;
-              return;
-            }
-          }
-        }
-        advanceStep(delta > 0 ? 1 : -1);
         return;
       }
 
-      // Biarkan scroll native dulu kalau ada panel/teks yang memang
-      // masih bisa discroll (baru pindah paragraf saat sudah mentok).
-      let node = e.target as HTMLElement | null;
-      while (node && node !== document.body) {
-        const style = window.getComputedStyle(node);
-        const canScroll =
-          /(auto|scroll)/.test(style.overflowY) &&
-          node.scrollHeight - node.clientHeight > 24;
-        if (canScroll) {
-          const atTop = node.scrollTop <= 0;
-          const atBottom =
-            node.scrollTop + node.clientHeight >= node.scrollHeight - 24;
-          if ((delta > 0 && !atBottom) || (delta < 0 && !atTop)) return;
-          break;
+      const scrollEl = isVertical
+        ? vnVerticalViewportRef.current
+        : prefs.vnDisplayStyle === 'card'
+          ? vnCardScrollRef.current
+          : vnVerticalViewportRef.current;
+
+      const maxScroll = scrollEl
+        ? isVertical
+          ? Math.max(0, scrollEl.scrollWidth - scrollEl.clientWidth)
+          : Math.max(0, scrollEl.scrollHeight - scrollEl.clientHeight)
+        : 0;
+      const curPos = scrollEl
+        ? isVertical
+          ? Math.abs(scrollEl.scrollLeft)
+          : scrollEl.scrollTop
+        : 0;
+      const hasOverflow = maxScroll > 12;
+      const atStart = curPos <= 6;
+      const atEnd = curPos >= maxScroll - 10;
+
+      // Aturan A: Jika paragraf masih bisa di-scroll ke arah tuju, scroll teks dulu!
+      if (
+        scrollEl &&
+        hasOverflow &&
+        ((dir > 0 && !atEnd) || (dir < 0 && !atStart))
+      ) {
+        vnLastInnerScrollAtRef.current = now;
+        vnWheelEdgeReadyAtRef.current = 0;
+        vnWheelEdgeDirRef.current = 0;
+        if (isVertical) {
+          e.preventDefault();
+          scrollEl.scrollLeft -= delta;
+        } else {
+          const targetNode = e.target as Node | null;
+          if (
+            !targetNode ||
+            !scrollEl.contains(targetNode) ||
+            Math.abs(e.deltaY) < Math.abs(e.deltaX)
+          ) {
+            e.preventDefault();
+            scrollEl.scrollTop += delta;
+          }
         }
-        node = node.parentElement;
+        return;
       }
 
-      advanceStep(delta > 0 ? 1 : -1);
+      e.preventDefault();
+
+      // Aturan B: Jika animasi reveal masih berjalan saat scroll maju, selesaikan dulu
+      if (dir > 0 && vnRevealControllerRef.current?.isRunning()) {
+        if (now - wheelPageCooldownRef.current >= 320 && gapMs >= 120) {
+          vnRevealControllerRef.current.finishNow();
+          vnWheelFinishLockUntilRef.current = now + 480;
+          vnWheelEdgeReadyAtRef.current = 0;
+          vnWheelEdgeDirRef.current = 0;
+        }
+        return;
+      }
+
+      // Aturan C: Cooldown setelah animasi selesai / pindah halaman
+      if (now < vnWheelFinishLockUntilRef.current) return;
+      if (now - wheelPageCooldownRef.current < 420) return;
+
+      // Aturan D: Perlindungan ujung paragraf panjang terhadap inersia mouse/trackpad
+      if (hasOverflow) {
+        if (now - vnLastInnerScrollAtRef.current < 420) {
+          return;
+        }
+        const armedFreshly =
+          vnWheelEdgeDirRef.current === dir &&
+          vnWheelEdgeReadyAtRef.current > 0 &&
+          now - vnWheelEdgeReadyAtRef.current >= 220 &&
+          now - vnWheelEdgeReadyAtRef.current <= 2400 &&
+          gapMs >= 140;
+        if (!armedFreshly) {
+          if (
+            gapMs >= 120 &&
+            (vnWheelEdgeDirRef.current !== dir ||
+              vnWheelEdgeReadyAtRef.current === 0 ||
+              now - vnWheelEdgeReadyAtRef.current > 2400)
+          ) {
+            vnWheelEdgeReadyAtRef.current = now;
+            vnWheelEdgeDirRef.current = dir;
+            flashVnEdgeHint(dir > 0 ? 'next' : 'prev');
+          }
+          return;
+        }
+      } else if (gapMs < 140 && now - wheelPageCooldownRef.current < 700) {
+        return;
+      }
+
+      // Aturan E: Pindah halaman bersih
+      vnWheelEdgeReadyAtRef.current = 0;
+      vnWheelEdgeDirRef.current = 0;
+      wheelPageCooldownRef.current = now;
+      if (dir > 0) handleStepForward();
+      else handleStepBackward();
     };
 
     window.addEventListener('wheel', onWheelNative, { passive: false });
@@ -4084,6 +4177,7 @@ export const JapaneseNovelReaderModal: React.FC<
   }, [
     prefs.readingMode,
     prefs.writingMode,
+    prefs.vnDisplayStyle,
     loadingBook,
     book,
     showSettings,
@@ -4093,6 +4187,7 @@ export const JapaneseNovelReaderModal: React.FC<
     showShortcuts,
     showStatsModal,
     audioFocusMode,
+    flashVnEdgeHint,
     handleStepForward,
     handleStepBackward,
   ]);
@@ -8970,9 +9065,6 @@ export const JapaneseNovelReaderModal: React.FC<
                     ? vnCardScrollRef
                     : undefined
                 }
-                onWheel={
-                  prefs.writingMode === 'horizontal' ? handleWheel : undefined
-                }
                 className={`flex-1 min-h-0 flex items-center justify-center ${
                   prefs.writingMode === 'vertical'
                     ? 'overflow-hidden px-2 sm:px-6 py-2'
@@ -8984,9 +9076,6 @@ export const JapaneseNovelReaderModal: React.FC<
                     prefs.writingMode === 'vertical'
                       ? vnVerticalViewportRef
                       : undefined
-                  }
-                  onWheel={
-                    prefs.writingMode === 'vertical' ? handleWheel : undefined
                   }
                   className={`${
                     prefs.cleanMode ? '' : 'rounded-3xl border'
@@ -9025,7 +9114,9 @@ export const JapaneseNovelReaderModal: React.FC<
                     ...vnCardStyle,
                   }}
                 >
-                  <article data-reader-zoom="1"
+                  <article
+                    key={`vn-card-${book.currentChapter}-${vnIndex}-${prefs.writingMode}-${prefs.vnParagraphsPerStep}`}
+                    data-reader-zoom="1"
                     ref={articleRef}
                     onClick={handleArticleClickForAudio}
                     data-furigana={prefs.furigana}
@@ -9064,7 +9155,6 @@ export const JapaneseNovelReaderModal: React.FC<
               /* Stream Mode (Tumpuk Paragraf) */
               <div
                 ref={vnVerticalViewportRef}
-                onWheel={handleWheel}
                 className={`flex-1 min-h-0 px-2 sm:px-6 ${
                   prefs.writingMode === 'vertical'
                     ? 'jp-scroll-viewport-vertical py-4'
@@ -9140,7 +9230,18 @@ export const JapaneseNovelReaderModal: React.FC<
                   <span>Mundur</span>
                 </button>
 
-                <div className="flex-1" />
+                <div className="flex-1 flex justify-center px-2">
+                  {vnWheelEdgeHint && (
+                    <span
+                      data-testid="vn-wheel-edge-hint"
+                      className={`px-3 py-1 rounded-full border text-[11px] font-bold animate-fade-in ${themeStyle.subtleBtn}`}
+                    >
+                      {vnWheelEdgeHint === 'next'
+                        ? 'Sudah di ujung paragraf — scroll lagi untuk lanjut'
+                        : 'Sudah di awal paragraf — scroll lagi untuk mundur'}
+                    </span>
+                  )}
+                </div>
 
                 <button
                   type="button"

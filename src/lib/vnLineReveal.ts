@@ -3,6 +3,8 @@ import type { VnAnimationStyle } from './epubReaderStore';
 export interface VnRevealController {
   finishNow: () => void;
   cancel: () => void;
+  /** Stops timers/animations silently WITHOUT mutating DOM back to opacity:1 (prevents stale-text flash during page unmount). */
+  cancelSilent: () => void;
   isRunning: () => boolean;
   hasUnrevealedLines: () => boolean;
 }
@@ -282,6 +284,8 @@ function measureVisualRuns(
   writingMode: 'horizontal' | 'vertical'
 ): MeasuredUnit[] {
   const doc = root.ownerDocument;
+  const computedFontSize =
+    parseFloat(doc.defaultView?.getComputedStyle(root).fontSize || '24') || 24;
   const range = doc.createRange();
   const collected = collectAtomicUnits(root, range, writingMode);
   if (collected.length === 0) return [];
@@ -321,7 +325,7 @@ function measureVisualRuns(
       continue;
     }
 
-    // Split wrapped Text node along visual line breaks via binary search on codepoint bounds
+    // Split wrapped Text node along visual line/column breaks via binary search on codepoint bounds
     const cpOffsets = getCodepointOffsets(textNode.data);
     const cpCount = cpOffsets.length - 1;
     let curCp = 0;
@@ -341,7 +345,10 @@ function measureVisualRuns(
         continue;
       }
 
-      const splitTol = Math.max(6, firstMetrics.thickness * 0.5);
+      const splitTol = Math.max(
+        10,
+        Math.max(firstMetrics.thickness, computedFontSize) * 0.44
+      );
       let lo = curCp;
       let hi = cpCount - 1;
       let best = curCp;
@@ -442,6 +449,7 @@ export function startLineByLineReveal(
     return {
       finishNow: () => {},
       cancel: () => {},
+      cancelSilent: () => {},
       isRunning: () => false,
       hasUnrevealedLines: () => false,
     };
@@ -457,16 +465,22 @@ export function startLineByLineReveal(
     return {
       finishNow: () => {},
       cancel: () => {},
+      cancelSilent: () => {},
       isRunning: () => false,
       hasUnrevealedLines: () => false,
     };
   }
 
+  const baseFontSize =
+    parseFloat(
+      elements[0]?.ownerDocument.defaultView?.getComputedStyle(elements[0])
+        .fontSize || '24'
+    ) || 24;
   const medianThickness = computeMedian(
     allUnitsFlat.map((u) => u.thickness).filter((v) => v > 0),
-    18
+    baseFontSize
   );
-  const tolerance = Math.max(4, medianThickness * 0.45);
+  const tolerance = Math.max(8, Math.max(medianThickness, baseFontSize) * 0.44);
 
   const elementLineGroups: MeasuredUnit[][][] = allMeasuredPerElement.map(
     (units) => {
@@ -513,6 +527,7 @@ export function startLineByLineReveal(
     return {
       finishNow: () => {},
       cancel: () => {},
+      cancelSilent: () => {},
       isRunning: () => false,
       hasUnrevealedLines: () => false,
     };
@@ -532,14 +547,14 @@ export function startLineByLineReveal(
   const directRestores: DirectElementRestore[] = [];
   const entries: RevealEntry[] = [];
 
-  const transitionTailMs =
-    style === 'fade-up'
-      ? stepMs
-      : style === 'blur-in'
-        ? Math.round(stepMs * 1.15)
-        : style === 'slide'
-          ? Math.min(220, Math.max(60, Math.round(stepMs * 0.45)))
-          : 0;
+  const segDurationMs =
+    style === 'typewriter'
+      ? Math.min(130, Math.max(45, Math.round(stepMs * 0.22)))
+      : style === 'slide'
+        ? Math.min(240, Math.max(80, Math.round(stepMs * 0.45)))
+        : style === 'blur-in'
+          ? Math.round(stepMs * 1.1)
+          : stepMs;
 
   const isChunked = style === 'typewriter' || style === 'slide';
 
@@ -697,6 +712,7 @@ export function startLineByLineReveal(
     return {
       finishNow: () => {},
       cancel: () => {},
+      cancelSilent: () => {},
       isRunning: () => false,
       hasUnrevealedLines: () => false,
     };
@@ -708,27 +724,20 @@ export function startLineByLineReveal(
   let finishTimerId: number | null = null;
 
   const animationName =
-    style === 'blur-in'
-      ? 'philia-vn-blur'
-      : style === 'slide'
-        ? 'philia-vn-slide'
-        : style === 'fade-up'
-          ? 'philia-vn-up'
-          : 'philia-vn-fade';
+    style === 'blur-in' ? 'philia-vn-blur' : 'philia-vn-fade';
   const animationEasing =
     style === 'blur-in'
       ? 'cubic-bezier(0.37, 0, 0.63, 1)'
       : 'cubic-bezier(0.22, 1, 0.36, 1)';
 
-  // Animasi CSS (bukan rAF): berjalan di compositor, tetap selesai walau tab
-  // di-throttle, dan `both` menjamin teks berakhir opacity 1 — jadi tidak
-  // mungkin nyangkut samar.
+  // Animasi CSS inline-safe (tanpa transform horizontal/vertikal pada inline ruby):
+  // tetap jalan di compositor, mulus di vertical RTL & horizontal, berakhir opacity 1.
   for (const entry of entries) {
     const target = entry.target;
     target.style.transition = 'none';
     target.style.willChange = 'auto';
     target.style.opacity = '';
-    target.style.animation = `${animationName} ${stepMs}ms ${animationEasing} ${Math.max(
+    target.style.animation = `${animationName} ${segDurationMs}ms ${animationEasing} ${Math.max(
       0,
       Math.round(entry.revealAtMs)
     )}ms both`;
@@ -736,9 +745,8 @@ export function startLineByLineReveal(
 
   const finishAtMs =
     (entries.length > 0 ? entries[entries.length - 1].revealAtMs : 0) +
-    stepMs +
-    transitionTailMs +
-    80;
+    segDurationMs +
+    70;
 
   const unwrapSpan = (span: HTMLSpanElement) => {
     const parent = span.parentNode;
@@ -806,6 +814,14 @@ export function startLineByLineReveal(
     cancel: () => {
       if (!running) return;
       cleanup();
+    },
+    cancelSilent: () => {
+      if (!running) return;
+      running = false;
+      if (finishTimerId !== null) {
+        window.clearTimeout(finishTimerId);
+        finishTimerId = null;
+      }
     },
     isRunning: () => running,
     hasUnrevealedLines: () => running,
