@@ -33,6 +33,7 @@ import {
   Loader2,
   MoreVertical,
   Plus,
+  RotateCcw,
   Search,
   StickyNote,
   Trash2,
@@ -45,10 +46,12 @@ import {
   deleteStoredNovelBookmark,
   getLastOpenedNovelKey,
   importNovelFileToLibrary,
+  isNovelBookCompleted,
   listStoredNovelBooks,
   loadNovelProgressMirror,
   requestPersistentLibraryStorage,
   setLastOpenedNovelKey,
+  setStoredNovelCompleted,
   type NovelBookmark,
   type NovelProgressSnapshot,
   type StoredNovelSummary,
@@ -103,6 +106,7 @@ interface LibrarySectionProps {
 type LibrarySubTab = 'novels' | 'stats' | 'watchlist' | 'notes';
 type LibraryViewMode = 'grid' | 'list';
 type NovelSortMode = 'recent' | 'progress' | 'title';
+type NovelCompletionFilter = 'all' | 'reading' | 'completed';
 
 const READING_LOG_CATEGORIES = new Set<string>([
   'light_novel',
@@ -404,6 +408,7 @@ function resolveBookReadingTrail(
 }
 
 function computeBookProgressPct(sb: StoredNovelSummary): number {
+  if (isNovelBookCompleted(sb)) return 100;
   if (sb.chapterCount <= 0) return 0;
   const raw =
     ((sb.currentChapter + Math.min(1, Math.max(0, sb.scrollRatio))) /
@@ -503,6 +508,8 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
   }, [importMenuOpen, moreMenuOpen, openCardMenuKey]);
   const [searchQuery, setSearchQuery] = useState('');
   const [sortMode, setSortMode] = useState<NovelSortMode>('recent');
+  const [completionFilter, setCompletionFilter] =
+    useState<NovelCompletionFilter>('all');
   const [expandedBookmarks, setExpandedBookmarks] = useState<
     Record<string, boolean>
   >({});
@@ -704,6 +711,19 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
     });
   };
 
+  const handleToggleCompleted = async (sb: StoredNovelSummary) => {
+    const nextDone = !isNovelBookCompleted(sb);
+    await setStoredNovelCompleted(sb.storageKey, nextDone);
+    await refreshLibrary();
+    scheduleCloudLibraryPush(userId);
+    if (userId) void syncNovelsWithCloud(userId);
+    toast.success(
+      nextDone
+        ? `「${sb.title}」 ditandai Tamat / Selesai! ✓`
+        : `Status Tamat untuk 「${sb.title}」 dibatalkan.`
+    );
+  };
+
   const handleDeleteBook = async (sb: StoredNovelSummary) => {
     await deleteStoredNovelBook(sb.storageKey);
     if (userId) await deleteNovelFromCloud(userId, sb.storageKey);
@@ -789,9 +809,17 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
     };
   }, [readerTarget]);
 
+  const completedNovelsCount = useMemo(
+    () => savedNovels.filter((sb) => isNovelBookCompleted(sb)).length,
+    [savedNovels]
+  );
+
   const filteredNovels = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const filtered = savedNovels.filter((sb) => {
+      const done = isNovelBookCompleted(sb);
+      if (completionFilter === 'completed' && !done) return false;
+      if (completionFilter === 'reading' && done) return false;
       if (!q) return true;
       return (
         sb.title.toLowerCase().includes(q) ||
@@ -811,7 +839,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
       sorted.sort((a, b) => b.updatedAt - a.updatedAt);
     }
     return sorted;
-  }, [savedNovels, searchQuery, sortMode]);
+  }, [savedNovels, searchQuery, sortMode, completionFilter]);
 
   const watchlistItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -1176,21 +1204,65 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
           savedNovels.length > 0 ||
           searchQuery.trim().length > 0) && (
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-            <div className="relative w-full sm:w-80">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={
-                  subTab === 'novels'
-                    ? 'Cari buku di Library...'
-                    : subTab === 'notes'
-                      ? 'Cari catatan atau bookmark...'
-                      : 'Cari Daftar Saya...'
-                }
-                className="yatsu-search-input w-full pl-9 pr-3.5 py-2 rounded-full text-xs font-semibold focus:outline-none transition"
-              />
+            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+              <div className="relative w-full sm:w-72">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={
+                    subTab === 'novels'
+                      ? 'Cari buku di Library...'
+                      : subTab === 'notes'
+                        ? 'Cari catatan atau bookmark...'
+                        : 'Cari Daftar Saya...'
+                  }
+                  className="yatsu-search-input w-full pl-9 pr-3.5 py-2 rounded-full text-xs font-semibold focus:outline-none transition"
+                />
+              </div>
+
+              {subTab === 'novels' && savedNovels.length > 0 && (
+                <div
+                  data-testid="library-completion-filter"
+                  className="yatsu-pill-tray p-1 rounded-full inline-flex items-center gap-0.5"
+                >
+                  {(
+                    [
+                      {
+                        id: 'all',
+                        label: `Semua (${savedNovels.length})`,
+                      },
+                      {
+                        id: 'reading',
+                        label: `Dibaca (${savedNovels.length - completedNovelsCount})`,
+                      },
+                      {
+                        id: 'completed',
+                        label: `✓ Tamat (${completedNovelsCount})`,
+                      },
+                    ] as Array<{ id: NovelCompletionFilter; label: string }>
+                  ).map((tab) => {
+                    const active = completionFilter === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => setCompletionFilter(tab.id)}
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition cursor-pointer ${
+                          active
+                            ? tab.id === 'completed'
+                              ? 'bg-emerald-500 text-white shadow-sm'
+                              : 'yatsu-pill-active'
+                            : 'yatsu-pill-btn opacity-80 hover:opacity-100'
+                        }`}
+                      >
+                        {tab.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
             {subTab === 'novels' && recentReadBooks.length > 0 && (
@@ -1213,6 +1285,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
         lastOpenedBook &&
         !searchQuery.trim() && (() => {
           const pct = computeBookProgressPct(lastOpenedBook);
+          const lastCompleted = isNovelBookCompleted(lastOpenedBook);
           const trail =
             bookTrailMap.get(lastOpenedBook.storageKey) ??
             resolveBookReadingTrail(lastOpenedBook, allReadingLogs);
@@ -1228,13 +1301,18 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                   handleOpenBook(lastOpenedBook);
                 }
               }}
-              className="yatsu-pill-tray rounded-2xl p-3 sm:p-3.5 flex items-center gap-3 sm:gap-4 transition hover:border-indigo-400/45 cursor-pointer group"
+              className={`yatsu-pill-tray rounded-2xl p-3 sm:p-3.5 flex items-center gap-3 sm:gap-4 transition cursor-pointer group ${
+                lastCompleted
+                  ? 'hover:border-emerald-400/50'
+                  : 'hover:border-indigo-400/45'
+              }`}
             >
               <div className="w-11 h-16 sm:w-12 sm:h-[70px] rounded-xl overflow-hidden border border-white/10 shadow-md shrink-0 bg-slate-900/50">
                 {lastOpenedBook.coverDataUrl ? (
                   <img
                     src={lastOpenedBook.coverDataUrl}
                     alt={lastOpenedBook.title}
+                    decoding="async"
                     className="w-full h-full object-cover"
                   />
                 ) : (
@@ -1251,6 +1329,15 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                   <span className="px-2 py-0.5 rounded-full bg-indigo-500/20 border border-indigo-400/30 text-indigo-300 text-[9px] font-extrabold uppercase tracking-wider leading-none">
                     Terakhir Dibaca
                   </span>
+                  {lastCompleted && (
+                    <span
+                      data-testid="continue-completed-badge"
+                      className="px-2 py-0.5 rounded-full bg-emerald-500/25 border border-emerald-400/45 text-emerald-300 text-[9px] font-extrabold uppercase tracking-wider inline-flex items-center gap-1 leading-none"
+                    >
+                      <Check className="w-2.5 h-2.5 stroke-[3]" />
+                      <span>Tamat / Selesai</span>
+                    </span>
+                  )}
                   <span className="text-[10px] font-mono text-slate-400 inline-flex items-center gap-1">
                     <Calendar className="w-3 h-3 text-indigo-400/80" />
                     <span>Mulai: {formatShortDateId(trail.firstDateKey)}</span>
@@ -1274,12 +1361,20 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                   </span>
                   <div className="hidden sm:block flex-1 max-w-[14rem] h-1.5 rounded-full bg-white/15 overflow-hidden">
                     <div
-                      className="h-full rounded-full bg-gradient-to-r from-indigo-400 to-sky-400"
+                      className={`h-full rounded-full bg-gradient-to-r ${
+                        lastCompleted
+                          ? 'from-emerald-400 to-teal-300'
+                          : 'from-indigo-400 to-sky-400'
+                      }`}
                       style={{ width: `${Math.max(4, pct)}%` }}
                     />
                   </div>
-                  <span className="text-[10px] font-mono font-extrabold text-indigo-400 shrink-0">
-                    {pct}%
+                  <span
+                    className={`text-[10px] font-mono font-extrabold shrink-0 ${
+                      lastCompleted ? 'text-emerald-400' : 'text-indigo-400'
+                    }`}
+                  >
+                    {lastCompleted ? 'Tamat • 100%' : `${pct}%`}
                   </span>
                 </div>
               </div>
@@ -1290,10 +1385,16 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                   e.stopPropagation();
                   handleOpenBook(lastOpenedBook);
                 }}
-                className="px-3.5 sm:px-4 py-2 rounded-full bg-indigo-500 hover:bg-indigo-400 text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-lg shadow-indigo-500/20 transition shrink-0 cursor-pointer"
+                className={`px-3.5 sm:px-4 py-2 rounded-full text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-lg transition shrink-0 cursor-pointer ${
+                  lastCompleted
+                    ? 'bg-emerald-600 hover:bg-emerald-500 shadow-emerald-500/20'
+                    : 'bg-indigo-500 hover:bg-indigo-400 shadow-indigo-500/20'
+                }`}
               >
                 <BookOpen className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Lanjutkan</span>
+                <span className="hidden sm:inline">
+                  {lastCompleted ? 'Baca Lagi' : 'Lanjutkan'}
+                </span>
                 <ChevronRight className="w-3.5 h-3.5 sm:hidden" />
               </button>
             </div>
@@ -1347,18 +1448,25 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
               </button>
             </div>
           </div>
-        ) : filteredNovels.length === 0 && cloudOnlyNovels.length === 0 ? (
+        ) : filteredNovels.length === 0 &&
+          (cloudOnlyNovels.length === 0 || completionFilter !== 'all') ? (
           <div className="card-pro p-8 text-center space-y-2">
-            <p className="text-sm font-bold text-slate-700">
-              Tidak ada buku yang cocok dengan pencarian &ldquo;{searchQuery}
-              &rdquo;.
+            <p className="text-sm font-bold text-slate-700 app-canvas-title">
+              {searchQuery
+                ? `Tidak ada buku yang cocok dengan pencarian “${searchQuery}”.`
+                : completionFilter === 'completed'
+                  ? 'Belum ada buku yang selesai / tamat dibaca.'
+                  : 'Semua buku di Library sudah ditandai Tamat!'}
             </p>
             <button
               type="button"
-              onClick={() => setSearchQuery('')}
+              onClick={() => {
+                setSearchQuery('');
+                setCompletionFilter('all');
+              }}
               className="text-xs font-bold text-indigo-400 hover:underline cursor-pointer"
             >
-              Reset Pencarian
+              Tampilkan Semua Buku
             </button>
           </div>
         ) : viewMode === 'grid' ? (
@@ -1368,6 +1476,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
           >
             {filteredNovels.map((sb, idx) => {
               const pct = computeBookProgressPct(sb);
+              const completed = isNovelBookCompleted(sb);
               const isLast = lastOpenedBook?.storageKey === sb.storageKey;
               const menuOpen = openCardMenuKey === sb.storageKey;
 
@@ -1384,11 +1493,18 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                     onClick={() => handleOpenBook(sb)}
                     className="w-full text-left cursor-pointer flex flex-col gap-2 focus:outline-none"
                   >
-                    <div className="relative w-full aspect-[2/3] rounded-2xl overflow-hidden border border-white/10 shadow-lg bg-slate-900/50 transition-transform duration-200 group-hover:shadow-xl group-hover:border-indigo-400/40">
+                    <div
+                      className={`relative w-full aspect-[2/3] rounded-2xl overflow-hidden border shadow-lg bg-slate-900/50 transition-shadow duration-200 group-hover:shadow-xl ${
+                        completed
+                          ? 'border-emerald-400/45 group-hover:border-emerald-400/75'
+                          : 'border-white/10 group-hover:border-indigo-400/40'
+                      }`}
+                    >
                       {sb.coverDataUrl ? (
                         <img
                           src={sb.coverDataUrl}
                           alt={sb.title}
+                          decoding="async"
                           className="w-full h-full object-cover"
                         />
                       ) : (
@@ -1399,6 +1515,17 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                         />
                       )}
 
+                      {/* Top-left Tamat / Selesai ribbon pill */}
+                      {completed && (
+                        <span
+                          data-testid="book-completed-badge"
+                          className="absolute top-2.5 left-2.5 z-10 px-2 py-0.5 rounded-full bg-emerald-500/95 border border-emerald-200/50 text-white text-[9px] font-extrabold uppercase tracking-wider shadow-md shadow-black/45 inline-flex items-center gap-1 leading-none"
+                        >
+                          <Check className="w-2.5 h-2.5 stroke-[3]" />
+                          <span>Tamat</span>
+                        </span>
+                      )}
+
                       {/* Bottom progress overlay bar */}
                       <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent pt-7 pb-2 px-2.5 space-y-1">
                         <div className="flex items-center justify-between gap-1.5">
@@ -1406,16 +1533,28 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                             <span className="px-2 py-0.5 rounded-full bg-indigo-500/90 text-white text-[9px] font-extrabold shadow leading-none">
                               Terakhir
                             </span>
+                          ) : completed ? (
+                            <span className="px-2 py-0.5 rounded-full bg-emerald-500/90 text-white text-[9px] font-extrabold shadow leading-none">
+                              Selesai
+                            </span>
                           ) : (
                             <span />
                           )}
-                          <span className="px-1.5 py-0.5 rounded-md bg-black/65 text-[10px] font-mono font-extrabold text-indigo-200 leading-none">
+                          <span
+                            className={`px-1.5 py-0.5 rounded-md bg-black/65 text-[10px] font-mono font-extrabold leading-none ${
+                              completed ? 'text-emerald-200' : 'text-indigo-200'
+                            }`}
+                          >
                             {pct}%
                           </span>
                         </div>
                         <div className="h-1 rounded-full bg-white/20 overflow-hidden">
                           <div
-                            className="h-full rounded-full bg-gradient-to-r from-indigo-400 to-sky-400"
+                            className={`h-full rounded-full bg-gradient-to-r ${
+                              completed
+                                ? 'from-emerald-400 to-teal-300'
+                                : 'from-indigo-400 to-sky-400'
+                            }`}
                             style={{ width: `${Math.max(4, pct)}%` }}
                           />
                         </div>
@@ -1426,10 +1565,13 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                       <div className="text-xs sm:text-[13px] font-bold leading-snug line-clamp-2 text-slate-900 app-canvas-title group-hover:text-indigo-400 transition-colors">
                         {sb.title}
                       </div>
-                      <div className="text-[10px] font-mono text-slate-500 app-canvas-subtitle truncate">
-                        Bab {sb.currentChapter + 1}/
-                        {Math.max(1, sb.chapterCount)} •{' '}
-                        {formatCompactChars(sb.totalChars)}
+                      <div className="text-[10px] font-mono text-slate-500 app-canvas-subtitle truncate flex items-center gap-1">
+                        <span className="truncate">
+                          Bab {sb.currentChapter + 1}/
+                          {Math.max(1, sb.chapterCount)}
+                          {completed ? ' • Tamat' : ''} •{' '}
+                          {formatCompactChars(sb.totalChars)}
+                        </span>
                       </div>
                       <div className="text-[10px] text-slate-500/85 app-canvas-subtitle inline-flex items-center gap-1 truncate max-w-full">
                         <Calendar className="w-2.5 h-2.5 text-indigo-400/80 shrink-0" />
@@ -1461,7 +1603,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                   </button>
 
                   {menuOpen && (
-                    <div className="yatsu-popover animate-scale-in absolute right-1 top-10 w-44 rounded-2xl p-1.5 z-30 space-y-0.5">
+                    <div className="yatsu-popover animate-scale-in absolute right-1 top-10 w-48 rounded-2xl p-1.5 z-30 space-y-0.5">
                       <button
                         type="button"
                         onClick={() => {
@@ -1471,7 +1613,27 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                         className="w-full px-3 py-1.5 rounded-xl text-xs font-bold text-left inline-flex items-center gap-2 hover:bg-indigo-500/10 cursor-pointer"
                       >
                         <BookOpen className="w-3.5 h-3.5 text-indigo-400" />
-                        <span>Lanjutkan Baca</span>
+                        <span>{completed ? 'Baca Lagi' : 'Lanjutkan Baca'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOpenCardMenuKey(null);
+                          void handleToggleCompleted(sb);
+                        }}
+                        className="w-full px-3 py-1.5 rounded-xl text-xs font-bold text-left inline-flex items-center gap-2 hover:bg-emerald-500/10 cursor-pointer"
+                      >
+                        {completed ? (
+                          <>
+                            <RotateCcw className="w-3.5 h-3.5 text-amber-400" />
+                            <span>Batal Tandai Tamat</span>
+                          </>
+                        ) : (
+                          <>
+                            <Check className="w-3.5 h-3.5 text-emerald-400" />
+                            <span>Tandai Tamat (Selesai)</span>
+                          </>
+                        )}
                       </button>
                       <button
                         type="button"
@@ -1502,18 +1664,28 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
               );
             })}
 
-            {cloudOnlyNovels.map((snap) => {
-              const pct = Math.min(
-                100,
-                Math.max(
-                  0,
-                  Math.round(
-                    ((snap.currentChapter + (snap.scrollRatio || 0)) /
-                      Math.max(1, snap.chapterCount)) *
-                      100
-                  )
-                )
-              );
+            {cloudOnlyNovels
+              .filter((snap) => {
+                const done = isNovelBookCompleted(snap);
+                if (completionFilter === 'completed' && !done) return false;
+                if (completionFilter === 'reading' && done) return false;
+                return true;
+              })
+              .map((snap) => {
+              const snapDone = isNovelBookCompleted(snap);
+              const pct = snapDone
+                ? 100
+                : Math.min(
+                    100,
+                    Math.max(
+                      0,
+                      Math.round(
+                        ((snap.currentChapter + (snap.scrollRatio || 0)) /
+                          Math.max(1, snap.chapterCount)) *
+                          100
+                      )
+                    )
+                  );
               return (
                 <button
                   key={snap.storageKey}
@@ -1522,12 +1694,18 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                   className="group flex flex-col gap-2 text-left cursor-pointer"
                 >
                   <div className="relative w-full aspect-[2/3] rounded-2xl overflow-hidden border-2 border-dashed border-sky-400/40 bg-slate-900/40 flex flex-col items-center justify-center p-3 text-center gap-2 group-hover:border-sky-400/80 transition">
+                    {snapDone && (
+                      <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-full bg-emerald-500/90 text-white text-[9px] font-extrabold uppercase tracking-wider inline-flex items-center gap-1 leading-none">
+                        <Check className="w-2.5 h-2.5 stroke-[3]" />
+                        <span>Tamat</span>
+                      </span>
+                    )}
                     <Cloud className="w-7 h-7 text-sky-400" />
                     <span className="text-[10px] font-extrabold text-sky-300">
                       Ada di perangkat lain
                     </span>
                     <span className="text-[10px] font-mono opacity-65">
-                      {pct}%
+                      {snapDone ? 'Tamat • 100%' : `${pct}%`}
                     </span>
                   </div>
                   <div className="px-0.5 space-y-0.5 min-w-0">
@@ -1548,6 +1726,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
             <div className="grid md:grid-cols-2 gap-3.5">
               {filteredNovels.map((sb, idx) => {
                 const pct = computeBookProgressPct(sb);
+                const completed = isNovelBookCompleted(sb);
                 const bookmarks = sb.bookmarks ?? [];
                 const showBm = Boolean(expandedBookmarks[sb.storageKey]);
                 const isLast = lastOpenedBook?.storageKey === sb.storageKey;
@@ -1568,6 +1747,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                           <img
                             src={sb.coverDataUrl}
                             alt={sb.title}
+                            decoding="async"
                             className="w-14 h-20 rounded-xl object-cover border border-white/10"
                           />
                         ) : (
@@ -1590,11 +1770,19 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                               {sb.title}
                             </div>
                           </button>
-                          {isLast && (
-                            <span className="px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-400 text-[10px] font-extrabold shrink-0">
-                              Terakhir
-                            </span>
-                          )}
+                          <div className="flex items-center gap-1 shrink-0">
+                            {completed && (
+                              <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-400/35 text-[10px] font-extrabold inline-flex items-center gap-1">
+                                <Check className="w-2.5 h-2.5 stroke-[3]" />
+                                <span>Tamat</span>
+                              </span>
+                            )}
+                            {isLast && (
+                              <span className="px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-400 text-[10px] font-extrabold">
+                                Terakhir
+                              </span>
+                            )}
+                          </div>
                         </div>
                         <div className="text-[11px] text-slate-500 truncate">
                           {formatCheckpointParts(sb)} • {formatCompactChars(sb.totalChars)} • Mulai{' '}
@@ -1609,12 +1797,20 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                         <div className="flex items-center gap-2">
                           <div className="flex-1 h-1.5 rounded-full bg-current/10 overflow-hidden">
                             <div
-                              className="h-full rounded-full bg-gradient-to-r from-indigo-400 to-sky-400"
+                              className={`h-full rounded-full bg-gradient-to-r ${
+                                completed
+                                  ? 'from-emerald-400 to-teal-300'
+                                  : 'from-indigo-400 to-sky-400'
+                              }`}
                               style={{ width: `${Math.max(4, pct)}%` }}
                             />
                           </div>
-                          <span className="text-[10px] font-mono font-bold text-indigo-400 shrink-0">
-                            {pct}%
+                          <span
+                            className={`text-[10px] font-mono font-bold shrink-0 ${
+                              completed ? 'text-emerald-400' : 'text-indigo-400'
+                            }`}
+                          >
+                            {completed ? 'Tamat • 100%' : `${pct}%`}
                           </span>
                         </div>
                       </div>
@@ -1942,6 +2138,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                   <div className="divide-y divide-current/8">
                     {recentReadBooks.map((sb) => {
                       const pct = computeBookProgressPct(sb);
+                      const completed = isNovelBookCompleted(sb);
                       const trail =
                         bookTrailMap.get(sb.storageKey) ??
                         resolveBookReadingTrail(sb, allReadingLogs);
@@ -1981,9 +2178,16 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                               <div className="text-xs font-bold truncate text-slate-900 group-hover:text-indigo-400 transition-colors">
                                 {sb.title}
                               </div>
-                              <span className="px-1.5 py-0.5 rounded-md bg-indigo-500/15 text-indigo-400 text-[10px] font-mono font-extrabold leading-none shrink-0">
-                                {pct}%
-                              </span>
+                              {completed ? (
+                                <span className="px-1.5 py-0.5 rounded-md bg-emerald-500/20 text-emerald-400 border border-emerald-400/35 text-[10px] font-mono font-extrabold inline-flex items-center gap-1 leading-none shrink-0">
+                                  <Check className="w-2.5 h-2.5 stroke-[3]" />
+                                  <span>Tamat</span>
+                                </span>
+                              ) : (
+                                <span className="px-1.5 py-0.5 rounded-md bg-indigo-500/15 text-indigo-400 text-[10px] font-mono font-extrabold leading-none shrink-0">
+                                  {pct}%
+                                </span>
+                              )}
                             </div>
                             <div className="text-[10px] text-slate-500 truncate">
                               {formatCheckpointParts(sb)}

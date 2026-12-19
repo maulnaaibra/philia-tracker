@@ -12,6 +12,7 @@ import { createPortal } from 'react-dom';
 import {
   Bookmark,
   BookOpen,
+  Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -80,6 +81,7 @@ import {
   getLibraryStorageInfo,
   getStoredNovelBook,
   importNovelFileToLibrary,
+  isNovelBookCompleted,
   listStoredNovelBooks,
   loadReaderBgSlideBlob,
   loadReaderBgSlideMetas,
@@ -99,6 +101,7 @@ import {
   saveStoredNovelBook,
   saveYatsuBookLink,
   setLastOpenedNovelKey,
+  setStoredNovelCompleted,
   updateStoredNovelProgress,
   type NovelBookmark,
   type ReaderBgMode,
@@ -2882,6 +2885,45 @@ export const JapaneseNovelReaderModal: React.FC<
     return () => window.removeEventListener('resize', onResize);
   }, [computeScrollMetrics]);
 
+  const markCurrentBookCompleted = useCallback(
+    async (completed: boolean, silentIfAlready = false) => {
+      const curBook = bookRef.current;
+      if (!curBook) return;
+      const already = isNovelBookCompleted(curBook);
+      if (silentIfAlready && completed && already) {
+        toast('Buku ini sudah selesai / Tamat ✓');
+        return;
+      }
+      const updated = await setStoredNovelCompleted(
+        curBook.storageKey,
+        completed
+      );
+      if (updated) {
+        setBook((prev) =>
+          prev && prev.storageKey === updated.storageKey
+            ? {
+                ...prev,
+                isCompleted: updated.isCompleted,
+                completedAt: updated.completedAt,
+                completionOverridden: updated.completionOverridden,
+              }
+            : prev
+        );
+      }
+      const updatedList = await listStoredNovelBooks();
+      setSavedBooks(updatedList);
+      onBookLibraryChanged?.();
+      scheduleCloudLibraryPush(userIdRef.current);
+      window.dispatchEvent(new CustomEvent(LIBRARY_DATA_CHANGED_EVENT));
+      toast.success(
+        completed
+          ? 'Selamat! Buku selesai dibaca & ditandai Tamat ✓'
+          : 'Status Tamat dibatalkan.'
+      );
+    },
+    [onBookLibraryChanged]
+  );
+
   const handleStepForward = useCallback(() => {
     if (!book) return;
     userInteractedSinceRestoreRef.current = true;
@@ -2896,7 +2938,7 @@ export const JapaneseNovelReaderModal: React.FC<
           handleSwitchChapter(book.currentChapter + 1, { natural: true });
           toast.success(`Masuk Bab ${book.currentChapter + 2}`);
         } else {
-          toast('Sudah di paragraf terakhir buku ini.');
+          void markCurrentBookCompleted(true, true);
         }
         return;
       }
@@ -2937,7 +2979,7 @@ export const JapaneseNovelReaderModal: React.FC<
         const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
         const scrolled = Math.abs(el.scrollLeft);
         if (scrolled >= maxScroll - 4) {
-          toast('Sudah di halaman terakhir buku ini.');
+          void markCurrentBookCompleted(true, true);
           return;
         }
         const nextScrolled = Math.min(maxScroll, scrolled + stride);
@@ -2961,7 +3003,7 @@ export const JapaneseNovelReaderModal: React.FC<
       const stride = pageW + PAGE_GAP;
       const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
       if (el.scrollLeft >= maxScroll - 4) {
-        toast('Sudah di halaman terakhir buku ini.');
+        void markCurrentBookCompleted(true, true);
         return;
       }
       const curIdx = Math.round(el.scrollLeft / stride);
@@ -2974,7 +3016,7 @@ export const JapaneseNovelReaderModal: React.FC<
       const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
       const scrolled = Math.abs(el.scrollLeft);
       if (scrolled >= maxScroll - 18) {
-        toast('Sudah di bagian akhir buku ini.');
+        void markCurrentBookCompleted(true, true);
         return;
       }
       const step = Math.max(220, Math.round(el.clientWidth * 0.88));
@@ -2984,7 +3026,7 @@ export const JapaneseNovelReaderModal: React.FC<
 
     const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight);
     if (el.scrollTop >= maxScroll - 18) {
-      toast('Sudah di bagian akhir buku ini.');
+      void markCurrentBookCompleted(true, true);
       return;
     }
     const step = Math.max(220, Math.round(el.clientHeight * 0.88));
@@ -2999,6 +3041,7 @@ export const JapaneseNovelReaderModal: React.FC<
     chapterParagraphs.length,
     flushProgressSyncNow,
     handleSwitchChapter,
+    markCurrentBookCompleted,
     resetVnWheelGuards,
     runPaperCurl,
   ]);
@@ -3115,6 +3158,7 @@ export const JapaneseNovelReaderModal: React.FC<
     chapterParagraphs.length,
     flushProgressSyncNow,
     handleSwitchChapter,
+    markCurrentBookCompleted,
     resetVnWheelGuards,
     runPaperCurl,
   ]);
@@ -6179,6 +6223,12 @@ export const JapaneseNovelReaderModal: React.FC<
                       </span>
                       <span className="opacity-55">•</span>
                       <span>{readingProgressStats.bookPct}%</span>
+                      {isNovelBookCompleted(book) && (
+                        <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-400 text-[9px] font-extrabold uppercase tracking-wider inline-flex items-center gap-0.5 leading-none">
+                          <Check className="w-2.5 h-2.5 stroke-[3]" />
+                          <span>Tamat</span>
+                        </span>
+                      )}
                     </span>
                   ) : (
                     <span>Philia Reader</span>
@@ -6551,6 +6601,35 @@ export const JapaneseNovelReaderModal: React.FC<
                     <Save className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                     <span>Simpan Progres</span>
                   </span>
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setShowMoreMenu(false);
+                    void markCurrentBookCompleted(!isNovelBookCompleted(book));
+                  }}
+                  className="w-full px-2.5 py-2 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 hover:bg-current/8 transition cursor-pointer"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    {isNovelBookCompleted(book) ? (
+                      <>
+                        <RotateCcw className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                        <span>Batal Tandai Tamat</span>
+                      </>
+                    ) : (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                        <span>Tandai Tamat (Selesai)</span>
+                      </>
+                    )}
+                  </span>
+                  {isNovelBookCompleted(book) && (
+                    <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 text-[10px] font-bold">
+                      TAMAT
+                    </span>
+                  )}
                 </button>
 
                 <button

@@ -32,6 +32,7 @@ export interface StoredNovelBook {
   author?: string;
   fileName: string;
   coverDataUrl?: string;
+  coverHdV2?: boolean;
   chapters: StoredNovelChapter[];
   totalChars: number;
   currentChapter: number;
@@ -40,6 +41,9 @@ export interface StoredNovelBook {
   bookmarks?: NovelBookmark[];
   startedAt?: number;
   readDates?: string[];
+  isCompleted?: boolean;
+  completedAt?: number;
+  completionOverridden?: boolean;
   updatedAt: number;
 }
 
@@ -63,6 +67,9 @@ export interface NovelProgressSnapshot {
   bookmarks: NovelBookmark[];
   startedAt?: number;
   readDates?: string[];
+  isCompleted?: boolean;
+  completedAt?: number;
+  completionOverridden?: boolean;
   updatedAt: number;
 }
 
@@ -1867,6 +1874,11 @@ export function mergeNovelProgressSnapshots(
         bookmarks: mergedBookmarks,
         startedAt: mergedStartedAt,
         readDates: mergedReadDates,
+        completedAt:
+          winner.isCompleted || isNovelBookCompleted(winner)
+            ? pickEarliestPositive(existing.completedAt, inc.completedAt, winner.updatedAt) ||
+              winner.updatedAt
+            : winner.completedAt,
         updatedAt: Math.max(inc.updatedAt ?? 0, existing.updatedAt ?? 0),
       };
       changed = true;
@@ -1906,9 +1918,35 @@ export function findExistingProgressForBook(
   return null;
 }
 
+export function isNovelBookCompleted(book: {
+  isCompleted?: boolean;
+  completionOverridden?: boolean;
+  currentChapter: number;
+  scrollRatio: number;
+  chapterCount?: number;
+  chapters?: { length: number };
+}): boolean {
+  if (book.isCompleted === true) return true;
+  if (book.completionOverridden && book.isCompleted === false) return false;
+  const totalChapters =
+    typeof book.chapterCount === 'number'
+      ? book.chapterCount
+      : (book.chapters?.length ?? 0);
+  if (totalChapters <= 0) return false;
+  const clampedRatio = Math.min(1, Math.max(0, book.scrollRatio || 0));
+  if (book.currentChapter >= totalChapters - 1 && clampedRatio >= 0.96) {
+    return true;
+  }
+  const overallPct = Math.round(
+    ((book.currentChapter + clampedRatio) / totalChapters) * 100
+  );
+  return overallPct >= 100;
+}
+
 function bookToProgressSnapshot(book: StoredNovelBook): NovelProgressSnapshot {
   const startedAt =
     pickEarliestPositive(book.startedAt, book.updatedAt) || book.updatedAt;
+  const completed = isNovelBookCompleted(book);
   return {
     storageKey: book.storageKey,
     catalogItemId: book.catalogItemId,
@@ -1927,6 +1965,9 @@ function bookToProgressSnapshot(book: StoredNovelBook): NovelProgressSnapshot {
       startedAt > 0 ? [toLocalDateKey(startedAt)] : undefined,
       book.updatedAt > 0 ? [toLocalDateKey(book.updatedAt)] : undefined
     ),
+    isCompleted: completed,
+    completedAt: completed ? book.completedAt || book.updatedAt : undefined,
+    completionOverridden: book.completionOverridden,
     updatedAt: book.updatedAt,
   };
 }
@@ -2022,6 +2063,10 @@ function reconcileBookWithMirror(
           : book.bookmarks,
       startedAt: mergedStartedAt,
       readDates: mergedReadDates,
+      isCompleted: snap.isCompleted ?? book.isCompleted,
+      completedAt: snap.completedAt ?? book.completedAt,
+      completionOverridden:
+        snap.completionOverridden ?? book.completionOverridden,
       updatedAt: snap.updatedAt,
     },
     updatedFromMirror: true,
@@ -2191,12 +2236,23 @@ function mergeDuplicateBooks(group: StoredNovelBook[]): StoredNovelBook {
   }
   mergedBookmarks.sort((a, b) => b.createdAt - a.createdAt);
 
+  const bestCoverSource =
+    [...group]
+      .filter((b) => Boolean(b.coverDataUrl))
+      .sort((a, b) => {
+        if (Boolean(b.coverHdV2) !== Boolean(a.coverHdV2)) {
+          return b.coverHdV2 ? 1 : -1;
+        }
+        return (b.coverDataUrl?.length ?? 0) - (a.coverDataUrl?.length ?? 0);
+      })[0] ?? winner;
+
+  const mergedCompleted = isNovelBookCompleted(winner);
+
   return {
     ...winner,
     bookmarks: mergedBookmarks.slice(0, 80),
-    coverDataUrl:
-      winner.coverDataUrl ||
-      group.find((b) => Boolean(b.coverDataUrl))?.coverDataUrl,
+    coverDataUrl: bestCoverSource.coverDataUrl || winner.coverDataUrl,
+    coverHdV2: bestCoverSource.coverHdV2 || winner.coverHdV2,
     author: winner.author || group.find((b) => Boolean(b.author))?.author,
     catalogItemId:
       winner.catalogItemId ||
@@ -2212,6 +2268,14 @@ function mergeDuplicateBooks(group: StoredNovelBook[]): StoredNovelBook {
         b.updatedAt > 0 ? [toLocalDateKey(b.updatedAt)] : undefined
       )
     ),
+    isCompleted: mergedCompleted,
+    completedAt: mergedCompleted
+      ? pickEarliestPositive(
+          ...group.map((b) => b.completedAt),
+          winner.updatedAt
+        ) || winner.updatedAt
+      : undefined,
+    completionOverridden: winner.completionOverridden,
     updatedAt: Math.max(...group.map((b) => b.updatedAt)),
   };
 }
@@ -2280,6 +2344,19 @@ export async function listAllStoredNovelBooksFull(): Promise<StoredNovelBook[]> 
         dedupedList.push(merged);
       }
 
+      // Auto-upgrade legacy blurry 280px covers using embedded full-res chapter cover art
+      if (
+        typeof Image !== 'undefined' &&
+        typeof document !== 'undefined'
+      ) {
+        for (let i = 0; i < dedupedList.length; i += 1) {
+          const b = dedupedList[i];
+          if (b.coverHdV2) continue;
+          const upgraded = await maybeUpgradeLegacyBookCover(b);
+          dedupedList[i] = upgraded;
+        }
+      }
+
       return dedupedList;
     } catch {
       return [];
@@ -2308,6 +2385,7 @@ export async function listStoredNovelBooks(): Promise<StoredNovelSummary[]> {
       startedAt > 0 ? [toLocalDateKey(startedAt)] : undefined,
       b.updatedAt > 0 ? [toLocalDateKey(b.updatedAt)] : undefined
     );
+    const completed = isNovelBookCompleted(b);
     return {
       storageKey: b.storageKey,
       catalogItemId: b.catalogItemId,
@@ -2315,6 +2393,7 @@ export async function listStoredNovelBooks(): Promise<StoredNovelSummary[]> {
       author: b.author,
       fileName: b.fileName,
       coverDataUrl: b.coverDataUrl,
+      coverHdV2: b.coverHdV2,
       totalChars: b.totalChars,
       currentChapter: b.currentChapter,
       currentChapterTitle: b.chapters?.[b.currentChapter]?.title ?? '',
@@ -2324,6 +2403,12 @@ export async function listStoredNovelBooks(): Promise<StoredNovelSummary[]> {
       bookmarkCount: b.bookmarks?.length ?? 0,
       startedAt,
       readDates,
+      isCompleted: completed,
+      completedAt: completed
+        ? pickEarliestPositive(b.completedAt, snap?.completedAt, b.updatedAt) ||
+          b.updatedAt
+        : undefined,
+      completionOverridden: b.completionOverridden,
       updatedAt: b.updatedAt,
       chapterCount: b.chapters?.length ?? 0,
     };
@@ -2400,6 +2485,33 @@ export async function updateStoredNovelProgress(
     const snap = mirror[storageKey];
     const now = Math.max(Date.now(), (snap?.updatedAt ?? 0) + 1);
     const todayKey = toLocalDateKey(now);
+    const existing = await getStoredNovelBook(storageKey);
+    const totalChapters =
+      existing?.chapters?.length ?? snap?.chapterCount ?? 0;
+    const clampedRatio = Math.min(1, Math.max(0, scrollRatio || 0));
+    const reachedEnd =
+      totalChapters > 0 &&
+      ((currentChapter >= totalChapters - 1 && clampedRatio >= 0.96) ||
+        Math.round(((currentChapter + clampedRatio) / totalChapters) * 100) >=
+          100);
+    const prevOverridden =
+      existing?.completionOverridden ?? snap?.completionOverridden ?? false;
+    // Clear manual uncomplete override if user moved away from the end to re-read
+    const nextOverridden =
+      prevOverridden && reachedEnd ? true : false;
+    const prevCompleted =
+      existing?.isCompleted ?? snap?.isCompleted ?? false;
+    const nextCompleted = nextOverridden
+      ? false
+      : prevCompleted || reachedEnd;
+    const nextCompletedAt = nextCompleted
+      ? pickEarliestPositive(
+          existing?.completedAt,
+          snap?.completedAt,
+          now
+        ) || now
+      : undefined;
+
     if (snap) {
       saveNovelProgressSync({
         ...snap,
@@ -2409,10 +2521,12 @@ export async function updateStoredNovelProgress(
         startedAt:
           pickEarliestPositive(snap.startedAt, snap.updatedAt, now) || now,
         readDates: mergeReadDates(snap.readDates, [todayKey]),
+        isCompleted: nextCompleted,
+        completedAt: nextCompletedAt,
+        completionOverridden: nextOverridden,
         updatedAt: now,
       });
     }
-    const existing = await getStoredNovelBook(storageKey);
     if (!existing) return;
     const latestMirror = loadNovelProgressMirror()[storageKey];
     if (
@@ -2434,11 +2548,54 @@ export async function updateStoredNovelProgress(
           now
         ) || now,
       readDates: mergeReadDates(existing.readDates, snap?.readDates, [todayKey]),
+      isCompleted: nextCompleted,
+      completedAt: nextCompletedAt,
+      completionOverridden: nextOverridden,
       updatedAt: now,
     });
   } catch {
     // ignore background progress persistence errors
   }
+}
+
+export async function setStoredNovelCompleted(
+  storageKey: string,
+  completed: boolean
+): Promise<StoredNovelBook | null> {
+  const mirror = loadNovelProgressMirror();
+  const snap = mirror[storageKey];
+  const existing = await getStoredNovelBook(storageKey);
+  const now = Math.max(
+    Date.now(),
+    (existing?.updatedAt ?? 0) + 1,
+    (snap?.updatedAt ?? 0) + 1
+  );
+  const todayKey = toLocalDateKey(now);
+
+  if (!existing) {
+    if (snap) {
+      saveNovelProgressSync({
+        ...snap,
+        isCompleted: completed,
+        completedAt: completed ? snap.completedAt || now : undefined,
+        completionOverridden: !completed,
+        readDates: mergeReadDates(snap.readDates, [todayKey]),
+        updatedAt: now,
+      });
+    }
+    return null;
+  }
+
+  const updated: StoredNovelBook = {
+    ...existing,
+    isCompleted: completed,
+    completedAt: completed ? existing.completedAt || now : undefined,
+    completionOverridden: !completed,
+    readDates: mergeReadDates(existing.readDates, snap?.readDates, [todayKey]),
+    updatedAt: now,
+  };
+  await saveStoredNovelBook(updated);
+  return updated;
 }
 
 export async function addStoredNovelBookmark(
@@ -2828,39 +2985,146 @@ function decodeTextBuffer(buffer: ArrayBuffer): string {
   }
 }
 
+function measureImageDataUrl(
+  dataUrl: string
+): Promise<{ width: number; height: number } | null> {
+  if (!dataUrl || typeof Image === 'undefined') return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onerror = () => resolve(null);
+    img.onload = () =>
+      resolve({
+        width: img.naturalWidth || img.width || 0,
+        height: img.naturalHeight || img.height || 0,
+      });
+    img.src = dataUrl;
+  });
+}
+
 async function compressCoverDataUrl(
   rawDataUrl: string,
-  maxWidth = 280
+  maxWidth = 720
 ): Promise<string | undefined> {
   if (!rawDataUrl || rawDataUrl.length < 40) return undefined;
   if (rawDataUrl.startsWith('data:image/svg+xml')) {
-    return rawDataUrl.length <= 65000 ? rawDataUrl : undefined;
+    return rawDataUrl.length <= 180000 ? rawDataUrl : undefined;
   }
   return await new Promise<string | undefined>((resolve) => {
     const img = new Image();
     img.onerror = () =>
-      resolve(rawDataUrl.length <= 80000 ? rawDataUrl : undefined);
+      resolve(rawDataUrl.length <= 280000 ? rawDataUrl : undefined);
     img.onload = () => {
       try {
-        const scale = Math.min(1, maxWidth / Math.max(1, img.width));
-        const width = Math.max(1, Math.round(img.width * scale));
-        const height = Math.max(1, Math.round(img.height * scale));
+        const srcW = Math.max(1, img.naturalWidth || img.width);
+        const srcH = Math.max(1, img.naturalHeight || img.height);
+        if (srcW <= maxWidth && rawDataUrl.length <= 320000) {
+          resolve(rawDataUrl);
+          return;
+        }
+        const scale = Math.min(1, maxWidth / srcW);
+        const width = Math.max(1, Math.round(srcW * scale));
+        const height = Math.max(1, Math.round(srcH * scale));
+
+        // Progressive 2x halving with high-quality smoothing keeps fine Japanese cover text crisp
+        let curSource: CanvasImageSource = img;
+        let curW = srcW;
+        let curH = srcH;
+        while (curW * 0.5 >= width * 1.15) {
+          const nextW = Math.max(width, Math.round(curW * 0.5));
+          const nextH = Math.max(height, Math.round(curH * 0.5));
+          const stepCanvas = document.createElement('canvas');
+          stepCanvas.width = nextW;
+          stepCanvas.height = nextH;
+          const stepCtx = stepCanvas.getContext('2d');
+          if (!stepCtx) break;
+          stepCtx.imageSmoothingEnabled = true;
+          stepCtx.imageSmoothingQuality = 'high';
+          stepCtx.drawImage(curSource, 0, 0, nextW, nextH);
+          curSource = stepCanvas;
+          curW = nextW;
+          curH = nextH;
+        }
+
         const canvas = document.createElement('canvas');
         canvas.width = width;
         canvas.height = height;
         const ctx = canvas.getContext('2d');
         if (!ctx) {
-          resolve(rawDataUrl.length <= 80000 ? rawDataUrl : undefined);
+          resolve(rawDataUrl.length <= 280000 ? rawDataUrl : undefined);
           return;
         }
-        ctx.drawImage(img, 0, 0, width, height);
-        resolve(canvas.toDataURL('image/jpeg', 0.78));
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(curSource, 0, 0, width, height);
+        resolve(canvas.toDataURL('image/jpeg', 0.91));
       } catch {
-        resolve(rawDataUrl.length <= 80000 ? rawDataUrl : undefined);
+        resolve(rawDataUrl.length <= 280000 ? rawDataUrl : undefined);
       }
     };
     img.src = rawDataUrl;
   });
+}
+
+const CHAPTER_EMBEDDED_IMAGE_RE =
+  /data:image\/(?:png|jpe?g|webp);base64,[A-Za-z0-9+/=]{300,}/gi;
+
+async function maybeUpgradeLegacyBookCover(
+  book: StoredNovelBook
+): Promise<StoredNovelBook> {
+  try {
+    const curDims = book.coverDataUrl
+      ? await measureImageDataUrl(book.coverDataUrl)
+      : null;
+    const curW = curDims?.width ?? 0;
+
+    // Already crisp HD (>= 520px wide) — mark checked so future loads skip straight through
+    if (curW >= 520) {
+      const flagged: StoredNovelBook = { ...book, coverHdV2: true };
+      await putBookRecordOnly(flagged);
+      return flagged;
+    }
+
+    const candidates: string[] = [];
+    const scanChapters = (book.chapters ?? []).slice(0, 4);
+    for (const ch of scanChapters) {
+      if (!ch?.html) continue;
+      CHAPTER_EMBEDDED_IMAGE_RE.lastIndex = 0;
+      let match: RegExpExecArray | null;
+      while ((match = CHAPTER_EMBEDDED_IMAGE_RE.exec(ch.html)) !== null) {
+        candidates.push(match[0]);
+        if (candidates.length >= 4) break;
+      }
+      if (candidates.length >= 4) break;
+    }
+
+    for (const rawCandidate of candidates) {
+      const dims = await measureImageDataUrl(rawCandidate);
+      if (!dims) continue;
+      // Pick genuine portrait/full-page cover art that is substantially sharper than the legacy 280px thumb
+      if (
+        dims.width >= 360 &&
+        dims.height >= dims.width * 0.85 &&
+        dims.width > curW + 60
+      ) {
+        const hdCover = await compressCoverDataUrl(rawCandidate, 720);
+        if (hdCover) {
+          const upgraded: StoredNovelBook = {
+            ...book,
+            coverDataUrl: hdCover,
+            coverHdV2: true,
+          };
+          await putBookRecordOnly(upgraded);
+          return upgraded;
+        }
+      }
+    }
+
+    const checked: StoredNovelBook = { ...book, coverHdV2: true };
+    await putBookRecordOnly(checked);
+    return checked;
+  } catch {
+    return book;
+  }
 }
 
 async function resolvePreservedProgress(
@@ -3120,7 +3384,7 @@ export async function parseNovelFile(
       try {
         const b64 = await coverEntry.async('base64');
         const rawCover = `data:${getMimeFromPath(coverPath)};base64,${b64}`;
-        coverDataUrl = await compressCoverDataUrl(rawCover, 280);
+        coverDataUrl = await compressCoverDataUrl(rawCover, 720);
       } catch {
         // ignore broken cover images
       }
@@ -3255,6 +3519,7 @@ export async function parseNovelFile(
     author: metaAuthor || undefined,
     fileName: file.name,
     coverDataUrl,
+    coverHdV2: Boolean(coverDataUrl),
     chapters,
     totalChars,
     currentChapter: preserved.currentChapter,

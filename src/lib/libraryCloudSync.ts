@@ -142,6 +142,10 @@ async function applyMergedSnapshotsToStoredBooks(
           snap.bookmarks.length >= (existing.bookmarks?.length ?? 0)
             ? snap.bookmarks
             : existing.bookmarks,
+        isCompleted: snap.isCompleted ?? existing.isCompleted,
+        completedAt: snap.completedAt ?? existing.completedAt,
+        completionOverridden:
+          snap.completionOverridden ?? existing.completionOverridden,
         updatedAt: snap.updatedAt,
       });
     }
@@ -250,7 +254,23 @@ export async function importFullLibraryBackup(
           (existing?.bookmarks?.length ?? 0)
             ? incomingBook.bookmarks
             : existing?.bookmarks,
-        coverDataUrl: incomingBook.coverDataUrl || existing?.coverDataUrl,
+        coverDataUrl:
+          (incomingBook.coverHdV2 && incomingBook.coverDataUrl) ||
+          (existing?.coverHdV2 && existing?.coverDataUrl) ||
+          ((incomingBook.coverDataUrl?.length ?? 0) >=
+          (existing?.coverDataUrl?.length ?? 0)
+            ? incomingBook.coverDataUrl
+            : existing?.coverDataUrl) ||
+          incomingBook.coverDataUrl ||
+          existing?.coverDataUrl,
+        coverHdV2: incomingBook.coverHdV2 || existing?.coverHdV2,
+        isCompleted: useIncomingProgress
+          ? (incomingBook.isCompleted ?? existing?.isCompleted)
+          : (existing?.isCompleted ?? incomingBook.isCompleted),
+        completedAt: incomingBook.completedAt || existing?.completedAt,
+        completionOverridden: useIncomingProgress
+          ? incomingBook.completionOverridden
+          : existing?.completionOverridden,
         updatedAt: Math.max(
           incomingBook.updatedAt ?? Date.now(),
           existing?.updatedAt ?? 0
