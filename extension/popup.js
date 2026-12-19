@@ -18,6 +18,7 @@ function renderState(res) {
   const pendingEl = document.getElementById('pendingNote');
   const optVideo = document.getElementById('optVideo');
   const optReading = document.getElementById('optReading');
+  const optBettermelonSync = document.getElementById('optBettermelonSync');
   const optHud = document.getElementById('optHud');
 
   if (!res || !res.ok) return;
@@ -25,6 +26,7 @@ function renderState(res) {
   if (res.settings) {
     optVideo.checked = res.settings.autoVideo !== false;
     optReading.checked = res.settings.autoReading !== false;
+    optBettermelonSync.checked = res.settings.autoSyncBettermelon !== false;
     optHud.checked = res.settings.showHud !== false;
   }
 
@@ -50,10 +52,44 @@ function renderState(res) {
     btnFlush.disabled = true;
   }
 
+  const pendingParts = [];
+  if (res.pendingCount > 0) {
+    pendingParts.push(`${res.pendingCount} log menunggu sinkron`);
+  }
+  if ((res.pendingEpisodeCount || 0) > 0) {
+    pendingParts.push(`${res.pendingEpisodeCount} episode menunggu sinkron`);
+  }
   pendingEl.textContent =
-    res.pendingCount > 0
-      ? `${res.pendingCount} log menunggu sinkron ke Dashboard Philia.`
+    pendingParts.length > 0
+      ? `${pendingParts.join(' • ')} ke Dashboard Philia.`
       : 'Semua log tersinkron saat tab Dashboard terbuka.';
+}
+
+let activeBettermelonUrl = '';
+let lastEpisodeNote = '';
+
+function refreshActiveTabInfo() {
+  try {
+    chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+      const tab = tabs && tabs[0];
+      const url = tab && tab.url ? String(tab.url) : '';
+      const match = url.match(/^https?:\/\/bettermelon\.ru\/watch\/(\d+)\/(\d+)/i);
+      activeBettermelonUrl = match ? url : '';
+      const btn = document.getElementById('btnMarkEpisode');
+      const note = document.getElementById('episodeNote');
+      if (!btn || !note) return;
+      btn.disabled = !match;
+      if (match) {
+        if (!lastEpisodeNote) {
+          note.textContent = `Episode ${match[2]} siap ditandai selesai di Philia (Anime ID ${match[1]}).`;
+        }
+      } else {
+        note.textContent = 'Buka halaman tonton Bettermelon untuk menandai episode.';
+      }
+    });
+  } catch {
+    // ignore
+  }
 }
 
 function refresh() {
@@ -62,10 +98,31 @@ function refresh() {
 
 document.addEventListener('DOMContentLoaded', () => {
   refresh();
+  refreshActiveTabInfo();
   setInterval(refresh, 2000);
 
   document.getElementById('btnFlush').addEventListener('click', () => {
     chrome.runtime.sendMessage({ type: 'philia-flush-session' }, () => refresh());
+  });
+
+  document.getElementById('btnMarkEpisode').addEventListener('click', () => {
+    const note = document.getElementById('episodeNote');
+    chrome.runtime.sendMessage(
+      { type: 'philia-sync-active-episode' },
+      (res) => {
+        if (chrome.runtime.lastError) {
+          if (note) note.textContent = 'Gagal menghubungi background ekstensi.';
+          return;
+        }
+        if (res && res.ok) {
+          lastEpisodeNote = `Episode ${res.episode} masuk antrean sinkron. Buka Dashboard Philia agar tersimpan.`;
+          if (note) note.textContent = lastEpisodeNote;
+          refresh();
+        } else {
+          if (note) note.textContent = (res && res.error) || 'Gagal menandai episode.';
+        }
+      }
+    );
   });
 
   document.getElementById('btnPinTab').addEventListener('click', () => {
@@ -82,6 +139,7 @@ document.addEventListener('DOMContentLoaded', () => {
         settings: {
           autoVideo: document.getElementById('optVideo').checked,
           autoReading: document.getElementById('optReading').checked,
+          autoSyncBettermelon: document.getElementById('optBettermelonSync').checked,
           showHud: document.getElementById('optHud').checked,
         },
       },
@@ -91,5 +149,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
   document.getElementById('optVideo').addEventListener('change', saveSettings);
   document.getElementById('optReading').addEventListener('change', saveSettings);
+  document.getElementById('optBettermelonSync').addEventListener('change', saveSettings);
   document.getElementById('optHud').addEventListener('change', saveSettings);
 });

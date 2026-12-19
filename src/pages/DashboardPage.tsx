@@ -106,14 +106,17 @@ import {
   type PendingTrackedSession,
 } from '../lib/companionClient';
 import {
+  ackExtensionEpisodes,
   ackExtensionLogs,
   bridgeFetch,
+  claimExtensionEpisodes,
   claimExtensionLogs,
   flushExtensionLiveSession,
   getExtensionLiveState,
   type ExtensionLiveState,
   type ExtensionPendingLog,
 } from '../lib/localBridge';
+import { markWatchedEpisode } from '../lib/mediaCinematicDetails';
 import { composeLogNotesWithMeta, parseLogSourceAndMeta } from '../lib/mediaLogos';
 import {
   fetchAnkiTodayStats,
@@ -208,7 +211,7 @@ const MediaCatalogBrowser = lazy(() =>
     default: m.MediaCatalogBrowser,
   }))
 );
-import { pullCloudLibraryState, startLibraryCloudAutoSync } from '../lib/libraryCloudSync';
+import { pullCloudLibraryState, scheduleCloudLibraryPush, startLibraryCloudAutoSync } from '../lib/libraryCloudSync';
 import { PhiliaLogo } from '../components/PhiliaLogo';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { CATALOG_TOTAL } from '../lib/mediaCovers';
@@ -496,7 +499,9 @@ export const DashboardPage: React.FC = () => {
     useState<ExtensionLiveState | null>(null);
   const importedPendingIdsRef = useRef<Set<string>>(new Set());
   const importedExtIdsRef = useRef<Set<string>>(new Set());
+  const importedEpisodeMarkIdsRef = useRef<Set<string>>(new Set());
   const isSyncingExtensionRef = useRef(false);
+  const isSyncingEpisodesRef = useRef(false);
   const logsLoadedRef = useRef(false);
   const isPollingCompanionRef = useRef(false);
   const ankiSyncInFlightRef = useRef(false);
@@ -1327,6 +1332,56 @@ export const DashboardPage: React.FC = () => {
     }
   }, [user, refreshLeaderboard]);
 
+  // === Auto-sinkron episode selesai dari Bettermelon (ekstensi browser) ===
+  const syncExtensionEpisodes = useCallback(async () => {
+    if (!user || isSyncingEpisodesRef.current) return;
+    isSyncingEpisodesRef.current = true;
+    try {
+      const marks = await claimExtensionEpisodes();
+      const fresh = marks.filter(
+        (mark) =>
+          mark &&
+          mark.id &&
+          mark.mediaId &&
+          Number.isFinite(Number(mark.episode)) &&
+          !importedEpisodeMarkIdsRef.current.has(mark.id)
+      );
+      if (fresh.length === 0) return;
+
+      const ackIds: string[] = [];
+      let addedCount = 0;
+      let lastName = '';
+      let lastEpisode = 0;
+      for (const mark of fresh) {
+        importedEpisodeMarkIdsRef.current.add(mark.id);
+        const res = markWatchedEpisode(
+          String(mark.mediaId),
+          Number(mark.episode)
+        );
+        if (res.added) {
+          addedCount += 1;
+          lastName = mark.title || mark.mediaId;
+          lastEpisode = Number(mark.episode);
+        }
+        ackIds.push(mark.id);
+      }
+
+      if (addedCount > 0) {
+        scheduleCloudLibraryPush(user.id);
+        toast.success(
+          addedCount === 1
+            ? `${lastName} Episode ${lastEpisode} ditandai selesai dari Bettermelon!`
+            : `${addedCount} episode Bettermelon ditandai selesai!`
+        );
+      }
+      if (ackIds.length > 0) {
+        await ackExtensionEpisodes(ackIds);
+      }
+    } finally {
+      isSyncingEpisodesRef.current = false;
+    }
+  }, [user]);
+
   useEffect(() => {
     if (!user) return;
     let alive = true;
@@ -1341,6 +1396,11 @@ export const DashboardPage: React.FC = () => {
           logsLoadedRef.current
         ) {
           await syncExtensionLogs();
+          const refreshed = await getExtensionLiveState();
+          if (alive) setExtensionState(refreshed);
+        }
+        if (state?.ok && (state.pendingEpisodeCount ?? 0) > 0) {
+          await syncExtensionEpisodes();
           const refreshed = await getExtensionLiveState();
           if (alive) setExtensionState(refreshed);
         }
@@ -1366,7 +1426,7 @@ export const DashboardPage: React.FC = () => {
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [user, syncExtensionLogs]);
+  }, [user, syncExtensionLogs, syncExtensionEpisodes]);
 
   const handleFlushExtension = useCallback(async () => {
     const flushed = await flushExtensionLiveSession();

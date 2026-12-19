@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Philia — Immersion Tracker",
-  "version": "2.0.0",
-  "description": "Live tracking otomatis video anime, pembaca manga/novel (karakter & kata Jepang), floating HUD, dan jembatan AnkiConnect untuk Philia Tracker.",
+  "version": "2.1.0",
+  "description": "Live tracking otomatis video anime, sync progres nonton Bettermelon ke Philia Tracker, pembaca manga/novel (karakter & kata Jepang), floating HUD, dan jembatan AnkiConnect.",
   "permissions": ["storage", "tabs"],
   "host_permissions": [
     "http://127.0.0.1:41937/*",

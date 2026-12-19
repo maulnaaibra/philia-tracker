@@ -110,7 +110,7 @@
   </head>
   <body>
     <div class="header">
-      <span class="brand">Philia Tracker v2.0</span>
+      <span class="brand">Philia Tracker v2.1</span>
       <span class="badge" id="statusBadge">Memuat...</span>
     </div>
 
@@ -127,6 +127,12 @@
         </button>
         <button type="button" id="btnPinTab">Track Tab Ini</button>
       </div>
+      <div class="row">
+        <button type="button" id="btnMarkEpisode" disabled>
+          Tandai Episode Ini Selesai di Philia
+        </button>
+      </div>
+      <div class="muted" id="episodeNote" style="margin-top: 6px"></div>
     </div>
 
     <div class="card">
@@ -137,6 +143,10 @@
       <label class="toggle">
         <span>Auto-track Manga &amp; Novel (Kar/Kata)</span>
         <input type="checkbox" id="optReading" checked />
+      </label>
+      <label class="toggle">
+        <span>Sinkron Progres Nonton Bettermelon → Philia</span>
+        <input type="checkbox" id="optBettermelonSync" checked />
       </label>
       <label class="toggle">
         <span>Tampilkan Floating HUD Melayang</span>

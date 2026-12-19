@@ -1,12 +1,13 @@
-/* Philia Tracker Extension v2.0 - Content Script
+/* Philia Tracker Extension v2.1 - Content Script
  * 1) Semua frame (termasuk iframe pemutar anime): melacak <video> playing.
- * 2) Top frame (non-Philia): deteksi situs anime/manga/novel, hitung karakter &
+ * 2) Top frame (Bettermelon watch): parsing animeId + episode + judul untuk auto-sync.
+ * 3) Top frame (non-Philia): deteksi situs anime/manga/novel, hitung karakter &
  *    kata Jepang live (Intl.Segmenter), deteksi OCR Mokuro/Manatan/clipboard, dan
  *    tampilkan Floating HUD pill yang bisa digeser & disimpan 1-klik.
- * 3) Top frame (halaman Philia): jembatan postMessage <-> service worker.
+ * 4) Top frame (halaman Philia): jembatan postMessage <-> service worker.
  */
 
-const EXT_VERSION = '2.0.0';
+const EXT_VERSION = '2.1.0';
 
 function detectBrowserName() {
   const ua = navigator.userAgent || '';
@@ -127,6 +128,7 @@ function detectBrowserName() {
         'get-live-state': 'philia-get-live-state',
         'flush-live-session': 'philia-flush-session',
         'claim-ext-logs': 'philia-claim-logs',
+        'claim-ext-episodes': 'philia-claim-episodes',
       };
 
       if (data.kind && passthroughTypes[data.kind]) {
@@ -175,6 +177,24 @@ function detectBrowserName() {
           );
         } catch {
           reply({ kind: 'ack-ext-logs-response', id: data.id, ok: false });
+        }
+        return;
+      }
+
+      if (data.kind === 'ack-ext-episodes') {
+        try {
+          chrome.runtime.sendMessage(
+            { type: 'philia-ack-episodes', ids: data.ids || [] },
+            (res) => {
+              reply({
+                kind: 'ack-ext-episodes-response',
+                id: data.id,
+                ...(res || { ok: true }),
+              });
+            }
+          );
+        } catch {
+          reply({ kind: 'ack-ext-episodes-response', id: data.id, ok: false });
         }
         return;
       }
@@ -294,6 +314,60 @@ function detectBrowserName() {
     if (mCh) return Number(mCh[1]) || null;
     const mEp = String(text || '').match(/(?:episode|ep\.?|S\d+E)(\d{1,4})/i);
     return mEp ? Number(mEp[1]) || null : null;
+  }
+
+  function parseBettermelonWatch() {
+    if (!/(^|\.)bettermelon\.ru$/i.test(location.hostname)) return null;
+    const match = String(location.pathname || '').match(
+      /^\/watch\/(\d+)(?:\/(\d+))?\/?$/i
+    );
+    if (!match) return null;
+    const anilistId = Number(match[1]);
+    const episode = Number(match[2] || 1);
+    if (!Number.isFinite(anilistId) || anilistId <= 0) return null;
+    if (!Number.isFinite(episode) || episode <= 0) return null;
+    return {
+      anilistId,
+      episode,
+      mediaId: `bm-${anilistId}`,
+    };
+  }
+
+  function extractBettermelonAnimeTitle(anilistId) {
+    try {
+      const scripts = document.querySelectorAll('script:not([src])');
+      const needle = `\\"anime\\":{\\"id\\":${anilistId},`;
+      for (const sc of scripts) {
+        const text = sc.textContent || '';
+        const idx = text.indexOf(needle);
+        if (idx < 0) continue;
+        const segment = text.slice(idx, idx + 1200);
+        const tl = segment.match(
+          /\\"title\\":\{\\"english\\":\\"([^"\\]*)\\",\\"romaji\\":\\"([^"\\]*)\\"/
+        );
+        if (tl) {
+          const title = (tl[1] || tl[2] || '').trim();
+          if (title) return title;
+        }
+        const romaji = segment.match(/\\"romaji\\":\\"([^"\\]*)\\"/);
+        if (romaji && romaji[1].trim()) return romaji[1].trim();
+      }
+    } catch {
+      // ignore parse failures
+    }
+    try {
+      const og = document.querySelector('meta[property="og:title"]');
+      const ogContent = og && og.getAttribute('content');
+      if (ogContent && ogContent.trim()) return ogContent.trim();
+    } catch {
+      // ignore
+    }
+    const docTitle = String(document.title || '')
+      .replace(/^\s*\(\d+\)\s*/, '')
+      .replace(/\s*[-—|]\s*bettermelon.*$/i, '')
+      .trim();
+    if (docTitle && docTitle.toLowerCase() !== 'bettermelon') return docTitle;
+    return '';
   }
 
   const seenHashes = new Set();
@@ -566,8 +640,16 @@ function detectBrowserName() {
     if (!prof && !manualPinned) return;
     const isActive =
       !document.hidden && Date.now() - lastInputAt < 65000;
-    const cleanTitle = cleanPageTitle(document.title);
-    const num = extractChapterOrEpisode(`${cleanTitle} ${location.pathname}`);
+    const bettermelon = parseBettermelonWatch();
+    const bettermelonTitle = bettermelon
+      ? extractBettermelonAnimeTitle(bettermelon.anilistId)
+      : '';
+    const cleanTitle = bettermelon
+      ? bettermelonTitle || 'Bettermelon'
+      : cleanPageTitle(document.title);
+    const num = bettermelon
+      ? bettermelon.episode
+      : extractChapterOrEpisode(`${cleanTitle} ${location.pathname}`);
     const payload = {
       url: location.href,
       title: cleanTitle,
@@ -579,9 +661,16 @@ function detectBrowserName() {
       chars: totalCharsRead,
       words: totalWordsRead,
       pages: totalPagesRead,
-      episode: prof?.category === 'anime' ? num : null,
+      episode: bettermelon
+        ? bettermelon.episode
+        : prof?.category === 'anime'
+          ? num
+          : null,
       chapter: prof?.category === 'manga' || prof?.category === 'light_novel' ? num : null,
       manualPinned,
+      anilistId: bettermelon ? bettermelon.anilistId : null,
+      mediaId: bettermelon ? bettermelon.mediaId : null,
+      watchTitle: bettermelonTitle || null,
     };
 
     try {

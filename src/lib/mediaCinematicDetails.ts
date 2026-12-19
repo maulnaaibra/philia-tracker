@@ -137,6 +137,25 @@ export function toggleWatchedEpisode(
   return savedMap[itemId] ?? [];
 }
 
+/** Tandai satu episode selesai tanpa toggle (idempoten, untuk auto-sync). */
+export function markWatchedEpisode(
+  itemId: string,
+  episodeNumber: number
+): { episodes: number[]; added: boolean } {
+  if (!itemId || !Number.isFinite(episodeNumber) || episodeNumber <= 0) {
+    return { episodes: [], added: false };
+  }
+  const map = loadWatchedEpisodesMap();
+  const current = Array.isArray(map[itemId]) ? map[itemId] : [];
+  if (current.includes(episodeNumber)) {
+    return { episodes: current, added: false };
+  }
+  const next = [...current, episodeNumber].sort((a, b) => a - b);
+  map[itemId] = next;
+  const savedMap = saveWatchedEpisodesMap(map);
+  return { episodes: savedMap[itemId] ?? next, added: true };
+}
+
 function stripHtmlTags(raw?: string | null): string {
   if (!raw) return '';
   return raw

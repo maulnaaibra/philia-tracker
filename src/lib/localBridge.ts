@@ -50,16 +50,27 @@ export interface ExtensionPendingLog {
   updated_at?: number;
 }
 
+export interface ExtensionEpisodeMark {
+  id: string;
+  mediaId: string;
+  anilistId: number;
+  episode: number;
+  title: string;
+  ts?: number;
+}
+
 export interface ExtensionLiveState {
   ok: boolean;
   version?: string;
   liveSession: ExtensionLiveSession | null;
   pendingCount: number;
+  pendingEpisodeCount?: number;
   agentOnline?: boolean;
   settings?: {
     autoVideo?: boolean;
     autoReading?: boolean;
     showHud?: boolean;
+    autoSyncBettermelon?: boolean;
   };
 }
 
@@ -158,6 +169,7 @@ export async function getExtensionLiveState(): Promise<ExtensionLiveState | null
         : extensionVersion ?? undefined,
     liveSession: (res.liveSession as ExtensionLiveSession | null) ?? null,
     pendingCount: Number(res.pendingCount) || 0,
+    pendingEpisodeCount: Number(res.pendingEpisodeCount) || 0,
     agentOnline: Boolean(res.agentOnline),
     settings:
       (res.settings as ExtensionLiveState['settings']) ?? undefined,
@@ -188,6 +200,22 @@ export async function claimExtensionLogs(): Promise<ExtensionPendingLog[]> {
 export async function ackExtensionLogs(ids: string[]): Promise<boolean> {
   if (!ids.length || !(await hasPhiliaExtension())) return false;
   const res = await sendRaw({ kind: 'ack-ext-logs', ids }, 2000);
+  return Boolean(res && res.ok);
+}
+
+/** Ambil antrean episode selesai dari auto-sync Bettermelon. */
+export async function claimExtensionEpisodes(): Promise<
+  ExtensionEpisodeMark[]
+> {
+  if (!(await hasPhiliaExtension())) return [];
+  const res = await sendRaw({ kind: 'claim-ext-episodes' }, 2000);
+  if (!res || !res.ok || !Array.isArray(res.episodes)) return [];
+  return res.episodes as ExtensionEpisodeMark[];
+}
+
+export async function ackExtensionEpisodes(ids: string[]): Promise<boolean> {
+  if (!ids.length || !(await hasPhiliaExtension())) return false;
+  const res = await sendRaw({ kind: 'ack-ext-episodes', ids }, 2000);
   return Boolean(res && res.ok);
 }
 

@@ -1,26 +1,29 @@
-/* Philia Tracker v2.0 - Background Service Worker
+/* Philia Tracker v2.1 - Background Service Worker
  * 1) Menggabungkan state video (termasuk iframe) + bacaan manga/novel per tab.
  * 2) Menyimpan sesi live & pending logs di chrome.storage.local (jalan walau tanpa agent PC).
- * 3) Meneruskan state tab pemenang ke agent PC (127.0.0.1:41937) bila aktif.
- * 4) Jembatan request ke localhost (AnkiConnect / agent) untuk Chrome 141+.
+ * 3) Antrean tanda episode selesai dari Bettermelon untuk disinkronkan ke timeline Philia.
+ * 4) Meneruskan state tab pemenang ke agent PC (127.0.0.1:41937) bila aktif.
+ * 5) Jembatan request ke localhost (AnkiConnect / agent) untuk Chrome 141+.
  */
 
 const AGENT_URL = 'http://127.0.0.1:41937/media-state';
 const LOCAL_URL_RE = /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//i;
 const FETCH_TIMEOUT_MS = 12000;
-const EXT_VERSION = '2.0.0';
+const EXT_VERSION = '2.1.0';
 const TAB_STALE_MS = 35000;
 
 const DEFAULT_SETTINGS = {
   autoVideo: true,
   autoReading: true,
   showHud: true,
+  autoSyncBettermelon: true,
 };
 
 const tabStates = new Map();
 let settings = { ...DEFAULT_SETTINGS };
 let liveSession = null;
 let pendingLogs = [];
+let pendingEpisodeMarks = [];
 let agentOnline = false;
 let agentLastOkAt = 0;
 let storageLoaded = false;
@@ -40,6 +43,7 @@ async function ensureStorageLoaded() {
       'philia_settings',
       'philia_live_session',
       'philia_pending_logs',
+      'philia_pending_episodes',
     ]);
     if (res.philia_settings && typeof res.philia_settings === 'object') {
       settings = { ...DEFAULT_SETTINGS, ...res.philia_settings };
@@ -49,6 +53,9 @@ async function ensureStorageLoaded() {
     }
     if (Array.isArray(res.philia_pending_logs)) {
       pendingLogs = res.philia_pending_logs;
+    }
+    if (Array.isArray(res.philia_pending_episodes)) {
+      pendingEpisodeMarks = res.philia_pending_episodes;
     }
   } catch {
     // ignore storage errors
@@ -61,6 +68,7 @@ async function persistLiveAndPending() {
     await chrome.storage.local.set({
       philia_live_session: liveSession,
       philia_pending_logs: pendingLogs.slice(-100),
+      philia_pending_episodes: pendingEpisodeMarks.slice(-200),
       philia_settings: settings,
     });
   } catch {
@@ -100,6 +108,10 @@ function getTabRecord(tabId) {
     pages: 0,
     episode: null,
     chapter: null,
+    anilistId: null,
+    watchTitle: null,
+    watchKey: null,
+    syncedWatchKey: null,
     active: false,
     manualPinned: false,
     video: { playing: false, currentTime: 0, duration: 0, ts: 0 },
@@ -108,6 +120,73 @@ function getTabRecord(tabId) {
   };
   tabStates.set(tabId, fresh);
   return fresh;
+}
+
+function parseBettermelonWatchUrl(rawUrl) {
+  try {
+    const u = new URL(String(rawUrl || ''));
+    if (!/(^|\.)bettermelon\.ru$/i.test(u.hostname)) return null;
+    const match = u.pathname.match(/^\/watch\/(\d+)(?:\/(\d+))?\/?$/i);
+    if (!match) return null;
+    const anilistId = Number(match[1]);
+    const episode = Number(match[2] || 1);
+    if (!Number.isFinite(anilistId) || anilistId <= 0) return null;
+    if (!Number.isFinite(episode) || episode <= 0) return null;
+    return {
+      anilistId,
+      episode,
+      mediaId: `bm-${anilistId}`,
+      watchKey: `${anilistId}:${episode}`,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function queueEpisodeMark(rec, watch) {
+  if (!watch) return false;
+  const alreadyQueued = pendingEpisodeMarks.some(
+    (m) => m.mediaId === watch.mediaId && Number(m.episode) === watch.episode
+  );
+  if (alreadyQueued) return false;
+  const rawTitle = String(rec?.watchTitle || rec?.title || 'Bettermelon')
+    .replace(/\s*\((?:episode|eps?\.?)\s*\d+\)\s*$/i, '')
+    .trim();
+  const mark = {
+    id: `ep-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    mediaId: watch.mediaId,
+    anilistId: watch.anilistId,
+    episode: watch.episode,
+    title: rawTitle && rawTitle.toLowerCase() !== 'bettermelon' ? rawTitle : 'Bettermelon',
+    ts: Date.now(),
+  };
+  pendingEpisodeMarks.push(mark);
+  if (pendingEpisodeMarks.length > 200) {
+    pendingEpisodeMarks = pendingEpisodeMarks.slice(-200);
+  }
+  return true;
+}
+
+function checkBettermelonProgress(rec, now) {
+  if (!settings.autoSyncBettermelon) return false;
+  if (!rec || !rec.anilistId || !rec.episode) return false;
+  const v = rec.video;
+  if (!v || !v.ts || now - v.ts > 15000) return false;
+  const duration = Number(v.duration) || 0;
+  const time = Number(v.currentTime) || 0;
+  const nearEnd = duration > 60 ? time >= duration * 0.85 : time >= 20 * 60;
+  if (!nearEnd) return false;
+  const watchKey = `${rec.anilistId}:${rec.episode}`;
+  if (rec.syncedWatchKey === watchKey) return false;
+  const queued = queueEpisodeMark(rec, {
+    anilistId: rec.anilistId,
+    episode: rec.episode,
+    mediaId: `bm-${rec.anilistId}`,
+    watchKey,
+  });
+  rec.syncedWatchKey = watchKey;
+  rec.updatedAt = Date.now();
+  return queued;
 }
 
 function computeTabSnapshot(rec, now) {
@@ -336,6 +415,9 @@ async function syncAgentMediaState(winningSnap) {
 async function runTicker() {
   await ensureStorageLoaded();
   const now = Date.now();
+  for (const rec of tabStates.values()) {
+    checkBettermelonProgress(rec, now);
+  }
   const winner = await selectWinningTabSnapshot();
 
   if (winner) {
@@ -468,6 +550,26 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (p.episode) rec.episode = Number(p.episode);
     if (p.chapter) rec.chapter = Number(p.chapter);
     if (typeof p.manualPinned === 'boolean') rec.manualPinned = p.manualPinned;
+    const nextAnilistId =
+      p.anilistId && Number.isFinite(Number(p.anilistId))
+        ? Number(p.anilistId)
+        : null;
+    const nextEpisode =
+      p.episode && Number.isFinite(Number(p.episode))
+        ? Number(p.episode)
+        : null;
+    const nextWatchKey =
+      nextAnilistId && nextEpisode ? `${nextAnilistId}:${nextEpisode}` : null;
+    if (rec.watchKey && nextWatchKey && rec.watchKey !== nextWatchKey) {
+      rec.video = { playing: false, currentTime: 0, duration: 0, ts: 0 };
+      rec.syncedWatchKey = null;
+    }
+    rec.anilistId = nextAnilistId;
+    rec.watchKey = nextWatchKey;
+    rec.watchTitle =
+      typeof p.watchTitle === 'string' && p.watchTitle.trim()
+        ? p.watchTitle.trim().slice(0, 200)
+        : null;
     rec.pageTs = Date.now();
     rec.updatedAt = Date.now();
     sendResponse({ ok: true });
@@ -509,6 +611,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         liveSession,
         tabSession: hudInfo,
         pendingCount: pendingLogs.length,
+        pendingEpisodeCount: pendingEpisodeMarks.length,
         settings,
         agentOnline,
       });
@@ -554,6 +657,82 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       pendingLogs = pendingLogs.filter((l) => !ackIds.has(l.id));
       await persistLiveAndPending();
       sendResponse({ ok: true, remaining: pendingLogs.length });
+    })();
+    return true;
+  }
+
+  if (message.type === 'philia-claim-episodes') {
+    void (async () => {
+      await ensureStorageLoaded();
+      sendResponse({
+        ok: true,
+        episodes: pendingEpisodeMarks.slice(),
+      });
+    })();
+    return true;
+  }
+
+  if (message.type === 'philia-ack-episodes') {
+    void (async () => {
+      await ensureStorageLoaded();
+      const ackIds = new Set(Array.isArray(message.ids) ? message.ids : []);
+      pendingEpisodeMarks = pendingEpisodeMarks.filter(
+        (m) => !ackIds.has(m.id)
+      );
+      await persistLiveAndPending();
+      sendResponse({ ok: true, remaining: pendingEpisodeMarks.length });
+    })();
+    return true;
+  }
+
+  if (message.type === 'philia-sync-active-episode') {
+    void (async () => {
+      await ensureStorageLoaded();
+      let tab = null;
+      try {
+        const tabs = await chrome.tabs.query({
+          active: true,
+          lastFocusedWindow: true,
+        });
+        tab = tabs?.[0] ?? null;
+      } catch {
+        tab = null;
+      }
+      if (!tab || typeof tab.id !== 'number') {
+        sendResponse({ ok: false, error: 'Tab aktif tidak ditemukan' });
+        return;
+      }
+      const rec = tabStates.get(tab.id);
+      const watch = parseBettermelonWatchUrl(tab.url || rec?.url || '');
+      if (!watch) {
+        sendResponse({
+          ok: false,
+          error: 'Buka halaman tonton Bettermelon dulu',
+        });
+        return;
+      }
+      let queued = queueEpisodeMark(rec, watch);
+      if (rec) {
+        rec.anilistId = watch.anilistId;
+        rec.episode = watch.episode;
+        rec.watchKey = watch.watchKey;
+        rec.syncedWatchKey = watch.watchKey;
+      }
+      // Kalau episode sudah pernah diantrekan, pastikan tetap dilaporkan sukses.
+      if (!queued) {
+        const already = pendingEpisodeMarks.some(
+          (m) => m.mediaId === watch.mediaId && Number(m.episode) === watch.episode
+        );
+        queued = already;
+      }
+      await persistLiveAndPending();
+      sendResponse({
+        ok: true,
+        queued,
+        pendingEpisodeCount: pendingEpisodeMarks.length,
+        mediaId: watch.mediaId,
+        episode: watch.episode,
+      });
     })();
     return true;
   }
