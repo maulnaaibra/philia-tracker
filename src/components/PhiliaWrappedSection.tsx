@@ -2186,9 +2186,12 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                         backdropFilter: 'blur(16px) saturate(130%)',
                         WebkitBackdropFilter: 'blur(16px) saturate(130%)',
                       }}
-                      className="pw-poster-emerge relative rounded-3xl border border-white/20 p-5 space-y-4 shadow-2xl"
+                      className="pw-poster-emerge relative rounded-3xl border border-white/20 p-5 shadow-2xl"
                     >
-                      <div className="absolute inset-0 rounded-[inherit] overflow-hidden pointer-events-none">
+                      <div
+                        data-testid="wrapped-poster-bg"
+                        className="absolute inset-0 rounded-[inherit] overflow-hidden pointer-events-none"
+                      >
                         <div
                           className="absolute -inset-[28%] pointer-events-none pw-ambient-drift"
                           style={{
@@ -2200,121 +2203,123 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                           WRAPPED_VISUAL_STYLES.ocean
                         ).fluted && <div className="pw-fluted-glass" />}
                         <div className="pw-denoise-grain" />
-                        <div className="pw-poster-sheen" />
+                        <div key={cardTheme} className="pw-poster-sheen" />
                       </div>
-                      <div
-                        className="pw-poster-item relative z-10 flex items-center justify-between"
-                        style={{ animationDelay: '0.16s' }}
-                      >
-                        <span
-                          className="inline-flex items-center gap-2 text-[11px] font-mono font-bold"
-                          style={{ color: wrappedPalette.accent, opacity: 0.8 }}
+                      <div className="relative z-10 space-y-4">
+                        <div
+                          className="pw-poster-item flex items-center justify-between"
+                          style={{ animationDelay: '0.26s' }}
                         >
                           <span
-                            data-testid="wrapped-philia-logo-poster"
-                            className="inline-flex shrink-0"
+                            className="inline-flex items-center gap-2 text-[11px] font-mono font-bold"
+                            style={{ color: wrappedPalette.accent, opacity: 0.8 }}
                           >
-                            <PhiliaLogo
-                              className="w-5 h-5 rounded-md"
-                              withShadow={false}
-                            />
+                            <span
+                              data-testid="wrapped-philia-logo-poster"
+                              className="inline-flex shrink-0"
+                            >
+                              <PhiliaLogo
+                                className="w-5 h-5 rounded-md"
+                                withShadow={false}
+                              />
+                            </span>
+                            <span>PHILIA WRAPPED {summary.year}</span>
                           </span>
-                          <span>PHILIA WRAPPED {summary.year}</span>
-                        </span>
-                        <span
-                          className="text-[10px] font-black px-2.5 py-0.5 rounded-md bg-white/10 border border-white/25 backdrop-blur-sm"
-                          style={{ color: wrappedPalette.accent }}
-                        >
-                          {summary.jlptLevel}
-                        </span>
-                      </div>
-
-                      <div
-                        className="pw-poster-item relative z-10"
-                        style={{ animationDelay: '0.24s' }}
-                      >
-                        <div
-                          className="text-2xl font-black truncate"
-                          style={{ color: wrappedPalette.accent }}
-                        >
-                          {summary.userName}
-                        </div>
-                        <div
-                          className="text-xs"
-                          style={{ color: wrappedPalette.accent, opacity: 0.7 }}
-                        >
-                          {summary.persona.title}
-                        </div>
-                      </div>
-
-                      <div
-                        className="pw-poster-item relative z-10 grid grid-cols-3"
-                        style={{ animationDelay: '0.32s' }}
-                      >
-                        {[
-                          { value: `${summary.totalHours}j`, label: 'Durasi' },
-                          {
-                            value: `${summary.longestStreak}h`,
-                            label: 'Streak',
-                          },
-                          {
-                            value: `${(summary.totalChars / 1000).toFixed(1)}k`,
-                            label: 'Kar JP',
-                          },
-                        ].map((stat, idx) => (
-                          <div
-                            key={stat.label}
-                            className={`px-2 py-1 text-center ${
-                              idx > 0 ? 'border-l' : ''
-                            }`}
-                            style={{ borderColor: 'rgba(255,255,255,0.14)' }}
+                          <span
+                            className="text-[10px] font-black px-2.5 py-0.5 rounded-md bg-white/10 border border-white/25 backdrop-blur-sm"
+                            style={{ color: wrappedPalette.accent }}
                           >
-                            <div
-                              className="text-xl font-black leading-tight"
-                              style={{ color: wrappedPalette.accent }}
-                            >
-                              {stat.value}
-                            </div>
-                            <div
-                              className="text-[10px] font-semibold uppercase tracking-[0.18em]"
-                              style={{
-                                color: wrappedPalette.accent,
-                                opacity: 0.5,
-                              }}
-                            >
-                              {stat.label}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
+                            {summary.jlptLevel}
+                          </span>
+                        </div>
 
-                      <div className="relative z-10 space-y-1.5 pt-1">
-                        {summary.topMedia.slice(0, 3).map((m, mIdx) => (
+                        <div
+                          className="pw-poster-item"
+                          style={{ animationDelay: '0.38s' }}
+                        >
                           <div
-                            key={`${m.rank}-${m.title}`}
-                            className="pw-poster-item flex items-center justify-between text-xs"
-                            style={{ animationDelay: `${0.40 + mIdx * 0.06}s` }}
+                            className="text-2xl font-black truncate"
+                            style={{ color: wrappedPalette.accent }}
                           >
-                            <span
-                              className="font-bold truncate max-w-[230px]"
-                              style={{
-                                color: wrappedPalette.accent,
-                                opacity: 0.92,
-                              }}
-                            >
-                              #{m.rank} {m.title}
-                            </span>
-                            <span
-                              className="font-mono"
-                              style={{
-                                color: wrappedPalette.accent,
-                                opacity: 0.6,
-                              }}
-                            >
-                              {m.minutes}m
-                            </span>
+                            {summary.userName}
                           </div>
-                        ))}
+                          <div
+                            className="text-xs"
+                            style={{ color: wrappedPalette.accent, opacity: 0.7 }}
+                          >
+                            {summary.persona.title}
+                          </div>
+                        </div>
+
+                        <div
+                          className="pw-poster-item grid grid-cols-3"
+                          style={{ animationDelay: '0.50s' }}
+                        >
+                          {[
+                            { value: `${summary.totalHours}j`, label: 'Durasi' },
+                            {
+                              value: `${summary.longestStreak}h`,
+                              label: 'Streak',
+                            },
+                            {
+                              value: `${(summary.totalChars / 1000).toFixed(1)}k`,
+                              label: 'Kar JP',
+                            },
+                          ].map((stat, idx) => (
+                            <div
+                              key={stat.label}
+                              className={`px-2 py-1 text-center ${
+                                idx > 0 ? 'border-l' : ''
+                              }`}
+                              style={{ borderColor: 'rgba(255,255,255,0.14)' }}
+                            >
+                              <div
+                                className="text-xl font-black leading-tight"
+                                style={{ color: wrappedPalette.accent }}
+                              >
+                                {stat.value}
+                              </div>
+                              <div
+                                className="text-[10px] font-semibold uppercase tracking-[0.18em]"
+                                style={{
+                                  color: wrappedPalette.accent,
+                                  opacity: 0.5,
+                                }}
+                              >
+                                {stat.label}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+
+                        <div className="space-y-1.5 pt-1">
+                          {summary.topMedia.slice(0, 3).map((m, mIdx) => (
+                            <div
+                              key={`${m.rank}-${m.title}`}
+                              className="pw-poster-item flex items-center justify-between text-xs"
+                              style={{ animationDelay: `${0.64 + mIdx * 0.10}s` }}
+                            >
+                              <span
+                                className="font-bold truncate max-w-[230px]"
+                                style={{
+                                  color: wrappedPalette.accent,
+                                  opacity: 0.92,
+                                }}
+                              >
+                                #{m.rank} {m.title}
+                              </span>
+                              <span
+                                className="font-mono"
+                                style={{
+                                  color: wrappedPalette.accent,
+                                  opacity: 0.6,
+                                }}
+                              >
+                                {m.minutes}m
+                              </span>
+                            </div>
+                          ))}
+                        </div>
                       </div>
                     </div>
 

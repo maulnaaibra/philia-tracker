@@ -2174,16 +2174,20 @@ html[data-theme="dark"] .app-surface .bg-slate-100 {
 @keyframes pwPosterEmerge {
   0% {
     opacity: 0;
-    transform: perspective(1200px) translate3d(0, 24px, 0) rotateX(6deg) scale(0.96);
+    transform: perspective(1000px) translate3d(0, 64px, -40px) rotateX(18deg) rotateY(-5deg) scale(0.86);
+  }
+  58% {
+    opacity: 1;
+    transform: perspective(1000px) translate3d(0, -4px, 6px) rotateX(-1.5deg) rotateY(1deg) scale(1.015);
   }
   100% {
     opacity: 1;
-    transform: perspective(1200px) translate3d(0, 0, 0) rotateX(0deg) scale(1);
+    transform: perspective(1000px) translate3d(0, 0, 0) rotateX(0deg) rotateY(0deg) scale(1);
   }
 }
 
 .pw-poster-emerge {
-  animation: pwPosterEmerge 0.76s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: pwPosterEmerge 0.95s cubic-bezier(0.22, 1, 0.36, 1) both;
   transform-origin: 50% 65%;
   /* Isolate blend/grain layer supaya tidak "bocor" keluar sudut rounded saat animasi */
   isolation: isolate;
@@ -2196,10 +2200,10 @@ html[data-theme="dark"] .app-surface .bg-slate-100 {
     opacity: 0;
   }
   20% {
-    opacity: 0.7;
+    opacity: 0.95;
   }
-  80% {
-    opacity: 0.35;
+  75% {
+    opacity: 0.55;
   }
   100% {
     transform: translate3d(260%, 0, 0) skewX(-16deg);
@@ -2219,32 +2223,32 @@ html[data-theme="dark"] .app-surface .bg-slate-100 {
   background: linear-gradient(
     90deg,
     transparent 0%,
-    rgba(255, 255, 255, 0.14) 45%,
-    rgba(255, 255, 255, 0.04) 64%,
+    rgba(255, 255, 255, 0.32) 48%,
+    rgba(255, 255, 255, 0.10) 68%,
     transparent 100%
   );
-  animation: pwPosterSheen 1.15s cubic-bezier(0.22, 1, 0.36, 1) 0.24s both;
+  animation: pwPosterSheen 1.2s cubic-bezier(0.25, 1, 0.5, 1) 0.36s both;
 }
 
 @keyframes pwPosterItem {
   0% {
     opacity: 0;
-    transform: translate3d(0, 8px, 0);
+    transform: translate3d(0, 22px, 0) scale(0.97);
   }
   100% {
     opacity: 1;
-    transform: translate3d(0, 0, 0);
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 
 .pw-poster-item {
-  animation: pwPosterItem 0.48s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: pwPosterItem 0.62s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @keyframes pwPosterControls {
   0% {
     opacity: 0;
-    transform: translate3d(0, 14px, 0);
+    transform: translate3d(20px, 18px, 0);
   }
   100% {
     opacity: 1;
@@ -2253,20 +2257,7 @@ html[data-theme="dark"] .app-surface .bg-slate-100 {
 }
 
 .pw-poster-controls {
-  animation: pwPosterControls 0.62s cubic-bezier(0.16, 1, 0.3, 1) 0.18s both;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .pw-summary-stage,
-  .pw-poster-emerge,
-  .pw-poster-item,
-  .pw-poster-controls {
-    animation: none;
-  }
-
-  .pw-poster-sheen {
-    display: none;
-  }
+  animation: pwPosterControls 0.72s cubic-bezier(0.22, 1, 0.36, 1) 0.28s both;
 }
 
 .pw-emblem-float {
@@ -2338,13 +2329,6 @@ html[data-theme="dark"] .app-surface .bg-slate-100 {
   }
   100% {
     background-position: 0px 0px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .pw-denoise-grain,
-  .pw-film-grain {
-    animation: none;
   }
 }
 
