@@ -34,6 +34,7 @@ import {
   type ThermalCanvasMode,
 } from './WrappedThermalCanvas';
 import { WrappedAudioEngine } from '../lib/wrappedAudio';
+import { createWheelStepGate } from '../lib/wheelStepGate';
 import {
   pickTrackForWrappedCue,
   resolveWrappedSoundtracks,
@@ -254,7 +255,13 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
   const manualTrackLockRef = useRef<boolean>(false);
   const touchStartYRef = useRef<number | null>(null);
   const touchStartXRef = useRef<number | null>(null);
-  const wheelLockRef = useRef<number>(0);
+  const wrappedWheelGateRef = useRef(
+    createWheelStepGate({
+      triggerThresholdPx: 24,
+      minTurnIntervalMs: 520,
+      gestureQuietMs: 220,
+    })
+  );
 
   useEffect(() => {
     setSeenSlides(loadSeenSlides(userId));
@@ -557,12 +564,13 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
   }, [storyOpen]);
 
   const handleWheelStep = (e: React.WheelEvent<HTMLDivElement>) => {
-    if (Math.abs(e.deltaY) < 28) return;
-    const now = Date.now();
-    if (now - wheelLockRef.current < 560) return;
-    wheelLockRef.current = now;
-    if (e.deltaY > 0) goNextSlide();
-    else goPrevSlide();
+    const step = wrappedWheelGateRef.current.consume({
+      deltaX: e.deltaX,
+      deltaY: e.deltaY,
+      deltaMode: e.deltaMode,
+    });
+    if (step > 0) goNextSlide();
+    else if (step < 0) goPrevSlide();
   };
 
   const handleRipPack = () => {

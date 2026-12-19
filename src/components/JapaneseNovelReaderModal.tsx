@@ -137,6 +137,7 @@ import {
   captureVisiblePageSnapshot,
   startPaperCurlAnimation,
 } from '../lib/pageCurlEngine';
+import { createWheelStepGate } from '../lib/wheelStepGate';
 import {
   explainJapaneseSentenceWithAi,
   hasAiTextKey,
@@ -957,6 +958,15 @@ export const JapaneseNovelReaderModal: React.FC<
   } | null>(null);
   const restoringScrollRef = useRef(false);
   const wheelPageCooldownRef = useRef(0);
+  const pagedWheelGateRef = useRef(
+    createWheelStepGate({
+      triggerThresholdPx: 18,
+      minTurnIntervalMs: 470,
+      gestureQuietMs: 220,
+    })
+  );
+  const vnWheelBurstLockedRef = useRef(false);
+  const vnWheelBurstDirRef = useRef<0 | 1 | -1>(0);
   const vnLastWheelEventAtRef = useRef(0);
   const vnLastInnerScrollAtRef = useRef(0);
   const vnWheelEdgeReadyAtRef = useRef(0);
@@ -3805,31 +3815,10 @@ export const JapaneseNovelReaderModal: React.FC<
   }, [contentZoom]);
 
   const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
-    if (prefs.readingMode === 'vn') return;
-    if (prefs.readingMode === 'paginated') {
-      if (Math.abs(e.deltaY) < 8 && Math.abs(e.deltaX) < 8) return;
-      e.preventDefault();
-      userInteractedSinceRestoreRef.current = true;
-      const now = Date.now();
-      if (now - wheelPageCooldownRef.current < 260) return;
-      wheelPageCooldownRef.current = now;
-      if (Math.abs(e.deltaY) >= Math.abs(e.deltaX)) {
-        if (e.deltaY > 0) handleStepForward();
-        else handleStepBackward();
-      } else if (prefs.writingMode === 'vertical') {
-        if (e.deltaX < 0) handleStepForward();
-        else handleStepBackward();
-      } else {
-        if (e.deltaX > 0) handleStepForward();
-        else handleStepBackward();
-      }
-      return;
-    }
-
+    if (prefs.readingMode !== 'scroll') return;
     if (prefs.writingMode !== 'vertical') return;
     const el = scrollContainerRef.current;
     if (!el || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
-    e.preventDefault();
     userInteractedSinceRestoreRef.current = true;
     el.scrollLeft -= e.deltaY;
   };
@@ -4048,7 +4037,10 @@ export const JapaneseNovelReaderModal: React.FC<
 
   useEffect(() => {
     stopPaperCurl();
-  }, [prefs.readingMode, prefs.writingMode, book?.currentChapter, stopPaperCurl]);
+    pagedWheelGateRef.current.reset();
+    vnWheelBurstLockedRef.current = false;
+    vnWheelBurstDirRef.current = 0;
+  }, [prefs.readingMode, prefs.writingMode, book?.currentChapter, book?.storageKey, stopPaperCurl]);
 
   useEffect(() => {
     setLightboxIndex(null);
@@ -4208,6 +4200,75 @@ export const JapaneseNovelReaderModal: React.FC<
     useState<AudioFocusControlRequest | null>(null);
   const audioControlSeqRef = useRef(0);
 
+  // Mode Page: native non-passive wheel gate (1 putaran scroll mouse = tepat 1 balik halaman)
+  useEffect(() => {
+    if (prefs.readingMode !== 'paginated' || loadingBook || !book) {
+      return;
+    }
+
+    const onPagedWheelNative = (e: WheelEvent) => {
+      if (
+        lightboxIndex !== null ||
+        aiExplainState !== null ||
+        showThemePicker ||
+        showMoreMenu ||
+        showSettings ||
+        showToc ||
+        showBacklog ||
+        showAudioPanel ||
+        showShortcuts ||
+        showStatsModal ||
+        audioFocusMode ||
+        e.ctrlKey ||
+        e.metaKey
+      ) {
+        return;
+      }
+
+      const tag = (e.target as HTMLElement | null)?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select') {
+        return;
+      }
+
+      if (Math.abs(e.deltaY) >= 1.5 || Math.abs(e.deltaX) >= 1.5) {
+        e.preventDefault();
+      }
+
+      const step = pagedWheelGateRef.current.consume({
+        deltaX: e.deltaX,
+        deltaY: e.deltaY,
+        deltaMode: e.deltaMode,
+        invertHorizontal: prefs.writingMode === 'vertical',
+      });
+      if (step === 0) return;
+
+      userInteractedSinceRestoreRef.current = true;
+      if (step > 0) handleStepForward();
+      else handleStepBackward();
+    };
+
+    window.addEventListener('wheel', onPagedWheelNative, { passive: false });
+    return () => window.removeEventListener('wheel', onPagedWheelNative);
+  }, [
+    prefs.readingMode,
+    prefs.writingMode,
+    loadingBook,
+    book,
+    lightboxIndex,
+    aiExplainState,
+    showThemePicker,
+    showMoreMenu,
+    showSettings,
+    showToc,
+    showBacklog,
+    showAudioPanel,
+    showShortcuts,
+    showStatsModal,
+    audioFocusMode,
+    handleStepForward,
+    handleStepBackward,
+  ]);
+
   // Mode VN: scroll paragraf panjang sampai ujung dulu + redam inersia sebelum ganti halaman
   useEffect(() => {
     if (prefs.readingMode !== 'vn' || loadingBook || !book) {
@@ -4216,6 +4277,10 @@ export const JapaneseNovelReaderModal: React.FC<
 
     const onWheelNative = (e: WheelEvent) => {
       if (
+        lightboxIndex !== null ||
+        aiExplainState !== null ||
+        showThemePicker ||
+        showMoreMenu ||
         showSettings ||
         showToc ||
         showBacklog ||
@@ -4240,12 +4305,28 @@ export const JapaneseNovelReaderModal: React.FC<
       if (Math.abs(delta) < 5) return;
 
       const now = Date.now();
-      const gapMs = now - vnLastWheelEventAtRef.current;
+      const gapMs =
+        vnLastWheelEventAtRef.current > 0
+          ? now - vnLastWheelEventAtRef.current
+          : Number.POSITIVE_INFINITY;
       vnLastWheelEventAtRef.current = now;
       const dir: 1 | -1 = delta > 0 ? 1 : -1;
 
-      // Redam sisa inersia sesaat setelah baru pindah halaman
-      if (gapMs < 140 && now - wheelPageCooldownRef.current < 550) {
+      if (
+        gapMs >= 190 ||
+        (vnWheelBurstLockedRef.current &&
+          dir !== vnWheelBurstDirRef.current &&
+          now - wheelPageCooldownRef.current >= 480)
+      ) {
+        vnWheelBurstLockedRef.current = false;
+        vnWheelBurstDirRef.current = 0;
+      }
+
+      // Redam seluruh sisa rentetan/inersia dari 1 putaran wheel yang sama
+      if (
+        vnWheelBurstLockedRef.current ||
+        (gapMs < 140 && now - wheelPageCooldownRef.current < 550)
+      ) {
         e.preventDefault();
         return;
       }
@@ -4303,6 +4384,8 @@ export const JapaneseNovelReaderModal: React.FC<
         if (now - wheelPageCooldownRef.current >= 320 && gapMs >= 120) {
           vnRevealControllerRef.current.finishNow();
           vnWheelFinishLockUntilRef.current = now + 480;
+          vnWheelBurstLockedRef.current = true;
+          vnWheelBurstDirRef.current = dir;
           vnWheelEdgeReadyAtRef.current = 0;
           vnWheelEdgeDirRef.current = 0;
         }
@@ -4341,12 +4424,14 @@ export const JapaneseNovelReaderModal: React.FC<
         return;
       }
 
-      // Aturan E: Pindah halaman bersih
+      // Aturan E: Pindah halaman bersih (kunci burst sampai putaran wheel berhenti)
       vnWheelEdgeReadyAtRef.current = 0;
       vnWheelEdgeDirRef.current = 0;
       wheelPageCooldownRef.current = now;
       if (dir > 0) handleStepForward();
       else handleStepBackward();
+      vnWheelBurstLockedRef.current = true;
+      vnWheelBurstDirRef.current = dir;
     };
 
     window.addEventListener('wheel', onWheelNative, { passive: false });
@@ -4357,6 +4442,10 @@ export const JapaneseNovelReaderModal: React.FC<
     prefs.vnDisplayStyle,
     loadingBook,
     book,
+    lightboxIndex,
+    aiExplainState,
+    showThemePicker,
+    showMoreMenu,
     showSettings,
     showToc,
     showBacklog,
@@ -9655,7 +9744,6 @@ export const JapaneseNovelReaderModal: React.FC<
         ) : book && activeChapter && prefs.readingMode === 'paginated' ? (
           /* PAGINATED FULL-BOOK VIEWPORT (Horizontal CSS Multi-Column & Vertical RTL) */
           <div
-            onWheel={handleWheel}
             onTouchStart={handleTouchStart}
             onTouchEnd={handleTouchEnd}
             className={`flex-1 min-h-0 flex flex-col overflow-hidden ${
