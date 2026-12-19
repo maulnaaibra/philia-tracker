@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BookOpen, PenLine, Search, Sparkles, X } from 'lucide-react';
 import { MediaCover } from '../components/MediaCover';
 import { TagSelector } from './TagSelector';
-import rawCatalog from '../data/immersionCatalog.json';
+import { useCatalog } from '../lib/catalogLoader';
 import { searchLiveCatalogMedia } from '../lib/liveCatalogSearch';
 import {
   composeLogNotesWithMeta,
@@ -160,6 +160,16 @@ export const LogModal: React.FC<LogModalProps> = ({
   const showReadingMetrics = READING_METRICS_CATEGORIES.has(String(category));
   const unitLabel = isChapterMedia ? 'Chapter' : 'Episode';
 
+  const { items: catalogEntries } = useCatalog<{
+    id?: string;
+    title?: string;
+    romajiTitle?: string;
+    category?: string;
+    difficultyTier?: string;
+    suggestedMinutes?: number;
+    directUrl?: string;
+  }>(isOpen);
+
   const catalogItem = useMemo(() => {
     const clean = title
       .replace(/\s*\((?:episode|eps?\.?|chapter|ch\.?|bab)\s*\d+\)\s*$/i, '')
@@ -167,33 +177,19 @@ export const LogModal: React.FC<LogModalProps> = ({
       .toLowerCase();
     if (!clean) return null;
     return (
-      (
-        rawCatalog as Array<{
-          id?: string;
-          title?: string;
-          romajiTitle?: string;
-        }>
-      ).find(
+      catalogEntries.find(
         (item) =>
           item.title?.trim().toLowerCase() === clean ||
           item.romajiTitle?.trim().toLowerCase() === clean
       ) ?? null
     );
-  }, [title]);
+  }, [title, catalogEntries]);
 
   const localSuggestions = useMemo<AutocompleteSuggestion[]>(() => {
     const q = title.trim().toLowerCase();
     if (q.length < 1 || isNoMediaCategory(category)) return [];
     const out: AutocompleteSuggestion[] = [];
-    for (const raw of rawCatalog as Array<{
-      id?: string;
-      title?: string;
-      romajiTitle?: string;
-      category?: string;
-      difficultyTier?: string;
-      suggestedMinutes?: number;
-      directUrl?: string;
-    }>) {
+    for (const raw of catalogEntries) {
       const tStr = raw.title?.trim() || '';
       const rStr = raw.romajiTitle?.trim() || '';
       if (
@@ -212,7 +208,7 @@ export const LogModal: React.FC<LogModalProps> = ({
       }
     }
     return out;
-  }, [title, category]);
+  }, [title, category, catalogEntries]);
 
   useEffect(() => {
     const q = title.trim();

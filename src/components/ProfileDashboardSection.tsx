@@ -29,7 +29,7 @@ import {
   Ban,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
-import rawCatalog from '../data/immersionCatalog.json';
+import { useCatalog } from '../lib/catalogLoader';
 import {
   compressImageToDataUrl,
   DEFAULT_APPEARANCE,
@@ -126,8 +126,6 @@ const joinFavorites = (list: string[]): string => {
   }
   return JSON.stringify(out);
 };
-
-const CATALOG_QUICK_LIST = rawCatalog as CatalogQuickItem[];
 
 interface ProfileDashboardSectionProps {
   snapshot: PublicProfileSnapshot;
@@ -245,23 +243,27 @@ export const ProfileDashboardSection: React.FC<
     [snapshot]
   );
 
+  const { items: catalogQuickList } = useCatalog<CatalogQuickItem>(
+    isOwnProfile && isEditing
+  );
+
   const matchingCatalogSuggestions = useMemo(() => {
     const q = catalogSearch.trim().toLowerCase();
     if (q) {
-      return CATALOG_QUICK_LIST.filter((item) =>
+      return catalogQuickList.filter((item) =>
         item.title.toLowerCase().includes(q)
       );
     }
     // Campur semua kategori (round-robin) supaya tidak menumpuk di satu jenis.
     const byCat = new Map<string, CatalogQuickItem[]>();
-    CATALOG_QUICK_LIST.forEach((item) => {
+    catalogQuickList.forEach((item) => {
       const list = byCat.get(item.category) ?? [];
       list.push(item);
       byCat.set(item.category, list);
     });
     const groups = [...byCat.values()];
     const out: CatalogQuickItem[] = [];
-    for (let i = 0; out.length < CATALOG_QUICK_LIST.length; i += 1) {
+    for (let i = 0; out.length < catalogQuickList.length; i += 1) {
       let added = false;
       groups.forEach((list) => {
         const item = list[i];
@@ -273,7 +275,7 @@ export const ProfileDashboardSection: React.FC<
       if (!added) break;
     }
     return out;
-  }, [catalogSearch]);
+  }, [catalogSearch, catalogQuickList]);
 
   const showcaseMedia = useMemo(() => topMedia.slice(0, 5), [topMedia]);
 

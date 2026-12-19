@@ -42,7 +42,7 @@ import {
   type CommunityFeedItem,
   type CommunityLearner,
 } from '../lib/publicShowcase';
-import rawCatalog from '../data/immersionCatalog.json';
+import { useCatalog } from '../lib/catalogLoader';
 import { AnimatedNumber } from '../components/AnimatedNumber';
 import { GoogleSignInButton } from '../components/GoogleSignInButton';
 import { DiscordSignInButton } from '../components/DiscordSignInButton';
@@ -80,8 +80,12 @@ const LANDING_PREVIEW_SECTIONS = [
   'VTubers',
 ];
 
-function pickLandingPreview(excludeIds: Set<string> = new Set()): CatalogPreviewItem[] {
-  const all = (rawCatalog as CatalogPreviewItem[]).filter((item) => !item.isNsfw);
+function pickLandingPreview(
+  catalog: CatalogPreviewItem[],
+  excludeIds: Set<string> = new Set()
+): CatalogPreviewItem[] {
+  const all = catalog.filter((item) => !item.isNsfw);
+  if (all.length === 0) return [];
   const bySection = new Map<string, CatalogPreviewItem[]>();
   for (const item of all) {
     const list = bySection.get(item.section) ?? [];
@@ -117,20 +121,26 @@ export const LandingPage: React.FC = () => {
 
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [catalogPreview, setCatalogPreview] = useState<CatalogPreviewItem[]>(
-    () => pickLandingPreview()
-  );
+  const { items: loadedCatalog } = useCatalog<CatalogPreviewItem>();
+  const [catalogPreview, setCatalogPreview] = useState<CatalogPreviewItem[]>([]);
   const [catalogCycle, setCatalogCycle] = useState(0);
 
   useEffect(() => {
+    if (loadedCatalog.length === 0) return;
+    setCatalogPreview((prev) =>
+      prev.length > 0 ? prev : pickLandingPreview(loadedCatalog)
+    );
     const rotate = window.setInterval(() => {
       setCatalogPreview((prev) =>
-        pickLandingPreview(new Set(prev.map((item) => item.id)))
+        pickLandingPreview(
+          loadedCatalog,
+          new Set(prev.map((item) => item.id))
+        )
       );
       setCatalogCycle((c) => c + 1);
     }, 5000);
     return () => window.clearInterval(rotate);
-  }, []);
+  }, [loadedCatalog]);
   const [isSignUp, setIsSignUp] = useState(false);
   const [loginMethod, setLoginMethod] = useState<'email' | 'phone'>('email');
   const [fullName, setFullName] = useState('');

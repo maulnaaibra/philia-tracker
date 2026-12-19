@@ -1,4 +1,4 @@
-import rawCatalog from '../data/immersionCatalog.json';
+import { getCatalogSync, subscribeCatalogLoaded } from './catalogLoader';
 import type { ImmersionCategory } from '../types';
 
 export interface EpubMoeVolume {
@@ -47,11 +47,22 @@ function normalizeTitleForSearch(rawTitle: string): string {
 }
 
 const CATALOG_BY_TITLE = new Map<string, CatalogLinkMetadata>();
-for (const entry of rawCatalog as CatalogLinkMetadata[]) {
-  if (entry.title) {
-    CATALOG_BY_TITLE.set(entry.title.trim().toLowerCase(), entry);
+let catalogLinksIndexed = false;
+
+function ensureCatalogLinksIndexed(): void {
+  if (catalogLinksIndexed) return;
+  const raw = getCatalogSync<CatalogLinkMetadata>();
+  if (!raw) return;
+  catalogLinksIndexed = true;
+  for (const entry of raw) {
+    if (entry.title) {
+      CATALOG_BY_TITLE.set(entry.title.trim().toLowerCase(), entry);
+    }
   }
 }
+
+ensureCatalogLinksIndexed();
+subscribeCatalogLoaded(ensureCatalogLinksIndexed);
 
 const READING_CATEGORY_SET = new Set<string>(['light_novel', 'book']);
 const READING_SECTION_SET = new Set<string>(['Novels']);
@@ -64,6 +75,7 @@ export function getPhiliaReaderUrl(
   title: string,
   category?: ImmersionCategory | null
 ): string | null {
+  ensureCatalogLinksIndexed();
   const entry = CATALOG_BY_TITLE.get((title || '').trim().toLowerCase());
   if (!entry || !entry.id) return null;
   const isReading =
@@ -78,6 +90,7 @@ export function getPhiliaReaderUrl(
 export function getCatalogMediaDestinations(
   input: CatalogLinkMetadata
 ): MediaDestinationSet {
+  ensureCatalogLinksIndexed();
   const matched =
     CATALOG_BY_TITLE.get((input.title || '').trim().toLowerCase()) ?? {};
   const params: CatalogLinkMetadata = { ...matched, ...input };

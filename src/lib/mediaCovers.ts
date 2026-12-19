@@ -1,47 +1,74 @@
 import { useEffect, useState } from 'react';
-import rawCatalog from '../data/immersionCatalog.json';
+import {
+  CATALOG_TOTAL,
+  getCatalogSync,
+  isCatalogLoaded,
+  loadCatalog,
+  subscribeCatalogLoaded,
+} from './catalogLoader';
 import { getCategoryMeta, type ImmersionCategory } from '../types';
 import { detectMediaLogo, looksLikeLiveTvTitle } from './mediaLogos';
+
+export { CATALOG_TOTAL };
 
 const COVERS_CACHE_KEY = 'immersiontrack_covers_v3';
 const ANILIST_ENDPOINT = 'https://graphql.anilist.co';
 
 const inflightRequests = new Map<string, Promise<string | null>>();
 
-export const CATALOG_TOTAL = (rawCatalog as unknown[]).length;
-
 const CATALOG_COVER_BY_TITLE = new Map<string, string>();
 const CATALOG_CATEGORY_BY_TITLE = new Map<string, string>();
+const CATALOG_ROMAJI_BY_TITLE = new Map<string, string>();
 const GENERIC_PAREN_ALIAS_RE =
   /^(?:tv|ova|ona|oad|special|movie|hd|sd|4k|raw|sub|dub|part\s*\d+|season\s*\d+|\d{4})$/i;
 
-for (const entry of rawCatalog as Array<{
-  title?: string;
-  titleRomaji?: string;
-  titleNative?: string;
-  category?: string;
-  coverImage?: string;
-}>) {
-  if (!entry.coverImage) continue;
-  const names = [entry.title, entry.titleRomaji, entry.titleNative];
-  names.forEach((name) => {
-    const value = (name || '').trim();
-    if (!value) return;
-    CATALOG_COVER_BY_TITLE.set(value.toLowerCase(), entry.coverImage!);
-    if (entry.category) {
-      CATALOG_CATEGORY_BY_TITLE.set(value.toLowerCase(), entry.category);
+let catalogIndexed = false;
+
+function ensureCatalogIndexed(): void {
+  if (catalogIndexed) return;
+  const raw = getCatalogSync<{
+    title?: string;
+    titleRomaji?: string;
+    romajiTitle?: string;
+    titleNative?: string;
+    category?: string;
+    coverImage?: string;
+  }>();
+  if (!raw) return;
+  catalogIndexed = true;
+  for (const entry of raw) {
+    if (entry.title && entry.romajiTitle) {
+      CATALOG_ROMAJI_BY_TITLE.set(
+        entry.title.trim().toLowerCase(),
+        entry.romajiTitle.trim()
+      );
     }
-    // alias di dalam tanda kurung: "葬送のフリーレン (Frieren: Beyond Journey's End)"
-    const paren = value.match(/[（(]([^)）]{4,80})[)）]/);
-    if (paren && paren[1]) {
-      const aliasKey = paren[1].trim().toLowerCase();
-      if (!GENERIC_PAREN_ALIAS_RE.test(aliasKey)) {
-        CATALOG_COVER_BY_TITLE.set(aliasKey, entry.coverImage!);
-        if (entry.category) CATALOG_CATEGORY_BY_TITLE.set(aliasKey, entry.category);
+    if (!entry.coverImage) continue;
+    const names = [entry.title, entry.titleRomaji, entry.titleNative];
+    names.forEach((name) => {
+      const value = (name || '').trim();
+      if (!value) return;
+      CATALOG_COVER_BY_TITLE.set(value.toLowerCase(), entry.coverImage!);
+      if (entry.category) {
+        CATALOG_CATEGORY_BY_TITLE.set(value.toLowerCase(), entry.category);
       }
-    }
-  });
+      // alias di dalam tanda kurung: "葬送のフリーレン (Frieren: Beyond Journey's End)"
+      const paren = value.match(/[（(]([^)）]{4,80})[)）]/);
+      if (paren && paren[1]) {
+        const aliasKey = paren[1].trim().toLowerCase();
+        if (!GENERIC_PAREN_ALIAS_RE.test(aliasKey)) {
+          CATALOG_COVER_BY_TITLE.set(aliasKey, entry.coverImage!);
+          if (entry.category) {
+            CATALOG_CATEGORY_BY_TITLE.set(aliasKey, entry.category);
+          }
+        }
+      }
+    });
+  }
 }
+
+ensureCatalogIndexed();
+subscribeCatalogLoaded(ensureCatalogIndexed);
 
 export function resolveCoverUrl(rawPath?: string): string {
   if (!rawPath) return '';
@@ -56,6 +83,7 @@ export function resolveCoverUrl(rawPath?: string): string {
 }
 
 export function findLocalCatalogCover(title: string): string | null {
+  ensureCatalogIndexed();
   const key = title.trim().toLowerCase();
   if (!key) return null;
   const exact = CATALOG_COVER_BY_TITLE.get(key);
@@ -444,6 +472,16 @@ export function useMediaCover(
   const isAnki = isAnkiMedia(title, category);
   const fallbackUrl = generatePosterSvgDataUrl(title, category);
 
+  const [, setCatalogVersion] = useState(0);
+
+  useEffect(() => {
+    if (isCatalogLoaded()) return;
+    return subscribeCatalogLoaded(() => {
+      ensureCatalogIndexed();
+      setCatalogVersion((v) => v + 1);
+    });
+  }, []);
+
   const localCatalogUrl = isAnki
     ? null
     : explicitCoverImage
@@ -469,16 +507,32 @@ export function useMediaCover(
       return;
     }
 
-    void resolveAniListCover(title, category).then((url) => {
+    const fetchAfterCatalog = async () => {
+      if (!explicitCoverImage && !isCatalogLoaded()) {
+        try {
+          await loadCatalog();
+        } catch {
+          // fall through to AniList lookup
+        }
+        if (!active) return;
+        ensureCatalogIndexed();
+        if (findLocalCatalogCover(title)) {
+          setCatalogVersion((v) => v + 1);
+          return;
+        }
+      }
+      const url = await resolveAniListCover(title, category);
       if (active && url) {
         setResolved({ key, url });
       }
-    });
+    };
+
+    void fetchAfterCatalog();
 
     return () => {
       active = false;
     };
-  }, [key, title, category, enabled, isAnki, localCatalogUrl]);
+  }, [key, title, category, enabled, isAnki, localCatalogUrl, explicitCoverImage]);
 
   const cachedNow = isAnki || localCatalogUrl ? null : readCoverCache()[key];
   const remoteUrl = isAnki
@@ -496,26 +550,15 @@ export function useMediaCover(
 
 
 export function findLocalCatalogCategory(title: string): string | null {
+  ensureCatalogIndexed();
   const key = (title || '').trim().toLowerCase();
   if (!key) return null;
   return CATALOG_CATEGORY_BY_TITLE.get(key) ?? null;
 }
 
-const CATALOG_ROMAJI_BY_TITLE = new Map<string, string>();
-for (const entry of rawCatalog as Array<{
-  title?: string;
-  romajiTitle?: string;
-}>) {
-  if (entry.title && entry.romajiTitle) {
-    CATALOG_ROMAJI_BY_TITLE.set(
-      entry.title.trim().toLowerCase(),
-      entry.romajiTitle.trim()
-    );
-  }
-}
-
 /** Tampilkan judul romaji bila tersedia (bukan judul Jepang asli). */
 export function toRomajiTitle(title: string): string {
+  ensureCatalogIndexed();
   const clean = (title || '').trim();
   if (!clean) return clean;
   return CATALOG_ROMAJI_BY_TITLE.get(clean.toLowerCase()) ?? clean;

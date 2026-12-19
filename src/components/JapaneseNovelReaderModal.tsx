@@ -1,4 +1,6 @@
 import React, {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -141,22 +143,40 @@ import {
   annotateBookChaptersForSync,
   type SyncParagraphMeta,
 } from '../lib/audiobookSync';
-import {
-  ReaderAudiobookDock,
-  type AudioFocusControlRequest,
-  type AudioTrackingStatusPayload,
+import type {
+  AudioFocusControlRequest,
+  AudioTrackingStatusPayload,
 } from './ReaderAudiobookDock';
-import { ReaderWordColorPanel } from './ReaderWordColorPanel';
-import { ReaderCustomBgPanel } from './ReaderCustomBgPanel';
-import {
-  ReaderBgSlideshowPanel,
-  type HydratedReaderBgSlide,
-} from './ReaderBgSlideshowPanel';
+const ReaderAudiobookDock = lazy(() =>
+  import('./ReaderAudiobookDock').then((m) => ({
+    default: m.ReaderAudiobookDock,
+  }))
+);
+const ReaderWordColorPanel = lazy(() =>
+  import('./ReaderWordColorPanel').then((m) => ({
+    default: m.ReaderWordColorPanel,
+  }))
+);
+const ReaderCustomBgPanel = lazy(() =>
+  import('./ReaderCustomBgPanel').then((m) => ({
+    default: m.ReaderCustomBgPanel,
+  }))
+);
+import type { HydratedReaderBgSlide } from './ReaderBgSlideshowPanel';
+const ReaderBgSlideshowPanel = lazy(() =>
+  import('./ReaderBgSlideshowPanel').then((m) => ({
+    default: m.ReaderBgSlideshowPanel,
+  }))
+);
 import {
   ReaderWordPopover,
   type ActiveInspectedWord,
 } from './ReaderWordPopover';
-import { ReaderStatsModal } from './ReaderStatsModal';
+const ReaderStatsModal = lazy(() =>
+  import('./ReaderStatsModal').then((m) => ({
+    default: m.ReaderStatsModal,
+  }))
+);
 import {
   commitSessionProgressDelta,
   computeCharsPerHour,
@@ -630,7 +650,8 @@ const ReaderStatsModalLiveHost: React.FC<{
   }) => {
     const live = useLiveReaderMetrics(subscribe, getSnapshot);
     return (
-      <ReaderStatsModal
+      <Suspense fallback={null}>
+        <ReaderStatsModal
         open={true}
         onClose={onClose}
         book={book}
@@ -652,6 +673,7 @@ const ReaderStatsModalLiveHost: React.FC<{
         onJumpChapter={onJumpChapter}
         themeStyle={themeStyle}
       />
+      </Suspense>
     );
   }
 );
@@ -1064,6 +1086,14 @@ export const JapaneseNovelReaderModal: React.FC<
   const [animPreviewTick, setAnimPreviewTick] = useState(0);
   const [showBacklog, setShowBacklog] = useState(false);
   const [showAudioPanel, setShowAudioPanel] = useState(false);
+  const [audioDockMounted, setAudioDockMounted] = useState(false);
+
+  useEffect(() => {
+    document.documentElement.dataset.readerOpen = 'true';
+    return () => {
+      delete document.documentElement.dataset.readerOpen;
+    };
+  }, []);
   const [audioPanelTab, setAudioPanelTab] = useState<'ai' | 'file'>('ai');
   const [audioPlaybackActive, setAudioPlaybackActive] = useState(false);
   const [oneShotSpeakRequest, setOneShotSpeakRequest] = useState<{
@@ -4343,6 +4373,24 @@ export const JapaneseNovelReaderModal: React.FC<
     calibrate?: boolean;
   } | null>(null);
   const jumpRequestSeqRef = useRef(0);
+
+  useEffect(() => {
+    if (
+      showAudioPanel ||
+      audioFocusMode ||
+      oneShotSpeakRequest ||
+      jumpAudioRequest ||
+      spotSyncRequest > 0
+    ) {
+      setAudioDockMounted(true);
+    }
+  }, [
+    showAudioPanel,
+    audioFocusMode,
+    oneShotSpeakRequest,
+    jumpAudioRequest,
+    spotSyncRequest,
+  ]);
   const prevTrackedDomElRef = useRef<HTMLElement | null>(null);
   const lastAutoFollowKeyRef = useRef('');
 
@@ -5473,7 +5521,7 @@ export const JapaneseNovelReaderModal: React.FC<
     <div
       ref={readerRootRef}
       data-novel-reader="true"
-      className={`fixed inset-0 z-[100] w-screen h-[100dvh] flex flex-col overflow-hidden ${themeStyle.shell}`}
+      className={`fixed inset-0 z-[100] w-screen h-[100dvh] flex flex-col overflow-hidden animate-modal-in ${themeStyle.shell}`}
       style={{
         ...(customPalette.hasCustomBg ? { backgroundColor: customPalette.bgHex } : {}),
         ...(activeCustomTextStyle ?? {}),
@@ -7217,12 +7265,14 @@ export const JapaneseNovelReaderModal: React.FC<
               )}
 
               {settingsTab === 'colors' && (
-                <ReaderWordColorPanel
-                  prefs={prefs}
-                  updatePrefs={updatePrefs}
-                  themeStyle={themeStyle}
-                  vocabMap={vocabMap}
-                />
+                <Suspense fallback={null}>
+                  <ReaderWordColorPanel
+                    prefs={prefs}
+                    updatePrefs={updatePrefs}
+                    themeStyle={themeStyle}
+                    vocabMap={vocabMap}
+                  />
+                </Suspense>
               )}
 
               {settingsTab === 'vn' && (
@@ -7570,18 +7620,21 @@ export const JapaneseNovelReaderModal: React.FC<
 
                   {/* Custom Background Color & Novel Paper Presets */}
                   {prefs.bgMode === 'none' && (
-                    <ReaderCustomBgPanel
-                      prefs={prefs}
-                      updatePrefs={updatePrefs}
-                      themeStyle={themeStyle}
-                      resolvedBgFallback={READER_THEME_FALLBACK_HEX[prefs.theme].bg}
-                      resolvedTextFallback={READER_THEME_FALLBACK_HEX[prefs.theme].text}
-                    />
+                    <Suspense fallback={null}>
+                      <ReaderCustomBgPanel
+                        prefs={prefs}
+                        updatePrefs={updatePrefs}
+                        themeStyle={themeStyle}
+                        resolvedBgFallback={READER_THEME_FALLBACK_HEX[prefs.theme].bg}
+                        resolvedTextFallback={READER_THEME_FALLBACK_HEX[prefs.theme].text}
+                      />
+                    </Suspense>
                   )}
 
                   {/* Slideshow Controls OR Single Upload/URL Actions */}
                   {prefs.bgMode === 'slideshow' ? (
-                    <ReaderBgSlideshowPanel
+                    <Suspense fallback={null}>
+                      <ReaderBgSlideshowPanel
                       prefs={prefs}
                       updatePrefs={updatePrefs}
                       themeStyle={themeStyle}
@@ -7601,6 +7654,7 @@ export const JapaneseNovelReaderModal: React.FC<
                       onDeleteSlide={handleDeleteSlide}
                       onClearSlides={handleClearSlides}
                     />
+                    </Suspense>
                   ) : (
                     <div className="space-y-2">
                       <div className="flex items-center gap-1.5">
@@ -9703,8 +9757,9 @@ export const JapaneseNovelReaderModal: React.FC<
       )}
 
       {/* PER-NOVEL AUDIOBOOK & AI NARATOR DOCK */}
-      {book && activeChapter && (
-        <ReaderAudiobookDock
+      {book && activeChapter && audioDockMounted && (
+        <Suspense fallback={null}>
+          <ReaderAudiobookDock
           open={showAudioPanel}
           initialTab={audioPanelTab}
           onClose={() => setShowAudioPanel(false)}
@@ -9747,6 +9802,7 @@ export const JapaneseNovelReaderModal: React.FC<
           onPlaybackStatusChange={(st) => setAudioPlaybackActive(st.active)}
           onTrackingStateChange={handleTrackingStateChange}
         />
+        </Suspense>
       )}
 
       {/* Mini player audiobook (ala Spotify) */}

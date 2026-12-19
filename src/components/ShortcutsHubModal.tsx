@@ -25,7 +25,7 @@ import {
   User,
   X,
 } from 'lucide-react';
-import rawCatalog from '../data/immersionCatalog.json';
+import { useCatalog } from '../lib/catalogLoader';
 import type { PrimaryMediaCategory } from '../types';
 
 export type SidebarDashboardTab =
@@ -449,8 +449,6 @@ interface CatalogMinimalEntry {
   ranking: string;
 }
 
-const QUICK_SEARCH_CATALOG = rawCatalog as CatalogMinimalEntry[];
-
 interface ShortcutsHubModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -468,6 +466,7 @@ export const ShortcutsHubModal: React.FC<ShortcutsHubModalProps> = ({
 }) => {
   const [query, setQuery] = useState('');
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const { items: quickSearchCatalog } = useCatalog<CatalogMinimalEntry>(isOpen);
 
   useEffect(() => {
     if (isOpen) {
@@ -496,12 +495,12 @@ export const ShortcutsHubModal: React.FC<ShortcutsHubModalProps> = ({
   const matchingCatalog = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (q.length < 2) return [];
-    return QUICK_SEARCH_CATALOG.filter(
+    return quickSearchCatalog.filter(
       (item) =>
         item.title.toLowerCase().includes(q) ||
         (item.romajiTitle && item.romajiTitle.toLowerCase().includes(q))
     ).slice(0, 6);
-  }, [query]);
+  }, [query, quickSearchCatalog]);
 
   if (!isOpen) return null;
 

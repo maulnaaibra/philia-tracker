@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Search, X } from 'lucide-react';
-import emojiGroups from '../data/emojiGroups.json';
 
 interface RawEmojiGroup {
   name: string;
@@ -9,7 +8,7 @@ interface RawEmojiGroup {
   emojis: Array<[string, string]>;
 }
 
-const GROUPS = emojiGroups as RawEmojiGroup[];
+let cachedEmojiGroups: RawEmojiGroup[] | null = null;
 
 const CATEGORY_LABELS: Record<string, string> = {
   smileys_emotion: 'Senyum',
@@ -36,10 +35,28 @@ export const EmojiPicker: React.FC<EmojiPickerProps> = ({
   onClose,
   title = 'Pilih reaksi',
 }) => {
+  const [groups, setGroups] = useState<RawEmojiGroup[]>(
+    () => cachedEmojiGroups ?? []
+  );
   const [query, setQuery] = useState('');
   const [activeSlug, setActiveSlug] = useState<string>(
-    GROUPS[0]?.slug ?? 'smileys_emotion'
+    cachedEmojiGroups?.[0]?.slug ?? 'smileys_emotion'
   );
+
+  useEffect(() => {
+    if (cachedEmojiGroups) return;
+    let active = true;
+    void import('../data/emojiGroups.json').then((mod) => {
+      const loaded = (mod.default ?? mod) as RawEmojiGroup[];
+      cachedEmojiGroups = loaded;
+      if (!active) return;
+      setGroups(loaded);
+      setActiveSlug((prev) => prev || loaded[0]?.slug || 'smileys_emotion');
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -53,7 +70,7 @@ export const EmojiPicker: React.FC<EmojiPickerProps> = ({
     const q = query.trim().toLowerCase();
     if (!q) return null;
     const out: Array<[string, string]> = [];
-    for (const group of GROUPS) {
+    for (const group of groups) {
       for (const item of group.emojis) {
         if (item[0] === q || item[1].toLowerCase().includes(q)) {
           out.push(item);
@@ -63,10 +80,10 @@ export const EmojiPicker: React.FC<EmojiPickerProps> = ({
       if (out.length >= 160) break;
     }
     return out;
-  }, [query]);
+  }, [query, groups]);
 
   const activeGroup =
-    GROUPS.find((group) => group.slug === activeSlug) ?? GROUPS[0];
+    groups.find((group) => group.slug === activeSlug) ?? groups[0];
 
   const grid = searchResults ?? activeGroup?.emojis ?? [];
 
@@ -123,7 +140,7 @@ export const EmojiPicker: React.FC<EmojiPickerProps> = ({
             </div>
 
             <div className="px-3 pt-2 flex gap-1 overflow-x-auto pb-1">
-              {GROUPS.map((group) => (
+              {groups.map((group) => (
                 <button
                   key={group.slug}
                   type="button"

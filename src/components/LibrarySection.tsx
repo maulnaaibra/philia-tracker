@@ -1,4 +1,6 @@
 ﻿import React, {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -30,7 +32,7 @@ import {
   Upload,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
-import rawCatalog from '../data/immersionCatalog.json';
+import { useCatalog } from '../lib/catalogLoader';
 import {
   deleteStoredNovelBook,
   deleteStoredNovelBookmark,
@@ -58,12 +60,20 @@ import {
   loadWatchedEpisodesMap,
   toggleUserWatchlistItem,
 } from '../lib/mediaCinematicDetails';
-import {
-  JapaneseNovelReaderModal,
-  type NovelReaderTarget,
-} from './JapaneseNovelReaderModal';
-import { YatsuImportModal } from './YatsuImportModal';
-import { LibraryReadingStats } from './LibraryReadingStats';
+import type { NovelReaderTarget } from './JapaneseNovelReaderModal';
+const JapaneseNovelReaderModal = lazy(() =>
+  import('./JapaneseNovelReaderModal').then((m) => ({
+    default: m.JapaneseNovelReaderModal,
+  }))
+);
+const YatsuImportModal = lazy(() =>
+  import('./YatsuImportModal').then((m) => ({ default: m.YatsuImportModal }))
+);
+const LibraryReadingStats = lazy(() =>
+  import('./LibraryReadingStats').then((m) => ({
+    default: m.LibraryReadingStats,
+  }))
+);
 import { type SheetCatalogItem } from './MediaCatalogBrowser';
 import type { ImmersionLog } from '../types';
 import { MediaCover } from './MediaCover';
@@ -84,8 +94,6 @@ interface LibrarySectionProps {
 
 type LibrarySubTab = 'novels' | 'watchlist' | 'stats';
 type NovelSortMode = 'recent' | 'progress' | 'title';
-
-const ALL_CATALOG_ITEMS = rawCatalog as SheetCatalogItem[];
 
 function formatRelativeTimeId(timestamp: number): string {
   if (!timestamp || timestamp <= 0) return 'Baru ditambahkan';
@@ -151,6 +159,9 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
   >(loadWatchedEpisodesMap);
 
   const [subTab, setSubTab] = useState<LibrarySubTab>('novels');
+  const { items: allCatalogItems } = useCatalog<SheetCatalogItem>(
+    subTab === 'watchlist'
+  );
   const [searchQuery, setSearchQuery] = useState('');
   const [sortMode, setSortMode] = useState<NovelSortMode>('recent');
   const [expandedBookmarks, setExpandedBookmarks] = useState<
@@ -466,7 +477,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
   const watchlistItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const idSet = new Set(watchlistIds);
-    return ALL_CATALOG_ITEMS.filter((item) => {
+    return allCatalogItems.filter((item) => {
       if (!idSet.has(item.id)) return false;
       if (!q) return true;
       return (
@@ -475,7 +486,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
         item.section.toLowerCase().includes(q)
       );
     });
-  }, [watchlistIds, searchQuery]);
+  }, [allCatalogItems, watchlistIds, searchQuery]);
 
   return (
     <div
@@ -844,7 +855,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
         ) : (
           <div className="space-y-4">
           <div className="grid md:grid-cols-2 gap-4">
-            {filteredNovels.map((sb) => {
+            {filteredNovels.map((sb, idx) => {
               const pct = computeBookProgressPct(sb);
               const bookmarks = sb.bookmarks ?? [];
               const showBm = Boolean(expandedBookmarks[sb.storageKey]);
@@ -853,7 +864,8 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
               return (
                 <div
                   key={sb.storageKey}
-                  className="card-pro p-4 flex flex-col justify-between gap-3.5"
+                  className="card-pro animate-book-card p-4 flex flex-col justify-between gap-3.5"
+                  style={{ animationDelay: `${Math.min(idx, 9) * 35}ms` }}
                 >
                   <div className="flex items-start gap-3.5">
                     <button
@@ -1108,7 +1120,16 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
           </button>
         </div>
       ) : subTab === 'stats' ? (
-        <LibraryReadingStats logs={logs} dailyGoal={dailyGoal} />
+        <Suspense
+          fallback={
+            <div className="card-pro p-8 flex items-center justify-center gap-2 text-xs text-slate-500">
+              <Loader2 className="w-4 h-4 animate-spin" />
+              <span>Memuat statistik baca...</span>
+            </div>
+          }
+        >
+          <LibraryReadingStats logs={logs} dailyGoal={dailyGoal} />
+        </Suspense>
       ) : (
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
           {watchlistItems.map((item) => {
@@ -1224,33 +1245,46 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
         )}
 
       {readerTarget && (
-        <JapaneseNovelReaderModal
-          target={readerTarget}
-          userId={userId}
-          onClose={() => {
-            try {
-              localStorage.removeItem('philia_reader_open_v1');
-            } catch {
-              // abaikan
-            }
-            setReaderTarget(null);
-          }}
-          onLogReadingSession={(title, mins, chars) =>
-            onLogReadingSession(title, mins, chars)
+        <Suspense
+          fallback={
+            <div className="fixed inset-0 z-[120] bg-slate-950/75 flex items-center justify-center text-white gap-2 text-sm font-bold animate-fade-in">
+              <Loader2 className="w-5 h-5 animate-spin" />
+              <span>Membuka reader...</span>
+            </div>
           }
-          onBookLibraryChanged={() => {
-            void refreshLibrary();
-            scheduleCloudLibraryPush(userId);
-          }}
-        />
+        >
+          <JapaneseNovelReaderModal
+            target={readerTarget}
+            userId={userId}
+            onClose={() => {
+              try {
+                localStorage.removeItem('philia_reader_open_v1');
+              } catch {
+                // abaikan
+              }
+              setReaderTarget(null);
+            }}
+            onLogReadingSession={(title, mins, chars) =>
+              onLogReadingSession(title, mins, chars)
+            }
+            onBookLibraryChanged={() => {
+              void refreshLibrary();
+              scheduleCloudLibraryPush(userId);
+            }}
+          />
+        </Suspense>
       )}
 
-      <YatsuImportModal
-        open={yatsuImportOpen}
-        onClose={() => setYatsuImportOpen(false)}
-        userId={userId}
-        onImported={() => onImportedProgress?.()}
-      />
+      {yatsuImportOpen && (
+        <Suspense fallback={null}>
+          <YatsuImportModal
+            open={yatsuImportOpen}
+            onClose={() => setYatsuImportOpen(false)}
+            userId={userId}
+            onImported={() => onImportedProgress?.()}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

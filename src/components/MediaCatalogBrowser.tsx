@@ -29,7 +29,7 @@ import {
   X,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
-import rawCatalog from '../data/immersionCatalog.json';
+import { useCatalog } from '../lib/catalogLoader';
 import { useAuth } from '../context/AuthContext';
 import {
   getUniversalDirectSearchPortals,
@@ -133,8 +133,6 @@ export interface SheetCatalogItem {
   bmStats?: BettermelonLanguageStats;
   isNsfw?: boolean;
 }
-
-const ALL_ITEMS = rawCatalog as SheetCatalogItem[];
 
 const PENDING_EPISODE_KEY = 'philia_pending_episode_v1';
 
@@ -289,6 +287,8 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
   const [searchingLive, setSearchingLive] = useState(false);
 
   const { user } = useAuth();
+  const { items: allItems, loading: loadingCatalog } =
+    useCatalog<SheetCatalogItem>();
 
   const [readerTarget, setReaderTarget] = useState<NovelReaderTarget | null>(
     null
@@ -353,7 +353,7 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
 
   const selectedDetail = useMemo<SheetCatalogItem | null>(() => {
     if (!mediaIdFromUrl) return null;
-    const fromStatic = ALL_ITEMS.find((i) => i.id === mediaIdFromUrl);
+    const fromStatic = allItems.find((i) => i.id === mediaIdFromUrl);
     if (fromStatic) return fromStatic;
     const fromLive = liveResults.find((i) => i.id === mediaIdFromUrl);
     if (fromLive) return fromLive;
@@ -361,7 +361,7 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
       return cachedLiveDetail;
     }
     return null;
-  }, [mediaIdFromUrl, liveResults, cachedLiveDetail]);
+  }, [mediaIdFromUrl, allItems, liveResults, cachedLiveDetail]);
 
   useEffect(() => {
     if (!selectedDetail) {
@@ -444,9 +444,9 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
 
   // Open initial selected title if passed from Overview
   useEffect(() => {
-    if (!initialSelectedTitle) return;
+    if (!initialSelectedTitle || allItems.length === 0) return;
     const norm = initialSelectedTitle.trim().toLowerCase();
-    const match = ALL_ITEMS.find(
+    const match = allItems.find(
       (i) =>
         i.title.trim().toLowerCase() === norm ||
         (i.romajiTitle && i.romajiTitle.trim().toLowerCase() === norm)
@@ -455,7 +455,7 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
       setSelectedDetail(match);
     }
     onClearInitialSelected?.();
-  }, [initialSelectedTitle, onClearInitialSelected, setSelectedDetail]);
+  }, [initialSelectedTitle, allItems, onClearInitialSelected, setSelectedDetail]);
 
   // Fetch rich cinematic details (backdrop banner, score, episodes, cast & seiyuu) when an item is selected
   useEffect(() => {
@@ -565,14 +565,14 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
 
   // Permanent safe items (all NSFW/Hentai/18+ items are strictly excluded)
   const safeCatalogItems = useMemo(() => {
-    return ALL_ITEMS.filter(
+    return allItems.filter(
       (item) =>
         !item.isNsfw &&
         !isContentNsfwOrHentai({
           text: `${item.title} ${item.romajiTitle ?? ''} ${item.description}`,
         })
     );
-  }, []);
+  }, [allItems]);
 
   const sectionCounts = useMemo(() => {
     const counts: Record<string, number> = { Semua: safeCatalogItems.length };
@@ -715,7 +715,8 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
       const neededMs = Math.max(5, pending.minutes) * 60_000 * 0.9;
       if (elapsedMs < neededMs) return;
 
-      const item = ALL_ITEMS.find((entry) => entry.id === pending.itemId);
+      const item = allItems.find((entry) => entry.id === pending.itemId);
+      if (!item && loadingCatalog) return;
       clearPendingEpisode();
       if (!item) return;
 
@@ -738,7 +739,7 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
       window.removeEventListener('focus', onFocus);
       document.removeEventListener('visibilitychange', onFocus);
     };
-  }, [handleToggleEpisodeWatched]);
+  }, [handleToggleEpisodeWatched, allItems, loadingCatalog]);
 
   const handleOpenLastOrFirstLibraryBook = () => {
     const lastKey = getLastOpenedNovelKey();

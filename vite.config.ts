@@ -42,4 +42,20 @@ export default defineConfig({
   define: {
     __PHILIA_BUILD__: JSON.stringify(new Date().toISOString()),
   },
+  build: {
+    chunkSizeWarningLimit: 900,
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: 'vendor-react', test: /node_modules[\\/](react|react-dom|react-router|react-router-dom)[\\/]/ },
+            { name: 'vendor-supabase', test: /node_modules[\\/]@supabase[\\/]/ },
+            { name: 'vendor-recharts', test: /node_modules[\\/](recharts|d3-|victory-vendor)[\\/]/ },
+            { name: 'vendor-lucide', test: /node_modules[\\/]lucide-react[\\/]/ },
+            { name: 'vendor-jszip', test: /node_modules[\\/]jszip[\\/]/ },
+          ],
+        },
+      },
+    },
+  },
 });

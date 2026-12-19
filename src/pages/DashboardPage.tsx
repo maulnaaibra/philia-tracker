@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
@@ -66,10 +66,22 @@ import {
   type ReadingLeaderboardEntry,
   type RpcPublicProfileShowcase,
 } from '../lib/profileMeta';
-import { ProfileDashboardSection } from '../components/ProfileDashboardSection';
+const ProfileDashboardSection = lazy(() =>
+  import('../components/ProfileDashboardSection').then((m) => ({
+    default: m.ProfileDashboardSection,
+  }))
+);
 import { AstraLiveLeaderboard } from '../components/AstraLiveLeaderboard';
-import { WebGuideModal } from '../components/WebGuideModal';
-import { AstraConnectModal } from '../components/AstraConnectModal';
+const WebGuideModal = lazy(() =>
+  import('../components/WebGuideModal').then((m) => ({
+    default: m.WebGuideModal,
+  }))
+);
+const AstraConnectModal = lazy(() =>
+  import('../components/AstraConnectModal').then((m) => ({
+    default: m.AstraConnectModal,
+  }))
+);
 import {
   loadAstraSyncStore,
   type AstraSyncStore,
@@ -130,31 +142,83 @@ import {
 } from '../utils/stats';
 import { LiveStopwatch } from '../components/LiveStopwatch';
 import { LiveSessionCard } from '../components/LiveSessionCard';
-import { PhiliaWrappedSection } from '../components/PhiliaWrappedSection';
+const PhiliaWrappedSection = lazy(() =>
+  import('../components/PhiliaWrappedSection').then((m) => ({
+    default: m.PhiliaWrappedSection,
+  }))
+);
 import { AniListSyncCard } from '../components/AniListSyncCard';
-import { LogModal } from '../components/LogModal';
+const LogModal = lazy(() =>
+  import('../components/LogModal').then((m) => ({ default: m.LogModal }))
+);
 import { ActivityHeatmap } from '../components/ActivityHeatmap';
-import { ChartsSection } from '../components/ChartsSection';
-import { GoalsSection } from '../components/GoalsSection';
-import { AchievementsSection } from '../components/AchievementsSection';
-import { ActivityLogList } from '../components/ActivityLogList';
-import { DevicesSection } from '../components/DevicesSection';
-import { LibrarySection } from '../components/LibrarySection';
-import { MessagesPanel } from '../components/MessagesPanel';
-import { TexthookerSection } from '../components/TexthookerSection';
+const ChartsSection = lazy(() =>
+  import('../components/ChartsSection').then((m) => ({
+    default: m.ChartsSection,
+  }))
+);
+const GoalsSection = lazy(() =>
+  import('../components/GoalsSection').then((m) => ({
+    default: m.GoalsSection,
+  }))
+);
+const AchievementsSection = lazy(() =>
+  import('../components/AchievementsSection').then((m) => ({
+    default: m.AchievementsSection,
+  }))
+);
+const ActivityLogList = lazy(() =>
+  import('../components/ActivityLogList').then((m) => ({
+    default: m.ActivityLogList,
+  }))
+);
+const DevicesSection = lazy(() =>
+  import('../components/DevicesSection').then((m) => ({
+    default: m.DevicesSection,
+  }))
+);
+const LibrarySection = lazy(() =>
+  import('../components/LibrarySection').then((m) => ({
+    default: m.LibrarySection,
+  }))
+);
+const MessagesPanel = lazy(() =>
+  import('../components/MessagesPanel').then((m) => ({
+    default: m.MessagesPanel,
+  }))
+);
+const TexthookerSection = lazy(() =>
+  import('../components/TexthookerSection').then((m) => ({
+    default: m.TexthookerSection,
+  }))
+);
 import { FeedEngagement } from '../components/FeedEngagement';
-import { FeedSection } from '../components/FeedSection';
+const FeedSection = lazy(() =>
+  import('../components/FeedSection').then((m) => ({ default: m.FeedSection }))
+);
 import { ProfilePreviewProvider } from '../components/ProfilePreviewProvider';
 import { fetchAvatarFrames } from '../lib/avatarFramesData';
-import { ExerciseSection } from '../components/ExerciseSection';
-import { MediaCatalogBrowser } from '../components/MediaCatalogBrowser';
+const ExerciseSection = lazy(() =>
+  import('../components/ExerciseSection').then((m) => ({
+    default: m.ExerciseSection,
+  }))
+);
+const MediaCatalogBrowser = lazy(() =>
+  import('../components/MediaCatalogBrowser').then((m) => ({
+    default: m.MediaCatalogBrowser,
+  }))
+);
 import { pullCloudLibraryState, startLibraryCloudAutoSync } from '../lib/libraryCloudSync';
 import { PhiliaLogo } from '../components/PhiliaLogo';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { CATALOG_TOTAL } from '../lib/mediaCovers';
 import { levelFromXp, logXp, isDeveloper } from '../utils/xp';
 import { fetchXpClaims } from '../lib/xpClaims';
-import { ExpClaimModal } from '../components/ExpClaimModal';
+const ExpClaimModal = lazy(() =>
+  import('../components/ExpClaimModal').then((m) => ({
+    default: m.ExpClaimModal,
+  }))
+);
 import { useI18n } from '../lib/i18n';
 import {
   LeftSidebarNavigation,
@@ -205,6 +269,15 @@ function formatCompactHours(min: number): string {
   }
   return `${(min / 60).toFixed(1)}j`;
 }
+
+const TabLoadingFallback: React.FC = () => (
+  <div className="space-y-4 animate-fade-in">
+    <div className="card-pro h-28 flex items-center justify-center gap-2.5 text-xs font-semibold text-slate-500">
+      <div className="w-4 h-4 rounded-full border-2 border-sky-400/30 border-t-sky-400 animate-spin" />
+      <span>Memuat halaman...</span>
+    </div>
+  </div>
+);
 
 function isValidDashboardTab(val: string | null): val is DashboardTab {
   return Boolean(val && VALID_DASHBOARD_TABS.includes(val as DashboardTab));
@@ -849,7 +922,15 @@ export const DashboardPage: React.FC = () => {
       }
     };
     void load();
-    const timer = window.setInterval(() => void load(), 5000);
+    const timer = window.setInterval(() => {
+      if (
+        document.visibilityState === 'hidden' ||
+        document.documentElement.dataset.readerOpen === 'true'
+      ) {
+        return;
+      }
+      void load();
+    }, 5000);
     return () => {
       alive = false;
       window.clearInterval(timer);
@@ -1031,7 +1112,15 @@ export const DashboardPage: React.FC = () => {
       await importCloudSessions(rows);
     };
     void run();
-    const timer = window.setInterval(() => void run(), 10000);
+    const timer = window.setInterval(() => {
+      if (
+        document.visibilityState === 'hidden' ||
+        document.documentElement.dataset.readerOpen === 'true'
+      ) {
+        return;
+      }
+      void run();
+    }, 10000);
     return () => {
       alive = false;
       window.clearInterval(timer);
@@ -1261,7 +1350,12 @@ export const DashboardPage: React.FC = () => {
     };
     void pollExtension();
     const timer = window.setInterval(() => {
-      if (document.visibilityState !== 'hidden') void pollExtension();
+      if (
+        document.visibilityState !== 'hidden' &&
+        document.documentElement.dataset.readerOpen !== 'true'
+      ) {
+        void pollExtension();
+      }
     }, 3000);
     const onVisible = () => {
       if (document.visibilityState === 'visible') void pollExtension();
@@ -2165,6 +2259,7 @@ export const DashboardPage: React.FC = () => {
         />
 
         <main className="flex-1 min-w-0 overflow-x-hidden max-w-6xl mx-auto px-3 sm:px-6 py-4 sm:py-7 pb-[calc(5.25rem+env(safe-area-inset-bottom))] lg:pb-10 space-y-5 sm:space-y-6">
+        <Suspense fallback={<TabLoadingFallback />}>
         {loadingLogs ? (
           <div className="grid sm:grid-cols-3 gap-4">
             {[1, 2, 3].map((i) => (
@@ -3384,26 +3479,27 @@ export const DashboardPage: React.FC = () => {
             />
           </div>
         ) : activeTab === 'library' ? (
-          <LibrarySection
-            key="tab-library"
-            userId={user?.id}
-            logs={logs}
-            dailyGoal={stats.dailyGoal}
-            onLogReadingSession={(title, mins, chars) =>
-              openNewLogModal({
-                title,
-                category: 'light_novel',
-                duration: mins,
-                characters: chars,
-              })
-            }
-            onOpenCatalogItem={(title) => {
-              setInitialCatalogTitle(title);
-              setActiveTab('catalog');
-            }}
-            onGoToCatalog={() => setActiveTab('catalog')}
-            onImportedProgress={() => setLogsVersion((v) => v + 1)}
-          />
+          <div key="tab-library" className="animate-tab-in">
+            <LibrarySection
+              userId={user?.id}
+              logs={logs}
+              dailyGoal={stats.dailyGoal}
+              onLogReadingSession={(title, mins, chars) =>
+                openNewLogModal({
+                  title,
+                  category: 'light_novel',
+                  duration: mins,
+                  characters: chars,
+                })
+              }
+              onOpenCatalogItem={(title) => {
+                setInitialCatalogTitle(title);
+                setActiveTab('catalog');
+              }}
+              onGoToCatalog={() => setActiveTab('catalog')}
+              onImportedProgress={() => setLogsVersion((v) => v + 1)}
+            />
+          </div>
         ) : activeTab === 'catalog' ? (
           <div key="tab-catalog" className="space-y-4 animate-tab-in">
             <div className="flex items-start justify-between gap-3 flex-wrap">
@@ -3526,24 +3622,29 @@ export const DashboardPage: React.FC = () => {
             />
           </div>
         )}
+        </Suspense>
         </main>
       </div>
 
-      <LogModal
-        key={modalKey}
-        isOpen={modalOpen}
-        onClose={() => {
-          logForFeedRef.current = false;
-          setModalOpen(false);
-          setEditingLog(null);
-        }}
-        onSubmit={handleSaveLog}
-        editingLog={editingLog}
-        initialDuration={prefillDuration}
-        initialTitle={prefillTitle}
-        initialCategory={prefillCategory}
-        initialCharacters={prefillCharacters}
-      />
+      {modalOpen && (
+        <Suspense fallback={null}>
+          <LogModal
+            key={modalKey}
+            isOpen={modalOpen}
+            onClose={() => {
+              logForFeedRef.current = false;
+              setModalOpen(false);
+              setEditingLog(null);
+            }}
+            onSubmit={handleSaveLog}
+            editingLog={editingLog}
+            initialDuration={prefillDuration}
+            initialTitle={prefillTitle}
+            initialCategory={prefillCategory}
+            initialCharacters={prefillCharacters}
+          />
+        </Suspense>
+      )}
 
       <ShortcutsHubModal
         isOpen={shortcutsModalOpen}
@@ -3556,30 +3657,42 @@ export const DashboardPage: React.FC = () => {
         }}
       />
 
-      <AstraConnectModal
-        open={astraModalOpen}
-        profile={ownExtProfile}
-        onClose={() => setAstraModalOpen(false)}
-        onSave={handleSaveProfileMeta}
-        onStoreChange={setAstraStore}
-      />
+      {astraModalOpen && (
+        <Suspense fallback={null}>
+          <AstraConnectModal
+            open={astraModalOpen}
+            profile={ownExtProfile}
+            onClose={() => setAstraModalOpen(false)}
+            onSave={handleSaveProfileMeta}
+            onStoreChange={setAstraStore}
+          />
+        </Suspense>
+      )}
 
-      <WebGuideModal
-        open={guideOpen}
-        onClose={() => setGuideOpen(false)}
-        onGoTo={(tab) => {
-          setInspectedMemberId(null);
-          setActiveTab(tab as typeof activeTab);
-        }}
-      />
+      {guideOpen && (
+        <Suspense fallback={null}>
+          <WebGuideModal
+            open={guideOpen}
+            onClose={() => setGuideOpen(false)}
+            onGoTo={(tab) => {
+              setInspectedMemberId(null);
+              setActiveTab(tab as typeof activeTab);
+            }}
+          />
+        </Suspense>
+      )}
 
-      <ExpClaimModal
-        open={claimModalOpen}
-        onClose={() => setClaimModalOpen(false)}
-        userId={user?.id}
-        logs={unclaimedLogs}
-        onClaimed={() => setLogsVersion((v) => v + 1)}
-      />
+      {claimModalOpen && (
+        <Suspense fallback={null}>
+          <ExpClaimModal
+            open={claimModalOpen}
+            onClose={() => setClaimModalOpen(false)}
+            userId={user?.id}
+            logs={unclaimedLogs}
+            onClaimed={() => setLogsVersion((v) => v + 1)}
+          />
+        </Suspense>
+      )}
 
       {/* MOBILE BOTTOM NAVIGATION BAR */}
       {createPortal(

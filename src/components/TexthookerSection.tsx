@@ -39,7 +39,7 @@ import {
   YAxis,
 } from 'recharts';
 import toast from 'react-hot-toast';
-import rawCatalog from '../data/immersionCatalog.json';
+import { useCatalog } from '../lib/catalogLoader';
 import { searchLiveCatalogMedia } from '../lib/liveCatalogSearch';
 import {
   composeLogNotesWithMeta,
@@ -446,6 +446,13 @@ export const TexthookerSection: React.FC<TexthookerSectionProps> = ({
     return () => window.clearInterval(timer);
   }, [clipboardWatch, appendHookText]);
 
+  const { items: catalogEntries } = useCatalog<{
+    id?: string;
+    title?: string;
+    romajiTitle?: string;
+    category?: string;
+  }>();
+
   // Title autocomplete
   const localTitleSuggestions = useMemo(() => {
     const q = title.trim().toLowerCase();
@@ -455,12 +462,7 @@ export const TexthookerSection: React.FC<TexthookerSectionProps> = ({
       title: string;
       category: PrimaryMediaCategory;
     }> = [];
-    for (const item of rawCatalog as Array<{
-      id?: string;
-      title?: string;
-      romajiTitle?: string;
-      category?: string;
-    }>) {
+    for (const item of catalogEntries) {
       const tStr = item.title?.trim() || '';
       const rStr = item.romajiTitle?.trim() || '';
       if (
@@ -479,7 +481,7 @@ export const TexthookerSection: React.FC<TexthookerSectionProps> = ({
       }
     }
     return out;
-  }, [title]);
+  }, [title, catalogEntries]);
 
   useEffect(() => {
     const q = title.trim();
