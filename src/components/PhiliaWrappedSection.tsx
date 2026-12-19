@@ -703,7 +703,11 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
   const currentCard =
     summary.collectibleDeck[packDeckIdx] ?? summary.collectibleDeck[0];
   const slideAnimClass =
-    navDirection === 'prev' ? 'pw-enter-down' : 'pw-enter-up';
+    activeSlideId === 'summary'
+      ? 'pw-summary-stage'
+      : navDirection === 'prev'
+        ? 'pw-enter-down'
+        : 'pw-enter-up';
 
   return (
     <div className="pw-wrapped-root space-y-5">
@@ -2182,23 +2186,25 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                         backdropFilter: 'blur(16px) saturate(130%)',
                         WebkitBackdropFilter: 'blur(16px) saturate(130%)',
                       }}
-                      className="pw-poster-emerge relative overflow-hidden rounded-3xl border border-white/20 p-5 space-y-4 shadow-2xl"
+                      className="pw-poster-emerge relative rounded-3xl border border-white/20 p-5 space-y-4 shadow-2xl"
                     >
-                      <div
-                        className="absolute -inset-6 pointer-events-none pw-ambient-drift"
-                        style={{
-                          background: `radial-gradient(circle at 18% 16%, ${(WRAPPED_CARD_THEMES[cardTheme] || WRAPPED_VISUAL_STYLES.ocean).glowA}, transparent 58%), radial-gradient(circle at 86% 84%, ${(WRAPPED_CARD_THEMES[cardTheme] || WRAPPED_VISUAL_STYLES.ocean).glowB}, transparent 60%), radial-gradient(circle at 75% 22%, ${(WRAPPED_CARD_THEMES[cardTheme] || WRAPPED_VISUAL_STYLES.ocean).glowC}, transparent 56%)`,
-                        }}
-                      />
-                      {(
-                        WRAPPED_CARD_THEMES[cardTheme] ||
-                        WRAPPED_VISUAL_STYLES.ocean
-                      ).fluted && <div className="pw-fluted-glass" />}
-                      <div className="pw-denoise-grain" />
-                      <div className="pw-poster-sheen" />
+                      <div className="absolute inset-0 rounded-[inherit] overflow-hidden pointer-events-none">
+                        <div
+                          className="absolute -inset-[28%] pointer-events-none pw-ambient-drift"
+                          style={{
+                            background: `radial-gradient(circle at 18% 16%, ${(WRAPPED_CARD_THEMES[cardTheme] || WRAPPED_VISUAL_STYLES.ocean).glowA}, transparent 58%), radial-gradient(circle at 86% 84%, ${(WRAPPED_CARD_THEMES[cardTheme] || WRAPPED_VISUAL_STYLES.ocean).glowB}, transparent 60%), radial-gradient(circle at 75% 22%, ${(WRAPPED_CARD_THEMES[cardTheme] || WRAPPED_VISUAL_STYLES.ocean).glowC}, transparent 56%)`,
+                          }}
+                        />
+                        {(
+                          WRAPPED_CARD_THEMES[cardTheme] ||
+                          WRAPPED_VISUAL_STYLES.ocean
+                        ).fluted && <div className="pw-fluted-glass" />}
+                        <div className="pw-denoise-grain" />
+                        <div className="pw-poster-sheen" />
+                      </div>
                       <div
                         className="pw-poster-item relative z-10 flex items-center justify-between"
-                        style={{ animationDelay: '0.30s' }}
+                        style={{ animationDelay: '0.16s' }}
                       >
                         <span
                           className="inline-flex items-center gap-2 text-[11px] font-mono font-bold"
@@ -2225,7 +2231,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
 
                       <div
                         className="pw-poster-item relative z-10"
-                        style={{ animationDelay: '0.36s' }}
+                        style={{ animationDelay: '0.24s' }}
                       >
                         <div
                           className="text-2xl font-black truncate"
@@ -2243,7 +2249,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
 
                       <div
                         className="pw-poster-item relative z-10 grid grid-cols-3"
-                        style={{ animationDelay: '0.42s' }}
+                        style={{ animationDelay: '0.32s' }}
                       >
                         {[
                           { value: `${summary.totalHours}j`, label: 'Durasi' },
@@ -2287,7 +2293,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                           <div
                             key={`${m.rank}-${m.title}`}
                             className="pw-poster-item flex items-center justify-between text-xs"
-                            style={{ animationDelay: `${0.50 + mIdx * 0.06}s` }}
+                            style={{ animationDelay: `${0.40 + mIdx * 0.06}s` }}
                           >
                             <span
                               className="font-bold truncate max-w-[230px]"
@@ -2313,7 +2319,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                     </div>
 
                     {/* Controls & Share Export Column */}
-                    <div className="pw-stagger-2 space-y-4">
+                    <div className="pw-poster-controls space-y-4">
                       <div className="space-y-1 hidden md:block">
                         <div className="text-xs font-bold uppercase tracking-widest pw-t-dim">
                           Bagikan Perjalananmu

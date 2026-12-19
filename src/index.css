@@ -2156,52 +2156,80 @@ html[data-theme="dark"] .app-surface .bg-slate-100 {
   animation: pwCardEmerge 0.62s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
-/* === Poster entrance: cinematic unfold + light sweep (pengganti stagger biasa) === */
+/* === Poster entrance: smooth 3D glass unveil + diagonal sheen === */
+
+@keyframes pwSummaryStage {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+.pw-summary-stage {
+  animation: pwSummaryStage 0.28s ease-out both;
+}
+
+@keyframes pwPosterEmerge {
+  0% {
+    opacity: 0;
+    transform: perspective(1200px) translate3d(0, 24px, 0) rotateX(6deg) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(1200px) translate3d(0, 0, 0) rotateX(0deg) scale(1);
+  }
+}
 
 .pw-poster-emerge {
-  animation: none;
-  transform-origin: 50% 60%;
+  animation: pwPosterEmerge 0.76s cubic-bezier(0.16, 1, 0.3, 1) both;
+  transform-origin: 50% 65%;
   /* Isolate blend/grain layer supaya tidak "bocor" keluar sudut rounded saat animasi */
   isolation: isolate;
+  will-change: transform, opacity;
 }
 
 @keyframes pwPosterSheen {
   0% {
-    transform: translate3d(-130%, 0, 0) skewX(-14deg);
+    transform: translate3d(-140%, 0, 0) skewX(-16deg);
     opacity: 0;
   }
-  18% {
-    opacity: 0.6;
+  20% {
+    opacity: 0.7;
+  }
+  80% {
+    opacity: 0.35;
   }
   100% {
-    transform: translate3d(140%, 0, 0) skewX(-14deg);
+    transform: translate3d(260%, 0, 0) skewX(-16deg);
     opacity: 0;
   }
 }
 
 .pw-poster-sheen {
-  display: none;
+  display: block;
   position: absolute;
-  top: -20%;
-  bottom: -20%;
+  top: -25%;
+  bottom: -25%;
   left: 0;
-  width: 55%;
+  width: 48%;
   pointer-events: none;
   z-index: 3;
   background: linear-gradient(
     90deg,
     transparent 0%,
-    rgba(255, 255, 255, 0.16) 45%,
-    rgba(255, 255, 255, 0.05) 62%,
+    rgba(255, 255, 255, 0.14) 45%,
+    rgba(255, 255, 255, 0.04) 64%,
     transparent 100%
   );
-  animation: pwPosterSheen 1.35s cubic-bezier(0.33, 1, 0.68, 1) 0.28s both;
+  animation: pwPosterSheen 1.15s cubic-bezier(0.22, 1, 0.36, 1) 0.24s both;
 }
 
 @keyframes pwPosterItem {
   0% {
     opacity: 0;
-    transform: translate3d(0, 12px, 0);
+    transform: translate3d(0, 8px, 0);
   }
   100% {
     opacity: 1;
@@ -2210,12 +2238,29 @@ html[data-theme="dark"] .app-surface .bg-slate-100 {
 }
 
 .pw-poster-item {
-  animation: none;
+  animation: pwPosterItem 0.48s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes pwPosterControls {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.pw-poster-controls {
+  animation: pwPosterControls 0.62s cubic-bezier(0.16, 1, 0.3, 1) 0.18s both;
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .pw-summary-stage,
   .pw-poster-emerge,
-  .pw-poster-item {
+  .pw-poster-item,
+  .pw-poster-controls {
     animation: none;
   }
 
