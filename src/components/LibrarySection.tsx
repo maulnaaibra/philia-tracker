@@ -11,6 +11,7 @@ import { createPortal } from 'react-dom';
 import {
   Bookmark,
   BookOpen,
+  Calendar,
   Check,
   ChevronDown,
   ChevronRight,
@@ -277,6 +278,129 @@ function formatRelativeTimeId(timestamp: number): string {
     month: 'short',
     year: 'numeric',
   });
+}
+
+const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function toLocalDateKey(ts: number): string {
+  if (!Number.isFinite(ts) || ts <= 0) return '';
+  const d = new Date(ts);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
+    d.getDate()
+  ).padStart(2, '0')}`;
+}
+
+function parseDateKeyLocal(dateKey: string): Date | null {
+  if (!DATE_KEY_RE.test(dateKey)) return null;
+  const [y, m, d] = dateKey.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+
+function formatShortDateId(tsOrDate: number | string): string {
+  const date =
+    typeof tsOrDate === 'string'
+      ? parseDateKeyLocal(tsOrDate)
+      : Number.isFinite(tsOrDate) && tsOrDate > 0
+        ? new Date(tsOrDate)
+        : null;
+  if (!date) return '—';
+  return date.toLocaleDateString('id-ID', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
+function formatCompactDayMonthId(dateKey: string): string {
+  const date = parseDateKeyLocal(dateKey);
+  if (!date) return dateKey;
+  return date.toLocaleDateString('id-ID', {
+    day: 'numeric',
+    month: 'short',
+  });
+}
+
+function formatMinutesCompactId(minutes: number): string {
+  const rounded = Math.round(minutes);
+  if (rounded < 60) return `${rounded} mnt`;
+  const h = Math.floor(rounded / 60);
+  const m = rounded % 60;
+  return m ? `${h} jam ${m} mnt` : `${h} jam`;
+}
+
+function normalizeTitleMatch(value: string): string {
+  return value
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[\s\p{P}\p{S}]+/gu, '');
+}
+
+interface BookReadingTrail {
+  firstDateKey: string;
+  lastUpdatedAt: number;
+  allDateKeys: string[];
+  totalLogMinutes: number;
+  logSessionsCount: number;
+}
+
+function resolveBookReadingTrail(
+  sb: StoredNovelSummary,
+  readingLogs: ImmersionLog[]
+): BookReadingTrail {
+  const dateSet = new Set<string>();
+  const normBook = normalizeTitleMatch(sb.title);
+  const normFile = normalizeTitleMatch(
+    sb.fileName.replace(/\.(epub|txt|html|htm|xhtml)$/i, '')
+  );
+
+  if (typeof sb.startedAt === 'number' && sb.startedAt > 0) {
+    const k = toLocalDateKey(sb.startedAt);
+    if (k) dateSet.add(k);
+  }
+  if (typeof sb.updatedAt === 'number' && sb.updatedAt > 0) {
+    const k = toLocalDateKey(sb.updatedAt);
+    if (k) dateSet.add(k);
+  }
+  for (const d of sb.readDates ?? []) {
+    if (DATE_KEY_RE.test(d)) dateSet.add(d);
+  }
+  for (const bm of sb.bookmarks ?? []) {
+    if (typeof bm.createdAt === 'number' && bm.createdAt > 0) {
+      const k = toLocalDateKey(bm.createdAt);
+      if (k) dateSet.add(k);
+    }
+  }
+
+  let totalLogMinutes = 0;
+  let logSessionsCount = 0;
+  for (const log of readingLogs) {
+    const normLog = normalizeTitleMatch(log.title || '');
+    if (!normLog) continue;
+    const isMatch =
+      (normBook && (normLog === normBook || normLog.includes(normBook) || normBook.includes(normLog))) ||
+      (normFile.length >= 4 && (normLog === normFile || normLog.includes(normFile) || normFile.includes(normLog)));
+    if (!isMatch) continue;
+    if (DATE_KEY_RE.test(log.logged_date)) {
+      dateSet.add(log.logged_date);
+    }
+    totalLogMinutes += log.duration_minutes || 0;
+    logSessionsCount += 1;
+  }
+
+  const allDateKeys = Array.from(dateSet).sort();
+  const fallbackKey =
+    (sb.startedAt && toLocalDateKey(sb.startedAt)) ||
+    (sb.updatedAt && toLocalDateKey(sb.updatedAt)) ||
+    toLocalDateKey(Date.now());
+  const firstDateKey = allDateKeys[0] || fallbackKey;
+
+  return {
+    firstDateKey,
+    lastUpdatedAt: sb.updatedAt,
+    allDateKeys: allDateKeys.length > 0 ? allDateKeys : [firstDateKey],
+    totalLogMinutes,
+    logSessionsCount,
+  };
 }
 
 function computeBookProgressPct(sb: StoredNovelSummary): number {
@@ -726,16 +850,28 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
       .slice(0, 6);
   }, [savedNovels]);
 
+  const allReadingLogs = useMemo(
+    () => logs.filter((l) => READING_LOG_CATEGORIES.has(l.category)),
+    [logs]
+  );
+
   const recentReadingLogs = useMemo(() => {
-    return [...logs]
-      .filter((l) => READING_LOG_CATEGORIES.has(l.category))
+    return [...allReadingLogs]
       .sort(
         (a, b) =>
           (b.logged_date || '').localeCompare(a.logged_date || '') ||
           (b.created_at || '').localeCompare(a.created_at || '')
       )
       .slice(0, 6);
-  }, [logs]);
+  }, [allReadingLogs]);
+
+  const bookTrailMap = useMemo(() => {
+    const map = new Map<string, BookReadingTrail>();
+    for (const sb of savedNovels) {
+      map.set(sb.storageKey, resolveBookReadingTrail(sb, allReadingLogs));
+    }
+    return map;
+  }, [savedNovels, allReadingLogs]);
 
   return (
     <div
@@ -1077,6 +1213,9 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
         lastOpenedBook &&
         !searchQuery.trim() && (() => {
           const pct = computeBookProgressPct(lastOpenedBook);
+          const trail =
+            bookTrailMap.get(lastOpenedBook.storageKey) ??
+            resolveBookReadingTrail(lastOpenedBook, allReadingLogs);
           return (
             <div
               data-testid="library-continue-card"
@@ -1108,13 +1247,20 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
               </div>
 
               <div className="min-w-0 flex-1 space-y-1.5">
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
                   <span className="px-2 py-0.5 rounded-full bg-indigo-500/20 border border-indigo-400/30 text-indigo-300 text-[9px] font-extrabold uppercase tracking-wider leading-none">
                     Terakhir Dibaca
                   </span>
                   <span className="text-[10px] font-mono text-slate-400 inline-flex items-center gap-1">
+                    <Calendar className="w-3 h-3 text-indigo-400/80" />
+                    <span>Mulai: {formatShortDateId(trail.firstDateKey)}</span>
+                  </span>
+                  <span className="text-[10px] font-mono text-slate-400 inline-flex items-center gap-1">
                     <Clock className="w-3 h-3 opacity-80" />
-                    <span>{formatRelativeTimeId(lastOpenedBook.updatedAt)}</span>
+                    <span>Terakhir: {formatRelativeTimeId(lastOpenedBook.updatedAt)}</span>
+                  </span>
+                  <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 text-[9px] font-mono font-bold leading-none">
+                    {trail.allDateKeys.length} hari baca
                   </span>
                 </div>
 
@@ -1285,10 +1431,17 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                         {Math.max(1, sb.chapterCount)} •{' '}
                         {formatCompactChars(sb.totalChars)}
                       </div>
-                      <div className="text-[10px] text-slate-500/85 app-canvas-subtitle inline-flex items-center gap-1 truncate">
-                        <Clock className="w-2.5 h-2.5 opacity-75 shrink-0" />
+                      <div className="text-[10px] text-slate-500/85 app-canvas-subtitle inline-flex items-center gap-1 truncate max-w-full">
+                        <Calendar className="w-2.5 h-2.5 text-indigo-400/80 shrink-0" />
                         <span className="truncate">
-                          {formatRelativeTimeId(sb.updatedAt)}
+                          Mulai{' '}
+                          {formatCompactDayMonthId(
+                            (
+                              bookTrailMap.get(sb.storageKey) ??
+                              resolveBookReadingTrail(sb, allReadingLogs)
+                            ).firstDateKey
+                          )}{' '}
+                          • {formatRelativeTimeId(sb.updatedAt)}
                         </span>
                       </div>
                     </div>
@@ -1444,7 +1597,14 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                           )}
                         </div>
                         <div className="text-[11px] text-slate-500 truncate">
-                          {formatCheckpointParts(sb)} • {formatCompactChars(sb.totalChars)} • {formatRelativeTimeId(sb.updatedAt)}
+                          {formatCheckpointParts(sb)} • {formatCompactChars(sb.totalChars)} • Mulai{' '}
+                          {formatShortDateId(
+                            (
+                              bookTrailMap.get(sb.storageKey) ??
+                              resolveBookReadingTrail(sb, allReadingLogs)
+                            ).firstDateKey
+                          )}{' '}
+                          • {formatRelativeTimeId(sb.updatedAt)}
                         </div>
                         <div className="flex items-center gap-2">
                           <div className="flex-1 h-1.5 rounded-full bg-current/10 overflow-hidden">
@@ -1782,14 +1942,26 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                   <div className="divide-y divide-current/8">
                     {recentReadBooks.map((sb) => {
                       const pct = computeBookProgressPct(sb);
+                      const trail =
+                        bookTrailMap.get(sb.storageKey) ??
+                        resolveBookReadingTrail(sb, allReadingLogs);
+                      const allDates = trail.allDateKeys;
+                      const displayedDates =
+                        allDates.length <= 5
+                          ? allDates
+                          : [allDates[0], ...allDates.slice(-4)];
+                      const hiddenCount = Math.max(
+                        0,
+                        allDates.length - displayedDates.length
+                      );
                       return (
                         <button
                           key={`hist-${sb.storageKey}`}
                           type="button"
                           onClick={() => handleOpenBook(sb)}
-                          className="w-full py-2 first:pt-0.5 last:pb-0.5 flex items-center gap-3 text-left group cursor-pointer hover:bg-indigo-500/5 rounded-xl px-1.5 -mx-1.5 transition"
+                          className="w-full py-2.5 first:pt-1 last:pb-1 flex items-start gap-3 text-left group cursor-pointer hover:bg-indigo-500/5 rounded-xl px-1.5 -mx-1.5 transition"
                         >
-                          <div className="w-8 h-11 rounded-lg overflow-hidden border border-white/10 shrink-0 bg-slate-900/50">
+                          <div className="w-9 h-12 rounded-lg overflow-hidden border border-white/10 shrink-0 bg-slate-900/50 mt-0.5">
                             {sb.coverDataUrl ? (
                               <img
                                 src={sb.coverDataUrl}
@@ -1804,21 +1976,50 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                               />
                             )}
                           </div>
-                          <div className="min-w-0 flex-1 space-y-0.5">
-                            <div className="text-xs font-bold truncate text-slate-900 group-hover:text-indigo-400 transition-colors">
-                              {sb.title}
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="text-xs font-bold truncate text-slate-900 group-hover:text-indigo-400 transition-colors">
+                                {sb.title}
+                              </div>
+                              <span className="px-1.5 py-0.5 rounded-md bg-indigo-500/15 text-indigo-400 text-[10px] font-mono font-extrabold leading-none shrink-0">
+                                {pct}%
+                              </span>
                             </div>
                             <div className="text-[10px] text-slate-500 truncate">
                               {formatCheckpointParts(sb)}
                             </div>
-                          </div>
-                          <div className="flex flex-col items-end gap-0.5 shrink-0">
-                            <span className="px-1.5 py-0.5 rounded-md bg-indigo-500/15 text-indigo-400 text-[10px] font-mono font-extrabold leading-none">
-                              {pct}%
-                            </span>
-                            <span className="text-[10px] font-mono text-slate-500">
-                              {formatRelativeTimeId(sb.updatedAt)}
-                            </span>
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-slate-500">
+                              <span className="inline-flex items-center gap-1 font-medium">
+                                <Calendar className="w-2.5 h-2.5 text-indigo-400 shrink-0" />
+                                <span>
+                                  Mulai baca: {formatShortDateId(trail.firstDateKey)}
+                                </span>
+                              </span>
+                              <span className="opacity-50">→</span>
+                              <span className="font-mono">
+                                Terakhir: {formatRelativeTimeId(sb.updatedAt)}
+                              </span>
+                              <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 text-[9px] font-mono font-bold leading-none">
+                                {allDates.length} hari baca
+                                {trail.totalLogMinutes > 0
+                                  ? ` • ${formatMinutesCompactId(trail.totalLogMinutes)}`
+                                  : ''}
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                              {displayedDates.map((dk, di) => (
+                                <React.Fragment key={`${sb.storageKey}-${dk}`}>
+                                  {di === 1 && hiddenCount > 0 && (
+                                    <span className="px-1.5 py-0.5 rounded-md bg-current/8 text-[9px] font-mono opacity-70 leading-none">
+                                      +{hiddenCount}
+                                    </span>
+                                  )}
+                                  <span className="px-1.5 py-0.5 rounded-md bg-indigo-500/10 border border-indigo-400/20 text-[9px] font-mono text-indigo-300 leading-none">
+                                    {formatCompactDayMonthId(dk)}
+                                  </span>
+                                </React.Fragment>
+                              ))}
+                            </div>
                           </div>
                         </button>
                       );

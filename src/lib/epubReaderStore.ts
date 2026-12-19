@@ -38,6 +38,8 @@ export interface StoredNovelBook {
   scrollRatio: number;
   vnIndex?: number;
   bookmarks?: NovelBookmark[];
+  startedAt?: number;
+  readDates?: string[];
   updatedAt: number;
 }
 
@@ -59,6 +61,8 @@ export interface NovelProgressSnapshot {
   scrollRatio: number;
   vnIndex: number;
   bookmarks: NovelBookmark[];
+  startedAt?: number;
+  readDates?: string[];
   updatedAt: number;
 }
 
@@ -1621,6 +1625,41 @@ function sanitizeMirrorBookmarks(raw: unknown): NovelBookmark[] {
   return clean;
 }
 
+const READ_DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function toLocalDateKey(ts: number): string {
+  if (!Number.isFinite(ts) || ts <= 0) return '';
+  const d = new Date(ts);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function pickEarliestPositive(...values: Array<number | undefined>): number {
+  let min = 0;
+  for (const v of values) {
+    if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
+      if (min === 0 || v < min) min = v;
+    }
+  }
+  return min;
+}
+
+function mergeReadDates(...lists: Array<string[] | undefined>): string[] {
+  const set = new Set<string>();
+  for (const list of lists) {
+    if (!Array.isArray(list)) continue;
+    for (const item of list) {
+      if (typeof item === 'string' && READ_DATE_KEY_RE.test(item)) {
+        set.add(item);
+      }
+    }
+  }
+  const sorted = Array.from(set).sort();
+  return sorted.length > 3660 ? sorted.slice(sorted.length - 3660) : sorted;
+}
+
 export function loadNovelProgressMirror(): Record<string, NovelProgressSnapshot> {
   try {
     const raw = localStorage.getItem(NOVEL_PROGRESS_MIRROR_KEY);
@@ -1670,6 +1709,15 @@ export function loadNovelProgressMirror(): Record<string, NovelProgressSnapshot>
             ? Math.max(0, Math.round(snap.vnIndex))
             : 0,
         bookmarks: sanitizeMirrorBookmarks(snap.bookmarks),
+        startedAt:
+          typeof snap.startedAt === 'number' &&
+          Number.isFinite(snap.startedAt) &&
+          snap.startedAt > 0
+            ? snap.startedAt
+            : undefined,
+        readDates: mergeReadDates(
+          Array.isArray(snap.readDates) ? snap.readDates : undefined
+        ),
         updatedAt:
           typeof snap.updatedAt === 'number' && Number.isFinite(snap.updatedAt)
             ? snap.updatedAt
@@ -1695,20 +1743,64 @@ function writeNovelProgressMirror(
 export function saveNovelProgressSync(snapshot: NovelProgressSnapshot): void {
   const mirror = loadNovelProgressMirror();
   const existing = mirror[snapshot.storageKey];
+  const mergedStartedAt =
+    pickEarliestPositive(
+      existing?.startedAt,
+      snapshot.startedAt,
+      existing?.updatedAt,
+      snapshot.updatedAt
+    ) || undefined;
+  const mergedReadDates = mergeReadDates(
+    existing?.readDates,
+    snapshot.readDates,
+    snapshot.updatedAt > 0 ? [toLocalDateKey(snapshot.updatedAt)] : undefined,
+    mergedStartedAt ? [toLocalDateKey(mergedStartedAt)] : undefined
+  );
   if (existing && existing.updatedAt > snapshot.updatedAt) {
+    const startedChanged = mergedStartedAt !== existing.startedAt;
+    const datesChanged =
+      mergedReadDates.length !== (existing.readDates?.length ?? 0);
+    if (startedChanged || datesChanged) {
+      mirror[snapshot.storageKey] = {
+        ...existing,
+        startedAt: mergedStartedAt,
+        readDates: mergedReadDates,
+      };
+      writeNovelProgressMirror(mirror);
+    }
     return;
   }
-  mirror[snapshot.storageKey] = snapshot;
+  const nextSnap: NovelProgressSnapshot = {
+    ...snapshot,
+    startedAt: mergedStartedAt,
+    readDates: mergedReadDates,
+  };
   // Buang salinan buku yang sama dengan kunci berbeda (mis. nama file
-  // beda normalisasi Unicode antar perangkat) supaya progres tidak pecah.
-  const identity = novelIdentityOf(snapshot);
+  // beda normalisasi Unicode antar perangkat) supaya progres tidak pecah,
+  // sambil tetap menggabungkan jejak baca (startedAt & readDates).
+  const identity = novelIdentityOf(nextSnap);
+  let foldStarted = nextSnap.startedAt;
+  let foldDates = nextSnap.readDates;
   for (const [key, val] of Object.entries(mirror)) {
-    if (key === snapshot.storageKey) continue;
+    if (key === nextSnap.storageKey) continue;
     if (novelIdentityOf(val) !== identity) continue;
-    if ((val.updatedAt ?? 0) <= (snapshot.updatedAt ?? 0)) {
+    foldStarted =
+      pickEarliestPositive(foldStarted, val.startedAt, val.updatedAt) ||
+      foldStarted;
+    foldDates = mergeReadDates(
+      foldDates,
+      val.readDates,
+      val.updatedAt > 0 ? [toLocalDateKey(val.updatedAt)] : undefined
+    );
+    if ((val.updatedAt ?? 0) <= (nextSnap.updatedAt ?? 0)) {
       delete mirror[key];
     }
   }
+  mirror[nextSnap.storageKey] = {
+    ...nextSnap,
+    startedAt: foldStarted,
+    readDates: foldDates,
+  };
   writeNovelProgressMirror(mirror);
 }
 
@@ -1749,14 +1841,32 @@ export function mergeNovelProgressSnapshots(
       .sort((a, b) => b.createdAt - a.createdAt)
       .slice(0, 80);
 
+    const mergedStartedAt =
+      pickEarliestPositive(
+        existing.startedAt,
+        inc.startedAt,
+        existing.updatedAt,
+        inc.updatedAt
+      ) || undefined;
+    const mergedReadDates = mergeReadDates(
+      existing.readDates,
+      inc.readDates,
+      existing.updatedAt > 0 ? [toLocalDateKey(existing.updatedAt)] : undefined,
+      inc.updatedAt > 0 ? [toLocalDateKey(inc.updatedAt)] : undefined
+    );
+
     if (
       useIncoming ||
-      mergedBookmarks.length !== (existing.bookmarks ?? []).length
+      mergedBookmarks.length !== (existing.bookmarks ?? []).length ||
+      mergedStartedAt !== existing.startedAt ||
+      mergedReadDates.length !== (existing.readDates ?? []).length
     ) {
       const winner = useIncoming ? inc : existing;
       current[key] = {
         ...winner,
         bookmarks: mergedBookmarks,
+        startedAt: mergedStartedAt,
+        readDates: mergedReadDates,
         updatedAt: Math.max(inc.updatedAt ?? 0, existing.updatedAt ?? 0),
       };
       changed = true;
@@ -1797,6 +1907,8 @@ export function findExistingProgressForBook(
 }
 
 function bookToProgressSnapshot(book: StoredNovelBook): NovelProgressSnapshot {
+  const startedAt =
+    pickEarliestPositive(book.startedAt, book.updatedAt) || book.updatedAt;
   return {
     storageKey: book.storageKey,
     catalogItemId: book.catalogItemId,
@@ -1809,6 +1921,12 @@ function bookToProgressSnapshot(book: StoredNovelBook): NovelProgressSnapshot {
     scrollRatio: book.scrollRatio,
     vnIndex: book.vnIndex ?? 0,
     bookmarks: book.bookmarks ?? [],
+    startedAt,
+    readDates: mergeReadDates(
+      book.readDates,
+      startedAt > 0 ? [toLocalDateKey(startedAt)] : undefined,
+      book.updatedAt > 0 ? [toLocalDateKey(book.updatedAt)] : undefined
+    ),
     updatedAt: book.updatedAt,
   };
 }
@@ -1859,8 +1977,37 @@ function reconcileBookWithMirror(
   mirror: Record<string, NovelProgressSnapshot>
 ): { book: StoredNovelBook; updatedFromMirror: boolean } {
   const snap = findMirrorSnapshotForBook(mirror, book);
-  if (!snap || snap.updatedAt <= book.updatedAt) {
+  if (!snap) {
     return { book, updatedFromMirror: false };
+  }
+  const mergedStartedAt =
+    pickEarliestPositive(
+      book.startedAt,
+      snap.startedAt,
+      book.updatedAt,
+      snap.updatedAt
+    ) || undefined;
+  const mergedReadDates = mergeReadDates(
+    book.readDates,
+    snap.readDates,
+    book.updatedAt > 0 ? [toLocalDateKey(book.updatedAt)] : undefined,
+    snap.updatedAt > 0 ? [toLocalDateKey(snap.updatedAt)] : undefined
+  );
+  const trailChanged =
+    mergedStartedAt !== book.startedAt ||
+    mergedReadDates.length !== (book.readDates?.length ?? 0);
+  if (snap.updatedAt <= book.updatedAt) {
+    if (!trailChanged) {
+      return { book, updatedFromMirror: false };
+    }
+    return {
+      book: {
+        ...book,
+        startedAt: mergedStartedAt,
+        readDates: mergedReadDates,
+      },
+      updatedFromMirror: true,
+    };
   }
   const maxChapter = Math.max(0, (book.chapters?.length ?? 1) - 1);
   return {
@@ -1873,6 +2020,8 @@ function reconcileBookWithMirror(
         snap.bookmarks.length >= (book.bookmarks?.length ?? 0)
           ? snap.bookmarks
           : book.bookmarks,
+      startedAt: mergedStartedAt,
+      readDates: mergedReadDates,
       updatedAt: snap.updatedAt,
     },
     updatedFromMirror: true,
@@ -1964,6 +2113,22 @@ function collapseMirrorByIdentity(
     }
     for (const key of keys) {
       if (key === winner) continue;
+      const loser = mirror[key];
+      mirror[winner] = {
+        ...mirror[winner],
+        startedAt:
+          pickEarliestPositive(
+            mirror[winner].startedAt,
+            loser.startedAt,
+            mirror[winner].updatedAt,
+            loser.updatedAt
+          ) || undefined,
+        readDates: mergeReadDates(
+          mirror[winner].readDates,
+          loser.readDates,
+          loser.updatedAt > 0 ? [toLocalDateKey(loser.updatedAt)] : undefined
+        ),
+      };
       delete mirror[key];
       changed = true;
     }
@@ -2036,6 +2201,17 @@ function mergeDuplicateBooks(group: StoredNovelBook[]): StoredNovelBook {
     catalogItemId:
       winner.catalogItemId ||
       group.find((b) => Boolean(b.catalogItemId))?.catalogItemId,
+    startedAt:
+      pickEarliestPositive(
+        ...group.map((b) => b.startedAt),
+        ...group.map((b) => b.updatedAt)
+      ) || undefined,
+    readDates: mergeReadDates(
+      ...group.map((b) => b.readDates),
+      ...group.map((b) =>
+        b.updatedAt > 0 ? [toLocalDateKey(b.updatedAt)] : undefined
+      )
+    ),
     updatedAt: Math.max(...group.map((b) => b.updatedAt)),
   };
 }
@@ -2119,9 +2295,19 @@ export async function listStoredNovelBooks(): Promise<StoredNovelSummary[]> {
   const fullBooks = await listAllStoredNovelBooksFull();
   const mirror = loadNovelProgressMirror();
   const items: StoredNovelSummary[] = fullBooks.map((b) => {
-    if (!findMirrorSnapshotForBook(mirror, b)) {
+    const snap = findMirrorSnapshotForBook(mirror, b);
+    if (!snap) {
       saveNovelProgressSync(bookToProgressSnapshot(b));
     }
+    const startedAt =
+      pickEarliestPositive(b.startedAt, snap?.startedAt, b.updatedAt) ||
+      b.updatedAt;
+    const readDates = mergeReadDates(
+      b.readDates,
+      snap?.readDates,
+      startedAt > 0 ? [toLocalDateKey(startedAt)] : undefined,
+      b.updatedAt > 0 ? [toLocalDateKey(b.updatedAt)] : undefined
+    );
     return {
       storageKey: b.storageKey,
       catalogItemId: b.catalogItemId,
@@ -2136,6 +2322,8 @@ export async function listStoredNovelBooks(): Promise<StoredNovelSummary[]> {
       vnIndex: b.vnIndex ?? 0,
       bookmarks: b.bookmarks ?? [],
       bookmarkCount: b.bookmarks?.length ?? 0,
+      startedAt,
+      readDates,
       updatedAt: b.updatedAt,
       chapterCount: b.chapters?.length ?? 0,
     };
@@ -2178,8 +2366,27 @@ export async function importNovelFileToLibrary(
     return { book: canonical, deduplicated: true };
   }
 
-  await saveStoredNovelBook(parsed);
-  return { book: parsed, deduplicated: false };
+  const existingSnap = findExistingProgressForBook(
+    parsed.storageKey,
+    parsed.fileName,
+    parsed.title
+  );
+  const nowImport = Date.now();
+  const parsedWithTrail: StoredNovelBook = {
+    ...parsed,
+    startedAt:
+      pickEarliestPositive(
+        existingSnap?.startedAt,
+        parsed.startedAt,
+        existingSnap?.updatedAt,
+        nowImport
+      ) || nowImport,
+    readDates: mergeReadDates(existingSnap?.readDates, [
+      toLocalDateKey(nowImport),
+    ]),
+  };
+  await saveStoredNovelBook(parsedWithTrail);
+  return { book: parsedWithTrail, deduplicated: false };
 }
 
 export async function updateStoredNovelProgress(
@@ -2192,12 +2399,16 @@ export async function updateStoredNovelProgress(
     const mirror = loadNovelProgressMirror();
     const snap = mirror[storageKey];
     const now = Math.max(Date.now(), (snap?.updatedAt ?? 0) + 1);
+    const todayKey = toLocalDateKey(now);
     if (snap) {
       saveNovelProgressSync({
         ...snap,
         currentChapter,
         scrollRatio,
         ...(typeof vnIndex === 'number' ? { vnIndex } : {}),
+        startedAt:
+          pickEarliestPositive(snap.startedAt, snap.updatedAt, now) || now,
+        readDates: mergeReadDates(snap.readDates, [todayKey]),
         updatedAt: now,
       });
     }
@@ -2215,6 +2426,14 @@ export async function updateStoredNovelProgress(
       currentChapter,
       scrollRatio,
       ...(typeof vnIndex === 'number' ? { vnIndex } : {}),
+      startedAt:
+        pickEarliestPositive(
+          existing.startedAt,
+          snap?.startedAt,
+          existing.updatedAt,
+          now
+        ) || now,
+      readDates: mergeReadDates(existing.readDates, snap?.readDates, [todayKey]),
       updatedAt: now,
     });
   } catch {
