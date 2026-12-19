@@ -332,7 +332,18 @@ export interface ReaderPreferences {
   fontSize: number;
   fontWeight: number;
   fontFamily: string;
-  theme: 'slate' | 'navy' | 'charcoal' | 'amoled' | 'sepia' | 'light';
+  theme:
+    | 'light'
+    | 'ecru'
+    | 'water'
+    | 'gray'
+    | 'dark'
+    | 'black'
+    | 'slate'
+    | 'navy'
+    | 'charcoal'
+    | 'amoled'
+    | 'sepia';
   lineHeight: number;
   letterSpacing: number;
   maxWidth: 'narrow' | 'medium' | 'wide' | 'full' | 'custom';
@@ -379,7 +390,7 @@ export const DEFAULT_READER_PREFS: ReaderPreferences = {
   fontSize: 20,
   fontWeight: 400,
   fontFamily: 'serif',
-  theme: 'navy',
+  theme: 'dark',
   lineHeight: 1.95,
   letterSpacing: 0,
   maxWidth: 'medium',
@@ -500,6 +511,9 @@ export function resolveCustomReaderPalette(
     ? customTextColor.toLowerCase()
     : '';
   const themeIsDark =
+    theme === 'gray' ||
+    theme === 'dark' ||
+    theme === 'black' ||
     theme === 'slate' ||
     theme === 'navy' ||
     theme === 'charcoal' ||
@@ -619,14 +633,23 @@ export function loadReaderPrefs(): ReaderPreferences {
         typeof parsed.fontFamily === 'string' && parsed.fontFamily.trim()
           ? parsed.fontFamily.trim()
           : DEFAULT_READER_PREFS.fontFamily;
-      const theme =
-        parsed.theme === 'slate' ||
-        parsed.theme === 'charcoal' ||
-        parsed.theme === 'amoled' ||
-        parsed.theme === 'sepia' ||
-        parsed.theme === 'light'
+      const theme: ReaderPreferences['theme'] =
+        parsed.theme === 'light' ||
+        parsed.theme === 'ecru' ||
+        parsed.theme === 'water' ||
+        parsed.theme === 'gray' ||
+        parsed.theme === 'dark' ||
+        parsed.theme === 'black'
           ? parsed.theme
-          : 'navy';
+          : parsed.theme === 'slate'
+            ? 'gray'
+            : parsed.theme === 'amoled'
+              ? 'black'
+              : parsed.theme === 'sepia'
+                ? 'ecru'
+                : parsed.theme === 'charcoal' || parsed.theme === 'navy'
+                  ? 'dark'
+                  : 'dark';
       const lineHeight =
         typeof parsed.lineHeight === 'number' &&
         Number.isFinite(parsed.lineHeight)

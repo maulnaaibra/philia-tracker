@@ -12,6 +12,7 @@ import { createPortal } from 'react-dom';
 import {
   Bookmark,
   BookOpen,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ChevronsLeft,
@@ -27,7 +28,6 @@ import {
   Gauge,
   Headphones,
   History,
-  Image as ImageIcon,
   Images,
   Keyboard,
   Library,
@@ -36,6 +36,7 @@ import {
   Maximize2,
   Minimize2,
   Minus,
+  MoreVertical,
   Palette,
   Pause,
   Play,
@@ -49,7 +50,6 @@ import {
   SlidersHorizontal,
   Sparkles,
   Trash2,
-  Underline,
   Upload,
   Video,
   Volume2,
@@ -59,7 +59,6 @@ import {
 import toast from 'react-hot-toast';
 import {
   compressImageToDataUrl,
-  isHexColorDark,
   loadAppearanceSettings,
   normalizeHexColor,
   subscribeAppearanceChanges,
@@ -221,6 +220,67 @@ interface JapaneseNovelReaderModalProps {
   onBookLibraryChanged?: () => void;
 }
 
+type YatsuThemeId = 'light' | 'ecru' | 'water' | 'gray' | 'dark' | 'black';
+
+const YATSU_THEME_OPTIONS: ReadonlyArray<{
+  id: YatsuThemeId;
+  label: string;
+  swatchBg: string;
+  swatchText: string;
+  swatchBorder: string;
+}> = [
+  {
+    id: 'light',
+    label: 'Light',
+    swatchBg: '#ffffff',
+    swatchText: '#181a1f',
+    swatchBorder: 'rgba(15, 23, 42, 0.16)',
+  },
+  {
+    id: 'ecru',
+    label: 'Ecru',
+    swatchBg: '#f4efe2',
+    swatchText: '#2b2419',
+    swatchBorder: 'rgba(120, 96, 60, 0.22)',
+  },
+  {
+    id: 'water',
+    label: 'Water',
+    swatchBg: '#dceaf5',
+    swatchText: '#172636',
+    swatchBorder: 'rgba(30, 78, 120, 0.2)',
+  },
+  {
+    id: 'gray',
+    label: 'Gray',
+    swatchBg: '#2c2f34',
+    swatchText: '#e4e7ec',
+    swatchBorder: 'rgba(255, 255, 255, 0.14)',
+  },
+  {
+    id: 'dark',
+    label: 'Dark',
+    swatchBg: '#1b1d21',
+    swatchText: '#e6e8ec',
+    swatchBorder: 'rgba(255, 255, 255, 0.14)',
+  },
+  {
+    id: 'black',
+    label: 'Black',
+    swatchBg: '#000000',
+    swatchText: '#e5e7eb',
+    swatchBorder: 'rgba(255, 255, 255, 0.18)',
+  },
+];
+
+function normalizeYatsuThemeId(theme: ReaderPreferences['theme']): YatsuThemeId {
+  if (theme === 'slate') return 'gray';
+  if (theme === 'navy' || theme === 'charcoal') return 'dark';
+  if (theme === 'amoled') return 'black';
+  if (theme === 'sepia') return 'ecru';
+  return theme;
+}
+
 const READER_THEME_STYLES: Record<
   ReaderPreferences['theme'],
   {
@@ -238,6 +298,96 @@ const READER_THEME_STYLES: Record<
     accentText: string;
   }
 > = {
+  light: {
+    shell: 'bg-[#ffffff] text-[#181a1f]',
+    toolbar: 'bg-white/95 border-slate-200 text-[#181a1f]',
+    toolbarGlass: 'bg-white/82 border-slate-300/75 text-[#181a1f]',
+    panel: 'bg-white border-slate-200 text-[#181a1f]',
+    subtleBtn:
+      'bg-slate-100 hover:bg-slate-200 border-slate-200 text-slate-800',
+    mutedText: 'text-slate-500',
+    articleBg: 'bg-white text-[#181a1f]',
+    vnCard: 'bg-white border-slate-200 shadow-xl',
+    cardRgb: '255, 255, 255',
+    surfaceRgb: '255, 255, 255',
+    cardBorder: 'rgba(148, 163, 184, 0.35)',
+    accentText: 'text-sky-600',
+  },
+  ecru: {
+    shell: 'bg-[#f4efe2] text-[#2b2419]',
+    toolbar: 'bg-[#ebe4d2]/95 border-[#d8ceb8] text-[#241d13]',
+    toolbarGlass: 'bg-[#ebe4d2]/82 border-[#cfc3a8]/75 text-[#241d13]',
+    panel: 'bg-[#f8f4ea] border-[#d8ceb8] text-[#241d13]',
+    subtleBtn:
+      'bg-[#e7dec9] hover:bg-[#ddd2b8] border-[#cfc2a6] text-[#2b2419]',
+    mutedText: 'text-[#73644c]',
+    articleBg: 'bg-[#f4efe2] text-[#2b2419]',
+    vnCard: 'bg-[#fbf8f0] border-[#d8ceb8] shadow-xl',
+    cardRgb: '251, 248, 240',
+    surfaceRgb: '244, 239, 226',
+    cardBorder: 'rgba(170, 152, 118, 0.4)',
+    accentText: 'text-amber-800',
+  },
+  water: {
+    shell: 'bg-[#dceaf5] text-[#172636]',
+    toolbar: 'bg-[#d0e2f0]/95 border-[#b4cde2] text-[#13202e]',
+    toolbarGlass: 'bg-[#d0e2f0]/82 border-[#a8c4dc]/80 text-[#13202e]',
+    panel: 'bg-[#e6f0f8] border-[#b4cde2] text-[#13202e]',
+    subtleBtn:
+      'bg-[#c9dced] hover:bg-[#bbd2e6] border-[#aec7dd] text-[#172636]',
+    mutedText: 'text-[#4b657d]',
+    articleBg: 'bg-[#dceaf5] text-[#172636]',
+    vnCard: 'bg-[#e9f3fa] border-[#b4cde2] shadow-xl',
+    cardRgb: '233, 243, 250',
+    surfaceRgb: '220, 234, 245',
+    cardBorder: 'rgba(92, 134, 170, 0.35)',
+    accentText: 'text-sky-700',
+  },
+  gray: {
+    shell: 'bg-[#2c2f34] text-[#e4e7ec]',
+    toolbar: 'bg-[#25282c]/95 border-white/10 text-[#edf0f4]',
+    toolbarGlass: 'bg-[#25282c]/82 border-white/12 text-[#edf0f4]',
+    panel: 'bg-[#31343a] border-white/12 text-[#edf0f4]',
+    subtleBtn:
+      'bg-white/8 hover:bg-white/14 border-white/12 text-[#e4e7ec]',
+    mutedText: 'text-[#a3abb7]',
+    articleBg: 'bg-[#2c2f34] text-[#e4e7ec]',
+    vnCard: 'bg-[#32363c]/95 border-white/12 shadow-2xl',
+    cardRgb: '50, 54, 60',
+    surfaceRgb: '44, 47, 52',
+    cardBorder: 'rgba(255, 255, 255, 0.14)',
+    accentText: 'text-sky-300',
+  },
+  dark: {
+    shell: 'bg-[#1b1d21] text-[#e6e8ec]',
+    toolbar: 'bg-[#16181c]/95 border-white/10 text-[#f1f3f5]',
+    toolbarGlass: 'bg-[#16181c]/80 border-white/12 text-[#f1f3f5]',
+    panel: 'bg-[#21242a] border-white/12 text-[#f1f3f5]',
+    subtleBtn:
+      'bg-white/8 hover:bg-white/14 border-white/12 text-[#e6e8ec]',
+    mutedText: 'text-[#9aa1ad]',
+    articleBg: 'bg-[#1b1d21] text-[#e6e8ec]',
+    vnCard: 'bg-[#21242a]/95 border-white/12 shadow-2xl',
+    cardRgb: '33, 36, 42',
+    surfaceRgb: '27, 29, 33',
+    cardBorder: 'rgba(255, 255, 255, 0.14)',
+    accentText: 'text-sky-300',
+  },
+  black: {
+    shell: 'bg-black text-[#e5e7eb]',
+    toolbar: 'bg-[#09090b]/95 border-white/15 text-white',
+    toolbarGlass: 'bg-[#09090b]/80 border-white/15 text-white',
+    panel: 'bg-[#121216] border-white/15 text-white',
+    subtleBtn:
+      'bg-white/10 hover:bg-white/15 border-white/15 text-neutral-200',
+    mutedText: 'text-neutral-400',
+    articleBg: 'bg-black text-[#e5e7eb]',
+    vnCard: 'bg-[#0b0b0f]/95 border-white/15 shadow-2xl',
+    cardRgb: '11, 11, 15',
+    surfaceRgb: '0, 0, 0',
+    cardBorder: 'rgba(255, 255, 255, 0.16)',
+    accentText: 'text-sky-300',
+  },
   slate: {
     shell: 'bg-[#232729] text-[#d8dcdc]',
     toolbar: 'bg-[#1d2022]/95 border-white/10 text-[#e6e9ea]',
@@ -254,40 +404,39 @@ const READER_THEME_STYLES: Record<
     accentText: 'text-teal-300',
   },
   navy: {
-    shell: 'bg-[#0b121c] text-[#eef4fb]',
-    toolbar: 'bg-[#0f1826]/95 border-[#1e2d42] text-[#f3f7fc]',
-    toolbarGlass: 'bg-[#0f1826]/78 border-white/15 text-[#f3f7fc]',
-    panel: 'bg-[#121e30] border-[#253751] text-[#f3f7fc]',
+    shell: 'bg-[#1b1d21] text-[#e6e8ec]',
+    toolbar: 'bg-[#16181c]/95 border-white/10 text-[#f1f3f5]',
+    toolbarGlass: 'bg-[#16181c]/80 border-white/12 text-[#f1f3f5]',
+    panel: 'bg-[#21242a] border-white/12 text-[#f1f3f5]',
     subtleBtn:
-      'bg-[#172438] hover:bg-[#1f314c] border-[#293d5a] text-[#dce7f5]',
-    mutedText: 'text-[#8ea0b5]',
-    articleBg: 'bg-[#0b121c] text-[#e8eff8]',
-    vnCard:
-      'bg-[#111c2d]/95 border-[#253852] shadow-[0_24px_60px_-15px_rgba(4,9,17,0.75)]',
-    cardRgb: '17, 28, 45',
-    surfaceRgb: '11, 18, 28',
-    cardBorder: 'rgba(148, 179, 214, 0.24)',
+      'bg-white/8 hover:bg-white/14 border-white/12 text-[#e6e8ec]',
+    mutedText: 'text-[#9aa1ad]',
+    articleBg: 'bg-[#1b1d21] text-[#e6e8ec]',
+    vnCard: 'bg-[#21242a]/95 border-white/12 shadow-2xl',
+    cardRgb: '33, 36, 42',
+    surfaceRgb: '27, 29, 33',
+    cardBorder: 'rgba(255, 255, 255, 0.14)',
     accentText: 'text-sky-300',
   },
   charcoal: {
-    shell: 'bg-[#171717] text-[#e5e5e5]',
-    toolbar: 'bg-[#1c1c1c]/95 border-white/10 text-[#f0f0f0]',
-    toolbarGlass: 'bg-[#1c1c1c]/78 border-white/12 text-[#f0f0f0]',
-    panel: 'bg-[#1e1e1e] border-white/12 text-[#f0f0f0]',
+    shell: 'bg-[#1b1d21] text-[#e6e8ec]',
+    toolbar: 'bg-[#16181c]/95 border-white/10 text-[#f1f3f5]',
+    toolbarGlass: 'bg-[#16181c]/80 border-white/12 text-[#f1f3f5]',
+    panel: 'bg-[#21242a] border-white/12 text-[#f1f3f5]',
     subtleBtn:
-      'bg-white/8 hover:bg-white/14 border-white/12 text-[#e5e5e5]',
-    mutedText: 'text-[#a3a3a3]',
-    articleBg: 'bg-[#171717] text-[#e5e5e5]',
-    vnCard: 'bg-[#1d1d1d]/95 border-white/12 shadow-2xl',
-    cardRgb: '29, 29, 29',
-    surfaceRgb: '23, 23, 23',
-    cardBorder: 'rgba(255, 255, 255, 0.12)',
+      'bg-white/8 hover:bg-white/14 border-white/12 text-[#e6e8ec]',
+    mutedText: 'text-[#9aa1ad]',
+    articleBg: 'bg-[#1b1d21] text-[#e6e8ec]',
+    vnCard: 'bg-[#21242a]/95 border-white/12 shadow-2xl',
+    cardRgb: '33, 36, 42',
+    surfaceRgb: '27, 29, 33',
+    cardBorder: 'rgba(255, 255, 255, 0.14)',
     accentText: 'text-sky-300',
   },
   amoled: {
     shell: 'bg-black text-[#e5e7eb]',
     toolbar: 'bg-[#09090b]/95 border-white/15 text-white',
-    toolbarGlass: 'bg-[#09090b]/78 border-white/15 text-white',
+    toolbarGlass: 'bg-[#09090b]/80 border-white/15 text-white',
     panel: 'bg-[#121216] border-white/15 text-white',
     subtleBtn:
       'bg-white/10 hover:bg-white/15 border-white/15 text-neutral-200',
@@ -300,34 +449,19 @@ const READER_THEME_STYLES: Record<
     accentText: 'text-sky-300',
   },
   sepia: {
-    shell: 'bg-[#f4ecd8] text-[#3b2f1e]',
-    toolbar: 'bg-[#ebe0c6]/95 border-[#d6c6a5] text-[#2e2315]',
-    toolbarGlass: 'bg-[#ebe0c6]/82 border-[#c8b691]/70 text-[#2e2315]',
-    panel: 'bg-[#f8f2e4] border-[#d6c6a5] text-[#2e2315]',
+    shell: 'bg-[#f4efe2] text-[#2b2419]',
+    toolbar: 'bg-[#ebe4d2]/95 border-[#d8ceb8] text-[#241d13]',
+    toolbarGlass: 'bg-[#ebe4d2]/82 border-[#cfc3a8]/75 text-[#241d13]',
+    panel: 'bg-[#f8f4ea] border-[#d8ceb8] text-[#241d13]',
     subtleBtn:
-      'bg-[#e6d9bb] hover:bg-[#dccba7] border-[#cbb892] text-[#3b2f1e]',
-    mutedText: 'text-[#756248]',
-    articleBg: 'bg-[#f4ecd8] text-[#3b2f1e]',
-    vnCard: 'bg-[#fbf6ea] border-[#d6c6a5] shadow-xl',
-    cardRgb: '251, 246, 234',
-    surfaceRgb: '244, 236, 216',
-    cardBorder: 'rgba(180, 158, 116, 0.45)',
-    accentText: 'text-sky-700',
-  },
-  light: {
-    shell: 'bg-[#f8fafc] text-[#0f172a]',
-    toolbar: 'bg-white/95 border-slate-200 text-slate-900',
-    toolbarGlass: 'bg-white/80 border-slate-300/75 text-slate-900',
-    panel: 'bg-white border-slate-200 text-slate-900',
-    subtleBtn:
-      'bg-slate-100 hover:bg-slate-200 border-slate-200 text-slate-700',
-    mutedText: 'text-slate-500',
-    articleBg: 'bg-white text-[#0f172a]',
-    vnCard: 'bg-white border-slate-200 shadow-xl',
-    cardRgb: '255, 255, 255',
-    surfaceRgb: '255, 255, 255',
-    cardBorder: 'rgba(148, 163, 184, 0.35)',
-    accentText: 'text-sky-600',
+      'bg-[#e7dec9] hover:bg-[#ddd2b8] border-[#cfc2a6] text-[#2b2419]',
+    mutedText: 'text-[#73644c]',
+    articleBg: 'bg-[#f4efe2] text-[#2b2419]',
+    vnCard: 'bg-[#fbf8f0] border-[#d8ceb8] shadow-xl',
+    cardRgb: '251, 248, 240',
+    surfaceRgb: '244, 239, 226',
+    cardBorder: 'rgba(170, 152, 118, 0.4)',
+    accentText: 'text-amber-800',
   },
 };
 
@@ -335,12 +469,17 @@ const READER_THEME_FALLBACK_HEX: Record<
   ReaderPreferences['theme'],
   { bg: string; text: string }
 > = {
+  light: { bg: '#ffffff', text: '#181a1f' },
+  ecru: { bg: '#f4efe2', text: '#2b2419' },
+  water: { bg: '#dceaf5', text: '#172636' },
+  gray: { bg: '#2c2f34', text: '#e4e7ec' },
+  dark: { bg: '#1b1d21', text: '#e6e8ec' },
+  black: { bg: '#000000', text: '#e5e7eb' },
   slate: { bg: '#232729', text: '#d8dcdc' },
-  navy: { bg: '#0b121c', text: '#eef4fb' },
-  charcoal: { bg: '#171717', text: '#e5e5e5' },
+  navy: { bg: '#1b1d21', text: '#e6e8ec' },
+  charcoal: { bg: '#1b1d21', text: '#e6e8ec' },
   amoled: { bg: '#000000', text: '#e5e7eb' },
-  sepia: { bg: '#f4ecd8', text: '#3b2f1e' },
-  light: { bg: '#ffffff', text: '#0f172a' },
+  sepia: { bg: '#f4efe2', text: '#2b2419' },
 };
 
 const READER_SHORTCUTS: Array<{ keys: string[]; desc: string }> = [
@@ -478,67 +617,6 @@ const ReaderLiveTimerBadge: React.FC<{
     />
   );
 });
-
-const ReaderLiveSpeedTriggerButton: React.FC<{
-  variant: 'desktop' | 'mobile';
-  showStatsModal: boolean;
-  subtleBtnClass: string;
-  subscribe: LiveStatsSubscribeFn;
-  getSnapshot: LiveStatsSnapshotFn;
-  onOpenStats: () => void;
-}> = React.memo(
-  ({
-    variant,
-    showStatsModal,
-    subtleBtnClass,
-    subscribe,
-    getSnapshot,
-    onOpenStats,
-  }) => {
-    const { charsPerHour } = useLiveReaderMetrics(subscribe, getSnapshot);
-    const speedLabel =
-      charsPerHour > 0
-        ? charsPerHour >= 1000
-          ? `${(charsPerHour / 1000).toFixed(1)}k/j`
-          : `${charsPerHour}/j`
-        : 'Stats';
-
-    if (variant === 'mobile') {
-      return (
-        <button
-          type="button"
-          onClick={onOpenStats}
-          className={`h-8 px-2.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer ${
-            charsPerHour > 0
-              ? 'bg-sky-500/20 border-sky-400/40 text-sky-300'
-              : subtleBtnClass
-          }`}
-        >
-          <Gauge className="w-3 h-3" />
-          <span className="font-mono">{speedLabel}</span>
-        </button>
-      );
-    }
-
-    return (
-      <button
-        type="button"
-        onClick={onOpenStats}
-        title="Statistik & Kecepatan Membaca (I)"
-        className={`hidden sm:inline-flex h-8 px-2.5 rounded-lg border text-[11px] font-bold items-center gap-1 transition cursor-pointer ${
-          showStatsModal
-            ? 'bg-sky-500 text-slate-950 border-sky-400'
-            : charsPerHour > 0
-              ? 'bg-sky-500/15 border-sky-400/35 text-sky-300'
-              : subtleBtnClass
-        }`}
-      >
-        <Gauge className="w-3.5 h-3.5 shrink-0" />
-        <span className="font-mono text-[11px]">{speedLabel}</span>
-      </button>
-    );
-  }
-);
 
 const ReaderLiveFooterSpeedButton: React.FC<{
   subscribe: LiveStatsSubscribeFn;
@@ -771,156 +849,6 @@ function syncVocabTokensInContainer(
   }
 }
 
-interface ReaderScrollableBarProps {
-  children: React.ReactNode;
-  className?: string;
-  innerClassName?: string;
-  dataTestId?: string;
-}
-
-/** Horizontally scrollable toolbar strip supporting wheel-to-pan and desktop click-drag panning. */
-const ReaderScrollableBar: React.FC<ReaderScrollableBarProps> = ({
-  children,
-  className = '',
-  innerClassName = 'flex items-center gap-1.5 w-max',
-  dataTestId,
-}) => {
-  const scrollerRef = useRef<HTMLDivElement | null>(null);
-  const contentRef = useRef<HTMLDivElement | null>(null);
-  const dragStateRef = useRef<{
-    active: boolean;
-    startX: number;
-    startScrollLeft: number;
-    moved: boolean;
-  }>({
-    active: false,
-    startX: 0,
-    startScrollLeft: 0,
-    moved: false,
-  });
-  const suppressClickUntilRef = useRef(0);
-  const [canScroll, setCanScroll] = useState(false);
-  const [isDragging, setIsDragging] = useState(false);
-
-  const syncCanScroll = useCallback(() => {
-    const el = scrollerRef.current;
-    if (!el) return;
-    setCanScroll(el.scrollWidth - el.clientWidth > 2);
-  }, []);
-
-  useEffect(() => {
-    syncCanScroll();
-    const el = scrollerRef.current;
-    const inner = contentRef.current;
-    if (!el) return;
-    if (typeof ResizeObserver !== 'undefined') {
-      const ro = new ResizeObserver(() => syncCanScroll());
-      ro.observe(el);
-      if (inner) ro.observe(inner);
-      return () => ro.disconnect();
-    }
-    window.addEventListener('resize', syncCanScroll, { passive: true });
-    return () => window.removeEventListener('resize', syncCanScroll);
-  }, [syncCanScroll]);
-
-  useEffect(() => {
-    const el = scrollerRef.current;
-    if (!el) return;
-    const handleWheel = (e: WheelEvent) => {
-      if (el.scrollWidth <= el.clientWidth + 1) return;
-      const delta =
-        Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-      if (delta === 0) return;
-      const atStart = el.scrollLeft <= 0 && delta < 0;
-      const atEnd =
-        el.scrollLeft + el.clientWidth >= el.scrollWidth - 1 && delta > 0;
-      if (atStart || atEnd) return;
-      el.scrollLeft += delta;
-      if (e.cancelable) e.preventDefault();
-    };
-    el.addEventListener('wheel', handleWheel, { passive: false });
-    return () => el.removeEventListener('wheel', handleWheel);
-  }, []);
-
-  useEffect(() => {
-    const handleMouseMove = (e: MouseEvent) => {
-      const ds = dragStateRef.current;
-      if (!ds.active) return;
-      const el = scrollerRef.current;
-      if (!el) return;
-      const dx = e.clientX - ds.startX;
-      if (!ds.moved && Math.abs(dx) > 5) {
-        ds.moved = true;
-        setIsDragging(true);
-      }
-      if (ds.moved) {
-        el.scrollLeft = ds.startScrollLeft - dx;
-      }
-    };
-
-    const handleMouseUp = () => {
-      const ds = dragStateRef.current;
-      if (!ds.active) return;
-      if (ds.moved) {
-        suppressClickUntilRef.current = Date.now() + 180;
-      }
-      ds.active = false;
-      ds.moved = false;
-      setIsDragging(false);
-    };
-
-    window.addEventListener('mousemove', handleMouseMove);
-    window.addEventListener('mouseup', handleMouseUp);
-    window.addEventListener('blur', handleMouseUp);
-    return () => {
-      window.removeEventListener('mousemove', handleMouseMove);
-      window.removeEventListener('mouseup', handleMouseUp);
-      window.removeEventListener('blur', handleMouseUp);
-    };
-  }, []);
-
-  return (
-    <div
-      ref={scrollerRef}
-      data-testid={dataTestId}
-      data-scrollable={canScroll ? 'true' : 'false'}
-      onMouseDown={(e) => {
-        if (e.button !== 0) return;
-        const el = e.currentTarget;
-        if (el.scrollWidth <= el.clientWidth + 1) return;
-        dragStateRef.current = {
-          active: true,
-          startX: e.clientX,
-          startScrollLeft: el.scrollLeft,
-          moved: false,
-        };
-      }}
-      onDragStart={(e) => {
-        if (e.currentTarget.scrollWidth > e.currentTarget.clientWidth + 1) {
-          e.preventDefault();
-        }
-      }}
-      onClickCapture={(e) => {
-        if (Date.now() < suppressClickUntilRef.current) {
-          e.preventDefault();
-          e.stopPropagation();
-        }
-      }}
-      className={`overflow-x-auto overflow-y-hidden no-scrollbar touch-pan-x ${
-        canScroll
-          ? isDragging
-            ? 'cursor-grabbing select-none'
-            : 'cursor-grab'
-          : ''
-      } ${className}`}
-    >
-      <div ref={contentRef} className={innerClassName}>
-        {children}
-      </div>
-    </div>
-  );
-};
-
 export const JapaneseNovelReaderModal: React.FC<
   JapaneseNovelReaderModalProps
 > = ({ target, userId, onClose, onLogReadingSession, onBookLibraryChanged }) => {
@@ -1022,6 +950,37 @@ export const JapaneseNovelReaderModal: React.FC<
     'chapters'
   );
   const [showSettings, setShowSettings] = useState(false);
+  const [showThemePicker, setShowThemePicker] = useState(false);
+  const [showMoreMenu, setShowMoreMenu] = useState(false);
+  const [pageTurnAnim, setPageTurnAnim] = useState<{
+    seq: number;
+    dir: 'next' | 'prev';
+    axis: 'v' | 'h';
+  } | null>(null);
+  const pageTurnSeqRef = useRef(0);
+  const pageTurnTimerRef = useRef<number | null>(null);
+  const triggerPageTurnAnim = useCallback(
+    (dir: 'next' | 'prev', axis: 'v' | 'h') => {
+      pageTurnSeqRef.current += 1;
+      const seq = pageTurnSeqRef.current;
+      setPageTurnAnim({ seq, dir, axis });
+      if (pageTurnTimerRef.current) {
+        window.clearTimeout(pageTurnTimerRef.current);
+      }
+      pageTurnTimerRef.current = window.setTimeout(() => {
+        pageTurnTimerRef.current = null;
+        setPageTurnAnim((cur) => (cur?.seq === seq ? null : cur));
+      }, 380);
+    },
+    []
+  );
+  useEffect(() => {
+    return () => {
+      if (pageTurnTimerRef.current) {
+        window.clearTimeout(pageTurnTimerRef.current);
+      }
+    };
+  }, []);
   const [readerAccent, setReaderAccent] = useState('');
   const [contentZoom, setContentZoom] = useState(() => {
     try {
@@ -1512,39 +1471,15 @@ export const JapaneseNovelReaderModal: React.FC<
     return saved;
   }, []);
 
-  // Ikuti tema web global (Tema & BG) supaya reader tidak beda warna sendiri.
+  // Sinkronkan warna aksen saja dari pengaturan web global — jangan menimpa tema baca pilihan user.
   useEffect(() => {
-    const syncReaderTheme = () => {
+    const syncReaderAccent = () => {
       const appearance = loadAppearanceSettings();
       setReaderAccent(normalizeHexColor(appearance.customAccentColor));
-      const dark = appearance.darkMode;
-      const bgHex =
-        normalizeHexColor(appearance.customBgColor) ||
-        (dark ? '#0f172a' : '#ffffff');
-      // Warna teks ditentukan dari kecerahan background, bukan cuma darkMode,
-      // supaya tidak jadi putih-di-atas-putih (layar blank).
-      const bgIsDark = isHexColorDark(bgHex);
-      const textHex =
-        normalizeHexColor(appearance.customTextColor) ||
-        (bgIsDark ? '#e5e7eb' : '#111827');
-      const nextTheme = bgIsDark ? 'charcoal' : 'light';
-      const current = prefsRef.current;
-      if (
-        current.customBgColor === bgHex &&
-        current.customTextColor === textHex &&
-        current.theme === nextTheme
-      ) {
-        return;
-      }
-      updatePrefs({
-        theme: nextTheme,
-        customBgColor: bgHex,
-        customTextColor: textHex,
-      });
     };
-    syncReaderTheme();
-    return subscribeAppearanceChanges(syncReaderTheme);
-  }, [updatePrefs]);
+    syncReaderAccent();
+    return subscribeAppearanceChanges(syncReaderAccent);
+  }, []);
 
   // Sinkron progress baca lintas perangkat selama reader terbuka.
   useEffect(() => {
@@ -2833,6 +2768,7 @@ export const JapaneseNovelReaderModal: React.FC<
           return;
         }
         const nextScrolled = Math.min(maxScroll, scrolled + stride);
+        triggerPageTurnAnim('next', 'v');
         el.scrollTo({
           left: nextScrolled > 0 ? -nextScrolled : 0,
           behavior: 'auto',
@@ -2855,6 +2791,7 @@ export const JapaneseNovelReaderModal: React.FC<
       }
       const curIdx = Math.round(el.scrollLeft / stride);
       const targetLeft = Math.min(maxScroll, (curIdx + 1) * stride);
+      triggerPageTurnAnim('next', 'h');
       el.scrollTo({ left: targetLeft, behavior: 'auto' });
       syncProgressFromViewport(true);
       return;
@@ -2891,6 +2828,7 @@ export const JapaneseNovelReaderModal: React.FC<
     syncProgressFromViewport,
     handleSwitchChapter,
     resetVnWheelGuards,
+    triggerPageTurnAnim,
   ]);
 
   const handleStepBackward = useCallback(() => {
@@ -2950,6 +2888,7 @@ export const JapaneseNovelReaderModal: React.FC<
           return;
         }
         const prevScrolled = Math.max(0, scrolled - stride);
+        triggerPageTurnAnim('prev', 'v');
         el.scrollTo({
           left: prevScrolled > 0 ? -prevScrolled : 0,
           behavior: 'auto',
@@ -2971,6 +2910,7 @@ export const JapaneseNovelReaderModal: React.FC<
       }
       const curIdx = Math.round(el.scrollLeft / stride);
       const targetLeft = Math.max(0, (curIdx - 1) * stride);
+      triggerPageTurnAnim('prev', 'h');
       el.scrollTo({ left: targetLeft, behavior: 'auto' });
       syncProgressFromViewport(true);
       return;
@@ -3005,6 +2945,7 @@ export const JapaneseNovelReaderModal: React.FC<
     syncProgressFromViewport,
     handleSwitchChapter,
     resetVnWheelGuards,
+    triggerPageTurnAnim,
   ]);
 
   const handleAddBookmark = useCallback(async () => {
@@ -3171,6 +3112,10 @@ export const JapaneseNovelReaderModal: React.FC<
         if (aiExplainState) {
           aiExplainAbortRef.current?.abort();
           setAiExplainState(null);
+        } else if (showThemePicker) {
+          setShowThemePicker(false);
+        } else if (showMoreMenu) {
+          setShowMoreMenu(false);
         } else if (showShortcuts) {
           setShowShortcuts(false);
         } else if (showAudioPanel) {
@@ -3372,6 +3317,8 @@ export const JapaneseNovelReaderModal: React.FC<
   }, [
     book,
     aiExplainState,
+    showThemePicker,
+    showMoreMenu,
     showAudioPanel,
     showStatsModal,
     showShortcuts,
@@ -3676,7 +3623,7 @@ export const JapaneseNovelReaderModal: React.FC<
       e.preventDefault();
       userInteractedSinceRestoreRef.current = true;
       const now = Date.now();
-      if (now - wheelPageCooldownRef.current < 180) return;
+      if (now - wheelPageCooldownRef.current < 260) return;
       wheelPageCooldownRef.current = now;
       if (Math.abs(e.deltaY) >= Math.abs(e.deltaX)) {
         if (e.deltaY > 0) handleStepForward();
@@ -3904,8 +3851,16 @@ export const JapaneseNovelReaderModal: React.FC<
     [flushStatsToStore, onLogReadingSession, target.title]
   );
 
-  const themeStyle = READER_THEME_STYLES[prefs.theme];
+  const themeStyle = READER_THEME_STYLES[prefs.theme] ?? READER_THEME_STYLES.dark;
+  const activeYatsuThemeId = normalizeYatsuThemeId(prefs.theme);
+  const activeYatsuTheme =
+    YATSU_THEME_OPTIONS.find((t) => t.id === activeYatsuThemeId) ??
+    YATSU_THEME_OPTIONS[4];
   const directYatsuUrl = resolveYatsuUrl(activeKey, yatsuLinks);
+
+  useEffect(() => {
+    setPageTurnAnim(null);
+  }, [prefs.readingMode, prefs.writingMode, book?.currentChapter]);
 
   // Compute live character progress across current book & active chapter
   const readingProgressStats = useMemo(() => {
@@ -5884,20 +5839,20 @@ export const JapaneseNovelReaderModal: React.FC<
         </>
       )}
 
-      {/* TOP TOOLBAR */}
+      {/* TOP TOOLBAR — Ultra-clean Yatsu-style single row */}
       {!hideChrome && (
         <header
-          className={`relative z-20 shrink-0 border-b backdrop-blur-md pt-[max(0.5rem,env(safe-area-inset-top))] ${
+          className={`relative z-20 shrink-0 border-b backdrop-blur-md pt-[max(0.45rem,env(safe-area-inset-top))] ${
             hasActiveBg ? themeStyle.toolbarGlass : themeStyle.toolbar
           }`}
         >
-          {/* Row 1: Primary Navigation, Core Mode Switcher & Live Metrics */}
-          <div className="px-3 sm:px-5 py-2 flex items-center justify-between gap-2 min-w-0">
-            <div className="flex items-center gap-2 min-w-[124px] flex-1">
+          <div className="min-h-[52px] px-3 sm:px-5 py-2 flex items-center justify-between gap-2 min-w-0">
+            {/* Left: Back Pill + Book Title */}
+            <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1 max-w-[42vw] sm:max-w-[34vw] lg:max-w-[32vw]">
               <button
                 type="button"
                 onClick={() => void handleCloseReader()}
-                className={`h-8 px-2.5 sm:px-3 rounded-lg border text-[11px] font-extrabold inline-flex items-center gap-1 transition cursor-pointer shrink-0 ${themeStyle.subtleBtn}`}
+                className={`h-8 px-2.5 sm:px-3 rounded-full border text-[11px] font-bold inline-flex items-center gap-1 transition cursor-pointer shrink-0 ${themeStyle.subtleBtn}`}
               >
                 <ChevronLeft className="w-4 h-4" />
                 <span>Tutup</span>
@@ -5905,7 +5860,7 @@ export const JapaneseNovelReaderModal: React.FC<
 
               <div className="min-w-0 flex-1">
                 <div
-                  className="text-xs sm:text-sm font-bold leading-snug truncate"
+                  className="text-xs sm:text-[13px] font-bold leading-tight truncate"
                   style={{
                     fontFamily:
                       "'Plus Jakarta Sans', 'Noto Sans JP', 'Yu Gothic UI', system-ui, sans-serif",
@@ -5913,223 +5868,47 @@ export const JapaneseNovelReaderModal: React.FC<
                 >
                   {book?.title || target.title}
                 </div>
-                <div className={`text-[10px] sm:text-[11px] truncate ${themeStyle.mutedText}`}>
+                <div className={`text-[10px] sm:text-[11px] truncate leading-tight mt-0.5 ${themeStyle.mutedText}`}>
                   {book ? (
                     <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
                       <span>
                         Bab {book.currentChapter + 1}/{book.chapters.length}
                       </span>
-                      <span className="opacity-60">•</span>
+                      <span className="opacity-55">•</span>
                       <span>{readingProgressStats.bookPct}%</span>
-                      <span className="opacity-60">•</span>
-                      <span>
-                        {readingProgressStats.totalChars.toLocaleString('id-ID')}{' '}
-                        huruf
-                      </span>
                     </span>
                   ) : (
-                    <span>Reader DOM Native • Philia Ready</span>
+                    <span>Philia Reader</span>
                   )}
                 </div>
               </div>
             </div>
 
-            <ReaderScrollableBar
-              dataTestId="reader-primary-strip"
-              className="min-w-0 shrink"
-              innerClassName="inline-flex items-center gap-1 sm:gap-1.5 w-max whitespace-nowrap"
-            >
-              {book && (
-                <>
-                  {/* Desktop/Tablet Reading Mode Switcher */}
-                  <div
-                    className={`hidden md:inline-flex items-center h-8 p-0.5 rounded-lg border shrink-0 ${themeStyle.subtleBtn}`}
-                  >
-                    {(
-                      [
-                        { id: 'scroll', shortLabel: 'Cont', label: 'Continuous' },
-                        { id: 'paginated', shortLabel: 'Page', label: 'Page' },
-                        { id: 'vn', shortLabel: 'VN', label: 'Mode VN' },
-                      ] as const
-                    ).map((rm) => (
-                      <button
-                        key={rm.id}
-                        type="button"
-                        onClick={() => updatePrefs({ readingMode: rm.id })}
-                        className={`h-7 px-2 lg:px-2.5 rounded-md text-[11px] font-bold transition cursor-pointer ${
-                          prefs.readingMode === rm.id
-                            ? 'bg-sky-500 text-slate-950'
-                            : 'opacity-75 hover:opacity-100'
-                        }`}
-                      >
-                        <span className="lg:hidden">{rm.shortLabel}</span>
-                        <span className="hidden lg:inline">{rm.label}</span>
-                      </button>
-                    ))}
-                  </div>
-
-                  {/* Desktop Quick Vertical / Horizontal toggle */}
-                  <button
-                    type="button"
-                    onClick={() =>
-                      updatePrefs({
-                        writingMode:
-                          prefs.writingMode === 'vertical'
-                            ? 'horizontal'
-                            : 'vertical',
-                      })
-                    }
-                    title="Ganti Arah Baca: Vertikal 縦書き / Horizontal (T)"
-                    style={{
-                      fontFamily:
-                        "'Noto Sans JP', 'Yu Gothic UI', system-ui, sans-serif",
-                    }}
-                    className={`hidden lg:inline-flex items-center justify-center leading-none whitespace-nowrap h-8 px-2.5 rounded-lg border text-xs font-bold transition cursor-pointer shrink-0 ${
-                      prefs.writingMode === 'vertical'
-                        ? 'bg-sky-500 text-slate-950 border-sky-400'
-                        : themeStyle.subtleBtn
-                    }`}
-                  >
-                    {prefs.writingMode === 'vertical' ? '縦書き' : '横書き'}
-                  </button>
-
-                  {/* Isolated Live Timer & Save to Log */}
-                  <ReaderLiveTimerBadge
-                    active={Boolean(book)}
-                    resetToken={timerResetToken}
-                    subscribe={subscribeLiveStats}
-                    getSnapshot={getLiveStatsSnapshot}
-                    onLog={handleLogTimerSession}
-                  />
-
-                  {/* Live Reading Speed & Stats Trigger */}
-                  <ReaderLiveSpeedTriggerButton
-                    variant="desktop"
-                    showStatsModal={showStatsModal}
-                    subtleBtnClass={themeStyle.subtleBtn}
-                    subscribe={subscribeLiveStats}
-                    getSnapshot={getLiveStatsSnapshot}
-                    onOpenStats={handleOpenStatsModal}
-                  />
-
-                  {/* TOC + Bookmarks Drawer */}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (showToc && tocTab !== 'library') {
-                        setShowToc(false);
-                      } else {
-                        setTocTab('chapters');
-                        setShowToc(true);
-                      }
-                      setShowSettings(false);
-                      setShowBacklog(false);
-                      setShowAudioPanel(false);
-                    }}
-                    title="Daftar Bab & Bookmark (C)"
-                    className={`h-8 px-2 sm:px-2.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 transition cursor-pointer shrink-0 ${
-                      showToc && tocTab !== 'library'
-                        ? 'bg-sky-500 text-slate-950 border-sky-400'
-                        : themeStyle.subtleBtn
-                    }`}
-                  >
-                    <List className="w-3.5 h-3.5" />
-                    <span className="hidden lg:inline">Bab</span>
-                  </button>
-
-                  {/* Real Fullscreen / Zen Mode — VISIBLE ON MOBILE & DESKTOP */}
-                  <button
-                    type="button"
-                    onClick={() => void handleToggleFullscreen()}
-                    title="Mode Fullscreen / Fokus (M)"
-                    aria-label="Fullscreen"
-                    className={`h-8 px-2 sm:px-2.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 transition cursor-pointer shrink-0 ${themeStyle.subtleBtn}`}
-                  >
-                    <Maximize2 className="w-3.5 h-3.5 text-sky-400" />
-                    <span className="hidden xl:inline">Fullscreen</span>
-                  </button>
-                </>
-              )}
-
-              <button
-                type="button"
-                onClick={() => {
-                  if (showToc && tocTab === 'library') {
-                    setShowToc(false);
-                  } else {
-                    setTocTab('library');
-                    setShowToc(true);
-                  }
-                  setShowSettings(false);
-                  setShowBacklog(false);
-                  setShowAudioPanel(false);
-                }}
-                title="Library Buku Permanen & Backup"
-                className={`h-8 px-2 sm:px-2.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 transition cursor-pointer shrink-0 ${
-                  showToc && tocTab === 'library'
-                    ? 'bg-sky-500 text-slate-950 border-sky-400'
-                    : themeStyle.subtleBtn
-                }`}
-              >
-                <Library className="w-3.5 h-3.5 text-sky-400" />
-                <span className="hidden sm:inline">Library</span>
-                {savedBooks.length > 0 && (
-                  <span className="font-mono text-[10px] opacity-80">
-                    ({savedBooks.length})
-                  </span>
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setShowSettings((prev) => !prev);
-                  setShowToc(false);
-                  setShowBacklog(false);
-                  setShowAudioPanel(false);
-                }}
-                title="Pengaturan Baca, Mode VN & Background (S)"
-                className={`h-8 px-2 sm:px-2.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 transition cursor-pointer shrink-0 ${
-                  showSettings
-                    ? 'bg-sky-500 text-slate-950 border-sky-400'
-                    : themeStyle.subtleBtn
-                }`}
-              >
-                <Settings2 className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Tampilan</span>
-              </button>
-            </ReaderScrollableBar>
-          </div>
-
-          {/* Row 2: Universal Scrollable & Draggable Quick Tools Strip */}
-          <ReaderScrollableBar
-            dataTestId="reader-quick-strip"
-            className="px-3 sm:px-5 pt-1.5 pb-2 border-t border-white/[0.06]"
-            innerClassName="flex items-center justify-start sm:justify-center gap-1.5 min-w-full w-max"
-          >
+            {/* Center: Mode Switcher + Writing Direction (Desktop / Tablet) */}
             {book && (
-              <>
+              <div className="hidden md:flex items-center gap-1.5 shrink-0">
                 <div
-                  className={`md:hidden inline-flex items-center h-8 p-0.5 rounded-lg border shrink-0 ${themeStyle.subtleBtn}`}
+                  className={`inline-flex items-center h-8 p-0.5 rounded-full border shrink-0 ${themeStyle.subtleBtn}`}
                 >
                   {(
                     [
-                      { id: 'scroll', label: 'Cont' },
-                      { id: 'paginated', label: 'Page' },
-                      { id: 'vn', label: 'VN' },
+                      { id: 'scroll', shortLabel: 'Cont', label: 'Continuous' },
+                      { id: 'paginated', shortLabel: 'Page', label: 'Page' },
+                      { id: 'vn', shortLabel: 'VN', label: 'Mode VN' },
                     ] as const
                   ).map((rm) => (
                     <button
                       key={rm.id}
                       type="button"
                       onClick={() => updatePrefs({ readingMode: rm.id })}
-                      className={`h-7 px-2 rounded-md text-[11px] font-bold transition cursor-pointer ${
+                      className={`h-7 px-2.5 lg:px-3 rounded-full text-[11px] font-bold transition cursor-pointer ${
                         prefs.readingMode === rm.id
-                          ? 'bg-sky-500 text-slate-950'
-                          : 'opacity-75'
+                          ? 'bg-sky-500 text-slate-950 shadow-sm'
+                          : 'opacity-75 hover:opacity-100'
                       }`}
                     >
-                      {rm.label}
+                      <span className="lg:hidden">{rm.shortLabel}</span>
+                      <span className="hidden lg:inline">{rm.label}</span>
                     </button>
                   ))}
                 </div>
@@ -6149,266 +5928,518 @@ export const JapaneseNovelReaderModal: React.FC<
                     fontFamily:
                       "'Noto Sans JP', 'Yu Gothic UI', system-ui, sans-serif",
                   }}
-                  className={`lg:hidden h-8 px-2.5 rounded-lg border text-xs font-bold inline-flex items-center justify-center leading-none whitespace-nowrap shrink-0 cursor-pointer transition ${
+                  className={`inline-flex items-center justify-center leading-none whitespace-nowrap h-8 px-3 rounded-full border text-xs font-bold transition cursor-pointer shrink-0 ${
                     prefs.writingMode === 'vertical'
-                      ? 'bg-sky-500 text-slate-950 border-sky-400'
+                      ? 'bg-sky-500 text-slate-950 border-sky-400 shadow-sm'
                       : themeStyle.subtleBtn
                   }`}
                 >
                   {prefs.writingMode === 'vertical' ? '縦書き' : '横書き'}
                 </button>
+              </div>
+            )}
 
-                <div className="md:hidden shrink-0">
-                  <ReaderLiveSpeedTriggerButton
-                    variant="mobile"
-                    showStatsModal={showStatsModal}
-                    subtleBtnClass={themeStyle.subtleBtn}
+            {/* Right: Timer + Yatsu ああ Theme Pill + Bab + Tampilan + ⋮ Menu */}
+            <div className="flex items-center gap-1.5 shrink-0">
+              {book && (
+                <div className="hidden sm:inline-flex shrink-0">
+                  <ReaderLiveTimerBadge
+                    active={Boolean(book)}
+                    resetToken={timerResetToken}
                     subscribe={subscribeLiveStats}
                     getSnapshot={getLiveStatsSnapshot}
-                    onOpenStats={handleOpenStatsModal}
+                    onLog={handleLogTimerSession}
                   />
                 </div>
+              )}
 
-                <button
-                  type="button"
-                  onClick={() => void handleAddBookmark()}
-                  title="Simpan Bookmark (B)"
-                  className={`h-8 px-2.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer transition ${themeStyle.subtleBtn}`}
+              {/* Quick Yatsu-style ああ Theme Switcher */}
+              <button
+                type="button"
+                aria-label="Tema baca"
+                title="Pilih Tema Baca (Light / Ecru / Water / Gray / Dark / Black)"
+                onClick={() => {
+                  setShowThemePicker((prev) => !prev);
+                  setShowMoreMenu(false);
+                  setShowSettings(false);
+                  setShowToc(false);
+                  setShowBacklog(false);
+                  setShowAudioPanel(false);
+                }}
+                className={`h-8 pl-1.5 pr-2 rounded-full border text-[11px] font-bold inline-flex items-center gap-1.5 transition cursor-pointer shrink-0 ${
+                  showThemePicker
+                    ? 'border-sky-400 ring-1 ring-sky-400/40'
+                    : ''
+                } ${themeStyle.subtleBtn}`}
+              >
+                <span
+                  style={{
+                    backgroundColor: customPalette.hasCustomBg
+                      ? customPalette.bgHex
+                      : activeYatsuTheme.swatchBg,
+                    color: customPalette.hasCustomBg
+                      ? customPalette.textHex
+                      : activeYatsuTheme.swatchText,
+                    borderColor: activeYatsuTheme.swatchBorder,
+                    fontFamily:
+                      "'Noto Sans JP', 'Yu Gothic UI', system-ui, sans-serif",
+                  }}
+                  className="w-9 h-5 rounded-full text-[10px] font-bold inline-flex items-center justify-center leading-none border shrink-0"
                 >
-                  <Bookmark className="w-3.5 h-3.5 text-sky-400" />
-                  <span>Bookmark</span>
-                </button>
+                  ああ
+                </span>
+                <span className="hidden xl:inline">{activeYatsuTheme.label}</span>
+                <ChevronDown className="w-3 h-3 opacity-70 shrink-0" />
+              </button>
 
-                <button
-                  type="button"
-                  onClick={() => void handleSavePositionNow()}
-                  title="Simpan progres baca ke Library & Cloud sekarang"
-                  className={`h-8 px-2.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer transition ${themeStyle.subtleBtn}`}
-                >
-                  <Save className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>Simpan</span>
-                </button>
-
+              {book && (
                 <button
                   type="button"
                   onClick={() => {
-                    setShowAudioPanel((prev) => !prev);
+                    if (showToc && tocTab !== 'library') {
+                      setShowToc(false);
+                    } else {
+                      setTocTab('chapters');
+                      setShowToc(true);
+                    }
+                    setShowSettings(false);
+                    setShowThemePicker(false);
+                    setShowMoreMenu(false);
+                    setShowBacklog(false);
+                    setShowAudioPanel(false);
+                  }}
+                  title="Daftar Bab & Bookmark (C)"
+                  className={`h-8 px-2.5 rounded-full border text-[11px] font-bold inline-flex items-center gap-1 transition cursor-pointer shrink-0 ${
+                    showToc && tocTab !== 'library'
+                      ? 'bg-sky-500 text-slate-950 border-sky-400'
+                      : themeStyle.subtleBtn
+                  }`}
+                >
+                  <List className="w-3.5 h-3.5" />
+                  <span className="hidden lg:inline">Bab</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowSettings((prev) => !prev);
+                  setShowThemePicker(false);
+                  setShowMoreMenu(false);
+                  setShowToc(false);
+                  setShowBacklog(false);
+                  setShowAudioPanel(false);
+                }}
+                title="Pengaturan Baca, Mode VN & Background (S)"
+                className={`h-8 px-2.5 rounded-full border text-[11px] font-bold inline-flex items-center gap-1 transition cursor-pointer shrink-0 ${
+                  showSettings
+                    ? 'bg-sky-500 text-slate-950 border-sky-400'
+                    : themeStyle.subtleBtn
+                }`}
+              >
+                <Settings2 className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Tampilan</span>
+              </button>
+
+              <button
+                type="button"
+                aria-label="Menu lainnya"
+                title="Menu lainnya"
+                onClick={() => {
+                  setShowMoreMenu((prev) => !prev);
+                  setShowThemePicker(false);
+                  setShowSettings(false);
+                  setShowToc(false);
+                  setShowBacklog(false);
+                  setShowAudioPanel(false);
+                }}
+                className={`relative h-8 w-8 rounded-full border inline-flex items-center justify-center transition cursor-pointer shrink-0 ${
+                  showMoreMenu
+                    ? 'bg-sky-500 text-slate-950 border-sky-400'
+                    : audioPlaybackActive || prefs.cleanMode
+                      ? 'border-sky-400/50 bg-sky-500/15'
+                      : themeStyle.subtleBtn
+                }`}
+              >
+                <MoreVertical className="w-4 h-4" />
+                {audioPlaybackActive && !showMoreMenu && (
+                  <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                )}
+              </button>
+            </div>
+          </div>
+        </header>
+      )}
+
+      {/* YATSU-STYLE QUICK THEME PICKER DROPDOWN */}
+      {showThemePicker && (
+        <>
+          <div
+            className="fixed inset-0 z-[104]"
+            onClick={() => setShowThemePicker(false)}
+            aria-hidden="true"
+          />
+          <div
+            role="menu"
+            aria-label="Pilih Tema Baca"
+            className={`fixed top-14 right-3 sm:right-20 z-[110] w-56 rounded-2xl border shadow-2xl p-2 space-y-1 animate-scale-in ${themeStyle.panel}`}
+          >
+            <div className={`px-2.5 pt-1 pb-1 text-[10px] font-bold uppercase tracking-wider ${themeStyle.mutedText}`}>
+              Tema Baca
+            </div>
+            {YATSU_THEME_OPTIONS.map((th) => {
+              const isSelected =
+                activeYatsuThemeId === th.id && !customPalette.hasCustomBg;
+              return (
+                <button
+                  key={th.id}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={isSelected}
+                  onClick={() => {
+                    updatePrefs({
+                      theme: th.id,
+                      customBgColor: '',
+                      customTextColor: '',
+                    });
+                    setShowThemePicker(false);
+                  }}
+                  className={`w-full px-2.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-3 transition cursor-pointer ${
+                    isSelected
+                      ? 'bg-sky-500/20 ring-1 ring-sky-400/45 font-bold'
+                      : 'hover:bg-current/8'
+                  }`}
+                >
+                  <span
+                    style={{
+                      backgroundColor: th.swatchBg,
+                      color: th.swatchText,
+                      borderColor: th.swatchBorder,
+                      fontFamily:
+                        "'Noto Sans JP', 'Yu Gothic UI', system-ui, sans-serif",
+                    }}
+                    className="w-11 h-7 rounded-full text-xs font-bold inline-flex items-center justify-center leading-none border shrink-0 shadow-sm"
+                  >
+                    ああ
+                  </span>
+                  <span className="flex-1 text-left">{th.label}</span>
+                  {isSelected && (
+                    <span className="w-1.5 h-1.5 rounded-full bg-sky-400 shrink-0" />
+                  )}
+                </button>
+              );
+            })}
+            <div className="my-1 border-t border-current/10" />
+            <button
+              type="button"
+              onClick={() => {
+                setShowThemePicker(false);
+                setSettingsTab('background');
+                setShowSettings(true);
+              }}
+              className="w-full px-2.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 hover:bg-current/8 transition cursor-pointer"
+            >
+              <Palette className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+              <span>Warna Custom / BG</span>
+            </button>
+          </div>
+        </>
+      )}
+
+      {/* CLEAN OVERFLOW MENU (⋮) */}
+      {showMoreMenu && (
+        <>
+          <div
+            className="fixed inset-0 z-[104]"
+            onClick={() => setShowMoreMenu(false)}
+            aria-hidden="true"
+          />
+          <div
+            role="menu"
+            aria-label="Menu Lainnya Reader"
+            className={`fixed top-14 right-3 sm:right-5 z-[110] w-64 max-h-[calc(100dvh-4.5rem)] overflow-y-auto rounded-2xl border shadow-2xl p-2 space-y-1 animate-scale-in ${themeStyle.panel}`}
+          >
+            {/* Mobile-only core reading mode & writing direction toggles */}
+            {book && (
+              <div className="md:hidden pb-2 mb-1 border-b border-current/10 space-y-2 px-1">
+                <div className={`grid grid-cols-3 gap-1 p-0.5 rounded-xl border ${themeStyle.subtleBtn}`}>
+                  {(
+                    [
+                      { id: 'scroll', label: 'Cont' },
+                      { id: 'paginated', label: 'Page' },
+                      { id: 'vn', label: 'VN' },
+                    ] as const
+                  ).map((rm) => (
+                    <button
+                      key={rm.id}
+                      type="button"
+                      onClick={() => {
+                        updatePrefs({ readingMode: rm.id });
+                        setShowMoreMenu(false);
+                      }}
+                      className={`h-7 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                        prefs.readingMode === rm.id
+                          ? 'bg-sky-500 text-slate-950'
+                          : 'opacity-75'
+                      }`}
+                    >
+                      {rm.label}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    updatePrefs({
+                      writingMode:
+                        prefs.writingMode === 'vertical'
+                          ? 'horizontal'
+                          : 'vertical',
+                    });
+                    setShowMoreMenu(false);
+                  }}
+                  style={{
+                    fontFamily:
+                      "'Noto Sans JP', 'Yu Gothic UI', system-ui, sans-serif",
+                  }}
+                  className={`w-full h-8 rounded-xl border text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition ${
+                    prefs.writingMode === 'vertical'
+                      ? 'bg-sky-500 text-slate-950 border-sky-400'
+                      : themeStyle.subtleBtn
+                  }`}
+                >
+                  <span>
+                    {prefs.writingMode === 'vertical'
+                      ? '縦書き (Vertikal)'
+                      : '横書き (Horizontal)'}
+                  </span>
+                </button>
+              </div>
+            )}
+
+            {book && (
+              <>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setShowMoreMenu(false);
+                    void handleAddBookmark();
+                  }}
+                  className="w-full px-2.5 py-2 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 hover:bg-current/8 transition cursor-pointer"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <Bookmark className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                    <span>Tambah Bookmark</span>
+                  </span>
+                  <kbd className={`px-1.5 py-0.5 rounded text-[10px] font-mono ${themeStyle.mutedText}`}>B</kbd>
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setShowMoreMenu(false);
+                    void handleSavePositionNow();
+                  }}
+                  className="w-full px-2.5 py-2 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 hover:bg-current/8 transition cursor-pointer"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <Save className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                    <span>Simpan Progres</span>
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    updatePrefs({ cleanMode: !prefs.cleanMode });
+                    setShowMoreMenu(false);
+                  }}
+                  className="w-full px-2.5 py-2 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 hover:bg-current/8 transition cursor-pointer"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <BookOpen className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                    <span>Mode Fokus (Clean)</span>
+                  </span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
+                      prefs.cleanMode
+                        ? 'bg-sky-500 text-slate-950'
+                        : 'bg-current/10 opacity-70'
+                    }`}
+                  >
+                    {prefs.cleanMode ? 'ON' : 'OFF'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setShowMoreMenu(false);
+                    void handleToggleFullscreen();
+                  }}
+                  className="w-full px-2.5 py-2 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 hover:bg-current/8 transition cursor-pointer"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <Maximize2 className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                    <span>Fullscreen</span>
+                  </span>
+                  <kbd className={`px-1.5 py-0.5 rounded text-[10px] font-mono ${themeStyle.mutedText}`}>M</kbd>
+                </button>
+
+                <div className="my-1 border-t border-current/10" />
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setShowMoreMenu(false);
+                    setShowAudioPanel(true);
                     setShowSettings(false);
                     setShowToc(false);
                     setShowBacklog(false);
                   }}
-                  title="Audiobook & AI Narator (A)"
-                  className={`h-8 px-2.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer transition ${
-                    showAudioPanel
-                      ? 'bg-sky-500 text-slate-950 border-sky-400'
-                      : audioPlaybackActive
-                        ? 'bg-emerald-500/20 border-emerald-400/45 text-emerald-300'
-                        : themeStyle.subtleBtn
-                  }`}
+                  className="w-full px-2.5 py-2 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 hover:bg-current/8 transition cursor-pointer"
                 >
-                  <Headphones className="w-3.5 h-3.5 shrink-0" />
-                  <span>Audio/AI</span>
-                  {audioPlaybackActive && (
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                  <span className="inline-flex items-center gap-2">
+                    <Headphones className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                    <span>Audiobook & AI Narator</span>
+                  </span>
+                  {audioPlaybackActive ? (
+                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+                  ) : (
+                    <kbd className={`px-1.5 py-0.5 rounded text-[10px] font-mono ${themeStyle.mutedText}`}>A</kbd>
                   )}
                 </button>
 
                 <button
                   type="button"
-                  onClick={() => updatePrefs({ cleanMode: !prefs.cleanMode })}
-                  title="Mode Clean ala Ttsu — teks penuh tanpa kotak & toolbar (Z)"
-                  className={`h-8 px-2.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer transition ${
-                    prefs.cleanMode
-                      ? 'bg-sky-500 text-slate-950 border-sky-400'
-                      : themeStyle.subtleBtn
-                  }`}
+                  role="menuitem"
+                  onClick={() => {
+                    setShowMoreMenu(false);
+                    handleOpenStatsModal();
+                  }}
+                  className="w-full px-2.5 py-2 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 hover:bg-current/8 transition cursor-pointer"
                 >
-                  <BookOpen className="w-3.5 h-3.5 shrink-0" />
-                  <span>Clean</span>
+                  <span className="inline-flex items-center gap-2">
+                    <Gauge className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                    <span>Statistik & Kecepatan</span>
+                  </span>
+                  <kbd className={`px-1.5 py-0.5 rounded text-[10px] font-mono ${themeStyle.mutedText}`}>I</kbd>
                 </button>
-
-                <span
-                  aria-hidden="true"
-                  className="h-4 w-px bg-current/15 mx-0.5 shrink-0"
-                />
               </>
             )}
+
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setShowMoreMenu(false);
+                setTocTab('library');
+                setShowToc(true);
+                setShowSettings(false);
+                setShowBacklog(false);
+                setShowAudioPanel(false);
+              }}
+              className="w-full px-2.5 py-2 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 hover:bg-current/8 transition cursor-pointer"
+            >
+              <span className="inline-flex items-center gap-2">
+                <Library className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                <span>Library Buku</span>
+              </span>
+              {savedBooks.length > 0 && (
+                <span className={`font-mono text-[10px] px-1.5 py-0.5 rounded-full bg-current/10 ${themeStyle.mutedText}`}>
+                  {savedBooks.length}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              role="menuitem"
+              disabled={importing}
+              onClick={() => {
+                setShowMoreMenu(false);
+                addBookInputRef.current?.click();
+              }}
+              className="w-full px-2.5 py-2 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 hover:bg-current/8 transition cursor-pointer disabled:opacity-50"
+            >
+              <span className="inline-flex items-center gap-2">
+                {importing ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                ) : (
+                  <Upload className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                )}
+                <span>Tambah EPUB / TXT</span>
+              </span>
+            </button>
 
             {isVideoBg && (
               <button
                 type="button"
-                onClick={handleToggleVideoMute}
-                title={
-                  prefs.bgVideoMuted
-                    ? 'Aktifkan Suara Video Background'
-                    : 'Bisukan Suara Video Background'
-                }
-                aria-label="Audio Background Video"
-                className={`h-8 px-2.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer transition ${
-                  !prefs.bgVideoMuted
-                    ? 'bg-emerald-500/20 border-emerald-400/45 text-emerald-300'
-                    : themeStyle.subtleBtn
-                }`}
+                role="menuitem"
+                onClick={() => {
+                  handleToggleVideoMute();
+                  setShowMoreMenu(false);
+                }}
+                className="w-full px-2.5 py-2 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 hover:bg-current/8 transition cursor-pointer"
               >
-                {prefs.bgVideoMuted ? (
-                  <VolumeX className="w-3.5 h-3.5 shrink-0" />
-                ) : (
-                  <Volume2 className="w-3.5 h-3.5 shrink-0" />
-                )}
-                <span>{prefs.bgVideoMuted ? 'Bisu' : 'Suara'}</span>
+                <span className="inline-flex items-center gap-2">
+                  {prefs.bgVideoMuted ? (
+                    <VolumeX className="w-3.5 h-3.5 shrink-0" />
+                  ) : (
+                    <Volume2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  )}
+                  <span>Suara Video BG</span>
+                </span>
+                <span className="text-[10px] opacity-75">
+                  {prefs.bgVideoMuted ? 'Bisu' : 'Aktif'}
+                </span>
               </button>
             )}
-
-            <button
-              type="button"
-              onClick={() => {
-                if (showSettings && settingsTab === 'colors') {
-                  setShowSettings(false);
-                } else {
-                  setSettingsTab('colors');
-                  setShowSettings(true);
-                  setShowToc(false);
-                  setShowBacklog(false);
-                  setShowAudioPanel(false);
-                }
-              }}
-              title="Pewarnaan Kata (Status Kosakata / Kelas Kata / Pitch) (W)"
-              aria-label="Warna Kata Reader"
-              className={`h-8 px-2.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer transition ${
-                showSettings && settingsTab === 'colors'
-                  ? 'bg-sky-500 text-slate-950 border-sky-400'
-                  : prefs.textColorMode !== 'off'
-                    ? 'bg-teal-500/25 border-teal-400/50 text-teal-200'
-                    : themeStyle.subtleBtn
-              }`}
-            >
-              <Palette className="w-3.5 h-3.5 shrink-0" />
-              <span>
-                {prefs.textColorMode === 'vocab'
-                  ? 'Vocab'
-                  : prefs.textColorMode === 'pos'
-                    ? 'POS'
-                    : prefs.textColorMode === 'pitch'
-                      ? 'Pitch'
-                      : 'Warna'}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                const nextUl = !prefs.wordUnderline;
-                updatePrefs({ wordUnderline: nextUl });
-                toast.success(
-                  nextUl
-                    ? 'Garis Bawah Kata: Aktif'
-                    : 'Garis Bawah Kata: Mati'
-                );
-              }}
-              title="Garis Bawah Kata Status Kosakata (U)"
-              aria-label="Garis Bawah Kata Reader"
-              className={`h-8 px-2.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer transition ${
-                prefs.wordUnderline
-                  ? 'bg-rose-500/25 border-rose-400/50 text-rose-200'
-                  : themeStyle.subtleBtn
-              }`}
-            >
-              <Underline className="w-3.5 h-3.5 shrink-0" />
-              <span>Garis</span>
-            </button>
 
             {isSlideshowBg && slideshowSlides.length > 1 && (
               <button
                 type="button"
-                onClick={() => advanceSlide(1)}
-                title={`Ganti ke foto slideshow berikutnya (${slideshowIndex + 1}/${slideshowSlides.length})`}
-                className={`h-8 px-2 rounded-lg border text-[11px] font-mono font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer transition ${themeStyle.subtleBtn}`}
+                role="menuitem"
+                onClick={() => {
+                  advanceSlide(1);
+                  setShowMoreMenu(false);
+                }}
+                className="w-full px-2.5 py-2 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 hover:bg-current/8 transition cursor-pointer"
               >
-                <Images className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-                <span>
+                <span className="inline-flex items-center gap-2">
+                  <Images className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                  <span>Slide BG Berikutnya</span>
+                </span>
+                <span className="font-mono text-[10px] opacity-75">
                   {slideshowIndex + 1}/{slideshowSlides.length}
                 </span>
               </button>
             )}
 
+            <div className="my-1 border-t border-current/10" />
+
             <button
               type="button"
+              role="menuitem"
               onClick={() => {
-                if (showSettings && settingsTab === 'background') {
-                  setShowSettings(false);
-                } else {
-                  setSettingsTab('background');
-                  setShowSettings(true);
-                  setShowToc(false);
-                  setShowBacklog(false);
-                  setShowAudioPanel(false);
-                }
+                setShowMoreMenu(false);
+                setShowShortcuts((prev) => !prev);
               }}
-              title="Atur Background, Slideshow, Video, Blur & Opacity Reader"
-              aria-label="Background Reader"
-              className={`h-8 px-2.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer transition ${
-                showSettings && settingsTab === 'background'
-                  ? 'bg-sky-500 text-slate-950 border-sky-400'
-                  : hasActiveBg
-                    ? 'bg-sky-500/20 border-sky-400/45 text-sky-300'
-                    : themeStyle.subtleBtn
-              }`}
+              className="w-full px-2.5 py-2 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 hover:bg-current/8 transition cursor-pointer"
             >
-              <ImageIcon className="w-3.5 h-3.5 shrink-0" />
-              <span>BG</span>
+              <span className="inline-flex items-center gap-2">
+                <Keyboard className="w-3.5 h-3.5 shrink-0 opacity-80" />
+                <span>Shortcut Keyboard</span>
+              </span>
+              <kbd className={`px-1.5 py-0.5 rounded text-[10px] font-mono ${themeStyle.mutedText}`}>?</kbd>
             </button>
-
-            <span
-              aria-hidden="true"
-              className="h-4 w-px bg-current/15 mx-0.5 shrink-0"
-            />
-
-            <button
-              type="button"
-              onClick={() => addBookInputRef.current?.click()}
-              disabled={importing}
-              title="Tambah buku EPUB/TXT ke Library (tanpa menimpa buku lain)"
-              className={`h-8 px-2.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer transition ${themeStyle.subtleBtn}`}
-            >
-              {importing ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <Upload className="w-3.5 h-3.5" />
-              )}
-              <span>+ EPUB</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setShowShortcuts((prev) => !prev)}
-              title="Panduan Shortcut Keyboard (?)"
-              aria-label="Shortcut Keyboard"
-              className={`h-8 px-2 sm:px-2.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer transition ${
-                showShortcuts
-                  ? 'bg-sky-500 text-slate-950 border-sky-400'
-                  : themeStyle.subtleBtn
-              }`}
-            >
-              <Keyboard className="w-3.5 h-3.5 shrink-0" />
-              <span className="hidden lg:inline">Shortcut</span>
-            </button>
-
-            <a
-              href={directYatsuUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              title="Buka di Yatsu Reader"
-              className={`h-8 px-2.5 rounded-lg border text-[11px] font-bold inline-flex items-center justify-center gap-1 shrink-0 cursor-pointer transition ${
-                customPalette.isDark
-                  ? 'bg-sky-500/20 border-sky-400/45 text-sky-200 hover:bg-sky-500/30'
-                  : 'bg-sky-50 border-sky-300 text-sky-700 hover:bg-sky-100'
-              }`}
-            >
-              <ExternalLink className="w-3.5 h-3.5" />
-              <span>Yatsu</span>
-            </a>
-          </ReaderScrollableBar>
-        </header>
+          </div>
+        </>
       )}
 
       {/* SETTINGS DRAWER (HP Bottom Sheet & Laptop Side Panel) */}
@@ -7257,36 +7288,44 @@ export const JapaneseNovelReaderModal: React.FC<
                         Atur Warna Sendiri / Novel →
                       </button>
                     </div>
-                    <div className="grid grid-cols-3 gap-1.5">
-                      {(
-                        [
-                          { id: 'slate', label: 'Matte #232729' },
-                          { id: 'charcoal', label: 'Clean Dark' },
-                          { id: 'navy', label: 'Navy' },
-                          { id: 'amoled', label: 'AMOLED' },
-                          { id: 'sepia', label: 'Sepia' },
-                          { id: 'light', label: 'Terang' },
-                        ] as const
-                      ).map((th) => (
-                        <button
-                          key={th.id}
-                          type="button"
-                          onClick={() =>
-                            updatePrefs({
-                              theme: th.id,
-                              customBgColor: '',
-                              customTextColor: '',
-                            })
-                          }
-                          className={`px-2 py-1.5 rounded-xl text-[11px] font-bold border transition cursor-pointer ${
-                            prefs.theme === th.id && !customPalette.hasCustomBg
-                              ? 'bg-sky-500 text-slate-950 border-sky-400'
-                              : themeStyle.subtleBtn
-                          }`}
-                        >
-                          {th.label}
-                        </button>
-                      ))}
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {YATSU_THEME_OPTIONS.map((th) => {
+                        const isSelected =
+                          activeYatsuThemeId === th.id &&
+                          !customPalette.hasCustomBg;
+                        return (
+                          <button
+                            key={th.id}
+                            type="button"
+                            onClick={() =>
+                              updatePrefs({
+                                theme: th.id,
+                                customBgColor: '',
+                                customTextColor: '',
+                              })
+                            }
+                            className={`px-2 py-1.5 rounded-xl text-[11px] font-bold border inline-flex items-center gap-2 transition cursor-pointer ${
+                              isSelected
+                                ? 'bg-sky-500/20 border-sky-400 ring-1 ring-sky-400/40'
+                                : themeStyle.subtleBtn
+                            }`}
+                          >
+                            <span
+                              style={{
+                                backgroundColor: th.swatchBg,
+                                color: th.swatchText,
+                                borderColor: th.swatchBorder,
+                                fontFamily:
+                                  "'Noto Sans JP', 'Yu Gothic UI', system-ui, sans-serif",
+                              }}
+                              className="w-10 h-6 rounded-full text-[11px] font-bold inline-flex items-center justify-center leading-none border shrink-0"
+                            >
+                              ああ
+                            </span>
+                            <span className="truncate">{th.label}</span>
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
                 </>
@@ -9345,7 +9384,8 @@ export const JapaneseNovelReaderModal: React.FC<
             }`}
           >
             <div
-              className={`mx-auto w-full flex flex-col overflow-hidden ${
+              data-theme-tone={customPalette.isDark ? 'dark' : 'light'}
+              className={`relative jp-paged-stage mx-auto w-full flex flex-col overflow-hidden ${
                 prefs.writingMode === 'horizontal'
                   ? 'flex-1 min-h-0'
                   : resolvedVHeightPx === null
@@ -9375,11 +9415,17 @@ export const JapaneseNovelReaderModal: React.FC<
                 onScroll={handleScroll}
                 onMouseUp={handleMouseOrKeySelection}
                 onKeyUp={handleMouseOrKeySelection}
-                className={
+                className={`${
                   prefs.writingMode === 'vertical'
                     ? 'jp-paged-v-viewport'
                     : 'jp-paged-h-viewport'
-                }
+                } ${
+                  pageTurnAnim
+                    ? `jp-page-turn-${pageTurnAnim.axis}-${pageTurnAnim.dir}-${
+                        pageTurnAnim.seq % 2 === 0 ? 'a' : 'b'
+                      }`
+                    : ''
+                }`}
               >
                 <article data-reader-zoom="1"
                   ref={articleRef}
@@ -9417,6 +9463,19 @@ export const JapaneseNovelReaderModal: React.FC<
                   />
                 </article>
               </div>
+              {pageTurnAnim && (
+                <div
+                  key={pageTurnAnim.seq}
+                  aria-hidden="true"
+                  data-page-turn-leaf={`${pageTurnAnim.axis}-${pageTurnAnim.dir}`}
+                  className={`jp-page-turn-leaf ${
+                    (pageTurnAnim.axis === 'v' && pageTurnAnim.dir === 'next') ||
+                    (pageTurnAnim.axis === 'h' && pageTurnAnim.dir === 'prev')
+                      ? 'jp-leaf-sweep-ltr'
+                      : 'jp-leaf-sweep-rtl'
+                  }`}
+                />
+              )}
             </div>
           </div>
         ) : book && activeChapter ? (
@@ -9939,7 +9998,7 @@ export const JapaneseNovelReaderModal: React.FC<
                 disabled={book.currentChapter <= 0}
                 onClick={() => handleSwitchChapter(book.currentChapter - 1)}
                 title="Bab Sebelumnya ([)"
-                className={`p-2 rounded-xl border text-xs font-bold disabled:opacity-35 cursor-pointer ${themeStyle.subtleBtn}`}
+                className="p-2 rounded-full opacity-55 hover:opacity-100 hover:bg-current/10 disabled:opacity-25 transition cursor-pointer"
               >
                 <ChevronsLeft className="w-3.5 h-3.5" />
               </button>
@@ -9947,7 +10006,7 @@ export const JapaneseNovelReaderModal: React.FC<
                 type="button"
                 onClick={() => handleStepBackward()}
                 title="Halaman / Slide Sebelumnya"
-                className={`px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer ${themeStyle.subtleBtn}`}
+                className={`px-3 sm:px-3.5 py-1.5 rounded-full border text-xs font-bold inline-flex items-center gap-1 cursor-pointer transition ${themeStyle.subtleBtn}`}
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
                 <span>Prev</span>
@@ -9990,7 +10049,7 @@ export const JapaneseNovelReaderModal: React.FC<
                 type="button"
                 onClick={() => handleStepForward()}
                 title="Halaman / Slide Berikutnya"
-                className="btn-crimson px-2.5 sm:px-3.5 py-1.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer"
+                className="btn-crimson px-3.5 sm:px-4 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1 cursor-pointer transition"
               >
                 <span>Lanjut</span>
                 <ChevronRight className="w-3.5 h-3.5" />
@@ -10000,7 +10059,7 @@ export const JapaneseNovelReaderModal: React.FC<
                 disabled={book.currentChapter >= book.chapters.length - 1}
                 onClick={() => handleSwitchChapter(book.currentChapter + 1)}
                 title="Bab Berikutnya (])"
-                className={`p-2 rounded-xl border text-xs font-bold disabled:opacity-35 cursor-pointer ${themeStyle.subtleBtn}`}
+                className="p-2 rounded-full opacity-55 hover:opacity-100 hover:bg-current/10 disabled:opacity-25 transition cursor-pointer"
               >
                 <ChevronsRight className="w-3.5 h-3.5" />
               </button>
