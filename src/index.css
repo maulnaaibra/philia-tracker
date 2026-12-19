@@ -1119,6 +1119,7 @@ html[data-custom-text="true"] :is(#root, [data-mobile-bottom-nav="true"], [data-
   padding: 0;
   margin: 0;
   scrollbar-width: none;
+  contain: layout style paint;
 }
 
 .jp-paged-h-viewport::-webkit-scrollbar {
@@ -1162,6 +1163,7 @@ html[data-custom-text="true"] :is(#root, [data-mobile-bottom-nav="true"], [data-
   padding: 0;
   margin: 0;
   scrollbar-width: none;
+  contain: layout style paint;
 }
 
 .jp-paged-v-viewport::-webkit-scrollbar {
@@ -1181,204 +1183,136 @@ html[data-custom-text="true"] :is(#root, [data-mobile-bottom-nav="true"], [data-
   margin: 0;
 }
 
-/* Realistic 3D Book Page-Turn Stage & GPU-only Animations (no reduced-motion kill switch for MinAnimate=0) */
+/* Zero-lag 3D Physical Paper-Sheet Flip Overlay (Web Animations API, never transforms book DOM) */
 .jp-paged-stage {
   position: relative;
-  perspective: 1400px;
-  transform-style: preserve-3d;
 }
 
-.jp-page-turn-v-next-a {
-  transform-origin: left center;
-  animation: jp-page-turn-v-next-a 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  will-change: transform, opacity;
-}
-.jp-page-turn-v-next-b {
-  transform-origin: left center;
-  animation: jp-page-turn-v-next-b 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  will-change: transform, opacity;
-}
-.jp-page-turn-v-prev-a {
-  transform-origin: right center;
-  animation: jp-page-turn-v-prev-a 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  will-change: transform, opacity;
-}
-.jp-page-turn-v-prev-b {
-  transform-origin: right center;
-  animation: jp-page-turn-v-prev-b 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  will-change: transform, opacity;
-}
-.jp-page-turn-h-next-a {
-  transform-origin: right center;
-  animation: jp-page-turn-h-next-a 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  will-change: transform, opacity;
-}
-.jp-page-turn-h-next-b {
-  transform-origin: right center;
-  animation: jp-page-turn-h-next-b 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  will-change: transform, opacity;
-}
-.jp-page-turn-h-prev-a {
-  transform-origin: left center;
-  animation: jp-page-turn-h-prev-a 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  will-change: transform, opacity;
-}
-.jp-page-turn-h-prev-b {
-  transform-origin: left center;
-  animation: jp-page-turn-h-prev-b 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  will-change: transform, opacity;
-}
-
-@keyframes jp-page-turn-v-next-a {
-  0% {
-    transform: translate3d(-36px, 0, 0) rotateY(7deg) scale(0.985);
-    opacity: 0.68;
-  }
-  100% {
-    transform: translate3d(0, 0, 0) rotateY(0deg) scale(1);
-    opacity: 1;
-  }
-}
-@keyframes jp-page-turn-v-next-b {
-  0% {
-    transform: translate3d(-36px, 0, 0) rotateY(7deg) scale(0.985);
-    opacity: 0.68;
-  }
-  100% {
-    transform: translate3d(0, 0, 0) rotateY(0deg) scale(1);
-    opacity: 1;
-  }
-}
-@keyframes jp-page-turn-v-prev-a {
-  0% {
-    transform: translate3d(36px, 0, 0) rotateY(-7deg) scale(0.985);
-    opacity: 0.68;
-  }
-  100% {
-    transform: translate3d(0, 0, 0) rotateY(0deg) scale(1);
-    opacity: 1;
-  }
-}
-@keyframes jp-page-turn-v-prev-b {
-  0% {
-    transform: translate3d(36px, 0, 0) rotateY(-7deg) scale(0.985);
-    opacity: 0.68;
-  }
-  100% {
-    transform: translate3d(0, 0, 0) rotateY(0deg) scale(1);
-    opacity: 1;
-  }
-}
-@keyframes jp-page-turn-h-next-a {
-  0% {
-    transform: translate3d(38px, 0, 0) rotateY(-7deg) scale(0.985);
-    opacity: 0.68;
-  }
-  100% {
-    transform: translate3d(0, 0, 0) rotateY(0deg) scale(1);
-    opacity: 1;
-  }
-}
-@keyframes jp-page-turn-h-next-b {
-  0% {
-    transform: translate3d(38px, 0, 0) rotateY(-7deg) scale(0.985);
-    opacity: 0.68;
-  }
-  100% {
-    transform: translate3d(0, 0, 0) rotateY(0deg) scale(1);
-    opacity: 1;
-  }
-}
-@keyframes jp-page-turn-h-prev-a {
-  0% {
-    transform: translate3d(-38px, 0, 0) rotateY(7deg) scale(0.985);
-    opacity: 0.68;
-  }
-  100% {
-    transform: translate3d(0, 0, 0) rotateY(0deg) scale(1);
-    opacity: 1;
-  }
-}
-@keyframes jp-page-turn-h-prev-b {
-  0% {
-    transform: translate3d(-38px, 0, 0) rotateY(7deg) scale(0.985);
-    opacity: 0.68;
-  }
-  100% {
-    transform: translate3d(0, 0, 0) rotateY(0deg) scale(1);
-    opacity: 1;
-  }
-}
-
-.jp-page-turn-leaf {
+.jp-paper-flip-stage {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  z-index: 15;
+  z-index: 20;
+  perspective: 1800px;
+  overflow: hidden;
+  display: none;
+  contain: strict;
+}
+
+.jp-paper-flip-shadow {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
   will-change: transform, opacity;
+}
+
+.jp-paper-flip-stage[data-flip-hinge='right'] .jp-paper-flip-shadow {
   background: linear-gradient(
     90deg,
-    transparent 0%,
-    rgba(0, 0, 0, 0.06) 28%,
-    rgba(0, 0, 0, 0.34) 47%,
-    rgba(255, 255, 255, 0.11) 52%,
-    rgba(0, 0, 0, 0.14) 58%,
-    transparent 82%
+    rgba(0, 0, 0, 0.42) 0%,
+    rgba(0, 0, 0, 0.24) 24%,
+    rgba(0, 0, 0, 0.06) 55%,
+    transparent 85%
   );
 }
 
-.jp-paged-stage[data-theme-tone='light'] .jp-page-turn-leaf {
+.jp-paper-flip-stage[data-flip-hinge='left'] .jp-paper-flip-shadow {
   background: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgba(20, 25, 35, 0.04) 28%,
-    rgba(20, 25, 35, 0.16) 47%,
-    rgba(255, 255, 255, 0.45) 52%,
-    rgba(20, 25, 35, 0.08) 58%,
-    transparent 82%
+    270deg,
+    rgba(0, 0, 0, 0.42) 0%,
+    rgba(0, 0, 0, 0.24) 24%,
+    rgba(0, 0, 0, 0.06) 55%,
+    transparent 85%
   );
 }
 
-.jp-leaf-sweep-rtl {
-  animation: jp-leaf-sweep-rtl 340ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+.jp-paged-stage[data-theme-tone='light']
+  .jp-paper-flip-stage[data-flip-hinge='right']
+  .jp-paper-flip-shadow {
+  background: linear-gradient(
+    90deg,
+    rgba(15, 23, 42, 0.22) 0%,
+    rgba(15, 23, 42, 0.11) 26%,
+    rgba(15, 23, 42, 0.03) 56%,
+    transparent 85%
+  );
 }
 
-.jp-leaf-sweep-ltr {
-  animation: jp-leaf-sweep-ltr 340ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+.jp-paged-stage[data-theme-tone='light']
+  .jp-paper-flip-stage[data-flip-hinge='left']
+  .jp-paper-flip-shadow {
+  background: linear-gradient(
+    270deg,
+    rgba(15, 23, 42, 0.22) 0%,
+    rgba(15, 23, 42, 0.11) 26%,
+    rgba(15, 23, 42, 0.03) 56%,
+    transparent 85%
+  );
 }
 
-@keyframes jp-leaf-sweep-rtl {
-  0% {
-    transform: translate3d(55%, 0, 0);
-    opacity: 0;
-  }
-  18% {
-    opacity: 1;
-  }
-  60% {
-    opacity: 0.85;
-  }
-  100% {
-    transform: translate3d(-65%, 0, 0);
-    opacity: 0;
-  }
+.jp-paper-flip-sheet {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+  transform-style: flat;
+  background-color: var(--jp-paper-bg, #1b1d21);
 }
 
-@keyframes jp-leaf-sweep-ltr {
-  0% {
-    transform: translate3d(-55%, 0, 0);
-    opacity: 0;
-  }
-  18% {
-    opacity: 1;
-  }
-  60% {
-    opacity: 0.85;
-  }
-  100% {
-    transform: translate3d(65%, 0, 0);
-    opacity: 0;
-  }
+.jp-paper-flip-stage[data-flip-hinge='right'] .jp-paper-flip-sheet {
+  border-left: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: -18px 0 38px rgba(0, 0, 0, 0.45);
+  background-image: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.12) 0%,
+    rgba(255, 255, 255, 0.03) 14%,
+    rgba(0, 0, 0, 0.06) 54%,
+    rgba(0, 0, 0, 0.28) 92%,
+    rgba(0, 0, 0, 0.44) 100%
+  );
+}
+
+.jp-paper-flip-stage[data-flip-hinge='left'] .jp-paper-flip-sheet {
+  border-right: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 18px 0 38px rgba(0, 0, 0, 0.45);
+  background-image: linear-gradient(
+    270deg,
+    rgba(255, 255, 255, 0.12) 0%,
+    rgba(255, 255, 255, 0.03) 14%,
+    rgba(0, 0, 0, 0.06) 54%,
+    rgba(0, 0, 0, 0.28) 92%,
+    rgba(0, 0, 0, 0.44) 100%
+  );
+}
+
+.jp-paged-stage[data-theme-tone='light']
+  .jp-paper-flip-stage[data-flip-hinge='right']
+  .jp-paper-flip-sheet {
+  border-left: 1px solid rgba(15, 23, 42, 0.14);
+  box-shadow: -18px 0 34px rgba(15, 23, 42, 0.2);
+  background-image: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.65) 0%,
+    rgba(255, 255, 255, 0.2) 16%,
+    rgba(15, 23, 42, 0.03) 56%,
+    rgba(15, 23, 42, 0.12) 92%,
+    rgba(15, 23, 42, 0.22) 100%
+  );
+}
+
+.jp-paged-stage[data-theme-tone='light']
+  .jp-paper-flip-stage[data-flip-hinge='left']
+  .jp-paper-flip-sheet {
+  border-right: 1px solid rgba(15, 23, 42, 0.14);
+  box-shadow: 18px 0 34px rgba(15, 23, 42, 0.2);
+  background-image: linear-gradient(
+    270deg,
+    rgba(255, 255, 255, 0.65) 0%,
+    rgba(255, 255, 255, 0.2) 16%,
+    rgba(15, 23, 42, 0.03) 56%,
+    rgba(15, 23, 42, 0.12) 92%,
+    rgba(15, 23, 42, 0.22) 100%
+  );
 }
 
 .jp-novel-reader-content p {

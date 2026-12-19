@@ -25,6 +25,7 @@ import {
   FileUp,
   FolderInput,
   Gauge,
+  History,
   LayoutGrid,
   Library,
   List,
@@ -101,6 +102,14 @@ interface LibrarySectionProps {
 type LibrarySubTab = 'novels' | 'stats' | 'watchlist' | 'notes';
 type LibraryViewMode = 'grid' | 'list';
 type NovelSortMode = 'recent' | 'progress' | 'title';
+
+const READING_LOG_CATEGORIES = new Set<string>([
+  'light_novel',
+  'book',
+  'manga',
+  'visual_novel',
+  'reading',
+]);
 
 const LIBRARY_VIEW_STORAGE_KEY = 'philia_library_view_v1';
 
@@ -711,6 +720,23 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
     return entries;
   }, [savedNovels, searchQuery]);
 
+  const recentReadBooks = useMemo(() => {
+    return [...savedNovels]
+      .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
+      .slice(0, 6);
+  }, [savedNovels]);
+
+  const recentReadingLogs = useMemo(() => {
+    return [...logs]
+      .filter((l) => READING_LOG_CATEGORIES.has(l.category))
+      .sort(
+        (a, b) =>
+          (b.logged_date || '').localeCompare(a.logged_date || '') ||
+          (b.created_at || '').localeCompare(a.created_at || '')
+      )
+      .slice(0, 6);
+  }, [logs]);
+
   return (
     <div
       className="space-y-5 animate-tab-in"
@@ -1008,13 +1034,13 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
         </div>
       </div>
 
-      {/* Compact Single-Row Search & Resume Strip */}
+      {/* Compact Single-Row Search Bar */}
       {subTab !== 'stats' &&
         (subTab !== 'novels' ||
           savedNovels.length > 0 ||
           searchQuery.trim().length > 0) && (
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-            <div className="relative w-full sm:w-72">
+            <div className="relative w-full sm:w-80">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
@@ -1031,25 +1057,102 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
               />
             </div>
 
-            {subTab === 'novels' && lastOpenedBook && (
-              <button
-                type="button"
-                onClick={() => handleOpenBook(lastOpenedBook)}
-                className="yatsu-pill-tray yatsu-pill-btn max-w-full sm:max-w-md px-3.5 py-1.5 rounded-full inline-flex items-center gap-2 text-xs font-bold cursor-pointer"
-              >
+            {subTab === 'novels' && recentReadBooks.length > 0 && (
+              <span className="text-[11px] font-medium text-slate-500 app-canvas-subtitle inline-flex items-center gap-1.5 self-start sm:self-auto">
                 <Clock className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
-                <span className="truncate">
-                  Lanjutkan: <strong>{lastOpenedBook.title}</strong>
+                <span>
+                  Terakhir dibuka:{' '}
+                  <strong className="text-slate-700 app-canvas-title">
+                    {formatRelativeTimeId(recentReadBooks[0].updatedAt)}
+                  </strong>
                 </span>
-                <span className="text-[10px] font-mono opacity-65 shrink-0">
-                  Bab {lastOpenedBook.currentChapter + 1}/
-                  {Math.max(1, lastOpenedBook.chapterCount)}
-                </span>
-                <ChevronRight className="w-3.5 h-3.5 opacity-60 shrink-0" />
-              </button>
+              </span>
             )}
           </div>
         )}
+
+      {/* YATSU-STYLE "TERAKHIR DIBACA" CONTINUE READING CARD */}
+      {!loading &&
+        subTab === 'novels' &&
+        lastOpenedBook &&
+        !searchQuery.trim() && (() => {
+          const pct = computeBookProgressPct(lastOpenedBook);
+          return (
+            <div
+              data-testid="library-continue-card"
+              onClick={() => handleOpenBook(lastOpenedBook)}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  handleOpenBook(lastOpenedBook);
+                }
+              }}
+              className="yatsu-pill-tray rounded-2xl p-3 sm:p-3.5 flex items-center gap-3 sm:gap-4 transition hover:border-indigo-400/45 cursor-pointer group"
+            >
+              <div className="w-11 h-16 sm:w-12 sm:h-[70px] rounded-xl overflow-hidden border border-white/10 shadow-md shrink-0 bg-slate-900/50">
+                {lastOpenedBook.coverDataUrl ? (
+                  <img
+                    src={lastOpenedBook.coverDataUrl}
+                    alt={lastOpenedBook.title}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <MediaCover
+                    title={lastOpenedBook.title}
+                    category="light_novel"
+                    className="w-full h-full"
+                  />
+                )}
+              </div>
+
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className="px-2 py-0.5 rounded-full bg-indigo-500/20 border border-indigo-400/30 text-indigo-300 text-[9px] font-extrabold uppercase tracking-wider leading-none">
+                    Terakhir Dibaca
+                  </span>
+                  <span className="text-[10px] font-mono text-slate-400 inline-flex items-center gap-1">
+                    <Clock className="w-3 h-3 opacity-80" />
+                    <span>{formatRelativeTimeId(lastOpenedBook.updatedAt)}</span>
+                  </span>
+                </div>
+
+                <div className="text-sm font-extrabold truncate text-slate-900 app-canvas-title group-hover:text-indigo-400 transition-colors">
+                  {lastOpenedBook.title}
+                </div>
+
+                <div className="flex items-center gap-2.5">
+                  <span className="text-[11px] font-medium text-slate-500 app-canvas-subtitle truncate max-w-[14rem] sm:max-w-sm">
+                    {formatCheckpointParts(lastOpenedBook)}
+                  </span>
+                  <div className="hidden sm:block flex-1 max-w-[14rem] h-1.5 rounded-full bg-white/15 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-indigo-400 to-sky-400"
+                      style={{ width: `${Math.max(4, pct)}%` }}
+                    />
+                  </div>
+                  <span className="text-[10px] font-mono font-extrabold text-indigo-400 shrink-0">
+                    {pct}%
+                  </span>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleOpenBook(lastOpenedBook);
+                }}
+                className="px-3.5 sm:px-4 py-2 rounded-full bg-indigo-500 hover:bg-indigo-400 text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-lg shadow-indigo-500/20 transition shrink-0 cursor-pointer"
+              >
+                <BookOpen className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Lanjutkan</span>
+                <ChevronRight className="w-3.5 h-3.5 sm:hidden" />
+              </button>
+            </div>
+          );
+        })()}
 
       {/* MAIN BODY */}
       {loading ? (
@@ -1181,6 +1284,12 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                         Bab {sb.currentChapter + 1}/
                         {Math.max(1, sb.chapterCount)} •{' '}
                         {formatCompactChars(sb.totalChars)}
+                      </div>
+                      <div className="text-[10px] text-slate-500/85 app-canvas-subtitle inline-flex items-center gap-1 truncate">
+                        <Clock className="w-2.5 h-2.5 opacity-75 shrink-0" />
+                        <span className="truncate">
+                          {formatRelativeTimeId(sb.updatedAt)}
+                        </span>
                       </div>
                     </div>
                   </button>
@@ -1626,6 +1735,136 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
           })}
         </div>
       )}
+
+      {/* RIWAYAT TERAKHIR BACA */}
+      {!loading &&
+        subTab === 'novels' &&
+        !searchQuery.trim() &&
+        (recentReadBooks.length > 0 || recentReadingLogs.length > 0) && (
+          <section
+            data-testid="library-reading-history"
+            className="pt-2 space-y-3"
+          >
+            <div className="flex items-center justify-between gap-2 px-0.5">
+              <div className="flex items-center gap-2">
+                <History className="w-4 h-4 text-indigo-400 shrink-0" />
+                <h3 className="text-sm font-extrabold text-slate-900 app-canvas-title">
+                  Riwayat Terakhir Baca
+                </h3>
+                <span className="px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-400 text-[10px] font-mono font-bold">
+                  {recentReadBooks.length}
+                </span>
+              </div>
+              {recentReadingLogs.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSubTab('stats')}
+                  className="text-[11px] font-bold text-indigo-400 hover:underline cursor-pointer shrink-0"
+                >
+                  Lihat Statistik →
+                </button>
+              )}
+            </div>
+
+            <div
+              className={`grid gap-3.5 ${
+                recentReadBooks.length > 0 && recentReadingLogs.length > 0
+                  ? 'grid-cols-1 lg:grid-cols-2'
+                  : 'grid-cols-1'
+              }`}
+            >
+              {recentReadBooks.length > 0 && (
+                <div className="card-pro p-3.5 space-y-2.5">
+                  <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                    <BookOpen className="w-3.5 h-3.5 text-indigo-400" />
+                    <span>Novel Terakhir Dibuka</span>
+                  </div>
+                  <div className="divide-y divide-current/8">
+                    {recentReadBooks.map((sb) => {
+                      const pct = computeBookProgressPct(sb);
+                      return (
+                        <button
+                          key={`hist-${sb.storageKey}`}
+                          type="button"
+                          onClick={() => handleOpenBook(sb)}
+                          className="w-full py-2 first:pt-0.5 last:pb-0.5 flex items-center gap-3 text-left group cursor-pointer hover:bg-indigo-500/5 rounded-xl px-1.5 -mx-1.5 transition"
+                        >
+                          <div className="w-8 h-11 rounded-lg overflow-hidden border border-white/10 shrink-0 bg-slate-900/50">
+                            {sb.coverDataUrl ? (
+                              <img
+                                src={sb.coverDataUrl}
+                                alt={sb.title}
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              <MediaCover
+                                title={sb.title}
+                                category="light_novel"
+                                className="w-full h-full"
+                              />
+                            )}
+                          </div>
+                          <div className="min-w-0 flex-1 space-y-0.5">
+                            <div className="text-xs font-bold truncate text-slate-900 group-hover:text-indigo-400 transition-colors">
+                              {sb.title}
+                            </div>
+                            <div className="text-[10px] text-slate-500 truncate">
+                              {formatCheckpointParts(sb)}
+                            </div>
+                          </div>
+                          <div className="flex flex-col items-end gap-0.5 shrink-0">
+                            <span className="px-1.5 py-0.5 rounded-md bg-indigo-500/15 text-indigo-400 text-[10px] font-mono font-extrabold leading-none">
+                              {pct}%
+                            </span>
+                            <span className="text-[10px] font-mono text-slate-500">
+                              {formatRelativeTimeId(sb.updatedAt)}
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {recentReadingLogs.length > 0 && (
+                <div className="card-pro p-3.5 space-y-2.5">
+                  <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                    <Clock className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>Sesi Baca Tercatat</span>
+                  </div>
+                  <div className="divide-y divide-current/8">
+                    {recentReadingLogs.map((log) => (
+                      <div
+                        key={`rlog-${log.id}`}
+                        className="py-2 first:pt-0.5 last:pb-0.5 flex items-center justify-between gap-3 px-1"
+                      >
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <div className="text-xs font-bold truncate text-slate-900">
+                            {log.title}
+                          </div>
+                          <div className="text-[10px] font-mono text-slate-500">
+                            {log.logged_date}
+                          </div>
+                        </div>
+                        <div className="flex flex-col items-end gap-0.5 shrink-0">
+                          <span className="px-1.5 py-0.5 rounded-md bg-emerald-500/15 text-emerald-400 text-[10px] font-mono font-extrabold leading-none">
+                            {Math.round(log.duration_minutes || 0)} mnt
+                          </span>
+                          {(log.characters_read ?? 0) > 0 && (
+                            <span className="text-[10px] font-mono text-slate-500">
+                              {Number(log.characters_read).toLocaleString('id-ID')} huruf
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          </section>
+        )}
 
       {missingBook &&
         typeof document !== 'undefined' &&

@@ -952,35 +952,37 @@ export const JapaneseNovelReaderModal: React.FC<
   const [showSettings, setShowSettings] = useState(false);
   const [showThemePicker, setShowThemePicker] = useState(false);
   const [showMoreMenu, setShowMoreMenu] = useState(false);
-  const [pageTurnAnim, setPageTurnAnim] = useState<{
-    seq: number;
-    dir: 'next' | 'prev';
-    axis: 'v' | 'h';
-  } | null>(null);
-  const pageTurnSeqRef = useRef(0);
-  const pageTurnTimerRef = useRef<number | null>(null);
-  const triggerPageTurnAnim = useCallback(
-    (dir: 'next' | 'prev', axis: 'v' | 'h') => {
-      pageTurnSeqRef.current += 1;
-      const seq = pageTurnSeqRef.current;
-      setPageTurnAnim({ seq, dir, axis });
-      if (pageTurnTimerRef.current) {
-        window.clearTimeout(pageTurnTimerRef.current);
+  const paperStageRef = useRef<HTMLDivElement | null>(null);
+  const paperSheetRef = useRef<HTMLDivElement | null>(null);
+  const paperShadowRef = useRef<HTMLDivElement | null>(null);
+  const paperAnimsRef = useRef<Animation[]>([]);
+  const paperFallbackTimerRef = useRef<number | null>(null);
+  const suppressPagedScrollSyncRef = useRef(false);
+  const stopPaperFlip = useCallback(() => {
+    if (paperFallbackTimerRef.current) {
+      window.clearTimeout(paperFallbackTimerRef.current);
+      paperFallbackTimerRef.current = null;
+    }
+    for (const anim of paperAnimsRef.current) {
+      try {
+        anim.cancel();
+      } catch {
+        // ignore cancel errors
       }
-      pageTurnTimerRef.current = window.setTimeout(() => {
-        pageTurnTimerRef.current = null;
-        setPageTurnAnim((cur) => (cur?.seq === seq ? null : cur));
-      }, 380);
-    },
-    []
-  );
+    }
+    paperAnimsRef.current = [];
+    const stage = paperStageRef.current;
+    if (stage) {
+      stage.style.display = 'none';
+      delete stage.dataset.flipActive;
+    }
+    suppressPagedScrollSyncRef.current = false;
+  }, []);
   useEffect(() => {
     return () => {
-      if (pageTurnTimerRef.current) {
-        window.clearTimeout(pageTurnTimerRef.current);
-      }
+      stopPaperFlip();
     };
-  }, []);
+  }, [stopPaperFlip]);
   const [readerAccent, setReaderAccent] = useState('');
   const [contentZoom, setContentZoom] = useState(() => {
     try {
@@ -2118,6 +2120,132 @@ export const JapaneseNovelReaderModal: React.FC<
     [computeScrollMetrics]
   );
 
+  const triggerPaperFlip = useCallback(
+    (dir: 'next' | 'prev', axis: 'v' | 'h') => {
+      const stage = paperStageRef.current;
+      const sheet = paperSheetRef.current;
+      const shadow = paperShadowRef.current;
+      if (!stage || !sheet || !shadow || typeof sheet.animate !== 'function') {
+        syncProgressFromViewport(true);
+        return;
+      }
+
+      if (paperFallbackTimerRef.current) {
+        window.clearTimeout(paperFallbackTimerRef.current);
+        paperFallbackTimerRef.current = null;
+      }
+      for (const anim of paperAnimsRef.current) {
+        try {
+          anim.cancel();
+        } catch {
+          // ignore
+        }
+      }
+      paperAnimsRef.current = [];
+
+      suppressPagedScrollSyncRef.current = true;
+      stage.dataset.flipHinge = axis === 'v' ? 'right' : 'left';
+      stage.dataset.flipActive = `${axis}-${dir}`;
+      stage.style.display = 'block';
+      sheet.style.transformOrigin =
+        axis === 'v' ? 'right center' : 'left center';
+
+      const timing: KeyframeAnimationOptions = {
+        duration: 360,
+        easing: 'cubic-bezier(0.22, 0.85, 0.36, 1)',
+        fill: 'forwards',
+      };
+
+      let sheetFrames: Keyframe[];
+      let shadowFrames: Keyframe[];
+
+      if (axis === 'v' && dir === 'next') {
+        sheetFrames = [
+          { transform: 'translate3d(0,0,0) rotateY(0deg)', opacity: 0.96 },
+          {
+            transform: 'translate3d(0,0,0) rotateY(42deg)',
+            opacity: 0.92,
+            offset: 0.42,
+          },
+          { transform: 'translate3d(0,0,0) rotateY(108deg)', opacity: 0.08 },
+        ];
+        shadowFrames = [
+          { transform: 'translate3d(-4%,0,0)', opacity: 0.72 },
+          { transform: 'translate3d(38%,0,0)', opacity: 0.42, offset: 0.5 },
+          { transform: 'translate3d(95%,0,0)', opacity: 0 },
+        ];
+      } else if (axis === 'v' && dir === 'prev') {
+        sheetFrames = [
+          { transform: 'translate3d(0,0,0) rotateY(98deg)', opacity: 0.16 },
+          {
+            transform: 'translate3d(0,0,0) rotateY(34deg)',
+            opacity: 0.88,
+            offset: 0.48,
+          },
+          { transform: 'translate3d(0,0,0) rotateY(0deg)', opacity: 0 },
+        ];
+        shadowFrames = [
+          { transform: 'translate3d(85%,0,0)', opacity: 0 },
+          { transform: 'translate3d(28%,0,0)', opacity: 0.5, offset: 0.5 },
+          { transform: 'translate3d(-10%,0,0)', opacity: 0 },
+        ];
+      } else if (axis === 'h' && dir === 'next') {
+        sheetFrames = [
+          { transform: 'translate3d(0,0,0) rotateY(0deg)', opacity: 0.96 },
+          {
+            transform: 'translate3d(0,0,0) rotateY(-42deg)',
+            opacity: 0.92,
+            offset: 0.42,
+          },
+          { transform: 'translate3d(0,0,0) rotateY(-108deg)', opacity: 0.08 },
+        ];
+        shadowFrames = [
+          { transform: 'translate3d(4%,0,0)', opacity: 0.72 },
+          { transform: 'translate3d(-38%,0,0)', opacity: 0.42, offset: 0.5 },
+          { transform: 'translate3d(-95%,0,0)', opacity: 0 },
+        ];
+      } else {
+        sheetFrames = [
+          { transform: 'translate3d(0,0,0) rotateY(-98deg)', opacity: 0.16 },
+          {
+            transform: 'translate3d(0,0,0) rotateY(-34deg)',
+            opacity: 0.88,
+            offset: 0.48,
+          },
+          { transform: 'translate3d(0,0,0) rotateY(0deg)', opacity: 0 },
+        ];
+        shadowFrames = [
+          { transform: 'translate3d(-85%,0,0)', opacity: 0 },
+          { transform: 'translate3d(-28%,0,0)', opacity: 0.5, offset: 0.5 },
+          { transform: 'translate3d(10%,0,0)', opacity: 0 },
+        ];
+      }
+
+      const sheetAnim = sheet.animate(sheetFrames, timing);
+      const shadowAnim = shadow.animate(shadowFrames, timing);
+      paperAnimsRef.current = [sheetAnim, shadowAnim];
+
+      let finished = false;
+      const finishFlip = () => {
+        if (finished) return;
+        finished = true;
+        if (paperFallbackTimerRef.current) {
+          window.clearTimeout(paperFallbackTimerRef.current);
+          paperFallbackTimerRef.current = null;
+        }
+        stage.style.display = 'none';
+        delete stage.dataset.flipActive;
+        paperAnimsRef.current = [];
+        suppressPagedScrollSyncRef.current = false;
+        syncProgressFromViewport(true);
+      };
+
+      sheetAnim.onfinish = finishFlip;
+      paperFallbackTimerRef.current = window.setTimeout(finishFlip, 400);
+    },
+    [syncProgressFromViewport]
+  );
+
   const getCurrentLiveProgress = useCallback(
     (explicitRatio?: number, explicitVnIdx?: number) => {
       const curBook = bookRef.current;
@@ -2768,12 +2896,11 @@ export const JapaneseNovelReaderModal: React.FC<
           return;
         }
         const nextScrolled = Math.min(maxScroll, scrolled + stride);
-        triggerPageTurnAnim('next', 'v');
+        triggerPaperFlip('next', 'v');
         el.scrollTo({
           left: nextScrolled > 0 ? -nextScrolled : 0,
           behavior: 'auto',
         });
-        syncProgressFromViewport(true);
         return;
       }
 
@@ -2791,9 +2918,8 @@ export const JapaneseNovelReaderModal: React.FC<
       }
       const curIdx = Math.round(el.scrollLeft / stride);
       const targetLeft = Math.min(maxScroll, (curIdx + 1) * stride);
-      triggerPageTurnAnim('next', 'h');
+      triggerPaperFlip('next', 'h');
       el.scrollTo({ left: targetLeft, behavior: 'auto' });
-      syncProgressFromViewport(true);
       return;
     }
 
@@ -2825,10 +2951,9 @@ export const JapaneseNovelReaderModal: React.FC<
     vnIndex,
     chapterParagraphs.length,
     flushProgressSyncNow,
-    syncProgressFromViewport,
     handleSwitchChapter,
     resetVnWheelGuards,
-    triggerPageTurnAnim,
+    triggerPaperFlip,
   ]);
 
   const handleStepBackward = useCallback(() => {
@@ -2888,12 +3013,11 @@ export const JapaneseNovelReaderModal: React.FC<
           return;
         }
         const prevScrolled = Math.max(0, scrolled - stride);
-        triggerPageTurnAnim('prev', 'v');
+        triggerPaperFlip('prev', 'v');
         el.scrollTo({
           left: prevScrolled > 0 ? -prevScrolled : 0,
           behavior: 'auto',
         });
-        syncProgressFromViewport(true);
         return;
       }
 
@@ -2910,9 +3034,8 @@ export const JapaneseNovelReaderModal: React.FC<
       }
       const curIdx = Math.round(el.scrollLeft / stride);
       const targetLeft = Math.max(0, (curIdx - 1) * stride);
-      triggerPageTurnAnim('prev', 'h');
+      triggerPaperFlip('prev', 'h');
       el.scrollTo({ left: targetLeft, behavior: 'auto' });
-      syncProgressFromViewport(true);
       return;
     }
 
@@ -2942,10 +3065,9 @@ export const JapaneseNovelReaderModal: React.FC<
     vnIndex,
     chapterParagraphs.length,
     flushProgressSyncNow,
-    syncProgressFromViewport,
     handleSwitchChapter,
     resetVnWheelGuards,
-    triggerPageTurnAnim,
+    triggerPaperFlip,
   ]);
 
   const handleAddBookmark = useCallback(async () => {
@@ -3523,7 +3645,12 @@ export const JapaneseNovelReaderModal: React.FC<
   }, []);
 
   const handleScroll = () => {
-    if (!book || prefs.readingMode === 'vn' || restoringScrollRef.current) {
+    if (
+      !book ||
+      prefs.readingMode === 'vn' ||
+      restoringScrollRef.current ||
+      suppressPagedScrollSyncRef.current
+    ) {
       return;
     }
     userInteractedSinceRestoreRef.current = true;
@@ -3859,8 +3986,8 @@ export const JapaneseNovelReaderModal: React.FC<
   const directYatsuUrl = resolveYatsuUrl(activeKey, yatsuLinks);
 
   useEffect(() => {
-    setPageTurnAnim(null);
-  }, [prefs.readingMode, prefs.writingMode, book?.currentChapter]);
+    stopPaperFlip();
+  }, [prefs.readingMode, prefs.writingMode, book?.currentChapter, stopPaperFlip]);
 
   // Compute live character progress across current book & active chapter
   const readingProgressStats = useMemo(() => {
@@ -9396,36 +9523,35 @@ export const JapaneseNovelReaderModal: React.FC<
                   ? 'px-4 py-4 sm:px-8 sm:py-6 shadow-xl'
                   : 'px-1 sm:px-3 py-1 sm:py-2'
               }`}
-              style={{
-                ...(prefs.writingMode === 'horizontal'
-                  ? {
-                      maxWidth:
-                        resolvedMaxWidthPx === null
-                          ? 'none'
-                          : `${resolvedMaxWidthPx}px`,
-                    }
-                  : resolvedVHeightPx !== null
-                    ? { maxHeight: `${resolvedVHeightPx}px` }
-                    : {}),
-                ...articleGlassStyle,
-              }}
+              style={
+                {
+                  ...(prefs.writingMode === 'horizontal'
+                    ? {
+                        maxWidth:
+                          resolvedMaxWidthPx === null
+                            ? 'none'
+                            : `${resolvedMaxWidthPx}px`,
+                      }
+                    : resolvedVHeightPx !== null
+                      ? { maxHeight: `${resolvedVHeightPx}px` }
+                      : {}),
+                  ...articleGlassStyle,
+                  '--jp-paper-bg': customPalette.hasCustomBg
+                    ? customPalette.bgHex
+                    : (READER_THEME_FALLBACK_HEX[prefs.theme]?.bg ?? '#1b1d21'),
+                } as React.CSSProperties & { '--jp-paper-bg': string }
+              }
             >
               <div
                 ref={scrollContainerRef}
                 onScroll={handleScroll}
                 onMouseUp={handleMouseOrKeySelection}
                 onKeyUp={handleMouseOrKeySelection}
-                className={`${
+                className={
                   prefs.writingMode === 'vertical'
                     ? 'jp-paged-v-viewport'
                     : 'jp-paged-h-viewport'
-                } ${
-                  pageTurnAnim
-                    ? `jp-page-turn-${pageTurnAnim.axis}-${pageTurnAnim.dir}-${
-                        pageTurnAnim.seq % 2 === 0 ? 'a' : 'b'
-                      }`
-                    : ''
-                }`}
+                }
               >
                 <article data-reader-zoom="1"
                   ref={articleRef}
@@ -9463,19 +9589,14 @@ export const JapaneseNovelReaderModal: React.FC<
                   />
                 </article>
               </div>
-              {pageTurnAnim && (
-                <div
-                  key={pageTurnAnim.seq}
-                  aria-hidden="true"
-                  data-page-turn-leaf={`${pageTurnAnim.axis}-${pageTurnAnim.dir}`}
-                  className={`jp-page-turn-leaf ${
-                    (pageTurnAnim.axis === 'v' && pageTurnAnim.dir === 'next') ||
-                    (pageTurnAnim.axis === 'h' && pageTurnAnim.dir === 'prev')
-                      ? 'jp-leaf-sweep-ltr'
-                      : 'jp-leaf-sweep-rtl'
-                  }`}
-                />
-              )}
+              <div
+                ref={paperStageRef}
+                aria-hidden="true"
+                className="jp-paper-flip-stage"
+              >
+                <div ref={paperShadowRef} className="jp-paper-flip-shadow" />
+                <div ref={paperSheetRef} className="jp-paper-flip-sheet" />
+              </div>
             </div>
           </div>
         ) : book && activeChapter ? (
