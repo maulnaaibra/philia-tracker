@@ -5904,7 +5904,13 @@ export const JapaneseNovelReaderModal: React.FC<
               </button>
 
               <div className="min-w-0 flex-1">
-                <div className="text-xs sm:text-sm font-extrabold truncate">
+                <div
+                  className="text-xs sm:text-sm font-bold leading-snug truncate"
+                  style={{
+                    fontFamily:
+                      "'Plus Jakarta Sans', 'Noto Sans JP', 'Yu Gothic UI', system-ui, sans-serif",
+                  }}
+                >
                   {book?.title || target.title}
                 </div>
                 <div className={`text-[10px] sm:text-[11px] truncate ${themeStyle.mutedText}`}>
@@ -5974,7 +5980,11 @@ export const JapaneseNovelReaderModal: React.FC<
                       })
                     }
                     title="Ganti Arah Baca: Vertikal 縦書き / Horizontal (T)"
-                    className={`hidden lg:inline-flex h-8 px-2.5 rounded-lg border text-[11px] font-extrabold transition cursor-pointer shrink-0 ${
+                    style={{
+                      fontFamily:
+                        "'Noto Sans JP', 'Yu Gothic UI', system-ui, sans-serif",
+                    }}
+                    className={`hidden lg:inline-flex items-center justify-center leading-none whitespace-nowrap h-8 px-2.5 rounded-lg border text-xs font-bold transition cursor-pointer shrink-0 ${
                       prefs.writingMode === 'vertical'
                         ? 'bg-sky-500 text-slate-950 border-sky-400'
                         : themeStyle.subtleBtn
@@ -6094,8 +6104,8 @@ export const JapaneseNovelReaderModal: React.FC<
           {/* Row 2: Universal Scrollable & Draggable Quick Tools Strip */}
           <ReaderScrollableBar
             dataTestId="reader-quick-strip"
-            className="px-3 sm:px-5 pb-2"
-            innerClassName="flex items-center gap-1.5 w-max"
+            className="px-3 sm:px-5 pt-1.5 pb-2 border-t border-white/[0.06]"
+            innerClassName="flex items-center justify-start sm:justify-center gap-1.5 min-w-full w-max"
           >
             {book && (
               <>
@@ -6135,7 +6145,11 @@ export const JapaneseNovelReaderModal: React.FC<
                     })
                   }
                   title="Ganti Arah Baca: Vertikal 縦書き / Horizontal (T)"
-                  className={`lg:hidden h-8 px-2.5 rounded-lg border text-[11px] font-extrabold inline-flex items-center shrink-0 cursor-pointer transition ${
+                  style={{
+                    fontFamily:
+                      "'Noto Sans JP', 'Yu Gothic UI', system-ui, sans-serif",
+                  }}
+                  className={`lg:hidden h-8 px-2.5 rounded-lg border text-xs font-bold inline-flex items-center justify-center leading-none whitespace-nowrap shrink-0 cursor-pointer transition ${
                     prefs.writingMode === 'vertical'
                       ? 'bg-sky-500 text-slate-950 border-sky-400'
                       : themeStyle.subtleBtn
@@ -6212,23 +6226,13 @@ export const JapaneseNovelReaderModal: React.FC<
                   <BookOpen className="w-3.5 h-3.5 shrink-0" />
                   <span>Clean</span>
                 </button>
+
+                <span
+                  aria-hidden="true"
+                  className="h-4 w-px bg-current/15 mx-0.5 shrink-0"
+                />
               </>
             )}
-
-            <button
-              type="button"
-              onClick={() => addBookInputRef.current?.click()}
-              disabled={importing}
-              title="Tambah buku EPUB/TXT ke Library (tanpa menimpa buku lain)"
-              className={`h-8 px-2.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer transition ${themeStyle.subtleBtn}`}
-            >
-              {importing ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <Upload className="w-3.5 h-3.5" />
-              )}
-              <span>+ EPUB</span>
-            </button>
 
             {isVideoBg && (
               <button
@@ -6354,6 +6358,26 @@ export const JapaneseNovelReaderModal: React.FC<
               <span>BG</span>
             </button>
 
+            <span
+              aria-hidden="true"
+              className="h-4 w-px bg-current/15 mx-0.5 shrink-0"
+            />
+
+            <button
+              type="button"
+              onClick={() => addBookInputRef.current?.click()}
+              disabled={importing}
+              title="Tambah buku EPUB/TXT ke Library (tanpa menimpa buku lain)"
+              className={`h-8 px-2.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer transition ${themeStyle.subtleBtn}`}
+            >
+              {importing ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Upload className="w-3.5 h-3.5" />
+              )}
+              <span>+ EPUB</span>
+            </button>
+
             <button
               type="button"
               onClick={() => setShowShortcuts((prev) => !prev)}
@@ -6374,7 +6398,11 @@ export const JapaneseNovelReaderModal: React.FC<
               target="_blank"
               rel="noopener noreferrer"
               title="Buka di Yatsu Reader"
-              className="btn-crimson h-8 px-2.5 rounded-lg text-[11px] font-extrabold inline-flex items-center gap-1 shrink-0 cursor-pointer"
+              className={`h-8 px-2.5 rounded-lg border text-[11px] font-bold inline-flex items-center justify-center gap-1 shrink-0 cursor-pointer transition ${
+                customPalette.isDark
+                  ? 'bg-sky-500/20 border-sky-400/45 text-sky-200 hover:bg-sky-500/30'
+                  : 'bg-sky-50 border-sky-300 text-sky-700 hover:bg-sky-100'
+              }`}
             >
               <ExternalLink className="w-3.5 h-3.5" />
               <span>Yatsu</span>
@@ -9146,7 +9174,7 @@ export const JapaneseNovelReaderModal: React.FC<
                   } ${
                     prefs.writingMode === 'vertical'
                       ? 'jp-scroll-viewport-vertical w-full max-w-4xl h-full max-h-[38rem] sm:max-h-[42rem] px-3 sm:px-6 py-3 sm:py-5'
-                      : 'm-auto w-fit min-w-[min(100%,20rem)] max-w-full min-h-[clamp(9rem,28vh,18rem)] flex items-center p-5 sm:p-8'
+                      : 'm-auto w-fit min-w-[min(100%,20rem)] max-w-full min-h-[clamp(9rem,28vh,18rem)] flex items-center justify-center p-5 sm:p-8'
                   }`}
                   data-paper-tone={customPalette.isDark ? 'dark' : 'light'}
                   data-writing-mode={prefs.writingMode}
@@ -9158,13 +9186,9 @@ export const JapaneseNovelReaderModal: React.FC<
                               ? 'none'
                               : `${resolvedMaxWidthPx}px`,
                         }
-                      : {
-                          justifyContent: 'flex-start',
-                          alignItems: 'flex-start',
-                          ...(resolvedVHeightPx !== null
-                            ? { maxHeight: `min(100%, ${resolvedVHeightPx}px)` }
-                            : {}),
-                        }),
+                      : resolvedVHeightPx !== null
+                        ? { maxHeight: `min(100%, ${resolvedVHeightPx}px)` }
+                        : {}),
                     ...vnCardStyle,
                   }}
                 >
