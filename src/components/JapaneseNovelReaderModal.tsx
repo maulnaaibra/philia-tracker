@@ -1031,10 +1031,12 @@ export const JapaneseNovelReaderModal: React.FC<
   const [showThemePicker, setShowThemePicker] = useState(false);
   const [showMoreMenu, setShowMoreMenu] = useState(false);
   const curlStageRef = useRef<HTMLDivElement | null>(null);
-  const curlFrontRef = useRef<HTMLDivElement | null>(null);
+  const curlRotatorRef = useRef<HTMLDivElement | null>(null);
+  const curlMaskRef = useRef<HTMLDivElement | null>(null);
+  const curlFrontInnerRef = useRef<HTMLDivElement | null>(null);
   const curlUnderShadowRef = useRef<HTMLDivElement | null>(null);
-  const curlFlapRef = useRef<HTMLDivElement | null>(null);
-  const curlFlapGhostRef = useRef<HTMLDivElement | null>(null);
+  const curlFlapPosRef = useRef<HTMLDivElement | null>(null);
+  const curlFlapScaleRef = useRef<HTMLDivElement | null>(null);
   const cancelCurlRef = useRef<(() => void) | null>(null);
   const suppressPagedScrollSyncRef = useRef(false);
   const stopPaperCurl = useCallback(() => {
@@ -2200,25 +2202,37 @@ export const JapaneseNovelReaderModal: React.FC<
         cancelCurlRef.current = null;
       }
       const stage = curlStageRef.current;
-      const front = curlFrontRef.current;
+      const rotator = curlRotatorRef.current;
+      const mask = curlMaskRef.current;
+      const frontInner = curlFrontInnerRef.current;
       const underShadow = curlUnderShadowRef.current;
-      const flap = curlFlapRef.current;
-      const flapGhost = curlFlapGhostRef.current;
+      const flapPos = curlFlapPosRef.current;
+      const flapScale = curlFlapScaleRef.current;
       const article = articleRef.current;
       const writingMode = axis === 'v' ? 'vertical' : 'horizontal';
 
       const snapshot =
-        stage && front && underShadow && flap && flapGhost && article
+        stage &&
+        rotator &&
+        mask &&
+        frontInner &&
+        underShadow &&
+        flapPos &&
+        flapScale &&
+        article &&
+        typeof mask.animate === 'function'
           ? captureVisiblePageSnapshot(el, article, writingMode, pageW, stride)
           : null;
 
       if (
         !snapshot ||
         !stage ||
-        !front ||
+        !rotator ||
+        !mask ||
+        !frontInner ||
         !underShadow ||
-        !flap ||
-        !flapGhost
+        !flapPos ||
+        !flapScale
       ) {
         suppressPagedScrollSyncRef.current = false;
         el.scrollTo({ left: targetSignedLeft, behavior: 'auto' });
@@ -2226,9 +2240,11 @@ export const JapaneseNovelReaderModal: React.FC<
         return;
       }
 
-      const width = Math.max(
+      const vpRect = el.getBoundingClientRect();
+      const width = Math.max(200, Math.floor(vpRect.width) || el.clientWidth);
+      const height = Math.max(
         200,
-        Math.floor(el.getBoundingClientRect().width) || el.clientWidth
+        Math.floor(vpRect.height) || el.clientHeight
       );
       const peelDir: 'ltr' | 'rtl' =
         (axis === 'v' && dir === 'next') || (axis === 'h' && dir === 'prev')
@@ -2241,14 +2257,17 @@ export const JapaneseNovelReaderModal: React.FC<
 
       cancelCurlRef.current = startPaperCurlAnimation({
         stage,
-        front,
+        rotator,
+        mask,
+        frontInner,
         underShadow,
-        flap,
-        flapGhost,
+        flapPos,
+        flapScale,
         snapshot,
         peelDir,
         width,
-        durationMs: 480,
+        height,
+        durationMs: 460,
         onFinish: () => {
           cancelCurlRef.current = null;
           suppressPagedScrollSyncRef.current = false;
@@ -9729,11 +9748,23 @@ export const JapaneseNovelReaderModal: React.FC<
                 aria-hidden="true"
                 className="jp-curl-stage"
               >
-                <div ref={curlFrontRef} className="jp-curl-front" />
-                <div ref={curlUnderShadowRef} className="jp-curl-under-shadow" />
-                <div ref={curlFlapRef} className="jp-curl-flap">
-                  <div ref={curlFlapGhostRef} className="jp-curl-flap-ghost" />
-                  <div className="jp-curl-flap-sheen" />
+                <div ref={curlRotatorRef} className="jp-curl-rotator">
+                  <div ref={curlMaskRef} className="jp-curl-mask">
+                    <div
+                      ref={curlFrontInnerRef}
+                      className="jp-curl-front-inner"
+                    />
+                  </div>
+                  <div
+                    ref={curlUnderShadowRef}
+                    className="jp-curl-under-shadow"
+                  />
+                  <div ref={curlFlapPosRef} className="jp-curl-flap-pos">
+                    <div
+                      ref={curlFlapScaleRef}
+                      className="jp-curl-flap-scale"
+                    />
+                  </div>
                 </div>
               </div>
             </div>
