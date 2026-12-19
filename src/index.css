@@ -972,6 +972,27 @@ html[data-custom-text="true"] :is(#root, [data-mobile-bottom-nav="true"], [data-
   height: 100%;
 }
 
+.jp-continuous-scroller::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+.jp-continuous-scroller::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.jp-continuous-scroller::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.45);
+  border-radius: 9999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+.jp-continuous-scroller::-webkit-scrollbar-thumb:hover {
+  background: rgba(56, 189, 248, 0.78);
+  background-clip: content-box;
+}
+
 .jp-novel-reader-content {
   user-select: text;
   -webkit-user-select: text;
@@ -1454,6 +1475,9 @@ html[data-custom-text="true"] :is(#root, [data-mobile-bottom-nav="true"], [data-
   margin: 1.25rem auto;
   display: block;
   object-fit: contain;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: none;
 }
 
 .jp-novel-reader-content.jp-writing-vertical img,

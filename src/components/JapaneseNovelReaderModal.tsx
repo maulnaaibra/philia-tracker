@@ -853,6 +853,74 @@ function syncVocabTokensInContainer(
   }
 }
 
+interface BookIllustrationItem {
+  id: string;
+  src: string;
+  chapterIndex: number;
+  chapterTitle: string;
+  label: string;
+}
+
+function extractBookIllustrations(
+  book: StoredNovelBook | null
+): BookIllustrationItem[] {
+  if (!book) return [];
+  const seen = new Set<string>();
+  const items: BookIllustrationItem[] = [];
+
+  const pushSrc = (
+    rawSrc: string,
+    chapterIndex: number,
+    chapterTitle: string,
+    customLabel?: string
+  ) => {
+    const src = rawSrc.trim();
+    if (!src || src.startsWith('javascript:')) return;
+    if (seen.has(src)) return;
+    seen.add(src);
+    items.push({
+      id: `illu-${items.length + 1}-ch${chapterIndex}`,
+      src,
+      chapterIndex,
+      chapterTitle,
+      label: customLabel || `Ilustrasi ${items.length + 1}`,
+    });
+  };
+
+  if (book.coverDataUrl) {
+    pushSrc(book.coverDataUrl, 0, book.chapters[0]?.title || 'Cover', 'Cover Buku');
+  }
+
+  for (let i = 0; i < book.chapters.length; i += 1) {
+    const ch = book.chapters[i];
+    if (!ch.html || (!ch.html.includes('<img') && !ch.html.includes('<image'))) {
+      continue;
+    }
+    if (typeof DOMParser !== 'undefined') {
+      const doc = new DOMParser().parseFromString(ch.html, 'text/html');
+      doc.querySelectorAll('img').forEach((img) => {
+        const src = img.getAttribute('src');
+        if (src) pushSrc(src, i, ch.title);
+      });
+      doc.querySelectorAll('image').forEach((img) => {
+        const src =
+          img.getAttribute('href') ||
+          img.getAttribute('xlink:href') ||
+          img.getAttributeNS('http://www.w3.org/1999/xlink', 'href');
+        if (src) pushSrc(src, i, ch.title);
+      });
+    } else {
+      const re = /<(?:img[^>]+src|image[^>]+(?:xlink:)?href)=["']([^"']+)["']/gi;
+      let m: RegExpExecArray | null;
+      while ((m = re.exec(ch.html)) !== null) {
+        if (m[1]) pushSrc(m[1], i, ch.title);
+      }
+    }
+  }
+
+  return items;
+}
+
 export const JapaneseNovelReaderModal: React.FC<
   JapaneseNovelReaderModalProps
 > = ({ target, userId, onClose, onLogReadingSession, onBookLibraryChanged }) => {
@@ -935,6 +1003,10 @@ export const JapaneseNovelReaderModal: React.FC<
 
   const [activeKey, setActiveKey] = useState(target.storageKey);
   const [book, setBook] = useState<StoredNovelBook | null>(null);
+  const bookIllustrations = useMemo(
+    () => extractBookIllustrations(book),
+    [book?.storageKey, book?.chapters, book?.coverDataUrl]
+  );
   const [loadingBook, setLoadingBook] = useState(true);
   const [importing, setImporting] = useState(false);
   const [restoringBackup, setRestoringBackup] = useState(false);
@@ -950,9 +1022,11 @@ export const JapaneseNovelReaderModal: React.FC<
   const prefsRef = useRef<ReaderPreferences>(prefs);
   prefsRef.current = prefs;
   const [showToc, setShowToc] = useState(false);
-  const [tocTab, setTocTab] = useState<'chapters' | 'bookmarks' | 'library'>(
-    'chapters'
-  );
+  const [tocTab, setTocTab] = useState<
+    'chapters' | 'illustrations' | 'bookmarks' | 'library'
+  >('chapters');
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  const internalDragRef = useRef(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showThemePicker, setShowThemePicker] = useState(false);
   const [showMoreMenu, setShowMoreMenu] = useState(false);
@@ -2379,7 +2453,9 @@ export const JapaneseNovelReaderModal: React.FC<
   }, [persistCurrentProgress, onBookLibraryChanged, onClose]);
 
   useEffect(() => {
+    const prevHtmlOverflow = document.documentElement.style.overflow;
     const prevOverflow = document.body.style.overflow;
+    document.documentElement.style.overflow = 'hidden';
     document.body.style.overflow = 'hidden';
     const onFsChange = () => {
       const fsActive = Boolean(document.fullscreenElement);
@@ -2390,6 +2466,7 @@ export const JapaneseNovelReaderModal: React.FC<
     };
     document.addEventListener('fullscreenchange', onFsChange);
     return () => {
+      document.documentElement.style.overflow = prevHtmlOverflow;
       document.body.style.overflow = prevOverflow;
       document.removeEventListener('fullscreenchange', onFsChange);
     };
@@ -3174,7 +3251,9 @@ export const JapaneseNovelReaderModal: React.FC<
 
       if (e.key === 'Escape') {
         e.preventDefault();
-        if (aiExplainState) {
+        if (lightboxIndex !== null) {
+          setLightboxIndex(null);
+        } else if (aiExplainState) {
           aiExplainAbortRef.current?.abort();
           setAiExplainState(null);
         } else if (showThemePicker) {
@@ -3204,6 +3283,23 @@ export const JapaneseNovelReaderModal: React.FC<
       }
 
       if (!book) return;
+
+      if (lightboxIndex !== null) {
+        if (e.key === 'ArrowRight' && bookIllustrations.length > 1) {
+          e.preventDefault();
+          setLightboxIndex((prev) =>
+            prev === null ? null : (prev + 1) % bookIllustrations.length
+          );
+        } else if (e.key === 'ArrowLeft' && bookIllustrations.length > 1) {
+          e.preventDefault();
+          setLightboxIndex((prev) =>
+            prev === null
+              ? null
+              : (prev - 1 + bookIllustrations.length) % bookIllustrations.length
+          );
+        }
+        return;
+      }
 
       if (e.key === '?') {
         e.preventDefault();
@@ -3381,6 +3477,8 @@ export const JapaneseNovelReaderModal: React.FC<
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
     book,
+    lightboxIndex,
+    bookIllustrations.length,
     aiExplainState,
     showThemePicker,
     showMoreMenu,
@@ -3932,6 +4030,10 @@ export const JapaneseNovelReaderModal: React.FC<
   useEffect(() => {
     stopPaperCurl();
   }, [prefs.readingMode, prefs.writingMode, book?.currentChapter, stopPaperCurl]);
+
+  useEffect(() => {
+    setLightboxIndex(null);
+  }, [book?.storageKey]);
 
   // Compute live character progress across current book & active chapter
   const readingProgressStats = useMemo(() => {
@@ -5547,7 +5649,7 @@ export const JapaneseNovelReaderModal: React.FC<
     <div
       ref={readerRootRef}
       data-novel-reader="true"
-      className={`fixed inset-0 z-[100] w-screen h-[100dvh] flex flex-col overflow-hidden animate-modal-in ${themeStyle.shell}`}
+      className={`fixed inset-0 z-[100] w-full h-[100dvh] flex flex-col overflow-hidden animate-modal-in ${themeStyle.shell}`}
       style={{
         ...(customPalette.hasCustomBg ? { backgroundColor: customPalette.bgHex } : {}),
         ...(activeCustomTextStyle ?? {}),
@@ -5560,7 +5662,24 @@ export const JapaneseNovelReaderModal: React.FC<
             }
           : {}),
       }}
+      onDragStart={(e) => {
+        const el = e.target as HTMLElement | null;
+        if (el?.closest?.('img, svg')) {
+          e.preventDefault();
+          return;
+        }
+        internalDragRef.current = true;
+      }}
+      onDragEnd={() => {
+        internalDragRef.current = false;
+        setDraggingOver(false);
+      }}
       onDragOver={(e) => {
+        if (internalDragRef.current) return;
+        const hasFiles = Array.from(e.dataTransfer?.types ?? []).includes(
+          'Files'
+        );
+        if (!hasFiles) return;
         e.preventDefault();
         setDraggingOver(true);
       }}
@@ -5568,6 +5687,11 @@ export const JapaneseNovelReaderModal: React.FC<
         if (e.currentTarget === e.target) setDraggingOver(false);
       }}
       onDrop={(e) => {
+        if (internalDragRef.current) {
+          internalDragRef.current = false;
+          setDraggingOver(false);
+          return;
+        }
         e.preventDefault();
         setDraggingOver(false);
         if (e.dataTransfer.files?.length) {
@@ -8167,7 +8291,11 @@ export const JapaneseNovelReaderModal: React.FC<
                       ? 'Penyimpanan Permanen Aktif'
                       : 'Tersimpan di IndexedDB Browser'
                     : book
-                      ? `${book.chapters.length} bab • ${book.bookmarks?.length ?? 0} bookmark`
+                      ? `${book.chapters.length} bab • ${book.bookmarks?.length ?? 0} mark${
+                          bookIllustrations.length > 0
+                            ? ` • ${bookIllustrations.length} ilustrasi`
+                            : ''
+                        }`
                       : 'Belum ada buku terbuka'}
                 </div>
               </div>
@@ -8180,12 +8308,12 @@ export const JapaneseNovelReaderModal: React.FC<
               </button>
             </div>
 
-            <div className="grid grid-cols-3 gap-1">
+            <div className="grid grid-cols-4 gap-1">
               <button
                 type="button"
                 disabled={!book}
                 onClick={() => setTocTab('chapters')}
-                className={`py-1.5 px-1.5 rounded-xl text-[11px] font-bold border transition cursor-pointer disabled:opacity-40 ${
+                className={`py-1.5 px-1 rounded-xl text-[10px] font-bold border transition cursor-pointer disabled:opacity-40 whitespace-nowrap ${
                   tocTab === 'chapters'
                     ? 'bg-sky-500 text-slate-950 border-sky-400'
                     : themeStyle.subtleBtn
@@ -8195,9 +8323,22 @@ export const JapaneseNovelReaderModal: React.FC<
               </button>
               <button
                 type="button"
+                data-testid="toc-tab-illustrations"
+                disabled={!book}
+                onClick={() => setTocTab('illustrations')}
+                className={`py-1.5 px-1 rounded-xl text-[10px] font-bold border transition cursor-pointer disabled:opacity-40 whitespace-nowrap ${
+                  tocTab === 'illustrations'
+                    ? 'bg-sky-500 text-slate-950 border-sky-400'
+                    : themeStyle.subtleBtn
+                }`}
+              >
+                Ilustrasi {book ? `(${bookIllustrations.length})` : ''}
+              </button>
+              <button
+                type="button"
                 disabled={!book}
                 onClick={() => setTocTab('bookmarks')}
-                className={`py-1.5 px-1.5 rounded-xl text-[11px] font-bold border transition cursor-pointer disabled:opacity-40 ${
+                className={`py-1.5 px-1 rounded-xl text-[10px] font-bold border transition cursor-pointer disabled:opacity-40 whitespace-nowrap ${
                   tocTab === 'bookmarks'
                     ? 'bg-sky-500 text-slate-950 border-sky-400'
                     : themeStyle.subtleBtn
@@ -8208,13 +8349,13 @@ export const JapaneseNovelReaderModal: React.FC<
               <button
                 type="button"
                 onClick={() => setTocTab('library')}
-                className={`py-1.5 px-1.5 rounded-xl text-[11px] font-bold border transition cursor-pointer ${
+                className={`py-1.5 px-1 rounded-xl text-[10px] font-bold border transition cursor-pointer whitespace-nowrap ${
                   tocTab === 'library'
                     ? 'bg-sky-500 text-slate-950 border-sky-400'
                     : themeStyle.subtleBtn
                 }`}
               >
-                Library ({savedBooks.length})
+                Lib ({savedBooks.length})
               </button>
             </div>
 
@@ -8242,6 +8383,56 @@ export const JapaneseNovelReaderModal: React.FC<
                     </button>
                   );
                 })}
+              </div>
+            ) : tocTab === 'illustrations' && book ? (
+              <div className="flex-1 overflow-y-auto space-y-2.5 pr-1">
+                {bookIllustrations.length === 0 ? (
+                  <div className={`text-xs text-center py-8 ${themeStyle.mutedText}`}>
+                    Buku ini tidak memiliki ilustrasi gambar.
+                  </div>
+                ) : (
+                  <>
+                    <div className="flex items-center justify-between gap-2 px-0.5">
+                      <span className={`text-[11px] font-bold ${themeStyle.mutedText}`}>
+                        {bookIllustrations.length} ilustrasi
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setLightboxIndex(0)}
+                        className="px-2.5 py-1 rounded-full bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-sky-300 text-[10px] font-extrabold inline-flex items-center gap-1 transition cursor-pointer"
+                      >
+                        <Maximize2 className="w-3 h-3" />
+                        <span>Lihat Full</span>
+                      </button>
+                    </div>
+                    <div
+                      data-testid="toc-illustrations-grid"
+                      className="grid grid-cols-2 gap-2"
+                    >
+                      {bookIllustrations.map((illu, idx) => (
+                        <button
+                          key={illu.id}
+                          type="button"
+                          onClick={() => setLightboxIndex(idx)}
+                          className="group relative aspect-[3/4] rounded-xl overflow-hidden border border-white/10 bg-black/30 hover:border-sky-400/60 transition cursor-pointer"
+                        >
+                          <img
+                            src={illu.src}
+                            alt={illu.label}
+                            loading="lazy"
+                            draggable={false}
+                            className="w-full h-full object-cover select-none transition-transform duration-200 group-hover:scale-105"
+                          />
+                          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/40 to-transparent px-1.5 pt-4 pb-1 text-left">
+                            <div className="text-[9px] font-bold text-white/95 truncate">
+                              #{idx + 1} • Bab {illu.chapterIndex + 1}
+                            </div>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
               </div>
             ) : tocTab === 'bookmarks' && book ? (
               <div className="flex-1 overflow-y-auto space-y-2 pr-1">
@@ -9564,7 +9755,7 @@ export const JapaneseNovelReaderModal: React.FC<
                       ? 'px-3 sm:px-6 py-4 sm:py-6'
                       : 'px-4 sm:px-10 py-5 sm:py-8'
                   }`
-                : `overflow-y-auto overflow-x-hidden ${
+                : `jp-continuous-scroller overflow-y-auto overflow-x-hidden ${
                     prefs.cleanMode
                       ? 'px-4 sm:px-8 py-5 sm:py-7'
                       : prefs.maxWidth === 'full'
@@ -10173,6 +10364,131 @@ export const JapaneseNovelReaderModal: React.FC<
           getSnapshot={getLiveStatsSnapshot}
         />
       )}
+      {/* FULL-SCREEN ILLUSTRATION LIGHTBOX VIEWER */}
+      {lightboxIndex !== null && bookIllustrations[lightboxIndex] && (() => {
+        const activeIllu = bookIllustrations[lightboxIndex];
+        return (
+          <div
+            data-testid="reader-illustration-lightbox"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Penampil Ilustrasi Penuh"
+            className="fixed inset-0 z-[130] bg-black/95 text-white flex flex-col animate-fade-in"
+          >
+            {/* Top Bar */}
+            <div className="shrink-0 px-3 sm:px-5 py-2.5 pt-[max(0.6rem,env(safe-area-inset-top))] border-b border-white/10 flex items-center justify-between gap-2 bg-black/60 backdrop-blur-md">
+              <div className="min-w-0 flex items-center gap-2.5">
+                <span className="px-2.5 py-0.5 rounded-full bg-white/10 text-[11px] font-mono font-bold shrink-0">
+                  {lightboxIndex + 1} / {bookIllustrations.length}
+                </span>
+                <div className="min-w-0">
+                  <div className="text-xs font-bold truncate">
+                    {activeIllu.label}
+                  </div>
+                  <div className="text-[10px] text-white/60 truncate">
+                    Bab {activeIllu.chapterIndex + 1}: {activeIllu.chapterTitle}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleSwitchChapter(activeIllu.chapterIndex);
+                    setLightboxIndex(null);
+                    setShowToc(false);
+                  }}
+                  className="h-8 px-3 rounded-full bg-sky-500/20 hover:bg-sky-500/35 border border-sky-400/40 text-sky-200 text-[11px] font-bold transition cursor-pointer"
+                >
+                  Buka Bab
+                </button>
+                <button
+                  type="button"
+                  aria-label="Tutup ilustrasi"
+                  onClick={() => setLightboxIndex(null)}
+                  className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 inline-flex items-center justify-center transition cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* Center Full-Size Image Stage */}
+            <div
+              onClick={(e) => {
+                if (e.target === e.currentTarget) setLightboxIndex(null);
+              }}
+              className="relative flex-1 min-h-0 flex items-center justify-center p-3 sm:p-6 overflow-hidden"
+            >
+              {bookIllustrations.length > 1 && (
+                <button
+                  type="button"
+                  aria-label="Ilustrasi sebelumnya"
+                  onClick={() =>
+                    setLightboxIndex(
+                      (lightboxIndex - 1 + bookIllustrations.length) %
+                        bookIllustrations.length
+                    )
+                  }
+                  className="absolute left-3 sm:left-5 top-1/2 -translate-y-1/2 z-10 w-10 h-10 rounded-full bg-black/65 hover:bg-white/20 border border-white/15 inline-flex items-center justify-center transition cursor-pointer"
+                >
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+              )}
+
+              <img
+                src={activeIllu.src}
+                alt={activeIllu.label}
+                draggable={false}
+                className="max-w-[94vw] max-h-[calc(100dvh-10.5rem)] w-auto h-auto object-contain rounded-lg shadow-2xl select-none"
+              />
+
+              {bookIllustrations.length > 1 && (
+                <button
+                  type="button"
+                  aria-label="Ilustrasi berikutnya"
+                  onClick={() =>
+                    setLightboxIndex(
+                      (lightboxIndex + 1) % bookIllustrations.length
+                    )
+                  }
+                  className="absolute right-3 sm:right-5 top-1/2 -translate-y-1/2 z-10 w-10 h-10 rounded-full bg-black/65 hover:bg-white/20 border border-white/15 inline-flex items-center justify-center transition cursor-pointer"
+                >
+                  <ChevronRight className="w-5 h-5" />
+                </button>
+              )}
+            </div>
+
+            {/* Bottom Thumbnail Filmstrip */}
+            {bookIllustrations.length > 1 && (
+              <div className="shrink-0 px-3 sm:px-5 py-2.5 pb-[max(0.6rem,env(safe-area-inset-bottom))] border-t border-white/10 bg-black/65 overflow-x-auto no-scrollbar">
+                <div className="flex items-center justify-center gap-1.5 min-w-max mx-auto">
+                  {bookIllustrations.map((illu, idx) => (
+                    <button
+                      key={`thumb-${illu.id}`}
+                      type="button"
+                      onClick={() => setLightboxIndex(idx)}
+                      className={`w-11 h-14 rounded-lg overflow-hidden border-2 transition cursor-pointer shrink-0 ${
+                        idx === lightboxIndex
+                          ? 'border-sky-400 scale-105 opacity-100'
+                          : 'border-white/15 opacity-55 hover:opacity-90'
+                      }`}
+                    >
+                      <img
+                        src={illu.src}
+                        alt={illu.label}
+                        draggable={false}
+                        className="w-full h-full object-cover select-none"
+                      />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      })()}
     </div>,
     document.body
   );
