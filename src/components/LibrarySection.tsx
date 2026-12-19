@@ -11,23 +11,28 @@ import { createPortal } from 'react-dom';
 import {
   Bookmark,
   BookOpen,
+  Check,
   ChevronDown,
+  ChevronRight,
   ChevronUp,
   Clock,
   Cloud,
   Compass,
+  Database,
   Download,
   ExternalLink,
-  FileUp,
   FileArchive,
+  FileUp,
   FolderInput,
   Gauge,
-  History,
+  LayoutGrid,
   Library,
+  List,
   Loader2,
+  MoreVertical,
   Plus,
-  Save,
   Search,
+  StickyNote,
   Trash2,
   Upload,
 } from 'lucide-react';
@@ -77,6 +82,7 @@ const LibraryReadingStats = lazy(() =>
 import { type SheetCatalogItem } from './MediaCatalogBrowser';
 import type { ImmersionLog } from '../types';
 import { MediaCover } from './MediaCover';
+import { PhiliaLogo } from './PhiliaLogo';
 
 interface LibrarySectionProps {
   userId?: string;
@@ -92,8 +98,160 @@ interface LibrarySectionProps {
   onImportedProgress?: () => void;
 }
 
-type LibrarySubTab = 'novels' | 'watchlist' | 'stats';
+type LibrarySubTab = 'novels' | 'stats' | 'watchlist' | 'notes';
+type LibraryViewMode = 'grid' | 'list';
 type NovelSortMode = 'recent' | 'progress' | 'title';
+
+const LIBRARY_VIEW_STORAGE_KEY = 'philia_library_view_v1';
+
+function loadLibraryViewMode(): LibraryViewMode {
+  try {
+    const saved = localStorage.getItem(LIBRARY_VIEW_STORAGE_KEY);
+    if (saved === 'list' || saved === 'grid') return saved;
+  } catch {
+    // ignore storage errors
+  }
+  return 'grid';
+}
+
+function formatCompactChars(chars: number): string {
+  if (chars >= 1000) {
+    return `${(chars / 1000).toFixed(chars >= 10_000 ? 0 : 1)}k huruf`;
+  }
+  return `${chars.toLocaleString('id-ID')} huruf`;
+}
+
+/** Original cozy reading mascot peeking out of a book box for empty Library state. */
+const EmptyLibraryMascot: React.FC = () => (
+  <svg
+    viewBox="0 0 220 190"
+    className="w-44 h-40 sm:w-52 sm:h-44 drop-shadow-xl select-none"
+    fill="none"
+    aria-hidden="true"
+  >
+    {/* Cardboard box back interior */}
+    <path
+      d="M54 96 L166 96 L154 128 L66 128 Z"
+      fill="#7c4e2d"
+      stroke="#f8fafc"
+      strokeWidth="4"
+      strokeLinejoin="round"
+    />
+    {/* Cute indigo-violet bookmark tag */}
+    <g transform="rotate(14 128 38)">
+      <rect
+        x="116"
+        y="12"
+        width="26"
+        height="46"
+        rx="6"
+        fill="#a78bfa"
+        stroke="#f8fafc"
+        strokeWidth="4"
+      />
+      <line
+        x1="129"
+        y1="22"
+        x2="129"
+        y2="34"
+        stroke="#2e1065"
+        strokeWidth="3"
+        strokeLinecap="round"
+      />
+      <circle cx="129" cy="40" r="2.2" fill="#2e1065" />
+    </g>
+    {/* Cozy round mascot body */}
+    <path
+      d="M66 112 C62 72 80 46 110 46 C140 46 158 72 154 112 Z"
+      fill="#5b4fc7"
+      stroke="#f8fafc"
+      strokeWidth="4.5"
+      strokeLinejoin="round"
+    />
+    {/* Little waving arms */}
+    <path
+      d="M69 92 C55 88 50 76 58 70 C65 65 73 74 75 84"
+      fill="#5b4fc7"
+      stroke="#f8fafc"
+      strokeWidth="4"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <path
+      d="M151 92 C165 88 170 76 162 70 C155 65 147 74 145 84"
+      fill="#5b4fc7"
+      stroke="#f8fafc"
+      strokeWidth="4"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    {/* Soft fur tuft dots */}
+    <circle cx="92" cy="58" r="2.6" fill="#8b80f9" opacity="0.7" />
+    <circle cx="128" cy="58" r="2.6" fill="#8b80f9" opacity="0.7" />
+    <circle cx="110" cy="54" r="2.2" fill="#8b80f9" opacity="0.7" />
+    {/* Bright expressive eyes */}
+    <ellipse cx="94" cy="79" rx="9" ry="10" fill="#ffffff" />
+    <ellipse cx="126" cy="79" rx="9" ry="10" fill="#ffffff" />
+    <circle cx="95.5" cy="80" r="4.5" fill="#1e1b4b" />
+    <circle cx="124.5" cy="80" r="4.5" fill="#1e1b4b" />
+    <circle cx="97" cy="77.8" r="1.8" fill="#ffffff" />
+    <circle cx="126" cy="77.8" r="1.8" fill="#ffffff" />
+    {/* Rosy cheeks & tiny happy mouth */}
+    <ellipse cx="81" cy="91" rx="5.5" ry="3" fill="#f472b6" opacity="0.55" />
+    <ellipse cx="139" cy="91" rx="5.5" ry="3" fill="#f472b6" opacity="0.55" />
+    <path
+      d="M104 91 Q110 98 116 91"
+      stroke="#f8fafc"
+      strokeWidth="3"
+      strokeLinecap="round"
+      fill="none"
+    />
+    {/* Open mini book held over box edge */}
+    <path
+      d="M84 106 Q97 101 110 107 Q123 101 136 106 L136 122 Q123 118 110 123 Q97 118 84 122 Z"
+      fill="#e0e7ff"
+      stroke="#1e1b4b"
+      strokeWidth="2.4"
+      strokeLinejoin="round"
+    />
+    <line
+      x1="110"
+      y1="107"
+      x2="110"
+      y2="122"
+      stroke="#6366f1"
+      strokeWidth="2"
+    />
+    {/* Cardboard box front & flaps */}
+    <path
+      d="M54 104 L166 104 L158 168 L62 168 Z"
+      fill="#c98e54"
+      stroke="#f8fafc"
+      strokeWidth="4.5"
+      strokeLinejoin="round"
+    />
+    <path
+      d="M54 104 L30 120 L48 134 L62 118 Z"
+      fill="#dfa66d"
+      stroke="#f8fafc"
+      strokeWidth="4"
+      strokeLinejoin="round"
+    />
+    <path
+      d="M166 104 L190 120 L172 134 L158 118 Z"
+      fill="#dfa66d"
+      stroke="#f8fafc"
+      strokeWidth="4"
+      strokeLinejoin="round"
+    />
+    <path
+      d="M110 104 L110 168"
+      stroke="#9f6939"
+      strokeWidth="3"
+      opacity="0.45"
+    />
+  </svg>
+);
 
 function formatRelativeTimeId(timestamp: number): string {
   if (!timestamp || timestamp <= 0) return 'Baru ditambahkan';
@@ -159,9 +317,57 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
   >(loadWatchedEpisodesMap);
 
   const [subTab, setSubTab] = useState<LibrarySubTab>('novels');
+  const [viewMode, setViewMode] = useState<LibraryViewMode>(loadLibraryViewMode);
+  const [importMenuOpen, setImportMenuOpen] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const [openCardMenuKey, setOpenCardMenuKey] = useState<string | null>(null);
+  const toolbarRef = useRef<HTMLDivElement | null>(null);
+
   const { items: allCatalogItems } = useCatalog<SheetCatalogItem>(
     subTab === 'watchlist'
   );
+
+  const handleToggleViewMode = () => {
+    setViewMode((prev) => {
+      const next: LibraryViewMode = prev === 'grid' ? 'list' : 'grid';
+      try {
+        localStorage.setItem(LIBRARY_VIEW_STORAGE_KEY, next);
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
+
+  useEffect(() => {
+    if (!importMenuOpen && !moreMenuOpen && !openCardMenuKey) return;
+    const onPointerDown = (e: MouseEvent) => {
+      const target = e.target as Node | null;
+      if (target && toolbarRef.current?.contains(target)) return;
+      if (
+        target instanceof Element &&
+        target.closest('[data-card-menu-root="true"]')
+      ) {
+        return;
+      }
+      setImportMenuOpen(false);
+      setMoreMenuOpen(false);
+      setOpenCardMenuKey(null);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setImportMenuOpen(false);
+        setMoreMenuOpen(false);
+        setOpenCardMenuKey(null);
+      }
+    };
+    window.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [importMenuOpen, moreMenuOpen, openCardMenuKey]);
   const [searchQuery, setSearchQuery] = useState('');
   const [sortMode, setSortMode] = useState<NovelSortMode>('recent');
   const [expandedBookmarks, setExpandedBookmarks] = useState<
@@ -488,6 +694,23 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
     });
   }, [allCatalogItems, watchlistIds, searchQuery]);
 
+  const allBookmarks = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const entries: Array<{ book: StoredNovelSummary; bookmark: NovelBookmark }> =
+      [];
+    for (const book of savedNovels) {
+      for (const bm of book.bookmarks ?? []) {
+        if (q) {
+          const hay = `${book.title} ${bm.chapterTitle ?? ''} ${bm.excerpt ?? ''}`.toLowerCase();
+          if (!hay.includes(q)) continue;
+        }
+        entries.push({ book, bookmark: bm });
+      }
+    }
+    entries.sort((a, b) => (b.bookmark.createdAt ?? 0) - (a.bookmark.createdAt ?? 0));
+    return entries;
+  }, [savedNovels, searchQuery]);
+
   return (
     <div
       className="space-y-5 animate-tab-in"
@@ -543,582 +766,714 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
         </div>
       )}
 
-      {/* TOP HEADER & ACTIONS */}
-      <div className="card-pro p-4 sm:p-5 space-y-4">
-        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
-          <div className="space-y-1.5 min-w-0 xl:flex-1">
-            <div className="flex items-center gap-2 flex-wrap">
-              <Library className="w-5 h-5 text-rose-600 shrink-0" />
-              <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 app-canvas-title">
-                Library &amp; Riwayat Baca
-              </h2>
-
-            </div>
-            <p className="text-xs text-slate-500">
-              Semua novel, titik terakhir Anda membaca (bab &amp; paragraf),
-              bookmark, dan Daftar Saya tersimpan otomatis — langsung lanjutkan
-              kapan saja tanpa perlu mengulang.
-            </p>
+      {/* YATSU-STYLE FLOATING PILL TOP TOOLBAR */}
+      <div
+        ref={toolbarRef}
+        className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2.5 pt-0.5"
+      >
+        <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 max-w-full">
+          <div className="hidden sm:inline-flex items-center gap-2 shrink-0 pl-0.5">
+            <PhiliaLogo className="w-7 h-7 rounded-lg" withShadow={false} />
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap shrink-0 w-full xl:w-auto">
-            <button
-              type="button"
-              disabled={importing}
-              onClick={() => uploadInputRef.current?.click()}
-              className="btn-crimson px-3.5 py-2 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              {importing ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <Upload className="w-3.5 h-3.5" />
-              )}
-              <span>Tambah Novel (.EPUB / .TXT)</span>
-            </button>
-
-            <button
-              type="button"
-              disabled={syncingNow}
-              onClick={() => void handleSyncAndSaveNow()}
-              className="px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 hover:bg-emerald-600 hover:text-white text-xs font-extrabold text-emerald-700 inline-flex items-center gap-1.5 transition cursor-pointer"
-            >
-              {syncingNow ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <Save className="w-3.5 h-3.5" />
-              )}
-              <span>Simpan &amp; Sinkron</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => void handleExportBackup()}
-              className="px-3 py-2 rounded-xl bg-white border border-slate-200 hover:border-rose-300 text-xs font-bold text-slate-700 inline-flex items-center gap-1.5 transition cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>Backup (.json)</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setYatsuImportOpen(true)}
-              className="px-3 py-2 rounded-xl bg-white border border-slate-200 hover:border-sky-400 text-xs font-bold text-slate-700 hover:text-sky-600 inline-flex items-center gap-1.5 transition cursor-pointer"
-            >
-              <FileArchive className="w-3.5 h-3.5" />
-              <span>Impor Yatsu</span>
-            </button>
-
-            <button
-              type="button"
-              disabled={restoring}
-              onClick={() => backupInputRef.current?.click()}
-              className="px-3 py-2 rounded-xl bg-white border border-slate-200 hover:border-rose-300 text-xs font-bold text-slate-700 inline-flex items-center gap-1.5 transition cursor-pointer"
-            >
-              <FolderInput className="w-3.5 h-3.5" />
-              <span>{restoring ? 'Memulihkan...' : 'Pulihkan'}</span>
-            </button>
-          </div>
+          <nav
+            aria-label="Menu Library"
+            className="yatsu-pill-tray rounded-full p-1 inline-flex items-center gap-0.5 flex-nowrap overflow-x-auto max-w-full"
+          >
+            {(
+              [
+                {
+                  id: 'novels',
+                  label: 'Library',
+                  icon: Library,
+                  count: savedNovels.length,
+                },
+                {
+                  id: 'stats',
+                  label: 'Statistik',
+                  icon: Gauge,
+                },
+                {
+                  id: 'watchlist',
+                  label: 'Watchlist',
+                  icon: Bookmark,
+                  count: watchlistIds.length,
+                },
+                {
+                  id: 'notes',
+                  label: 'Catatan',
+                  icon: StickyNote,
+                  count: allBookmarks.length,
+                },
+              ] as Array<{
+                id: LibrarySubTab;
+                label: string;
+                icon: React.ComponentType<{ className?: string }>;
+                count?: number;
+              }>
+            ).map((tab) => {
+              const Icon = tab.icon;
+              const active = subTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  data-testid={`library-tab-${tab.id}`}
+                  onClick={() => {
+                    setSubTab(tab.id);
+                    setOpenCardMenuKey(null);
+                  }}
+                  className={`px-3 sm:px-3.5 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                    active ? 'yatsu-pill-active' : 'yatsu-pill-btn'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5 shrink-0" />
+                  <span>{tab.label}</span>
+                  {typeof tab.count === 'number' && tab.count > 0 && (
+                    <span className="text-[10px] font-mono opacity-75">
+                      {tab.count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
         </div>
 
-        {/* SUB-TABS & SEARCH/SORT */}
-        <div className="pt-3 border-t border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <div className="flex items-center gap-1.5 flex-wrap">
+        {/* Right Floating Action Pill Group */}
+        <div className="yatsu-pill-tray rounded-full p-1 inline-flex items-center gap-0.5 relative shrink-0">
+          <div className="relative">
             <button
               type="button"
-              onClick={() => setSubTab('novels')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold border inline-flex items-center gap-1.5 transition cursor-pointer ${
-                subTab === 'novels'
-                  ? 'bg-slate-900 text-white border-slate-900'
-                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-rose-300'
-              }`}
+              data-testid="library-import-menu-btn"
+              disabled={importing || restoring}
+              onClick={() => {
+                setImportMenuOpen((prev) => !prev);
+                setMoreMenuOpen(false);
+              }}
+              className="yatsu-pill-btn px-3 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
-              <History className="w-3.5 h-3.5" />
-              <span>Riwayat Novel ({savedNovels.length})</span>
+              {importing || restoring ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <FileUp className="w-3.5 h-3.5" />
+              )}
+              <span>Import</span>
+              <ChevronDown className="w-3 h-3 opacity-70" />
             </button>
-            <button
-              type="button"
-              onClick={() => setSubTab('watchlist')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold border inline-flex items-center gap-1.5 transition cursor-pointer ${
-                subTab === 'watchlist'
-                  ? 'bg-slate-900 text-white border-slate-900'
-                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-rose-300'
-              }`}
-            >
-              <Bookmark className="w-3.5 h-3.5" />
-              <span>Daftar Saya / Watchlist ({watchlistIds.length})</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setSubTab('stats')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold border inline-flex items-center gap-1.5 transition cursor-pointer ${
-                subTab === 'stats'
-                  ? 'bg-slate-900 text-white border-slate-900'
-                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-rose-300'
-              }`}
-            >
-              <Gauge className="w-3.5 h-3.5" />
-              <span>Statistik Baca</span>
-            </button>
+
+            {importMenuOpen && (
+              <div
+                data-testid="library-import-menu"
+                className="yatsu-popover animate-scale-in absolute right-0 top-full mt-2 w-56 rounded-2xl p-1.5 z-40 space-y-0.5"
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setImportMenuOpen(false);
+                    uploadInputRef.current?.click();
+                  }}
+                  className="w-full px-3 py-2 rounded-xl text-xs font-bold text-left inline-flex items-center gap-2.5 hover:bg-indigo-500/10 cursor-pointer transition"
+                >
+                  <Upload className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+                  <span>Tambah File (.EPUB / .TXT)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setImportMenuOpen(false);
+                    setYatsuImportOpen(true);
+                  }}
+                  className="w-full px-3 py-2 rounded-xl text-xs font-bold text-left inline-flex items-center gap-2.5 hover:bg-indigo-500/10 cursor-pointer transition"
+                >
+                  <FileArchive className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                  <span>Impor dari Yatsu</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setImportMenuOpen(false);
+                    backupInputRef.current?.click();
+                  }}
+                  className="w-full px-3 py-2 rounded-xl text-xs font-bold text-left inline-flex items-center gap-2.5 hover:bg-indigo-500/10 cursor-pointer transition"
+                >
+                  <FolderInput className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  <span>Pulihkan Backup (.json)</span>
+                </button>
+                <div className="my-1 h-px bg-current/10" />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setImportMenuOpen(false);
+                    onGoToCatalog();
+                  }}
+                  className="w-full px-3 py-2 rounded-xl text-xs font-bold text-left inline-flex items-center gap-2.5 hover:bg-indigo-500/10 cursor-pointer transition"
+                >
+                  <Compass className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                  <span>Jelajahi Katalog Novel</span>
+                </button>
+              </div>
+            )}
           </div>
 
-          <div
-            className={`flex items-center gap-2 flex-wrap ${
-              subTab === 'stats' ? 'hidden' : ''
-            }`}
+          <button
+            type="button"
+            disabled={syncingNow}
+            onClick={() => void handleSyncAndSaveNow()}
+            title="Simpan & Sinkron ke Cloud"
+            aria-label="Simpan dan Sinkron ke Cloud"
+            className="yatsu-pill-btn w-8 h-8 rounded-full inline-flex items-center justify-center cursor-pointer"
           >
-            <div className="relative flex-1 sm:w-64">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+            {syncingNow ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-400" />
+            ) : (
+              <Database className="w-3.5 h-3.5" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={handleToggleViewMode}
+            title={
+              viewMode === 'grid'
+                ? 'Ubah ke Tampilan Daftar'
+                : 'Ubah ke Tampilan Grid'
+            }
+            aria-label="Ganti tampilan Grid atau Daftar"
+            className="yatsu-pill-btn w-8 h-8 rounded-full inline-flex items-center justify-center cursor-pointer"
+          >
+            {viewMode === 'grid' ? (
+              <List className="w-3.5 h-3.5" />
+            ) : (
+              <LayoutGrid className="w-3.5 h-3.5" />
+            )}
+          </button>
+
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => {
+                setMoreMenuOpen((prev) => !prev);
+                setImportMenuOpen(false);
+              }}
+              title="Urutkan & Backup"
+              aria-label="Menu lainnya Library"
+              className="yatsu-pill-btn w-8 h-8 rounded-full inline-flex items-center justify-center cursor-pointer"
+            >
+              <MoreVertical className="w-3.5 h-3.5" />
+            </button>
+
+            {moreMenuOpen && (
+              <div className="yatsu-popover animate-scale-in absolute right-0 top-full mt-2 w-52 rounded-2xl p-1.5 z-40 space-y-0.5">
+                <div className="px-3 pt-1.5 pb-1 text-[10px] font-extrabold uppercase tracking-wider opacity-55">
+                  Urutkan Buku
+                </div>
+                {(
+                  [
+                    { id: 'recent', label: 'Terakhir Dibaca' },
+                    { id: 'progress', label: 'Progres Tertinggi' },
+                    { id: 'title', label: 'Judul A–Z' },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      setSortMode(opt.id);
+                      setMoreMenuOpen(false);
+                    }}
+                    className="w-full px-3 py-1.5 rounded-xl text-xs font-bold text-left inline-flex items-center justify-between gap-2 hover:bg-indigo-500/10 cursor-pointer transition"
+                  >
+                    <span>{opt.label}</span>
+                    {sortMode === opt.id && (
+                      <Check className="w-3.5 h-3.5 text-indigo-400" />
+                    )}
+                  </button>
+                ))}
+                <div className="my-1 h-px bg-current/10" />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMoreMenuOpen(false);
+                    void handleExportBackup();
+                  }}
+                  className="w-full px-3 py-2 rounded-xl text-xs font-bold text-left inline-flex items-center gap-2.5 hover:bg-indigo-500/10 cursor-pointer transition"
+                >
+                  <Download className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  <span>Unduh Backup (.json)</span>
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Compact Single-Row Search & Resume Strip */}
+      {subTab !== 'stats' &&
+        (subTab !== 'novels' ||
+          savedNovels.length > 0 ||
+          searchQuery.trim().length > 0) && (
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="relative w-full sm:w-72">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={
                   subTab === 'novels'
-                    ? 'Cari novel di Library...'
-                    : 'Cari Daftar Saya...'
+                    ? 'Cari buku di Library...'
+                    : subTab === 'notes'
+                      ? 'Cari catatan atau bookmark...'
+                      : 'Cari Daftar Saya...'
                 }
-                className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-rose-500"
+                className="yatsu-search-input w-full pl-9 pr-3.5 py-2 rounded-full text-xs font-semibold focus:outline-none transition"
               />
             </div>
 
-            {subTab === 'novels' && (
-              <select
-                value={sortMode}
-                onChange={(e) => setSortMode(e.target.value as NovelSortMode)}
-                aria-label="Urutkan novel"
-                className="px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-700 focus:outline-none focus:border-rose-500 cursor-pointer"
-              >
-                <option value="recent">Terakhir Dibaca</option>
-                <option value="progress">Progres Tertinggi</option>
-                <option value="title">Judul A–Z</option>
-              </select>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* HERO CARD: TERAKHIR DIBACA (LANJUTKAN TANPA NGULANG) */}
-      {!loading && lastOpenedBook && subTab === 'novels' && (
-        <div className="card-pro p-4 sm:p-5 space-y-3 border-l-4 border-l-sky-500">
-          <div className="flex items-center justify-between gap-2 flex-wrap">
-            <span className="px-2.5 py-0.5 rounded-full bg-sky-50 border border-sky-200 text-[11px] font-extrabold text-sky-700 inline-flex items-center gap-1.5">
-              <Clock className="w-3 h-3" />
-              <span>Terakhir Dibaca • Lanjutkan Tanpa Ngulang</span>
-            </span>
-            <span className="text-[11px] font-mono text-slate-500 inline-flex items-center gap-1">
-              <Cloud className="w-3 h-3 text-emerald-500" />
-              {formatRelativeTimeId(lastOpenedBook.updatedAt)}
-            </span>
-          </div>
-
-          <div className="flex flex-col sm:flex-row sm:items-center gap-4">
-            {lastOpenedBook.coverDataUrl ? (
-              <img
-                src={lastOpenedBook.coverDataUrl}
-                alt={lastOpenedBook.title}
-                className="w-20 h-28 rounded-xl object-cover shrink-0 border border-slate-200 shadow-sm"
-              />
-            ) : (
-              <MediaCover
-                title={lastOpenedBook.title}
-                category="light_novel"
-                className="w-20 h-28 rounded-xl shrink-0"
-              />
-            )}
-
-            <div className="flex-1 min-w-0 space-y-2">
-              <div>
-                <h3 className="text-base sm:text-lg font-extrabold text-slate-900 line-clamp-2">
-                  {lastOpenedBook.title}
-                </h3>
-                <div className="text-xs text-slate-500 truncate mt-0.5">
-                  {lastOpenedBook.author
-                    ? `${lastOpenedBook.author} • `
-                    : ''}
-                  {lastOpenedBook.totalChars.toLocaleString('id-ID')} huruf
-                  {lastOpenedBook.bookmarkCount > 0
-                    ? ` • ${lastOpenedBook.bookmarkCount} bookmark`
-                    : ''}
-                </div>
-              </div>
-
-              <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
-                <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="font-bold text-slate-800 truncate">
-                    Posisi Tersimpan: {formatCheckpointParts(lastOpenedBook)}
-                  </span>
-                  <span className="font-mono font-extrabold text-rose-600 shrink-0">
-                    {computeBookProgressPct(lastOpenedBook)}%
-                  </span>
-                </div>
-                <div className="h-2 rounded-full bg-slate-200 overflow-hidden">
-                  <div
-                    className="h-full bg-gradient-to-r from-sky-500 to-cyan-400 rounded-full transition-all"
-                    style={{
-                      width: `${Math.max(4, computeBookProgressPct(lastOpenedBook))}%`,
-                    }}
-                  />
-                </div>
-              </div>
-            </div>
-
-            <div className="flex sm:flex-col items-stretch gap-2 shrink-0">
+            {subTab === 'novels' && lastOpenedBook && (
               <button
                 type="button"
                 onClick={() => handleOpenBook(lastOpenedBook)}
-                className="btn-crimson px-5 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer"
+                className="yatsu-pill-tray yatsu-pill-btn max-w-full sm:max-w-md px-3.5 py-1.5 rounded-full inline-flex items-center gap-2 text-xs font-bold cursor-pointer"
               >
-                <BookOpen className="w-4 h-4" />
-                <span>Lanjutkan Membaca</span>
+                <Clock className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+                <span className="truncate">
+                  Lanjutkan: <strong>{lastOpenedBook.title}</strong>
+                </span>
+                <span className="text-[10px] font-mono opacity-65 shrink-0">
+                  Bab {lastOpenedBook.currentChapter + 1}/
+                  {Math.max(1, lastOpenedBook.chapterCount)}
+                </span>
+                <ChevronRight className="w-3.5 h-3.5 opacity-60 shrink-0" />
               </button>
-              <button
-                type="button"
-                onClick={() =>
-                  onLogReadingSession(lastOpenedBook.title, 30)
-                }
-                className="px-4 py-2 rounded-xl bg-white border border-slate-200 hover:border-rose-300 text-xs font-bold text-slate-700 inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5 text-rose-600" />
-                <span>Catat Sesi (+Log)</span>
-              </button>
-            </div>
+            )}
           </div>
-        </div>
-      )}
+        )}
 
       {/* MAIN BODY */}
       {loading ? (
-        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {[1, 2, 3].map((i) => (
-            <div key={i} className="card-pro h-44 animate-pulse" />
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 sm:gap-5">
+          {[1, 2, 3, 4, 5].map((i) => (
+            <div
+              key={i}
+              className="aspect-[2/3] rounded-2xl bg-slate-200/60 dark:bg-white/[0.06] animate-pulse"
+            />
           ))}
         </div>
       ) : subTab === 'novels' ? (
-        savedNovels.length === 0 ? (
-          <div className="card-pro p-8 sm:p-10 text-center space-y-4 border-2 border-dashed border-slate-200">
-            <div className="w-14 h-14 rounded-2xl bg-rose-50 border border-rose-200 flex items-center justify-center mx-auto">
-              <Library className="w-7 h-7 text-rose-600" />
-            </div>
-            <div className="max-w-md mx-auto space-y-1.5">
-              <h3 className="text-base sm:text-lg font-extrabold text-slate-900">
-                Library Novel Masih Kosong
-              </h3>
-              <p className="text-xs sm:text-sm text-slate-500">
-                Tarik &amp; lepaskan file <strong>.EPUB</strong> atau{' '}
-                <strong>.TXT</strong> ke halaman ini, atau klik tombol di bawah
-                untuk menyimpan novel permanen lengkap dengan bookmark &amp;
-                riwayat bab terakhir.
-              </p>
-            </div>
+        savedNovels.length === 0 && cloudOnlyNovels.length === 0 ? (
+          <div
+            data-testid="library-empty-state"
+            className="min-h-[58vh] flex flex-col items-center justify-center text-center px-4 py-10 gap-4 animate-fade-up"
+          >
+            <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900 app-canvas-title">
+              Library kamu masih kosong.
+            </h2>
+
+            <EmptyLibraryMascot />
+
+            <p className="text-xs sm:text-sm font-medium text-slate-500 app-canvas-subtitle max-w-sm">
+              Tarik &amp; lepas file buku <strong>.EPUB</strong> atau{' '}
+              <strong>.TXT</strong> ke sini untuk mulai membaca.
+            </p>
+
             <div className="flex items-center justify-center gap-2.5 flex-wrap pt-1">
               <button
                 type="button"
                 disabled={importing}
                 onClick={() => uploadInputRef.current?.click()}
-                className="btn-crimson px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold inline-flex items-center gap-2 cursor-pointer"
+                className="px-4 py-2 rounded-full bg-indigo-500 hover:bg-indigo-400 text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-lg shadow-indigo-500/25 transition cursor-pointer"
               >
-                <Upload className="w-4 h-4" />
+                <Upload className="w-3.5 h-3.5" />
                 <span>Pilih File .EPUB / .TXT</span>
               </button>
               <button
                 type="button"
                 onClick={onGoToCatalog}
-                className="px-4 py-2.5 rounded-xl bg-white border border-slate-200 hover:border-rose-300 text-xs sm:text-sm font-bold text-slate-700 inline-flex items-center gap-2 cursor-pointer"
+                className="yatsu-pill-tray yatsu-pill-btn px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
               >
-                <Compass className="w-4 h-4 text-rose-600" />
-                <span>Jelajahi Katalog Novel</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => backupInputRef.current?.click()}
-                className="px-4 py-2.5 rounded-xl bg-white border border-slate-200 hover:border-rose-300 text-xs font-bold text-slate-700 inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <FolderInput className="w-4 h-4" />
-                <span>Pulihkan Backup (.json)</span>
+                <Compass className="w-3.5 h-3.5" />
+                <span>Jelajahi Katalog</span>
               </button>
             </div>
           </div>
-        ) : filteredNovels.length === 0 ? (
+        ) : filteredNovels.length === 0 && cloudOnlyNovels.length === 0 ? (
           <div className="card-pro p-8 text-center space-y-2">
             <p className="text-sm font-bold text-slate-700">
-              Tidak ada novel yang cocok dengan pencarian &ldquo;{searchQuery}
+              Tidak ada buku yang cocok dengan pencarian &ldquo;{searchQuery}
               &rdquo;.
             </p>
             <button
               type="button"
               onClick={() => setSearchQuery('')}
-              className="text-xs font-bold text-rose-600 hover:underline cursor-pointer"
+              className="text-xs font-bold text-indigo-400 hover:underline cursor-pointer"
             >
               Reset Pencarian
             </button>
           </div>
-        ) : (
-          <div className="space-y-4">
-          <div className="grid md:grid-cols-2 gap-4">
+        ) : viewMode === 'grid' ? (
+          <div
+            data-testid="library-grid"
+            className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 sm:gap-5"
+          >
             {filteredNovels.map((sb, idx) => {
               const pct = computeBookProgressPct(sb);
-              const bookmarks = sb.bookmarks ?? [];
-              const showBm = Boolean(expandedBookmarks[sb.storageKey]);
               const isLast = lastOpenedBook?.storageKey === sb.storageKey;
+              const menuOpen = openCardMenuKey === sb.storageKey;
 
               return (
                 <div
                   key={sb.storageKey}
-                  className="card-pro animate-book-card p-4 flex flex-col justify-between gap-3.5"
+                  data-card-menu-root="true"
+                  className="animate-book-card group relative flex flex-col gap-2"
                   style={{ animationDelay: `${Math.min(idx, 9) * 35}ms` }}
                 >
-                  <div className="flex items-start gap-3.5">
-                    <button
-                      type="button"
-                      onClick={() => handleOpenBook(sb)}
-                      className="shrink-0 cursor-pointer group"
-                    >
+                  {/* Primary clickable book card (cover + title) */}
+                  <button
+                    type="button"
+                    onClick={() => handleOpenBook(sb)}
+                    className="w-full text-left cursor-pointer flex flex-col gap-2 focus:outline-none"
+                  >
+                    <div className="relative w-full aspect-[2/3] rounded-2xl overflow-hidden border border-white/10 shadow-lg bg-slate-900/50 transition-transform duration-200 group-hover:shadow-xl group-hover:border-indigo-400/40">
                       {sb.coverDataUrl ? (
                         <img
                           src={sb.coverDataUrl}
                           alt={sb.title}
-                          className="w-16 h-24 rounded-xl object-cover border border-slate-200 group-hover:scale-[1.03] transition"
+                          className="w-full h-full object-cover"
                         />
                       ) : (
                         <MediaCover
                           title={sb.title}
                           category="light_novel"
-                          className="w-16 h-24 rounded-xl"
+                          className="w-full h-full"
                         />
                       )}
-                    </button>
 
-                    <div className="min-w-0 flex-1 space-y-1.5">
-                      <div className="flex items-start justify-between gap-2">
-                        <button
-                          type="button"
-                          onClick={() => handleOpenBook(sb)}
-                          className="text-left min-w-0 cursor-pointer group"
-                        >
-                          <div className="text-sm font-extrabold text-slate-900 group-hover:text-rose-600 line-clamp-2 leading-snug">
-                            {sb.title}
-                          </div>
-                        </button>
-                        {isLast && (
-                          <span className="px-2 py-0.5 rounded-full bg-sky-50 border border-sky-200 text-[10px] font-extrabold text-sky-700 shrink-0">
-                            Aktif
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="text-[11px] text-slate-500 flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                        <span>{formatRelativeTimeId(sb.updatedAt)}</span>
-                        <span>•</span>
-                        <span>
-                          {sb.totalChars.toLocaleString('id-ID')} huruf
-                        </span>
-                      </div>
-
-                      <div className="p-2 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-                        <div className="flex items-center justify-between gap-2 text-[11px]">
-                          <span className="font-bold text-slate-800 truncate">
-                            {formatCheckpointParts(sb)}
-                          </span>
-                          <span className="font-mono font-extrabold text-rose-600 shrink-0">
+                      {/* Bottom progress overlay bar */}
+                      <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent pt-7 pb-2 px-2.5 space-y-1">
+                        <div className="flex items-center justify-between gap-1.5">
+                          {isLast ? (
+                            <span className="px-2 py-0.5 rounded-full bg-indigo-500/90 text-white text-[9px] font-extrabold shadow leading-none">
+                              Terakhir
+                            </span>
+                          ) : (
+                            <span />
+                          )}
+                          <span className="px-1.5 py-0.5 rounded-md bg-black/65 text-[10px] font-mono font-extrabold text-indigo-200 leading-none">
                             {pct}%
                           </span>
                         </div>
-                        <div className="h-1.5 rounded-full bg-slate-200 overflow-hidden">
+                        <div className="h-1 rounded-full bg-white/20 overflow-hidden">
                           <div
-                            className="h-full bg-rose-600 rounded-full"
+                            className="h-full rounded-full bg-gradient-to-r from-indigo-400 to-sky-400"
                             style={{ width: `${Math.max(4, pct)}%` }}
                           />
                         </div>
                       </div>
                     </div>
-                  </div>
 
-                  {/* Bookmarks / Titik Simpan accordion */}
-                  {bookmarks.length > 0 && (
-                    <div className="space-y-2">
+                    <div className="px-0.5 space-y-0.5 min-w-0">
+                      <div className="text-xs sm:text-[13px] font-bold leading-snug line-clamp-2 text-slate-900 app-canvas-title group-hover:text-indigo-400 transition-colors">
+                        {sb.title}
+                      </div>
+                      <div className="text-[10px] font-mono text-slate-500 app-canvas-subtitle truncate">
+                        Bab {sb.currentChapter + 1}/
+                        {Math.max(1, sb.chapterCount)} •{' '}
+                        {formatCompactChars(sb.totalChars)}
+                      </div>
+                    </div>
+                  </button>
+
+                  {/* Top-right ⋮ quick actions trigger */}
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setOpenCardMenuKey(menuOpen ? null : sb.storageKey);
+                    }}
+                    aria-label={`Menu untuk ${sb.title}`}
+                    className="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/60 hover:bg-black/80 text-white/90 inline-flex items-center justify-center opacity-90 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition cursor-pointer z-10"
+                  >
+                    <MoreVertical className="w-3.5 h-3.5" />
+                  </button>
+
+                  {menuOpen && (
+                    <div className="yatsu-popover animate-scale-in absolute right-1 top-10 w-44 rounded-2xl p-1.5 z-30 space-y-0.5">
                       <button
                         type="button"
-                        onClick={() =>
-                          setExpandedBookmarks((prev) => ({
-                            ...prev,
-                            [sb.storageKey]: !prev[sb.storageKey],
-                          }))
-                        }
-                        className="w-full px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px] font-bold text-slate-700 flex items-center justify-between gap-2 hover:border-rose-300 transition cursor-pointer"
+                        onClick={() => {
+                          setOpenCardMenuKey(null);
+                          handleOpenBook(sb);
+                        }}
+                        className="w-full px-3 py-1.5 rounded-xl text-xs font-bold text-left inline-flex items-center gap-2 hover:bg-indigo-500/10 cursor-pointer"
                       >
-                        <span className="inline-flex items-center gap-1.5">
-                          <Bookmark className="w-3 h-3 text-rose-600" />
-                          <span>
-                            Titik Simpan / Bookmark ({bookmarks.length})
-                          </span>
-                        </span>
-                        {showBm ? (
-                          <ChevronUp className="w-3.5 h-3.5" />
-                        ) : (
-                          <ChevronDown className="w-3.5 h-3.5" />
-                        )}
+                        <BookOpen className="w-3.5 h-3.5 text-indigo-400" />
+                        <span>Lanjutkan Baca</span>
                       </button>
-
-                      {showBm && (
-                        <div className="space-y-1.5 max-h-44 overflow-y-auto pr-0.5">
-                          {bookmarks.map((bm) => (
-                            <div
-                              key={bm.id}
-                              className="p-2 rounded-xl bg-slate-50 border border-slate-200 flex items-start justify-between gap-2"
-                            >
-                              <button
-                                type="button"
-                                onClick={() => handleOpenBook(sb, bm)}
-                                className="flex-1 min-w-0 text-left space-y-0.5 cursor-pointer group"
-                              >
-                                <div className="text-[11px] font-extrabold text-rose-600 group-hover:underline truncate">
-                                  Bab {bm.chapterIndex + 1}:{' '}
-                                  {bm.chapterTitle || `Bagian ${bm.chapterIndex + 1}`}
-                                  {typeof bm.vnIndex === 'number' && bm.vnIndex > 0
-                                    ? ` • Paragraf #${bm.vnIndex + 1}`
-                                    : ''}
-                                </div>
-                                {bm.excerpt && (
-                                  <div className="text-[11px] text-slate-600 line-clamp-1">
-                                    {bm.excerpt}
-                                  </div>
-                                )}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  void handleDeleteBookmark(sb.storageKey, bm.id)
-                                }
-                                title="Hapus bookmark"
-                                className="p-1 rounded-lg text-slate-400 hover:text-red-500 cursor-pointer shrink-0"
-                              >
-                                <Trash2 className="w-3 h-3" />
-                              </button>
-                            </div>
-                          ))}
-                        </div>
-                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOpenCardMenuKey(null);
+                          onLogReadingSession(sb.title, 30);
+                        }}
+                        className="w-full px-3 py-1.5 rounded-xl text-xs font-bold text-left inline-flex items-center gap-2 hover:bg-indigo-500/10 cursor-pointer"
+                      >
+                        <Plus className="w-3.5 h-3.5 text-emerald-400" />
+                        <span>Catat Sesi (+Log)</span>
+                      </button>
+                      <div className="my-1 h-px bg-current/10" />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOpenCardMenuKey(null);
+                          void handleDeleteBook(sb);
+                        }}
+                        className="w-full px-3 py-1.5 rounded-xl text-xs font-bold text-left inline-flex items-center gap-2 text-red-400 hover:bg-red-500/10 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Hapus Buku</span>
+                      </button>
                     </div>
                   )}
-
-                  {/* Card Footer Actions */}
-                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <button
-                        type="button"
-                        onClick={() => handleOpenBook(sb)}
-                        className="btn-crimson px-3.5 py-1.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <BookOpen className="w-3.5 h-3.5" />
-                        <span>Lanjutkan</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onLogReadingSession(sb.title, 30)}
-                        className="px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:border-rose-300 text-xs font-bold text-slate-700 inline-flex items-center gap-1 transition cursor-pointer"
-                      >
-                        <Plus className="w-3 h-3 text-rose-600" />
-                        <span>+ Log</span>
-                      </button>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => void handleDeleteBook(sb)}
-                      title="Hapus buku dari Library"
-                      className="px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 hover:border-red-400 text-xs font-bold text-slate-500 hover:text-red-500 inline-flex items-center gap-1 transition cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      <span>Hapus</span>
-                    </button>
-                  </div>
                 </div>
               );
             })}
-          </div>
 
-          {cloudOnlyNovels.length > 0 && (
-            <div className="space-y-2">
-              <div className="flex items-center gap-1.5 px-1">
-                <Cloud className="w-3.5 h-3.5 text-sky-500" />
-                <span className="text-[11px] font-extrabold uppercase tracking-wide text-slate-500">
-                  Dari perangkat lain ({cloudOnlyNovels.length})
-                </span>
-              </div>
-              <div className="grid md:grid-cols-2 gap-3">
-                {cloudOnlyNovels.map((snap) => {
-                  const pct = Math.min(
-                    100,
-                    Math.max(
-                      0,
-                      Math.round(
-                        ((snap.currentChapter + (snap.scrollRatio || 0)) /
-                          Math.max(1, snap.chapterCount)) *
-                          100
-                      )
-                    )
-                  );
-                  return (
+            {cloudOnlyNovels.map((snap) => {
+              const pct = Math.min(
+                100,
+                Math.max(
+                  0,
+                  Math.round(
+                    ((snap.currentChapter + (snap.scrollRatio || 0)) /
+                      Math.max(1, snap.chapterCount)) *
+                      100
+                  )
+                )
+              );
+              return (
+                <button
+                  key={snap.storageKey}
+                  type="button"
+                  onClick={() => setMissingBook(snap)}
+                  className="group flex flex-col gap-2 text-left cursor-pointer"
+                >
+                  <div className="relative w-full aspect-[2/3] rounded-2xl overflow-hidden border-2 border-dashed border-sky-400/40 bg-slate-900/40 flex flex-col items-center justify-center p-3 text-center gap-2 group-hover:border-sky-400/80 transition">
+                    <Cloud className="w-7 h-7 text-sky-400" />
+                    <span className="text-[10px] font-extrabold text-sky-300">
+                      Ada di perangkat lain
+                    </span>
+                    <span className="text-[10px] font-mono opacity-65">
+                      {pct}%
+                    </span>
+                  </div>
+                  <div className="px-0.5 space-y-0.5 min-w-0">
+                    <div className="text-xs sm:text-[13px] font-bold leading-snug line-clamp-2 text-slate-900 app-canvas-title">
+                      {snap.title}
+                    </div>
+                    <div className="text-[10px] font-mono text-slate-500 app-canvas-subtitle">
+                      Bab {snap.currentChapter + 1}/{snap.chapterCount}
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          /* LIST VIEW */
+          <div className="space-y-3">
+            <div className="grid md:grid-cols-2 gap-3.5">
+              {filteredNovels.map((sb, idx) => {
+                const pct = computeBookProgressPct(sb);
+                const bookmarks = sb.bookmarks ?? [];
+                const showBm = Boolean(expandedBookmarks[sb.storageKey]);
+                const isLast = lastOpenedBook?.storageKey === sb.storageKey;
+
+                return (
+                  <div
+                    key={sb.storageKey}
+                    className="card-pro animate-book-card p-3.5 flex flex-col justify-between gap-3"
+                    style={{ animationDelay: `${Math.min(idx, 9) * 30}ms` }}
+                  >
+                    <div className="flex items-start gap-3">
+                      <button
+                        type="button"
+                        onClick={() => handleOpenBook(sb)}
+                        className="shrink-0 cursor-pointer"
+                      >
+                        {sb.coverDataUrl ? (
+                          <img
+                            src={sb.coverDataUrl}
+                            alt={sb.title}
+                            className="w-14 h-20 rounded-xl object-cover border border-white/10"
+                          />
+                        ) : (
+                          <MediaCover
+                            title={sb.title}
+                            category="light_novel"
+                            className="w-14 h-20 rounded-xl"
+                          />
+                        )}
+                      </button>
+
+                      <div className="min-w-0 flex-1 space-y-1.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <button
+                            type="button"
+                            onClick={() => handleOpenBook(sb)}
+                            className="text-left min-w-0 cursor-pointer group"
+                          >
+                            <div className="text-sm font-bold text-slate-900 group-hover:text-indigo-400 line-clamp-2 leading-snug">
+                              {sb.title}
+                            </div>
+                          </button>
+                          {isLast && (
+                            <span className="px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-400 text-[10px] font-extrabold shrink-0">
+                              Terakhir
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] text-slate-500 truncate">
+                          {formatCheckpointParts(sb)} • {formatCompactChars(sb.totalChars)} • {formatRelativeTimeId(sb.updatedAt)}
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <div className="flex-1 h-1.5 rounded-full bg-current/10 overflow-hidden">
+                            <div
+                              className="h-full rounded-full bg-gradient-to-r from-indigo-400 to-sky-400"
+                              style={{ width: `${Math.max(4, pct)}%` }}
+                            />
+                          </div>
+                          <span className="text-[10px] font-mono font-bold text-indigo-400 shrink-0">
+                            {pct}%
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {bookmarks.length > 0 && (
+                      <div className="space-y-1.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedBookmarks((prev) => ({
+                              ...prev,
+                              [sb.storageKey]: !prev[sb.storageKey],
+                            }))
+                          }
+                          className="w-full px-2.5 py-1 rounded-xl border border-current/10 text-[11px] font-bold inline-flex items-center justify-between hover:bg-indigo-500/5 cursor-pointer"
+                        >
+                          <span className="inline-flex items-center gap-1.5">
+                            <Bookmark className="w-3 h-3 text-indigo-400" />
+                            <span>Bookmark ({bookmarks.length})</span>
+                          </span>
+                          {showBm ? (
+                            <ChevronUp className="w-3.5 h-3.5" />
+                          ) : (
+                            <ChevronDown className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+                        {showBm && (
+                          <div className="space-y-1 max-h-36 overflow-y-auto">
+                            {bookmarks.map((bm) => (
+                              <div
+                                key={bm.id}
+                                className="px-2.5 py-1.5 rounded-xl bg-current/5 flex items-start justify-between gap-2"
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenBook(sb, bm)}
+                                  className="flex-1 min-w-0 text-left cursor-pointer group"
+                                >
+                                  <div className="text-[11px] font-bold text-indigo-400 group-hover:underline truncate">
+                                    Bab {bm.chapterIndex + 1}: {bm.chapterTitle || `Bagian ${bm.chapterIndex + 1}`}
+                                  </div>
+                                  {bm.excerpt && (
+                                    <div className="text-[11px] opacity-75 line-clamp-1">
+                                      {bm.excerpt}
+                                    </div>
+                                  )}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void handleDeleteBookmark(sb.storageKey, bm.id)
+                                  }
+                                  title="Hapus bookmark"
+                                  className="p-1 rounded-lg opacity-60 hover:opacity-100 hover:text-red-400 cursor-pointer shrink-0"
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    <div className="flex items-center justify-between gap-2 pt-2 border-t border-current/10">
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenBook(sb)}
+                          className="px-3 py-1.5 rounded-full bg-indigo-500 hover:bg-indigo-400 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <BookOpen className="w-3.5 h-3.5" />
+                          <span>Lanjutkan</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onLogReadingSession(sb.title, 30)}
+                          className="px-3 py-1.5 rounded-full border border-current/15 text-xs font-bold inline-flex items-center gap-1 hover:bg-current/5 cursor-pointer"
+                        >
+                          <Plus className="w-3 h-3" />
+                          <span>+ Log</span>
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteBook(sb)}
+                        title="Hapus buku"
+                        className="p-1.5 rounded-full opacity-60 hover:opacity-100 hover:text-red-400 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {cloudOnlyNovels.length > 0 && (
+              <div className="space-y-2">
+                <div className="flex items-center gap-1.5 px-1 text-[11px] font-bold opacity-70">
+                  <Cloud className="w-3.5 h-3.5 text-sky-400" />
+                  <span>Dari perangkat lain ({cloudOnlyNovels.length})</span>
+                </div>
+                <div className="grid md:grid-cols-2 gap-3">
+                  {cloudOnlyNovels.map((snap) => (
                     <button
                       key={snap.storageKey}
                       type="button"
                       onClick={() => setMissingBook(snap)}
-                      className="card-pro p-3.5 flex items-start gap-3 text-left hover:-translate-y-0.5 hover:shadow-lg transition cursor-pointer"
+                      className="card-pro p-3 flex items-center gap-3 text-left cursor-pointer hover:border-sky-400/50 transition"
                     >
-                      <MediaCover
-                        title={snap.title}
-                        category="light_novel"
-                        className="w-14 h-20 rounded-xl shrink-0"
-                      />
-                      <div className="min-w-0 flex-1 space-y-1">
-                        <span className="inline-flex items-center gap-1 text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-sky-50 border border-sky-200 text-sky-700">
-                          <Cloud className="w-2.5 h-2.5" />
-                          Di perangkat lain
-                        </span>
-                        <div className="text-sm font-bold text-slate-900 truncate">
+                      <Cloud className="w-5 h-5 text-sky-400 shrink-0" />
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs font-bold truncate">
                           {snap.title}
                         </div>
-                        <div className="text-[11px] text-slate-500">
-                          Bab {snap.currentChapter + 1}/{snap.chapterCount} •{' '}
-                          {pct}%
-                        </div>
-                        <div className="text-[11px] font-bold text-rose-600">
-                          Klik untuk info cara buka
+                        <div className="text-[11px] opacity-65">
+                          Bab {snap.currentChapter + 1}/{snap.chapterCount} • Klik untuk info
                         </div>
                       </div>
                     </button>
-                  );
-                })}
+                  ))}
+                </div>
               </div>
-            </div>
-          )}
+            )}
           </div>
         )
-      ) : watchlistItems.length === 0 ? (
-        <div className="card-pro p-8 sm:p-10 text-center space-y-3">
-          <div className="w-12 h-12 rounded-2xl bg-rose-50 border border-rose-200 flex items-center justify-center mx-auto">
-            <Bookmark className="w-6 h-6 text-rose-600" />
-          </div>
-          <div className="space-y-1 max-w-md mx-auto">
-            <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
-              {searchQuery
-                ? `Tidak ada media yang cocok dengan "${searchQuery}"`
-                : 'Daftar Saya (Watchlist) Masih Kosong'}
-            </h3>
-            <p className="text-xs text-slate-500">
-              Tandai anime, manga, visual novel, atau novel favorit dari Katalog
-              untuk menyimpan antrean tontonan/bacaan Anda di sini.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onGoToCatalog}
-            className="btn-crimson px-4 py-2 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <Compass className="w-3.5 h-3.5" />
-            <span>Buka Katalog Media</span>
-          </button>
-        </div>
       ) : subTab === 'stats' ? (
         <Suspense
           fallback={
@@ -1130,58 +1485,140 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
         >
           <LibraryReadingStats logs={logs} dailyGoal={dailyGoal} />
         </Suspense>
+      ) : subTab === 'notes' ? (
+        allBookmarks.length === 0 ? (
+          <div className="min-h-[42vh] flex flex-col items-center justify-center text-center px-4 py-10 gap-3 animate-fade-up">
+            <div className="w-12 h-12 rounded-2xl bg-indigo-500/15 border border-indigo-400/25 flex items-center justify-center">
+              <StickyNote className="w-6 h-6 text-indigo-400" />
+            </div>
+            <div className="space-y-1 max-w-sm">
+              <h3 className="text-base font-extrabold text-slate-900 app-canvas-title">
+                {searchQuery
+                  ? `Tidak ada catatan cocok dengan "${searchQuery}"`
+                  : 'Belum ada catatan atau bookmark.'}
+              </h3>
+              <p className="text-xs text-slate-500 app-canvas-subtitle">
+                Simpan bookmark saat membaca buku agar muncul teratur di sini.
+              </p>
+            </div>
+          </div>
+        ) : (
+          <div
+            data-testid="library-notes-list"
+            className="grid md:grid-cols-2 gap-3.5"
+          >
+            {allBookmarks.map(({ book, bookmark }) => (
+              <div
+                key={`${book.storageKey}-${bookmark.id}`}
+                className="card-pro p-4 flex items-start justify-between gap-3"
+              >
+                <button
+                  type="button"
+                  onClick={() => handleOpenBook(book, bookmark)}
+                  className="flex-1 min-w-0 text-left space-y-1 cursor-pointer group"
+                >
+                  <div className="text-[11px] font-bold text-indigo-400 truncate">
+                    {book.title}
+                  </div>
+                  <div className="text-xs font-extrabold group-hover:underline truncate">
+                    Bab {bookmark.chapterIndex + 1}:{' '}
+                    {bookmark.chapterTitle || `Bagian ${bookmark.chapterIndex + 1}`}
+                    {typeof bookmark.vnIndex === 'number' && bookmark.vnIndex > 0
+                      ? ` • Paragraf #${bookmark.vnIndex + 1}`
+                      : ''}
+                  </div>
+                  {bookmark.excerpt && (
+                    <p className="text-xs opacity-75 line-clamp-2">
+                      {bookmark.excerpt}
+                    </p>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    void handleDeleteBookmark(book.storageKey, bookmark.id)
+                  }
+                  title="Hapus bookmark"
+                  className="p-1.5 rounded-full opacity-60 hover:opacity-100 hover:text-red-400 cursor-pointer shrink-0"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )
+      ) : watchlistItems.length === 0 ? (
+        <div className="min-h-[42vh] flex flex-col items-center justify-center text-center px-4 py-10 gap-3 animate-fade-up">
+          <div className="w-12 h-12 rounded-2xl bg-indigo-500/15 border border-indigo-400/25 flex items-center justify-center">
+            <Bookmark className="w-6 h-6 text-indigo-400" />
+          </div>
+          <div className="space-y-1 max-w-sm">
+            <h3 className="text-base font-extrabold text-slate-900 app-canvas-title">
+              {searchQuery
+                ? `Tidak ada media cocok dengan "${searchQuery}"`
+                : 'Watchlist masih kosong.'}
+            </h3>
+            <p className="text-xs text-slate-500 app-canvas-subtitle">
+              Tandai anime, manga, visual novel, atau novel favorit dari Katalog.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onGoToCatalog}
+            className="yatsu-pill-tray yatsu-pill-btn px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Compass className="w-3.5 h-3.5" />
+            <span>Jelajahi Katalog</span>
+          </button>
+        </div>
       ) : (
-        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 sm:gap-5">
           {watchlistItems.map((item) => {
             const watchedEps = watchedEpisodesMap[item.id] ?? [];
             return (
               <div
                 key={item.id}
-                className="card-pro p-3.5 flex flex-col justify-between gap-3"
+                className="card-pro p-3 flex flex-col justify-between gap-2.5"
               >
-                <div className="flex items-start gap-3">
-                  <MediaCover
-                    title={item.title}
-                    category={item.category}
-                    coverImage={item.coverImage}
-                    className="w-14 h-20 rounded-xl shrink-0"
-                  />
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="px-2 py-0.5 rounded-md bg-rose-50 border border-rose-200 text-[10px] font-extrabold text-rose-700">
-                        {item.section}
-                      </span>
-                      <span className="text-[10px] font-mono text-slate-500">
-                        {item.ranking}
-                      </span>
-                    </div>
-                    <div className="text-sm font-extrabold text-slate-900 line-clamp-2 leading-snug">
+                <div className="space-y-2">
+                  <div className="w-full aspect-[2/3] rounded-xl overflow-hidden border border-white/10">
+                    <MediaCover
+                      title={item.title}
+                      category={item.category}
+                      coverImage={item.coverImage}
+                      className="w-full h-full"
+                    />
+                  </div>
+                  <div className="space-y-0.5">
+                    <span className="text-[10px] font-bold text-indigo-400">
+                      {item.section}
+                    </span>
+                    <div className="text-xs font-bold line-clamp-2 leading-snug">
                       {item.title}
                     </div>
                     {watchedEps.length > 0 && (
-                      <div className="text-[11px] font-mono text-emerald-700 font-bold">
-                        âœ“ {watchedEps.length} episode ditandai
+                      <div className="text-[10px] font-mono text-emerald-400 font-bold">
+                        {watchedEps.length} ep selesai
                       </div>
                     )}
                   </div>
                 </div>
-
-                <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                <div className="flex items-center justify-between gap-1.5 pt-1 border-t border-current/10">
                   <button
                     type="button"
                     onClick={() => onOpenCatalogItem(item.title)}
-                    className="btn-crimson px-3 py-1.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+                    className="px-2.5 py-1 rounded-full bg-indigo-500/15 text-indigo-300 text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
                   >
-                    <ExternalLink className="w-3.5 h-3.5" />
-                    <span>Buka di Katalog</span>
+                    <ExternalLink className="w-3 h-3" />
+                    <span>Buka</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => handleRemoveWatchlist(item)}
-                    className="px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 hover:border-red-400 text-xs font-bold text-slate-500 hover:text-red-500 inline-flex items-center gap-1 transition cursor-pointer"
+                    title="Hapus dari Watchlist"
+                    className="p-1 rounded-full opacity-60 hover:opacity-100 hover:text-red-400 cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
-                    <span>Hapus</span>
                   </button>
                 </div>
               </div>
