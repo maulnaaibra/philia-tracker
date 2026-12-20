@@ -286,12 +286,51 @@ const AI_THEME_PALETTES: Record<AiReaderThemeId, AiPanelPalette> = {
 const AI_PANEL_WIDTH_KEY = 'immersiontrack_ai_panel_width_v1';
 const AI_CUSTOM_CSS_KEY = 'immersiontrack_ai_tutor_css_v1';
 const AI_FONT_SIZE_KEY = 'immersiontrack_ai_font_size_v1';
+const AI_PANEL_GLASS_KEY = 'immersiontrack_ai_panel_glass_v1';
 const DEFAULT_AI_PANEL_WIDTH = 500;
 const MIN_AI_PANEL_WIDTH = 340;
 const MAX_AI_PANEL_WIDTH = 760;
 const DEFAULT_AI_FONT_SIZE = 15;
 const MIN_AI_FONT_SIZE = 13;
 const MAX_AI_FONT_SIZE = 20;
+const DEFAULT_AI_PANEL_OPACITY = 84;
+const MIN_AI_PANEL_OPACITY = 20;
+const MAX_AI_PANEL_OPACITY = 100;
+const DEFAULT_AI_PANEL_BLUR = 12;
+const MIN_AI_PANEL_BLUR = 0;
+const MAX_AI_PANEL_BLUR = 24;
+
+function loadAiPanelGlass(): { opacity: number; blur: number } {
+  try {
+    const raw = localStorage.getItem(AI_PANEL_GLASS_KEY);
+    if (!raw) {
+      return {
+        opacity: DEFAULT_AI_PANEL_OPACITY,
+        blur: DEFAULT_AI_PANEL_BLUR,
+      };
+    }
+    const parsed = JSON.parse(raw) as { opacity?: unknown; blur?: unknown };
+    const op = Number(parsed?.opacity);
+    const bl = Number(parsed?.blur);
+    return {
+      opacity:
+        Number.isFinite(op) &&
+        op >= MIN_AI_PANEL_OPACITY &&
+        op <= MAX_AI_PANEL_OPACITY
+          ? Math.round(op)
+          : DEFAULT_AI_PANEL_OPACITY,
+      blur:
+        Number.isFinite(bl) && bl >= MIN_AI_PANEL_BLUR && bl <= MAX_AI_PANEL_BLUR
+          ? Math.round(bl)
+          : DEFAULT_AI_PANEL_BLUR,
+    };
+  } catch {
+    return {
+      opacity: DEFAULT_AI_PANEL_OPACITY,
+      blur: DEFAULT_AI_PANEL_BLUR,
+    };
+  }
+}
 
 const AI_JP_FONT_STACK =
   "'Noto Sans JP', 'BIZ UDPGothic', 'Hiragino Sans', 'Yu Gothic UI', 'Meiryo', system-ui, sans-serif";
@@ -479,6 +518,22 @@ const AI_BASE_CSS = `
   scroll-behavior: auto !important;
   overflow-x: hidden;
 }
+.philia-ai-panel .ai-panel-card {
+  background-color: color-mix(in srgb, var(--ai-bg) var(--ai-panel-opacity, ${DEFAULT_AI_PANEL_OPACITY}%), transparent);
+  backdrop-filter: blur(var(--ai-panel-blur, ${DEFAULT_AI_PANEL_BLUR}px));
+  -webkit-backdrop-filter: blur(var(--ai-panel-blur, ${DEFAULT_AI_PANEL_BLUR}px));
+}
+.philia-ai-panel[data-ai-no-blur="true"] .ai-panel-card {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.philia-ai-panel .ai-header,
+.philia-ai-panel .ai-composer {
+  background-color: color-mix(in srgb, var(--ai-bg-soft) 52%, transparent);
+}
+.philia-ai-panel .ai-answer {
+  background-color: color-mix(in srgb, var(--ai-surface) 78%, transparent);
+}
 .philia-ai-panel .ai-answer,
 .philia-ai-panel .ai-markdown {
   overflow-anchor: none !important;
@@ -514,6 +569,9 @@ const AI_BASE_CSS = `
 const AI_CSS_TEMPLATE = `.philia-ai-panel {
   /* Lebar panel di desktop (340px - 760px) */
   --ai-panel-width: 520px;
+  /* Transparan & blur kaca panel */
+  --ai-panel-opacity: 84%;
+  --ai-panel-blur: 12px;
   /* Ukuran & jarak baris jawaban AI */
   --ai-font-size: 15px;
   --ai-line-height: 1.78;
@@ -919,6 +977,11 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
     }
     return DEFAULT_AI_FONT_SIZE;
   });
+  const [panelOpacity, setPanelOpacity] = useState(
+    () => loadAiPanelGlass().opacity
+  );
+  const [panelBlur, setPanelBlur] = useState(() => loadAiPanelGlass().blur);
+  const glassSaveTimerRef = useRef<number | null>(null);
   const [customCss, setCustomCss] = useState(() => {
     try {
       return localStorage.getItem(AI_CUSTOM_CSS_KEY) || '';
@@ -1252,6 +1315,29 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
     }
   }, [fontSizePx]);
 
+  useEffect(() => {
+    if (glassSaveTimerRef.current !== null) {
+      window.clearTimeout(glassSaveTimerRef.current);
+    }
+    glassSaveTimerRef.current = window.setTimeout(() => {
+      glassSaveTimerRef.current = null;
+      try {
+        localStorage.setItem(
+          AI_PANEL_GLASS_KEY,
+          JSON.stringify({ opacity: panelOpacity, blur: panelBlur })
+        );
+      } catch {
+        // abaikan
+      }
+    }, 150);
+    return () => {
+      if (glassSaveTimerRef.current !== null) {
+        window.clearTimeout(glassSaveTimerRef.current);
+        glassSaveTimerRef.current = null;
+      }
+    };
+  }, [panelOpacity, panelBlur]);
+
   const themeKey: AiReaderThemeId = (
     theme && theme in AI_THEME_PALETTES ? theme : 'dark'
   ) as AiReaderThemeId;
@@ -1319,6 +1405,8 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
   --ai-warning: ${base.warning};
   --ai-panel-width: ${panelWidthPx}px;
   --ai-font-size: ${fontSizePx}px;
+  --ai-panel-opacity: ${panelOpacity}%;
+  --ai-panel-blur: ${panelBlur}px;
 }`;
   }, [
     themeKey,
@@ -1329,6 +1417,8 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
     customBorder,
     panelWidthPx,
     fontSizePx,
+    panelOpacity,
+    panelBlur,
   ]);
 
   const handleResizePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -1570,6 +1660,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
         data-testid="reader-ai-popup"
         data-panel-layout="side-dock"
         data-ai-theme={themeKey}
+        data-ai-no-blur={panelBlur <= 0 ? 'true' : undefined}
         onWheel={(e) => e.stopPropagation()}
         onTouchMove={(e) => e.stopPropagation()}
         onKeyDown={(e) => e.stopPropagation()}
@@ -1588,9 +1679,9 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
         >
           <span className="w-1 h-12 rounded-full bg-[var(--ai-border)] group-hover:bg-[var(--ai-accent)] transition-colors" />
         </div>
-        <div className="ai-panel-card flex-1 min-h-0 rounded-2xl bg-[var(--ai-bg)] border border-[color:var(--ai-border)] text-[color:var(--ai-text)] shadow-[var(--ai-shadow)] flex flex-col overflow-hidden">
+        <div className="ai-panel-card flex-1 min-h-0 rounded-2xl border border-[color:var(--ai-border)] text-[color:var(--ai-text)] shadow-[var(--ai-shadow)] flex flex-col overflow-hidden">
           {/* ULTRA-CLEAN SINGLE HEADER (only ~42px stays pinned while reading) */}
-          <div className="ai-header px-3 py-1.5 border-b border-[color:var(--ai-border)] bg-[var(--ai-bg-soft)] flex items-center justify-between gap-2 shrink-0">
+          <div className="ai-header px-3 py-1.5 border-b border-[color:var(--ai-border)] flex items-center justify-between gap-2 shrink-0">
             <div className="flex items-center gap-2 min-w-0">
               <div className="w-6 h-6 rounded-md bg-[var(--ai-accent-soft-strong)] border border-[color:var(--ai-accent-border)] flex items-center justify-center text-[color:var(--ai-accent-readable)] shrink-0">
                 <Sparkles className="w-3.5 h-3.5" />
@@ -1652,8 +1743,8 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                     openCssEditor();
                   }
                 }}
-                title="Atur CSS tampilan Tanya AI"
-                aria-label="Atur CSS tampilan Tanya AI"
+                title="Atur transparan, blur & CSS Tanya AI"
+                aria-label="Atur transparan, blur & CSS Tanya AI"
                 className={`w-7 h-7 rounded-lg border inline-flex items-center justify-center transition cursor-pointer ${
                   view === 'css'
                     ? 'bg-[var(--ai-accent-soft-strong)] border-[color:var(--ai-accent-border)] text-[color:var(--ai-accent-readable)]'
@@ -1699,6 +1790,82 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
             data-testid="reader-ai-css-editor"
             className="flex-1 overflow-y-auto p-4 space-y-3.5"
           >
+            {/* GLASS OPACITY & BLUR CONTROLS */}
+            <div className="rounded-xl bg-[var(--ai-soft)] border border-[color:var(--ai-border)] p-3.5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-[12.5px] font-extrabold text-[color:var(--ai-text)]">
+                  Transparan &amp; Blur Panel
+                </div>
+                <button
+                  type="button"
+                  data-testid="reader-ai-glass-reset"
+                  onClick={() => {
+                    setPanelOpacity(DEFAULT_AI_PANEL_OPACITY);
+                    setPanelBlur(DEFAULT_AI_PANEL_BLUR);
+                  }}
+                  className="px-2 py-0.5 rounded-md bg-[var(--ai-soft)] hover:bg-[var(--ai-soft-hover)] border border-[color:var(--ai-border)] text-[10.5px] font-bold text-[color:var(--ai-text-soft)] cursor-pointer"
+                >
+                  Reset
+                </button>
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-[11.5px]">
+                  <label
+                    htmlFor="reader-ai-opacity-slider"
+                    className="font-bold text-[color:var(--ai-text-soft)]"
+                  >
+                    Opasitas Latar
+                  </label>
+                  <span
+                    data-testid="reader-ai-opacity-value"
+                    className="font-mono font-bold text-[color:var(--ai-accent-readable)]"
+                  >
+                    {panelOpacity}%
+                  </span>
+                </div>
+                <input
+                  id="reader-ai-opacity-slider"
+                  data-testid="reader-ai-opacity-slider"
+                  type="range"
+                  min={MIN_AI_PANEL_OPACITY}
+                  max={MAX_AI_PANEL_OPACITY}
+                  step={1}
+                  value={panelOpacity}
+                  onChange={(e) => setPanelOpacity(Number(e.target.value))}
+                  className="w-full accent-[var(--ai-accent)] cursor-pointer"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-[11.5px]">
+                  <label
+                    htmlFor="reader-ai-blur-slider"
+                    className="font-bold text-[color:var(--ai-text-soft)]"
+                  >
+                    Blur Kaca
+                  </label>
+                  <span
+                    data-testid="reader-ai-blur-value"
+                    className="font-mono font-bold text-[color:var(--ai-accent-readable)]"
+                  >
+                    {panelBlur}px
+                  </span>
+                </div>
+                <input
+                  id="reader-ai-blur-slider"
+                  data-testid="reader-ai-blur-slider"
+                  type="range"
+                  min={MIN_AI_PANEL_BLUR}
+                  max={MAX_AI_PANEL_BLUR}
+                  step={1}
+                  value={panelBlur}
+                  onChange={(e) => setPanelBlur(Number(e.target.value))}
+                  className="w-full accent-[var(--ai-accent)] cursor-pointer"
+                />
+              </div>
+            </div>
+
             <div className="rounded-xl bg-[var(--ai-accent-soft)] border border-[color:var(--ai-accent-border)] p-3 flex items-start gap-2.5">
               <div className="w-8 h-8 rounded-lg bg-[var(--ai-accent-soft-strong)] border border-[color:var(--ai-accent-border)] flex items-center justify-center text-[color:var(--ai-accent)] shrink-0 mt-0.5">
                 <Palette className="w-4 h-4" />
@@ -1723,6 +1890,8 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
             <div className="flex flex-wrap gap-1.5 text-[10.5px] text-[color:var(--ai-muted)]">
               {[
                 '--ai-panel-width',
+                '--ai-panel-opacity',
+                '--ai-panel-blur',
                 '--ai-font-size',
                 '--ai-line-height',
                 '--ai-bg',
@@ -1806,7 +1975,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                 </div>
                 <p className="text-[11px] leading-relaxed text-[color:var(--ai-text-soft)]">
                   {isFreeModeActive
-                    ? 'Langsung pakai OpenCode Go (model DeepSeek V4.1 Flash) tanpa API key. Kuota gratis 200.000 token/hari per akun, reset 00:00 WIB.'
+                    ? 'Langsung pakai OpenCode Go (model DeepSeek V4.1 Flash) tanpa API key. Kuota gratis 1.000.000 token/hari per akun, reset 00:00 WIB.'
                     : 'Pilih provider AI. Kamu tetap bisa membaca di sebelah kiri; pengaturan disimpan di browser ini.'}
                 </p>
               </div>
@@ -2055,7 +2224,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                           Mode Gratis — tanpa API key
                         </div>
                         <p className="text-[11px] leading-relaxed text-[color:var(--ai-text-soft)]">
-                          Model <strong>DeepSeek V4.1 Flash</strong> · kuota 200.000 token/hari
+                          Model <strong>DeepSeek V4.1 Flash</strong> · kuota 1.000.000 token/hari
                           per akun (reset 00:00 WIB). Tinggal klik simpan dan
                           langsung tanya AI.
                         </p>
@@ -2161,7 +2330,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                           isDirectOpenCodeBaseUrl(draftOpenAiBaseUrl)) && (
                           <p className="text-[10px] text-[color:var(--ai-success)] leading-snug">
                             Mode OpenCode Go: kosongkan API Key untuk pakai
-                            kuota gratis (model DeepSeek V4.1 Flash, 200.000 token/hari,
+                            kuota gratis (model DeepSeek V4.1 Flash, 1.000.000 token/hari,
                             reset 00:00 WIB), atau isi key oc_sk_... milikmu
                             sendiri untuk memakai key & model pilihanmu tanpa
                             memotong kuota gratis.
@@ -2560,7 +2729,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
             {/* FOLLOW-UP QUESTION BAR */}
             <form
               onSubmit={handleSendFollowUp}
-              className="ai-composer px-3 py-2 border-t border-[color:var(--ai-border)] bg-[var(--ai-bg-soft)] flex items-center gap-2 shrink-0"
+              className="ai-composer px-3 py-2 border-t border-[color:var(--ai-border)] flex items-center gap-2 shrink-0"
             >
               <div className="relative flex-1 min-w-0">
                 <MessageSquareText className="w-3.5 h-3.5 text-[color:var(--ai-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
