@@ -99,6 +99,21 @@ const EXACT_NOISY_TITLE_KEYS = new Set<string>([
   'browser',
   'vlc',
   'vlcmediaplayer',
+  'mediainformation',
+  'currentmediainformation',
+  'codecdetails',
+  'streamandmediainfo',
+  'openmedia',
+  'openfile',
+  'opendisc',
+  'opennetwork',
+  'playlist',
+  'audiodevice',
+  'effectsandfilters',
+  'adjustmentsandeffects',
+  'networkstream',
+  'convertandsave',
+  'messages',
   'mpv',
   'potplayer',
   'mpchc',
@@ -142,7 +157,7 @@ const EXACT_NOISY_TITLE_KEYS = new Set<string>([
 ]);
 
 const NOISY_TITLE_RE =
-  /^(?:spotify\s*[-–—:]\s*web player.*|(?:library|settings|home|discover|search|explore|account|login|sign\s*in)\s*[|｜\-–—]\s*(?:yatsu|epub\.moe|bettermelon|mangadex|spotify|youtube|netflix|crunchyroll|anilist|google|chrome|brave).*|sign\s*in\b.*|アカウントにサインイン.*|google\s*chrome\b.*|brave\s*browser\b.*|microsoft\s*edge\b.*|mozilla\s*firefox\b.*|sesi\s*immersion\b.*)$/i;
+  /^(?:spotify\s*[-–—:]\s*web player.*|(?:library|settings|home|discover|search|explore|account|login|sign\s*in)\s*[|｜\-–—]\s*(?:yatsu|epub\.moe|bettermelon|mangadex|spotify|youtube|netflix|crunchyroll|anilist|google|chrome|brave).*|sign\s*in\b.*|アカウントにサインイン.*|google\s*chrome\b.*|brave\s*browser\b.*|microsoft\s*edge\b.*|mozilla\s*firefox\b.*|sesi\s*immersion\b.*|(?:current\s*)?media\s*information\b.*|codec\s*details\b.*|stream\s*and\s*media\s*info.*|open\s*(?:file|disc|network|media)\b.*)$/i;
 
 /**
  * Blocks bare app/browser/login-page spam (Fushi, Chrome, Brave, Yatsu Library,

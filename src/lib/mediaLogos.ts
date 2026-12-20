@@ -173,16 +173,61 @@ export function normalizeMediaDisplayTitle(raw?: string | null): string {
   return title;
 }
 
+const AUDIO_FILE_EXT_RE = /\.(?:mp3|flac|m4a|wav|opus|ogg|aac|wma|alac)(?:\s|$|\))/i;
+const MUSIC_SOURCE_TAG_RE =
+  /\[(?:app|site):(?:spotify|musicbee|foobar2000|aimp|apple_?music|soundcloud|youtube_?music)\]/i;
+const MUSIC_URL_RE =
+  /open\.spotify\.com|music\.youtube\.com|music\.apple\.com|soundcloud\.com/i;
+const MUSIC_MARKER_RE =
+  /\b(?:official\s*(?:music\s*)?video|music\s*video|lyric\s*video|lyrics?|mv|ost|original\s*soundtrack|full\s*ver\.?|audio\s*only|karaoke|instrumental|acoustic\s*ver\.?)\b|歌ってみた|弾いてみた|ミュージックビデオ|歌詞動画/i;
+const EPISODE_OR_CHAPTER_RE =
+  /(?:^|[\s([\-–—_])(?:episode|episodes|ep\.?|eps\.?|season|part|vol\.?|volume|chapter|ch\.?|bab|s\d{1,2}e\d{1,3})\s*\d+|第\s*\d+\s*[話章回集]|[-–—_]\s*\d{1,4}\s*$/i;
+const KNOWN_JP_ARTIST_PREFIX_RE =
+  /^(?:radwimps|back\s*number|yoasobi|yorushika|ヨルシカ|kenshi\s*yonezu|yonezu\s*kenshi|米津玄師|vaundy|ado|king\s*gnu|official\s*hige\s*dandism|official髭男dism|mrs\.?\s*green\s*apple|aimer|lisa|kessoku\s*band|結束バンド|eve|mili|gen\s*hoshino|hoshino\s*gen|星野源|fujii\s*kaze|藤井風|aimyon|あいみょん|hikaru\s*utada|utada\s*hikaru|宇多田ヒカル|bump\s*of\s*chicken|sekai\s*no\s*owari|one\s*ok\s*rock|kana-?boon|asian\s*kung-?fu\s*generation|creepy\s*nuts|tuki\.?|imase|ano|zutomayo|ずっと真夜中でいいのに。?|kanaria|deco\*?27|pinocchiop|wowaka|supercell|egoist|reol|milet|tatsuya\s*kitani|キタニタツヤ|ryokuoushoku\s*shakai|緑黄色社会|sumika|frederic|spyair|man\s*with\s*a\s*mission|flow|sakanaction|サカナクション|daoko|majiko|yama|hoshimachi\s*suisei|星街すいせい|ado|yuuri|優里|saucy\s*dog|macaroni\s*empitsu|マカロニえんぴつ|novelbright|my\s*hair\s*is\s*bad|wanima|my\s*first\s*story|she's|haru\s*nemuri|lamp|nujabes|joe\s*hisaishi|久石譲|sawano|hiroyuki\s*sawano|kajiura|yuki\s*kajiura|spitz|スピッツ|mr\.?\s*children|b'z|arisawa|ikimono-?gakari|いきものがかり|porno\s*graffitti|l'arc~?en~?ciel|zutomayo|yorushika|vaundy|tokoyami\s*towa|mori\s*calliope|suisei|kaf|花譜|rokudenashi|ロクデナシ|cö\s*shu\s*nie|amazarashi|ling\s*tosite\s*sigure|凛として時雨|unison\s*square\s*garden|frederic|sheena\s*ringo|椎名林檎|tokyo\s*jihen|東京事変)\s*[-–—/|｜「:]/i;
+
+/**
+ * Detects music/song entries even when historical logs from VLC/MPV/YouTube
+ * accidentally tagged them as "anime" or "video".
+ */
+export function looksLikeMusicTrackTitle(
+  title: string,
+  source?: string | null
+): boolean {
+  const cleanTitle = String(title || '').trim();
+  const src = String(source || '').trim();
+  if (!cleanTitle) return false;
+  if (AUDIO_FILE_EXT_RE.test(cleanTitle)) return true;
+  if (MUSIC_SOURCE_TAG_RE.test(src) || MUSIC_URL_RE.test(src) || MUSIC_URL_RE.test(cleanTitle)) {
+    return true;
+  }
+  if (KNOWN_JP_ARTIST_PREFIX_RE.test(cleanTitle)) return true;
+  if (MUSIC_MARKER_RE.test(cleanTitle) && !EPISODE_OR_CHAPTER_RE.test(cleanTitle)) {
+    return true;
+  }
+  return false;
+}
+
 /**
  * Resolves an official channel, app, tool, or website logo for a session title/source.
  * Checks Japanese TV stations and specific study tools (Gemini, Clock, Snipping Tool, etc.)
  * BEFORE applying the generic study -> Anki fallback.
  */
+const TITLE_ONLY_APP_LOGOS = new Set([
+  'mpv',
+  'VLC Media Player',
+  'Microsoft Edge',
+  'Opera',
+  'Firefox',
+  'Brave',
+  'Chrome',
+]);
+
 export function detectMediaLogo(
   title: string,
   source?: string | null,
   category?: string | null
 ): ResolvedMediaLogo | null {
+  const cleanTitleLower = String(title || '').toLowerCase().trim();
   const hay = `${title} ${source ?? ''}`.toLowerCase().trim();
   if (!hay) return null;
 
@@ -207,7 +252,8 @@ export function detectMediaLogo(
   }
 
   for (const [pattern, file, label, lightPlate] of LOCAL_APP_RULES) {
-    if (pattern.test(hay)) {
+    const matchTarget = TITLE_ONLY_APP_LOGOS.has(label) ? cleanTitleLower : hay;
+    if (matchTarget && pattern.test(matchTarget)) {
       return {
         src: localAppIcon(file),
         label,

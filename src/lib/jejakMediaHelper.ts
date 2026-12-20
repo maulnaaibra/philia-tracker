@@ -14,6 +14,7 @@ import {
   findLocalCatalogCategory,
   findLocalCatalogCover,
 } from './mediaCovers';
+import { looksLikeMusicTrackTitle } from './mediaLogos';
 import type { PublicProfileSnapshot } from './profileMeta';
 import type { ImmersionCategory, ImmersionLog } from '../types';
 
@@ -326,10 +327,18 @@ export function buildJejakMediaList(params: {
       const catFromCatalog = findLocalCatalogCategory(baseTitle) as
         | ImmersionCategory
         | null;
-      const resolvedCat =
+      const isMusicTrack =
+        !catFromCatalog &&
+        (row.category === 'anime' ||
+          row.category === 'video' ||
+          row.category === 'lainnya') &&
+        looksLikeMusicTrackTitle(baseTitle, row.notes);
+      const resolvedCat: ImmersionCategory =
         row.category === 'lainnya' && catFromCatalog
           ? catFromCatalog
-          : row.category;
+          : isMusicTrack
+            ? 'audio'
+            : row.category;
 
       const prev = logAgg.get(key);
       const rowTs = parseDateTs(row.logged_date);
@@ -399,11 +408,26 @@ export function buildJejakMediaList(params: {
         filteredNoiseKeys.add(key);
         continue;
       }
+      const catFromCatalog = findLocalCatalogCategory(baseTitle) as
+        | ImmersionCategory
+        | null;
+      const isMusicTrack =
+        !catFromCatalog &&
+        (tm.category === 'anime' ||
+          tm.category === 'video' ||
+          tm.category === 'lainnya') &&
+        looksLikeMusicTrackTitle(baseTitle, undefined);
+      const resolvedCat: ImmersionCategory =
+        tm.category === 'lainnya' && catFromCatalog
+          ? catFromCatalog
+          : isMusicTrack
+            ? 'audio'
+            : tm.category;
       upsert({
         key,
-        group: categoryToJejakGroup(tm.category),
+        group: categoryToJejakGroup(resolvedCat),
         title: baseTitle,
-        category: tm.category,
+        category: resolvedCat,
         coverImage: findLocalCatalogCover(baseTitle) || undefined,
         completed: false,
         totalMinutes: Math.max(0, tm.totalMinutes || 0),

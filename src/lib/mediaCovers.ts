@@ -12,17 +12,18 @@ import {
   extractSourceUrlFromNotes,
   extractThumbUrlFromNotes,
   looksLikeLiveTvTitle,
+  looksLikeMusicTrackTitle,
 } from './mediaLogos';
 
 export { CATALOG_TOTAL };
 
-const COVERS_CACHE_KEY = 'immersiontrack_covers_v4';
+const COVERS_CACHE_KEY = 'immersiontrack_covers_v5';
 const ANILIST_ENDPOINT = 'https://graphql.anilist.co';
 const SPOTIFY_OEMBED_ENDPOINT = 'https://open.spotify.com/oembed';
 const ITUNES_SEARCH_ENDPOINT = 'https://itunes.apple.com/search';
 
 const GENERIC_PLATFORM_TITLE_RE =
-  /^(?:spotify|spotify\s*[-–—:]\s*web player.*|youtube|youtube music|apple music|soundcloud|brave|chrome|google chrome|microsoft edge|firefox|anki|vlc|mpv|potplayer|foobar2000|musicbee|philia(?:\s+tracker|\s+reader)?|home|new tab|tab baru|アカウントにサインイン|sign in|login)$/i;
+  /^(?:spotify|spotify\s*[-–—:]\s*web player.*|youtube|youtube music|apple music|soundcloud|brave|chrome|google chrome|microsoft edge|firefox|anki|vlc|vlc media player|media information|current media information|codec details|stream and media info.*|open media|playlist|mpv|potplayer|foobar2000|musicbee|philia(?:\s+tracker|\s+reader)?|home|new tab|tab baru|アカウントにサインイン|sign in|login)$/i;
 const YOUTUBE_VIDEO_ID_RE = /^[a-zA-Z0-9_-]{11}$/;
 
 function extractYouTubeThumbUrl(raw?: string | null): string | null {
@@ -76,12 +77,15 @@ export function isGenericPlatformOnlyTitle(title: string): boolean {
 
 function cleanAudioSearchQuery(rawTitle: string): string {
   return rawTitle
-    .replace(/\s*[-–—|]\s*(?:spotify|apple music|youtube(?:\s+music)?|soundcloud|podcast).*$/i, '')
+    .replace(/\s*[-–—|]\s*(?:spotify|apple music|youtube(?:\s+music)?|soundcloud|podcast|vlc media player|mpv).*$/i, '')
     .replace(/\s*[•·]\s*(?:spotify|apple music|youtube).*$/i, '')
+    .replace(/\.(?:mp3|flac|m4a|wav|opus|ogg|aac|wma|alac)\s*$/i, '')
     .replace(/^\s*(?:\(\d+\)|\[\d+\])\s*/, '')
     .replace(/\s*\((?:official\s*(?:music\s*)?video|mv|audio|lyrics?|feat\.?[^)]*|episode\s*\d+|ep\.?\s*\d+)\)/gi, '')
     .replace(/\s*【[^】]*(?:mv|official|pv|full|歌ってみた|公式)[^】]*】/gi, '')
     .replace(/\s*[|｜].*$/, '')
+    .replace(/\s*[-–—/]\s*/g, ' ')
+    .replace(/\s{2,}/g, ' ')
     .trim();
 }
 
@@ -92,6 +96,7 @@ function shouldTryAudioArtworkSearch(
 ): boolean {
   if (isGenericPlatformOnlyTitle(title)) return false;
   if (looksLikeLiveTvTitle(title)) return false;
+  if (looksLikeMusicTrackTitle(title, source)) return true;
   const cat = String(category || '').toLowerCase();
   const src = String(source || '').toLowerCase();
   if (
@@ -188,14 +193,60 @@ async function resolveItunesArtwork(
       };
       const items = json.results ?? [];
       const normQ = normalizeComparableTitle(query);
-      const best =
-        items.find((r) => {
-          const hay = normalizeComparableTitle(
-            `${r.artistName || ''} ${r.trackName || ''} ${r.collectionName || ''}`
-          );
-          return hay && normQ.length >= 2 && (hay.includes(normQ) || normQ.includes(normalizeComparableTitle(r.trackName || r.collectionName || '')));
-        }) ?? items[0];
+      const qTokens = tokenizeTitle(query);
+      const artistSplit = title.match(/^([^–—\-/|｜]+?)\s*[-–—/|｜]\s*(.+)$/);
+      const normArtistHint = artistSplit
+        ? normalizeComparableTitle(artistSplit[1])
+        : '';
 
+      const matching = items.filter((r) => {
+        const resArtist = normalizeComparableTitle(r.artistName || '');
+        const resTrack = normalizeComparableTitle(r.trackName || '');
+        const resCol = normalizeComparableTitle(r.collectionName || '');
+        const hay = `${resArtist}${resTrack}${resCol}`;
+        if (!hay || !normQ) return false;
+        if (hay.includes(normQ) || (resTrack.length >= 3 && normQ.includes(resTrack))) {
+          return true;
+        }
+        // Artist prefix match allows JP romaji song queries like "back number - Takaneno Hanakosan"
+        // to match official JP track "back number | 高嶺の花子さん" returned by iTunes Search.
+        if (
+          normArtistHint.length >= 3 &&
+          resArtist.length >= 3 &&
+          (resArtist === normArtistHint ||
+            resArtist.includes(normArtistHint) ||
+            normArtistHint.includes(resArtist))
+        ) {
+          return true;
+        }
+        if (qTokens.length >= 2) {
+          const hayTokens = new Set(
+            tokenizeTitle(
+              `${r.artistName || ''} ${r.trackName || ''} ${r.collectionName || ''}`
+            )
+          );
+          let hits = 0;
+          for (const tok of qTokens) {
+            if (hayTokens.has(tok)) hits += 1;
+          }
+          if (hits >= Math.ceil(qTokens.length * 0.6)) return true;
+        }
+        return false;
+      });
+
+      // Prefer studio release artwork over live/karaoke/instrumental versions
+      matching.sort((a, b) => {
+        const aLive = /\(live\b|live\s+at|karaoke|instrumental/i.test(
+          `${a.trackName || ''} ${a.collectionName || ''}`
+        );
+        const bLive = /\(live\b|live\s+at|karaoke|instrumental/i.test(
+          `${b.trackName || ''} ${b.collectionName || ''}`
+        );
+        if (aLive !== bLive) return aLive ? 1 : -1;
+        return 0;
+      });
+
+      const best = matching[0];
       const rawArt = best?.artworkUrl600 || best?.artworkUrl100 || '';
       const hiRes = rawArt
         ? rawArt.replace(/\/100x100bb\.(jpg|png)$/i, '/600x600bb.$1')
@@ -511,9 +562,46 @@ function cleanSearchTitle(rawTitle: string): string {
     )
     .replace(/\s*\[[^\]]*\]/g, '')
     .replace(/\b(vol\.?|volume|ep\.?|episode|ch\.?|chapter)\s*\d+.*$/i, '')
-    .replace(/\s+[-–|]\s+.*$/, '')
+    .replace(
+      /\s+[-–—|]\s+(?:Google Chrome|Microsoft\u200b? Edge|Mozilla Firefox|Brave|Opera|Vivaldi|Arc|VLC media player|mpv|YouTube|Netflix|Crunchyroll|Bettermelon|MangaDex|Spotify)$/i,
+      ''
+    )
     .trim();
 }
+
+const ANILIST_STOPWORDS = new Set([
+  'the',
+  'and',
+  'for',
+  'with',
+  'from',
+  'this',
+  'that',
+  'back',
+  'number',
+  'end',
+  'love',
+  'day',
+  'new',
+  'one',
+  'big',
+  'red',
+  'blue',
+  'live',
+  'ver',
+  'full',
+  'mv',
+  'tv',
+  'movie',
+  'part',
+  'season',
+  'media',
+  'information',
+  'video',
+  'audio',
+  'music',
+  'official',
+]);
 
 function normalizeComparableTitle(value: string): string {
   return value
@@ -551,26 +639,36 @@ function isAniListTitleRelevant(
   if (candidates.length === 0) return false;
 
   const normQuery = normalizeComparableTitle(searchQuery);
-  const queryTokens = tokenizeTitle(searchQuery);
+  const rawTokens = tokenizeTitle(searchQuery);
+  const queryTokens = rawTokens.filter((t) => !ANILIST_STOPWORDS.has(t));
+  if (!normQuery || normQuery.length < 2) return false;
 
   for (const cand of candidates) {
     const normCand = normalizeComparableTitle(cand);
-    if (!normCand || !normQuery) continue;
+    if (!normCand) continue;
+    if (normCand === normQuery) return true;
+
+    const minLen = Math.min(normCand.length, normQuery.length);
+    const maxLen = Math.max(normCand.length, normQuery.length);
     if (
-      normQuery.length >= 3 &&
+      minLen >= 4 &&
+      minLen / maxLen >= 0.65 &&
       (normCand.includes(normQuery) || normQuery.includes(normCand))
     ) {
       return true;
     }
+
     if (queryTokens.length > 0) {
       const candTokens = new Set(tokenizeTitle(cand));
       let hits = 0;
       for (const tok of queryTokens) {
-        if (candTokens.has(tok) || normCand.includes(tok)) {
-          hits += 1;
-        }
+        if (candTokens.has(tok)) hits += 1;
       }
-      if (hits >= Math.ceil(queryTokens.length * 0.5)) {
+      const requiredHits =
+        queryTokens.length >= 2
+          ? Math.max(2, Math.ceil(queryTokens.length * 0.8))
+          : 1;
+      if (hits >= requiredHits && rawTokens.length <= candTokens.size + 2) {
         return true;
       }
     }
@@ -580,10 +678,13 @@ function isAniListTitleRelevant(
 
 async function resolveAniListCover(
   title: string,
-  category: ImmersionCategory | string
+  category: ImmersionCategory | string,
+  sourceNotes?: string
 ): Promise<string | null> {
   if (isAnkiMedia(title, category)) return null;
+  if (isGenericPlatformOnlyTitle(title)) return null;
   if (looksLikeLiveTvTitle(title)) return null;
+  if (looksLikeMusicTrackTitle(title, sourceNotes)) return null;
   if (detectMediaLogo(title, undefined, category)) return null;
 
   const mediaType = getAniListMediaType(category);
@@ -749,18 +850,23 @@ export function useMediaCover(
         }
       }
 
-      // 3. Spotify / Audio / Podcast title lookup via iTunes Search (600px artwork)
-      if (shouldTryAudioArtworkSearch(title, category, sourceNotes)) {
+      // 3. Spotify / Audio / Podcast / Music track title lookup via iTunes Search (600px artwork)
+      const isMusicOrAudio = shouldTryAudioArtworkSearch(title, category, sourceNotes);
+      if (isMusicOrAudio) {
         const art = await resolveItunesArtwork(title, category, sourceNotes);
         if (active && art) {
           setResolved({ key: cacheKeyForLookup, url: art });
-          return;
         }
+        return;
       }
 
-      // 4. AniList lookup for Anime / Movie / Manga / Light Novel / Book
-      if (getAniListMediaType(category) && title.trim().length >= 2) {
-        const url = await resolveAniListCover(title, category);
+      // 4. AniList lookup for genuine Anime / Movie / Manga / Light Novel / Book ONLY
+      if (
+        getAniListMediaType(category) &&
+        !isGenericPlatformOnlyTitle(title) &&
+        title.trim().length >= 2
+      ) {
+        const url = await resolveAniListCover(title, category, sourceNotes);
         if (active && url) {
           setResolved({ key: cacheKeyForLookup, url });
         }

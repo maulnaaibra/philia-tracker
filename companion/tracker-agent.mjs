@@ -387,6 +387,23 @@ const GENERIC_SUBWINDOW_TITLES = new Set([
   'crunchyroll',
   'youtube',
   'youtube music',
+  'vlc',
+  'vlc media player',
+  'media information',
+  'current media information',
+  'codec details',
+  'stream and media info',
+  'open media',
+  'open file',
+  'open disc',
+  'open network',
+  'playlist',
+  'audio device',
+  'effects and filters',
+  'adjustments and effects',
+  'network stream',
+  'convert and save',
+  'messages',
   'home',
   'library',
   'settings',
@@ -404,7 +421,57 @@ const GENERIC_SUBWINDOW_TITLES = new Set([
 ]);
 
 const NOISY_GENERIC_TITLE_RE =
-  /^(?:spotify\s*[-–—:]\s*web player.*|(?:library|settings|home|discover|search|explore|account|login|sign\s*in)\s*[|｜\-–—]\s*(?:yatsu|epub\.moe|bettermelon|mangadex|spotify|youtube|netflix|crunchyroll|anilist|google|chrome|brave).*|sign\s*in\b.*|アカウントにサインイン.*|google\s*chrome\b.*|brave\s*browser\b.*|microsoft\s*edge\b.*|mozilla\s*firefox\b.*|sesi\s*immersion\b.*)$/i;
+  /^(?:spotify\s*[-–—:]\s*web player.*|(?:library|settings|home|discover|search|explore|account|login|sign\s*in)\s*[|｜\-–—]\s*(?:yatsu|epub\.moe|bettermelon|mangadex|spotify|youtube|netflix|crunchyroll|anilist|google|chrome|brave).*|sign\s*in\b.*|アカウントにサインイン.*|google\s*chrome\b.*|brave\s*browser\b.*|microsoft\s*edge\b.*|mozilla\s*firefox\b.*|sesi\s*immersion\b.*|(?:current\s*)?media\s*information\b.*|codec\s*details\b.*|stream\s*and\s*media\s*info.*|open\s*(?:file|disc|network|media)\b.*)$/i;
+
+const TRACKER_AUDIO_EXT_RE = /\.(?:mp3|flac|m4a|wav|opus|ogg|aac|wma|alac)(?:\s|$|\))/i;
+const TRACKER_MUSIC_ARTIST_RE =
+  /^(?:radwimps|back\s*number|yoasobi|yorushika|ヨルシカ|kenshi\s*yonezu|yonezu\s*kenshi|米津玄師|vaundy|ado|king\s*gnu|official\s*hige\s*dandism|official髭男dism|mrs\.?\s*green\s*apple|aimer|lisa|kessoku\s*band|結束バンド|eve|mili|gen\s*hoshino|hoshino\s*gen|星野源|fujii\s*kaze|藤井風|aimyon|あいみょん|hikaru\s*utada|utada\s*hikaru|宇多田ヒカル|bump\s*of\s*chicken|sekai\s*no\s*owari|one\s*ok\s*rock|kana-?boon|asian\s*kung-?fu\s*generation|creepy\s*nuts|tuki\.?|imase|ano|zutomayo|ずっと真夜中でいいのに。?|kanaria|deco\*?27|reol|milet|tatsuya\s*kitani|キタニタツヤ|ryokuoushoku\s*shakai|緑黄色社会|sumika|frederic|spyair|sakanaction|サカナクション|yuuri|優里)\s*[-–—/|｜「:]/i;
+
+function resolveMediaCategory(baseCategory, rawTitle, extTab) {
+  if (extTab && extTab.category === 'audio') return 'audio';
+  const titleStr = String(rawTitle || '').trim();
+  if (
+    baseCategory === 'anime' ||
+    baseCategory === 'video' ||
+    baseCategory === 'lainnya'
+  ) {
+    if (
+      TRACKER_AUDIO_EXT_RE.test(titleStr) ||
+      TRACKER_MUSIC_ARTIST_RE.test(titleStr) ||
+      /music\.youtube\.com|open\.spotify\.com/i.test(String(extTab?.url || ''))
+    ) {
+      return 'audio';
+    }
+  }
+  return baseCategory;
+}
+
+function extractSafeYouTubeThumb(rawUrl) {
+  const txt = String(rawUrl || '').trim();
+  if (!txt) return '';
+  try {
+    const parsed = new URL(txt);
+    const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
+    let id = '';
+    if (host === 'youtu.be') {
+      id = parsed.pathname.split('/').filter(Boolean)[0] || '';
+    } else if (host.endsWith('youtube.com')) {
+      id = parsed.searchParams.get('v') || '';
+      if (!id) {
+        const segs = parsed.pathname.split('/').filter(Boolean);
+        if ((segs[0] === 'shorts' || segs[0] === 'live' || segs[0] === 'embed') && segs[1]) {
+          id = segs[1];
+        }
+      }
+    }
+    if (/^[a-zA-Z0-9_-]{11}$/.test(id)) {
+      return `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
+    }
+  } catch {
+    return '';
+  }
+  return '';
+}
 
 function getLocalDateString(date = new Date()) {
   const y = date.getFullYear();
@@ -601,7 +668,7 @@ function enqueuePendingMinutes(sessionObj, durationMinutes) {
   const unitLabel = isReadingMedia ? 'Chapter' : 'Episode';
   const cleanTitle = stripEpisodeSuffix(sessionObj.title)
     .replace(/\s*\(chapter\s*\d+\)\s*$/i, '')
-    .replace(/\.(mp4|mkv|webm|avi|mov|m4v|flv|ts|wmv)$/i, '')
+    .replace(/\.(mp4|mkv|webm|avi|mov|m4v|flv|ts|wmv|mp3|flac|m4a|wav|opus|ogg|aac|wma|alac)$/i, '')
     .trim();
   if (isGenericTitle(cleanTitle)) {
     console.log(`[Skip] Judul generik/app tidak dicatat: "${cleanTitle}"`);
@@ -623,6 +690,15 @@ function enqueuePendingMinutes(sessionObj, durationMinutes) {
   if (siteTag && siteTag !== appTag) metaParts.push(`[site:${siteTag}]`);
   if (wordsCount > 0) metaParts.push(`[words:${wordsCount}]`);
   if (pagesCount > 0) metaParts.push(`[pages:${pagesCount}]`);
+  const safeUrl = String(sessionObj.url || '').trim();
+  const safeThumb =
+    extractSafeYouTubeThumb(safeUrl) || String(sessionObj.thumbnailUrl || '').trim();
+  if (/^https?:\/\//i.test(safeThumb) && safeThumb.length <= 580 && !safeThumb.includes(']')) {
+    metaParts.push(`[thumb:${safeThumb}]`);
+  }
+  if (/^https?:\/\//i.test(safeUrl) && safeUrl.length <= 580 && !safeUrl.includes(']')) {
+    metaParts.push(`[url:${safeUrl}]`);
+  }
   const metaSuffix = metaParts.length > 0 ? ` ${metaParts.join(' ')}` : '';
 
   const committed = {
@@ -935,6 +1011,7 @@ let browserMediaState = {
   mode: 'idle',
   title: '',
   url: '',
+  thumbnailUrl: '',
   site: '',
   browser: '',
   category: '',
@@ -1338,10 +1415,16 @@ function handleWindowSample(sample) {
     displayTitle = catalogHint.title;
   }
 
+  const effectiveRuleCategory = resolveMediaCategory(
+    rule.category,
+    targetTitle,
+    extTab
+  );
+
   // Continue existing session if same category & same process/rule (prevents session loss on sub-window/chapter changes)
   if (
     activeSession &&
-    activeSession.category === rule.category &&
+    activeSession.category === effectiveRuleCategory &&
     (activeSession.title === displayTitle ||
       activeSession.process.toLowerCase() === targetProc.toLowerCase() ||
       activeSession.ruleId === rule.id)
@@ -1367,6 +1450,8 @@ function handleWindowSample(sample) {
       );
       if (extTab.site) activeSession.site = extTab.site;
       if (extTab.browser) activeSession.browser = extTab.browser;
+      if (extTab.url) activeSession.url = extTab.url;
+      if (extTab.thumbnailUrl) activeSession.thumbnailUrl = extTab.thumbnailUrl;
     }
     if (!isGenericTitle(displayTitle) && isGenericTitle(activeSession.title)) {
       activeSession.title = displayTitle;
@@ -1412,10 +1497,12 @@ function handleWindowSample(sample) {
     title: displayTitle,
     episode: extractEpisodeNumber(displayTitle),
     chapter: extractChapterNumber(displayTitle),
-    category: rule.category,
+    category: effectiveRuleCategory,
     process: targetProc,
     browser: extTab?.browser || undefined,
     site: extTab?.site || undefined,
+    url: extTab?.url || undefined,
+    thumbnailUrl: extTab?.thumbnailUrl || undefined,
     charactersRead: extTab ? Number(extTab.chars || 0) : 0,
     wordsRead: extTab ? Number(extTab.words || 0) : 0,
     pagesRead: extTab ? Number(extTab.pages || 0) : 0,
@@ -2359,6 +2446,7 @@ async function handleRequest(req, res) {
         mode: String(payload.mode || (payload.playing ? 'video' : 'idle')),
         title: String(payload.title || '').slice(0, 300),
         url: String(payload.url || '').slice(0, 500),
+        thumbnailUrl: String(payload.thumbnailUrl || '').slice(0, 580),
         site: String(payload.site || '').slice(0, 64),
         browser: String(payload.browser || '').slice(0, 32),
         category: String(payload.category || '').slice(0, 32),
@@ -2379,6 +2467,7 @@ async function handleRequest(req, res) {
           mode: 'idle',
           title: '',
           url: '',
+          thumbnailUrl: '',
           site: '',
           browser: '',
           category: '',

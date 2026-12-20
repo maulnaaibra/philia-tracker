@@ -327,7 +327,11 @@ export const FeedGallery: React.FC<FeedGalleryProps> = ({
           item.fromReader && isOwn ? 'cursor-pointer' : ''
         }`}
       >
-        <div className="relative aspect-[2/3] w-full overflow-hidden bg-slate-900">
+        <div
+          className={`relative w-full overflow-hidden bg-slate-900 ${
+            item.group === 'other' ? 'aspect-square' : 'aspect-[2/3]'
+          }`}
+        >
           <MediaCover
             title={item.title}
             category={item.category}

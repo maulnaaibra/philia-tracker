@@ -277,6 +277,7 @@ function detectBrowserName() {
     { re: /anoboy/i, site: 'bettermelon', label: 'Anoboy', category: 'anime', mode: 'video' },
     { re: /animelon|crunchyroll|hianime|miruro|animepahe|aniwatch/i, site: 'browser', label: 'Anime Stream', category: 'anime', mode: 'video' },
     { re: /netflix/i, site: 'netflix', label: 'Netflix', category: 'anime', mode: 'video' },
+    { re: /music\.youtube/i, site: 'youtube', label: 'YouTube Music', category: 'audio', mode: 'video' },
     { re: /youtube|youtu\.be/i, site: 'youtube', label: 'YouTube', category: 'video', mode: 'video' },
     { re: /twitch/i, site: 'twitch', label: 'Twitch', category: 'video', mode: 'video' },
     { re: /nicovideo|niconico/i, site: 'browser', label: 'Niconico', category: 'video', mode: 'video' },
@@ -636,16 +637,8 @@ function detectBrowserName() {
 
   function extractLiveThumbnailUrl() {
     try {
-      const msArt = navigator.mediaSession?.metadata?.artwork;
-      if (Array.isArray(msArt) && msArt.length > 0) {
-        const sorted = [...msArt].filter((a) => a && typeof a.src === 'string' && /^https?:\/\//i.test(a.src));
-        sorted.sort((a, b) => {
-          const aw = Number(String(a.sizes || '').split('x')[0]) || 0;
-          const bw = Number(String(b.sizes || '').split('x')[0]) || 0;
-          return bw - aw;
-        });
-        if (sorted[0]?.src) return sorted[0].src.slice(0, 580);
-      }
+      // YouTube SPA: resolve video ID directly from location FIRST so navigation
+      // never flashes stale mediaSession/og:image artwork from the previous video.
       const ytHost = location.hostname.toLowerCase();
       if (ytHost.includes('youtube.com')) {
         const vId = new URLSearchParams(location.search).get('v') || '';
@@ -653,9 +646,24 @@ function detectBrowserName() {
           return `https://i.ytimg.com/vi/${vId}/hqdefault.jpg`;
         }
         const segs = location.pathname.split('/').filter(Boolean);
-        if ((segs[0] === 'shorts' || segs[0] === 'live') && /^[a-zA-Z0-9_-]{11}$/.test(segs[1] || '')) {
+        if (
+          (segs[0] === 'shorts' || segs[0] === 'live') &&
+          /^[a-zA-Z0-9_-]{11}$/.test(segs[1] || '')
+        ) {
           return `https://i.ytimg.com/vi/${segs[1]}/hqdefault.jpg`;
         }
+      }
+      const msArt = navigator.mediaSession?.metadata?.artwork;
+      if (Array.isArray(msArt) && msArt.length > 0) {
+        const sorted = [...msArt].filter(
+          (a) => a && typeof a.src === 'string' && /^https?:\/\//i.test(a.src)
+        );
+        sorted.sort((a, b) => {
+          const aw = Number(String(a.sizes || '').split('x')[0]) || 0;
+          const bw = Number(String(b.sizes || '').split('x')[0]) || 0;
+          return bw - aw;
+        });
+        if (sorted[0]?.src) return sorted[0].src.slice(0, 580);
       }
       const og = document.querySelector(
         'meta[property="og:image"], meta[name="twitter:image"], meta[property="og:image:secure_url"]'
