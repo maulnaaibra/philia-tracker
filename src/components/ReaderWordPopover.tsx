@@ -1,6 +1,7 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Headphones,
+  Loader2,
   Search,
   Volume2,
   X,
@@ -10,6 +11,7 @@ import type {
   PitchAccentPattern,
 } from '../lib/japaneseCoreLexicon';
 import { buildMoraPitchDiagram } from '../lib/japaneseTextAnalyzer';
+import { resolvePhiliaWordAudioUrl } from '../lib/philiaAudio';
 import type { VocabStatus } from '../lib/vocabTrackerStore';
 
 export interface ActiveInspectedWord {
@@ -114,6 +116,46 @@ export const ReaderWordPopover: React.FC<ReaderWordPopoverProps> = ({
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
   }, [onClose]);
+
+  const [wordAudioLoading, setWordAudioLoading] = useState(false);
+  const wordAudioRef = useRef<HTMLAudioElement | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (wordAudioRef.current) {
+        wordAudioRef.current.pause();
+        wordAudioRef.current = null;
+      }
+    };
+  }, []);
+
+  const handleSpeakWord = async () => {
+    if (wordAudioRef.current) {
+      wordAudioRef.current.pause();
+      wordAudioRef.current = null;
+    }
+    setWordAudioLoading(true);
+    try {
+      const url = await resolvePhiliaWordAudioUrl(
+        word.surface || word.lemma,
+        word.reading || word.lemma || word.surface
+      );
+      if (url) {
+        const audio = new Audio(url);
+        wordAudioRef.current = audio;
+        audio.onended = () => {
+          if (wordAudioRef.current === audio) wordAudioRef.current = null;
+        };
+        await audio.play();
+        setWordAudioLoading(false);
+        return;
+      }
+    } catch {
+      // fallback ke TTS yang sudah ada
+    }
+    setWordAudioLoading(false);
+    onSpeakWord(word.surface);
+  };
 
   const vw = typeof window !== 'undefined' ? window.innerWidth : 1024;
   const vh = typeof window !== 'undefined' ? window.innerHeight : 768;
@@ -272,10 +314,16 @@ export const ReaderWordPopover: React.FC<ReaderWordPopoverProps> = ({
         <div className="flex items-center gap-1.5">
           <button
             type="button"
-            onClick={() => onSpeakWord(word.surface)}
-            className={`px-2.5 py-1 rounded-xl border text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer ${subtleBtnClass}`}
+            disabled={wordAudioLoading}
+            onClick={() => void handleSpeakWord()}
+            title="Dengarkan pelafalan kata ini"
+            className={`px-2.5 py-1 rounded-xl border text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-60 ${subtleBtnClass}`}
           >
-            <Volume2 className="w-3 h-3" />
+            {wordAudioLoading ? (
+              <Loader2 className="w-3 h-3 animate-spin" />
+            ) : (
+              <Volume2 className="w-3 h-3" />
+            )}
             <span>Dengar</span>
           </button>
           {canJumpAudio &&

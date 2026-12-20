@@ -51,6 +51,7 @@ import {
   type AiTtsSettings,
   type StoredAudiobookTrack,
 } from '../lib/audiobookEngine';
+import { buildPhiliaAudioTtsUrl } from '../lib/philiaAudio';
 import {
   alignSubtitlesToBook,
   alignTrackWithAi,
@@ -948,10 +949,20 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
       const chunks = splitLongJapaneseTextForTts(text, 180);
       for (const chunk of chunks) {
         if (runIdRef.current !== myRunId) return false;
-        const url =
-          'https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=ja&q=' +
-          encodeURIComponent(chunk);
-        const ok = await playRemoteAudioUrl(url, myRunId, settings);
+        // Utamakan audio dari server Philia (audio.philiaspace.my.id).
+        const philiaUrl = buildPhiliaAudioTtsUrl(chunk, 1);
+        let ok = false;
+        try {
+          ok = await playRemoteAudioUrl(philiaUrl, myRunId, settings);
+        } catch {
+          ok = false;
+        }
+        if (!ok && runIdRef.current === myRunId) {
+          const googleUrl =
+            'https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=ja&q=' +
+            encodeURIComponent(chunk);
+          ok = await playRemoteAudioUrl(googleUrl, myRunId, settings);
+        }
         if (!ok || runIdRef.current !== myRunId) return false;
       }
       return runIdRef.current === myRunId;
