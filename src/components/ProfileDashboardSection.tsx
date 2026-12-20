@@ -90,6 +90,7 @@ import {
 import { ActivityHeatmap } from './ActivityHeatmap';
 import { MediaCover } from './MediaCover';
 import { FeedGallery } from './FeedGallery';
+import { JejakSettingsSection } from './JejakSettingsSection';
 import {
   findLocalCatalogCategory,
   findLocalCatalogCover,
@@ -173,6 +174,7 @@ export const ProfileDashboardSection: React.FC<
   const { profile, stats, topMedia, recentLogs, unlockedBadges } = snapshot;
 
   const [isEditing, setIsEditing] = useState(false);
+  const [editTab, setEditTab] = useState<'profile' | 'media'>('profile');
   const [showQuickBgGallery, setShowQuickBgGallery] = useState(false);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState<ExtendedUserProfile>(() => profile);
@@ -301,7 +303,7 @@ export const ProfileDashboardSection: React.FC<
 
   const showcaseMedia = useMemo(() => topMedia.slice(0, 5), [topMedia]);
 
-  const handleOpenEditor = () => {
+  const handleOpenEditor = (initialTab: 'profile' | 'media' = 'profile') => {
     const existingSocials = sanitizeSocialLinks(profile.social_links);
     const seededSocials: ProfileSocialLink[] =
       existingSocials.length > 0
@@ -317,6 +319,7 @@ export const ProfileDashboardSection: React.FC<
         : ''
     );
     setCatalogSearch('');
+    setEditTab(initialTab);
     setIsEditing(true);
   };
 
@@ -1184,7 +1187,7 @@ export const ProfileDashboardSection: React.FC<
                     <button
                       type="button"
                       data-testid="edit-profile-btn"
-                      onClick={handleOpenEditor}
+                      onClick={() => handleOpenEditor('profile')}
                       className="px-3.5 py-1.5 rounded-xl bg-slate-900/85 hover:bg-slate-900 text-white border border-white/20 text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition cursor-pointer"
                     >
                       <Edit3 className="w-3.5 h-3.5" />
@@ -1238,6 +1241,9 @@ export const ProfileDashboardSection: React.FC<
             logs={logs}
             topMedia={topMedia}
             recentLogs={recentLogs}
+            onOpenDisplaySettings={
+              isOwnProfile ? () => handleOpenEditor('media') : undefined
+            }
           />
 
           {/* Public Share Link Bar */}
@@ -1299,26 +1305,58 @@ export const ProfileDashboardSection: React.FC<
               className="card-pro w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden rounded-2xl border border-rose-500/35 shadow-2xl animate-scale-in"
             >
               {/* Sticky Header */}
-              <div className="shrink-0 flex items-center justify-between gap-2 px-5 py-3.5 border-b border-slate-100">
-                <div className="flex items-center gap-2 min-w-0">
-                  <Edit3 className="w-4 h-4 text-rose-600 shrink-0" />
-                  <h3 className="font-extrabold text-sm sm:text-base text-slate-900 truncate">
-                    Edit Profil & Kustomisasi
-                  </h3>
+              <div className="shrink-0 border-b border-slate-100">
+                <div className="flex items-center justify-between gap-2 px-5 py-3.5">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Edit3 className="w-4 h-4 text-rose-600 shrink-0" />
+                    <h3 className="font-extrabold text-sm sm:text-base text-slate-900 truncate">
+                      Edit Profil & Kustomisasi
+                    </h3>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="edit-profile-close"
+                    aria-label="Tutup Edit Profil"
+                    onClick={() => setIsEditing(false)}
+                    className="p-1.5 rounded-lg text-slate-400 hover:text-slate-900 hover:bg-slate-100 cursor-pointer shrink-0"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  data-testid="edit-profile-close"
-                  aria-label="Tutup Edit Profil"
-                  onClick={() => setIsEditing(false)}
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-900 hover:bg-slate-100 cursor-pointer shrink-0"
-                >
-                  <X className="w-4 h-4" />
-                </button>
+                <div className="flex items-center gap-1.5 px-5 pb-3">
+                  <button
+                    type="button"
+                    data-testid="edit-profile-tab-profile"
+                    onClick={() => setEditTab('profile')}
+                    className={`px-3.5 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer ${
+                      editTab === 'profile'
+                        ? 'bg-rose-600 border-rose-500 text-white'
+                        : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-rose-300'
+                    }`}
+                  >
+                    Info Profil
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="edit-profile-tab-media"
+                    onClick={() => setEditTab('media')}
+                    className={`px-3.5 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer ${
+                      editTab === 'media'
+                        ? 'bg-rose-600 border-rose-500 text-white'
+                        : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-rose-300'
+                    }`}
+                  >
+                    Tampilan Media
+                  </button>
+                </div>
               </div>
 
               {/* Scrollable Body */}
               <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-5 space-y-5">
+                {editTab === 'media' ? (
+                  <JejakSettingsSection embedded />
+                ) : (
+                  <>
 
           <div className="space-y-2">
             <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
@@ -2089,26 +2127,46 @@ export const ProfileDashboardSection: React.FC<
             </div>
           </div>
 
+                  </>
+                )}
               </div>
 
               {/* Sticky Footer */}
-              <div className="shrink-0 flex items-center justify-end gap-2 px-5 py-3 border-t border-slate-100 bg-white">
-                <button
-                  type="button"
-                  onClick={() => setIsEditing(false)}
-                  className="px-4 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-600 hover:text-slate-900 cursor-pointer"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  data-testid="edit-profile-save"
-                  disabled={saving}
-                  className="btn-crimson px-5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
-                >
-                  <Save className="w-3.5 h-3.5" />
-                  {saving ? 'Menyimpan...' : 'Simpan Perubahan Profil'}
-                </button>
+              <div className="shrink-0 flex items-center justify-between gap-2 px-5 py-3 border-t border-slate-100 bg-white">
+                {editTab === 'media' ? (
+                  <>
+                    <span className="text-[11px] text-slate-500">
+                      Pilihan media langsung tersimpan otomatis.
+                    </span>
+                    <button
+                      type="button"
+                      data-testid="edit-profile-media-done"
+                      onClick={() => setIsEditing(false)}
+                      className="btn-crimson px-5 py-2 rounded-xl text-xs font-bold cursor-pointer ml-auto"
+                    >
+                      Selesai
+                    </button>
+                  </>
+                ) : (
+                  <div className="flex items-center justify-end gap-2 w-full">
+                    <button
+                      type="button"
+                      onClick={() => setIsEditing(false)}
+                      className="px-4 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-600 hover:text-slate-900 cursor-pointer"
+                    >
+                      Batal
+                    </button>
+                    <button
+                      type="submit"
+                      data-testid="edit-profile-save"
+                      disabled={saving}
+                      className="btn-crimson px-5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                    >
+                      <Save className="w-3.5 h-3.5" />
+                      {saving ? 'Menyimpan...' : 'Simpan Perubahan Profil'}
+                    </button>
+                  </div>
+                )}
               </div>
             </form>
           </div>,

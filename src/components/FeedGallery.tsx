@@ -57,6 +57,7 @@ interface FeedGalleryProps {
   recentLogs?: PublicProfileSnapshot['recentLogs'];
   onOpenFeed?: () => void;
   onUpload?: () => void;
+  onOpenDisplaySettings?: () => void;
 }
 
 function formatMinutesCompact(minutes: number): string {
@@ -96,6 +97,7 @@ export const FeedGallery: React.FC<FeedGalleryProps> = ({
   recentLogs,
   onOpenFeed,
   onUpload,
+  onOpenDisplaySettings,
 }) => {
   const navigate = useNavigate();
   const { items: catalogItems } = useCatalog<CatalogSlimItem>(true);
@@ -577,7 +579,10 @@ export const FeedGallery: React.FC<FeedGalleryProps> = ({
               <button
                 type="button"
                 data-testid="jejak-open-settings"
-                onClick={() => navigate('/settings')}
+                onClick={() => {
+                  if (onOpenDisplaySettings) onOpenDisplaySettings();
+                  else navigate('/settings');
+                }}
                 className="px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px] font-bold text-slate-700 hover:border-rose-300 inline-flex items-center gap-1 transition cursor-pointer"
               >
                 <Settings className="w-3.5 h-3.5" />
@@ -633,7 +638,7 @@ export const FeedGallery: React.FC<FeedGalleryProps> = ({
               {effectivePrefs.selectionMode === 'manual' &&
               effectivePrefs.selectedKeys.length === 0
                 ? 'Klik Atur Tampilan untuk memilih Anime, Novel, dan Manga yang mau tampil di profil.'
-                : 'Atur kategori atau judul yang mau ditampilkan lewat tombol Atur Tampilan di Pengaturan.'}
+                : 'Atur kategori atau judul yang mau ditampilkan lewat Edit Profil → Tampilan Media.'}
             </p>
           </div>
         ) : effectiveFilter === 'all' ? (

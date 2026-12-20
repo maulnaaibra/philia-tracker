@@ -114,7 +114,13 @@ function formatCompactMeta(item: JejakMediaItem): string {
   return parts.join(' · ');
 }
 
-export const JejakSettingsSection: React.FC = () => {
+interface JejakSettingsSectionProps {
+  embedded?: boolean;
+}
+
+export const JejakSettingsSection: React.FC<JejakSettingsSectionProps> = ({
+  embedded = false,
+}) => {
   const { user } = useAuth();
   const userId = user?.id;
   const { items: catalogItems } = useCatalog<CatalogSlimItem>(true);
@@ -408,23 +414,32 @@ export const JejakSettingsSection: React.FC = () => {
   return (
     <div
       data-testid="settings-jejak-section"
-      className="card-pro p-6 space-y-5"
+      className={embedded ? 'space-y-4' : 'card-pro p-6 space-y-5'}
     >
       {/* Header */}
-      <div className="flex items-start gap-3">
-        <div className="p-2.5 rounded-xl bg-rose-500/15 border border-rose-400/30 text-rose-500 shrink-0">
-          <LayoutGrid className="w-5 h-5" />
+      {!embedded && (
+        <div className="flex items-start gap-3">
+          <div className="p-2.5 rounded-xl bg-rose-500/15 border border-rose-400/30 text-rose-500 shrink-0">
+            <LayoutGrid className="w-5 h-5" />
+          </div>
+          <div className="min-w-0">
+            <h2 className="text-base font-extrabold text-slate-900">
+              Tampilan Jejak Immersion (Profil)
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
+              Atur otomatis atau pilih persis <b>Anime</b>, <b>Novel</b>,{' '}
+              <b>Manga</b>, &amp; media mana saja yang tampil di profilmu.
+            </p>
+          </div>
         </div>
-        <div className="min-w-0">
-          <h2 className="text-base font-extrabold text-slate-900">
-            Tampilan Jejak Immersion (Profil)
-          </h2>
-          <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
-            Atur otomatis atau pilih persis <b>Anime</b>, <b>Novel</b>,{' '}
-            <b>Manga</b>, &amp; media mana saja yang tampil di profilmu.
-          </p>
-        </div>
-      </div>
+      )}
+      {embedded && (
+        <p className="text-xs text-slate-500 leading-relaxed">
+          Atur otomatis atau pilih persis <b>Anime</b>, <b>Novel</b>,{' '}
+          <b>Manga</b>, &amp; media mana saja yang mau ditampilkan di profilmu.
+          Semua pilihan langsung tersimpan otomatis.
+        </p>
+      )}
 
       {/* Mode Pemilihan Judul */}
       <div className="space-y-2">
