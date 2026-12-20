@@ -474,6 +474,16 @@ const AI_BASE_CSS = `
   padding-top: 0;
   border-top: none;
 }
+.philia-ai-panel .ai-messages {
+  overflow-anchor: none !important;
+  overscroll-behavior: contain;
+  scroll-behavior: auto !important;
+  overflow-x: hidden;
+}
+.philia-ai-panel .ai-answer,
+.philia-ai-panel .ai-markdown {
+  overflow-anchor: none !important;
+}
 .philia-ai-panel .ai-messages::-webkit-scrollbar {
   width: 6px;
 }
@@ -662,7 +672,68 @@ function renderSectionHeading(
   );
 }
 
-function FormattedAiMarkdown({ text }: { text: string }) {
+const AiPanelStyles = React.memo(function AiPanelStyles({
+  themeCss,
+  customCss,
+}: {
+  themeCss: string;
+  customCss: string;
+}) {
+  return (
+    <>
+      <style>{AI_BASE_CSS}</style>
+      <style>{themeCss}</style>
+      {customCss ? <style>{customCss}</style> : null}
+    </>
+  );
+});
+
+function createStreamCoalescer(
+  onFlush: (accumulated: string, modelUsed: string) => void,
+  intervalMs = 100
+) {
+  let timer: number | null = null;
+  let latestText = '';
+  let latestModel = '';
+  let flushedFirst = false;
+
+  const flush = () => {
+    if (timer !== null) {
+      window.clearTimeout(timer);
+      timer = null;
+    }
+    if (latestText) {
+      onFlush(latestText, latestModel);
+    }
+  };
+
+  return {
+    push(accumulated: string, modelUsed: string) {
+      latestText = accumulated;
+      latestModel = modelUsed;
+      if (!flushedFirst) {
+        flushedFirst = true;
+        onFlush(latestText, latestModel);
+        return;
+      }
+      if (timer === null) {
+        timer = window.setTimeout(flush, intervalMs);
+      }
+    },
+    cancel() {
+      if (timer !== null) {
+        window.clearTimeout(timer);
+        timer = null;
+      }
+    },
+  };
+}
+
+const FormattedAiMarkdown = React.memo(function FormattedAiMarkdown({
+  text,
+}: {
+  text: string;
+}) {
   const lines = text.replace(/\r\n/g, '\n').split('\n');
   const blocks: React.ReactNode[] = [];
   let listItems: Array<{ ordered: boolean; text: string; num?: string }> = [];
@@ -792,7 +863,7 @@ function FormattedAiMarkdown({ text }: { text: string }) {
       {blocks}
     </div>
   );
-}
+});
 
 /**
  * Non-blocking Google Drive-style Gemini Side Panel:
@@ -900,9 +971,8 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
   const [sentenceExpanded, setSentenceExpanded] = useState(false);
 
   const abortRef = useRef<AbortController | null>(null);
-  const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const messagesContainerRef = useRef<HTMLDivElement | null>(null);
   const lastRetryRef = useRef<(() => void) | null>(null);
-  const lastAutoScrolledUserIdRef = useRef<string | null>(null);
 
   const syncDraftFromSettings = useCallback((st: AiTtsSettings) => {
     const resolved = resolveActiveAiTextProvider(st);
@@ -947,6 +1017,16 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
         void runFullAnalysis(opts);
       };
 
+      const streamCoalescer = createStreamCoalescer((accumulated, modelUsed) => {
+        if (ac.signal.aborted) return;
+        setLastResolvedModel((prev) => (prev === modelUsed ? prev : modelUsed));
+        setAnalysisResult({
+          content: accumulated,
+          modelUsed,
+          streaming: true,
+        });
+      });
+
       try {
         const result = await askJapaneseAiTutor({
           sentence: cleanTarget,
@@ -958,16 +1038,14 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
           settings: st,
           signal: ac.signal,
           onChunk: (accumulated, modelUsed) => {
-            setLastResolvedModel(modelUsed);
-            setAnalysisResult({
-              content: accumulated,
-              modelUsed,
-              streaming: true,
-            });
+            streamCoalescer.push(accumulated, modelUsed);
           },
         });
 
-        setLastResolvedModel(result.modelUsed);
+        streamCoalescer.cancel();
+        setLastResolvedModel((prev) =>
+          prev === result.modelUsed ? prev : result.modelUsed
+        );
         setSettings(loadAiTtsSettings());
         setAnalysisResult({
           content: result.reply,
@@ -976,6 +1054,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
         });
         setLoading(false);
       } catch (err: unknown) {
+        streamCoalescer.cancel();
         if (err instanceof DOMException && err.name === 'AbortError') return;
         const msg =
           err instanceof Error
@@ -1038,6 +1117,38 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
         ...prev,
         { id: userId, role: 'user', content: cleanQ },
       ]);
+      // Scroll strictly inside .ai-messages once on send; never touch scrollTop during streaming
+      window.requestAnimationFrame(() => {
+        const scroller = messagesContainerRef.current;
+        if (scroller) {
+          scroller.scrollTop = scroller.scrollHeight;
+        }
+      });
+
+      const streamCoalescer = createStreamCoalescer((accumulated, modelUsed) => {
+        if (ac.signal.aborted) return;
+        setLastResolvedModel((prev) => (prev === modelUsed ? prev : modelUsed));
+        setFollowUps((prev) => {
+          const exists = prev.some((m) => m.id === assistantId);
+          if (exists) {
+            return prev.map((m) =>
+              m.id === assistantId
+                ? { ...m, content: accumulated, modelUsed, streaming: true }
+                : m
+            );
+          }
+          return [
+            ...prev,
+            {
+              id: assistantId,
+              role: 'assistant',
+              content: accumulated,
+              modelUsed,
+              streaming: true,
+            },
+          ];
+        });
+      });
 
       try {
         const result = await askJapaneseAiTutor({
@@ -1053,31 +1164,14 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
           settings: st,
           signal: ac.signal,
           onChunk: (accumulated, modelUsed) => {
-            setLastResolvedModel(modelUsed);
-            setFollowUps((prev) => {
-              const exists = prev.some((m) => m.id === assistantId);
-              if (exists) {
-                return prev.map((m) =>
-                  m.id === assistantId
-                    ? { ...m, content: accumulated, modelUsed, streaming: true }
-                    : m
-                );
-              }
-              return [
-                ...prev,
-                {
-                  id: assistantId,
-                  role: 'assistant',
-                  content: accumulated,
-                  modelUsed,
-                  streaming: true,
-                },
-              ];
-            });
+            streamCoalescer.push(accumulated, modelUsed);
           },
         });
 
-        setLastResolvedModel(result.modelUsed);
+        streamCoalescer.cancel();
+        setLastResolvedModel((prev) =>
+          prev === result.modelUsed ? prev : result.modelUsed
+        );
         setSettings(loadAiTtsSettings());
         setFollowUps((prev) => {
           const exists = prev.some((m) => m.id === assistantId);
@@ -1106,6 +1200,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
         });
         setLoading(false);
       } catch (err: unknown) {
+        streamCoalescer.cancel();
         if (err instanceof DOMException && err.name === 'AbortError') return;
         const msg =
           err instanceof Error
@@ -1160,21 +1255,6 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
       });
     }
   }, [open, sentence, requestToken, runFullAnalysis, syncDraftFromSettings]);
-
-  // Scroll once when the user sends a new follow-up question; never chase AI streaming chunks
-  useEffect(() => {
-    if (!open || view !== 'chat' || followUps.length === 0) {
-      if (followUps.length === 0) {
-        lastAutoScrolledUserIdRef.current = null;
-      }
-      return;
-    }
-    const last = followUps[followUps.length - 1];
-    if (last.role === 'user' && last.id !== lastAutoScrolledUserIdRef.current) {
-      lastAutoScrolledUserIdRef.current = last.id;
-      messagesEndRef.current?.scrollIntoView({ behavior: 'auto', block: 'end' });
-    }
-  }, [followUps, open, view]);
 
   useEffect(() => {
     return () => {
@@ -1528,9 +1608,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
 
   return (
     <>
-      <style>{AI_BASE_CSS}</style>
-      <style>{themeCss}</style>
-      {customCss ? <style>{customCss}</style> : null}
+      <AiPanelStyles themeCss={themeCss} customCss={customCss} />
       <aside
         role="complementary"
         aria-label="Panel Samping Tanya AI"
@@ -2244,8 +2322,9 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
           <>
             {/* FULL UNSPLIT EXPLANATION + FOLLOW-UP CHAT THREAD */}
             <div
+              ref={messagesContainerRef}
               data-testid="reader-ai-messages"
-              className="ai-messages flex-1 overflow-y-auto px-3.5 py-2.5 space-y-2.5 select-text [overflow-anchor:none]"
+              className="ai-messages flex-1 overflow-y-auto px-3.5 py-2.5 space-y-2.5 select-text"
             >
               {/* SCROLLABLE TARGET SENTENCE (scrolls away cleanly as you read!) */}
               <div className="ai-sentence">
@@ -2564,7 +2643,6 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                 </div>
               )}
 
-              <div ref={messagesEndRef} />
             </div>
 
             {/* FOLLOW-UP QUESTION BAR */}
