@@ -121,6 +121,7 @@ import {
   pushCloudLibraryNow,
   scheduleCloudLibraryPush,
 } from '../lib/libraryCloudSync';
+import { syncNovelsWithCloud } from '../lib/novelCloudSync';
 import { LIBRARY_DATA_CHANGED_EVENT } from '../lib/mediaCinematicDetails';
 import {
   BUILTIN_READER_FONTS,
@@ -3883,6 +3884,9 @@ export const JapaneseNovelReaderModal: React.FC<
       onBookLibraryChanged?.();
       window.dispatchEvent(new CustomEvent(LIBRARY_DATA_CHANGED_EVENT));
       scheduleCloudLibraryPush(userIdRef.current);
+      if (userIdRef.current) {
+        void syncNovelsWithCloud(userIdRef.current, { force: true });
+      }
 
       if (importedCount === 1 && lastParsed) {
         toast.success(

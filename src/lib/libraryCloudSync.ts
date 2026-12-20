@@ -21,6 +21,7 @@ import {
   saveWatchedEpisodesMap,
 } from './mediaCinematicDetails';
 import { isSupabaseConfigured, supabase } from './supabase';
+import { syncNovelsWithCloud } from './novelCloudSync';
 
 export interface LibraryBackupPayload {
   v: 1;
@@ -531,7 +532,9 @@ export function scheduleCloudLibraryPush(userId?: string): void {
 export function startLibraryCloudAutoSync(userId?: string): () => void {
   if (!userId || typeof window === 'undefined') return () => {};
   const run = () => {
-    void pullCloudLibraryState(userId);
+    void pullCloudLibraryState(userId).then(() => {
+      void syncNovelsWithCloud(userId);
+    });
   };
   const onVisible = () => {
     if (document.visibilityState === 'visible') run();

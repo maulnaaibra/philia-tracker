@@ -223,6 +223,7 @@ const MediaCatalogBrowser = lazy(() =>
   }))
 );
 import { pullCloudLibraryState, scheduleCloudLibraryPush, startLibraryCloudAutoSync } from '../lib/libraryCloudSync';
+import { syncNovelsWithCloud } from '../lib/novelCloudSync';
 import { PhiliaLogo } from '../components/PhiliaLogo';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { CATALOG_TOTAL } from '../lib/mediaCovers';
@@ -684,7 +685,9 @@ export const DashboardPage: React.FC = () => {
   useEffect(() => {
     const uid = user?.id;
     if (!uid) return;
-    void pullCloudLibraryState(uid);
+    void pullCloudLibraryState(uid).then(() => {
+      void syncNovelsWithCloud(uid);
+    });
     const stop = startLibraryCloudAutoSync(uid);
 
     const onVisibilityRefresh = () => {
@@ -693,7 +696,9 @@ export const DashboardPage: React.FC = () => {
       if (now - lastTabCloudSyncRef.current < 15_000) return;
       lastTabCloudSyncRef.current = now;
       setLogsVersion((v) => v + 1);
-      void pullCloudLibraryState(uid);
+      void pullCloudLibraryState(uid).then(() => {
+        void syncNovelsWithCloud(uid);
+      });
     };
     document.addEventListener('visibilitychange', onVisibilityRefresh);
 

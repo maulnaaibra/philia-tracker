@@ -63,7 +63,14 @@ import {
   pushCloudLibraryNow,
   scheduleCloudLibraryPush,
 } from '../lib/libraryCloudSync';
-import { syncNovelsWithCloud, deleteNovelFromCloud } from '../lib/novelCloudSync';
+import {
+  deleteNovelFromCloud,
+  downloadSingleNovelFromCloud,
+  getNovelCloudSyncStatus,
+  NOVEL_CLOUD_SYNC_STATUS_EVENT,
+  syncNovelsWithCloud,
+  type NovelCloudSyncStatus,
+} from '../lib/novelCloudSync';
 import {
   LIBRARY_DATA_CHANGED_EVENT,
   loadUserWatchlist,
@@ -529,6 +536,12 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
   const [missingBook, setMissingBook] = useState<NovelProgressSnapshot | null>(
     null
   );
+  const [downloadingBookKey, setDownloadingBookKey] = useState<string | null>(
+    null
+  );
+  const [cloudSyncStatus, setCloudSyncStatus] = useState<NovelCloudSyncStatus>(
+    () => getNovelCloudSyncStatus()
+  );
 
   const refreshLibrary = useCallback(async () => {
     const books = await listStoredNovelBooks();
@@ -551,21 +564,31 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
   }, [refreshLibrary]);
 
   useEffect(() => {
+    const onStatus = (e: Event) => {
+      const detail = (e as CustomEvent<NovelCloudSyncStatus>).detail;
+      if (detail) setCloudSyncStatus(detail);
+    };
+    window.addEventListener(NOVEL_CLOUD_SYNC_STATUS_EVENT, onStatus);
+    return () =>
+      window.removeEventListener(NOVEL_CLOUD_SYNC_STATUS_EVENT, onStatus);
+  }, []);
+
+  useEffect(() => {
     if (!userId) return;
     void pullCloudLibraryState(userId).then((pulled) => {
       if (pulled) {
         void refreshLibrary();
       }
-    });
-    void syncNovelsWithCloud(userId).then(({ pulled }) => {
-      if (pulled > 0) {
-        void refreshLibrary();
-        toast.success(
-          pulled === 1
-            ? '1 novel diambil dari cloud'
-            : `${pulled} novel diambil dari cloud`
-        );
-      }
+      void syncNovelsWithCloud(userId).then((res) => {
+        if (res.pulled > 0) {
+          void refreshLibrary();
+          toast.success(
+            res.pulled === 1
+              ? '1 novel otomatis disinkronkan dari Cloud!'
+              : `${res.pulled} novel otomatis disinkronkan dari Cloud!`
+          );
+        }
+      });
     });
   }, [userId, refreshLibrary]);
 
@@ -601,7 +624,17 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
 
       await refreshLibrary();
       scheduleCloudLibraryPush(userId);
-      if (userId) void syncNovelsWithCloud(userId);
+      if (userId) {
+        void syncNovelsWithCloud(userId, { force: true }).then((syncRes) => {
+          if (syncRes.pushed > 0) {
+            toast.success('Buku tersinkron ke Cloud — siap dibuka di browser/HP lain!');
+          } else if (syncRes.failed.length > 0) {
+            toast.error(
+              `Gagal unggah ke Cloud (${syncRes.failed[0].title}): ${syncRes.failed[0].error}`
+            );
+          }
+        });
+      }
       setSubTab('novels');
 
       if (fileArray.length === 1) {
@@ -632,14 +665,61 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
     setSyncingNow(true);
     try {
       const res = await pushCloudLibraryNow(userId);
+      let fileSync = { pulled: 0, pushed: 0, failed: [] as Array<{ key: string; title: string; error: string }> };
+      if (userId) {
+        await pullCloudLibraryState(userId);
+        fileSync = await syncNovelsWithCloud(userId, { force: true });
+      }
       await refreshLibrary();
-      toast.success(
-        res === 'synced'
-          ? 'Riwayat baca & Library tersimpan aman ke perangkat dan Cloud!'
-          : 'Riwayat baca & Library tersimpan aman di penyimpanan lokal permanen!'
-      );
+      if (fileSync.failed.length > 0) {
+        toast.error(
+          `Sinkron sebagian gagal (${fileSync.failed[0].title}): ${fileSync.failed[0].error}`
+        );
+      } else if (fileSync.pulled > 0 || fileSync.pushed > 0) {
+        const parts: string[] = [];
+        if (fileSync.pulled > 0) parts.push(`${fileSync.pulled} novel diunduh`);
+        if (fileSync.pushed > 0) parts.push(`${fileSync.pushed} novel diunggah`);
+        toast.success(`Cloud tersinkron! (${parts.join(', ')})`);
+      } else {
+        toast.success(
+          res === 'synced'
+            ? 'Riwayat baca & file novel sudah sinkron penuh dengan Cloud!'
+            : 'Riwayat baca & Library tersimpan aman di penyimpanan lokal permanen!'
+        );
+      }
     } finally {
       setSyncingNow(false);
+    }
+  };
+
+  const handleOpenCloudNovel = async (snap: NovelProgressSnapshot) => {
+    if (!userId) {
+      setMissingBook(snap);
+      return;
+    }
+    if (downloadingBookKey) return;
+    setDownloadingBookKey(snap.storageKey);
+    try {
+      const downloaded = await downloadSingleNovelFromCloud(userId, snap);
+      if (downloaded) {
+        await refreshLibrary();
+        setMissingBook(null);
+        toast.success(
+          `「${downloaded.title}」 berhasil diunduh dari Cloud (Bab ${downloaded.currentChapter + 1})!`
+        );
+        handleOpenBook({
+          ...downloaded,
+          chapterCount: downloaded.chapters.length,
+          bookmarkCount: downloaded.bookmarks?.length ?? 0,
+          currentChapterTitle:
+            downloaded.chapters[downloaded.currentChapter]?.title,
+        });
+        return;
+      }
+      // Belum ada di bucket — tampilkan info jelas + tombol cek ulang
+      setMissingBook(snap);
+    } finally {
+      setDownloadingBookKey(null);
     }
   };
 
@@ -1199,6 +1279,17 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
         </div>
       </div>
 
+      {/* Live Cloud Book Upload/Download Indicator */}
+      {cloudSyncStatus.active && cloudSyncStatus.detail && (
+        <div
+          data-testid="library-cloud-sync-pill"
+          className="px-3.5 py-2 rounded-2xl bg-sky-500/10 border border-sky-400/30 text-sky-200 text-xs font-semibold flex items-center gap-2"
+        >
+          <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-400 shrink-0" />
+          <span className="truncate">{cloudSyncStatus.detail}</span>
+        </div>
+      )}
+
       {/* Compact Single-Row Search Bar */}
       {subTab !== 'stats' &&
         (subTab !== 'novels' ||
@@ -1703,8 +1794,10 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                 <button
                   key={snap.storageKey}
                   type="button"
-                  onClick={() => setMissingBook(snap)}
-                  className="group flex flex-col gap-2 text-left cursor-pointer"
+                  data-testid="cloud-only-novel-card"
+                  disabled={downloadingBookKey === snap.storageKey}
+                  onClick={() => void handleOpenCloudNovel(snap)}
+                  className="group flex flex-col gap-2 text-left cursor-pointer disabled:opacity-75"
                 >
                   <div className="relative w-full aspect-[2/3] rounded-2xl overflow-hidden border-2 border-dashed border-sky-400/40 bg-slate-900/40 flex flex-col items-center justify-center p-3 text-center gap-2 group-hover:border-sky-400/80 transition">
                     {snapDone && (
@@ -1713,10 +1806,21 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                         <span>Tamat</span>
                       </span>
                     )}
-                    <Cloud className="w-7 h-7 text-sky-400" />
-                    <span className="text-[10px] font-extrabold text-sky-300">
-                      Ada di perangkat lain
-                    </span>
+                    {downloadingBookKey === snap.storageKey ? (
+                      <>
+                        <Loader2 className="w-7 h-7 text-sky-400 animate-spin" />
+                        <span className="text-[10px] font-extrabold text-sky-300">
+                          Mengunduh dari Cloud...
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <Cloud className="w-7 h-7 text-sky-400" />
+                        <span className="text-[10px] font-extrabold text-sky-300">
+                          Klik untuk Unduh &amp; Baca
+                        </span>
+                      </>
+                    )}
                     <span className="text-[10px] font-mono opacity-65">
                       {snapDone ? 'Tamat • 100%' : `${pct}%`}
                     </span>
@@ -1944,16 +2048,23 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                     <button
                       key={snap.storageKey}
                       type="button"
-                      onClick={() => setMissingBook(snap)}
-                      className="card-pro p-3 flex items-center gap-3 text-left cursor-pointer hover:border-sky-400/50 transition"
+                      disabled={downloadingBookKey === snap.storageKey}
+                      onClick={() => void handleOpenCloudNovel(snap)}
+                      className="card-pro p-3 flex items-center gap-3 text-left cursor-pointer hover:border-sky-400/50 transition disabled:opacity-75"
                     >
-                      <Cloud className="w-5 h-5 text-sky-400 shrink-0" />
+                      {downloadingBookKey === snap.storageKey ? (
+                        <Loader2 className="w-5 h-5 text-sky-400 shrink-0 animate-spin" />
+                      ) : (
+                        <Cloud className="w-5 h-5 text-sky-400 shrink-0" />
+                      )}
                       <div className="min-w-0 flex-1">
                         <div className="text-xs font-bold truncate">
                           {snap.title}
                         </div>
                         <div className="text-[11px] opacity-65">
-                          Bab {snap.currentChapter + 1}/{snap.chapterCount} • Klik untuk info
+                          {downloadingBookKey === snap.storageKey
+                            ? 'Mengunduh file novel dari Cloud...'
+                            : `Bab ${snap.currentChapter + 1}/${snap.chapterCount} • Klik untuk unduh & baca`}
                         </div>
                       </div>
                     </button>
@@ -2319,12 +2430,12 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                 <Cloud className="w-4 h-4" />
               </div>
               <h3 className="text-sm font-extrabold text-slate-900">
-                Buku ini ada di perangkat lain
+                File novel belum selesai terunggah ke Cloud
               </h3>
             </div>
-            <p className="text-xs text-slate-600">
-              <b>{missingBook.title}</b> sedang dibaca di perangkat lain (Bab{' '}
-              {missingBook.currentChapter + 1},{' '}
+            <p className="text-xs text-slate-600 leading-relaxed">
+              <b>{missingBook.title}</b> sudah tercatat di Bab{' '}
+              {missingBook.currentChapter + 1} (
               {Math.min(
                 100,
                 Math.round(
@@ -2333,25 +2444,59 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                     100
                 )
               )}
-              %). File bukunya belum ada di perangkat ini.
+              %), tetapi file bukunya belum ada di Cloud Storage (kemungkinan
+              browser/HP tempat import sempat ditutup sebelum unggah selesai
+              atau ukuran file sebelumnya terlalu besar).
             </p>
-            <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 text-[11px] text-slate-600 space-y-1">
-              <p className="font-bold text-slate-800">Cara melanjutkan:</p>
+            <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 text-[11px] text-slate-600 space-y-1.5">
+              <p className="font-bold text-slate-800">Cara sinkron otomatis:</p>
               <p>
-                1. Import file EPUB/TXT yang sama lewat tombol “Tambah Novel”.
+                1. Buka sebentar tab <b>Library</b> di HP / browser tempat kamu
+                pertama kali import buku ini — sekarang file besar otomatis
+                dikompres &amp; dipecah agar pasti masuk Cloud.
               </p>
               <p>
-                2. Posisi baca otomatis nyambung ke Bab{' '}
-                {missingBook.currentChapter + 1}.
+                2. Setelah selesai, klik <b>Cek &amp; Unduh dari Cloud</b> di
+                bawah (otomatis langsung buka di Bab{' '}
+                {missingBook.currentChapter + 1}).
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => setMissingBook(null)}
-              className="w-full btn-crimson py-2 rounded-xl text-xs font-extrabold cursor-pointer"
-            >
-              Mengerti
-            </button>
+            <div className="flex flex-col gap-2 pt-1">
+              <button
+                type="button"
+                data-testid="missing-book-retry-cloud"
+                disabled={downloadingBookKey === missingBook.storageKey}
+                onClick={() => void handleOpenCloudNovel(missingBook)}
+                className="w-full btn-crimson py-2.5 rounded-xl text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+              >
+                {downloadingBookKey === missingBook.storageKey ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Download className="w-3.5 h-3.5" />
+                )}
+                <span>Cek &amp; Unduh dari Cloud Sekarang</span>
+              </button>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMissingBook(null);
+                    uploadInputRef.current?.click();
+                  }}
+                  className="py-2 px-3 rounded-xl border border-slate-300/60 hover:bg-slate-100/10 text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>Import File</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMissingBook(null)}
+                  className="py-2 px-3 rounded-xl border border-slate-300/60 hover:bg-slate-100/10 text-xs font-bold cursor-pointer"
+                >
+                  Tutup
+                </button>
+              </div>
+            </div>
           </div>
           </div>,
           document.body
