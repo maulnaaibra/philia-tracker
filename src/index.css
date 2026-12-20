@@ -323,19 +323,16 @@ html[data-bg-preset="custom"] .app-canvas-accent {
   }
 
   .animate-tab-in {
-    animation: tabEnter 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
-    will-change: transform, opacity;
+    animation: tabEnter 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
   .animate-modal-in {
-    animation: modalEnter 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
-    will-change: transform, opacity;
+    animation: modalEnter 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
   .animate-book-card {
-    animation: bookCardIn 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: bookCardIn 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
     transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease, border-color 0.22s ease;
-    will-change: transform, opacity;
   }
 
   .animate-book-card:hover {
@@ -396,9 +393,9 @@ html[data-bg-preset="custom"] .app-canvas-accent {
   }
 
   html[data-bg-preset="custom"] .card-pro {
-    background-color: rgba(255, 255, 255, var(--app-glass-alpha, 0.72));
-    backdrop-filter: blur(min(var(--app-glass-blur, 12px), 12px)) saturate(135%);
-    -webkit-backdrop-filter: blur(min(var(--app-glass-blur, 12px), 12px)) saturate(135%);
+    background-color: rgba(255, 255, 255, var(--app-glass-alpha, 0.76));
+    backdrop-filter: blur(min(var(--app-glass-blur, 8px), 8px));
+    -webkit-backdrop-filter: blur(min(var(--app-glass-blur, 8px), 8px));
     border-color: rgba(255, 255, 255, 0.55);
   }
 
@@ -423,9 +420,9 @@ html[data-bg-preset="custom"] .app-canvas-accent {
   }
 
   html[data-bg-preset="custom"] .card-pro-interactive {
-    background-color: rgba(255, 255, 255, var(--app-glass-alpha, 0.74));
-    backdrop-filter: blur(min(var(--app-glass-blur, 12px), 12px)) saturate(135%);
-    -webkit-backdrop-filter: blur(min(var(--app-glass-blur, 12px), 12px)) saturate(135%);
+    background-color: rgba(255, 255, 255, var(--app-glass-alpha, 0.78));
+    backdrop-filter: blur(min(var(--app-glass-blur, 8px), 8px));
+    -webkit-backdrop-filter: blur(min(var(--app-glass-blur, 8px), 8px));
     border-color: rgba(255, 255, 255, 0.55);
   }
 
@@ -541,15 +538,15 @@ html[data-bg-preset="custom"] .app-canvas-accent {
 html[data-theme="light"] #root header,
 html[data-theme="light"] #root aside,
 html[data-theme="light"] #root footer {
-  background-color: rgba(var(--app-header-rgb, 255, 255, 255), var(--app-header-alpha, 0.88)) !important;
-  backdrop-filter: blur(min(var(--app-glass-blur, 12px), 12px)) saturate(135%) !important;
-  -webkit-backdrop-filter: blur(min(var(--app-glass-blur, 12px), 12px)) saturate(135%) !important;
+  background-color: rgba(var(--app-header-rgb, 255, 255, 255), var(--app-header-alpha, 0.9)) !important;
+  backdrop-filter: blur(min(var(--app-glass-blur, 8px), 8px)) !important;
+  -webkit-backdrop-filter: blur(min(var(--app-glass-blur, 8px), 8px)) !important;
 }
 
 .appearance-popover-panel {
-  background-color: rgba(255, 255, 255, 0.94) !important;
-  backdrop-filter: blur(22px) saturate(160%) !important;
-  -webkit-backdrop-filter: blur(22px) saturate(160%) !important;
+  background-color: rgba(255, 255, 255, 0.95) !important;
+  backdrop-filter: blur(12px) !important;
+  -webkit-backdrop-filter: blur(12px) !important;
   border: 1px solid rgba(148, 163, 184, 0.28) !important;
   color: #0f172a;
 }
@@ -606,9 +603,9 @@ html[data-theme="dark"] .card-pro-interactive {
 
 html[data-theme="dark"][data-bg-preset="custom"] .card-pro,
 html[data-theme="dark"][data-bg-preset="custom"] .card-pro-interactive {
-  background-color: rgba(var(--app-card-rgb, 15, 24, 38), var(--app-glass-alpha, 0.72)) !important;
-  backdrop-filter: blur(min(var(--app-glass-blur, 12px), 12px)) saturate(135%) !important;
-  -webkit-backdrop-filter: blur(min(var(--app-glass-blur, 12px), 12px)) saturate(135%) !important;
+  background-color: rgba(var(--app-card-rgb, 15, 24, 38), var(--app-glass-alpha, 0.76)) !important;
+  backdrop-filter: blur(min(var(--app-glass-blur, 8px), 8px)) !important;
+  -webkit-backdrop-filter: blur(min(var(--app-glass-blur, 8px), 8px)) !important;
 }
 
 html[data-theme="dark"] .card-pro:hover {
@@ -628,9 +625,9 @@ html[data-theme="dark"] #root aside,
 html[data-theme="dark"] #root footer,
 html[data-theme="dark"] [data-mobile-bottom-nav="true"],
 html[data-theme="dark"] [data-mobile-drawer="true"] {
-  background-color: rgba(var(--app-header-rgb, 11, 18, 28), var(--app-header-alpha, 0.86)) !important;
-  backdrop-filter: blur(min(var(--app-glass-blur, 12px), 12px)) saturate(135%) !important;
-  -webkit-backdrop-filter: blur(min(var(--app-glass-blur, 12px), 12px)) saturate(135%) !important;
+  background-color: rgba(var(--app-header-rgb, 11, 18, 28), var(--app-header-alpha, 0.9)) !important;
+  backdrop-filter: blur(min(var(--app-glass-blur, 8px), 8px)) !important;
+  -webkit-backdrop-filter: blur(min(var(--app-glass-blur, 8px), 8px)) !important;
   border-color: rgba(var(--app-border-rgb, 148, 179, 214), 0.16) !important;
   color: var(--app-ink-primary, #f3f7fc) !important;
 }
@@ -2190,6 +2187,7 @@ html[data-theme="dark"] .app-surface .bg-slate-100 {
   position: relative;
   overflow: hidden;
   overflow: clip;
+  contain: layout paint;
   background: #07070b;
   color: #ffffff;
 }
@@ -2608,12 +2606,10 @@ html[data-theme="dark"] .app-surface .bg-slate-100 {
   inset: 0;
   pointer-events: none;
   z-index: 2;
-  opacity: 0.26;
+  opacity: 0.22;
   mix-blend-mode: overlay;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 260 260' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='dn'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23dn)' opacity='0.9'/%3E%3C/svg%3E");
-  background-size: 260px 260px;
-  /* Geser pola grain per piksel bulat -> tetap tajam, tidak jadi kabut */
-  animation: pwGrainShift 0.55s steps(1, end) infinite;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 140 140' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='dn'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23dn)' opacity='0.85'/%3E%3C/svg%3E");
+  background-size: 140px 140px;
 }
 
 /* Living crackly grain (kresek-kresek): pola diacak tiap ~55ms tanpa resampling */
@@ -2798,7 +2794,6 @@ html[data-theme="dark"] .app-surface .bg-slate-100 {
 .pw-card-reveal,
 .pw-slide-enter {
   transform-origin: center center;
-  will-change: transform, opacity;
 }
 
 /* Grain "kresek-kresek" di kartu ringkas Wrapped biar serasi dengan layar utama. */

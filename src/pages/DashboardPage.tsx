@@ -298,6 +298,18 @@ function isValidDashboardTab(val: string | null): val is DashboardTab {
   return Boolean(val && VALID_DASHBOARD_TABS.includes(val as DashboardTab));
 }
 
+function isSameSnapshot<T>(prev: T, next: T): boolean {
+  if (Object.is(prev, next)) return true;
+  if (!prev || !next || typeof prev !== 'object' || typeof next !== 'object') {
+    return false;
+  }
+  try {
+    return JSON.stringify(prev) === JSON.stringify(next);
+  } catch {
+    return false;
+  }
+}
+
 export const DashboardPage: React.FC = () => {
   const { user, profile, refreshProfile, signOut } = useAuth();
   const { t } = useI18n();
@@ -1109,7 +1121,9 @@ export const DashboardPage: React.FC = () => {
           }
         }
 
-        if (alive && json) setAnkiLive(json);
+        if (alive && json) {
+          setAnkiLive((prev) => (isSameSnapshot(prev, json) ? prev : json));
+        }
       } catch {
         // agent offline
       }
@@ -1136,7 +1150,9 @@ export const DashboardPage: React.FC = () => {
     try {
       const status = await fetchCompanionStatus(companionSettings.url);
       companionOnlineRef.current = Boolean(status?.ok);
-      setCompanionStatus(status);
+      setCompanionStatus((prev) =>
+        isSameSnapshot(prev, status) ? prev : status
+      );
       if (
         status?.ok &&
         companionSettings.autoSync &&
@@ -1157,7 +1173,9 @@ export const DashboardPage: React.FC = () => {
         const updated = await fetchCompanionStatus(companionSettings.url);
         if (updated) {
           companionOnlineRef.current = Boolean(updated.ok);
-          setCompanionStatus(updated);
+          setCompanionStatus((prev) =>
+            isSameSnapshot(prev, updated) ? prev : updated
+          );
         }
       }
     } finally {
@@ -1579,7 +1597,9 @@ export const DashboardPage: React.FC = () => {
       try {
         const state = await getExtensionLiveState();
         if (!alive) return;
-        setExtensionState(state);
+        setExtensionState((prev) =>
+          isSameSnapshot(prev, state) ? prev : state
+        );
         if (
           state?.ok &&
           (state.pendingCount ?? 0) > 0 &&
@@ -1587,12 +1607,20 @@ export const DashboardPage: React.FC = () => {
         ) {
           await syncExtensionLogs();
           const refreshed = await getExtensionLiveState();
-          if (alive) setExtensionState(refreshed);
+          if (alive) {
+            setExtensionState((prev) =>
+              isSameSnapshot(prev, refreshed) ? prev : refreshed
+            );
+          }
         }
         if (state?.ok && (state.pendingEpisodeCount ?? 0) > 0) {
           await syncExtensionEpisodes();
           const refreshed = await getExtensionLiveState();
-          if (alive) setExtensionState(refreshed);
+          if (alive) {
+            setExtensionState((prev) =>
+              isSameSnapshot(prev, refreshed) ? prev : refreshed
+            );
+          }
         }
       } catch {
         // extension unavailable
@@ -1606,7 +1634,7 @@ export const DashboardPage: React.FC = () => {
       ) {
         void pollExtension();
       }
-    }, 3000);
+    }, 5000);
     const onVisible = () => {
       if (document.visibilityState === 'visible') void pollExtension();
     };

@@ -7,7 +7,7 @@ import {
 } from '../lib/wrappedAnalytics';
 
 const GRAIN_DATA_URL =
-  "data:image/svg+xml,%3Csvg viewBox='0 0 260 260' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='dn'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23dn)' opacity='0.9'/%3E%3C/svg%3E";
+  "data:image/svg+xml,%3Csvg viewBox='0 0 140 140' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='dn'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23dn)' opacity='0.85'/%3E%3C/svg%3E";
 
 interface WrappedHubThumbProps {
   slideId: WrappedSlideId;
@@ -299,7 +299,7 @@ const SLIDE_DRIFT_DELAY: Record<WrappedSlideId, string> = {
   summary: '-5.1s',
 };
 
-export const WrappedHubThumb: React.FC<WrappedHubThumbProps> = ({
+export const WrappedHubThumb: React.FC<WrappedHubThumbProps> = React.memo(({
   slideId,
   visualStyle = 'ocean',
   title,
@@ -323,7 +323,7 @@ export const WrappedHubThumb: React.FC<WrappedHubThumbProps> = ({
       data-testid={`wrapped-hub-card-${slideId}`}
       onClick={onClick}
       style={{ backgroundColor: styleMeta.bg }}
-      className="group relative isolate aspect-[3/4] min-h-[215px] rounded-[22px] border border-white/[0.12] hover:border-white/32 overflow-hidden p-4 flex flex-col justify-center items-center text-center transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl cursor-pointer"
+      className="group relative isolate [contain:layout_style_paint] aspect-[3/4] min-h-[215px] rounded-[22px] border border-white/[0.12] hover:border-white/32 overflow-hidden p-4 flex flex-col justify-center items-center text-center transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl cursor-pointer"
     >
       {/* Selected Color Preset Animated Multi-Color Aurora Wash */}
       <div
@@ -390,4 +390,4 @@ export const WrappedHubThumb: React.FC<WrappedHubThumbProps> = ({
       </div>
     </button>
   );
-};
+});

@@ -338,10 +338,15 @@ export const WrappedThermalCanvas: React.FC<WrappedThermalCanvasProps> = ({
   const modeRef = useRef<ThermalCanvasMode>(mode);
   const styleRef = useRef<WrappedVisualStyle>(visualStyle);
   const pausedRef = useRef<boolean>(paused);
+  const wakeRef = useRef<(() => void) | null>(null);
 
   modeRef.current = mode;
   styleRef.current = visualStyle;
   pausedRef.current = paused;
+
+  useEffect(() => {
+    wakeRef.current?.();
+  }, [paused, mode, visualStyle]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -349,26 +354,95 @@ export const WrappedThermalCanvas: React.FC<WrappedThermalCanvasProps> = ({
 
     let rafId = 0;
     let resizeObserver: ResizeObserver | null = null;
+    let intersectionObserver: IntersectionObserver | null = null;
+    let isInViewport = true;
+    let isTabVisible =
+      typeof document === 'undefined'
+        ? true
+        : document.visibilityState === 'visible';
     let timeAcc = 1.6;
     let lastNow = performance.now();
+    let lastDrawNow = 0;
+    let drawOnce: ((now: number, force?: boolean) => void) | null = null;
+    let disposed = false;
+
+    const MIN_FRAME_INTERVAL_MS = 33; // ~30fps: silky smooth aurora, half the GPU/battery cost
 
     const syncSize = () => {
       const parent = canvas.parentElement;
       const w = parent ? parent.clientWidth : window.innerWidth;
       const h = parent ? parent.clientHeight : window.innerHeight;
-      const scale = 0.72;
-      const targetW = Math.max(280, Math.round(w * scale));
-      const targetH = Math.max(200, Math.round(h * scale));
+      const scale = 0.55;
+      const targetW = Math.max(240, Math.round(w * scale));
+      const targetH = Math.max(160, Math.round(h * scale));
       if (canvas.width !== targetW || canvas.height !== targetH) {
         canvas.width = targetW;
         canvas.height = targetH;
+        if (drawOnce) drawOnce(performance.now(), true);
       }
     };
+
+    const stopLoop = () => {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+
+    const shouldAnimate = () =>
+      !disposed && isInViewport && isTabVisible && !pausedRef.current;
+
+    const tick = (now: number) => {
+      rafId = 0;
+      if (disposed || !isInViewport || !isTabVisible) return;
+      if (!pausedRef.current && now - lastDrawNow >= MIN_FRAME_INTERVAL_MS) {
+        drawOnce?.(now, false);
+        lastDrawNow = now;
+      }
+      if (shouldAnimate()) {
+        rafId = requestAnimationFrame(tick);
+      }
+    };
+
+    const wakeLoop = () => {
+      if (disposed) return;
+      lastNow = performance.now();
+      if (isInViewport && isTabVisible && drawOnce) {
+        drawOnce(lastNow, true);
+        lastDrawNow = lastNow;
+      }
+      if (shouldAnimate() && !rafId) {
+        rafId = requestAnimationFrame(tick);
+      } else if (!shouldAnimate()) {
+        stopLoop();
+      }
+    };
+
+    wakeRef.current = wakeLoop;
+
+    const onVisibility = () => {
+      isTabVisible = document.visibilityState === 'visible';
+      if (isTabVisible) wakeLoop();
+      else stopLoop();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
 
     syncSize();
     if (typeof ResizeObserver !== 'undefined' && canvas.parentElement) {
       resizeObserver = new ResizeObserver(syncSize);
       resizeObserver.observe(canvas.parentElement);
+    }
+    if (typeof IntersectionObserver !== 'undefined') {
+      intersectionObserver = new IntersectionObserver(
+        (entries) => {
+          const entry = entries[0];
+          isInViewport = entry ? entry.isIntersecting : true;
+          if (isInViewport) wakeLoop();
+          else stopLoop();
+        },
+        { threshold: 0.01 }
+      );
+      intersectionObserver.observe(canvas);
     }
 
     const canUseWebgl = probeWebglSupport();
@@ -420,8 +494,10 @@ export const WrappedThermalCanvas: React.FC<WrappedThermalCanvasProps> = ({
           const modeLoc = gl.getUniformLocation(program, 'u_mode');
           const styleLoc = gl.getUniformLocation(program, 'u_style');
 
-          const renderWebGl = (now: number) => {
-            const dt = Math.min(0.05, Math.max(0, (now - lastNow) / 1000));
+          const renderWebGl = (now: number, force = false) => {
+            const dt = force
+              ? 0
+              : Math.min(0.08, Math.max(0, (now - lastNow) / 1000));
             lastNow = now;
             if (!pausedRef.current) timeAcc += dt;
 
@@ -442,14 +518,18 @@ export const WrappedThermalCanvas: React.FC<WrappedThermalCanvasProps> = ({
             }
 
             gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-            rafId = requestAnimationFrame(renderWebGl);
           };
 
-          rafId = requestAnimationFrame(renderWebGl);
+          drawOnce = renderWebGl;
+          wakeLoop();
 
           return () => {
-            cancelAnimationFrame(rafId);
+            disposed = true;
+            wakeRef.current = null;
+            stopLoop();
+            document.removeEventListener('visibilitychange', onVisibility);
             resizeObserver?.disconnect();
+            intersectionObserver?.disconnect();
             gl.deleteBuffer(buf);
             gl.deleteShader(vs);
             gl.deleteShader(fs);
@@ -463,7 +543,14 @@ export const WrappedThermalCanvas: React.FC<WrappedThermalCanvasProps> = ({
     canvas.dataset.renderer = '2d';
     const ctx2d = canvas.getContext('2d');
     if (!ctx2d) {
-      return () => resizeObserver?.disconnect();
+      return () => {
+        disposed = true;
+        wakeRef.current = null;
+        stopLoop();
+        document.removeEventListener('visibilitychange', onVisibility);
+        resizeObserver?.disconnect();
+        intersectionObserver?.disconnect();
+      };
     }
 
     // Crackly grain: 4 pre-baked noise tiles cycled ~20x/second (cheap enough for weak phones)
@@ -517,8 +604,10 @@ export const WrappedThermalCanvas: React.FC<WrappedThermalCanvasProps> = ({
       ctx2d.restore();
     };
 
-    const renderFallback = (now: number) => {
-      const dt = Math.min(0.05, Math.max(0, (now - lastNow) / 1000));
+    const renderFallback = (now: number, force = false) => {
+      const dt = force
+        ? 0
+        : Math.min(0.08, Math.max(0, (now - lastNow) / 1000));
       lastNow = now;
       if (!pausedRef.current) timeAcc += dt;
 
@@ -586,7 +675,7 @@ export const WrappedThermalCanvas: React.FC<WrappedThermalCanvasProps> = ({
       }
 
       if (grainTiles.length) {
-        const gStep = Math.floor(timeAcc * 20);
+        const gStep = Math.floor(timeAcc * 10);
         const gPattern = grainTiles[gStep % grainTiles.length];
         const gx = (gStep * 41) % 128;
         const gy = (gStep * 73) % 128;
@@ -596,13 +685,17 @@ export const WrappedThermalCanvas: React.FC<WrappedThermalCanvasProps> = ({
         ctx2d.fillRect(0, 0, w + 128, h + 128);
         ctx2d.restore();
       }
-      rafId = requestAnimationFrame(renderFallback);
     };
 
-    rafId = requestAnimationFrame(renderFallback);
+    drawOnce = renderFallback;
+    wakeLoop();
     return () => {
-      cancelAnimationFrame(rafId);
+      disposed = true;
+      wakeRef.current = null;
+      stopLoop();
+      document.removeEventListener('visibilitychange', onVisibility);
       resizeObserver?.disconnect();
+      intersectionObserver?.disconnect();
     };
   }, []);
 
