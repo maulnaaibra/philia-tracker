@@ -1732,8 +1732,8 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
     <div className="space-y-5">
       {/* Filter & Search Bar */}
       <div className="card-pro p-4 sm:p-5 space-y-4">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <div className="relative flex-1 max-w-md">
+        <div className="flex flex-col gap-3">
+          <div className="relative w-full max-w-xl">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
             <input
               type="text"
@@ -1742,7 +1742,7 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
                 setSearchQuery(e.target.value);
                 setVisibleLimit(pageSize);
               }}
-              placeholder="Ketik judul anime, novel, manga, VN, game, atau drama apa saja..."
+              placeholder="Cari judul anime, novel, manga, VN, game, atau drama..."
               className="w-full pl-10 pr-9 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-rose-500 focus:bg-white transition"
             />
             {searchingLive ? (
