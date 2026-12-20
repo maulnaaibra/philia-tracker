@@ -177,6 +177,25 @@ import {
   ReaderWordPopover,
   type ActiveInspectedWord,
 } from './ReaderWordPopover';
+import {
+  ReaderDictPopup,
+  type ActiveDictLookup,
+} from './ReaderDictPopup';
+import {
+  DICT_UPDATED_EVENT,
+  extractLookupTextAtPoint,
+  listInstalledDictionaries,
+  loadDictPrefs,
+  lookupWordInDictionaries,
+  saveDictPrefs,
+  type DictPrefs,
+  type InstalledDictionary,
+} from '../lib/yomitanDictStore';
+const ReaderDictionaryPanel = lazy(() =>
+  import('./ReaderDictionaryPanel').then((m) => ({
+    default: m.ReaderDictionaryPanel,
+  }))
+);
 const ReaderStatsModal = lazy(() =>
   import('./ReaderStatsModal').then((m) => ({
     default: m.ReaderStatsModal,
@@ -1271,8 +1290,15 @@ export const JapaneseNovelReaderModal: React.FC<
     }, 220);
   }, []);
   const [settingsTab, setSettingsTab] = useState<
-    'reading' | 'colors' | 'vn' | 'background'
+    'reading' | 'colors' | 'dict' | 'vn' | 'background'
   >('reading');
+  const [dictPrefs, setDictPrefs] = useState<DictPrefs>(loadDictPrefs);
+  const [installedDicts, setInstalledDicts] = useState<InstalledDictionary[]>([]);
+  const [activeDictLookup, setActiveDictLookup] =
+    useState<ActiveDictLookup | null>(null);
+  const lastHoverLookupTextRef = useRef('');
+  const hoverLookupTimerRef = useRef<number | null>(null);
+  const dictLookupSeqRef = useRef(0);
   const [vocabMap, setVocabMap] = useState<VocabDictionaryMap>(loadVocabStore);
   const [vocabVersion, setVocabVersion] = useState(0);
   const [inspectedWord, setInspectedWord] =
@@ -5408,6 +5434,110 @@ export const JapaneseNovelReaderModal: React.FC<
   }, []);
 
   useEffect(() => {
+    const syncDicts = () => {
+      setDictPrefs(loadDictPrefs());
+      void listInstalledDictionaries().then(setInstalledDicts);
+    };
+    syncDicts();
+    window.addEventListener(DICT_UPDATED_EVENT, syncDicts);
+    return () => window.removeEventListener(DICT_UPDATED_EVENT, syncDicts);
+  }, []);
+
+  const hasEnabledTermDict = useMemo(
+    () => installedDicts.some((d) => d.enabled && d.termCount > 0),
+    [installedDicts]
+  );
+
+  const runDictLookupAtPoint = useCallback(
+    async (clientX: number, clientY: number, isHover = false) => {
+      if (!hasEnabledTermDict) return false;
+      const articleEl = articleRef.current;
+      if (!articleEl) return false;
+      const extracted = extractLookupTextAtPoint(clientX, clientY, articleEl);
+      if (!extracted) {
+        if (isHover) {
+          lastHoverLookupTextRef.current = '';
+        }
+        return false;
+      }
+      if (isHover && extracted.text === lastHoverLookupTextRef.current) {
+        return true;
+      }
+      lastHoverLookupTextRef.current = extracted.text;
+      const seq = (dictLookupSeqRef.current += 1);
+      const res = await lookupWordInDictionaries(extracted.text, {
+        maxResults: dictPrefs.maxResults,
+      });
+      if (dictLookupSeqRef.current !== seq) return true;
+      if (isHover && res.entries.length === 0) return false;
+      const topExpr = res.entries[0]?.expression;
+      const existing = topExpr ? getWordVocabEntry(topExpr, topExpr) : undefined;
+      setInspectedWord(null);
+      setActiveDictLookup({
+        result: res,
+        anchorRect: extracted.anchorRect,
+        selectedStatus: existing?.status,
+      });
+      return true;
+    },
+    [hasEnabledTermDict, dictPrefs.maxResults]
+  );
+
+  useEffect(() => {
+    if (!activeDictLookup) return;
+    const onPointerDown = (e: MouseEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (!t) return;
+      if (t.closest('[data-reader-dict-popup="true"]')) return;
+      setActiveDictLookup(null);
+    };
+    window.addEventListener('mousedown', onPointerDown);
+    return () => window.removeEventListener('mousedown', onPointerDown);
+  }, [activeDictLookup]);
+
+  useEffect(() => {
+    if (
+      !hasEnabledTermDict ||
+      (dictPrefs.lookupTrigger !== 'shift-hover' &&
+        dictPrefs.lookupTrigger !== 'hover')
+    ) {
+      return;
+    }
+    const root = readerRootRef.current;
+    if (!root) return;
+    const onMouseMove = (e: MouseEvent) => {
+      if (dictPrefs.lookupTrigger === 'shift-hover' && !e.shiftKey) {
+        return;
+      }
+      const t = e.target as HTMLElement | null;
+      if (
+        !t ||
+        !articleRef.current?.contains(t) ||
+        t.closest('[data-reader-dict-popup="true"], button, a, input')
+      ) {
+        return;
+      }
+      if (hoverLookupTimerRef.current !== null) {
+        window.clearTimeout(hoverLookupTimerRef.current);
+      }
+      const cx = e.clientX;
+      const cy = e.clientY;
+      hoverLookupTimerRef.current = window.setTimeout(() => {
+        hoverLookupTimerRef.current = null;
+        void runDictLookupAtPoint(cx, cy, true);
+      }, 140);
+    };
+    root.addEventListener('mousemove', onMouseMove, { passive: true });
+    return () => {
+      root.removeEventListener('mousemove', onMouseMove);
+      if (hoverLookupTimerRef.current !== null) {
+        window.clearTimeout(hoverLookupTimerRef.current);
+        hoverLookupTimerRef.current = null;
+      }
+    };
+  }, [hasEnabledTermDict, dictPrefs.lookupTrigger, runDictLookupAtPoint]);
+
+  useEffect(() => {
     if (!inspectedWord) return;
     const onPointerDown = (e: MouseEvent) => {
       const t = e.target as HTMLElement | null;
@@ -5824,6 +5954,16 @@ export const JapaneseNovelReaderModal: React.FC<
         return;
       }
       if (!calibrateClickMode && !e.shiftKey) {
+        if (
+          hasEnabledTermDict &&
+          dictPrefs.lookupTrigger === 'click' &&
+          prefs.wordClickAction !== 'cycle' &&
+          extractLookupTextAtPoint(e.clientX, e.clientY, articleRef.current)
+        ) {
+          void runDictLookupAtPoint(e.clientX, e.clientY, false);
+          e.stopPropagation();
+          return;
+        }
         if (tryHandleWordClick(targetEl)) {
           e.stopPropagation();
           return;
@@ -5852,7 +5992,16 @@ export const JapaneseNovelReaderModal: React.FC<
         calibrate: isCalibrate,
       });
     },
-    [isAudioClickable, calibrateClickMode, book, tryHandleWordClick]
+    [
+      isAudioClickable,
+      calibrateClickMode,
+      book,
+      tryHandleWordClick,
+      hasEnabledTermDict,
+      dictPrefs.lookupTrigger,
+      prefs.wordClickAction,
+      runDictLookupAtPoint,
+    ]
   );
 
   const handleJumpFocusBlock = useCallback(
@@ -7800,11 +7949,12 @@ export const JapaneseNovelReaderModal: React.FC<
                 </button>
               </div>
 
-              <div className="grid grid-cols-4 gap-1">
+              <div className="grid grid-cols-5 gap-1">
                 {(
                   [
                     { id: 'reading', label: 'Baca' },
                     { id: 'colors', label: 'Warna' },
+                    { id: 'dict', label: 'Kamus' },
                     { id: 'vn', label: 'VN' },
                     { id: 'background', label: 'BG' },
                   ] as const
@@ -7812,8 +7962,9 @@ export const JapaneseNovelReaderModal: React.FC<
                   <button
                     key={tab.id}
                     type="button"
+                    data-testid={`reader-settings-tab-${tab.id}`}
                     onClick={() => setSettingsTab(tab.id)}
-                    className={`py-1.5 px-1.5 rounded-xl text-[11px] font-extrabold border transition cursor-pointer ${
+                    className={`py-1.5 px-1 rounded-xl text-[10.5px] font-extrabold border transition cursor-pointer ${
                       settingsTab === tab.id
                         ? 'bg-sky-500 text-slate-950 border-sky-400'
                         : themeStyle.subtleBtn
@@ -8727,6 +8878,20 @@ export const JapaneseNovelReaderModal: React.FC<
                     updatePrefs={updatePrefs}
                     themeStyle={themeStyle}
                     vocabMap={vocabMap}
+                  />
+                </Suspense>
+              )}
+
+              {settingsTab === 'dict' && (
+                <Suspense fallback={null}>
+                  <ReaderDictionaryPanel
+                    dictPrefs={dictPrefs}
+                    onUpdateDictPrefs={(next) => {
+                      setDictPrefs(next);
+                      saveDictPrefs(next);
+                    }}
+                    themeStyle={themeStyle}
+                    onDictsChanged={setInstalledDicts}
                   />
                 </Suspense>
               )}
@@ -11273,6 +11438,39 @@ export const JapaneseNovelReaderModal: React.FC<
             Jisho
           </a>
         </div>
+      )}
+
+      {/* HACHIDORI / YOMITAN OFFLINE DICTIONARY LOOKUP POPUP */}
+      {activeDictLookup && (
+        <ReaderDictPopup
+          lookup={activeDictLookup}
+          panelClassName={themeStyle.panel}
+          subtleBtnClass={themeStyle.subtleBtn}
+          mutedTextClass={themeStyle.mutedText}
+          onSetStatus={(lemma, st) => {
+            setWordVocabStatus(lemma, st);
+            setActiveDictLookup((prev) =>
+              prev ? { ...prev, selectedStatus: st } : null
+            );
+          }}
+          onSpeakWord={(text) => {
+            setAudioDockMounted(true);
+            setOneShotSpeakRequest({ id: Date.now(), text });
+          }}
+          onAskAi={(sentence) => {
+            setAiTutorTarget({
+              sentence,
+              contextParagraph: '',
+              token: Date.now(),
+            });
+          }}
+          onOpenDictSettings={() => {
+            setActiveDictLookup(null);
+            setSettingsTab('dict');
+            setShowSettings(true);
+          }}
+          onClose={() => setActiveDictLookup(null)}
+        />
       )}
 
       {/* WORD INSPECTOR POPOVER (STATUS / POS / PITCH) */}

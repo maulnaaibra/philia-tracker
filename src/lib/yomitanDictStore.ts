@@ -1,0 +1,1361 @@
+import { katakanaToHiragana } from './japaneseCoreLexicon';
+
+export const DICT_DB_NAME = 'philia_yomitan_dict_db';
+const DICT_DB_VERSION = 1;
+const STORE_DICTS = 'dicts';
+const STORE_TERMS = 'terms';
+const STORE_META = 'meta';
+
+export const DICT_PREFS_KEY = 'philia_dict_prefs_v1';
+export const DICT_UPDATED_EVENT = 'philia:dict-updated';
+
+export type DictLookupTrigger = 'click' | 'shift-hover' | 'hover' | 'off';
+
+export interface DictPrefs {
+  lookupTrigger: DictLookupTrigger;
+  maxResults: number;
+}
+
+export const DEFAULT_DICT_PREFS: DictPrefs = {
+  lookupTrigger: 'click',
+  maxResults: 12,
+};
+
+export interface InstalledDictionary {
+  id: string;
+  title: string;
+  revision: string;
+  author: string;
+  description: string;
+  attribution: string;
+  termCount: number;
+  metaCount: number;
+  keyCount: number;
+  sizeBytes: number;
+  enabled: boolean;
+  priority: number; // smaller = higher priority
+  kind: 'term' | 'pitch' | 'freq' | 'mixed';
+  importedAt: number;
+}
+
+/** Compact tuple stored in IndexedDB to minimize space & parse overhead:
+ * [expression, reading, tags, rules, score, glossary[]]
+ */
+type CompactTermEntry = [
+  expression: string,
+  reading: string,
+  tags: string,
+  rules: string,
+  score: number,
+  glossary: string[],
+];
+
+/** Compact meta entry stored in IndexedDB:
+ * type 'p' = pitch ([reading, 'p', positionNum])
+ * type 'f' = freq  ([reading, 'f', label])
+ */
+type CompactMetaEntry = [reading: string, kind: 'p' | 'f', value: string | number];
+
+interface TermBucketRow {
+  dictId: string;
+  k: string;
+  v: CompactTermEntry[];
+}
+
+interface MetaBucketRow {
+  dictId: string;
+  k: string;
+  v: CompactMetaEntry[];
+}
+
+export interface DictLookupEntry {
+  expression: string;
+  reading: string;
+  matchedSurface: string;
+  dictId: string;
+  dictTitle: string;
+  dictPriority: number;
+  tags: string[];
+  rules: string[];
+  score: number;
+  glossary: string[];
+  pitches: number[];
+  freqs: string[];
+  deinflectNote?: string;
+}
+
+export interface DictLookupResult {
+  queryText: string;
+  matchedText: string;
+  candidates: string[];
+  entries: DictLookupEntry[];
+  elapsedMs: number;
+}
+
+export interface DictImportProgress {
+  phase: 'reading' | 'parsing' | 'saving' | 'done';
+  message: string;
+  pct: number;
+  entriesSoFar: number;
+}
+
+export function loadDictPrefs(): DictPrefs {
+  try {
+    const raw = localStorage.getItem(DICT_PREFS_KEY);
+    if (!raw) return DEFAULT_DICT_PREFS;
+    const parsed = JSON.parse(raw) as Partial<DictPrefs>;
+    const trigger: DictLookupTrigger =
+      parsed.lookupTrigger === 'click' ||
+      parsed.lookupTrigger === 'shift-hover' ||
+      parsed.lookupTrigger === 'hover' ||
+      parsed.lookupTrigger === 'off'
+        ? parsed.lookupTrigger
+        : DEFAULT_DICT_PREFS.lookupTrigger;
+    const maxResults =
+      typeof parsed.maxResults === 'number' && Number.isFinite(parsed.maxResults)
+        ? Math.min(30, Math.max(4, Math.round(parsed.maxResults)))
+        : DEFAULT_DICT_PREFS.maxResults;
+    return { lookupTrigger: trigger, maxResults };
+  } catch {
+    return DEFAULT_DICT_PREFS;
+  }
+}
+
+export function saveDictPrefs(prefs: DictPrefs): void {
+  try {
+    localStorage.setItem(DICT_PREFS_KEY, JSON.stringify(prefs));
+    window.dispatchEvent(new CustomEvent(DICT_UPDATED_EVENT));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function emitDictUpdated(): void {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(DICT_UPDATED_EVENT));
+  }
+}
+
+let cachedDbPromise: Promise<IDBDatabase> | null = null;
+
+function openDictDb(): Promise<IDBDatabase> {
+  if (cachedDbPromise) return cachedDbPromise;
+  cachedDbPromise = new Promise<IDBDatabase>((resolve, reject) => {
+    if (typeof indexedDB === 'undefined') {
+      cachedDbPromise = null;
+      reject(new Error('Browser ini tidak mendukung IndexedDB untuk kamus.'));
+      return;
+    }
+    const req = indexedDB.open(DICT_DB_NAME, DICT_DB_VERSION);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(STORE_DICTS)) {
+        db.createObjectStore(STORE_DICTS, { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains(STORE_TERMS)) {
+        const s = db.createObjectStore(STORE_TERMS, { keyPath: ['dictId', 'k'] });
+        s.createIndex('by_k', 'k', { unique: false });
+        s.createIndex('by_dict', 'dictId', { unique: false });
+      }
+      if (!db.objectStoreNames.contains(STORE_META)) {
+        const s = db.createObjectStore(STORE_META, { keyPath: ['dictId', 'k'] });
+        s.createIndex('by_k', 'k', { unique: false });
+        s.createIndex('by_dict', 'dictId', { unique: false });
+      }
+    };
+    req.onsuccess = () => {
+      const db = req.result;
+      db.onversionchange = () => {
+        db.close();
+        cachedDbPromise = null;
+      };
+      resolve(db);
+    };
+    req.onerror = () => {
+      cachedDbPromise = null;
+      reject(req.error ?? new Error('Gagal membuka database kamus lokal.'));
+    };
+  });
+  return cachedDbPromise;
+}
+
+export async function listInstalledDictionaries(): Promise<InstalledDictionary[]> {
+  try {
+    const db = await openDictDb();
+    return await new Promise<InstalledDictionary[]>((resolve) => {
+      const tx = db.transaction(STORE_DICTS, 'readonly');
+      const req = tx.objectStore(STORE_DICTS).getAll();
+      req.onsuccess = () => {
+        const list = ((req.result as InstalledDictionary[]) ?? []).sort(
+          (a, b) => a.priority - b.priority || a.importedAt - b.importedAt
+        );
+        resolve(list);
+      };
+      req.onerror = () => resolve([]);
+    });
+  } catch {
+    return [];
+  }
+}
+
+export async function updateDictionaryMeta(
+  dictId: string,
+  patch: Partial<Pick<InstalledDictionary, 'enabled' | 'priority'>>
+): Promise<InstalledDictionary[]> {
+  const db = await openDictDb();
+  const list = await listInstalledDictionaries();
+  const target = list.find((d) => d.id === dictId);
+  if (!target) return list;
+  const updated: InstalledDictionary = { ...target, ...patch };
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(STORE_DICTS, 'readwrite');
+    tx.objectStore(STORE_DICTS).put(updated);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error ?? new Error('Gagal memperbarui kamus.'));
+  });
+  emitDictUpdated();
+  return listInstalledDictionaries();
+}
+
+export async function reorderDictionary(
+  dictId: string,
+  direction: -1 | 1
+): Promise<InstalledDictionary[]> {
+  const list = await listInstalledDictionaries();
+  const idx = list.findIndex((d) => d.id === dictId);
+  const nextIdx = idx + direction;
+  if (idx < 0 || nextIdx < 0 || nextIdx >= list.length) return list;
+  const reordered = [...list];
+  const [moved] = reordered.splice(idx, 1);
+  reordered.splice(nextIdx, 0, moved);
+  const db = await openDictDb();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(STORE_DICTS, 'readwrite');
+    const store = tx.objectStore(STORE_DICTS);
+    reordered.forEach((d, i) => {
+      store.put({ ...d, priority: i });
+    });
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error ?? new Error('Gagal mengurutkan kamus.'));
+  });
+  emitDictUpdated();
+  return listInstalledDictionaries();
+}
+
+async function deleteStoreEntriesByDict(
+  db: IDBDatabase,
+  storeName: string,
+  dictId: string
+): Promise<void> {
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(storeName, 'readwrite');
+    const store = tx.objectStore(storeName);
+    const idx = store.index('by_dict');
+    const req = idx.openKeyCursor(IDBKeyRange.only(dictId));
+    req.onsuccess = () => {
+      const cursor = req.result;
+      if (cursor) {
+        store.delete(cursor.primaryKey);
+        cursor.continue();
+      }
+    };
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error ?? new Error(`Gagal menghapus ${storeName}.`));
+  });
+}
+
+export async function deleteInstalledDictionary(dictId: string): Promise<void> {
+  const db = await openDictDb();
+  await deleteStoreEntriesByDict(db, STORE_TERMS, dictId);
+  await deleteStoreEntriesByDict(db, STORE_META, dictId);
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(STORE_DICTS, 'readwrite');
+    tx.objectStore(STORE_DICTS).delete(dictId);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error ?? new Error('Gagal menghapus kamus.'));
+  });
+  emitDictUpdated();
+}
+
+// === STRUCTURED GLOSSARY EXTRACTION (Yomitan v1/v3 + Jitendex + JMdict) ===
+
+function extractStructuredNodeText(node: unknown, out: string[], inlineBuf: string[]): void {
+  if (node == null) return;
+  if (typeof node === 'string' || typeof node === 'number') {
+    inlineBuf.push(String(node));
+    return;
+  }
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      extractStructuredNodeText(child, out, inlineBuf);
+    }
+    return;
+  }
+  if (typeof node !== 'object') return;
+  const obj = node as Record<string, unknown>;
+  if (obj.type === 'image') return;
+  if (obj.type === 'structured-content') {
+    extractStructuredNodeText(obj.content, out, inlineBuf);
+    return;
+  }
+  const tag = typeof obj.tag === 'string' ? obj.tag.toLowerCase() : '';
+  const data = obj.data && typeof obj.data === 'object' ? (obj.data as Record<string, unknown>) : null;
+  const contentType = typeof data?.content === 'string' ? data.content : '';
+  // Skip noisy attribution/example/extra links inside Jitendex structured content
+  if (contentType === 'attribution' || contentType === 'backlink' || tag === 'rt' || tag === 'rp') {
+    return;
+  }
+  if (tag === 'br') {
+    const line = inlineBuf.join('').replace(/\s+/g, ' ').trim();
+    if (line) out.push(line);
+    inlineBuf.length = 0;
+    return;
+  }
+  const isBlock =
+    tag === 'li' ||
+    tag === 'div' ||
+    tag === 'p' ||
+    tag === 'tr' ||
+    tag === 'ul' ||
+    tag === 'ol' ||
+    tag === 'table' ||
+    tag === 'details' ||
+    tag === 'summary';
+  if (isBlock) {
+    const prev = inlineBuf.join('').replace(/\s+/g, ' ').trim();
+    if (prev) out.push(prev);
+    inlineBuf.length = 0;
+    const childBuf: string[] = [];
+    extractStructuredNodeText(obj.content, out, childBuf);
+    const line = childBuf.join('').replace(/\s+/g, ' ').trim();
+    if (line) {
+      if (tag === 'li' && contentType !== 'glossary' && out.length > 0 && line.length > 1) {
+        out.push(line);
+      } else {
+        out.push(line);
+      }
+    }
+    return;
+  }
+  if (tag === 'ruby' && obj.content) {
+    extractStructuredNodeText(obj.content, out, inlineBuf);
+    return;
+  }
+  extractStructuredNodeText(obj.content, out, inlineBuf);
+  if (tag === 'td' || tag === 'th') {
+    inlineBuf.push(' ');
+  }
+}
+
+function extractGlossaryLines(rawGlossary: unknown): string[] {
+  if (!Array.isArray(rawGlossary)) {
+    if (typeof rawGlossary === 'string' && rawGlossary.trim()) {
+      return [rawGlossary.trim().slice(0, 420)];
+    }
+    return [];
+  }
+  const out: string[] = [];
+  for (const item of rawGlossary) {
+    if (typeof item === 'string') {
+      const clean = item.replace(/\s+/g, ' ').trim();
+      if (clean) out.push(clean);
+    } else if (Array.isArray(item)) {
+      // Yomitan deinflection tuple [target, [rules...]]
+      if (typeof item[0] === 'string' && item[0].trim()) {
+        out.push(item[0].trim());
+      }
+    } else if (item && typeof item === 'object') {
+      const buf: string[] = [];
+      extractStructuredNodeText(item, out, buf);
+      const tail = buf.join('').replace(/\s+/g, ' ').trim();
+      if (tail) out.push(tail);
+    }
+    if (out.length >= 10) break;
+  }
+  // Deduplicate & trim noisy single-char separators
+  const seen = new Set<string>();
+  const finalLines: string[] = [];
+  for (const line of out) {
+    const clean = line.replace(/\s{2,}/g, ' ').trim();
+    if (!clean || clean === '·' || clean === ',' || clean === ';') continue;
+    if (seen.has(clean)) continue;
+    seen.add(clean);
+    finalLines.push(clean.length > 360 ? `${clean.slice(0, 357)}…` : clean);
+    if (finalLines.length >= 8) break;
+  }
+  return finalLines;
+}
+
+function yieldToUi(): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, 0));
+}
+
+async function putChunk<T>(
+  db: IDBDatabase,
+  storeName: string,
+  rows: T[]
+): Promise<void> {
+  if (rows.length === 0) return;
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(storeName, 'readwrite');
+    const store = tx.objectStore(storeName);
+    for (const row of rows) {
+      store.put(row);
+    }
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error ?? new Error(`Gagal menyimpan data ${storeName}.`));
+  });
+}
+
+function parseFreqDisplay(rawData: unknown): string | null {
+  if (typeof rawData === 'number' && Number.isFinite(rawData)) {
+    return String(rawData);
+  }
+  if (typeof rawData === 'string' && rawData.trim()) {
+    return rawData.trim().slice(0, 24);
+  }
+  if (rawData && typeof rawData === 'object') {
+    const o = rawData as {
+      displayValue?: unknown;
+      value?: unknown;
+      frequency?: unknown;
+    };
+    if (typeof o.displayValue === 'string' && o.displayValue.trim()) {
+      return o.displayValue.trim().slice(0, 24);
+    }
+    if (typeof o.value === 'number' && Number.isFinite(o.value)) {
+      return String(o.value);
+    }
+    if (o.frequency !== undefined) {
+      return parseFreqDisplay(o.frequency);
+    }
+  }
+  return null;
+}
+
+function extractPitchPositions(rawData: unknown): number[] {
+  if (!rawData || typeof rawData !== 'object') return [];
+  const o = rawData as { pitches?: unknown };
+  if (!Array.isArray(o.pitches)) return [];
+  const out: number[] = [];
+  for (const p of o.pitches) {
+    if (!p || typeof p !== 'object') continue;
+    const pos = (p as { position?: unknown }).position;
+    if (typeof pos === 'number' && Number.isFinite(pos) && pos >= 0) {
+      out.push(Math.round(pos));
+    }
+  }
+  return out;
+}
+
+export async function importYomitanDictionaryZip(
+  file: File,
+  onProgress?: (progress: DictImportProgress) => void
+): Promise<InstalledDictionary> {
+  if (!file.name.toLowerCase().endsWith('.zip')) {
+    throw new Error(
+      'Format kamus harus arsip .zip format Yomitan/Yomichan/Hachidori (contoh: JMdict_english.zip atau Jitendex.zip).'
+    );
+  }
+
+  onProgress?.({
+    phase: 'reading',
+    message: `Membuka arsip ${file.name}...`,
+    pct: 5,
+    entriesSoFar: 0,
+  });
+
+  const JSZip = (await import('jszip')).default;
+  const zip = await JSZip.loadAsync(file);
+
+  const indexFile = zip.file('index.json') ?? zip.file(/(^|\/)index\.json$/i)[0];
+  if (!indexFile) {
+    throw new Error(
+      'File index.json tidak ditemukan di dalam .zip. Pastikan file ini kamus format Yomitan/Hachidori (jangan di-unzip).'
+    );
+  }
+
+  let indexJson: Record<string, unknown>;
+  try {
+    indexJson = JSON.parse(await indexFile.async('string')) as Record<string, unknown>;
+  } catch {
+    throw new Error('File index.json di dalam kamus tidak valid.');
+  }
+
+  const title =
+    typeof indexJson.title === 'string' && indexJson.title.trim()
+      ? indexJson.title.trim()
+      : file.name.replace(/\.zip$/i, '');
+  const revision =
+    typeof indexJson.revision === 'string' || typeof indexJson.revision === 'number'
+      ? String(indexJson.revision)
+      : '1';
+  const author = typeof indexJson.author === 'string' ? indexJson.author.trim() : '';
+  const description =
+    typeof indexJson.description === 'string' ? indexJson.description.trim() : '';
+  const attribution =
+    typeof indexJson.attribution === 'string' ? indexJson.attribution.trim() : '';
+
+  const allEntries = Object.keys(zip.files).filter((name) => !zip.files[name].dir);
+  const termBanks = allEntries
+    .filter((name) => /(^|\/)term_bank_\d+\.json$/i.test(name))
+    .sort();
+  const metaBanks = allEntries
+    .filter((name) => /(^|\/)term_meta_bank_\d+\.json$/i.test(name))
+    .sort();
+
+  if (termBanks.length === 0 && metaBanks.length === 0) {
+    throw new Error(
+      'Tidak ditemukan file term_bank_*.json atau term_meta_bank_*.json di dalam arsip kamus ini.'
+    );
+  }
+
+  const existingDicts = await listInstalledDictionaries();
+  const dictId = `dict-${title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 28) || 'yomitan'}-${Date.now().toString(36)}`;
+  const nextPriority = existingDicts.length;
+
+  const db = await openDictDb();
+  const termBuckets = new Map<string, CompactTermEntry[]>();
+  const metaBuckets = new Map<string, CompactMetaEntry[]>();
+
+  let termCount = 0;
+  let metaCount = 0;
+  let hasPitch = false;
+  let hasFreq = false;
+  const totalBanks = termBanks.length + metaBanks.length;
+  let doneBanks = 0;
+
+  const addTerm = (key: string, entry: CompactTermEntry) => {
+    if (!key) return;
+    let bucket = termBuckets.get(key);
+    if (!bucket) {
+      bucket = [];
+      termBuckets.set(key, bucket);
+    }
+    if (bucket.length < 24) {
+      bucket.push(entry);
+    }
+  };
+
+  const addMeta = (key: string, entry: CompactMetaEntry) => {
+    if (!key) return;
+    let bucket = metaBuckets.get(key);
+    if (!bucket) {
+      bucket = [];
+      metaBuckets.set(key, bucket);
+    }
+    if (bucket.length < 16) {
+      bucket.push(entry);
+    }
+  };
+
+  for (const bankName of termBanks) {
+    doneBanks += 1;
+    const pct = 10 + Math.round((doneBanks / Math.max(1, totalBanks)) * 55);
+    onProgress?.({
+      phase: 'parsing',
+      message: `Membaca ${bankName.split('/').pop()} (${doneBanks}/${totalBanks})...`,
+      pct,
+      entriesSoFar: termCount + metaCount,
+    });
+    const rawText = await zip.file(bankName)!.async('string');
+    const rows = JSON.parse(rawText) as unknown[];
+    if (Array.isArray(rows)) {
+      for (const row of rows) {
+        if (!Array.isArray(row) || row.length < 6) continue;
+        const expression = String(row[0] ?? '').trim();
+        if (!expression) continue;
+        const reading = String(row[1] ?? '').trim();
+        const tags = String(row[2] ?? '').trim();
+        const rules = String(row[3] ?? '').trim();
+        const score =
+          typeof row[4] === 'number' && Number.isFinite(row[4]) ? row[4] : 0;
+        const glossary = extractGlossaryLines(row[5]);
+        if (glossary.length === 0) continue;
+
+        const compact: CompactTermEntry = [
+          expression,
+          reading,
+          tags,
+          rules,
+          score,
+          glossary,
+        ];
+        addTerm(expression, compact);
+        if (reading && reading !== expression) {
+          addTerm(reading, compact);
+          const hira = katakanaToHiragana(reading);
+          if (hira && hira !== reading && hira !== expression) {
+            addTerm(hira, compact);
+          }
+        }
+        termCount += 1;
+      }
+    }
+    await yieldToUi();
+  }
+
+  for (const bankName of metaBanks) {
+    doneBanks += 1;
+    const pct = 10 + Math.round((doneBanks / Math.max(1, totalBanks)) * 55);
+    onProgress?.({
+      phase: 'parsing',
+      message: `Membaca metadata ${bankName.split('/').pop()} (${doneBanks}/${totalBanks})...`,
+      pct,
+      entriesSoFar: termCount + metaCount,
+    });
+    const rawText = await zip.file(bankName)!.async('string');
+    const rows = JSON.parse(rawText) as unknown[];
+    if (Array.isArray(rows)) {
+      for (const row of rows) {
+        if (!Array.isArray(row) || row.length < 3) continue;
+        const expression = String(row[0] ?? '').trim();
+        const mode = String(row[1] ?? '').trim();
+        const rawData = row[2];
+        if (!expression) continue;
+        if (mode === 'pitch') {
+          const reading =
+            rawData && typeof rawData === 'object'
+              ? String((rawData as { reading?: unknown }).reading ?? '').trim()
+              : '';
+          const positions = extractPitchPositions(rawData);
+          if (positions.length > 0) {
+            hasPitch = true;
+            for (const pos of positions) {
+              addMeta(expression, [reading, 'p', pos]);
+            }
+            metaCount += 1;
+          }
+        } else if (mode === 'freq') {
+          let reading = '';
+          let freqLabel: string | null = null;
+          if (rawData && typeof rawData === 'object' && 'reading' in rawData) {
+            reading = String((rawData as { reading?: unknown }).reading ?? '').trim();
+            freqLabel = parseFreqDisplay((rawData as { frequency?: unknown }).frequency);
+          } else {
+            freqLabel = parseFreqDisplay(rawData);
+          }
+          if (freqLabel) {
+            hasFreq = true;
+            addMeta(expression, [reading, 'f', freqLabel]);
+            metaCount += 1;
+          }
+        }
+      }
+    }
+    await yieldToUi();
+  }
+
+  const totalKeys = termBuckets.size + metaBuckets.size;
+  if (totalKeys === 0) {
+    throw new Error('Tidak ada entri kamus yang bisa dibaca dari file ini.');
+  }
+
+  const CHUNK_SIZE = 2800;
+  let savedKeys = 0;
+  let batch: TermBucketRow[] = [];
+  for (const [k, v] of termBuckets.entries()) {
+    batch.push({ dictId, k, v });
+    if (batch.length >= CHUNK_SIZE) {
+      await putChunk(db, STORE_TERMS, batch);
+      savedKeys += batch.length;
+      batch = [];
+      onProgress?.({
+        phase: 'saving',
+        message: `Menyimpan indeks kata (${savedKeys.toLocaleString('id-ID')} / ${totalKeys.toLocaleString('id-ID')})...`,
+        pct: 66 + Math.round((savedKeys / Math.max(1, totalKeys)) * 30),
+        entriesSoFar: termCount + metaCount,
+      });
+      await yieldToUi();
+    }
+  }
+  if (batch.length > 0) {
+    await putChunk(db, STORE_TERMS, batch);
+    savedKeys += batch.length;
+    batch = [];
+  }
+
+  let metaBatch: MetaBucketRow[] = [];
+  for (const [k, v] of metaBuckets.entries()) {
+    metaBatch.push({ dictId, k, v });
+    if (metaBatch.length >= CHUNK_SIZE) {
+      await putChunk(db, STORE_META, metaBatch);
+      savedKeys += metaBatch.length;
+      metaBatch = [];
+      onProgress?.({
+        phase: 'saving',
+        message: `Menyimpan pitch/frekuensi (${savedKeys.toLocaleString('id-ID')} / ${totalKeys.toLocaleString('id-ID')})...`,
+        pct: 66 + Math.round((savedKeys / Math.max(1, totalKeys)) * 30),
+        entriesSoFar: termCount + metaCount,
+      });
+      await yieldToUi();
+    }
+  }
+  if (metaBatch.length > 0) {
+    await putChunk(db, STORE_META, metaBatch);
+    savedKeys += metaBatch.length;
+  }
+
+  const kind: InstalledDictionary['kind'] =
+    termCount > 0 && metaCount > 0
+      ? 'mixed'
+      : termCount > 0
+        ? 'term'
+        : hasPitch && !hasFreq
+          ? 'pitch'
+          : hasPitch && hasFreq
+            ? 'mixed'
+            : 'freq';
+
+  const record: InstalledDictionary = {
+    id: dictId,
+    title,
+    revision,
+    author,
+    description,
+    attribution,
+    termCount,
+    metaCount,
+    keyCount: totalKeys,
+    sizeBytes: file.size,
+    enabled: true,
+    priority: nextPriority,
+    kind,
+    importedAt: Date.now(),
+  };
+
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(STORE_DICTS, 'readwrite');
+    tx.objectStore(STORE_DICTS).put(record);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error ?? new Error('Gagal menyimpan info kamus.'));
+  });
+
+  onProgress?.({
+    phase: 'done',
+    message:
+      termCount > 0
+        ? `Selesai! ${termCount.toLocaleString('id-ID')} kata berhasil dimuat.`
+        : `Selesai! ${metaCount.toLocaleString('id-ID')} metadata (pitch/freq) berhasil dimuat.`,
+    pct: 100,
+    entriesSoFar: termCount + metaCount,
+  });
+
+  emitDictUpdated();
+  return record;
+}
+
+// === JAPANESE DEINFLECTOR (multi-step, Hachidori / Yomitan-style) ===
+
+interface DeinflectCandidate {
+  term: string;
+  note?: string;
+}
+
+const SIMPLE_DEINFLECT_RULES: Array<[suffix: string, add: string, note: string]> = [
+  // Polite & continuous compound
+  ['ませんでした', 'る', 'lampau negatif sopan'],
+  ['ませんでした', 'う', 'lampau negatif sopan'],
+  ['ませんでした', 'く', 'lampau negatif sopan'],
+  ['ませんでした', 'ぐ', 'lampau negatif sopan'],
+  ['ませんでした', 'す', 'lampau negatif sopan'],
+  ['ませんでした', 'つ', 'lampau negatif sopan'],
+  ['ませんでした', 'ぬ', 'lampau negatif sopan'],
+  ['ませんでした', 'ぶ', 'lampau negatif sopan'],
+  ['ませんでした', 'む', 'lampau negatif sopan'],
+  ['していました', 'する', '～ていた sopan'],
+  ['しています', 'する', '～ている sopan'],
+  ['していた', 'する', '～ていた'],
+  ['している', 'する', '～ている'],
+  ['してる', 'する', '～てる'],
+  ['してた', 'する', '～てた'],
+  ['しました', 'する', 'lampau sopan'],
+  ['しません', 'する', 'negatif sopan'],
+  ['しない', 'する', 'negatif'],
+  ['しなかった', 'する', 'lampau negatif'],
+  ['したい', 'する', 'keinginan ～たい'],
+  ['したかった', 'する', 'lampau ～たい'],
+  ['して', 'する', 'bentuk ～て'],
+  ['した', 'する', 'bentuk lampau'],
+  ['します', 'する', 'bentuk sopan'],
+  ['される', 'する', 'pasif'],
+  ['された', 'する', 'pasif lampau'],
+  ['させる', 'する', 'kausatif'],
+  ['させた', 'する', 'kausatif lampau'],
+  ['できない', 'できる', 'negatif'],
+  ['できた', 'できる', 'lampau'],
+  ['できます', 'できる', 'sopan'],
+  // Te-iru / te-shimau / chau / etc.
+  ['ていました', 'て', '～ていた sopan'],
+  ['ています', 'て', '～ている sopan'],
+  ['ていた', 'て', '～ていた'],
+  ['ている', 'て', '～ている'],
+  ['てる', 'て', '～てる'],
+  ['てた', 'て', '～てた'],
+  ['てしまう', 'て', '～てしまう'],
+  ['てしまった', 'て', '～てしまった'],
+  ['ちゃった', 'て', '～ちゃった'],
+  ['ちゃう', 'て', '～ちゃう'],
+  ['でいました', 'で', '～でいた sopan'],
+  ['でいます', 'で', '～でいる sopan'],
+  ['でいた', 'で', '～でいた'],
+  ['でいる', 'で', '～でいる'],
+  ['でる', 'で', '～でる'],
+  ['でた', 'で', '～でた'],
+  ['じゃった', 'で', '～じゃった'],
+  ['じゃう', 'で', '～じゃう'],
+  ['ておく', 'て', '～ておく'],
+  ['ておいた', 'て', '～ておいた'],
+  ['てある', 'て', '～てある'],
+  ['てみる', 'て', '～てみる'],
+  ['てみた', 'て', '～てみた'],
+  ['てくる', 'て', '～てくる'],
+  ['てきた', 'て', '～てきた'],
+  ['ていく', 'て', '～ていく'],
+  ['ていった', 'て', '～ていった'],
+  ['てくれ', 'て', '～てくれ'],
+  ['てくれる', 'て', '～てくれる'],
+  ['てくれた', 'て', '～てくれた'],
+  ['てもらう', 'て', '～てもらう'],
+  ['てほしい', 'て', '～てほしい'],
+  ['ながら', 'る', 'sambil ～ながら'],
+  ['ながら', 'い', 'sambil ～ながら'],
+  // Ichidan / Godan past, te, neg, masu, potential, passive, causative
+  ['ました', 'る', 'lampau sopan'],
+  ['ました', 'う', 'lampau sopan'],
+  ['ました', 'く', 'lampau sopan'],
+  ['ました', 'ぐ', 'lampau sopan'],
+  ['ました', 'す', 'lampau sopan'],
+  ['ました', 'つ', 'lampau sopan'],
+  ['ました', 'ぬ', 'lampau sopan'],
+  ['ました', 'ぶ', 'lampau sopan'],
+  ['ました', 'む', 'lampau sopan'],
+  ['ません', 'る', 'negatif sopan'],
+  ['ます', 'る', 'bentuk sopan'],
+  ['ます', 'い', 'bentuk sopan'],
+  ['かった', 'い', 'lampau adj-い'],
+  ['くなかった', 'い', 'negatif lampau adj-い'],
+  ['くない', 'い', 'negatif adj-い'],
+  ['くて', 'い', 'bentuk ～て adj-い'],
+  ['ければ', 'い', 'kondisional adj-い'],
+  ['すぎる', 'い', 'terlalu ～すぎる'],
+  ['すぎた', 'い', 'terlalu ～すぎた'],
+  ['く', 'い', 'adverbia adj-い'],
+  ['さ', 'い', 'nomina ～さ'],
+  ['なかった', 'る', 'lampau negatif'],
+  ['なかった', 'う', 'lampau negatif'],
+  ['なかった', 'く', 'lampau negatif'],
+  ['なかった', 'ぐ', 'lampau negatif'],
+  ['なかった', 'す', 'lampau negatif'],
+  ['なかった', 'つ', 'lampau negatif'],
+  ['なかった', 'ぶ', 'lampau negatif'],
+  ['なかった', 'む', 'lampau negatif'],
+  ['ない', 'る', 'bentuk negatif'],
+  ['ない', 'う', 'bentuk negatif'],
+  ['ず', 'る', 'negatif ～ず'],
+  ['ぬ', 'る', 'negatif ～ぬ'],
+  ['たくなかった', 'る', 'negatif lampau ～たい'],
+  ['たくない', 'る', 'negatif ～たい'],
+  ['たかった', 'る', 'lampau ～たい'],
+  ['たい', 'る', 'keinginan ～たい'],
+  ['たい', 'う', 'keinginan ～たい'],
+  ['たい', 'く', 'keinginan ～たい'],
+  ['たい', 'ぐ', 'keinginan ～たい'],
+  ['たい', 'す', 'keinginan ～たい'],
+  ['たい', 'つ', 'keinginan ～たい'],
+  ['たい', 'ぶ', 'keinginan ～たい'],
+  ['たい', 'む', 'keinginan ～たい'],
+  ['られる', 'る', 'pasif/potensial'],
+  ['られた', 'る', 'pasif/potensial'],
+  ['られない', 'る', 'pasif/potensial neg'],
+  ['させる', 'る', 'kausatif'],
+  ['させた', 'る', 'kausatif'],
+  ['れる', 'る', 'pasif'],
+  ['れた', 'る', 'pasif lampau'],
+  ['れた', 'う', 'pasif lampau'],
+  ['れた', 'く', 'pasif lampau'],
+  ['れた', 'ぐ', 'pasif lampau'],
+  ['れた', 'す', 'pasif lampau'],
+  ['れた', 'つ', 'pasif lampau'],
+  ['れた', 'ぶ', 'pasif lampau'],
+  ['れた', 'む', 'pasif lampau'],
+  ['せた', 'る', 'kausatif lampau'],
+  ['せる', 'る', 'kausatif'],
+  ['った', 'う', 'bentuk lampau'],
+  ['った', 'つ', 'bentuk lampau'],
+  ['った', 'る', 'bentuk lampau'],
+  ['って', 'う', 'bentuk ～て'],
+  ['って', 'つ', 'bentuk ～て'],
+  ['って', 'る', 'bentuk ～て'],
+  ['いた', 'く', 'bentuk lampau'],
+  ['いて', 'く', 'bentuk ～て'],
+  ['いだ', 'ぐ', 'bentuk lampau'],
+  ['いで', 'ぐ', 'bentuk ～て'],
+  ['んだ', 'む', 'bentuk lampau'],
+  ['んだ', 'ぶ', 'bentuk lampau'],
+  ['んだ', 'ぬ', 'bentuk lampau'],
+  ['んで', 'む', 'bentuk ～て'],
+  ['んで', 'ぶ', 'bentuk ～て'],
+  ['んで', 'ぬ', 'bentuk ～て'],
+  ['した', 'す', 'bentuk lampau'],
+  ['して', 'す', 'bentuk ～て'],
+  ['た', 'る', 'bentuk lampau'],
+  ['て', 'る', 'bentuk ～て'],
+  ['った', 'いく', 'lampau 行く'],
+  ['って', 'いく', '～て 行く'],
+  ['きた', 'くる', 'lampau 来る'],
+  ['きて', 'くる', '～て 来る'],
+  ['来た', '来る', 'lampau'],
+  ['来て', '来る', '～て'],
+  ['来ない', '来る', 'negatif'],
+  ['来ます', '来る', 'sopan'],
+  ['行っ', '行く', 'stem'],
+  ['たら', 'る', 'kondisional ～たら'],
+  ['たら', 'た', 'kondisional ～たら'],
+  ['だら', 'だ', 'kondisional ～だら'],
+  ['えば', 'う', 'kondisional ～ば'],
+  ['けば', 'く', 'kondisional ～ば'],
+  ['げば', 'ぐ', 'kondisional ～ば'],
+  ['せば', 'す', 'kondisional ～ば'],
+  ['てば', 'つ', 'kondisional ～ば'],
+  ['ねば', 'ぬ', 'kondisional ～ば'],
+  ['べば', 'ぶ', 'kondisional ～ば'],
+  ['めば', 'む', 'kondisional ～ば'],
+  ['れば', 'る', 'kondisional ～ば'],
+  ['おう', 'う', 'ajakan ～おう'],
+  ['こう', 'く', 'ajakan ～おう'],
+  ['ごう', 'ぐ', 'ajakan ～おう'],
+  ['そう', 'す', 'ajakan ～おう'],
+  ['とう', 'つ', 'ajakan ～おう'],
+  ['のう', 'ぬ', 'ajakan ～おう'],
+  ['ぼう', 'ぶ', 'ajakan ～おう'],
+  ['もう', 'む', 'ajakan ～おう'],
+  ['よう', 'る', 'ajakan ～よう'],
+  ['ろう', 'る', 'ajakan ～ろう'],
+  ['える', 'う', 'potensial'],
+  ['ける', 'く', 'potensial'],
+  ['げる', 'ぐ', 'potensial'],
+  ['せる', 'す', 'potensial'],
+  ['てる', 'つ', 'potensial'],
+  ['ねる', 'ぬ', 'potensial'],
+  ['べる', 'ぶ', 'potensial'],
+  ['める', 'む', 'potensial'],
+  ['れる', 'る', 'potensial'],
+  ['かない', 'く', 'negatif'],
+  ['がない', 'ぐ', 'negatif'],
+  ['さない', 'す', 'negatif'],
+  ['たない', 'つ', 'negatif'],
+  ['なない', 'ぬ', 'negatif'],
+  ['ばない', 'ぶ', 'negatif'],
+  ['まない', 'む', 'negatif'],
+  ['らない', 'る', 'negatif'],
+  ['わない', 'う', 'negatif'],
+  ['き', 'く', 'stem'],
+  ['ぎ', 'ぐ', 'stem'],
+  ['し', 'す', 'stem'],
+  ['ち', 'つ', 'stem'],
+  ['び', 'ぶ', 'stem'],
+  ['み', 'む', 'stem'],
+  ['り', 'る', 'stem'],
+  ['い', 'う', 'stem'],
+];
+
+const GODAN_NEGATIVE_MAP: Array<[string, string]> = [
+  ['わか', 'う'],
+  ['か', 'く'],
+  ['が', 'ぐ'],
+  ['さ', 'す'],
+  ['た', 'つ'],
+  ['な', 'ぬ'],
+  ['ば', 'ぶ'],
+  ['ま', 'む'],
+  ['ら', 'る'],
+  ['わ', 'う'],
+];
+
+function generateDeinflections(surface: string): DeinflectCandidate[] {
+  const seen = new Map<string, DeinflectCandidate>();
+  const add = (term: string, note?: string) => {
+    if (!term || seen.has(term)) return;
+    seen.set(term, { term, note });
+  };
+
+  add(surface);
+  const hira = katakanaToHiragana(surface);
+  if (hira && hira !== surface) add(hira);
+
+  // One-step & two-step expansion (handles e.g. 食べていなかった -> 食べて -> 食べる)
+  const queue: Array<{ term: string; depth: number; note?: string }> = [
+    { term: surface, depth: 0 },
+  ];
+  while (queue.length > 0 && seen.size < 42) {
+    const cur = queue.shift()!;
+    if (cur.depth >= 2) continue;
+    for (const [suffix, rep, note] of SIMPLE_DEINFLECT_RULES) {
+      if (
+        cur.term.length > suffix.length &&
+        cur.term.endsWith(suffix)
+      ) {
+        const nextTerm = cur.term.slice(0, -suffix.length) + rep;
+        if (!seen.has(nextTerm)) {
+          const finalNote = cur.note ? `${cur.note}` : note;
+          add(nextTerm, finalNote);
+          queue.push({ term: nextTerm, depth: cur.depth + 1, note: finalNote });
+        }
+      }
+    }
+    // Special godan passive/causative/negative stems: e.g. 殺される -> 殺す, 食べさせ -> 食べる
+    if (cur.term.endsWith('れる') && cur.term.length > 2) {
+      const stem = cur.term.slice(0, -2);
+      for (const [aEnding, dictEnding] of GODAN_NEGATIVE_MAP) {
+        if (stem.endsWith(aEnding) && stem.length > aEnding.length) {
+          add(stem.slice(0, -aEnding.length) + dictEnding, cur.note || 'bentuk pasif');
+        }
+      }
+    }
+    if (cur.term.endsWith('ない') && cur.term.length > 2) {
+      const stem = cur.term.slice(0, -2);
+      for (const [aEnding, dictEnding] of GODAN_NEGATIVE_MAP) {
+        if (stem.endsWith(aEnding) && stem.length >= aEnding.length) {
+          add(stem.slice(0, -aEnding.length) + dictEnding, cur.note || 'bentuk negatif');
+        }
+      }
+    }
+    if (cur.term.endsWith('ます') && cur.term.length > 2) {
+      const stem = cur.term.slice(0, -2);
+      const masuMap: Array<[string, string]> = [
+        ['い', 'う'],
+        ['き', 'く'],
+        ['ぎ', 'ぐ'],
+        ['し', 'す'],
+        ['ち', 'つ'],
+        ['に', 'ぬ'],
+        ['び', 'ぶ'],
+        ['み', 'む'],
+        ['り', 'る'],
+      ];
+      for (const [iEnding, dictEnding] of masuMap) {
+        if (stem.endsWith(iEnding)) {
+          add(stem.slice(0, -iEnding.length) + dictEnding, cur.note || 'bentuk sopan');
+        }
+      }
+    }
+  }
+
+  return Array.from(seen.values());
+}
+
+const STOP_CHAR_RE = /[\s、。．，！？「」『』（）()［］[\]{}〈〉《》・･…―—ｰ\-～〜:;"'`.,!?]/;
+const JP_CHAR_RE = /[\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FAF\u3400-\u4DBF々ヶー]/;
+
+function trimQueryChunk(raw: string): string {
+  const clean = raw.replace(/\r?\n/g, '').trimStart();
+  let out = '';
+  for (let i = 0; i < Math.min(16, clean.length); i += 1) {
+    const ch = clean[i];
+    if (i > 0 && STOP_CHAR_RE.test(ch)) break;
+    out += ch;
+  }
+  return out;
+}
+
+async function getBucketsByKey<T>(
+  db: IDBDatabase,
+  storeName: string,
+  key: string
+): Promise<T[]> {
+  return await new Promise<T[]>((resolve) => {
+    try {
+      const tx = db.transaction(storeName, 'readonly');
+      const idx = tx.objectStore(storeName).index('by_k');
+      const req = idx.getAll(IDBKeyRange.only(key));
+      req.onsuccess = () => resolve((req.result as T[]) ?? []);
+      req.onerror = () => resolve([]);
+    } catch {
+      resolve([]);
+    }
+  });
+}
+
+export async function lookupWordInDictionaries(
+  rawText: string,
+  opts?: { maxResults?: number; exactOnly?: boolean }
+): Promise<DictLookupResult> {
+  const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  const queryText = trimQueryChunk(rawText);
+  if (!queryText) {
+    return { queryText: '', matchedText: '', candidates: [], entries: [], elapsedMs: 0 };
+  }
+
+  const dicts = await listInstalledDictionaries();
+  const enabledDicts = dicts.filter((d) => d.enabled);
+  const enabledById = new Map(enabledDicts.map((d) => [d.id, d]));
+  const hasEnabledTermDict = enabledDicts.some((d) => d.termCount > 0);
+  if (!hasEnabledTermDict) {
+    return {
+      queryText,
+      matchedText: '',
+      candidates: [],
+      entries: [],
+      elapsedMs: 0,
+    };
+  }
+
+  const db = await openDictDb();
+
+  // Generate longest-to-shortest prefixes & deinflections
+  const termToMatches = new Map<
+    string,
+    Array<{ surface: string; note?: string; surfaceLen: number }>
+  >();
+
+  const minLen = 1;
+  const maxLen = opts?.exactOnly ? queryText.length : Math.min(12, queryText.length);
+  const startLen = maxLen;
+  for (let len = startLen; len >= minLen; len -= 1) {
+    const surface = queryText.slice(0, len);
+    if (opts?.exactOnly && len !== queryText.length) continue;
+    const cands = generateDeinflections(surface);
+    for (const c of cands) {
+      let list = termToMatches.get(c.term);
+      if (!list) {
+        list = [];
+        termToMatches.set(c.term, list);
+      }
+      if (!list.some((x) => x.surface === surface)) {
+        list.push({ surface, note: c.note, surfaceLen: len });
+      }
+    }
+  }
+
+  const uniqueKeys = Array.from(termToMatches.keys()).slice(0, 72);
+  const fetched = await Promise.all(
+    uniqueKeys.map(async (key) => ({
+      key,
+      rows: await getBucketsByKey<TermBucketRow>(db, STORE_TERMS, key),
+    }))
+  );
+
+  const collected: DictLookupEntry[] = [];
+  const seenEntryKey = new Set<string>();
+  const pitchQueryKeys = new Set<string>();
+
+  for (const { key, rows } of fetched) {
+    if (rows.length === 0) continue;
+    const surfaceInfos = termToMatches.get(key) ?? [];
+    // Pick longest matched surface for this candidate key
+    const bestSurface = surfaceInfos.sort((a, b) => b.surfaceLen - a.surfaceLen)[0];
+    if (!bestSurface) continue;
+
+    for (const row of rows) {
+      const dict = enabledById.get(row.dictId);
+      if (!dict) continue;
+      for (const tuple of row.v) {
+        const [expression, reading, tagsRaw, rulesRaw, score, glossary] = tuple;
+        const dedupeKey = `${dict.id}|${expression}|${reading}|${glossary[0] ?? ''}`;
+        if (seenEntryKey.has(dedupeKey)) continue;
+        seenEntryKey.add(dedupeKey);
+        pitchQueryKeys.add(expression);
+        collected.push({
+          expression,
+          reading,
+          matchedSurface: bestSurface.surface,
+          dictId: dict.id,
+          dictTitle: dict.title,
+          dictPriority: dict.priority,
+          tags: tagsRaw ? tagsRaw.split(/\s+/).filter(Boolean).slice(0, 6) : [],
+          rules: rulesRaw ? rulesRaw.split(/\s+/).filter(Boolean).slice(0, 6) : [],
+          score,
+          glossary,
+          pitches: [],
+          freqs: [],
+          deinflectNote:
+            bestSurface.surface !== expression && bestSurface.surface !== reading
+              ? bestSurface.note
+              : undefined,
+        });
+      }
+    }
+  }
+
+  // Sort: longest matched surface first -> exact headword match -> dict priority -> Yomitan score
+  collected.sort((a, b) => {
+    const lenDiff = b.matchedSurface.length - a.matchedSurface.length;
+    if (lenDiff !== 0) return lenDiff;
+    const exactA = a.expression === a.matchedSurface || a.reading === a.matchedSurface ? 1 : 0;
+    const exactB = b.expression === b.matchedSurface || b.reading === b.matchedSurface ? 1 : 0;
+    if (exactB !== exactA) return exactB - exactA;
+    if (a.dictPriority !== b.dictPriority) return a.dictPriority - b.dictPriority;
+    return b.score - a.score;
+  });
+
+  const maxResults = opts?.maxResults ?? 12;
+  const topEntries = collected.slice(0, maxResults);
+
+  // Enrich top entries with pitch accent & frequency metadata from enabled meta dicts
+  const hasEnabledMetaDict = enabledDicts.some((d) => d.metaCount > 0);
+  if (hasEnabledMetaDict && topEntries.length > 0) {
+    const metaKeys = Array.from(new Set(topEntries.map((e) => e.expression))).slice(0, 16);
+    const metaResults = await Promise.all(
+      metaKeys.map(async (key) => ({
+        key,
+        rows: await getBucketsByKey<MetaBucketRow>(db, STORE_META, key),
+      }))
+    );
+    const metaByKey = new Map<string, CompactMetaEntry[]>();
+    for (const mr of metaResults) {
+      const list: CompactMetaEntry[] = [];
+      for (const row of mr.rows) {
+        if (!enabledById.has(row.dictId)) continue;
+        list.push(...row.v);
+      }
+      if (list.length > 0) metaByKey.set(mr.key, list);
+    }
+    for (const entry of topEntries) {
+      const metas = metaByKey.get(entry.expression);
+      if (!metas) continue;
+      for (const [mReading, kind, val] of metas) {
+        if (
+          mReading &&
+          entry.reading &&
+          mReading !== entry.reading &&
+          katakanaToHiragana(mReading) !== katakanaToHiragana(entry.reading)
+        ) {
+          continue;
+        }
+        if (kind === 'p' && typeof val === 'number') {
+          if (!entry.pitches.includes(val)) entry.pitches.push(val);
+        } else if (kind === 'f' && typeof val === 'string') {
+          if (!entry.freqs.includes(val) && entry.freqs.length < 3) {
+            entry.freqs.push(val);
+          }
+        }
+      }
+    }
+  }
+
+  const matchedText = topEntries[0]?.matchedSurface ?? '';
+  const candidates = Array.from(new Set(topEntries.map((e) => e.matchedSurface)));
+  const elapsedMs = Math.max(
+    0,
+    Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0)
+  );
+
+  return {
+    queryText,
+    matchedText,
+    candidates,
+    entries: topEntries,
+    elapsedMs,
+  };
+}
+
+/**
+ * Extracts text starting at the exact clicked/hovered character inside the reader,
+ * cleanly skipping <rt>/<rp> furigana ruby text so kanji lookups work accurately.
+ */
+export function extractLookupTextAtPoint(
+  clientX: number,
+  clientY: number,
+  rootEl: HTMLElement | null
+): {
+  text: string;
+  anchorRect: { top: number; left: number; bottom: number; width: number };
+} | null {
+  if (!rootEl || typeof document === 'undefined') return null;
+
+  let node: Node | null = null;
+  let offset = 0;
+  const docWithCaret = document as Document & {
+    caretRangeFromPoint?: (x: number, y: number) => Range | null;
+    caretPositionFromPoint?: (
+      x: number,
+      y: number
+    ) => { offsetNode: Node; offset: number } | null;
+  };
+
+  if (typeof docWithCaret.caretRangeFromPoint === 'function') {
+    const r = docWithCaret.caretRangeFromPoint(clientX, clientY);
+    if (r) {
+      node = r.startContainer;
+      offset = r.startOffset;
+    }
+  } else if (typeof docWithCaret.caretPositionFromPoint === 'function') {
+    const pos = docWithCaret.caretPositionFromPoint(clientX, clientY);
+    if (pos) {
+      node = pos.offsetNode;
+      offset = pos.offset;
+    }
+  }
+
+  if (!node || !rootEl.contains(node)) return null;
+  if (node.nodeType !== Node.TEXT_NODE) {
+    // Handle edge case where caret hits an element node
+    const textChild = node.childNodes[offset] ?? node.firstChild;
+    if (textChild && textChild.nodeType === Node.TEXT_NODE) {
+      node = textChild;
+      offset = 0;
+    } else {
+      return null;
+    }
+  }
+
+  const parentEl = node.parentElement;
+  if (parentEl?.closest('rt, rp, button, a, input, select, textarea')) return null;
+
+  // Walk text nodes inside the paragraph/block skipping <rt>/<rp>
+  const blockEl =
+    parentEl?.closest('p, li, h1, h2, h3, h4, h5, h6, [data-sync-para], div') ?? rootEl;
+  const walker = document.createTreeWalker(blockEl, NodeFilter.SHOW_TEXT, {
+    acceptNode(candidate) {
+      const p = candidate.parentElement;
+      if (p?.closest('rt, rp')) return NodeFilter.FILTER_REJECT;
+      return NodeFilter.FILTER_ACCEPT;
+    },
+  });
+
+  let fullText = '';
+  let startIdx = -1;
+  let cur: Node | null;
+  while ((cur = walker.nextNode())) {
+    if (cur === node) {
+      startIdx = fullText.length + offset;
+    }
+    fullText += cur.textContent ?? '';
+  }
+
+  if (startIdx < 0) return null;
+  if (startIdx >= fullText.length && fullText.length > 0) {
+    startIdx = fullText.length - 1;
+  }
+
+  // If clicked between characters / slightly after a word, nudge back 1 char if needed
+  let ch = fullText[startIdx] ?? '';
+  if (!JP_CHAR_RE.test(ch) && startIdx > 0 && JP_CHAR_RE.test(fullText[startIdx - 1] ?? '')) {
+    startIdx -= 1;
+    ch = fullText[startIdx] ?? '';
+  }
+  if (!JP_CHAR_RE.test(ch)) return null;
+
+  const slice = fullText.slice(startIdx, startIdx + 16);
+  const range = document.createRange();
+  const safeOffset = Math.min(offset, Math.max(0, (node.textContent?.length ?? 1) - 1));
+  const safeEnd = Math.min(node.textContent?.length ?? safeOffset + 1, safeOffset + 1);
+  range.setStart(node, safeOffset);
+  range.setEnd(node, Math.max(safeOffset, safeEnd));
+  const rect = range.getBoundingClientRect();
+
+  return {
+    text: slice,
+    anchorRect: {
+      top: rect.width || rect.height ? rect.top : clientY - 12,
+      left: rect.width || rect.height ? rect.left : clientX - 8,
+      bottom: rect.width || rect.height ? rect.bottom : clientY + 12,
+      width: Math.max(16, rect.width || 24),
+    },
+  };
+}
