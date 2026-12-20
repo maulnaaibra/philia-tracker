@@ -2260,6 +2260,7 @@ export const ProfileDashboardSection: React.FC<
                     <MediaCover
                       title={log.title}
                       category={log.category}
+                      source={log.notes ?? ''}
                       className="w-10 h-14 rounded-lg shrink-0"
                     />
                     <div className="min-w-0">

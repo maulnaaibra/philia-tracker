@@ -7,12 +7,213 @@ import {
   subscribeCatalogLoaded,
 } from './catalogLoader';
 import { getCategoryMeta, type ImmersionCategory } from '../types';
-import { detectMediaLogo, looksLikeLiveTvTitle } from './mediaLogos';
+import {
+  detectMediaLogo,
+  extractSourceUrlFromNotes,
+  extractThumbUrlFromNotes,
+  looksLikeLiveTvTitle,
+} from './mediaLogos';
 
 export { CATALOG_TOTAL };
 
-const COVERS_CACHE_KEY = 'immersiontrack_covers_v3';
+const COVERS_CACHE_KEY = 'immersiontrack_covers_v4';
 const ANILIST_ENDPOINT = 'https://graphql.anilist.co';
+const SPOTIFY_OEMBED_ENDPOINT = 'https://open.spotify.com/oembed';
+const ITUNES_SEARCH_ENDPOINT = 'https://itunes.apple.com/search';
+
+const GENERIC_PLATFORM_TITLE_RE =
+  /^(?:spotify|spotify\s*[-–—:]\s*web player.*|youtube|youtube music|apple music|soundcloud|brave|chrome|google chrome|microsoft edge|firefox|anki|vlc|mpv|potplayer|foobar2000|musicbee|philia(?:\s+tracker|\s+reader)?|home|new tab|tab baru|アカウントにサインイン|sign in|login)$/i;
+const YOUTUBE_VIDEO_ID_RE = /^[a-zA-Z0-9_-]{11}$/;
+
+function extractYouTubeThumbUrl(raw?: string | null): string | null {
+  const txt = String(raw || '').trim();
+  if (!txt) return null;
+  const urlMatch = txt.match(
+    /https?:\/\/(?:(?:www|m|music)\.)?(?:youtube\.com|youtu\.be)\/[^\s\])"']+/i
+  );
+  if (!urlMatch) return null;
+  try {
+    const parsed = new URL(urlMatch[0]);
+    const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
+    let id = '';
+    if (host === 'youtu.be') {
+      id = parsed.pathname.split('/').filter(Boolean)[0] || '';
+    } else if (host.endsWith('youtube.com')) {
+      id = parsed.searchParams.get('v') || '';
+      if (!id) {
+        const segs = parsed.pathname.split('/').filter(Boolean);
+        if (
+          (segs[0] === 'shorts' || segs[0] === 'live' || segs[0] === 'embed') &&
+          segs[1]
+        ) {
+          id = segs[1];
+        }
+      }
+    }
+    if (YOUTUBE_VIDEO_ID_RE.test(id)) {
+      return `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function extractSpotifyMediaUrl(raw?: string | null): string | null {
+  const txt = String(raw || '').trim();
+  if (!txt) return null;
+  const match = txt.match(
+    /https?:\/\/open\.spotify\.com\/(?:intl-[a-z-]+\/)?(track|album|episode|show|artist|playlist)\/[a-zA-Z0-9]+/i
+  );
+  return match ? match[0] : null;
+}
+
+export function isGenericPlatformOnlyTitle(title: string): boolean {
+  const clean = (title || '').trim();
+  if (!clean || clean.length < 2) return true;
+  return GENERIC_PLATFORM_TITLE_RE.test(clean);
+}
+
+function cleanAudioSearchQuery(rawTitle: string): string {
+  return rawTitle
+    .replace(/\s*[-–—|]\s*(?:spotify|apple music|youtube(?:\s+music)?|soundcloud|podcast).*$/i, '')
+    .replace(/\s*[•·]\s*(?:spotify|apple music|youtube).*$/i, '')
+    .replace(/^\s*(?:\(\d+\)|\[\d+\])\s*/, '')
+    .replace(/\s*\((?:official\s*(?:music\s*)?video|mv|audio|lyrics?|feat\.?[^)]*|episode\s*\d+|ep\.?\s*\d+)\)/gi, '')
+    .replace(/\s*【[^】]*(?:mv|official|pv|full|歌ってみた|公式)[^】]*】/gi, '')
+    .replace(/\s*[|｜].*$/, '')
+    .trim();
+}
+
+function shouldTryAudioArtworkSearch(
+  title: string,
+  category: ImmersionCategory | string,
+  source?: string
+): boolean {
+  if (isGenericPlatformOnlyTitle(title)) return false;
+  if (looksLikeLiveTvTitle(title)) return false;
+  const cat = String(category || '').toLowerCase();
+  const src = String(source || '').toLowerCase();
+  if (
+    cat === 'audio' ||
+    cat === 'listening' ||
+    src.includes('spotify') ||
+    src.includes('apple music') ||
+    src.includes('podcast') ||
+    src.includes('audible') ||
+    /podcast|ラジオ|teppei|sakura tips|yuyu|nihongo/i.test(title)
+  ) {
+    return true;
+  }
+  return false;
+}
+
+async function resolveSpotifyOembedThumb(
+  spotifyUrl: string
+): Promise<string | null> {
+  const key = `sp:${spotifyUrl}`;
+  const cache = readCoverCache();
+  if (key in cache) return cache[key] || null;
+  const existing = inflightRequests.get(key);
+  if (existing) return existing;
+
+  const reqPromise = (async () => {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 3500);
+      const res = await fetch(
+        `${SPOTIFY_OEMBED_ENDPOINT}?url=${encodeURIComponent(spotifyUrl)}`,
+        { signal: controller.signal }
+      );
+      clearTimeout(timer);
+      if (!res.ok) return null;
+      const json = (await res.json()) as { thumbnail_url?: string };
+      const thumb =
+        typeof json?.thumbnail_url === 'string' &&
+        json.thumbnail_url.startsWith('https://')
+          ? json.thumbnail_url
+          : '';
+      const next = readCoverCache();
+      next[key] = thumb;
+      writeCoverCache(next);
+      return thumb || null;
+    } catch {
+      return null;
+    } finally {
+      inflightRequests.delete(key);
+    }
+  })();
+
+  inflightRequests.set(key, reqPromise);
+  return reqPromise;
+}
+
+async function resolveItunesArtwork(
+  title: string,
+  category: ImmersionCategory | string,
+  source?: string
+): Promise<string | null> {
+  const query = cleanAudioSearchQuery(title);
+  if (query.length < 2 || isGenericPlatformOnlyTitle(query)) return null;
+
+  const key = `it:${query.toLowerCase()}`;
+  const cache = readCoverCache();
+  if (key in cache) return cache[key] || null;
+  const existing = inflightRequests.get(key);
+  if (existing) return existing;
+
+  const isPodcast = /podcast|teppei|sakura tips|radio|ラジオ|yuyu|show|episode|ep\.?\s*\d+/i.test(
+    `${title} ${source || ''} ${category}`
+  );
+  const entity = isPodcast ? 'podcast,song,album' : 'song,album,podcast';
+
+  const reqPromise = (async () => {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 3500);
+      const res = await fetch(
+        `${ITUNES_SEARCH_ENDPOINT}?term=${encodeURIComponent(query)}&entity=${encodeURIComponent(entity)}&limit=3&country=JP`,
+        { signal: controller.signal }
+      );
+      clearTimeout(timer);
+      if (!res.ok) return null;
+      const json = (await res.json()) as {
+        results?: Array<{
+          artworkUrl100?: string;
+          artworkUrl600?: string;
+          trackName?: string;
+          collectionName?: string;
+          artistName?: string;
+        }>;
+      };
+      const items = json.results ?? [];
+      const normQ = normalizeComparableTitle(query);
+      const best =
+        items.find((r) => {
+          const hay = normalizeComparableTitle(
+            `${r.artistName || ''} ${r.trackName || ''} ${r.collectionName || ''}`
+          );
+          return hay && normQ.length >= 2 && (hay.includes(normQ) || normQ.includes(normalizeComparableTitle(r.trackName || r.collectionName || '')));
+        }) ?? items[0];
+
+      const rawArt = best?.artworkUrl600 || best?.artworkUrl100 || '';
+      const hiRes = rawArt
+        ? rawArt.replace(/\/100x100bb\.(jpg|png)$/i, '/600x600bb.$1')
+        : '';
+      const next = readCoverCache();
+      next[key] = hiRes;
+      writeCoverCache(next);
+      return hiRes || null;
+    } catch {
+      return null;
+    } finally {
+      inflightRequests.delete(key);
+    }
+  })();
+
+  inflightRequests.set(key, reqPromise);
+  return reqPromise;
+}
 
 const inflightRequests = new Map<string, Promise<string | null>>();
 
@@ -466,7 +667,8 @@ export function useMediaCover(
   title: string,
   category: ImmersionCategory | string,
   enabled = true,
-  explicitCoverImage?: string
+  explicitCoverImage?: string,
+  sourceNotes?: string
 ) {
   const key = makeCacheKey(title, category);
   const isAnki = isAnkiMedia(title, category);
@@ -482,37 +684,62 @@ export function useMediaCover(
     });
   }, []);
 
-  const localCatalogUrl = isAnki
+  const embeddedThumbUrl = extractThumbUrlFromNotes(sourceNotes);
+  const sourceUrl = extractSourceUrlFromNotes(sourceNotes);
+  const youtubeThumbUrl =
+    extractYouTubeThumbUrl(sourceUrl) ||
+    extractYouTubeThumbUrl(sourceNotes) ||
+    extractYouTubeThumbUrl(title);
+  const spotifyUrl =
+    extractSpotifyMediaUrl(sourceUrl) || extractSpotifyMediaUrl(sourceNotes);
+
+  const instantArtworkUrl = isAnki
     ? null
     : explicitCoverImage
       ? resolveCoverUrl(explicitCoverImage)
-      : findLocalCatalogCover(title);
+      : embeddedThumbUrl || youtubeThumbUrl || findLocalCatalogCover(title);
+
+  const cacheKeyForLookup = spotifyUrl ? `sp:${spotifyUrl}` : key;
+  const audioLookupKey = `it:${cleanAudioSearchQuery(title).toLowerCase()}`;
 
   const [resolved, setResolved] = useState<{ key: string; url: string } | null>(
     () => {
-      if (isAnki || localCatalogUrl) return null;
-      const cached = readCoverCache()[key];
-      return cached ? { key, url: cached } : null;
+      if (isAnki || instantArtworkUrl) return null;
+      const cache = readCoverCache();
+      if (spotifyUrl && cache[`sp:${spotifyUrl}`]) {
+        return { key: cacheKeyForLookup, url: cache[`sp:${spotifyUrl}`] };
+      }
+      if (cache[key]) return { key, url: cache[key] };
+      if (
+        shouldTryAudioArtworkSearch(title, category, sourceNotes) &&
+        cache[audioLookupKey]
+      ) {
+        return { key: cacheKeyForLookup, url: cache[audioLookupKey] };
+      }
+      return null;
     }
   );
 
   useEffect(() => {
-    if (!enabled || isAnki || localCatalogUrl) return;
+    if (!enabled || isAnki || instantArtworkUrl) return;
     let active = true;
-    const cached = readCoverCache()[key];
-    if (cached) {
-      return;
-    }
-    if (!getAniListMediaType(category) || title.trim().length < 2) {
-      return;
-    }
 
-    const fetchAfterCatalog = async () => {
+    const runLookup = async () => {
+      // 1. Spotify exact URL oEmbed -> song/album/podcast/artist thumbnail
+      if (spotifyUrl) {
+        const spThumb = await resolveSpotifyOembedThumb(spotifyUrl);
+        if (active && spThumb) {
+          setResolved({ key: cacheKeyForLookup, url: spThumb });
+          return;
+        }
+      }
+
+      // 2. Local catalog check once catalog finishes loading
       if (!explicitCoverImage && !isCatalogLoaded()) {
         try {
           await loadCatalog();
         } catch {
-          // fall through to AniList lookup
+          // continue to remote resolvers
         }
         if (!active) return;
         ensureCatalogIndexed();
@@ -521,25 +748,58 @@ export function useMediaCover(
           return;
         }
       }
-      const url = await resolveAniListCover(title, category);
-      if (active && url) {
-        setResolved({ key, url });
+
+      // 3. Spotify / Audio / Podcast title lookup via iTunes Search (600px artwork)
+      if (shouldTryAudioArtworkSearch(title, category, sourceNotes)) {
+        const art = await resolveItunesArtwork(title, category, sourceNotes);
+        if (active && art) {
+          setResolved({ key: cacheKeyForLookup, url: art });
+          return;
+        }
+      }
+
+      // 4. AniList lookup for Anime / Movie / Manga / Light Novel / Book
+      if (getAniListMediaType(category) && title.trim().length >= 2) {
+        const url = await resolveAniListCover(title, category);
+        if (active && url) {
+          setResolved({ key: cacheKeyForLookup, url });
+        }
       }
     };
 
-    void fetchAfterCatalog();
+    void runLookup();
 
     return () => {
       active = false;
     };
-  }, [key, title, category, enabled, isAnki, localCatalogUrl, explicitCoverImage]);
+  }, [
+    key,
+    cacheKeyForLookup,
+    title,
+    category,
+    enabled,
+    isAnki,
+    instantArtworkUrl,
+    explicitCoverImage,
+    spotifyUrl,
+    sourceNotes,
+  ]);
 
-  const cachedNow = isAnki || localCatalogUrl ? null : readCoverCache()[key];
+  const cacheNow = isAnki || instantArtworkUrl ? null : readCoverCache();
+  const cachedUrl = cacheNow
+    ? (spotifyUrl ? cacheNow[`sp:${spotifyUrl}`] : '') ||
+      cacheNow[key] ||
+      (shouldTryAudioArtworkSearch(title, category, sourceNotes)
+        ? cacheNow[audioLookupKey]
+        : '') ||
+      null
+    : null;
+
   const remoteUrl = isAnki
     ? null
-    : localCatalogUrl ||
-      cachedNow ||
-      (resolved && resolved.key === key ? resolved.url : null);
+    : instantArtworkUrl ||
+      cachedUrl ||
+      (resolved && resolved.key === cacheKeyForLookup ? resolved.url : null);
 
   return {
     coverUrl: remoteUrl || fallbackUrl,

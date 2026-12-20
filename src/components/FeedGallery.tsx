@@ -6,8 +6,8 @@ import {
   Compass,
   Film,
   Images,
+  Settings,
   Sparkles,
-  Upload,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -28,6 +28,11 @@ import {
   loadUserWatchlist,
   loadWatchedEpisodesMap,
 } from '../lib/mediaCinematicDetails';
+import {
+  loadJejakPrefs,
+  PHILIA_JEJAK_PREFS_UPDATED_EVENT,
+  type JejakImmersionPrefs,
+} from '../lib/jejakPrefs';
 import { useCatalog } from '../lib/catalogLoader';
 import {
   findLocalCatalogCategory,
@@ -44,7 +49,7 @@ import { MediaCover } from './MediaCover';
 import { ProfilePreviewProvider } from './ProfilePreviewProvider';
 
 type MediaGroupKey = 'novel' | 'anime' | 'manga' | 'other';
-type GalleryFilter = 'all' | 'completed' | MediaGroupKey | 'feed';
+type GalleryFilter = 'all' | MediaGroupKey | 'feed';
 
 interface CatalogSlimItem {
   id: string;
@@ -59,15 +64,14 @@ interface JejakMediaItem {
   title: string;
   category: ImmersionCategory;
   coverImage?: string;
+  sampleNotes?: string;
   completed: boolean;
-  manualCompleted?: boolean;
   progressPct?: number;
   chapterLabel?: string;
   episodeCount?: number;
   totalMinutes: number;
   sessions: number;
   fromReader?: boolean;
-  sourceLabel?: string;
   lastActivityTs: number;
 }
 
@@ -82,8 +86,6 @@ interface FeedGalleryProps {
   onOpenFeed?: () => void;
   onUpload?: () => void;
 }
-
-const MANUAL_COMPLETED_PREFIX = 'philia_jejak_completed_media_v1_';
 
 const WHOLE_SERIES_COMPLETE_RE =
   /(?:^|[\s,.;:!?()[\]#])(tamat|completed?|finished|読了|視聴完了|全話)(?:$|[\s,.;:!?()[\]])/i;
@@ -107,34 +109,6 @@ function hasCompletionSignal(
     }
   }
   return false;
-}
-
-function loadManualCompletedSet(userId: string): Set<string> {
-  if (typeof window === 'undefined' || !userId) return new Set();
-  try {
-    const raw = window.localStorage.getItem(
-      `${MANUAL_COMPLETED_PREFIX}${userId}`
-    );
-    if (!raw) return new Set();
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed)
-      ? new Set(parsed.map((x) => String(x)))
-      : new Set();
-  } catch {
-    return new Set();
-  }
-}
-
-function saveManualCompletedSet(userId: string, set: Set<string>): void {
-  if (typeof window === 'undefined' || !userId) return;
-  try {
-    window.localStorage.setItem(
-      `${MANUAL_COMPLETED_PREFIX}${userId}`,
-      JSON.stringify(Array.from(set))
-    );
-  } catch {
-    // ignore storage errors
-  }
 }
 
 function normalizeBaseTitle(raw: string): string {
@@ -212,39 +186,18 @@ const GROUP_META: Record<
   {
     label: string;
     pillLabel: string;
-    emptyHint: string;
     icon: React.FC<{ className?: string }>;
   }
 > = {
-  novel: {
-    label: 'Novel & Buku',
-    pillLabel: 'Novel',
-    emptyHint: 'Belum ada novel tercatat.',
-    icon: BookOpen,
-  },
-  anime: {
-    label: 'Anime',
-    pillLabel: 'Anime',
-    emptyHint: 'Belum ada anime tercatat.',
-    icon: Clapperboard,
-  },
-  manga: {
-    label: 'Manga',
-    pillLabel: 'Manga',
-    emptyHint: 'Belum ada manga tercatat.',
-    icon: Compass,
-  },
-  other: {
-    label: 'Media Lainnya',
-    pillLabel: 'Lainnya',
-    emptyHint: 'Belum ada media lainnya.',
-    icon: Film,
-  },
+  novel: { label: 'Novel & Buku', pillLabel: 'Novel', icon: BookOpen },
+  anime: { label: 'Anime', pillLabel: 'Anime', icon: Clapperboard },
+  manga: { label: 'Manga', pillLabel: 'Manga', icon: Compass },
+  other: { label: 'Media Lainnya', pillLabel: 'Lainnya', icon: Film },
 };
 
 /**
- * Jejak Immersion di halaman profil: menampilkan SEMUA media yang sudah
- * dikerjakan/selesai (Novel, Anime, Manga, media lainnya) beserta postingan Feed.
+ * Jejak Immersion di halaman profil: menampilkan media pilihan pengguna
+ * (diatur di Pengaturan -> Tampilan Jejak Immersion) + Feed Post dengan rapi.
  */
 export const FeedGallery: React.FC<FeedGalleryProps> = ({
   userId,
@@ -260,6 +213,9 @@ export const FeedGallery: React.FC<FeedGalleryProps> = ({
   const navigate = useNavigate();
   const { items: catalogItems } = useCatalog<CatalogSlimItem>(true);
 
+  const [prefs, setPrefs] = useState<JejakImmersionPrefs>(() =>
+    loadJejakPrefs(userId)
+  );
   const [posts, setPosts] = useState<FeedPost[]>([]);
   const [reactions, setReactions] = useState<FeedReactionMap>({});
   const [loadingPosts, setLoadingPosts] = useState(true);
@@ -271,13 +227,20 @@ export const FeedGallery: React.FC<FeedGalleryProps> = ({
   const [watchedEpisodesMap, setWatchedEpisodesMap] = useState<
     Record<string, number[]>
   >({});
-  const [manualCompleted, setManualCompleted] = useState<Set<string>>(() =>
-    loadManualCompletedSet(userId)
-  );
   const [activeFilter, setActiveFilter] = useState<GalleryFilter>('all');
+  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(
+    {}
+  );
 
   useEffect(() => {
-    setManualCompleted(loadManualCompletedSet(userId));
+    setPrefs(loadJejakPrefs(userId));
+    const sync = () => setPrefs(loadJejakPrefs(userId));
+    window.addEventListener(PHILIA_JEJAK_PREFS_UPDATED_EVENT, sync);
+    window.addEventListener('storage', sync);
+    return () => {
+      window.removeEventListener(PHILIA_JEJAK_PREFS_UPDATED_EVENT, sync);
+      window.removeEventListener('storage', sync);
+    };
   }, [userId]);
 
   const loadPosts = useCallback(async () => {
@@ -335,7 +298,7 @@ export const FeedGallery: React.FC<FeedGalleryProps> = ({
     };
   }, [isOwn, loadLocalLibrary]);
 
-  const mediaItems = useMemo<JejakMediaItem[]>(() => {
+  const allMediaItems = useMemo<JejakMediaItem[]>(() => {
     const byKey = new Map<string, JejakMediaItem>();
     const catalogById = new Map<string, CatalogSlimItem>();
     for (const c of catalogItems) {
@@ -348,40 +311,36 @@ export const FeedGallery: React.FC<FeedGalleryProps> = ({
         byKey.set(incoming.key, incoming);
         return;
       }
-      // Prefer explicit reader metadata when merging logs with reader books
-      const preferIncomingGroup =
-        incoming.fromReader && !existing.fromReader
-          ? incoming.group
-          : existing.group;
-      const preferIncomingCategory =
-        incoming.fromReader && !existing.fromReader
-          ? incoming.category
-          : existing.category;
+      const preferIncomingGroup = incoming.fromReader && !existing.fromReader;
       byKey.set(incoming.key, {
         ...existing,
-        group: preferIncomingGroup,
-        category: preferIncomingCategory,
-        title: existing.fromReader ? existing.title : incoming.fromReader ? incoming.title : existing.title,
+        group: preferIncomingGroup ? incoming.group : existing.group,
+        category: preferIncomingGroup ? incoming.category : existing.category,
+        title: existing.fromReader
+          ? existing.title
+          : incoming.fromReader
+            ? incoming.title
+            : existing.title,
         coverImage: existing.coverImage || incoming.coverImage,
+        sampleNotes: incoming.sampleNotes?.includes('[thumb:')
+          ? incoming.sampleNotes
+          : existing.sampleNotes || incoming.sampleNotes,
         completed: existing.completed || incoming.completed,
         progressPct:
           incoming.progressPct !== undefined
             ? Math.max(existing.progressPct ?? 0, incoming.progressPct)
             : existing.progressPct,
         chapterLabel: existing.chapterLabel || incoming.chapterLabel,
-        episodeCount: Math.max(
-          existing.episodeCount ?? 0,
-          incoming.episodeCount ?? 0
-        ) || undefined,
+        episodeCount:
+          Math.max(existing.episodeCount ?? 0, incoming.episodeCount ?? 0) ||
+          undefined,
         totalMinutes: Math.max(existing.totalMinutes, incoming.totalMinutes),
         sessions: Math.max(existing.sessions, incoming.sessions),
         fromReader: Boolean(existing.fromReader || incoming.fromReader),
-        sourceLabel: existing.sourceLabel || incoming.sourceLabel,
         lastActivityTs: Math.max(existing.lastActivityTs, incoming.lastActivityTs),
       });
     };
 
-    // 1. Local & cloud-synced Reader Novels (exact Tamat / chapter progress)
     if (isOwn) {
       for (const sb of readerBooks) {
         const cleanTitle = (sb.title || '').trim();
@@ -403,7 +362,8 @@ export const FeedGallery: React.FC<FeedGalleryProps> = ({
           group: 'novel',
           title: cleanTitle,
           category: 'light_novel',
-          coverImage: sb.coverDataUrl || findLocalCatalogCover(cleanTitle) || undefined,
+          coverImage:
+            sb.coverDataUrl || findLocalCatalogCover(cleanTitle) || undefined,
           completed,
           progressPct: pct,
           chapterLabel:
@@ -411,7 +371,6 @@ export const FeedGallery: React.FC<FeedGalleryProps> = ({
           totalMinutes: 0,
           sessions: 0,
           fromReader: true,
-          sourceLabel: 'Philia Reader',
           lastActivityTs: sb.completedAt || sb.updatedAt || 0,
         });
       }
@@ -446,12 +405,10 @@ export const FeedGallery: React.FC<FeedGalleryProps> = ({
           totalMinutes: 0,
           sessions: 0,
           fromReader: true,
-          sourceLabel: 'Cloud Library',
           lastActivityTs: snap.completedAt || snap.updatedAt || 0,
         });
       }
 
-      // 2. Watchlist / Watched episodes from Library
       const libIds = new Set<string>([
         ...watchlistIds,
         ...Object.keys(watchedEpisodesMap),
@@ -467,20 +424,16 @@ export const FeedGallery: React.FC<FeedGalleryProps> = ({
           group: categoryToGroup(cat.category),
           title: cat.title,
           category: cat.category,
-          coverImage: cat.coverImage
-            ? findLocalCatalogCover(cat.title) || cat.coverImage
-            : findLocalCatalogCover(cat.title) || undefined,
+          coverImage: findLocalCatalogCover(cat.title) || cat.coverImage || undefined,
           completed: false,
           episodeCount: eps.length > 0 ? eps.length : undefined,
           totalMinutes: 0,
           sessions: 0,
-          sourceLabel: eps.length > 0 ? `${eps.length} ep` : 'Watchlist',
           lastActivityTs: 0,
         });
       }
     }
 
-    // 3. Full Immersion Logs (own profile) OR recentLogs + topMedia (public profile)
     const logRows: Array<{
       title: string;
       category: ImmersionCategory;
@@ -503,7 +456,7 @@ export const FeedGallery: React.FC<FeedGalleryProps> = ({
           category: ImmersionCategory;
           minutes: number;
           sessions: number;
-          epCount: number;
+          sampleNotes: string;
           completedHint: boolean;
           lastTs: number;
         }
@@ -517,8 +470,7 @@ export const FeedGallery: React.FC<FeedGalleryProps> = ({
         const key = makeNormKey(baseTitle);
         if (!key) continue;
 
-        const epMatch =
-          /(?:episode|ep\.?|eps\.?)\s*(\d+)/i.exec(rawTitle);
+        const epMatch = /(?:episode|ep\.?|eps\.?)\s*(\d+)/i.exec(rawTitle);
         if (epMatch) {
           const epNum = Number(epMatch[1]);
           if (Number.isFinite(epNum) && epNum > 0) {
@@ -539,19 +491,23 @@ export const FeedGallery: React.FC<FeedGalleryProps> = ({
         const prev = logAgg.get(key);
         const rowTs = parseDateTs(row.logged_date);
         const rowCompleted = hasCompletionSignal(row.notes, row.tags);
+        const noteStr = row.notes ?? '';
         if (!prev) {
           logAgg.set(key, {
             title: baseTitle,
             category: resolvedCat,
             minutes: Math.max(0, row.duration_minutes || 0),
             sessions: 1,
-            epCount: epMatch ? 1 : 0,
+            sampleNotes: noteStr,
             completedHint: rowCompleted,
             lastTs: rowTs,
           });
         } else {
           prev.minutes += Math.max(0, row.duration_minutes || 0);
           prev.sessions += 1;
+          if (noteStr.includes('[thumb:') || (!prev.sampleNotes && noteStr)) {
+            prev.sampleNotes = noteStr;
+          }
           if (rowCompleted) prev.completedHint = true;
           if (rowTs > prev.lastTs) prev.lastTs = rowTs;
         }
@@ -565,6 +521,9 @@ export const FeedGallery: React.FC<FeedGalleryProps> = ({
             ...existing,
             totalMinutes: agg.minutes,
             sessions: agg.sessions,
+            sampleNotes: agg.sampleNotes.includes('[thumb:')
+              ? agg.sampleNotes
+              : existing.sampleNotes || agg.sampleNotes,
             completed: existing.completed || agg.completedHint,
             episodeCount:
               Math.max(existing.episodeCount ?? 0, epSet?.size ?? 0) ||
@@ -578,6 +537,7 @@ export const FeedGallery: React.FC<FeedGalleryProps> = ({
             title: agg.title,
             category: agg.category,
             coverImage: findLocalCatalogCover(agg.title) || undefined,
+            sampleNotes: agg.sampleNotes,
             completed: agg.completedHint,
             episodeCount: epSet && epSet.size > 0 ? epSet.size : undefined,
             totalMinutes: agg.minutes,
@@ -588,7 +548,6 @@ export const FeedGallery: React.FC<FeedGalleryProps> = ({
       }
     }
 
-    // 4. Fallback / merge snapshot.topMedia (for public profiles or extra titles)
     if (topMedia && topMedia.length > 0) {
       for (const tm of topMedia) {
         const baseTitle = normalizeBaseTitle(tm.title) || tm.title.trim();
@@ -608,18 +567,8 @@ export const FeedGallery: React.FC<FeedGalleryProps> = ({
       }
     }
 
-    // Apply user's manual "Selesai / Tamat" toggles
-    const finalized = Array.from(byKey.values()).map((item) => {
-      const manual = manualCompleted.has(item.key);
-      return {
-        ...item,
-        completed: item.completed || manual,
-        manualCompleted: manual,
-      };
-    });
-
-    // Sort: completed first, then highest activity/recency, then total minutes
-    finalized.sort((a, b) => {
+    const list = Array.from(byKey.values());
+    list.sort((a, b) => {
       if (a.completed !== b.completed) return a.completed ? -1 : 1;
       if ((b.progressPct ?? -1) !== (a.progressPct ?? -1)) {
         return (b.progressPct ?? -1) - (a.progressPct ?? -1);
@@ -633,12 +582,11 @@ export const FeedGallery: React.FC<FeedGalleryProps> = ({
       return a.title.localeCompare(b.title);
     });
 
-    return finalized;
+    return list;
   }, [
     catalogItems,
     isOwn,
     logs,
-    manualCompleted,
     mirrorBooks,
     readerBooks,
     recentLogs,
@@ -647,37 +595,47 @@ export const FeedGallery: React.FC<FeedGalleryProps> = ({
     watchedEpisodesMap,
   ]);
 
-  const grouped = useMemo(() => {
+  const effectivePrefs = isOwn
+    ? prefs
+    : {
+        showNovel: true,
+        showAnime: true,
+        showManga: true,
+        showOther: false,
+        showFeed: true,
+        onlyCompleted: false,
+        maxItemsPerGroup: 5 as const,
+      };
+
+  const visibleGroups = useMemo(() => {
     const out: Record<MediaGroupKey, JejakMediaItem[]> = {
       novel: [],
       anime: [],
       manga: [],
       other: [],
     };
-    for (const item of mediaItems) {
+    for (const item of allMediaItems) {
+      if (effectivePrefs.onlyCompleted && !item.completed) continue;
+      if (item.group === 'novel' && !effectivePrefs.showNovel) continue;
+      if (item.group === 'anime' && !effectivePrefs.showAnime) continue;
+      if (item.group === 'manga' && !effectivePrefs.showManga) continue;
+      if (item.group === 'other' && !effectivePrefs.showOther) continue;
       out[item.group].push(item);
     }
     return out;
-  }, [mediaItems]);
+  }, [allMediaItems, effectivePrefs]);
 
-  const completedItems = useMemo(
-    () => mediaItems.filter((item) => item.completed),
-    [mediaItems]
-  );
-
-  const toggleManualComplete = (item: JejakMediaItem) => {
-    if (!isOwn) return;
-    setManualCompleted((prev) => {
-      const next = new Set(prev);
-      if (next.has(item.key)) {
-        next.delete(item.key);
-      } else {
-        next.add(item.key);
-      }
-      saveManualCompletedSet(userId, next);
-      return next;
-    });
-  };
+  const visiblePosts = effectivePrefs.showFeed ? posts : [];
+  const visibleMediaCount =
+    visibleGroups.novel.length +
+    visibleGroups.anime.length +
+    visibleGroups.manga.length +
+    visibleGroups.other.length;
+  const visibleCompletedCount =
+    visibleGroups.novel.filter((i) => i.completed).length +
+    visibleGroups.anime.filter((i) => i.completed).length +
+    visibleGroups.manga.filter((i) => i.completed).length +
+    visibleGroups.other.filter((i) => i.completed).length;
 
   const openInFeed = (post: FeedPost) => {
     onOpenFeed?.();
@@ -691,14 +649,16 @@ export const FeedGallery: React.FC<FeedGalleryProps> = ({
     else navigate('/dashboard?tab=feed');
   };
 
-  const totalEverything = mediaItems.length + posts.length;
+  const totalVisible = visibleMediaCount + visiblePosts.length;
 
   const renderMediaCard = (item: JejakMediaItem) => {
     const meta = getCategoryMeta(item.category);
     const statParts: string[] = [];
     if (item.chapterLabel) {
       statParts.push(
-        item.completed ? 'Tamat · 100%' : `${item.chapterLabel} · ${item.progressPct ?? 0}%`
+        item.completed
+          ? 'Tamat · 100%'
+          : `${item.chapterLabel} · ${item.progressPct ?? 0}%`
       );
     } else if (item.episodeCount && item.episodeCount > 0) {
       statParts.push(`${item.episodeCount} ep`);
@@ -712,41 +672,38 @@ export const FeedGallery: React.FC<FeedGalleryProps> = ({
       statParts.push(item.completed ? 'Tamat / Selesai' : meta.shortLabel);
     }
 
-    const canToggleComplete = isOwn && !item.fromReader;
-
     return (
       <div
         key={item.key}
         data-testid={`jejak-media-card-${item.group}`}
         data-completed={item.completed ? 'true' : 'false'}
-        className="group rounded-xl bg-slate-50 border border-slate-200/80 overflow-hidden flex flex-col transition hover:-translate-y-0.5 hover:border-rose-300"
+        onClick={() => {
+          if (item.fromReader && isOwn) {
+            navigate('/dashboard?tab=library');
+          }
+        }}
+        role={item.fromReader && isOwn ? 'button' : undefined}
+        tabIndex={item.fromReader && isOwn ? 0 : undefined}
+        onKeyDown={(e) => {
+          if (
+            item.fromReader &&
+            isOwn &&
+            (e.key === 'Enter' || e.key === ' ')
+          ) {
+            e.preventDefault();
+            navigate('/dashboard?tab=library');
+          }
+        }}
+        className={`group rounded-xl bg-slate-50 border border-slate-200/80 overflow-hidden flex flex-col transition hover:-translate-y-0.5 hover:border-rose-300 ${
+          item.fromReader && isOwn ? 'cursor-pointer' : ''
+        }`}
       >
-        <div
-          role={item.fromReader && isOwn ? 'button' : undefined}
-          tabIndex={item.fromReader && isOwn ? 0 : undefined}
-          onClick={() => {
-            if (item.fromReader && isOwn) {
-              navigate('/dashboard?tab=library');
-            }
-          }}
-          onKeyDown={(e) => {
-            if (
-              item.fromReader &&
-              isOwn &&
-              (e.key === 'Enter' || e.key === ' ')
-            ) {
-              e.preventDefault();
-              navigate('/dashboard?tab=library');
-            }
-          }}
-          className={`relative aspect-[2/3] w-full overflow-hidden bg-slate-900 ${
-            item.fromReader && isOwn ? 'cursor-pointer' : ''
-          }`}
-        >
+        <div className="relative aspect-[2/3] w-full overflow-hidden bg-slate-900">
           <MediaCover
             title={item.title}
             category={item.category}
             coverImage={item.coverImage}
+            source={item.sampleNotes}
             className="w-full h-full"
           />
 
@@ -760,36 +717,15 @@ export const FeedGallery: React.FC<FeedGalleryProps> = ({
             </span>
           )}
 
-          {canToggleComplete && (
-            <button
-              type="button"
-              data-testid="jejak-toggle-complete"
-              onClick={(e) => {
-                e.stopPropagation();
-                toggleManualComplete(item);
-              }}
-              title={
-                item.manualCompleted
-                  ? 'Batalkan tanda Selesai'
-                  : 'Tandai Selesai / Tamat'
-              }
-              className={`absolute top-2 right-2 w-6 h-6 rounded-full border flex items-center justify-center transition cursor-pointer shadow-sm ${
-                item.completed
-                  ? 'bg-emerald-500 border-emerald-300 text-white'
-                  : 'bg-black/55 border-white/25 text-white/80 opacity-85 hover:opacity-100 hover:bg-emerald-500/80'
-              }`}
-            >
-              <Check className="w-3 h-3 stroke-[3]" />
-            </button>
-          )}
-
           {typeof item.progressPct === 'number' && (
             <div className="absolute inset-x-0 bottom-0 h-1.5 bg-black/35">
               <div
                 className={`h-full transition-all ${
                   item.completed ? 'bg-emerald-400' : 'bg-violet-400'
                 }`}
-                style={{ width: `${Math.min(100, Math.max(0, item.progressPct))}%` }}
+                style={{
+                  width: `${Math.min(100, Math.max(0, item.progressPct))}%`,
+                }}
               />
             </div>
           )}
@@ -814,10 +750,21 @@ export const FeedGallery: React.FC<FeedGalleryProps> = ({
     if (items.length === 0) return null;
     const meta = GROUP_META[group];
     const Icon = meta.icon;
-    const doneCount = items.filter((i) => i.completed).length;
+    const limitPerGroup = effectivePrefs.maxItemsPerGroup;
+    const isExpanded = Boolean(expandedGroups[group]);
+    const displayItems =
+      limitPerGroup > 0 && !isExpanded && activeFilter === 'all'
+        ? items.slice(0, limitPerGroup)
+        : items;
+    const hasMore =
+      limitPerGroup > 0 && activeFilter === 'all' && items.length > limitPerGroup;
 
     return (
-      <div key={group} data-testid={`jejak-shelf-${group}`} className="space-y-2.5">
+      <div
+        key={group}
+        data-testid={`jejak-shelf-${group}`}
+        className="space-y-2.5"
+      >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <Icon className="w-3.5 h-3.5 text-rose-500 shrink-0" />
@@ -826,28 +773,44 @@ export const FeedGallery: React.FC<FeedGalleryProps> = ({
             </h4>
             <span className="text-[10.5px] font-mono text-slate-500">
               {items.length}
-              {doneCount > 0 ? ` · ${doneCount} selesai` : ''}
             </span>
           </div>
-          {group === 'novel' && isOwn && (
-            <button
-              type="button"
-              onClick={() => navigate('/dashboard?tab=library')}
-              className="text-[10.5px] font-bold text-rose-600 hover:underline cursor-pointer shrink-0"
-            >
-              Buka Library
-            </button>
-          )}
+          <div className="flex items-center gap-3 shrink-0">
+            {hasMore && (
+              <button
+                type="button"
+                onClick={() =>
+                  setExpandedGroups((prev) => ({
+                    ...prev,
+                    [group]: !prev[group],
+                  }))
+                }
+                className="text-[10.5px] font-bold text-slate-500 hover:text-rose-600 cursor-pointer"
+              >
+                {isExpanded ? 'Ringkas' : `Lihat semua (${items.length})`}
+              </button>
+            )}
+            {group === 'novel' && isOwn && (
+              <button
+                type="button"
+                onClick={() => navigate('/dashboard?tab=library')}
+                className="text-[10.5px] font-bold text-rose-600 hover:underline cursor-pointer"
+              >
+                Library
+              </button>
+            )}
+          </div>
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
-          {items.map(renderMediaCard)}
+          {displayItems.map(renderMediaCard)}
         </div>
       </div>
     );
   };
 
   const renderFeedShelf = () => {
-    if (posts.length === 0 && !isOwn) return null;
+    if (!effectivePrefs.showFeed) return null;
+    if (visiblePosts.length === 0 && !isOwn) return null;
     return (
       <div data-testid="jejak-shelf-feed" className="space-y-2.5">
         <div className="flex items-center justify-between gap-2">
@@ -857,19 +820,9 @@ export const FeedGallery: React.FC<FeedGalleryProps> = ({
               Feed Post
             </h4>
             <span className="text-[10.5px] font-mono text-slate-500">
-              {posts.length}
+              {visiblePosts.length}
             </span>
           </div>
-          {isOwn && (
-            <button
-              type="button"
-              onClick={handleUploadClick}
-              className="text-[10.5px] font-bold text-rose-600 hover:underline inline-flex items-center gap-1 cursor-pointer shrink-0"
-            >
-              <Upload className="w-3 h-3" />
-              <span>Upload di Feed</span>
-            </button>
-          )}
         </div>
 
         {loadingPosts ? (
@@ -881,7 +834,7 @@ export const FeedGallery: React.FC<FeedGalleryProps> = ({
               />
             ))}
           </div>
-        ) : posts.length === 0 ? (
+        ) : visiblePosts.length === 0 ? (
           <div className="rounded-xl bg-slate-50 border border-dashed border-slate-200 px-4 py-3 flex items-center justify-between gap-2 flex-wrap">
             <p className="text-[11px] text-slate-500">
               Belum ada screenshot sesi di tab <b>Feed</b>.
@@ -898,7 +851,7 @@ export const FeedGallery: React.FC<FeedGalleryProps> = ({
           </div>
         ) : (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {posts.map((post) => (
+            {visiblePosts.map((post) => (
               <FeedPostTile
                 key={post.id}
                 post={post}
@@ -912,9 +865,9 @@ export const FeedGallery: React.FC<FeedGalleryProps> = ({
     );
   };
 
-  if (loadingPosts && mediaItems.length === 0) {
+  if (loadingPosts && visibleMediaCount === 0) {
     return (
-      <div className="card-pro p-5 space-y-3">
+      <div className="card-pro p-5 space-y-3 mt-4">
         <div className="h-4 w-32 rounded bg-slate-100 animate-pulse" />
         <div className="grid gap-3 grid-cols-2 sm:grid-cols-3 lg:grid-cols-5">
           {[1, 2, 3, 4].map((i) => (
@@ -928,32 +881,29 @@ export const FeedGallery: React.FC<FeedGalleryProps> = ({
     );
   }
 
-  if (totalEverything === 0 && !isOwn) return null;
+  if (totalVisible === 0 && !isOwn) return null;
 
   const filterPills: Array<{ id: GalleryFilter; label: string }> = [
-    { id: 'all', label: `Semua (${totalEverything})` },
-    ...(completedItems.length > 0
+    { id: 'all', label: `Semua (${totalVisible})` },
+    ...(visibleGroups.novel.length > 0
+      ? [{ id: 'novel' as const, label: `Novel (${visibleGroups.novel.length})` }]
+      : []),
+    ...(visibleGroups.anime.length > 0
+      ? [{ id: 'anime' as const, label: `Anime (${visibleGroups.anime.length})` }]
+      : []),
+    ...(visibleGroups.manga.length > 0
+      ? [{ id: 'manga' as const, label: `Manga (${visibleGroups.manga.length})` }]
+      : []),
+    ...(visibleGroups.other.length > 0
       ? [
           {
-            id: 'completed' as const,
-            label: `✓ Selesai (${completedItems.length})`,
+            id: 'other' as const,
+            label: `Lainnya (${visibleGroups.other.length})`,
           },
         ]
       : []),
-    ...(grouped.novel.length > 0
-      ? [{ id: 'novel' as const, label: `Novel (${grouped.novel.length})` }]
-      : []),
-    ...(grouped.anime.length > 0
-      ? [{ id: 'anime' as const, label: `Anime (${grouped.anime.length})` }]
-      : []),
-    ...(grouped.manga.length > 0
-      ? [{ id: 'manga' as const, label: `Manga (${grouped.manga.length})` }]
-      : []),
-    ...(grouped.other.length > 0
-      ? [{ id: 'other' as const, label: `Lainnya (${grouped.other.length})` }]
-      : []),
-    ...(posts.length > 0 || isOwn
-      ? [{ id: 'feed' as const, label: `Feed (${posts.length})` }]
+    ...(effectivePrefs.showFeed && (visiblePosts.length > 0 || isOwn)
+      ? [{ id: 'feed' as const, label: `Feed (${visiblePosts.length})` }]
       : []),
   ];
 
@@ -975,18 +925,33 @@ export const FeedGallery: React.FC<FeedGalleryProps> = ({
             <div>
               <h3 className="font-bold text-sm text-slate-900">{title}</h3>
               <p className="text-[11px] text-slate-500">
-                {totalEverything > 0
-                  ? `${mediaItems.length} media${
-                      completedItems.length > 0
-                        ? ` · ${completedItems.length} tamat/selesai`
+                {totalVisible > 0
+                  ? `${visibleMediaCount} media${
+                      visibleCompletedCount > 0
+                        ? ` · ${visibleCompletedCount} tamat`
                         : ''
-                    } · ${posts.length} feed post`
-                  : 'Belum ada media tercatat'}
+                    }${
+                      effectivePrefs.showFeed
+                        ? ` · ${visiblePosts.length} feed post`
+                        : ''
+                    }`
+                  : 'Belum ada media yang ditampilkan'}
               </p>
             </div>
           </div>
           <div className="flex items-center gap-2">
             {isOwn && (
+              <button
+                type="button"
+                data-testid="jejak-open-settings"
+                onClick={() => navigate('/settings')}
+                className="px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px] font-bold text-slate-700 hover:border-rose-300 inline-flex items-center gap-1 transition cursor-pointer"
+              >
+                <Settings className="w-3.5 h-3.5" />
+                <span>Atur Tampilan</span>
+              </button>
+            )}
+            {isOwn && effectivePrefs.showFeed && (
               <button
                 type="button"
                 onClick={handleUploadClick}
@@ -995,20 +960,11 @@ export const FeedGallery: React.FC<FeedGalleryProps> = ({
                 + Upload Jejak
               </button>
             )}
-            {onOpenFeed && (
-              <button
-                type="button"
-                onClick={onOpenFeed}
-                className="px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-[11px] font-bold text-slate-700 hover:border-rose-300 transition cursor-pointer"
-              >
-                Lihat Feed
-              </button>
-            )}
           </div>
         </div>
 
-        {/* Filter Pills */}
-        {totalEverything > 0 && (
+        {/* Clean split filter pills (only enabled categories) */}
+        {totalVisible > 0 && filterPills.length > 2 && (
           <div className="flex items-center gap-1.5 flex-wrap">
             {filterPills.map((pill) => {
               const active = effectiveFilter === pill.id;
@@ -1020,9 +976,7 @@ export const FeedGallery: React.FC<FeedGalleryProps> = ({
                   onClick={() => setActiveFilter(pill.id)}
                   className={`px-2.5 py-1 rounded-full border text-[11px] font-bold transition cursor-pointer ${
                     active
-                      ? pill.id === 'completed'
-                        ? 'bg-emerald-600 border-emerald-500 text-white'
-                        : 'bg-rose-600 border-rose-500 text-white'
+                      ? 'bg-rose-600 border-rose-500 text-white'
                       : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-rose-300'
                   }`}
                 >
@@ -1033,33 +987,29 @@ export const FeedGallery: React.FC<FeedGalleryProps> = ({
           </div>
         )}
 
-        {totalEverything === 0 ? (
+        {totalVisible === 0 ? (
           <div className="rounded-xl bg-slate-50 border border-dashed border-slate-200 p-6 text-center space-y-1.5">
             <Sparkles className="w-6 h-6 text-rose-500 mx-auto" />
             <p className="text-xs font-semibold text-slate-700">
-              Belum ada jejak media yang tercatat.
+              Belum ada jejak media sesuai pengaturanmu.
             </p>
             <p className="text-[11px] text-slate-500">
-              Baca novel di <b>Library</b>, catat sesi anime/manga, atau upload
-              screenshot di tab <b>Feed</b> supaya semuanya muncul di sini.
+              Atur kategori yang mau ditampilkan lewat tombol{' '}
+              <b>Atur Tampilan</b> di Pengaturan.
             </p>
           </div>
         ) : effectiveFilter === 'all' ? (
           <div className="space-y-5">
-            {renderShelf('novel', grouped.novel)}
-            {renderShelf('anime', grouped.anime)}
-            {renderShelf('manga', grouped.manga)}
-            {renderShelf('other', grouped.other)}
+            {renderShelf('novel', visibleGroups.novel)}
+            {renderShelf('anime', visibleGroups.anime)}
+            {renderShelf('manga', visibleGroups.manga)}
+            {renderShelf('other', visibleGroups.other)}
             {renderFeedShelf()}
-          </div>
-        ) : effectiveFilter === 'completed' ? (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
-            {completedItems.map(renderMediaCard)}
           </div>
         ) : effectiveFilter === 'feed' ? (
           renderFeedShelf()
         ) : (
-          renderShelf(effectiveFilter, grouped[effectiveFilter])
+          renderShelf(effectiveFilter, visibleGroups[effectiveFilter])
         )}
       </div>
     </ProfilePreviewProvider>

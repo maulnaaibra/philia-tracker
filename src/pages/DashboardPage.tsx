@@ -1401,6 +1401,8 @@ export const DashboardPage: React.FC = () => {
           siteId: item.siteId || undefined,
           wordsRead: wordsRead > 0 ? wordsRead : undefined,
           pagesRead: pagesRead > 0 ? pagesRead : undefined,
+          thumbUrl: item.thumbnailUrl || undefined,
+          sourceUrl: item.url || undefined,
         });
 
         const existingAutoLog = logsRef.current.find(

@@ -86,11 +86,12 @@ export const MediaCover: React.FC<MediaCoverProps> = ({
     };
   }, [inView, staticLogo, hasExplicitOrCatalogCover, title]);
 
-  const { coverUrl, fallbackUrl } = useMediaCover(
+  const { coverUrl, fallbackUrl, hasRemoteCover } = useMediaCover(
     title,
     category,
-    inView && !activeLogo,
-    coverImage
+    inView,
+    coverImage,
+    source
   );
 
   const logoKey = `${title}::${activeLogo?.src ?? ''}`;
@@ -105,7 +106,9 @@ export const MediaCover: React.FC<MediaCoverProps> = ({
     }
   }
 
-  if (activeLogo && effectiveLogoSrc) {
+  // Real artwork (catalog, embedded og:image/thumb, YouTube i.ytimg, Spotify oEmbed,
+  // iTunes 600px music/podcast cover, AniList poster) ALWAYS wins over generic app logos!
+  if (!hasRemoteCover && activeLogo && effectiveLogoSrc) {
     const fullBleed = /app-icons\/[^/]+\.png(\?|$)/i.test(effectiveLogoSrc);
     const surfaceClass = fullBleed
       ? 'bg-transparent'

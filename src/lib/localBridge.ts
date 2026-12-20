@@ -31,6 +31,7 @@ export interface ExtensionLiveSession {
   episode?: number | null;
   chapter?: number | null;
   url?: string;
+  thumbnailUrl?: string;
   startedAt?: number;
   activeSeconds: number;
   updatedAt?: number;
@@ -46,6 +47,8 @@ export interface ExtensionPendingLog {
   pages: number;
   appId: string;
   siteId: string;
+  url?: string;
+  thumbnailUrl?: string;
   logged_date: string;
   updated_at?: number;
 }

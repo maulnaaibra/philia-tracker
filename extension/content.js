@@ -634,6 +634,40 @@ function detectBrowserName() {
     }
   }
 
+  function extractLiveThumbnailUrl() {
+    try {
+      const msArt = navigator.mediaSession?.metadata?.artwork;
+      if (Array.isArray(msArt) && msArt.length > 0) {
+        const sorted = [...msArt].filter((a) => a && typeof a.src === 'string' && /^https?:\/\//i.test(a.src));
+        sorted.sort((a, b) => {
+          const aw = Number(String(a.sizes || '').split('x')[0]) || 0;
+          const bw = Number(String(b.sizes || '').split('x')[0]) || 0;
+          return bw - aw;
+        });
+        if (sorted[0]?.src) return sorted[0].src.slice(0, 580);
+      }
+      const ytHost = location.hostname.toLowerCase();
+      if (ytHost.includes('youtube.com')) {
+        const vId = new URLSearchParams(location.search).get('v') || '';
+        if (/^[a-zA-Z0-9_-]{11}$/.test(vId)) {
+          return `https://i.ytimg.com/vi/${vId}/hqdefault.jpg`;
+        }
+        const segs = location.pathname.split('/').filter(Boolean);
+        if ((segs[0] === 'shorts' || segs[0] === 'live') && /^[a-zA-Z0-9_-]{11}$/.test(segs[1] || '')) {
+          return `https://i.ytimg.com/vi/${segs[1]}/hqdefault.jpg`;
+        }
+      }
+      const og = document.querySelector(
+        'meta[property="og:image"], meta[name="twitter:image"], meta[property="og:image:secure_url"]'
+      );
+      const ogUrl = og?.getAttribute('content') || '';
+      if (/^https?:\/\//i.test(ogUrl)) return ogUrl.slice(0, 580);
+    } catch {
+      // ignore DOM/metadata errors
+    }
+    return '';
+  }
+
   function pushPageState(forceRefreshHud = false) {
     scanReadableElements();
     const prof = detectSiteProfile();
@@ -650,8 +684,10 @@ function detectBrowserName() {
     const num = bettermelon
       ? bettermelon.episode
       : extractChapterOrEpisode(`${cleanTitle} ${location.pathname}`);
+    const liveThumbUrl = extractLiveThumbnailUrl();
     const payload = {
       url: location.href,
+      thumbnailUrl: liveThumbUrl || null,
       title: cleanTitle,
       browser,
       site: prof?.site || 'browser',

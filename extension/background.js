@@ -98,6 +98,7 @@ function getTabRecord(tabId) {
   const fresh = {
     tabId,
     url: '',
+    thumbnailUrl: '',
     title: '',
     browser: 'chrome',
     site: '',
@@ -206,6 +207,7 @@ function computeTabSnapshot(rec, now) {
   return {
     tabId: rec.tabId,
     url: rec.url,
+    thumbnailUrl: rec.thumbnailUrl || '',
     title: rec.title,
     browser: rec.browser || 'chrome',
     site: rec.site || '',
@@ -317,6 +319,8 @@ function enqueueExtensionPendingLog(entry) {
     pendingLogs[idx].chars = Math.max(pendingLogs[idx].chars || 0, entry.chars || 0);
     pendingLogs[idx].words = Math.max(pendingLogs[idx].words || 0, entry.words || 0);
     pendingLogs[idx].pages = Math.max(pendingLogs[idx].pages || 0, entry.pages || 0);
+    if (entry.thumbnailUrl) pendingLogs[idx].thumbnailUrl = entry.thumbnailUrl;
+    if (entry.url) pendingLogs[idx].url = entry.url;
     pendingLogs[idx].updated_at = Date.now();
     return pendingLogs[idx];
   }
@@ -330,6 +334,8 @@ function enqueueExtensionPendingLog(entry) {
     pages: Math.max(0, Math.round(entry.pages || 0)),
     appId: entry.browser || 'chrome',
     siteId: entry.site || '',
+    url: entry.url || '',
+    thumbnailUrl: entry.thumbnailUrl || '',
     logged_date: today,
     updated_at: Date.now(),
   };
@@ -361,6 +367,8 @@ function commitLiveSessionDelta(force) {
       pages: liveSession.pages || 0,
       browser: liveSession.browser || 'chrome',
       site: liveSession.site || '',
+      url: liveSession.url || '',
+      thumbnailUrl: liveSession.thumbnailUrl || '',
     });
   }
   liveSession.checkpointedSeconds = liveSession.activeSeconds;
@@ -377,6 +385,7 @@ async function syncAgentMediaState(winningSnap) {
         title: formatSessionTitle(winningSnap),
         rawTitle: winningSnap.title,
         url: winningSnap.url,
+        thumbnailUrl: winningSnap.thumbnailUrl || '',
         site: winningSnap.site,
         browser: winningSnap.browser,
         category: winningSnap.category,
@@ -435,6 +444,7 @@ async function runTicker() {
       );
       liveSession.title = formattedTitle;
       liveSession.url = winner.url;
+      if (winner.thumbnailUrl) liveSession.thumbnailUrl = winner.thumbnailUrl;
       liveSession.mode = winner.mode;
       liveSession.playing = winner.playing;
       liveSession.active = true;
@@ -472,6 +482,7 @@ async function runTicker() {
         episode: winner.episode,
         chapter: winner.chapter,
         url: winner.url,
+        thumbnailUrl: winner.thumbnailUrl || '',
         startedAt: now,
         lastTickAt: now,
         updatedAt: now,
@@ -538,6 +549,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     const rec = getTabRecord(senderTabId);
     const p = message.payload || {};
     rec.url = String(p.url || rec.url || '').slice(0, 500);
+    if (typeof p.thumbnailUrl === 'string' && /^https?:\/\//i.test(p.thumbnailUrl)) {
+      rec.thumbnailUrl = p.thumbnailUrl.slice(0, 580);
+    }
     rec.title = String(p.title || rec.title || '').slice(0, 300);
     rec.browser = String(p.browser || rec.browser || 'chrome');
     rec.site = String(p.site || '');

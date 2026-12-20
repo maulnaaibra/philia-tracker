@@ -618,6 +618,22 @@ const LOG_SITE_TAG_RE = /\[site:([^\]\n]{1,40})\]/i;
 const LOG_WORDS_TAG_RE = /\[words:(\d{1,8})\]/i;
 const LOG_PAGES_TAG_RE = /\[pages:(\d{1,6})\]/i;
 const LOG_CHARS_TAG_RE = /\[chars:(\d{1,9})\]/i;
+const LOG_THUMB_TAG_RE = /\[thumb:(https?:\/\/[^\]\s\n]{6,600})\]/i;
+const LOG_URL_TAG_RE = /\[url:(https?:\/\/[^\]\s\n]{6,600})\]/i;
+
+export function extractThumbUrlFromNotes(raw?: string | null): string | null {
+  const m = String(raw || '').match(LOG_THUMB_TAG_RE);
+  return m ? m[1].trim() : null;
+}
+
+export function extractSourceUrlFromNotes(raw?: string | null): string | null {
+  const m = String(raw || '').match(LOG_URL_TAG_RE);
+  if (m) return m[1].trim();
+  const bare = String(raw || '').match(
+    /https?:\/\/(?:(?:www|m|music)\.)?(?:youtube\.com|youtu\.be|open\.spotify\.com)\/[^\s\]]+/i
+  );
+  return bare ? bare[0].trim() : null;
+}
 
 export function extractCharsFromNotes(raw?: string | null): number {
   const m = String(raw || '').match(LOG_CHARS_TAG_RE);
@@ -638,6 +654,8 @@ export function stripLogMetaTags(raw?: string | null): string {
     .replace(/\[words:\d+\]/gi, '')
     .replace(/\[pages:\d+\]/gi, '')
     .replace(/\[chars:\d+\]/gi, '')
+    .replace(/\[thumb:[^\]\n]+\]/gi, '')
+    .replace(/\[url:[^\]\n]+\]/gi, '')
     .replace(/\s{2,}/g, ' ')
     .trim();
 }
@@ -649,6 +667,8 @@ export function composeLogNotesWithMeta(
     siteId?: string | null;
     wordsRead?: number | null;
     pagesRead?: number | null;
+    thumbUrl?: string | null;
+    sourceUrl?: string | null;
   }
 ): string {
   const base = stripLogMetaTags(cleanNotes);
@@ -662,6 +682,14 @@ export function composeLogNotesWithMeta(
   }
   if (typeof meta.pagesRead === 'number' && meta.pagesRead > 0) {
     tags.push(`[pages:${Math.round(meta.pagesRead)}]`);
+  }
+  const safeThumb = (meta.thumbUrl || '').trim();
+  if (/^https?:\/\//i.test(safeThumb) && safeThumb.length <= 580 && !safeThumb.includes(']')) {
+    tags.push(`[thumb:${safeThumb}]`);
+  }
+  const safeUrl = (meta.sourceUrl || '').trim();
+  if (/^https?:\/\//i.test(safeUrl) && safeUrl.length <= 580 && !safeUrl.includes(']')) {
+    tags.push(`[url:${safeUrl}]`);
   }
   const suffix = tags.join(' ');
   const combined = base && suffix ? `${base} ${suffix}` : base || suffix;
