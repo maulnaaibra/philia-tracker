@@ -36,6 +36,10 @@ import {
 import { WrappedAudioEngine } from '../lib/wrappedAudio';
 import { createWheelStepGate } from '../lib/wheelStepGate';
 import {
+  loadAppearanceSettings,
+  subscribeAppearanceChanges,
+} from '../lib/appearance';
+import {
   pickTrackForWrappedCue,
   resolveWrappedSoundtracks,
   WrappedSoundtrackPlayer,
@@ -194,6 +198,10 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
   onInspectMember,
   onQuickLog,
 }) => {
+  const [appearance, setAppearance] = useState(loadAppearanceSettings);
+  useEffect(() => subscribeAppearanceChanges(setAppearance), []);
+  const isDark = Boolean(appearance.darkMode);
+
   const [period, setPeriod] = useState<WrappedPeriod>('year');
   const [forceSample, setForceSample] = useState(false);
   const [storyOpen, setStoryOpen] = useState(false);
@@ -718,26 +726,63 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
         : 'pw-enter-up';
 
   return (
-    <div className="pw-wrapped-root space-y-5">
-      {/* Main Calm Dark Chiaroscuro + Steady Denoise Hero Banner */}
+    <div
+      data-testid="wrapped-root"
+      data-wrapped-theme={isDark ? 'dark' : 'light'}
+      className={`pw-wrapped-root space-y-5 ${isDark ? '' : 'pw-wrapped-light'}`}
+    >
+      {/* Hero Banner — follows web Tema Terang / Tema Gelap cleanly */}
       <div
-        className="pw-thermal-stage rounded-3xl border border-white/10 p-5 sm:p-8 shadow-2xl"
+        data-testid="wrapped-hero-banner"
+        className={`pw-thermal-stage rounded-3xl border p-5 sm:p-8 ${
+          isDark
+            ? 'border-white/10 shadow-2xl'
+            : 'border-slate-200 shadow-sm'
+        }`}
         style={
-          {
-            '--pw-accent': wrappedPalette.accent,
-            '--pw-accent-soft': `${wrappedPalette.accent}BA`,
-            '--pw-accent-dim': `${wrappedPalette.accent}8A`,
-          } as React.CSSProperties
+          isDark
+            ? ({
+                '--pw-accent': wrappedPalette.accent,
+                '--pw-accent-soft': `${wrappedPalette.accent}BA`,
+                '--pw-accent-dim': `${wrappedPalette.accent}8A`,
+              } as React.CSSProperties)
+            : ({
+                background: '#f8fafc',
+                color: '#0f172a',
+                '--pw-accent': '#0f172a',
+                '--pw-accent-soft': '#334155',
+                '--pw-accent-dim': '#475569',
+              } as React.CSSProperties)
         }
       >
-        <div className="absolute inset-0 pointer-events-none">
+        <div
+          className={`absolute inset-0 pointer-events-none ${
+            isDark ? '' : 'opacity-45 saturate-125'
+          }`}
+        >
           <WrappedThermalCanvas mode="waves" visualStyle={visualStyle} />
         </div>
+        {!isDark && (
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 pointer-events-none"
+            style={{
+              background:
+                'linear-gradient(125deg, rgba(255,255,255,0.78) 0%, rgba(248,250,252,0.68) 55%, rgba(255,255,255,0.72) 100%)',
+            }}
+          />
+        )}
 
         <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="space-y-3 max-w-2xl">
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-[11px] font-extrabold tracking-wider uppercase bg-black/55 border border-white/15 pw-t-strong">
+              <span
+                className={`inline-flex items-center gap-2 px-3 py-1 rounded-full text-[11px] font-extrabold tracking-wider uppercase border pw-t-strong ${
+                  isDark
+                    ? 'bg-black/55 border-white/15'
+                    : 'bg-white/85 border-slate-200/90 shadow-xs'
+                }`}
+              >
                 <span
                   data-testid="wrapped-philia-logo-hero"
                   className="inline-flex shrink-0"
@@ -747,11 +792,23 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                 <Sparkles className="w-3 h-3 pw-t-soft" />
                 Philia Wrapped {summary.year}
               </span>
-              <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-black/45 border border-white/10 pw-t-soft">
+              <span
+                className={`px-2.5 py-1 rounded-full text-[11px] font-bold border pw-t-soft ${
+                  isDark
+                    ? 'bg-black/45 border-white/10'
+                    : 'bg-white/75 border-slate-200/80'
+                }`}
+              >
                 {summary.periodLabel}
               </span>
               {summary.isSampleData && (
-                <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-white/10 border border-white/15 pw-t-strong">
+                <span
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-bold border pw-t-strong ${
+                    isDark
+                      ? 'bg-white/10 border-white/15'
+                      : 'bg-white/85 border-slate-200'
+                  }`}
+                >
                   Mode Preview Contoh
                 </span>
               )}
@@ -764,8 +821,11 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
 
             <p className="text-xs sm:text-sm pw-t-strong leading-relaxed">
               Nikmati kilas balik {summary.targetLanguage}-mu dengan perpaduan
-              warna <strong className="text-sky-200">aurora sejuk</strong> yang
-              mengalir halus dan nyaman di mata, diiringi soundtrack yang
+              warna{' '}
+              <strong className={isDark ? 'text-sky-200' : 'text-sky-700'}>
+                aurora sejuk
+              </strong>{' '}
+              yang mengalir halus dan nyaman di mata, diiringi soundtrack yang
               menyesuaikan setiap babak ceritamu.
             </p>
 
@@ -784,13 +844,17 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                   onClick={() => setPeriod(opt.id)}
                   style={
                     period === opt.id
-                      ? { backgroundColor: '#f4f4f5', color: '#09090b' }
+                      ? isDark
+                        ? { backgroundColor: '#f4f4f5', color: '#09090b' }
+                        : { backgroundColor: '#0f172a', color: '#ffffff' }
                       : undefined
                   }
                   className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer border ${
                     period === opt.id
                       ? 'border-transparent shadow-md'
-                      : 'bg-black/45 pw-t-soft border-white/15 hover:border-white/30 hover:brightness-110'
+                      : isDark
+                        ? 'bg-black/45 pw-t-soft border-white/15 hover:border-white/30 hover:brightness-110'
+                        : 'bg-white/85 pw-t-soft border-slate-200 hover:bg-white hover:border-slate-300'
                   }`}
                 >
                   {opt.label}
@@ -803,8 +867,12 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                   onClick={() => setForceSample((v) => !v)}
                   className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer border ${
                     forceSample
-                      ? 'bg-white/20 pw-t-strong border-white/35'
-                      : 'bg-black/45 pw-t-dim border-white/15 hover:brightness-110'
+                      ? isDark
+                        ? 'bg-white/20 pw-t-strong border-white/35'
+                        : 'bg-slate-900/10 pw-t-strong border-slate-400'
+                      : isDark
+                        ? 'bg-black/45 pw-t-dim border-white/15 hover:brightness-110'
+                        : 'bg-white/75 pw-t-dim border-slate-200 hover:bg-white'
                   }`}
                 >
                   {forceSample ? 'Pakai Data Asli' : 'Preview Data Penuh'}
@@ -812,7 +880,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
               )}
             </div>
 
-            {/* Curated Pinterest Dark Color & Texture Picker */}
+            {/* Curated Color & Texture Picker */}
             <div
               data-testid="wrapped-style-picker"
               className="flex items-center gap-1.5 flex-wrap pt-1"
@@ -833,13 +901,19 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                     onClick={() => selectVisualStyle(styleId)}
                     className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border transition cursor-pointer ${
                       active
-                        ? 'bg-white/15 border-white/55 pw-t-strong shadow-md'
-                        : 'bg-black/50 border-white/12 pw-t-soft hover:border-white/30 hover:brightness-110'
+                        ? isDark
+                          ? 'bg-white/15 border-white/55 pw-t-strong shadow-md'
+                          : 'bg-white border-slate-900/40 pw-t-strong shadow-sm'
+                        : isDark
+                          ? 'bg-black/50 border-white/12 pw-t-soft hover:border-white/30 hover:brightness-110'
+                          : 'bg-white/75 border-slate-200/90 pw-t-soft hover:bg-white hover:border-slate-300'
                     }`}
                   >
                     <span
                       aria-hidden="true"
-                      className="w-3 h-3 rounded-full shrink-0 border border-white/25"
+                      className={`w-3 h-3 rounded-full shrink-0 border ${
+                        isDark ? 'border-white/25' : 'border-slate-300'
+                      }`}
                       style={{ background: meta.swatchGradient }}
                     />
                     <span>{meta.label}</span>
@@ -850,7 +924,13 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
 
             {/* Hub Resolved Soundtrack Preview Strip */}
             {(currentTrack || loadingSoundtracks) && (
-              <div className="inline-flex items-center gap-2.5 px-3 py-2 rounded-2xl bg-black/50 border border-white/12 text-xs pw-t-strong max-w-full">
+              <div
+                className={`inline-flex items-center gap-2.5 px-3 py-2 rounded-2xl border text-xs pw-t-strong max-w-full ${
+                  isDark
+                    ? 'bg-black/50 border-white/12'
+                    : 'bg-white/85 border-slate-200 shadow-xs'
+                }`}
+              >
                 {currentTrack?.artworkUrl ? (
                   <img
                     src={currentTrack.artworkUrl}
@@ -885,7 +965,11 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
               type="button"
               data-testid="wrapped-play-all-btn"
               onClick={() => openStoryAt('intro')}
-              style={{ backgroundColor: '#f4f4f5', color: '#09090b' }}
+              style={
+                isDark
+                  ? { backgroundColor: '#f4f4f5', color: '#09090b' }
+                  : { backgroundColor: '#0f172a', color: '#ffffff' }
+              }
               className="px-6 py-3.5 rounded-2xl font-black text-sm inline-flex items-center justify-center gap-2 shadow-xl hover:brightness-95 active:scale-[0.98] transition cursor-pointer"
             >
               <Play className="w-4 h-4 fill-current" />
@@ -893,17 +977,35 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
             </button>
 
             <div className="flex items-center gap-2 flex-wrap justify-end">
-              <div className="px-3 py-1.5 rounded-xl bg-black/55 border border-white/12 text-xs font-mono pw-t-strong">
+              <div
+                className={`px-3 py-1.5 rounded-xl border text-xs font-mono pw-t-strong ${
+                  isDark
+                    ? 'bg-black/55 border-white/12'
+                    : 'bg-white/85 border-slate-200 shadow-xs'
+                }`}
+              >
                 <span className="pw-t-dim">Jam:</span>{' '}
                 <strong className="pw-t-strong">{summary.totalHours}j</strong>
               </div>
-              <div className="px-3 py-1.5 rounded-xl bg-black/55 border border-white/12 text-xs font-mono pw-t-strong">
+              <div
+                className={`px-3 py-1.5 rounded-xl border text-xs font-mono pw-t-strong ${
+                  isDark
+                    ? 'bg-black/55 border-white/12'
+                    : 'bg-white/85 border-slate-200 shadow-xs'
+                }`}
+              >
                 <span className="pw-t-dim">Streak:</span>{' '}
                 <strong className="pw-t-strong">
                   {summary.longestStreak}h
                 </strong>
               </div>
-              <div className="px-3 py-1.5 rounded-xl bg-black/55 border border-white/12 text-xs font-mono pw-t-strong">
+              <div
+                className={`px-3 py-1.5 rounded-xl border text-xs font-mono pw-t-strong ${
+                  isDark
+                    ? 'bg-black/55 border-white/12'
+                    : 'bg-white/85 border-slate-200 shadow-xs'
+                }`}
+              >
                 <span className="pw-t-dim">Top:</span>{' '}
                 <strong className="pw-t-strong truncate max-w-[140px] inline-block align-bottom">
                   {summary.topMedia[0]?.title || '-'}
@@ -914,7 +1016,13 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
         </div>
 
         {summary.isSampleData && (
-          <div className="relative z-10 mt-4 px-3.5 py-2.5 rounded-2xl bg-black/55 border border-white/15 flex items-center justify-between gap-3 flex-wrap">
+          <div
+            className={`relative z-10 mt-4 px-3.5 py-2.5 rounded-2xl border flex items-center justify-between gap-3 flex-wrap ${
+              isDark
+                ? 'bg-black/55 border-white/15'
+                : 'bg-white/85 border-slate-200 shadow-xs'
+            }`}
+          >
             <span className="text-xs pw-t-strong">
               {logs.length === 0
                 ? 'Kamu belum punya catatan log di periode ini — menampilkan preview interaktif agar semua animasi tetap bisa dicoba.'
@@ -924,7 +1032,11 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
               <button
                 type="button"
                 onClick={onQuickLog}
-                style={{ backgroundColor: '#f4f4f5', color: '#09090b' }}
+                style={
+                  isDark
+                    ? { backgroundColor: '#f4f4f5', color: '#09090b' }
+                    : { backgroundColor: '#0f172a', color: '#ffffff' }
+                }
                 className="px-3 py-1 rounded-lg text-xs font-extrabold cursor-pointer hover:brightness-95"
               >
                 + Catat Sesi Pertama
@@ -934,16 +1046,31 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
         )}
       </div>
 
-      {/* Calm Dark Matte Hub Grid ("Lanjut jelajahi Wrapped-mu") */}
-      <div className="rounded-3xl bg-[#0b0c10] border border-white/[0.08] p-5 sm:p-7 space-y-5 shadow-xl pw-t-strong">
+      {/* Hub Grid ("Lanjut jelajahi Wrapped-mu") — follows web Tema Terang / Tema Gelap */}
+      <div
+        data-testid="wrapped-hub-container"
+        className={`rounded-3xl border p-5 sm:p-7 space-y-5 ${
+          isDark
+            ? 'bg-[#0b0c10] border-white/[0.08] shadow-xl pw-t-strong'
+            : 'card-pro bg-white border-slate-200 shadow-sm text-slate-900'
+        }`}
+      >
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-3">
             <PhiliaLogo className="w-8 h-8 rounded-xl" />
             <div>
-              <h3 className="text-lg sm:text-xl font-black tracking-tight pw-t-strong">
+              <h3
+                className={`text-lg sm:text-xl font-black tracking-tight ${
+                  isDark ? 'pw-t-strong' : 'text-slate-900'
+                }`}
+              >
                 Lanjut jelajahi Wrapped-mu
               </h3>
-              <p className="text-xs pw-t-dim mt-0.5">
+              <p
+                className={`text-xs mt-0.5 ${
+                  isDark ? 'pw-t-dim' : 'text-slate-500'
+                }`}
+              >
                 Pilih kartu mana saja untuk memutar story layar penuh dengan
                 soundtrack pintar yang menyesuaikan tiap babak.
               </p>
@@ -952,7 +1079,11 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
           <button
             type="button"
             onClick={() => openStoryAt('pack-rip')}
-            className="px-3.5 py-1.5 rounded-xl bg-white/[0.06] border border-white/15 text-xs font-bold pw-t-strong hover:bg-white/[0.12] hover:brightness-110 inline-flex items-center gap-1.5 cursor-pointer transition"
+            className={`px-3.5 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition ${
+              isDark
+                ? 'bg-white/[0.06] border-white/15 pw-t-strong hover:bg-white/[0.12] hover:brightness-110'
+                : 'bg-slate-50 border-slate-200 text-slate-800 hover:bg-slate-100'
+            }`}
           >
             <Layers className="w-3.5 h-3.5" />
             Buka Kartu Koleksi
@@ -976,12 +1107,16 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
           ))}
         </div>
 
-        {/* Classic White Pill Replay Button */}
+        {/* Replay Pill Button */}
         <div className="pt-2 flex justify-center">
           <button
             type="button"
             onClick={() => openStoryAt('intro')}
-            style={{ backgroundColor: '#f4f4f5', color: '#09090b' }}
+            style={
+              isDark
+                ? { backgroundColor: '#f4f4f5', color: '#09090b' }
+                : { backgroundColor: '#0f172a', color: '#ffffff' }
+            }
             className="px-6 py-2.5 rounded-full text-xs font-black shadow-lg hover:scale-[1.03] active:scale-[0.98] transition inline-flex items-center gap-2 cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />

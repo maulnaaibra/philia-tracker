@@ -2322,6 +2322,11 @@ html[data-theme="dark"] .app-surface .bg-slate-100 {
   color: var(--pw-accent-dim, rgba(255, 255, 255, 0.56));
 }
 
+.pw-wrapped-light .pw-t-strong,
+.pw-wrapped-light .pw-t-soft {
+  text-shadow: none;
+}
+
 .pw-film-grain {
   position: absolute;
   inset: 0;
