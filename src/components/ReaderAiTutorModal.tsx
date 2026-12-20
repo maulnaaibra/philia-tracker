@@ -12,6 +12,7 @@ import {
   Maximize2,
   MessageSquareText,
   Minimize2,
+  Palette,
   RefreshCw,
   Search,
   Send,
@@ -49,6 +50,12 @@ interface ReaderAiTutorModalProps {
   requestToken?: number;
   onClose: () => void;
   onSpeakSentence?: (text: string) => void;
+  theme?: string;
+  accentColor?: string;
+  customBgHex?: string;
+  customCardHex?: string;
+  customTextHex?: string;
+  customBorder?: string;
 }
 
 interface AnalysisResultEntry {
@@ -65,6 +72,302 @@ interface ChatEntry {
   streaming?: boolean;
 }
 
+type AiReaderThemeId =
+  | 'light'
+  | 'ecru'
+  | 'water'
+  | 'gray'
+  | 'dark'
+  | 'black'
+  | 'slate'
+  | 'navy'
+  | 'charcoal'
+  | 'amoled'
+  | 'sepia';
+
+interface AiPanelPalette {
+  bg: string;
+  bgSoft: string;
+  surface: string;
+  border: string;
+  text: string;
+  textSoft: string;
+  muted: string;
+  accent: string;
+  onAccent: string;
+  inputBg: string;
+  shadow: string;
+  success: string;
+  danger: string;
+  warning: string;
+}
+
+const AI_THEME_PALETTES: Record<AiReaderThemeId, AiPanelPalette> = {
+  light: {
+    bg: '#ffffff',
+    bgSoft: '#f5f7fa',
+    surface: '#f8fafc',
+    border: 'rgba(15, 23, 42, 0.14)',
+    text: '#181a1f',
+    textSoft: '#334155',
+    muted: '#64748b',
+    accent: '#0369a1',
+    onAccent: '#ffffff',
+    inputBg: '#ffffff',
+    shadow: '0 12px 36px rgba(15, 23, 42, 0.16)',
+    success: '#15803d',
+    danger: '#be123c',
+    warning: '#b45309',
+  },
+  ecru: {
+    bg: '#f8f4ea',
+    bgSoft: '#f0e9d9',
+    surface: '#fbf8f0',
+    border: 'rgba(120, 96, 60, 0.24)',
+    text: '#241d13',
+    textSoft: '#3f3527',
+    muted: '#73644c',
+    accent: '#9a5b13',
+    onAccent: '#fffaf0',
+    inputBg: '#fffdf8',
+    shadow: '0 12px 36px rgba(72, 52, 24, 0.18)',
+    success: '#15803d',
+    danger: '#9f1239',
+    warning: '#92400e',
+  },
+  water: {
+    bg: '#e6f0f8',
+    bgSoft: '#d9e8f4',
+    surface: '#f1f7fb',
+    border: 'rgba(40, 90, 140, 0.24)',
+    text: '#13202e',
+    textSoft: '#2f465d',
+    muted: '#4b657d',
+    accent: '#0369a1',
+    onAccent: '#f0f9ff',
+    inputBg: '#f8fcff',
+    shadow: '0 12px 36px rgba(18, 55, 90, 0.18)',
+    success: '#15803d',
+    danger: '#9f1239',
+    warning: '#92400e',
+  },
+  gray: {
+    bg: '#31343a',
+    bgSoft: '#272a2f',
+    surface: 'rgba(255, 255, 255, 0.055)',
+    border: 'rgba(255, 255, 255, 0.14)',
+    text: '#eef1f4',
+    textSoft: '#cfd4dc',
+    muted: '#a3abb7',
+    accent: '#7dd3fc',
+    onAccent: '#0b1220',
+    inputBg: 'rgba(0, 0, 0, 0.25)',
+    shadow: '0 14px 45px rgba(0, 0, 0, 0.45)',
+    success: '#86efac',
+    danger: '#fda4af',
+    warning: '#fcd34d',
+  },
+  dark: {
+    bg: '#1d2026',
+    bgSoft: '#16181d',
+    surface: 'rgba(255, 255, 255, 0.055)',
+    border: 'rgba(255, 255, 255, 0.13)',
+    text: '#eef1f4',
+    textSoft: '#cfd4dc',
+    muted: '#9aa1ad',
+    accent: '#7dd3fc',
+    onAccent: '#0b1220',
+    inputBg: 'rgba(0, 0, 0, 0.28)',
+    shadow: '0 14px 45px rgba(0, 0, 0, 0.45)',
+    success: '#86efac',
+    danger: '#fda4af',
+    warning: '#fcd34d',
+  },
+  black: {
+    bg: '#111114',
+    bgSoft: '#09090b',
+    surface: 'rgba(255, 255, 255, 0.06)',
+    border: 'rgba(255, 255, 255, 0.15)',
+    text: '#f1f3f5',
+    textSoft: '#d4d8de',
+    muted: '#a1a1aa',
+    accent: '#7dd3fc',
+    onAccent: '#0b1220',
+    inputBg: 'rgba(255, 255, 255, 0.05)',
+    shadow: '0 14px 45px rgba(0, 0, 0, 0.6)',
+    success: '#86efac',
+    danger: '#fda4af',
+    warning: '#fcd34d',
+  },
+  slate: {
+    bg: '#282d30',
+    bgSoft: '#1f2326',
+    surface: 'rgba(255, 255, 255, 0.055)',
+    border: 'rgba(255, 255, 255, 0.12)',
+    text: '#eef1f2',
+    textSoft: '#d0d6d8',
+    muted: '#9aa3a7',
+    accent: '#5eead4',
+    onAccent: '#062a27',
+    inputBg: 'rgba(0, 0, 0, 0.24)',
+    shadow: '0 14px 45px rgba(0, 0, 0, 0.42)',
+    success: '#86efac',
+    danger: '#fda4af',
+    warning: '#fcd34d',
+  },
+  navy: {
+    bg: '#21242a',
+    bgSoft: '#17191e',
+    surface: 'rgba(255, 255, 255, 0.055)',
+    border: 'rgba(255, 255, 255, 0.13)',
+    text: '#f1f3f5',
+    textSoft: '#d2d7df',
+    muted: '#9aa1ad',
+    accent: '#7dd3fc',
+    onAccent: '#0b1220',
+    inputBg: 'rgba(0, 0, 0, 0.26)',
+    shadow: '0 14px 45px rgba(0, 0, 0, 0.45)',
+    success: '#86efac',
+    danger: '#fda4af',
+    warning: '#fcd34d',
+  },
+  charcoal: {
+    bg: '#21242a',
+    bgSoft: '#17191e',
+    surface: 'rgba(255, 255, 255, 0.055)',
+    border: 'rgba(255, 255, 255, 0.13)',
+    text: '#f1f3f5',
+    textSoft: '#d2d7df',
+    muted: '#9aa1ad',
+    accent: '#7dd3fc',
+    onAccent: '#0b1220',
+    inputBg: 'rgba(0, 0, 0, 0.26)',
+    shadow: '0 14px 45px rgba(0, 0, 0, 0.45)',
+    success: '#86efac',
+    danger: '#fda4af',
+    warning: '#fcd34d',
+  },
+  amoled: {
+    bg: '#111114',
+    bgSoft: '#09090b',
+    surface: 'rgba(255, 255, 255, 0.06)',
+    border: 'rgba(255, 255, 255, 0.15)',
+    text: '#f1f3f5',
+    textSoft: '#d4d8de',
+    muted: '#a1a1aa',
+    accent: '#7dd3fc',
+    onAccent: '#0b1220',
+    inputBg: 'rgba(255, 255, 255, 0.05)',
+    shadow: '0 14px 45px rgba(0, 0, 0, 0.6)',
+    success: '#86efac',
+    danger: '#fda4af',
+    warning: '#fcd34d',
+  },
+  sepia: {
+    bg: '#f8f4ea',
+    bgSoft: '#f0e9d9',
+    surface: '#fbf8f0',
+    border: 'rgba(120, 96, 60, 0.24)',
+    text: '#241d13',
+    textSoft: '#3f3527',
+    muted: '#73644c',
+    accent: '#9a5b13',
+    onAccent: '#fffaf0',
+    inputBg: '#fffdf8',
+    shadow: '0 12px 36px rgba(72, 52, 24, 0.18)',
+    success: '#15803d',
+    danger: '#9f1239',
+    warning: '#92400e',
+  },
+};
+
+const AI_PANEL_WIDTH_KEY = 'immersiontrack_ai_panel_width_v1';
+const AI_CUSTOM_CSS_KEY = 'immersiontrack_ai_tutor_css_v1';
+const DEFAULT_AI_PANEL_WIDTH = 480;
+const MIN_AI_PANEL_WIDTH = 340;
+const MAX_AI_PANEL_WIDTH = 760;
+
+function pickContrastText(hex: string, fallback: string): string {
+  const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hex.trim());
+  if (!m) return fallback;
+  let raw = m[1];
+  if (raw.length === 3) {
+    raw = raw
+      .split('')
+      .map((c) => c + c)
+      .join('');
+  }
+  const r = parseInt(raw.slice(0, 2), 16) / 255;
+  const g = parseInt(raw.slice(2, 4), 16) / 255;
+  const b = parseInt(raw.slice(4, 6), 16) / 255;
+  const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return lum > 0.55 ? '#0b1220' : '#ffffff';
+}
+
+const AI_BASE_CSS = `
+.philia-ai-panel {
+  --ai-accent-hover: color-mix(in srgb, var(--ai-accent) 86%, white);
+  --ai-accent-soft: color-mix(in srgb, var(--ai-accent) 16%, transparent);
+  --ai-accent-soft-strong: color-mix(in srgb, var(--ai-accent) 26%, transparent);
+  --ai-accent-border: color-mix(in srgb, var(--ai-accent) 42%, transparent);
+  --ai-success-soft: color-mix(in srgb, var(--ai-success) 16%, transparent);
+  --ai-success-soft-strong: color-mix(in srgb, var(--ai-success) 25%, transparent);
+  --ai-success-border: color-mix(in srgb, var(--ai-success) 40%, transparent);
+  --ai-danger-soft: color-mix(in srgb, var(--ai-danger) 14%, transparent);
+  --ai-danger-soft-strong: color-mix(in srgb, var(--ai-danger) 22%, transparent);
+  --ai-danger-border: color-mix(in srgb, var(--ai-danger) 38%, transparent);
+  --ai-soft: color-mix(in srgb, var(--ai-text) 6%, transparent);
+  --ai-soft-hover: color-mix(in srgb, var(--ai-text) 11%, transparent);
+  --ai-code-bg: color-mix(in srgb, var(--ai-accent) 14%, transparent);
+  --ai-code-border: color-mix(in srgb, var(--ai-accent) 32%, transparent);
+  --ai-code-text: var(--ai-accent);
+  --ai-user-bubble-bg: color-mix(in srgb, var(--ai-accent) 16%, transparent);
+  --ai-user-bubble-border: color-mix(in srgb, var(--ai-accent) 38%, transparent);
+  --ai-font-size: 14px;
+  --ai-line-height: 1.72;
+  color: var(--ai-text);
+  font-size: var(--ai-font-size);
+  line-height: var(--ai-line-height);
+}
+.philia-ai-panel.ai-markdown-wrap, .philia-ai-panel .ai-markdown {
+  font-size: var(--ai-font-size);
+  line-height: var(--ai-line-height);
+}
+@media (max-width: 767px) {
+  .philia-ai-panel { width: 100%; }
+}
+@media (min-width: 768px) {
+  .philia-ai-panel { width: min(var(--ai-panel-width, ${DEFAULT_AI_PANEL_WIDTH}px), 50vw); }
+}
+.philia-ai-panel ::selection {
+  background: color-mix(in srgb, var(--ai-accent) 35%, transparent);
+}
+.philia-ai-panel input::placeholder, .philia-ai-panel textarea::placeholder {
+  color: var(--ai-muted);
+  opacity: 0.9;
+}
+`;
+
+const AI_CSS_TEMPLATE = `.philia-ai-panel {
+  /* Lebar panel di desktop (340px - 760px) */
+  --ai-panel-width: 520px;
+  /* Ukuran & jarak baris jawaban AI */
+  --ai-font-size: 15px;
+  --ai-line-height: 1.78;
+  /* Warna tema panel (opsional) */
+  /* --ai-bg: #fff8e7; */
+  /* --ai-text: #2b2419; */
+  /* --ai-accent: #b45309; */
+}
+
+/* Contoh: atur kartu jawaban & input */
+.philia-ai-panel .ai-answer {
+  border-radius: 18px;
+}
+.philia-ai-panel .ai-markdown {
+  letter-spacing: 0.01em;
+}`;
+
 function renderInlineMarkdown(text: string, depth = 0): React.ReactNode[] {
   const nodes: React.ReactNode[] = [];
   const tokenRegex = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*\n]+\*)/g;
@@ -80,7 +383,7 @@ function renderInlineMarkdown(text: string, depth = 0): React.ReactNode[] {
     if (token.startsWith('**') && token.endsWith('**')) {
       const inner = token.slice(2, -2);
       nodes.push(
-        <strong key={`b-${keyIdx++}`} className="font-bold text-white">
+        <strong key={`b-${keyIdx++}`} className="font-bold text-[color:var(--ai-text)]">
           {depth < 2 && inner.includes('`')
             ? renderInlineMarkdown(inner, depth + 1)
             : inner}
@@ -90,14 +393,14 @@ function renderInlineMarkdown(text: string, depth = 0): React.ReactNode[] {
       nodes.push(
         <code
           key={`c-${keyIdx++}`}
-          className="px-1.5 py-0.5 rounded bg-violet-500/20 border border-violet-400/25 text-violet-100 text-[0.92em] font-mono"
+          className="px-1.5 py-0.5 rounded bg-[var(--ai-code-bg)] border border-[color:var(--ai-code-border)] text-[color:var(--ai-code-text)] text-[0.92em] font-mono"
         >
           {token.slice(1, -1)}
         </code>
       );
     } else if (token.startsWith('*') && token.endsWith('*')) {
       nodes.push(
-        <em key={`i-${keyIdx++}`} className="italic text-violet-100/95">
+        <em key={`i-${keyIdx++}`} className="italic text-[color:var(--ai-accent)]">
           {token.slice(1, -1)}
         </em>
       );
@@ -121,10 +424,10 @@ function FormattedAiMarkdown({ text }: { text: string }) {
     if (listItems.length === 0) return;
     const isOrdered = listItems[0].ordered;
     blocks.push(
-      <ul key={`list-${blockKey++}`} className="space-y-1.5 my-1.5 pl-0.5">
+      <ul key={`list-${blockKey++}`} className="space-y-2 my-2 pl-0.5">
         {listItems.map((item, idx) => (
-          <li key={idx} className="flex items-start gap-2 leading-relaxed">
-            <span className="shrink-0 mt-[0.15rem] text-violet-300 font-bold text-xs min-w-[0.95rem]">
+          <li key={idx} className="flex items-start gap-2">
+            <span className="shrink-0 mt-[0.18em] text-[color:var(--ai-accent)] font-bold text-[0.92em] min-w-[1.05rem]">
               {isOrdered ? `${item.num ?? idx + 1}.` : '•'}
             </span>
             <span className="flex-1 min-w-0">
@@ -150,7 +453,7 @@ function FormattedAiMarkdown({ text }: { text: string }) {
       blocks.push(
         <div
           key={`h-${blockKey++}`}
-          className="text-[12.5px] font-extrabold text-violet-200 pt-1.5 pb-0.5 tracking-tight"
+          className="ai-md-heading text-[1.04em] font-extrabold text-[color:var(--ai-accent)] pt-2 pb-0.5 tracking-tight"
         >
           {renderInlineMarkdown(headingMatch[2])}
         </div>
@@ -178,14 +481,24 @@ function FormattedAiMarkdown({ text }: { text: string }) {
 
     flushList();
     blocks.push(
-      <p key={`p-${blockKey++}`} className="leading-relaxed text-slate-100/95">
+      <p key={`p-${blockKey++}`} className="text-[color:var(--ai-text)]">
         {renderInlineMarkdown(line)}
       </p>
     );
   }
   flushList();
 
-  return <div className="space-y-1.5 text-[12.5px]">{blocks}</div>;
+  return (
+    <div
+      className="ai-markdown space-y-2"
+      style={{
+        fontSize: 'var(--ai-font-size, 14px)',
+        lineHeight: 'var(--ai-line-height, 1.72)',
+      }}
+    >
+      {blocks}
+    </div>
+  );
 }
 
 /**
@@ -202,14 +515,43 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
   requestToken = 0,
   onClose,
   onSpeakSentence,
+  theme = 'dark',
+  accentColor,
+  customBgHex,
+  customCardHex,
+  customTextHex,
+  customBorder,
 }) => {
   const [settings, setSettings] = useState<AiTtsSettings>(() =>
     loadAiTtsSettings()
   );
-  const [view, setView] = useState<'setup' | 'chat'>(() =>
+  const [view, setView] = useState<'setup' | 'chat' | 'css'>(() =>
     hasAiTextKey(loadAiTtsSettings()) ? 'chat' : 'setup'
   );
-  const [expandedPanel, setExpandedPanel] = useState(false);
+  const [panelWidthPx, setPanelWidthPx] = useState(() => {
+    try {
+      const raw = Number(localStorage.getItem(AI_PANEL_WIDTH_KEY));
+      if (
+        Number.isFinite(raw) &&
+        raw >= MIN_AI_PANEL_WIDTH &&
+        raw <= MAX_AI_PANEL_WIDTH
+      ) {
+        return Math.round(raw);
+      }
+    } catch {
+      // abaikan
+    }
+    return DEFAULT_AI_PANEL_WIDTH;
+  });
+  const [customCss, setCustomCss] = useState(() => {
+    try {
+      return localStorage.getItem(AI_CUSTOM_CSS_KEY) || '';
+    } catch {
+      return '';
+    }
+  });
+  const [draftCss, setDraftCss] = useState(customCss);
+  const resizeDragRef = useRef<{ startX: number; startW: number } | null>(null);
 
   // Setup form draft state
   const [draftProvider, setDraftProvider] = useState<AiTextProvider>('gemini');
@@ -520,6 +862,126 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
     };
   }, []);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(AI_PANEL_WIDTH_KEY, String(panelWidthPx));
+    } catch {
+      // abaikan
+    }
+  }, [panelWidthPx]);
+
+  const themeKey: AiReaderThemeId = (
+    theme && theme in AI_THEME_PALETTES ? theme : 'dark'
+  ) as AiReaderThemeId;
+
+  const themeCss = useMemo(() => {
+    const base = { ...AI_THEME_PALETTES[themeKey] };
+    if (accentColor) {
+      base.accent = accentColor;
+      base.onAccent = pickContrastText(accentColor, base.onAccent);
+    }
+    if (customBgHex) {
+      base.bg = customBgHex;
+      base.bgSoft = customCardHex || customBgHex;
+      base.surface = customCardHex || customBgHex;
+      base.inputBg = customCardHex || customBgHex;
+      if (customBorder) base.border = customBorder;
+    }
+    if (customTextHex) {
+      base.text = customTextHex;
+      base.textSoft = `color-mix(in srgb, ${customTextHex} 82%, ${base.bg})`;
+      base.muted = `color-mix(in srgb, ${customTextHex} 60%, ${base.bg})`;
+    }
+    return `:where(.philia-ai-panel[data-ai-theme="${themeKey}"]) {
+  --ai-bg: ${base.bg};
+  --ai-bg-soft: ${base.bgSoft};
+  --ai-surface: ${base.surface};
+  --ai-border: ${base.border};
+  --ai-text: ${base.text};
+  --ai-text-soft: ${base.textSoft};
+  --ai-muted: ${base.muted};
+  --ai-accent: ${base.accent};
+  --ai-on-accent: ${base.onAccent};
+  --ai-input-bg: ${base.inputBg};
+  --ai-shadow: ${base.shadow};
+  --ai-success: ${base.success};
+  --ai-danger: ${base.danger};
+  --ai-warning: ${base.warning};
+  --ai-panel-width: ${panelWidthPx}px;
+}`;
+  }, [
+    themeKey,
+    accentColor,
+    customBgHex,
+    customCardHex,
+    customTextHex,
+    customBorder,
+    panelWidthPx,
+  ]);
+
+  const handleResizePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (typeof window !== 'undefined' && window.innerWidth < 768) return;
+    e.preventDefault();
+    resizeDragRef.current = { startX: e.clientX, startW: panelWidthPx };
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // abaikan
+    }
+  };
+
+  const handleResizePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = resizeDragRef.current;
+    if (!drag) return;
+    const next = Math.max(
+      MIN_AI_PANEL_WIDTH,
+      Math.min(MAX_AI_PANEL_WIDTH, Math.round(drag.startW + (drag.startX - e.clientX)))
+    );
+    setPanelWidthPx(next);
+  };
+
+  const handleResizePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!resizeDragRef.current) return;
+    resizeDragRef.current = null;
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // abaikan
+    }
+  };
+
+  const openCssEditor = () => {
+    setDraftCss(customCss);
+    setView('css');
+  };
+
+  const handleSaveCustomCss = () => {
+    const clean = draftCss.trim();
+    try {
+      if (clean) localStorage.setItem(AI_CUSTOM_CSS_KEY, clean);
+      else localStorage.removeItem(AI_CUSTOM_CSS_KEY);
+    } catch {
+      // abaikan
+    }
+    setCustomCss(clean);
+    setDraftCss(clean);
+    toast.success(
+      clean ? 'CSS Tanya AI disimpan!' : 'CSS Tanya AI direset ke default.'
+    );
+    setView(hasAiTextKey(loadAiTtsSettings()) ? 'chat' : 'setup');
+  };
+
+  const handleResetCustomCss = () => {
+    try {
+      localStorage.removeItem(AI_CUSTOM_CSS_KEY);
+    } catch {
+      // abaikan
+    }
+    setCustomCss('');
+    setDraftCss('');
+    toast.success('CSS Tanya AI direset ke default.');
+  };
+
   const activeProviderSummary = useMemo(() => {
     const activeProv = resolveActiveAiTextProvider(settings);
     if (!activeProv) return null;
@@ -692,111 +1154,147 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
   const keyConfigured = hasAiTextKey(settings);
 
   return (
-    <aside
-      role="complementary"
-      aria-label="Panel Samping Tanya AI"
-      data-testid="reader-ai-popup"
-      data-panel-layout="side-dock"
-      onWheel={(e) => e.stopPropagation()}
-      onTouchMove={(e) => e.stopPropagation()}
-      onKeyDown={(e) => e.stopPropagation()}
-      className={`shrink-0 z-30 flex flex-col transition-[width,height] duration-200 ${
-        expandedPanel
-          ? 'w-full h-[80%] md:h-full md:w-[30rem] lg:w-[33rem]'
-          : 'w-full h-[52%] md:h-full md:w-[22.5rem] lg:w-[25rem]'
-      } p-2 pt-0 md:p-2.5 md:pl-1.5`}
-    >
-      <div className="flex-1 min-h-0 rounded-2xl bg-[#111520] border border-white/15 text-slate-100 shadow-[0_14px_45px_rgba(0,0,0,0.5)] flex flex-col overflow-hidden">
-        {/* TOP HEADER (Google Drive Gemini Side-Panel style) */}
-        <div className="px-3.5 py-2.5 border-b border-white/10 bg-gradient-to-r from-[#171c2d] via-[#131826] to-[#151b2c] flex items-center justify-between gap-2 shrink-0">
-          <div className="flex items-center gap-2 min-w-0">
-            <div className="w-7 h-7 rounded-xl bg-gradient-to-br from-violet-500/30 to-sky-500/25 border border-violet-400/40 flex items-center justify-center text-violet-200 shrink-0">
-              <Sparkles className="w-3.5 h-3.5" />
-            </div>
-            <div className="min-w-0">
-              <h3 className="text-[13px] font-extrabold text-white tracking-tight leading-tight">
-                Tanya AI
-              </h3>
-              {activeProviderSummary ? (
-                <div
-                  data-testid="reader-ai-provider-badge"
-                  className="text-[10px] font-semibold text-emerald-300/90 truncate leading-tight mt-0.5"
-                >
-                  {activeProviderSummary}
-                </div>
-              ) : (
-                <div className="text-[10px] font-semibold text-amber-300/90 leading-tight mt-0.5">
-                  Perlu API Key
-                </div>
-              )}
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1 shrink-0">
-            <button
-              type="button"
-              data-testid="reader-ai-apikey-toggle"
-              onClick={() => {
-                if (view === 'setup') {
-                  if (keyConfigured) setView('chat');
-                } else {
-                  syncDraftFromSettings(loadAiTtsSettings());
-                  setView('setup');
-                }
-              }}
-              title="Atur atau ganti API Key AI"
-              className={`h-7 px-2 rounded-lg border text-[10.5px] font-bold inline-flex items-center gap-1 transition cursor-pointer ${
-                view === 'setup'
-                  ? 'bg-violet-500/25 border-violet-400/50 text-violet-100'
-                  : 'bg-white/5 border-white/12 hover:bg-white/10 text-slate-200'
-              }`}
-            >
-              <KeyRound className="w-3 h-3 text-violet-300" />
-              <span>Key</span>
-              {keyConfigured && (
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-              )}
-            </button>
-            <button
-              type="button"
-              data-testid="reader-ai-resize-toggle"
-              onClick={() => setExpandedPanel((p) => !p)}
-              title={expandedPanel ? 'Ukuran standar' : 'Perlebar panel AI'}
-              aria-label={expandedPanel ? 'Perkecil panel AI' : 'Perlebar panel AI'}
-              className="w-7 h-7 rounded-lg bg-white/5 hover:bg-white/15 border border-white/10 flex items-center justify-center text-slate-300 hover:text-white transition cursor-pointer"
-            >
-              {expandedPanel ? (
-                <Minimize2 className="w-3.5 h-3.5" />
-              ) : (
-                <Maximize2 className="w-3.5 h-3.5" />
-              )}
-            </button>
-            <button
-              type="button"
-              data-testid="reader-ai-close"
-              onClick={() => {
-                abortRef.current?.abort();
-                onClose();
-              }}
-              aria-label="Tutup panel Tanya AI"
-              className="w-7 h-7 rounded-lg bg-white/5 hover:bg-white/15 border border-white/10 flex items-center justify-center text-slate-300 hover:text-white transition cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
+    <>
+      <style>{AI_BASE_CSS}</style>
+      <style>{themeCss}</style>
+      {customCss ? <style>{customCss}</style> : null}
+      <aside
+        role="complementary"
+        aria-label="Panel Samping Tanya AI"
+        data-testid="reader-ai-popup"
+        data-panel-layout="side-dock"
+        data-ai-theme={themeKey}
+        onWheel={(e) => e.stopPropagation()}
+        onTouchMove={(e) => e.stopPropagation()}
+        onKeyDown={(e) => e.stopPropagation()}
+        className="philia-ai-panel relative shrink-0 z-30 flex flex-col h-[52%] md:h-full p-2 pt-0 md:p-2.5 md:pl-1.5"
+      >
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Geser lebar panel Tanya AI"
+          title="Geser kiri/kanan untuk mengatur lebar panel"
+          onPointerDown={handleResizePointerDown}
+          onPointerMove={handleResizePointerMove}
+          onPointerUp={handleResizePointerUp}
+          onPointerCancel={handleResizePointerUp}
+          className="hidden md:flex absolute left-0 top-0 bottom-0 w-2.5 z-40 cursor-col-resize items-center justify-center touch-none select-none group"
+        >
+          <span className="w-1 h-12 rounded-full bg-[var(--ai-border)] group-hover:bg-[var(--ai-accent)] transition-colors" />
         </div>
+        <div className="ai-panel-card flex-1 min-h-0 rounded-2xl bg-[var(--ai-bg)] border border-[color:var(--ai-border)] text-[color:var(--ai-text)] shadow-[var(--ai-shadow)] flex flex-col overflow-hidden">
+          {/* TOP HEADER (Google Drive Gemini Side-Panel style) */}
+          <div className="ai-header px-4 py-3 border-b border-[color:var(--ai-border)] bg-[var(--ai-bg-soft)] flex items-center justify-between gap-2 shrink-0">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-xl bg-[var(--ai-accent-soft-strong)] border border-[color:var(--ai-accent-border)] flex items-center justify-center text-[color:var(--ai-accent)] shrink-0">
+                <Sparkles className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <h3 className="text-sm font-extrabold text-[color:var(--ai-text)] tracking-tight leading-tight">
+                  Tanya AI
+                </h3>
+                {activeProviderSummary ? (
+                  <div
+                    data-testid="reader-ai-provider-badge"
+                    className="text-[10.5px] font-semibold text-[color:var(--ai-success)] truncate leading-tight mt-0.5"
+                  >
+                    {activeProviderSummary}
+                  </div>
+                ) : (
+                  <div className="text-[10.5px] font-semibold text-[color:var(--ai-warning)] leading-tight mt-0.5">
+                    Perlu API Key
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                data-testid="reader-ai-css-toggle"
+                onClick={() => {
+                  if (view === 'css') {
+                    setView(keyConfigured ? 'chat' : 'setup');
+                  } else {
+                    openCssEditor();
+                  }
+                }}
+                title="Atur CSS tampilan Tanya AI sendiri"
+                className={`h-7 px-2 rounded-lg border text-[10.5px] font-bold inline-flex items-center gap-1 transition cursor-pointer ${
+                  view === 'css'
+                    ? 'bg-[var(--ai-accent-soft-strong)] border-[color:var(--ai-accent-border)] text-[color:var(--ai-accent)]'
+                    : 'bg-[var(--ai-soft)] border-[color:var(--ai-border)] hover:bg-[var(--ai-soft-hover)] text-[color:var(--ai-text-soft)]'
+                }`}
+              >
+                <Palette className="w-3 h-3 text-[color:var(--ai-accent)]" />
+                <span>CSS</span>
+              </button>
+              <button
+                type="button"
+                data-testid="reader-ai-apikey-toggle"
+                onClick={() => {
+                  if (view === 'setup') {
+                    if (keyConfigured) setView('chat');
+                  } else {
+                    syncDraftFromSettings(loadAiTtsSettings());
+                    setView('setup');
+                  }
+                }}
+                title="Atur atau ganti API Key AI"
+                className={`h-7 px-2 rounded-lg border text-[10.5px] font-bold inline-flex items-center gap-1 transition cursor-pointer ${
+                  view === 'setup'
+                    ? 'bg-[var(--ai-accent-soft-strong)] border-[color:var(--ai-accent-border)] text-[color:var(--ai-accent)]'
+                    : 'bg-[var(--ai-soft)] border-[color:var(--ai-border)] hover:bg-[var(--ai-soft-hover)] text-[color:var(--ai-text-soft)]'
+                }`}
+              >
+                <KeyRound className="w-3 h-3 text-[color:var(--ai-accent)]" />
+                <span>Key</span>
+                {keyConfigured && (
+                  <span className="w-1.5 h-1.5 rounded-full bg-[var(--ai-success)]" />
+                )}
+              </button>
+              <button
+                type="button"
+                data-testid="reader-ai-resize-toggle"
+                onClick={() =>
+                  setPanelWidthPx((w) => (w >= 600 ? DEFAULT_AI_PANEL_WIDTH : 720))
+                }
+                title={panelWidthPx >= 600 ? 'Ukuran standar' : 'Perlebar panel AI'}
+                aria-label={panelWidthPx >= 600 ? 'Perkecil panel AI' : 'Perlebar panel AI'}
+                className="w-7 h-7 rounded-lg bg-[var(--ai-soft)] hover:bg-[var(--ai-soft-hover)] border border-[color:var(--ai-border)] flex items-center justify-center text-[color:var(--ai-text-soft)] hover:text-[color:var(--ai-text)] transition cursor-pointer"
+              >
+                {panelWidthPx >= 600 ? (
+                  <Minimize2 className="w-3.5 h-3.5" />
+                ) : (
+                  <Maximize2 className="w-3.5 h-3.5" />
+                )}
+              </button>
+              <button
+                type="button"
+                data-testid="reader-ai-close"
+                onClick={() => {
+                  abortRef.current?.abort();
+                  onClose();
+                }}
+                aria-label="Tutup panel Tanya AI"
+                className="w-7 h-7 rounded-lg bg-[var(--ai-soft)] hover:bg-[var(--ai-soft-hover)] border border-[color:var(--ai-border)] flex items-center justify-center text-[color:var(--ai-text-soft)] hover:text-[color:var(--ai-text)] transition cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
 
         {/* TARGET SENTENCE STRIP */}
-        <div className="px-3.5 py-2 border-b border-white/10 bg-[#0d111b] shrink-0">
+        <div className="ai-sentence px-4 py-2.5 border-b border-[color:var(--ai-border)] bg-[var(--ai-bg-soft)] shrink-0">
           {activeSentence && sentence.trim() ? (
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0 flex-1">
-                <div className="text-[9.5px] font-bold uppercase tracking-wider text-violet-300/80 mb-0.5">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-[color:var(--ai-accent)] mb-1">
                   Kalimat Novel yang Dipilih
                 </div>
                 <div
                   data-testid="reader-ai-selected-sentence"
-                  className="text-[13px] font-medium text-white leading-snug break-words select-text"
+                  className="text-[15px] font-medium text-[color:var(--ai-text)] leading-relaxed break-words select-text"
                   style={{
                     fontFamily:
                       "'Noto Serif JP', 'Yu Mincho', 'Hiragino Mincho ProN', serif",
@@ -811,7 +1309,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                     type="button"
                     onClick={() => onSpeakSentence(activeSentence)}
                     title="Bacakan kalimat ini"
-                    className="p-1.5 rounded-lg bg-emerald-500/15 border border-emerald-400/30 hover:bg-emerald-500/25 text-emerald-200 transition cursor-pointer"
+                    className="p-1.5 rounded-lg bg-[var(--ai-success-soft)] border border-[color:var(--ai-success-border)] hover:bg-[var(--ai-success-soft-strong)] text-[color:var(--ai-success)] transition cursor-pointer"
                   >
                     <Volume2 className="w-3 h-3" />
                   </button>
@@ -820,10 +1318,10 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                   type="button"
                   onClick={() => handleCopyText('sentence', activeSentence)}
                   title="Salin kalimat"
-                  className="p-1.5 rounded-lg bg-white/8 hover:bg-white/15 border border-white/10 text-slate-200 transition cursor-pointer"
+                  className="p-1.5 rounded-lg bg-[var(--ai-soft)] hover:bg-[var(--ai-soft-hover)] border border-[color:var(--ai-border)] text-[color:var(--ai-text-soft)] transition cursor-pointer"
                 >
                   {copiedId === 'sentence' ? (
-                    <Check className="w-3 h-3 text-emerald-400" />
+                    <Check className="w-3 h-3 text-[color:var(--ai-success)]" />
                   ) : (
                     <Copy className="w-3 h-3" />
                   )}
@@ -833,7 +1331,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                   target="_blank"
                   rel="noopener noreferrer"
                   title="Cari di Jisho"
-                  className="p-1.5 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/35 text-sky-200 transition"
+                  className="p-1.5 rounded-lg bg-[var(--ai-accent-soft)] hover:bg-[var(--ai-accent-soft-strong)] border border-[color:var(--ai-accent-border)] text-[color:var(--ai-accent)] transition"
                 >
                   <Search className="w-3 h-3" />
                 </a>
@@ -843,7 +1341,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
             <div className="space-y-1.5">
               <label
                 htmlFor="reader-ai-manual-sentence"
-                className="text-[9.5px] font-bold uppercase tracking-wider text-violet-300/80 block"
+                className="text-[9.5px] font-bold uppercase tracking-wider text-[color:var(--ai-accent)] block"
               >
                 Blok kalimat di novel atau tempel di sini
               </label>
@@ -854,7 +1352,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                   value={activeSentence}
                   onChange={(e) => setActiveSentence(e.target.value)}
                   placeholder="Tempel kalimat Jepang..."
-                  className="flex-1 h-8 px-2.5 rounded-lg bg-white/5 border border-white/15 focus:border-violet-400/60 focus:outline-none text-xs text-white placeholder:text-slate-500"
+                  className="flex-1 h-8 px-2.5 rounded-lg bg-[var(--ai-soft)] border border-[color:var(--ai-border)] focus:border-[color:var(--ai-accent)] focus:outline-none text-xs text-[color:var(--ai-text)] placeholder:text-[color:var(--ai-muted)]"
                 />
                 {view === 'chat' && keyConfigured && (
                   <button
@@ -869,7 +1367,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                         targetSentence: activeSentence.trim(),
                       });
                     }}
-                    className="h-8 px-2.5 rounded-lg bg-violet-500 hover:bg-violet-400 disabled:opacity-45 text-slate-950 text-[11px] font-extrabold inline-flex items-center gap-1 transition cursor-pointer shrink-0"
+                    className="h-8 px-2.5 rounded-lg bg-[var(--ai-accent)] hover:bg-[var(--ai-accent-hover)] disabled:opacity-45 text-[color:var(--ai-on-accent)] text-[11px] font-extrabold inline-flex items-center gap-1 transition cursor-pointer shrink-0"
                   >
                     <Sparkles className="w-3 h-3" />
                     Cek
@@ -880,22 +1378,114 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
           )}
         </div>
 
-        {/* BODY: VIEW A (API KEY SETUP) OR VIEW B (FULL STREAMING TUTOR) */}
-        {view === 'setup' ? (
+        {/* BODY: VIEW CSS / API KEY SETUP / FULL STREAMING TUTOR */}
+        {view === 'css' ? (
+          <div
+            data-testid="reader-ai-css-editor"
+            className="flex-1 overflow-y-auto p-4 space-y-3.5"
+          >
+            <div className="rounded-xl bg-[var(--ai-accent-soft)] border border-[color:var(--ai-accent-border)] p-3 flex items-start gap-2.5">
+              <div className="w-8 h-8 rounded-lg bg-[var(--ai-accent-soft-strong)] border border-[color:var(--ai-accent-border)] flex items-center justify-center text-[color:var(--ai-accent)] shrink-0 mt-0.5">
+                <Palette className="w-4 h-4" />
+              </div>
+              <div className="min-w-0 space-y-1">
+                <div className="text-[13px] font-extrabold text-[color:var(--ai-text)]">
+                  CSS Khusus Tanya AI
+                </div>
+                <p className="text-[11.5px] leading-relaxed text-[color:var(--ai-text-soft)]">
+                  Atur tampilan panel Tanya AI sendiri: lebar panel, ukuran
+                  huruf, jarak baris, warna, dan lainnya. CSS disimpan di
+                  browser ini dan otomatis mengikuti tema reader yang dipilih.
+                  Awali selector dengan{' '}
+                  <code className="px-1 py-0.5 rounded bg-[var(--ai-code-bg)] text-[color:var(--ai-code-text)] font-mono">
+                    .philia-ai-panel
+                  </code>
+                  .
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5 text-[10.5px] text-[color:var(--ai-muted)]">
+              {[
+                '--ai-panel-width',
+                '--ai-font-size',
+                '--ai-line-height',
+                '--ai-bg',
+                '--ai-text',
+                '--ai-accent',
+              ].map((cssVar) => (
+                <code
+                  key={cssVar}
+                  className="px-1.5 py-0.5 rounded-md bg-[var(--ai-soft)] border border-[color:var(--ai-border)] font-mono text-[color:var(--ai-text-soft)]"
+                >
+                  {cssVar}
+                </code>
+              ))}
+            </div>
+
+            <textarea
+              data-testid="reader-ai-css-input"
+              value={draftCss}
+              onChange={(e) => setDraftCss(e.target.value)}
+              rows={16}
+              spellCheck={false}
+              placeholder={AI_CSS_TEMPLATE}
+              className="w-full min-h-[18rem] p-3 rounded-xl bg-[var(--ai-input-bg)] border border-[color:var(--ai-border)] focus:border-[color:var(--ai-accent)] focus:outline-none text-[11.5px] font-mono leading-relaxed text-[color:var(--ai-text)] placeholder:text-[color:var(--ai-muted)] resize-y"
+            />
+
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                type="button"
+                onClick={() => setDraftCss(AI_CSS_TEMPLATE)}
+                className="h-9 px-3 rounded-xl bg-[var(--ai-soft)] hover:bg-[var(--ai-soft-hover)] border border-[color:var(--ai-border)] text-[11px] font-bold text-[color:var(--ai-text-soft)] cursor-pointer"
+              >
+                Isi Contoh Template
+              </button>
+              <button
+                type="button"
+                onClick={handleResetCustomCss}
+                className="h-9 px-3 rounded-xl bg-[var(--ai-danger-soft)] hover:bg-[var(--ai-danger-soft-strong)] border border-[color:var(--ai-danger-border)] text-[11px] font-bold text-[color:var(--ai-danger)] cursor-pointer"
+              >
+                Reset Default
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveCustomCss}
+                className="h-9 px-4 rounded-xl bg-[var(--ai-accent)] hover:bg-[var(--ai-accent-hover)] text-[color:var(--ai-on-accent)] text-[11.5px] font-extrabold inline-flex items-center gap-1.5 shadow-[var(--ai-shadow)] cursor-pointer ml-auto"
+              >
+                <Check className="w-3.5 h-3.5" />
+                Simpan CSS
+              </button>
+            </div>
+
+            <div className="flex items-center gap-2 flex-wrap text-[10.5px] text-[color:var(--ai-muted)]">
+              <button
+                type="button"
+                onClick={() => setView(keyConfigured ? 'chat' : 'setup')}
+                className="h-9 px-3 rounded-xl bg-[var(--ai-soft)] hover:bg-[var(--ai-soft-hover)] border border-[color:var(--ai-border)] text-[11px] font-bold text-[color:var(--ai-text-soft)] cursor-pointer"
+              >
+                ← Kembali
+              </button>
+              <span>
+                Kosongkan lalu simpan untuk kembali ke CSS bawaan tema.
+              </span>
+            </div>
+          </div>
+        ) : view === 'setup' ? (
           <form
             onSubmit={handleSaveApiKey}
             data-testid="reader-ai-apikey-form"
             className="flex-1 overflow-y-auto p-3.5 space-y-3.5"
           >
-            <div className="rounded-xl bg-violet-500/10 border border-violet-400/25 p-3 flex items-start gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-violet-500/20 border border-violet-400/35 flex items-center justify-center text-violet-200 shrink-0 mt-0.5">
+            <div className="rounded-xl bg-[var(--ai-accent-soft)] border border-[color:var(--ai-accent-border)] p-3 flex items-start gap-2.5">
+              <div className="w-8 h-8 rounded-lg bg-[var(--ai-accent-soft)] border border-[color:var(--ai-accent-border)] flex items-center justify-center text-[color:var(--ai-accent)] shrink-0 mt-0.5">
                 <KeyRound className="w-3.5 h-3.5" />
               </div>
               <div className="min-w-0 space-y-0.5">
-                <div className="text-xs font-extrabold text-white">
+                <div className="text-xs font-extrabold text-[color:var(--ai-text)]">
                   Masukkan API Key AI
                 </div>
-                <p className="text-[11px] leading-relaxed text-slate-300">
+                <p className="text-[11px] leading-relaxed text-[color:var(--ai-text-soft)]">
                   Kamu tetap bisa terus membaca di sebelah kiri. Simpan API Key
                   sekali saja, model aktif otomatis terdeteksi!
                 </p>
@@ -913,19 +1503,19 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                 }}
                 className={`p-2.5 rounded-xl border text-left transition cursor-pointer ${
                   draftProvider === 'gemini'
-                    ? 'bg-violet-500/20 border-violet-400/60 ring-1 ring-violet-400/30'
-                    : 'bg-white/[0.03] border-white/10 hover:bg-white/[0.06]'
+                    ? 'bg-[var(--ai-accent-soft)] border-[color:var(--ai-accent-border)] ring-1 ring-[color:var(--ai-accent-border)]'
+                    : 'bg-[var(--ai-soft)] border-[color:var(--ai-border)] hover:bg-[var(--ai-soft-hover)]'
                 }`}
               >
                 <div className="flex items-center justify-between gap-1 mb-0.5">
-                  <span className="text-[11.5px] font-extrabold text-white">
+                  <span className="text-[11.5px] font-extrabold text-[color:var(--ai-text)]">
                     Google Gemini
                   </span>
-                  <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-[8.5px] font-extrabold">
+                  <span className="px-1.5 py-0.5 rounded-full bg-[var(--ai-success-soft)] border border-[color:var(--ai-success-border)] text-[color:var(--ai-success)] text-[8.5px] font-extrabold">
                     GRATIS
                   </span>
                 </div>
-                <p className="text-[10px] text-slate-400 leading-snug">
+                <p className="text-[10px] text-[color:var(--ai-muted)] leading-snug">
                   AI Studio, deteksi model terbaru otomatis.
                 </p>
               </button>
@@ -939,19 +1529,19 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                 }}
                 className={`p-2.5 rounded-xl border text-left transition cursor-pointer ${
                   draftProvider === 'openai'
-                    ? 'bg-sky-500/20 border-sky-400/60 ring-1 ring-sky-400/30'
-                    : 'bg-white/[0.03] border-white/10 hover:bg-white/[0.06]'
+                    ? 'bg-[var(--ai-accent-soft)] border-[color:var(--ai-accent-border)] ring-1 ring-[color:var(--ai-accent-border)]'
+                    : 'bg-[var(--ai-soft)] border-[color:var(--ai-border)] hover:bg-[var(--ai-soft-hover)]'
                 }`}
               >
                 <div className="flex items-center justify-between gap-1 mb-0.5">
-                  <span className="text-[11.5px] font-extrabold text-white">
+                  <span className="text-[11.5px] font-extrabold text-[color:var(--ai-text)]">
                     OpenCode / OpenAI
                   </span>
-                  <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/35 text-emerald-200 text-[8.5px] font-bold">
+                  <span className="px-1.5 py-0.5 rounded-full bg-[var(--ai-success-soft)] border border-[color:var(--ai-success-border)] text-[color:var(--ai-success)] text-[8.5px] font-bold">
                     GRATIS
                   </span>
                 </div>
-                <p className="text-[10px] text-slate-400 leading-snug">
+                <p className="text-[10px] text-[color:var(--ai-muted)] leading-snug">
                   OpenCode Go gratis, OpenAI, Groq, DeepSeek.
                 </p>
               </button>
@@ -963,7 +1553,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                   <div className="flex items-center justify-between gap-2">
                     <label
                       htmlFor="reader-ai-gemini-key"
-                      className="text-[11px] font-bold text-slate-200"
+                      className="text-[11px] font-bold text-[color:var(--ai-text-soft)]"
                     >
                       Gemini API Key
                     </label>
@@ -971,7 +1561,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                       href="https://aistudio.google.com/apikey"
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-[10.5px] font-bold text-violet-300 hover:text-violet-200 inline-flex items-center gap-1 underline underline-offset-2"
+                      className="text-[10.5px] font-bold text-[color:var(--ai-accent)] hover:text-[color:var(--ai-accent)] inline-flex items-center gap-1 underline underline-offset-2"
                     >
                       Ambil Gratis
                       <ExternalLink className="w-2.5 h-2.5" />
@@ -991,7 +1581,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                       autoComplete="off"
                       spellCheck={false}
                       autoFocus
-                      className="w-full h-10 pl-3 pr-10 rounded-xl bg-[#080b13] border border-white/15 focus:border-violet-400 focus:outline-none text-xs font-mono text-white placeholder:text-slate-500"
+                      className="w-full h-10 pl-3 pr-10 rounded-xl bg-[var(--ai-input-bg)] border border-[color:var(--ai-border)] focus:border-[color:var(--ai-accent)] focus:outline-none text-xs font-mono text-[color:var(--ai-text)] placeholder:text-[color:var(--ai-muted)]"
                     />
                     <button
                       type="button"
@@ -999,7 +1589,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                       aria-label={
                         showKeyText ? 'Sembunyikan API Key' : 'Tampilkan API Key'
                       }
-                      className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-slate-400 hover:text-white cursor-pointer"
+                      className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-[color:var(--ai-muted)] hover:text-[color:var(--ai-text)] cursor-pointer"
                     >
                       {showKeyText ? (
                         <EyeOff className="w-3.5 h-3.5" />
@@ -1014,7 +1604,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                   <div className="flex items-center justify-between gap-2">
                     <label
                       htmlFor="reader-ai-gemini-model"
-                      className="text-[11px] font-bold text-slate-200"
+                      className="text-[11px] font-bold text-[color:var(--ai-text-soft)]"
                     >
                       Model Gemini
                     </label>
@@ -1022,7 +1612,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                       type="button"
                       disabled={checkingModels || !draftGeminiKey.trim()}
                       onClick={() => void handleCheckLiveGeminiModels()}
-                      className="text-[10.5px] font-bold text-sky-300 hover:text-sky-200 disabled:opacity-45 inline-flex items-center gap-1 cursor-pointer"
+                      className="text-[10.5px] font-bold text-[color:var(--ai-accent)] hover:text-[color:var(--ai-accent)] disabled:opacity-45 inline-flex items-center gap-1 cursor-pointer"
                     >
                       {checkingModels ? (
                         <Loader2 className="w-3 h-3 animate-spin" />
@@ -1037,13 +1627,13 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                     data-testid="reader-ai-gemini-model-select"
                     value={draftGeminiModel}
                     onChange={(e) => setDraftGeminiModel(e.target.value)}
-                    className="w-full h-9 px-2.5 rounded-xl bg-[#080b13] border border-white/15 focus:border-violet-400 focus:outline-none text-xs text-white cursor-pointer"
+                    className="w-full h-9 px-2.5 rounded-xl bg-[var(--ai-input-bg)] border border-[color:var(--ai-border)] focus:border-[color:var(--ai-accent)] focus:outline-none text-xs text-[color:var(--ai-text)] cursor-pointer"
                   >
                     {geminiModelSelectOptions.map((opt) => (
                       <option
                         key={opt.id}
                         value={opt.id}
-                        className="bg-[#0d111c] text-white"
+                        className="bg-[var(--ai-bg)] text-[color:var(--ai-text)]"
                       >
                         {opt.label}
                       </option>
@@ -1067,8 +1657,8 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                         }}
                         className={`px-2 py-1 rounded-lg border text-[10.5px] font-bold transition cursor-pointer ${
                           active
-                            ? 'bg-sky-500/20 border-sky-400/50 text-sky-200'
-                            : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'
+                            ? 'bg-[var(--ai-accent-soft)] border-[color:var(--ai-accent-border)] text-[color:var(--ai-accent)]'
+                            : 'bg-[var(--ai-soft)] border-[color:var(--ai-border)] text-[color:var(--ai-text-soft)] hover:bg-[var(--ai-soft-hover)]'
                         }`}
                       >
                         {preset.label}
@@ -1080,19 +1670,19 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                 <div className="space-y-1">
                   <label
                     htmlFor="reader-ai-openai-key"
-                    className="text-[11px] font-bold text-slate-200 block"
+                    className="text-[11px] font-bold text-[color:var(--ai-text-soft)] block"
                   >
                     API Key{' '}
                     {isLocalOpenAiEndpoint(draftOpenAiBaseUrl) &&
                       !isOpenCodeGoBaseUrl(draftOpenAiBaseUrl) &&
                       !isDirectOpenCodeBaseUrl(draftOpenAiBaseUrl) && (
-                        <span className="text-emerald-300 font-normal">
+                        <span className="text-[color:var(--ai-success)] font-normal">
                           (Opsional untuk endpoint lokal)
                         </span>
                       )}
                     {(isOpenCodeGoBaseUrl(draftOpenAiBaseUrl) ||
                       isDirectOpenCodeBaseUrl(draftOpenAiBaseUrl)) && (
-                      <span className="text-emerald-300 font-normal">
+                      <span className="text-[color:var(--ai-success)] font-normal">
                         (Opsional — kosongkan untuk kuota gratis, atau isi
                         oc_sk_... milikmu)
                       </span>
@@ -1117,7 +1707,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                       autoComplete="off"
                       spellCheck={false}
                       autoFocus
-                      className="w-full h-10 pl-3 pr-10 rounded-xl bg-[#080b13] border border-white/15 focus:border-sky-400 focus:outline-none text-xs font-mono text-white placeholder:text-slate-500"
+                      className="w-full h-10 pl-3 pr-10 rounded-xl bg-[var(--ai-input-bg)] border border-[color:var(--ai-border)] focus:border-[color:var(--ai-accent)] focus:outline-none text-xs font-mono text-[color:var(--ai-text)] placeholder:text-[color:var(--ai-muted)]"
                     />
                     <button
                       type="button"
@@ -1125,7 +1715,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                       aria-label={
                         showKeyText ? 'Sembunyikan API Key' : 'Tampilkan API Key'
                       }
-                      className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-slate-400 hover:text-white cursor-pointer"
+                      className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-[color:var(--ai-muted)] hover:text-[color:var(--ai-text)] cursor-pointer"
                     >
                       {showKeyText ? (
                         <EyeOff className="w-3.5 h-3.5" />
@@ -1140,7 +1730,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                   <div className="space-y-1">
                     <label
                       htmlFor="reader-ai-openai-baseurl"
-                      className="text-[10.5px] font-bold text-slate-300 block"
+                      className="text-[10.5px] font-bold text-[color:var(--ai-text-soft)] block"
                     >
                       Base URL
                     </label>
@@ -1151,12 +1741,12 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                       value={draftOpenAiBaseUrl}
                       onChange={(e) => setDraftOpenAiBaseUrl(e.target.value)}
                       placeholder="https://api.openai.com/v1"
-                      className="w-full h-9 px-2.5 rounded-lg bg-[#080b13] border border-white/15 focus:border-sky-400 focus:outline-none text-[11.5px] font-mono text-white"
+                      className="w-full h-9 px-2.5 rounded-lg bg-[var(--ai-input-bg)] border border-[color:var(--ai-border)] focus:border-[color:var(--ai-accent)] focus:outline-none text-[11.5px] font-mono text-[color:var(--ai-text)]"
                     />
                     {(isPhiliaAiRelayBaseUrl(draftOpenAiBaseUrl) ||
                       isOpenCodeGoBaseUrl(draftOpenAiBaseUrl) ||
                       isDirectOpenCodeBaseUrl(draftOpenAiBaseUrl)) && (
-                      <p className="text-[10px] text-emerald-300/90 leading-snug">
+                      <p className="text-[10px] text-[color:var(--ai-success)] leading-snug">
                         Mode OpenCode Go: kosongkan API Key untuk pakai kuota
                         gratis (model step-5, 10.000 token/hari, reset 00:00
                         WIB), atau isi key oc_sk_... milikmu sendiri untuk
@@ -1168,7 +1758,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                   <div className="space-y-1">
                     <label
                       htmlFor="reader-ai-openai-model"
-                      className="text-[10.5px] font-bold text-slate-300 block"
+                      className="text-[10.5px] font-bold text-[color:var(--ai-text-soft)] block"
                     >
                       Model Chat
                     </label>
@@ -1179,7 +1769,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                       value={draftOpenAiModel}
                       onChange={(e) => setDraftOpenAiModel(e.target.value)}
                       placeholder="gpt-4o-mini"
-                      className="w-full h-9 px-2.5 rounded-lg bg-[#080b13] border border-white/15 focus:border-sky-400 focus:outline-none text-[11.5px] font-mono text-white"
+                      className="w-full h-9 px-2.5 rounded-lg bg-[var(--ai-input-bg)] border border-[color:var(--ai-border)] focus:border-[color:var(--ai-accent)] focus:outline-none text-[11.5px] font-mono text-[color:var(--ai-text)]"
                     />
                   </div>
                 </div>
@@ -1187,14 +1777,14 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
             )}
 
             {setupError && (
-              <div className="px-3 py-2 rounded-xl bg-rose-500/15 border border-rose-400/35 text-rose-200 text-[11px] flex items-center gap-2">
+              <div className="px-3 py-2 rounded-xl bg-[var(--ai-danger-soft)] border border-[color:var(--ai-danger-border)] text-[color:var(--ai-danger)] text-[11px] flex items-center gap-2">
                 <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                 <span>{setupError}</span>
               </div>
             )}
 
-            <div className="flex items-center gap-2 text-[10.5px] text-slate-400 bg-white/[0.03] border border-white/8 rounded-xl px-2.5 py-2">
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+            <div className="flex items-center gap-2 text-[10.5px] text-[color:var(--ai-muted)] bg-[var(--ai-soft)] border border-[color:var(--ai-border)] rounded-xl px-2.5 py-2">
+              <ShieldCheck className="w-3.5 h-3.5 text-[color:var(--ai-success)] shrink-0" />
               <span>API Key disimpan hanya di browser perangkat ini.</span>
             </div>
 
@@ -1204,7 +1794,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setView('chat')}
-                    className="h-9 px-3 rounded-xl bg-white/8 hover:bg-white/15 border border-white/15 text-[11px] font-bold text-slate-200 transition cursor-pointer"
+                    className="h-9 px-3 rounded-xl bg-[var(--ai-soft)] hover:bg-[var(--ai-soft-hover)] border border-[color:var(--ai-border)] text-[11px] font-bold text-[color:var(--ai-text-soft)] transition cursor-pointer"
                   >
                     Kembali
                   </button>
@@ -1214,7 +1804,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                   <button
                     type="button"
                     onClick={handleClearApiKey}
-                    className="h-9 px-2.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-400/30 text-[11px] font-bold text-rose-300 inline-flex items-center gap-1 transition cursor-pointer"
+                    className="h-9 px-2.5 rounded-xl bg-[var(--ai-danger-soft)] hover:bg-[var(--ai-danger-soft-strong)] border border-[color:var(--ai-danger-border)] text-[11px] font-bold text-[color:var(--ai-danger)] inline-flex items-center gap-1 transition cursor-pointer"
                   >
                     <Trash2 className="w-3 h-3" />
                     Hapus
@@ -1225,7 +1815,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
               <button
                 type="submit"
                 data-testid="reader-ai-save-key-btn"
-                className="h-9 px-4 rounded-xl bg-gradient-to-r from-violet-500 to-sky-500 hover:from-violet-400 hover:to-sky-400 text-slate-950 text-[11.5px] font-extrabold inline-flex items-center gap-1.5 shadow-lg shadow-violet-500/20 transition cursor-pointer ml-auto"
+                className="h-9 px-4 rounded-xl bg-[var(--ai-accent)] hover:bg-[var(--ai-accent-hover)] text-[color:var(--ai-on-accent)] text-[11.5px] font-extrabold inline-flex items-center gap-1.5 shadow-[var(--ai-shadow)] transition cursor-pointer ml-auto"
               >
                 <Sparkles className="w-3.5 h-3.5" />
                 <span>
@@ -1241,7 +1831,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
             {/* FULL UNSPLIT EXPLANATION + FOLLOW-UP CHAT THREAD */}
             <div
               data-testid="reader-ai-messages"
-              className="flex-1 overflow-y-auto px-3.5 py-3 space-y-3 select-text"
+              className="ai-messages flex-1 overflow-y-auto px-4 py-3.5 space-y-3.5 select-text"
             >
               {!activeSentence.trim() &&
                 followUps.length === 0 &&
@@ -1249,12 +1839,12 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                 !errorMsg && (
                   <div className="py-5 space-y-3">
                     <div className="space-y-1">
-                      <div className="text-base font-extrabold bg-gradient-to-r from-sky-300 via-violet-300 to-fuchsia-300 bg-clip-text text-transparent">
+                      <div className="text-base font-extrabold text-[color:var(--ai-accent)]">
                         Tanyakan tentang novel ini
                       </div>
-                      <p className="text-[11.5px] text-slate-400 leading-relaxed">
+                      <p className="text-[12.5px] text-[color:var(--ai-muted)] leading-relaxed">
                         Blok kalimat Jepang di novel sebelah kiri lalu klik{' '}
-                        <strong className="text-violet-200">Tanya AI</strong>,
+                        <strong className="text-[color:var(--ai-accent)]">Tanya AI</strong>,
                         atau ketik pertanyaanmu langsung di bawah.
                       </p>
                     </div>
@@ -1270,9 +1860,9 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                           onClick={() =>
                             void runFollowUpRequest(presetQ, activeSentence)
                           }
-                          className="w-full px-3 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/8 text-left text-[11.5px] text-slate-200 flex items-center gap-2 transition cursor-pointer"
+                          className="w-full px-3 py-2.5 rounded-xl bg-[var(--ai-soft)] hover:bg-[var(--ai-soft-hover)] border border-[color:var(--ai-border)] text-left text-[12.5px] text-[color:var(--ai-text-soft)] flex items-center gap-2 transition cursor-pointer"
                         >
-                          <BookOpen className="w-3.5 h-3.5 text-violet-300 shrink-0" />
+                          <BookOpen className="w-3.5 h-3.5 text-[color:var(--ai-accent)] shrink-0" />
                           <span className="leading-snug">{presetQ}</span>
                         </button>
                       ))}
@@ -1284,17 +1874,17 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
               {activeSentence.trim() && analysisResult && (
                 <div
                   data-testid="reader-ai-assistant-reply"
-                  className="rounded-2xl bg-white/[0.045] border border-violet-400/25 p-3 space-y-2"
+                  className="ai-answer rounded-2xl bg-[var(--ai-surface)] border border-[color:var(--ai-accent-border)] p-3.5 space-y-2.5"
                 >
-                  <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-white/8">
-                    <div className="flex items-center gap-1.5 text-[11px] font-bold text-violet-200 min-w-0">
-                      <Sparkles className="w-3 h-3 text-violet-300 shrink-0" />
+                  <div className="flex items-center justify-between gap-2 pb-2 border-b border-[color:var(--ai-border)]">
+                    <div className="flex items-center gap-1.5 text-[12px] font-bold text-[color:var(--ai-accent)] min-w-0">
+                      <Sparkles className="w-3.5 h-3.5 text-[color:var(--ai-accent)] shrink-0" />
                       <span className="truncate">Penjelasan Lengkap</span>
                       {analysisResult.streaming && (
-                        <Loader2 className="w-3 h-3 animate-spin text-sky-300 shrink-0" />
+                        <Loader2 className="w-3 h-3 animate-spin text-[color:var(--ai-accent)] shrink-0" />
                       )}
                       {analysisResult.modelUsed && (
-                        <span className="text-[9.5px] font-normal text-slate-400 truncate">
+                        <span className="text-[10px] font-normal text-[color:var(--ai-muted)] truncate">
                           · {analysisResult.modelUsed}
                         </span>
                       )}
@@ -1309,7 +1899,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                             targetSentence: activeSentence.trim(),
                           })
                         }
-                        className="p-1 rounded-md bg-white/5 hover:bg-white/15 disabled:opacity-40 text-slate-300 cursor-pointer"
+                        className="p-1 rounded-md bg-[var(--ai-soft)] hover:bg-[var(--ai-soft-hover)] disabled:opacity-40 text-[color:var(--ai-text-soft)] cursor-pointer"
                       >
                         <RefreshCw className="w-2.5 h-2.5" />
                       </button>
@@ -1318,11 +1908,11 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                         onClick={() =>
                           handleCopyText('analysis-main', analysisResult.content)
                         }
-                        className="px-1.5 py-0.5 rounded-md bg-white/5 hover:bg-white/15 text-[10px] font-semibold text-slate-300 inline-flex items-center gap-1 cursor-pointer"
+                        className="px-2 py-1 rounded-md bg-[var(--ai-soft)] hover:bg-[var(--ai-soft-hover)] text-[10.5px] font-semibold text-[color:var(--ai-text-soft)] inline-flex items-center gap-1 cursor-pointer"
                       >
                         {copiedId === 'analysis-main' ? (
                           <>
-                            <Check className="w-2.5 h-2.5 text-emerald-400" />
+                            <Check className="w-2.5 h-2.5 text-[color:var(--ai-success)]" />
                             Disalin
                           </>
                         ) : (
@@ -1342,7 +1932,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
               {followUps.map((entry) =>
                 entry.role === 'user' ? (
                   <div key={entry.id} className="flex justify-end">
-                    <div className="max-w-[88%] px-3 py-1.5 rounded-2xl rounded-br-md bg-violet-500/25 border border-violet-400/40 text-xs text-violet-50 font-medium leading-relaxed">
+                    <div className="ai-user-bubble max-w-[88%] px-3.5 py-2 rounded-2xl rounded-br-md bg-[var(--ai-user-bubble-bg)] border border-[color:var(--ai-user-bubble-border)] text-[13px] text-[color:var(--ai-text)] font-medium leading-relaxed">
                       {entry.content}
                     </div>
                   </div>
@@ -1350,24 +1940,24 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                   <div
                     key={entry.id}
                     data-testid="reader-ai-followup-reply"
-                    className="rounded-2xl bg-white/[0.04] border border-white/10 p-3 space-y-2"
+                    className="ai-answer rounded-2xl bg-[var(--ai-surface)] border border-[color:var(--ai-border)] p-3.5 space-y-2.5"
                   >
-                    <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-white/8">
-                      <div className="flex items-center gap-1.5 text-[10.5px] font-bold text-sky-300 min-w-0">
-                        <Sparkles className="w-3 h-3 shrink-0" />
+                    <div className="flex items-center justify-between gap-2 pb-2 border-b border-[color:var(--ai-border)]">
+                      <div className="flex items-center gap-1.5 text-[11.5px] font-bold text-[color:var(--ai-accent)] min-w-0">
+                        <Sparkles className="w-3.5 h-3.5 shrink-0" />
                         <span>Jawaban Lanjutan</span>
                         {entry.streaming && (
-                          <Loader2 className="w-3 h-3 animate-spin text-sky-300 shrink-0" />
+                          <Loader2 className="w-3 h-3 animate-spin text-[color:var(--ai-accent)] shrink-0" />
                         )}
                       </div>
                       <button
                         type="button"
                         onClick={() => handleCopyText(entry.id, entry.content)}
-                        className="px-1.5 py-0.5 rounded-md bg-white/5 hover:bg-white/15 text-[10px] font-semibold text-slate-300 inline-flex items-center gap-1 cursor-pointer shrink-0"
+                        className="px-2 py-1 rounded-md bg-[var(--ai-soft)] hover:bg-[var(--ai-soft-hover)] text-[10.5px] font-semibold text-[color:var(--ai-text-soft)] inline-flex items-center gap-1 cursor-pointer shrink-0"
                       >
                         {copiedId === entry.id ? (
                           <>
-                            <Check className="w-2.5 h-2.5 text-emerald-400" />
+                            <Check className="w-2.5 h-2.5 text-[color:var(--ai-success)]" />
                             Disalin
                           </>
                         ) : (
@@ -1389,10 +1979,10 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                 !followUps[followUps.length - 1]?.streaming && (
                   <div
                     data-testid="reader-ai-loading"
-                    className="rounded-2xl bg-violet-500/10 border border-violet-400/25 px-3.5 py-3 flex items-center justify-between gap-2.5"
+                    className="rounded-2xl bg-[var(--ai-accent-soft)] border border-[color:var(--ai-accent-border)] px-3.5 py-3 flex items-center justify-between gap-2.5"
                   >
-                    <div className="flex items-center gap-2 text-xs text-violet-200 font-semibold">
-                      <Loader2 className="w-3.5 h-3.5 animate-spin text-violet-300 shrink-0" />
+                    <div className="flex items-center gap-2 text-xs text-[color:var(--ai-accent)] font-semibold">
+                      <Loader2 className="w-3.5 h-3.5 animate-spin text-[color:var(--ai-accent)] shrink-0" />
                       <span>{loadingLabel}</span>
                     </div>
                     <button
@@ -1405,7 +1995,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                         }
                         setLoading(false);
                       }}
-                      className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[10.5px] font-bold text-slate-200 cursor-pointer shrink-0"
+                      className="px-2 py-1 rounded-lg bg-[var(--ai-soft)] hover:bg-[var(--ai-soft-hover)] text-[10.5px] font-bold text-[color:var(--ai-text-soft)] cursor-pointer shrink-0"
                     >
                       Batal
                     </button>
@@ -1415,10 +2005,10 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
               {errorMsg && !loading && (
                 <div
                   data-testid="reader-ai-error"
-                  className="rounded-2xl bg-rose-500/12 border border-rose-400/35 p-3 space-y-2"
+                  className="rounded-2xl bg-[var(--ai-danger-soft)] border border-[color:var(--ai-danger-border)] p-3 space-y-2"
                 >
-                  <div className="flex items-start gap-2 text-[11.5px] text-rose-200 leading-relaxed">
-                    <AlertCircle className="w-4 h-4 text-rose-300 shrink-0 mt-0.5" />
+                  <div className="flex items-start gap-2 text-[11.5px] text-[color:var(--ai-danger)] leading-relaxed">
+                    <AlertCircle className="w-4 h-4 text-[color:var(--ai-danger)] shrink-0 mt-0.5" />
                     <span>{errorMsg}</span>
                   </div>
                   <div className="flex items-center gap-1.5 flex-wrap pl-6">
@@ -1430,8 +2020,8 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                       }}
                       className={`px-2.5 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 transition cursor-pointer ${
                         errorIsAuth
-                          ? 'bg-violet-500 hover:bg-violet-400 text-slate-950'
-                          : 'bg-white/10 hover:bg-white/20 text-white'
+                          ? 'bg-[var(--ai-accent)] hover:bg-[var(--ai-accent-hover)] text-[color:var(--ai-on-accent)]'
+                          : 'bg-[var(--ai-soft)] hover:bg-[var(--ai-soft-hover)] text-[color:var(--ai-text)]'
                       }`}
                     >
                       <KeyRound className="w-3 h-3" />
@@ -1441,7 +2031,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                       <button
                         type="button"
                         onClick={() => lastRetryRef.current?.()}
-                        className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-bold text-slate-100 inline-flex items-center gap-1 transition cursor-pointer"
+                        className="px-2.5 py-1 rounded-lg bg-[var(--ai-soft)] hover:bg-[var(--ai-soft-hover)] text-[11px] font-bold text-[color:var(--ai-text)] inline-flex items-center gap-1 transition cursor-pointer"
                       >
                         <RefreshCw className="w-3 h-3" />
                         Coba Lagi
@@ -1457,10 +2047,10 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
             {/* FOLLOW-UP QUESTION BAR */}
             <form
               onSubmit={handleSendFollowUp}
-              className="px-3 py-2.5 border-t border-white/10 bg-[#0d111b] flex items-center gap-1.5 shrink-0"
+              className="ai-composer px-4 py-3 border-t border-[color:var(--ai-border)] bg-[var(--ai-bg-soft)] flex items-center gap-2 shrink-0"
             >
               <div className="relative flex-1 min-w-0">
-                <MessageSquareText className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <MessageSquareText className="w-4 h-4 text-[color:var(--ai-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
                   data-testid="reader-ai-followup-input"
@@ -1468,21 +2058,22 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                   onChange={(e) => setFollowUpInput(e.target.value)}
                   placeholder="Tanyakan lanjutan ke AI..."
                   disabled={loading}
-                  className="w-full h-9 pl-8 pr-2.5 rounded-xl bg-white/[0.06] border border-white/15 focus:border-violet-400/60 focus:outline-none text-xs text-white placeholder:text-slate-500 disabled:opacity-50"
+                  className="w-full h-10 pl-9 pr-3 rounded-xl bg-[var(--ai-soft)] border border-[color:var(--ai-border)] focus:border-[color:var(--ai-accent)] focus:outline-none text-[13px] text-[color:var(--ai-text)] placeholder:text-[color:var(--ai-muted)] disabled:opacity-50"
                 />
               </div>
               <button
                 type="submit"
                 data-testid="reader-ai-send-btn"
                 disabled={loading || !followUpInput.trim()}
-                className="h-9 px-3 rounded-xl bg-violet-500 hover:bg-violet-400 disabled:opacity-45 text-slate-950 text-xs font-extrabold inline-flex items-center gap-1 transition cursor-pointer shrink-0"
+                className="h-10 px-3.5 rounded-xl bg-[var(--ai-accent)] hover:bg-[var(--ai-accent-hover)] disabled:opacity-45 text-[color:var(--ai-on-accent)] text-xs font-extrabold inline-flex items-center gap-1 transition cursor-pointer shrink-0"
               >
-                <Send className="w-3.5 h-3.5" />
+                <Send className="w-4 h-4" />
               </button>
             </form>
           </>
         )}
-      </div>
-    </aside>
+        </div>
+      </aside>
+    </>
   );
 };

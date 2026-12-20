@@ -10746,6 +10746,20 @@ export const JapaneseNovelReaderModal: React.FC<
           setAudioDockMounted(true);
           setOneShotSpeakRequest({ id: Date.now(), text: clean });
         }}
+        theme={prefs.theme}
+        accentColor={readerAccent || undefined}
+        customBgHex={customPalette.hasCustomBg ? customPalette.bgHex : undefined}
+        customCardHex={
+          customPalette.hasCustomBg ? customPalette.cardBgHex : undefined
+        }
+        customTextHex={
+          customPalette.hasCustomText || customPalette.hasCustomBg
+            ? customPalette.textHex
+            : undefined
+        }
+        customBorder={
+          customPalette.hasCustomBg ? customPalette.borderColor : undefined
+        }
       />
       </div>
 
