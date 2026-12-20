@@ -125,7 +125,7 @@ const AUDIOBOOK_SUBTITLE_STORE_NAME = 'audiobook_subtitles';
 
 export const DEFAULT_AI_TTS_SETTINGS: AiTtsSettings = {
   provider: 'browser',
-  aiTextProvider: 'gemini',
+  aiTextProvider: 'openai',
   rate: 1.0,
   volume: 1.0,
   autoAdvance: true,
@@ -136,9 +136,9 @@ export const DEFAULT_AI_TTS_SETTINGS: AiTtsSettings = {
   geminiVoice: 'Kore',
   geminiStylePrompt: '自然に感情を込めて日本語の小説を朗読してください',
   openaiApiKey: '',
-  openaiBaseUrl: 'https://api.openai.com/v1',
+  openaiBaseUrl: READER_AI_RELAY_URL,
   openaiModel: 'gpt-4o-mini-tts',
-  openaiChatModel: 'gpt-4o-mini',
+  openaiChatModel: 'step-5',
   openaiVoice: 'nova',
   voicevoxUrl: 'http://127.0.0.1:50021',
   voicevoxSpeakerId: 3,
@@ -167,15 +167,28 @@ export function loadAiTtsSettings(): AiTtsSettings {
       parsed.geminiModel === 'gemini-2.5-pro-preview-tts'
         ? 'gemini-2.5-pro-preview-tts'
         : 'gemini-2.5-flash-preview-tts';
-    const aiTextProvider: AiTextProvider =
-      parsed.aiTextProvider === 'openai'
+    const parsedGeminiKey =
+      typeof parsed.geminiApiKey === 'string' ? parsed.geminiApiKey : '';
+    const parsedOpenAiKey =
+      typeof parsed.openaiApiKey === 'string' ? parsed.openaiApiKey : '';
+    const parsedBaseUrl =
+      typeof parsed.openaiBaseUrl === 'string' ? parsed.openaiBaseUrl.trim() : '';
+    // Settings lama yang belum pernah diisi key/base URL diarahkan otomatis
+    // ke mode AI Gratis (relay OpenCode Go, model step-5) tanpa API key.
+    const isUnconfiguredLegacy =
+      !parsedGeminiKey.trim() &&
+      !parsedOpenAiKey.trim() &&
+      (!parsedBaseUrl ||
+        parsedBaseUrl.replace(/\/+$/, '') === 'https://api.openai.com/v1');
+    const aiTextProvider: AiTextProvider = isUnconfiguredLegacy
+      ? 'openai'
+      : parsed.aiTextProvider === 'openai'
         ? 'openai'
         : parsed.aiTextProvider === 'gemini'
           ? 'gemini'
           : provider === 'openai' &&
-              typeof parsed.openaiApiKey === 'string' &&
-              parsed.openaiApiKey.trim() &&
-              !(typeof parsed.geminiApiKey === 'string' && parsed.geminiApiKey.trim())
+              parsedOpenAiKey.trim() &&
+              !parsedGeminiKey.trim()
             ? 'openai'
             : 'gemini';
     return {
@@ -189,8 +202,7 @@ export function loadAiTtsSettings(): AiTtsSettings {
           : DEFAULT_AI_TTS_SETTINGS.autoAdvance,
       browserVoiceURI:
         typeof parsed.browserVoiceURI === 'string' ? parsed.browserVoiceURI : '',
-      geminiApiKey:
-        typeof parsed.geminiApiKey === 'string' ? parsed.geminiApiKey : '',
+      geminiApiKey: parsedGeminiKey,
       geminiModel,
       geminiTextModel:
         typeof parsed.geminiTextModel === 'string' &&
@@ -205,19 +217,18 @@ export function loadAiTtsSettings(): AiTtsSettings {
         typeof parsed.geminiStylePrompt === 'string'
           ? parsed.geminiStylePrompt
           : DEFAULT_AI_TTS_SETTINGS.geminiStylePrompt,
-      openaiApiKey:
-        typeof parsed.openaiApiKey === 'string' ? parsed.openaiApiKey : '',
-      openaiBaseUrl:
-        typeof parsed.openaiBaseUrl === 'string' && parsed.openaiBaseUrl.trim()
-          ? parsed.openaiBaseUrl.trim()
-          : DEFAULT_AI_TTS_SETTINGS.openaiBaseUrl,
+      openaiApiKey: parsedOpenAiKey,
+      openaiBaseUrl: isUnconfiguredLegacy
+        ? READER_AI_RELAY_URL
+        : parsedBaseUrl || DEFAULT_AI_TTS_SETTINGS.openaiBaseUrl,
       openaiModel:
         typeof parsed.openaiModel === 'string' && parsed.openaiModel.trim()
           ? parsed.openaiModel.trim()
           : DEFAULT_AI_TTS_SETTINGS.openaiModel,
-      openaiChatModel:
-        typeof parsed.openaiChatModel === 'string' &&
-        parsed.openaiChatModel.trim()
+      openaiChatModel: isUnconfiguredLegacy
+        ? 'step-5'
+        : typeof parsed.openaiChatModel === 'string' &&
+            parsed.openaiChatModel.trim()
           ? parsed.openaiChatModel.trim()
           : DEFAULT_AI_TTS_SETTINGS.openaiChatModel,
       openaiVoice:

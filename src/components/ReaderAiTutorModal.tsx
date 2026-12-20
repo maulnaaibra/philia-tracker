@@ -35,6 +35,7 @@ import {
   isPhiliaAiRelayBaseUrl,
   loadAiTtsSettings,
   OPENAI_COMPAT_PRESETS,
+  READER_AI_RELAY_URL,
   resolveActiveAiTextProvider,
   saveAiTtsSettings,
   type AiTextProvider,
@@ -554,16 +555,17 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
   const resizeDragRef = useRef<{ startX: number; startW: number } | null>(null);
 
   // Setup form draft state
-  const [draftProvider, setDraftProvider] = useState<AiTextProvider>('gemini');
+  const [draftProvider, setDraftProvider] = useState<AiTextProvider>('openai');
   const [draftGeminiKey, setDraftGeminiKey] = useState('');
   const [draftGeminiModel, setDraftGeminiModel] = useState('auto');
   const [liveGeminiModels, setLiveGeminiModels] = useState<string[]>([]);
   const [checkingModels, setCheckingModels] = useState(false);
   const [draftOpenAiKey, setDraftOpenAiKey] = useState('');
   const [draftOpenAiBaseUrl, setDraftOpenAiBaseUrl] = useState(
-    'https://api.openai.com/v1'
+    READER_AI_RELAY_URL
   );
-  const [draftOpenAiModel, setDraftOpenAiModel] = useState('gpt-4o-mini');
+  const [draftOpenAiModel, setDraftOpenAiModel] = useState('step-5');
+  const [showOwnKeyField, setShowOwnKeyField] = useState(false);
   const [showKeyText, setShowKeyText] = useState(false);
   const [setupError, setSetupError] = useState('');
 
@@ -595,12 +597,12 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
 
   const syncDraftFromSettings = useCallback((st: AiTtsSettings) => {
     const resolved = resolveActiveAiTextProvider(st);
-    setDraftProvider(resolved ?? st.aiTextProvider ?? 'gemini');
+    setDraftProvider(resolved ?? st.aiTextProvider ?? 'openai');
     setDraftGeminiKey(st.geminiApiKey);
     setDraftGeminiModel(st.geminiTextModel || 'auto');
     setDraftOpenAiKey(st.openaiApiKey);
-    setDraftOpenAiBaseUrl(st.openaiBaseUrl || 'https://api.openai.com/v1');
-    setDraftOpenAiModel(st.openaiChatModel || 'gpt-4o-mini');
+    setDraftOpenAiBaseUrl(st.openaiBaseUrl || READER_AI_RELAY_URL);
+    setDraftOpenAiModel(st.openaiChatModel || 'step-5');
     setSetupError('');
   }, []);
 
@@ -823,6 +825,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
     setSettings(freshSettings);
     syncDraftFromSettings(freshSettings);
     setShowKeyText(false);
+    setShowOwnKeyField(false);
     setErrorMsg('');
     setErrorIsAuth(false);
     setFollowUpInput('');
@@ -1099,10 +1102,17 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
     setFollowUps([]);
     followUpsRef.current = [];
     setView('chat');
+    const savedFreeMode =
+      draftProvider === 'openai' &&
+      (isPhiliaAiRelayBaseUrl(cleanBaseUrl) ||
+        isDirectOpenCodeBaseUrl(cleanBaseUrl)) &&
+      !cleanOpenAi;
     toast.success(
-      draftProvider === 'gemini'
-        ? 'API Key Gemini tersimpan! AI langsung siap dipakai.'
-        : 'API Key tersimpan! AI langsung siap dipakai.'
+      savedFreeMode
+        ? 'AI Gratis aktif! Langsung siap dipakai tanpa API key.'
+        : draftProvider === 'gemini'
+          ? 'API Key Gemini tersimpan! AI langsung siap dipakai.'
+          : 'API Key tersimpan! AI langsung siap dipakai.'
     );
 
     if (activeSentence.trim()) {
@@ -1152,6 +1162,12 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
   if (!open) return null;
 
   const keyConfigured = hasAiTextKey(settings);
+  const isOpenCodeFreeBase =
+    draftProvider === 'openai' &&
+    (isPhiliaAiRelayBaseUrl(draftOpenAiBaseUrl) ||
+      isDirectOpenCodeBaseUrl(draftOpenAiBaseUrl));
+  const isFreeModeActive = isOpenCodeFreeBase && !draftOpenAiKey.trim();
+  const showOwnKeyInput = !isOpenCodeFreeBase || showOwnKeyField;
 
   return (
     <>
@@ -1479,21 +1495,55 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
           >
             <div className="rounded-xl bg-[var(--ai-accent-soft)] border border-[color:var(--ai-accent-border)] p-3 flex items-start gap-2.5">
               <div className="w-8 h-8 rounded-lg bg-[var(--ai-accent-soft)] border border-[color:var(--ai-accent-border)] flex items-center justify-center text-[color:var(--ai-accent)] shrink-0 mt-0.5">
-                <KeyRound className="w-3.5 h-3.5" />
+                {isFreeModeActive ? (
+                  <Sparkles className="w-3.5 h-3.5" />
+                ) : (
+                  <KeyRound className="w-3.5 h-3.5" />
+                )}
               </div>
               <div className="min-w-0 space-y-0.5">
                 <div className="text-xs font-extrabold text-[color:var(--ai-text)]">
-                  Masukkan API Key AI
+                  {isFreeModeActive ? 'AI Gratis Siap Dipakai' : 'Pengaturan AI'}
                 </div>
                 <p className="text-[11px] leading-relaxed text-[color:var(--ai-text-soft)]">
-                  Kamu tetap bisa terus membaca di sebelah kiri. Simpan API Key
-                  sekali saja, model aktif otomatis terdeteksi!
+                  {isFreeModeActive
+                    ? 'Langsung pakai OpenCode Go (model step-5) tanpa API key. Kuota gratis 10.000 token/hari per akun, reset 00:00 WIB.'
+                    : 'Pilih provider AI. Kamu tetap bisa membaca di sebelah kiri; pengaturan disimpan di browser ini.'}
                 </p>
               </div>
             </div>
 
             {/* PROVIDER SELECTOR */}
             <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                data-testid="reader-ai-provider-openai"
+                onClick={() => {
+                  setDraftProvider('openai');
+                  setDraftOpenAiBaseUrl(READER_AI_RELAY_URL);
+                  setDraftOpenAiModel('step-5');
+                  setShowOwnKeyField(false);
+                  setSetupError('');
+                }}
+                className={`p-2.5 rounded-xl border text-left transition cursor-pointer ${
+                  draftProvider === 'openai'
+                    ? 'bg-[var(--ai-accent-soft)] border-[color:var(--ai-accent-border)] ring-1 ring-[color:var(--ai-accent-border)]'
+                    : 'bg-[var(--ai-soft)] border-[color:var(--ai-border)] hover:bg-[var(--ai-soft-hover)]'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-1 mb-0.5">
+                  <span className="text-[11.5px] font-extrabold text-[color:var(--ai-text)]">
+                    OpenCode Go
+                  </span>
+                  <span className="px-1.5 py-0.5 rounded-full bg-[var(--ai-success-soft)] border border-[color:var(--ai-success-border)] text-[color:var(--ai-success)] text-[8.5px] font-extrabold">
+                    GRATIS
+                  </span>
+                </div>
+                <p className="text-[10px] text-[color:var(--ai-muted)] leading-snug">
+                  Tanpa API key, model step-5, kuota harian.
+                </p>
+              </button>
+
               <button
                 type="button"
                 data-testid="reader-ai-provider-gemini"
@@ -1509,40 +1559,14 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
               >
                 <div className="flex items-center justify-between gap-1 mb-0.5">
                   <span className="text-[11.5px] font-extrabold text-[color:var(--ai-text)]">
-                    Google Gemini
+                    Gemini / Key
                   </span>
-                  <span className="px-1.5 py-0.5 rounded-full bg-[var(--ai-success-soft)] border border-[color:var(--ai-success-border)] text-[color:var(--ai-success)] text-[8.5px] font-extrabold">
-                    GRATIS
-                  </span>
-                </div>
-                <p className="text-[10px] text-[color:var(--ai-muted)] leading-snug">
-                  AI Studio, deteksi model terbaru otomatis.
-                </p>
-              </button>
-
-              <button
-                type="button"
-                data-testid="reader-ai-provider-openai"
-                onClick={() => {
-                  setDraftProvider('openai');
-                  setSetupError('');
-                }}
-                className={`p-2.5 rounded-xl border text-left transition cursor-pointer ${
-                  draftProvider === 'openai'
-                    ? 'bg-[var(--ai-accent-soft)] border-[color:var(--ai-accent-border)] ring-1 ring-[color:var(--ai-accent-border)]'
-                    : 'bg-[var(--ai-soft)] border-[color:var(--ai-border)] hover:bg-[var(--ai-soft-hover)]'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-1 mb-0.5">
-                  <span className="text-[11.5px] font-extrabold text-[color:var(--ai-text)]">
-                    OpenCode / OpenAI
-                  </span>
-                  <span className="px-1.5 py-0.5 rounded-full bg-[var(--ai-success-soft)] border border-[color:var(--ai-success-border)] text-[color:var(--ai-success)] text-[8.5px] font-bold">
-                    GRATIS
+                  <span className="px-1.5 py-0.5 rounded-full bg-[var(--ai-soft)] border border-[color:var(--ai-border)] text-[color:var(--ai-text-soft)] text-[8.5px] font-bold">
+                    OPSIONAL
                   </span>
                 </div>
                 <p className="text-[10px] text-[color:var(--ai-muted)] leading-snug">
-                  OpenCode Go gratis, OpenAI, Groq, DeepSeek.
+                  Pakai API key Gemini / OpenAI / Groq / DeepSeek sendiri.
                 </p>
               </button>
             </div>
@@ -1654,6 +1678,10 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                         onClick={() => {
                           setDraftOpenAiBaseUrl(preset.baseUrl);
                           setDraftOpenAiModel(preset.model);
+                          if (preset.id === 'opencode-go') {
+                            setShowOwnKeyField(false);
+                          }
+                          if (setupError) setSetupError('');
                         }}
                         className={`px-2 py-1 rounded-lg border text-[10.5px] font-bold transition cursor-pointer ${
                           active
@@ -1667,112 +1695,148 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                   })}
                 </div>
 
-                <div className="space-y-1">
-                  <label
-                    htmlFor="reader-ai-openai-key"
-                    className="text-[11px] font-bold text-[color:var(--ai-text-soft)] block"
-                  >
-                    API Key{' '}
-                    {isLocalOpenAiEndpoint(draftOpenAiBaseUrl) &&
-                      !isOpenCodeGoBaseUrl(draftOpenAiBaseUrl) &&
-                      !isDirectOpenCodeBaseUrl(draftOpenAiBaseUrl) && (
-                        <span className="text-[color:var(--ai-success)] font-normal">
-                          (Opsional untuk endpoint lokal)
-                        </span>
-                      )}
-                    {(isOpenCodeGoBaseUrl(draftOpenAiBaseUrl) ||
-                      isDirectOpenCodeBaseUrl(draftOpenAiBaseUrl)) && (
-                      <span className="text-[color:var(--ai-success)] font-normal">
-                        (Opsional — kosongkan untuk kuota gratis, atau isi
-                        oc_sk_... milikmu)
-                      </span>
-                    )}
-                  </label>
-                  <div className="relative">
-                    <input
-                      id="reader-ai-openai-key"
-                      data-testid="reader-ai-openai-key-input"
-                      type={showKeyText ? 'text' : 'password'}
-                      value={draftOpenAiKey}
-                      onChange={(e) => {
-                        setDraftOpenAiKey(e.target.value);
-                        if (setupError) setSetupError('');
-                      }}
-                      placeholder={
-                        isOpenCodeGoBaseUrl(draftOpenAiBaseUrl) ||
-                        isDirectOpenCodeBaseUrl(draftOpenAiBaseUrl)
-                          ? 'Kosongkan untuk gratis, atau oc_sk_...'
-                          : 'sk-... / gsk_...'
-                      }
-                      autoComplete="off"
-                      spellCheck={false}
-                      autoFocus
-                      className="w-full h-10 pl-3 pr-10 rounded-xl bg-[var(--ai-input-bg)] border border-[color:var(--ai-border)] focus:border-[color:var(--ai-accent)] focus:outline-none text-xs font-mono text-[color:var(--ai-text)] placeholder:text-[color:var(--ai-muted)]"
-                    />
+                {isOpenCodeFreeBase && (
+                  <div className="rounded-xl bg-[var(--ai-success-soft)] border border-[color:var(--ai-success-border)] p-3 space-y-2.5">
+                    <div className="flex items-start gap-2">
+                      <Sparkles className="w-4 h-4 text-[color:var(--ai-success)] shrink-0 mt-0.5" />
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="text-[11.5px] font-extrabold text-[color:var(--ai-success)]">
+                          Mode Gratis — tanpa API key
+                        </div>
+                        <p className="text-[11px] leading-relaxed text-[color:var(--ai-text-soft)]">
+                          Model <strong>step-5</strong> · kuota 10.000 token/hari
+                          per akun (reset 00:00 WIB). Tinggal klik simpan dan
+                          langsung tanya AI.
+                        </p>
+                      </div>
+                    </div>
                     <button
                       type="button"
-                      onClick={() => setShowKeyText((p) => !p)}
-                      aria-label={
-                        showKeyText ? 'Sembunyikan API Key' : 'Tampilkan API Key'
-                      }
-                      className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-[color:var(--ai-muted)] hover:text-[color:var(--ai-text)] cursor-pointer"
+                      data-testid="reader-ai-toggle-own-key"
+                      onClick={() => setShowOwnKeyField((prev) => !prev)}
+                      className="text-[11px] font-bold text-[color:var(--ai-accent)] hover:underline inline-flex items-center gap-1 cursor-pointer"
                     >
-                      {showKeyText ? (
-                        <EyeOff className="w-3.5 h-3.5" />
-                      ) : (
-                        <Eye className="w-3.5 h-3.5" />
-                      )}
+                      <KeyRound className="w-3 h-3" />
+                      {showOwnKeyField
+                        ? 'Sembunyikan API key sendiri'
+                        : draftOpenAiKey.trim()
+                          ? 'Ubah API key OpenCode sendiri (tersimpan)'
+                          : 'Pakai API key OpenCode sendiri (opsional)'}
                     </button>
                   </div>
-                </div>
+                )}
 
-                <div className="space-y-2">
-                  <div className="space-y-1">
-                    <label
-                      htmlFor="reader-ai-openai-baseurl"
-                      className="text-[10.5px] font-bold text-[color:var(--ai-text-soft)] block"
-                    >
-                      Base URL
-                    </label>
-                    <input
-                      id="reader-ai-openai-baseurl"
-                      data-testid="reader-ai-openai-baseurl-input"
-                      type="text"
-                      value={draftOpenAiBaseUrl}
-                      onChange={(e) => setDraftOpenAiBaseUrl(e.target.value)}
-                      placeholder="https://api.openai.com/v1"
-                      className="w-full h-9 px-2.5 rounded-lg bg-[var(--ai-input-bg)] border border-[color:var(--ai-border)] focus:border-[color:var(--ai-accent)] focus:outline-none text-[11.5px] font-mono text-[color:var(--ai-text)]"
-                    />
-                    {(isPhiliaAiRelayBaseUrl(draftOpenAiBaseUrl) ||
-                      isOpenCodeGoBaseUrl(draftOpenAiBaseUrl) ||
-                      isDirectOpenCodeBaseUrl(draftOpenAiBaseUrl)) && (
-                      <p className="text-[10px] text-[color:var(--ai-success)] leading-snug">
-                        Mode OpenCode Go: kosongkan API Key untuk pakai kuota
-                        gratis (model step-5, 10.000 token/hari, reset 00:00
-                        WIB), atau isi key oc_sk_... milikmu sendiri untuk
-                        memakai key & model pilihanmu tanpa memotong kuota
-                        gratis.
-                      </p>
-                    )}
-                  </div>
-                  <div className="space-y-1">
-                    <label
-                      htmlFor="reader-ai-openai-model"
-                      className="text-[10.5px] font-bold text-[color:var(--ai-text-soft)] block"
-                    >
-                      Model Chat
-                    </label>
-                    <input
-                      id="reader-ai-openai-model"
-                      data-testid="reader-ai-openai-model-input"
-                      type="text"
-                      value={draftOpenAiModel}
-                      onChange={(e) => setDraftOpenAiModel(e.target.value)}
-                      placeholder="gpt-4o-mini"
-                      className="w-full h-9 px-2.5 rounded-lg bg-[var(--ai-input-bg)] border border-[color:var(--ai-border)] focus:border-[color:var(--ai-accent)] focus:outline-none text-[11.5px] font-mono text-[color:var(--ai-text)]"
-                    />
-                  </div>
-                </div>
+                {showOwnKeyInput && (
+                  <>
+                    <div className="space-y-1">
+                      <label
+                        htmlFor="reader-ai-openai-key"
+                        className="text-[11px] font-bold text-[color:var(--ai-text-soft)] block"
+                      >
+                        API Key{' '}
+                        {isLocalOpenAiEndpoint(draftOpenAiBaseUrl) &&
+                          !isOpenCodeGoBaseUrl(draftOpenAiBaseUrl) &&
+                          !isDirectOpenCodeBaseUrl(draftOpenAiBaseUrl) && (
+                            <span className="text-[color:var(--ai-success)] font-normal">
+                              (Opsional untuk endpoint lokal)
+                            </span>
+                          )}
+                        {(isOpenCodeGoBaseUrl(draftOpenAiBaseUrl) ||
+                          isDirectOpenCodeBaseUrl(draftOpenAiBaseUrl)) && (
+                          <span className="text-[color:var(--ai-success)] font-normal">
+                            (Opsional — kosongkan untuk kuota gratis)
+                          </span>
+                        )}
+                      </label>
+                      <div className="relative">
+                        <input
+                          id="reader-ai-openai-key"
+                          data-testid="reader-ai-openai-key-input"
+                          type={showKeyText ? 'text' : 'password'}
+                          value={draftOpenAiKey}
+                          onChange={(e) => {
+                            setDraftOpenAiKey(e.target.value);
+                            if (setupError) setSetupError('');
+                          }}
+                          placeholder={
+                            isOpenCodeGoBaseUrl(draftOpenAiBaseUrl) ||
+                            isDirectOpenCodeBaseUrl(draftOpenAiBaseUrl)
+                              ? 'Kosongkan untuk gratis, atau oc_sk_...'
+                              : 'sk-... / gsk_...'
+                          }
+                          autoComplete="off"
+                          spellCheck={false}
+                          autoFocus
+                          className="w-full h-10 pl-3 pr-10 rounded-xl bg-[var(--ai-input-bg)] border border-[color:var(--ai-border)] focus:border-[color:var(--ai-accent)] focus:outline-none text-xs font-mono text-[color:var(--ai-text)] placeholder:text-[color:var(--ai-muted)]"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowKeyText((p) => !p)}
+                          aria-label={
+                            showKeyText
+                              ? 'Sembunyikan API Key'
+                              : 'Tampilkan API Key'
+                          }
+                          className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-[color:var(--ai-muted)] hover:text-[color:var(--ai-text)] cursor-pointer"
+                        >
+                          {showKeyText ? (
+                            <EyeOff className="w-3.5 h-3.5" />
+                          ) : (
+                            <Eye className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="space-y-2">
+                      <div className="space-y-1">
+                        <label
+                          htmlFor="reader-ai-openai-baseurl"
+                          className="text-[10.5px] font-bold text-[color:var(--ai-text-soft)] block"
+                        >
+                          Base URL
+                        </label>
+                        <input
+                          id="reader-ai-openai-baseurl"
+                          data-testid="reader-ai-openai-baseurl-input"
+                          type="text"
+                          value={draftOpenAiBaseUrl}
+                          onChange={(e) => setDraftOpenAiBaseUrl(e.target.value)}
+                          placeholder="https://api.openai.com/v1"
+                          className="w-full h-9 px-2.5 rounded-lg bg-[var(--ai-input-bg)] border border-[color:var(--ai-border)] focus:border-[color:var(--ai-accent)] focus:outline-none text-[11.5px] font-mono text-[color:var(--ai-text)]"
+                        />
+                        {(isPhiliaAiRelayBaseUrl(draftOpenAiBaseUrl) ||
+                          isOpenCodeGoBaseUrl(draftOpenAiBaseUrl) ||
+                          isDirectOpenCodeBaseUrl(draftOpenAiBaseUrl)) && (
+                          <p className="text-[10px] text-[color:var(--ai-success)] leading-snug">
+                            Mode OpenCode Go: kosongkan API Key untuk pakai
+                            kuota gratis (model step-5, 10.000 token/hari,
+                            reset 00:00 WIB), atau isi key oc_sk_... milikmu
+                            sendiri untuk memakai key & model pilihanmu tanpa
+                            memotong kuota gratis.
+                          </p>
+                        )}
+                      </div>
+                      <div className="space-y-1">
+                        <label
+                          htmlFor="reader-ai-openai-model"
+                          className="text-[10.5px] font-bold text-[color:var(--ai-text-soft)] block"
+                        >
+                          Model Chat
+                        </label>
+                        <input
+                          id="reader-ai-openai-model"
+                          data-testid="reader-ai-openai-model-input"
+                          type="text"
+                          value={draftOpenAiModel}
+                          onChange={(e) => setDraftOpenAiModel(e.target.value)}
+                          placeholder="gpt-4o-mini"
+                          className="w-full h-9 px-2.5 rounded-lg bg-[var(--ai-input-bg)] border border-[color:var(--ai-border)] focus:border-[color:var(--ai-accent)] focus:outline-none text-[11.5px] font-mono text-[color:var(--ai-text)]"
+                        />
+                      </div>
+                    </div>
+                  </>
+                )}
               </div>
             )}
 
@@ -1819,9 +1883,13 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
               >
                 <Sparkles className="w-3.5 h-3.5" />
                 <span>
-                  {activeSentence.trim()
-                    ? 'Simpan & Tanya AI'
-                    : 'Simpan API Key'}
+                  {isFreeModeActive
+                    ? activeSentence.trim()
+                      ? 'Pakai AI Gratis & Tanya'
+                      : 'Pakai AI Gratis'
+                    : activeSentence.trim()
+                      ? 'Simpan & Tanya AI'
+                      : 'Simpan API Key'}
                 </span>
               </button>
             </div>
