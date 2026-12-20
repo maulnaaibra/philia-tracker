@@ -41,6 +41,7 @@ import {
   loadAudiobookPlaybackState,
   loadTrackSubtitlesIdb,
   OPENAI_TTS_VOICES,
+  PHILIA_AI_SETTINGS_UPDATED_EVENT,
   saveAiTtsSettings,
   saveAudiobookPlaybackState,
   saveTrackSubtitlesIdb,
@@ -256,6 +257,19 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
   const [aiSettings, setAiSettings] = useState<AiTtsSettings>(loadAiTtsSettings);
   const aiSettingsRef = useRef<AiTtsSettings>(aiSettings);
   aiSettingsRef.current = aiSettings;
+
+  useEffect(() => {
+    const onSettingsUpdated = () => {
+      setAiSettings(loadAiTtsSettings());
+    };
+    window.addEventListener(PHILIA_AI_SETTINGS_UPDATED_EVENT, onSettingsUpdated);
+    return () => {
+      window.removeEventListener(
+        PHILIA_AI_SETTINGS_UPDATED_EVENT,
+        onSettingsUpdated
+      );
+    };
+  }, []);
 
   const [aiPlaying, setAiPlaying] = useState(false);
   const [aiPaused, setAiPaused] = useState(false);

@@ -2,24 +2,64 @@ import { loadCompanionSettings } from './companionClient';
 import { bridgeFetch } from './localBridge';
 
 export type AiTtsProvider = 'browser' | 'gemini' | 'openai' | 'voicevox';
+export type AiTextProvider = 'gemini' | 'openai';
 
 export interface AiTtsSettings {
   provider: AiTtsProvider;
+  aiTextProvider: AiTextProvider;
   rate: number;
   volume: number;
   autoAdvance: boolean;
   browserVoiceURI: string;
   geminiApiKey: string;
   geminiModel: 'gemini-2.5-flash-preview-tts' | 'gemini-2.5-pro-preview-tts';
+  geminiTextModel: string;
   geminiVoice: string;
   geminiStylePrompt: string;
   openaiApiKey: string;
   openaiBaseUrl: string;
   openaiModel: string;
+  openaiChatModel: string;
   openaiVoice: string;
   voicevoxUrl: string;
   voicevoxSpeakerId: number;
 }
+
+export const PHILIA_AI_SETTINGS_UPDATED_EVENT = 'philia:ai-settings-updated';
+
+export const GEMINI_TEXT_MODEL_OPTIONS = [
+  { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash (Cepat & Gratis)' },
+  { id: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash-Lite (Super Ringan)' },
+  { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro (Analisis Mendalam)' },
+  { id: 'gemini-2.0-flash', label: 'Gemini 2.0 Flash (Stabil)' },
+] as const;
+
+export const OPENAI_COMPAT_PRESETS = [
+  {
+    id: 'openai',
+    label: 'OpenAI',
+    baseUrl: 'https://api.openai.com/v1',
+    model: 'gpt-4o-mini',
+  },
+  {
+    id: 'openrouter',
+    label: 'OpenRouter',
+    baseUrl: 'https://openrouter.ai/api/v1',
+    model: 'google/gemini-2.0-flash-001',
+  },
+  {
+    id: 'groq',
+    label: 'Groq',
+    baseUrl: 'https://api.groq.com/openai/v1',
+    model: 'llama-3.3-70b-versatile',
+  },
+  {
+    id: 'deepseek',
+    label: 'DeepSeek',
+    baseUrl: 'https://api.deepseek.com/v1',
+    model: 'deepseek-chat',
+  },
+] as const;
 
 export const GEMINI_TTS_VOICES = [
   'Kore',
@@ -74,17 +114,20 @@ const AUDIOBOOK_SUBTITLE_STORE_NAME = 'audiobook_subtitles';
 
 export const DEFAULT_AI_TTS_SETTINGS: AiTtsSettings = {
   provider: 'browser',
+  aiTextProvider: 'gemini',
   rate: 1.0,
   volume: 1.0,
   autoAdvance: true,
   browserVoiceURI: '',
   geminiApiKey: '',
   geminiModel: 'gemini-2.5-flash-preview-tts',
+  geminiTextModel: 'gemini-2.5-flash',
   geminiVoice: 'Kore',
   geminiStylePrompt: '自然に感情を込めて日本語の小説を朗読してください',
   openaiApiKey: '',
   openaiBaseUrl: 'https://api.openai.com/v1',
   openaiModel: 'gpt-4o-mini-tts',
+  openaiChatModel: 'gpt-4o-mini',
   openaiVoice: 'nova',
   voicevoxUrl: 'http://127.0.0.1:50021',
   voicevoxSpeakerId: 3,
@@ -113,8 +156,20 @@ export function loadAiTtsSettings(): AiTtsSettings {
       parsed.geminiModel === 'gemini-2.5-pro-preview-tts'
         ? 'gemini-2.5-pro-preview-tts'
         : 'gemini-2.5-flash-preview-tts';
+    const aiTextProvider: AiTextProvider =
+      parsed.aiTextProvider === 'openai'
+        ? 'openai'
+        : parsed.aiTextProvider === 'gemini'
+          ? 'gemini'
+          : provider === 'openai' &&
+              typeof parsed.openaiApiKey === 'string' &&
+              parsed.openaiApiKey.trim() &&
+              !(typeof parsed.geminiApiKey === 'string' && parsed.geminiApiKey.trim())
+            ? 'openai'
+            : 'gemini';
     return {
       provider,
+      aiTextProvider,
       rate: clampNum(parsed.rate, DEFAULT_AI_TTS_SETTINGS.rate, 0.6, 2.0),
       volume: clampNum(parsed.volume, DEFAULT_AI_TTS_SETTINGS.volume, 0, 1),
       autoAdvance:
@@ -126,6 +181,11 @@ export function loadAiTtsSettings(): AiTtsSettings {
       geminiApiKey:
         typeof parsed.geminiApiKey === 'string' ? parsed.geminiApiKey : '',
       geminiModel,
+      geminiTextModel:
+        typeof parsed.geminiTextModel === 'string' &&
+        parsed.geminiTextModel.trim()
+          ? parsed.geminiTextModel.trim()
+          : DEFAULT_AI_TTS_SETTINGS.geminiTextModel,
       geminiVoice:
         typeof parsed.geminiVoice === 'string' && parsed.geminiVoice.trim()
           ? parsed.geminiVoice.trim()
@@ -144,6 +204,11 @@ export function loadAiTtsSettings(): AiTtsSettings {
         typeof parsed.openaiModel === 'string' && parsed.openaiModel.trim()
           ? parsed.openaiModel.trim()
           : DEFAULT_AI_TTS_SETTINGS.openaiModel,
+      openaiChatModel:
+        typeof parsed.openaiChatModel === 'string' &&
+        parsed.openaiChatModel.trim()
+          ? parsed.openaiChatModel.trim()
+          : DEFAULT_AI_TTS_SETTINGS.openaiChatModel,
       openaiVoice:
         typeof parsed.openaiVoice === 'string' && parsed.openaiVoice.trim()
           ? parsed.openaiVoice.trim()
@@ -173,19 +238,29 @@ export function saveAiTtsSettings(settings: AiTtsSettings): void {
   try {
     const sanitized: AiTtsSettings = {
       ...settings,
+      aiTextProvider: settings.aiTextProvider === 'openai' ? 'openai' : 'gemini',
       rate: clampNum(settings.rate, 1.0, 0.6, 2.0),
       volume: clampNum(settings.volume, 1.0, 0, 1),
       geminiApiKey: settings.geminiApiKey.trim(),
+      geminiTextModel:
+        settings.geminiTextModel.trim() || DEFAULT_AI_TTS_SETTINGS.geminiTextModel,
       openaiApiKey: settings.openaiApiKey.trim(),
       openaiBaseUrl:
         settings.openaiBaseUrl.trim() || DEFAULT_AI_TTS_SETTINGS.openaiBaseUrl,
       openaiModel:
         settings.openaiModel.trim() || DEFAULT_AI_TTS_SETTINGS.openaiModel,
+      openaiChatModel:
+        settings.openaiChatModel.trim() || DEFAULT_AI_TTS_SETTINGS.openaiChatModel,
       voicevoxUrl:
         settings.voicevoxUrl.trim() || DEFAULT_AI_TTS_SETTINGS.voicevoxUrl,
       voicevoxSpeakerId: Math.max(0, Math.round(settings.voicevoxSpeakerId || 0)),
     };
     localStorage.setItem(AI_TTS_SETTINGS_KEY, JSON.stringify(sanitized));
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent(PHILIA_AI_SETTINGS_UPDATED_EVENT, { detail: sanitized })
+      );
+    }
   } catch {
     // ignore storage quota errors
   }
@@ -928,8 +1003,345 @@ export async function fetchVoicevoxSpeakers(
   return flattened;
 }
 
+export interface AiTutorMessage {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+export type AiTutorQuickMode = 'explain' | 'vocab' | 'examples' | 'simple' | 'followup';
+
+export interface AiTutorRequestParams {
+  sentence: string;
+  contextParagraph?: string;
+  bookTitle?: string;
+  mode?: AiTutorQuickMode;
+  userQuestion?: string;
+  history?: AiTutorMessage[];
+  settings: AiTtsSettings;
+  signal?: AbortSignal;
+}
+
+export interface AiTutorResult {
+  reply: string;
+  provider: AiTextProvider;
+  providerLabel: string;
+  modelUsed: string;
+}
+
+export class AiTutorError extends Error {
+  status?: number;
+  isAuthError: boolean;
+  isQuotaError: boolean;
+
+  constructor(
+    message: string,
+    opts?: { status?: number; isAuthError?: boolean; isQuotaError?: boolean }
+  ) {
+    super(message);
+    this.name = 'AiTutorError';
+    this.status = opts?.status;
+    this.isAuthError = Boolean(opts?.isAuthError);
+    this.isQuotaError = Boolean(opts?.isQuotaError);
+  }
+}
+
 export function hasAiTextKey(settings: AiTtsSettings): boolean {
   return Boolean(settings.geminiApiKey.trim() || settings.openaiApiKey.trim());
+}
+
+export function resolveActiveAiTextProvider(
+  settings: AiTtsSettings
+): AiTextProvider | null {
+  const hasGemini = Boolean(settings.geminiApiKey.trim());
+  const hasOpenAi = Boolean(settings.openaiApiKey.trim());
+  if (!hasGemini && !hasOpenAi) return null;
+  if (settings.aiTextProvider === 'openai' && hasOpenAi) return 'openai';
+  if (settings.aiTextProvider === 'gemini' && hasGemini) return 'gemini';
+  return hasGemini ? 'gemini' : 'openai';
+}
+
+function buildAiTutorSystemPrompt(bookTitle?: string): string {
+  const titleHint = bookTitle?.trim()
+    ? `Pembaca sedang membaca novel berjudul "${bookTitle.trim()}". `
+    : '';
+  return `${titleHint}Kamu adalah tutor bahasa Jepang khusus pembaca light novel/novel Jepang. Selalu jawab dalam Bahasa Indonesia yang santai, jelas, akurat, dan terstruktur dengan Markdown ringkas (judul **tebal** dan poin bullet). Sertakan bacaan hiragana/furigana dalam tanda kurung saat menjelaskan kanji penting.`;
+}
+
+function buildAiTutorUserPrompt(params: {
+  sentence: string;
+  contextParagraph?: string;
+  mode?: AiTutorQuickMode;
+  userQuestion?: string;
+}): string {
+  const clean = params.sentence.trim();
+  const contextClean = (params.contextParagraph ?? '').trim();
+  const contextBlock =
+    contextClean && contextClean !== clean && contextClean.length > clean.length
+      ? `\n\nKonteks paragraf di novel:\n「${contextClean.slice(0, 600)}」`
+      : '';
+
+  if (params.userQuestion?.trim()) {
+    return `Terkait kutipan novel Jepang:\n「${clean}」${contextBlock}\n\nPertanyaan pembaca: ${params.userQuestion.trim()}`;
+  }
+
+  switch (params.mode) {
+    case 'vocab':
+      return `Bedah semua kosakata, kanji, dan ungkapan penting dari kutipan novel Jepang ini:\n\n「${clean}」${contextBlock}\n\nFormat jawaban:\n- **Kata / Kanji (hiragana)** — arti & fungsi di kalimat ini\n- Akhiri dengan 1 kalimat terjemahan naturalnya.`;
+    case 'examples':
+      return `Dari pola tata bahasa / ungkapan utama dalam kutipan novel ini:\n\n「${clean}」${contextBlock}\n\nBuat **3 contoh kalimat Jepang lain** yang sering dipakai sehari-hari / di anime & novel, lengkap dengan bacaan hiragana untuk kanji sulit dan terjemahan Bahasa Indonesianya.`;
+    case 'simple':
+      return `Jelaskan kutipan novel Jepang ini dengan bahasa yang super simpel (level JLPT N5–N4) agar pemula langsung paham tanpa istilah linguistik berat:\n\n「${clean}」${contextBlock}\n\nFormat:\n1. **Maksud Singkatnya**\n2. **Potongan Kata per Kata**\n3. **Inti Pola Kalimat**`;
+    case 'explain':
+    default:
+      return `Jelaskan kutipan novel Jepang berikut secara ringkas, jelas, dan mudah dipahami dalam Bahasa Indonesia:\n\n「${clean}」${contextBlock}\n\nFormat jawaban:\n1. **Arti Natural** (terjemahan bahasa Indonesia yang luwes sesuai konteks novel)\n2. **Kosakata & Kanji Penting** (daftar kata/kanji + cara baca hiragana + artinya)\n3. **Tata Bahasa & Nuansa** (jelaskan pola kalimat, partikel, atau nuansa karakter secara singkat)`;
+  }
+}
+
+async function readApiErrorMessage(res: Response): Promise<string> {
+  try {
+    const data = (await res.json()) as {
+      error?: { message?: string; status?: string; code?: string | number };
+      message?: string;
+    };
+    const msg = data?.error?.message || data?.message || '';
+    return typeof msg === 'string' ? msg.trim() : '';
+  } catch {
+    return '';
+  }
+}
+
+function looksLikeInvalidApiKey(status: number, detail: string): boolean {
+  if (status === 401 || status === 403) return true;
+  return /api[_\s-]?key.*(invalid|not valid|expired|missing|incorrect|denied)|invalid[_\s-]?api[_\s-]?key|incorrect api key|unauthorized/i.test(
+    detail
+  );
+}
+
+export async function askJapaneseAiTutor(
+  params: AiTutorRequestParams
+): Promise<AiTutorResult> {
+  const clean = params.sentence.trim();
+  if (!clean && !params.userQuestion?.trim()) {
+    throw new AiTutorError('Tidak ada kalimat atau pertanyaan untuk dikirim ke AI.');
+  }
+
+  const activeProvider = resolveActiveAiTextProvider(params.settings);
+  if (!activeProvider) {
+    throw new AiTutorError(
+      'Masukkan API Key Google Gemini (gratis) atau OpenAI terlebih dahulu.',
+      { isAuthError: true }
+    );
+  }
+
+  const systemPrompt = buildAiTutorSystemPrompt(params.bookTitle);
+  const currentPrompt = buildAiTutorUserPrompt({
+    sentence: clean || params.userQuestion?.trim() || '',
+    contextParagraph: params.contextParagraph,
+    mode: params.mode,
+    userQuestion: params.userQuestion,
+  });
+
+  const rawHistory = (params.history ?? []).filter(
+    (m) => (m.role === 'user' || m.role === 'assistant') && m.content.trim()
+  );
+
+  // Normalize multi-turn history so Gemini's strict alternating user/model rule
+  // (starting with 'user') is always satisfied even when UI omits the initial user prompt bubble.
+  const normalizedHistory: AiTutorMessage[] = [];
+  if (rawHistory.length > 0 && rawHistory[0].role === 'assistant') {
+    normalizedHistory.push({
+      role: 'user',
+      content: buildAiTutorUserPrompt({
+        sentence: clean || params.userQuestion?.trim() || '',
+        contextParagraph: params.contextParagraph,
+        mode: 'explain',
+      }),
+    });
+  }
+  for (const m of rawHistory) {
+    const prev = normalizedHistory[normalizedHistory.length - 1];
+    if (prev && prev.role === m.role) {
+      prev.content = `${prev.content}\n\n${m.content}`;
+    } else {
+      normalizedHistory.push({ role: m.role, content: m.content });
+    }
+  }
+
+  if (activeProvider === 'gemini') {
+    const geminiKey = params.settings.geminiApiKey.trim();
+    const preferredModel =
+      params.settings.geminiTextModel.trim() || 'gemini-2.5-flash';
+    const candidateModels = Array.from(
+      new Set([preferredModel, 'gemini-2.5-flash', 'gemini-2.0-flash'])
+    );
+
+    const contents: Array<{ role: 'user' | 'model'; parts: Array<{ text: string }> }> =
+      normalizedHistory.map((m) => ({
+        role: m.role === 'assistant' ? 'model' : 'user',
+        parts: [{ text: m.content }],
+      }));
+    if (contents.length > 0 && contents[contents.length - 1].role === 'user') {
+      contents[contents.length - 1].parts[0].text += `\n\n${currentPrompt}`;
+    } else {
+      contents.push({ role: 'user', parts: [{ text: currentPrompt }] });
+    }
+
+    let lastErr: AiTutorError | null = null;
+
+    for (let i = 0; i < candidateModels.length; i += 1) {
+      const modelId = candidateModels[i];
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+        modelId
+      )}:generateContent`;
+
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        signal: params.signal,
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': geminiKey,
+        },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: systemPrompt }] },
+          contents,
+          generationConfig: {
+            temperature: 0.35,
+          },
+        }),
+      });
+
+      if (!res.ok) {
+        const detail = await readApiErrorMessage(res);
+        if (looksLikeInvalidApiKey(res.status, detail)) {
+          throw new AiTutorError(
+            'API Key Gemini tidak valid atau ditolak. Cek lagi kunci dari Google AI Studio.',
+            { status: res.status, isAuthError: true }
+          );
+        }
+        if (res.status === 429) {
+          throw new AiTutorError(
+            'Kuota / rate limit Gemini API sementara penuh. Tunggu sebentar atau ganti model Gemini lain.',
+            { status: 429, isQuotaError: true }
+          );
+        }
+        // Only try fallback model if the selected model is unavailable/404
+        const isModelNotFound =
+          res.status === 404 ||
+          /model.*not found|is not supported for generateContent/i.test(detail);
+        if (isModelNotFound && i < candidateModels.length - 1) {
+          lastErr = new AiTutorError(
+            detail || `Model ${modelId} tidak tersedia (HTTP ${res.status}).`,
+            { status: res.status }
+          );
+          continue;
+        }
+        throw new AiTutorError(
+          detail
+            ? `Gemini AI error (HTTP ${res.status}): ${detail}`
+            : `Gagal memanggil Gemini AI (HTTP ${res.status}).`,
+          { status: res.status }
+        );
+      }
+
+      const json = (await res.json()) as {
+        candidates?: Array<{
+          content?: { parts?: Array<{ text?: string }> };
+        }>;
+      };
+      const reply =
+        json.candidates?.[0]?.content?.parts
+          ?.map((p) => p.text ?? '')
+          .join('')
+          .trim() ?? '';
+      if (!reply) {
+        throw new AiTutorError('Gemini AI tidak mengembalikan jawaban teks.');
+      }
+      return {
+        reply,
+        provider: 'gemini',
+        providerLabel: 'Google Gemini',
+        modelUsed: modelId,
+      };
+    }
+
+    throw lastErr ?? new AiTutorError('Gagal memanggil Gemini AI.');
+  }
+
+  // OpenAI / OpenAI-compatible provider (OpenAI, OpenRouter, Groq, DeepSeek, etc.)
+  const openaiKey = params.settings.openaiApiKey.trim();
+  const baseUrl = (
+    params.settings.openaiBaseUrl.trim() || 'https://api.openai.com/v1'
+  ).replace(/\/+$/, '');
+  const chatModel =
+    params.settings.openaiChatModel.trim() || DEFAULT_AI_TTS_SETTINGS.openaiChatModel;
+
+  const res = await fetch(`${baseUrl}/chat/completions`, {
+    method: 'POST',
+    signal: params.signal,
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${openaiKey}`,
+    },
+    body: JSON.stringify({
+      model: chatModel,
+      messages: [
+        { role: 'system', content: systemPrompt },
+        ...normalizedHistory.map((m) => ({ role: m.role, content: m.content })),
+        { role: 'user', content: currentPrompt },
+      ],
+      temperature: 0.35,
+    }),
+  });
+
+  if (!res.ok) {
+    const detail = await readApiErrorMessage(res);
+    if (looksLikeInvalidApiKey(res.status, detail)) {
+      throw new AiTutorError(
+        'API Key tidak valid atau ditolak server. Periksa kembali API Key & Base URL kamu.',
+        { status: res.status, isAuthError: true }
+      );
+    }
+    if (res.status === 429) {
+      throw new AiTutorError(
+        'Batas pemakaian / saldo API tercapai (HTTP 429). Cek kuota akun API kamu.',
+        { status: 429, isQuotaError: true }
+      );
+    }
+    throw new AiTutorError(
+      detail
+        ? `Gagal memanggil AI (HTTP ${res.status}): ${detail}`
+        : `Gagal memanggil OpenAI-compatible API (HTTP ${res.status}).`,
+      { status: res.status }
+    );
+  }
+
+  const json = (await res.json()) as {
+    choices?: Array<{ message?: { content?: string } }>;
+  };
+  const reply = json.choices?.[0]?.message?.content?.trim() ?? '';
+  if (!reply) {
+    throw new AiTutorError('API AI tidak mengembalikan jawaban.');
+  }
+
+  const hostLabel = (() => {
+    try {
+      const host = new URL(baseUrl).hostname.replace(/^api\./, '');
+      if (host.includes('openai.com')) return 'OpenAI';
+      if (host.includes('openrouter.ai')) return 'OpenRouter';
+      if (host.includes('groq.com')) return 'Groq';
+      if (host.includes('deepseek.com')) return 'DeepSeek';
+      return host;
+    } catch {
+      return 'OpenAI Compatible';
+    }
+  })();
+
+  return {
+    reply,
+    provider: 'openai',
+    providerLabel: hostLabel,
+    modelUsed: chatModel,
+  };
 }
 
 export async function explainJapaneseSentenceWithAi(
@@ -937,97 +1349,11 @@ export async function explainJapaneseSentenceWithAi(
   settings: AiTtsSettings,
   signal?: AbortSignal
 ): Promise<string> {
-  const clean = sentence.trim();
-  if (!clean) throw new Error('Tidak ada kalimat yang dipilih.');
-
-  const prompt = `Jelaskan kalimat novel Jepang berikut secara ringkas, jelas, dan mudah dipahami dalam Bahasa Indonesia:
-
-「${clean}」
-
-Format jawaban:
-1. **Arti Natural** (terjemahan bahasa Indonesia yang luwes sesuai konteks novel)
-2. **Kosakata Penting** (daftar kata/kanji + cara baca hiragana + artinya)
-3. **Tata Bahasa & Nuansa** (jelaskan pola kalimat/partikel penting secara singkat)`;
-
-  const geminiKey = settings.geminiApiKey.trim();
-  const openaiKey = settings.openaiApiKey.trim();
-  const preferOpenAi =
-    settings.provider === 'openai' && Boolean(openaiKey);
-
-  if (geminiKey && !preferOpenAi) {
-    const res = await fetch(
-      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
-      {
-        method: 'POST',
-        signal,
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': geminiKey,
-        },
-        body: JSON.stringify({
-          contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        }),
-      }
-    );
-    if (!res.ok) {
-      if (res.status === 401 || res.status === 403) {
-        throw new Error('API Key Gemini tidak valid atau ditolak.');
-      }
-      if (res.status === 429) {
-        throw new Error('Batas pemakaian Gemini API tercapai sementara.');
-      }
-      throw new Error(`Gagal memanggil Gemini AI (HTTP ${res.status}).`);
-    }
-    const json = (await res.json()) as {
-      candidates?: Array<{
-        content?: { parts?: Array<{ text?: string }> };
-      }>;
-    };
-    const reply =
-      json.candidates?.[0]?.content?.parts
-        ?.map((p) => p.text ?? '')
-        .join('')
-        .trim() ?? '';
-    if (!reply) throw new Error('Gemini AI tidak mengembalikan penjelasan.');
-    return reply;
-  }
-
-  if (openaiKey) {
-    const baseUrl = (
-      settings.openaiBaseUrl.trim() || 'https://api.openai.com/v1'
-    ).replace(/\/+$/, '');
-    const res = await fetch(`${baseUrl}/chat/completions`, {
-      method: 'POST',
-      signal,
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${openaiKey}`,
-      },
-      body: JSON.stringify({
-        model: 'gpt-4o-mini',
-        messages: [
-          {
-            role: 'system',
-            content:
-              'Kamu adalah tutor bahasa Jepang yang membantu pembaca light novel memahami kalimat dalam Bahasa Indonesia.',
-          },
-          { role: 'user', content: prompt },
-        ],
-        temperature: 0.3,
-      }),
-    });
-    if (!res.ok) {
-      throw new Error(`Gagal memanggil OpenAI Chat (HTTP ${res.status}).`);
-    }
-    const json = (await res.json()) as {
-      choices?: Array<{ message?: { content?: string } }>;
-    };
-    const reply = json.choices?.[0]?.message?.content?.trim() ?? '';
-    if (!reply) throw new Error('OpenAI tidak mengembalikan penjelasan.');
-    return reply;
-  }
-
-  throw new Error(
-    'Masukkan API Key Gemini atau OpenAI di panel Audio/AI terlebih dahulu.'
-  );
+  const result = await askJapaneseAiTutor({
+    sentence,
+    mode: 'explain',
+    settings,
+    signal,
+  });
+  return result.reply;
 }

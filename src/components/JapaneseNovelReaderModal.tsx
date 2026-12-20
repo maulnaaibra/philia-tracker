@@ -141,11 +141,7 @@ import {
   startPaperCurlAnimation,
 } from '../lib/pageCurlEngine';
 import { createWheelStepGate } from '../lib/wheelStepGate';
-import {
-  explainJapaneseSentenceWithAi,
-  hasAiTextKey,
-  loadAiTtsSettings,
-} from '../lib/audiobookEngine';
+import { ReaderAiTutorModal } from './ReaderAiTutorModal';
 import {
   annotateBookChaptersForSync,
   type SyncParagraphMeta,
@@ -1144,13 +1140,10 @@ export const JapaneseNovelReaderModal: React.FC<
     id: number;
     text: string;
   } | null>(null);
-  const [aiExplainState, setAiExplainState] = useState<{
+  const [aiTutorTarget, setAiTutorTarget] = useState<{
     sentence: string;
-    loading: boolean;
-    text: string;
-    error: string;
+    contextParagraph: string;
   } | null>(null);
-  const aiExplainAbortRef = useRef<AbortController | null>(null);
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [zenMode, setZenMode] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -1211,6 +1204,7 @@ export const JapaneseNovelReaderModal: React.FC<
     []
   );
   const [selectedSentence, setSelectedSentence] = useState('');
+  const [selectedContextParagraph, setSelectedContextParagraph] = useState('');
 
   const [yatsuLinks, setYatsuLinks] = useState<Record<string, string>>(
     loadYatsuBookLinks
@@ -3257,70 +3251,25 @@ export const JapaneseNovelReaderModal: React.FC<
   const handleSpeakSelectedSentence = useCallback(() => {
     const clean = selectedSentence.trim();
     if (!clean) return;
+    setAudioDockMounted(true);
     setOneShotSpeakRequest({ id: Date.now(), text: clean });
   }, [selectedSentence]);
 
-  const handleExplainSelectedSentence = useCallback(async () => {
+  const handleExplainSelectedSentence = useCallback(() => {
     const clean = selectedSentence.trim();
     if (!clean) return;
-    const ttsSettings = loadAiTtsSettings();
-    if (!hasAiTextKey(ttsSettings)) {
-      setAudioPanelTab('ai');
-      setShowAudioPanel(true);
-      setShowSettings(false);
-      setShowToc(false);
-      setShowBacklog(false);
-      toast(
-        'Pilih Google Gemini AI (API Key gratis dari AI Studio) atau OpenAI di panel Audio/AI terlebih dahulu.'
-      );
-      return;
-    }
-
-    if (aiExplainAbortRef.current) {
-      aiExplainAbortRef.current.abort();
-    }
-    const ac = new AbortController();
-    aiExplainAbortRef.current = ac;
-
-    setAiExplainState({
+    setAiTutorTarget({
       sentence: clean,
-      loading: true,
-      text: '',
-      error: '',
+      contextParagraph: selectedContextParagraph,
     });
-
+    setSelectedSentence('');
+    setSelectedContextParagraph('');
     try {
-      const answer = await explainJapaneseSentenceWithAi(
-        clean,
-        ttsSettings,
-        ac.signal
-      );
-      setAiExplainState((prev) =>
-        prev && prev.sentence === clean
-          ? { sentence: clean, loading: false, text: answer, error: '' }
-          : prev
-      );
-    } catch (err: unknown) {
-      if (err instanceof DOMException && err.name === 'AbortError') return;
-      const msg =
-        err instanceof Error
-          ? err.message
-          : 'Gagal meminta penjelasan dari AI.';
-      setAiExplainState((prev) =>
-        prev && prev.sentence === clean
-          ? { sentence: clean, loading: false, text: '', error: msg }
-          : prev
-      );
+      window.getSelection()?.removeAllRanges();
+    } catch {
+      // ignore selection clear errors
     }
-  }, [selectedSentence]);
-
-  useEffect(() => {
-    return () => {
-      if (aiExplainAbortRef.current) {
-        aiExplainAbortRef.current.abort();
-      }
-    };
-  }, []);
+  }, [selectedSentence, selectedContextParagraph]);
 
   // Global keyboard shortcuts inside Reader
   useEffect(() => {
@@ -3333,9 +3282,8 @@ export const JapaneseNovelReaderModal: React.FC<
         e.preventDefault();
         if (lightboxIndex !== null) {
           setLightboxIndex(null);
-        } else if (aiExplainState) {
-          aiExplainAbortRef.current?.abort();
-          setAiExplainState(null);
+        } else if (aiTutorTarget) {
+          setAiTutorTarget(null);
         } else if (showThemePicker) {
           setShowThemePicker(false);
         } else if (showMoreMenu) {
@@ -3559,7 +3507,7 @@ export const JapaneseNovelReaderModal: React.FC<
     book,
     lightboxIndex,
     bookIllustrations.length,
-    aiExplainState,
+    aiTutorTarget,
     showThemePicker,
     showMoreMenu,
     showAudioPanel,
@@ -3929,9 +3877,20 @@ export const JapaneseNovelReaderModal: React.FC<
     const sel = window.getSelection();
     if (!sel || sel.isCollapsed) {
       setSelectedSentence('');
+      setSelectedContextParagraph('');
       return;
     }
-    const text = sel.toString().replace(/\s+/g, ' ').trim();
+    let cleanText = '';
+    try {
+      if (sel.rangeCount > 0) {
+        const frag = sel.getRangeAt(0).cloneContents();
+        frag.querySelectorAll('rt, rp').forEach((n) => n.remove());
+        cleanText = (frag.textContent ?? '').replace(/\s+/g, ' ').trim();
+      }
+    } catch {
+      cleanText = '';
+    }
+    const text = cleanText || sel.toString().replace(/\s+/g, ' ').trim();
     if (
       text.length >= 2 &&
       text.length <= 320 &&
@@ -3940,8 +3899,25 @@ export const JapaneseNovelReaderModal: React.FC<
       articleRef.current.contains(sel.anchorNode)
     ) {
       setSelectedSentence(text);
+      let ctx = '';
+      try {
+        const anchorEl =
+          sel.anchorNode.nodeType === Node.ELEMENT_NODE
+            ? (sel.anchorNode as HTMLElement)
+            : sel.anchorNode.parentElement;
+        const block = anchorEl?.closest('p, div, blockquote, li');
+        if (block && articleRef.current.contains(block)) {
+          const clone = block.cloneNode(true) as HTMLElement;
+          clone.querySelectorAll('rt, rp').forEach((n) => n.remove());
+          ctx = (clone.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 600);
+        }
+      } catch {
+        ctx = '';
+      }
+      setSelectedContextParagraph(ctx);
     } else {
       setSelectedSentence('');
+      setSelectedContextParagraph('');
     }
   };
 
@@ -4368,7 +4344,7 @@ export const JapaneseNovelReaderModal: React.FC<
     const onPagedWheelNative = (e: WheelEvent) => {
       if (
         lightboxIndex !== null ||
-        aiExplainState !== null ||
+        aiTutorTarget !== null ||
         showThemePicker ||
         showMoreMenu ||
         showSettings ||
@@ -4414,7 +4390,7 @@ export const JapaneseNovelReaderModal: React.FC<
     loadingBook,
     book,
     lightboxIndex,
-    aiExplainState,
+    aiTutorTarget,
     showThemePicker,
     showMoreMenu,
     showSettings,
@@ -4437,7 +4413,7 @@ export const JapaneseNovelReaderModal: React.FC<
     const onWheelNative = (e: WheelEvent) => {
       if (
         lightboxIndex !== null ||
-        aiExplainState !== null ||
+        aiTutorTarget !== null ||
         showThemePicker ||
         showMoreMenu ||
         showSettings ||
@@ -4602,7 +4578,7 @@ export const JapaneseNovelReaderModal: React.FC<
     loadingBook,
     book,
     lightboxIndex,
-    aiExplainState,
+    aiTutorTarget,
     showThemePicker,
     showMoreMenu,
     showSettings,
@@ -6788,6 +6764,25 @@ export const JapaneseNovelReaderModal: React.FC<
                 </button>
 
                 <div className="my-1 border-t border-current/10" />
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-testid="reader-menu-ask-ai"
+                  onClick={() => {
+                    setShowMoreMenu(false);
+                    setAiTutorTarget({
+                      sentence: selectedSentence.trim(),
+                      contextParagraph: selectedContextParagraph,
+                    });
+                  }}
+                  className="w-full px-2.5 py-2 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 hover:bg-current/8 transition cursor-pointer"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <Sparkles className="w-3.5 h-3.5 text-violet-400 shrink-0" />
+                    <span>Tanya AI (Tutor & API Key)</span>
+                  </span>
+                </button>
 
                 <button
                   type="button"
@@ -10295,45 +10290,28 @@ export const JapaneseNovelReaderModal: React.FC<
         )}
       </div>
 
-      {/* AI SENTENCE EXPLANATION POPOVER CARD */}
-      {aiExplainState && (
-        <div className="fixed bottom-28 left-1/2 -translate-x-1/2 z-[114] w-[min(92vw,34rem)] rounded-2xl bg-[#0b121c]/95 border border-sky-400/45 text-white shadow-2xl backdrop-blur-md overflow-hidden">
-          <div className="px-3.5 py-2 border-b border-white/10 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 text-xs font-extrabold text-sky-300 min-w-0">
-              <Sparkles className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">
-                Penjelasan AI: 「{aiExplainState.sentence}」
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                aiExplainAbortRef.current?.abort();
-                setAiExplainState(null);
-              }}
-              className="p-1 rounded-lg opacity-75 hover:opacity-100 cursor-pointer shrink-0"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-          <div className="p-3.5 max-h-60 overflow-y-auto text-xs leading-relaxed whitespace-pre-wrap select-text">
-            {aiExplainState.loading ? (
-              <div className="py-4 flex items-center justify-center gap-2 text-sky-300">
-                <Loader2 className="w-4 h-4 animate-spin" />
-                <span>AI sedang menganalisis kalimat Jepang...</span>
-              </div>
-            ) : aiExplainState.error ? (
-              <div className="text-rose-300">{aiExplainState.error}</div>
-            ) : (
-              <div>{aiExplainState.text}</div>
-            )}
-          </div>
-        </div>
-      )}
+      {/* INTERACTIVE TANYA AI TUTOR & API KEY POPUP */}
+      <ReaderAiTutorModal
+        open={aiTutorTarget !== null}
+        sentence={aiTutorTarget?.sentence ?? ''}
+        contextParagraph={aiTutorTarget?.contextParagraph ?? ''}
+        bookTitle={book?.title}
+        onClose={() => setAiTutorTarget(null)}
+        onSpeakSentence={(text) => {
+          const clean = text.trim();
+          if (!clean) return;
+          setAudioDockMounted(true);
+          setOneShotSpeakRequest({ id: Date.now(), text: clean });
+        }}
+      />
 
       {/* FLOATING SENTENCE HELPER BAR ON TEXT SELECTION */}
-      {selectedSentence && book && (
-        <div className="fixed bottom-16 left-1/2 -translate-x-1/2 z-30 px-3 py-2 rounded-2xl bg-[#0b121c]/95 border border-sky-400/40 text-white shadow-2xl flex items-center gap-1.5 sm:gap-2 max-w-[94vw] flex-wrap sm:flex-nowrap backdrop-blur-md">
+      {selectedSentence && book && !aiTutorTarget && (
+        <div
+          onMouseDown={(e) => e.preventDefault()}
+          data-testid="reader-selection-bar"
+          className="fixed bottom-16 left-1/2 -translate-x-1/2 z-30 px-3 py-2 rounded-2xl bg-[#0b121c]/95 border border-sky-400/40 text-white shadow-2xl flex items-center gap-1.5 sm:gap-2 max-w-[94vw] flex-wrap sm:flex-nowrap backdrop-blur-md"
+        >
           <span className="text-xs truncate max-w-[11rem] sm:max-w-[14rem] font-medium text-sky-100">
             「{selectedSentence}」
           </span>
@@ -10348,7 +10326,8 @@ export const JapaneseNovelReaderModal: React.FC<
           </button>
           <button
             type="button"
-            onClick={() => void handleExplainSelectedSentence()}
+            data-testid="reader-selection-ask-ai"
+            onClick={handleExplainSelectedSentence}
             title="Tanya arti & tata bahasa kalimat ini ke AI"
             className="px-2 py-1 rounded-lg bg-violet-500/25 border border-violet-400/45 hover:bg-violet-500/35 text-violet-100 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer shrink-0"
           >
