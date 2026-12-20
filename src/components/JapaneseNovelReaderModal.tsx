@@ -6759,7 +6759,9 @@ export const JapaneseNovelReaderModal: React.FC<
             type="button"
             onClick={() => void handleToggleFullscreen()}
             title="Keluar Fullscreen (M)"
-            className={`fixed top-[max(0.75rem,env(safe-area-inset-top))] right-3 z-[110] px-3 py-1.5 rounded-xl border text-xs font-extrabold inline-flex items-center gap-1.5 opacity-80 hover:opacity-100 backdrop-blur-md shadow-lg transition cursor-pointer ${themeStyle.subtleBtn}`}
+            className={`fixed top-[max(0.75rem,env(safe-area-inset-top))] z-[110] px-3 py-1.5 rounded-xl border text-xs font-extrabold inline-flex items-center gap-1.5 opacity-80 hover:opacity-100 backdrop-blur-md shadow-lg transition cursor-pointer ${
+              aiTutorTarget ? 'right-3 md:left-3 md:right-auto' : 'right-3'
+            } ${themeStyle.subtleBtn}`}
           >
             <Minimize2 className="w-3.5 h-3.5" />
             <span>Keluar Fullscreen</span>
@@ -6795,7 +6797,11 @@ export const JapaneseNovelReaderModal: React.FC<
                 ? 'Halaman Sebelumnya'
                 : 'Halaman Berikutnya'
             }
-            className={`fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-3 z-[110] px-3.5 py-2.5 rounded-2xl border text-xs font-extrabold inline-flex items-center gap-1 opacity-75 active:opacity-100 hover:opacity-100 backdrop-blur-md shadow-lg transition cursor-pointer ${themeStyle.subtleBtn}`}
+            className={`fixed bottom-[max(1rem,env(safe-area-inset-bottom))] z-[110] px-3.5 py-2.5 rounded-2xl border text-xs font-extrabold items-center gap-1 opacity-75 active:opacity-100 hover:opacity-100 backdrop-blur-md shadow-lg transition cursor-pointer ${
+              aiTutorTarget
+                ? 'hidden md:inline-flex md:left-28 md:right-auto'
+                : 'right-3 inline-flex'
+            } ${themeStyle.subtleBtn}`}
           >
             <span>{prefs.writingMode === 'vertical' ? 'Prev' : 'Lanjut'}</span>
             <ChevronRight className="w-4 h-4" />
@@ -6806,7 +6812,12 @@ export const JapaneseNovelReaderModal: React.FC<
       {/* CLEAN MODE AMBIENT CONTROLS (Minimal Ttsu-style floating UI) */}
       {prefs.cleanMode && !isFullscreenOrZen && book && (
         <>
-          <div className="fixed top-[max(0.5rem,env(safe-area-inset-top))] right-3 z-[106] opacity-25 hover:opacity-100 focus-within:opacity-100 transition-opacity duration-200 flex items-center gap-1">
+          <div
+            data-testid="reader-clean-floating-bar"
+            className={`fixed top-[max(0.5rem,env(safe-area-inset-top))] z-[106] opacity-25 hover:opacity-100 focus-within:opacity-100 transition-opacity duration-200 flex items-center gap-1 ${
+              aiTutorTarget ? 'right-3 md:left-3 md:right-auto' : 'right-3'
+            }`}
+          >
             <button
               type="button"
               onClick={() => {
@@ -6871,7 +6882,11 @@ export const JapaneseNovelReaderModal: React.FC<
               setShowAudioPanel(false);
             }}
             title="Klik untuk buka Daftar Bab & Bookmark"
-            className="fixed bottom-[max(0.45rem,env(safe-area-inset-bottom))] right-3 sm:right-5 z-[104] px-2 py-0.5 rounded-md text-[11px] font-mono opacity-45 hover:opacity-95 transition-opacity cursor-pointer select-none"
+            className={`fixed bottom-[max(0.45rem,env(safe-area-inset-bottom))] z-[104] px-2 py-0.5 rounded-md text-[11px] font-mono opacity-45 hover:opacity-95 transition-opacity cursor-pointer select-none ${
+              aiTutorTarget
+                ? 'hidden md:block md:left-5 md:right-auto'
+                : 'right-3 sm:right-5'
+            }`}
           >
             {readingProgressStats.readChars.toLocaleString('id-ID')} /{' '}
             {readingProgressStats.totalChars.toLocaleString('id-ID')}{' '}
