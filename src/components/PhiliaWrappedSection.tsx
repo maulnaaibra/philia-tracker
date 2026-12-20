@@ -185,6 +185,59 @@ function useAnimatedNumber(
   return val;
 }
 
+const LIGHT_HERO_THEMES: Record<
+  WrappedVisualStyle,
+  {
+    baseBg: string;
+    blobA: string;
+    blobB: string;
+    blobC: string;
+    highlightText: string;
+    borderColor: string;
+  }
+> = {
+  ocean: {
+    baseBg: 'linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 45%, #ecfeff 100%)',
+    blobA: 'rgba(14, 165, 233, 0.42)',
+    blobB: 'rgba(45, 212, 191, 0.36)',
+    blobC: 'rgba(99, 102, 241, 0.28)',
+    highlightText: '#0369a1',
+    borderColor: 'rgba(125, 211, 252, 0.6)',
+  },
+  glacier: {
+    baseBg: 'linear-gradient(135deg, #eff6ff 0%, #e0f2fe 48%, #ede9fe 100%)',
+    blobA: 'rgba(37, 99, 235, 0.36)',
+    blobB: 'rgba(56, 189, 248, 0.42)',
+    blobC: 'rgba(167, 139, 250, 0.38)',
+    highlightText: '#1d4ed8',
+    borderColor: 'rgba(147, 197, 253, 0.65)',
+  },
+  horizon: {
+    baseBg: 'linear-gradient(135deg, #f0fdfa 0%, #e6fffa 48%, #fff1eb 100%)',
+    blobA: 'rgba(20, 184, 166, 0.40)',
+    blobB: 'rgba(251, 146, 60, 0.32)',
+    blobC: 'rgba(56, 189, 248, 0.30)',
+    highlightText: '#0f766e',
+    borderColor: 'rgba(94, 234, 212, 0.6)',
+  },
+  twilight: {
+    baseBg: 'linear-gradient(135deg, #eef2ff 0%, #e0e7ff 48%, #ecfeff 100%)',
+    blobA: 'rgba(99, 102, 241, 0.38)',
+    blobB: 'rgba(34, 211, 238, 0.34)',
+    blobC: 'rgba(168, 85, 247, 0.30)',
+    highlightText: '#4338ca',
+    borderColor: 'rgba(165, 180, 252, 0.65)',
+  },
+  silver: {
+    baseBg: 'linear-gradient(135deg, #f8fafc 0%, #e2e8f0 52%, #f1f5f9 100%)',
+    blobA: 'rgba(100, 116, 139, 0.28)',
+    blobB: 'rgba(56, 189, 248, 0.24)',
+    blobC: 'rgba(148, 163, 184, 0.32)',
+    highlightText: '#334155',
+    borderColor: 'rgba(203, 213, 225, 0.9)',
+  },
+};
+
 export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
   logs,
   userId,
@@ -731,13 +784,11 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
       data-wrapped-theme={isDark ? 'dark' : 'light'}
       className={`pw-wrapped-root space-y-5 ${isDark ? '' : 'pw-wrapped-light'}`}
     >
-      {/* Hero Banner — follows web Tema Terang / Tema Gelap cleanly */}
+      {/* Hero Banner — rich flowing aurora in BOTH Tema Terang & Tema Gelap */}
       <div
         data-testid="wrapped-hero-banner"
         className={`pw-thermal-stage rounded-3xl border p-5 sm:p-8 ${
-          isDark
-            ? 'border-white/10 shadow-2xl'
-            : 'border-slate-200 shadow-sm'
+          isDark ? 'border-white/10 shadow-2xl' : 'shadow-md'
         }`}
         style={
           isDark
@@ -747,30 +798,54 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                 '--pw-accent-dim': `${wrappedPalette.accent}8A`,
               } as React.CSSProperties)
             : ({
-                background: '#f8fafc',
+                background: (LIGHT_HERO_THEMES[visualStyle] || LIGHT_HERO_THEMES.ocean).baseBg,
+                borderColor: (LIGHT_HERO_THEMES[visualStyle] || LIGHT_HERO_THEMES.ocean).borderColor,
                 color: '#0f172a',
                 '--pw-accent': '#0f172a',
-                '--pw-accent-soft': '#334155',
+                '--pw-accent-soft': '#1e293b',
                 '--pw-accent-dim': '#475569',
               } as React.CSSProperties)
         }
       >
-        <div
-          className={`absolute inset-0 pointer-events-none ${
-            isDark ? '' : 'opacity-45 saturate-125'
-          }`}
-        >
-          <WrappedThermalCanvas mode="waves" visualStyle={visualStyle} />
-        </div>
-        {!isDark && (
-          <div
-            aria-hidden="true"
-            className="absolute inset-0 pointer-events-none"
-            style={{
-              background:
-                'linear-gradient(125deg, rgba(255,255,255,0.78) 0%, rgba(248,250,252,0.68) 55%, rgba(255,255,255,0.72) 100%)',
-            }}
-          />
+        {isDark ? (
+          <div className="absolute inset-0 pointer-events-none">
+            <WrappedThermalCanvas mode="waves" visualStyle={visualStyle} />
+          </div>
+        ) : (
+          (() => {
+            const lt = LIGHT_HERO_THEMES[visualStyle] || LIGHT_HERO_THEMES.ocean;
+            const styleCfg = WRAPPED_VISUAL_STYLES[visualStyle] || WRAPPED_VISUAL_STYLES.ocean;
+            return (
+              <>
+                <div
+                  aria-hidden="true"
+                  className="absolute -inset-8 pointer-events-none pw-ambient-drift"
+                  style={{
+                    background: `radial-gradient(circle at 18% 24%, ${lt.blobA} 0%, transparent 56%), radial-gradient(circle at 82% 76%, ${lt.blobB} 0%, transparent 58%), radial-gradient(circle at 62% 18%, ${lt.blobC} 0%, transparent 54%)`,
+                  }}
+                />
+                <div
+                  aria-hidden="true"
+                  className="absolute -inset-10 pointer-events-none pw-ambient-drift-alt"
+                  style={{
+                    opacity: 0.72,
+                    background: `radial-gradient(circle at 75% 32%, ${lt.blobA} 0%, transparent 52%), radial-gradient(circle at 26% 80%, ${lt.blobC} 0%, transparent 54%)`,
+                  }}
+                />
+                {styleCfg.fluted && (
+                  <div
+                    aria-hidden="true"
+                    className="absolute inset-0 pointer-events-none"
+                    style={{
+                      opacity: 0.35,
+                      backgroundImage:
+                        'repeating-linear-gradient(90deg, rgba(255,255,255,0.45) 0px, rgba(255,255,255,0.08) 12px, rgba(15,23,42,0.06) 24px, rgba(255,255,255,0.45) 36px)',
+                    }}
+                  />
+                )}
+              </>
+            );
+          })()
         )}
 
         <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
@@ -822,7 +897,14 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
             <p className="text-xs sm:text-sm pw-t-strong leading-relaxed">
               Nikmati kilas balik {summary.targetLanguage}-mu dengan perpaduan
               warna{' '}
-              <strong className={isDark ? 'text-sky-200' : 'text-sky-700'}>
+              <strong
+                style={{
+                  color: isDark
+                    ? '#bae6fd'
+                    : (LIGHT_HERO_THEMES[visualStyle] || LIGHT_HERO_THEMES.ocean)
+                        .highlightText,
+                }}
+              >
                 aurora sejuk
               </strong>{' '}
               yang mengalir halus dan nyaman di mata, diiringi soundtrack yang
