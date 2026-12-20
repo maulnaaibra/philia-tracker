@@ -28,10 +28,11 @@ export interface AiTtsSettings {
 export const PHILIA_AI_SETTINGS_UPDATED_EVENT = 'philia:ai-settings-updated';
 
 export const GEMINI_TEXT_MODEL_OPTIONS = [
-  { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash (Cepat & Gratis)' },
-  { id: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash-Lite (Super Ringan)' },
-  { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro (Analisis Mendalam)' },
-  { id: 'gemini-2.0-flash', label: 'Gemini 2.0 Flash (Stabil)' },
+  { id: 'auto', label: 'Otomatis (Pilih Model Gemini Aktif Terbaru)' },
+  { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash (Terbaru)' },
+  { id: 'gemini-3.5-flash', label: 'Gemini 3.5 Flash' },
+  { id: 'gemini-flash-latest', label: 'Gemini Flash Latest' },
+  { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash (Legacy)' },
 ] as const;
 
 export const OPENAI_COMPAT_PRESETS = [
@@ -121,7 +122,7 @@ export const DEFAULT_AI_TTS_SETTINGS: AiTtsSettings = {
   browserVoiceURI: '',
   geminiApiKey: '',
   geminiModel: 'gemini-2.5-flash-preview-tts',
-  geminiTextModel: 'gemini-2.5-flash',
+  geminiTextModel: 'auto',
   geminiVoice: 'Kore',
   geminiStylePrompt: '自然に感情を込めて日本語の小説を朗読してください',
   openaiApiKey: '',
@@ -1117,6 +1118,144 @@ function looksLikeInvalidApiKey(status: number, detail: string): boolean {
   );
 }
 
+const GEMINI_FALLBACK_SEED_MODELS = [
+  'gemini-3.8-flash',
+  'gemini-3.5-flash',
+  'gemini-flash-latest',
+  'gemini-2.5-flash',
+] as const;
+
+const GEMINI_EXCLUDED_MODEL_RE =
+  /(embedding|imagen|veo|tts|audio|aqa|robotics|computer-use|deep-research|nano-banana|learnlm|vision|bisection|tuning)/i;
+
+const discoveredGeminiModelsCache = new Map<
+  string,
+  { models: string[]; fetchedAt: number }
+>();
+
+function scoreGeminiModelId(id: string): number {
+  const lower = id.toLowerCase();
+  if (!lower.includes('gemini')) return 10;
+  let score = 100;
+
+  // Prefer higher semantic version (e.g., gemini-3.8-flash > gemini-3.5-flash > gemini-2.5-flash)
+  const verMatch = /gemini-(\d+)(?:\.(\d+))?/i.exec(lower);
+  if (verMatch) {
+    const major = Number(verMatch[1]) || 0;
+    const minor = Number(verMatch[2] ?? '0') || 0;
+    score += major * 100 + minor * 10;
+  } else if (lower.includes('flash-latest')) {
+    score += 360;
+  } else if (lower.includes('pro-latest')) {
+    score += 320;
+  }
+
+  // Prefer fast Flash models for snappy interactive novel reading
+  if (lower.includes('flash') && !lower.includes('lite')) {
+    score += 60;
+  } else if (lower.includes('flash-lite')) {
+    score += 45;
+  } else if (lower.includes('pro')) {
+    score += 30;
+  }
+
+  if (lower.includes('latest')) score += 15;
+  if (lower.includes('preview')) score -= 8;
+  if (lower.includes('exp') || lower.includes('experimental')) score -= 18;
+  if (lower.includes('thinking')) score -= 12;
+  if (lower.includes('image')) score -= 90;
+
+  return score;
+}
+
+function extractSuggestedGeminiModels(
+  detail: string,
+  failedModelId: string
+): string[] {
+  const found: string[] = [];
+  const re = /models\/([a-z0-9._-]+)/gi;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(detail)) !== null) {
+    const candidate = m[1].replace(/[.,;:!?)]+$/, '');
+    if (
+      candidate &&
+      candidate.toLowerCase() !== failedModelId.toLowerCase() &&
+      !GEMINI_EXCLUDED_MODEL_RE.test(candidate) &&
+      !found.includes(candidate)
+    ) {
+      found.push(candidate);
+    }
+  }
+  return found;
+}
+
+export async function discoverAvailableGeminiModels(
+  apiKey: string,
+  signal?: AbortSignal,
+  forceRefresh = false
+): Promise<string[]> {
+  const cleanKey = apiKey.trim();
+  if (!cleanKey) return [];
+
+  const cached = discoveredGeminiModelsCache.get(cleanKey);
+  if (!forceRefresh && cached && Date.now() - cached.fetchedAt < 10 * 60_000) {
+    return cached.models;
+  }
+
+  const res = await fetch(
+    'https://generativelanguage.googleapis.com/v1beta/models?pageSize=100',
+    {
+      method: 'GET',
+      signal,
+      headers: {
+        'x-goog-api-key': cleanKey,
+      },
+    }
+  );
+
+  if (!res.ok) {
+    const detail = await readApiErrorMessage(res);
+    if (looksLikeInvalidApiKey(res.status, detail)) {
+      throw new AiTutorError(
+        'API Key Gemini tidak valid atau ditolak. Cek lagi kunci dari Google AI Studio.',
+        { status: res.status, isAuthError: true }
+      );
+    }
+    return [];
+  }
+
+  const json = (await res.json()) as {
+    models?: Array<{
+      name?: string;
+      supportedGenerationMethods?: string[];
+    }>;
+  };
+
+  const rawModels = (json.models ?? [])
+    .filter((m) =>
+      Array.isArray(m.supportedGenerationMethods)
+        ? m.supportedGenerationMethods.includes('generateContent')
+        : false
+    )
+    .map((m) => (m.name ?? '').replace(/^models\//i, '').trim())
+    .filter(
+      (id) =>
+        Boolean(id) &&
+        id.toLowerCase().includes('gemini') &&
+        !GEMINI_EXCLUDED_MODEL_RE.test(id)
+    );
+
+  const uniqueSorted = Array.from(new Set(rawModels)).sort(
+    (a, b) => scoreGeminiModelId(b) - scoreGeminiModelId(a)
+  );
+
+  discoveredGeminiModelsCache.set(cleanKey, {
+    models: uniqueSorted,
+    fetchedAt: Date.now(),
+  });
+  return uniqueSorted;
+}
+
 export async function askJapaneseAiTutor(
   params: AiTutorRequestParams
 ): Promise<AiTutorResult> {
@@ -1169,11 +1308,32 @@ export async function askJapaneseAiTutor(
 
   if (activeProvider === 'gemini') {
     const geminiKey = params.settings.geminiApiKey.trim();
-    const preferredModel =
-      params.settings.geminiTextModel.trim() || 'gemini-2.5-flash';
-    const candidateModels = Array.from(
-      new Set([preferredModel, 'gemini-2.5-flash', 'gemini-2.0-flash'])
-    );
+    const rawPreferred = (params.settings.geminiTextModel || 'auto').trim();
+    const isAutoMode =
+      !rawPreferred ||
+      rawPreferred === 'auto' ||
+      rawPreferred === 'gemini-2.0-flash';
+
+    const queue: string[] = [];
+    const tried = new Set<string>();
+    const enqueue = (id: string) => {
+      const cleanId = id.replace(/^models\//i, '').trim();
+      if (!cleanId || tried.has(cleanId) || queue.includes(cleanId)) return;
+      queue.push(cleanId);
+    };
+
+    let discoveredFetched = false;
+    if (isAutoMode) {
+      discoveredFetched = true;
+      const discovered = await discoverAvailableGeminiModels(
+        geminiKey,
+        params.signal
+      );
+      discovered.forEach(enqueue);
+      GEMINI_FALLBACK_SEED_MODELS.forEach(enqueue);
+    } else {
+      enqueue(rawPreferred);
+    }
 
     const contents: Array<{ role: 'user' | 'model'; parts: Array<{ text: string }> }> =
       normalizedHistory.map((m) => ({
@@ -1187,9 +1347,14 @@ export async function askJapaneseAiTutor(
     }
 
     let lastErr: AiTutorError | null = null;
+    let attempts = 0;
 
-    for (let i = 0; i < candidateModels.length; i += 1) {
-      const modelId = candidateModels[i];
+    while (queue.length > 0 && attempts < 6) {
+      const modelId = queue.shift()!;
+      if (tried.has(modelId)) continue;
+      tried.add(modelId);
+      attempts += 1;
+
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
         modelId
       )}:generateContent`;
@@ -1224,17 +1389,44 @@ export async function askJapaneseAiTutor(
             { status: 429, isQuotaError: true }
           );
         }
-        // Only try fallback model if the selected model is unavailable/404
-        const isModelNotFound =
+
+        const isModelUnavailable =
           res.status === 404 ||
-          /model.*not found|is not supported for generateContent/i.test(detail);
-        if (isModelNotFound && i < candidateModels.length - 1) {
+          /model.*not found|is no longer available|is not supported for generateContent|deprecated/i.test(
+            detail
+          );
+        if (isModelUnavailable) {
           lastErr = new AiTutorError(
             detail || `Model ${modelId} tidak tersedia (HTTP ${res.status}).`,
             { status: res.status }
           );
+          // 1) Parse any replacement model directly recommended in Google's error text (e.g. models/gemini-3.8-flash)
+          const suggested = extractSuggestedGeminiModels(detail, modelId);
+          for (let s = suggested.length - 1; s >= 0; s -= 1) {
+            if (!tried.has(suggested[s])) {
+              queue.unshift(suggested[s]);
+            }
+          }
+          // 2) Live-discover all currently active models on this API key via GET /v1beta/models
+          if (!discoveredFetched) {
+            discoveredFetched = true;
+            try {
+              const discovered = await discoverAvailableGeminiModels(
+                geminiKey,
+                params.signal,
+                true
+              );
+              discovered.forEach(enqueue);
+            } catch (discErr) {
+              if (discErr instanceof AiTutorError && discErr.isAuthError) {
+                throw discErr;
+              }
+            }
+            GEMINI_FALLBACK_SEED_MODELS.forEach(enqueue);
+          }
           continue;
         }
+
         throw new AiTutorError(
           detail
             ? `Gemini AI error (HTTP ${res.status}): ${detail}`
@@ -1256,6 +1448,15 @@ export async function askJapaneseAiTutor(
       if (!reply) {
         throw new AiTutorError('Gemini AI tidak mengembalikan jawaban teks.');
       }
+
+      // Auto-upgrade legacy retired model choice in storage so next calls succeed on first try
+      if (!isAutoMode && modelId !== rawPreferred) {
+        saveAiTtsSettings({
+          ...params.settings,
+          geminiTextModel: modelId,
+        });
+      }
+
       return {
         reply,
         provider: 'gemini',
@@ -1264,7 +1465,7 @@ export async function askJapaneseAiTutor(
       };
     }
 
-    throw lastErr ?? new AiTutorError('Gagal memanggil Gemini AI.');
+    throw lastErr ?? new AiTutorError('Gagal menemukan model Gemini aktif untuk API Key ini.');
   }
 
   // OpenAI / OpenAI-compatible provider (OpenAI, OpenRouter, Groq, DeepSeek, etc.)

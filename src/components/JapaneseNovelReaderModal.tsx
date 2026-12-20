@@ -1195,6 +1195,7 @@ export const JapaneseNovelReaderModal: React.FC<
   const [aiTutorTarget, setAiTutorTarget] = useState<{
     sentence: string;
     contextParagraph: string;
+    token: number;
   } | null>(null);
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [zenMode, setZenMode] = useState(false);
@@ -3510,6 +3511,7 @@ export const JapaneseNovelReaderModal: React.FC<
     setAiTutorTarget({
       sentence: clean,
       contextParagraph: selectedContextParagraph,
+      token: Date.now(),
     });
     setSelectedSentence('');
     setSelectedContextParagraph('');
@@ -4693,7 +4695,6 @@ export const JapaneseNovelReaderModal: React.FC<
     const onPagedWheelNative = (e: WheelEvent) => {
       if (
         lightboxIndex !== null ||
-        aiTutorTarget !== null ||
         showThemePicker ||
         showMoreMenu ||
         showSettings ||
@@ -4709,7 +4710,11 @@ export const JapaneseNovelReaderModal: React.FC<
         return;
       }
 
-      const tag = (e.target as HTMLElement | null)?.tagName?.toLowerCase();
+      const targetEl = e.target as HTMLElement | null;
+      if (targetEl?.closest('[data-testid="reader-ai-popup"]')) {
+        return;
+      }
+      const tag = targetEl?.tagName?.toLowerCase();
       if (tag === 'input' || tag === 'textarea' || tag === 'select') {
         return;
       }
@@ -4762,7 +4767,6 @@ export const JapaneseNovelReaderModal: React.FC<
     const onWheelNative = (e: WheelEvent) => {
       if (
         lightboxIndex !== null ||
-        aiTutorTarget !== null ||
         showThemePicker ||
         showMoreMenu ||
         showSettings ||
@@ -4775,6 +4779,9 @@ export const JapaneseNovelReaderModal: React.FC<
         e.ctrlKey ||
         e.metaKey
       ) {
+        return;
+      }
+      if ((e.target as HTMLElement | null)?.closest('[data-testid="reader-ai-popup"]')) {
         return;
       }
 
@@ -6877,6 +6884,35 @@ export const JapaneseNovelReaderModal: React.FC<
                 <span className="hidden sm:inline">Tampilan</span>
               </button>
 
+              {book && (
+                <button
+                  type="button"
+                  data-testid="reader-header-ask-ai"
+                  aria-label="Panel Tanya AI"
+                  title="Buka / Tutup Panel Samping Tanya AI (seperti Gemini di Drive)"
+                  onClick={() => {
+                    setAiTutorTarget((prev) =>
+                      prev
+                        ? null
+                        : {
+                            sentence: selectedSentence.trim(),
+                            contextParagraph: selectedContextParagraph,
+                            token: Date.now(),
+                          }
+                    );
+                    setShowThemePicker(false);
+                    setShowMoreMenu(false);
+                  }}
+                  className={`h-8 w-8 rounded-full border inline-flex items-center justify-center transition cursor-pointer shrink-0 ${
+                    aiTutorTarget
+                      ? 'bg-violet-500 text-slate-950 border-violet-400 shadow-sm'
+                      : themeStyle.subtleBtn
+                  }`}
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                </button>
+              )}
+
               <button
                 type="button"
                 aria-label="Menu lainnya"
@@ -7166,6 +7202,7 @@ export const JapaneseNovelReaderModal: React.FC<
                     setAiTutorTarget({
                       sentence: selectedSentence.trim(),
                       contextParagraph: selectedContextParagraph,
+                      token: Date.now(),
                     });
                   }}
                   className="w-full px-2.5 py-2 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 hover:bg-current/8 transition cursor-pointer"
@@ -9399,9 +9436,10 @@ export const JapaneseNovelReaderModal: React.FC<
         </div>
       )}
 
-      {/* MAIN BODY */}
+      {/* MAIN BODY (+ Drive-style side-by-side non-blocking Tanya AI panel) */}
+      <div className="relative z-10 flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden">
       <div
-        className={`relative z-10 flex-1 min-h-0 flex flex-col ${
+        className={`relative flex-1 min-w-0 min-h-0 flex flex-col ${
           hasActiveBg ||
           customPalette.hasCustomBg ||
           prefs.novelTexture !== 'none'
@@ -9542,7 +9580,7 @@ export const JapaneseNovelReaderModal: React.FC<
                   ? 'Halaman Berikutnya (←)'
                   : 'Halaman Sebelumnya (←)'
               }
-              className={`hidden sm:flex fixed left-3 top-1/2 -translate-y-1/2 z-20 w-9 h-16 rounded-2xl border items-center justify-center opacity-35 hover:opacity-95 transition cursor-pointer ${themeStyle.subtleBtn}`}
+              className={`hidden sm:flex absolute left-3 top-1/2 -translate-y-1/2 z-20 w-9 h-16 rounded-2xl border items-center justify-center opacity-35 hover:opacity-95 transition cursor-pointer ${themeStyle.subtleBtn}`}
             >
               <ChevronLeft className="w-5 h-5" />
             </button>
@@ -9558,7 +9596,7 @@ export const JapaneseNovelReaderModal: React.FC<
                   ? 'Halaman Sebelumnya (→)'
                   : 'Halaman Berikutnya (→)'
               }
-              className={`hidden sm:flex fixed right-3 top-1/2 -translate-y-1/2 z-20 w-9 h-16 rounded-2xl border items-center justify-center opacity-35 hover:opacity-95 transition cursor-pointer ${themeStyle.subtleBtn}`}
+              className={`hidden sm:flex absolute right-3 top-1/2 -translate-y-1/2 z-20 w-9 h-16 rounded-2xl border items-center justify-center opacity-35 hover:opacity-95 transition cursor-pointer ${themeStyle.subtleBtn}`}
             >
               <ChevronRight className="w-5 h-5" />
             </button>
@@ -10686,12 +10724,13 @@ export const JapaneseNovelReaderModal: React.FC<
         )}
       </div>
 
-      {/* INTERACTIVE TANYA AI TUTOR & API KEY POPUP */}
+      {/* DRIVE-STYLE NON-BLOCKING TANYA AI SIDE PANEL */}
       <ReaderAiTutorModal
         open={aiTutorTarget !== null}
         sentence={aiTutorTarget?.sentence ?? ''}
         contextParagraph={aiTutorTarget?.contextParagraph ?? ''}
         bookTitle={book?.title}
+        requestToken={aiTutorTarget?.token ?? 0}
         onClose={() => setAiTutorTarget(null)}
         onSpeakSentence={(text) => {
           const clean = text.trim();
@@ -10700,9 +10739,10 @@ export const JapaneseNovelReaderModal: React.FC<
           setOneShotSpeakRequest({ id: Date.now(), text: clean });
         }}
       />
+      </div>
 
-      {/* FLOATING SENTENCE HELPER BAR ON TEXT SELECTION */}
-      {selectedSentence && book && !aiTutorTarget && (
+      {/* FLOATING SENTENCE HELPER BAR ON TEXT SELECTION (works even while Tanya AI side panel is open!) */}
+      {selectedSentence && book && (
         <div
           onMouseDown={(e) => e.preventDefault()}
           data-testid="reader-selection-bar"
