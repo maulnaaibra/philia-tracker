@@ -1143,6 +1143,9 @@ export const ProfileDashboardSection: React.FC<
             userId={activeProfile.id}
             isOwn={isOwnProfile}
             title="Jejak Immersion"
+            logs={logs}
+            topMedia={topMedia}
+            recentLogs={recentLogs}
           />
 
           {/* Public Share Link Bar */}
