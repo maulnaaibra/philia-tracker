@@ -117,7 +117,18 @@ import {
   type ExtensionPendingLog,
 } from '../lib/localBridge';
 import { markWatchedEpisode } from '../lib/mediaCinematicDetails';
-import { composeLogNotesWithMeta, parseLogSourceAndMeta } from '../lib/mediaLogos';
+import {
+  buildPhiliaReaderAutoNotes,
+  composeLogNotesWithMeta,
+  extractCharsFromNotes,
+  parseLogSourceAndMeta,
+} from '../lib/mediaLogos';
+import {
+  ackReaderTrackerOutboxItem,
+  backfillUnsyncedReaderSessionsToOutbox,
+  loadReaderTrackerOutbox,
+  PHILIA_READER_TRACKER_SYNC_EVENT,
+} from '../lib/readerStatsStore';
 import {
   fetchAnkiTodayStats,
   loadAnkiSettings,
@@ -643,12 +654,21 @@ export const DashboardPage: React.FC = () => {
       if (!active) return;
       if (error) {
         toast.error('Gagal memuat riwayat belajar');
+        logsLoadedRef.current = true;
       } else {
-        const loaded = (data as ImmersionLog[]) ?? [];
+        const loaded = ((data as ImmersionLog[]) ?? []).map((row) => {
+          if (row.characters_read && row.characters_read > 0) return row;
+          const fromNotes = extractCharsFromNotes(row.notes);
+          return fromNotes > 0 ? { ...row, characters_read: fromNotes } : row;
+        });
         logsRef.current = loaded;
         setLogs(loaded);
+        logsLoadedRef.current = true;
+        backfillUnsyncedReaderSessionsToOutbox(loaded);
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent(PHILIA_READER_TRACKER_SYNC_EVENT));
+        }
       }
-      logsLoadedRef.current = true;
       setGoals(loadUserGoals(user.id));
       setLoadingLogs(false);
     };
@@ -687,6 +707,169 @@ export const DashboardPage: React.FC = () => {
   useEffect(() => {
     logsRef.current = logs;
   }, [logs]);
+
+  const readerOutboxSyncingRef = useRef(false);
+  const syncPhiliaReaderOutbox = useCallback(async () => {
+    if (!user || !logsLoadedRef.current || readerOutboxSyncingRef.current) {
+      return;
+    }
+    const pending = loadReaderTrackerOutbox();
+    if (pending.length === 0) return;
+
+    readerOutboxSyncingRef.current = true;
+    const normTitle = (s: string) =>
+      s
+        .normalize('NFKC')
+        .toLowerCase()
+        .replace(/[\s\p{P}\p{S}]+/gu, '');
+
+    let anySaved = false;
+    try {
+      for (const item of pending) {
+        const addMins = Math.max(0, Math.round(item.addMinutes || 0));
+        const addChars = Math.max(0, Math.round(item.addChars || 0));
+        if (addMins <= 0 && addChars <= 0) {
+          ackReaderTrackerOutboxItem(item.id, item.addMinutes, item.addChars);
+          continue;
+        }
+
+        const targetNorm = normTitle(item.title);
+        const existingReaderLog = logsRef.current.find(
+          (l) =>
+            l.logged_date === item.dateStr &&
+            l.category === 'light_novel' &&
+            normTitle(l.title) === targetNorm &&
+            (/philia\s*reader|\[app:reader\]/i.test(l.notes ?? '') ||
+              (l.notes ?? '').startsWith('Auto-tracked'))
+        );
+
+        if (existingReaderLog) {
+          const nextDuration = Math.min(
+            1440,
+            Math.max(1, (existingReaderLog.duration_minutes || 0) + addMins)
+          );
+          const prevChars = Math.max(
+            0,
+            Number(existingReaderLog.characters_read) ||
+              extractCharsFromNotes(existingReaderLog.notes) ||
+              0
+          );
+          const nextChars = prevChars + addChars;
+          const nextNotes = buildPhiliaReaderAutoNotes(nextChars);
+          const updatePayload: {
+            duration_minutes: number;
+            notes: string;
+            characters_read?: number;
+          } = {
+            duration_minutes: nextDuration,
+            notes: nextNotes,
+          };
+          if (nextChars > 0) {
+            updatePayload.characters_read = nextChars;
+          }
+
+          let { data, error } = await supabase
+            .from('immersion_logs')
+            .update(updatePayload)
+            .eq('id', existingReaderLog.id)
+            .select()
+            .single();
+
+          if (error && error.message.toLowerCase().includes('characters_read')) {
+            const retry = await supabase
+              .from('immersion_logs')
+              .update({ duration_minutes: nextDuration, notes: nextNotes })
+              .eq('id', existingReaderLog.id)
+              .select()
+              .single();
+            data = retry.data;
+            error = retry.error;
+          }
+
+          if (error) continue;
+          ackReaderTrackerOutboxItem(item.id, addMins, addChars);
+          if (data) {
+            const rawRow = data as ImmersionLog;
+            const updatedRow: ImmersionLog =
+              rawRow.characters_read && rawRow.characters_read > 0
+                ? rawRow
+                : { ...rawRow, characters_read: nextChars || null };
+            logsRef.current = logsRef.current.map((l) =>
+              l.id === updatedRow.id ? updatedRow : l
+            );
+            setLogs((prev) =>
+              prev.map((l) => (l.id === updatedRow.id ? updatedRow : l))
+            );
+            anySaved = true;
+          }
+        } else {
+          const safeDuration = Math.min(1440, Math.max(1, addMins));
+          const notes = buildPhiliaReaderAutoNotes(addChars);
+          const baseInsert = {
+            user_id: user.id,
+            title: item.title,
+            category: 'light_novel' as const,
+            duration_minutes: safeDuration,
+            cards_mined: 0,
+            notes,
+            logged_date: item.dateStr,
+          };
+          const fullInsert: typeof baseInsert & { characters_read?: number } =
+            addChars > 0
+              ? { ...baseInsert, characters_read: addChars }
+              : baseInsert;
+
+          let { data, error } = await supabase
+            .from('immersion_logs')
+            .insert([fullInsert])
+            .select()
+            .single();
+
+          if (error && error.message.toLowerCase().includes('characters_read')) {
+            const retry = await supabase
+              .from('immersion_logs')
+              .insert([baseInsert])
+              .select()
+              .single();
+            data = retry.data;
+            error = retry.error;
+          }
+
+          if (error) continue;
+          ackReaderTrackerOutboxItem(item.id, addMins, addChars);
+          if (data) {
+            const rawRow = data as ImmersionLog;
+            const insertedRow: ImmersionLog =
+              rawRow.characters_read && rawRow.characters_read > 0
+                ? rawRow
+                : { ...rawRow, characters_read: addChars || null };
+            logsRef.current = [insertedRow, ...logsRef.current];
+            setLogs((prev) => [insertedRow, ...prev]);
+            anySaved = true;
+          }
+        }
+      }
+    } finally {
+      readerOutboxSyncingRef.current = false;
+      if (anySaved && loadReaderTrackerOutbox().length > 0) {
+        window.setTimeout(() => void syncPhiliaReaderOutbox(), 400);
+      }
+    }
+  }, [user]);
+
+  useEffect(() => {
+    if (!user) return;
+    const onReaderSync = () => {
+      void syncPhiliaReaderOutbox();
+    };
+    window.addEventListener(PHILIA_READER_TRACKER_SYNC_EVENT, onReaderSync);
+    void syncPhiliaReaderOutbox();
+    return () =>
+      window.removeEventListener(
+        PHILIA_READER_TRACKER_SYNC_EVENT,
+        onReaderSync
+      );
+  }, [user, syncPhiliaReaderOutbox]);
 
   const importPendingSessions = useCallback(
     async (
@@ -1753,13 +1936,21 @@ export const DashboardPage: React.FC = () => {
         .single();
 
       if (error && error.message.toLowerCase().includes('characters_read')) {
+        const stripped = stripCharsPayload(normalizedPayload);
+        const charsVal = Math.max(0, Math.round(Number(normalizedPayload.characters_read) || 0));
+        const notesWithChars =
+          charsVal > 0 && !/\[chars:\d+\]/i.test(stripped.notes)
+            ? `${stripped.notes ? `${stripped.notes} ` : ''}[chars:${charsVal}]`
+            : stripped.notes;
         const retry = await supabase
           .from('immersion_logs')
-          .update(stripCharsPayload(normalizedPayload))
+          .update({ ...stripped, notes: notesWithChars })
           .eq('id', editingLog.id)
           .select()
           .single();
-        data = retry.data;
+        data = retry.data
+          ? { ...(retry.data as ImmersionLog), characters_read: charsVal || null }
+          : retry.data;
         error = retry.error;
       }
 
@@ -1779,12 +1970,20 @@ export const DashboardPage: React.FC = () => {
         .single();
 
       if (error && error.message.toLowerCase().includes('characters_read')) {
+        const stripped = stripCharsPayload(normalizedPayload);
+        const charsVal = Math.max(0, Math.round(Number(normalizedPayload.characters_read) || 0));
+        const notesWithChars =
+          charsVal > 0 && !/\[chars:\d+\]/i.test(stripped.notes)
+            ? `${stripped.notes ? `${stripped.notes} ` : ''}[chars:${charsVal}]`
+            : stripped.notes;
         const retry = await supabase
           .from('immersion_logs')
-          .insert([{ ...stripCharsPayload(normalizedPayload), user_id: user.id }])
+          .insert([{ ...stripped, notes: notesWithChars, user_id: user.id }])
           .select()
           .single();
-        data = retry.data;
+        data = retry.data
+          ? { ...(retry.data as ImmersionLog), characters_read: charsVal || null }
+          : retry.data;
         error = retry.error;
       }
 

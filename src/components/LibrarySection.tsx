@@ -455,6 +455,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
   >(loadWatchedEpisodesMap);
 
   const [subTab, setSubTab] = useState<LibrarySubTab>('novels');
+  const [statsBookKey, setStatsBookKey] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<LibraryViewMode>(loadLibraryViewMode);
   const [importMenuOpen, setImportMenuOpen] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
@@ -1619,6 +1620,18 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                         type="button"
                         onClick={() => {
                           setOpenCardMenuKey(null);
+                          setStatsBookKey(sb.storageKey);
+                          setSubTab('stats');
+                        }}
+                        className="w-full px-3 py-1.5 rounded-xl text-xs font-bold text-left inline-flex items-center gap-2 hover:bg-indigo-500/10 cursor-pointer"
+                      >
+                        <Gauge className="w-3.5 h-3.5 text-sky-400" />
+                        <span>Statistik Novel</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOpenCardMenuKey(null);
                           void handleToggleCompleted(sb);
                         }}
                         className="w-full px-3 py-1.5 rounded-xl text-xs font-bold text-left inline-flex items-center gap-2 hover:bg-emerald-500/10 cursor-pointer"
@@ -1888,6 +1901,17 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                         </button>
                         <button
                           type="button"
+                          onClick={() => {
+                            setStatsBookKey(sb.storageKey);
+                            setSubTab('stats');
+                          }}
+                          className="px-3 py-1.5 rounded-full border border-current/15 text-xs font-bold inline-flex items-center gap-1 hover:bg-current/5 cursor-pointer"
+                        >
+                          <Gauge className="w-3 h-3 text-sky-400" />
+                          <span>Statistik</span>
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => onLogReadingSession(sb.title, 30)}
                           className="px-3 py-1.5 rounded-full border border-current/15 text-xs font-bold inline-flex items-center gap-1 hover:bg-current/5 cursor-pointer"
                         >
@@ -1948,7 +1972,15 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
             </div>
           }
         >
-          <LibraryReadingStats logs={logs} dailyGoal={dailyGoal} />
+          <LibraryReadingStats
+            logs={logs}
+            dailyGoal={dailyGoal}
+            savedNovels={savedNovels}
+            cloudOnlyNovels={cloudOnlyNovels}
+            selectedBookKey={statsBookKey}
+            onSelectBookKey={setStatsBookKey}
+            onOpenBook={handleOpenBook}
+          />
         </Suspense>
       ) : subTab === 'notes' ? (
         allBookmarks.length === 0 ? (

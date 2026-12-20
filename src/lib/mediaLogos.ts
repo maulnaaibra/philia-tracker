@@ -617,6 +617,19 @@ const LOG_APP_TAG_RE = /\[app:([^\]\n]{1,40})\]/i;
 const LOG_SITE_TAG_RE = /\[site:([^\]\n]{1,40})\]/i;
 const LOG_WORDS_TAG_RE = /\[words:(\d{1,8})\]/i;
 const LOG_PAGES_TAG_RE = /\[pages:(\d{1,6})\]/i;
+const LOG_CHARS_TAG_RE = /\[chars:(\d{1,9})\]/i;
+
+export function extractCharsFromNotes(raw?: string | null): number {
+  const m = String(raw || '').match(LOG_CHARS_TAG_RE);
+  return m ? Math.max(0, Number(m[1]) || 0) : 0;
+}
+
+export function buildPhiliaReaderAutoNotes(totalChars: number): string {
+  const safeChars = Math.max(0, Math.round(Number(totalChars) || 0));
+  return safeChars > 0
+    ? `Auto-tracked dari Philia Reader [app:reader] [chars:${safeChars}]`
+    : 'Auto-tracked dari Philia Reader [app:reader]';
+}
 
 export function stripLogMetaTags(raw?: string | null): string {
   return String(raw || '')
@@ -624,6 +637,7 @@ export function stripLogMetaTags(raw?: string | null): string {
     .replace(/\[site:[^\]\n]+\]/gi, '')
     .replace(/\[words:\d+\]/gi, '')
     .replace(/\[pages:\d+\]/gi, '')
+    .replace(/\[chars:\d+\]/gi, '')
     .replace(/\s{2,}/g, ' ')
     .trim();
 }
@@ -737,8 +751,13 @@ export function parseLogSourceAndMeta(log: {
     }
   }
 
-  // Avoid duplicate app vs site badge
-  if (appBadge && siteBadge && appBadge.id === siteBadge.id) {
+  // Avoid duplicate app vs site badge (including Philia Reader + Philia)
+  if (
+    appBadge &&
+    siteBadge &&
+    (appBadge.id === siteBadge.id ||
+      (appBadge.id === 'reader' && /philia/i.test(siteBadge.label)))
+  ) {
     siteBadge = null;
   }
 
@@ -749,7 +768,10 @@ export function parseLogSourceAndMeta(log: {
   const cleanNotes = BOILERPLATE_AUTO_NOTE_RE.test(unwrapped) ? '' : unwrapped;
 
   const explicitWords = wordsTagMatch ? Number(wordsTagMatch[1]) || 0 : 0;
-  const charsRead = Math.max(0, Number(log.characters_read) || 0);
+  const charsRead = Math.max(
+    0,
+    Number(log.characters_read) || extractCharsFromNotes(notes) || 0
+  );
   const wordsRead =
     explicitWords > 0
       ? explicitWords

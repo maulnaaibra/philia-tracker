@@ -335,3 +335,312 @@ export function getReaderSummary(bookKey?: string): {
 export function clearAllReaderStats(): void {
   saveReaderStats({ sessions: [], books: {}, daily: {} });
 }
+
+/**
+ * Persistent outbox + per-session watermark ledger so active reading inside
+ * Philia Novel Reader automatically syncs into Supabase `immersion_logs`
+ * (Activity / Semua Riwayat Immersion, Overview heatmap, EXP, & Statistik)
+ * with zero duplicates and zero lost sessions on tab close.
+ */
+export interface PendingReaderTrackerDelta {
+  id: string;
+  bookKey: string;
+  title: string;
+  addMinutes: number;
+  addChars: number;
+  dateStr: string;
+  updatedAt: number;
+}
+
+interface SessionTrackerWatermark {
+  sec: number;
+  chars: number;
+  updatedAt: number;
+}
+
+const READER_TRACKER_OUTBOX_KEY = 'philia_reader_tracker_outbox_v1';
+const READER_TRACKER_WATERMARKS_KEY = 'philia_reader_tracker_watermarks_v1';
+export const PHILIA_READER_TRACKER_SYNC_EVENT =
+  'immersiontrack:philia-reader-tracker-sync';
+
+function loadWatermarks(): Record<string, SessionTrackerWatermark> {
+  try {
+    const raw = localStorage.getItem(READER_TRACKER_WATERMARKS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, SessionTrackerWatermark>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveWatermarks(map: Record<string, SessionTrackerWatermark>): void {
+  try {
+    const entries = Object.entries(map)
+      .sort((a, b) => (b[1]?.updatedAt ?? 0) - (a[1]?.updatedAt ?? 0))
+      .slice(0, 240);
+    localStorage.setItem(
+      READER_TRACKER_WATERMARKS_KEY,
+      JSON.stringify(Object.fromEntries(entries))
+    );
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function getSessionTrackerWatermark(sessionId: string): {
+  sec: number;
+  chars: number;
+} {
+  const wm = loadWatermarks()[sessionId];
+  return {
+    sec: Math.max(0, wm?.sec ?? 0),
+    chars: Math.max(0, wm?.chars ?? 0),
+  };
+}
+
+export function loadReaderTrackerOutbox(): PendingReaderTrackerDelta[] {
+  try {
+    const raw = localStorage.getItem(READER_TRACKER_OUTBOX_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (x): x is PendingReaderTrackerDelta =>
+        Boolean(x) &&
+        typeof x.id === 'string' &&
+        typeof x.title === 'string' &&
+        typeof x.dateStr === 'string' &&
+        (Number(x.addMinutes) > 0 || Number(x.addChars) > 0)
+    );
+  } catch {
+    return [];
+  }
+}
+
+function saveReaderTrackerOutbox(items: PendingReaderTrackerDelta[]): void {
+  try {
+    localStorage.setItem(
+      READER_TRACKER_OUTBOX_KEY,
+      JSON.stringify(items.slice(0, 120))
+    );
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function enqueueReaderTrackerDelta(params: {
+  sessionId: string;
+  bookKey: string;
+  title: string;
+  syncedSec: number;
+  syncedChars: number;
+  addMinutes: number;
+  addChars: number;
+  dateStr?: string;
+}): boolean {
+  const cleanTitle = (params.title || '').trim();
+  const safeMins = Math.max(0, Math.round(Number(params.addMinutes) || 0));
+  const safeChars = Math.max(0, Math.round(Number(params.addChars) || 0));
+  if (!cleanTitle || (safeMins <= 0 && safeChars <= 0)) {
+    return false;
+  }
+
+  const now = Date.now();
+  const dateStr = params.dateStr || getLocalDateKey(now);
+  const bucketId = `${dateStr}::${params.bookKey || cleanTitle.toLowerCase()}`;
+
+  const watermarks = loadWatermarks();
+  const prevWm = watermarks[params.sessionId];
+  watermarks[params.sessionId] = {
+    sec: Math.max(prevWm?.sec ?? 0, Math.round(params.syncedSec)),
+    chars: Math.max(prevWm?.chars ?? 0, Math.round(params.syncedChars)),
+    updatedAt: now,
+  };
+  saveWatermarks(watermarks);
+
+  const outbox = loadReaderTrackerOutbox();
+  const idx = outbox.findIndex((item) => item.id === bucketId);
+  if (idx >= 0) {
+    outbox[idx] = {
+      ...outbox[idx],
+      title: cleanTitle,
+      addMinutes: outbox[idx].addMinutes + safeMins,
+      addChars: outbox[idx].addChars + safeChars,
+      updatedAt: now,
+    };
+  } else {
+    outbox.push({
+      id: bucketId,
+      bookKey: params.bookKey,
+      title: cleanTitle,
+      addMinutes: safeMins,
+      addChars: safeChars,
+      dateStr,
+      updatedAt: now,
+    });
+  }
+  saveReaderTrackerOutbox(outbox);
+
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(PHILIA_READER_TRACKER_SYNC_EVENT));
+  }
+  return true;
+}
+
+export function ackReaderTrackerOutboxItem(
+  id: string,
+  consumedMinutes: number,
+  consumedChars: number
+): void {
+  const outbox = loadReaderTrackerOutbox();
+  const next: PendingReaderTrackerDelta[] = [];
+  for (const item of outbox) {
+    if (item.id !== id) {
+      next.push(item);
+      continue;
+    }
+    const remMins = Math.max(0, item.addMinutes - Math.max(0, consumedMinutes));
+    const remChars = Math.max(0, item.addChars - Math.max(0, consumedChars));
+    if (remMins > 0 || remChars > 0) {
+      next.push({
+        ...item,
+        addMinutes: remMins,
+        addChars: remChars,
+        updatedAt: Date.now(),
+      });
+    }
+  }
+  saveReaderTrackerOutbox(next);
+}
+
+function normalizeMatchTitle(raw: string): string {
+  return raw
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[\s\p{P}\p{S}]+/gu, '');
+}
+
+/**
+ * One-time idempotent backfill of past Philia Reader sessions from localStorage
+ * that were recorded before auto-tracker sync existed.
+ */
+export function backfillUnsyncedReaderSessionsToOutbox(
+  existingLogs: Array<{
+    title: string;
+    logged_date: string;
+    category: string;
+    duration_minutes: number;
+    characters_read?: number | null;
+  }>
+): number {
+  const store = loadReaderStats();
+  if (store.sessions.length === 0) return 0;
+
+  const watermarks = loadWatermarks();
+  const grouped = new Map<
+    string,
+    {
+      bookKey: string;
+      title: string;
+      dateStr: string;
+      totalSec: number;
+      totalChars: number;
+      sessionIds: Array<{ id: string; sec: number; chars: number }>;
+    }
+  >();
+
+  for (const s of store.sessions) {
+    if (watermarks[s.id]) continue;
+    if (s.activeSec < 20 && s.charsRead < 60) continue;
+    const title = (s.bookTitle || '').trim();
+    if (!title) continue;
+    const key = `${s.dateStr}::${s.bookKey || normalizeMatchTitle(title)}`;
+    const cur = grouped.get(key) ?? {
+      bookKey: s.bookKey,
+      title,
+      dateStr: s.dateStr,
+      totalSec: 0,
+      totalChars: 0,
+      sessionIds: [],
+    };
+    cur.totalSec += Math.max(0, s.activeSec);
+    cur.totalChars += Math.max(0, s.charsRead);
+    cur.sessionIds.push({ id: s.id, sec: s.activeSec, chars: s.charsRead });
+    grouped.set(key, cur);
+  }
+
+  if (grouped.size === 0) return 0;
+
+  const now = Date.now();
+  const outbox = loadReaderTrackerOutbox();
+  let enqueuedGroups = 0;
+
+  for (const grp of grouped.values()) {
+    for (const sid of grp.sessionIds) {
+      watermarks[sid.id] = {
+        sec: sid.sec,
+        chars: sid.chars,
+        updatedAt: now,
+      };
+    }
+
+    const normGrpTitle = normalizeMatchTitle(grp.title);
+    const matchingExisting = existingLogs.filter((l) => {
+      if (l.logged_date !== grp.dateStr) return false;
+      const normLog = normalizeMatchTitle(l.title || '');
+      return (
+        normLog &&
+        normGrpTitle &&
+        (normLog === normGrpTitle ||
+          normLog.includes(normGrpTitle) ||
+          normGrpTitle.includes(normLog))
+      );
+    });
+
+    const alreadyLoggedMins = matchingExisting.reduce(
+      (sum, l) => sum + (l.duration_minutes || 0),
+      0
+    );
+    const alreadyLoggedChars = matchingExisting.reduce(
+      (sum, l) => sum + (l.characters_read ?? 0),
+      0
+    );
+
+    const targetMins = Math.max(1, Math.round(grp.totalSec / 60));
+    const addMins = Math.max(0, targetMins - alreadyLoggedMins);
+    const addChars = Math.max(0, Math.round(grp.totalChars) - alreadyLoggedChars);
+
+    if (addMins <= 0 && addChars <= 0) continue;
+
+    const bucketId = `${grp.dateStr}::${grp.bookKey || grp.title.toLowerCase()}`;
+    const idx = outbox.findIndex((item) => item.id === bucketId);
+    if (idx >= 0) {
+      outbox[idx] = {
+        ...outbox[idx],
+        addMinutes: outbox[idx].addMinutes + addMins,
+        addChars: outbox[idx].addChars + addChars,
+        updatedAt: now,
+      };
+    } else {
+      outbox.push({
+        id: bucketId,
+        bookKey: grp.bookKey,
+        title: grp.title,
+        addMinutes: addMins,
+        addChars: addChars,
+        dateStr: grp.dateStr,
+        updatedAt: now,
+      });
+    }
+    enqueuedGroups += 1;
+  }
+
+  saveWatermarks(watermarks);
+  if (enqueuedGroups > 0) {
+    saveReaderTrackerOutbox(outbox);
+  }
+  return enqueuedGroups;
+}

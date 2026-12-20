@@ -187,8 +187,10 @@ const ReaderStatsModal = lazy(() =>
 import {
   commitSessionProgressDelta,
   computeCharsPerHour,
+  enqueueReaderTrackerDelta,
   formatEstimatedRemaining,
   formatStopwatchClock,
+  getLocalDateKey,
   type ReaderSpeedSample,
 } from '../lib/readerStatsStore';
 import type {
@@ -1154,6 +1156,7 @@ export const JapaneseNovelReaderModal: React.FC<
   const [isFullscreen, setIsFullscreen] = useState(false);
 
   const [scrollPct, setScrollPct] = useState(0);
+  const [preciseScrollRatio, setPreciseScrollRatio] = useState(0);
   const [bookBarPct, setBookBarPct] = useState(0);
   const [pagedWidthPx, setPagedWidthPx] = useState(0);
   const [explicitJumpToken, setExplicitJumpToken] = useState(0);
@@ -1180,6 +1183,8 @@ export const JapaneseNovelReaderModal: React.FC<
   audioPlaybackActiveRef.current = audioPlaybackActive;
   const committedCharsRef = useRef(0);
   const committedSecRef = useRef(0);
+  const trackerSyncedSecRef = useRef(0);
+  const trackerSyncedCharsRef = useRef(0);
   const scrollRafRef = useRef<number | null>(null);
   const pendingTokenWindowAnchorRef = useRef<{
     chapterIndex: number;
@@ -2118,6 +2123,7 @@ export const JapaneseNovelReaderModal: React.FC<
       const clampedRatio = Math.min(1, Math.max(0, metrics.ratio));
 
       setScrollPct(Math.round(clampedRatio * 100));
+      setPreciseScrollRatio(Math.round(clampedRatio * 10000) / 10000);
       setBookBarPct(Math.round(metrics.bookRatio * 100));
       setPageInfo((prev) =>
         prev.current === metrics.current && prev.total === metrics.total
@@ -2431,14 +2437,14 @@ export const JapaneseNovelReaderModal: React.FC<
 
   useEffect(() => {
     const onHideOrUnload = () => {
-      flushStatsRef.current();
+      flushTrackerRef.current('final');
       if (!hasSavedOnCloseRef.current && !loadingBookRef.current) {
         flushProgressSyncRef.current();
       }
     };
     const onVisibilityChange = () => {
       if (document.visibilityState === 'hidden') {
-        flushStatsRef.current();
+        flushTrackerRef.current('final');
         if (!hasSavedOnCloseRef.current && !loadingBookRef.current) {
           flushProgressSyncRef.current();
         }
@@ -2454,7 +2460,7 @@ export const JapaneseNovelReaderModal: React.FC<
     window.addEventListener('beforeunload', onHideOrUnload);
     document.addEventListener('visibilitychange', onVisibilityChange);
     return () => {
-      flushStatsRef.current();
+      flushTrackerRef.current('final');
       if (!hasSavedOnCloseRef.current && !loadingBookRef.current) {
         flushProgressSyncRef.current();
       }
@@ -2465,7 +2471,7 @@ export const JapaneseNovelReaderModal: React.FC<
   }, [notifyLiveStats]);
 
   const handleCloseReader = useCallback(async () => {
-    flushStatsRef.current();
+    flushTrackerRef.current('final');
     if (progressTimerRef.current) {
       window.clearTimeout(progressTimerRef.current);
       progressTimerRef.current = null;
@@ -2590,6 +2596,7 @@ export const JapaneseNovelReaderModal: React.FC<
       setBook(updated);
       setVnIndex(targetVn);
       setScrollPct(Math.round(targetRatio * 100));
+      setPreciseScrollRatio(Math.round(targetRatio * 10000) / 10000);
       setShowToc(false);
       setShowBacklog(false);
       setSelectedSentence('');
@@ -3580,14 +3587,27 @@ export const JapaneseNovelReaderModal: React.FC<
   const handleSelectLibraryBook = useCallback(
     async (targetKey: string) => {
       if (bookRef.current && bookRef.current.storageKey !== targetKey) {
+        flushTrackerRef.current('final');
         flushProgressSyncNow();
         await persistCurrentProgress();
+        sessionIdRef.current = `ses-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+        sessionStartMsRef.current = Date.now();
+        sessionActiveSecRef.current = 0;
+        sessionCharsReadRef.current = 0;
+        committedCharsRef.current = 0;
+        committedSecRef.current = 0;
+        trackerSyncedSecRef.current = 0;
+        trackerSyncedCharsRef.current = 0;
+        speedSamplesRef.current = [];
+        lastReadCharsSnapshotRef.current = null;
+        suppressSpeedUntilRef.current = Date.now() + 1500;
+        notifyLiveStats();
       }
       setLastOpenedNovelKey(targetKey);
       await loadBookByKey(targetKey);
       setShowToc(false);
     },
-    [flushProgressSyncNow, persistCurrentProgress, loadBookByKey]
+    [flushProgressSyncNow, persistCurrentProgress, loadBookByKey, notifyLiveStats]
   );
 
   const handleImportFiles = async (
@@ -4007,6 +4027,9 @@ export const JapaneseNovelReaderModal: React.FC<
   };
 
   const flushStatsRef = useRef<() => void>(() => {});
+  const flushTrackerRef = useRef<
+    (mode: 'periodic' | 'final' | 'manual') => boolean
+  >(() => false);
   const flushStatsToStore = useCallback(() => {
     const curBook = bookRef.current;
     if (!curBook) return;
@@ -4029,8 +4052,84 @@ export const JapaneseNovelReaderModal: React.FC<
   }, []);
   flushStatsRef.current = flushStatsToStore;
 
+  const flushSessionToTracker = useCallback(
+    (mode: 'periodic' | 'final' | 'manual'): boolean => {
+      flushStatsToStore();
+      const curBook = bookRef.current;
+      if (!curBook) return false;
+      const totalSec = Math.max(0, Math.floor(sessionActiveSecRef.current));
+      const totalChars = Math.max(0, Math.round(sessionCharsReadRef.current));
+      const prevSec = trackerSyncedSecRef.current;
+      const prevChars = trackerSyncedCharsRef.current;
+      const remSec = Math.max(0, totalSec - prevSec);
+      const remChars = Math.max(0, totalChars - prevChars);
+
+      if (mode === 'periodic') {
+        if (remSec < 60) return false;
+        const wholeMins = Math.floor(remSec / 60);
+        const nextSyncedSec = prevSec + wholeMins * 60;
+        const nextSyncedChars = totalChars;
+        trackerSyncedSecRef.current = nextSyncedSec;
+        trackerSyncedCharsRef.current = nextSyncedChars;
+        return enqueueReaderTrackerDelta({
+          sessionId: sessionIdRef.current,
+          bookKey: curBook.storageKey,
+          title: curBook.title,
+          syncedSec: nextSyncedSec,
+          syncedChars: nextSyncedChars,
+          addMinutes: wholeMins,
+          addChars: remChars,
+          dateStr: getLocalDateKey(),
+        });
+      }
+
+      if (mode === 'final') {
+        const meaningfulFirst = prevSec === 0 && (remSec >= 15 || remChars >= 60);
+        const meaningfulTail = prevSec > 0 && (remSec >= 30 || remChars >= 30);
+        if (!meaningfulFirst && !meaningfulTail) return false;
+        const addMins =
+          prevSec === 0
+            ? Math.max(1, Math.round(remSec / 60))
+            : Math.round(remSec / 60);
+        trackerSyncedSecRef.current = totalSec;
+        trackerSyncedCharsRef.current = totalChars;
+        return enqueueReaderTrackerDelta({
+          sessionId: sessionIdRef.current,
+          bookKey: curBook.storageKey,
+          title: curBook.title,
+          syncedSec: totalSec,
+          syncedChars: totalChars,
+          addMinutes: addMins,
+          addChars: remChars,
+          dateStr: getLocalDateKey(),
+        });
+      }
+
+      // Manual quick-sync from timer pill
+      if (remSec < 5 && remChars < 10) return false;
+      const addMins =
+        prevSec === 0
+          ? Math.max(1, Math.round(remSec / 60))
+          : Math.round(remSec / 60);
+      trackerSyncedSecRef.current = totalSec;
+      trackerSyncedCharsRef.current = totalChars;
+      return enqueueReaderTrackerDelta({
+        sessionId: sessionIdRef.current,
+        bookKey: curBook.storageKey,
+        title: curBook.title,
+        syncedSec: totalSec,
+        syncedChars: totalChars,
+        addMinutes: addMins,
+        addChars: remChars,
+        dateStr: getLocalDateKey(),
+      });
+    },
+    [flushStatsToStore]
+  );
+  flushTrackerRef.current = flushSessionToTracker;
+
   const handleResetSessionStats = useCallback(() => {
-    flushStatsToStore();
+    flushSessionToTracker('final');
     sessionIdRef.current = `ses-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     sessionStartMsRef.current = Date.now();
     sessionActiveSecRef.current = 0;
@@ -4040,12 +4139,14 @@ export const JapaneseNovelReaderModal: React.FC<
     isUserIdleRef.current = false;
     committedCharsRef.current = 0;
     committedSecRef.current = 0;
+    trackerSyncedSecRef.current = 0;
+    trackerSyncedCharsRef.current = 0;
     lastReadCharsSnapshotRef.current = null;
     lastActivityAtRef.current = Date.now();
     notifyLiveStats();
     setTimerResetToken((t) => t + 1);
     toast.success('Statistik kecepatan sesi direset!');
-  }, [flushStatsToStore, notifyLiveStats]);
+  }, [flushSessionToTracker, notifyLiveStats]);
 
   const handleOpenStatsModal = useCallback(() => {
     setShowStatsModal(true);
@@ -4062,14 +4163,22 @@ export const JapaneseNovelReaderModal: React.FC<
 
   const handleLogTimerSession = useCallback(
     (mins: number) => {
-      flushStatsToStore();
+      const synced = flushSessionToTracker('manual');
+      if (synced) {
+        toast.success('Sesi baca otomatis masuk ke Riwayat Immersion!');
+        return;
+      }
+      if (trackerSyncedSecRef.current > 0) {
+        toast.success('Sesi baca sudah tersinkron otomatis ke Riwayat Immersion ✓');
+        return;
+      }
       onLogReadingSession(
         bookRef.current?.title || target.title,
         mins,
         Math.round(sessionCharsReadRef.current)
       );
     },
-    [flushStatsToStore, onLogReadingSession, target.title]
+    [flushSessionToTracker, onLogReadingSession, target.title]
   );
 
   const themeStyle = READER_THEME_STYLES[prefs.theme] ?? READER_THEME_STYLES.dark;
@@ -4114,7 +4223,11 @@ export const JapaneseNovelReaderModal: React.FC<
         chapterCharsRead += chapterParagraphs[i]?.charCount ?? 0;
       }
     } else {
-      chapterCharsRead = Math.round(activeChapter.charCount * (scrollPct / 100));
+      const effectiveRatio =
+        preciseScrollRatio > 0 || scrollPct === 0
+          ? preciseScrollRatio
+          : scrollPct / 100;
+      chapterCharsRead = Math.round(activeChapter.charCount * effectiveRatio);
     }
     const readChars = Math.min(book.totalChars, charsBefore + chapterCharsRead);
     const chapterRemainingChars = Math.max(
@@ -4137,6 +4250,7 @@ export const JapaneseNovelReaderModal: React.FC<
     chapterParagraphs,
     vnIndex,
     scrollPct,
+    preciseScrollRatio,
   ]);
 
   // Measure real forward incremental reading delta (immune to restore & TOC jumps)
@@ -4153,7 +4267,7 @@ export const JapaneseNovelReaderModal: React.FC<
     }
     const delta = curChars - lastReadCharsSnapshotRef.current;
     lastReadCharsSnapshotRef.current = curChars;
-    if (delta > 0 && delta <= 3500) {
+    if (delta > 0 && delta <= 9000) {
       sessionCharsReadRef.current += delta;
       lastActivityAtRef.current = Date.now();
       isUserIdleRef.current = false;
@@ -4219,6 +4333,7 @@ export const JapaneseNovelReaderModal: React.FC<
 
       if (nextSec % 20 === 0) {
         flushStatsRef.current();
+        flushTrackerRef.current('periodic');
       }
     }, 1000);
 
