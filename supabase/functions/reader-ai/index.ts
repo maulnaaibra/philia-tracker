@@ -1,17 +1,23 @@
-// Supabase Edge Function: relay "Tanya AI" Philia Tracker ke OpenCode Go.
+// Supabase Edge Function: relay "Tanya AI" Philia Tracker ke server AI OpenAI-compatible.
 //
-// - Key OpenCode Go milik owner disimpan di secret server (OPENCODE_GO_API_KEY).
+// - Default upstream: relay pribadi (9Router) di READER_AI_UPSTREAM_URL dengan model
+//   DeepSeek V4.1 Flash. Key disimpan di secret server READER_AI_UPSTREAM_KEY
+//   (fallback OPENCODE_GO_API_KEY).
 // - User yang login Supabase mendapat kuota gratis harian (default 10.000 token,
-//   20 request, cooldown 5 detik) memakai model step-5.
-// - User bisa mengirim header `x-opencode-user-key: oc_sk_...` untuk memakai
-//   API key OpenCode Go miliknya sendiri (tidak memotong kuota owner).
+//   20 request, cooldown 5 detik).
+// - Kalau upstream-nya OpenCode resmi (opencode.ai), user bisa mengirim header
+//   `x-opencode-user-key: oc_sk_...` untuk memakai API key OpenCode miliknya sendiri.
 
 const ALLOWED_ORIGINS = new Set([
   'https://philiatracker.my.id',
   'https://www.philiatracker.my.id',
 ]);
 
-const UPSTREAM_URL = 'https://opencode.ai/zen/go/v1/chat/completions';
+const DEFAULT_UPSTREAM_URL = 'http://103.103.20.219:20128/v1/chat/completions';
+const UPSTREAM_URL =
+  (Deno.env.get('READER_AI_UPSTREAM_URL') ?? DEFAULT_UPSTREAM_URL).trim() ||
+  DEFAULT_UPSTREAM_URL;
+const UPSTREAM_IS_OPENCODE = UPSTREAM_URL.includes('opencode.ai');
 const UPSTREAM_UA = 'philia-tracker-reader-ai/1.0';
 
 function envNumber(name: string, fallback: number): number {
@@ -24,8 +30,14 @@ function envNumber(name: string, fallback: number): number {
 const SUPABASE_URL = (Deno.env.get('SUPABASE_URL') ?? '').replace(/\/+$/, '');
 const SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
 const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
-const OPENCODE_GO_API_KEY = (Deno.env.get('OPENCODE_GO_API_KEY') ?? '').trim();
-const FREE_MODEL = (Deno.env.get('READER_AI_FREE_MODEL') ?? 'step-5').trim() || 'step-5';
+const UPSTREAM_API_KEY = (
+  Deno.env.get('READER_AI_UPSTREAM_KEY') ??
+  Deno.env.get('OPENCODE_GO_API_KEY') ??
+  ''
+).trim();
+const FREE_MODEL =
+  (Deno.env.get('READER_AI_FREE_MODEL') ?? 'deepseek-v4.1-flash').trim() ||
+  'deepseek-v4.1-flash';
 const DAILY_TOKEN_LIMIT = envNumber('READER_AI_DAILY_TOKENS', 10000);
 const DAILY_REQUEST_LIMIT = envNumber('READER_AI_DAILY_REQUESTS', 20);
 const COOLDOWN_SECONDS = envNumber('READER_AI_COOLDOWN_SECONDS', 5);
@@ -248,7 +260,9 @@ Deno.serve(async (req) => {
       return errorResponse(req, 400, 'Format pesan AI tidak valid atau terlalu panjang.');
     }
 
-    const rawUserKey = (req.headers.get('x-opencode-user-key') || '').trim();
+    const rawUserKey = UPSTREAM_IS_OPENCODE
+      ? (req.headers.get('x-opencode-user-key') || '').trim()
+      : '';
     if (
       rawUserKey &&
       (!rawUserKey.startsWith('oc_sk_') || rawUserKey.length > 240)
@@ -261,12 +275,12 @@ Deno.serve(async (req) => {
     }
     const ownKey = rawUserKey;
     const useOwnKey = Boolean(ownKey);
-    const serverKey = OPENCODE_GO_API_KEY;
+    const serverKey = UPSTREAM_API_KEY;
     if (!useOwnKey && !serverKey) {
       return errorResponse(
         req,
         503,
-        'Key OpenCode Go server belum diset. Hubungi admin Philia Tracker.'
+        'Key server AI belum diset. Hubungi admin Philia Tracker.'
       );
     }
 
@@ -416,7 +430,7 @@ Deno.serve(async (req) => {
       return errorResponse(
         req,
         502,
-        `Gagal terhubung ke OpenCode Go: ${String(
+        `Gagal terhubung ke server AI: ${String(
           (err as Error)?.message || err
         ).slice(0, 160)}`
       );
@@ -431,7 +445,7 @@ Deno.serve(async (req) => {
           upstreamRes.status,
           useOwnKey
             ? 'API key OpenCode Go milikmu ditolak atau sudah dicabut. Periksa lagi key oc_sk_... kamu.'
-            : 'Key OpenCode Go server ditolak atau dicabut. Hubungi admin Philia Tracker.'
+            : 'Key server AI ditolak atau dicabut. Hubungi admin Philia Tracker.'
         );
       }
       if (upstreamRes.status === 429) {
@@ -440,7 +454,7 @@ Deno.serve(async (req) => {
           429,
           useOwnKey
             ? 'Kuota / rate limit OpenCode Go kamu sedang penuh. Coba lagi nanti.'
-            : 'Kuota / rate limit OpenCode Go server sedang penuh. Coba lagi nanti.'
+            : 'Kuota / rate limit server AI sedang penuh. Coba lagi nanti.'
         );
       }
       const status =
@@ -451,8 +465,8 @@ Deno.serve(async (req) => {
         req,
         status,
         detail
-          ? `OpenCode Go error (HTTP ${upstreamRes.status}): ${detail}`
-          : `OpenCode Go error (HTTP ${upstreamRes.status}).`
+          ? `Server AI error (HTTP ${upstreamRes.status}): ${detail}`
+          : `Server AI error (HTTP ${upstreamRes.status}).`
       );
     }
 
