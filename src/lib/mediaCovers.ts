@@ -19,7 +19,7 @@ import {
 
 export { CATALOG_TOTAL };
 
-const COVERS_CACHE_KEY = 'immersiontrack_covers_v5';
+const COVERS_CACHE_KEY = 'immersiontrack_covers_v6';
 const ANILIST_ENDPOINT = 'https://graphql.anilist.co';
 const SPOTIFY_OEMBED_ENDPOINT = 'https://open.spotify.com/oembed';
 const ITUNES_SEARCH_ENDPOINT = 'https://itunes.apple.com/search';
@@ -606,9 +606,17 @@ export function generatePosterSvgDataUrl(
 }
 
 function getAniListMediaType(
-  category: ImmersionCategory | string
+  category: ImmersionCategory | string,
+  title?: string
 ): 'ANIME' | 'MANGA' | null {
   if (category === 'anime' || category === 'movie' || category === 'watching') {
+    return 'ANIME';
+  }
+  if (
+    category === 'video' &&
+    title &&
+    /\((?:episode|ep\.?)\s*\d+\)|\b(?:episode|ep\.?)\s*\d+\b/i.test(title)
+  ) {
     return 'ANIME';
   }
   if (
@@ -677,6 +685,32 @@ function normalizeComparableTitle(value: string): string {
     .replace(/[^a-z0-9\u3040-\u30ff\u4e00-\u9faf]+/g, '');
 }
 
+function kunreiToHepburn(text: string): string {
+  return text
+    .replace(/sy([auo])/gi, (_, v: string) => `sh${v}`)
+    .replace(/ty([auo])/gi, (_, v: string) => `ch${v}`)
+    .replace(/zy([auo])/gi, (_, v: string) => `j${v}`)
+    .replace(/si/gi, 'shi')
+    .replace(/ti/gi, 'chi')
+    .replace(/tu/gi, 'tsu')
+    .replace(/hu/gi, 'fu')
+    .replace(/zi/gi, 'ji');
+}
+
+function foldRomajiComparable(norm: string): string {
+  return norm
+    .replace(/sh([auo])/g, 'sy$1')
+    .replace(/ch([auo])/g, 'ty$1')
+    .replace(/j([auo])/g, 'zy$1')
+    .replace(/shi/g, 'si')
+    .replace(/chi/g, 'ti')
+    .replace(/tsu/g, 'tu')
+    .replace(/fu/g, 'hu')
+    .replace(/ji/g, 'zi')
+    .replace(/dzu/g, 'zu')
+    .replace(/wo/g, 'o');
+}
+
 function tokenizeTitle(value: string): string[] {
   return value
     .toLowerCase()
@@ -707,21 +741,23 @@ function isAniListTitleRelevant(
   if (candidates.length === 0) return false;
 
   const normQuery = normalizeComparableTitle(searchQuery);
+  const foldedQuery = foldRomajiComparable(normQuery);
   const rawTokens = tokenizeTitle(searchQuery);
   const queryTokens = rawTokens.filter((t) => !ANILIST_STOPWORDS.has(t));
   if (!normQuery || normQuery.length < 2) return false;
 
   for (const cand of candidates) {
     const normCand = normalizeComparableTitle(cand);
+    const foldedCand = foldRomajiComparable(normCand);
     if (!normCand) continue;
-    if (normCand === normQuery) return true;
+    if (normCand === normQuery || foldedCand === foldedQuery) return true;
 
-    const minLen = Math.min(normCand.length, normQuery.length);
-    const maxLen = Math.max(normCand.length, normQuery.length);
+    const minLen = Math.min(foldedCand.length, foldedQuery.length);
+    const maxLen = Math.max(foldedCand.length, foldedQuery.length);
     if (
       minLen >= 4 &&
       minLen / maxLen >= 0.65 &&
-      (normCand.includes(normQuery) || normQuery.includes(normCand))
+      (foldedCand.includes(foldedQuery) || foldedQuery.includes(foldedCand))
     ) {
       return true;
     }
@@ -730,16 +766,16 @@ function isAniListTitleRelevant(
     const hasCjk = /[\u3040-\u30ff\u4e00-\u9faf]/.test(normCand);
     if (
       (minLen >= 6 || (hasCjk && minLen >= 3)) &&
-      (normQuery.startsWith(normCand) || normCand.startsWith(normQuery))
+      (foldedQuery.startsWith(foldedCand) || foldedCand.startsWith(foldedQuery))
     ) {
       return true;
     }
 
     if (queryTokens.length > 0) {
-      const candTokens = new Set(tokenizeTitle(cand));
+      const candTokens = new Set(tokenizeTitle(cand).map(foldRomajiComparable));
       let hits = 0;
       for (const tok of queryTokens) {
-        if (candTokens.has(tok)) hits += 1;
+        if (candTokens.has(foldRomajiComparable(tok))) hits += 1;
       }
       const requiredHits =
         queryTokens.length >= 2
@@ -764,7 +800,7 @@ async function resolveAniListCover(
   if (looksLikeMusicTrackTitle(title, sourceNotes)) return null;
   if (detectMediaLogo(title, undefined, category)) return null;
 
-  const mediaType = getAniListMediaType(category);
+  const mediaType = getAniListMediaType(category, title);
   if (!mediaType) return null;
 
   const key = makeCacheKey(title, category);
@@ -831,9 +867,21 @@ async function resolveAniListCover(
 
       let validUrl = await fetchAniListCandidate(search);
       if (!validUrl) {
+        const hepburn = kunreiToHepburn(search);
+        if (hepburn && hepburn !== search) {
+          validUrl = await fetchAniListCandidate(hepburn);
+        }
+      }
+      if (!validUrl) {
         const prefix = extractSeriesPrefix(search);
         if (prefix && prefix !== search) {
           validUrl = await fetchAniListCandidate(prefix);
+          if (!validUrl) {
+            const hepburnPrefix = kunreiToHepburn(prefix);
+            if (hepburnPrefix && hepburnPrefix !== prefix) {
+              validUrl = await fetchAniListCandidate(hepburnPrefix);
+            }
+          }
         }
       }
 
@@ -967,9 +1015,9 @@ export function useMediaCover(
         return;
       }
 
-      // 4. AniList lookup for genuine Anime / Movie / Manga / Light Novel / Book ONLY
+      // 4. AniList lookup for genuine Anime / Movie / Manga / Light Novel / Book (and Episode-tagged Video)
       if (
-        getAniListMediaType(category) &&
+        getAniListMediaType(category, title) &&
         !isGenericPlatformOnlyTitle(title) &&
         title.trim().length >= 2
       ) {
