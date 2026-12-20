@@ -902,6 +902,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
   const abortRef = useRef<AbortController | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const lastRetryRef = useRef<(() => void) | null>(null);
+  const lastAutoScrolledUserIdRef = useRef<string | null>(null);
 
   const syncDraftFromSettings = useCallback((st: AiTtsSettings) => {
     const resolved = resolveActiveAiTextProvider(st);
@@ -1160,10 +1161,19 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
     }
   }, [open, sentence, requestToken, runFullAnalysis, syncDraftFromSettings]);
 
-  // Auto-scroll only when follow-ups update
+  // Scroll once when the user sends a new follow-up question; never chase AI streaming chunks
   useEffect(() => {
-    if (!open || view !== 'chat' || followUps.length === 0) return;
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    if (!open || view !== 'chat' || followUps.length === 0) {
+      if (followUps.length === 0) {
+        lastAutoScrolledUserIdRef.current = null;
+      }
+      return;
+    }
+    const last = followUps[followUps.length - 1];
+    if (last.role === 'user' && last.id !== lastAutoScrolledUserIdRef.current) {
+      lastAutoScrolledUserIdRef.current = last.id;
+      messagesEndRef.current?.scrollIntoView({ behavior: 'auto', block: 'end' });
+    }
   }, [followUps, open, view]);
 
   useEffect(() => {
@@ -2235,7 +2245,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
             {/* FULL UNSPLIT EXPLANATION + FOLLOW-UP CHAT THREAD */}
             <div
               data-testid="reader-ai-messages"
-              className="ai-messages flex-1 overflow-y-auto px-3.5 py-2.5 space-y-2.5 select-text"
+              className="ai-messages flex-1 overflow-y-auto px-3.5 py-2.5 space-y-2.5 select-text [overflow-anchor:none]"
             >
               {/* SCROLLABLE TARGET SENTENCE (scrolls away cleanly as you read!) */}
               <div className="ai-sentence">
