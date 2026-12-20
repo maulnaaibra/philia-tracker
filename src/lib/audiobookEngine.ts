@@ -35,6 +35,8 @@ export const GEMINI_TEXT_MODEL_OPTIONS = [
   { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash (Legacy)' },
 ] as const;
 
+export const OPENCODE_GO_LOCAL_PROXY_ORIGIN = 'http://127.0.0.1:41938';
+
 export const OPENAI_COMPAT_PRESETS = [
   {
     id: 'openai',
@@ -59,6 +61,12 @@ export const OPENAI_COMPAT_PRESETS = [
     label: 'DeepSeek',
     baseUrl: 'https://api.deepseek.com/v1',
     model: 'deepseek-chat',
+  },
+  {
+    id: 'opencode-go',
+    label: 'OpenCode Go',
+    baseUrl: `${OPENCODE_GO_LOCAL_PROXY_ORIGIN}/zen/go/v1`,
+    model: 'deepseek-v4.1-flash',
   },
 ] as const;
 
@@ -1052,15 +1060,65 @@ export class AiTutorError extends Error {
   }
 }
 
+export function isLocalOpenAiEndpoint(baseUrl: string): boolean {
+  try {
+    const parsed = new URL(baseUrl.trim());
+    return (
+      parsed.hostname === 'localhost' ||
+      parsed.hostname === '127.0.0.1' ||
+      parsed.hostname === '::1' ||
+      parsed.hostname.endsWith('.local')
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** Base URL OpenCode (opencode.ai/zen/...) yang belum diarahkan ke proxy lokal. */
+export function isDirectOpenCodeBaseUrl(baseUrl: string): boolean {
+  try {
+    const parsed = new URL(baseUrl.trim());
+    return (
+      /(^|\.)opencode\.ai$/i.test(parsed.hostname) &&
+      /^\/zen(\/|$)/i.test(parsed.pathname)
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** Mode OpenCode Go, baik URL langsung maupun lewat proxy lokal 127.0.0.1:41938. */
+export function isOpenCodeGoBaseUrl(baseUrl: string): boolean {
+  try {
+    const parsed = new URL(baseUrl.trim());
+    const isOpencode =
+      /(^|\.)opencode\.ai$/i.test(parsed.hostname) ||
+      ((parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost') &&
+        parsed.port === '41938');
+    return isOpencode && /^\/zen\/go(\/|$)/i.test(parsed.pathname);
+  } catch {
+    return false;
+  }
+}
+
 export function hasAiTextKey(settings: AiTtsSettings): boolean {
-  return Boolean(settings.geminiApiKey.trim() || settings.openaiApiKey.trim());
+  return Boolean(
+    settings.geminiApiKey.trim() ||
+      settings.openaiApiKey.trim() ||
+      isLocalOpenAiEndpoint(settings.openaiBaseUrl) ||
+      isDirectOpenCodeBaseUrl(settings.openaiBaseUrl)
+  );
 }
 
 export function resolveActiveAiTextProvider(
   settings: AiTtsSettings
 ): AiTextProvider | null {
   const hasGemini = Boolean(settings.geminiApiKey.trim());
-  const hasOpenAi = Boolean(settings.openaiApiKey.trim());
+  const hasOpenAi = Boolean(
+    settings.openaiApiKey.trim() ||
+      isLocalOpenAiEndpoint(settings.openaiBaseUrl) ||
+      isDirectOpenCodeBaseUrl(settings.openaiBaseUrl)
+  );
   if (!hasGemini && !hasOpenAi) return null;
   if (settings.aiTextProvider === 'openai' && hasOpenAi) return 'openai';
   if (settings.aiTextProvider === 'gemini' && hasGemini) return 'gemini';
@@ -1163,8 +1221,17 @@ async function aiFetchWithNetworkError(
       /(^|\.)opencode\.ai$/i.test(host) && /^\/zen(\/|$)/i.test(pathname);
     if (isOpenCodeZen) {
       throw new AiTutorError(
-        'Endpoint OpenCode (opencode.ai/zen) tidak bisa dipanggil langsung dari browser: preflight CORS-nya ditolak dan server mewajibkan sesi OpenCode. Pindah ke tab "Google Gemini" (API Key gratis) atau endpoint OpenAI/Groq/DeepSeek lain, lalu simpan.',
+        'Endpoint OpenCode (opencode.ai/zen) tidak bisa dipanggil langsung dari browser: preflight CORS-nya ditolak dan server mewajibkan sesi OpenCode. Jalankan proxy lokal OpenCode Go di PC ini ("systemctl --user start opencode-go-proxy" atau "node scripts/opencode-go-proxy.mjs"), lalu klik "Coba Lagi".',
         { isAuthError: true }
+      );
+    }
+
+    const isLocalOpenCodeProxy =
+      (host === '127.0.0.1' || host === 'localhost') &&
+      url.includes(':41938/');
+    if (isLocalOpenCodeProxy) {
+      throw new AiTutorError(
+        'Proxy lokal OpenCode Go (127.0.0.1:41938) belum berjalan di PC ini. Jalankan: systemctl --user start opencode-go-proxy (atau "node scripts/opencode-go-proxy.mjs" dari folder philia-tracker), lalu klik "Coba Lagi".'
       );
     }
 
@@ -1713,11 +1780,19 @@ export async function askJapaneseAiTutor(
     throw lastErr ?? new AiTutorError('Gagal menemukan model Gemini aktif untuk API Key ini.');
   }
 
-  // OpenAI / OpenAI-compatible provider (OpenAI, OpenRouter, Groq, DeepSeek, etc.)
+  // OpenAI / OpenAI-compatible provider (OpenAI, Groq, DeepSeek, OpenCode Go, etc.)
   const openaiKey = params.settings.openaiApiKey.trim();
-  const baseUrl = (
+  const configuredBaseUrl = (
     params.settings.openaiBaseUrl.trim() || 'https://api.openai.com/v1'
   ).replace(/\/+$/, '');
+  // OpenCode (opencode.ai/zen/...) diblokir CORS di browser. Arahkan otomatis
+  // ke proxy lokal 127.0.0.1:41938 yang menambahkan header sesi + API key.
+  const baseUrl = isDirectOpenCodeBaseUrl(configuredBaseUrl)
+    ? configuredBaseUrl.replace(
+        /^https?:\/\/opencode\.ai/i,
+        OPENCODE_GO_LOCAL_PROXY_ORIGIN
+      )
+    : configuredBaseUrl;
   const chatModel =
     params.settings.openaiChatModel.trim() || DEFAULT_AI_TTS_SETTINGS.openaiChatModel;
 
@@ -1736,7 +1811,8 @@ export async function askJapaneseAiTutor(
   let providerLabel = 'OpenAI-compatible API';
   try {
     const host = new URL(baseUrl).hostname.replace(/^api\./, '');
-    if (host.includes('openai.com')) providerLabel = 'OpenAI';
+    if (isOpenCodeGoBaseUrl(baseUrl)) providerLabel = 'OpenCode Go';
+    else if (host.includes('openai.com')) providerLabel = 'OpenAI';
     else if (host.includes('openrouter.ai')) providerLabel = 'OpenRouter';
     else if (host.includes('groq.com')) providerLabel = 'Groq';
     else if (host.includes('deepseek.com')) providerLabel = 'DeepSeek';
@@ -1746,6 +1822,7 @@ export async function askJapaneseAiTutor(
   }
 
   const useOpenAiStream = Boolean(params.onChunk);
+  const maxTokens = isOpenCodeGoBaseUrl(baseUrl) ? 2000 : 700;
   const res = await aiFetchWithNetworkError(
     `${baseUrl}/chat/completions`,
     {
@@ -1763,7 +1840,7 @@ export async function askJapaneseAiTutor(
           { role: 'user', content: currentPrompt },
         ],
         temperature: 0.3,
-        max_tokens: 700,
+        max_tokens: maxTokens,
         ...(useOpenAiStream ? { stream: true } : {}),
       }),
     },
@@ -1798,6 +1875,7 @@ export async function askJapaneseAiTutor(
   }
 
   const hostLabel = (() => {
+    if (isOpenCodeGoBaseUrl(baseUrl)) return 'OpenCode Go';
     try {
       const host = new URL(baseUrl).hostname.replace(/^api\./, '');
       if (host.includes('openai.com')) return 'OpenAI';

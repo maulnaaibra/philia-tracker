@@ -28,6 +28,9 @@ import {
   discoverAvailableGeminiModels,
   GEMINI_TEXT_MODEL_OPTIONS,
   hasAiTextKey,
+  isDirectOpenCodeBaseUrl,
+  isLocalOpenAiEndpoint,
+  isOpenCodeGoBaseUrl,
   loadAiTtsSettings,
   OPENAI_COMPAT_PRESETS,
   resolveActiveAiTextProvider,
@@ -598,6 +601,17 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
           : settings.geminiTextModel || 'Auto Terbaru');
       return `Gemini · ${displayModel}`;
     }
+    if (
+      isOpenCodeGoBaseUrl(settings.openaiBaseUrl) ||
+      isDirectOpenCodeBaseUrl(settings.openaiBaseUrl)
+    ) {
+      return `OpenCode Go · ${
+        lastResolvedModel || settings.openaiChatModel || 'deepseek-v4.1-flash'
+      }`;
+    }
+    if (isLocalOpenAiEndpoint(settings.openaiBaseUrl)) {
+      return `Lokal · ${settings.openaiChatModel || 'qwen2.5:7b'}`;
+    }
     return `OpenAI · ${settings.openaiChatModel || 'gpt-4o-mini'}`;
   }, [settings, lastResolvedModel]);
 
@@ -654,6 +668,12 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
 
     const cleanGemini = draftGeminiKey.trim();
     const cleanOpenAi = draftOpenAiKey.trim();
+    const cleanBaseUrl =
+      draftOpenAiBaseUrl.trim() || 'https://api.openai.com/v1';
+    const isLocalEndpoint =
+      isLocalOpenAiEndpoint(cleanBaseUrl) ||
+      isDirectOpenCodeBaseUrl(cleanBaseUrl) ||
+      isOpenCodeGoBaseUrl(cleanBaseUrl);
 
     if (draftProvider === 'gemini' && !cleanGemini) {
       setSetupError(
@@ -661,7 +681,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
       );
       return;
     }
-    if (draftProvider === 'openai' && !cleanOpenAi) {
+    if (draftProvider === 'openai' && !cleanOpenAi && !isLocalEndpoint) {
       setSetupError(
         'Masukkan API Key OpenAI / OpenRouter / Groq terlebih dahulu.'
       );
@@ -675,7 +695,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
       geminiApiKey: cleanGemini,
       geminiTextModel: draftGeminiModel.trim() || 'auto',
       openaiApiKey: cleanOpenAi,
-      openaiBaseUrl: draftOpenAiBaseUrl.trim() || 'https://api.openai.com/v1',
+      openaiBaseUrl: cleanBaseUrl,
       openaiChatModel: draftOpenAiModel.trim() || 'gpt-4o-mini',
     };
     saveAiTtsSettings(nextSettings);
@@ -1137,7 +1157,20 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                     htmlFor="reader-ai-openai-key"
                     className="text-[11px] font-bold text-slate-200 block"
                   >
-                    API Key
+                    API Key{' '}
+                    {isLocalOpenAiEndpoint(draftOpenAiBaseUrl) &&
+                      !isOpenCodeGoBaseUrl(draftOpenAiBaseUrl) &&
+                      !isDirectOpenCodeBaseUrl(draftOpenAiBaseUrl) && (
+                        <span className="text-emerald-300 font-normal">
+                          (Opsional untuk endpoint lokal)
+                        </span>
+                      )}
+                    {(isOpenCodeGoBaseUrl(draftOpenAiBaseUrl) ||
+                      isDirectOpenCodeBaseUrl(draftOpenAiBaseUrl)) && (
+                      <span className="text-emerald-300 font-normal">
+                        (Otomatis dari OpenCode lokal — opsional)
+                      </span>
+                    )}
                   </label>
                   <div className="relative">
                     <input
@@ -1189,6 +1222,15 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                       placeholder="https://api.openai.com/v1"
                       className="w-full h-9 px-2.5 rounded-lg bg-[#080b13] border border-white/15 focus:border-sky-400 focus:outline-none text-[11.5px] font-mono text-white"
                     />
+                    {(isOpenCodeGoBaseUrl(draftOpenAiBaseUrl) ||
+                      isDirectOpenCodeBaseUrl(draftOpenAiBaseUrl)) && (
+                      <p className="text-[10px] text-emerald-300/90 leading-snug">
+                        Mode OpenCode Go otomatis lewat proxy lokal PC ini
+                        (127.0.0.1:41938). API key dibaca dari aplikasi
+                        OpenCode; boleh dikosongkan atau tempel key oc_sk_...
+                        kamu.
+                      </p>
+                    )}
                   </div>
                   <div className="space-y-1">
                     <label
