@@ -1231,7 +1231,7 @@ async function aiFetchWithNetworkError(
       url.includes(':41938/');
     if (isLocalOpenCodeProxy) {
       throw new AiTutorError(
-        'Proxy lokal OpenCode Go (127.0.0.1:41938) belum berjalan di PC ini. Jalankan: systemctl --user start opencode-go-proxy (atau "node scripts/opencode-go-proxy.mjs" dari folder philia-tracker), lalu klik "Coba Lagi".'
+        'Proxy lokal OpenCode Go (127.0.0.1:41938) tidak bisa dihubungi. Pastikan service-nya jalan ("systemctl --user status opencode-go-proxy") DAN izinkan akses jaringan lokal/loopback untuk situs ini saat Brave menampilkan prompt izin (klik "Izinkan"/Allow; cek juga ikon situs di address bar), lalu klik "Coba Lagi".'
       );
     }
 
