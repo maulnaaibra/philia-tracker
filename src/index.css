@@ -2016,6 +2016,32 @@ html[data-reader-open="true"] [data-dashboard-shell="true"] {
   50% { transform: scale(1.03); filter: drop-shadow(0 0 12px rgba(255,255,255,0.18)); }
 }
 
+/* Edit Profil modal: solid surface without backdrop blur + static frame thumbnails to prevent 60fps drop-shadow/conic-mask lag */
+[data-testid="edit-profile-modal"] > form {
+  background-color: #ffffff !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  contain: layout style paint;
+}
+html[data-theme="dark"] [data-testid="edit-profile-modal"] > form {
+  background-color: rgb(var(--app-card-rgb, 13, 21, 34)) !important;
+}
+[data-avatar-frame-picker="true"] button {
+  contain: layout style paint;
+}
+[data-avatar-frame-picker="true"] .avatar-frame-ring,
+[data-avatar-frame-picker="true"] .avatar-frame-art,
+[data-avatar-frame-picker="true"] [class*="af-"] {
+  animation: none !important;
+  filter: none !important;
+}
+[data-avatar-frame-picker="true"] .avatar-frame-ring::after {
+  display: none !important;
+}
+[data-avatar-frame-picker="true"] .avatar-frame-art {
+  mix-blend-mode: normal !important;
+}
+
 /* Keep dark-ink channel wordmarks and site icons crisp on a white plate across dark & custom card themes */
 html[data-theme="dark"] :is(#root, [data-mobile-bottom-nav="true"], [data-mobile-drawer="true"]) .media-logo-light-plate,
 html[data-theme="light"][data-custom-card="true"] :is(#root, [data-mobile-bottom-nav="true"], [data-mobile-drawer="true"]) .media-logo-light-plate,

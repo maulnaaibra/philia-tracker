@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useMemo, useRef, useState } from 'react';
+﻿import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import {
@@ -157,6 +157,73 @@ interface ProfileDashboardSectionProps {
   onInspectMember?: (memberId: string) => void;
 }
 
+interface AvatarFramePickerProps {
+  name: string;
+  avatarUrl?: string | null;
+  selectedFrame?: string | null;
+  onSelectFrame: (frameId: string | null) => void;
+}
+
+const AvatarFramePicker = React.memo(function AvatarFramePicker({
+  name,
+  avatarUrl,
+  selectedFrame,
+  onSelectFrame,
+}: AvatarFramePickerProps) {
+  return (
+    <div
+      data-avatar-frame-picker="true"
+      className="grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-8 gap-2"
+    >
+      <button
+        type="button"
+        onClick={() => onSelectFrame(null)}
+        className={`p-2 rounded-xl border flex flex-col items-center gap-1 transition-colors cursor-pointer ${
+          !selectedFrame
+            ? 'border-rose-400 bg-rose-50'
+            : 'border-slate-200 bg-white hover:border-rose-300'
+        }`}
+      >
+        <UserAvatar
+          name={name || 'User'}
+          avatarUrl={avatarUrl}
+          sizeClass="w-12 h-12"
+          textSizeClass="text-xs"
+          ringClass=""
+          roundedClass="rounded-full"
+        />
+        <span className="text-[9px] font-bold text-slate-600">Tanpa</span>
+      </button>
+      {AVATAR_FRAMES.map((frame) => (
+        <button
+          key={frame.id}
+          type="button"
+          onClick={() => onSelectFrame(frame.id)}
+          title={frame.label}
+          className={`p-2 rounded-xl border flex flex-col items-center gap-1 transition-colors cursor-pointer ${
+            selectedFrame === frame.id
+              ? 'border-rose-400 bg-rose-50'
+              : 'border-slate-200 bg-white hover:border-rose-300'
+          }`}
+        >
+          <UserAvatar
+            name={name || 'User'}
+            avatarUrl={avatarUrl}
+            frame={frame.id}
+            sizeClass="w-12 h-12"
+            textSizeClass="text-xs"
+            ringClass=""
+            roundedClass="rounded-full"
+          />
+          <span className="text-[9px] font-bold text-slate-600 truncate max-w-full">
+            {frame.label}
+          </span>
+        </button>
+      ))}
+    </div>
+  );
+});
+
 export const ProfileDashboardSection: React.FC<
   ProfileDashboardSectionProps
 > = ({
@@ -302,6 +369,12 @@ export const ProfileDashboardSection: React.FC<
   }, [catalogSearch, catalogQuickList]);
 
   const showcaseMedia = useMemo(() => topMedia.slice(0, 5), [topMedia]);
+
+  const handleSelectFrame = useCallback((frameId: string | null) => {
+    setForm((prev) =>
+      prev.avatar_frame === frameId ? prev : { ...prev, avatar_frame: frameId }
+    );
+  }, []);
 
   const handleOpenEditor = (initialTab: 'profile' | 'media' = 'profile') => {
     const existingSocials = sanitizeSocialLinks(profile.social_links);
@@ -1363,59 +1436,12 @@ export const ProfileDashboardSection: React.FC<
               <Sparkles className="w-3.5 h-3.5 text-rose-600" />
               Bingkai Avatar (gratis untuk member)
             </div>
-            <div className="grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-8 gap-2">
-              <button
-                type="button"
-                onClick={() =>
-                  setForm((prev) => ({ ...prev, avatar_frame: null }))
-                }
-                className={`p-2 rounded-xl border flex flex-col items-center gap-1 transition cursor-pointer ${
-                  !form.avatar_frame
-                    ? 'border-rose-400 bg-rose-50'
-                    : 'border-slate-200 bg-white hover:border-rose-300'
-                }`}
-              >
-                <UserAvatar
-                  name={form.full_name || 'User'}
-                  avatarUrl={form.avatar_url}
-                  sizeClass="w-12 h-12"
-                  textSizeClass="text-xs"
-                  ringClass=""
-                  roundedClass="rounded-full"
-                />
-                <span className="text-[9px] font-bold text-slate-600">
-                  Tanpa
-                </span>
-              </button>
-              {AVATAR_FRAMES.map((frame) => (
-                <button
-                  key={frame.id}
-                  type="button"
-                  onClick={() =>
-                    setForm((prev) => ({ ...prev, avatar_frame: frame.id }))
-                  }
-                  title={frame.label}
-                  className={`p-2 rounded-xl border flex flex-col items-center gap-1 transition cursor-pointer ${
-                    form.avatar_frame === frame.id
-                      ? 'border-rose-400 bg-rose-50'
-                      : 'border-slate-200 bg-white hover:border-rose-300'
-                  }`}
-                >
-                  <UserAvatar
-                    name={form.full_name || 'User'}
-                    avatarUrl={form.avatar_url}
-                    frame={frame.id}
-                    sizeClass="w-12 h-12"
-                    textSizeClass="text-xs"
-                    ringClass=""
-                    roundedClass="rounded-full"
-                  />
-                  <span className="text-[9px] font-bold text-slate-600 truncate max-w-full">
-                    {frame.label}
-                  </span>
-                </button>
-              ))}
-            </div>
+            <AvatarFramePicker
+              name={form.full_name}
+              avatarUrl={form.avatar_url}
+              selectedFrame={form.avatar_frame}
+              onSelectFrame={handleSelectFrame}
+            />
           </div>
 
           <div className="grid sm:grid-cols-2 gap-4">
