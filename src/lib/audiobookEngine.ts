@@ -176,7 +176,7 @@ export const OPENAI_COMPAT_PRESETS = [
     id: 'opencode-go',
     label: 'OpenCode Go (Gratis)',
     baseUrl: READER_AI_RELAY_URL,
-    model: 'subq-savant-1.4-free',
+    model: 'deepseek-v4.1-flash',
   },
 ] as const;
 
@@ -246,7 +246,7 @@ export const DEFAULT_AI_TTS_SETTINGS: AiTtsSettings = {
   openaiApiKey: '',
   openaiBaseUrl: READER_AI_RELAY_URL,
   openaiModel: 'gpt-4o-mini-tts',
-  openaiChatModel: 'subq-savant-1.4-free',
+  openaiChatModel: 'deepseek-v4.1-flash',
   openaiVoice: 'nova',
   voicevoxUrl: 'http://127.0.0.1:50021',
   voicevoxSpeakerId: 3,
@@ -334,12 +334,12 @@ export function loadAiTtsSettings(): AiTtsSettings {
           ? parsed.openaiModel.trim()
           : DEFAULT_AI_TTS_SETTINGS.openaiModel,
       openaiChatModel: isUnconfiguredLegacy
-        ? 'subq-savant-1.4-free'
+        ? 'deepseek-v4.1-flash'
         : isPhiliaAiRelayBaseUrl(parsedBaseUrl) &&
             !parsedOpenAiKey.trim() &&
             (!parsed.openaiChatModel ||
-              parsed.openaiChatModel === 'step-5')
-          ? 'subq-savant-1.4-free'
+              (parsed.openaiChatModel === 'step-5' || parsed.openaiChatModel === 'subq-savant-1.4-free'))
+          ? 'deepseek-v4.1-flash'
           : typeof parsed.openaiChatModel === 'string' &&
             parsed.openaiChatModel.trim()
           ? parsed.openaiChatModel.trim()
