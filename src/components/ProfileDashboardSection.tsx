@@ -608,17 +608,6 @@ export const ProfileDashboardSection: React.FC<
       year: 'numeric',
     });
   })();
-  const primaryFavorite = splitFavorites(activeProfile.favorite_media)[0] ?? '';
-  const favDestination = primaryFavorite
-    ? getCatalogMediaDestinations({
-        title: primaryFavorite,
-        category: activeProfile.favorite_category,
-      })
-    : null;
-  const favReaderUrl = primaryFavorite
-    ? getPhiliaReaderUrl(primaryFavorite, activeProfile.favorite_category)
-    : null;
-
   const hasCustomBanner = bannerSlides.length > 0;
   const activeSlide = hasCustomBanner
     ? bannerSlides[bannerSlide % bannerSlides.length]
@@ -1115,27 +1104,6 @@ export const ProfileDashboardSection: React.FC<
                   </div>
                 ))}
               </div>
-              {favReaderUrl ? (
-                <Link
-                  to={favReaderUrl}
-                  className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-600 hover:underline"
-                >
-                  <BookOpen className="w-3 h-3" />
-                  Baca di Philia
-                </Link>
-              ) : (
-                favDestination && (
-                  <a
-                    href={favDestination.primary.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-600 hover:underline"
-                  >
-                    <ExternalLink className="w-3 h-3" />
-                    {favDestination.primary.shortLabel}
-                  </a>
-                )
-              )}
             </div>
           )}
 
