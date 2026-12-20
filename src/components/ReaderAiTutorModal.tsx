@@ -3,6 +3,8 @@ import {
   AlertCircle,
   BookOpen,
   Check,
+  ChevronDown,
+  ChevronUp,
   Copy,
   ExternalLink,
   Eye,
@@ -454,10 +456,10 @@ const AI_BASE_CSS = `
 }
 .philia-ai-panel .ai-sentence-jp {
   font-family: var(--ai-jp-font);
-  font-size: clamp(16px, calc(var(--ai-font-size) + 2.5px), 22px);
+  font-size: clamp(14.5px, calc(var(--ai-font-size) + 0.5px), 17.5px);
   font-weight: 600;
-  line-height: 1.72;
-  letter-spacing: 0.025em;
+  line-height: 1.5;
+  letter-spacing: 0.02em;
   color: var(--ai-jp-chip-text);
   font-feature-settings: "palt" 0;
 }
@@ -888,6 +890,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
   const [errorIsAuth, setErrorIsAuth] = useState(false);
   const [followUpInput, setFollowUpInput] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [sentenceExpanded, setSentenceExpanded] = useState(false);
 
   const abortRef = useRef<AbortController | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
@@ -1134,6 +1137,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
 
     const cleanSentence = sentence.trim();
     setActiveSentence(cleanSentence);
+    setSentenceExpanded(false);
 
     if (!hasAiTextKey(freshSettings)) {
       setView('setup');
@@ -1535,25 +1539,25 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
           <span className="w-1 h-12 rounded-full bg-[var(--ai-border)] group-hover:bg-[var(--ai-accent)] transition-colors" />
         </div>
         <div className="ai-panel-card flex-1 min-h-0 rounded-2xl bg-[var(--ai-bg)] border border-[color:var(--ai-border)] text-[color:var(--ai-text)] shadow-[var(--ai-shadow)] flex flex-col overflow-hidden">
-          {/* TOP HEADER (Google Drive Gemini Side-Panel style) */}
-          <div className="ai-header px-4 py-3 border-b border-[color:var(--ai-border)] bg-[var(--ai-bg-soft)] flex items-center justify-between gap-2 shrink-0">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-xl bg-[var(--ai-accent-soft-strong)] border border-[color:var(--ai-accent-border)] flex items-center justify-center text-[color:var(--ai-accent-readable)] shrink-0">
-                <Sparkles className="w-4 h-4" />
+          {/* TOP HEADER (compact Google Drive Gemini Side-Panel style) */}
+          <div className="ai-header px-3 py-2 border-b border-[color:var(--ai-border)] bg-[var(--ai-bg-soft)] flex items-center justify-between gap-2 shrink-0">
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="w-7 h-7 rounded-lg bg-[var(--ai-accent-soft-strong)] border border-[color:var(--ai-accent-border)] flex items-center justify-center text-[color:var(--ai-accent-readable)] shrink-0">
+                <Sparkles className="w-3.5 h-3.5" />
               </div>
               <div className="min-w-0">
-                <h3 className="text-sm font-extrabold text-[color:var(--ai-text)] tracking-tight leading-tight">
+                <h3 className="text-[13px] font-extrabold text-[color:var(--ai-text)] tracking-tight leading-tight">
                   Tanya AI
                 </h3>
                 {activeProviderSummary ? (
                   <div
                     data-testid="reader-ai-provider-badge"
-                    className="text-[10.5px] font-semibold text-[color:var(--ai-success)] truncate leading-tight mt-0.5"
+                    className="text-[10px] font-semibold text-[color:var(--ai-success)] truncate leading-tight"
                   >
                     {activeProviderSummary}
                   </div>
                 ) : (
-                  <div className="text-[10.5px] font-semibold text-[color:var(--ai-warning)] leading-tight mt-0.5">
+                  <div className="text-[10px] font-semibold text-[color:var(--ai-warning)] leading-tight">
                     Perlu API Key
                   </div>
                 )}
@@ -1667,53 +1671,85 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
             </div>
           </div>
 
-        {/* TARGET SENTENCE STRIP */}
-        <div className="ai-sentence px-4 py-2.5 border-b border-[color:var(--ai-border)] bg-[var(--ai-bg-soft)] shrink-0">
+        {/* COMPACT TARGET SENTENCE STRIP (single row, click to expand long quotes) */}
+        <div className="ai-sentence px-3 py-1.5 border-b border-[color:var(--ai-border)] bg-[var(--ai-bg-soft)] shrink-0">
           {activeSentence && sentence.trim() ? (
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-[color:var(--ai-accent-readable)]">
-                  Kalimat Novel yang Dipilih
-                </div>
-                <div className="flex items-center gap-1 shrink-0">
-                  {onSpeakSentence && (
-                    <button
-                      type="button"
-                      onClick={() => onSpeakSentence(activeSentence)}
-                      title="Bacakan kalimat ini"
-                      className="p-1.5 rounded-lg bg-[var(--ai-success-soft)] border border-[color:var(--ai-success-border)] hover:bg-[var(--ai-success-soft-strong)] text-[color:var(--ai-success)] transition cursor-pointer"
-                    >
-                      <Volume2 className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => handleCopyText('sentence', activeSentence)}
-                    title="Salin kalimat"
-                    className="p-1.5 rounded-lg bg-[var(--ai-soft)] hover:bg-[var(--ai-soft-hover)] border border-[color:var(--ai-border)] text-[color:var(--ai-text-soft)] transition cursor-pointer"
-                  >
-                    {copiedId === 'sentence' ? (
-                      <Check className="w-3.5 h-3.5 text-[color:var(--ai-success)]" />
-                    ) : (
-                      <Copy className="w-3.5 h-3.5" />
-                    )}
-                  </button>
-                  <a
-                    href={`https://jisho.org/search/${encodeURIComponent(activeSentence)}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    title="Cari di Jisho"
-                    className="p-1.5 rounded-lg bg-[var(--ai-accent-soft)] hover:bg-[var(--ai-accent-soft-strong)] border border-[color:var(--ai-accent-border)] text-[color:var(--ai-accent-readable)] transition"
-                  >
-                    <Search className="w-3.5 h-3.5" />
-                  </a>
-                </div>
-              </div>
+            <div className="flex items-start gap-2">
               <div
                 data-testid="reader-ai-selected-sentence"
-                className="ai-sentence-jp rounded-xl bg-[var(--ai-jp-chip-bg)] border border-[color:var(--ai-border)] border-l-[3px] border-l-[var(--ai-accent-readable)] px-3 py-2 max-h-24 overflow-y-auto break-words select-text"
+                title={
+                  activeSentence.length > 18
+                    ? sentenceExpanded
+                      ? 'Klik untuk meringkas kalimat'
+                      : 'Klik untuk melihat kalimat penuh'
+                    : 'Kalimat novel yang dipilih'
+                }
+                onClick={() => {
+                  if (activeSentence.length > 18) {
+                    setSentenceExpanded((prev) => !prev);
+                  }
+                }}
+                className={`ai-sentence-jp flex-1 min-w-0 border-l-2 border-l-[var(--ai-accent-readable)] pl-2.5 py-0.5 break-words select-text ${
+                  activeSentence.length > 18 ? 'cursor-pointer' : ''
+                } ${
+                  sentenceExpanded
+                    ? 'max-h-24 overflow-y-auto'
+                    : 'truncate'
+                }`}
               >
                 「{activeSentence}」
+              </div>
+              <div className="flex items-center gap-1 shrink-0 pt-0.5">
+                {activeSentence.length > 18 && (
+                  <button
+                    type="button"
+                    data-testid="reader-ai-sentence-toggle"
+                    onClick={() => setSentenceExpanded((prev) => !prev)}
+                    title={sentenceExpanded ? 'Ringkas kalimat' : 'Lihat kalimat penuh'}
+                    aria-label={sentenceExpanded ? 'Ringkas kalimat' : 'Lihat kalimat penuh'}
+                    className="w-6 h-6 rounded-md bg-[var(--ai-soft)] hover:bg-[var(--ai-soft-hover)] border border-[color:var(--ai-border)] text-[color:var(--ai-text-soft)] inline-flex items-center justify-center transition cursor-pointer"
+                  >
+                    {sentenceExpanded ? (
+                      <ChevronUp className="w-3.5 h-3.5" />
+                    ) : (
+                      <ChevronDown className="w-3.5 h-3.5" />
+                    )}
+                  </button>
+                )}
+                {onSpeakSentence && (
+                  <button
+                    type="button"
+                    onClick={() => onSpeakSentence(activeSentence)}
+                    title="Bacakan kalimat ini"
+                    aria-label="Bacakan kalimat ini"
+                    className="w-6 h-6 rounded-md bg-[var(--ai-success-soft)] border border-[color:var(--ai-success-border)] hover:bg-[var(--ai-success-soft-strong)] text-[color:var(--ai-success)] inline-flex items-center justify-center transition cursor-pointer"
+                  >
+                    <Volume2 className="w-3 h-3" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => handleCopyText('sentence', activeSentence)}
+                  title="Salin kalimat"
+                  aria-label="Salin kalimat"
+                  className="w-6 h-6 rounded-md bg-[var(--ai-soft)] hover:bg-[var(--ai-soft-hover)] border border-[color:var(--ai-border)] text-[color:var(--ai-text-soft)] inline-flex items-center justify-center transition cursor-pointer"
+                >
+                  {copiedId === 'sentence' ? (
+                    <Check className="w-3 h-3 text-[color:var(--ai-success)]" />
+                  ) : (
+                    <Copy className="w-3 h-3" />
+                  )}
+                </button>
+                <a
+                  href={`https://jisho.org/search/${encodeURIComponent(activeSentence)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title="Cari di Jisho"
+                  aria-label="Cari di Jisho"
+                  className="w-6 h-6 rounded-md bg-[var(--ai-accent-soft)] hover:bg-[var(--ai-accent-soft-strong)] border border-[color:var(--ai-accent-border)] text-[color:var(--ai-accent-readable)] inline-flex items-center justify-center transition"
+                >
+                  <Search className="w-3 h-3" />
+                </a>
               </div>
             </div>
           ) : (
