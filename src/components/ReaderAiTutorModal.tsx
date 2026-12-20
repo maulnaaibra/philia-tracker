@@ -1975,7 +1975,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                 </div>
                 <p className="text-[11px] leading-relaxed text-[color:var(--ai-text-soft)]">
                   {isFreeModeActive
-                    ? 'Langsung pakai OpenCode Go (model DeepSeek V4.1 Flash) tanpa API key. Kuota gratis 1.000.000 token/hari per akun, reset 00:00 WIB.'
+                    ? 'Langsung pakai OpenCode Go (model DeepSeek V4.1 Flash) tanpa API key. Kuota gratis 5.000.000 token/hari per akun, reset 00:00 WIB.'
                     : 'Pilih provider AI. Kamu tetap bisa membaca di sebelah kiri; pengaturan disimpan di browser ini.'}
                 </p>
               </div>
@@ -2224,7 +2224,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                           Mode Gratis — tanpa API key
                         </div>
                         <p className="text-[11px] leading-relaxed text-[color:var(--ai-text-soft)]">
-                          Model <strong>DeepSeek V4.1 Flash</strong> · kuota 1.000.000 token/hari
+                          Model <strong>DeepSeek V4.1 Flash</strong> · kuota 5.000.000 token/hari
                           per akun (reset 00:00 WIB). Tinggal klik simpan dan
                           langsung tanya AI.
                         </p>
@@ -2330,7 +2330,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                           isDirectOpenCodeBaseUrl(draftOpenAiBaseUrl)) && (
                           <p className="text-[10px] text-[color:var(--ai-success)] leading-snug">
                             Mode OpenCode Go: kosongkan API Key untuk pakai
-                            kuota gratis (model DeepSeek V4.1 Flash, 1.000.000 token/hari,
+                            kuota gratis (model DeepSeek V4.1 Flash, 5.000.000 token/hari,
                             reset 00:00 WIB), atau isi key oc_sk_... milikmu
                             sendiri untuk memakai key & model pilihanmu tanpa
                             memotong kuota gratis.
