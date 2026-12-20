@@ -176,7 +176,7 @@ export const OPENAI_COMPAT_PRESETS = [
     id: 'opencode-go',
     label: 'OpenCode Go (Gratis)',
     baseUrl: READER_AI_RELAY_URL,
-    model: 'deepseek-v4.1-flash',
+    model: 'subq-savant-1.4-free',
   },
 ] as const;
 
@@ -246,7 +246,7 @@ export const DEFAULT_AI_TTS_SETTINGS: AiTtsSettings = {
   openaiApiKey: '',
   openaiBaseUrl: READER_AI_RELAY_URL,
   openaiModel: 'gpt-4o-mini-tts',
-  openaiChatModel: 'deepseek-v4.1-flash',
+  openaiChatModel: 'subq-savant-1.4-free',
   openaiVoice: 'nova',
   voicevoxUrl: 'http://127.0.0.1:50021',
   voicevoxSpeakerId: 3,
@@ -334,12 +334,14 @@ export function loadAiTtsSettings(): AiTtsSettings {
           ? parsed.openaiModel.trim()
           : DEFAULT_AI_TTS_SETTINGS.openaiModel,
       openaiChatModel: isUnconfiguredLegacy
-        ? 'deepseek-v4.1-flash'
+        ? 'subq-savant-1.4-free'
         : isPhiliaAiRelayBaseUrl(parsedBaseUrl) &&
             !parsedOpenAiKey.trim() &&
             (!parsed.openaiChatModel ||
-              (parsed.openaiChatModel === 'step-5' || parsed.openaiChatModel === 'subq-savant-1.4-free'))
-          ? 'deepseek-v4.1-flash'
+              (parsed.openaiChatModel === 'step-5' ||
+              parsed.openaiChatModel === 'deepseek-v4.1-flash' ||
+              parsed.openaiChatModel === 'subq-savant-1.4-free'))
+          ? 'subq-savant-1.4-free'
           : typeof parsed.openaiChatModel === 'string' &&
             parsed.openaiChatModel.trim()
           ? parsed.openaiChatModel.trim()
@@ -1959,7 +1961,7 @@ export async function askJapaneseAiTutor(
 
   const isOpenCodeGo = isOpenCodeGoBaseUrl(baseUrl);
   const useOpenAiStream = Boolean(params.onChunk);
-  // Model reasoning di OpenCode Go (deepseek-v4.1-flash, step-5) menghabiskan
+  // Model reasoning di OpenCode Go (subq-savant-1.4-free, step-5) menghabiskan
   // seluruh max_tokens untuk reasoning sebelum menulis jawaban kalau effort-nya
   // default. Turunkan effort sesuai model + beri ruang token cukup.
   const reasoningEffort = isOpenCodeGo

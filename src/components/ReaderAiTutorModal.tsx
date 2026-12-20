@@ -525,9 +525,8 @@ const AI_CSS_TEMPLATE = `.philia-ai-panel {
 function formatAiModelLabel(model: string): string {
   const clean = model.trim();
   if (!clean) return '';
-  if (clean === 'deepseek-v4.1-flash') return 'DeepSeek V4.1 Flash';
-  if (clean === 'step-5') return 'Step 5';
   if (clean === 'subq-savant-1.4-free') return 'SubQ Savant Free';
+  if (clean === 'step-5') return 'Step 5';
   return clean;
 }
 
@@ -871,7 +870,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
   const [draftOpenAiBaseUrl, setDraftOpenAiBaseUrl] = useState(
     READER_AI_RELAY_URL
   );
-  const [draftOpenAiModel, setDraftOpenAiModel] = useState('deepseek-v4.1-flash');
+  const [draftOpenAiModel, setDraftOpenAiModel] = useState('subq-savant-1.4-free');
   const [showOwnKeyField, setShowOwnKeyField] = useState(false);
   const [showKeyText, setShowKeyText] = useState(false);
   const [setupError, setSetupError] = useState('');
@@ -910,7 +909,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
     setDraftGeminiModel(st.geminiTextModel || 'auto');
     setDraftOpenAiKey(st.openaiApiKey);
     setDraftOpenAiBaseUrl(st.openaiBaseUrl || READER_AI_RELAY_URL);
-    setDraftOpenAiModel(st.openaiChatModel || 'deepseek-v4.1-flash');
+    setDraftOpenAiModel(st.openaiChatModel || 'subq-savant-1.4-free');
     setSetupError('');
   }, []);
 
@@ -1348,7 +1347,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
       isDirectOpenCodeBaseUrl(settings.openaiBaseUrl)
     ) {
       return `OpenCode Go · ${formatAiModelLabel(
-        lastResolvedModel || settings.openaiChatModel || 'deepseek-v4.1-flash'
+        lastResolvedModel || settings.openaiChatModel || 'subq-savant-1.4-free'
       )}`;
     }
     if (isLocalOpenAiEndpoint(settings.openaiBaseUrl)) {
@@ -1791,7 +1790,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                 </div>
                 <p className="text-[11px] leading-relaxed text-[color:var(--ai-text-soft)]">
                   {isFreeModeActive
-                    ? 'Langsung pakai OpenCode Go (model DeepSeek V4.1 Flash) tanpa API key. Kuota gratis 50.000 token/hari per akun, reset 00:00 WIB.'
+                    ? 'Langsung pakai OpenCode Go (model SubQ Savant Free) tanpa API key. Kuota gratis 50.000 token/hari per akun, reset 00:00 WIB.'
                     : 'Pilih provider AI. Kamu tetap bisa membaca di sebelah kiri; pengaturan disimpan di browser ini.'}
                 </p>
               </div>
@@ -1805,7 +1804,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                 onClick={() => {
                   setDraftProvider('openai');
                   setDraftOpenAiBaseUrl(READER_AI_RELAY_URL);
-                  setDraftOpenAiModel('deepseek-v4.1-flash');
+                  setDraftOpenAiModel('subq-savant-1.4-free');
                   setShowOwnKeyField(false);
                   setSetupError('');
                 }}
@@ -1824,7 +1823,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                   </span>
                 </div>
                 <p className="text-[10px] text-[color:var(--ai-muted)] leading-snug">
-                  Tanpa API key, model DeepSeek V4.1 Flash, kuota harian.
+                  Tanpa API key, model SubQ Savant Free, kuota harian.
                 </p>
               </button>
 
@@ -2040,7 +2039,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                           Mode Gratis — tanpa API key
                         </div>
                         <p className="text-[11px] leading-relaxed text-[color:var(--ai-text-soft)]">
-                          Model <strong>DeepSeek V4.1 Flash</strong> · kuota 50.000 token/hari
+                          Model <strong>SubQ Savant Free</strong> · kuota 50.000 token/hari
                           per akun (reset 00:00 WIB). Tinggal klik simpan dan
                           langsung tanya AI.
                         </p>
@@ -2146,7 +2145,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                           isDirectOpenCodeBaseUrl(draftOpenAiBaseUrl)) && (
                           <p className="text-[10px] text-[color:var(--ai-success)] leading-snug">
                             Mode OpenCode Go: kosongkan API Key untuk pakai
-                            kuota gratis (model DeepSeek V4.1 Flash, 50.000 token/hari,
+                            kuota gratis (model SubQ Savant Free, 50.000 token/hari,
                             reset 00:00 WIB), atau isi key oc_sk_... milikmu
                             sendiri untuk memakai key & model pilihanmu tanpa
                             memotong kuota gratis.
