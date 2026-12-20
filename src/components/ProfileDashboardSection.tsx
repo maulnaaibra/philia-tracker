@@ -1,4 +1,5 @@
 ﻿import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import {
   Award,
@@ -208,8 +209,7 @@ export const ProfileDashboardSection: React.FC<
   useEffect(() => subscribeAppearanceChanges(setAppearance), []);
   const [bannerSlide, setBannerSlide] = useState(0);
 
-  const currentBannerValue = (isEditing ? form : savedProfile ?? profile)
-    .banner_url;
+  const currentBannerValue = (savedProfile ?? profile).banner_url;
   const bannerSlides = useMemo(
     () => parseBannerMediaList(currentBannerValue ?? undefined),
     [currentBannerValue]
@@ -220,14 +220,29 @@ export const ProfileDashboardSection: React.FC<
     setBannerSlide(0);
   }, [currentBannerValue]);
 
-  // Slideshow otomatis (hanya jika ada lebih dari satu slide)
+  // Slideshow otomatis (jeda saat modal Edit Profil terbuka agar ringan)
   useEffect(() => {
-    if (bannerSlides.length < 2) return;
+    if (bannerSlides.length < 2 || isEditing) return;
     const timer = window.setInterval(() => {
       setBannerSlide((prev) => (prev + 1) % bannerSlides.length);
     }, 6000);
     return () => window.clearInterval(timer);
-  }, [bannerSlides.length, currentBannerValue]);
+  }, [bannerSlides.length, currentBannerValue, isEditing]);
+
+  // Lock body scroll & Esc key while Edit Profil modal is open
+  useEffect(() => {
+    if (!isEditing) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsEditing(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isEditing]);
 
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
   const bannerInputRef = useRef<HTMLInputElement | null>(null);
@@ -235,7 +250,7 @@ export const ProfileDashboardSection: React.FC<
 
   const bannerTheme =
     PROFILE_BANNER_THEMES.find(
-      (t) => t.id === (isEditing ? form.banner_theme : profile.banner_theme)
+      (t) => t.id === (savedProfile ?? profile).banner_theme
     ) ?? PROFILE_BANNER_THEMES[0];
 
   const shareUrl = useMemo(
@@ -568,7 +583,7 @@ export const ProfileDashboardSection: React.FC<
     }
   };
 
-  const activeProfile = isEditing ? form : savedProfile ?? profile;
+  const activeProfile = savedProfile ?? profile;
   const [frameOverride, setFrameOverride] = useState<string | null>(null);
 
   useEffect(() => {
@@ -871,11 +886,9 @@ export const ProfileDashboardSection: React.FC<
                   name={activeProfile.full_name}
                   avatarUrl={activeProfile.avatar_url}
                   frame={
-                    isEditing
-                      ? form.avatar_frame
-                      : isOwnProfile
-                        ? activeProfile.avatar_frame
-                        : (frameOverride ?? activeProfile.avatar_frame)
+                    isOwnProfile
+                      ? activeProfile.avatar_frame
+                      : (frameOverride ?? activeProfile.avatar_frame)
                   }
                   sizeClass="w-full h-full"
                   textSizeClass="text-3xl"
@@ -1060,6 +1073,7 @@ export const ProfileDashboardSection: React.FC<
                   {isOwnProfile && !isEditing && (
                     <button
                       type="button"
+                      data-testid="edit-profile-btn"
                       onClick={handleOpenEditor}
                       className="px-3.5 py-1.5 rounded-xl bg-slate-900/85 hover:bg-slate-900 text-white border border-white/20 text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition cursor-pointer"
                     >
@@ -1155,27 +1169,46 @@ export const ProfileDashboardSection: React.FC<
         </div>
       </div>
 
-      {/* Interactive Profile Editor Drawer */}
-      {isOwnProfile && isEditing && (
-        <form
-          onSubmit={handleSubmitEdit}
-          className="card-pro p-6 space-y-5 border-2 border-rose-500/30 animate-scale-in"
-        >
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-            <div className="flex items-center gap-2">
-              <Edit3 className="w-4 h-4 text-rose-600" />
-              <h3 className="font-extrabold text-base text-slate-900">
-                Ubah Profil & Kustomisasi Gambar Dashboard Publik
-              </h3>
-            </div>
-            <button
-              type="button"
-              onClick={() => setIsEditing(false)}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-900 hover:bg-slate-100 cursor-pointer"
+      {/* Lightweight Popup Modal for Edit Profil (no page scrolling, no heavy backdrop blur) */}
+      {isOwnProfile &&
+        isEditing &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            data-testid="edit-profile-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Edit Profil"
+            onMouseDown={(e) => {
+              if (e.target === e.currentTarget) setIsEditing(false);
+            }}
+            className="fixed inset-0 z-[80] bg-slate-950/75 flex items-center justify-center p-3 sm:p-5"
+          >
+            <form
+              onSubmit={handleSubmitEdit}
+              className="card-pro w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden rounded-2xl border border-rose-500/35 shadow-2xl animate-scale-in"
             >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
+              {/* Sticky Header */}
+              <div className="shrink-0 flex items-center justify-between gap-2 px-5 py-3.5 border-b border-slate-100">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Edit3 className="w-4 h-4 text-rose-600 shrink-0" />
+                  <h3 className="font-extrabold text-sm sm:text-base text-slate-900 truncate">
+                    Edit Profil & Kustomisasi
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  data-testid="edit-profile-close"
+                  aria-label="Tutup Edit Profil"
+                  onClick={() => setIsEditing(false)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-900 hover:bg-slate-100 cursor-pointer shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Scrollable Body */}
+              <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-5 space-y-5">
 
           <div className="space-y-2">
             <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
@@ -1847,25 +1880,31 @@ export const ProfileDashboardSection: React.FC<
             </div>
           </div>
 
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
-            <button
-              type="button"
-              onClick={() => setIsEditing(false)}
-              className="px-4 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-600 hover:text-slate-900 cursor-pointer"
-            >
-              Batal
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="btn-crimson px-5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
-            >
-              <Save className="w-3.5 h-3.5" />
-              {saving ? 'Menyimpan...' : 'Simpan Perubahan Profil'}
-            </button>
-          </div>
-        </form>
-      )}
+              </div>
+
+              {/* Sticky Footer */}
+              <div className="shrink-0 flex items-center justify-end gap-2 px-5 py-3 border-t border-slate-100 bg-white">
+                <button
+                  type="button"
+                  onClick={() => setIsEditing(false)}
+                  className="px-4 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-600 hover:text-slate-900 cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  data-testid="edit-profile-save"
+                  disabled={saving}
+                  className="btn-crimson px-5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  {saving ? 'Menyimpan...' : 'Simpan Perubahan Profil'}
+                </button>
+              </div>
+            </form>
+          </div>,
+          document.getElementById('root') ?? document.body
+        )}
 
       {/* 4 Public Dashboard Stat Cards */}
       <div
