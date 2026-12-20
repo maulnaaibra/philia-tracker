@@ -6,6 +6,8 @@ import {
   loadCatalog,
   subscribeCatalogLoaded,
 } from './catalogLoader';
+import { listStoredNovelBooks } from './epubReaderStore';
+import { LIBRARY_DATA_CHANGED_EVENT } from './mediaCinematicDetails';
 import { getCategoryMeta, type ImmersionCategory } from '../types';
 import {
   detectMediaLogo,
@@ -334,6 +336,67 @@ export function resolveCoverUrl(rawPath?: string): string {
   return `${import.meta.env.BASE_URL}${rawPath.replace(/^\/+/, '')}`;
 }
 
+const READER_COVERS_BY_KEY = new Map<string, string>();
+let readerCoversLoadPromise: Promise<void> | null = null;
+let readerCoversListenerBound = false;
+const readerCoverSubscribers = new Set<() => void>();
+
+function normalizeReaderCoverKey(title: string): string {
+  return (title || '')
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[\s\p{P}\p{S}]+/gu, '');
+}
+
+async function refreshReaderCoversCache(): Promise<void> {
+  try {
+    const books = await listStoredNovelBooks();
+    READER_COVERS_BY_KEY.clear();
+    for (const b of books) {
+      if (!b?.title || !b.coverDataUrl) continue;
+      const key = normalizeReaderCoverKey(b.title);
+      if (key) READER_COVERS_BY_KEY.set(key, b.coverDataUrl);
+    }
+    readerCoverSubscribers.forEach((fn) => fn());
+  } catch {
+    // ignore IndexedDB errors
+  }
+}
+
+function ensureReaderCoversLoaded(): void {
+  if (typeof window === 'undefined') return;
+  if (!readerCoversListenerBound) {
+    readerCoversListenerBound = true;
+    window.addEventListener(LIBRARY_DATA_CHANGED_EVENT, () => {
+      void refreshReaderCoversCache();
+    });
+  }
+  if (!readerCoversLoadPromise) {
+    readerCoversLoadPromise = refreshReaderCoversCache();
+  }
+}
+
+export function findLocalReaderCover(title: string): string | null {
+  const key = normalizeReaderCoverKey(title);
+  if (!key) return null;
+  const exact = READER_COVERS_BY_KEY.get(key);
+  if (exact) return exact;
+  return null;
+}
+
+function extractSeriesPrefix(title: string): string | null {
+  const trimmed = (title || '').trim();
+  // e.g. "この素晴らしい世界に祝福を！ あぁ、駄女神さま" -> "この素晴らしい世界に祝福を！"
+  // Also handles shorter CJK names like "無職転生！ ..."
+  const m = trimmed.match(/^(.{2,60}?[！!？?：:])\s+\S/);
+  if (m && m[1] && m[1].trim().length >= 3) return m[1].trim();
+  const fullSpace = trimmed.match(/^(.{2,60}?)[\u3000]\S/);
+  if (fullSpace && fullSpace[1] && fullSpace[1].trim().length >= 3) {
+    return fullSpace[1].trim();
+  }
+  return null;
+}
+
 export function findLocalCatalogCover(title: string): string | null {
   ensureCatalogIndexed();
   const key = title.trim().toLowerCase();
@@ -347,6 +410,11 @@ export function findLocalCatalogCover(title: string): string | null {
   if (withoutEp && withoutEp !== key) {
     const byEp = CATALOG_COVER_BY_TITLE.get(withoutEp);
     if (byEp) return resolveCoverUrl(byEp);
+  }
+  const prefix = extractSeriesPrefix(title);
+  if (prefix) {
+    const byPrefix = CATALOG_COVER_BY_TITLE.get(prefix.toLowerCase());
+    if (byPrefix) return resolveCoverUrl(byPrefix);
   }
   return null;
 }
@@ -658,6 +726,15 @@ function isAniListTitleRelevant(
       return true;
     }
 
+    // Light novel volume subtitles (e.g. "この素晴らしい世界に祝福を！ あぁ、駄女神さま")
+    const hasCjk = /[\u3040-\u30ff\u4e00-\u9faf]/.test(normCand);
+    if (
+      (minLen >= 6 || (hasCjk && minLen >= 3)) &&
+      (normQuery.startsWith(normCand) || normCand.startsWith(normQuery))
+    ) {
+      return true;
+    }
+
     if (queryTokens.length > 0) {
       const candTokens = new Set(tokenizeTitle(cand));
       let hits = 0;
@@ -704,51 +781,62 @@ async function resolveAniListCover(
 
   const reqPromise = (async () => {
     try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 3500);
-      const res = await fetch(ANILIST_ENDPOINT, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          query: `query ($search: String, $type: MediaType) {
-            Media(search: $search, type: $type) {
-              title {
-                romaji
-                english
-                native
-                userPreferred
+      const fetchAniListCandidate = async (
+        searchTerm: string
+      ): Promise<string> => {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 3500);
+        const res = await fetch(ANILIST_ENDPOINT, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            query: `query ($search: String, $type: MediaType) {
+              Media(search: $search, type: $type) {
+                title {
+                  romaji
+                  english
+                  native
+                  userPreferred
+                }
+                synonyms
+                coverImage {
+                  large
+                }
               }
-              synonyms
-              coverImage {
-                large
-              }
-            }
-          }`,
-          variables: { search, type: mediaType },
-        }),
-        signal: controller.signal,
-      });
-      clearTimeout(timer);
-
-      if (!res.ok) return null;
-      const json = (await res.json()) as {
-        data?: {
-          Media?: {
-            title?: {
-              romaji?: string | null;
-              english?: string | null;
-              native?: string | null;
-              userPreferred?: string | null;
+            }`,
+            variables: { search: searchTerm, type: mediaType },
+          }),
+          signal: controller.signal,
+        });
+        clearTimeout(timer);
+        if (!res.ok) return '';
+        const json = (await res.json()) as {
+          data?: {
+            Media?: {
+              title?: {
+                romaji?: string | null;
+                english?: string | null;
+                native?: string | null;
+                userPreferred?: string | null;
+              } | null;
+              synonyms?: Array<string | null> | null;
+              coverImage?: { large?: string } | null;
             } | null;
-            synonyms?: Array<string | null> | null;
-            coverImage?: { large?: string } | null;
-          } | null;
+          };
         };
+        const media = json.data?.Media;
+        const rawUrl = media?.coverImage?.large ?? '';
+        return rawUrl && isAniListTitleRelevant(searchTerm, media) ? rawUrl : '';
       };
-      const media = json.data?.Media;
-      const rawUrl = media?.coverImage?.large ?? '';
-      const validUrl =
-        rawUrl && isAniListTitleRelevant(search, media) ? rawUrl : '';
+
+      let validUrl = await fetchAniListCandidate(search);
+      if (!validUrl) {
+        const prefix = extractSeriesPrefix(search);
+        if (prefix && prefix !== search) {
+          validUrl = await fetchAniListCandidate(prefix);
+        }
+      }
+
       const nextCache = readCoverCache();
       nextCache[key] = validUrl;
       writeCoverCache(nextCache);
@@ -776,6 +864,9 @@ export function useMediaCover(
   const fallbackUrl = generatePosterSvgDataUrl(title, category);
 
   const [, setCatalogVersion] = useState(0);
+  const [, setReaderCoverVersion] = useState(0);
+  const isReadingCategory =
+    category === 'light_novel' || category === 'book' || category === 'reading';
 
   useEffect(() => {
     if (isCatalogLoaded()) return;
@@ -785,6 +876,16 @@ export function useMediaCover(
     });
   }, []);
 
+  useEffect(() => {
+    if (!enabled || !isReadingCategory || explicitCoverImage) return;
+    const onUpdate = () => setReaderCoverVersion((v) => v + 1);
+    readerCoverSubscribers.add(onUpdate);
+    ensureReaderCoversLoaded();
+    return () => {
+      readerCoverSubscribers.delete(onUpdate);
+    };
+  }, [enabled, isReadingCategory, explicitCoverImage]);
+
   const embeddedThumbUrl = extractThumbUrlFromNotes(sourceNotes);
   const sourceUrl = extractSourceUrlFromNotes(sourceNotes);
   const youtubeThumbUrl =
@@ -793,12 +894,18 @@ export function useMediaCover(
     extractYouTubeThumbUrl(title);
   const spotifyUrl =
     extractSpotifyMediaUrl(sourceUrl) || extractSpotifyMediaUrl(sourceNotes);
+  const localReaderCoverUrl = isReadingCategory
+    ? findLocalReaderCover(title)
+    : null;
 
   const instantArtworkUrl = isAnki
     ? null
     : explicitCoverImage
       ? resolveCoverUrl(explicitCoverImage)
-      : embeddedThumbUrl || youtubeThumbUrl || findLocalCatalogCover(title);
+      : embeddedThumbUrl ||
+        youtubeThumbUrl ||
+        localReaderCoverUrl ||
+        findLocalCatalogCover(title);
 
   const cacheKeyForLookup = spotifyUrl ? `sp:${spotifyUrl}` : key;
   const audioLookupKey = `it:${cleanAudioSearchQuery(title).toLowerCase()}`;

@@ -213,6 +213,7 @@ export function looksLikeMusicTrackTitle(
  * BEFORE applying the generic study -> Anki fallback.
  */
 const TITLE_ONLY_APP_LOGOS = new Set([
+  'Philia Reader',
   'mpv',
   'VLC Media Player',
   'Microsoft Edge',
@@ -242,7 +243,7 @@ export function detectMediaLogo(
     }
   }
 
-  if (/philia|astrajlpt|astra\.philiaspace/i.test(hay)) {
+  if (/philia|astrajlpt|astra\.philiaspace/i.test(cleanTitleLower)) {
     return {
       src: `${import.meta.env.BASE_URL}philia-logo.svg`,
       label: 'Philia',
