@@ -777,6 +777,118 @@ function formatFocusAudioTime(sec: number): string {
 
 const PAGE_GAP = 48;
 
+const FastRangeSlider: React.FC<{
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  onPreview?: (val: number) => void;
+  onCommit: (val: number) => void;
+  className?: string;
+  ariaLabel?: string;
+  testId?: string;
+}> = React.memo(
+  ({
+    value,
+    min,
+    max,
+    step,
+    onPreview,
+    onCommit,
+    className,
+    ariaLabel,
+    testId,
+  }) => {
+    const [draft, setDraft] = useState(value);
+    const draggingRef = useRef(false);
+    const dirtyRef = useRef(false);
+    const latestRef = useRef(value);
+    const rafRef = useRef<number | null>(null);
+    const idleCommitRef = useRef<number | null>(null);
+
+    useEffect(() => {
+      if (!draggingRef.current) {
+        setDraft(value);
+        latestRef.current = value;
+        dirtyRef.current = false;
+      }
+    }, [value]);
+
+    const flushCommit = useCallback(() => {
+      if (idleCommitRef.current !== null) {
+        window.clearTimeout(idleCommitRef.current);
+        idleCommitRef.current = null;
+      }
+      if (rafRef.current !== null) {
+        window.cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+      draggingRef.current = false;
+      if (dirtyRef.current) {
+        dirtyRef.current = false;
+        onCommit(latestRef.current);
+      }
+    }, [onCommit]);
+
+    useEffect(() => {
+      return () => {
+        if (idleCommitRef.current !== null) {
+          window.clearTimeout(idleCommitRef.current);
+        }
+        if (rafRef.current !== null) {
+          window.cancelAnimationFrame(rafRef.current);
+        }
+      };
+    }, []);
+
+    return (
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={draft}
+        aria-label={ariaLabel}
+        data-testid={testId}
+        onPointerDown={() => {
+          draggingRef.current = true;
+        }}
+        onChange={(e) => {
+          const next = Number(e.target.value);
+          latestRef.current = next;
+          dirtyRef.current = true;
+          setDraft(next);
+          if (onPreview) {
+            if (rafRef.current !== null) {
+              window.cancelAnimationFrame(rafRef.current);
+            }
+            rafRef.current = window.requestAnimationFrame(() => {
+              rafRef.current = null;
+              onPreview(latestRef.current);
+            });
+          }
+          if (idleCommitRef.current !== null) {
+            window.clearTimeout(idleCommitRef.current);
+          }
+          // Keyboard/drag idle fallback commit
+          idleCommitRef.current = window.setTimeout(() => {
+            idleCommitRef.current = null;
+            if (!draggingRef.current) {
+              flushCommit();
+            }
+          }, 180);
+        }}
+        onPointerUp={flushCommit}
+        onMouseUp={flushCommit}
+        onTouchEnd={flushCommit}
+        onKeyUp={flushCommit}
+        onBlur={flushCommit}
+        className={className}
+      />
+    );
+  }
+);
+
 function computeChapterWindow(
   totalChapters: number,
   totalChars: number,
@@ -1004,6 +1116,15 @@ export const JapaneseNovelReaderModal: React.FC<
   const vnPreviewContainerRef = useRef<HTMLDivElement | null>(null);
   const vnPreviewControllerRef = useRef<VnRevealController | null>(null);
   const progressTimerRef = useRef<number | null>(null);
+  const persistPrefsTimerRef = useRef<number | null>(null);
+  const persistZoomTimerRef = useRef<number | null>(null);
+  const fontSizeReadoutRef = useRef<HTMLSpanElement | null>(null);
+  const zoomReadoutRef = useRef<HTMLSpanElement | null>(null);
+  const fontWeightReadoutRef = useRef<HTMLSpanElement | null>(null);
+  const lineHeightReadoutRef = useRef<HTMLSpanElement | null>(null);
+  const paraSpacingReadoutRef = useRef<HTMLSpanElement | null>(null);
+  const letterSpacingReadoutRef = useRef<HTMLSpanElement | null>(null);
+  const lastTypographySigRef = useRef('');
   const pendingJumpToEndRef = useRef(false);
   const pendingJumpTargetRef = useRef<{
     chapterIndex: number;
@@ -1130,15 +1251,24 @@ export const JapaneseNovelReaderModal: React.FC<
       return 1;
     }
   });
-  const applyContentZoom = (next: number) => {
+  const applyContentZoom = useCallback((next: number) => {
     const clamped = Math.min(2.5, Math.max(0.6, Math.round(next * 20) / 20));
     setContentZoom(clamped);
-    try {
-      localStorage.setItem('philia_reader_zoom_v1', String(clamped));
-    } catch {
-      // ignore
+    if (readerRootRef.current) {
+      readerRootRef.current.style.setProperty('--reader-zoom', String(clamped));
     }
-  };
+    if (persistZoomTimerRef.current !== null) {
+      window.clearTimeout(persistZoomTimerRef.current);
+    }
+    persistZoomTimerRef.current = window.setTimeout(() => {
+      persistZoomTimerRef.current = null;
+      try {
+        localStorage.setItem('philia_reader_zoom_v1', String(clamped));
+      } catch {
+        // ignore
+      }
+    }, 220);
+  }, []);
   const [settingsTab, setSettingsTab] = useState<
     'reading' | 'colors' | 'vn' | 'background'
   >('reading');
@@ -1625,11 +1755,24 @@ export const JapaneseNovelReaderModal: React.FC<
       }
     }
 
-    const saved = saveReaderPrefs(next);
     prefsRef.current = next;
     setPrefs(next);
-    scheduleCloudLibraryPush(userIdRef.current);
-    return saved;
+    const hasDiscreteChange = modeChanged || writingChanged;
+    if (persistPrefsTimerRef.current !== null) {
+      window.clearTimeout(persistPrefsTimerRef.current);
+      persistPrefsTimerRef.current = null;
+    }
+    if (hasDiscreteChange) {
+      const saved = saveReaderPrefs(next);
+      scheduleCloudLibraryPush(userIdRef.current);
+      return saved;
+    }
+    persistPrefsTimerRef.current = window.setTimeout(() => {
+      persistPrefsTimerRef.current = null;
+      saveReaderPrefs(prefsRef.current);
+      scheduleCloudLibraryPush(userIdRef.current);
+    }, 220);
+    return true;
   }, []);
 
   // Sinkronkan warna aksen saja dari pengaturan web global — jangan menimpa tema baca pilihan user.
@@ -2641,6 +2784,27 @@ export const JapaneseNovelReaderModal: React.FC<
 
   const handleCloseReader = useCallback(async () => {
     flushTrackerRef.current('final');
+    if (persistPrefsTimerRef.current !== null) {
+      window.clearTimeout(persistPrefsTimerRef.current);
+      persistPrefsTimerRef.current = null;
+      saveReaderPrefs(prefsRef.current);
+      scheduleCloudLibraryPush(userIdRef.current);
+    }
+    if (persistZoomTimerRef.current !== null) {
+      window.clearTimeout(persistZoomTimerRef.current);
+      persistZoomTimerRef.current = null;
+      try {
+        localStorage.setItem(
+          'philia_reader_zoom_v1',
+          String(
+            readerRootRef.current?.style.getPropertyValue('--reader-zoom') ||
+              contentZoom
+          )
+        );
+      } catch {
+        // ignore
+      }
+    }
     if (progressTimerRef.current) {
       window.clearTimeout(progressTimerRef.current);
       progressTimerRef.current = null;
@@ -3025,17 +3189,36 @@ export const JapaneseNovelReaderModal: React.FC<
       );
     };
 
-    raf1 = window.requestAnimationFrame(() => {
-      raf2 = window.requestAnimationFrame(() => {
-        applyRestore(false);
-        userInteractedSinceRestoreRef.current = false;
-        raf3 = window.requestAnimationFrame(() => {
-          if (!cancelled) {
-            restoringScrollRef.current = false;
-          }
+    const typoSig = `${prefs.fontSize}|${prefs.fontWeight}|${prefs.lineHeight}|${prefs.letterSpacing}|${prefs.paragraphSpacing}`;
+    const isTypographyOnlyChange =
+      lastTypographySigRef.current !== '' &&
+      lastTypographySigRef.current !== typoSig &&
+      !pendingJumpTargetRef.current;
+    lastTypographySigRef.current = typoSig;
+
+    let debounceTimer: number | null = null;
+    const scheduleRestore = () => {
+      raf1 = window.requestAnimationFrame(() => {
+        raf2 = window.requestAnimationFrame(() => {
+          applyRestore(false);
+          userInteractedSinceRestoreRef.current = false;
+          raf3 = window.requestAnimationFrame(() => {
+            if (!cancelled) {
+              restoringScrollRef.current = false;
+            }
+          });
         });
       });
-    });
+    };
+
+    if (isTypographyOnlyChange) {
+      debounceTimer = window.setTimeout(() => {
+        debounceTimer = null;
+        if (!cancelled) scheduleRestore();
+      }, 90);
+    } else {
+      scheduleRestore();
+    }
 
     if (typeof document !== 'undefined' && document.fonts?.ready) {
       void document.fonts.ready.then(() => {
@@ -3048,6 +3231,7 @@ export const JapaneseNovelReaderModal: React.FC<
 
     return () => {
       cancelled = true;
+      if (debounceTimer !== null) window.clearTimeout(debounceTimer);
       if (raf1) window.cancelAnimationFrame(raf1);
       if (raf2) window.cancelAnimationFrame(raf2);
       if (raf3) window.cancelAnimationFrame(raf3);
@@ -4149,14 +4333,25 @@ export const JapaneseNovelReaderModal: React.FC<
   };
 
   useEffect(() => {
-    document.documentElement.style.setProperty(
-      '--reader-zoom',
-      String(contentZoom)
-    );
-    return () => {
-      document.documentElement.style.removeProperty('--reader-zoom');
-    };
+    const rootEl = readerRootRef.current;
+    if (rootEl) {
+      rootEl.style.setProperty('--reader-zoom', String(contentZoom));
+    }
   }, [contentZoom]);
+
+  useEffect(() => {
+    return () => {
+      if (persistPrefsTimerRef.current !== null) {
+        window.clearTimeout(persistPrefsTimerRef.current);
+        persistPrefsTimerRef.current = null;
+        saveReaderPrefs(prefsRef.current);
+      }
+      if (persistZoomTimerRef.current !== null) {
+        window.clearTimeout(persistZoomTimerRef.current);
+        persistZoomTimerRef.current = null;
+      }
+    };
+  }, []);
 
   // Ctrl/Cmd + scroll = zoom teks saja (jangan zoom seluruh halaman/browser).
   useEffect(() => {
@@ -6298,18 +6493,21 @@ export const JapaneseNovelReaderModal: React.FC<
       ref={readerRootRef}
       data-novel-reader="true"
       className={`fixed inset-0 z-[100] w-full h-[100dvh] flex flex-col overflow-hidden animate-modal-in ${themeStyle.shell}`}
-      style={{
-        ...(customPalette.hasCustomBg ? { backgroundColor: customPalette.bgHex } : {}),
-        ...(activeCustomTextStyle ?? {}),
-        ...(readerAccent
-          ? {
-              '--color-sky-300': `color-mix(in oklab, ${readerAccent} 74%, white)`,
-              '--color-sky-400': readerAccent,
-              '--color-sky-500': `color-mix(in oklab, ${readerAccent} 88%, black)`,
-              '--color-sky-600': `color-mix(in oklab, ${readerAccent} 76%, black)`,
-            }
-          : {}),
-      }}
+      style={
+        {
+          '--reader-zoom': String(contentZoom),
+          ...(customPalette.hasCustomBg ? { backgroundColor: customPalette.bgHex } : {}),
+          ...(activeCustomTextStyle ?? {}),
+          ...(readerAccent
+            ? {
+                '--color-sky-300': `color-mix(in oklab, ${readerAccent} 74%, white)`,
+                '--color-sky-400': readerAccent,
+                '--color-sky-500': `color-mix(in oklab, ${readerAccent} 88%, black)`,
+                '--color-sky-600': `color-mix(in oklab, ${readerAccent} 76%, black)`,
+              }
+            : {}),
+        } as React.CSSProperties
+      }
       onDragStart={(e) => {
         const el = e.target as HTMLElement | null;
         if (el?.closest?.('img, svg')) {
@@ -7564,7 +7762,7 @@ export const JapaneseNovelReaderModal: React.FC<
                       <span className={`font-bold ${themeStyle.mutedText}`}>
                         Ukuran Huruf (+/-)
                       </span>
-                      <span className="font-mono font-bold">{prefs.fontSize}px</span>
+                      <span ref={fontSizeReadoutRef} className="font-mono font-bold">{prefs.fontSize}px</span>
                     </div>
                     <div className="flex items-center gap-2">
                       <button
@@ -7576,15 +7774,22 @@ export const JapaneseNovelReaderModal: React.FC<
                       >
                         A-
                       </button>
-                      <input
-                        type="range"
+                      <FastRangeSlider
                         min={16}
                         max={72}
                         step={1}
                         value={prefs.fontSize}
-                        onChange={(e) =>
-                          updatePrefs({ fontSize: Number(e.target.value) })
-                        }
+                        ariaLabel="Ukuran Huruf"
+                        testId="reader-slider-font-size"
+                        onPreview={(v) => {
+                          if (fontSizeReadoutRef.current) {
+                            fontSizeReadoutRef.current.textContent = `${v}px`;
+                          }
+                          if (articleRef.current) {
+                            articleRef.current.style.fontSize = `${v}px`;
+                          }
+                        }}
+                        onCommit={(v) => updatePrefs({ fontSize: v })}
                         className="flex-1 h-2 accent-sky-400 cursor-pointer"
                       />
                       <button
@@ -7605,7 +7810,7 @@ export const JapaneseNovelReaderModal: React.FC<
                       <span className={`font-bold ${themeStyle.mutedText}`}>
                         Zoom konten (toolbar tetap)
                       </span>
-                      <span className="font-mono font-bold">
+                      <span ref={zoomReadoutRef} className="font-mono font-bold">
                         {Math.round(contentZoom * 100)}%
                       </span>
                     </div>
@@ -7617,15 +7822,25 @@ export const JapaneseNovelReaderModal: React.FC<
                       >
                         -
                       </button>
-                      <input
-                        type="range"
+                      <FastRangeSlider
                         min={60}
                         max={200}
                         step={5}
                         value={Math.round(contentZoom * 100)}
-                        onChange={(e) =>
-                          applyContentZoom(Number(e.target.value) / 100)
-                        }
+                        ariaLabel="Zoom Konten"
+                        testId="reader-slider-zoom"
+                        onPreview={(pct) => {
+                          if (zoomReadoutRef.current) {
+                            zoomReadoutRef.current.textContent = `${pct}%`;
+                          }
+                          if (readerRootRef.current) {
+                            readerRootRef.current.style.setProperty(
+                              '--reader-zoom',
+                              String(pct / 100)
+                            );
+                          }
+                        }}
+                        onCommit={(pct) => applyContentZoom(pct / 100)}
                         className="flex-1 h-2 accent-sky-400 cursor-pointer"
                       />
                       <button
@@ -7651,7 +7866,7 @@ export const JapaneseNovelReaderModal: React.FC<
                       <span className={`font-bold ${themeStyle.mutedText}`}>
                         Ketebalan Huruf (Font Weight)
                       </span>
-                      <span className="font-mono font-bold text-sky-400">
+                      <span ref={fontWeightReadoutRef} className="font-mono font-bold text-sky-400">
                         {prefs.fontWeight}{' '}
                         {prefs.fontWeight <= 300
                           ? '(Tipis)'
@@ -7676,15 +7891,32 @@ export const JapaneseNovelReaderModal: React.FC<
                       >
                         -
                       </button>
-                      <input
-                        type="range"
+                      <FastRangeSlider
                         min={200}
                         max={800}
                         step={50}
                         value={prefs.fontWeight}
-                        onChange={(e) =>
-                          updatePrefs({ fontWeight: Number(e.target.value) })
-                        }
+                        ariaLabel="Ketebalan Huruf"
+                        testId="reader-slider-font-weight"
+                        onPreview={(w) => {
+                          if (fontWeightReadoutRef.current) {
+                            const lbl =
+                              w <= 300
+                                ? '(Tipis)'
+                                : w <= 450
+                                  ? '(Normal)'
+                                  : w <= 550
+                                    ? '(Sedang)'
+                                    : w <= 650
+                                      ? '(SemiBold)'
+                                      : '(Tebal)';
+                            fontWeightReadoutRef.current.textContent = `${w} ${lbl}`;
+                          }
+                          if (articleRef.current) {
+                            articleRef.current.style.fontWeight = String(w);
+                          }
+                        }}
+                        onCommit={(w) => updatePrefs({ fontWeight: w })}
                         className="flex-1 h-2 accent-sky-400 cursor-pointer"
                       />
                       <button
@@ -7729,19 +7961,26 @@ export const JapaneseNovelReaderModal: React.FC<
                       <span className={`font-bold ${themeStyle.mutedText}`}>
                         Jarak Baris
                       </span>
-                      <span className="font-mono font-bold">
+                      <span ref={lineHeightReadoutRef} className="font-mono font-bold">
                         {prefs.lineHeight.toFixed(2)}x
                       </span>
                     </div>
-                    <input
-                      type="range"
+                    <FastRangeSlider
                       min={1.35}
                       max={2.4}
                       step={0.05}
                       value={prefs.lineHeight}
-                      onChange={(e) =>
-                        updatePrefs({ lineHeight: Number(e.target.value) })
-                      }
+                      ariaLabel="Jarak Baris"
+                      testId="reader-slider-line-height"
+                      onPreview={(v) => {
+                        if (lineHeightReadoutRef.current) {
+                          lineHeightReadoutRef.current.textContent = `${v.toFixed(2)}x`;
+                        }
+                        if (articleRef.current) {
+                          articleRef.current.style.lineHeight = String(v);
+                        }
+                      }}
+                      onCommit={(v) => updatePrefs({ lineHeight: v })}
                       className="w-full h-2 accent-sky-400 cursor-pointer"
                     />
                   </div>
@@ -7752,20 +7991,32 @@ export const JapaneseNovelReaderModal: React.FC<
                       <span className={`font-bold ${themeStyle.mutedText}`}>
                         Jarak Paragraf
                       </span>
-                      <span className="font-mono font-bold">
+                      <span ref={paraSpacingReadoutRef} className="font-mono font-bold">
                         {prefs.paragraphSpacing.toFixed(2)}em
                       </span>
                     </div>
-                    <input
-                      type="range"
+                    <FastRangeSlider
                       min={0}
                       max={1.2}
                       step={0.05}
                       value={prefs.paragraphSpacing}
-                      onChange={(e) =>
+                      ariaLabel="Jarak Paragraf"
+                      testId="reader-slider-paragraph-spacing"
+                      onPreview={(raw) => {
+                        const v = Math.round(raw * 100) / 100;
+                        if (paraSpacingReadoutRef.current) {
+                          paraSpacingReadoutRef.current.textContent = `${v.toFixed(2)}em`;
+                        }
+                        if (articleRef.current) {
+                          articleRef.current.style.setProperty(
+                            '--jp-para-gap',
+                            `${v}em`
+                          );
+                        }
+                      }}
+                      onCommit={(raw) =>
                         updatePrefs({
-                          paragraphSpacing:
-                            Math.round(Number(e.target.value) * 100) / 100,
+                          paragraphSpacing: Math.round(raw * 100) / 100,
                         })
                       }
                       className="w-full h-2 accent-sky-400 cursor-pointer"
@@ -7800,7 +8051,7 @@ export const JapaneseNovelReaderModal: React.FC<
                       <span className={`font-bold ${themeStyle.mutedText}`}>
                         Jarak Huruf
                       </span>
-                      <span className="font-mono font-bold">
+                      <span ref={letterSpacingReadoutRef} className="font-mono font-bold">
                         {prefs.letterSpacing.toFixed(2)}em
                       </span>
                     </div>
@@ -7819,16 +8070,25 @@ export const JapaneseNovelReaderModal: React.FC<
                       >
                         -
                       </button>
-                      <input
-                        type="range"
+                      <FastRangeSlider
                         min={-0.02}
                         max={0.3}
                         step={0.01}
                         value={prefs.letterSpacing}
-                        onChange={(e) =>
+                        ariaLabel="Jarak Huruf"
+                        testId="reader-slider-letter-spacing"
+                        onPreview={(raw) => {
+                          const v = Math.round(raw * 100) / 100;
+                          if (letterSpacingReadoutRef.current) {
+                            letterSpacingReadoutRef.current.textContent = `${v.toFixed(2)}em`;
+                          }
+                          if (articleRef.current) {
+                            articleRef.current.style.letterSpacing = `${v}em`;
+                          }
+                        }}
+                        onCommit={(raw) =>
                           updatePrefs({
-                            letterSpacing:
-                              Math.round(Number(e.target.value) * 100) / 100,
+                            letterSpacing: Math.round(raw * 100) / 100,
                           })
                         }
                         className="flex-1 h-2 accent-sky-400 cursor-pointer"
