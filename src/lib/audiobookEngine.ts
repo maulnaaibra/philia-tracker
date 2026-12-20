@@ -1200,6 +1200,62 @@ Format:
   }
 }
 
+async function aiFetchWithNetworkError(
+  url: string,
+  init: RequestInit,
+  providerLabel: string
+): Promise<Response> {
+  try {
+    return await fetch(url, init);
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') throw err;
+    if (err instanceof AiTutorError) throw err;
+    const raw = err instanceof Error ? err.message : String(err ?? '');
+    if (
+      !/failed to fetch|networkerror|load failed|network request failed|fetch failed/i.test(
+        raw
+      )
+    ) {
+      throw err;
+    }
+
+    let host = '';
+    let pathname = '';
+    let protocol = '';
+    try {
+      const parsed = new URL(url);
+      host = parsed.hostname;
+      pathname = parsed.pathname;
+      protocol = parsed.protocol;
+    } catch {
+      // URL tidak valid ditangani saat validasi Base URL.
+    }
+
+    const isOpenCodeZen =
+      /(^|\.)opencode\.ai$/i.test(host) && /^\/zen(\/|$)/i.test(pathname);
+    if (isOpenCodeZen) {
+      throw new AiTutorError(
+        'Endpoint OpenCode (opencode.ai/zen) tidak bisa dipanggil langsung dari browser: preflight CORS-nya ditolak dan server mewajibkan sesi OpenCode. Pindah ke tab "Akun AI" (login OpenRouter 1-klik) atau "Gemini" (API Key gratis), lalu simpan.',
+        { isAuthError: true }
+      );
+    }
+
+    const isMixedContent =
+      typeof window !== 'undefined' &&
+      window.location.protocol === 'https:' &&
+      protocol === 'http:';
+    if (isMixedContent) {
+      throw new AiTutorError(
+        `Base URL ${host || url} memakai http:// padahal halaman ini https://. Browser memblokir mixed content (Failed to fetch). Gunakan https:// atau endpoint lokal dari perangkat yang sama.`
+      );
+    }
+
+    throw new AiTutorError(
+      `Gagal terhubung ke ${providerLabel}${host ? ` (${host})` : ''}: "${raw}". Penyebab umum: tidak ada koneksi internet, Base URL salah, atau endpoint menolak CORS dari browser. Buka "Ubah / Cek API Key" lalu gunakan OpenRouter (1-klik) atau Gemini (API Key gratis).`
+    );
+  }
+}
+
 async function readApiErrorMessage(res: Response): Promise<string> {
   try {
     const data = (await res.json()) as {
@@ -1304,7 +1360,7 @@ export async function discoverAvailableGeminiModels(
     return cached.models;
   }
 
-  const res = await fetch(
+  const res = await aiFetchWithNetworkError(
     'https://generativelanguage.googleapis.com/v1beta/models?pageSize=100',
     {
       method: 'GET',
@@ -1312,7 +1368,8 @@ export async function discoverAvailableGeminiModels(
       headers: {
         'x-goog-api-key': cleanKey,
       },
-    }
+    },
+    'Gemini AI'
   );
 
   if (!res.ok) {
@@ -1609,25 +1666,29 @@ export async function askJapaneseAiTutor(
           )}:generateContent`;
 
       const sendGeminiFetch = (includeZeroThinking: boolean) =>
-        fetch(endpoint, {
-          method: 'POST',
-          signal: params.signal,
-          headers: {
-            'Content-Type': 'application/json',
-            'x-goog-api-key': geminiKey,
-          },
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: systemPrompt }] },
-            contents,
-            generationConfig: {
-              temperature: 0.3,
-              maxOutputTokens: 700,
-              ...(includeZeroThinking
-                ? { thinkingConfig: { thinkingBudget: 0 } }
-                : {}),
+        aiFetchWithNetworkError(
+          endpoint,
+          {
+            method: 'POST',
+            signal: params.signal,
+            headers: {
+              'Content-Type': 'application/json',
+              'x-goog-api-key': geminiKey,
             },
-          }),
-        });
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: systemPrompt }] },
+              contents,
+              generationConfig: {
+                temperature: 0.3,
+                maxOutputTokens: 700,
+                ...(includeZeroThinking
+                  ? { thinkingConfig: { thinkingBudget: 0 } }
+                  : {}),
+              },
+            }),
+          },
+          'Gemini AI'
+        );
 
       const tryZeroThinking = !modelsWithoutThinkingBudget.has(modelId);
       let res = await sendGeminiFetch(tryZeroThinking);
@@ -1731,33 +1792,37 @@ export async function askJapaneseAiTutor(
       DEFAULT_AI_TTS_SETTINGS.openrouterModel;
     const useStream = Boolean(params.onChunk);
 
-    const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-      method: 'POST',
-      signal: params.signal,
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${orKey}`,
-        'HTTP-Referer':
-          typeof window !== 'undefined'
-            ? window.location.origin
-            : 'https://philiatracker.my.id',
-        'X-Title': 'Philia Tracker',
+    const res = await aiFetchWithNetworkError(
+      'https://openrouter.ai/api/v1/chat/completions',
+      {
+        method: 'POST',
+        signal: params.signal,
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${orKey}`,
+          'HTTP-Referer':
+            typeof window !== 'undefined'
+              ? window.location.origin
+              : 'https://philiatracker.my.id',
+          'X-Title': 'Philia Tracker',
+        },
+        body: JSON.stringify({
+          model: orModel,
+          messages: [
+            { role: 'system', content: systemPrompt },
+            ...normalizedHistory.map((m) => ({
+              role: m.role,
+              content: m.content,
+            })),
+            { role: 'user', content: currentPrompt },
+          ],
+          temperature: 0.3,
+          max_tokens: 700,
+          ...(useStream ? { stream: true } : {}),
+        }),
       },
-      body: JSON.stringify({
-        model: orModel,
-        messages: [
-          { role: 'system', content: systemPrompt },
-          ...normalizedHistory.map((m) => ({
-            role: m.role,
-            content: m.content,
-          })),
-          { role: 'user', content: currentPrompt },
-        ],
-        temperature: 0.3,
-        max_tokens: 700,
-        ...(useStream ? { stream: true } : {}),
-      }),
-    });
+      'OpenRouter'
+    );
 
     if (!res.ok) {
       const detail = await readApiErrorMessage(res);
@@ -1808,6 +1873,30 @@ export async function askJapaneseAiTutor(
   const chatModel =
     params.settings.openaiChatModel.trim() || DEFAULT_AI_TTS_SETTINGS.openaiChatModel;
 
+  try {
+    const parsedBase = new URL(baseUrl);
+    if (parsedBase.protocol !== 'http:' && parsedBase.protocol !== 'https:') {
+      throw new Error('protocol');
+    }
+  } catch {
+    throw new AiTutorError(
+      `Base URL "${baseUrl}" tidak valid. Contoh yang benar: https://api.openai.com/v1 (harus diawali http:// atau https://).`,
+      { isAuthError: true }
+    );
+  }
+
+  let providerLabel = 'OpenAI-compatible API';
+  try {
+    const host = new URL(baseUrl).hostname.replace(/^api\./, '');
+    if (host.includes('openai.com')) providerLabel = 'OpenAI';
+    else if (host.includes('openrouter.ai')) providerLabel = 'OpenRouter';
+    else if (host.includes('groq.com')) providerLabel = 'Groq';
+    else if (host.includes('deepseek.com')) providerLabel = 'DeepSeek';
+    else providerLabel = host;
+  } catch {
+    // sudah divalidasi di atas
+  }
+
   const useOpenAiStream = Boolean(params.onChunk);
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -1815,22 +1904,26 @@ export async function askJapaneseAiTutor(
   if (openaiKey) {
     headers.Authorization = `Bearer ${openaiKey}`;
   }
-  const res = await fetch(`${baseUrl}/chat/completions`, {
-    method: 'POST',
-    signal: params.signal,
-    headers,
-    body: JSON.stringify({
-      model: chatModel,
-      messages: [
-        { role: 'system', content: systemPrompt },
-        ...normalizedHistory.map((m) => ({ role: m.role, content: m.content })),
-        { role: 'user', content: currentPrompt },
-      ],
-      temperature: 0.3,
-      max_tokens: 700,
-      ...(useOpenAiStream ? { stream: true } : {}),
-    }),
-  });
+  const res = await aiFetchWithNetworkError(
+    `${baseUrl}/chat/completions`,
+    {
+      method: 'POST',
+      signal: params.signal,
+      headers,
+      body: JSON.stringify({
+        model: chatModel,
+        messages: [
+          { role: 'system', content: systemPrompt },
+          ...normalizedHistory.map((m) => ({ role: m.role, content: m.content })),
+          { role: 'user', content: currentPrompt },
+        ],
+        temperature: 0.3,
+        max_tokens: 700,
+        ...(useOpenAiStream ? { stream: true } : {}),
+      }),
+    },
+    providerLabel
+  );
 
   if (!res.ok) {
     const detail = await readApiErrorMessage(res);
