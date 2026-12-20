@@ -956,6 +956,29 @@ html[data-custom-text="true"] :is(#root, [data-mobile-bottom-nav="true"], [data-
 /* ============================================================================
    NATIVE-DOM JAPANESE NOVEL READER (100% Yomitan / Sentence Mining Friendly)
    ============================================================================ */
+/* Lock background page & free Dashboard GPU/paint layers on iOS Safari while Reader is open */
+html[data-reader-open="true"],
+html[data-reader-open="true"] body {
+  overflow: hidden !important;
+  overscroll-behavior: none !important;
+}
+
+html[data-reader-open="true"] [data-dashboard-shell="true"] {
+  visibility: hidden !important;
+  pointer-events: none !important;
+  content-visibility: hidden !important;
+}
+
+/* Disable expensive per-frame backdrop-blur compositing over active reading viewport on mobile / touch / iOS devices */
+@media (hover: none), (pointer: coarse), (max-width: 767px) {
+  [data-novel-reader="true"] .backdrop-blur-md,
+  [data-novel-reader="true"] .backdrop-blur-sm,
+  [data-novel-reader="true"] .backdrop-blur-xs {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+}
+
 .jp-scroll-viewport-vertical {
   display: flex;
   flex-direction: column;
@@ -968,8 +991,17 @@ html[data-custom-text="true"] :is(#root, [data-mobile-bottom-nav="true"], [data-
   text-orientation: mixed;
   overflow-x: auto;
   overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-x;
   width: 100%;
   height: 100%;
+}
+
+.jp-continuous-scroller {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
 }
 
 .jp-continuous-scroller::-webkit-scrollbar {
@@ -1067,6 +1099,16 @@ html[data-custom-text="true"] :is(#root, [data-mobile-bottom-nav="true"], [data-
 
 .jp-chapter-section {
   position: relative;
+}
+
+.jp-scroll-viewport-vertical .jp-chapter-section {
+  contain: layout style;
+}
+
+.jp-continuous-scroller .jp-chapter-section {
+  contain: layout style;
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 2400px;
 }
 
 .jp-chapter-section p {
@@ -1382,11 +1424,11 @@ html[data-custom-text="true"] :is(#root, [data-mobile-bottom-nav="true"], [data-
 
 .jp-sync-block {
   border-radius: 0.45rem;
-  transition: background-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .jp-audio-clickable .jp-sync-block {
   cursor: pointer;
+  transition: background-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .jp-audio-clickable .jp-sync-block:hover {

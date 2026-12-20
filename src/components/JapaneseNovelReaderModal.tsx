@@ -776,44 +776,95 @@ function formatFocusAudioTime(sec: number): string {
 
 const PAGE_GAP = 48;
 
+function computeChapterWindow(
+  totalChapters: number,
+  totalChars: number,
+  anchorChapter: number
+): { start: number; end: number } {
+  if (totalChapters <= 0) return { start: 0, end: 0 };
+  if (totalChapters <= 4 && totalChars <= 28_000) {
+    return { start: 0, end: totalChapters - 1 };
+  }
+  const clamped = Math.max(0, Math.min(totalChapters - 1, anchorChapter));
+  return {
+    start: Math.max(0, clamped - 1),
+    end: Math.min(totalChapters - 1, clamped + 1),
+  };
+}
+
 const ChapterSectionBlock: React.FC<{
   idx: number;
   title: string;
   html: string;
   showDivider: boolean;
-}> = React.memo(({ idx, title, html, showDivider }) => (
-  <section data-chapter-index={idx} className="jp-chapter-section">
-    {showDivider && (
-      <div className="jp-chapter-divider" aria-label={`Bab ${idx + 1}: ${title}`}>
-        <span className="jp-chapter-badge">
-          <span>Bab {idx + 1}</span>
-          {title && <span className="opacity-80">• {title}</span>}
-        </span>
-      </div>
-    )}
-    <div dangerouslySetInnerHTML={{ __html: sanitizeBookHtml(html) }} />
-  </section>
-));
+}> = React.memo(({ idx, title, html, showDivider }) => {
+  const sanitizedMarkup = useMemo(
+    () => ({ __html: sanitizeBookHtml(html) }),
+    [html]
+  );
+  return (
+    <section data-chapter-index={idx} className="jp-chapter-section">
+      {showDivider && (
+        <div
+          className="jp-chapter-divider"
+          aria-label={`Bab ${idx + 1}: ${title}`}
+        >
+          <span className="jp-chapter-badge">
+            <span>Bab {idx + 1}</span>
+            {title && <span className="opacity-80">• {title}</span>}
+          </span>
+        </div>
+      )}
+      <div dangerouslySetInnerHTML={sanitizedMarkup} />
+    </section>
+  );
+});
 
 const BookChaptersContent: React.FC<{
   chapters: StoredNovelChapter[];
+  startIndex: number;
+  totalChapters: number;
   showChapterDividers: boolean;
-}> = React.memo(({ chapters, showChapterDividers }) => {
-  const showDivs = showChapterDividers && chapters.length > 1;
-  return (
-    <>
-      {chapters.map((ch, idx) => (
-        <ChapterSectionBlock
-          key={ch.id || `ch-${idx}`}
-          idx={idx}
-          title={ch.title}
-          html={ch.html}
-          showDivider={showDivs}
-        />
-      ))}
-    </>
-  );
-});
+  onLoadPrevChapter?: () => void;
+}> = React.memo(
+  ({
+    chapters,
+    startIndex,
+    totalChapters,
+    showChapterDividers,
+    onLoadPrevChapter,
+  }) => {
+    const showDivs = showChapterDividers && totalChapters > 1;
+    return (
+      <>
+        {startIndex > 0 && onLoadPrevChapter && (
+          <div className="jp-chapter-divider">
+            <button
+              type="button"
+              data-testid="reader-load-prev-chapter"
+              onClick={onLoadPrevChapter}
+              className="jp-chapter-badge cursor-pointer hover:opacity-100 opacity-90 transition"
+            >
+              <span>← Baca Bab Sebelumnya (Bab {startIndex})</span>
+            </button>
+          </div>
+        )}
+        {chapters.map((ch, offset) => {
+          const actualIdx = startIndex + offset;
+          return (
+            <ChapterSectionBlock
+              key={ch.id || `ch-${actualIdx}`}
+              idx={actualIdx}
+              title={ch.title}
+              html={ch.html}
+              showDivider={showDivs}
+            />
+          );
+        })}
+      </>
+    );
+  }
+);
 
 function syncVocabTokensInContainer(
   container: HTMLElement | null,
@@ -1149,9 +1200,17 @@ export const JapaneseNovelReaderModal: React.FC<
   const [isFullscreen, setIsFullscreen] = useState(false);
 
   const [scrollPct, setScrollPct] = useState(0);
-  const [preciseScrollRatio, setPreciseScrollRatio] = useState(0);
   const [bookBarPct, setBookBarPct] = useState(0);
   const [pagedWidthPx, setPagedWidthPx] = useState(0);
+  const [chapterWindow, setChapterWindow] = useState<{
+    start: number;
+    end: number;
+  }>({ start: 0, end: 0 });
+  const chapterWindowRef = useRef<{ start: number; end: number }>({
+    start: 0,
+    end: 0,
+  });
+  chapterWindowRef.current = chapterWindow;
   const [explicitJumpToken, setExplicitJumpToken] = useState(0);
   const [pageInfo, setPageInfo] = useState<{ current: number; total: number }>({
     current: 1,
@@ -1179,6 +1238,10 @@ export const JapaneseNovelReaderModal: React.FC<
   const trackerSyncedSecRef = useRef(0);
   const trackerSyncedCharsRef = useRef(0);
   const scrollRafRef = useRef<number | null>(null);
+  const scrollThrottleTimerRef = useRef<number | null>(null);
+  const scrollSettleTimerRef = useRef<number | null>(null);
+  const lastScrollSyncAtRef = useRef<number>(0);
+  const lastIdbProgressWriteAtRef = useRef<number>(0);
   const pendingTokenWindowAnchorRef = useRef<{
     chapterIndex: number;
     offset: number;
@@ -1323,6 +1386,13 @@ export const JapaneseNovelReaderModal: React.FC<
             chapterRatio: initRatio,
           }
         : null;
+      const initWin = computeChapterWindow(
+        loaded?.chapters.length ?? 0,
+        loaded?.totalChars ?? 0,
+        initChapter
+      );
+      chapterWindowRef.current = initWin;
+      setChapterWindow(initWin);
       setExplicitJumpToken((t) => t + 1);
       setActiveKey(loaded?.storageKey ?? resolvedKey);
       setYatsuInput(yatsuLinks[loaded?.storageKey ?? resolvedKey] ?? '');
@@ -1542,6 +1612,13 @@ export const JapaneseNovelReaderModal: React.FC<
             : prev
         );
       } else if (prevPrefs.readingMode === 'vn' && modeChanged) {
+        const nextWin = computeChapterWindow(
+          curBook.chapters.length,
+          curBook.totalChars,
+          clampedChap
+        );
+        chapterWindowRef.current = nextWin;
+        setChapterWindow(nextWin);
         setExplicitJumpToken((t) => t + 1);
       }
     }
@@ -1767,6 +1844,49 @@ export const JapaneseNovelReaderModal: React.FC<
     }
   };
 
+  const effectivePagedWidthPx =
+    prefs.readingMode === 'paginated' ? pagedWidthPx : 0;
+
+  const recordLiveReadCharsDelta = useCallback(
+    (curBook: StoredNovelBook, chapterIndex: number, chapterRatio: number) => {
+      if (loadingBookRef.current) return;
+      const safeChap = Math.max(
+        0,
+        Math.min(curBook.chapters.length - 1, chapterIndex)
+      );
+      let charsBefore = 0;
+      for (let i = 0; i < safeChap; i++) {
+        charsBefore += curBook.chapters[i]?.charCount ?? 0;
+      }
+      const activeChChars = curBook.chapters[safeChap]?.charCount ?? 0;
+      const clampedRatio = Math.min(1, Math.max(0, chapterRatio || 0));
+      const curChars = Math.min(
+        curBook.totalChars,
+        charsBefore + Math.round(activeChChars * clampedRatio)
+      );
+      if (
+        Date.now() < suppressSpeedUntilRef.current ||
+        restoringScrollRef.current
+      ) {
+        lastReadCharsSnapshotRef.current = curChars;
+        return;
+      }
+      if (lastReadCharsSnapshotRef.current === null) {
+        lastReadCharsSnapshotRef.current = curChars;
+        return;
+      }
+      const delta = curChars - lastReadCharsSnapshotRef.current;
+      lastReadCharsSnapshotRef.current = curChars;
+      if (delta > 0 && delta <= 9000) {
+        sessionCharsReadRef.current += delta;
+        lastActivityAtRef.current = Date.now();
+        isUserIdleRef.current = false;
+        notifyLiveStats();
+      }
+    },
+    [notifyLiveStats]
+  );
+
   const computeScrollMetrics = useCallback(() => {
     const el = scrollContainerRef.current;
     const article = articleRef.current;
@@ -1825,7 +1945,7 @@ export const JapaneseNovelReaderModal: React.FC<
     } else if (isPaginated) {
       const pageW = Math.max(
         200,
-        pagedWidthPx ||
+        effectivePagedWidthPx ||
           Math.floor(el.getBoundingClientRect().width) ||
           el.clientWidth
       );
@@ -1966,8 +2086,38 @@ export const JapaneseNovelReaderModal: React.FC<
       }
     }
 
+    if (curBook && curBook.chapters.length > 0 && curBook.totalChars > 0) {
+      let charsBefore = 0;
+      for (let i = 0; i < chapterIndex; i++) {
+        charsBefore += curBook.chapters[i]?.charCount ?? 0;
+      }
+      const activeChChars = curBook.chapters[chapterIndex]?.charCount ?? 0;
+      const exactRead = charsBefore + activeChChars * ratio;
+      bookRatio = Math.min(1, Math.max(0, exactRead / curBook.totalChars));
+
+      const win = chapterWindowRef.current;
+      if (win.start > 0 || win.end < curBook.chapters.length - 1) {
+        let mountedChars = 0;
+        for (let i = win.start; i <= Math.min(curBook.chapters.length - 1, win.end); i++) {
+          mountedChars += curBook.chapters[i]?.charCount ?? 0;
+        }
+        if (mountedChars > 0) {
+          const estTotal = Math.max(
+            total,
+            Math.round((total * curBook.totalChars) / mountedChars)
+          );
+          const estCurrent = Math.min(
+            estTotal,
+            Math.max(1, Math.round(bookRatio * (estTotal - 1)) + 1)
+          );
+          total = estTotal;
+          current = estCurrent;
+        }
+      }
+    }
+
     return { ratio, bookRatio, chapterIndex, current, total };
-  }, [pagedWidthPx]);
+  }, [effectivePagedWidthPx]);
 
   const scrollToChapterPosition = useCallback(
     (chapterIndex: number, chapterRatio = 0) => {
@@ -2067,7 +2217,7 @@ export const JapaneseNovelReaderModal: React.FC<
         const span = Math.max(0, secEnd - secStart);
         const pageW = Math.max(
           200,
-          pagedWidthPx || Math.floor(vpRect.width) || el.clientWidth
+          effectivePagedWidthPx || Math.floor(vpRect.width) || el.clientWidth
         );
         const stride = pageW + PAGE_GAP;
         const usableSpan =
@@ -2104,7 +2254,7 @@ export const JapaneseNovelReaderModal: React.FC<
       );
       el.scrollTop = targetTop;
     },
-    [pagedWidthPx]
+    [effectivePagedWidthPx]
   );
 
   const syncProgressFromViewport = useCallback(
@@ -2116,21 +2266,36 @@ export const JapaneseNovelReaderModal: React.FC<
       const clampedChap = Math.max(0, Math.min(maxChapIdx, metrics.chapterIndex));
       const clampedRatio = Math.min(1, Math.max(0, metrics.ratio));
 
-      setScrollPct(Math.round(clampedRatio * 100));
-      setPreciseScrollRatio(Math.round(clampedRatio * 10000) / 10000);
-      setBookBarPct(Math.round(metrics.bookRatio * 100));
+      const nextScrollPct = Math.round(clampedRatio * 100);
+      const nextBookBarPct = Math.round(metrics.bookRatio * 100);
+      setScrollPct((prev) => (prev === nextScrollPct ? prev : nextScrollPct));
+      setBookBarPct((prev) => (prev === nextBookBarPct ? prev : nextBookBarPct));
       setPageInfo((prev) =>
         prev.current === metrics.current && prev.total === metrics.total
           ? prev
           : { current: metrics.current, total: metrics.total }
       );
 
+      let chapterChanged = false;
       if (updateLiveRefs) {
         const prevLiveChap = liveChapterRef.current;
         liveChapterRef.current = clampedChap;
         liveScrollRatioRef.current = clampedRatio;
+        recordLiveReadCharsDelta(curBook, clampedChap, clampedRatio);
+
+        // Seamless forward chapter window expansion (appending at end never shifts scroll position!)
+        const curWin = chapterWindowRef.current;
+        if (clampedChap >= curWin.end && curWin.end < maxChapIdx) {
+          const nextWin = {
+            start: curWin.start,
+            end: Math.min(maxChapIdx, clampedChap + 1),
+          };
+          chapterWindowRef.current = nextWin;
+          setChapterWindow(nextWin);
+        }
 
         if (prevLiveChap !== clampedChap) {
+          chapterChanged = true;
           if (
             (prefsRef.current.textColorMode !== 'off' ||
               prefsRef.current.wordUnderline) &&
@@ -2173,6 +2338,9 @@ export const JapaneseNovelReaderModal: React.FC<
       const snapKey = curBook.storageKey;
       const snapBook = curBook;
       const snapVnIdx = vnIndexRef.current;
+      const shouldWriteIdb =
+        chapterChanged ||
+        Date.now() - lastIdbProgressWriteAtRef.current >= 12_000;
       progressTimerRef.current = window.setTimeout(() => {
         progressTimerRef.current = null;
         if (loadingBookRef.current || hasSavedOnCloseRef.current) return;
@@ -2190,15 +2358,20 @@ export const JapaneseNovelReaderModal: React.FC<
           bookmarks: snapBook.bookmarks ?? [],
           updatedAt: Date.now(),
         });
-        void updateStoredNovelProgress(
-          snapKey,
-          clampedChap,
-          clampedRatio,
-          snapVnIdx
-        );
-      }, 250);
+        // Avoid rewriting the entire multi-MB EPUB blob in IndexedDB every 250ms on iOS Safari;
+        // localStorage mirror already persists immediately and IndexedDB flushes every ~12s, on chapter change, or on close.
+        if (shouldWriteIdb) {
+          lastIdbProgressWriteAtRef.current = Date.now();
+          void updateStoredNovelProgress(
+            snapKey,
+            clampedChap,
+            clampedRatio,
+            snapVnIdx
+          );
+        }
+      }, 350);
     },
-    [computeScrollMetrics]
+    [computeScrollMetrics, recordLiveReadCharsDelta]
   );
 
   const runPaperCurl = useCallback(
@@ -2577,6 +2750,13 @@ export const JapaneseNovelReaderModal: React.FC<
       liveScrollRatioRef.current = targetRatio;
       vnIndexRef.current = targetVn;
       userInteractedSinceRestoreRef.current = false;
+      const nextWin = computeChapterWindow(
+        book.chapters.length,
+        book.totalChars,
+        clamped
+      );
+      chapterWindowRef.current = nextWin;
+      setChapterWindow(nextWin);
       setExplicitJumpToken((t) => t + 1);
 
       const updated: StoredNovelBook = {
@@ -2590,7 +2770,6 @@ export const JapaneseNovelReaderModal: React.FC<
       setBook(updated);
       setVnIndex(targetVn);
       setScrollPct(Math.round(targetRatio * 100));
-      setPreciseScrollRatio(Math.round(targetRatio * 10000) / 10000);
       setShowToc(false);
       setShowBacklog(false);
       setSelectedSentence('');
@@ -2769,13 +2948,13 @@ export const JapaneseNovelReaderModal: React.FC<
     prefs.paragraphSpacing,
     prefs.cleanMode,
     prefs.indentParagraphs,
-    pagedWidthPx,
+    effectivePagedWidthPx,
   ]);
 
   // Restore scroll position cleanly on explicit navigation or layout reflow (never on passive scroll)
   useEffect(() => {
     if (loadingBook || !book || prefs.readingMode === 'vn') return;
-    if (prefs.readingMode === 'paginated' && pagedWidthPx <= 0) return;
+    if (prefs.readingMode === 'paginated' && effectivePagedWidthPx <= 0) return;
     const el = scrollContainerRef.current;
     if (!el) return;
 
@@ -2783,10 +2962,27 @@ export const JapaneseNovelReaderModal: React.FC<
     let raf1 = 0;
     let raf2 = 0;
     let raf3 = 0;
+    const restoreStartedAt = Date.now();
+    let restoredLeft = 0;
+    let restoredTop = 0;
 
     const applyRestore = (isFontReanchor: boolean) => {
       if (cancelled) return;
-      if (isFontReanchor && userInteractedSinceRestoreRef.current) return;
+      if (isFontReanchor) {
+        if (
+          userInteractedSinceRestoreRef.current ||
+          Date.now() - restoreStartedAt > 2500
+        ) {
+          return;
+        }
+        // Never yank if the user already scrolled away from initial restored position
+        if (
+          Math.abs(el.scrollLeft - restoredLeft) > 8 ||
+          Math.abs(el.scrollTop - restoredTop) > 8
+        ) {
+          return;
+        }
+      }
       const jumpTarget = isFontReanchor ? null : pendingJumpTargetRef.current;
       if (!isFontReanchor) {
         pendingJumpTargetRef.current = null;
@@ -2813,6 +3009,10 @@ export const JapaneseNovelReaderModal: React.FC<
       }
 
       scrollToChapterPosition(targetChapter, targetRatio);
+      if (!isFontReanchor) {
+        restoredLeft = el.scrollLeft;
+        restoredTop = el.scrollTop;
+      }
       const m = computeScrollMetrics();
       setScrollPct(Math.round(targetRatio * 100));
       setBookBarPct(Math.round(m.bookRatio * 100));
@@ -2865,7 +3065,7 @@ export const JapaneseNovelReaderModal: React.FC<
     prefs.paragraphSpacing,
     prefs.cleanMode,
     prefs.indentParagraphs,
-    pagedWidthPx,
+    effectivePagedWidthPx,
     scrollToChapterPosition,
     computeScrollMetrics,
   ]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -2980,6 +3180,12 @@ export const JapaneseNovelReaderModal: React.FC<
         const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
         const scrolled = Math.abs(el.scrollLeft);
         if (scrolled >= maxScroll - 4) {
+          if (chapterWindowRef.current.end < book.chapters.length - 1) {
+            handleSwitchChapter(chapterWindowRef.current.end + 1, {
+              natural: true,
+            });
+            return;
+          }
           void markCurrentBookCompleted(true, true);
           return;
         }
@@ -2997,13 +3203,19 @@ export const JapaneseNovelReaderModal: React.FC<
 
       const pageW = Math.max(
         200,
-        pagedWidthPx ||
+        effectivePagedWidthPx ||
           Math.floor(el.getBoundingClientRect().width) ||
           el.clientWidth
       );
       const stride = pageW + PAGE_GAP;
       const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
       if (el.scrollLeft >= maxScroll - 4) {
+        if (chapterWindowRef.current.end < book.chapters.length - 1) {
+          handleSwitchChapter(chapterWindowRef.current.end + 1, {
+            natural: true,
+          });
+          return;
+        }
         void markCurrentBookCompleted(true, true);
         return;
       }
@@ -3017,6 +3229,12 @@ export const JapaneseNovelReaderModal: React.FC<
       const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
       const scrolled = Math.abs(el.scrollLeft);
       if (scrolled >= maxScroll - 18) {
+        if (chapterWindowRef.current.end < book.chapters.length - 1) {
+          handleSwitchChapter(chapterWindowRef.current.end + 1, {
+            natural: true,
+          });
+          return;
+        }
         void markCurrentBookCompleted(true, true);
         return;
       }
@@ -3027,6 +3245,12 @@ export const JapaneseNovelReaderModal: React.FC<
 
     const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight);
     if (el.scrollTop >= maxScroll - 18) {
+      if (chapterWindowRef.current.end < book.chapters.length - 1) {
+        handleSwitchChapter(chapterWindowRef.current.end + 1, {
+          natural: true,
+        });
+        return;
+      }
       void markCurrentBookCompleted(true, true);
       return;
     }
@@ -3100,6 +3324,12 @@ export const JapaneseNovelReaderModal: React.FC<
         const stride = Math.max(200, Math.round(clientW * 0.92));
         const scrolled = Math.abs(el.scrollLeft);
         if (scrolled <= 4) {
+          if (chapterWindowRef.current.start > 0) {
+            handleSwitchChapter(chapterWindowRef.current.start - 1, {
+              jumpToEnd: true,
+            });
+            return;
+          }
           toast('Ini halaman pertama buku ini.');
           return;
         }
@@ -3117,12 +3347,18 @@ export const JapaneseNovelReaderModal: React.FC<
 
       const pageW = Math.max(
         200,
-        pagedWidthPx ||
+        effectivePagedWidthPx ||
           Math.floor(el.getBoundingClientRect().width) ||
           el.clientWidth
       );
       const stride = pageW + PAGE_GAP;
       if (el.scrollLeft <= 4) {
+        if (chapterWindowRef.current.start > 0) {
+          handleSwitchChapter(chapterWindowRef.current.start - 1, {
+            jumpToEnd: true,
+          });
+          return;
+        }
         toast('Ini halaman pertama buku ini.');
         return;
       }
@@ -3135,6 +3371,12 @@ export const JapaneseNovelReaderModal: React.FC<
     if (prefs.writingMode === 'vertical') {
       const scrolled = Math.abs(el.scrollLeft);
       if (scrolled <= 18) {
+        if (chapterWindowRef.current.start > 0) {
+          handleSwitchChapter(chapterWindowRef.current.start - 1, {
+            jumpToEnd: true,
+          });
+          return;
+        }
         toast('Ini bagian awal buku ini.');
         return;
       }
@@ -3144,6 +3386,12 @@ export const JapaneseNovelReaderModal: React.FC<
     }
 
     if (el.scrollTop <= 18) {
+      if (chapterWindowRef.current.start > 0) {
+        handleSwitchChapter(chapterWindowRef.current.start - 1, {
+          jumpToEnd: true,
+        });
+        return;
+      }
       toast('Ini bagian awal buku ini.');
       return;
     }
@@ -3610,6 +3858,13 @@ export const JapaneseNovelReaderModal: React.FC<
           chapterIndex: initChapter,
           chapterRatio: initRatio,
         };
+        const initWin = computeChapterWindow(
+          lastParsed.chapters.length,
+          lastParsed.totalChars,
+          initChapter
+        );
+        chapterWindowRef.current = initWin;
+        setChapterWindow(initWin);
         setExplicitJumpToken((t) => t + 1);
         setActiveKey(lastParsed.storageKey);
         setLastOpenedNovelKey(lastParsed.storageKey);
@@ -3723,6 +3978,14 @@ export const JapaneseNovelReaderModal: React.FC<
         window.cancelAnimationFrame(scrollRafRef.current);
         scrollRafRef.current = null;
       }
+      if (scrollThrottleTimerRef.current !== null) {
+        window.clearTimeout(scrollThrottleTimerRef.current);
+        scrollThrottleTimerRef.current = null;
+      }
+      if (scrollSettleTimerRef.current !== null) {
+        window.clearTimeout(scrollSettleTimerRef.current);
+        scrollSettleTimerRef.current = null;
+      }
     };
   }, []);
 
@@ -3736,6 +3999,48 @@ export const JapaneseNovelReaderModal: React.FC<
       return;
     }
     userInteractedSinceRestoreRef.current = true;
+
+    // Continuous scroll: keep 100% of scroll frames off the main thread on iOS Safari.
+    // Run lightweight progress sync at most once per 220ms + final persist 180ms after scroll settles.
+    if (prefs.readingMode === 'scroll') {
+      const now = Date.now();
+      const elapsed = now - lastScrollSyncAtRef.current;
+      if (elapsed >= 220) {
+        lastScrollSyncAtRef.current = now;
+        if (scrollThrottleTimerRef.current !== null) {
+          window.clearTimeout(scrollThrottleTimerRef.current);
+          scrollThrottleTimerRef.current = null;
+        }
+        if (scrollRafRef.current === null) {
+          scrollRafRef.current = window.requestAnimationFrame(() => {
+            scrollRafRef.current = null;
+            if (!restoringScrollRef.current) {
+              syncProgressFromViewport(false);
+            }
+          });
+        }
+      } else if (scrollThrottleTimerRef.current === null) {
+        scrollThrottleTimerRef.current = window.setTimeout(() => {
+          scrollThrottleTimerRef.current = null;
+          lastScrollSyncAtRef.current = Date.now();
+          if (!restoringScrollRef.current) {
+            syncProgressFromViewport(false);
+          }
+        }, 220 - elapsed);
+      }
+
+      if (scrollSettleTimerRef.current !== null) {
+        window.clearTimeout(scrollSettleTimerRef.current);
+      }
+      scrollSettleTimerRef.current = window.setTimeout(() => {
+        scrollSettleTimerRef.current = null;
+        if (!restoringScrollRef.current) {
+          syncProgressFromViewport(true);
+        }
+      }, 180);
+      return;
+    }
+
     if (scrollRafRef.current !== null) return;
     scrollRafRef.current = window.requestAnimationFrame(() => {
       scrollRafRef.current = null;
@@ -3758,6 +4063,31 @@ export const JapaneseNovelReaderModal: React.FC<
       1,
       Math.max(0, (e.clientX - rect.left) / Math.max(1, rect.width))
     );
+
+    const win = chapterWindowRef.current;
+    const isWindowed = win.start > 0 || win.end < book.chapters.length - 1;
+    if (isWindowed && book.chapters.length > 1) {
+      const targetChar = clickRatio * Math.max(1, book.totalChars);
+      let acc = 0;
+      let targetChap = book.chapters.length - 1;
+      let targetChapRatio = 1;
+      for (let i = 0; i < book.chapters.length; i++) {
+        const chLen = Math.max(1, book.chapters[i]?.charCount ?? 1);
+        if (acc + chLen >= targetChar || i === book.chapters.length - 1) {
+          targetChap = i;
+          targetChapRatio = Math.min(1, Math.max(0, (targetChar - acc) / chLen));
+          break;
+        }
+        acc += chLen;
+      }
+      if (targetChap < win.start || targetChap > win.end) {
+        handleSwitchChapter(targetChap, { targetScrollRatio: targetChapRatio });
+      } else {
+        scrollToChapterPosition(targetChap, targetChapRatio);
+        syncProgressFromViewport(true);
+      }
+      return;
+    }
 
     if (prefs.writingMode === 'vertical') {
       const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
@@ -3787,7 +4117,7 @@ export const JapaneseNovelReaderModal: React.FC<
     if (prefs.readingMode === 'paginated') {
       const pageW = Math.max(
         200,
-        pagedWidthPx ||
+        effectivePagedWidthPx ||
           Math.floor(el.getBoundingClientRect().width) ||
           el.clientWidth
       );
@@ -3836,6 +4166,10 @@ export const JapaneseNovelReaderModal: React.FC<
   };
 
   const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (prefs.readingMode === 'scroll') {
+      touchStartRef.current = null;
+      return;
+    }
     if (e.touches.length !== 1) {
       touchStartRef.current = null;
       return;
@@ -3846,6 +4180,10 @@ export const JapaneseNovelReaderModal: React.FC<
   };
 
   const handleTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (prefs.readingMode === 'scroll') {
+      touchStartRef.current = null;
+      return;
+    }
     const start = touchStartRef.current;
     touchStartRef.current = null;
     if (!start || !book || e.changedTouches.length !== 1) return;
@@ -4199,10 +4537,12 @@ export const JapaneseNovelReaderModal: React.FC<
         chapterCharsRead += chapterParagraphs[i]?.charCount ?? 0;
       }
     } else {
-      const effectiveRatio =
-        preciseScrollRatio > 0 || scrollPct === 0
-          ? preciseScrollRatio
+      const liveRatio =
+        liveChapterRef.current === book.currentChapter
+          ? liveScrollRatioRef.current
           : scrollPct / 100;
+      const effectiveRatio =
+        liveRatio > 0 || scrollPct === 0 ? liveRatio : scrollPct / 100;
       chapterCharsRead = Math.round(activeChapter.charCount * effectiveRatio);
     }
     const readChars = Math.min(book.totalChars, charsBefore + chapterCharsRead);
@@ -4226,12 +4566,11 @@ export const JapaneseNovelReaderModal: React.FC<
     chapterParagraphs,
     vnIndex,
     scrollPct,
-    preciseScrollRatio,
   ]);
 
-  // Measure real forward incremental reading delta (immune to restore & TOC jumps)
+  // Measure real forward incremental reading delta for VN mode (scroll/paginated records directly in syncProgressFromViewport)
   useEffect(() => {
-    if (loadingBook || !book) return;
+    if (loadingBook || !book || prefs.readingMode !== 'vn') return;
     const curChars = readingProgressStats.readChars;
     if (Date.now() < suppressSpeedUntilRef.current || restoringScrollRef.current) {
       lastReadCharsSnapshotRef.current = curChars;
@@ -4249,7 +4588,13 @@ export const JapaneseNovelReaderModal: React.FC<
       isUserIdleRef.current = false;
       notifyLiveStats();
     }
-  }, [readingProgressStats.readChars, book, loadingBook, notifyLiveStats]);
+  }, [
+    readingProgressStats.readChars,
+    book,
+    loadingBook,
+    prefs.readingMode,
+    notifyLiveStats,
+  ]);
 
   // Activity tracker + idle-aware 1s active stopwatch + rolling speed sample collector
   useEffect(() => {
@@ -4593,6 +4938,9 @@ export const JapaneseNovelReaderModal: React.FC<
     handleStepBackward,
   ]);
 
+  const needSyncAnnotation =
+    audioDockMounted || showAudioPanel || audioFocusMode;
+
   const annotatedBook = useMemo(() => {
     if (!book) {
       return {
@@ -4600,8 +4948,14 @@ export const JapaneseNovelReaderModal: React.FC<
         syncBlocks: [] as SyncParagraphMeta[],
       };
     }
+    if (!needSyncAnnotation) {
+      return {
+        annotatedChapters: book.chapters,
+        syncBlocks: [] as SyncParagraphMeta[],
+      };
+    }
     return annotateBookChaptersForSync(book.chapters);
-  }, [book?.storageKey, book?.chapters]);
+  }, [book?.storageKey, book?.chapters, needSyncAnnotation]);
 
   const isWordMarkerActive = prefs.textColorMode !== 'off' || prefs.wordUnderline;
   const shouldTokenizeBookChapters =
@@ -4631,6 +4985,29 @@ export const JapaneseNovelReaderModal: React.FC<
     shouldTokenizeBookChapters,
     activeChapterIndexForTokens,
   ]);
+
+  const windowedChapters = useMemo(() => {
+    if (displayChapters.length === 0) return displayChapters;
+    const safeStart = Math.max(
+      0,
+      Math.min(displayChapters.length - 1, chapterWindow.start)
+    );
+    const safeEnd = Math.max(
+      safeStart,
+      Math.min(displayChapters.length - 1, chapterWindow.end)
+    );
+    if (safeStart === 0 && safeEnd === displayChapters.length - 1) {
+      return displayChapters;
+    }
+    return displayChapters.slice(safeStart, safeEnd + 1);
+  }, [displayChapters, chapterWindow.start, chapterWindow.end]);
+
+  const handleLoadPreviousWindowChapter = useCallback(() => {
+    const start = chapterWindowRef.current.start;
+    if (start > 0) {
+      handleSwitchChapter(start - 1, { jumpToEnd: true });
+    }
+  }, [handleSwitchChapter]);
 
   useEffect(() => {
     const refreshVocab = () => {
@@ -4852,7 +5229,16 @@ export const JapaneseNovelReaderModal: React.FC<
       const blockEl = article.querySelector<HTMLElement>(
         `[data-sync-chapter="${targetTrack.chapterIndex}"][data-sync-para="${targetTrack.paraIndex}"]`
       );
-      if (!blockEl) return;
+      if (!blockEl) {
+        const win = chapterWindowRef.current;
+        if (
+          targetTrack.chapterIndex < win.start ||
+          targetTrack.chapterIndex > win.end
+        ) {
+          handleSwitchChapter(targetTrack.chapterIndex);
+        }
+        return;
+      }
 
       const vpRect = el.getBoundingClientRect();
       const blockRect = blockEl.getBoundingClientRect();
@@ -4896,7 +5282,7 @@ export const JapaneseNovelReaderModal: React.FC<
 
         const pageW = Math.max(
           200,
-          pagedWidthPx || Math.floor(vpRect.width) || el.clientWidth
+          effectivePagedWidthPx || Math.floor(vpRect.width) || el.clientWidth
         );
         const stride = pageW + PAGE_GAP;
         const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
@@ -6280,8 +6666,10 @@ export const JapaneseNovelReaderModal: React.FC<
       {/* TOP TOOLBAR — Ultra-clean Yatsu-style single row */}
       {!hideChrome && (
         <header
-          className={`relative z-20 shrink-0 border-b backdrop-blur-md pt-[max(0.45rem,env(safe-area-inset-top))] ${
-            hasActiveBg ? themeStyle.toolbarGlass : themeStyle.toolbar
+          className={`relative z-20 shrink-0 border-b pt-[max(0.45rem,env(safe-area-inset-top))] ${
+            hasActiveBg
+              ? `${themeStyle.toolbarGlass} sm:backdrop-blur-md`
+              : themeStyle.toolbar
           }`}
         >
           <div className="min-h-[52px] px-3 sm:px-5 py-2 flex items-center justify-between gap-2 min-w-0">
@@ -10015,8 +10403,11 @@ export const JapaneseNovelReaderModal: React.FC<
                   }
                 >
                   <BookChaptersContent
-                    chapters={displayChapters}
+                    chapters={windowedChapters}
+                    startIndex={chapterWindow.start}
+                    totalChapters={displayChapters.length}
                     showChapterDividers={true}
+                    onLoadPrevChapter={handleLoadPreviousWindowChapter}
                   />
                 </article>
               </div>
@@ -10052,8 +10443,6 @@ export const JapaneseNovelReaderModal: React.FC<
             ref={scrollContainerRef}
             onScroll={handleScroll}
             onWheel={handleWheel}
-            onTouchStart={handleTouchStart}
-            onTouchEnd={handleTouchEnd}
             onMouseUp={handleMouseOrKeySelection}
             onKeyUp={handleMouseOrKeySelection}
             className={`flex-1 min-h-0 ${
@@ -10112,8 +10501,11 @@ export const JapaneseNovelReaderModal: React.FC<
               }
             >
               <BookChaptersContent
-                chapters={displayChapters}
+                chapters={windowedChapters}
+                startIndex={chapterWindow.start}
+                totalChapters={displayChapters.length}
                 showChapterDividers={true}
+                onLoadPrevChapter={handleLoadPreviousWindowChapter}
               />
             </article>
           </div>
@@ -10526,8 +10918,10 @@ export const JapaneseNovelReaderModal: React.FC<
         activeChapter &&
         prefs.readingMode !== 'vn' && (
           <footer
-            className={`relative z-20 shrink-0 px-2.5 sm:px-5 py-2 border-t backdrop-blur-md flex items-center justify-between gap-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] ${
-              hasActiveBg ? themeStyle.toolbarGlass : themeStyle.toolbar
+            className={`relative z-20 shrink-0 px-2.5 sm:px-5 py-2 border-t flex items-center justify-between gap-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] ${
+              hasActiveBg
+                ? `${themeStyle.toolbarGlass} sm:backdrop-blur-md`
+                : themeStyle.toolbar
             }`}
           >
             {/* Clickable 3px full-book progress bar */}
