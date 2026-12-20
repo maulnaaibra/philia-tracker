@@ -321,7 +321,6 @@ export async function checkAnkiConnection(
     const elapsedMs = Date.now() - startedAt;
     const aborted = err instanceof Error && err.name === 'AbortError';
     const loopback = isLoopbackAnkiUrl(ankiUrl);
-    const mobile = isMobileBrowser();
     const httpsPage =
       typeof location !== 'undefined' && location.protocol === 'https:';
 
@@ -348,10 +347,6 @@ export async function checkAnkiConnection(
       kind = 'port';
       hint =
         'Port 8765 dipakai aplikasi lain (bukan AnkiConnect) — biasanya server python/lainnya. Tutup aplikasi itu, lalu restart Anki.';
-    } else if (loopback && mobile) {
-      kind = 'wrong-host';
-      hint =
-        'Di HP, 127.0.0.1 menunjuk ke HP itu sendiri, bukan ke PC. Isi URL AnkiConnect milik PC/server (contoh https://nama-pc.tailxxxx.ts.net:8443).';
     } else if (
       loopback &&
       permissionState !== 'granted' &&

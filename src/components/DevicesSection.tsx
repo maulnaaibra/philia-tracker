@@ -587,9 +587,7 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
           toast.error(
             check.errorKind === 'permission'
               ? 'Chrome memblokir akses jaringan lokal — klik Izinkan di address bar, lalu Test Koneksi lagi.'
-              : check.errorKind === 'wrong-host'
-                ? 'Di HP, 127.0.0.1 bukan alamat PC. Isi URL AnkiConnect milik PC (https://…).'
-                : 'AnkiConnect belum terhubung — lihat panduan di kartu AnkiConnect.',
+              : 'AnkiConnect belum terhubung — lihat panduan di kartu AnkiConnect.',
             { id: 'anki-status' }
           );
         }
@@ -1606,13 +1604,9 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
           )}
 
           {ankiBrowserIsMobile && ankiUrlIsLoopback && (
-            <p className="text-[10px] text-amber-700 leading-relaxed">
-              Di HP, <span className="font-mono">127.0.0.1</span> menunjuk ke HP
-              itu sendiri. Isi alamat PC/server Anki kamu, contoh{' '}
-              <span className="font-mono">
-                https://nama-pc.tailxxxx.ts.net:8443
-              </span>
-              .
+            <p className="text-[10px] text-emerald-700 leading-relaxed">
+              Mode HP: <span className="font-mono">127.0.0.1</span> dipakai untuk
+              AnkiConnect yang berjalan di HP ini sendiri (mis. Kioku / AnkiDroid).
             </p>
           )}
 
