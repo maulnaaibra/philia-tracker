@@ -284,13 +284,33 @@ const AI_THEME_PALETTES: Record<AiReaderThemeId, AiPanelPalette> = {
 
 const AI_PANEL_WIDTH_KEY = 'immersiontrack_ai_panel_width_v1';
 const AI_CUSTOM_CSS_KEY = 'immersiontrack_ai_tutor_css_v1';
-const DEFAULT_AI_PANEL_WIDTH = 480;
+const AI_FONT_SIZE_KEY = 'immersiontrack_ai_font_size_v1';
+const DEFAULT_AI_PANEL_WIDTH = 500;
 const MIN_AI_PANEL_WIDTH = 340;
 const MAX_AI_PANEL_WIDTH = 760;
+const DEFAULT_AI_FONT_SIZE = 15;
+const MIN_AI_FONT_SIZE = 13;
+const MAX_AI_FONT_SIZE = 20;
 
-function pickContrastText(hex: string, fallback: string): string {
+const AI_JP_FONT_STACK =
+  "'Noto Sans JP', 'BIZ UDPGothic', 'Hiragino Sans', 'Yu Gothic UI', 'Meiryo', system-ui, sans-serif";
+const AI_BODY_FONT_STACK =
+  "'Plus Jakarta Sans', 'Noto Sans JP', 'BIZ UDPGothic', 'Hiragino Sans', 'Yu Gothic UI', system-ui, sans-serif";
+
+const LIGHT_AI_THEMES = new Set<AiReaderThemeId>([
+  'light',
+  'ecru',
+  'water',
+  'sepia',
+]);
+
+const JP_CHAR_REGEX = /[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff々〆ヶ]/;
+const JP_SEGMENT_WITH_READING_REGEX =
+  /([\u3400-\u9fff\uf900-\ufaff々〆ヶ][\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff々〆ヶー]*)\s*([（(][\u3040-\u30ffー\s・／/]+[）)])|([\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff々〆ヶー]+)/g;
+
+function parseHexRgb(hex: string): [number, number, number] | null {
   const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hex.trim());
-  if (!m) return fallback;
+  if (!m) return null;
   let raw = m[1];
   if (raw.length === 3) {
     raw = raw
@@ -298,41 +318,172 @@ function pickContrastText(hex: string, fallback: string): string {
       .map((c) => c + c)
       .join('');
   }
-  const r = parseInt(raw.slice(0, 2), 16) / 255;
-  const g = parseInt(raw.slice(2, 4), 16) / 255;
-  const b = parseInt(raw.slice(4, 6), 16) / 255;
-  const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  return lum > 0.55 ? '#0b1220' : '#ffffff';
+  return [
+    parseInt(raw.slice(0, 2), 16),
+    parseInt(raw.slice(2, 4), 16),
+    parseInt(raw.slice(4, 6), 16),
+  ];
+}
+
+function rgbLuminance([r, g, b]: [number, number, number]): number {
+  const toLinear = (v: number) => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
+}
+
+function mixRgb(
+  a: [number, number, number],
+  b: [number, number, number],
+  t: number
+): string {
+  const clamp = (n: number) => Math.max(0, Math.min(255, Math.round(n)));
+  const r = clamp(a[0] * (1 - t) + b[0] * t);
+  const g = clamp(a[1] * (1 - t) + b[1] * t);
+  const bl = clamp(a[2] * (1 - t) + b[2] * t);
+  return `rgb(${r}, ${g}, ${bl})`;
+}
+
+function isDarkHexColor(hex: string, fallback: boolean): boolean {
+  const rgb = parseHexRgb(hex);
+  if (!rgb) return fallback;
+  return rgbLuminance(rgb) < 0.35;
+}
+
+/**
+ * Ensures accent-colored text, chips, and headings stay legible even when
+ * the user selects a deep/saturated reader theme accent (e.g. dark crimson on dark gray).
+ */
+function resolveReadableAccent(accentHex: string, isDark: boolean): string {
+  const rgb = parseHexRgb(accentHex);
+  if (!rgb) return isDark ? '#93c5fd' : '#0369a1';
+  const lum = rgbLuminance(rgb);
+  if (isDark) {
+    if (lum >= 0.45) return accentHex;
+    const target = Math.min(0.62, Math.max(0.42, 0.56 - lum * 0.45));
+    return mixRgb(rgb, [255, 255, 255], target);
+  }
+  if (lum <= 0.26) return accentHex;
+  const target = Math.min(0.68, Math.max(0.28, (lum - 0.14) * 0.9));
+  return mixRgb(rgb, [15, 23, 42], target);
+}
+
+function pickContrastText(hex: string, fallback: string): string {
+  const rgb = parseHexRgb(hex);
+  if (!rgb) return fallback;
+  return rgbLuminance(rgb) > 0.38 ? '#0b1220' : '#ffffff';
 }
 
 const AI_BASE_CSS = `
 .philia-ai-panel {
-  --ai-accent-hover: color-mix(in srgb, var(--ai-accent) 86%, white);
-  --ai-accent-soft: color-mix(in srgb, var(--ai-accent) 16%, transparent);
-  --ai-accent-soft-strong: color-mix(in srgb, var(--ai-accent) 26%, transparent);
-  --ai-accent-border: color-mix(in srgb, var(--ai-accent) 42%, transparent);
-  --ai-success-soft: color-mix(in srgb, var(--ai-success) 16%, transparent);
-  --ai-success-soft-strong: color-mix(in srgb, var(--ai-success) 25%, transparent);
-  --ai-success-border: color-mix(in srgb, var(--ai-success) 40%, transparent);
+  --ai-jp-font: ${AI_JP_FONT_STACK};
+  --ai-body-font: ${AI_BODY_FONT_STACK};
+  --ai-accent-hover: color-mix(in srgb, var(--ai-accent) 88%, white);
+  --ai-accent-soft: color-mix(in srgb, var(--ai-accent-readable) 14%, transparent);
+  --ai-accent-soft-strong: color-mix(in srgb, var(--ai-accent-readable) 22%, transparent);
+  --ai-accent-border: color-mix(in srgb, var(--ai-accent-readable) 36%, transparent);
+  --ai-success-soft: color-mix(in srgb, var(--ai-success) 15%, transparent);
+  --ai-success-soft-strong: color-mix(in srgb, var(--ai-success) 24%, transparent);
+  --ai-success-border: color-mix(in srgb, var(--ai-success) 38%, transparent);
   --ai-danger-soft: color-mix(in srgb, var(--ai-danger) 14%, transparent);
   --ai-danger-soft-strong: color-mix(in srgb, var(--ai-danger) 22%, transparent);
   --ai-danger-border: color-mix(in srgb, var(--ai-danger) 38%, transparent);
   --ai-soft: color-mix(in srgb, var(--ai-text) 6%, transparent);
   --ai-soft-hover: color-mix(in srgb, var(--ai-text) 11%, transparent);
-  --ai-code-bg: color-mix(in srgb, var(--ai-accent) 14%, transparent);
-  --ai-code-border: color-mix(in srgb, var(--ai-accent) 32%, transparent);
-  --ai-code-text: var(--ai-accent);
+  --ai-code-bg: color-mix(in srgb, var(--ai-accent-readable) 14%, transparent);
+  --ai-code-border: color-mix(in srgb, var(--ai-accent-readable) 30%, transparent);
+  --ai-code-text: var(--ai-accent-readable);
   --ai-user-bubble-bg: color-mix(in srgb, var(--ai-accent) 16%, transparent);
-  --ai-user-bubble-border: color-mix(in srgb, var(--ai-accent) 38%, transparent);
-  --ai-font-size: 14px;
-  --ai-line-height: 1.72;
+  --ai-user-bubble-border: color-mix(in srgb, var(--ai-accent-readable) 36%, transparent);
+  --ai-line-height: 1.78;
+  font-family: var(--ai-body-font);
   color: var(--ai-text);
-  font-size: var(--ai-font-size);
+  font-size: var(--ai-font-size, ${DEFAULT_AI_FONT_SIZE}px);
   line-height: var(--ai-line-height);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 .philia-ai-panel.ai-markdown-wrap, .philia-ai-panel .ai-markdown {
-  font-size: var(--ai-font-size);
+  font-family: var(--ai-body-font);
+  font-size: var(--ai-font-size, ${DEFAULT_AI_FONT_SIZE}px);
   line-height: var(--ai-line-height);
+  letter-spacing: 0.005em;
+}
+.philia-ai-panel .ai-jp-text {
+  font-family: var(--ai-jp-font);
+  font-size: 1.06em;
+  letter-spacing: 0.018em;
+  font-weight: 500;
+}
+.philia-ai-panel strong .ai-jp-text {
+  font-weight: 700;
+}
+.philia-ai-panel .ai-jp-chip {
+  display: inline-block;
+  font-family: var(--ai-jp-font);
+  font-size: 1.05em;
+  font-weight: 600;
+  line-height: 1.38;
+  letter-spacing: 0.02em;
+  padding: 0.08em 0.42em;
+  margin: 0 0.08em;
+  border-radius: 0.42em;
+  background: var(--ai-jp-chip-bg);
+  border: 1px solid var(--ai-jp-chip-border);
+  color: var(--ai-jp-chip-text);
+  vertical-align: baseline;
+  white-space: nowrap;
+}
+.philia-ai-panel .ai-reading-paren {
+  font-family: var(--ai-jp-font);
+  font-size: 0.92em;
+  font-weight: 500;
+  color: var(--ai-reading-text);
+  letter-spacing: 0.01em;
+}
+.philia-ai-panel .ai-code-chip {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.88em;
+  font-weight: 600;
+  padding: 0.08em 0.38em;
+  border-radius: 0.38em;
+  background: var(--ai-code-bg);
+  border: 1px solid var(--ai-code-border);
+  color: var(--ai-code-text);
+}
+.philia-ai-panel .ai-sentence-jp {
+  font-family: var(--ai-jp-font);
+  font-size: clamp(16px, calc(var(--ai-font-size) + 2.5px), 22px);
+  font-weight: 600;
+  line-height: 1.72;
+  letter-spacing: 0.025em;
+  color: var(--ai-jp-chip-text);
+  font-feature-settings: "palt" 0;
+}
+.philia-ai-panel .ai-reading-box {
+  background: var(--ai-reading-box-bg);
+  border: 1px solid var(--ai-reading-box-border);
+  border-radius: 0.75rem;
+  padding: 0.55rem 0.75rem;
+}
+.philia-ai-panel .ai-section-heading:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: none;
+}
+.philia-ai-panel .ai-messages::-webkit-scrollbar {
+  width: 6px;
+}
+.philia-ai-panel .ai-messages::-webkit-scrollbar-track {
+  background: transparent;
+}
+.philia-ai-panel .ai-messages::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--ai-text) 18%, transparent);
+  border-radius: 999px;
+}
+.philia-ai-panel .ai-messages::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--ai-text) 32%, transparent);
 }
 @media (max-width: 767px) {
   .philia-ai-panel { width: 100%; }
@@ -377,6 +528,41 @@ function formatAiModelLabel(model: string): string {
   return clean;
 }
 
+function renderJpAwareText(text: string, keyPrefix: string): React.ReactNode[] {
+  if (!JP_CHAR_REGEX.test(text)) return [text];
+  const nodes: React.ReactNode[] = [];
+  JP_SEGMENT_WITH_READING_REGEX.lastIndex = 0;
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  let idx = 0;
+
+  while ((match = JP_SEGMENT_WITH_READING_REGEX.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      nodes.push(text.slice(lastIndex, match.index));
+    }
+    if (match[1] && match[2]) {
+      nodes.push(
+        <span key={`${keyPrefix}-jr-${idx++}`} className="inline">
+          <span className="ai-jp-text">{match[1]}</span>
+          <span className="ai-reading-paren ml-0.5">{match[2]}</span>
+        </span>
+      );
+    } else if (match[3]) {
+      nodes.push(
+        <span key={`${keyPrefix}-jp-${idx++}`} className="ai-jp-text">
+          {match[3]}
+        </span>
+      );
+    }
+    lastIndex = match.index + match[0].length;
+  }
+
+  if (lastIndex < text.length) {
+    nodes.push(text.slice(lastIndex));
+  }
+  return nodes;
+}
+
 function renderInlineMarkdown(text: string, depth = 0): React.ReactNode[] {
   const nodes: React.ReactNode[] = [];
   const tokenRegex = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*\n]+\*)/g;
@@ -386,31 +572,45 @@ function renderInlineMarkdown(text: string, depth = 0): React.ReactNode[] {
 
   while ((match = tokenRegex.exec(text)) !== null) {
     if (match.index > lastIndex) {
-      nodes.push(text.slice(lastIndex, match.index));
+      nodes.push(
+        ...renderJpAwareText(
+          text.slice(lastIndex, match.index),
+          `t-${depth}-${keyIdx++}`
+        )
+      );
     }
     const token = match[0];
     if (token.startsWith('**') && token.endsWith('**')) {
       const inner = token.slice(2, -2);
       nodes.push(
-        <strong key={`b-${keyIdx++}`} className="font-bold text-[color:var(--ai-text)]">
+        <strong
+          key={`b-${keyIdx++}`}
+          className="font-bold text-[color:var(--ai-text)]"
+        >
           {depth < 2 && inner.includes('`')
             ? renderInlineMarkdown(inner, depth + 1)
-            : inner}
+            : renderJpAwareText(inner, `bj-${depth}-${keyIdx}`)}
         </strong>
       );
     } else if (token.startsWith('`') && token.endsWith('`')) {
+      const inner = token.slice(1, -1);
+      const isJp = JP_CHAR_REGEX.test(inner);
       nodes.push(
-        <code
+        <span
           key={`c-${keyIdx++}`}
-          className="px-1.5 py-0.5 rounded bg-[var(--ai-code-bg)] border border-[color:var(--ai-code-border)] text-[color:var(--ai-code-text)] text-[0.92em] font-mono"
+          className={isJp ? 'ai-jp-chip' : 'ai-code-chip'}
         >
-          {token.slice(1, -1)}
-        </code>
+          {inner}
+        </span>
       );
     } else if (token.startsWith('*') && token.endsWith('*')) {
+      const inner = token.slice(1, -1);
       nodes.push(
-        <em key={`i-${keyIdx++}`} className="italic text-[color:var(--ai-accent)]">
-          {token.slice(1, -1)}
+        <em
+          key={`i-${keyIdx++}`}
+          className="italic text-[color:var(--ai-accent-readable)]"
+        >
+          {renderJpAwareText(inner, `ij-${depth}-${keyIdx}`)}
         </em>
       );
     }
@@ -418,9 +618,38 @@ function renderInlineMarkdown(text: string, depth = 0): React.ReactNode[] {
   }
 
   if (lastIndex < text.length) {
-    nodes.push(text.slice(lastIndex));
+    nodes.push(...renderJpAwareText(text.slice(lastIndex), `e-${depth}-${keyIdx}`));
   }
   return nodes;
+}
+
+function renderSectionHeading(
+  rawTitle: string,
+  key: string,
+  explicitNum?: string
+): React.ReactNode {
+  const cleanTitle = rawTitle.replace(/\*\*/g, '').replace(/:$/, '').trim();
+  const numFromTitle = /^(\d+)[.)]\s+(.+)$/.exec(cleanTitle);
+  const badge = explicitNum ?? numFromTitle?.[1];
+  const label = numFromTitle ? numFromTitle[2] : cleanTitle;
+
+  return (
+    <div
+      key={key}
+      className="ai-md-heading ai-section-heading flex items-center gap-2.5 pt-3.5 mt-3.5 border-t border-[color:var(--ai-border)] pb-0.5"
+    >
+      {badge ? (
+        <span className="shrink-0 w-6 h-6 rounded-lg bg-[var(--ai-accent-soft)] border border-[color:var(--ai-accent-border)] text-[color:var(--ai-accent-readable)] text-[12px] font-extrabold inline-flex items-center justify-center leading-none">
+          {badge}
+        </span>
+      ) : (
+        <span className="shrink-0 w-1.5 h-4 rounded-full bg-[var(--ai-accent-readable)]" />
+      )}
+      <span className="text-[1.03em] font-extrabold text-[color:var(--ai-text)] tracking-tight leading-snug">
+        {renderJpAwareText(label, `${key}-lbl`)}
+      </span>
+    </div>
+  );
 }
 
 function FormattedAiMarkdown({ text }: { text: string }) {
@@ -433,13 +662,20 @@ function FormattedAiMarkdown({ text }: { text: string }) {
     if (listItems.length === 0) return;
     const isOrdered = listItems[0].ordered;
     blocks.push(
-      <ul key={`list-${blockKey++}`} className="space-y-2 my-2 pl-0.5">
+      <ul key={`list-${blockKey++}`} className="space-y-2.5 my-2 pl-0.5">
         {listItems.map((item, idx) => (
-          <li key={idx} className="flex items-start gap-2">
-            <span className="shrink-0 mt-[0.18em] text-[color:var(--ai-accent)] font-bold text-[0.92em] min-w-[1.05rem]">
-              {isOrdered ? `${item.num ?? idx + 1}.` : '•'}
-            </span>
-            <span className="flex-1 min-w-0">
+          <li key={idx} className="flex items-start gap-2.5">
+            {isOrdered ? (
+              <span className="shrink-0 mt-[0.22em] text-[color:var(--ai-accent-readable)] font-bold text-[0.9em] min-w-[1.2rem]">
+                {item.num ?? idx + 1}.
+              </span>
+            ) : (
+              <span
+                aria-hidden="true"
+                className="shrink-0 mt-[0.68em] w-1.5 h-1.5 rounded-full bg-[var(--ai-accent-readable)] opacity-85"
+              />
+            )}
+            <span className="flex-1 min-w-0 text-[color:var(--ai-text)]">
               {renderInlineMarkdown(item.text)}
             </span>
           </li>
@@ -456,15 +692,53 @@ function FormattedAiMarkdown({ text }: { text: string }) {
       continue;
     }
 
+    if (/^([-*_]){3,}$/.test(line)) {
+      flushList();
+      blocks.push(
+        <hr
+          key={`hr-${blockKey++}`}
+          className="border-0 border-t border-[color:var(--ai-border)] my-3"
+        />
+      );
+      continue;
+    }
+
     const headingMatch = /^(#{1,3})\s+(.+)$/.exec(line);
     if (headingMatch) {
       flushList();
+      blocks.push(renderSectionHeading(headingMatch[2], `h-${blockKey++}`));
+      continue;
+    }
+
+    // Standalone numbered bold section headings like "2. **Nuansa & Nada Bicara**"
+    const numberedSectionMatch = /^(\d+)[.)]\s+\*\*([^*]+)\*\*:?\s*$/.exec(line);
+    if (numberedSectionMatch) {
+      flushList();
       blocks.push(
-        <div
-          key={`h-${blockKey++}`}
-          className="ai-md-heading text-[1.04em] font-extrabold text-[color:var(--ai-accent)] pt-2 pb-0.5 tracking-tight"
-        >
-          {renderInlineMarkdown(headingMatch[2])}
+        renderSectionHeading(
+          numberedSectionMatch[2],
+          `hs-${blockKey++}`,
+          numberedSectionMatch[1]
+        )
+      );
+      continue;
+    }
+
+    // Highlight explicit reading/furigana line for quick kanji scanning
+    const readingLineMatch =
+      /^(?:[-*•]\s+)?(?:\*\*)?(Bacaan|Cara [Bb]aca|Furigana)(?:\*\*)?\s*:\s*(?:\*\*)?\s*(.+)$/.exec(
+        line
+      );
+    if (readingLineMatch) {
+      flushList();
+      blocks.push(
+        <div key={`rd-${blockKey++}`} className="ai-reading-box my-1.5">
+          <div className="text-[10px] font-extrabold uppercase tracking-wider text-[color:var(--ai-accent-readable)] mb-1">
+            {readingLineMatch[1]}
+          </div>
+          <div className="ai-jp-text text-[1.06em] font-semibold leading-relaxed text-[color:var(--ai-jp-chip-text)]">
+            {renderInlineMarkdown(readingLineMatch[2].trim())}
+          </div>
         </div>
       );
       continue;
@@ -490,7 +764,7 @@ function FormattedAiMarkdown({ text }: { text: string }) {
 
     flushList();
     blocks.push(
-      <p key={`p-${blockKey++}`} className="text-[color:var(--ai-text)]">
+      <p key={`p-${blockKey++}`} className="text-[color:var(--ai-text)] leading-[1.78]">
         {renderInlineMarkdown(line)}
       </p>
     );
@@ -501,8 +775,8 @@ function FormattedAiMarkdown({ text }: { text: string }) {
     <div
       className="ai-markdown space-y-2"
       style={{
-        fontSize: 'var(--ai-font-size, 14px)',
-        lineHeight: 'var(--ai-line-height, 1.72)',
+        fontSize: 'var(--ai-font-size, 15px)',
+        lineHeight: 'var(--ai-line-height, 1.78)',
       }}
     >
       {blocks}
@@ -551,6 +825,21 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
       // abaikan
     }
     return DEFAULT_AI_PANEL_WIDTH;
+  });
+  const [fontSizePx, setFontSizePx] = useState(() => {
+    try {
+      const raw = Number(localStorage.getItem(AI_FONT_SIZE_KEY));
+      if (
+        Number.isFinite(raw) &&
+        raw >= MIN_AI_FONT_SIZE &&
+        raw <= MAX_AI_FONT_SIZE
+      ) {
+        return Math.round(raw);
+      }
+    } catch {
+      // abaikan
+    }
+    return DEFAULT_AI_FONT_SIZE;
   });
   const [customCss, setCustomCss] = useState(() => {
     try {
@@ -881,6 +1170,14 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
     }
   }, [panelWidthPx]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(AI_FONT_SIZE_KEY, String(fontSizePx));
+    } catch {
+      // abaikan
+    }
+  }, [fontSizePx]);
+
   const themeKey: AiReaderThemeId = (
     theme && theme in AI_THEME_PALETTES ? theme : 'dark'
   ) as AiReaderThemeId;
@@ -903,6 +1200,27 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
       base.textSoft = `color-mix(in srgb, ${customTextHex} 82%, ${base.bg})`;
       base.muted = `color-mix(in srgb, ${customTextHex} 60%, ${base.bg})`;
     }
+    const isDark = customBgHex
+      ? isDarkHexColor(customBgHex, !LIGHT_AI_THEMES.has(themeKey))
+      : !LIGHT_AI_THEMES.has(themeKey);
+    const accentReadable = resolveReadableAccent(base.accent, isDark);
+    const jpChipBg = isDark
+      ? 'rgba(255, 255, 255, 0.085)'
+      : `color-mix(in srgb, ${accentReadable} 9%, #ffffff)`;
+    const jpChipBorder = isDark
+      ? `color-mix(in srgb, ${accentReadable} 36%, rgba(255, 255, 255, 0.16))`
+      : `color-mix(in srgb, ${accentReadable} 28%, rgba(15, 23, 42, 0.14))`;
+    const jpChipText = isDark ? '#f8fafc' : '#0f172a';
+    const readingText = isDark
+      ? 'color-mix(in srgb, #cbd5e1 85%, #ffffff)'
+      : 'color-mix(in srgb, #334155 88%, #0f172a)';
+    const readingBoxBg = isDark
+      ? `color-mix(in srgb, ${accentReadable} 9%, rgba(255, 255, 255, 0.04))`
+      : `color-mix(in srgb, ${accentReadable} 7%, #ffffff)`;
+    const readingBoxBorder = isDark
+      ? `color-mix(in srgb, ${accentReadable} 28%, rgba(255, 255, 255, 0.12))`
+      : `color-mix(in srgb, ${accentReadable} 24%, rgba(15, 23, 42, 0.12))`;
+
     return `:where(.philia-ai-panel[data-ai-theme="${themeKey}"]) {
   --ai-bg: ${base.bg};
   --ai-bg-soft: ${base.bgSoft};
@@ -912,13 +1230,21 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
   --ai-text-soft: ${base.textSoft};
   --ai-muted: ${base.muted};
   --ai-accent: ${base.accent};
+  --ai-accent-readable: ${accentReadable};
   --ai-on-accent: ${base.onAccent};
+  --ai-jp-chip-bg: ${jpChipBg};
+  --ai-jp-chip-border: ${jpChipBorder};
+  --ai-jp-chip-text: ${jpChipText};
+  --ai-reading-text: ${readingText};
+  --ai-reading-box-bg: ${readingBoxBg};
+  --ai-reading-box-border: ${readingBoxBorder};
   --ai-input-bg: ${base.inputBg};
   --ai-shadow: ${base.shadow};
   --ai-success: ${base.success};
   --ai-danger: ${base.danger};
   --ai-warning: ${base.warning};
   --ai-panel-width: ${panelWidthPx}px;
+  --ai-font-size: ${fontSizePx}px;
 }`;
   }, [
     themeKey,
@@ -928,6 +1254,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
     customTextHex,
     customBorder,
     panelWidthPx,
+    fontSizePx,
   ]);
 
   const handleResizePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -1191,7 +1518,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
         onWheel={(e) => e.stopPropagation()}
         onTouchMove={(e) => e.stopPropagation()}
         onKeyDown={(e) => e.stopPropagation()}
-        className="philia-ai-panel relative shrink-0 z-30 flex flex-col h-[52%] md:h-full p-2 pt-0 md:p-2.5 md:pl-1.5"
+        className="philia-ai-panel relative shrink-0 z-30 flex flex-col h-[62%] md:h-full p-2 pt-0 md:p-2.5 md:pl-1.5"
       >
         <div
           role="separator"
@@ -1210,7 +1537,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
           {/* TOP HEADER (Google Drive Gemini Side-Panel style) */}
           <div className="ai-header px-4 py-3 border-b border-[color:var(--ai-border)] bg-[var(--ai-bg-soft)] flex items-center justify-between gap-2 shrink-0">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-xl bg-[var(--ai-accent-soft-strong)] border border-[color:var(--ai-accent-border)] flex items-center justify-center text-[color:var(--ai-accent)] shrink-0">
+              <div className="w-8 h-8 rounded-xl bg-[var(--ai-accent-soft-strong)] border border-[color:var(--ai-accent-border)] flex items-center justify-center text-[color:var(--ai-accent-readable)] shrink-0">
                 <Sparkles className="w-4 h-4" />
               </div>
               <div className="min-w-0">
@@ -1233,6 +1560,37 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
             </div>
 
             <div className="flex items-center gap-1 shrink-0">
+              <div
+                className="inline-flex items-center rounded-lg border border-[color:var(--ai-border)] bg-[var(--ai-soft)] overflow-hidden h-7"
+                role="group"
+                aria-label="Ukuran huruf Tanya AI"
+              >
+                <button
+                  type="button"
+                  data-testid="reader-ai-font-dec"
+                  disabled={fontSizePx <= MIN_AI_FONT_SIZE}
+                  onClick={() =>
+                    setFontSizePx((s) => Math.max(MIN_AI_FONT_SIZE, s - 1))
+                  }
+                  title="Perkecil huruf jawaban & kanji"
+                  className="h-full px-1.5 text-[10.5px] font-bold text-[color:var(--ai-text-soft)] hover:bg-[var(--ai-soft-hover)] hover:text-[color:var(--ai-text)] disabled:opacity-35 transition cursor-pointer"
+                >
+                  A-
+                </button>
+                <span className="h-3.5 w-px bg-[var(--ai-border)]" />
+                <button
+                  type="button"
+                  data-testid="reader-ai-font-inc"
+                  disabled={fontSizePx >= MAX_AI_FONT_SIZE}
+                  onClick={() =>
+                    setFontSizePx((s) => Math.min(MAX_AI_FONT_SIZE, s + 1))
+                  }
+                  title="Perbesar huruf jawaban & kanji"
+                  className="h-full px-1.5 text-[10.5px] font-bold text-[color:var(--ai-text-soft)] hover:bg-[var(--ai-soft-hover)] hover:text-[color:var(--ai-text)] disabled:opacity-35 transition cursor-pointer"
+                >
+                  A+
+                </button>
+              </div>
               <button
                 type="button"
                 data-testid="reader-ai-css-toggle"
@@ -1246,12 +1604,12 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                 title="Atur CSS tampilan Tanya AI sendiri"
                 className={`h-7 px-2 rounded-lg border text-[10.5px] font-bold inline-flex items-center gap-1 transition cursor-pointer ${
                   view === 'css'
-                    ? 'bg-[var(--ai-accent-soft-strong)] border-[color:var(--ai-accent-border)] text-[color:var(--ai-accent)]'
+                    ? 'bg-[var(--ai-accent-soft-strong)] border-[color:var(--ai-accent-border)] text-[color:var(--ai-accent-readable)]'
                     : 'bg-[var(--ai-soft)] border-[color:var(--ai-border)] hover:bg-[var(--ai-soft-hover)] text-[color:var(--ai-text-soft)]'
                 }`}
               >
-                <Palette className="w-3 h-3 text-[color:var(--ai-accent)]" />
-                <span>CSS</span>
+                <Palette className="w-3 h-3 text-[color:var(--ai-accent-readable)]" />
+                <span className="hidden min-[460px]:inline">CSS</span>
               </button>
               <button
                 type="button"
@@ -1267,11 +1625,11 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                 title="Atur atau ganti API Key AI"
                 className={`h-7 px-2 rounded-lg border text-[10.5px] font-bold inline-flex items-center gap-1 transition cursor-pointer ${
                   view === 'setup'
-                    ? 'bg-[var(--ai-accent-soft-strong)] border-[color:var(--ai-accent-border)] text-[color:var(--ai-accent)]'
+                    ? 'bg-[var(--ai-accent-soft-strong)] border-[color:var(--ai-accent-border)] text-[color:var(--ai-accent-readable)]'
                     : 'bg-[var(--ai-soft)] border-[color:var(--ai-border)] hover:bg-[var(--ai-soft-hover)] text-[color:var(--ai-text-soft)]'
                 }`}
               >
-                <KeyRound className="w-3 h-3 text-[color:var(--ai-accent)]" />
+                <KeyRound className="w-3 h-3 text-[color:var(--ai-accent-readable)]" />
                 <span>Key</span>
                 {keyConfigured && (
                   <span className="w-1.5 h-1.5 rounded-full bg-[var(--ai-success)]" />
@@ -1285,7 +1643,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                 }
                 title={panelWidthPx >= 600 ? 'Ukuran standar' : 'Perlebar panel AI'}
                 aria-label={panelWidthPx >= 600 ? 'Perkecil panel AI' : 'Perlebar panel AI'}
-                className="w-7 h-7 rounded-lg bg-[var(--ai-soft)] hover:bg-[var(--ai-soft-hover)] border border-[color:var(--ai-border)] flex items-center justify-center text-[color:var(--ai-text-soft)] hover:text-[color:var(--ai-text)] transition cursor-pointer"
+                className="hidden md:flex w-7 h-7 rounded-lg bg-[var(--ai-soft)] hover:bg-[var(--ai-soft-hover)] border border-[color:var(--ai-border)] items-center justify-center text-[color:var(--ai-text-soft)] hover:text-[color:var(--ai-text)] transition cursor-pointer"
               >
                 {panelWidthPx >= 600 ? (
                   <Minimize2 className="w-3.5 h-3.5" />
@@ -1311,54 +1669,50 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
         {/* TARGET SENTENCE STRIP */}
         <div className="ai-sentence px-4 py-2.5 border-b border-[color:var(--ai-border)] bg-[var(--ai-bg-soft)] shrink-0">
           {activeSentence && sentence.trim() ? (
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0 flex-1">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-[color:var(--ai-accent)] mb-1">
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-[color:var(--ai-accent-readable)]">
                   Kalimat Novel yang Dipilih
                 </div>
-                <div
-                  data-testid="reader-ai-selected-sentence"
-                  className="text-[15px] font-medium text-[color:var(--ai-text)] leading-relaxed break-words select-text"
-                  style={{
-                    fontFamily:
-                      "'Noto Serif JP', 'Yu Mincho', 'Hiragino Mincho ProN', serif",
-                  }}
-                >
-                  「{activeSentence}」
-                </div>
-              </div>
-              <div className="flex items-center gap-1 shrink-0 pt-0.5">
-                {onSpeakSentence && (
+                <div className="flex items-center gap-1 shrink-0">
+                  {onSpeakSentence && (
+                    <button
+                      type="button"
+                      onClick={() => onSpeakSentence(activeSentence)}
+                      title="Bacakan kalimat ini"
+                      className="p-1.5 rounded-lg bg-[var(--ai-success-soft)] border border-[color:var(--ai-success-border)] hover:bg-[var(--ai-success-soft-strong)] text-[color:var(--ai-success)] transition cursor-pointer"
+                    >
+                      <Volume2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                   <button
                     type="button"
-                    onClick={() => onSpeakSentence(activeSentence)}
-                    title="Bacakan kalimat ini"
-                    className="p-1.5 rounded-lg bg-[var(--ai-success-soft)] border border-[color:var(--ai-success-border)] hover:bg-[var(--ai-success-soft-strong)] text-[color:var(--ai-success)] transition cursor-pointer"
+                    onClick={() => handleCopyText('sentence', activeSentence)}
+                    title="Salin kalimat"
+                    className="p-1.5 rounded-lg bg-[var(--ai-soft)] hover:bg-[var(--ai-soft-hover)] border border-[color:var(--ai-border)] text-[color:var(--ai-text-soft)] transition cursor-pointer"
                   >
-                    <Volume2 className="w-3 h-3" />
+                    {copiedId === 'sentence' ? (
+                      <Check className="w-3.5 h-3.5 text-[color:var(--ai-success)]" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5" />
+                    )}
                   </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => handleCopyText('sentence', activeSentence)}
-                  title="Salin kalimat"
-                  className="p-1.5 rounded-lg bg-[var(--ai-soft)] hover:bg-[var(--ai-soft-hover)] border border-[color:var(--ai-border)] text-[color:var(--ai-text-soft)] transition cursor-pointer"
-                >
-                  {copiedId === 'sentence' ? (
-                    <Check className="w-3 h-3 text-[color:var(--ai-success)]" />
-                  ) : (
-                    <Copy className="w-3 h-3" />
-                  )}
-                </button>
-                <a
-                  href={`https://jisho.org/search/${encodeURIComponent(activeSentence)}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  title="Cari di Jisho"
-                  className="p-1.5 rounded-lg bg-[var(--ai-accent-soft)] hover:bg-[var(--ai-accent-soft-strong)] border border-[color:var(--ai-accent-border)] text-[color:var(--ai-accent)] transition"
-                >
-                  <Search className="w-3 h-3" />
-                </a>
+                  <a
+                    href={`https://jisho.org/search/${encodeURIComponent(activeSentence)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title="Cari di Jisho"
+                    className="p-1.5 rounded-lg bg-[var(--ai-accent-soft)] hover:bg-[var(--ai-accent-soft-strong)] border border-[color:var(--ai-accent-border)] text-[color:var(--ai-accent-readable)] transition"
+                  >
+                    <Search className="w-3.5 h-3.5" />
+                  </a>
+                </div>
+              </div>
+              <div
+                data-testid="reader-ai-selected-sentence"
+                className="ai-sentence-jp rounded-xl bg-[var(--ai-jp-chip-bg)] border border-[color:var(--ai-border)] border-l-[3px] border-l-[var(--ai-accent-readable)] px-3 py-2 max-h-24 overflow-y-auto break-words select-text"
+              >
+                「{activeSentence}」
               </div>
             </div>
           ) : (
@@ -1967,12 +2321,12 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                 !errorMsg && (
                   <div className="py-5 space-y-3">
                     <div className="space-y-1">
-                      <div className="text-base font-extrabold text-[color:var(--ai-accent)]">
+                      <div className="text-base font-extrabold text-[color:var(--ai-accent-readable)]">
                         Tanyakan tentang novel ini
                       </div>
                       <p className="text-[12.5px] text-[color:var(--ai-muted)] leading-relaxed">
                         Blok kalimat Jepang di novel sebelah kiri lalu klik{' '}
-                        <strong className="text-[color:var(--ai-accent)]">Tanya AI</strong>,
+                        <strong className="text-[color:var(--ai-accent-readable)]">Tanya AI</strong>,
                         atau ketik pertanyaanmu langsung di bawah.
                       </p>
                     </div>
@@ -2002,14 +2356,14 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
               {activeSentence.trim() && analysisResult && (
                 <div
                   data-testid="reader-ai-assistant-reply"
-                  className="ai-answer rounded-2xl bg-[var(--ai-surface)] border border-[color:var(--ai-accent-border)] p-3.5 space-y-2.5"
+                  className="ai-answer rounded-2xl bg-[var(--ai-surface)] border border-[color:var(--ai-border)] p-4 space-y-3"
                 >
-                  <div className="flex items-center justify-between gap-2 pb-2 border-b border-[color:var(--ai-border)]">
-                    <div className="flex items-center gap-1.5 text-[12px] font-bold text-[color:var(--ai-accent)] min-w-0">
-                      <Sparkles className="w-3.5 h-3.5 text-[color:var(--ai-accent)] shrink-0" />
+                  <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[color:var(--ai-border)]">
+                    <div className="flex items-center gap-1.5 text-[12px] font-bold text-[color:var(--ai-accent-readable)] min-w-0">
+                      <Sparkles className="w-3.5 h-3.5 text-[color:var(--ai-accent-readable)] shrink-0" />
                       <span className="truncate">Penjelasan Lengkap</span>
                       {analysisResult.streaming && (
-                        <Loader2 className="w-3 h-3 animate-spin text-[color:var(--ai-accent)] shrink-0" />
+                        <Loader2 className="w-3 h-3 animate-spin text-[color:var(--ai-accent-readable)] shrink-0" />
                       )}
                       {analysisResult.modelUsed && (
                         <span className="text-[10px] font-normal text-[color:var(--ai-muted)] truncate">
@@ -2027,9 +2381,9 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                             targetSentence: activeSentence.trim(),
                           })
                         }
-                        className="p-1 rounded-md bg-[var(--ai-soft)] hover:bg-[var(--ai-soft-hover)] disabled:opacity-40 text-[color:var(--ai-text-soft)] cursor-pointer"
+                        className="p-1.5 rounded-md bg-[var(--ai-soft)] hover:bg-[var(--ai-soft-hover)] disabled:opacity-40 text-[color:var(--ai-text-soft)] cursor-pointer"
                       >
-                        <RefreshCw className="w-2.5 h-2.5" />
+                        <RefreshCw className="w-3 h-3" />
                       </button>
                       <button
                         type="button"
@@ -2040,12 +2394,12 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                       >
                         {copiedId === 'analysis-main' ? (
                           <>
-                            <Check className="w-2.5 h-2.5 text-[color:var(--ai-success)]" />
+                            <Check className="w-3 h-3 text-[color:var(--ai-success)]" />
                             Disalin
                           </>
                         ) : (
                           <>
-                            <Copy className="w-2.5 h-2.5" />
+                            <Copy className="w-3 h-3" />
                             Salin
                           </>
                         )}
@@ -2068,14 +2422,14 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                   <div
                     key={entry.id}
                     data-testid="reader-ai-followup-reply"
-                    className="ai-answer rounded-2xl bg-[var(--ai-surface)] border border-[color:var(--ai-border)] p-3.5 space-y-2.5"
+                    className="ai-answer rounded-2xl bg-[var(--ai-surface)] border border-[color:var(--ai-border)] p-4 space-y-3"
                   >
-                    <div className="flex items-center justify-between gap-2 pb-2 border-b border-[color:var(--ai-border)]">
-                      <div className="flex items-center gap-1.5 text-[11.5px] font-bold text-[color:var(--ai-accent)] min-w-0">
+                    <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[color:var(--ai-border)]">
+                      <div className="flex items-center gap-1.5 text-[11.5px] font-bold text-[color:var(--ai-accent-readable)] min-w-0">
                         <Sparkles className="w-3.5 h-3.5 shrink-0" />
                         <span>Jawaban Lanjutan</span>
                         {entry.streaming && (
-                          <Loader2 className="w-3 h-3 animate-spin text-[color:var(--ai-accent)] shrink-0" />
+                          <Loader2 className="w-3 h-3 animate-spin text-[color:var(--ai-accent-readable)] shrink-0" />
                         )}
                       </div>
                       <button
@@ -2109,8 +2463,8 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                     data-testid="reader-ai-loading"
                     className="rounded-2xl bg-[var(--ai-accent-soft)] border border-[color:var(--ai-accent-border)] px-3.5 py-3 flex items-center justify-between gap-2.5"
                   >
-                    <div className="flex items-center gap-2 text-xs text-[color:var(--ai-accent)] font-semibold">
-                      <Loader2 className="w-3.5 h-3.5 animate-spin text-[color:var(--ai-accent)] shrink-0" />
+                    <div className="flex items-center gap-2 text-xs text-[color:var(--ai-accent-readable)] font-semibold">
+                      <Loader2 className="w-3.5 h-3.5 animate-spin text-[color:var(--ai-accent-readable)] shrink-0" />
                       <span>{loadingLabel}</span>
                     </div>
                     <button

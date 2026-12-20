@@ -7097,15 +7097,17 @@ export const JapaneseNovelReaderModal: React.FC<
                   aria-label="Panel Tanya AI"
                   title="Buka / Tutup Panel Samping Tanya AI (seperti Gemini di Drive)"
                   onClick={() => {
-                    setAiTutorTarget((prev) =>
-                      prev
-                        ? null
-                        : {
-                            sentence: selectedSentence.trim(),
-                            contextParagraph: selectedContextParagraph,
-                            token: Date.now(),
-                          }
-                    );
+                    if (aiTutorTarget) {
+                      setAiTutorTarget(null);
+                    } else {
+                      setAiTutorTarget({
+                        sentence: selectedSentence.trim(),
+                        contextParagraph: selectedContextParagraph,
+                        token: Date.now(),
+                      });
+                      setSelectedSentence('');
+                      setSelectedContextParagraph('');
+                    }
                     setShowThemePicker(false);
                     setShowMoreMenu(false);
                   }}

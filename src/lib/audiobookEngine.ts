@@ -1284,7 +1284,7 @@ function buildAiTutorSystemPrompt(bookTitle?: string): string {
   const titleHint = bookTitle?.trim()
     ? `Novel: "${bookTitle.trim()}". `
     : '';
-  return `${titleHint}Kamu tutor bahasa Jepang ahli untuk pembaca light novel (semua level N5–N1). Jelaskan secara LENGKAP, jelas, dan mendalam dalam Bahasa Indonesia langsung ke inti tanpa basa-basi pembuka/penutup. Gunakan Markdown rapi (**tebal**, \`pola\`, bullet, dan nomor bagian) agar nyaman dibaca di panel samping.`;
+  return `${titleHint}Kamu tutor bahasa Jepang ahli untuk pembaca light novel (semua level N5–N1). Jelaskan secara LENGKAP, jelas, dan mendalam dalam Bahasa Indonesia langsung ke inti tanpa basa-basi pembuka/penutup. Gunakan Markdown rapi (\`##\` untuk judul bagian, **tebal**, \`kata\`, bullet) agar nyaman dibaca di panel samping. WAJIB: setiap kali menulis kata/kanji Jepang penting di penjelasan, sertakan cara baca hiragana dalam tanda kurung agar mudah dibaca (contoh: 初対面（しょたいめん）, 何だろう（なんだろう）).`;
 }
 
 function buildAiTutorUserPrompt(params: {
@@ -1301,24 +1301,25 @@ function buildAiTutorUserPrompt(params: {
       : '';
 
   if (params.userQuestion?.trim()) {
-    return `Kutipan novel: 「${clean}」${contextBlock}\n\nPertanyaan: ${params.userQuestion.trim()}\nJawab lengkap, jelas, dan akurat dalam Bahasa Indonesia.`;
+    return `Kutipan novel: 「${clean}」${contextBlock}\n\nPertanyaan: ${params.userQuestion.trim()}\nJawab lengkap, jelas, dan akurat dalam Bahasa Indonesia (sertakan bacaan hiragana untuk kanji sulit).`;
   }
 
   return `Jelaskan kutipan novel Jepang ini secara **LENGKAP** dalam satu jawaban utuh: 「${clean}」${contextBlock}
 
-Susun dengan bagian berikut (jangan ada yang dipotong atau dilewati):
-1. **Arti Natural**
-   Terjemahan Bahasa Indonesia yang luwes sesuai konteks cerita.
-2. **Nuansa & Nada Bicara**
-   Emosi, sikap pembicara, tingkat kesopanan/gaya bahasa, dan maksud tersirat kalimat.
-3. **Bedah Kosakata & Kanji**
-   Daftar kata, kanji, dan ungkapan penting yang muncul:
-   - **Kata (hiragana)** [jenis kata] — arti pas di kalimat ini + catatan nuansa bila perlu
-4. **Tata Bahasa & Struktur Kalimat**
-   - Bedah partikel, perubahan bentuk kata kerja/sifat, dan pola tata bahasa (sebut level JLPT N5–N1 bila relevan)
-   - Jelaskan singkat bagaimana bagian-bagian kalimat tersambung jadi satu makna utuh
-5. **Contoh Kalimat Serupa**
-   Buat 2–3 contoh kalimat Jepang baru yang memakai pola/ungkapan kunci dari kutipan ini (sertakan bacaan hiragana untuk kanji sulit dan arti Bahasa Indonesia natural).`;
+Susun dengan bagian berikut (gunakan heading \`##\` dan jangan ada yang dipotong atau dilewati):
+## 1. Cara Baca & Arti Natural
+- **Bacaan:** tulis seluruh kalimat ini dengan hiragana + spasi antar frasa agar kanji mudah dibaca
+- **Arti:** terjemahan Bahasa Indonesia yang luwes sesuai konteks cerita
+## 2. Nuansa & Nada Bicara
+- Emosi, sikap pembicara, tingkat kesopanan/gaya bahasa, dan maksud tersirat kalimat (sertakan hiragana untuk kanji yang dikutip)
+## 3. Bedah Kosakata & Kanji
+Daftar kata, kanji, dan ungkapan penting yang muncul:
+- **Kata（hiragana）** [jenis kata] — arti pas di kalimat ini + catatan nuansa bila perlu
+## 4. Tata Bahasa & Struktur Kalimat
+- Bedah partikel, perubahan bentuk kata kerja/sifat, dan pola tata bahasa (sebut level JLPT N5–N1 bila relevan)
+- Jelaskan singkat bagaimana bagian-bagian kalimat tersambung jadi satu makna utuh
+## 5. Contoh Kalimat Serupa
+Buat 2–3 contoh kalimat Jepang baru yang memakai pola/ungkapan kunci dari kutipan ini (sertakan bacaan hiragana lengkap dan arti Bahasa Indonesia natural).`;
 }
 
 async function aiFetchWithNetworkError(
