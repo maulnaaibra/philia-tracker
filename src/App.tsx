@@ -25,6 +25,11 @@ const PublicProfilePage = lazy(() =>
     default: m.PublicProfilePage,
   }))
 );
+const OpenRouterCallbackPage = lazy(() =>
+  import('./pages/OpenRouterCallbackPage').then((m) => ({
+    default: m.OpenRouterCallbackPage,
+  }))
+);
 
 function RouteLoadingFallback() {
   return (
@@ -62,6 +67,10 @@ export function App() {
               <Route path="/privacy" element={<LegalPage />} />
               <Route path="/terms" element={<LegalPage />} />
               <Route path="/auth/callback" element={<AuthPage />} />
+              <Route
+                path="/ai-oauth/openrouter"
+                element={<OpenRouterCallbackPage />}
+              />
               <Route path="/u/:handle" element={<PublicProfilePage />} />
               <Route path="/profile/:handle" element={<PublicProfilePage />} />
               <Route

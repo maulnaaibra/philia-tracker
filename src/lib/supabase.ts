@@ -52,6 +52,9 @@ export const isSupabaseConfigured: boolean = isValidSupabaseConfig(
 );
 
 function buildClient(url: string, anonKey: string): SupabaseClient {
+  const isOpenRouterCallback =
+    typeof window !== 'undefined' &&
+    window.location.pathname.includes('/ai-oauth/openrouter');
   return createClient(
     url || 'https://placeholder.supabase.co',
     anonKey || 'placeholder-anon-key',
@@ -60,7 +63,7 @@ function buildClient(url: string, anonKey: string): SupabaseClient {
         flowType: 'pkce',
         persistSession: true,
         autoRefreshToken: true,
-        detectSessionInUrl: true,
+        detectSessionInUrl: !isOpenRouterCallback,
       },
     }
   );
