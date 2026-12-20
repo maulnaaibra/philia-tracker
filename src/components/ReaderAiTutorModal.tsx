@@ -1507,7 +1507,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                 </div>
                 <p className="text-[11px] leading-relaxed text-[color:var(--ai-text-soft)]">
                   {isFreeModeActive
-                    ? 'Langsung pakai OpenCode Go (model step-5) tanpa API key. Kuota gratis 10.000 token/hari per akun, reset 00:00 WIB.'
+                    ? 'Langsung pakai OpenCode Go (model step-5) tanpa API key. Kuota gratis 20.000 token/hari per akun, reset 00:00 WIB.'
                     : 'Pilih provider AI. Kamu tetap bisa membaca di sebelah kiri; pengaturan disimpan di browser ini.'}
                 </p>
               </div>
@@ -1704,7 +1704,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                           Mode Gratis — tanpa API key
                         </div>
                         <p className="text-[11px] leading-relaxed text-[color:var(--ai-text-soft)]">
-                          Model <strong>step-5</strong> · kuota 10.000 token/hari
+                          Model <strong>step-5</strong> · kuota 20.000 token/hari
                           per akun (reset 00:00 WIB). Tinggal klik simpan dan
                           langsung tanya AI.
                         </p>
@@ -1810,7 +1810,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                           isDirectOpenCodeBaseUrl(draftOpenAiBaseUrl)) && (
                           <p className="text-[10px] text-[color:var(--ai-success)] leading-snug">
                             Mode OpenCode Go: kosongkan API Key untuk pakai
-                            kuota gratis (model step-5, 10.000 token/hari,
+                            kuota gratis (model step-5, 20.000 token/hari,
                             reset 00:00 WIB), atau isi key oc_sk_... milikmu
                             sendiri untuk memakai key & model pilihanmu tanpa
                             memotong kuota gratis.
