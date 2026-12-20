@@ -1,5 +1,6 @@
 import { loadCompanionSettings } from './companionClient';
 import { bridgeFetch } from './localBridge';
+import { SUPABASE_URL, supabase } from './supabase';
 
 export type AiTtsProvider = 'browser' | 'gemini' | 'openai' | 'voicevox';
 export type AiTextProvider = 'gemini' | 'openai';
@@ -36,6 +37,7 @@ export const GEMINI_TEXT_MODEL_OPTIONS = [
 ] as const;
 
 export const OPENCODE_GO_LOCAL_PROXY_ORIGIN = 'http://127.0.0.1:41938';
+export const READER_AI_RELAY_URL = `${SUPABASE_URL.replace(/\/+$/, '')}/functions/v1/reader-ai`;
 
 export const OPENAI_COMPAT_PRESETS = [
   {
@@ -64,9 +66,9 @@ export const OPENAI_COMPAT_PRESETS = [
   },
   {
     id: 'opencode-go',
-    label: 'OpenCode Go',
-    baseUrl: `${OPENCODE_GO_LOCAL_PROXY_ORIGIN}/zen/go/v1`,
-    model: 'deepseek-v4.1-flash',
+    label: 'OpenCode Go (Gratis)',
+    baseUrl: READER_AI_RELAY_URL,
+    model: 'step-5',
   },
 ] as const;
 
@@ -1074,7 +1076,7 @@ export function isLocalOpenAiEndpoint(baseUrl: string): boolean {
   }
 }
 
-/** Base URL OpenCode (opencode.ai/zen/...) yang belum diarahkan ke proxy lokal. */
+/** Base URL OpenCode (opencode.ai/zen/...) yang belum diarahkan ke relay/proxy. */
 export function isDirectOpenCodeBaseUrl(baseUrl: string): boolean {
   try {
     const parsed = new URL(baseUrl.trim());
@@ -1087,14 +1089,41 @@ export function isDirectOpenCodeBaseUrl(baseUrl: string): boolean {
   }
 }
 
-/** Mode OpenCode Go, baik URL langsung maupun lewat proxy lokal 127.0.0.1:41938. */
-export function isOpenCodeGoBaseUrl(baseUrl: string): boolean {
+/** Relay Supabase Edge Function milik Philia (OpenCode Go gratis + key sendiri). */
+export function isPhiliaAiRelayBaseUrl(baseUrl: string): boolean {
   try {
     const parsed = new URL(baseUrl.trim());
-    const isOpencode =
-      /(^|\.)opencode\.ai$/i.test(parsed.hostname) ||
-      ((parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost') &&
-        parsed.port === '41938');
+    return (
+      /(^|\.)supabase\.co$/i.test(parsed.hostname) &&
+      parsed.pathname.replace(/\/+$/, '') === '/functions/v1/reader-ai'
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** Proxy lokal lama OpenCode Go di 127.0.0.1:41938. */
+export function isLocalOpenCodeProxyUrl(baseUrl: string): boolean {
+  try {
+    const parsed = new URL(baseUrl.trim());
+    return (
+      (parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost') &&
+      parsed.port === '41938' &&
+      /^\/zen\/go(\/|$)/i.test(parsed.pathname)
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** Mode OpenCode Go: URL langsung, relay Supabase, atau proxy lokal lama. */
+export function isOpenCodeGoBaseUrl(baseUrl: string): boolean {
+  if (isPhiliaAiRelayBaseUrl(baseUrl) || isLocalOpenCodeProxyUrl(baseUrl)) {
+    return true;
+  }
+  try {
+    const parsed = new URL(baseUrl.trim());
+    const isOpencode = /(^|\.)opencode\.ai$/i.test(parsed.hostname);
     return isOpencode && /^\/zen\/go(\/|$)/i.test(parsed.pathname);
   } catch {
     return false;
@@ -1106,7 +1135,8 @@ export function hasAiTextKey(settings: AiTtsSettings): boolean {
     settings.geminiApiKey.trim() ||
       settings.openaiApiKey.trim() ||
       isLocalOpenAiEndpoint(settings.openaiBaseUrl) ||
-      isDirectOpenCodeBaseUrl(settings.openaiBaseUrl)
+      isDirectOpenCodeBaseUrl(settings.openaiBaseUrl) ||
+      isPhiliaAiRelayBaseUrl(settings.openaiBaseUrl)
   );
 }
 
@@ -1117,7 +1147,8 @@ export function resolveActiveAiTextProvider(
   const hasOpenAi = Boolean(
     settings.openaiApiKey.trim() ||
       isLocalOpenAiEndpoint(settings.openaiBaseUrl) ||
-      isDirectOpenCodeBaseUrl(settings.openaiBaseUrl)
+      isDirectOpenCodeBaseUrl(settings.openaiBaseUrl) ||
+      isPhiliaAiRelayBaseUrl(settings.openaiBaseUrl)
   );
   if (!hasGemini && !hasOpenAi) return null;
   if (settings.aiTextProvider === 'openai' && hasOpenAi) return 'openai';
@@ -1765,14 +1796,14 @@ export async function askJapaneseAiTutor(
   const configuredBaseUrl = (
     params.settings.openaiBaseUrl.trim() || 'https://api.openai.com/v1'
   ).replace(/\/+$/, '');
-  // OpenCode (opencode.ai/zen/...) diblokir CORS di browser. Arahkan otomatis
-  // ke proxy lokal 127.0.0.1:41938 yang menambahkan header sesi + API key.
-  const baseUrl = isDirectOpenCodeBaseUrl(configuredBaseUrl)
-    ? configuredBaseUrl.replace(
-        /^https?:\/\/opencode\.ai/i,
-        OPENCODE_GO_LOCAL_PROXY_ORIGIN
-      )
-    : configuredBaseUrl;
+  // OpenCode (opencode.ai/zen/...) diblokir CORS di browser, dan proxy lokal
+  // lama cuma jalan di PC owner. Arahkan otomatis ke relay Supabase publik.
+  const baseUrl =
+    isDirectOpenCodeBaseUrl(configuredBaseUrl) ||
+    isLocalOpenCodeProxyUrl(configuredBaseUrl)
+      ? READER_AI_RELAY_URL
+      : configuredBaseUrl;
+  const isRelay = isPhiliaAiRelayBaseUrl(baseUrl);
   const chatModel =
     params.settings.openaiChatModel.trim() || DEFAULT_AI_TTS_SETTINGS.openaiChatModel;
 
@@ -1814,15 +1845,36 @@ export async function askJapaneseAiTutor(
         return '';
       })()
     : '';
+  const requestHeaders: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  let endpointUrl = `${baseUrl}/chat/completions`;
+  if (isRelay) {
+    endpointUrl = baseUrl;
+    const { data: sessionData } = await supabase.auth.getSession();
+    const accessToken = sessionData.session?.access_token ?? '';
+    if (!accessToken) {
+      throw new AiTutorError(
+        'Login akun Philia dulu untuk memakai Tanya AI gratis (atau isi API key OpenCode sendiri).',
+        { isAuthError: true }
+      );
+    }
+    requestHeaders.Authorization = `Bearer ${accessToken}`;
+    // Kalau user sudah punya API key OpenCode Go sendiri, pakai key dia
+    // (tidak memotong kuota gratis server).
+    if (openaiKey.startsWith('oc_sk_')) {
+      requestHeaders['x-opencode-user-key'] = openaiKey;
+    }
+  } else if (openaiKey) {
+    requestHeaders.Authorization = `Bearer ${openaiKey}`;
+  }
+
   const res = await aiFetchWithNetworkError(
-    `${baseUrl}/chat/completions`,
+    endpointUrl,
     {
       method: 'POST',
       signal: params.signal,
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${openaiKey}`,
-      },
+      headers: requestHeaders,
       body: JSON.stringify({
         model: chatModel,
         messages: [
@@ -1841,6 +1893,16 @@ export async function askJapaneseAiTutor(
 
   if (!res.ok) {
     const detail = await readApiErrorMessage(res);
+    if (isRelay) {
+      throw new AiTutorError(
+        detail || `Gagal memanggil AI (HTTP ${res.status}).`,
+        {
+          status: res.status,
+          isAuthError: res.status === 401 || res.status === 403,
+          isQuotaError: res.status === 429,
+        }
+      );
+    }
     if (looksLikeInvalidApiKey(res.status, detail)) {
       throw new AiTutorError(
         'API Key tidak valid atau ditolak server. Periksa kembali API Key & Base URL kamu.',

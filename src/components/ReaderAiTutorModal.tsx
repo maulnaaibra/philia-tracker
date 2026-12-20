@@ -31,6 +31,7 @@ import {
   isDirectOpenCodeBaseUrl,
   isLocalOpenAiEndpoint,
   isOpenCodeGoBaseUrl,
+  isPhiliaAiRelayBaseUrl,
   loadAiTtsSettings,
   OPENAI_COMPAT_PRESETS,
   resolveActiveAiTextProvider,
@@ -535,7 +536,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
       isDirectOpenCodeBaseUrl(settings.openaiBaseUrl)
     ) {
       return `OpenCode Go · ${
-        lastResolvedModel || settings.openaiChatModel || 'deepseek-v4.1-flash'
+        lastResolvedModel || settings.openaiChatModel || 'step-5'
       }`;
     }
     if (isLocalOpenAiEndpoint(settings.openaiBaseUrl)) {
@@ -944,14 +945,14 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
               >
                 <div className="flex items-center justify-between gap-1 mb-0.5">
                   <span className="text-[11.5px] font-extrabold text-white">
-                    OpenAI / Lain
+                    OpenCode / OpenAI
                   </span>
-                  <span className="px-1.5 py-0.5 rounded-full bg-sky-500/20 border border-sky-400/35 text-sky-200 text-[8.5px] font-bold">
-                    CUSTOM
+                  <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/35 text-emerald-200 text-[8.5px] font-bold">
+                    GRATIS
                   </span>
                 </div>
                 <p className="text-[10px] text-slate-400 leading-snug">
-                  OpenAI, OpenRouter, Groq, DeepSeek.
+                  OpenCode Go gratis, OpenAI, Groq, DeepSeek.
                 </p>
               </button>
             </div>
@@ -1092,7 +1093,8 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                     {(isOpenCodeGoBaseUrl(draftOpenAiBaseUrl) ||
                       isDirectOpenCodeBaseUrl(draftOpenAiBaseUrl)) && (
                       <span className="text-emerald-300 font-normal">
-                        (Otomatis dari OpenCode lokal — opsional)
+                        (Opsional — kosongkan untuk kuota gratis, atau isi
+                        oc_sk_... milikmu)
                       </span>
                     )}
                   </label>
@@ -1106,7 +1108,12 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                         setDraftOpenAiKey(e.target.value);
                         if (setupError) setSetupError('');
                       }}
-                      placeholder="sk-... / gsk_..."
+                      placeholder={
+                        isOpenCodeGoBaseUrl(draftOpenAiBaseUrl) ||
+                        isDirectOpenCodeBaseUrl(draftOpenAiBaseUrl)
+                          ? 'Kosongkan untuk gratis, atau oc_sk_...'
+                          : 'sk-... / gsk_...'
+                      }
                       autoComplete="off"
                       spellCheck={false}
                       autoFocus
@@ -1146,13 +1153,15 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                       placeholder="https://api.openai.com/v1"
                       className="w-full h-9 px-2.5 rounded-lg bg-[#080b13] border border-white/15 focus:border-sky-400 focus:outline-none text-[11.5px] font-mono text-white"
                     />
-                    {(isOpenCodeGoBaseUrl(draftOpenAiBaseUrl) ||
+                    {(isPhiliaAiRelayBaseUrl(draftOpenAiBaseUrl) ||
+                      isOpenCodeGoBaseUrl(draftOpenAiBaseUrl) ||
                       isDirectOpenCodeBaseUrl(draftOpenAiBaseUrl)) && (
                       <p className="text-[10px] text-emerald-300/90 leading-snug">
-                        Mode OpenCode Go otomatis lewat proxy lokal PC ini
-                        (127.0.0.1:41938). API key dibaca dari aplikasi
-                        OpenCode; boleh dikosongkan atau tempel key oc_sk_...
-                        kamu.
+                        Mode OpenCode Go: kosongkan API Key untuk pakai kuota
+                        gratis (model step-5, 10.000 token/hari, reset 00:00
+                        WIB), atau isi key oc_sk_... milikmu sendiri untuk
+                        memakai key & model pilihanmu tanpa memotong kuota
+                        gratis.
                       </p>
                     )}
                   </div>
