@@ -1009,7 +1009,12 @@ export interface AiTutorMessage {
   content: string;
 }
 
-export type AiTutorQuickMode = 'explain' | 'vocab' | 'examples' | 'simple' | 'followup';
+export type AiTutorQuickMode =
+  | 'explain'
+  | 'vocab'
+  | 'grammar'
+  | 'examples'
+  | 'followup';
 
 export interface AiTutorRequestParams {
   sentence: string;
@@ -1020,6 +1025,7 @@ export interface AiTutorRequestParams {
   history?: AiTutorMessage[];
   settings: AiTtsSettings;
   signal?: AbortSignal;
+  onChunk?: (accumulatedText: string, modelUsed: string) => void;
 }
 
 export interface AiTutorResult {
@@ -1063,9 +1069,9 @@ export function resolveActiveAiTextProvider(
 
 function buildAiTutorSystemPrompt(bookTitle?: string): string {
   const titleHint = bookTitle?.trim()
-    ? `Pembaca sedang membaca novel berjudul "${bookTitle.trim()}". `
+    ? `Novel: "${bookTitle.trim()}". `
     : '';
-  return `${titleHint}Kamu adalah tutor bahasa Jepang khusus pembaca light novel/novel Jepang. Selalu jawab dalam Bahasa Indonesia yang santai, jelas, akurat, dan terstruktur dengan Markdown ringkas (judul **tebal** dan poin bullet). Sertakan bacaan hiragana/furigana dalam tanda kurung saat menjelaskan kanji penting.`;
+  return `${titleHint}Kamu tutor bahasa Jepang untuk pembaca light novel (semua level N5–N1). Jawab dalam Bahasa Indonesia yang padat, akurat, langsung ke inti tanpa basa-basi pembuka/penutup, pakai Markdown ringkas (**tebal**, \`pola\`, bullet). Patuhi ketat fokus tab yang diminta tanpa mencampur bagian tab lain.`;
 }
 
 function buildAiTutorUserPrompt(params: {
@@ -1078,23 +1084,47 @@ function buildAiTutorUserPrompt(params: {
   const contextClean = (params.contextParagraph ?? '').trim();
   const contextBlock =
     contextClean && contextClean !== clean && contextClean.length > clean.length
-      ? `\n\nKonteks paragraf di novel:\n「${contextClean.slice(0, 600)}」`
+      ? `\nKonteks paragraf: 「${contextClean.slice(0, 420)}」`
       : '';
 
   if (params.userQuestion?.trim()) {
-    return `Terkait kutipan novel Jepang:\n「${clean}」${contextBlock}\n\nPertanyaan pembaca: ${params.userQuestion.trim()}`;
+    return `Kutipan novel: 「${clean}」${contextBlock}\n\nPertanyaan: ${params.userQuestion.trim()}\nJawab langsung, singkat, dan akurat.`;
   }
 
   switch (params.mode) {
     case 'vocab':
-      return `Bedah semua kosakata, kanji, dan ungkapan penting dari kutipan novel Jepang ini:\n\n「${clean}」${contextBlock}\n\nFormat jawaban:\n- **Kata / Kanji (hiragana)** — arti & fungsi di kalimat ini\n- Akhiri dengan 1 kalimat terjemahan naturalnya.`;
+      return `TUGAS KHUSUS TAB [KOSAKATA & KANJI] untuk kutipan: 「${clean}」${contextBlock}
+
+Aturan ketat: HANYA bedah kosakata, kanji, dan ungkapan penting yang muncul di kutipan ini. JANGAN tulis bagian tata bahasa panjang atau contoh kalimat baru.
+Format:
+- **Kata / Kanji (hiragana)** [jenis kata] — arti pas di kalimat ini + catatan nuansa singkat jika penting`;
+
+    case 'grammar':
+      return `TUGAS KHUSUS TAB [TATA BAHASA] untuk kutipan: 「${clean}」${contextBlock}
+
+Aturan ketat: HANYA bedah pola tata bahasa, partikel, dan perubahan bentuk kata kerja/sifat di kutipan ini. JANGAN tulis daftar kosakata dasar atau contoh kalimat baru.
+Format:
+- **Pola / Partikel \`...\`** (tulis level JLPT N5–N1 jika jelas) — fungsi & makna gramatikalnya
+- **Struktur Kalimat** — penjelasan super ringkas bagaimana bagian-bagian kutipan ini tersambung`;
+
     case 'examples':
-      return `Dari pola tata bahasa / ungkapan utama dalam kutipan novel ini:\n\n「${clean}」${contextBlock}\n\nBuat **3 contoh kalimat Jepang lain** yang sering dipakai sehari-hari / di anime & novel, lengkap dengan bacaan hiragana untuk kanji sulit dan terjemahan Bahasa Indonesianya.`;
-    case 'simple':
-      return `Jelaskan kutipan novel Jepang ini dengan bahasa yang super simpel (level JLPT N5–N4) agar pemula langsung paham tanpa istilah linguistik berat:\n\n「${clean}」${contextBlock}\n\nFormat:\n1. **Maksud Singkatnya**\n2. **Potongan Kata per Kata**\n3. **Inti Pola Kalimat**`;
+      return `TUGAS KHUSUS TAB [CONTOH KALIMAT] dari pola/ungkapan utama dalam: 「${clean}」${contextBlock}
+
+Aturan ketat: HANYA buat **3 contoh kalimat Jepang BARU** (konteks berbeda: dialog sehari-hari, anime, dan novel) memakai pola/kata kunci yang sama. JANGAN mengulang arti atau bedah kutipan aslinya!
+Format:
+1. **Kalimat Jepang** (tulis bacaan hiragana di dalam kurung untuk kanji sulit)
+   Arti: terjemahan Indonesia natural
+2. ...
+3. ...`;
+
     case 'explain':
     default:
-      return `Jelaskan kutipan novel Jepang berikut secara ringkas, jelas, dan mudah dipahami dalam Bahasa Indonesia:\n\n「${clean}」${contextBlock}\n\nFormat jawaban:\n1. **Arti Natural** (terjemahan bahasa Indonesia yang luwes sesuai konteks novel)\n2. **Kosakata & Kanji Penting** (daftar kata/kanji + cara baca hiragana + artinya)\n3. **Tata Bahasa & Nuansa** (jelaskan pola kalimat, partikel, atau nuansa karakter secara singkat)`;
+      return `TUGAS KHUSUS TAB [ARTI & NUANSA] untuk kutipan: 「${clean}」${contextBlock}
+
+Aturan ketat: Jawab ringkas & langsung ke inti (maks 5 baris). JANGAN tulis daftar kosakata per kata dan JANGAN buat contoh kalimat (itu ada di tab terpisah).
+Format:
+1. **Arti Natural** — terjemahan Bahasa Indonesia yang luwes sesuai konteks cerita
+2. **Nuansa & Nada Bicara** — emosi, sikap karakter, atau maksud tersirat dari kalimat ini`;
   }
 }
 
@@ -1256,6 +1286,148 @@ export async function discoverAvailableGeminiModels(
   return uniqueSorted;
 }
 
+const modelsWithoutThinkingBudget = new Set<string>();
+
+function extractGeminiCandidateText(json: {
+  candidates?: Array<{
+    content?: { parts?: Array<{ text?: string; thought?: boolean }> };
+  }>;
+}): string {
+  const parts = json.candidates?.[0]?.content?.parts ?? [];
+  return parts
+    .filter((p) => !p.thought && typeof p.text === 'string')
+    .map((p) => p.text ?? '')
+    .join('');
+}
+
+async function readGeminiResponseText(
+  res: Response,
+  modelId: string,
+  onChunk?: (accumulatedText: string, modelUsed: string) => void
+): Promise<string> {
+  const ctype = (res.headers.get('content-type') || '').toLowerCase();
+  if (!res.body || ctype.includes('application/json')) {
+    const json = (await res.json()) as {
+      candidates?: Array<{
+        content?: { parts?: Array<{ text?: string; thought?: boolean }> };
+      }>;
+    };
+    const text = extractGeminiCandidateText(json).trim();
+    if (text && onChunk) onChunk(text, modelId);
+    return text;
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder('utf-8');
+  let buffer = '';
+  let accumulated = '';
+
+  const processLine = (rawLine: string) => {
+    const line = rawLine.trim();
+    if (!line.startsWith('data:')) return;
+    const payload = line.slice(5).trim();
+    if (!payload || payload === '[DONE]') return;
+    try {
+      const json = JSON.parse(payload) as {
+        candidates?: Array<{
+          content?: { parts?: Array<{ text?: string; thought?: boolean }> };
+        }>;
+      };
+      const piece = extractGeminiCandidateText(json);
+      if (piece) {
+        accumulated += piece;
+        if (onChunk) onChunk(accumulated, modelId);
+      }
+    } catch {
+      // ignore partial SSE json frame
+    }
+  };
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let nlIdx = buffer.indexOf('\n');
+    while (nlIdx !== -1) {
+      processLine(buffer.slice(0, nlIdx));
+      buffer = buffer.slice(nlIdx + 1);
+      nlIdx = buffer.indexOf('\n');
+    }
+  }
+  buffer += decoder.decode();
+  if (buffer.trim()) {
+    for (const tail of buffer.split('\n')) {
+      processLine(tail);
+    }
+  }
+  return accumulated.trim();
+}
+
+async function readOpenAiResponseText(
+  res: Response,
+  modelId: string,
+  onChunk?: (accumulatedText: string, modelUsed: string) => void
+): Promise<string> {
+  const ctype = (res.headers.get('content-type') || '').toLowerCase();
+  if (!res.body || ctype.includes('application/json')) {
+    const json = (await res.json()) as {
+      choices?: Array<{ message?: { content?: string } }>;
+    };
+    const text = json.choices?.[0]?.message?.content?.trim() ?? '';
+    if (text && onChunk) onChunk(text, modelId);
+    return text;
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder('utf-8');
+  let buffer = '';
+  let accumulated = '';
+
+  const processLine = (rawLine: string) => {
+    const line = rawLine.trim();
+    if (!line.startsWith('data:')) return;
+    const payload = line.slice(5).trim();
+    if (!payload || payload === '[DONE]') return;
+    try {
+      const json = JSON.parse(payload) as {
+        choices?: Array<{
+          delta?: { content?: string };
+          message?: { content?: string };
+        }>;
+      };
+      const piece =
+        json.choices?.[0]?.delta?.content ??
+        json.choices?.[0]?.message?.content ??
+        '';
+      if (piece) {
+        accumulated += piece;
+        if (onChunk) onChunk(accumulated, modelId);
+      }
+    } catch {
+      // ignore partial SSE json frame
+    }
+  };
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let nlIdx = buffer.indexOf('\n');
+    while (nlIdx !== -1) {
+      processLine(buffer.slice(0, nlIdx));
+      buffer = buffer.slice(nlIdx + 1);
+      nlIdx = buffer.indexOf('\n');
+    }
+  }
+  buffer += decoder.decode();
+  if (buffer.trim()) {
+    for (const tail of buffer.split('\n')) {
+      processLine(tail);
+    }
+  }
+  return accumulated.trim();
+}
+
 export async function askJapaneseAiTutor(
   params: AiTutorRequestParams
 ): Promise<AiTutorResult> {
@@ -1355,25 +1527,48 @@ export async function askJapaneseAiTutor(
       tried.add(modelId);
       attempts += 1;
 
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-        modelId
-      )}:generateContent`;
+      const useStreaming = Boolean(params.onChunk);
+      const endpoint = useStreaming
+        ? `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+            modelId
+          )}:streamGenerateContent?alt=sse`
+        : `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+            modelId
+          )}:generateContent`;
 
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        signal: params.signal,
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': geminiKey,
-        },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: systemPrompt }] },
-          contents,
-          generationConfig: {
-            temperature: 0.35,
+      const sendGeminiFetch = (includeZeroThinking: boolean) =>
+        fetch(endpoint, {
+          method: 'POST',
+          signal: params.signal,
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': geminiKey,
           },
-        }),
-      });
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: systemPrompt }] },
+            contents,
+            generationConfig: {
+              temperature: 0.3,
+              maxOutputTokens: 700,
+              ...(includeZeroThinking
+                ? { thinkingConfig: { thinkingBudget: 0 } }
+                : {}),
+            },
+          }),
+        });
+
+      const tryZeroThinking = !modelsWithoutThinkingBudget.has(modelId);
+      let res = await sendGeminiFetch(tryZeroThinking);
+
+      // If a model rejects `thinkingConfig` with HTTP 400 (and not an API key error),
+      // remember it and retry cleanly without `thinkingConfig`.
+      if (!res.ok && res.status === 400 && tryZeroThinking) {
+        const errDetail = await readApiErrorMessage(res.clone());
+        if (!looksLikeInvalidApiKey(400, errDetail)) {
+          modelsWithoutThinkingBudget.add(modelId);
+          res = await sendGeminiFetch(false);
+        }
+      }
 
       if (!res.ok) {
         const detail = await readApiErrorMessage(res);
@@ -1400,14 +1595,12 @@ export async function askJapaneseAiTutor(
             detail || `Model ${modelId} tidak tersedia (HTTP ${res.status}).`,
             { status: res.status }
           );
-          // 1) Parse any replacement model directly recommended in Google's error text (e.g. models/gemini-3.8-flash)
           const suggested = extractSuggestedGeminiModels(detail, modelId);
           for (let s = suggested.length - 1; s >= 0; s -= 1) {
             if (!tried.has(suggested[s])) {
               queue.unshift(suggested[s]);
             }
           }
-          // 2) Live-discover all currently active models on this API key via GET /v1beta/models
           if (!discoveredFetched) {
             discoveredFetched = true;
             try {
@@ -1435,16 +1628,7 @@ export async function askJapaneseAiTutor(
         );
       }
 
-      const json = (await res.json()) as {
-        candidates?: Array<{
-          content?: { parts?: Array<{ text?: string }> };
-        }>;
-      };
-      const reply =
-        json.candidates?.[0]?.content?.parts
-          ?.map((p) => p.text ?? '')
-          .join('')
-          .trim() ?? '';
+      const reply = await readGeminiResponseText(res, modelId, params.onChunk);
       if (!reply) {
         throw new AiTutorError('Gemini AI tidak mengembalikan jawaban teks.');
       }
@@ -1476,6 +1660,7 @@ export async function askJapaneseAiTutor(
   const chatModel =
     params.settings.openaiChatModel.trim() || DEFAULT_AI_TTS_SETTINGS.openaiChatModel;
 
+  const useOpenAiStream = Boolean(params.onChunk);
   const res = await fetch(`${baseUrl}/chat/completions`, {
     method: 'POST',
     signal: params.signal,
@@ -1490,7 +1675,9 @@ export async function askJapaneseAiTutor(
         ...normalizedHistory.map((m) => ({ role: m.role, content: m.content })),
         { role: 'user', content: currentPrompt },
       ],
-      temperature: 0.35,
+      temperature: 0.3,
+      max_tokens: 700,
+      ...(useOpenAiStream ? { stream: true } : {}),
     }),
   });
 
@@ -1516,10 +1703,7 @@ export async function askJapaneseAiTutor(
     );
   }
 
-  const json = (await res.json()) as {
-    choices?: Array<{ message?: { content?: string } }>;
-  };
-  const reply = json.choices?.[0]?.message?.content?.trim() ?? '';
+  const reply = await readOpenAiResponseText(res, chatModel, params.onChunk);
   if (!reply) {
     throw new AiTutorError('API AI tidak mengembalikan jawaban.');
   }
