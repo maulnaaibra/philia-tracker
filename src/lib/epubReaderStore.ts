@@ -609,6 +609,8 @@ const READER_PREFS_STORAGE_KEY = 'immersiontrack_reader_prefs_v1';
 const READER_PREFS_UPDATED_AT_KEY = 'immersiontrack_reader_prefs_updated_at_v1';
 const YATSU_LINKS_STORAGE_KEY = 'immersiontrack_yatsu_links_v1';
 const NOVEL_PROGRESS_MIRROR_KEY = 'immersiontrack_novel_progress_mirror_v1';
+const DELETED_NOVELS_TOMBSTONE_KEY = 'immersiontrack_deleted_novels_v1';
+export const CLOUD_DELETED_NOVELS_KEY = '__deleted_novels__';
 const LAST_OPENED_NOVEL_KEY = 'immersiontrack_last_novel_key_v1';
 const YATSU_DEFAULT_LIBRARY_URL = 'https://app.yatsu.moe/library';
 
@@ -1811,6 +1813,172 @@ export function saveNovelProgressSync(snapshot: NovelProgressSnapshot): void {
   writeNovelProgressMirror(mirror);
 }
 
+export function loadDeletedNovelTombstones(): Record<string, number> {
+  try {
+    const raw = localStorage.getItem(DELETED_NOVELS_TOMBSTONE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return {};
+    }
+    const cutoff = Date.now() - 180 * 24 * 60 * 60 * 1000;
+    const clean: Record<string, number> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      if (typeof v === 'number' && Number.isFinite(v) && v > cutoff) {
+        clean[k] = v;
+      }
+    }
+    return clean;
+  } catch {
+    return {};
+  }
+}
+
+function writeDeletedNovelTombstones(map: Record<string, number>): void {
+  try {
+    localStorage.setItem(DELETED_NOVELS_TOMBSTONE_KEY, JSON.stringify(map));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function getNovelDeletionTimestamp(
+  book: { storageKey?: string; title?: string; fileName?: string },
+  tombstones = loadDeletedNovelTombstones()
+): number {
+  let latest = 0;
+  if (book.storageKey && tombstones[book.storageKey]) {
+    latest = Math.max(latest, tombstones[book.storageKey]);
+  }
+  const id = novelIdentityOf({
+    fileName: book.fileName,
+    title: book.title,
+  });
+  if (id && tombstones[`id:${id}`]) {
+    latest = Math.max(latest, tombstones[`id:${id}`]);
+  }
+  const titleId = novelIdentityOf({ title: book.title });
+  if (titleId && tombstones[`title:${titleId}`]) {
+    latest = Math.max(latest, tombstones[`title:${titleId}`]);
+  }
+  return latest;
+}
+
+export function recordNovelDeletionTombstone(
+  storageKey: string,
+  meta?: { title?: string; fileName?: string },
+  deletedAt = Date.now()
+): void {
+  const mirror = loadNovelProgressMirror();
+  const existing = mirror[storageKey];
+  const title = meta?.title || existing?.title || '';
+  const fileName = meta?.fileName || existing?.fileName || '';
+  const ts = Math.max(deletedAt, (existing?.updatedAt ?? 0) + 1);
+
+  const tombstones = loadDeletedNovelTombstones();
+  if (storageKey) {
+    tombstones[storageKey] = Math.max(tombstones[storageKey] ?? 0, ts);
+  }
+  const id = novelIdentityOf({ fileName, title });
+  if (id) {
+    tombstones[`id:${id}`] = Math.max(tombstones[`id:${id}`] ?? 0, ts);
+  }
+  const titleId = novelIdentityOf({ title });
+  if (titleId) {
+    tombstones[`title:${titleId}`] = Math.max(
+      tombstones[`title:${titleId}`] ?? 0,
+      ts
+    );
+  }
+  writeDeletedNovelTombstones(tombstones);
+
+  // Purge every matching entry (including Unicode-variant duplicate keys) from local mirror
+  let mirrorChanged = false;
+  for (const [k, snap] of Object.entries(mirror)) {
+    const snapId = novelIdentityOf(snap);
+    const snapTitleId = novelIdentityOf({ title: snap.title });
+    if (
+      k === storageKey ||
+      (id && snapId === id) ||
+      (titleId && snapTitleId === titleId)
+    ) {
+      delete mirror[k];
+      mirrorChanged = true;
+    }
+  }
+  if (mirrorChanged) {
+    writeNovelProgressMirror(mirror);
+  }
+}
+
+export function clearNovelDeletionTombstone(
+  storageKey: string,
+  meta?: { title?: string; fileName?: string }
+): void {
+  const tombstones = loadDeletedNovelTombstones();
+  let changed = false;
+  if (storageKey && storageKey in tombstones) {
+    delete tombstones[storageKey];
+    changed = true;
+  }
+  const id = novelIdentityOf({ fileName: meta?.fileName, title: meta?.title });
+  if (id && `id:${id}` in tombstones) {
+    delete tombstones[`id:${id}`];
+    changed = true;
+  }
+  const titleId = novelIdentityOf({ title: meta?.title });
+  if (titleId && `title:${titleId}` in tombstones) {
+    delete tombstones[`title:${titleId}`];
+    changed = true;
+  }
+  if (changed) {
+    writeDeletedNovelTombstones(tombstones);
+  }
+}
+
+export function mergeDeletedNovelTombstones(
+  incomingRaw: unknown
+): Record<string, number> {
+  const current = loadDeletedNovelTombstones();
+  let changed = false;
+  if (
+    incomingRaw &&
+    typeof incomingRaw === 'object' &&
+    !Array.isArray(incomingRaw)
+  ) {
+    for (const [k, v] of Object.entries(
+      incomingRaw as Record<string, unknown>
+    )) {
+      if (typeof v === 'number' && Number.isFinite(v) && v > (current[k] ?? 0)) {
+        current[k] = v;
+        changed = true;
+      }
+    }
+  }
+  if (changed) {
+    writeDeletedNovelTombstones(current);
+  }
+  return current;
+}
+
+export function buildNovelProgressPayloadForCloud(): Record<string, unknown> {
+  const tombstones = loadDeletedNovelTombstones();
+  const mirror = loadNovelProgressMirror();
+  const payload: Record<string, unknown> = {};
+  for (const [k, snap] of Object.entries(mirror)) {
+    if (k === CLOUD_DELETED_NOVELS_KEY) continue;
+    const delTs = getNovelDeletionTimestamp(snap, tombstones);
+    if (delTs > 0 && (snap.updatedAt ?? 0) <= delTs) {
+      continue;
+    }
+    payload[k] = snap;
+  }
+  if (Object.keys(tombstones).length > 0) {
+    payload[CLOUD_DELETED_NOVELS_KEY] = tombstones;
+  }
+  return payload;
+}
+
 export function removeNovelProgressMirror(storageKey: string): void {
   const mirror = loadNovelProgressMirror();
   if (storageKey in mirror) {
@@ -1820,12 +1988,37 @@ export function removeNovelProgressMirror(storageKey: string): void {
 }
 
 export function mergeNovelProgressSnapshots(
-  incoming: Record<string, NovelProgressSnapshot>
+  incoming: Record<string, unknown>
 ): Record<string, NovelProgressSnapshot> {
+  const tombstones = mergeDeletedNovelTombstones(
+    incoming[CLOUD_DELETED_NOVELS_KEY]
+  );
   const current = loadNovelProgressMirror();
   let changed = false;
-  for (const [key, inc] of Object.entries(incoming)) {
-    if (!inc || typeof inc !== 'object' || typeof inc.title !== 'string') {
+
+  // Purge any local mirror entry invalidated by a newer deletion tombstone
+  for (const [k, localSnap] of Object.entries(current)) {
+    const delTs = getNovelDeletionTimestamp(localSnap, tombstones);
+    if (delTs > 0 && (localSnap.updatedAt ?? 0) <= delTs) {
+      delete current[k];
+      changed = true;
+    }
+  }
+
+  for (const [key, rawInc] of Object.entries(incoming)) {
+    if (key === CLOUD_DELETED_NOVELS_KEY) continue;
+    if (!rawInc || typeof rawInc !== 'object' || Array.isArray(rawInc)) {
+      continue;
+    }
+    const inc = rawInc as NovelProgressSnapshot;
+    if (typeof inc.title !== 'string') {
+      continue;
+    }
+    const delTs = getNovelDeletionTimestamp(
+      { storageKey: inc.storageKey || key, title: inc.title, fileName: inc.fileName },
+      tombstones
+    );
+    if (delTs > 0 && (inc.updatedAt ?? 0) <= delTs) {
       continue;
     }
     const existing = current[key];
@@ -2428,6 +2621,10 @@ export async function importNovelFileToLibrary(
   const preferredKey =
     options?.preferredStorageKey ||
     makeLibraryStorageKey(file.name, options?.fallbackTitle);
+  clearNovelDeletionTombstone(preferredKey, {
+    fileName: file.name,
+    title: options?.fallbackTitle,
+  });
   const parsed = await parseNovelFile(file, {
     storageKey: preferredKey,
     catalogItemId: options?.catalogItemId,
@@ -2436,6 +2633,10 @@ export async function importNovelFileToLibrary(
 
   const existingBooks = await listAllStoredNovelBooksFull();
   const matched = existingBooks.find((b) => isSameBookContent(b, parsed));
+  clearNovelDeletionTombstone(matched?.storageKey || parsed.storageKey, {
+    title: parsed.title,
+    fileName: parsed.fileName,
+  });
 
   if (matched) {
     const merged = mergeDuplicateBooks([
@@ -2628,7 +2829,15 @@ export async function deleteStoredNovelBookmark(
   return next;
 }
 
-export async function deleteStoredNovelBook(storageKey: string): Promise<void> {
+export async function deleteStoredNovelBook(
+  storageKey: string,
+  meta?: { title?: string; fileName?: string }
+): Promise<void> {
+  const existing = await getStoredNovelBook(storageKey).catch(() => null);
+  recordNovelDeletionTombstone(storageKey, {
+    title: meta?.title || existing?.title,
+    fileName: meta?.fileName || existing?.fileName,
+  });
   removeNovelProgressMirror(storageKey);
   if (getLastOpenedNovelKey() === storageKey) {
     setLastOpenedNovelKey('');

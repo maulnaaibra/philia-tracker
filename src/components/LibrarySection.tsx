@@ -1,4 +1,4 @@
-﻿import React, {
+import React, {
   lazy,
   Suspense,
   useCallback,
@@ -806,12 +806,40 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
   };
 
   const handleDeleteBook = async (sb: StoredNovelSummary) => {
-    await deleteStoredNovelBook(sb.storageKey);
-    if (userId) await deleteNovelFromCloud(userId, sb.storageKey);
+    await deleteStoredNovelBook(sb.storageKey, {
+      title: sb.title,
+      fileName: sb.fileName,
+    });
+    if (userId) {
+      await deleteNovelFromCloud(userId, sb.storageKey, {
+        title: sb.title,
+        fileName: sb.fileName,
+      });
+      await pushCloudLibraryNow(userId);
+    }
     await refreshLibrary();
-    scheduleCloudLibraryPush(userId);
-    toast.success(`ã€Œ${sb.title}ã€ dihapus dari Library.`);
+    toast.success(`「${sb.title}」 dihapus permanen dari Library & Cloud.`);
   };
+
+  const handleDeleteCloudOnlyBook = async (snap: NovelProgressSnapshot) => {
+    await deleteStoredNovelBook(snap.storageKey, {
+      title: snap.title,
+      fileName: snap.fileName,
+    });
+    if (userId) {
+      await deleteNovelFromCloud(userId, snap.storageKey, {
+        title: snap.title,
+        fileName: snap.fileName,
+      });
+      await pushCloudLibraryNow(userId);
+    }
+    if (missingBook?.storageKey === snap.storageKey) {
+      setMissingBook(null);
+    }
+    await refreshLibrary();
+    toast.success(`「${snap.title}」 dihapus permanen dari Cloud & Library.`);
+  };
+
 
   const handleDeleteBookmark = async (
     storageKey: string,
@@ -1791,49 +1819,66 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                     )
                   );
               return (
-                <button
+                <div
                   key={snap.storageKey}
-                  type="button"
-                  data-testid="cloud-only-novel-card"
-                  disabled={downloadingBookKey === snap.storageKey}
-                  onClick={() => void handleOpenCloudNovel(snap)}
-                  className="group flex flex-col gap-2 text-left cursor-pointer disabled:opacity-75"
+                  className="group relative flex flex-col gap-2"
                 >
-                  <div className="relative w-full aspect-[2/3] rounded-2xl overflow-hidden border-2 border-dashed border-sky-400/40 bg-slate-900/40 flex flex-col items-center justify-center p-3 text-center gap-2 group-hover:border-sky-400/80 transition">
-                    {snapDone && (
-                      <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-full bg-emerald-500/90 text-white text-[9px] font-extrabold uppercase tracking-wider inline-flex items-center gap-1 leading-none">
-                        <Check className="w-2.5 h-2.5 stroke-[3]" />
-                        <span>Tamat</span>
+                  <button
+                    type="button"
+                    data-testid="cloud-only-novel-card"
+                    disabled={downloadingBookKey === snap.storageKey}
+                    onClick={() => void handleOpenCloudNovel(snap)}
+                    className="flex flex-col gap-2 text-left cursor-pointer disabled:opacity-75"
+                  >
+                    <div className="relative w-full aspect-[2/3] rounded-2xl overflow-hidden border-2 border-dashed border-sky-400/40 bg-slate-900/40 flex flex-col items-center justify-center p-3 text-center gap-2 group-hover:border-sky-400/80 transition">
+                      {snapDone && (
+                        <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-full bg-emerald-500/90 text-white text-[9px] font-extrabold uppercase tracking-wider inline-flex items-center gap-1 leading-none">
+                          <Check className="w-2.5 h-2.5 stroke-[3]" />
+                          <span>Tamat</span>
+                        </span>
+                      )}
+                      {downloadingBookKey === snap.storageKey ? (
+                        <>
+                          <Loader2 className="w-7 h-7 text-sky-400 animate-spin" />
+                          <span className="text-[10px] font-extrabold text-sky-300">
+                            Mengunduh dari Cloud...
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <Cloud className="w-7 h-7 text-sky-400" />
+                          <span className="text-[10px] font-extrabold text-sky-300">
+                            Klik untuk Unduh &amp; Baca
+                          </span>
+                        </>
+                      )}
+                      <span className="text-[10px] font-mono opacity-65">
+                        {snapDone ? 'Tamat • 100%' : `${pct}%`}
                       </span>
-                    )}
-                    {downloadingBookKey === snap.storageKey ? (
-                      <>
-                        <Loader2 className="w-7 h-7 text-sky-400 animate-spin" />
-                        <span className="text-[10px] font-extrabold text-sky-300">
-                          Mengunduh dari Cloud...
-                        </span>
-                      </>
-                    ) : (
-                      <>
-                        <Cloud className="w-7 h-7 text-sky-400" />
-                        <span className="text-[10px] font-extrabold text-sky-300">
-                          Klik untuk Unduh &amp; Baca
-                        </span>
-                      </>
-                    )}
-                    <span className="text-[10px] font-mono opacity-65">
-                      {snapDone ? 'Tamat • 100%' : `${pct}%`}
-                    </span>
-                  </div>
-                  <div className="px-0.5 space-y-0.5 min-w-0">
-                    <div className="text-xs sm:text-[13px] font-bold leading-snug line-clamp-2 text-slate-900 app-canvas-title">
-                      {snap.title}
                     </div>
-                    <div className="text-[10px] font-mono text-slate-500 app-canvas-subtitle">
-                      Bab {snap.currentChapter + 1}/{snap.chapterCount}
+                    <div className="px-0.5 space-y-0.5 min-w-0">
+                      <div className="text-xs sm:text-[13px] font-bold leading-snug line-clamp-2 text-slate-900 app-canvas-title">
+                        {snap.title}
+                      </div>
+                      <div className="text-[10px] font-mono text-slate-500 app-canvas-subtitle">
+                        Bab {snap.currentChapter + 1}/{snap.chapterCount}
+                      </div>
                     </div>
-                  </div>
-                </button>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="cloud-only-delete-btn"
+                    title="Hapus kartu novel ini permanen dari Cloud & Library"
+                    aria-label={`Hapus ${snap.title} dari Cloud`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void handleDeleteCloudOnlyBook(snap);
+                    }}
+                    className="absolute top-2.5 right-2.5 z-10 w-7 h-7 rounded-full bg-slate-950/80 hover:bg-rose-600 border border-white/15 hover:border-rose-400 text-slate-300 hover:text-white inline-flex items-center justify-center shadow-md transition cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               );
             })}
           </div>
@@ -2045,29 +2090,42 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                 </div>
                 <div className="grid md:grid-cols-2 gap-3">
                   {cloudOnlyNovels.map((snap) => (
-                    <button
+                    <div
                       key={snap.storageKey}
-                      type="button"
-                      disabled={downloadingBookKey === snap.storageKey}
-                      onClick={() => void handleOpenCloudNovel(snap)}
-                      className="card-pro p-3 flex items-center gap-3 text-left cursor-pointer hover:border-sky-400/50 transition disabled:opacity-75"
+                      className="card-pro p-3 flex items-center gap-2 hover:border-sky-400/50 transition"
                     >
-                      {downloadingBookKey === snap.storageKey ? (
-                        <Loader2 className="w-5 h-5 text-sky-400 shrink-0 animate-spin" />
-                      ) : (
-                        <Cloud className="w-5 h-5 text-sky-400 shrink-0" />
-                      )}
-                      <div className="min-w-0 flex-1">
-                        <div className="text-xs font-bold truncate">
-                          {snap.title}
+                      <button
+                        type="button"
+                        disabled={downloadingBookKey === snap.storageKey}
+                        onClick={() => void handleOpenCloudNovel(snap)}
+                        className="flex items-center gap-3 text-left min-w-0 flex-1 cursor-pointer disabled:opacity-75"
+                      >
+                        {downloadingBookKey === snap.storageKey ? (
+                          <Loader2 className="w-5 h-5 text-sky-400 shrink-0 animate-spin" />
+                        ) : (
+                          <Cloud className="w-5 h-5 text-sky-400 shrink-0" />
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <div className="text-xs font-bold truncate">
+                            {snap.title}
+                          </div>
+                          <div className="text-[11px] opacity-65">
+                            {downloadingBookKey === snap.storageKey
+                              ? 'Mengunduh file novel dari Cloud...'
+                              : `Bab ${snap.currentChapter + 1}/${snap.chapterCount} • Klik untuk unduh & baca`}
+                          </div>
                         </div>
-                        <div className="text-[11px] opacity-65">
-                          {downloadingBookKey === snap.storageKey
-                            ? 'Mengunduh file novel dari Cloud...'
-                            : `Bab ${snap.currentChapter + 1}/${snap.chapterCount} • Klik untuk unduh & baca`}
-                        </div>
-                      </div>
-                    </button>
+                      </button>
+                      <button
+                        type="button"
+                        title="Hapus permanen dari Cloud & Library"
+                        aria-label={`Hapus ${snap.title} dari Cloud`}
+                        onClick={() => void handleDeleteCloudOnlyBook(snap)}
+                        className="p-2 rounded-xl opacity-70 hover:opacity-100 hover:bg-rose-500/15 hover:text-rose-400 transition cursor-pointer shrink-0"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   ))}
                 </div>
               </div>
@@ -2496,6 +2554,15 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                   Tutup
                 </button>
               </div>
+              <button
+                type="button"
+                data-testid="missing-book-delete-cloud"
+                onClick={() => void handleDeleteCloudOnlyBook(missingBook)}
+                className="w-full py-2 px-3 rounded-xl bg-rose-500/12 hover:bg-rose-500/22 border border-rose-400/35 text-rose-300 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Hapus Permanen dari Cloud &amp; Library</span>
+              </button>
             </div>
           </div>
           </div>,

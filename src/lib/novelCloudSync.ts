@@ -1,8 +1,10 @@
 import { supabase, isSupabaseConfigured } from './supabase';
 import {
+  getNovelDeletionTimestamp,
   getNovelIdentity,
   getStoredNovelBook,
   listAllStoredNovelBooksFull,
+  loadDeletedNovelTombstones,
   loadNovelProgressMirror,
   saveStoredNovelBook,
   type NovelProgressSnapshot,
@@ -741,19 +743,39 @@ export async function downloadSingleNovelFromCloud(
 /** Hapus buku (termasuk chunk parts & file ber-versi) dari cloud supaya tidak muncul lagi saat sinkron berikutnya. */
 export async function deleteNovelFromCloud(
   userId: string,
-  storageKey: string
+  storageKey: string,
+  meta?: { title?: string; fileName?: string }
 ): Promise<void> {
   if (!userId || !isSupabaseConfigured) return;
   try {
     const targetHash = hashNovelKey(storageKey);
+    const targetIdentity = meta
+      ? getNovelIdentity({ title: meta.title, fileName: meta.fileName })
+      : '';
+    const targetTitleId = meta?.title
+      ? getNovelIdentity({ title: meta.title })
+      : '';
     const [{ manifest, ok }, listedFiles] = await Promise.all([
       readManifest(userId),
       listRemoteBookFiles(userId),
     ]);
 
     const filesToDelete = new Set<string>();
-    const entry = manifest.books.find((item) => item.key === storageKey);
-    if (entry?.file) filesToDelete.add(entry.file);
+    const matchingKeys = new Set<string>([storageKey]);
+    for (const item of manifest.books) {
+      const itemId =
+        item.identity ??
+        getNovelIdentity({ fileName: item.fileName, title: item.title });
+      const itemTitleId = getNovelIdentity({ title: item.title });
+      if (
+        item.key === storageKey ||
+        (targetIdentity && itemId === targetIdentity) ||
+        (targetTitleId && itemTitleId === targetTitleId)
+      ) {
+        matchingKeys.add(item.key);
+        if (item.file) filesToDelete.add(item.file);
+      }
+    }
     for (const f of listedFiles) {
       if (f.baseHash === targetHash) {
         filesToDelete.add(f.name);
@@ -786,7 +808,9 @@ export async function deleteNovelFromCloud(
     }
 
     if (ok) {
-      manifest.books = manifest.books.filter((item) => item.key !== storageKey);
+      manifest.books = manifest.books.filter(
+        (item) => !matchingKeys.has(item.key)
+      );
       await writeManifest(userId, manifest);
     }
   } catch {
@@ -853,9 +877,21 @@ export function syncNovelsWithCloud(
       );
 
       let manifestDirty = false;
+      const tombstones = loadDeletedNovelTombstones();
 
-      // 1A. Unduh buku yang tercatat di manifest
+      // 1A. Unduh buku yang tercatat di manifest (lewati & bersihkan buku yang sudah dihapus user!)
       for (const entry of manifest.books) {
+        const entryDelTs = getNovelDeletionTimestamp(
+          {
+            storageKey: entry.key,
+            title: entry.title,
+            fileName: entry.fileName,
+          },
+          tombstones
+        );
+        if (entryDelTs > 0 && (entry.updatedAt ?? 0) <= entryDelTs) {
+          continue;
+        }
         const local = localByKey.get(entry.key);
         if (local && local.updatedAt >= entry.updatedAt) continue;
 
@@ -867,6 +903,11 @@ export function syncNovelsWithCloud(
 
         const remote = await downloadBook(userId, entry.file);
         if (!remote) continue;
+
+        const remoteDelTs = getNovelDeletionTimestamp(remote, tombstones);
+        if (remoteDelTs > 0 && (remote.updatedAt ?? 0) <= remoteDelTs) {
+          continue;
+        }
 
         const identity = getNovelIdentity(remote);
         if (localIdentitySet.has(identity) && !local) continue;
@@ -923,6 +964,11 @@ export function syncNovelsWithCloud(
 
         const remote = await downloadBook(userId, fileInfo.name);
         if (!remote) continue;
+
+        const remoteDelTs = getNovelDeletionTimestamp(remote, tombstones);
+        if (remoteDelTs > 0 && (remote.updatedAt ?? 0) <= remoteDelTs) {
+          continue;
+        }
 
         const local = localByKey.get(remote.storageKey);
         const identity = getNovelIdentity(remote);

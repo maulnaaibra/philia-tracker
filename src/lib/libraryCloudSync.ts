@@ -1,7 +1,11 @@
 import {
+  buildNovelProgressPayloadForCloud,
+  deleteStoredNovelBook,
+  getNovelDeletionTimestamp,
   getReaderPrefsUpdatedAt,
   getStoredNovelBook,
   listAllStoredNovelBooksFull,
+  loadDeletedNovelTombstones,
   loadNovelProgressMirror,
   loadReaderPrefs,
   loadYatsuBookLinks,
@@ -129,6 +133,20 @@ function mergeYatsuLinkMaps(
 async function applyMergedSnapshotsToStoredBooks(
   merged: Record<string, NovelProgressSnapshot>
 ): Promise<void> {
+  const tombstones = loadDeletedNovelTombstones();
+  if (Object.keys(tombstones).length > 0) {
+    const allLocal = await listAllStoredNovelBooksFull();
+    for (const localBook of allLocal) {
+      const delTs = getNovelDeletionTimestamp(localBook, tombstones);
+      if (delTs > 0 && (localBook.updatedAt ?? 0) <= delTs) {
+        await deleteStoredNovelBook(localBook.storageKey, {
+          title: localBook.title,
+          fileName: localBook.fileName,
+        });
+      }
+    }
+  }
+
   for (const snap of Object.values(merged)) {
     const existing = await getStoredNovelBook(snap.storageKey);
     if (!existing) continue;
@@ -476,7 +494,7 @@ async function performCloudLibraryUpsert(
         watchlist: loadUserWatchlist(),
         watched_episodes: loadWatchedEpisodesMap(),
         yatsu_links: loadYatsuBookLinks(),
-        novel_progress: loadNovelProgressMirror(),
+        novel_progress: buildNovelProgressPayloadForCloud(),
         reader_prefs: sanitizeReaderPrefsForCloud(loadReaderPrefs()),
         updated_at: new Date().toISOString(),
       },

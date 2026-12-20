@@ -121,7 +121,7 @@ import {
   pushCloudLibraryNow,
   scheduleCloudLibraryPush,
 } from '../lib/libraryCloudSync';
-import { syncNovelsWithCloud } from '../lib/novelCloudSync';
+import { deleteNovelFromCloud, syncNovelsWithCloud } from '../lib/novelCloudSync';
 import { LIBRARY_DATA_CHANGED_EVENT } from '../lib/mediaCinematicDetails';
 import {
   BUILTIN_READER_FONTS,
@@ -3911,7 +3911,16 @@ export const JapaneseNovelReaderModal: React.FC<
   };
 
   const handleDeleteLibraryBook = async (storageKey: string) => {
-    await deleteStoredNovelBook(storageKey);
+    const targetSummary = savedBooks.find((b) => b.storageKey === storageKey);
+    const meta = {
+      title: targetSummary?.title || bookRef.current?.title,
+      fileName: targetSummary?.fileName || bookRef.current?.fileName,
+    };
+    await deleteStoredNovelBook(storageKey, meta);
+    if (userIdRef.current) {
+      await deleteNovelFromCloud(userIdRef.current, storageKey, meta);
+      await pushCloudLibraryNow(userIdRef.current);
+    }
     const remaining = await listStoredNovelBooks();
     setSavedBooks(remaining);
     if (bookRef.current?.storageKey === storageKey) {
@@ -3926,8 +3935,7 @@ export const JapaneseNovelReaderModal: React.FC<
     }
     void refreshStorageStatus();
     onBookLibraryChanged?.();
-    scheduleCloudLibraryPush(userIdRef.current);
-    toast.success('Buku dihapus dari Library.');
+    toast.success('Buku dihapus permanen dari Library & Cloud.');
   };
 
   const handleExportLibraryBackup = async () => {
