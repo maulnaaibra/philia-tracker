@@ -6189,11 +6189,10 @@ export const JapaneseNovelReaderModal: React.FC<
       return activeCustomTextStyle ?? {};
     }
     if (prefs.bgPanelOpacity > 0) {
-      const glassBlur = isVideoBg ? 'none' : 'blur(8px)';
       return {
         backgroundColor: `rgba(${activeSurfaceRgb}, ${(prefs.bgPanelOpacity / 100).toFixed(2)})`,
-        backdropFilter: glassBlur,
-        WebkitBackdropFilter: glassBlur,
+        backdropFilter: 'none',
+        WebkitBackdropFilter: 'none',
         border: `1px solid ${activeCardBorder}`,
         borderRadius: '1.25rem',
         ...(activeCustomTextStyle ?? {}),
@@ -6206,7 +6205,6 @@ export const JapaneseNovelReaderModal: React.FC<
     };
   }, [
     hasActiveBg,
-    isVideoBg,
     prefs.cleanMode,
     prefs.bgPanelOpacity,
     customPalette.isDark,
@@ -6245,11 +6243,10 @@ export const JapaneseNovelReaderModal: React.FC<
       return activeCustomTextStyle;
     }
     if (prefs.bgPanelOpacity > 0) {
-      const glassBlur = isVideoBg ? 'none' : 'blur(8px)';
       return {
         backgroundColor: `rgba(${activeCardRgb}, ${(prefs.bgPanelOpacity / 100).toFixed(2)})`,
-        backdropFilter: glassBlur,
-        WebkitBackdropFilter: glassBlur,
+        backdropFilter: 'none',
+        WebkitBackdropFilter: 'none',
         borderColor: activeCardBorder,
         ...(activeCustomTextStyle ?? {}),
       };
@@ -6548,20 +6545,23 @@ export const JapaneseNovelReaderModal: React.FC<
         }
       }}
     >
-      {/* FULL-BLEED RESPONSIVE READER BACKGROUND LAYER (Philia-safe, non-blocking) */}
+      {/* FULL-BLEED RESPONSIVE READER BACKGROUND LAYER (isolated GPU layer, non-blocking) */}
       {hasActiveBg && (
         <div
           aria-hidden="true"
-          className="absolute inset-0 z-0 overflow-hidden pointer-events-none select-none"
+          data-testid="reader-bg-layer"
+          className="absolute inset-0 z-0 overflow-hidden pointer-events-none select-none [contain:strict] [isolation:isolate]"
         >
           {bgMedia.kind === 'youtube' && bgMedia.youtubeId ? (
             <div
-              className="absolute inset-0 overflow-hidden pointer-events-none transition-[opacity,filter] duration-200"
+              className="absolute inset-0 overflow-hidden pointer-events-none transition-opacity duration-200"
               style={{
                 opacity: prefs.bgOpacity / 100,
-                filter: `blur(${prefs.bgBlur}px)`,
+                filter:
+                  prefs.bgBlur > 0
+                    ? `blur(${Math.min(prefs.bgBlur, 10)}px)`
+                    : 'none',
                 transform: 'translate3d(0, 0, 0)',
-                willChange: 'transform',
               }}
             >
               <iframe
@@ -6607,13 +6607,15 @@ export const JapaneseNovelReaderModal: React.FC<
               muted={prefs.bgVideoMuted}
               playsInline
               preload="auto"
-              className="absolute -inset-8 w-[calc(100%+4rem)] h-[calc(100%+4rem)] object-cover pointer-events-none select-none transition-[opacity,filter,object-position] duration-200"
+              className="absolute -inset-8 w-[calc(100%+4rem)] h-[calc(100%+4rem)] object-cover pointer-events-none select-none transition-opacity duration-200"
               style={{
                 objectPosition: bgPositionCss,
-                filter: `blur(${prefs.bgBlur}px)`,
+                filter:
+                  prefs.bgBlur > 0
+                    ? `blur(${Math.min(prefs.bgBlur, 10)}px)`
+                    : 'none',
                 opacity: prefs.bgOpacity / 100,
                 transform: 'translate3d(0, 0, 0)',
-                willChange: 'transform',
               }}
             />
           ) : isSlideshowBg ? (
@@ -6624,14 +6626,16 @@ export const JapaneseNovelReaderModal: React.FC<
                   style={{
                     backgroundImage: `url("${slideCrossfade.slotAUrl.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}")`,
                     backgroundPosition: bgPositionCss,
-                    filter: `blur(${prefs.bgBlur}px)`,
+                    filter:
+                      prefs.bgBlur > 0
+                        ? `blur(${Math.min(prefs.bgBlur, 18)}px)`
+                        : 'none',
                     opacity:
                       slideCrossfade.activeSlot === 'a'
                         ? prefs.bgOpacity / 100
                         : 0,
-                    transition: `opacity ${prefs.bgSlideshowTransitionMs}ms ease-in-out, filter 200ms ease, background-position 200ms ease`,
+                    transition: `opacity ${prefs.bgSlideshowTransitionMs}ms ease-in-out`,
                     transform: 'translate3d(0, 0, 0)',
-                    willChange: 'opacity, transform',
                   }}
                 />
               )}
@@ -6641,28 +6645,32 @@ export const JapaneseNovelReaderModal: React.FC<
                   style={{
                     backgroundImage: `url("${slideCrossfade.slotBUrl.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}")`,
                     backgroundPosition: bgPositionCss,
-                    filter: `blur(${prefs.bgBlur}px)`,
+                    filter:
+                      prefs.bgBlur > 0
+                        ? `blur(${Math.min(prefs.bgBlur, 18)}px)`
+                        : 'none',
                     opacity:
                       slideCrossfade.activeSlot === 'b'
                         ? prefs.bgOpacity / 100
                         : 0,
-                    transition: `opacity ${prefs.bgSlideshowTransitionMs}ms ease-in-out, filter 200ms ease, background-position 200ms ease`,
+                    transition: `opacity ${prefs.bgSlideshowTransitionMs}ms ease-in-out`,
                     transform: 'translate3d(0, 0, 0)',
-                    willChange: 'opacity, transform',
                   }}
                 />
               )}
             </>
           ) : (
             <div
-              className="absolute -inset-8 bg-cover bg-no-repeat transition-[opacity,filter,background-position] duration-200"
+              className="absolute -inset-8 bg-cover bg-no-repeat transition-opacity duration-200"
               style={{
                 backgroundImage: `url("${safeBgUrl}")`,
                 backgroundPosition: bgPositionCss,
-                filter: `blur(${prefs.bgBlur}px)`,
+                filter:
+                  prefs.bgBlur > 0
+                    ? `blur(${Math.min(prefs.bgBlur, 18)}px)`
+                    : 'none',
                 opacity: prefs.bgOpacity / 100,
                 transform: 'translate3d(0, 0, 0)',
-                willChange: 'transform',
               }}
             />
           )}
@@ -6900,7 +6908,7 @@ export const JapaneseNovelReaderModal: React.FC<
         <header
           className={`relative z-20 shrink-0 border-b pt-[max(0.45rem,env(safe-area-inset-top))] ${
             hasActiveBg
-              ? `${themeStyle.toolbarGlass} sm:backdrop-blur-md`
+              ? themeStyle.toolbarGlass
               : themeStyle.toolbar
           }`}
         >
@@ -11263,7 +11271,7 @@ export const JapaneseNovelReaderModal: React.FC<
           <footer
             className={`relative z-20 shrink-0 px-2.5 sm:px-5 py-2 border-t flex items-center justify-between gap-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] ${
               hasActiveBg
-                ? `${themeStyle.toolbarGlass} sm:backdrop-blur-md`
+                ? themeStyle.toolbarGlass
                 : themeStyle.toolbar
             }`}
           >
