@@ -1801,7 +1801,19 @@ export async function askJapaneseAiTutor(
     // sudah divalidasi di atas
   }
 
+  const isOpenCodeGo = isOpenCodeGoBaseUrl(baseUrl);
   const useOpenAiStream = Boolean(params.onChunk);
+  // Model reasoning di OpenCode Go (deepseek-v4.1-flash, step-5) menghabiskan
+  // seluruh max_tokens untuk reasoning sebelum menulis jawaban kalau effort-nya
+  // default. Turunkan effort sesuai model + beri ruang token cukup.
+  const reasoningEffort = isOpenCodeGo
+    ? (() => {
+        const m = chatModel.toLowerCase();
+        if (m.startsWith('step-')) return 'low';
+        if (m.includes('deepseek')) return 'none';
+        return '';
+      })()
+    : '';
   const res = await aiFetchWithNetworkError(
     `${baseUrl}/chat/completions`,
     {
@@ -1819,7 +1831,8 @@ export async function askJapaneseAiTutor(
           { role: 'user', content: currentPrompt },
         ],
         temperature: 0.3,
-        max_tokens: 2048,
+        max_tokens: isOpenCodeGo ? 4096 : 2048,
+        ...(reasoningEffort ? { reasoning_effort: reasoningEffort } : {}),
         ...(useOpenAiStream ? { stream: true } : {}),
       }),
     },
