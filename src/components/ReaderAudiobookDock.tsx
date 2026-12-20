@@ -907,13 +907,68 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
     []
   );
 
+  const playRemoteAudioUrl = useCallback(
+    async (url: string, myRunId: number, settings: AiTtsSettings): Promise<boolean> => {
+      if (runIdRef.current !== myRunId) return false;
+      let audio = aiAudioRef.current;
+      if (!audio) {
+        audio = new Audio();
+        aiAudioRef.current = audio;
+      }
+      audio.src = url;
+      audio.volume = Math.min(1, Math.max(0, settings.volume));
+      audio.playbackRate = Math.min(2, Math.max(0.6, settings.rate));
+      return new Promise<boolean>((resolve, reject) => {
+        if (!audio) {
+          resolve(false);
+          return;
+        }
+        audio.onended = () => resolve(runIdRef.current === myRunId);
+        audio.onerror = () => {
+          if (runIdRef.current !== myRunId) resolve(false);
+          else reject(new Error('TTS cadangan gagal memutar audio.'));
+        };
+        void audio.play().catch((err) => {
+          if (runIdRef.current !== myRunId) resolve(false);
+          else {
+            reject(
+              err instanceof Error
+                ? err
+                : new Error('Browser memblokir pemutaran audio TTS.')
+            );
+          }
+        });
+      });
+    },
+    []
+  );
+
+  const speakGoogleTtsFallback = useCallback(
+    async (text: string, myRunId: number, settings: AiTtsSettings) => {
+      const chunks = splitLongJapaneseTextForTts(text, 180);
+      for (const chunk of chunks) {
+        if (runIdRef.current !== myRunId) return false;
+        const url =
+          'https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=ja&q=' +
+          encodeURIComponent(chunk);
+        const ok = await playRemoteAudioUrl(url, myRunId, settings);
+        if (!ok || runIdRef.current !== myRunId) return false;
+      }
+      return runIdRef.current === myRunId;
+    },
+    [playRemoteAudioUrl]
+  );
+
   const speakBrowserChunks = useCallback(
     async (text: string, myRunId: number, settings: AiTtsSettings) => {
-      if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
-        throw new Error('Browser ini tidak mendukung Web Speech Synthesis.');
-      }
       const chunks = splitLongJapaneseTextForTts(text, 220);
       if (chunks.length === 0) return true;
+
+      // Di Linux/Chromium tanpa speech-dispatcher, Web Speech bisa
+      // melempar synthesis-failed. Fallback ke TTS audio online.
+      if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+        return speakGoogleTtsFallback(text, myRunId, settings);
+      }
 
       try {
         window.speechSynthesis.cancel();
@@ -928,30 +983,35 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
         available.find((v) => v.voiceURI === settings.browserVoiceURI) ??
         available[0];
 
-      for (const chunk of chunks) {
+      try {
+        for (const chunk of chunks) {
+          if (runIdRef.current !== myRunId) return false;
+          const ok = await new Promise<boolean>((resolve, reject) => {
+            const utter = new SpeechSynthesisUtterance(chunk);
+            utter.lang = chosenVoice?.lang || 'ja-JP';
+            if (chosenVoice) utter.voice = chosenVoice;
+            utter.rate = Math.min(2, Math.max(0.6, settings.rate));
+            utter.volume = Math.min(1, Math.max(0, settings.volume));
+            utter.onend = () => resolve(runIdRef.current === myRunId);
+            utter.onerror = (ev) => {
+              const errType = (ev as SpeechSynthesisErrorEvent).error;
+              if (errType === 'canceled' || errType === 'interrupted') {
+                resolve(false);
+              } else {
+                reject(new Error(`Browser TTS gagal (${errType || 'error'}).`));
+              }
+            };
+            window.speechSynthesis.speak(utter);
+          });
+          if (!ok || runIdRef.current !== myRunId) return false;
+        }
+        return runIdRef.current === myRunId;
+      } catch {
         if (runIdRef.current !== myRunId) return false;
-        const ok = await new Promise<boolean>((resolve, reject) => {
-          const utter = new SpeechSynthesisUtterance(chunk);
-          utter.lang = chosenVoice?.lang || 'ja-JP';
-          if (chosenVoice) utter.voice = chosenVoice;
-          utter.rate = Math.min(2, Math.max(0.6, settings.rate));
-          utter.volume = Math.min(1, Math.max(0, settings.volume));
-          utter.onend = () => resolve(runIdRef.current === myRunId);
-          utter.onerror = (ev) => {
-            const errType = (ev as SpeechSynthesisErrorEvent).error;
-            if (errType === 'canceled' || errType === 'interrupted') {
-              resolve(false);
-            } else {
-              reject(new Error(`Browser TTS gagal (${errType || 'error'}).`));
-            }
-          };
-          window.speechSynthesis.speak(utter);
-        });
-        if (!ok || runIdRef.current !== myRunId) return false;
+        return speakGoogleTtsFallback(text, myRunId, settings);
       }
-      return runIdRef.current === myRunId;
     },
-    []
+    [speakGoogleTtsFallback]
   );
 
   const playBlobWithAudio = useCallback(
