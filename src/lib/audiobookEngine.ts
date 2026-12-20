@@ -1698,7 +1698,16 @@ export async function askJapaneseAiTutor(
     throw new AiTutorError('Tidak ada kalimat atau pertanyaan untuk dikirim ke AI.');
   }
 
-  const activeProvider = resolveActiveAiTextProvider(params.settings);
+  // Tanya AI selalu memakai relay OpenCode Go milik owner (tanpa API key user).
+  const freeSettings: AiTtsSettings = {
+    ...params.settings,
+    aiTextProvider: 'openai',
+    geminiApiKey: '',
+    openaiApiKey: '',
+    openaiBaseUrl: READER_AI_RELAY_URL,
+    openaiChatModel: 'deepseek-v4.1-flash',
+  };
+  const activeProvider = resolveActiveAiTextProvider(freeSettings);
   if (!activeProvider) {
     throw new AiTutorError(
       'Masukkan API Key Google Gemini (gratis) atau OpenAI terlebih dahulu.',
@@ -1741,8 +1750,8 @@ export async function askJapaneseAiTutor(
   }
 
   if (activeProvider === 'gemini') {
-    const geminiKey = params.settings.geminiApiKey.trim();
-    const rawPreferred = (params.settings.geminiTextModel || 'auto').trim();
+    const geminiKey = freeSettings.geminiApiKey.trim();
+    const rawPreferred = (freeSettings.geminiTextModel || 'auto').trim();
     const isAutoMode =
       !rawPreferred ||
       rawPreferred === 'auto' ||
@@ -1902,7 +1911,7 @@ export async function askJapaneseAiTutor(
       // Auto-upgrade legacy retired model choice in storage so next calls succeed on first try
       if (!isAutoMode && modelId !== rawPreferred) {
         saveAiTtsSettings({
-          ...params.settings,
+          ...freeSettings,
           geminiTextModel: modelId,
         });
       }
@@ -1919,9 +1928,9 @@ export async function askJapaneseAiTutor(
   }
 
   // OpenAI / OpenAI-compatible provider (OpenAI, Groq, DeepSeek, OpenCode Go, etc.)
-  const openaiKey = params.settings.openaiApiKey.trim();
+  const openaiKey = freeSettings.openaiApiKey.trim();
   const configuredBaseUrl = (
-    params.settings.openaiBaseUrl.trim() || 'https://api.openai.com/v1'
+    freeSettings.openaiBaseUrl.trim() || 'https://api.openai.com/v1'
   ).replace(/\/+$/, '');
   // OpenCode (opencode.ai/zen/...) diblokir CORS di browser, dan proxy lokal
   // lama cuma jalan di PC owner. Arahkan otomatis ke relay Supabase publik.
@@ -1932,7 +1941,7 @@ export async function askJapaneseAiTutor(
       : configuredBaseUrl;
   const isRelay = isPhiliaAiRelayBaseUrl(baseUrl);
   const chatModel =
-    params.settings.openaiChatModel.trim() || DEFAULT_AI_TTS_SETTINGS.openaiChatModel;
+    freeSettings.openaiChatModel.trim() || DEFAULT_AI_TTS_SETTINGS.openaiChatModel;
 
   try {
     const parsedBase = new URL(baseUrl);

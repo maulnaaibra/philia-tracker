@@ -266,7 +266,7 @@ Deno.serve(async (req) => {
       return errorResponse(
         req,
         503,
-        'Key OpenCode Go server belum diset. Isi API key sendiri (oc_sk_...) di panel Tanya AI.'
+        'Key OpenCode Go server belum diset. Hubungi admin Philia Tracker.'
       );
     }
 
@@ -356,7 +356,7 @@ Deno.serve(async (req) => {
           return errorResponse(
             req,
             429,
-            `Batas ${reserve.request_limit ?? DAILY_REQUEST_LIMIT} request AI gratis hari ini sudah habis. Reset tengah malam WIB, atau isi API key OpenCode sendiri.`
+            `Batas ${reserve.request_limit ?? DAILY_REQUEST_LIMIT} request AI gratis hari ini sudah habis. Reset tengah malam WIB.`
           );
         }
         return errorResponse(
@@ -366,7 +366,7 @@ Deno.serve(async (req) => {
             reserve.used_tokens ?? 0
           ).toLocaleString('id-ID')} / ${Number(
             reserve.token_limit ?? DAILY_TOKEN_LIMIT
-          ).toLocaleString('id-ID')} token). Reset tengah malam WIB, atau isi API key OpenCode sendiri.`
+          ).toLocaleString('id-ID')} token). Reset tengah malam WIB.`
         );
       }
 
@@ -383,7 +383,7 @@ Deno.serve(async (req) => {
         return errorResponse(
           req,
           429,
-          'Sisa kuota AI gratis hari ini tidak cukup untuk satu jawaban. Reset tengah malam WIB, atau isi API key OpenCode sendiri.'
+          'Sisa kuota AI gratis hari ini tidak cukup untuk satu jawaban. Reset tengah malam WIB.'
         );
       }
       quota = { userId: user.id, day, reserved };
@@ -431,7 +431,7 @@ Deno.serve(async (req) => {
           upstreamRes.status,
           useOwnKey
             ? 'API key OpenCode Go milikmu ditolak atau sudah dicabut. Periksa lagi key oc_sk_... kamu.'
-            : 'Key OpenCode Go server ditolak atau dicabut. Hubungi admin atau isi API key sendiri.'
+            : 'Key OpenCode Go server ditolak atau dicabut. Hubungi admin Philia Tracker.'
         );
       }
       if (upstreamRes.status === 429) {
@@ -440,7 +440,7 @@ Deno.serve(async (req) => {
           429,
           useOwnKey
             ? 'Kuota / rate limit OpenCode Go kamu sedang penuh. Coba lagi nanti.'
-            : 'Kuota / rate limit OpenCode Go server sedang penuh. Coba lagi nanti atau isi API key sendiri.'
+            : 'Kuota / rate limit OpenCode Go server sedang penuh. Coba lagi nanti.'
         );
       }
       const status =

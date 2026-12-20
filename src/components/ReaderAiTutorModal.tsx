@@ -26,7 +26,6 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import {
-  AiTutorError,
   askJapaneseAiTutor,
   discoverAvailableGeminiModels,
   GEMINI_TEXT_MODEL_OPTIONS,
@@ -889,9 +888,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
   const [settings, setSettings] = useState<AiTtsSettings>(() =>
     loadAiTtsSettings()
   );
-  const [view, setView] = useState<'setup' | 'chat' | 'css'>(() =>
-    hasAiTextKey(loadAiTtsSettings()) ? 'chat' : 'setup'
-  );
+  const [view, setView] = useState<'setup' | 'chat' | 'css'>('chat');
   const [panelWidthPx, setPanelWidthPx] = useState(() => {
     try {
       const raw = Number(localStorage.getItem(AI_PANEL_WIDTH_KEY));
@@ -965,7 +962,6 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
   const [loading, setLoading] = useState(false);
   const [loadingLabel, setLoadingLabel] = useState('Menganalisis kalimat...');
   const [errorMsg, setErrorMsg] = useState('');
-  const [errorIsAuth, setErrorIsAuth] = useState(false);
   const [followUpInput, setFollowUpInput] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [sentenceExpanded, setSentenceExpanded] = useState(false);
@@ -991,15 +987,8 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
       settingsOverride?: AiTtsSettings;
     }) => {
       const st = opts.settingsOverride ?? loadAiTtsSettings();
-      if (!hasAiTextKey(st)) {
-        syncDraftFromSettings(st);
-        setView('setup');
-        return;
-      }
-
       const cleanTarget = opts.targetSentence.trim();
       setErrorMsg('');
-      setErrorIsAuth(false);
 
       if (!cleanTarget) return;
 
@@ -1060,9 +1049,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
           err instanceof Error
             ? err.message
             : 'Gagal menghubungi AI. Coba periksa koneksi atau API Key.';
-        const authErr = err instanceof AiTutorError ? err.isAuthError : false;
         setErrorMsg(msg);
-        setErrorIsAuth(authErr);
         setLoading(false);
       }
     },
@@ -1072,12 +1059,6 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
   const runFollowUpRequest = useCallback(
     async (question: string, targetSentence: string) => {
       const st = loadAiTtsSettings();
-      if (!hasAiTextKey(st)) {
-        syncDraftFromSettings(st);
-        setView('setup');
-        return;
-      }
-
       const cleanQ = question.trim();
       if (!cleanQ) return;
 
@@ -1092,7 +1073,6 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
       abortRef.current = ac;
 
       setErrorMsg('');
-      setErrorIsAuth(false);
       setLoading(true);
       setLoadingLabel('Menjawab pertanyaanmu...');
       lastRetryRef.current = () => {
@@ -1206,9 +1186,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
           err instanceof Error
             ? err.message
             : 'Gagal menghubungi AI. Coba periksa koneksi atau API Key.';
-        const authErr = err instanceof AiTutorError ? err.isAuthError : false;
         setErrorMsg(msg);
-        setErrorIsAuth(authErr);
         setLoading(false);
       }
     },
@@ -1231,7 +1209,6 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
     setShowKeyText(false);
     setShowOwnKeyField(false);
     setErrorMsg('');
-    setErrorIsAuth(false);
     setFollowUpInput('');
     setAnalysisResult(null);
     analysisResultRef.current = null;
@@ -1241,11 +1218,6 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
     const cleanSentence = sentence.trim();
     setActiveSentence(cleanSentence);
     setSentenceExpanded(false);
-
-    if (!hasAiTextKey(freshSettings)) {
-      setView('setup');
-      return;
-    }
 
     setView('chat');
     if (cleanSentence) {
@@ -1408,7 +1380,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
     toast.success(
       clean ? 'CSS Tanya AI disimpan!' : 'CSS Tanya AI direset ke default.'
     );
-    setView(hasAiTextKey(loadAiTtsSettings()) ? 'chat' : 'setup');
+    setView('chat');
   };
 
   const handleResetCustomCss = () => {
@@ -1422,30 +1394,13 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
     toast.success('CSS Tanya AI direset ke default.');
   };
 
-  const activeProviderSummary = useMemo(() => {
-    const activeProv = resolveActiveAiTextProvider(settings);
-    if (!activeProv) return null;
-    if (activeProv === 'gemini') {
-      const displayModel =
-        lastResolvedModel ||
-        (settings.geminiTextModel === 'auto'
-          ? 'Auto Terbaru'
-          : settings.geminiTextModel || 'Auto Terbaru');
-      return `Gemini · ${displayModel}`;
-    }
-    if (
-      isOpenCodeGoBaseUrl(settings.openaiBaseUrl) ||
-      isDirectOpenCodeBaseUrl(settings.openaiBaseUrl)
-    ) {
-      return `OpenCode Go · ${formatAiModelLabel(
-        lastResolvedModel || settings.openaiChatModel || 'deepseek-v4.1-flash'
-      )}`;
-    }
-    if (isLocalOpenAiEndpoint(settings.openaiBaseUrl)) {
-      return `Lokal · ${settings.openaiChatModel || 'qwen2.5:7b'}`;
-    }
-    return `OpenAI · ${settings.openaiChatModel || 'gpt-4o-mini'}`;
-  }, [settings, lastResolvedModel]);
+  const activeProviderSummary = useMemo(
+    () =>
+      `OpenCode Go · ${formatAiModelLabel(
+        lastResolvedModel || 'deepseek-v4.1-flash'
+      )}`,
+    [lastResolvedModel]
+  );
 
   const geminiModelSelectOptions = useMemo(() => {
     const base: Array<{ id: string; label: string }> = GEMINI_TEXT_MODEL_OPTIONS.map(
@@ -1709,34 +1664,6 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
               </button>
               <button
                 type="button"
-                data-testid="reader-ai-apikey-toggle"
-                onClick={() => {
-                  if (view === 'setup') {
-                    if (keyConfigured) setView('chat');
-                  } else {
-                    syncDraftFromSettings(loadAiTtsSettings());
-                    setView('setup');
-                  }
-                }}
-                title={
-                  activeProviderSummary
-                    ? `Provider: ${activeProviderSummary} (klik untuk ubah)`
-                    : 'Atur API Key / Provider AI'
-                }
-                aria-label="Atur atau ganti API Key AI"
-                className={`relative w-7 h-7 rounded-lg border inline-flex items-center justify-center transition cursor-pointer ${
-                  view === 'setup'
-                    ? 'bg-[var(--ai-accent-soft-strong)] border-[color:var(--ai-accent-border)] text-[color:var(--ai-accent-readable)]'
-                    : 'bg-[var(--ai-soft)] border-[color:var(--ai-border)] hover:bg-[var(--ai-soft-hover)] text-[color:var(--ai-text-soft)]'
-                }`}
-              >
-                <KeyRound className="w-3.5 h-3.5 text-[color:var(--ai-accent-readable)]" />
-                {keyConfigured && (
-                  <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-[var(--ai-success)]" />
-                )}
-              </button>
-              <button
-                type="button"
                 data-testid="reader-ai-resize-toggle"
                 onClick={() =>
                   setPanelWidthPx((w) => (w >= 600 ? DEFAULT_AI_PANEL_WIDTH : 720))
@@ -1849,7 +1776,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
             <div className="flex items-center gap-2 flex-wrap text-[10.5px] text-[color:var(--ai-muted)]">
               <button
                 type="button"
-                onClick={() => setView(keyConfigured ? 'chat' : 'setup')}
+                onClick={() => setView('chat')}
                 className="h-9 px-3 rounded-xl bg-[var(--ai-soft)] hover:bg-[var(--ai-soft-hover)] border border-[color:var(--ai-border)] text-[11px] font-bold text-[color:var(--ai-text-soft)] cursor-pointer"
               >
                 ← Kembali
@@ -2614,21 +2541,6 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                     <span>{errorMsg}</span>
                   </div>
                   <div className="flex items-center gap-1.5 flex-wrap pl-6">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        syncDraftFromSettings(loadAiTtsSettings());
-                        setView('setup');
-                      }}
-                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 transition cursor-pointer ${
-                        errorIsAuth
-                          ? 'bg-[var(--ai-accent)] hover:bg-[var(--ai-accent-hover)] text-[color:var(--ai-on-accent)]'
-                          : 'bg-[var(--ai-soft)] hover:bg-[var(--ai-soft-hover)] text-[color:var(--ai-text)]'
-                      }`}
-                    >
-                      <KeyRound className="w-3 h-3" />
-                      Ubah / Cek API Key
-                    </button>
                     {lastRetryRef.current && (
                       <button
                         type="button"
