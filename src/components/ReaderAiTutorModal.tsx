@@ -369,6 +369,14 @@ const AI_CSS_TEMPLATE = `.philia-ai-panel {
   letter-spacing: 0.01em;
 }`;
 
+function formatAiModelLabel(model: string): string {
+  const clean = model.trim();
+  if (!clean) return '';
+  if (clean === 'subq-savant-1.4-free') return 'SubQ Savant Free';
+  if (clean === 'step-5') return 'Step 5';
+  return clean;
+}
+
 function renderInlineMarkdown(text: string, depth = 0): React.ReactNode[] {
   const nodes: React.ReactNode[] = [];
   const tokenRegex = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*\n]+\*)/g;
@@ -564,7 +572,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
   const [draftOpenAiBaseUrl, setDraftOpenAiBaseUrl] = useState(
     READER_AI_RELAY_URL
   );
-  const [draftOpenAiModel, setDraftOpenAiModel] = useState('step-5');
+  const [draftOpenAiModel, setDraftOpenAiModel] = useState('subq-savant-1.4-free');
   const [showOwnKeyField, setShowOwnKeyField] = useState(false);
   const [showKeyText, setShowKeyText] = useState(false);
   const [setupError, setSetupError] = useState('');
@@ -602,7 +610,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
     setDraftGeminiModel(st.geminiTextModel || 'auto');
     setDraftOpenAiKey(st.openaiApiKey);
     setDraftOpenAiBaseUrl(st.openaiBaseUrl || READER_AI_RELAY_URL);
-    setDraftOpenAiModel(st.openaiChatModel || 'step-5');
+    setDraftOpenAiModel(st.openaiChatModel || 'subq-savant-1.4-free');
     setSetupError('');
   }, []);
 
@@ -1000,9 +1008,9 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
       isOpenCodeGoBaseUrl(settings.openaiBaseUrl) ||
       isDirectOpenCodeBaseUrl(settings.openaiBaseUrl)
     ) {
-      return `OpenCode Go · ${
-        lastResolvedModel || settings.openaiChatModel || 'step-5'
-      }`;
+      return `OpenCode Go · ${formatAiModelLabel(
+        lastResolvedModel || settings.openaiChatModel || 'subq-savant-1.4-free'
+      )}`;
     }
     if (isLocalOpenAiEndpoint(settings.openaiBaseUrl)) {
       return `Lokal · ${settings.openaiChatModel || 'qwen2.5:7b'}`;
@@ -1507,7 +1515,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                 </div>
                 <p className="text-[11px] leading-relaxed text-[color:var(--ai-text-soft)]">
                   {isFreeModeActive
-                    ? 'Langsung pakai OpenCode Go (model step-5) tanpa API key. Kuota gratis 20.000 token/hari per akun, reset 00:00 WIB.'
+                    ? 'Langsung pakai OpenCode Go (model gratis SubQ Savant) tanpa API key. Kuota gratis 50.000 token/hari per akun, reset 00:00 WIB.'
                     : 'Pilih provider AI. Kamu tetap bisa membaca di sebelah kiri; pengaturan disimpan di browser ini.'}
                 </p>
               </div>
@@ -1521,7 +1529,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                 onClick={() => {
                   setDraftProvider('openai');
                   setDraftOpenAiBaseUrl(READER_AI_RELAY_URL);
-                  setDraftOpenAiModel('step-5');
+                  setDraftOpenAiModel('subq-savant-1.4-free');
                   setShowOwnKeyField(false);
                   setSetupError('');
                 }}
@@ -1540,7 +1548,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                   </span>
                 </div>
                 <p className="text-[10px] text-[color:var(--ai-muted)] leading-snug">
-                  Tanpa API key, model step-5, kuota harian.
+                  Tanpa API key, model SubQ Savant Free, kuota harian.
                 </p>
               </button>
 
@@ -1739,7 +1747,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                           Mode Gratis — tanpa API key
                         </div>
                         <p className="text-[11px] leading-relaxed text-[color:var(--ai-text-soft)]">
-                          Model <strong>step-5</strong> · kuota 20.000 token/hari
+                          Model <strong>SubQ Savant Free</strong> · kuota 50.000 token/hari
                           per akun (reset 00:00 WIB). Tinggal klik simpan dan
                           langsung tanya AI.
                         </p>
@@ -1845,7 +1853,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                           isDirectOpenCodeBaseUrl(draftOpenAiBaseUrl)) && (
                           <p className="text-[10px] text-[color:var(--ai-success)] leading-snug">
                             Mode OpenCode Go: kosongkan API Key untuk pakai
-                            kuota gratis (model step-5, 20.000 token/hari,
+                            kuota gratis (model SubQ Savant Free, 50.000 token/hari,
                             reset 00:00 WIB), atau isi key oc_sk_... milikmu
                             sendiri untuk memakai key & model pilihanmu tanpa
                             memotong kuota gratis.
@@ -1988,7 +1996,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                       )}
                       {analysisResult.modelUsed && (
                         <span className="text-[10px] font-normal text-[color:var(--ai-muted)] truncate">
-                          · {analysisResult.modelUsed}
+                          · {formatAiModelLabel(analysisResult.modelUsed)}
                         </span>
                       )}
                     </div>

@@ -68,7 +68,7 @@ export const OPENAI_COMPAT_PRESETS = [
     id: 'opencode-go',
     label: 'OpenCode Go (Gratis)',
     baseUrl: READER_AI_RELAY_URL,
-    model: 'step-5',
+    model: 'subq-savant-1.4-free',
   },
 ] as const;
 
@@ -138,7 +138,7 @@ export const DEFAULT_AI_TTS_SETTINGS: AiTtsSettings = {
   openaiApiKey: '',
   openaiBaseUrl: READER_AI_RELAY_URL,
   openaiModel: 'gpt-4o-mini-tts',
-  openaiChatModel: 'step-5',
+  openaiChatModel: 'subq-savant-1.4-free',
   openaiVoice: 'nova',
   voicevoxUrl: 'http://127.0.0.1:50021',
   voicevoxSpeakerId: 3,
@@ -226,8 +226,13 @@ export function loadAiTtsSettings(): AiTtsSettings {
           ? parsed.openaiModel.trim()
           : DEFAULT_AI_TTS_SETTINGS.openaiModel,
       openaiChatModel: isUnconfiguredLegacy
-        ? 'step-5'
-        : typeof parsed.openaiChatModel === 'string' &&
+        ? 'subq-savant-1.4-free'
+        : isPhiliaAiRelayBaseUrl(parsedBaseUrl) &&
+            !parsedOpenAiKey.trim() &&
+            (!parsed.openaiChatModel ||
+              parsed.openaiChatModel === 'step-5')
+          ? 'subq-savant-1.4-free'
+          : typeof parsed.openaiChatModel === 'string' &&
             parsed.openaiChatModel.trim()
           ? parsed.openaiChatModel.trim()
           : DEFAULT_AI_TTS_SETTINGS.openaiChatModel,

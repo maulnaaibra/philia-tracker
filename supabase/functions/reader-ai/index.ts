@@ -171,6 +171,7 @@ function sanitizeMessages(raw: unknown): ChatMessage[] | null {
 
 function resolveReasoningEffort(model: string): string {
   const m = model.toLowerCase();
+  if (m.includes('subq') || m.includes('savant')) return 'low';
   if (m.startsWith('step-')) return 'low';
   if (m.includes('deepseek')) return 'none';
   return '';
