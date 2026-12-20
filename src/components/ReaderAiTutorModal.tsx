@@ -38,7 +38,6 @@ import {
   type AiTextProvider,
   type AiTtsSettings,
   type AiTutorMessage,
-  type AiTutorQuickMode,
 } from '../lib/audiobookEngine';
 
 interface ReaderAiTutorModalProps {
@@ -51,9 +50,7 @@ interface ReaderAiTutorModalProps {
   onSpeakSentence?: (text: string) => void;
 }
 
-type AiModeTab = Exclude<AiTutorQuickMode, 'followup'>;
-
-interface TabResultEntry {
+interface AnalysisResultEntry {
   content: string;
   modelUsed: string;
   streaming: boolean;
@@ -66,17 +63,6 @@ interface ChatEntry {
   modelUsed?: string;
   streaming?: boolean;
 }
-
-const MODE_TABS: Array<{
-  id: AiModeTab;
-  label: string;
-  heading: string;
-}> = [
-  { id: 'explain', label: 'Arti & Nuansa', heading: 'Arti & Nuansa' },
-  { id: 'vocab', label: 'Kosakata & Kanji', heading: 'Bedah Kosakata & Kanji' },
-  { id: 'grammar', label: 'Tata Bahasa', heading: 'Bedah Tata Bahasa' },
-  { id: 'examples', label: 'Contoh Kalimat', heading: '3 Contoh Kalimat' },
-];
 
 function renderInlineMarkdown(text: string, depth = 0): React.ReactNode[] {
   const nodes: React.ReactNode[] = [];
@@ -204,8 +190,8 @@ function FormattedAiMarkdown({ text }: { text: string }) {
 /**
  * Non-blocking Google Drive-style Gemini Side Panel:
  * - Real-time SSE streaming (tokens start rendering in < 1s, zero-thinking fast config).
- * - 4 distinct cached mode tabs (Arti & Nuansa | Kosakata & Kanji | Tata Bahasa | Contoh Kalimat)
- *   where clicking any tab immediately switches the displayed breakdown cleanly.
+ * - Single complete, thorough breakdown (Arti, Nuansa, Kosakata & Kanji, Tata Bahasa,
+ *   Struktur, & Contoh Kalimat) without splitting across restrictive tabs.
  */
 export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
   open,
@@ -241,15 +227,13 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
   // Active Japanese sentence
   const [activeSentence, setActiveSentence] = useState(sentence.trim());
 
-  // Distinct per-tab results (cached per sentence for 0ms instant tab switching!)
-  const [activeTab, setActiveTab] = useState<AiModeTab>('explain');
-  const [tabResults, setTabResults] = useState<
-    Partial<Record<AiModeTab, TabResultEntry>>
-  >({});
-  const tabResultsRef = useRef(tabResults);
-  tabResultsRef.current = tabResults;
+  // Full single-pass analysis result for the active sentence
+  const [analysisResult, setAnalysisResult] =
+    useState<AnalysisResultEntry | null>(null);
+  const analysisResultRef = useRef<AnalysisResultEntry | null>(null);
+  analysisResultRef.current = analysisResult;
 
-  // Follow-up conversation below the active tab card
+  // Follow-up conversation below the main explanation card
   const [followUps, setFollowUps] = useState<ChatEntry[]>([]);
   const followUpsRef = useRef<ChatEntry[]>([]);
   followUpsRef.current = followUps;
@@ -277,12 +261,10 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
     setSetupError('');
   }, []);
 
-  const runTabRequest = useCallback(
+  const runFullAnalysis = useCallback(
     async (opts: {
       targetSentence: string;
-      tab: AiModeTab;
       settingsOverride?: AiTtsSettings;
-      forceRefresh?: boolean;
     }) => {
       const st = opts.settingsOverride ?? loadAiTtsSettings();
       if (!hasAiTextKey(st)) {
@@ -292,58 +274,24 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
       }
 
       const cleanTarget = opts.targetSentence.trim();
-      setActiveTab(opts.tab);
       setErrorMsg('');
       setErrorIsAuth(false);
 
       if (!cleanTarget) return;
 
-      // Instant 0ms cache hit when switching back to a tab we already loaded!
-      const cached = tabResultsRef.current[opts.tab];
-      if (!opts.forceRefresh && cached && !cached.streaming && cached.content) {
-        if (abortRef.current) {
-          abortRef.current.abort();
-          abortRef.current = null;
-        }
-        setLoading(false);
-        return;
-      }
-
       if (abortRef.current) {
         abortRef.current.abort();
-        // Drop any incomplete mid-stream tab entries so revisiting them fetches cleanly
-        setTabResults((prev) => {
-          let changed = false;
-          const next: Partial<Record<AiModeTab, TabResultEntry>> = {};
-          for (const key of Object.keys(prev) as AiModeTab[]) {
-            const entry = prev[key];
-            if (entry && !entry.streaming) {
-              next[key] = entry;
-            } else if (entry) {
-              changed = true;
-            }
-          }
-          return changed ? next : prev;
-        });
       }
       const ac = new AbortController();
       abortRef.current = ac;
 
-      const tabMeta = MODE_TABS.find((t) => t.id === opts.tab);
+      setAnalysisResult(null);
+      analysisResultRef.current = null;
       setLoading(true);
-      setLoadingLabel(`Menyiapkan ${tabMeta?.label ?? 'penjelasan'}...`);
+      setLoadingLabel('Menganalisis kalimat secara lengkap...');
       lastRetryRef.current = () => {
-        void runTabRequest({ ...opts, forceRefresh: true });
+        void runFullAnalysis(opts);
       };
-
-      // Clear stale result on force refresh so user immediately sees fresh streaming
-      if (opts.forceRefresh) {
-        setTabResults((prev) => {
-          const next = { ...prev };
-          delete next[opts.tab];
-          return next;
-        });
-      }
 
       try {
         const result = await askJapaneseAiTutor({
@@ -351,33 +299,27 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
           contextParagraph:
             cleanTarget === sentence.trim() ? contextParagraph : undefined,
           bookTitle,
-          mode: opts.tab,
-          history: [], // Always fresh independent prompt so each tab stays 100% distinct!
+          mode: 'explain',
+          history: [],
           settings: st,
           signal: ac.signal,
           onChunk: (accumulated, modelUsed) => {
             setLastResolvedModel(modelUsed);
-            setTabResults((prev) => ({
-              ...prev,
-              [opts.tab]: {
-                content: accumulated,
-                modelUsed,
-                streaming: true,
-              },
-            }));
+            setAnalysisResult({
+              content: accumulated,
+              modelUsed,
+              streaming: true,
+            });
           },
         });
 
         setLastResolvedModel(result.modelUsed);
         setSettings(loadAiTtsSettings());
-        setTabResults((prev) => ({
-          ...prev,
-          [opts.tab]: {
-            content: result.reply,
-            modelUsed: result.modelUsed,
-            streaming: false,
-          },
-        }));
+        setAnalysisResult({
+          content: result.reply,
+          modelUsed: result.modelUsed,
+          streaming: false,
+        });
         setLoading(false);
       } catch (err: unknown) {
         if (err instanceof DOMException && err.name === 'AbortError') return;
@@ -408,20 +350,10 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
 
       if (abortRef.current) {
         abortRef.current.abort();
-        // Drop any incomplete mid-stream tab entries so revisiting them fetches cleanly
-        setTabResults((prev) => {
-          let changed = false;
-          const next: Partial<Record<AiModeTab, TabResultEntry>> = {};
-          for (const key of Object.keys(prev) as AiModeTab[]) {
-            const entry = prev[key];
-            if (entry && !entry.streaming) {
-              next[key] = entry;
-            } else if (entry) {
-              changed = true;
-            }
-          }
-          return changed ? next : prev;
-        });
+        if (analysisResultRef.current?.streaming) {
+          setAnalysisResult(null);
+          analysisResultRef.current = null;
+        }
       }
       const ac = new AbortController();
       abortRef.current = ac;
@@ -434,11 +366,11 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
         void runFollowUpRequest(cleanQ, targetSentence);
       };
 
-      // Build concise multi-turn context from active tab answer + prior follow-ups
+      // Build concise multi-turn context from main explanation + prior follow-ups
       const historyForApi: AiTutorMessage[] = [];
-      const curTabEntry = tabResultsRef.current[activeTab];
-      if (curTabEntry?.content) {
-        historyForApi.push({ role: 'assistant', content: curTabEntry.content });
+      const curAnalysis = analysisResultRef.current;
+      if (curAnalysis?.content) {
+        historyForApi.push({ role: 'assistant', content: curAnalysis.content });
       }
       for (const f of followUpsRef.current) {
         if (f.content.trim()) {
@@ -531,7 +463,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
         setLoading(false);
       }
     },
-    [activeTab, bookTitle, contextParagraph, sentence, syncDraftFromSettings]
+    [bookTitle, contextParagraph, sentence, syncDraftFromSettings]
   );
 
   // Initialize / reset whenever panel opens OR user highlights a new sentence on the left!
@@ -551,11 +483,10 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
     setErrorMsg('');
     setErrorIsAuth(false);
     setFollowUpInput('');
-    setTabResults({});
-    tabResultsRef.current = {};
+    setAnalysisResult(null);
+    analysisResultRef.current = null;
     setFollowUps([]);
     followUpsRef.current = [];
-    setActiveTab('explain');
 
     const cleanSentence = sentence.trim();
     setActiveSentence(cleanSentence);
@@ -567,14 +498,12 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
 
     setView('chat');
     if (cleanSentence) {
-      void runTabRequest({
+      void runFullAnalysis({
         targetSentence: cleanSentence,
-        tab: 'explain',
         settingsOverride: freshSettings,
-        forceRefresh: true,
       });
     }
-  }, [open, sentence, requestToken, runTabRequest, syncDraftFromSettings]);
+  }, [open, sentence, requestToken, runFullAnalysis, syncDraftFromSettings]);
 
   // Auto-scroll only when follow-ups update
   useEffect(() => {
@@ -702,8 +631,8 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
     const reloaded = loadAiTtsSettings();
     setSettings(reloaded);
     setLastResolvedModel('');
-    setTabResults({});
-    tabResultsRef.current = {};
+    setAnalysisResult(null);
+    analysisResultRef.current = null;
     setFollowUps([]);
     followUpsRef.current = [];
     setView('chat');
@@ -714,11 +643,9 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
     );
 
     if (activeSentence.trim()) {
-      void runTabRequest({
+      void runFullAnalysis({
         targetSentence: activeSentence.trim(),
-        tab: activeTab,
         settingsOverride: reloaded,
-        forceRefresh: true,
       });
     }
   };
@@ -762,9 +689,6 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
   if (!open) return null;
 
   const keyConfigured = hasAiTextKey(settings);
-  const currentTabMeta =
-    MODE_TABS.find((t) => t.id === activeTab) ?? MODE_TABS[0];
-  const currentTabResult = tabResults[activeTab];
 
   return (
     <aside
@@ -936,12 +860,12 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                     type="button"
                     disabled={!activeSentence.trim() || loading}
                     onClick={() => {
-                      setTabResults({});
-                      tabResultsRef.current = {};
-                      void runTabRequest({
+                      setAnalysisResult(null);
+                      analysisResultRef.current = null;
+                      setFollowUps([]);
+                      followUpsRef.current = [];
+                      void runFullAnalysis({
                         targetSentence: activeSentence.trim(),
-                        tab: activeTab,
-                        forceRefresh: true,
                       });
                     }}
                     className="h-8 px-2.5 rounded-lg bg-violet-500 hover:bg-violet-400 disabled:opacity-45 text-slate-950 text-[11px] font-extrabold inline-flex items-center gap-1 transition cursor-pointer shrink-0"
@@ -955,7 +879,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
           )}
         </div>
 
-        {/* BODY: VIEW A (API KEY SETUP) OR VIEW B (TABBED LIVE STREAMING TUTOR) */}
+        {/* BODY: VIEW A (API KEY SETUP) OR VIEW B (FULL STREAMING TUTOR) */}
         {view === 'setup' ? (
           <form
             onSubmit={handleSaveApiKey}
@@ -1305,49 +1229,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
           </form>
         ) : (
           <>
-            {/* 4 DISTINCT MODE TABS (switching immediately swaps the breakdown + 0ms cache!) */}
-            {activeSentence.trim() && (
-              <div
-                role="tablist"
-                aria-label="Mode Pembahasan AI"
-                className="px-3 py-1.5 border-b border-white/10 bg-white/[0.02] grid grid-cols-2 gap-1.5 shrink-0"
-              >
-                {MODE_TABS.map((tab) => {
-                  const isCurrent = activeTab === tab.id;
-                  const isCached = Boolean(
-                    tabResults[tab.id] && !tabResults[tab.id]?.streaming
-                  );
-                  return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={isCurrent}
-                      data-testid={`reader-ai-mode-${tab.id}`}
-                      onClick={() =>
-                        void runTabRequest({
-                          targetSentence: activeSentence.trim(),
-                          tab: tab.id,
-                          forceRefresh: false,
-                        })
-                      }
-                      className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer ${
-                        isCurrent
-                          ? 'bg-violet-500/30 border-violet-400/70 text-white shadow-sm'
-                          : 'bg-white/[0.04] border-white/10 text-slate-300 hover:bg-white/10 hover:text-white'
-                      }`}
-                    >
-                      <span className="truncate">{tab.label}</span>
-                      {isCached && !isCurrent && (
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400/80 shrink-0" />
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-
-            {/* ACTIVE TAB CONTENT + FOLLOW-UP CHAT THREAD */}
+            {/* FULL UNSPLIT EXPLANATION + FOLLOW-UP CHAT THREAD */}
             <div
               data-testid="reader-ai-messages"
               className="flex-1 overflow-y-auto px-3.5 py-3 space-y-3 select-text"
@@ -1389,23 +1271,22 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                   </div>
                 )}
 
-              {/* ACTIVE TAB RESULT CARD */}
-              {activeSentence.trim() && currentTabResult && (
+              {/* FULL ANALYSIS RESULT CARD */}
+              {activeSentence.trim() && analysisResult && (
                 <div
                   data-testid="reader-ai-assistant-reply"
-                  data-active-tab={activeTab}
                   className="rounded-2xl bg-white/[0.045] border border-violet-400/25 p-3 space-y-2"
                 >
                   <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-white/8">
                     <div className="flex items-center gap-1.5 text-[11px] font-bold text-violet-200 min-w-0">
                       <Sparkles className="w-3 h-3 text-violet-300 shrink-0" />
-                      <span className="truncate">{currentTabMeta.heading}</span>
-                      {currentTabResult.streaming && (
+                      <span className="truncate">Penjelasan Lengkap</span>
+                      {analysisResult.streaming && (
                         <Loader2 className="w-3 h-3 animate-spin text-sky-300 shrink-0" />
                       )}
-                      {currentTabResult.modelUsed && (
+                      {analysisResult.modelUsed && (
                         <span className="text-[9.5px] font-normal text-slate-400 truncate">
-                          · {currentTabResult.modelUsed}
+                          · {analysisResult.modelUsed}
                         </span>
                       )}
                     </div>
@@ -1413,12 +1294,10 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                       <button
                         type="button"
                         disabled={loading}
-                        title="Buat ulang pembahasan tab ini"
+                        title="Buat ulang penjelasan lengkap"
                         onClick={() =>
-                          void runTabRequest({
+                          void runFullAnalysis({
                             targetSentence: activeSentence.trim(),
-                            tab: activeTab,
-                            forceRefresh: true,
                           })
                         }
                         className="p-1 rounded-md bg-white/5 hover:bg-white/15 disabled:opacity-40 text-slate-300 cursor-pointer"
@@ -1428,11 +1307,11 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                       <button
                         type="button"
                         onClick={() =>
-                          handleCopyText(`tab-${activeTab}`, currentTabResult.content)
+                          handleCopyText('analysis-main', analysisResult.content)
                         }
                         className="px-1.5 py-0.5 rounded-md bg-white/5 hover:bg-white/15 text-[10px] font-semibold text-slate-300 inline-flex items-center gap-1 cursor-pointer"
                       >
-                        {copiedId === `tab-${activeTab}` ? (
+                        {copiedId === 'analysis-main' ? (
                           <>
                             <Check className="w-2.5 h-2.5 text-emerald-400" />
                             Disalin
@@ -1446,7 +1325,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                       </button>
                     </div>
                   </div>
-                  <FormattedAiMarkdown text={currentTabResult.content} />
+                  <FormattedAiMarkdown text={analysisResult.content} />
                 </div>
               )}
 
@@ -1497,7 +1376,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
 
               {/* INITIAL LOADING SPINNER (hidden as soon as first SSE streaming chunk arrives!) */}
               {loading &&
-                !currentTabResult?.streaming &&
+                !analysisResult?.streaming &&
                 !followUps[followUps.length - 1]?.streaming && (
                   <div
                     data-testid="reader-ai-loading"
@@ -1511,13 +1390,10 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                       type="button"
                       onClick={() => {
                         abortRef.current?.abort();
-                        setTabResults((prev) => {
-                          const next = { ...prev };
-                          for (const key of Object.keys(next) as AiModeTab[]) {
-                            if (next[key]?.streaming) delete next[key];
-                          }
-                          return next;
-                        });
+                        if (analysisResultRef.current?.streaming) {
+                          setAnalysisResult(null);
+                          analysisResultRef.current = null;
+                        }
                         setLoading(false);
                       }}
                       className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[10.5px] font-bold text-slate-200 cursor-pointer shrink-0"

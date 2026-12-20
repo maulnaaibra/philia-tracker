@@ -1129,7 +1129,7 @@ function buildAiTutorSystemPrompt(bookTitle?: string): string {
   const titleHint = bookTitle?.trim()
     ? `Novel: "${bookTitle.trim()}". `
     : '';
-  return `${titleHint}Kamu tutor bahasa Jepang untuk pembaca light novel (semua level N5–N1). Jawab dalam Bahasa Indonesia yang padat, akurat, langsung ke inti tanpa basa-basi pembuka/penutup, pakai Markdown ringkas (**tebal**, \`pola\`, bullet). Patuhi ketat fokus tab yang diminta tanpa mencampur bagian tab lain.`;
+  return `${titleHint}Kamu tutor bahasa Jepang ahli untuk pembaca light novel (semua level N5–N1). Jelaskan secara LENGKAP, jelas, dan mendalam dalam Bahasa Indonesia langsung ke inti tanpa basa-basi pembuka/penutup. Gunakan Markdown rapi (**tebal**, \`pola\`, bullet, dan nomor bagian) agar nyaman dibaca di panel samping.`;
 }
 
 function buildAiTutorUserPrompt(params: {
@@ -1146,44 +1146,24 @@ function buildAiTutorUserPrompt(params: {
       : '';
 
   if (params.userQuestion?.trim()) {
-    return `Kutipan novel: 「${clean}」${contextBlock}\n\nPertanyaan: ${params.userQuestion.trim()}\nJawab langsung, singkat, dan akurat.`;
+    return `Kutipan novel: 「${clean}」${contextBlock}\n\nPertanyaan: ${params.userQuestion.trim()}\nJawab lengkap, jelas, dan akurat dalam Bahasa Indonesia.`;
   }
 
-  switch (params.mode) {
-    case 'vocab':
-      return `TUGAS KHUSUS TAB [KOSAKATA & KANJI] untuk kutipan: 「${clean}」${contextBlock}
+  return `Jelaskan kutipan novel Jepang ini secara **LENGKAP** dalam satu jawaban utuh: 「${clean}」${contextBlock}
 
-Aturan ketat: HANYA bedah kosakata, kanji, dan ungkapan penting yang muncul di kutipan ini. JANGAN tulis bagian tata bahasa panjang atau contoh kalimat baru.
-Format:
-- **Kata / Kanji (hiragana)** [jenis kata] — arti pas di kalimat ini + catatan nuansa singkat jika penting`;
-
-    case 'grammar':
-      return `TUGAS KHUSUS TAB [TATA BAHASA] untuk kutipan: 「${clean}」${contextBlock}
-
-Aturan ketat: HANYA bedah pola tata bahasa, partikel, dan perubahan bentuk kata kerja/sifat di kutipan ini. JANGAN tulis daftar kosakata dasar atau contoh kalimat baru.
-Format:
-- **Pola / Partikel \`...\`** (tulis level JLPT N5–N1 jika jelas) — fungsi & makna gramatikalnya
-- **Struktur Kalimat** — penjelasan super ringkas bagaimana bagian-bagian kutipan ini tersambung`;
-
-    case 'examples':
-      return `TUGAS KHUSUS TAB [CONTOH KALIMAT] dari pola/ungkapan utama dalam: 「${clean}」${contextBlock}
-
-Aturan ketat: HANYA buat **3 contoh kalimat Jepang BARU** (konteks berbeda: dialog sehari-hari, anime, dan novel) memakai pola/kata kunci yang sama. JANGAN mengulang arti atau bedah kutipan aslinya!
-Format:
-1. **Kalimat Jepang** (tulis bacaan hiragana di dalam kurung untuk kanji sulit)
-   Arti: terjemahan Indonesia natural
-2. ...
-3. ...`;
-
-    case 'explain':
-    default:
-      return `TUGAS KHUSUS TAB [ARTI & NUANSA] untuk kutipan: 「${clean}」${contextBlock}
-
-Aturan ketat: Jawab ringkas & langsung ke inti (maks 5 baris). JANGAN tulis daftar kosakata per kata dan JANGAN buat contoh kalimat (itu ada di tab terpisah).
-Format:
-1. **Arti Natural** — terjemahan Bahasa Indonesia yang luwes sesuai konteks cerita
-2. **Nuansa & Nada Bicara** — emosi, sikap karakter, atau maksud tersirat dari kalimat ini`;
-  }
+Susun dengan bagian berikut (jangan ada yang dipotong atau dilewati):
+1. **Arti Natural**
+   Terjemahan Bahasa Indonesia yang luwes sesuai konteks cerita.
+2. **Nuansa & Nada Bicara**
+   Emosi, sikap pembicara, tingkat kesopanan/gaya bahasa, dan maksud tersirat kalimat.
+3. **Bedah Kosakata & Kanji**
+   Daftar kata, kanji, dan ungkapan penting yang muncul:
+   - **Kata (hiragana)** [jenis kata] — arti pas di kalimat ini + catatan nuansa bila perlu
+4. **Tata Bahasa & Struktur Kalimat**
+   - Bedah partikel, perubahan bentuk kata kerja/sifat, dan pola tata bahasa (sebut level JLPT N5–N1 bila relevan)
+   - Jelaskan singkat bagaimana bagian-bagian kalimat tersambung jadi satu makna utuh
+5. **Contoh Kalimat Serupa**
+   Buat 2–3 contoh kalimat Jepang baru yang memakai pola/ungkapan kunci dari kutipan ini (sertakan bacaan hiragana untuk kanji sulit dan arti Bahasa Indonesia natural).`;
 }
 
 async function aiFetchWithNetworkError(
@@ -1675,7 +1655,7 @@ export async function askJapaneseAiTutor(
               contents,
               generationConfig: {
                 temperature: 0.3,
-                maxOutputTokens: 700,
+                maxOutputTokens: 2048,
                 ...(includeZeroThinking
                   ? { thinkingConfig: { thinkingBudget: 0 } }
                   : {}),
@@ -1822,7 +1802,6 @@ export async function askJapaneseAiTutor(
   }
 
   const useOpenAiStream = Boolean(params.onChunk);
-  const maxTokens = isOpenCodeGoBaseUrl(baseUrl) ? 2000 : 700;
   const res = await aiFetchWithNetworkError(
     `${baseUrl}/chat/completions`,
     {
@@ -1840,7 +1819,7 @@ export async function askJapaneseAiTutor(
           { role: 'user', content: currentPrompt },
         ],
         temperature: 0.3,
-        max_tokens: maxTokens,
+        max_tokens: 2048,
         ...(useOpenAiStream ? { stream: true } : {}),
       }),
     },
