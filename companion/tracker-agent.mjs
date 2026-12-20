@@ -358,8 +358,53 @@ const GENERIC_SUBWINDOW_TITLES = new Set([
   'tab baru',
   'untitled',
   'fushi',
+  'yatsu',
+  'yatsu reader',
+  'library | yatsu reader',
+  'settings | yatsu reader',
+  'epub.moe',
+  'ttsu reader',
+  'ttsu',
+  'hoshi reader',
   'anki',
+  'chrome',
+  'google chrome',
+  'brave',
+  'brave browser',
+  'microsoft edge',
+  'edge',
+  'mozilla firefox',
+  'firefox',
+  'opera',
+  'vivaldi',
+  'safari',
+  'spotify',
+  'spotify - web player',
+  'bettermelon',
+  'mangadex',
+  'anilist',
+  'netflix',
+  'crunchyroll',
+  'youtube',
+  'youtube music',
+  'home',
+  'library',
+  'settings',
+  'dashboard',
+  'sign in',
+  'login',
+  'account',
+  'accounts',
+  'アカウントにサインイン',
+  'ログイン',
+  'サインイン',
+  'ホーム',
+  '設定',
+  '新しいタブ',
 ]);
+
+const NOISY_GENERIC_TITLE_RE =
+  /^(?:spotify\s*[-–—:]\s*web player.*|(?:library|settings|home|discover|search|explore|account|login|sign\s*in)\s*[|｜\-–—]\s*(?:yatsu|epub\.moe|bettermelon|mangadex|spotify|youtube|netflix|crunchyroll|anilist|google|chrome|brave).*|sign\s*in\b.*|アカウントにサインイン.*|google\s*chrome\b.*|brave\s*browser\b.*|microsoft\s*edge\b.*|mozilla\s*firefox\b.*|sesi\s*immersion\b.*)$/i;
 
 function getLocalDateString(date = new Date()) {
   const y = date.getFullYear();
@@ -405,9 +450,11 @@ function cleanDisplayTitle(rawTitle, processName, fallbackName) {
 }
 
 function isGenericTitle(title) {
-  const lower = String(title || '').trim().toLowerCase();
+  const clean = String(title || '').trim();
+  const lower = clean.toLowerCase();
   if (!lower || lower.length <= 3) return true;
   if (GENERIC_SUBWINDOW_TITLES.has(lower)) return true;
+  if (NOISY_GENERIC_TITLE_RE.test(clean)) return true;
   if (/^browse\s*\(/i.test(lower)) return true;
   return false;
 }
@@ -556,6 +603,10 @@ function enqueuePendingMinutes(sessionObj, durationMinutes) {
     .replace(/\s*\(chapter\s*\d+\)\s*$/i, '')
     .replace(/\.(mp4|mkv|webm|avi|mov|m4v|flv|ts|wmv)$/i, '')
     .trim();
+  if (isGenericTitle(cleanTitle)) {
+    console.log(`[Skip] Judul generik/app tidak dicatat: "${cleanTitle}"`);
+    return null;
+  }
   const displayTitle = unitNo
     ? `${cleanTitle} (${unitLabel} ${unitNo})`
     : sessionObj.title;
@@ -1351,6 +1402,10 @@ function handleWindowSample(sample) {
       return;
     }
     commitActiveSession(false);
+  }
+
+  if (isGenericTitle(displayTitle)) {
+    return;
   }
 
   const freshSession = {

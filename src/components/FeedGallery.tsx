@@ -18,7 +18,6 @@ import {
   type FeedReactionMap,
 } from '../lib/feedPosts';
 import {
-  isNovelBookCompleted,
   listStoredNovelBooks,
   loadNovelProgressMirror,
   type StoredNovelSummary,
@@ -29,51 +28,24 @@ import {
   loadWatchedEpisodesMap,
 } from '../lib/mediaCinematicDetails';
 import {
+  buildJejakMediaList,
+  type CatalogSlimItem,
+  type JejakMediaItem,
+} from '../lib/jejakMediaHelper';
+import {
   loadJejakPrefs,
   PHILIA_JEJAK_PREFS_UPDATED_EVENT,
   type JejakImmersionPrefs,
+  type JejakMediaGroupKey,
 } from '../lib/jejakPrefs';
 import { useCatalog } from '../lib/catalogLoader';
-import {
-  findLocalCatalogCategory,
-  findLocalCatalogCover,
-} from '../lib/mediaCovers';
 import type { PublicProfileSnapshot } from '../lib/profileMeta';
-import {
-  getCategoryMeta,
-  type ImmersionCategory,
-  type ImmersionLog,
-} from '../types';
+import { getCategoryMeta, type ImmersionLog } from '../types';
 import { FeedPostTile } from './FeedPostTile';
 import { MediaCover } from './MediaCover';
 import { ProfilePreviewProvider } from './ProfilePreviewProvider';
 
-type MediaGroupKey = 'novel' | 'anime' | 'manga' | 'other';
-type GalleryFilter = 'all' | MediaGroupKey | 'feed';
-
-interface CatalogSlimItem {
-  id: string;
-  title: string;
-  category: ImmersionCategory;
-  coverImage?: string;
-}
-
-interface JejakMediaItem {
-  key: string;
-  group: MediaGroupKey;
-  title: string;
-  category: ImmersionCategory;
-  coverImage?: string;
-  sampleNotes?: string;
-  completed: boolean;
-  progressPct?: number;
-  chapterLabel?: string;
-  episodeCount?: number;
-  totalMinutes: number;
-  sessions: number;
-  fromReader?: boolean;
-  lastActivityTs: number;
-}
+type GalleryFilter = 'all' | JejakMediaGroupKey | 'feed';
 
 interface FeedGalleryProps {
   userId: string;
@@ -87,67 +59,6 @@ interface FeedGalleryProps {
   onUpload?: () => void;
 }
 
-const WHOLE_SERIES_COMPLETE_RE =
-  /(?:^|[\s,.;:!?()[\]#])(tamat|completed?|finished|読了|視聴完了|全話)(?:$|[\s,.;:!?()[\]])/i;
-const PARTIAL_UNIT_BEFORE_SELESAI_RE =
-  /(?:episode|episodes|ep\.?|eps\.?|bab|chapter|ch\.?|vol\.?|volume|bagian|sesi|part)\s*(?:\d+\s*)?selesai/i;
-
-function hasCompletionSignal(
-  notes?: string | null,
-  tags?: string[] | null
-): boolean {
-  const check = (txt?: string | null) => {
-    if (!txt) return false;
-    if (WHOLE_SERIES_COMPLETE_RE.test(txt)) return true;
-    const stripped = txt.replace(PARTIAL_UNIT_BEFORE_SELESAI_RE, '');
-    return /(?:^|[\s,.;:!?()[\]#])selesai(?:$|[\s,.;:!?()[\]])/i.test(stripped);
-  };
-  if (check(notes)) return true;
-  if (Array.isArray(tags)) {
-    for (const tag of tags) {
-      if (check(tag)) return true;
-    }
-  }
-  return false;
-}
-
-function normalizeBaseTitle(raw: string): string {
-  return (raw || '')
-    .trim()
-    .replace(
-      /\s*[（(](?:episode|episodes|ep\.?|eps\.?|vol\.?|volume|chapter|ch\.?|bab|bagian)\s*\d+(?:\s*[-–~]\s*\d+)?[)）]\s*$/i,
-      ''
-    )
-    .replace(
-      /\s+(?:[-–—]\s*)?(?:episode|ep\.?|vol\.?|volume|chapter|ch\.?)\s*\d+(?:\s*[-–~]\s*\d+)?\s*$/i,
-      ''
-    )
-    .trim();
-}
-
-function makeNormKey(title: string): string {
-  return normalizeBaseTitle(title)
-    .normalize('NFKC')
-    .toLowerCase()
-    .replace(/[\s\p{P}\p{S}]+/gu, '');
-}
-
-function categoryToGroup(category: ImmersionCategory | string): MediaGroupKey {
-  switch (category) {
-    case 'light_novel':
-    case 'book':
-    case 'reading':
-      return 'novel';
-    case 'anime':
-    case 'watching':
-      return 'anime';
-    case 'manga':
-      return 'manga';
-    default:
-      return 'other';
-  }
-}
-
 function formatMinutesCompact(minutes: number): string {
   const rounded = Math.round(minutes);
   if (rounded <= 0) return '';
@@ -157,32 +68,8 @@ function formatMinutesCompact(minutes: number): string {
   return m > 0 ? `${h}j ${m}m` : `${h} jam`;
 }
 
-function computeReaderPct(
-  currentChapter: number,
-  scrollRatio: number,
-  chapterCount: number,
-  completed: boolean
-): number {
-  if (completed) return 100;
-  if (chapterCount <= 0) return 0;
-  const raw =
-    ((currentChapter + Math.min(1, Math.max(0, scrollRatio || 0))) /
-      chapterCount) *
-    100;
-  return Math.min(100, Math.max(0, Math.round(raw)));
-}
-
-function parseDateTs(raw?: string | number | null): number {
-  if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
-  if (typeof raw === 'string' && raw.trim()) {
-    const t = Date.parse(raw);
-    if (Number.isFinite(t)) return t;
-  }
-  return 0;
-}
-
 const GROUP_META: Record<
-  MediaGroupKey,
+  JejakMediaGroupKey,
   {
     label: string;
     pillLabel: string;
@@ -299,295 +186,24 @@ export const FeedGallery: React.FC<FeedGalleryProps> = ({
   }, [isOwn, loadLocalLibrary]);
 
   const allMediaItems = useMemo<JejakMediaItem[]>(() => {
-    const byKey = new Map<string, JejakMediaItem>();
-    const catalogById = new Map<string, CatalogSlimItem>();
-    for (const c of catalogItems) {
-      if (c && c.id) catalogById.set(c.id, c);
-    }
-
-    const upsert = (incoming: JejakMediaItem) => {
-      const existing = byKey.get(incoming.key);
-      if (!existing) {
-        byKey.set(incoming.key, incoming);
-        return;
-      }
-      const preferIncomingGroup = incoming.fromReader && !existing.fromReader;
-      byKey.set(incoming.key, {
-        ...existing,
-        group: preferIncomingGroup ? incoming.group : existing.group,
-        category: preferIncomingGroup ? incoming.category : existing.category,
-        title: existing.fromReader
-          ? existing.title
-          : incoming.fromReader
-            ? incoming.title
-            : existing.title,
-        coverImage: existing.coverImage || incoming.coverImage,
-        sampleNotes: incoming.sampleNotes?.includes('[thumb:')
-          ? incoming.sampleNotes
-          : existing.sampleNotes || incoming.sampleNotes,
-        completed: existing.completed || incoming.completed,
-        progressPct:
-          incoming.progressPct !== undefined
-            ? Math.max(existing.progressPct ?? 0, incoming.progressPct)
-            : existing.progressPct,
-        chapterLabel: existing.chapterLabel || incoming.chapterLabel,
-        episodeCount:
-          Math.max(existing.episodeCount ?? 0, incoming.episodeCount ?? 0) ||
-          undefined,
-        totalMinutes: Math.max(existing.totalMinutes, incoming.totalMinutes),
-        sessions: Math.max(existing.sessions, incoming.sessions),
-        fromReader: Boolean(existing.fromReader || incoming.fromReader),
-        lastActivityTs: Math.max(existing.lastActivityTs, incoming.lastActivityTs),
-      });
-    };
-
-    if (isOwn) {
-      for (const sb of readerBooks) {
-        const cleanTitle = (sb.title || '').trim();
-        const key = makeNormKey(cleanTitle);
-        if (!key) continue;
-        const completed = isNovelBookCompleted(sb);
-        const pct = computeReaderPct(
-          sb.currentChapter,
-          sb.scrollRatio,
-          sb.chapterCount,
-          completed
-        );
-        const curBab = Math.min(
-          Math.max(1, sb.chapterCount),
-          sb.currentChapter + 1
-        );
-        upsert({
-          key,
-          group: 'novel',
-          title: cleanTitle,
-          category: 'light_novel',
-          coverImage:
-            sb.coverDataUrl || findLocalCatalogCover(cleanTitle) || undefined,
-          completed,
-          progressPct: pct,
-          chapterLabel:
-            sb.chapterCount > 0 ? `Bab ${curBab}/${sb.chapterCount}` : undefined,
-          totalMinutes: 0,
-          sessions: 0,
-          fromReader: true,
-          lastActivityTs: sb.completedAt || sb.updatedAt || 0,
-        });
-      }
-
-      for (const snap of Object.values(mirrorBooks)) {
-        const cleanTitle = (snap.title || '').trim();
-        const key = makeNormKey(cleanTitle);
-        if (!key) continue;
-        const completed = isNovelBookCompleted(snap);
-        const pct = computeReaderPct(
-          snap.currentChapter,
-          snap.scrollRatio,
-          snap.chapterCount,
-          completed
-        );
-        const curBab = Math.min(
-          Math.max(1, snap.chapterCount),
-          snap.currentChapter + 1
-        );
-        upsert({
-          key,
-          group: 'novel',
-          title: cleanTitle,
-          category: 'light_novel',
-          coverImage: findLocalCatalogCover(cleanTitle) || undefined,
-          completed,
-          progressPct: pct,
-          chapterLabel:
-            snap.chapterCount > 0
-              ? `Bab ${curBab}/${snap.chapterCount}`
-              : undefined,
-          totalMinutes: 0,
-          sessions: 0,
-          fromReader: true,
-          lastActivityTs: snap.completedAt || snap.updatedAt || 0,
-        });
-      }
-
-      const libIds = new Set<string>([
-        ...watchlistIds,
-        ...Object.keys(watchedEpisodesMap),
-      ]);
-      for (const itemId of libIds) {
-        const cat = catalogById.get(itemId);
-        if (!cat) continue;
-        const key = makeNormKey(cat.title);
-        if (!key) continue;
-        const eps = watchedEpisodesMap[itemId] ?? [];
-        upsert({
-          key,
-          group: categoryToGroup(cat.category),
-          title: cat.title,
-          category: cat.category,
-          coverImage: findLocalCatalogCover(cat.title) || cat.coverImage || undefined,
-          completed: false,
-          episodeCount: eps.length > 0 ? eps.length : undefined,
-          totalMinutes: 0,
-          sessions: 0,
-          lastActivityTs: 0,
-        });
-      }
-    }
-
-    const logRows: Array<{
-      title: string;
-      category: ImmersionCategory;
-      duration_minutes: number;
-      logged_date: string;
-      notes: string | null;
-      tags?: string[] | null;
-    }> =
-      logs && logs.length > 0
-        ? logs
-        : recentLogs && recentLogs.length > 0
-          ? recentLogs
-          : [];
-
-    if (logRows.length > 0) {
-      const logAgg = new Map<
-        string,
-        {
-          title: string;
-          category: ImmersionCategory;
-          minutes: number;
-          sessions: number;
-          sampleNotes: string;
-          completedHint: boolean;
-          lastTs: number;
-        }
-      >();
-      const epNumbersByKey = new Map<string, Set<number>>();
-
-      for (const row of logRows) {
-        const rawTitle = (row.title || '').trim();
-        if (!rawTitle) continue;
-        const baseTitle = normalizeBaseTitle(rawTitle) || rawTitle;
-        const key = makeNormKey(baseTitle);
-        if (!key) continue;
-
-        const epMatch = /(?:episode|ep\.?|eps\.?)\s*(\d+)/i.exec(rawTitle);
-        if (epMatch) {
-          const epNum = Number(epMatch[1]);
-          if (Number.isFinite(epNum) && epNum > 0) {
-            const set = epNumbersByKey.get(key) ?? new Set<number>();
-            set.add(epNum);
-            epNumbersByKey.set(key, set);
-          }
-        }
-
-        const catFromCatalog = findLocalCatalogCategory(baseTitle) as
-          | ImmersionCategory
-          | null;
-        const resolvedCat =
-          row.category === 'lainnya' && catFromCatalog
-            ? catFromCatalog
-            : row.category;
-
-        const prev = logAgg.get(key);
-        const rowTs = parseDateTs(row.logged_date);
-        const rowCompleted = hasCompletionSignal(row.notes, row.tags);
-        const noteStr = row.notes ?? '';
-        if (!prev) {
-          logAgg.set(key, {
-            title: baseTitle,
-            category: resolvedCat,
-            minutes: Math.max(0, row.duration_minutes || 0),
-            sessions: 1,
-            sampleNotes: noteStr,
-            completedHint: rowCompleted,
-            lastTs: rowTs,
-          });
-        } else {
-          prev.minutes += Math.max(0, row.duration_minutes || 0);
-          prev.sessions += 1;
-          if (noteStr.includes('[thumb:') || (!prev.sampleNotes && noteStr)) {
-            prev.sampleNotes = noteStr;
-          }
-          if (rowCompleted) prev.completedHint = true;
-          if (rowTs > prev.lastTs) prev.lastTs = rowTs;
-        }
-      }
-
-      for (const [key, agg] of logAgg.entries()) {
-        const epSet = epNumbersByKey.get(key);
-        const existing = byKey.get(key);
-        if (existing) {
-          byKey.set(key, {
-            ...existing,
-            totalMinutes: agg.minutes,
-            sessions: agg.sessions,
-            sampleNotes: agg.sampleNotes.includes('[thumb:')
-              ? agg.sampleNotes
-              : existing.sampleNotes || agg.sampleNotes,
-            completed: existing.completed || agg.completedHint,
-            episodeCount:
-              Math.max(existing.episodeCount ?? 0, epSet?.size ?? 0) ||
-              undefined,
-            lastActivityTs: Math.max(existing.lastActivityTs, agg.lastTs),
-          });
-        } else {
-          upsert({
-            key,
-            group: categoryToGroup(agg.category),
-            title: agg.title,
-            category: agg.category,
-            coverImage: findLocalCatalogCover(agg.title) || undefined,
-            sampleNotes: agg.sampleNotes,
-            completed: agg.completedHint,
-            episodeCount: epSet && epSet.size > 0 ? epSet.size : undefined,
-            totalMinutes: agg.minutes,
-            sessions: agg.sessions,
-            lastActivityTs: agg.lastTs,
-          });
-        }
-      }
-    }
-
-    if (topMedia && topMedia.length > 0) {
-      for (const tm of topMedia) {
-        const baseTitle = normalizeBaseTitle(tm.title) || tm.title.trim();
-        const key = makeNormKey(baseTitle);
-        if (!key) continue;
-        upsert({
-          key,
-          group: categoryToGroup(tm.category),
-          title: baseTitle,
-          category: tm.category,
-          coverImage: findLocalCatalogCover(baseTitle) || undefined,
-          completed: false,
-          totalMinutes: Math.max(0, tm.totalMinutes || 0),
-          sessions: Math.max(0, tm.sessions || 0),
-          lastActivityTs: 0,
-        });
-      }
-    }
-
-    const list = Array.from(byKey.values());
-    list.sort((a, b) => {
-      if (a.completed !== b.completed) return a.completed ? -1 : 1;
-      if ((b.progressPct ?? -1) !== (a.progressPct ?? -1)) {
-        return (b.progressPct ?? -1) - (a.progressPct ?? -1);
-      }
-      if (b.lastActivityTs !== a.lastActivityTs) {
-        return b.lastActivityTs - a.lastActivityTs;
-      }
-      if (b.totalMinutes !== a.totalMinutes) {
-        return b.totalMinutes - a.totalMinutes;
-      }
-      return a.title.localeCompare(b.title);
-    });
-
-    return list;
+    return buildJejakMediaList({
+      isOwn,
+      catalogItems,
+      readerBooks,
+      mirrorBooks,
+      watchlistIds,
+      watchedEpisodesMap,
+      logs,
+      topMedia,
+      recentLogs,
+      pinnedItems: isOwn ? prefs.pinnedItems : [],
+    }).items;
   }, [
     catalogItems,
     isOwn,
     logs,
     mirrorBooks,
+    prefs.pinnedItems,
     readerBooks,
     recentLogs,
     topMedia,
@@ -595,31 +211,44 @@ export const FeedGallery: React.FC<FeedGalleryProps> = ({
     watchedEpisodesMap,
   ]);
 
-  const effectivePrefs = isOwn
+  const effectivePrefs: JejakImmersionPrefs = isOwn
     ? prefs
     : {
+        selectionMode: 'auto',
+        selectedKeys: [],
+        hiddenKeys: [],
+        pinnedItems: [],
         showNovel: true,
         showAnime: true,
         showManga: true,
         showOther: false,
         showFeed: true,
         onlyCompleted: false,
-        maxItemsPerGroup: 5 as const,
+        maxItemsPerGroup: 5,
       };
 
   const visibleGroups = useMemo(() => {
-    const out: Record<MediaGroupKey, JejakMediaItem[]> = {
+    const out: Record<JejakMediaGroupKey, JejakMediaItem[]> = {
       novel: [],
       anime: [],
       manga: [],
       other: [],
     };
+    const isManual = effectivePrefs.selectionMode === 'manual';
+    const selectedSet = new Set(effectivePrefs.selectedKeys);
+    const hiddenSet = new Set(effectivePrefs.hiddenKeys);
+
     for (const item of allMediaItems) {
-      if (effectivePrefs.onlyCompleted && !item.completed) continue;
-      if (item.group === 'novel' && !effectivePrefs.showNovel) continue;
-      if (item.group === 'anime' && !effectivePrefs.showAnime) continue;
-      if (item.group === 'manga' && !effectivePrefs.showManga) continue;
-      if (item.group === 'other' && !effectivePrefs.showOther) continue;
+      if (isManual) {
+        if (!selectedSet.has(item.key)) continue;
+      } else {
+        if (hiddenSet.has(item.key)) continue;
+        if (effectivePrefs.onlyCompleted && !item.completed) continue;
+        if (item.group === 'novel' && !effectivePrefs.showNovel) continue;
+        if (item.group === 'anime' && !effectivePrefs.showAnime) continue;
+        if (item.group === 'manga' && !effectivePrefs.showManga) continue;
+        if (item.group === 'other' && !effectivePrefs.showOther) continue;
+      }
       out[item.group].push(item);
     }
     return out;
@@ -746,7 +375,7 @@ export const FeedGallery: React.FC<FeedGalleryProps> = ({
     );
   };
 
-  const renderShelf = (group: MediaGroupKey, items: JejakMediaItem[]) => {
+  const renderShelf = (group: JejakMediaGroupKey, items: JejakMediaItem[]) => {
     if (items.length === 0) return null;
     const meta = GROUP_META[group];
     const Icon = meta.icon;
@@ -991,11 +620,16 @@ export const FeedGallery: React.FC<FeedGalleryProps> = ({
           <div className="rounded-xl bg-slate-50 border border-dashed border-slate-200 p-6 text-center space-y-1.5">
             <Sparkles className="w-6 h-6 text-rose-500 mx-auto" />
             <p className="text-xs font-semibold text-slate-700">
-              Belum ada jejak media sesuai pengaturanmu.
+              {effectivePrefs.selectionMode === 'manual' &&
+              effectivePrefs.selectedKeys.length === 0
+                ? 'Belum ada judul yang dipilih.'
+                : 'Belum ada jejak media sesuai pengaturanmu.'}
             </p>
             <p className="text-[11px] text-slate-500">
-              Atur kategori yang mau ditampilkan lewat tombol{' '}
-              <b>Atur Tampilan</b> di Pengaturan.
+              {effectivePrefs.selectionMode === 'manual' &&
+              effectivePrefs.selectedKeys.length === 0
+                ? 'Klik Atur Tampilan untuk memilih Anime, Novel, dan Manga yang mau tampil di profil.'
+                : 'Atur kategori atau judul yang mau ditampilkan lewat tombol Atur Tampilan di Pengaturan.'}
             </p>
           </div>
         ) : effectiveFilter === 'all' ? (
