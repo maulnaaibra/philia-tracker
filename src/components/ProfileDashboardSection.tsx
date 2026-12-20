@@ -4,7 +4,6 @@ import { Link } from 'react-router-dom';
 import {
   Award,
   BookOpen,
-  CalendarDays,
   Camera,
   CheckCircle2,
   Clock,
@@ -15,13 +14,12 @@ import {
   Globe,
   Image as ImageIcon,
   Link2,
-  MapPin,
   MessageSquare,
   Palette,
+  Plus,
   Save,
   Share2,
   Sparkles,
-  Target,
   Trash2,
   Trophy,
   Upload,
@@ -40,6 +38,15 @@ import {
   type AppearanceSettings,
 } from '../lib/appearance';
 import { getCatalogMediaDestinations, getPhiliaReaderUrl } from '../lib/mediaLinks';
+import {
+  formatSocialDisplayValue,
+  getSocialPlatformMeta,
+  PROFILE_META_ICONS,
+  sanitizeSocialLinks,
+  SOCIAL_PLATFORMS,
+  type ProfileSocialLink,
+  type SocialPlatformId,
+} from '../lib/socialPlatforms';
 import {
   BANNER_IMAGE_PRESETS,
   saveBannerFile,
@@ -295,7 +302,14 @@ export const ProfileDashboardSection: React.FC<
   const showcaseMedia = useMemo(() => topMedia.slice(0, 5), [topMedia]);
 
   const handleOpenEditor = () => {
-    setForm(profile);
+    const existingSocials = sanitizeSocialLinks(profile.social_links);
+    const seededSocials: ProfileSocialLink[] =
+      existingSocials.length > 0
+        ? existingSocials
+        : profile.discord_handle.trim()
+          ? [{ platform: 'discord', value: profile.discord_handle.trim() }]
+          : [];
+    setForm({ ...profile, social_links: seededSocials });
     const editorBannerList = splitBannerUrls(profile.banner_url);
     setBannerUrlInput(
       editorBannerList.length === 1 && !editorBannerList[0].startsWith('data:')
@@ -559,7 +573,14 @@ export const ProfileDashboardSection: React.FC<
     if (!onSaveProfile) return;
     setSaving(true);
     try {
-      const res = await onSaveProfile(form);
+      const cleanedSocials = sanitizeSocialLinks(form.social_links);
+      const firstDiscord = cleanedSocials.find((s) => s.platform === 'discord');
+      const payload: ExtendedUserProfile = {
+        ...form,
+        social_links: cleanedSocials,
+        discord_handle: firstDiscord ? firstDiscord.value : '',
+      };
+      const res = await onSaveProfile(payload);
       if (!res.ok) {
         toast.error(res.error || 'Gagal menyimpan profil');
         return;
@@ -966,33 +987,122 @@ export const ProfileDashboardSection: React.FC<
                 </p>
 
                 <div className="flex flex-wrap items-center gap-3 pt-1 text-xs font-medium text-slate-500">
-                  <span className="inline-flex items-center gap-1 text-slate-700 font-semibold">
-                    <Sparkles className="w-3.5 h-3.5 text-rose-600" />
+                  <span className="inline-flex items-center gap-1.5 text-slate-700 font-semibold">
+                    <img
+                      src={PROFILE_META_ICONS.language}
+                      alt="Bahasa"
+                      className="w-4 h-4 object-contain shrink-0"
+                    />
                     Bahasa: {activeProfile.target_language}
                   </span>
                   {activeProfile.location && (
-                    <span className="inline-flex items-center gap-1">
-                      <MapPin className="w-3.5 h-3.5 text-slate-400" />
+                    <span className="inline-flex items-center gap-1.5">
+                      <img
+                        src={PROFILE_META_ICONS.location}
+                        alt="Lokasi"
+                        className="w-4 h-4 object-contain shrink-0"
+                      />
                       {activeProfile.location}
                     </span>
                   )}
-                  {activeProfile.discord_handle && (
-                    <span className="inline-flex items-center gap-1 font-mono text-slate-700">
-                      <MessageSquare className="w-3.5 h-3.5 text-indigo-500" />
-                      {activeProfile.discord_handle}
-                    </span>
-                  )}
-                  <span className="inline-flex items-center gap-1 font-mono">
-                    <Target className="w-3.5 h-3.5 text-rose-600" />
+                  <span className="inline-flex items-center gap-1.5 font-mono">
+                    <img
+                      src={PROFILE_META_ICONS.target}
+                      alt="Target"
+                      className="w-4 h-4 object-contain shrink-0"
+                    />
                     Target: {activeProfile.daily_goal_minutes} mnt/hari
                   </span>
                   {joinedLabel && (
-                    <span className="inline-flex items-center gap-1">
-                      <CalendarDays className="w-3.5 h-3.5 text-slate-400" />
+                    <span className="inline-flex items-center gap-1.5">
+                      <img
+                        src={PROFILE_META_ICONS.calendar}
+                        alt="Bergabung"
+                        className="w-4 h-4 object-contain shrink-0"
+                      />
                       Bergabung sejak {joinedLabel}
                     </span>
                   )}
                 </div>
+
+                {(() => {
+                  const rawSocials = sanitizeSocialLinks(
+                    activeProfile.social_links
+                  );
+                  const hasDiscordInSocials = rawSocials.some(
+                    (s) => s.platform === 'discord'
+                  );
+                  const displayedSocials: ProfileSocialLink[] =
+                    !hasDiscordInSocials && activeProfile.discord_handle.trim()
+                      ? [
+                          {
+                            platform: 'discord',
+                            value: activeProfile.discord_handle.trim(),
+                          },
+                          ...rawSocials,
+                        ]
+                      : rawSocials;
+                  if (displayedSocials.length === 0) return null;
+                  return (
+                    <div
+                      data-testid="profile-social-links"
+                      className="flex flex-wrap items-center gap-1.5 pt-0.5"
+                    >
+                      {displayedSocials.map((soc, idx) => {
+                        const meta = getSocialPlatformMeta(soc.platform);
+                        const href = meta.buildHref(soc.value);
+                        const label = formatSocialDisplayValue(soc);
+                        const inner = (
+                          <>
+                            <img
+                              src={meta.icon}
+                              alt={meta.label}
+                              className={`w-3.5 h-3.5 object-contain shrink-0 ${
+                                meta.darkInvert ? 'social-icon-invert-dark' : ''
+                              }`}
+                            />
+                            <span className="truncate max-w-36">{label}</span>
+                          </>
+                        );
+                        const chipClass =
+                          'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-50 border border-slate-200 hover:border-rose-300 text-[11px] font-semibold text-slate-700 transition cursor-pointer';
+                        if (href) {
+                          return (
+                            <a
+                              key={`${soc.platform}-${idx}`}
+                              href={href}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title={`${meta.label}: ${soc.value}`}
+                              className={chipClass}
+                            >
+                              {inner}
+                            </a>
+                          );
+                        }
+                        return (
+                          <button
+                            key={`${soc.platform}-${idx}`}
+                            type="button"
+                            title={`Salin ${meta.label}: ${soc.value}`}
+                            onClick={() => {
+                              void navigator.clipboard
+                                ?.writeText(soc.value)
+                                .then(() =>
+                                  toast.success(
+                                    `${meta.label} "${soc.value}" disalin!`
+                                  )
+                                );
+                            }}
+                            className={chipClass}
+                          >
+                            {inner}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
 
                 {!embedded && (
               <div className="flex flex-wrap items-center gap-2 relative z-10">
@@ -1693,22 +1803,121 @@ export const ProfileDashboardSection: React.FC<
               />
             </div>
 
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
-                Username Discord / Sosial
-              </label>
-              <input
-                type="text"
-                value={form.discord_handle}
-                onChange={(e) =>
-                  setForm((prev) => ({
-                    ...prev,
-                    discord_handle: e.target.value,
-                  }))
-                }
-                placeholder="Contoh: @maulana_jp"
-                className="w-full px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-mono text-slate-900 focus:outline-none focus:border-rose-500 focus:bg-white"
-              />
+            <div className="sm:col-span-3 space-y-2.5" data-testid="edit-profile-socials">
+              <div className="flex items-center justify-between gap-2">
+                <label className="block text-xs font-bold text-slate-700">
+                  Media Sosial (Bebas tambah berapa saja)
+                </label>
+                <button
+                  type="button"
+                  data-testid="edit-profile-add-social"
+                  onClick={() => {
+                    setForm((prev) => {
+                      const current = Array.isArray(prev.social_links)
+                        ? prev.social_links
+                        : [];
+                      const used = new Set(current.map((s) => s.platform));
+                      const nextPlat =
+                        SOCIAL_PLATFORMS.find((p) => !used.has(p.id))?.id ??
+                        'website';
+                      return {
+                        ...prev,
+                        social_links: [
+                          ...current,
+                          { platform: nextPlat, value: '' },
+                        ],
+                      };
+                    });
+                  }}
+                  className="px-2.5 py-1 rounded-lg bg-rose-50 border border-rose-200 hover:bg-rose-600 hover:text-white text-[11px] font-bold text-rose-700 inline-flex items-center gap-1 transition cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Tambah Media Sosial
+                </button>
+              </div>
+
+              {(form.social_links ?? []).length === 0 ? (
+                <p className="text-[11px] text-slate-500 rounded-xl bg-slate-50 border border-dashed border-slate-200 px-3 py-2.5">
+                  Belum ada media sosial. Klik <b>+ Tambah Media Sosial</b> untuk
+                  menambahkan Discord, Instagram, X, TikTok, YouTube, GitHub, dan
+                  lainnya.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {(form.social_links ?? []).map((soc, idx) => {
+                    const meta = getSocialPlatformMeta(soc.platform);
+                    return (
+                      <div
+                        key={idx}
+                        data-testid={`edit-social-row-${idx}`}
+                        className="flex items-center gap-2"
+                      >
+                        <div className="w-9 h-9 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-center shrink-0">
+                          <img
+                            src={meta.icon}
+                            alt={meta.label}
+                            className={`w-5 h-5 object-contain ${
+                              meta.darkInvert ? 'social-icon-invert-dark' : ''
+                            }`}
+                          />
+                        </div>
+                        <select
+                          aria-label="Platform media sosial"
+                          data-testid={`edit-social-platform-${idx}`}
+                          value={soc.platform}
+                          onChange={(e) => {
+                            const nextPlatform = e.target
+                              .value as SocialPlatformId;
+                            setForm((prev) => {
+                              const arr = [...(prev.social_links ?? [])];
+                              arr[idx] = { ...arr[idx], platform: nextPlatform };
+                              return { ...prev, social_links: arr };
+                            });
+                          }}
+                          className="w-36 px-2.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-800 shrink-0"
+                        >
+                          {SOCIAL_PLATFORMS.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.label}
+                            </option>
+                          ))}
+                        </select>
+                        <input
+                          type="text"
+                          data-testid={`edit-social-value-${idx}`}
+                          value={soc.value}
+                          onChange={(e) => {
+                            const nextVal = e.target.value;
+                            setForm((prev) => {
+                              const arr = [...(prev.social_links ?? [])];
+                              arr[idx] = { ...arr[idx], value: nextVal };
+                              return { ...prev, social_links: arr };
+                            });
+                          }}
+                          placeholder={meta.placeholder}
+                          className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-mono text-slate-900 focus:outline-none focus:border-rose-500 focus:bg-white"
+                        />
+                        <button
+                          type="button"
+                          aria-label="Hapus media sosial"
+                          data-testid={`edit-social-remove-${idx}`}
+                          onClick={() => {
+                            setForm((prev) => ({
+                              ...prev,
+                              social_links: (prev.social_links ?? []).filter(
+                                (_, i) => i !== idx
+                              ),
+                            }));
+                          }}
+                          className="p-2 rounded-xl bg-slate-50 border border-slate-200 text-slate-400 hover:text-red-600 hover:border-red-300 cursor-pointer shrink-0"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           </div>
 

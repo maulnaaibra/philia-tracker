@@ -5,6 +5,10 @@ import type {
 } from './publicShowcase';
 import { findLocalCatalogCategory, toRomajiTitle } from './mediaCovers';
 import { AVATAR_FRAME_IDS } from './avatarFrames';
+import {
+  sanitizeSocialLinks,
+  type ProfileSocialLink,
+} from './socialPlatforms';
 import { supabase } from './supabase';
 import {
   getCategoryMeta,
@@ -311,6 +315,7 @@ export interface ExtendedUserProfile {
   favorite_category: PrimaryMediaCategory;
   location: string;
   discord_handle: string;
+  social_links?: ProfileSocialLink[];
   astra_display_name?: string;
   astra_exam?: AstraExamSummary | null;
   target_language: string;
@@ -476,18 +481,58 @@ export function sanitizeUsername(raw: string, fallbackName?: string): string {
 }
 
 const BIO_DISCORD_TAG_RE = /\[dc:([^\]\n]{1,64})\]/i;
+const BIO_SOCIAL_TAG_RE = /\[soc:([^\]\n]{1,360})\]/i;
 const BIO_ASTRA_NAME_TAG_RE = /\[astra:([^\]\n]{1,64})\]/i;
 const BIO_ASTRA_EXAM_TAG_RE =
   /\[astra_exam:(N[1-5]):(\d+)\/(\d+):(\d+:\d{2}(?::\d{2})?):(\d{4}-\d{2}-\d{2})\]/i;
 
+function parseSocialBioTag(raw?: string | null): ProfileSocialLink[] {
+  if (!raw) return [];
+  const pairs = raw.split('|').filter(Boolean);
+  const parsed: Array<{ platform: string; value: string }> = [];
+  for (const pair of pairs) {
+    const eqIdx = pair.indexOf('=');
+    if (eqIdx <= 0) continue;
+    const platform = pair.slice(0, eqIdx).trim();
+    const encodedVal = pair.slice(eqIdx + 1).trim();
+    if (!platform || !encodedVal) continue;
+    try {
+      parsed.push({ platform, value: decodeURIComponent(encodedVal) });
+    } catch {
+      parsed.push({ platform, value: encodedVal });
+    }
+  }
+  return sanitizeSocialLinks(parsed);
+}
+
+function encodeSocialBioTag(
+  links?: ProfileSocialLink[] | null,
+  maxLen = 320
+): string {
+  const safe = sanitizeSocialLinks(links);
+  if (safe.length === 0) return '';
+  const parts: string[] = [];
+  let len = 0;
+  for (const item of safe) {
+    const piece = `${item.platform}=${encodeURIComponent(item.value)}`;
+    const addLen = piece.length + (parts.length > 0 ? 1 : 0);
+    if (len + addLen > maxLen) break;
+    parts.push(piece);
+    len += addLen;
+  }
+  return parts.join('|');
+}
+
 export function extractBioMetadataTags(rawBio?: string | null): {
   cleanBio: string;
   discordHandle: string;
+  socialLinks: ProfileSocialLink[];
   astraDisplayName: string;
   astraExam: AstraExamSummary | null;
 } {
   const source = typeof rawBio === 'string' ? rawBio : '';
   const dcMatch = source.match(BIO_DISCORD_TAG_RE);
+  const socMatch = source.match(BIO_SOCIAL_TAG_RE);
   const astraNameMatch = source.match(BIO_ASTRA_NAME_TAG_RE);
   const astraExamMatch = source.match(BIO_ASTRA_EXAM_TAG_RE);
 
@@ -509,6 +554,7 @@ export function extractBioMetadataTags(rawBio?: string | null): {
 
   const cleanBio = source
     .replace(BIO_DISCORD_TAG_RE, '')
+    .replace(BIO_SOCIAL_TAG_RE, '')
     .replace(BIO_ASTRA_NAME_TAG_RE, '')
     .replace(BIO_ASTRA_EXAM_TAG_RE, '')
     .replace(/\s{2,}/g, ' ')
@@ -517,6 +563,7 @@ export function extractBioMetadataTags(rawBio?: string | null): {
   return {
     cleanBio,
     discordHandle: dcMatch ? dcMatch[1].trim() : '',
+    socialLinks: parseSocialBioTag(socMatch ? socMatch[1] : null),
     astraDisplayName: astraNameMatch ? astraNameMatch[1].trim() : '',
     astraExam,
   };
@@ -526,6 +573,7 @@ export function composeBioWithMetadataTags(
   cleanBio: string,
   meta: {
     discordHandle?: string;
+    socialLinks?: ProfileSocialLink[];
     astraDisplayName?: string;
     astraExam?: AstraExamSummary | null;
   }
@@ -550,6 +598,15 @@ export function composeBioWithMetadataTags(
     tags.push(
       `[astra_exam:${ex.level}:${Math.max(0, Math.round(ex.correct))}/${Math.max(1, Math.round(ex.total))}:${safeDur}:${safeDate}]`
     );
+  }
+  const fixedLen = tags.join(' ').length;
+  const availableForSoc = Math.max(0, 460 - Math.min(200, stripped.length) - fixedLen - 12);
+  if (availableForSoc >= 16) {
+    const socEncoded = encodeSocialBioTag(
+      meta.socialLinks,
+      Math.min(320, availableForSoc)
+    );
+    if (socEncoded) tags.push(`[soc:${socEncoded}]`);
   }
   const suffix = tags.length > 0 ? ` ${tags.join(' ')}` : '';
   const maxBodyLen = Math.max(40, 500 - suffix.length);
@@ -822,6 +879,15 @@ export function loadExtendedProfileMeta(
       metaDiscord.discordHandle ||
       '';
 
+  const metaSocialLinks = sanitizeSocialLinks(meta.social_links);
+  const cachedSocialLinks = sanitizeSocialLinks(cached.social_links);
+  const resolvedSocialLinks: ProfileSocialLink[] =
+    metaSocialLinks.length > 0
+      ? metaSocialLinks
+      : bioParsed.socialLinks.length > 0
+        ? bioParsed.socialLinks
+        : cachedSocialLinks;
+
   const resolvedAstraDisplayName = baseProfile
     ? bioParsed.astraDisplayName ||
       (typeof meta.astra_display_name === 'string'
@@ -865,6 +931,7 @@ export function loadExtendedProfileMeta(
     favorite_category: resolvedFavoriteCategory,
     location: resolvedLocation,
     discord_handle: resolvedDiscordHandle,
+    social_links: resolvedSocialLinks,
     astra_display_name: resolvedAstraDisplayName,
     astra_exam: resolvedAstraExam,
     target_language:
@@ -936,6 +1003,7 @@ export async function saveExtendedProfileMeta(
     favorite_media: next.favorite_media.trim().slice(0, 2000),
     location: next.location.trim().slice(0, 80),
     discord_handle: next.discord_handle.trim().slice(0, 64),
+    social_links: sanitizeSocialLinks(next.social_links),
     astra_display_name: (next.astra_display_name || '').trim().slice(0, 64),
     astra_exam: next.astra_exam ?? null,
     target_language: next.target_language.trim().slice(0, 40) || 'Japanese',
@@ -956,6 +1024,7 @@ export async function saveExtendedProfileMeta(
 
   const storedBioWithTags = composeBioWithMetadataTags(cleaned.bio, {
     discordHandle: cleaned.discord_handle,
+    socialLinks: cleaned.social_links,
     astraDisplayName: cleaned.astra_display_name,
     astraExam: cleaned.astra_exam,
   });
@@ -1062,6 +1131,7 @@ export async function saveExtendedProfileMeta(
         favorite_category: cleaned.favorite_category,
         location: cleaned.location,
         discord_handle: cleaned.discord_handle,
+        social_links: cleaned.social_links ?? [],
         astra_display_name: cleaned.astra_display_name || undefined,
         astra_exam: cleaned.astra_exam ?? undefined,
         target_language: cleaned.target_language,
@@ -1408,6 +1478,7 @@ export function decodeProfileSnapshotFromToken(
             0,
             64
           ),
+          social_links: sanitizeSocialLinks(parsed.profile.social_links),
           avatar_url: sanitizeSafeImageUrl(parsed.profile.avatar_url),
           avatar_frame: normalizeAvatarFrame(parsed.profile.avatar_frame),
           banner_url: sanitizeBannerValue(parsed.profile.banner_url),
@@ -1783,6 +1854,7 @@ export function buildPublicShowcaseFromRpc(
     favorite_category: favoriteCategory,
     location: '',
     discord_handle: parsedBioTags.discordHandle,
+    social_links: parsedBioTags.socialLinks,
     astra_display_name: parsedBioTags.astraDisplayName,
     astra_exam: parsedBioTags.astraExam,
     target_language: row.target_language || 'Japanese',

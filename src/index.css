@@ -811,6 +811,10 @@ html[data-theme="dark"] .text-emerald-700 {
   color: #6ee7b7 !important;
 }
 
+html[data-theme="dark"] .social-icon-invert-dark {
+  filter: invert(1) brightness(1.08);
+}
+
 html[data-theme="dark"] :is(#root, [data-mobile-bottom-nav="true"], [data-mobile-drawer="true"]) .bg-rose-50,
 html[data-theme="dark"] :is(#root, [data-mobile-bottom-nav="true"], [data-mobile-drawer="true"]) .bg-rose-50\/80,
 html[data-theme="dark"] :is(#root, [data-mobile-bottom-nav="true"], [data-mobile-drawer="true"]) .bg-rose-50\/70,
