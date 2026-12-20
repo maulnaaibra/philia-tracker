@@ -1710,32 +1710,49 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
               </div>
             ) : (
               <div className="space-y-2.5">
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  {OPENAI_COMPAT_PRESETS.map((preset) => {
-                    const active =
-                      draftOpenAiBaseUrl.replace(/\/+$/, '') === preset.baseUrl;
-                    return (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        onClick={() => {
-                          setDraftOpenAiBaseUrl(preset.baseUrl);
-                          setDraftOpenAiModel(preset.model);
-                          if (preset.id === 'opencode-go') {
-                            setShowOwnKeyField(false);
-                          }
-                          if (setupError) setSetupError('');
-                        }}
-                        className={`px-2 py-1 rounded-lg border text-[10.5px] font-bold transition cursor-pointer ${
-                          active
-                            ? 'bg-[var(--ai-accent-soft)] border-[color:var(--ai-accent-border)] text-[color:var(--ai-accent)]'
-                            : 'bg-[var(--ai-soft)] border-[color:var(--ai-border)] text-[color:var(--ai-text-soft)] hover:bg-[var(--ai-soft-hover)]'
-                        }`}
-                      >
-                        {preset.label}
-                      </button>
-                    );
-                  })}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10.5px] font-bold text-[color:var(--ai-text-soft)]">
+                      Provider Cepat ({OPENAI_COMPAT_PRESETS.length})
+                    </span>
+                    <span className="text-[9.5px] text-[color:var(--ai-muted)]">
+                      atau isi Base URL manual
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5 max-h-48 overflow-y-auto pr-1">
+                    {OPENAI_COMPAT_PRESETS.map((preset) => {
+                      const active =
+                        draftOpenAiBaseUrl.replace(/\/+$/, '') === preset.baseUrl;
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          title={`${preset.label} — ${preset.model}`}
+                          onClick={() => {
+                            setDraftOpenAiBaseUrl(preset.baseUrl);
+                            setDraftOpenAiModel(preset.model);
+                            if (preset.id === 'opencode-go') {
+                              setShowOwnKeyField(false);
+                            }
+                            if (setupError) setSetupError('');
+                          }}
+                          className={`w-full px-2 py-1.5 rounded-lg border text-left text-[10.5px] font-bold transition cursor-pointer truncate ${
+                            active
+                              ? 'bg-[var(--ai-accent-soft)] border-[color:var(--ai-accent-border)] text-[color:var(--ai-accent)]'
+                              : 'bg-[var(--ai-soft)] border-[color:var(--ai-border)] text-[color:var(--ai-text-soft)] hover:bg-[var(--ai-soft-hover)]'
+                          }`}
+                        >
+                          {preset.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="text-[10px] leading-snug text-[color:var(--ai-muted)]">
+                    Semua provider OpenAI-compatible didukung — pilih preset di
+                    atas atau isi <strong>Base URL</strong> +{' '}
+                    <strong>Model Chat</strong> sendiri (Azure OpenAI, vLLM,
+                    llama.cpp, proxy, dll).
+                  </p>
                 </div>
 
                 {isOpenCodeFreeBase && (
