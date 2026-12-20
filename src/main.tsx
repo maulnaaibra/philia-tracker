@@ -39,6 +39,15 @@ if (typeof window !== 'undefined') {
     }
   };
 
+  const hasOpenReader = () => {
+    try {
+      if (document.querySelector('[data-novel-reader="true"]')) return true;
+      return Boolean(window.localStorage.getItem('philia_reader_open_v1'));
+    } catch {
+      return false;
+    }
+  };
+
   let reloading = false;
   const checkForNewVersion = async () => {
     if (reloading) return;
@@ -54,9 +63,13 @@ if (typeof window !== 'undefined') {
       const lastReload = Number(
         window.localStorage.getItem(RELOAD_GUARD_KEY) || 0
       );
-      // Jangan reload berulang tiap balik ke tab, dan jangan potong sesi live
-      // yang sedang berjalan.
-      if (Date.now() - lastReload < RELOAD_GUARD_MS || hasRunningLiveSession()) {
+      // Jangan reload berulang tiap balik ke tab, jangan potong sesi live,
+      // dan jangan reload paksa saat reader sedang terbuka agar posisi baca tersimpan aman.
+      if (
+        Date.now() - lastReload < RELOAD_GUARD_MS ||
+        hasRunningLiveSession() ||
+        hasOpenReader()
+      ) {
         const noticeKey = 'philia_update_notice_v1';
         if (window.sessionStorage.getItem(noticeKey) !== match[0]) {
           window.sessionStorage.setItem(noticeKey, match[0]);
@@ -81,7 +94,16 @@ if (typeof window !== 'undefined') {
                 <span>Versi baru Philia tersedia.</span>
                 <button
                   type="button"
-                  onClick={() => window.location.reload()}
+                  onClick={() => {
+                    try {
+                      window.dispatchEvent(
+                        new Event('philia:flush-reader-progress')
+                      );
+                    } catch {
+                      // abaikan
+                    }
+                    window.location.reload();
+                  }}
                   style={{
                     padding: '4px 10px',
                     borderRadius: '8px',

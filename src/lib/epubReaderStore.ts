@@ -1727,6 +1727,18 @@ export function loadNovelProgressMirror(): Record<string, NovelProgressSnapshot>
         readDates: mergeReadDates(
           Array.isArray(snap.readDates) ? snap.readDates : undefined
         ),
+        isCompleted:
+          typeof snap.isCompleted === 'boolean' ? snap.isCompleted : undefined,
+        completedAt:
+          typeof snap.completedAt === 'number' &&
+          Number.isFinite(snap.completedAt) &&
+          snap.completedAt > 0
+            ? snap.completedAt
+            : undefined,
+        completionOverridden:
+          typeof snap.completionOverridden === 'boolean'
+            ? snap.completionOverridden
+            : undefined,
         updatedAt:
           typeof snap.updatedAt === 'number' && Number.isFinite(snap.updatedAt)
             ? snap.updatedAt
@@ -1741,15 +1753,16 @@ export function loadNovelProgressMirror(): Record<string, NovelProgressSnapshot>
 
 function writeNovelProgressMirror(
   mirror: Record<string, NovelProgressSnapshot>
-): void {
+): boolean {
   try {
     localStorage.setItem(NOVEL_PROGRESS_MIRROR_KEY, JSON.stringify(mirror));
+    return true;
   } catch {
-    // ignore storage quota errors
+    return false;
   }
 }
 
-export function saveNovelProgressSync(snapshot: NovelProgressSnapshot): void {
+export function saveNovelProgressSync(snapshot: NovelProgressSnapshot): boolean {
   const mirror = loadNovelProgressMirror();
   const existing = mirror[snapshot.storageKey];
   const mergedStartedAt =
@@ -1775,12 +1788,16 @@ export function saveNovelProgressSync(snapshot: NovelProgressSnapshot): void {
         startedAt: mergedStartedAt,
         readDates: mergedReadDates,
       };
-      writeNovelProgressMirror(mirror);
+      return writeNovelProgressMirror(mirror);
     }
-    return;
+    return true;
   }
   const nextSnap: NovelProgressSnapshot = {
     ...snapshot,
+    isCompleted: snapshot.isCompleted ?? existing?.isCompleted,
+    completedAt: snapshot.completedAt ?? existing?.completedAt,
+    completionOverridden:
+      snapshot.completionOverridden ?? existing?.completionOverridden,
     startedAt: mergedStartedAt,
     readDates: mergedReadDates,
   };
@@ -1810,7 +1827,7 @@ export function saveNovelProgressSync(snapshot: NovelProgressSnapshot): void {
     startedAt: foldStarted,
     readDates: foldDates,
   };
-  writeNovelProgressMirror(mirror);
+  return writeNovelProgressMirror(mirror);
 }
 
 export function loadDeletedNovelTombstones(): Record<string, number> {

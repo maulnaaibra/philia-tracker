@@ -83,6 +83,7 @@ import {
   importNovelFileToLibrary,
   isNovelBookCompleted,
   listStoredNovelBooks,
+  loadNovelProgressMirror,
   loadReaderBgSlideBlob,
   loadReaderBgSlideMetas,
   loadReaderBgVideoBlob,
@@ -1428,8 +1429,17 @@ export const JapaneseNovelReaderModal: React.FC<
   const liveChapterRef = useRef(0);
   const liveScrollRatioRef = useRef(0);
   const hasSavedOnCloseRef = useRef(false);
+  const hasPendingProgressChangeRef = useRef(false);
+  const pendingIdbFlushRef = useRef(false);
+  const lastProgrammaticScrollAtRef = useRef(0);
+  const lastRestoredPosRef = useRef<{ left: number; top: number }>({
+    left: 0,
+    top: 0,
+  });
   const userInteractedSinceRestoreRef = useRef(false);
-  const flushProgressSyncRef = useRef<() => void>(() => {});
+  const flushProgressSyncRef = useRef<
+    (opts?: { flushIdb?: boolean; pushCloudNow?: boolean; force?: boolean }) => void
+  >(() => {});
   const getLiveProgressRef = useRef<
     () => { chapterIndex: number; ratio: number; vnIndex: number } | null
   >(() => null);
@@ -1453,6 +1463,12 @@ export const JapaneseNovelReaderModal: React.FC<
       flushStatsRef.current();
       loadingBookRef.current = true;
       hasSavedOnCloseRef.current = false;
+      hasPendingProgressChangeRef.current = false;
+      pendingIdbFlushRef.current = false;
+      if (progressTimerRef.current) {
+        window.clearTimeout(progressTimerRef.current);
+        progressTimerRef.current = null;
+      }
       userInteractedSinceRestoreRef.current = false;
       setLoadingBook(true);
       const allSaved = await listStoredNovelBooks();
@@ -1789,20 +1805,67 @@ export const JapaneseNovelReaderModal: React.FC<
   useEffect(() => {
     const userId = userIdRef.current;
     if (!userId) return;
-    void pullCloudLibraryState(userId);
+    let cancelled = false;
+    void pullCloudLibraryState(userId).then((pulled) => {
+      if (cancelled || !pulled) return;
+      if (
+        loadingBookRef.current ||
+        hasPendingProgressChangeRef.current ||
+        userInteractedSinceRestoreRef.current
+      ) {
+        return;
+      }
+      const curBook = bookRef.current;
+      if (!curBook) return;
+      const snap = loadNovelProgressMirror()[curBook.storageKey];
+      if (!snap || snap.updatedAt <= (curBook.updatedAt ?? 0)) return;
+      const maxChap = Math.max(0, curBook.chapters.length - 1);
+      const nextChap = Math.max(0, Math.min(maxChap, snap.currentChapter));
+      const nextRatio = Math.min(1, Math.max(0, snap.scrollRatio || 0));
+      const nextVn = Math.max(0, snap.vnIndex ?? 0);
+      const changed =
+        nextChap !== curBook.currentChapter ||
+        Math.abs(nextRatio - (curBook.scrollRatio || 0)) >= 0.005 ||
+        nextVn !== (curBook.vnIndex ?? 0);
+      if (!changed) return;
+
+      liveChapterRef.current = nextChap;
+      liveScrollRatioRef.current = nextRatio;
+      vnIndexRef.current = nextVn;
+      pendingJumpTargetRef.current = {
+        chapterIndex: nextChap,
+        chapterRatio: nextRatio,
+      };
+      const nextWin = computeChapterWindow(
+        curBook.chapters.length,
+        curBook.totalChars,
+        nextChap
+      );
+      chapterWindowRef.current = nextWin;
+      setChapterWindow(nextWin);
+      setBook((prev) =>
+        prev && prev.storageKey === curBook.storageKey
+          ? {
+              ...prev,
+              currentChapter: nextChap,
+              scrollRatio: nextRatio,
+              vnIndex: nextVn,
+              updatedAt: snap.updatedAt,
+            }
+          : prev
+      );
+      setVnIndex(nextVn);
+      setScrollPct(Math.round(nextRatio * 100));
+      setExplicitJumpToken((t) => t + 1);
+    });
     const timer = window.setInterval(() => {
-      if (userIdRef.current) scheduleCloudLibraryPush(userIdRef.current);
-    }, 30_000);
-    const onHide = () => {
-      if (document.visibilityState === 'hidden') {
+      if (userIdRef.current && hasPendingProgressChangeRef.current) {
         scheduleCloudLibraryPush(userIdRef.current);
       }
-    };
-    document.addEventListener('visibilitychange', onHide);
+    }, 30_000);
     return () => {
+      cancelled = true;
       window.clearInterval(timer);
-      document.removeEventListener('visibilitychange', onHide);
-      scheduleCloudLibraryPush(userIdRef.current);
     };
   }, []);
 
@@ -2405,7 +2468,9 @@ export const JapaneseNovelReaderModal: React.FC<
   const syncProgressFromViewport = useCallback(
     (persistDb = true, updateLiveRefs = true) => {
       const curBook = bookRef.current;
-      if (!curBook || prefsRef.current.readingMode === 'vn') return;
+      if (!curBook || loadingBookRef.current || prefsRef.current.readingMode === 'vn') {
+        return;
+      }
       const metrics = computeScrollMetrics();
       const maxChapIdx = Math.max(0, curBook.chapters.length - 1);
       const clampedChap = Math.max(0, Math.min(maxChapIdx, metrics.chapterIndex));
@@ -2424,8 +2489,15 @@ export const JapaneseNovelReaderModal: React.FC<
       let chapterChanged = false;
       if (updateLiveRefs) {
         const prevLiveChap = liveChapterRef.current;
+        const prevLiveRatio = liveScrollRatioRef.current;
         liveChapterRef.current = clampedChap;
         liveScrollRatioRef.current = clampedRatio;
+        if (
+          prevLiveChap !== clampedChap ||
+          Math.abs(clampedRatio - prevLiveRatio) >= 0.0005
+        ) {
+          hasPendingProgressChangeRef.current = true;
+        }
         recordLiveReadCharsDelta(curBook, clampedChap, clampedRatio);
 
         // Seamless forward chapter window expansion (appending at end never shifts scroll position!)
@@ -2477,35 +2549,48 @@ export const JapaneseNovelReaderModal: React.FC<
       }
 
       if (!persistDb) return;
+      if (chapterChanged) {
+        pendingIdbFlushRef.current = true;
+      }
       if (progressTimerRef.current) {
         window.clearTimeout(progressTimerRef.current);
       }
       const snapKey = curBook.storageKey;
       const snapBook = curBook;
       const snapVnIdx = vnIndexRef.current;
-      const shouldWriteIdb =
-        chapterChanged ||
-        Date.now() - lastIdbProgressWriteAtRef.current >= 12_000;
       progressTimerRef.current = window.setTimeout(() => {
         progressTimerRef.current = null;
         if (loadingBookRef.current || hasSavedOnCloseRef.current) return;
-        saveNovelProgressSync({
-          storageKey: snapBook.storageKey,
-          catalogItemId: snapBook.catalogItemId,
-          title: snapBook.title,
-          author: snapBook.author,
-          fileName: snapBook.fileName,
-          totalChars: snapBook.totalChars,
-          chapterCount: snapBook.chapters.length,
+        const latestBook = bookRef.current ?? snapBook;
+        const mirrorOk = saveNovelProgressSync({
+          storageKey: latestBook.storageKey,
+          catalogItemId: latestBook.catalogItemId,
+          title: latestBook.title,
+          author: latestBook.author,
+          fileName: latestBook.fileName,
+          totalChars: latestBook.totalChars,
+          chapterCount: latestBook.chapters.length,
           currentChapter: clampedChap,
           scrollRatio: clampedRatio,
           vnIndex: snapVnIdx,
-          bookmarks: snapBook.bookmarks ?? [],
+          bookmarks: latestBook.bookmarks ?? [],
+          startedAt: latestBook.startedAt,
+          readDates: latestBook.readDates,
+          isCompleted: latestBook.isCompleted,
+          completedAt: latestBook.completedAt,
+          completionOverridden: latestBook.completionOverridden,
           updatedAt: Date.now(),
         });
-        // Avoid rewriting the entire multi-MB EPUB blob in IndexedDB every 250ms on iOS Safari;
-        // localStorage mirror already persists immediately and IndexedDB flushes every ~12s, on chapter change, or on close.
+        hasPendingProgressChangeRef.current = false;
+        // Avoid rewriting the entire multi-MB EPUB blob in IndexedDB on every tick;
+        // localStorage mirror persists immediately (fallback immediately to IDB if mirror fails),
+        // and IndexedDB flushes on every chapter change, every ~5s, on hide/reload, or on close.
+        const shouldWriteIdb =
+          !mirrorOk ||
+          pendingIdbFlushRef.current ||
+          Date.now() - lastIdbProgressWriteAtRef.current >= 5_000;
         if (shouldWriteIdb) {
+          pendingIdbFlushRef.current = false;
           lastIdbProgressWriteAtRef.current = Date.now();
           void updateStoredNovelProgress(
             snapKey,
@@ -2514,6 +2599,7 @@ export const JapaneseNovelReaderModal: React.FC<
             snapVnIdx
           );
         }
+        scheduleCloudLibraryPush(userIdRef.current);
       }, 350);
     },
     [computeScrollMetrics, recordLiveReadCharsDelta]
@@ -2681,9 +2767,25 @@ export const JapaneseNovelReaderModal: React.FC<
   getLiveProgressRef.current = getCurrentLiveProgress;
 
   const flushProgressSyncNow = useCallback(
-    (explicitRatio?: number, explicitVnIdx?: number) => {
+    (
+      explicitRatio?: number,
+      explicitVnIdx?: number,
+      opts?: { flushIdb?: boolean; pushCloudNow?: boolean; force?: boolean }
+    ) => {
       const currentBook = bookRef.current;
       if (!currentBook) return;
+      if (
+        explicitRatio === undefined &&
+        explicitVnIdx === undefined &&
+        !opts?.force &&
+        !hasPendingProgressChangeRef.current
+      ) {
+        return;
+      }
+      if (progressTimerRef.current) {
+        window.clearTimeout(progressTimerRef.current);
+        progressTimerRef.current = null;
+      }
       const live = getCurrentLiveProgress(explicitRatio, explicitVnIdx);
       if (!live) return;
 
@@ -2691,7 +2793,7 @@ export const JapaneseNovelReaderModal: React.FC<
       liveScrollRatioRef.current = live.ratio;
       vnIndexRef.current = live.vnIndex;
 
-      saveNovelProgressSync({
+      const mirrorOk = saveNovelProgressSync({
         storageKey: currentBook.storageKey,
         catalogItemId: currentBook.catalogItemId,
         title: currentBook.title,
@@ -2703,14 +2805,34 @@ export const JapaneseNovelReaderModal: React.FC<
         scrollRatio: live.ratio,
         vnIndex: live.vnIndex,
         bookmarks: currentBook.bookmarks ?? [],
+        startedAt: currentBook.startedAt,
+        readDates: currentBook.readDates,
+        isCompleted: currentBook.isCompleted,
+        completedAt: currentBook.completedAt,
+        completionOverridden: currentBook.completionOverridden,
         updatedAt: Date.now(),
       });
-      scheduleCloudLibraryPush(userIdRef.current);
+      hasPendingProgressChangeRef.current = false;
+      if (opts?.flushIdb || !mirrorOk || pendingIdbFlushRef.current) {
+        pendingIdbFlushRef.current = false;
+        lastIdbProgressWriteAtRef.current = Date.now();
+        void updateStoredNovelProgress(
+          currentBook.storageKey,
+          live.chapterIndex,
+          live.ratio,
+          live.vnIndex
+        );
+      }
+      if (opts?.pushCloudNow) {
+        void pushCloudLibraryNow(userIdRef.current);
+      } else {
+        scheduleCloudLibraryPush(userIdRef.current);
+      }
     },
     [getCurrentLiveProgress]
   );
-  flushProgressSyncRef.current = () => {
-    flushProgressSyncNow();
+  flushProgressSyncRef.current = (opts) => {
+    flushProgressSyncNow(undefined, undefined, opts);
   };
 
   const persistCurrentProgress = useCallback(
@@ -2723,8 +2845,21 @@ export const JapaneseNovelReaderModal: React.FC<
       if (!curBook) return null;
       const live = getCurrentLiveProgress(explicitRatio, explicitVnIdx);
       if (!live) return null;
+      const hasMirrorEntry = Boolean(
+        loadNovelProgressMirror()[curBook.storageKey]
+      );
+      if (
+        explicitRatio === undefined &&
+        explicitVnIdx === undefined &&
+        !hasPendingProgressChangeRef.current &&
+        hasMirrorEntry
+      ) {
+        return live;
+      }
 
-      flushProgressSyncNow(live.ratio, live.vnIndex);
+      flushProgressSyncNow(live.ratio, live.vnIndex, { force: true });
+      pendingIdbFlushRef.current = false;
+      lastIdbProgressWriteAtRef.current = Date.now();
       await updateStoredNovelProgress(
         curBook.storageKey,
         live.chapterIndex,
@@ -2751,14 +2886,14 @@ export const JapaneseNovelReaderModal: React.FC<
     const onHideOrUnload = () => {
       flushTrackerRef.current('final');
       if (!hasSavedOnCloseRef.current && !loadingBookRef.current) {
-        flushProgressSyncRef.current();
+        flushProgressSyncRef.current({ flushIdb: true, pushCloudNow: true });
       }
     };
     const onVisibilityChange = () => {
       if (document.visibilityState === 'hidden') {
         flushTrackerRef.current('final');
         if (!hasSavedOnCloseRef.current && !loadingBookRef.current) {
-          flushProgressSyncRef.current();
+          flushProgressSyncRef.current({ flushIdb: true, pushCloudNow: true });
         }
       } else {
         lastActivityAtRef.current = Date.now();
@@ -2770,14 +2905,16 @@ export const JapaneseNovelReaderModal: React.FC<
     };
     window.addEventListener('pagehide', onHideOrUnload);
     window.addEventListener('beforeunload', onHideOrUnload);
+    window.addEventListener('philia:flush-reader-progress', onHideOrUnload);
     document.addEventListener('visibilitychange', onVisibilityChange);
     return () => {
       flushTrackerRef.current('final');
       if (!hasSavedOnCloseRef.current && !loadingBookRef.current) {
-        flushProgressSyncRef.current();
+        flushProgressSyncRef.current({ flushIdb: true, pushCloudNow: true });
       }
       window.removeEventListener('pagehide', onHideOrUnload);
       window.removeEventListener('beforeunload', onHideOrUnload);
+      window.removeEventListener('philia:flush-reader-progress', onHideOrUnload);
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
   }, [notifyLiveStats]);
@@ -2939,6 +3076,9 @@ export const JapaneseNovelReaderModal: React.FC<
       setShowToc(false);
       setShowBacklog(false);
       setSelectedSentence('');
+      hasPendingProgressChangeRef.current = false;
+      pendingIdbFlushRef.current = false;
+      lastIdbProgressWriteAtRef.current = Date.now();
       void saveStoredNovelBook(updated);
       scheduleCloudLibraryPush(userIdRef.current);
     },
@@ -3137,7 +3277,7 @@ export const JapaneseNovelReaderModal: React.FC<
       if (isFontReanchor) {
         if (
           userInteractedSinceRestoreRef.current ||
-          Date.now() - restoreStartedAt > 2500
+          Date.now() - restoreStartedAt > 4500
         ) {
           return;
         }
@@ -3174,11 +3314,11 @@ export const JapaneseNovelReaderModal: React.FC<
         liveScrollRatioRef.current = targetRatio;
       }
 
+      lastProgrammaticScrollAtRef.current = Date.now();
       scrollToChapterPosition(targetChapter, targetRatio);
-      if (!isFontReanchor) {
-        restoredLeft = el.scrollLeft;
-        restoredTop = el.scrollTop;
-      }
+      restoredLeft = el.scrollLeft;
+      restoredTop = el.scrollTop;
+      lastRestoredPosRef.current = { left: restoredLeft, top: restoredTop };
       const m = computeScrollMetrics();
       setScrollPct(Math.round(targetRatio * 100));
       setBookBarPct(Math.round(m.bookRatio * 100));
@@ -3229,8 +3369,24 @@ export const JapaneseNovelReaderModal: React.FC<
       });
     }
 
+    const articleEl = articleRef.current;
+    let imgReanchorRaf = 0;
+    const onArticleMediaLoad = (ev: Event) => {
+      if (cancelled || userInteractedSinceRestoreRef.current) return;
+      if (!(ev.target instanceof HTMLImageElement)) return;
+      if (Date.now() - restoreStartedAt > 4500) return;
+      if (imgReanchorRaf) return;
+      imgReanchorRaf = window.requestAnimationFrame(() => {
+        imgReanchorRaf = 0;
+        applyRestore(true);
+      });
+    };
+    articleEl?.addEventListener('load', onArticleMediaLoad, true);
+
     return () => {
       cancelled = true;
+      articleEl?.removeEventListener('load', onArticleMediaLoad, true);
+      if (imgReanchorRaf) window.cancelAnimationFrame(imgReanchorRaf);
       if (debounceTimer !== null) window.clearTimeout(debounceTimer);
       if (raf1) window.cancelAnimationFrame(raf1);
       if (raf2) window.cancelAnimationFrame(raf2);
@@ -3340,9 +3496,12 @@ export const JapaneseNovelReaderModal: React.FC<
       liveChapterRef.current = book.currentChapter;
       liveScrollRatioRef.current = ratio;
       setScrollPct(Math.round(ratio * 100));
+      hasPendingProgressChangeRef.current = true;
       flushProgressSyncNow(ratio, nextVn);
       if (progressTimerRef.current) window.clearTimeout(progressTimerRef.current);
       progressTimerRef.current = window.setTimeout(() => {
+        progressTimerRef.current = null;
+        lastIdbProgressWriteAtRef.current = Date.now();
         void updateStoredNovelProgress(
           book.storageKey,
           book.currentChapter,
@@ -3485,9 +3644,12 @@ export const JapaneseNovelReaderModal: React.FC<
       liveChapterRef.current = book.currentChapter;
       liveScrollRatioRef.current = ratio;
       setScrollPct(Math.round(ratio * 100));
+      hasPendingProgressChangeRef.current = true;
       flushProgressSyncNow(ratio, prevVn);
       if (progressTimerRef.current) window.clearTimeout(progressTimerRef.current);
       progressTimerRef.current = window.setTimeout(() => {
+        progressTimerRef.current = null;
+        lastIdbProgressWriteAtRef.current = Date.now();
         void updateStoredNovelProgress(
           book.storageKey,
           book.currentChapter,
@@ -4037,6 +4199,8 @@ export const JapaneseNovelReaderModal: React.FC<
         const initRatio = lastParsed.scrollRatio || 0;
         const initVn = lastParsed.vnIndex ?? 0;
         hasSavedOnCloseRef.current = false;
+        hasPendingProgressChangeRef.current = false;
+        pendingIdbFlushRef.current = false;
         userInteractedSinceRestoreRef.current = false;
         liveChapterRef.current = initChapter;
         liveScrollRatioRef.current = initRatio;
@@ -4196,7 +4360,17 @@ export const JapaneseNovelReaderModal: React.FC<
     ) {
       return;
     }
+    const scroller = scrollContainerRef.current;
+    if (
+      scroller &&
+      Date.now() - lastProgrammaticScrollAtRef.current < 160 &&
+      Math.abs(scroller.scrollLeft - lastRestoredPosRef.current.left) <= 6 &&
+      Math.abs(scroller.scrollTop - lastRestoredPosRef.current.top) <= 6
+    ) {
+      return;
+    }
     userInteractedSinceRestoreRef.current = true;
+    hasPendingProgressChangeRef.current = true;
 
     // Continuous scroll: keep 100% of scroll frames off the main thread on iOS Safari.
     // Run lightweight progress sync at most once per 220ms + final persist 180ms after scroll settles.
@@ -4256,6 +4430,7 @@ export const JapaneseNovelReaderModal: React.FC<
     suppressSpeedUntilRef.current = Date.now() + 900;
     lastReadCharsSnapshotRef.current = null;
     userInteractedSinceRestoreRef.current = true;
+    hasPendingProgressChangeRef.current = true;
     const rect = e.currentTarget.getBoundingClientRect();
     const clickRatio = Math.min(
       1,
