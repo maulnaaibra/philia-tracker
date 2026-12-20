@@ -1526,7 +1526,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                   setSetupError('');
                 }}
                 className={`p-2.5 rounded-xl border text-left transition cursor-pointer ${
-                  draftProvider === 'openai'
+                  draftProvider === 'openai' && isOpenCodeFreeBase
                     ? 'bg-[var(--ai-accent-soft)] border-[color:var(--ai-accent-border)] ring-1 ring-[color:var(--ai-accent-border)]'
                     : 'bg-[var(--ai-soft)] border-[color:var(--ai-border)] hover:bg-[var(--ai-soft-hover)]'
                 }`}
@@ -1559,14 +1559,49 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
               >
                 <div className="flex items-center justify-between gap-1 mb-0.5">
                   <span className="text-[11.5px] font-extrabold text-[color:var(--ai-text)]">
-                    Gemini / Key
+                    Google Gemini
                   </span>
                   <span className="px-1.5 py-0.5 rounded-full bg-[var(--ai-soft)] border border-[color:var(--ai-border)] text-[color:var(--ai-text-soft)] text-[8.5px] font-bold">
-                    OPSIONAL
+                    API KEY
                   </span>
                 </div>
                 <p className="text-[10px] text-[color:var(--ai-muted)] leading-snug">
-                  Pakai API key Gemini / OpenAI / Groq / DeepSeek sendiri.
+                  Pakai API key Gemini gratis dari Google AI Studio.
+                </p>
+              </button>
+
+              <button
+                type="button"
+                data-testid="reader-ai-provider-other"
+                onClick={() => {
+                  setDraftProvider('openai');
+                  if (
+                    isPhiliaAiRelayBaseUrl(draftOpenAiBaseUrl) ||
+                    isDirectOpenCodeBaseUrl(draftOpenAiBaseUrl) ||
+                    !draftOpenAiBaseUrl.trim()
+                  ) {
+                    setDraftOpenAiBaseUrl('https://api.openai.com/v1');
+                    setDraftOpenAiModel('gpt-4o-mini');
+                  }
+                  setShowOwnKeyField(true);
+                  setSetupError('');
+                }}
+                className={`col-span-2 p-2.5 rounded-xl border text-left transition cursor-pointer ${
+                  draftProvider === 'openai' && !isOpenCodeFreeBase
+                    ? 'bg-[var(--ai-accent-soft)] border-[color:var(--ai-accent-border)] ring-1 ring-[color:var(--ai-accent-border)]'
+                    : 'bg-[var(--ai-soft)] border-[color:var(--ai-border)] hover:bg-[var(--ai-soft-hover)]'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-1 mb-0.5">
+                  <span className="text-[11.5px] font-extrabold text-[color:var(--ai-text)]">
+                    OpenAI / OpenRouter / Groq / DeepSeek
+                  </span>
+                  <span className="px-1.5 py-0.5 rounded-full bg-[var(--ai-soft)] border border-[color:var(--ai-border)] text-[color:var(--ai-text-soft)] text-[8.5px] font-bold">
+                    API KEY
+                  </span>
+                </div>
+                <p className="text-[10px] text-[color:var(--ai-muted)] leading-snug">
+                  Pakai API key sendiri dari provider OpenAI-compatible pilihanmu.
                 </p>
               </button>
             </div>
