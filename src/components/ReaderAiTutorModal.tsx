@@ -8,7 +8,6 @@ import {
   Eye,
   EyeOff,
   KeyRound,
-  Link2,
   Loader2,
   Maximize2,
   MessageSquareText,
@@ -19,7 +18,6 @@ import {
   ShieldCheck,
   Sparkles,
   Trash2,
-  Unlink,
   Volume2,
   X,
 } from 'lucide-react';
@@ -30,7 +28,6 @@ import {
   discoverAvailableGeminiModels,
   GEMINI_TEXT_MODEL_OPTIONS,
   hasAiTextKey,
-  isLocalOpenAiEndpoint,
   loadAiTtsSettings,
   OPENAI_COMPAT_PRESETS,
   resolveActiveAiTextProvider,
@@ -40,10 +37,6 @@ import {
   type AiTutorMessage,
   type AiTutorQuickMode,
 } from '../lib/audiobookEngine';
-import {
-  OPENROUTER_MODEL_OPTIONS,
-  startOpenRouterOAuth,
-} from '../lib/openRouterOAuth';
 
 interface ReaderAiTutorModalProps {
   open: boolean;
@@ -229,11 +222,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
   const [expandedPanel, setExpandedPanel] = useState(false);
 
   // Setup form draft state
-  const [draftProvider, setDraftProvider] =
-    useState<AiTextProvider>('openrouter');
-  const [draftOpenRouterModel, setDraftOpenRouterModel] =
-    useState('openrouter/free');
-  const [connectingOpenRouter, setConnectingOpenRouter] = useState(false);
+  const [draftProvider, setDraftProvider] = useState<AiTextProvider>('gemini');
   const [draftGeminiKey, setDraftGeminiKey] = useState('');
   const [draftGeminiModel, setDraftGeminiModel] = useState('auto');
   const [liveGeminiModels, setLiveGeminiModels] = useState<string[]>([]);
@@ -276,8 +265,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
 
   const syncDraftFromSettings = useCallback((st: AiTtsSettings) => {
     const resolved = resolveActiveAiTextProvider(st);
-    setDraftProvider(resolved ?? st.aiTextProvider ?? 'openrouter');
-    setDraftOpenRouterModel(st.openrouterModel || 'openrouter/free');
+    setDraftProvider(resolved ?? st.aiTextProvider ?? 'gemini');
     setDraftGeminiKey(st.geminiApiKey);
     setDraftGeminiModel(st.geminiTextModel || 'auto');
     setDraftOpenAiKey(st.openaiApiKey);
@@ -602,11 +590,6 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
   const activeProviderSummary = useMemo(() => {
     const activeProv = resolveActiveAiTextProvider(settings);
     if (!activeProv) return null;
-    if (activeProv === 'openrouter') {
-      const rawModel = lastResolvedModel || settings.openrouterModel || 'openrouter/free';
-      const shortModel = rawModel.includes('/') ? rawModel.split('/').slice(1).join('/') : rawModel;
-      return `OpenRouter · ${shortModel}`;
-    }
     if (activeProv === 'gemini') {
       const displayModel =
         lastResolvedModel ||
@@ -614,9 +597,6 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
           ? 'Auto Terbaru'
           : settings.geminiTextModel || 'Auto Terbaru');
       return `Gemini · ${displayModel}`;
-    }
-    if (isLocalOpenAiEndpoint(settings.openaiBaseUrl)) {
-      return `Lokal · ${settings.openaiChatModel || 'qwen2.5:7b'}`;
     }
     return `OpenAI · ${settings.openaiChatModel || 'gpt-4o-mini'}`;
   }, [settings, lastResolvedModel]);
@@ -668,59 +648,34 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
     }
   };
 
-  const handleStartOpenRouterConnect = async () => {
-    setConnectingOpenRouter(true);
-    setSetupError('');
-    try {
-      await startOpenRouterOAuth('/dashboard?tab=library');
-    } catch (err: unknown) {
-      setConnectingOpenRouter(false);
-      setSetupError(
-        err instanceof Error
-          ? err.message
-          : 'Gagal memulai koneksi akun OpenRouter.'
-      );
-    }
-  };
-
   const handleSaveApiKey = (e: React.FormEvent) => {
     e.preventDefault();
     setSetupError('');
 
-    const latest = loadAiTtsSettings();
     const cleanGemini = draftGeminiKey.trim();
     const cleanOpenAi = draftOpenAiKey.trim();
-    const cleanBaseUrl =
-      draftOpenAiBaseUrl.trim() || 'https://api.openai.com/v1';
-    const isLocalEndpoint = isLocalOpenAiEndpoint(cleanBaseUrl);
 
-    if (draftProvider === 'openrouter' && !latest.openrouterApiKey.trim()) {
-      setSetupError(
-        'Klik tombol "Hubungkan Akun OpenRouter" dulu untuk login sekali klik tanpa API key.'
-      );
-      return;
-    }
     if (draftProvider === 'gemini' && !cleanGemini) {
       setSetupError(
         'Masukkan API Key Google Gemini terlebih dahulu (dimulai dengan AIza...).'
       );
       return;
     }
-    if (draftProvider === 'openai' && !cleanOpenAi && !isLocalEndpoint) {
+    if (draftProvider === 'openai' && !cleanOpenAi) {
       setSetupError(
-        'Masukkan API Key OpenAI / Groq / DeepSeek terlebih dahulu (atau pilih preset Ollama Lokal).'
+        'Masukkan API Key OpenAI / OpenRouter / Groq terlebih dahulu.'
       );
       return;
     }
 
+    const latest = loadAiTtsSettings();
     const nextSettings: AiTtsSettings = {
       ...latest,
       aiTextProvider: draftProvider,
-      openrouterModel: draftOpenRouterModel.trim() || 'openrouter/free',
       geminiApiKey: cleanGemini,
       geminiTextModel: draftGeminiModel.trim() || 'auto',
       openaiApiKey: cleanOpenAi,
-      openaiBaseUrl: cleanBaseUrl,
+      openaiBaseUrl: draftOpenAiBaseUrl.trim() || 'https://api.openai.com/v1',
       openaiChatModel: draftOpenAiModel.trim() || 'gpt-4o-mini',
     };
     saveAiTtsSettings(nextSettings);
@@ -733,13 +688,9 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
     followUpsRef.current = [];
     setView('chat');
     toast.success(
-      draftProvider === 'openrouter'
-        ? 'Akun OpenRouter aktif! AI langsung siap dipakai di panel samping.'
-        : draftProvider === 'gemini'
-          ? 'API Key Gemini tersimpan! AI langsung siap dipakai.'
-          : isLocalEndpoint
-            ? 'AI Lokal siap dipakai tanpa API Key!'
-            : 'API Key tersimpan! AI langsung siap dipakai.'
+      draftProvider === 'gemini'
+        ? 'API Key Gemini tersimpan! AI langsung siap dipakai.'
+        : 'API Key tersimpan! AI langsung siap dipakai.'
     );
 
     if (activeSentence.trim()) {
@@ -756,12 +707,6 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
     const latest = loadAiTtsSettings();
     const nextSettings: AiTtsSettings = {
       ...latest,
-      openrouterApiKey:
-        draftProvider === 'openrouter' ? '' : latest.openrouterApiKey,
-      openrouterAccountLabel:
-        draftProvider === 'openrouter' ? '' : latest.openrouterAccountLabel,
-      openrouterConnectedAt:
-        draftProvider === 'openrouter' ? null : latest.openrouterConnectedAt,
       geminiApiKey: draftProvider === 'gemini' ? '' : latest.geminiApiKey,
       openaiApiKey: draftProvider === 'openai' ? '' : latest.openaiApiKey,
     };
@@ -770,11 +715,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
     setSettings(reloaded);
     setLastResolvedModel('');
     syncDraftFromSettings(reloaded);
-    toast.success(
-      draftProvider === 'openrouter'
-        ? 'Koneksi akun OpenRouter dilepas.'
-        : 'API Key dihapus dari browser ini.'
-    );
+    toast.success('API Key dihapus dari browser ini.');
   };
 
   const handleSendFollowUp = (e: React.FormEvent) => {
@@ -840,7 +781,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                 </div>
               ) : (
                 <div className="text-[10px] font-semibold text-amber-300/90 leading-tight mt-0.5">
-                  Hubungkan Akun / API Key
+                  Perlu API Key
                 </div>
               )}
             </div>
@@ -858,7 +799,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                   setView('setup');
                 }
               }}
-              title="Hubungkan Akun AI atau ganti API Key"
+              title="Atur atau ganti API Key AI"
               className={`h-7 px-2 rounded-lg border text-[10.5px] font-bold inline-flex items-center gap-1 transition cursor-pointer ${
                 view === 'setup'
                   ? 'bg-violet-500/25 border-violet-400/50 text-violet-100'
@@ -866,7 +807,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
               }`}
             >
               <KeyRound className="w-3 h-3 text-violet-300" />
-              <span>Akun/Key</span>
+              <span>Key</span>
               {keyConfigured && (
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
               )}
@@ -1003,52 +944,21 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
           >
             <div className="rounded-xl bg-violet-500/10 border border-violet-400/25 p-3 flex items-start gap-2.5">
               <div className="w-8 h-8 rounded-lg bg-violet-500/20 border border-violet-400/35 flex items-center justify-center text-violet-200 shrink-0 mt-0.5">
-                <Sparkles className="w-3.5 h-3.5" />
+                <KeyRound className="w-3.5 h-3.5" />
               </div>
               <div className="min-w-0 space-y-0.5">
                 <div className="text-xs font-extrabold text-white">
-                  Pilih Koneksi AI Novel
+                  Masukkan API Key AI
                 </div>
                 <p className="text-[11px] leading-relaxed text-slate-300">
-                  Bisa login 1-klik lewat <strong>Akun OpenRouter</strong> tanpa
-                  copy-paste key, atau tetap pakai <strong>API Key manual</strong>{' '}
-                  — semua jawaban langsung muncul di panel samping ini.
+                  Kamu tetap bisa terus membaca di sebelah kiri. Simpan API Key
+                  sekali saja, model aktif otomatis terdeteksi!
                 </p>
               </div>
             </div>
 
-            {/* 3-MODE PROVIDER SELECTOR */}
-            <div className="grid grid-cols-3 gap-1.5">
-              <button
-                type="button"
-                data-testid="reader-ai-provider-openrouter"
-                onClick={() => {
-                  setDraftProvider('openrouter');
-                  setSetupError('');
-                }}
-                className={`p-2 rounded-xl border text-left cursor-pointer ${
-                  draftProvider === 'openrouter'
-                    ? 'bg-emerald-500/20 border-emerald-400/60 ring-1 ring-emerald-400/30'
-                    : 'bg-white/[0.03] border-white/10 hover:bg-white/[0.06]'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-1 mb-0.5">
-                  <span className="text-[11px] font-extrabold text-white truncate">
-                    Akun AI
-                  </span>
-                  {settings.openrouterApiKey.trim() ? (
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
-                  ) : (
-                    <span className="px-1 py-0.2 rounded bg-emerald-500/25 text-emerald-200 text-[8px] font-extrabold">
-                      1-KLIK
-                    </span>
-                  )}
-                </div>
-                <p className="text-[9.5px] text-slate-400 leading-tight">
-                  OpenRouter OAuth
-                </p>
-              </button>
-
+            {/* PROVIDER SELECTOR */}
+            <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 data-testid="reader-ai-provider-gemini"
@@ -1056,22 +966,22 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                   setDraftProvider('gemini');
                   setSetupError('');
                 }}
-                className={`p-2 rounded-xl border text-left cursor-pointer ${
+                className={`p-2.5 rounded-xl border text-left transition cursor-pointer ${
                   draftProvider === 'gemini'
                     ? 'bg-violet-500/20 border-violet-400/60 ring-1 ring-violet-400/30'
                     : 'bg-white/[0.03] border-white/10 hover:bg-white/[0.06]'
                 }`}
               >
                 <div className="flex items-center justify-between gap-1 mb-0.5">
-                  <span className="text-[11px] font-extrabold text-white truncate">
-                    Gemini
+                  <span className="text-[11.5px] font-extrabold text-white">
+                    Google Gemini
                   </span>
-                  {settings.geminiApiKey.trim() && (
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
-                  )}
+                  <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-[8.5px] font-extrabold">
+                    GRATIS
+                  </span>
                 </div>
-                <p className="text-[9.5px] text-slate-400 leading-tight">
-                  API Key Gratis
+                <p className="text-[10px] text-slate-400 leading-snug">
+                  AI Studio, deteksi model terbaru otomatis.
                 </p>
               </button>
 
@@ -1082,130 +992,27 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                   setDraftProvider('openai');
                   setSetupError('');
                 }}
-                className={`p-2 rounded-xl border text-left cursor-pointer ${
+                className={`p-2.5 rounded-xl border text-left transition cursor-pointer ${
                   draftProvider === 'openai'
                     ? 'bg-sky-500/20 border-sky-400/60 ring-1 ring-sky-400/30'
                     : 'bg-white/[0.03] border-white/10 hover:bg-white/[0.06]'
                 }`}
               >
                 <div className="flex items-center justify-between gap-1 mb-0.5">
-                  <span className="text-[11px] font-extrabold text-white truncate">
-                    API / Lokal
+                  <span className="text-[11.5px] font-extrabold text-white">
+                    OpenAI / Lain
                   </span>
-                  {(settings.openaiApiKey.trim() ||
-                    isLocalOpenAiEndpoint(settings.openaiBaseUrl)) && (
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
-                  )}
+                  <span className="px-1.5 py-0.5 rounded-full bg-sky-500/20 border border-sky-400/35 text-sky-200 text-[8.5px] font-bold">
+                    CUSTOM
+                  </span>
                 </div>
-                <p className="text-[9.5px] text-slate-400 leading-tight">
-                  Groq, GPT, Ollama
+                <p className="text-[10px] text-slate-400 leading-snug">
+                  OpenAI, OpenRouter, Groq, DeepSeek.
                 </p>
               </button>
             </div>
 
-            {draftProvider === 'openrouter' ? (
-              <div className="space-y-3">
-                {settings.openrouterApiKey.trim() ? (
-                  <>
-                    <div
-                      data-testid="reader-ai-openrouter-connected"
-                      className="rounded-xl bg-emerald-500/12 border border-emerald-400/35 p-3 flex items-center justify-between gap-2"
-                    >
-                      <div className="min-w-0">
-                        <div className="text-xs font-extrabold text-emerald-200 flex items-center gap-1.5">
-                          <Check className="w-3.5 h-3.5 shrink-0" />
-                          <span>Akun OpenRouter Terhubung</span>
-                        </div>
-                        <div className="text-[10.5px] text-slate-300 truncate mt-0.5">
-                          {settings.openrouterAccountLabel || 'Akun OpenRouter'}{' '}
-                          ·{' '}
-                          {settings.openrouterIsFreeTier
-                            ? 'Tier Gratis aktif'
-                            : 'Saldo / Pro aktif'}
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={handleClearApiKey}
-                        className="px-2 py-1 rounded-lg bg-white/8 hover:bg-rose-500/25 border border-white/12 text-[10.5px] font-bold text-slate-200 hover:text-rose-200 inline-flex items-center gap-1 cursor-pointer shrink-0"
-                      >
-                        <Unlink className="w-3 h-3" />
-                        Lepas
-                      </button>
-                    </div>
-
-                    <div className="space-y-1">
-                      <label
-                        htmlFor="reader-ai-openrouter-model"
-                        className="text-[11px] font-bold text-slate-200 block"
-                      >
-                        Pilih Model AI (Claude, Gemini, GPT, Gratis)
-                      </label>
-                      <select
-                        id="reader-ai-openrouter-model"
-                        data-testid="reader-ai-openrouter-model-select"
-                        value={draftOpenRouterModel}
-                        onChange={(e) => setDraftOpenRouterModel(e.target.value)}
-                        className="w-full h-9 px-2.5 rounded-xl bg-[#080b13] border border-white/15 focus:border-emerald-400 focus:outline-none text-xs text-white cursor-pointer"
-                      >
-                        {OPENROUTER_MODEL_OPTIONS.map((opt) => (
-                          <option
-                            key={opt.id}
-                            value={opt.id}
-                            className="bg-[#0d111c] text-white"
-                          >
-                            {opt.label}
-                          </option>
-                        ))}
-                        {!OPENROUTER_MODEL_OPTIONS.some(
-                          (o) => o.id === draftOpenRouterModel
-                        ) && (
-                          <option
-                            value={draftOpenRouterModel}
-                            className="bg-[#0d111c] text-white"
-                          >
-                            {draftOpenRouterModel}
-                          </option>
-                        )}
-                      </select>
-                    </div>
-                  </>
-                ) : (
-                  <div className="rounded-xl bg-white/[0.03] border border-white/12 p-3.5 space-y-3">
-                    <div className="space-y-1">
-                      <div className="text-xs font-extrabold text-white">
-                        Login Akun OpenRouter (Tanpa Salin API Key)
-                      </div>
-                      <p className="text-[11px] text-slate-300 leading-relaxed">
-                        Cukup klik tombol di bawah sekali untuk menautkan akun
-                        OpenRouter-mu (mendukung <strong>Claude</strong>,{' '}
-                        <strong>Gemini</strong>, <strong>GPT</strong>,{' '}
-                        <strong>DeepSeek</strong> &amp; model gratis). Setelah
-                        terhubung, semua jawaban tampil langsung di panel ini!
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      data-testid="reader-ai-openrouter-connect-btn"
-                      disabled={connectingOpenRouter}
-                      onClick={() => void handleStartOpenRouterConnect()}
-                      className="w-full h-10 px-4 rounded-xl bg-gradient-to-r from-emerald-500 to-sky-500 hover:from-emerald-400 hover:to-sky-400 disabled:opacity-60 text-slate-950 text-xs font-extrabold inline-flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20 cursor-pointer"
-                    >
-                      {connectingOpenRouter ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        <Link2 className="w-3.5 h-3.5" />
-                      )}
-                      <span>
-                        {connectingOpenRouter
-                          ? 'Mengarahkan ke OpenRouter…'
-                          : 'Hubungkan Akun OpenRouter (1-Klik)'}
-                      </span>
-                    </button>
-                  </div>
-                )}
-              </div>
-            ) : draftProvider === 'gemini' ? (
+            {draftProvider === 'gemini' ? (
               <div className="space-y-2.5">
                 <div className="space-y-1">
                   <div className="flex items-center justify-between gap-2">
@@ -1330,12 +1137,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                     htmlFor="reader-ai-openai-key"
                     className="text-[11px] font-bold text-slate-200 block"
                   >
-                    API Key{' '}
-                    {isLocalOpenAiEndpoint(draftOpenAiBaseUrl) && (
-                      <span className="text-emerald-300 font-normal">
-                        (Opsional untuk Ollama Lokal)
-                      </span>
-                    )}
+                    API Key
                   </label>
                   <div className="relative">
                     <input
@@ -1347,11 +1149,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                         setDraftOpenAiKey(e.target.value);
                         if (setupError) setSetupError('');
                       }}
-                      placeholder={
-                        isLocalOpenAiEndpoint(draftOpenAiBaseUrl)
-                          ? 'Kosongkan saja untuk Ollama lokal'
-                          : 'sk-... / gsk_...'
-                      }
+                      placeholder="sk-... / gsk_..."
                       autoComplete="off"
                       spellCheck={false}
                       autoFocus
@@ -1422,7 +1220,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
 
             <div className="flex items-center gap-2 text-[10.5px] text-slate-400 bg-white/[0.03] border border-white/8 rounded-xl px-2.5 py-2">
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-              <span>Koneksi akun &amp; API Key disimpan hanya di browser perangkat ini.</span>
+              <span>API Key disimpan hanya di browser perangkat ini.</span>
             </div>
 
             <div className="flex items-center justify-between gap-2 pt-0.5 flex-wrap">
@@ -1449,27 +1247,18 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                 )}
               </div>
 
-              {!(
-                draftProvider === 'openrouter' &&
-                !settings.openrouterApiKey.trim()
-              ) && (
-                <button
-                  type="submit"
-                  data-testid="reader-ai-save-key-btn"
-                  className="h-9 px-4 rounded-xl bg-gradient-to-r from-violet-500 to-sky-500 hover:from-violet-400 hover:to-sky-400 text-slate-950 text-[11.5px] font-extrabold inline-flex items-center gap-1.5 shadow-lg shadow-violet-500/20 transition cursor-pointer ml-auto"
-                >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>
-                    {draftProvider === 'openrouter'
-                      ? activeSentence.trim()
-                        ? 'Pakai & Tanya AI'
-                        : 'Aktifkan OpenRouter'
-                      : activeSentence.trim()
-                        ? 'Simpan & Tanya AI'
-                        : 'Simpan Pengaturan'}
-                  </span>
-                </button>
-              )}
+              <button
+                type="submit"
+                data-testid="reader-ai-save-key-btn"
+                className="h-9 px-4 rounded-xl bg-gradient-to-r from-violet-500 to-sky-500 hover:from-violet-400 hover:to-sky-400 text-slate-950 text-[11.5px] font-extrabold inline-flex items-center gap-1.5 shadow-lg shadow-violet-500/20 transition cursor-pointer ml-auto"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>
+                  {activeSentence.trim()
+                    ? 'Simpan & Tanya AI'
+                    : 'Simpan API Key'}
+                </span>
+              </button>
             </div>
           </form>
         ) : (

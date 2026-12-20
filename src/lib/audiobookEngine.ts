@@ -2,7 +2,7 @@ import { loadCompanionSettings } from './companionClient';
 import { bridgeFetch } from './localBridge';
 
 export type AiTtsProvider = 'browser' | 'gemini' | 'openai' | 'voicevox';
-export type AiTextProvider = 'openrouter' | 'gemini' | 'openai';
+export type AiTextProvider = 'gemini' | 'openai';
 
 export interface AiTtsSettings {
   provider: AiTtsProvider;
@@ -16,11 +16,6 @@ export interface AiTtsSettings {
   geminiTextModel: string;
   geminiVoice: string;
   geminiStylePrompt: string;
-  openrouterApiKey: string;
-  openrouterModel: string;
-  openrouterAccountLabel: string;
-  openrouterIsFreeTier: boolean;
-  openrouterConnectedAt: number | null;
   openaiApiKey: string;
   openaiBaseUrl: string;
   openaiModel: string;
@@ -64,12 +59,6 @@ export const OPENAI_COMPAT_PRESETS = [
     label: 'DeepSeek',
     baseUrl: 'https://api.deepseek.com/v1',
     model: 'deepseek-chat',
-  },
-  {
-    id: 'ollama',
-    label: 'Ollama Lokal',
-    baseUrl: 'http://localhost:11434/v1',
-    model: 'qwen2.5:7b',
   },
 ] as const;
 
@@ -136,11 +125,6 @@ export const DEFAULT_AI_TTS_SETTINGS: AiTtsSettings = {
   geminiTextModel: 'auto',
   geminiVoice: 'Kore',
   geminiStylePrompt: '自然に感情を込めて日本語の小説を朗読してください',
-  openrouterApiKey: '',
-  openrouterModel: 'openrouter/free',
-  openrouterAccountLabel: '',
-  openrouterIsFreeTier: true,
-  openrouterConnectedAt: null,
   openaiApiKey: '',
   openaiBaseUrl: 'https://api.openai.com/v1',
   openaiModel: 'gpt-4o-mini-tts',
@@ -174,24 +158,16 @@ export function loadAiTtsSettings(): AiTtsSettings {
         ? 'gemini-2.5-pro-preview-tts'
         : 'gemini-2.5-flash-preview-tts';
     const aiTextProvider: AiTextProvider =
-      parsed.aiTextProvider === 'openrouter'
-        ? 'openrouter'
-        : parsed.aiTextProvider === 'openai'
-          ? 'openai'
-          : parsed.aiTextProvider === 'gemini'
-            ? 'gemini'
-            : typeof parsed.openrouterApiKey === 'string' &&
-                parsed.openrouterApiKey.trim()
-              ? 'openrouter'
-              : provider === 'openai' &&
-                  typeof parsed.openaiApiKey === 'string' &&
-                  parsed.openaiApiKey.trim() &&
-                  !(
-                    typeof parsed.geminiApiKey === 'string' &&
-                    parsed.geminiApiKey.trim()
-                  )
-                ? 'openai'
-                : 'gemini';
+      parsed.aiTextProvider === 'openai'
+        ? 'openai'
+        : parsed.aiTextProvider === 'gemini'
+          ? 'gemini'
+          : provider === 'openai' &&
+              typeof parsed.openaiApiKey === 'string' &&
+              parsed.openaiApiKey.trim() &&
+              !(typeof parsed.geminiApiKey === 'string' && parsed.geminiApiKey.trim())
+            ? 'openai'
+            : 'gemini';
     return {
       provider,
       aiTextProvider,
@@ -219,28 +195,6 @@ export function loadAiTtsSettings(): AiTtsSettings {
         typeof parsed.geminiStylePrompt === 'string'
           ? parsed.geminiStylePrompt
           : DEFAULT_AI_TTS_SETTINGS.geminiStylePrompt,
-      openrouterApiKey:
-        typeof parsed.openrouterApiKey === 'string'
-          ? parsed.openrouterApiKey
-          : '',
-      openrouterModel:
-        typeof parsed.openrouterModel === 'string' &&
-        parsed.openrouterModel.trim()
-          ? parsed.openrouterModel.trim()
-          : DEFAULT_AI_TTS_SETTINGS.openrouterModel,
-      openrouterAccountLabel:
-        typeof parsed.openrouterAccountLabel === 'string'
-          ? parsed.openrouterAccountLabel
-          : '',
-      openrouterIsFreeTier:
-        typeof parsed.openrouterIsFreeTier === 'boolean'
-          ? parsed.openrouterIsFreeTier
-          : true,
-      openrouterConnectedAt:
-        typeof parsed.openrouterConnectedAt === 'number' &&
-        Number.isFinite(parsed.openrouterConnectedAt)
-          ? parsed.openrouterConnectedAt
-          : null,
       openaiApiKey:
         typeof parsed.openaiApiKey === 'string' ? parsed.openaiApiKey : '',
       openaiBaseUrl:
@@ -1098,44 +1052,18 @@ export class AiTutorError extends Error {
   }
 }
 
-export function isLocalOpenAiEndpoint(baseUrl: string): boolean {
-  try {
-    const parsed = new URL(baseUrl.trim());
-    return (
-      parsed.hostname === 'localhost' ||
-      parsed.hostname === '127.0.0.1' ||
-      parsed.hostname === '::1' ||
-      parsed.hostname.endsWith('.local')
-    );
-  } catch {
-    return false;
-  }
-}
-
 export function hasAiTextKey(settings: AiTtsSettings): boolean {
-  return Boolean(
-    settings.openrouterApiKey.trim() ||
-      settings.geminiApiKey.trim() ||
-      settings.openaiApiKey.trim() ||
-      isLocalOpenAiEndpoint(settings.openaiBaseUrl)
-  );
+  return Boolean(settings.geminiApiKey.trim() || settings.openaiApiKey.trim());
 }
 
 export function resolveActiveAiTextProvider(
   settings: AiTtsSettings
 ): AiTextProvider | null {
-  const hasOpenRouter = Boolean(settings.openrouterApiKey.trim());
   const hasGemini = Boolean(settings.geminiApiKey.trim());
-  const hasOpenAi = Boolean(
-    settings.openaiApiKey.trim() || isLocalOpenAiEndpoint(settings.openaiBaseUrl)
-  );
-  if (!hasOpenRouter && !hasGemini && !hasOpenAi) return null;
-  if (settings.aiTextProvider === 'openrouter' && hasOpenRouter) {
-    return 'openrouter';
-  }
+  const hasOpenAi = Boolean(settings.openaiApiKey.trim());
+  if (!hasGemini && !hasOpenAi) return null;
   if (settings.aiTextProvider === 'openai' && hasOpenAi) return 'openai';
   if (settings.aiTextProvider === 'gemini' && hasGemini) return 'gemini';
-  if (hasOpenRouter) return 'openrouter';
   return hasGemini ? 'gemini' : 'openai';
 }
 
@@ -1235,7 +1163,7 @@ async function aiFetchWithNetworkError(
       /(^|\.)opencode\.ai$/i.test(host) && /^\/zen(\/|$)/i.test(pathname);
     if (isOpenCodeZen) {
       throw new AiTutorError(
-        'Endpoint OpenCode (opencode.ai/zen) tidak bisa dipanggil langsung dari browser: preflight CORS-nya ditolak dan server mewajibkan sesi OpenCode. Pindah ke tab "Akun AI" (login OpenRouter 1-klik) atau "Gemini" (API Key gratis), lalu simpan.',
+        'Endpoint OpenCode (opencode.ai/zen) tidak bisa dipanggil langsung dari browser: preflight CORS-nya ditolak dan server mewajibkan sesi OpenCode. Pindah ke tab "Google Gemini" (API Key gratis) atau endpoint OpenAI/Groq/DeepSeek lain, lalu simpan.',
         { isAuthError: true }
       );
     }
@@ -1251,7 +1179,7 @@ async function aiFetchWithNetworkError(
     }
 
     throw new AiTutorError(
-      `Gagal terhubung ke ${providerLabel}${host ? ` (${host})` : ''}: "${raw}". Penyebab umum: tidak ada koneksi internet, Base URL salah, atau endpoint menolak CORS dari browser. Buka "Ubah / Cek API Key" lalu gunakan OpenRouter (1-klik) atau Gemini (API Key gratis).`
+      `Gagal terhubung ke ${providerLabel}${host ? ` (${host})` : ''}: "${raw}". Penyebab umum: tidak ada koneksi internet, Base URL salah, atau endpoint menolak CORS dari browser. Buka "Ubah / Cek API Key" lalu gunakan Google Gemini (API Key gratis) atau endpoint OpenAI/Groq/DeepSeek.`
     );
   }
 }
@@ -1785,87 +1713,7 @@ export async function askJapaneseAiTutor(
     throw lastErr ?? new AiTutorError('Gagal menemukan model Gemini aktif untuk API Key ini.');
   }
 
-  if (activeProvider === 'openrouter') {
-    const orKey = params.settings.openrouterApiKey.trim();
-    const orModel =
-      params.settings.openrouterModel.trim() ||
-      DEFAULT_AI_TTS_SETTINGS.openrouterModel;
-    const useStream = Boolean(params.onChunk);
-
-    const res = await aiFetchWithNetworkError(
-      'https://openrouter.ai/api/v1/chat/completions',
-      {
-        method: 'POST',
-        signal: params.signal,
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${orKey}`,
-          'HTTP-Referer':
-            typeof window !== 'undefined'
-              ? window.location.origin
-              : 'https://philiatracker.my.id',
-          'X-Title': 'Philia Tracker',
-        },
-        body: JSON.stringify({
-          model: orModel,
-          messages: [
-            { role: 'system', content: systemPrompt },
-            ...normalizedHistory.map((m) => ({
-              role: m.role,
-              content: m.content,
-            })),
-            { role: 'user', content: currentPrompt },
-          ],
-          temperature: 0.3,
-          max_tokens: 700,
-          ...(useStream ? { stream: true } : {}),
-        }),
-      },
-      'OpenRouter'
-    );
-
-    if (!res.ok) {
-      const detail = await readApiErrorMessage(res);
-      if (looksLikeInvalidApiKey(res.status, detail)) {
-        throw new AiTutorError(
-          'Koneksi akun OpenRouter tidak valid atau sudah dicabut. Coba hubungkan ulang akun OpenRouter kamu.',
-          { status: res.status, isAuthError: true }
-        );
-      }
-      if (res.status === 402) {
-        throw new AiTutorError(
-          'Saldo akun OpenRouter belum cukup untuk model ini. Ganti ke "Auto Model Gratis (openrouter/free)" atau isi saldo OpenRouter.',
-          { status: 402, isQuotaError: true }
-        );
-      }
-      if (res.status === 429) {
-        throw new AiTutorError(
-          'Batas pemakaian harian / rate limit OpenRouter sementara penuh. Coba tunggu sebentar atau ganti model lain.',
-          { status: 429, isQuotaError: true }
-        );
-      }
-      throw new AiTutorError(
-        detail
-          ? `OpenRouter error (HTTP ${res.status}): ${detail}`
-          : `Gagal memanggil OpenRouter (HTTP ${res.status}).`,
-        { status: res.status }
-      );
-    }
-
-    const reply = await readOpenAiResponseText(res, orModel, params.onChunk);
-    if (!reply) {
-      throw new AiTutorError('OpenRouter tidak mengembalikan jawaban teks.');
-    }
-
-    return {
-      reply,
-      provider: 'openrouter',
-      providerLabel: 'OpenRouter',
-      modelUsed: orModel,
-    };
-  }
-
-  // OpenAI / OpenAI-compatible provider (OpenAI, Groq, DeepSeek, Ollama Lokal, etc.)
+  // OpenAI / OpenAI-compatible provider (OpenAI, OpenRouter, Groq, DeepSeek, etc.)
   const openaiKey = params.settings.openaiApiKey.trim();
   const baseUrl = (
     params.settings.openaiBaseUrl.trim() || 'https://api.openai.com/v1'
@@ -1898,18 +1746,15 @@ export async function askJapaneseAiTutor(
   }
 
   const useOpenAiStream = Boolean(params.onChunk);
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-  };
-  if (openaiKey) {
-    headers.Authorization = `Bearer ${openaiKey}`;
-  }
   const res = await aiFetchWithNetworkError(
     `${baseUrl}/chat/completions`,
     {
       method: 'POST',
       signal: params.signal,
-      headers,
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${openaiKey}`,
+      },
       body: JSON.stringify({
         model: chatModel,
         messages: [
