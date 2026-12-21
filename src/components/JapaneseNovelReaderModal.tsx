@@ -5448,6 +5448,11 @@ export const JapaneseNovelReaderModal: React.FC<
     [installedDicts]
   );
 
+  // Kalau kamus Yomitan sudah pernah dipasang, popup kamus jadi satu-satunya
+  // popup saat kata diklik. Popover Info & Status lama tidak dipakai lagi
+  // supaya tidak bentrok / muncul dobel saat kamus dinonaktifkan.
+  const hasInstalledDict = installedDicts.length > 0;
+
   const runDictLookupAtPoint = useCallback(
     async (clientX: number, clientY: number, isHover = false) => {
       if (!hasEnabledTermDict) return false;
@@ -5494,6 +5499,15 @@ export const JapaneseNovelReaderModal: React.FC<
     window.addEventListener('mousedown', onPointerDown);
     return () => window.removeEventListener('mousedown', onPointerDown);
   }, [activeDictLookup]);
+
+  useEffect(() => {
+    if (!hasEnabledTermDict || dictPrefs.lookupTrigger === 'off') {
+      setActiveDictLookup(null);
+    }
+    if (hasInstalledDict) {
+      setInspectedWord(null);
+    }
+  }, [hasEnabledTermDict, dictPrefs.lookupTrigger, hasInstalledDict]);
 
   useEffect(() => {
     if (
@@ -5898,6 +5912,9 @@ export const JapaneseNovelReaderModal: React.FC<
         return true;
       }
 
+      // Ada kamus terpasang (aktif maupun nonaktif): jangan buka popover lama.
+      if (hasInstalledDict) return false;
+
       if (inspectedWordElRef.current && inspectedWordElRef.current !== tokEl) {
         inspectedWordElRef.current.classList.remove('jp-tok-selected');
       }
@@ -5938,7 +5955,7 @@ export const JapaneseNovelReaderModal: React.FC<
       });
       return true;
     },
-    [isWordMarkerActive, prefs.wordClickAction, vocabMap]
+    [isWordMarkerActive, prefs.wordClickAction, vocabMap, hasInstalledDict]
   );
 
   const handleArticleClickForAudio = useCallback(
@@ -5953,7 +5970,7 @@ export const JapaneseNovelReaderModal: React.FC<
       ) {
         return;
       }
-      if (!calibrateClickMode && !e.shiftKey) {
+      if (!calibrateClickMode && !e.shiftKey && prefs.wordClickAction !== 'off') {
         if (
           hasEnabledTermDict &&
           dictPrefs.lookupTrigger === 'click' &&

@@ -669,6 +669,10 @@ export const ReaderWordColorPanel: React.FC<ReaderWordColorPanelProps> = ({
             </button>
           ))}
         </div>
+        <p className={`text-[10px] leading-snug ${themeStyle.mutedText}`}>
+          Kalau kamus Yomitan terpasang, klik kata memakai popup kamus (atur di
+          tab Kamus). Pilih Mati (Seleksi) untuk mematikan semua popup klik.
+        </p>
       </div>
 
       {/* Furigana & Particle Toggles */}

@@ -236,6 +236,12 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
             </button>
           ))}
         </div>
+        {(enabledTermCount === 0 || dictPrefs.lookupTrigger === 'off') && (
+          <p className={`text-[10px] leading-snug ${themeStyle.mutedText}`}>
+            Kamus sedang nonaktif — klik kata tidak akan memunculkan popup.
+            Aktifkan kamus / pilih mode Klik kalau mau lookup lagi.
+          </p>
+        )}
       </div>
 
       {/* Installed Dictionaries List */}
