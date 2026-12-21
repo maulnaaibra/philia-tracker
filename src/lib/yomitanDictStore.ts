@@ -1831,7 +1831,8 @@ export async function lookupWordInDictionaries(
 export function extractLookupTextAtPoint(
   clientX: number,
   clientY: number,
-  rootEl: HTMLElement | null
+  rootEl: HTMLElement | null,
+  strict = false
 ): {
   text: string;
   anchorRect: { top: number; left: number; bottom: number; width: number };
@@ -1917,8 +1918,8 @@ export function extractLookupTextAtPoint(
   // Pastikan titik klik/hover memang dekat dengan karakter yang terdeteksi.
   // Tanpa ini, klik di ruang kosong masih bisa "nyangkut" ke karakter terdekat.
   if (rect.width > 0 || rect.height > 0) {
-    const padX = 8;
-    const padY = 6;
+    const padX = strict ? 3 : 8;
+    const padY = strict ? 3 : 6;
     if (
       clientX < rect.left - padX ||
       clientX > rect.right + padX ||

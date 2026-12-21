@@ -1301,6 +1301,8 @@ export const JapaneseNovelReaderModal: React.FC<
   const dictLookupSeqRef = useRef(0);
   const dictPopupDismissClickRef = useRef(0);
   const legacyPopoverDismissClickRef = useRef(0);
+  const dictPopupHoverOpenedRef = useRef(false);
+  const hoverPointerRef = useRef<{ x: number; y: number } | null>(null);
   const [vocabMap, setVocabMap] = useState<VocabDictionaryMap>(loadVocabStore);
   const [vocabVersion, setVocabVersion] = useState(0);
   const [inspectedWord, setInspectedWord] =
@@ -5460,7 +5462,16 @@ export const JapaneseNovelReaderModal: React.FC<
       if (!hasEnabledTermDict) return false;
       const articleEl = articleRef.current;
       if (!articleEl) return false;
-      const extracted = extractLookupTextAtPoint(clientX, clientY, articleEl);
+      if (!isHover) {
+        // Klik harus benar-benar mengenai token kata, bukan ruang kosong
+        // di sekitar teks (terutama di reader yang sudah ditokenisasi).
+        const hit = document.elementFromPoint(clientX, clientY) as HTMLElement | null;
+        if (!hit || !articleEl.contains(hit)) return false;
+        if (articleEl.querySelector('.jp-tok') && !hit.closest('.jp-tok')) {
+          return false;
+        }
+      }
+      const extracted = extractLookupTextAtPoint(clientX, clientY, articleEl, !isHover);
       if (!extracted) {
         if (isHover) {
           lastHoverLookupTextRef.current = '';
@@ -5477,8 +5488,18 @@ export const JapaneseNovelReaderModal: React.FC<
       });
       if (dictLookupSeqRef.current !== seq) return true;
       if (isHover && res.entries.length === 0) return false;
+      if (isHover) {
+        const latest = hoverPointerRef.current;
+        if (
+          latest &&
+          (Math.abs(latest.x - clientX) > 14 || Math.abs(latest.y - clientY) > 14)
+        ) {
+          return false;
+        }
+      }
       const topExpr = res.entries[0]?.expression;
       const existing = topExpr ? getWordVocabEntry(topExpr, topExpr) : undefined;
+      dictPopupHoverOpenedRef.current = isHover;
       setInspectedWord(null);
       setActiveDictLookup({
         result: res,
@@ -5499,6 +5520,7 @@ export const JapaneseNovelReaderModal: React.FC<
       // Tandai klik yang dipakai buat menutup popup supaya click berikutnya
       // tidak langsung membuka lookup baru di kata yang sama/terdekat.
       dictPopupDismissClickRef.current = Date.now();
+      dictPopupHoverOpenedRef.current = false;
       if (hoverLookupTimerRef.current !== null) {
         window.clearTimeout(hoverLookupTimerRef.current);
         hoverLookupTimerRef.current = null;
@@ -5518,6 +5540,57 @@ export const JapaneseNovelReaderModal: React.FC<
     }
   }, [hasEnabledTermDict, dictPrefs.lookupTrigger, hasInstalledDict]);
 
+  // Hover / Shift+Hover: tutup popup otomatis saat kursor keluar dari kata
+  // atau popup (dengan sedikit grace period), biar nggak nyangkut di tempat kosong.
+  useEffect(() => {
+    if (!activeDictLookup || !dictPopupHoverOpenedRef.current) return;
+    if (
+      dictPrefs.lookupTrigger !== 'hover' &&
+      dictPrefs.lookupTrigger !== 'shift-hover'
+    ) {
+      return;
+    }
+    const anchor = activeDictLookup.anchorRect;
+    let leaveTimer: number | null = null;
+    let lastX = -1;
+    let lastY = -1;
+    const isInsideWordOrPopup = (x: number, y: number) => {
+      const el = document.elementFromPoint(x, y) as HTMLElement | null;
+      if (el?.closest('[data-reader-dict-popup="true"]')) return true;
+      return (
+        x >= anchor.left - 10 &&
+        x <= anchor.left + anchor.width + 10 &&
+        y >= anchor.top - 10 &&
+        y <= anchor.bottom + 10
+      );
+    };
+    const onMove = (e: MouseEvent) => {
+      lastX = e.clientX;
+      lastY = e.clientY;
+      if (isInsideWordOrPopup(e.clientX, e.clientY)) {
+        if (leaveTimer !== null) {
+          window.clearTimeout(leaveTimer);
+          leaveTimer = null;
+        }
+        return;
+      }
+      if (leaveTimer === null) {
+        leaveTimer = window.setTimeout(() => {
+          leaveTimer = null;
+          if (!isInsideWordOrPopup(lastX, lastY)) {
+            dictPopupHoverOpenedRef.current = false;
+            setActiveDictLookup(null);
+          }
+        }, 180);
+      }
+    };
+    window.addEventListener('mousemove', onMove, { passive: true });
+    return () => {
+      window.removeEventListener('mousemove', onMove);
+      if (leaveTimer !== null) window.clearTimeout(leaveTimer);
+    };
+  }, [activeDictLookup, dictPrefs.lookupTrigger]);
+
   useEffect(() => {
     if (
       !hasEnabledTermDict ||
@@ -5528,8 +5601,15 @@ export const JapaneseNovelReaderModal: React.FC<
     }
     const root = readerRootRef.current;
     if (!root) return;
+    const onAnyMove = (e: MouseEvent) => {
+      hoverPointerRef.current = { x: e.clientX, y: e.clientY };
+    };
     const onMouseMove = (e: MouseEvent) => {
       if (dictPrefs.lookupTrigger === 'shift-hover' && !e.shiftKey) {
+        if (hoverLookupTimerRef.current !== null) {
+          window.clearTimeout(hoverLookupTimerRef.current);
+          hoverLookupTimerRef.current = null;
+        }
         return;
       }
       const t = e.target as HTMLElement | null;
@@ -5538,6 +5618,10 @@ export const JapaneseNovelReaderModal: React.FC<
         !articleRef.current?.contains(t) ||
         t.closest('[data-reader-dict-popup="true"], button, a, input')
       ) {
+        if (hoverLookupTimerRef.current !== null) {
+          window.clearTimeout(hoverLookupTimerRef.current);
+          hoverLookupTimerRef.current = null;
+        }
         return;
       }
       if (hoverLookupTimerRef.current !== null) {
@@ -5547,11 +5631,26 @@ export const JapaneseNovelReaderModal: React.FC<
       const cy = e.clientY;
       hoverLookupTimerRef.current = window.setTimeout(() => {
         hoverLookupTimerRef.current = null;
-        void runDictLookupAtPoint(cx, cy, true);
+        const latest = hoverPointerRef.current;
+        // Kursor sudah pindah sebelum delay selesai: batalkan lookup.
+        if (!latest || Math.abs(latest.x - cx) > 6 || Math.abs(latest.y - cy) > 6) {
+          return;
+        }
+        const elNow = document.elementFromPoint(latest.x, latest.y) as HTMLElement | null;
+        if (
+          !elNow ||
+          !articleRef.current?.contains(elNow) ||
+          elNow.closest('[data-reader-dict-popup="true"], button, a, input')
+        ) {
+          return;
+        }
+        void runDictLookupAtPoint(latest.x, latest.y, true);
       }, 140);
     };
+    window.addEventListener('mousemove', onAnyMove, { passive: true });
     root.addEventListener('mousemove', onMouseMove, { passive: true });
     return () => {
+      window.removeEventListener('mousemove', onAnyMove);
       root.removeEventListener('mousemove', onMouseMove);
       if (hoverLookupTimerRef.current !== null) {
         window.clearTimeout(hoverLookupTimerRef.current);
@@ -6000,7 +6099,7 @@ export const JapaneseNovelReaderModal: React.FC<
           hasEnabledTermDict &&
           dictPrefs.lookupTrigger === 'click' &&
           prefs.wordClickAction !== 'cycle' &&
-          extractLookupTextAtPoint(e.clientX, e.clientY, articleRef.current)
+          extractLookupTextAtPoint(e.clientX, e.clientY, articleRef.current, true)
         ) {
           void runDictLookupAtPoint(e.clientX, e.clientY, false);
           e.stopPropagation();
@@ -11509,11 +11608,15 @@ export const JapaneseNovelReaderModal: React.FC<
             });
           }}
           onOpenDictSettings={() => {
+            dictPopupHoverOpenedRef.current = false;
             setActiveDictLookup(null);
             setSettingsTab('dict');
             setShowSettings(true);
           }}
-          onClose={() => setActiveDictLookup(null)}
+          onClose={() => {
+            dictPopupHoverOpenedRef.current = false;
+            setActiveDictLookup(null);
+          }}
         />
       )}
 
