@@ -2720,6 +2720,12 @@ export const JapaneseNovelReaderModal: React.FC<
       const sign = hinge === 'left' ? 1 : -1;
       const tiltAxisX = 0.2 * sign;
 
+      // Show the stage before measuring it (display:none has a 0x0 rect).
+      stage.dataset.flipHinge = hinge;
+      stage.dataset.flipDir = dir;
+      stage.dataset.flipActive = `${axis}-${dir}`;
+      stage.style.display = 'block';
+
       // Align the sheet + cast shadow exactly with the live page viewport
       // (stage has padding around the viewport, so inset:0 would jump 12px).
       const stageRect = stage.getBoundingClientRect();
@@ -2735,10 +2741,6 @@ export const JapaneseNovelReaderModal: React.FC<
       }
 
       front.replaceChildren(snapshot);
-      stage.dataset.flipHinge = hinge;
-      stage.dataset.flipDir = dir;
-      stage.dataset.flipActive = `${axis}-${dir}`;
-      stage.style.display = 'block';
       sheet.style.transformOrigin =
         hinge === 'left' ? 'left center' : 'right center';
 
