@@ -299,6 +299,12 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
                       )}
                       <span>{formatBytes(d.sizeBytes)}</span>
                     </div>
+                    {d.termCount > 0 && d.supportsStructured === undefined && (
+                      <div className="mt-1 text-[10px] leading-snug text-amber-300/90">
+                        Impor ulang file .zip kamus ini buat tampilan definisi lengkap
+                        (Konsep, contoh, catatan) — versi lama otomatis diganti.
+                      </div>
+                    )}
                   </div>
 
                   <button

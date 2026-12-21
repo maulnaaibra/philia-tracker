@@ -35,12 +35,40 @@ export interface InstalledDictionary {
   enabled: boolean;
   priority: number; // smaller = higher priority
   kind: 'term' | 'pitch' | 'freq' | 'mixed';
+  /** True kalau diimpor dengan parser definisi terstruktur (gaya Hachidori). */
+  supportsStructured?: boolean;
   importedAt: number;
 }
 
 /** Compact tuple stored in IndexedDB to minimize space & parse overhead:
- * [expression, reading, tags, rules, score, glossary[]]
+ * [expression, reading, tags, rules, score, glossary[], display?]
  */
+export interface DictDisplayExample {
+  ja: string;
+  id?: string;
+}
+
+export interface DictDisplayNote {
+  label?: string;
+  text: string;
+}
+
+export interface DictDisplaySense {
+  tags: string[];
+  glosses: string[];
+  notes: DictDisplayNote[];
+  examples: DictDisplayExample[];
+  xrefs: string[];
+}
+
+export interface DictDisplayData {
+  info: DictDisplayNote[];
+  senses: DictDisplaySense[];
+  notes: DictDisplayNote[];
+  examples: DictDisplayExample[];
+  xrefs: string[];
+}
+
 type CompactTermEntry = [
   expression: string,
   reading: string,
@@ -48,6 +76,7 @@ type CompactTermEntry = [
   rules: string,
   score: number,
   glossary: string[],
+  display?: DictDisplayData,
 ];
 
 /** Compact meta entry stored in IndexedDB:
@@ -79,6 +108,7 @@ export interface DictLookupEntry {
   rules: string[];
   score: number;
   glossary: string[];
+  display?: DictDisplayData;
   pitches: number[];
   freqs: string[];
   deinflectNote?: string;
@@ -390,6 +420,407 @@ function yieldToUi(): Promise<void> {
   return new Promise((resolve) => window.setTimeout(resolve, 0));
 }
 
+// === STRUCTURED DISPLAY PARSER (Jitendex / Yomitan v3 ala Hachidori) ===
+
+const DICT_TAG_CONTENT_TYPES = new Set([
+  'part-of-speech-info',
+  'misc-info',
+  'field-info',
+  'dialect-info',
+]);
+
+function cleanDictDisplayText(value: string): string {
+  return value.replace(/[\u00a0\s]+/g, ' ').trim();
+}
+
+function clipDictDisplayText(value: string, max = 420): string {
+  const clean = cleanDictDisplayText(value);
+  if (clean.length <= max) return clean;
+  return `${clean.slice(0, max - 1).trimEnd()}…`;
+}
+
+function structuredNodeText(node: unknown): string {
+  if (node == null) return '';
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  if (Array.isArray(node)) return node.map(structuredNodeText).join('');
+  if (typeof node !== 'object') return '';
+  const obj = node as Record<string, unknown>;
+  if (obj.type === 'image') return '';
+  const tag = typeof obj.tag === 'string' ? obj.tag.toLowerCase() : '';
+  if (tag === 'rt' || tag === 'rp') return '';
+  if (tag === 'br') return ' ';
+  const data =
+    obj.data && typeof obj.data === 'object'
+      ? (obj.data as Record<string, unknown>)
+      : null;
+  const contentType = typeof data?.content === 'string' ? data.content : '';
+  if (
+    contentType === 'attribution' ||
+    contentType === 'attribution-footnote' ||
+    contentType === 'backlink' ||
+    contentType === 'graphic-attribution'
+  ) {
+    return '';
+  }
+  return structuredNodeText(obj.content);
+}
+
+function findStructuredNodeByContent(
+  node: unknown,
+  target: string
+): Record<string, unknown> | null {
+  if (!node) return null;
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      const found = findStructuredNodeByContent(child, target);
+      if (found) return found;
+    }
+    return null;
+  }
+  if (typeof node !== 'object') return null;
+  const obj = node as Record<string, unknown>;
+  const data =
+    obj.data && typeof obj.data === 'object'
+      ? (obj.data as Record<string, unknown>)
+      : null;
+  if (data?.content === target) return obj;
+  return findStructuredNodeByContent(obj.content, target);
+}
+
+function findStructuredTextByContent(node: unknown, target: string): string {
+  const found = findStructuredNodeByContent(node, target);
+  return found ? structuredNodeText(found.content) : '';
+}
+
+function collectStructuredGroupTags(content: unknown): string[] {
+  const tags: string[] = [];
+  const walk = (node: unknown) => {
+    if (!node) return;
+    if (Array.isArray(node)) {
+      for (const child of node) walk(child);
+      return;
+    }
+    if (typeof node !== 'object') return;
+    const obj = node as Record<string, unknown>;
+    const data =
+      obj.data && typeof obj.data === 'object'
+        ? (obj.data as Record<string, unknown>)
+        : null;
+    const ct = typeof data?.content === 'string' ? data.content : '';
+    if (ct === 'sense') return;
+    if (DICT_TAG_CONTENT_TYPES.has(ct)) {
+      const text = clipDictDisplayText(structuredNodeText(obj.content), 42);
+      if (text && !tags.includes(text)) tags.push(text);
+    }
+    walk(obj.content);
+  };
+  walk(content);
+  return tags.slice(0, 6);
+}
+
+function collectStructuredLinkTexts(content: unknown): string[] {
+  const links: string[] = [];
+  const walk = (node: unknown) => {
+    if (!node) return;
+    if (Array.isArray(node)) {
+      for (const child of node) walk(child);
+      return;
+    }
+    if (typeof node !== 'object') return;
+    const obj = node as Record<string, unknown>;
+    const tag = typeof obj.tag === 'string' ? obj.tag.toLowerCase() : '';
+    if (tag === 'a') {
+      const text = clipDictDisplayText(structuredNodeText(obj.content), 60);
+      if (text && !links.includes(text)) links.push(text);
+      return;
+    }
+    walk(obj.content);
+  };
+  walk(content);
+  return links;
+}
+
+function parseStructuredDisplay(rawGlossary: unknown): DictDisplayData | null {
+  if (!Array.isArray(rawGlossary)) return null;
+  const display: DictDisplayData = {
+    info: [],
+    senses: [],
+    notes: [],
+    examples: [],
+    xrefs: [],
+  };
+  let sawStructuredObject = false;
+  const plainLines: string[] = [];
+
+  const pushNote = (target: DictDisplayNote[], label: string, text: string) => {
+    if (!text || target.length >= 3) return;
+    target.push({ label, text });
+  };
+
+  const walk = (
+    node: unknown,
+    groupTags: string[],
+    currentSense: DictDisplaySense | null,
+    parentContentType: string
+  ): void => {
+    if (node == null) return;
+    if (typeof node === 'string' || typeof node === 'number') {
+      if (parentContentType === 'glossary' || parentContentType === 'xref-glossary') {
+        const text = clipDictDisplayText(String(node), 280);
+        if (text && currentSense && currentSense.glosses.length < 7) {
+          currentSense.glosses.push(text);
+        }
+      }
+      return;
+    }
+    if (Array.isArray(node)) {
+      for (const child of node) {
+        walk(child, groupTags, currentSense, parentContentType);
+      }
+      return;
+    }
+    if (typeof node !== 'object') return;
+    const obj = node as Record<string, unknown>;
+    if (obj.type === 'image') return;
+    const data =
+      obj.data && typeof obj.data === 'object'
+        ? (obj.data as Record<string, unknown>)
+        : null;
+    const ct = typeof data?.content === 'string' ? data.content : '';
+    const tag = typeof obj.tag === 'string' ? obj.tag.toLowerCase() : '';
+    if (
+      ct === 'attribution' ||
+      ct === 'attribution-footnote' ||
+      ct === 'backlink' ||
+      ct === 'graphic' ||
+      ct === 'graphic-attribution' ||
+      ct === 'forms'
+    ) {
+      return;
+    }
+    if (obj.type === 'structured-content') {
+      sawStructuredObject = true;
+      walk(obj.content, groupTags, currentSense, parentContentType);
+      return;
+    }
+
+    if (ct === 'info-gloss') {
+      const label =
+        clipDictDisplayText(findStructuredTextByContent(obj.content, 'info-gloss-label'), 40) ||
+        'Konsep';
+      const text = clipDictDisplayText(
+        findStructuredTextByContent(obj.content, 'info-gloss-content'),
+        440
+      );
+      if (text && display.info.length < 3) display.info.push({ label, text });
+      return;
+    }
+
+    if (ct === 'sense-groups') {
+      walk(obj.content, groupTags, currentSense, ct);
+      return;
+    }
+
+    if (ct === 'sense-group') {
+      const tags = collectStructuredGroupTags(obj.content);
+      walk(obj.content, tags, null, ct);
+      return;
+    }
+
+    if (ct === 'sense') {
+      const sense: DictDisplaySense = {
+        tags: [...groupTags],
+        glosses: [],
+        notes: [],
+        examples: [],
+        xrefs: [],
+      };
+      display.senses.push(sense);
+      walk(obj.content, groupTags, sense, ct);
+      return;
+    }
+
+    if (ct === 'sense-note') {
+      const label =
+        clipDictDisplayText(findStructuredTextByContent(obj.content, 'sense-note-label'), 40) ||
+        'Catatan';
+      const text = clipDictDisplayText(
+        findStructuredTextByContent(obj.content, 'sense-note-content'),
+        460
+      );
+      if (text) {
+        if (currentSense) pushNote(currentSense.notes, label, text);
+        else pushNote(display.notes, label, text);
+      }
+      return;
+    }
+
+    if (ct === 'example-sentence') {
+      const ja = clipDictDisplayText(
+        findStructuredTextByContent(obj.content, 'example-sentence-a'),
+        240
+      );
+      const idText = clipDictDisplayText(
+        findStructuredTextByContent(obj.content, 'example-sentence-b'),
+        240
+      );
+      if (ja || idText) {
+        const example: DictDisplayExample = {
+          ja,
+          ...(idText ? { id: idText } : {}),
+        };
+        if (currentSense) {
+          if (currentSense.examples.length < 2) currentSense.examples.push(example);
+        } else if (display.examples.length < 2) {
+          display.examples.push(example);
+        }
+      }
+      return;
+    }
+
+    if (ct === 'xref' || ct === 'antonym') {
+      const label =
+        clipDictDisplayText(findStructuredTextByContent(obj.content, 'reference-label'), 30) ||
+        (ct === 'antonym' ? 'Antonim' : 'Lihat juga');
+      const contentNode =
+        findStructuredNodeByContent(obj.content, 'xref-content') ??
+        findStructuredNodeByContent(obj.content, 'antonym-content') ??
+        obj.content;
+      const links = collectStructuredLinkTexts(contentNode);
+      let target = links.join(', ');
+      if (!target) {
+        const raw = cleanDictDisplayText(structuredNodeText(contentNode));
+        target = raw.startsWith(label) ? raw.slice(label.length).trim() : raw;
+      }
+      const gloss = clipDictDisplayText(
+        findStructuredTextByContent(obj.content, 'xref-glossary') ||
+          findStructuredTextByContent(obj.content, 'antonym-glossary'),
+        160
+      );
+      const line = clipDictDisplayText(
+        `${label}${target ? `: ${target}` : ''}${gloss ? ` — ${gloss}` : ''}`,
+        240
+      );
+      if (line) {
+        if (currentSense) {
+          if (currentSense.xrefs.length < 4) currentSense.xrefs.push(line);
+        } else if (display.xrefs.length < 4) {
+          display.xrefs.push(line);
+        }
+      }
+      return;
+    }
+
+    if (ct === 'glossary' || ct === 'redirect-glossary') {
+      walk(obj.content, groupTags, currentSense, ct);
+      return;
+    }
+
+    if (ct === 'xref-glossary' || ct === 'antonym-glossary') {
+      if (tag === 'li') {
+        const text = clipDictDisplayText(structuredNodeText(obj.content), 200);
+        if (text) {
+          if (currentSense) {
+            if (currentSense.xrefs.length < 4) currentSense.xrefs.push(text);
+          } else if (display.xrefs.length < 4) {
+            display.xrefs.push(text);
+          }
+        }
+        return;
+      }
+      walk(obj.content, groupTags, currentSense, ct);
+      return;
+    }
+
+    if (tag === 'li') {
+      const text = clipDictDisplayText(structuredNodeText(obj.content), 280);
+      if (text) {
+        if (parentContentType === 'glossary' || parentContentType === 'redirect-glossary') {
+          if (currentSense) {
+            if (currentSense.glosses.length < 7) currentSense.glosses.push(text);
+          } else {
+            plainLines.push(text);
+          }
+        } else {
+          plainLines.push(text);
+        }
+      }
+      return;
+    }
+
+    if (DICT_TAG_CONTENT_TYPES.has(ct)) {
+      return;
+    }
+
+    if (typeof obj.content === 'string') {
+      if (!ct) {
+        const text = clipDictDisplayText(obj.content, 280);
+        if (text) plainLines.push(text);
+      }
+      return;
+    }
+
+    if (obj.content) {
+      walk(obj.content, groupTags, currentSense, ct || parentContentType);
+    }
+  };
+
+  for (const item of rawGlossary) {
+    if (typeof item === 'string') {
+      const text = clipDictDisplayText(item, 320);
+      if (text) plainLines.push(text);
+      continue;
+    }
+    if (Array.isArray(item)) {
+      if (typeof item[0] === 'string') {
+        const text = clipDictDisplayText(item[0], 320);
+        if (text) plainLines.push(text);
+      }
+      continue;
+    }
+    if (item && typeof item === 'object') {
+      walk(item, [], null, '');
+    }
+  }
+
+  display.senses = display.senses.filter(
+    (s) =>
+      s.glosses.length > 0 ||
+      s.notes.length > 0 ||
+      s.examples.length > 0 ||
+      s.xrefs.length > 0
+  );
+
+  if (display.senses.length === 0 && plainLines.length > 0) {
+    // Bukan struktur Jitendex yang dikenali — biar fallback lama yang urus.
+    return null;
+  }
+
+  const hasAny =
+    display.info.length > 0 ||
+    display.senses.length > 0 ||
+    display.notes.length > 0 ||
+    display.examples.length > 0 ||
+    display.xrefs.length > 0;
+  if (!hasAny && !sawStructuredObject) return null;
+  return hasAny ? display : null;
+}
+
+function buildFlatGlossaryFromDisplay(display: DictDisplayData): string[] {
+  const lines: string[] = [];
+  for (const sense of display.senses) {
+    for (const g of sense.glosses) {
+      if (g && !lines.includes(g)) lines.push(g);
+      if (lines.length >= 10) return lines;
+    }
+  }
+  for (const info of display.info) {
+    if (info.text && !lines.includes(info.text)) lines.push(info.text);
+    if (lines.length >= 10) return lines;
+  }
+  return lines;
+}
+
 async function putChunk<T>(
   db: IDBDatabase,
   storeName: string,
@@ -511,12 +942,17 @@ export async function importYomitanDictionaryZip(
   }
 
   const existingDicts = await listInstalledDictionaries();
+  // Kalau judulnya sama, impor ulang dianggap update: prioritas lama dipakai
+  // dan data lama dibersihkan setelah impor baru selesai (biar tidak dobel).
+  const replacingDict = existingDicts.find(
+    (d) => d.title.toLowerCase() === title.toLowerCase()
+  );
   const dictId = `dict-${title
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '')
     .slice(0, 28) || 'yomitan'}-${Date.now().toString(36)}`;
-  const nextPriority = existingDicts.length;
+  const nextPriority = replacingDict ? replacingDict.priority : existingDicts.length;
 
   const db = await openDictDb();
   const termBuckets = new Map<string, CompactTermEntry[]>();
@@ -574,8 +1010,11 @@ export async function importYomitanDictionaryZip(
         const rules = String(row[3] ?? '').trim();
         const score =
           typeof row[4] === 'number' && Number.isFinite(row[4]) ? row[4] : 0;
-        const glossary = extractGlossaryLines(row[5]);
-        if (glossary.length === 0) continue;
+        const display = parseStructuredDisplay(row[5]);
+        const glossary = display
+          ? buildFlatGlossaryFromDisplay(display)
+          : extractGlossaryLines(row[5]);
+        if (glossary.length === 0 && !display) continue;
 
         const compact: CompactTermEntry = [
           expression,
@@ -584,6 +1023,7 @@ export async function importYomitanDictionaryZip(
           rules,
           score,
           glossary,
+          display ?? undefined,
         ];
         addTerm(expression, compact);
         if (reading && reading !== expression) {
@@ -725,6 +1165,7 @@ export async function importYomitanDictionaryZip(
     enabled: true,
     priority: nextPriority,
     kind,
+    supportsStructured: termCount > 0,
     importedAt: Date.now(),
   };
 
@@ -734,6 +1175,17 @@ export async function importYomitanDictionaryZip(
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error ?? new Error('Gagal menyimpan info kamus.'));
   });
+
+  if (replacingDict && replacingDict.id !== dictId) {
+    await deleteStoreEntriesByDict(db, STORE_TERMS, replacingDict.id);
+    await deleteStoreEntriesByDict(db, STORE_META, replacingDict.id);
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_DICTS, 'readwrite');
+      tx.objectStore(STORE_DICTS).delete(replacingDict.id);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error('Gagal membersihkan kamus lama.'));
+    });
+  }
 
   onProgress?.({
     phase: 'done',
@@ -1155,8 +1607,8 @@ export async function lookupWordInDictionaries(
       const dict = enabledById.get(row.dictId);
       if (!dict) continue;
       for (const tuple of row.v) {
-        const [expression, reading, tagsRaw, rulesRaw, score, glossary] = tuple;
-        const dedupeKey = `${dict.id}|${expression}|${reading}|${glossary[0] ?? ''}`;
+        const [expression, reading, tagsRaw, rulesRaw, score, glossary, display] = tuple;
+        const dedupeKey = `${dict.id}|${expression}|${reading}|${glossary[0] ?? display?.info[0]?.text ?? ''}`;
         if (seenEntryKey.has(dedupeKey)) continue;
         seenEntryKey.add(dedupeKey);
         pitchQueryKeys.add(expression);
@@ -1167,10 +1619,23 @@ export async function lookupWordInDictionaries(
           dictId: dict.id,
           dictTitle: dict.title,
           dictPriority: dict.priority,
-          tags: tagsRaw ? tagsRaw.split(/\s+/).filter(Boolean).slice(0, 6) : [],
-          rules: rulesRaw ? rulesRaw.split(/\s+/).filter(Boolean).slice(0, 6) : [],
+          tags: tagsRaw
+            ? tagsRaw
+                .split(/ +/)
+                .map((t) => cleanDictDisplayText(t))
+                .filter(Boolean)
+                .slice(0, 6)
+            : [],
+          rules: rulesRaw
+            ? rulesRaw
+                .split(/ +/)
+                .map((t) => cleanDictDisplayText(t))
+                .filter(Boolean)
+                .slice(0, 6)
+            : [],
           score,
           glossary,
+          display,
           pitches: [],
           freqs: [],
           deinflectNote:

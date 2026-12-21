@@ -10,7 +10,11 @@ import {
 import { buildMoraPitchDiagram } from '../lib/japaneseTextAnalyzer';
 import { resolvePhiliaWordAudioUrl } from '../lib/philiaAudio';
 import type { VocabStatus } from '../lib/vocabTrackerStore';
-import type { DictLookupResult } from '../lib/yomitanDictStore';
+import type {
+  DictDisplayData,
+  DictLookupEntry,
+  DictLookupResult,
+} from '../lib/yomitanDictStore';
 
 export interface ActiveDictLookup {
   result: DictLookupResult;
@@ -23,6 +27,7 @@ interface ReaderDictPopupProps {
   panelClassName: string;
   subtleBtnClass: string;
   mutedTextClass: string;
+  isDark?: boolean;
   onSetStatus: (lemma: string, status: VocabStatus) => void;
   onSpeakWord: (text: string) => void;
   onAskAi?: (sentence: string) => void;
@@ -52,11 +57,411 @@ const STATUS_ACTIONS: Array<{
   },
 ];
 
+const FLAT_SECTION_LABELS = [
+  'Konsep',
+  'Catatan',
+  'Kolokasi',
+  'Ungkapan',
+  'Contoh',
+  'Bentuk',
+  'Sinonim',
+  'Antonim',
+  'Lihat juga',
+  'Referensi',
+  'Keterangan',
+  'Catatan penggunaan',
+  'Lainnya',
+];
+
+const KNOWN_TAG_TOKENS = [
+  'adverbia',
+  'adjektiva',
+  'verba',
+  'nomina',
+  'partikel',
+  'kata',
+  'sifat',
+  'kerja',
+  'benda',
+  'keterangan',
+  'pronomina',
+  'numeralia',
+  'konjungsi',
+  'interjeksi',
+  'prefiks',
+  'sufiks',
+  'transitif',
+  'intransitif',
+  'ichidan',
+  'godan',
+  'taru',
+  'suru',
+  'na',
+  'no',
+  'to',
+].sort((a, b) => b.length - a.length);
+
+type FlatBlock =
+  | { kind: 'info'; label: string; text: string }
+  | { kind: 'note'; label: string; text: string }
+  | { kind: 'glosses'; items: string[] }
+  | { kind: 'example'; ja: string; translation?: string };
+
+function cleanLine(value: string): string {
+  return value.replace(/[\u00a0\s]+/g, ' ').trim();
+}
+
+function hasJapanese(value: string): boolean {
+  return /[\u3040-\u30ff\u3400-\u9fff]/.test(value);
+}
+
+function segmentKnownTags(line: string): string[] | null {
+  const compact = line.toLowerCase().replace(/[\s-]+/g, '');
+  if (!compact || !/^[a-z]+$/.test(compact)) return null;
+  const tokens: string[] = [];
+  let i = 0;
+  while (i < compact.length) {
+    const match = KNOWN_TAG_TOKENS.find((token) => compact.startsWith(token, i));
+    if (!match) return null;
+    tokens.push(match);
+    i += match.length;
+  }
+  if (tokens.length < 2) return null;
+  return Array.from(new Set(tokens));
+}
+
+function splitFlatLabel(
+  line: string
+): { label: string; rest: string } | null {
+  const lower = line.toLowerCase();
+  for (const label of FLAT_SECTION_LABELS) {
+    const ll = label.toLowerCase();
+    if (lower === ll) return { label, rest: '' };
+    if (lower.startsWith(`${ll} `)) {
+      return { label, rest: line.slice(label.length).trim() };
+    }
+  }
+  return null;
+}
+
+function buildFlatBlocks(lines: string[]): FlatBlock[] {
+  const blocks: FlatBlock[] = [];
+  let pendingLabel: string | null = null;
+  let glossBuffer: string[] = [];
+
+  const flushGlosses = () => {
+    if (glossBuffer.length > 0) {
+      blocks.push({ kind: 'glosses', items: glossBuffer });
+      glossBuffer = [];
+    }
+  };
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = cleanLine(lines[i]);
+    if (!line || line === '·' || line === ',' || line === ';') continue;
+
+    // Baris tag POS yang tergabung tanpa spasi dari parser lama: buang.
+    if (segmentKnownTags(line)) continue;
+
+    const labelPart = splitFlatLabel(line);
+    if (labelPart) {
+      flushGlosses();
+      if (labelPart.rest) {
+        blocks.push({
+          kind: labelPart.label === 'Konsep' ? 'info' : 'note',
+          label: labelPart.label,
+          text: labelPart.rest,
+        });
+      } else {
+        pendingLabel = labelPart.label;
+      }
+      continue;
+    }
+
+    if (pendingLabel) {
+      flushGlosses();
+      blocks.push({
+        kind: pendingLabel === 'Konsep' ? 'info' : 'note',
+        label: pendingLabel,
+        text: line,
+      });
+      pendingLabel = null;
+      continue;
+    }
+
+    const nextLine = i + 1 < lines.length ? cleanLine(lines[i + 1]) : '';
+    if (
+      hasJapanese(line) &&
+      /[。！？]$/.test(line) &&
+      line.length >= 8 &&
+      nextLine &&
+      !hasJapanese(nextLine) &&
+      !splitFlatLabel(nextLine) &&
+      !segmentKnownTags(nextLine)
+    ) {
+      flushGlosses();
+      blocks.push({
+        kind: 'example',
+        ja: line,
+        translation: nextLine.replace(/\s*\[\d+\]\s*$/, ''),
+      });
+      i += 1;
+      continue;
+    }
+
+    glossBuffer.push(line);
+  }
+  flushGlosses();
+  return blocks;
+}
+
+function getEntrySummary(entry: DictLookupEntry): string {
+  const display = entry.display;
+  if (display) {
+    const first = display.senses.flatMap((s) => s.glosses).slice(0, 2);
+    if (first.length > 0) return first.join(' · ');
+  }
+  const blocks = buildFlatBlocks(entry.glossary);
+  const glosses = blocks
+    .filter((b): b is Extract<FlatBlock, { kind: 'glosses' }> => b.kind === 'glosses')
+    .flatMap((b) => b.items)
+    .slice(0, 2);
+  return glosses.join(' · ');
+}
+
+function Pill({
+  children,
+  variant = 'neutral',
+  title,
+}: {
+  children: React.ReactNode;
+  variant?:
+    | 'neutral'
+    | 'dict'
+    | 'priority'
+    | 'freq'
+    | 'pos'
+    | 'pitch'
+    | 'deinflect'
+    | 'xref';
+  title?: string;
+}) {
+  return (
+    <span
+      className={`philia-dict-pill is-${variant}`}
+      title={title}
+    >
+      {children}
+    </span>
+  );
+}
+
+function PitchBlock({
+  reading,
+  pitchNum,
+  diagram,
+}: {
+  reading: string;
+  pitchNum: number;
+  diagram: ReturnType<typeof buildMoraPitchDiagram>;
+}) {
+  if (diagram.length === 0) return null;
+  return (
+    <div className="philia-dict-pitch">
+      <div className="philia-dict-pitch-head">
+        <span className="philia-dict-section-label">Pitch Accent</span>
+        <span className="philia-dict-pitch-value">
+          {reading} <span className="philia-dict-pitch-num">[{pitchNum}]</span>
+        </span>
+      </div>
+      <div className="philia-dict-pitch-track">
+        {diagram.map((step, idx) => (
+          <div
+            key={`${step.mora}-${idx}`}
+            className={`philia-dict-mora ${step.high ? 'is-high' : 'is-low'} ${
+              step.dropAfter ? 'is-drop' : ''
+            }`}
+          >
+            <span className="philia-dict-mora-bar" />
+            <span className="philia-dict-mora-text">{step.mora}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function NoteBlock({
+  label,
+  text,
+  variant = 'note',
+}: {
+  label?: string;
+  text: string;
+  variant?: 'note' | 'info';
+}) {
+  return (
+    <div className={`philia-dict-note is-${variant}`}>
+      {label && <span className="philia-dict-section-label">{label}</span>}
+      <p>{text}</p>
+    </div>
+  );
+}
+
+function ExampleBlock({ ja, id }: { ja: string; id?: string }) {
+  return (
+    <div className="philia-dict-example">
+      <div className="philia-dict-example-ja">{ja}</div>
+      {id && <div className="philia-dict-example-id">{id}</div>}
+    </div>
+  );
+}
+
+function StructuredEntryBody({ display }: { display: DictDisplayData }) {
+  return (
+    <div className="philia-dict-body">
+      {display.info.map((info, idx) => (
+        <NoteBlock
+          key={`info-${idx}`}
+          label={info.label}
+          text={info.text}
+          variant="info"
+        />
+      ))}
+
+      {display.senses.map((sense, idx) => (
+        <div key={`sense-${idx}`} className="philia-dict-sense">
+          {sense.tags.length > 0 && (
+            <div className="philia-dict-chip-row">
+              {sense.tags.map((tag) => (
+                <Pill key={tag} variant="pos">
+                  {tag}
+                </Pill>
+              ))}
+            </div>
+          )}
+          {sense.glosses.length > 0 && (
+            <ul className="philia-dict-glosses">
+              {sense.glosses.map((gloss, gIdx) => (
+                <li key={`${idx}-${gIdx}`}>{gloss}</li>
+              ))}
+            </ul>
+          )}
+          {sense.notes.map((note, nIdx) => (
+            <NoteBlock
+              key={`note-${idx}-${nIdx}`}
+              label={note.label}
+              text={note.text}
+            />
+          ))}
+          {sense.examples.map((example, eIdx) => (
+            <ExampleBlock
+              key={`ex-${idx}-${eIdx}`}
+              ja={example.ja}
+              id={example.id}
+            />
+          ))}
+          {sense.xrefs.length > 0 && (
+            <div className="philia-dict-xrefs">
+              {sense.xrefs.map((xref, xIdx) => (
+                <span key={`xref-${idx}-${xIdx}`} className="philia-dict-xref">
+                  {xref}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      ))}
+
+      {display.notes.map((note, idx) => (
+        <NoteBlock
+          key={`top-note-${idx}`}
+          label={note.label}
+          text={note.text}
+        />
+      ))}
+      {display.examples.map((example, idx) => (
+        <ExampleBlock
+          key={`top-ex-${idx}`}
+          ja={example.ja}
+          id={example.id}
+        />
+      ))}
+      {display.xrefs.length > 0 && (
+        <div className="philia-dict-xrefs">
+          {display.xrefs.map((xref, idx) => (
+            <span key={`top-xref-${idx}`} className="philia-dict-xref">
+              {xref}
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function FlatEntryBody({ lines }: { lines: string[] }) {
+  const blocks = buildFlatBlocks(lines);
+  if (blocks.length === 0) {
+    return (
+      <div className="philia-dict-body">
+        <ul className="philia-dict-glosses">
+          {lines.map((line, idx) => (
+            <li key={idx}>{line}</li>
+          ))}
+        </ul>
+      </div>
+    );
+  }
+  return (
+    <div className="philia-dict-body">
+      {blocks.map((block, idx) => {
+        if (block.kind === 'info') {
+          return (
+            <NoteBlock
+              key={`flat-info-${idx}`}
+              label={block.label}
+              text={block.text}
+              variant="info"
+            />
+          );
+        }
+        if (block.kind === 'note') {
+          return (
+            <NoteBlock
+              key={`flat-note-${idx}`}
+              label={block.label}
+              text={block.text}
+            />
+          );
+        }
+        if (block.kind === 'glosses') {
+          return (
+            <ul key={`flat-gloss-${idx}`} className="philia-dict-glosses">
+              {block.items.map((item, iIdx) => (
+                <li key={iIdx}>{item}</li>
+              ))}
+            </ul>
+          );
+        }
+        return (
+          <ExampleBlock
+            key={`flat-ex-${idx}`}
+            ja={block.ja}
+            id={block.translation}
+          />
+        );
+      })}
+    </div>
+  );
+}
+
 export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
   lookup,
   panelClassName,
   subtleBtnClass,
   mutedTextClass,
+  isDark = true,
   onSetStatus,
   onSpeakWord,
   onAskAi,
@@ -87,6 +492,10 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
   }, []);
 
   const topEntry = lookup.result.entries[0];
+  const primaryWord =
+    topEntry?.expression || lookup.result.queryText;
+  const primaryReading = topEntry?.reading || '';
+  const primarySummary = topEntry ? getEntrySummary(topEntry) : '';
 
   const handleSpeak = async () => {
     const wordText = topEntry?.expression || lookup.result.matchedText || lookup.result.queryText;
@@ -117,59 +526,72 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
 
   const vw = typeof window !== 'undefined' ? window.innerWidth : 1024;
   const vh = typeof window !== 'undefined' ? window.innerHeight : 768;
-  const popWidth = Math.min(390, vw - 20);
-  const popMaxHeight = Math.min(430, Math.max(240, vh - 80));
-  const preferBelow = lookup.anchorRect.bottom + popMaxHeight + 16 < vh;
-  const top = preferBelow
-    ? Math.min(vh - popMaxHeight - 12, lookup.anchorRect.bottom + 8)
-    : Math.max(12, lookup.anchorRect.top - popMaxHeight - 8);
+  const isMobile = vw < 640;
+  const popWidth = isMobile ? vw - 16 : Math.min(440, vw - 20);
+  const popMaxHeight = isMobile
+    ? Math.min(560, Math.max(280, Math.round(vh * 0.68)))
+    : Math.min(520, Math.max(280, vh - 80));
+  const preferBelow =
+    lookup.anchorRect.bottom < vh * 0.56 &&
+    lookup.anchorRect.bottom + 140 < vh;
+  const rawTop = preferBelow
+    ? lookup.anchorRect.bottom + 10
+    : lookup.anchorRect.top - popMaxHeight - 10;
+  const top = Math.max(10, Math.min(vh - popMaxHeight - 10, rawTop));
   const left = Math.max(
-    10,
+    8,
     Math.min(
-      vw - popWidth - 10,
+      vw - popWidth - 8,
       lookup.anchorRect.left + lookup.anchorRect.width / 2 - popWidth / 2
     )
   );
-
-  const primaryWord = topEntry?.expression || lookup.result.queryText;
 
   return (
     <div
       data-testid="reader-dict-popup"
       data-reader-dict-popup="true"
+      data-tone={isDark ? 'dark' : 'light'}
       onClick={(e) => e.stopPropagation()}
       onWheel={(e) => e.stopPropagation()}
       style={{ top, left, width: popWidth, maxHeight: popMaxHeight }}
-      className={`fixed z-[135] rounded-2xl border shadow-2xl flex flex-col overflow-hidden animate-scale-in ${panelClassName}`}
+      className={`philia-dict-popup fixed z-[135] flex flex-col overflow-hidden animate-scale-in ${panelClassName}`}
     >
-      {/* Header */}
-      <div className="px-3.5 py-2.5 border-b border-current/12 flex items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-2 min-w-0">
-          <BookOpen className="w-4 h-4 text-sky-400 shrink-0" />
-          <div className="min-w-0">
-            <div className="text-[12px] font-extrabold truncate">
-              {lookup.result.matchedText || lookup.result.queryText}
+      {/* Header ala Hachidori: bacaan, kata, ringkasan arti, aksi */}
+      <div className="philia-dict-head shrink-0">
+        <div className="philia-dict-head-main">
+          <div className="philia-dict-head-title">
+            <BookOpen className="philia-dict-head-icon" />
+            <div className="min-w-0">
+              {primaryReading && primaryReading !== primaryWord && (
+                <div className="philia-dict-head-reading">{primaryReading}</div>
+              )}
+              <div className="philia-dict-head-line">
+                <span className="philia-dict-head-word">{primaryWord}</span>
+                {primarySummary && (
+                  <span className="philia-dict-head-summary">{primarySummary}</span>
+                )}
+              </div>
             </div>
-            <div className={`text-[10px] leading-none mt-0.5 ${mutedTextClass}`}>
-              {lookup.result.entries.length > 0
-                ? `${lookup.result.entries.length} entri · ${lookup.result.elapsedMs}ms`
-                : 'Kamus Offline'}
-            </div>
+          </div>
+          <div className="philia-dict-head-meta">
+            {lookup.result.entries.length > 0
+              ? `${lookup.result.entries.length} entri · ${lookup.result.elapsedMs}ms`
+              : 'Kamus Offline'}
           </div>
         </div>
 
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="philia-dict-head-actions">
           <button
             type="button"
             disabled={audioLoading}
             onClick={() => void handleSpeak()}
             title="Dengarkan pelafalan"
-            className={`p-1.5 rounded-lg border cursor-pointer disabled:opacity-60 ${subtleBtnClass}`}
+            className="philia-dict-icon-btn"
           >
             {audioLoading ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              <Loader2 className="w-4 h-4 animate-spin" />
             ) : (
-              <Volume2 className="w-3.5 h-3.5" />
+              <Volume2 className="w-4 h-4" />
             )}
           </button>
           {onAskAi && (
@@ -180,16 +602,16 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
                 onClose();
               }}
               title="Tanya AI kata ini"
-              className="p-1.5 rounded-lg bg-violet-500/20 border border-violet-400/35 text-violet-300 cursor-pointer"
+              className="philia-dict-icon-btn is-ai"
             >
-              <Sparkles className="w-3.5 h-3.5" />
+              <Sparkles className="w-4 h-4" />
             </button>
           )}
           <button
             type="button"
             onClick={onClose}
             aria-label="Tutup popup kamus"
-            className="p-1 rounded-lg opacity-70 hover:opacity-100 cursor-pointer"
+            className="philia-dict-icon-btn is-close"
           >
             <X className="w-4 h-4" />
           </button>
@@ -197,12 +619,12 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
       </div>
 
       {/* Scrollable entries */}
-      <div className="flex-1 min-h-0 overflow-y-auto px-3.5 py-2.5 space-y-3">
+      <div className="philia-dict-scroll flex-1 min-h-0 overflow-y-auto">
         {lookup.result.entries.length === 0 ? (
-          <div className="py-5 text-center space-y-2.5">
-            <div className={`text-xs ${mutedTextClass}`}>
+          <div className="philia-dict-empty">
+            <p className={mutedTextClass}>
               Tidak ditemukan entri untuk 「<strong>{lookup.result.queryText}</strong>」 di kamus yang terpasang.
-            </div>
+            </p>
             <div className="flex items-center justify-center gap-2">
               <button
                 type="button"
@@ -229,99 +651,73 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
               typeof pitchNum === 'number'
                 ? buildMoraPitchDiagram(entry.reading || entry.expression, pitchNum)
                 : [];
+            const isPriorityTag = (t: string) =>
+              t.includes('★') || /prioritas|priority|popular/i.test(t);
             return (
-              <div
+              <article
                 key={`${entry.dictId}-${entry.expression}-${entry.reading}-${idx}`}
-                className="space-y-1.5 pb-3 border-b border-current/12 last:border-b-0 last:pb-0"
+                className="philia-dict-entry"
               >
-                <div className="flex items-start justify-between gap-2">
+                <div className="philia-dict-entry-head">
                   <div className="min-w-0">
                     {entry.reading && entry.reading !== entry.expression && (
-                      <div className={`text-[11px] leading-tight font-medium ${mutedTextClass}`}>
+                      <div className="philia-dict-entry-reading">
                         {entry.reading}
                       </div>
                     )}
-                    <div
-                      className="text-[19px] font-black leading-snug tracking-tight"
-                      style={{
-                        fontFamily:
-                          "'Noto Sans JP', 'BIZ UDPGothic', 'Hiragino Sans', 'Yu Gothic UI', sans-serif",
-                      }}
-                    >
+                    <div className="philia-dict-entry-word">
                       {entry.expression}
                     </div>
                   </div>
-                  <div className="flex flex-col items-end gap-1 shrink-0 pt-0.5">
-                    <span className="px-1.5 py-0.5 rounded-md bg-sky-500/15 border border-sky-400/25 text-sky-300 text-[9.5px] font-extrabold max-w-[130px] truncate">
+                  <div className="philia-dict-entry-badges">
+                    <Pill variant="dict" title={entry.dictTitle}>
                       {entry.dictTitle}
-                    </span>
+                    </Pill>
                     {entry.deinflectNote && (
-                      <span className="px-1.5 py-0.5 rounded-md bg-amber-500/15 border border-amber-400/25 text-amber-300 text-[9.5px] font-bold">
-                        ← {entry.deinflectNote}
-                      </span>
+                      <Pill variant="deinflect">← {entry.deinflectNote}</Pill>
                     )}
                   </div>
                 </div>
 
-                {/* Tags, freq & pitch accent */}
-                {(entry.tags.length > 0 || entry.freqs.length > 0 || entry.pitches.length > 0) && (
-                  <div className="flex flex-wrap items-center gap-1">
-                    {entry.pitches.slice(0, 3).map((p) => (
-                      <span
-                        key={p}
-                        className="px-1.5 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-400/25 text-emerald-300 text-[10px] font-mono font-bold"
+                {(entry.tags.length > 0 ||
+                  entry.rules.length > 0 ||
+                  entry.freqs.length > 0) && (
+                  <div className="philia-dict-chip-row">
+                    {entry.tags.map((tag, tIdx) => (
+                      <Pill
+                        key={`tag-${tIdx}`}
+                        variant={isPriorityTag(tag) ? 'priority' : 'neutral'}
                       >
-                        [{p}]
-                      </span>
+                        {tag}
+                      </Pill>
                     ))}
-                    {entry.freqs.map((f) => (
-                      <span
-                        key={f}
-                        className="px-1.5 py-0.5 rounded-md bg-indigo-500/15 border border-indigo-400/25 text-indigo-300 text-[10px] font-bold"
-                      >
-                        {f}
-                      </span>
+                    {entry.rules.map((rule, rIdx) => (
+                      <Pill key={`rule-${rIdx}`} variant="pos">
+                        {rule}
+                      </Pill>
                     ))}
-                    {entry.tags.slice(0, 4).map((t) => (
-                      <span
-                        key={t}
-                        className="px-1.5 py-0.5 rounded-md bg-current/10 text-[9.5px] font-bold opacity-80"
-                      >
-                        {t}
-                      </span>
+                    {entry.freqs.map((freq, fIdx) => (
+                      <Pill key={`freq-${fIdx}`} variant="freq">
+                        {freq}
+                      </Pill>
                     ))}
                   </div>
                 )}
 
-                {diagram.length > 0 && (
-                  <div className="flex items-end gap-0.5 overflow-x-auto py-0.5">
-                    {diagram.map((step, sIdx) => (
-                      <div
-                        key={`${step.mora}-${sIdx}`}
-                        className="flex flex-col items-center min-w-[1.1rem]"
-                      >
-                        <div
-                          className={`w-full h-2.5 border-emerald-400 ${
-                            step.high ? 'border-t-2' : 'border-b-2 opacity-60'
-                          } ${step.dropAfter ? 'border-r-2' : ''}`}
-                        />
-                        <span className="text-[10px] font-bold leading-none mt-0.5">
-                          {step.mora}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
+                {diagram.length > 0 && typeof pitchNum === 'number' && (
+                  <PitchBlock
+                    reading={entry.reading || entry.expression}
+                    pitchNum={pitchNum}
+                    diagram={diagram}
+                  />
                 )}
 
-                {/* Glossary definitions */}
-                <ul className="space-y-1 pl-4 list-disc text-[12.5px] leading-relaxed">
-                  {entry.glossary.map((line, gIdx) => (
-                    <li key={gIdx} className="opacity-95">
-                      {line}
-                    </li>
-                  ))}
-                </ul>
-              </div>
+                {entry.display ? (
+                  <StructuredEntryBody display={entry.display} />
+                ) : (
+                  <FlatEntryBody lines={entry.glossary} />
+                )}
+              </article>
             );
           })
         )}
@@ -329,14 +725,17 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
 
       {/* Footer actions */}
       {topEntry && (
-        <div className="px-3.5 py-2 border-t border-current/12 flex items-center justify-between gap-2 shrink-0 bg-black/15">
-          <div className="flex items-center gap-1">
+        <div className="philia-dict-foot shrink-0">
+          <div className="philia-dict-status-group">
+            <span className={`philia-dict-foot-label ${mutedTextClass}`}>
+              Tandai
+            </span>
             {STATUS_ACTIONS.map((btn) => (
               <button
                 key={btn.id}
                 type="button"
                 onClick={() => onSetStatus(primaryWord, btn.id)}
-                className={`px-2 py-1 rounded-lg text-[10px] font-extrabold border transition cursor-pointer ${
+                className={`px-2.5 py-1 rounded-lg text-[10.5px] font-extrabold border transition cursor-pointer ${
                   lookup.selectedStatus === btn.id
                     ? btn.activeClass
                     : subtleBtnClass
@@ -350,7 +749,7 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
             href={`https://jisho.org/search/${encodeURIComponent(primaryWord)}`}
             target="_blank"
             rel="noopener noreferrer"
-            className="px-2.5 py-1 rounded-lg bg-sky-500 text-slate-950 text-[10.5px] font-extrabold inline-flex items-center gap-1 shrink-0"
+            className="philia-dict-jisho"
           >
             <Search className="w-3 h-3" />
             <span>Jisho</span>

@@ -11464,6 +11464,7 @@ export const JapaneseNovelReaderModal: React.FC<
           panelClassName={themeStyle.panel}
           subtleBtnClass={themeStyle.subtleBtn}
           mutedTextClass={themeStyle.mutedText}
+          isDark={customPalette.isDark}
           onSetStatus={(lemma, st) => {
             setWordVocabStatus(lemma, st);
             setActiveDictLookup((prev) =>
