@@ -5446,8 +5446,11 @@ export const JapaneseNovelReaderModal: React.FC<
           const pending = await hasPendingBuiltinDictionaries();
           if (!pending || cancelled) return;
           toast.loading('Menyiapkan kamus bawaan...', { id: toastId });
+          let lastToastAt = 0;
           const installed = await ensureBuiltinDictionaries((p) => {
-            if (!cancelled) {
+            const now = Date.now();
+            if (!cancelled && now - lastToastAt > 450) {
+              lastToastAt = now;
               toast.loading(p.message, { id: toastId });
             }
           });

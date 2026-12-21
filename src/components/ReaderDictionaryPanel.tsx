@@ -4,6 +4,7 @@ import {
   ArrowUp,
   BookOpen,
   ChevronDown,
+  Download,
   Loader2,
   Palette,
   RotateCcw,
@@ -13,6 +14,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import {
+  BUILTIN_DICTIONARIES,
   DEFAULT_DICT_POPUP_PREFS,
   DICT_UPDATED_EVENT,
   deleteInstalledDictionary,
@@ -224,8 +226,13 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
         const pending = await hasPendingBuiltinDictionaries();
         if (!pending || cancelled) return;
         toast.loading('Menyiapkan kamus bawaan...', { id: toastId });
+        let lastToastAt = 0;
         const installed = await ensureBuiltinDictionaries((p) => {
-          if (!cancelled) toast.loading(p.message, { id: toastId });
+          const now = Date.now();
+          if (!cancelled && now - lastToastAt > 450) {
+            lastToastAt = now;
+            toast.loading(p.message, { id: toastId });
+          }
         });
         if (cancelled) return;
         if (installed.length > 0) {
@@ -297,6 +304,52 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
   };
 
   const enabledTermCount = dicts.filter((d) => d.enabled && d.termCount > 0).length;
+  const missingBuiltins = BUILTIN_DICTIONARIES.filter(
+    (spec) =>
+      !dicts.some(
+        (d) => d.title.trim().toLowerCase() === spec.title.trim().toLowerCase()
+      )
+  );
+
+  const handleInstallBuiltin = async () => {
+    if (importing) return;
+    setImporting(true);
+    const toastId = 'philia-builtin-dicts';
+    let lastToastAt = 0;
+    try {
+      toast.loading('Menyiapkan kamus bawaan...', { id: toastId });
+      const installed = await ensureBuiltinDictionaries(
+        (p) => {
+          setImportProgress(p);
+          const now = Date.now();
+          if (now - lastToastAt > 450) {
+            lastToastAt = now;
+            toast.loading(p.message, { id: toastId });
+          }
+        },
+        { force: true }
+      );
+      if (installed.length > 0) {
+        toast.success('Kamus bawaan siap dipakai!', {
+          id: toastId,
+          duration: 4000,
+        });
+      } else {
+        toast.dismiss(toastId);
+      }
+      await refreshDicts();
+    } catch (err: unknown) {
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : 'Gagal memasang kamus bawaan.',
+        { id: toastId, duration: 5000 }
+      );
+    } finally {
+      setImporting(false);
+      window.setTimeout(() => setImportProgress(null), 1200);
+    }
+  };
 
   return (
     <div className="space-y-4">
@@ -312,6 +365,7 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
           tinggal pakai. Bisa juga upload <strong>.zip</strong> kamus Yomitan
           lain (JMdict, kamus Jepang–Jepang, Pitch Accent). Disimpan permanen
           di browser ini — cepat &amp; tanpa kuota internet setelah terpasang.
+          Pengaturan kamus &amp; tampilan popup otomatis tersinkron ke akun.
         </p>
       </div>
 
@@ -364,6 +418,24 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
         <div className={`text-[10.5px] ${themeStyle.mutedText}`}>
           Jangan di-unzip — pilih langsung file <code>.zip</code> Yomitan/Hachidori.
         </div>
+
+        {missingBuiltins.length > 0 && (
+          <button
+            type="button"
+            disabled={importing}
+            onClick={() => void handleInstallBuiltin()}
+            className={`w-full py-2 px-3 rounded-xl border text-[11px] font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 ${themeStyle.subtleBtn}`}
+          >
+            {importing ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Download className="w-3.5 h-3.5" />
+            )}
+            <span>
+              Pasang Kamus Bawaan ({missingBuiltins.map((m) => m.title).join(', ')})
+            </span>
+          </button>
+        )}
 
         {importProgress && (
           <div className="pt-1 space-y-1 text-left">

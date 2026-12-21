@@ -1,4 +1,5 @@
 import { katakanaToHiragana } from './japaneseCoreLexicon';
+import { isSupabaseConfigured, supabase } from './supabase';
 
 export const DICT_DB_NAME = 'philia_yomitan_dict_db';
 const DICT_DB_VERSION = 1;
@@ -193,116 +194,185 @@ export interface DictImportProgress {
   entriesSoFar: number;
 }
 
+const DICT_PREFS_UPDATED_AT_KEY = 'philia_dict_prefs_updated_at_v1';
+
+function normalizeDictPrefs(input: unknown): DictPrefs {
+  const parsed = (
+    input && typeof input === 'object' ? input : {}
+  ) as Partial<DictPrefs> & {
+    popup?: Partial<DictPopupPrefs>;
+  };
+  const trigger: DictLookupTrigger =
+    parsed.lookupTrigger === 'click' ||
+    parsed.lookupTrigger === 'shift-hover' ||
+    parsed.lookupTrigger === 'hover' ||
+    parsed.lookupTrigger === 'off'
+      ? parsed.lookupTrigger
+      : DEFAULT_DICT_PREFS.lookupTrigger;
+  const maxResults =
+    typeof parsed.maxResults === 'number' && Number.isFinite(parsed.maxResults)
+      ? Math.min(30, Math.max(4, Math.round(parsed.maxResults)))
+      : DEFAULT_DICT_PREFS.maxResults;
+  const rawPopup = (
+    parsed.popup && typeof parsed.popup === 'object' ? parsed.popup : {}
+  ) as Partial<DictPopupPrefs>;
+  const clampInt = (value: unknown, min: number, max: number, fallback: number) =>
+    typeof value === 'number' && Number.isFinite(value)
+      ? Math.min(max, Math.max(min, Math.round(value)))
+      : fallback;
+  const bool = (value: unknown, fallback: boolean) =>
+    typeof value === 'boolean' ? value : fallback;
+  const popup: DictPopupPrefs = {
+    theme:
+      rawPopup.theme === 'dark' || rawPopup.theme === 'light' || rawPopup.theme === 'auto'
+        ? rawPopup.theme
+        : DEFAULT_DICT_POPUP_PREFS.theme,
+    widthPx: clampInt(rawPopup.widthPx, 320, 760, DEFAULT_DICT_POPUP_PREFS.widthPx),
+    heightPx: clampInt(rawPopup.heightPx, 240, 800, DEFAULT_DICT_POPUP_PREFS.heightPx),
+    textScalePercent: clampInt(
+      rawPopup.textScalePercent,
+      85,
+      150,
+      DEFAULT_DICT_POPUP_PREFS.textScalePercent
+    ),
+    wordScalePercent: clampInt(
+      rawPopup.wordScalePercent,
+      100,
+      260,
+      DEFAULT_DICT_POPUP_PREFS.wordScalePercent
+    ),
+    opacityPercent: clampInt(
+      rawPopup.opacityPercent,
+      55,
+      100,
+      DEFAULT_DICT_POPUP_PREFS.opacityPercent
+    ),
+    glossaryLayout:
+      rawPopup.glossaryLayout === 'compact' ? 'compact' : 'default',
+    showSummary: bool(rawPopup.showSummary, DEFAULT_DICT_POPUP_PREFS.showSummary),
+    summaryCount: clampInt(
+      rawPopup.summaryCount,
+      1,
+      4,
+      DEFAULT_DICT_POPUP_PREFS.summaryCount
+    ),
+    hideGrammarTags: bool(
+      rawPopup.hideGrammarTags,
+      DEFAULT_DICT_POPUP_PREFS.hideGrammarTags
+    ),
+    showPitchGraph: bool(
+      rawPopup.showPitchGraph,
+      DEFAULT_DICT_POPUP_PREFS.showPitchGraph
+    ),
+    showPitchText: bool(rawPopup.showPitchText, DEFAULT_DICT_POPUP_PREFS.showPitchText),
+    showPitchNumber: bool(
+      rawPopup.showPitchNumber,
+      DEFAULT_DICT_POPUP_PREFS.showPitchNumber
+    ),
+    customCss:
+      typeof rawPopup.customCss === 'string' ? rawPopup.customCss.slice(0, 8000) : '',
+    watermarkEnabled: bool(
+      rawPopup.watermarkEnabled,
+      DEFAULT_DICT_POPUP_PREFS.watermarkEnabled
+    ),
+    watermarkUrl:
+      typeof rawPopup.watermarkUrl === 'string'
+        ? rawPopup.watermarkUrl.trim().slice(0, 2000)
+        : DEFAULT_DICT_POPUP_PREFS.watermarkUrl,
+    watermarkSizePx: clampInt(
+      rawPopup.watermarkSizePx,
+      120,
+      640,
+      DEFAULT_DICT_POPUP_PREFS.watermarkSizePx
+    ),
+    watermarkOpacityPercent: clampInt(
+      rawPopup.watermarkOpacityPercent,
+      0,
+      100,
+      DEFAULT_DICT_POPUP_PREFS.watermarkOpacityPercent
+    ),
+  };
+  return { lookupTrigger: trigger, maxResults, popup };
+}
+
 export function loadDictPrefs(): DictPrefs {
   try {
     const raw = localStorage.getItem(DICT_PREFS_KEY);
     if (!raw) return DEFAULT_DICT_PREFS;
-    const parsed = JSON.parse(raw) as Partial<DictPrefs> & {
-      popup?: Partial<DictPopupPrefs>;
-    };
-    const trigger: DictLookupTrigger =
-      parsed.lookupTrigger === 'click' ||
-      parsed.lookupTrigger === 'shift-hover' ||
-      parsed.lookupTrigger === 'hover' ||
-      parsed.lookupTrigger === 'off'
-        ? parsed.lookupTrigger
-        : DEFAULT_DICT_PREFS.lookupTrigger;
-    const maxResults =
-      typeof parsed.maxResults === 'number' && Number.isFinite(parsed.maxResults)
-        ? Math.min(30, Math.max(4, Math.round(parsed.maxResults)))
-        : DEFAULT_DICT_PREFS.maxResults;
-    const rawPopup = (
-      parsed.popup && typeof parsed.popup === 'object' ? parsed.popup : {}
-    ) as Partial<DictPopupPrefs>;
-    const clampInt = (value: unknown, min: number, max: number, fallback: number) =>
-      typeof value === 'number' && Number.isFinite(value)
-        ? Math.min(max, Math.max(min, Math.round(value)))
-        : fallback;
-    const bool = (value: unknown, fallback: boolean) =>
-      typeof value === 'boolean' ? value : fallback;
-    const popup: DictPopupPrefs = {
-      theme:
-        rawPopup.theme === 'dark' || rawPopup.theme === 'light' || rawPopup.theme === 'auto'
-          ? rawPopup.theme
-          : DEFAULT_DICT_POPUP_PREFS.theme,
-      widthPx: clampInt(rawPopup.widthPx, 320, 760, DEFAULT_DICT_POPUP_PREFS.widthPx),
-      heightPx: clampInt(rawPopup.heightPx, 240, 800, DEFAULT_DICT_POPUP_PREFS.heightPx),
-      textScalePercent: clampInt(
-        rawPopup.textScalePercent,
-        85,
-        150,
-        DEFAULT_DICT_POPUP_PREFS.textScalePercent
-      ),
-      wordScalePercent: clampInt(
-        rawPopup.wordScalePercent,
-        100,
-        260,
-        DEFAULT_DICT_POPUP_PREFS.wordScalePercent
-      ),
-      opacityPercent: clampInt(
-        rawPopup.opacityPercent,
-        55,
-        100,
-        DEFAULT_DICT_POPUP_PREFS.opacityPercent
-      ),
-      glossaryLayout:
-        rawPopup.glossaryLayout === 'compact' ? 'compact' : 'default',
-      showSummary: bool(rawPopup.showSummary, DEFAULT_DICT_POPUP_PREFS.showSummary),
-      summaryCount: clampInt(
-        rawPopup.summaryCount,
-        1,
-        4,
-        DEFAULT_DICT_POPUP_PREFS.summaryCount
-      ),
-      hideGrammarTags: bool(
-        rawPopup.hideGrammarTags,
-        DEFAULT_DICT_POPUP_PREFS.hideGrammarTags
-      ),
-      showPitchGraph: bool(
-        rawPopup.showPitchGraph,
-        DEFAULT_DICT_POPUP_PREFS.showPitchGraph
-      ),
-      showPitchText: bool(rawPopup.showPitchText, DEFAULT_DICT_POPUP_PREFS.showPitchText),
-      showPitchNumber: bool(
-        rawPopup.showPitchNumber,
-        DEFAULT_DICT_POPUP_PREFS.showPitchNumber
-      ),
-      customCss:
-        typeof rawPopup.customCss === 'string' ? rawPopup.customCss.slice(0, 8000) : '',
-      watermarkEnabled: bool(
-        rawPopup.watermarkEnabled,
-        DEFAULT_DICT_POPUP_PREFS.watermarkEnabled
-      ),
-      watermarkUrl:
-        typeof rawPopup.watermarkUrl === 'string'
-          ? rawPopup.watermarkUrl.trim().slice(0, 2000)
-          : DEFAULT_DICT_POPUP_PREFS.watermarkUrl,
-      watermarkSizePx: clampInt(
-        rawPopup.watermarkSizePx,
-        120,
-        640,
-        DEFAULT_DICT_POPUP_PREFS.watermarkSizePx
-      ),
-      watermarkOpacityPercent: clampInt(
-        rawPopup.watermarkOpacityPercent,
-        0,
-        100,
-        DEFAULT_DICT_POPUP_PREFS.watermarkOpacityPercent
-      ),
-    };
-    return { lookupTrigger: trigger, maxResults, popup };
+    return normalizeDictPrefs(JSON.parse(raw));
   } catch {
     return DEFAULT_DICT_PREFS;
   }
 }
 
-export function saveDictPrefs(prefs: DictPrefs): void {
+function getLocalDictPrefsUpdatedAt(): number {
+  try {
+    const raw = localStorage.getItem(DICT_PREFS_UPDATED_AT_KEY);
+    const num = Number(raw || '0');
+    return Number.isFinite(num) && num > 0 ? num : 0;
+  } catch {
+    return 0;
+  }
+}
+
+let dictPrefsPushTimer: number | null = null;
+
+function scheduleDictPrefsCloudPush(prefs: DictPrefs, updatedAt: number): void {
+  if (!isSupabaseConfigured || typeof window === 'undefined') return;
+  if (dictPrefsPushTimer !== null) {
+    window.clearTimeout(dictPrefsPushTimer);
+  }
+  dictPrefsPushTimer = window.setTimeout(() => {
+    dictPrefsPushTimer = null;
+    void (async () => {
+      try {
+        const { data } = await supabase.auth.getSession();
+        if (!data.session?.user) return;
+        await supabase.auth.updateUser({
+          data: {
+            app_dict_prefs_v1: { updatedAt, prefs },
+          },
+        });
+      } catch {
+        // ignore cloud sync failure for dictionary prefs
+      }
+    })();
+  }, 600);
+}
+
+export function saveDictPrefs(
+  prefs: DictPrefs,
+  opts?: { fromCloud?: boolean; updatedAt?: number }
+): void {
+  const ts =
+    typeof opts?.updatedAt === 'number' && Number.isFinite(opts.updatedAt)
+      ? opts.updatedAt
+      : Date.now();
   try {
     localStorage.setItem(DICT_PREFS_KEY, JSON.stringify(prefs));
+    localStorage.setItem(DICT_PREFS_UPDATED_AT_KEY, String(ts));
     window.dispatchEvent(new CustomEvent(DICT_UPDATED_EVENT));
   } catch {
     // ignore storage errors
   }
+  if (!opts?.fromCloud) {
+    scheduleDictPrefsCloudPush(prefs, ts);
+  }
+}
+
+/** Tarik pengaturan kamus dari akun (user_metadata) saat login / buka app. */
+export function pullDictPrefsFromUserMeta(
+  authMeta?: Record<string, unknown> | null
+): boolean {
+  const raw = authMeta?.app_dict_prefs_v1;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false;
+  const cloud = raw as { updatedAt?: unknown; prefs?: unknown };
+  const cloudUpdatedAt = Number(cloud.updatedAt);
+  if (!Number.isFinite(cloudUpdatedAt) || cloudUpdatedAt <= 0) return false;
+  if (cloudUpdatedAt <= getLocalDictPrefsUpdatedAt()) return false;
+  const prefs = normalizeDictPrefs(cloud.prefs);
+  saveDictPrefs(prefs, { fromCloud: true, updatedAt: cloudUpdatedAt });
+  return true;
 }
 
 function emitDictUpdated(): void {
@@ -966,21 +1036,41 @@ function buildFlatGlossaryFromDisplay(display: DictDisplayData): string[] {
   return lines;
 }
 
-async function putChunk<T>(
+async function mergeBucketsIntoStore<T>(
   db: IDBDatabase,
   storeName: string,
-  rows: T[]
+  dictId: string,
+  entries: Array<[string, T[]]>,
+  maxPerKey: number
 ): Promise<void> {
-  if (rows.length === 0) return;
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(storeName, 'readwrite');
-    const store = tx.objectStore(storeName);
-    for (const row of rows) {
-      store.put(row);
-    }
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error ?? new Error(`Gagal menyimpan data ${storeName}.`));
-  });
+  if (entries.length === 0) return;
+  // Simpan per potongan kecil supaya memori tetap rendah di HP.
+  const CHUNK = 500;
+  for (let i = 0; i < entries.length; i += CHUNK) {
+    const chunk = entries.slice(i, i + CHUNK);
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(storeName, 'readwrite');
+      const store = tx.objectStore(storeName);
+      for (const [k, v] of chunk) {
+        const req = store.get([dictId, k]);
+        req.onsuccess = () => {
+          const existing = req.result as
+            | { dictId: string; k: string; v: T[] }
+            | undefined;
+          const merged = existing
+            ? [...existing.v, ...v].slice(0, maxPerKey)
+            : v.slice(0, maxPerKey);
+          store.put({ dictId, k, v: merged });
+        };
+      }
+      tx.oncomplete = () => resolve();
+      tx.onerror = () =>
+        reject(tx.error ?? new Error(`Gagal menyimpan data ${storeName}.`));
+      tx.onabort = () =>
+        reject(tx.error ?? new Error(`Gagal menyimpan data ${storeName}.`));
+    });
+    await yieldToUi();
+  }
 }
 
 function parseFreqDisplay(rawData: unknown): string | null {
@@ -1100,189 +1190,168 @@ export async function importYomitanDictionaryZip(
   const nextPriority = replacingDict ? replacingDict.priority : existingDicts.length;
 
   const db = await openDictDb();
-  const termBuckets = new Map<string, CompactTermEntry[]>();
-  const metaBuckets = new Map<string, CompactMetaEntry[]>();
 
   let termCount = 0;
   let metaCount = 0;
   let hasPitch = false;
   let hasFreq = false;
+  let totalKeys = 0;
   const totalBanks = termBanks.length + metaBanks.length;
   let doneBanks = 0;
 
-  const addTerm = (key: string, entry: CompactTermEntry) => {
-    if (!key) return;
-    let bucket = termBuckets.get(key);
-    if (!bucket) {
-      bucket = [];
-      termBuckets.set(key, bucket);
-    }
-    if (bucket.length < 24) {
-      bucket.push(entry);
-    }
-  };
-
-  const addMeta = (key: string, entry: CompactMetaEntry) => {
-    if (!key) return;
-    let bucket = metaBuckets.get(key);
-    if (!bucket) {
-      bucket = [];
-      metaBuckets.set(key, bucket);
-    }
-    if (bucket.length < 16) {
-      bucket.push(entry);
-    }
-  };
-
-  for (const bankName of termBanks) {
-    doneBanks += 1;
-    const pct = 10 + Math.round((doneBanks / Math.max(1, totalBanks)) * 55);
-    onProgress?.({
-      phase: 'parsing',
-      message: `Membaca ${bankName.split('/').pop()} (${doneBanks}/${totalBanks})...`,
-      pct,
-      entriesSoFar: termCount + metaCount,
-    });
-    const rawText = await zip.file(bankName)!.async('string');
-    const rows = JSON.parse(rawText) as unknown[];
-    if (Array.isArray(rows)) {
-      for (const row of rows) {
-        if (!Array.isArray(row) || row.length < 6) continue;
-        const expression = String(row[0] ?? '').trim();
-        if (!expression) continue;
-        const reading = String(row[1] ?? '').trim();
-        const tags = String(row[2] ?? '').trim();
-        const rules = String(row[3] ?? '').trim();
-        const score =
-          typeof row[4] === 'number' && Number.isFinite(row[4]) ? row[4] : 0;
-        const display = parseStructuredDisplay(row[5]);
-        const glossary = display
-          ? buildFlatGlossaryFromDisplay(display)
-          : extractGlossaryLines(row[5]);
-        if (glossary.length === 0 && !display) continue;
-
-        const compact: CompactTermEntry = [
-          expression,
-          reading,
-          tags,
-          rules,
-          score,
-          glossary,
-          display ?? undefined,
-        ];
-        addTerm(expression, compact);
-        if (reading && reading !== expression) {
-          addTerm(reading, compact);
-          const hira = katakanaToHiragana(reading);
-          if (hira && hira !== reading && hira !== expression) {
-            addTerm(hira, compact);
-          }
+  try {
+    // Proses satu bank -> langsung simpan ke IndexedDB -> lepas memori.
+    // Ini mencegah HP kehabisan memori (tab reload / keluar) saat impor
+    // kamus besar seperti Jitendex.
+    for (const bankName of termBanks) {
+      doneBanks += 1;
+      const pct = 10 + Math.round((doneBanks / Math.max(1, totalBanks)) * 80);
+      onProgress?.({
+        phase: 'parsing',
+        message: `Memproses ${bankName.split('/').pop()} (${doneBanks}/${totalBanks})...`,
+        pct,
+        entriesSoFar: termCount + metaCount,
+      });
+      const bankBuckets = new Map<string, CompactTermEntry[]>();
+      const addTerm = (key: string, entry: CompactTermEntry) => {
+        if (!key) return;
+        let bucket = bankBuckets.get(key);
+        if (!bucket) {
+          bucket = [];
+          bankBuckets.set(key, bucket);
         }
-        termCount += 1;
-      }
-    }
-    await yieldToUi();
-  }
+        if (bucket.length < 24) {
+          bucket.push(entry);
+        }
+      };
 
-  for (const bankName of metaBanks) {
-    doneBanks += 1;
-    const pct = 10 + Math.round((doneBanks / Math.max(1, totalBanks)) * 55);
-    onProgress?.({
-      phase: 'parsing',
-      message: `Membaca metadata ${bankName.split('/').pop()} (${doneBanks}/${totalBanks})...`,
-      pct,
-      entriesSoFar: termCount + metaCount,
-    });
-    const rawText = await zip.file(bankName)!.async('string');
-    const rows = JSON.parse(rawText) as unknown[];
-    if (Array.isArray(rows)) {
-      for (const row of rows) {
-        if (!Array.isArray(row) || row.length < 3) continue;
-        const expression = String(row[0] ?? '').trim();
-        const mode = String(row[1] ?? '').trim();
-        const rawData = row[2];
-        if (!expression) continue;
-        if (mode === 'pitch') {
-          const reading =
-            rawData && typeof rawData === 'object'
-              ? String((rawData as { reading?: unknown }).reading ?? '').trim()
-              : '';
-          const positions = extractPitchPositions(rawData);
-          if (positions.length > 0) {
-            hasPitch = true;
-            for (const pos of positions) {
-              addMeta(expression, [reading, 'p', pos]);
+      const rawText = await zip.file(bankName)!.async('string');
+      const rows = JSON.parse(rawText) as unknown[];
+      if (Array.isArray(rows)) {
+        for (const row of rows) {
+          if (!Array.isArray(row) || row.length < 6) continue;
+          const expression = String(row[0] ?? '').trim();
+          if (!expression) continue;
+          const reading = String(row[1] ?? '').trim();
+          const tags = String(row[2] ?? '').trim();
+          const rules = String(row[3] ?? '').trim();
+          const score =
+            typeof row[4] === 'number' && Number.isFinite(row[4]) ? row[4] : 0;
+          const display = parseStructuredDisplay(row[5]);
+          const glossary = display
+            ? buildFlatGlossaryFromDisplay(display)
+            : extractGlossaryLines(row[5]);
+          if (glossary.length === 0 && !display) continue;
+
+          const compact: CompactTermEntry = [
+            expression,
+            reading,
+            tags,
+            rules,
+            score,
+            glossary,
+            display ?? undefined,
+          ];
+          addTerm(expression, compact);
+          if (reading && reading !== expression) {
+            addTerm(reading, compact);
+            const hira = katakanaToHiragana(reading);
+            if (hira && hira !== reading && hira !== expression) {
+              addTerm(hira, compact);
             }
-            metaCount += 1;
           }
-        } else if (mode === 'freq') {
-          let reading = '';
-          let freqLabel: string | null = null;
-          if (rawData && typeof rawData === 'object' && 'reading' in rawData) {
-            reading = String((rawData as { reading?: unknown }).reading ?? '').trim();
-            freqLabel = parseFreqDisplay((rawData as { frequency?: unknown }).frequency);
-          } else {
-            freqLabel = parseFreqDisplay(rawData);
-          }
-          if (freqLabel) {
-            hasFreq = true;
-            addMeta(expression, [reading, 'f', freqLabel]);
-            metaCount += 1;
+          termCount += 1;
+        }
+      }
+      const entries = Array.from(bankBuckets.entries());
+      totalKeys += entries.length;
+      await mergeBucketsIntoStore(db, STORE_TERMS, dictId, entries, 24);
+      bankBuckets.clear();
+      await yieldToUi();
+    }
+
+    for (const bankName of metaBanks) {
+      doneBanks += 1;
+      const pct = 10 + Math.round((doneBanks / Math.max(1, totalBanks)) * 80);
+      onProgress?.({
+        phase: 'parsing',
+        message: `Memproses metadata ${bankName.split('/').pop()} (${doneBanks}/${totalBanks})...`,
+        pct,
+        entriesSoFar: termCount + metaCount,
+      });
+      const bankBuckets = new Map<string, CompactMetaEntry[]>();
+      const addMeta = (key: string, entry: CompactMetaEntry) => {
+        if (!key) return;
+        let bucket = bankBuckets.get(key);
+        if (!bucket) {
+          bucket = [];
+          bankBuckets.set(key, bucket);
+        }
+        if (bucket.length < 16) {
+          bucket.push(entry);
+        }
+      };
+
+      const rawText = await zip.file(bankName)!.async('string');
+      const rows = JSON.parse(rawText) as unknown[];
+      if (Array.isArray(rows)) {
+        for (const row of rows) {
+          if (!Array.isArray(row) || row.length < 3) continue;
+          const expression = String(row[0] ?? '').trim();
+          const mode = String(row[1] ?? '').trim();
+          const rawData = row[2];
+          if (!expression) continue;
+          if (mode === 'pitch') {
+            const reading =
+              rawData && typeof rawData === 'object'
+                ? String((rawData as { reading?: unknown }).reading ?? '').trim()
+                : '';
+            const positions = extractPitchPositions(rawData);
+            if (positions.length > 0) {
+              hasPitch = true;
+              for (const pos of positions) {
+                addMeta(expression, [reading, 'p', pos]);
+              }
+              metaCount += 1;
+            }
+          } else if (mode === 'freq') {
+            let reading = '';
+            let freqLabel: string | null = null;
+            if (rawData && typeof rawData === 'object' && 'reading' in rawData) {
+              reading = String((rawData as { reading?: unknown }).reading ?? '').trim();
+              freqLabel = parseFreqDisplay(
+                (rawData as { frequency?: unknown }).frequency
+              );
+            } else {
+              freqLabel = parseFreqDisplay(rawData);
+            }
+            if (freqLabel) {
+              hasFreq = true;
+              addMeta(expression, [reading, 'f', freqLabel]);
+              metaCount += 1;
+            }
           }
         }
       }
+      const entries = Array.from(bankBuckets.entries());
+      totalKeys += entries.length;
+      await mergeBucketsIntoStore(db, STORE_META, dictId, entries, 16);
+      bankBuckets.clear();
+      await yieldToUi();
     }
-    await yieldToUi();
+  } catch (err) {
+    // Bersihkan data setengah jadi supaya tidak menumpuk di IndexedDB.
+    try {
+      await deleteStoreEntriesByDict(db, STORE_TERMS, dictId);
+      await deleteStoreEntriesByDict(db, STORE_META, dictId);
+    } catch {
+      // ignore cleanup failure
+    }
+    throw err;
   }
 
-  const totalKeys = termBuckets.size + metaBuckets.size;
   if (totalKeys === 0) {
     throw new Error('Tidak ada entri kamus yang bisa dibaca dari file ini.');
-  }
-
-  const CHUNK_SIZE = 2800;
-  let savedKeys = 0;
-  let batch: TermBucketRow[] = [];
-  for (const [k, v] of termBuckets.entries()) {
-    batch.push({ dictId, k, v });
-    if (batch.length >= CHUNK_SIZE) {
-      await putChunk(db, STORE_TERMS, batch);
-      savedKeys += batch.length;
-      batch = [];
-      onProgress?.({
-        phase: 'saving',
-        message: `Menyimpan indeks kata (${savedKeys.toLocaleString('id-ID')} / ${totalKeys.toLocaleString('id-ID')})...`,
-        pct: 66 + Math.round((savedKeys / Math.max(1, totalKeys)) * 30),
-        entriesSoFar: termCount + metaCount,
-      });
-      await yieldToUi();
-    }
-  }
-  if (batch.length > 0) {
-    await putChunk(db, STORE_TERMS, batch);
-    savedKeys += batch.length;
-    batch = [];
-  }
-
-  let metaBatch: MetaBucketRow[] = [];
-  for (const [k, v] of metaBuckets.entries()) {
-    metaBatch.push({ dictId, k, v });
-    if (metaBatch.length >= CHUNK_SIZE) {
-      await putChunk(db, STORE_META, metaBatch);
-      savedKeys += metaBatch.length;
-      metaBatch = [];
-      onProgress?.({
-        phase: 'saving',
-        message: `Menyimpan pitch/frekuensi (${savedKeys.toLocaleString('id-ID')} / ${totalKeys.toLocaleString('id-ID')})...`,
-        pct: 66 + Math.round((savedKeys / Math.max(1, totalKeys)) * 30),
-        entriesSoFar: termCount + metaCount,
-      });
-      await yieldToUi();
-    }
-  }
-  if (metaBatch.length > 0) {
-    await putChunk(db, STORE_META, metaBatch);
-    savedKeys += metaBatch.length;
   }
 
   const kind: InstalledDictionary['kind'] =
@@ -1415,7 +1484,37 @@ export async function getPendingBuiltinDictionaries(): Promise<
   );
 }
 
-export async function hasPendingBuiltinDictionaries(): Promise<boolean> {
+const BUILTIN_ATTEMPT_KEY = 'philia_builtin_dicts_last_attempt_v1';
+const BUILTIN_RETRY_COOLDOWN_MS = 30 * 60 * 1000;
+
+function getLastBuiltinAttemptAt(): number {
+  try {
+    const raw = localStorage.getItem(BUILTIN_ATTEMPT_KEY);
+    const num = Number(raw || '0');
+    return Number.isFinite(num) && num > 0 ? num : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function setLastBuiltinAttemptAt(ts: number): void {
+  try {
+    if (ts > 0) localStorage.setItem(BUILTIN_ATTEMPT_KEY, String(ts));
+    else localStorage.removeItem(BUILTIN_ATTEMPT_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+function isBuiltinCooldownActive(): boolean {
+  const last = getLastBuiltinAttemptAt();
+  return last > 0 && Date.now() - last < BUILTIN_RETRY_COOLDOWN_MS;
+}
+
+export async function hasPendingBuiltinDictionaries(opts?: {
+  force?: boolean;
+}): Promise<boolean> {
+  if (!opts?.force && isBuiltinCooldownActive()) return false;
   const pending = await getPendingBuiltinDictionaries();
   return pending.length > 0;
 }
@@ -1423,10 +1522,12 @@ export async function hasPendingBuiltinDictionaries(): Promise<boolean> {
 let builtinEnsurePromise: Promise<InstalledDictionary[]> | null = null;
 
 export function ensureBuiltinDictionaries(
-  onProgress?: (progress: DictImportProgress) => void
+  onProgress?: (progress: DictImportProgress) => void,
+  opts?: { force?: boolean }
 ): Promise<InstalledDictionary[]> {
   if (builtinEnsurePromise) return builtinEnsurePromise;
   builtinEnsurePromise = (async () => {
+    if (!opts?.force && isBuiltinCooldownActive()) return [];
     const installed = await listInstalledDictionaries();
     const installedTitles = new Set(
       installed.map((d) => d.title.trim().toLowerCase())
@@ -1442,73 +1543,83 @@ export function ensureBuiltinDictionaries(
       }
       pending.push(spec);
     }
+    if (pending.length === 0) return [];
 
-    const results: InstalledDictionary[] = [];
-    for (const spec of pending) {
-      onProgress?.({
-        phase: 'reading',
-        message: `Mengunduh kamus bawaan ${spec.title}...`,
-        pct: 1,
-        entriesSoFar: 0,
-      });
-      const res = await fetch(spec.url);
-      if (!res.ok) {
-        throw new Error(
-          `Gagal mengunduh kamus bawaan ${spec.title} (HTTP ${res.status}).`
-        );
-      }
-      const total = Number(res.headers.get('content-length')) || 0;
-      let buffer: ArrayBuffer;
-      if (res.body && total > 0) {
-        const reader = res.body.getReader();
-        const chunks: Uint8Array[] = [];
-        let received = 0;
-        let lastStep = -1;
-        for (;;) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          if (value) {
-            chunks.push(value);
-            received += value.length;
-            const step = Math.floor((received / total) * 20);
-            if (step !== lastStep) {
-              lastStep = step;
-              onProgress?.({
-                phase: 'reading',
-                message: `Mengunduh ${spec.title} (${(received / 1048576).toFixed(
-                  1
-                )} / ${(total / 1048576).toFixed(1)} MB)...`,
-                pct: Math.min(30, Math.round((received / total) * 30)),
-                entriesSoFar: 0,
-              });
+    // Tandai percobaan dimulai. Kalau tab mati / kehabisan memori di tengah
+    // jalan, pembukaan berikutnya tidak langsung mengulang download terus-menerus.
+    setLastBuiltinAttemptAt(Date.now());
+    try {
+      const results: InstalledDictionary[] = [];
+      for (const spec of pending) {
+        onProgress?.({
+          phase: 'reading',
+          message: `Mengunduh kamus bawaan ${spec.title}...`,
+          pct: 1,
+          entriesSoFar: 0,
+        });
+        const res = await fetch(spec.url);
+        if (!res.ok) {
+          throw new Error(
+            `Gagal mengunduh kamus bawaan ${spec.title} (HTTP ${res.status}).`
+          );
+        }
+        const total = Number(res.headers.get('content-length')) || 0;
+        let buffer: ArrayBuffer;
+        if (res.body && total > 0) {
+          const reader = res.body.getReader();
+          const chunks: Uint8Array[] = [];
+          let received = 0;
+          let lastStep = -1;
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            if (value) {
+              chunks.push(value);
+              received += value.length;
+              const step = Math.floor((received / total) * 20);
+              if (step !== lastStep) {
+                lastStep = step;
+                onProgress?.({
+                  phase: 'reading',
+                  message: `Mengunduh ${spec.title} (${(received / 1048576).toFixed(
+                    1
+                  )} / ${(total / 1048576).toFixed(1)} MB)...`,
+                  pct: Math.min(30, Math.round((received / total) * 30)),
+                  entriesSoFar: 0,
+                });
+              }
             }
           }
+          const merged = new Uint8Array(received);
+          let offset = 0;
+          for (const chunk of chunks) {
+            merged.set(chunk, offset);
+            offset += chunk.length;
+          }
+          buffer = merged.buffer;
+        } else {
+          buffer = await res.arrayBuffer();
         }
-        const merged = new Uint8Array(received);
-        let offset = 0;
-        for (const chunk of chunks) {
-          merged.set(chunk, offset);
-          offset += chunk.length;
-        }
-        buffer = merged.buffer;
-      } else {
-        buffer = await res.arrayBuffer();
-      }
 
-      const file = new File([buffer], spec.fileName, {
-        type: 'application/zip',
-      });
-      const record = await importYomitanDictionaryZip(file, (p) => {
-        onProgress?.({
-          ...p,
-          pct: 30 + Math.round(p.pct * 0.7),
-          message: `${spec.title}: ${p.message}`,
+        const file = new File([buffer], spec.fileName, {
+          type: 'application/zip',
         });
-      });
-      results.push(record);
-      markBuiltinSeeded(spec.id);
+        const record = await importYomitanDictionaryZip(file, (p) => {
+          onProgress?.({
+            ...p,
+            pct: 30 + Math.round(p.pct * 0.7),
+            message: `${spec.title}: ${p.message}`,
+          });
+        });
+        results.push(record);
+        markBuiltinSeeded(spec.id);
+      }
+      setLastBuiltinAttemptAt(0);
+      return results;
+    } catch (err) {
+      setLastBuiltinAttemptAt(Date.now());
+      throw err;
     }
-    return results;
   })().finally(() => {
     builtinEnsurePromise = null;
   });

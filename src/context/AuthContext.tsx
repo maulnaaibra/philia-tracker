@@ -15,6 +15,7 @@ import {
   DEMO_MODE_KEY,
   pullUserGoalsFromUserMeta,
 } from '../lib/demoData';
+import { pullDictPrefsFromUserMeta } from '../lib/yomitanDictStore';
 import {
   clearProfileMetaCache,
   composeBioWithMetadataTags,
@@ -86,6 +87,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       setFreshUser(resolvedUser);
       pullAppearanceFromUserMeta(resolvedUser.user_metadata);
       pullUserGoalsFromUserMeta(resolvedUser.id, resolvedUser.user_metadata);
+      pullDictPrefsFromUserMeta(resolvedUser.user_metadata);
 
       const { data, error } = await supabase
         .from('profiles')
