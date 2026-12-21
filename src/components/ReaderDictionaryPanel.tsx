@@ -495,6 +495,19 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
                 mutedTextClass={themeStyle.mutedText}
               />
               <RangeSetting
+                label="Ukuran Kanji Lookup"
+                hint="Besar kanji/kata di judul popup"
+                value={popupPrefs.wordScalePercent}
+                min={100}
+                max={260}
+                step={5}
+                suffix="%"
+                onChange={(wordScalePercent) =>
+                  updatePopupPrefs({ wordScalePercent })
+                }
+                mutedTextClass={themeStyle.mutedText}
+              />
+              <RangeSetting
                 label="Opasitas Latar"
                 value={popupPrefs.opacityPercent}
                 min={55}
@@ -575,6 +588,63 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
                   />
                 )}
               </div>
+            </div>
+
+            {/* Watermark pojok popup */}
+            <div className="space-y-2 rounded-xl border border-current/12 px-2.5 py-2">
+              <ToggleSetting
+                label="Watermark Gambar"
+                desc="Gambar hias di pojok kanan bawah popup"
+                checked={popupPrefs.watermarkEnabled}
+                onChange={(watermarkEnabled) =>
+                  updatePopupPrefs({ watermarkEnabled })
+                }
+                subtleBtnClass={themeStyle.subtleBtn}
+                mutedTextClass={themeStyle.mutedText}
+              />
+              {popupPrefs.watermarkEnabled && (
+                <>
+                  <input
+                    type="url"
+                    value={popupPrefs.watermarkUrl}
+                    onChange={(e) =>
+                      updatePopupPrefs({
+                        watermarkUrl: e.target.value.slice(0, 2000),
+                      })
+                    }
+                    spellCheck={false}
+                    placeholder="https://.../gambar.png"
+                    aria-label="URL gambar watermark"
+                    className="w-full rounded-lg border border-current/15 bg-black/25 px-2.5 py-1.5 text-[11px] font-mono leading-relaxed focus:outline-none focus:border-sky-400"
+                  />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-2">
+                    <RangeSetting
+                      label="Ukuran Watermark"
+                      value={popupPrefs.watermarkSizePx}
+                      min={120}
+                      max={640}
+                      step={20}
+                      suffix="px"
+                      onChange={(watermarkSizePx) =>
+                        updatePopupPrefs({ watermarkSizePx })
+                      }
+                      mutedTextClass={themeStyle.mutedText}
+                    />
+                    <RangeSetting
+                      label="Opasitas Watermark"
+                      value={popupPrefs.watermarkOpacityPercent}
+                      min={0}
+                      max={100}
+                      step={5}
+                      suffix="%"
+                      onChange={(watermarkOpacityPercent) =>
+                        updatePopupPrefs({ watermarkOpacityPercent })
+                      }
+                      mutedTextClass={themeStyle.mutedText}
+                    />
+                  </div>
+                </>
+              )}
             </div>
 
             {/* Custom CSS */}

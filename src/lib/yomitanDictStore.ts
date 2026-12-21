@@ -23,6 +23,8 @@ export interface DictPopupPrefs {
   heightPx: number;
   /** Skala ukuran teks (%), 85–150. */
   textScalePercent: number;
+  /** Ukuran kanji/kata yang di-lookup (%), 100–260. */
+  wordScalePercent: number;
   /** Opasitas latar popup (%), 55–100. */
   opacityPercent: number;
   /** default = daftar poin, compact = satu baris dipisah " | ". */
@@ -41,6 +43,13 @@ export interface DictPopupPrefs {
   showPitchNumber: boolean;
   /** CSS kustom pengguna, disisipkan ke dalam popup. */
   customCss: string;
+  /** Gambar watermark di pojok kanan bawah popup. */
+  watermarkEnabled: boolean;
+  watermarkUrl: string;
+  /** Ukuran gambar watermark (px), 120–640. */
+  watermarkSizePx: number;
+  /** Opasitas watermark (%), 0–100. */
+  watermarkOpacityPercent: number;
 }
 
 export const DEFAULT_DICT_POPUP_PREFS: DictPopupPrefs = {
@@ -48,6 +57,7 @@ export const DEFAULT_DICT_POPUP_PREFS: DictPopupPrefs = {
   widthPx: 440,
   heightPx: 520,
   textScalePercent: 100,
+  wordScalePercent: 150,
   opacityPercent: 100,
   glossaryLayout: 'default',
   showSummary: true,
@@ -57,6 +67,10 @@ export const DEFAULT_DICT_POPUP_PREFS: DictPopupPrefs = {
   showPitchText: true,
   showPitchNumber: true,
   customCss: '',
+  watermarkEnabled: true,
+  watermarkUrl: 'https://i.imgur.com/oshuzU5.png',
+  watermarkSizePx: 360,
+  watermarkOpacityPercent: 20,
 };
 
 export interface DictPrefs {
@@ -219,6 +233,12 @@ export function loadDictPrefs(): DictPrefs {
         150,
         DEFAULT_DICT_POPUP_PREFS.textScalePercent
       ),
+      wordScalePercent: clampInt(
+        rawPopup.wordScalePercent,
+        100,
+        260,
+        DEFAULT_DICT_POPUP_PREFS.wordScalePercent
+      ),
       opacityPercent: clampInt(
         rawPopup.opacityPercent,
         55,
@@ -249,6 +269,26 @@ export function loadDictPrefs(): DictPrefs {
       ),
       customCss:
         typeof rawPopup.customCss === 'string' ? rawPopup.customCss.slice(0, 8000) : '',
+      watermarkEnabled: bool(
+        rawPopup.watermarkEnabled,
+        DEFAULT_DICT_POPUP_PREFS.watermarkEnabled
+      ),
+      watermarkUrl:
+        typeof rawPopup.watermarkUrl === 'string'
+          ? rawPopup.watermarkUrl.trim().slice(0, 2000)
+          : DEFAULT_DICT_POPUP_PREFS.watermarkUrl,
+      watermarkSizePx: clampInt(
+        rawPopup.watermarkSizePx,
+        120,
+        640,
+        DEFAULT_DICT_POPUP_PREFS.watermarkSizePx
+      ),
+      watermarkOpacityPercent: clampInt(
+        rawPopup.watermarkOpacityPercent,
+        0,
+        100,
+        DEFAULT_DICT_POPUP_PREFS.watermarkOpacityPercent
+      ),
     };
     return { lookupTrigger: trigger, maxResults, popup };
   } catch {

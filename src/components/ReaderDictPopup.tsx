@@ -613,6 +613,7 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
           width: popWidth,
           maxHeight: popMaxHeight,
           '--pd-fs': popupPrefs.textScalePercent / 100,
+          '--pd-word-scale': popupPrefs.wordScalePercent / 100,
           '--pd-bg-alpha': popupPrefs.opacityPercent / 100,
         } as React.CSSProperties
       }
@@ -621,6 +622,22 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
       {popupPrefs.customCss.trim() !== '' && (
         <style data-reader-dict-custom-css="true">{popupPrefs.customCss}</style>
       )}
+      {popupPrefs.watermarkEnabled &&
+        popupPrefs.watermarkUrl.trim() !== '' && (
+          <div
+            aria-hidden="true"
+            data-reader-dict-watermark="true"
+            className="philia-dict-watermark"
+            style={{
+              width: popupPrefs.watermarkSizePx,
+              height: popupPrefs.watermarkSizePx,
+              opacity: popupPrefs.watermarkOpacityPercent / 100,
+              backgroundImage: `url("${popupPrefs.watermarkUrl
+                .trim()
+                .replace(/"/g, '\\"')}")`,
+            }}
+          />
+        )}
       {/* Header ala Hachidori: bacaan, kata, ringkasan arti, aksi */}
       <div className="philia-dict-head shrink-0">
         <div className="philia-dict-head-main">
