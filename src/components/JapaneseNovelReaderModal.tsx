@@ -1300,6 +1300,7 @@ export const JapaneseNovelReaderModal: React.FC<
   const hoverLookupTimerRef = useRef<number | null>(null);
   const dictLookupSeqRef = useRef(0);
   const dictPopupDismissClickRef = useRef(0);
+  const legacyPopoverDismissClickRef = useRef(0);
   const [vocabMap, setVocabMap] = useState<VocabDictionaryMap>(loadVocabStore);
   const [vocabVersion, setVocabVersion] = useState(0);
   const [inspectedWord, setInspectedWord] =
@@ -5561,16 +5562,23 @@ export const JapaneseNovelReaderModal: React.FC<
 
   useEffect(() => {
     if (!inspectedWord) return;
-    const onPointerDown = (e: MouseEvent) => {
+    const onPointerDown = (e: PointerEvent) => {
       const t = e.target as HTMLElement | null;
       if (!t) return;
-      if (t.closest('[data-reader-word-popover="true"]') || t.closest('.jp-tok')) {
+      if (t.closest('[data-reader-word-popover="true"]')) return;
+      const tokEl = t.closest<HTMLElement>('.jp-tok');
+      // Pindah ke kata lain: biarkan click handler mengganti isi popover.
+      // Kata yang sama atau area lain: tutup (tap kata yang sama = toggle).
+      if (tokEl && tokEl !== inspectedWordElRef.current) {
         return;
+      }
+      if (articleRef.current?.contains(t)) {
+        legacyPopoverDismissClickRef.current = Date.now();
       }
       setInspectedWord(null);
     };
-    window.addEventListener('mousedown', onPointerDown);
-    return () => window.removeEventListener('mousedown', onPointerDown);
+    window.addEventListener('pointerdown', onPointerDown);
+    return () => window.removeEventListener('pointerdown', onPointerDown);
   }, [inspectedWord]);
 
   const sendAudioControl = useCallback(
@@ -5972,6 +5980,10 @@ export const JapaneseNovelReaderModal: React.FC<
       // Klik yang baru saja dipakai untuk menutup popup jangan memicu lookup lagi.
       if (Date.now() - dictPopupDismissClickRef.current < 600) {
         dictPopupDismissClickRef.current = 0;
+        return;
+      }
+      if (Date.now() - legacyPopoverDismissClickRef.current < 600) {
+        legacyPopoverDismissClickRef.current = 0;
         return;
       }
       const targetEl = e.target as HTMLElement | null;
