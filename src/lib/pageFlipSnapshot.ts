@@ -31,15 +31,24 @@ const COPY_TYPO_VARS = [
 
 function copyArticleAttrsAndStyle(
   src: HTMLElement,
-  dest: HTMLElement
+  dest: HTMLElement,
+  zoom: number
 ): void {
   const s = src.style;
   dest.style.fontFamily = s.fontFamily;
-  dest.style.fontSize = s.fontSize;
+  const baseFontPx = Number.parseFloat(s.fontSize || '');
+  const computed = getComputedStyle(src);
+  const effectiveZoom =
+    zoom > 0 ? zoom : Number.parseFloat(computed.zoom || '1') || 1;
+  // Snapshot lives outside the zoomed article; render it at zoom 1 with
+  // physical pixel sizes so geometry matches the zoomed live page exactly.
+  dest.style.zoom = '1';
+  dest.style.fontSize = Number.isFinite(baseFontPx)
+    ? `${(baseFontPx * effectiveZoom).toFixed(2)}px`
+    : computed.fontSize;
   dest.style.fontWeight = s.fontWeight;
   dest.style.lineHeight = s.lineHeight;
   dest.style.letterSpacing = s.letterSpacing;
-  const computed = getComputedStyle(src);
   dest.style.color = computed.color;
   for (const v of COPY_TYPO_VARS) {
     const val = s.getPropertyValue(v);
@@ -103,7 +112,8 @@ export function captureVisiblePageSnapshot(
   article: HTMLElement,
   writingMode: 'vertical' | 'horizontal',
   pageW: number,
-  stride: number
+  stride: number,
+  zoom = 1
 ): HTMLElement | null {
   const vpRect = viewport.getBoundingClientRect();
   const W = vpRect.width;
@@ -125,7 +135,7 @@ export function captureVisiblePageSnapshot(
     snap.style.padding = '0';
     snap.style.margin = '0';
     snap.style.pointerEvents = 'none';
-    copyArticleAttrsAndStyle(article, snap);
+    copyArticleAttrsAndStyle(article, snap, zoom);
     copySurfaceBackground(article, snap);
 
     let clonedCount = 0;
@@ -218,11 +228,12 @@ export function captureVisiblePageSnapshot(
   wrapper.style.height = `${H}px`;
   wrapper.style.overflow = 'hidden';
   wrapper.style.pointerEvents = 'none';
+  wrapper.style.zoom = '1';
   copySurfaceBackground(article, wrapper);
 
   const mini = document.createElement('div');
   mini.className = article.className;
-  copyArticleAttrsAndStyle(article, mini);
+  copyArticleAttrsAndStyle(article, mini, zoom);
   mini.style.width = `${safePageW}px`;
   mini.style.height = `${H}px`;
   mini.style.setProperty('--jp-page-width', `${safePageW}px`);

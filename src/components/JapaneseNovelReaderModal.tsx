@@ -2686,7 +2686,8 @@ export const JapaneseNovelReaderModal: React.FC<
             article,
             axis === 'v' ? 'vertical' : 'horizontal',
             pageW,
-            stride
+            stride,
+            contentZoom
           )
         : null;
 
@@ -2785,7 +2786,7 @@ export const JapaneseNovelReaderModal: React.FC<
       sheetAnim.onfinish = finishFlip;
       paperFallbackTimerRef.current = window.setTimeout(finishFlip, 460);
     },
-    [effectivePagedWidthPx, syncProgressFromViewport]
+    [contentZoom, effectivePagedWidthPx, syncProgressFromViewport]
   );
 
   const getCurrentLiveProgress = useCallback(
@@ -11281,8 +11282,10 @@ export const JapaneseNovelReaderModal: React.FC<
                       ...wordColorStyleVars,
                       ...(prefs.writingMode === 'horizontal' && pagedWidthPx > 0
                         ? {
-                            '--jp-page-width': `${pagedWidthPx}px`,
-                            '--jp-page-gap': `${PAGE_GAP}px`,
+                            // Article has CSS zoom (content zoom); divide by zoom so the
+                            // physical column width/gap still fit the viewport exactly.
+                            '--jp-page-width': `${pagedWidthPx / contentZoom}px`,
+                            '--jp-page-gap': `${PAGE_GAP / contentZoom}px`,
                           }
                         : {}),
                     } as React.CSSProperties
