@@ -1261,58 +1261,6 @@ html[data-reader-open="true"] [data-dashboard-shell="true"] {
   contain: strict;
 }
 
-.jp-paper-flip-shadow {
-  position: absolute;
-  pointer-events: none;
-  will-change: transform, opacity;
-  opacity: 0;
-}
-
-/* Soft cast shadow band on the newly revealed page, sliding with the sheet edge */
-.jp-paper-flip-stage[data-flip-hinge='left'] .jp-paper-flip-shadow {
-  background: linear-gradient(
-    90deg,
-    rgba(0, 0, 0, 0.4) 0%,
-    rgba(0, 0, 0, 0.18) 12%,
-    rgba(0, 0, 0, 0.05) 26%,
-    transparent 38%
-  );
-}
-
-.jp-paper-flip-stage[data-flip-hinge='right'] .jp-paper-flip-shadow {
-  background: linear-gradient(
-    270deg,
-    rgba(0, 0, 0, 0.4) 0%,
-    rgba(0, 0, 0, 0.18) 12%,
-    rgba(0, 0, 0, 0.05) 26%,
-    transparent 38%
-  );
-}
-
-.jp-paged-stage[data-theme-tone='light']
-  .jp-paper-flip-stage[data-flip-hinge='left']
-  .jp-paper-flip-shadow {
-  background: linear-gradient(
-    90deg,
-    rgba(15, 23, 42, 0.24) 0%,
-    rgba(15, 23, 42, 0.11) 12%,
-    rgba(15, 23, 42, 0.03) 26%,
-    transparent 38%
-  );
-}
-
-.jp-paged-stage[data-theme-tone='light']
-  .jp-paper-flip-stage[data-flip-hinge='right']
-  .jp-paper-flip-shadow {
-  background: linear-gradient(
-    270deg,
-    rgba(15, 23, 42, 0.24) 0%,
-    rgba(15, 23, 42, 0.11) 12%,
-    rgba(15, 23, 42, 0.03) 26%,
-    transparent 38%
-  );
-}
-
 .jp-paper-flip-sheet {
   position: absolute;
   pointer-events: none;
@@ -1333,8 +1281,8 @@ html[data-reader-open="true"] [data-dashboard-shell="true"] {
 .jp-paper-flip-face-front {
   background-color: var(--jp-paper-bg, #1b1d21);
   box-shadow:
-    20px 12px 44px rgba(0, 0, 0, 0.5),
-    0 0 0 1px rgba(255, 255, 255, 0.06);
+    28px 16px 56px rgba(0, 0, 0, 0.55),
+    0 0 0 1px rgba(255, 255, 255, 0.07);
 }
 
 .jp-paper-flip-stage[data-flip-hinge='left'] .jp-paper-flip-face-front {
@@ -1392,8 +1340,8 @@ html[data-reader-open="true"] [data-dashboard-shell="true"] {
 
 .jp-paged-stage[data-theme-tone='light'] .jp-paper-flip-face-front {
   box-shadow:
-    18px 12px 38px rgba(15, 23, 42, 0.22),
-    0 0 0 1px rgba(15, 23, 42, 0.06);
+    24px 14px 46px rgba(15, 23, 42, 0.24),
+    0 0 0 1px rgba(15, 23, 42, 0.07);
 }
 
 .jp-paged-stage[data-theme-tone='light']

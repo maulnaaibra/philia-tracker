@@ -1228,7 +1228,6 @@ export const JapaneseNovelReaderModal: React.FC<
   const [showMoreMenu, setShowMoreMenu] = useState(false);
   const paperStageRef = useRef<HTMLDivElement | null>(null);
   const paperSheetRef = useRef<HTMLDivElement | null>(null);
-  const paperShadowRef = useRef<HTMLDivElement | null>(null);
   const paperFrontRef = useRef<HTMLDivElement | null>(null);
   const paperShadeRef = useRef<HTMLDivElement | null>(null);
   const paperAnimsRef = useRef<Animation[]>([]);
@@ -2649,14 +2648,12 @@ export const JapaneseNovelReaderModal: React.FC<
     ) => {
       const stage = paperStageRef.current;
       const sheet = paperSheetRef.current;
-      const shadow = paperShadowRef.current;
       const front = paperFrontRef.current;
       const shade = paperShadeRef.current;
       const article = articleRef.current;
       if (
         !stage ||
         !sheet ||
-        !shadow ||
         !front ||
         !shade ||
         typeof sheet.animate !== 'function'
@@ -2726,19 +2723,18 @@ export const JapaneseNovelReaderModal: React.FC<
       stage.dataset.flipActive = `${axis}-${dir}`;
       stage.style.display = 'block';
 
-      // Align the sheet + cast shadow exactly with the live page viewport
-      // (stage has padding around the viewport, so inset:0 would jump 12px).
+      // Align the sheet exactly with the live page viewport (stage has padding
+      // around the viewport, so inset:0 would jump 12px). The sheet's own
+      // box-shadow casts a soft shadow on the newly revealed page underneath.
       const stageRect = stage.getBoundingClientRect();
       const vx = vpRect.left - stageRect.left;
       const vy = vpRect.top - stageRect.top;
-      for (const layer of [sheet, shadow]) {
-        layer.style.left = `${vx}px`;
-        layer.style.top = `${vy}px`;
-        layer.style.width = `${vpRect.width}px`;
-        layer.style.height = `${vpRect.height}px`;
-        layer.style.right = 'auto';
-        layer.style.bottom = 'auto';
-      }
+      sheet.style.left = `${vx}px`;
+      sheet.style.top = `${vy}px`;
+      sheet.style.width = `${vpRect.width}px`;
+      sheet.style.height = `${vpRect.height}px`;
+      sheet.style.right = 'auto';
+      sheet.style.bottom = 'auto';
 
       front.replaceChildren(snapshot);
       sheet.style.transformOrigin =
@@ -2755,16 +2751,16 @@ export const JapaneseNovelReaderModal: React.FC<
         fill: 'forwards',
       };
 
-      // Progress steps: angle (deg), front shading, cast-shadow opacity.
-      // Motion eases in gently, sweeps fast mid-turn, settles at the spine.
+      // Progress steps: angle (deg) + front shading. Motion eases in gently,
+      // sweeps fastest mid-turn, then settles edge-on at the spine.
       const steps = [
-        { t: 0, angle: 0, shade: 0, shadowOp: 0, cos: 1 },
-        { t: 0.16, angle: 14, shade: 0.22, shadowOp: 0.45, cos: 0.97 },
-        { t: 0.32, angle: 34, shade: 0.45, shadowOp: 0.7, cos: 0.83 },
-        { t: 0.5, angle: 55, shade: 0.62, shadowOp: 0.62, cos: 0.57 },
-        { t: 0.68, angle: 73, shade: 0.72, shadowOp: 0.45, cos: 0.29 },
-        { t: 0.84, angle: 84, shade: 0.55, shadowOp: 0.24, cos: 0.1 },
-        { t: 1, angle: 90, shade: 0.15, shadowOp: 0, cos: 0 },
+        { t: 0, angle: 0, shade: 0 },
+        { t: 0.16, angle: 14, shade: 0.22 },
+        { t: 0.32, angle: 34, shade: 0.45 },
+        { t: 0.5, angle: 55, shade: 0.62 },
+        { t: 0.68, angle: 73, shade: 0.72 },
+        { t: 0.84, angle: 84, shade: 0.55 },
+        { t: 1, angle: 90, shade: 0.15 },
       ];
 
       const sheetFrames: Keyframe[] = steps.map((s) => ({
@@ -2778,20 +2774,10 @@ export const JapaneseNovelReaderModal: React.FC<
         offset: s.t,
         opacity: s.shade,
       }));
-      const shadowFrames: Keyframe[] = steps.map((s) => ({
-        offset: s.t,
-        transform: `translate3d(${(
-          (hinge === 'left' ? 1 : -1) *
-          s.cos *
-          100
-        ).toFixed(2)}%, 0, 0)`,
-        opacity: s.shadowOp,
-      }));
 
       const sheetAnim = sheet.animate(sheetFrames, timing);
       const shadeAnim = shade.animate(shadeFrames, timing);
-      const shadowAnim = shadow.animate(shadowFrames, timing);
-      paperAnimsRef.current = [sheetAnim, shadeAnim, shadowAnim];
+      paperAnimsRef.current = [sheetAnim, shadeAnim];
 
       let finished = false;
       const finishFlip = () => {
@@ -11389,7 +11375,6 @@ export const JapaneseNovelReaderModal: React.FC<
                 aria-hidden="true"
                 className="jp-paper-flip-stage"
               >
-                <div ref={paperShadowRef} className="jp-paper-flip-shadow" />
                 <div ref={paperSheetRef} className="jp-paper-flip-sheet">
                   <div className="jp-paper-flip-face jp-paper-flip-face-front">
                     <div
@@ -11693,7 +11678,7 @@ export const JapaneseNovelReaderModal: React.FC<
             }
           }}
           data-testid="reader-selection-bar"
-          className="fixed top-[4.25rem] sm:top-auto sm:bottom-16 left-1/2 -translate-x-1/2 z-30 px-3 py-2 rounded-2xl bg-[#0b121c]/95 border border-sky-400/40 text-white shadow-2xl flex items-center gap-1.5 sm:gap-2 max-w-[94vw] flex-wrap sm:flex-nowrap backdrop-blur-md"
+          className="fixed top-[4.25rem] sm:top-auto sm:bottom-16 inset-x-0 mx-auto w-fit z-30 px-3 py-2 rounded-2xl bg-[#0b121c]/95 border border-sky-400/40 text-white shadow-2xl flex items-center justify-center gap-1.5 sm:gap-2 max-w-[94vw] flex-wrap sm:flex-nowrap backdrop-blur-md"
         >
           <span className="text-xs truncate max-w-[11rem] sm:max-w-[14rem] font-medium text-sky-100">
             「{selectedSentence}」
