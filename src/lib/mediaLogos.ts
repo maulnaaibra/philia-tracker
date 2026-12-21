@@ -127,6 +127,7 @@ const SITE_FAVICON_RULES: Array<[RegExp, string, string]> = [
   [/yahoo.*news|yahoo!ニュース/i, 'news.yahoo.co.jp', 'Yahoo News Japan'],
   [/wikipedia|ウィキペディア/i, 'ja.wikipedia.org', 'Wikipedia'],
   [/bettermelon/i, 'bettermelon.ru', 'Bettermelon'],
+  [/samehadaku/i, 'samehadaku.fit', 'Samehadaku'],
   [/anoboy/i, 'anoboy.at', 'Anoboy'],
   [/animelon/i, 'animelon.com', 'Animelon'],
   [/crunchyroll/i, 'crunchyroll.com', 'Crunchyroll'],
@@ -223,12 +224,18 @@ const TITLE_ONLY_APP_LOGOS = new Set([
   'Chrome',
 ]);
 
+const SEARCH_ENGINE_TITLE_SUFFIX_RE =
+  /\s*[-–—|]\s*(?:brave(?:\s+search)?|google(?:\s+search)?|bing|duckduckgo|yahoo(?:\s+japan)?|startpage|ecosia|yandex|search)\s*$/i;
+
 export function detectMediaLogo(
   title: string,
   source?: string | null,
   category?: string | null
 ): ResolvedMediaLogo | null {
-  const cleanTitleLower = String(title || '').toLowerCase().trim();
+  const cleanTitleLower = String(title || '')
+    .replace(SEARCH_ENGINE_TITLE_SUFFIX_RE, '')
+    .toLowerCase()
+    .trim();
   const hay = `${title} ${source ?? ''}`.toLowerCase().trim();
   if (!hay) return null;
 

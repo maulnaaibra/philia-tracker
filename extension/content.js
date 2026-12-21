@@ -274,6 +274,7 @@ function detectBrowserName() {
 
   const SITE_RULES = [
     { re: /bettermelon/i, site: 'bettermelon', label: 'Bettermelon', category: 'anime', mode: 'video' },
+    { re: /samehadaku/i, site: 'samehadaku', label: 'Samehadaku', category: 'anime', mode: 'video' },
     { re: /anoboy/i, site: 'bettermelon', label: 'Anoboy', category: 'anime', mode: 'video' },
     { re: /animelon|crunchyroll|hianime|miruro|animepahe|aniwatch/i, site: 'browser', label: 'Anime Stream', category: 'anime', mode: 'video' },
     { re: /netflix/i, site: 'netflix', label: 'Netflix', category: 'anime', mode: 'video' },
