@@ -174,10 +174,6 @@ const ReaderBgSlideshowPanel = lazy(() =>
   }))
 );
 import {
-  ReaderWordPopover,
-  type ActiveInspectedWord,
-} from './ReaderWordPopover';
-import {
   ReaderDictPopup,
   type ActiveDictLookup,
 } from './ReaderDictPopup';
@@ -210,10 +206,6 @@ import {
   getLocalDateKey,
   type ReaderSpeedSample,
 } from '../lib/readerStatsStore';
-import type {
-  JapanesePosCategory,
-  PitchAccentPattern,
-} from '../lib/japaneseCoreLexicon';
 import { annotateChapterHtmlWithTokens } from '../lib/japaneseTextAnalyzer';
 import {
   VOCAB_CHANGED_EVENT,
@@ -221,10 +213,8 @@ import {
   getWordVocabEntry,
   loadVocabStore,
   resolveEffectiveWordStatus,
-  setWordPitchOverride,
   setWordVocabStatus,
   type VocabDictionaryMap,
-  type VocabStatus,
 } from '../lib/vocabTrackerStore';
 import { sanitizeBookHtml } from '../lib/sanitizeHtml';
 
@@ -1300,14 +1290,10 @@ export const JapaneseNovelReaderModal: React.FC<
   const hoverLookupTimerRef = useRef<number | null>(null);
   const dictLookupSeqRef = useRef(0);
   const dictPopupDismissClickRef = useRef(0);
-  const legacyPopoverDismissClickRef = useRef(0);
   const dictPopupHoverOpenedRef = useRef(false);
   const hoverPointerRef = useRef<{ x: number; y: number } | null>(null);
   const [vocabMap, setVocabMap] = useState<VocabDictionaryMap>(loadVocabStore);
   const [vocabVersion, setVocabVersion] = useState(0);
-  const [inspectedWord, setInspectedWord] =
-    useState<ActiveInspectedWord | null>(null);
-  const inspectedWordElRef = useRef<HTMLElement | null>(null);
   const [bgUrlDraft, setBgUrlDraft] = useState<string>(() => {
     const saved = loadReaderPrefs().bgImageUrl;
     return saved.startsWith('data:') || saved.startsWith('idb:') ? '' : saved;
@@ -5452,11 +5438,8 @@ export const JapaneseNovelReaderModal: React.FC<
     [installedDicts]
   );
 
-  // Kalau kamus Yomitan sudah pernah dipasang, popup kamus jadi satu-satunya
-  // popup saat kata diklik. Popover Info & Status lama tidak dipakai lagi
-  // supaya tidak bentrok / muncul dobel saat kamus dinonaktifkan.
-  const hasInstalledDict = installedDicts.length > 0;
-
+  // Popup kamus Yomitan adalah satu-satunya popup lookup kata; popover
+  // Info & Status lama sudah dipensiunkan sepenuhnya.
   const runDictLookupAtPoint = useCallback(
     async (clientX: number, clientY: number, isHover = false) => {
       if (!hasEnabledTermDict) return false;
@@ -5500,7 +5483,6 @@ export const JapaneseNovelReaderModal: React.FC<
       const topExpr = res.entries[0]?.expression;
       const existing = topExpr ? getWordVocabEntry(topExpr, topExpr) : undefined;
       dictPopupHoverOpenedRef.current = isHover;
-      setInspectedWord(null);
       setActiveDictLookup({
         result: res,
         anchorRect: extracted.anchorRect,
@@ -5535,10 +5517,7 @@ export const JapaneseNovelReaderModal: React.FC<
     if (!hasEnabledTermDict || dictPrefs.lookupTrigger === 'off') {
       setActiveDictLookup(null);
     }
-    if (hasInstalledDict) {
-      setInspectedWord(null);
-    }
-  }, [hasEnabledTermDict, dictPrefs.lookupTrigger, hasInstalledDict]);
+  }, [hasEnabledTermDict, dictPrefs.lookupTrigger]);
 
   // Hover / Shift+Hover: tutup popup otomatis saat kursor keluar dari kata
   // atau popup (dengan sedikit grace period), biar nggak nyangkut di tempat kosong.
@@ -5658,27 +5637,6 @@ export const JapaneseNovelReaderModal: React.FC<
       }
     };
   }, [hasEnabledTermDict, dictPrefs.lookupTrigger, runDictLookupAtPoint]);
-
-  useEffect(() => {
-    if (!inspectedWord) return;
-    const onPointerDown = (e: PointerEvent) => {
-      const t = e.target as HTMLElement | null;
-      if (!t) return;
-      if (t.closest('[data-reader-word-popover="true"]')) return;
-      const tokEl = t.closest<HTMLElement>('.jp-tok');
-      // Pindah ke kata lain: biarkan click handler mengganti isi popover.
-      // Kata yang sama atau area lain: tutup (tap kata yang sama = toggle).
-      if (tokEl && tokEl !== inspectedWordElRef.current) {
-        return;
-      }
-      if (articleRef.current?.contains(t)) {
-        legacyPopoverDismissClickRef.current = Date.now();
-      }
-      setInspectedWord(null);
-    };
-    window.addEventListener('pointerdown', onPointerDown);
-    return () => window.removeEventListener('pointerdown', onPointerDown);
-  }, [inspectedWord]);
 
   const sendAudioControl = useCallback(
     (action: AudioFocusControlRequest['action'], value?: number) => {
@@ -6006,13 +5964,6 @@ export const JapaneseNovelReaderModal: React.FC<
 
       const surface = tokEl.dataset.jpW || tokEl.textContent || '';
       const lemma = tokEl.dataset.jpL || surface;
-      const reading = tokEl.dataset.jpR || '';
-      const pos = (tokEl.dataset.jpPos as JapanesePosCategory) || 'noun';
-      const pitchPattern =
-        (tokEl.dataset.jpPitch as PitchAccentPattern) || 'unknown';
-      const pitchNumRaw = Number(tokEl.dataset.jpPn);
-      const pitchNum = Number.isFinite(pitchNumRaw) ? pitchNumRaw : undefined;
-      const meaning = tokEl.dataset.jpM || undefined;
       const keyTarget = lemma || surface;
 
       if (prefs.wordClickAction === 'cycle') {
@@ -6027,50 +5978,11 @@ export const JapaneseNovelReaderModal: React.FC<
         return true;
       }
 
-      // Ada kamus terpasang (aktif maupun nonaktif): jangan buka popover lama.
-      if (hasInstalledDict) return false;
-
-      if (inspectedWordElRef.current && inspectedWordElRef.current !== tokEl) {
-        inspectedWordElRef.current.classList.remove('jp-tok-selected');
-      }
-      inspectedWordElRef.current = tokEl;
-      tokEl.classList.add('jp-tok-selected');
-
-      const rect = tokEl.getBoundingClientRect();
-      const entry = getWordVocabEntry(lemma, surface);
-      const currentStatus = resolveEffectiveWordStatus(
-        lemma,
-        surface,
-        pos,
-        vocabMap
-      );
-      const syncBlock = tokEl.closest<HTMLElement>(
-        '[data-sync-chapter][data-sync-para]'
-      );
-      const syncChapter = syncBlock ? Number(syncBlock.dataset.syncChapter) : undefined;
-      const syncPara = syncBlock ? Number(syncBlock.dataset.syncPara) : undefined;
-
-      setInspectedWord({
-        surface,
-        lemma,
-        reading,
-        pos,
-        pitchPattern: entry?.customPitchPattern ?? pitchPattern,
-        pitchNum: entry?.customPitchNum ?? pitchNum,
-        meaning: entry?.customMeaning ?? meaning,
-        currentStatus,
-        anchorRect: {
-          top: rect.top,
-          left: rect.left,
-          bottom: rect.bottom,
-          width: rect.width,
-        },
-        syncChapter: Number.isFinite(syncChapter) ? syncChapter : undefined,
-        syncPara: Number.isFinite(syncPara) ? syncPara : undefined,
-      });
-      return true;
+      // Popover Info & Status lama sudah dipensiunkan. Lookup kata sekarang
+      // sepenuhnya lewat popup kamus Yomitan (kalau kamus terpasang & aktif).
+      return false;
     },
-    [isWordMarkerActive, prefs.wordClickAction, vocabMap, hasInstalledDict]
+    [isWordMarkerActive, prefs.wordClickAction]
   );
 
   const handleArticleClickForAudio = useCallback(
@@ -6079,10 +5991,6 @@ export const JapaneseNovelReaderModal: React.FC<
       // Klik yang baru saja dipakai untuk menutup popup jangan memicu lookup lagi.
       if (Date.now() - dictPopupDismissClickRef.current < 600) {
         dictPopupDismissClickRef.current = 0;
-        return;
-      }
-      if (Date.now() - legacyPopoverDismissClickRef.current < 600) {
-        legacyPopoverDismissClickRef.current = 0;
         return;
       }
       const targetEl = e.target as HTMLElement | null;
@@ -6856,13 +6764,6 @@ export const JapaneseNovelReaderModal: React.FC<
     vocabMap,
     vocabVersion,
   ]);
-
-  useEffect(() => {
-    if (!inspectedWord && inspectedWordElRef.current) {
-      inspectedWordElRef.current.classList.remove('jp-tok-selected');
-      inspectedWordElRef.current = null;
-    }
-  }, [inspectedWord]);
 
   const resolvedMaxWidthPx: number | null =
     prefs.maxWidth === 'full'
@@ -11617,40 +11518,6 @@ export const JapaneseNovelReaderModal: React.FC<
             dictPopupHoverOpenedRef.current = false;
             setActiveDictLookup(null);
           }}
-        />
-      )}
-
-      {/* WORD INSPECTOR POPOVER (STATUS / POS / PITCH) */}
-      {inspectedWord && (
-        <ReaderWordPopover
-          word={inspectedWord}
-          panelClassName={themeStyle.panel}
-          subtleBtnClass={themeStyle.subtleBtn}
-          mutedTextClass={themeStyle.mutedText}
-          canJumpAudio={isAudioClickable}
-          onSetStatus={(key, st: VocabStatus) => {
-            setWordVocabStatus(key, st);
-            setInspectedWord((prev) =>
-              prev ? { ...prev, currentStatus: st } : null
-            );
-          }}
-          onSetPitch={(key, pat, pn) => {
-            setWordPitchOverride(key, pat, pn);
-            setInspectedWord((prev) =>
-              prev
-                ? {
-                    ...prev,
-                    pitchPattern: pat,
-                    ...(typeof pn === 'number' ? { pitchNum: pn } : {}),
-                  }
-                : null
-            );
-          }}
-          onSpeakWord={(text) =>
-            setOneShotSpeakRequest({ id: Date.now(), text })
-          }
-          onJumpAudioPara={(chIdx, pIdx) => handleJumpFocusBlock(chIdx, pIdx)}
-          onClose={() => setInspectedWord(null)}
         />
       )}
 
