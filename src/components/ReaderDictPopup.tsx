@@ -14,7 +14,9 @@ import type {
   DictDisplayData,
   DictLookupEntry,
   DictLookupResult,
+  DictPopupPrefs,
 } from '../lib/yomitanDictStore';
+import { DEFAULT_DICT_POPUP_PREFS } from '../lib/yomitanDictStore';
 
 export interface ActiveDictLookup {
   result: DictLookupResult;
@@ -28,6 +30,7 @@ interface ReaderDictPopupProps {
   subtleBtnClass: string;
   mutedTextClass: string;
   isDark?: boolean;
+  popupPrefs?: DictPopupPrefs;
   onSetStatus: (lemma: string, status: VocabStatus) => void;
   onSpeakWord: (text: string) => void;
   onAskAi?: (sentence: string) => void;
@@ -215,17 +218,18 @@ function buildFlatBlocks(lines: string[]): FlatBlock[] {
   return blocks;
 }
 
-function getEntrySummary(entry: DictLookupEntry): string {
+function getEntrySummary(entry: DictLookupEntry, count = 2): string {
+  const limit = Math.max(1, Math.min(6, count));
   const display = entry.display;
   if (display) {
-    const first = display.senses.flatMap((s) => s.glosses).slice(0, 2);
+    const first = display.senses.flatMap((s) => s.glosses).slice(0, limit);
     if (first.length > 0) return first.join(' · ');
   }
   const blocks = buildFlatBlocks(entry.glossary);
   const glosses = blocks
     .filter((b): b is Extract<FlatBlock, { kind: 'glosses' }> => b.kind === 'glosses')
     .flatMap((b) => b.items)
-    .slice(0, 2);
+    .slice(0, limit);
   return glosses.join(' · ');
 }
 
@@ -260,19 +264,29 @@ function PitchBlock({
   reading,
   pitchNum,
   diagram,
+  showText,
+  showNumber,
 }: {
   reading: string;
   pitchNum: number;
   diagram: ReturnType<typeof buildMoraPitchDiagram>;
+  showText: boolean;
+  showNumber: boolean;
 }) {
   if (diagram.length === 0) return null;
   return (
     <div className="philia-dict-pitch">
       <div className="philia-dict-pitch-head">
         <span className="philia-dict-section-label">Pitch Accent</span>
-        <span className="philia-dict-pitch-value">
-          {reading} <span className="philia-dict-pitch-num">[{pitchNum}]</span>
-        </span>
+        {(showText || showNumber) && (
+          <span className="philia-dict-pitch-value">
+            {showText && reading}
+            {showText && showNumber && ' '}
+            {showNumber && (
+              <span className="philia-dict-pitch-num">[{pitchNum}]</span>
+            )}
+          </span>
+        )}
       </div>
       <div className="philia-dict-pitch-track">
         {diagram.map((step, idx) => (
@@ -317,7 +331,39 @@ function ExampleBlock({ ja, id }: { ja: string; id?: string }) {
   );
 }
 
-function StructuredEntryBody({ display }: { display: DictDisplayData }) {
+function GlossList({
+  glosses,
+  compact,
+}: {
+  glosses: string[];
+  compact: boolean;
+}) {
+  if (glosses.length === 0) return null;
+  if (compact) {
+    return (
+      <p className="philia-dict-glosses is-compact">
+        {glosses.join(' | ')}
+      </p>
+    );
+  }
+  return (
+    <ul className="philia-dict-glosses">
+      {glosses.map((gloss, idx) => (
+        <li key={idx}>{gloss}</li>
+      ))}
+    </ul>
+  );
+}
+
+function StructuredEntryBody({
+  display,
+  hideGrammarTags,
+  compactGlosses,
+}: {
+  display: DictDisplayData;
+  hideGrammarTags: boolean;
+  compactGlosses: boolean;
+}) {
   return (
     <div className="philia-dict-body">
       {display.info.map((info, idx) => (
@@ -331,7 +377,7 @@ function StructuredEntryBody({ display }: { display: DictDisplayData }) {
 
       {display.senses.map((sense, idx) => (
         <div key={`sense-${idx}`} className="philia-dict-sense">
-          {sense.tags.length > 0 && (
+          {!hideGrammarTags && sense.tags.length > 0 && (
             <div className="philia-dict-chip-row">
               {sense.tags.map((tag) => (
                 <Pill key={tag} variant="pos">
@@ -340,13 +386,7 @@ function StructuredEntryBody({ display }: { display: DictDisplayData }) {
               ))}
             </div>
           )}
-          {sense.glosses.length > 0 && (
-            <ul className="philia-dict-glosses">
-              {sense.glosses.map((gloss, gIdx) => (
-                <li key={`${idx}-${gIdx}`}>{gloss}</li>
-              ))}
-            </ul>
-          )}
+          <GlossList glosses={sense.glosses} compact={compactGlosses} />
           {sense.notes.map((note, nIdx) => (
             <NoteBlock
               key={`note-${idx}-${nIdx}`}
@@ -400,16 +440,18 @@ function StructuredEntryBody({ display }: { display: DictDisplayData }) {
   );
 }
 
-function FlatEntryBody({ lines }: { lines: string[] }) {
+function FlatEntryBody({
+  lines,
+  compactGlosses,
+}: {
+  lines: string[];
+  compactGlosses: boolean;
+}) {
   const blocks = buildFlatBlocks(lines);
   if (blocks.length === 0) {
     return (
       <div className="philia-dict-body">
-        <ul className="philia-dict-glosses">
-          {lines.map((line, idx) => (
-            <li key={idx}>{line}</li>
-          ))}
-        </ul>
+        <GlossList glosses={lines} compact={compactGlosses} />
       </div>
     );
   }
@@ -437,11 +479,11 @@ function FlatEntryBody({ lines }: { lines: string[] }) {
         }
         if (block.kind === 'glosses') {
           return (
-            <ul key={`flat-gloss-${idx}`} className="philia-dict-glosses">
-              {block.items.map((item, iIdx) => (
-                <li key={iIdx}>{item}</li>
-              ))}
-            </ul>
+            <GlossList
+              key={`flat-gloss-${idx}`}
+              glosses={block.items}
+              compact={compactGlosses}
+            />
           );
         }
         return (
@@ -459,9 +501,9 @@ function FlatEntryBody({ lines }: { lines: string[] }) {
 export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
   lookup,
   panelClassName,
-  subtleBtnClass,
   mutedTextClass,
   isDark = true,
+  popupPrefs = DEFAULT_DICT_POPUP_PREFS,
   onSetStatus,
   onSpeakWord,
   onAskAi,
@@ -470,6 +512,8 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
 }) => {
   const [audioLoading, setAudioLoading] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const tone = popupPrefs.theme === 'auto' ? (isDark ? 'dark' : 'light') : popupPrefs.theme;
+  const compactGlosses = popupPrefs.glossaryLayout === 'compact';
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -495,7 +539,10 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
   const primaryWord =
     topEntry?.expression || lookup.result.queryText;
   const primaryReading = topEntry?.reading || '';
-  const primarySummary = topEntry ? getEntrySummary(topEntry) : '';
+  const primarySummary =
+    topEntry && popupPrefs.showSummary
+      ? getEntrySummary(topEntry, popupPrefs.summaryCount)
+      : '';
 
   const handleSpeak = async () => {
     const wordText = topEntry?.expression || lookup.result.matchedText || lookup.result.queryText;
@@ -527,10 +574,16 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
   const vw = typeof window !== 'undefined' ? window.innerWidth : 1024;
   const vh = typeof window !== 'undefined' ? window.innerHeight : 768;
   const isMobile = vw < 640;
-  const popWidth = isMobile ? vw - 16 : Math.min(440, vw - 20);
-  const popMaxHeight = isMobile
-    ? Math.min(560, Math.max(280, Math.round(vh * 0.68)))
-    : Math.min(520, Math.max(280, vh - 80));
+  const popWidth = isMobile
+    ? vw - 16
+    : Math.max(300, Math.min(popupPrefs.widthPx, vw - 20));
+  const popMaxHeight = Math.max(
+    220,
+    Math.min(
+      popupPrefs.heightPx,
+      isMobile ? Math.round(vh * 0.78) : vh - 24
+    )
+  );
   const preferBelow =
     lookup.anchorRect.bottom < vh * 0.56 &&
     lookup.anchorRect.bottom + 140 < vh;
@@ -550,12 +603,24 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
     <div
       data-testid="reader-dict-popup"
       data-reader-dict-popup="true"
-      data-tone={isDark ? 'dark' : 'light'}
+      data-tone={tone}
       onClick={(e) => e.stopPropagation()}
       onWheel={(e) => e.stopPropagation()}
-      style={{ top, left, width: popWidth, maxHeight: popMaxHeight }}
+      style={
+        {
+          top,
+          left,
+          width: popWidth,
+          maxHeight: popMaxHeight,
+          '--pd-fs': popupPrefs.textScalePercent / 100,
+          '--pd-bg-alpha': popupPrefs.opacityPercent / 100,
+        } as React.CSSProperties
+      }
       className={`philia-dict-popup fixed z-[135] flex flex-col overflow-hidden animate-scale-in ${panelClassName}`}
     >
+      {popupPrefs.customCss.trim() !== '' && (
+        <style data-reader-dict-custom-css="true">{popupPrefs.customCss}</style>
+      )}
       {/* Header ala Hachidori: bacaan, kata, ringkasan arti, aksi */}
       <div className="philia-dict-head shrink-0">
         <div className="philia-dict-head-main">
@@ -629,7 +694,7 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
               <button
                 type="button"
                 onClick={onOpenDictSettings}
-                className={`px-3 py-1.5 rounded-xl border text-[11px] font-bold cursor-pointer ${subtleBtnClass}`}
+                className="philia-dict-ghost-btn"
               >
                 Kelola Kamus
               </button>
@@ -680,7 +745,7 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
                 </div>
 
                 {(entry.tags.length > 0 ||
-                  entry.rules.length > 0 ||
+                  (!popupPrefs.hideGrammarTags && entry.rules.length > 0) ||
                   entry.freqs.length > 0) && (
                   <div className="philia-dict-chip-row">
                     {entry.tags.map((tag, tIdx) => (
@@ -691,11 +756,12 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
                         {tag}
                       </Pill>
                     ))}
-                    {entry.rules.map((rule, rIdx) => (
-                      <Pill key={`rule-${rIdx}`} variant="pos">
-                        {rule}
-                      </Pill>
-                    ))}
+                    {!popupPrefs.hideGrammarTags &&
+                      entry.rules.map((rule, rIdx) => (
+                        <Pill key={`rule-${rIdx}`} variant="pos">
+                          {rule}
+                        </Pill>
+                      ))}
                     {entry.freqs.map((freq, fIdx) => (
                       <Pill key={`freq-${fIdx}`} variant="freq">
                         {freq}
@@ -705,17 +771,37 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
                 )}
 
                 {diagram.length > 0 && typeof pitchNum === 'number' && (
-                  <PitchBlock
-                    reading={entry.reading || entry.expression}
-                    pitchNum={pitchNum}
-                    diagram={diagram}
-                  />
+                  popupPrefs.showPitchGraph ? (
+                    <PitchBlock
+                      reading={entry.reading || entry.expression}
+                      pitchNum={pitchNum}
+                      diagram={diagram}
+                      showText={popupPrefs.showPitchText}
+                      showNumber={popupPrefs.showPitchNumber}
+                    />
+                  ) : (popupPrefs.showPitchText || popupPrefs.showPitchNumber) ? (
+                    <div className="philia-dict-pitch-inline">
+                      <span className="philia-dict-section-label">Pitch Accent</span>
+                      <span>
+                        {popupPrefs.showPitchText && (entry.reading || entry.expression)}
+                        {popupPrefs.showPitchText && popupPrefs.showPitchNumber && ' '}
+                        {popupPrefs.showPitchNumber && `[${pitchNum}]`}
+                      </span>
+                    </div>
+                  ) : null
                 )}
 
                 {entry.display ? (
-                  <StructuredEntryBody display={entry.display} />
+                  <StructuredEntryBody
+                    display={entry.display}
+                    hideGrammarTags={popupPrefs.hideGrammarTags}
+                    compactGlosses={compactGlosses}
+                  />
                 ) : (
-                  <FlatEntryBody lines={entry.glossary} />
+                  <FlatEntryBody
+                    lines={entry.glossary}
+                    compactGlosses={compactGlosses}
+                  />
                 )}
               </article>
             );
@@ -735,10 +821,10 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
                 key={btn.id}
                 type="button"
                 onClick={() => onSetStatus(primaryWord, btn.id)}
-                className={`px-2.5 py-1 rounded-lg text-[10.5px] font-extrabold border transition cursor-pointer ${
+                className={`philia-dict-status-btn ${
                   lookup.selectedStatus === btn.id
-                    ? btn.activeClass
-                    : subtleBtnClass
+                    ? `is-active ${btn.activeClass}`
+                    : ''
                 }`}
               >
                 {btn.label}

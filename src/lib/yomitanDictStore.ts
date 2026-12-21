@@ -10,15 +10,65 @@ export const DICT_PREFS_KEY = 'philia_dict_prefs_v1';
 export const DICT_UPDATED_EVENT = 'philia:dict-updated';
 
 export type DictLookupTrigger = 'click' | 'shift-hover' | 'hover' | 'off';
+export type DictPopupTheme = 'auto' | 'dark' | 'light';
+export type DictGlossaryLayout = 'default' | 'compact';
+
+/** Tampilan popup kamus — diadaptasi dari halaman Design ekstensi Hachidori. */
+export interface DictPopupPrefs {
+  /** auto = ikut tema reader, atau paksa gelap/terang. */
+  theme: DictPopupTheme;
+  /** Lebar popup di desktop (px), 320–760. */
+  widthPx: number;
+  /** Tinggi maksimum popup (px), 240–800. */
+  heightPx: number;
+  /** Skala ukuran teks (%), 85–150. */
+  textScalePercent: number;
+  /** Opasitas latar popup (%), 55–100. */
+  opacityPercent: number;
+  /** default = daftar poin, compact = satu baris dipisah " | ". */
+  glossaryLayout: DictGlossaryLayout;
+  /** Ringkasan arti di header popup. */
+  showSummary: boolean;
+  /** Jumlah arti ringkasan di header, 1–4. */
+  summaryCount: number;
+  /** Sembunyikan tag grammar/POS di entri. */
+  hideGrammarTags: boolean;
+  /** Tampilkan grafik pitch accent. */
+  showPitchGraph: boolean;
+  /** Tampilkan bacaan/teks pada pitch accent. */
+  showPitchText: boolean;
+  /** Tampilkan angka posisi pitch accent, mis. [0]. */
+  showPitchNumber: boolean;
+  /** CSS kustom pengguna, disisipkan ke dalam popup. */
+  customCss: string;
+}
+
+export const DEFAULT_DICT_POPUP_PREFS: DictPopupPrefs = {
+  theme: 'auto',
+  widthPx: 440,
+  heightPx: 520,
+  textScalePercent: 100,
+  opacityPercent: 100,
+  glossaryLayout: 'default',
+  showSummary: true,
+  summaryCount: 2,
+  hideGrammarTags: false,
+  showPitchGraph: true,
+  showPitchText: true,
+  showPitchNumber: true,
+  customCss: '',
+};
 
 export interface DictPrefs {
   lookupTrigger: DictLookupTrigger;
   maxResults: number;
+  popup: DictPopupPrefs;
 }
 
 export const DEFAULT_DICT_PREFS: DictPrefs = {
   lookupTrigger: 'click',
   maxResults: 12,
+  popup: DEFAULT_DICT_POPUP_PREFS,
 };
 
 export interface InstalledDictionary {
@@ -133,7 +183,9 @@ export function loadDictPrefs(): DictPrefs {
   try {
     const raw = localStorage.getItem(DICT_PREFS_KEY);
     if (!raw) return DEFAULT_DICT_PREFS;
-    const parsed = JSON.parse(raw) as Partial<DictPrefs>;
+    const parsed = JSON.parse(raw) as Partial<DictPrefs> & {
+      popup?: Partial<DictPopupPrefs>;
+    };
     const trigger: DictLookupTrigger =
       parsed.lookupTrigger === 'click' ||
       parsed.lookupTrigger === 'shift-hover' ||
@@ -145,7 +197,60 @@ export function loadDictPrefs(): DictPrefs {
       typeof parsed.maxResults === 'number' && Number.isFinite(parsed.maxResults)
         ? Math.min(30, Math.max(4, Math.round(parsed.maxResults)))
         : DEFAULT_DICT_PREFS.maxResults;
-    return { lookupTrigger: trigger, maxResults };
+    const rawPopup = (
+      parsed.popup && typeof parsed.popup === 'object' ? parsed.popup : {}
+    ) as Partial<DictPopupPrefs>;
+    const clampInt = (value: unknown, min: number, max: number, fallback: number) =>
+      typeof value === 'number' && Number.isFinite(value)
+        ? Math.min(max, Math.max(min, Math.round(value)))
+        : fallback;
+    const bool = (value: unknown, fallback: boolean) =>
+      typeof value === 'boolean' ? value : fallback;
+    const popup: DictPopupPrefs = {
+      theme:
+        rawPopup.theme === 'dark' || rawPopup.theme === 'light' || rawPopup.theme === 'auto'
+          ? rawPopup.theme
+          : DEFAULT_DICT_POPUP_PREFS.theme,
+      widthPx: clampInt(rawPopup.widthPx, 320, 760, DEFAULT_DICT_POPUP_PREFS.widthPx),
+      heightPx: clampInt(rawPopup.heightPx, 240, 800, DEFAULT_DICT_POPUP_PREFS.heightPx),
+      textScalePercent: clampInt(
+        rawPopup.textScalePercent,
+        85,
+        150,
+        DEFAULT_DICT_POPUP_PREFS.textScalePercent
+      ),
+      opacityPercent: clampInt(
+        rawPopup.opacityPercent,
+        55,
+        100,
+        DEFAULT_DICT_POPUP_PREFS.opacityPercent
+      ),
+      glossaryLayout:
+        rawPopup.glossaryLayout === 'compact' ? 'compact' : 'default',
+      showSummary: bool(rawPopup.showSummary, DEFAULT_DICT_POPUP_PREFS.showSummary),
+      summaryCount: clampInt(
+        rawPopup.summaryCount,
+        1,
+        4,
+        DEFAULT_DICT_POPUP_PREFS.summaryCount
+      ),
+      hideGrammarTags: bool(
+        rawPopup.hideGrammarTags,
+        DEFAULT_DICT_POPUP_PREFS.hideGrammarTags
+      ),
+      showPitchGraph: bool(
+        rawPopup.showPitchGraph,
+        DEFAULT_DICT_POPUP_PREFS.showPitchGraph
+      ),
+      showPitchText: bool(rawPopup.showPitchText, DEFAULT_DICT_POPUP_PREFS.showPitchText),
+      showPitchNumber: bool(
+        rawPopup.showPitchNumber,
+        DEFAULT_DICT_POPUP_PREFS.showPitchNumber
+      ),
+      customCss:
+        typeof rawPopup.customCss === 'string' ? rawPopup.customCss.slice(0, 8000) : '',
+    };
+    return { lookupTrigger: trigger, maxResults, popup };
   } catch {
     return DEFAULT_DICT_PREFS;
   }

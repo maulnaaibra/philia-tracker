@@ -3,13 +3,17 @@ import {
   ArrowDown,
   ArrowUp,
   BookOpen,
+  ChevronDown,
   Loader2,
+  Palette,
+  RotateCcw,
   Search,
   Trash2,
   Upload,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import {
+  DEFAULT_DICT_POPUP_PREFS,
   deleteInstalledDictionary,
   importYomitanDictionaryZip,
   listInstalledDictionaries,
@@ -19,6 +23,7 @@ import {
   type DictImportProgress,
   type DictLookupResult,
   type DictLookupTrigger,
+  type DictPopupPrefs,
   type DictPrefs,
   type InstalledDictionary,
 } from '../lib/yomitanDictStore';
@@ -51,6 +56,122 @@ const TRIGGER_OPTIONS: Array<{
   { id: 'off', label: 'Mati', desc: 'Nonaktif' },
 ];
 
+const POPUP_THEME_OPTIONS: Array<{
+  id: DictPopupPrefs['theme'];
+  label: string;
+}> = [
+  { id: 'auto', label: 'Ikuti Reader' },
+  { id: 'dark', label: 'Gelap' },
+  { id: 'light', label: 'Terang' },
+];
+
+const GLOSSARY_LAYOUT_OPTIONS: Array<{
+  id: DictPopupPrefs['glossaryLayout'];
+  label: string;
+  desc: string;
+}> = [
+  { id: 'default', label: 'Daftar', desc: 'Satu arti per baris' },
+  { id: 'compact', label: 'Ringkas', desc: 'Satu baris dipisah |' },
+];
+
+function RangeSetting({
+  label,
+  hint,
+  value,
+  min,
+  max,
+  step,
+  suffix,
+  onChange,
+  mutedTextClass,
+}: {
+  label: string;
+  hint?: string;
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  suffix: string;
+  onChange: (value: number) => void;
+  mutedTextClass: string;
+}) {
+  return (
+    <label className="block space-y-1">
+      <span className="flex items-center justify-between gap-2 text-[11px] font-bold">
+        <span>{label}</span>
+        <span className="font-mono text-[10.5px] px-1.5 py-0.5 rounded bg-current/10">
+          {value}
+          {suffix}
+        </span>
+      </span>
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        onChange={(e) => onChange(Number(e.target.value))}
+        className="w-full accent-sky-400 cursor-pointer"
+      />
+      {hint && (
+        <span className={`block text-[10px] leading-snug ${mutedTextClass}`}>
+          {hint}
+        </span>
+      )}
+    </label>
+  );
+}
+
+function ToggleSetting({
+  label,
+  desc,
+  checked,
+  onChange,
+  subtleBtnClass,
+  mutedTextClass,
+}: {
+  label: string;
+  desc?: string;
+  checked: boolean;
+  onChange: (next: boolean) => void;
+  subtleBtnClass: string;
+  mutedTextClass: string;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      onClick={() => onChange(!checked)}
+      className={`flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border text-left transition cursor-pointer ${
+        checked
+          ? 'border-sky-400/60 bg-sky-500/10'
+          : subtleBtnClass
+      }`}
+    >
+      <span className="min-w-0">
+        <span className="block text-[11px] font-bold leading-tight">{label}</span>
+        {desc && (
+          <span className={`block text-[10px] leading-snug mt-0.5 ${mutedTextClass}`}>
+            {desc}
+          </span>
+        )}
+      </span>
+      <span
+        className={`w-8 h-4 rounded-full p-0.5 transition shrink-0 ${
+          checked ? 'bg-sky-400' : 'bg-current/20'
+        }`}
+      >
+        <span
+          className={`block w-3 h-3 rounded-full bg-white transition ${
+            checked ? 'translate-x-4' : ''
+          }`}
+        />
+      </span>
+    </button>
+  );
+}
+
 export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
   dictPrefs,
   onUpdateDictPrefs,
@@ -65,7 +186,16 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
   const [testQuery, setTestQuery] = useState('');
   const [testResult, setTestResult] = useState<DictLookupResult | null>(null);
   const [testing, setTesting] = useState(false);
+  const [designOpen, setDesignOpen] = useState(true);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const popupPrefs = dictPrefs.popup ?? DEFAULT_DICT_POPUP_PREFS;
+  const updatePopupPrefs = (patch: Partial<DictPopupPrefs>) => {
+    onUpdateDictPrefs({
+      ...dictPrefs,
+      popup: { ...popupPrefs, ...patch },
+    });
+  };
 
   const refreshDicts = async () => {
     const list = await listInstalledDictionaries();
@@ -241,6 +371,255 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
             Kamus sedang nonaktif — klik kata tidak akan memunculkan popup.
             Aktifkan kamus / pilih mode Klik kalau mau lookup lagi.
           </p>
+        )}
+      </div>
+
+      {/* Popup Design Settings — diadaptasi dari halaman Design Hachidori */}
+      <div className="rounded-xl border border-current/12 bg-white/[0.03] overflow-hidden">
+        <button
+          type="button"
+          onClick={() => setDesignOpen((v) => !v)}
+          aria-expanded={designOpen}
+          className="w-full flex items-center justify-between gap-2 px-3 py-2.5 text-left cursor-pointer hover:bg-current/[0.04] transition"
+        >
+          <span className="inline-flex items-center gap-2 min-w-0">
+            <Palette className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+            <span className="min-w-0">
+              <span className="block text-[11.5px] font-extrabold leading-tight">
+                Tampilan Popup
+              </span>
+              <span className={`block text-[10px] leading-tight mt-0.5 ${themeStyle.mutedText}`}>
+                Ala Design Hachidori · {popupPrefs.widthPx}×{popupPrefs.heightPx}px ·{' '}
+                {popupPrefs.textScalePercent}% ·{' '}
+                {popupPrefs.theme === 'auto'
+                  ? 'Ikut Reader'
+                  : popupPrefs.theme === 'dark'
+                    ? 'Gelap'
+                    : 'Terang'}
+              </span>
+            </span>
+          </span>
+          <ChevronDown
+            className={`w-4 h-4 shrink-0 transition-transform ${
+              designOpen ? 'rotate-180' : ''
+            }`}
+          />
+        </button>
+
+        {designOpen && (
+          <div className="px-3 pb-3 space-y-3 border-t border-current/10 pt-3">
+            {/* Theme + Glossary layout */}
+            <div className="grid grid-cols-1 gap-2.5">
+              <div className="space-y-1">
+                <span className={`block text-[11px] font-bold ${themeStyle.mutedText}`}>
+                  Tema Popup
+                </span>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {POPUP_THEME_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => updatePopupPrefs({ theme: opt.id })}
+                      className={`px-2 py-1.5 rounded-lg border text-[10.5px] font-extrabold cursor-pointer transition ${
+                        popupPrefs.theme === opt.id
+                          ? 'bg-sky-500 text-slate-950 border-sky-400'
+                          : themeStyle.subtleBtn
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <span className={`block text-[11px] font-bold ${themeStyle.mutedText}`}>
+                  Layout Arti
+                </span>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {GLOSSARY_LAYOUT_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => updatePopupPrefs({ glossaryLayout: opt.id })}
+                      className={`px-2.5 py-2 rounded-xl border text-left transition cursor-pointer ${
+                        popupPrefs.glossaryLayout === opt.id
+                          ? 'bg-sky-500 text-slate-950 border-sky-400'
+                          : themeStyle.subtleBtn
+                      }`}
+                    >
+                      <span className="block text-[11px] font-extrabold leading-tight">
+                        {opt.label}
+                      </span>
+                      <span className="block text-[10px] opacity-80 leading-tight mt-0.5">
+                        {opt.desc}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Size, scale, opacity */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-2.5">
+              <RangeSetting
+                label="Lebar Popup"
+                value={popupPrefs.widthPx}
+                min={320}
+                max={760}
+                step={10}
+                suffix="px"
+                onChange={(widthPx) => updatePopupPrefs({ widthPx })}
+                mutedTextClass={themeStyle.mutedText}
+              />
+              <RangeSetting
+                label="Tinggi Maksimum"
+                value={popupPrefs.heightPx}
+                min={240}
+                max={800}
+                step={10}
+                suffix="px"
+                onChange={(heightPx) => updatePopupPrefs({ heightPx })}
+                mutedTextClass={themeStyle.mutedText}
+              />
+              <RangeSetting
+                label="Ukuran Teks"
+                value={popupPrefs.textScalePercent}
+                min={85}
+                max={150}
+                step={5}
+                suffix="%"
+                onChange={(textScalePercent) =>
+                  updatePopupPrefs({ textScalePercent })
+                }
+                mutedTextClass={themeStyle.mutedText}
+              />
+              <RangeSetting
+                label="Opasitas Latar"
+                value={popupPrefs.opacityPercent}
+                min={55}
+                max={100}
+                step={1}
+                suffix="%"
+                onChange={(opacityPercent) => updatePopupPrefs({ opacityPercent })}
+                mutedTextClass={themeStyle.mutedText}
+              />
+            </div>
+
+            {/* Content toggles */}
+            <div className="space-y-1">
+              <span className={`block text-[11px] font-bold ${themeStyle.mutedText}`}>
+                Isi Popup
+              </span>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                <ToggleSetting
+                  label="Ringkasan di Header"
+                  desc="Arti singkat di samping kata"
+                  checked={popupPrefs.showSummary}
+                  onChange={(showSummary) => updatePopupPrefs({ showSummary })}
+                  subtleBtnClass={themeStyle.subtleBtn}
+                  mutedTextClass={themeStyle.mutedText}
+                />
+                <ToggleSetting
+                  label="Sembunyikan Tag Grammar"
+                  desc="Tag jenis kata disembunyikan"
+                  checked={popupPrefs.hideGrammarTags}
+                  onChange={(hideGrammarTags) =>
+                    updatePopupPrefs({ hideGrammarTags })
+                  }
+                  subtleBtnClass={themeStyle.subtleBtn}
+                  mutedTextClass={themeStyle.mutedText}
+                />
+                <ToggleSetting
+                  label="Grafik Pitch Accent"
+                  desc="Diagram tinggi-rendah mora"
+                  checked={popupPrefs.showPitchGraph}
+                  onChange={(showPitchGraph) =>
+                    updatePopupPrefs({ showPitchGraph })
+                  }
+                  subtleBtnClass={themeStyle.subtleBtn}
+                  mutedTextClass={themeStyle.mutedText}
+                />
+                <ToggleSetting
+                  label="Teks Bacaan Pitch"
+                  desc="Tampilkan bacaan di pitch accent"
+                  checked={popupPrefs.showPitchText}
+                  onChange={(showPitchText) =>
+                    updatePopupPrefs({ showPitchText })
+                  }
+                  subtleBtnClass={themeStyle.subtleBtn}
+                  mutedTextClass={themeStyle.mutedText}
+                />
+                <ToggleSetting
+                  label="Angka Posisi Pitch"
+                  desc="Tampilkan angka seperti [0]"
+                  checked={popupPrefs.showPitchNumber}
+                  onChange={(showPitchNumber) =>
+                    updatePopupPrefs({ showPitchNumber })
+                  }
+                  subtleBtnClass={themeStyle.subtleBtn}
+                  mutedTextClass={themeStyle.mutedText}
+                />
+                {popupPrefs.showSummary && (
+                  <RangeSetting
+                    label="Jumlah Arti Ringkasan"
+                    value={popupPrefs.summaryCount}
+                    min={1}
+                    max={4}
+                    step={1}
+                    suffix=""
+                    onChange={(summaryCount) =>
+                      updatePopupPrefs({ summaryCount })
+                    }
+                    mutedTextClass={themeStyle.mutedText}
+                  />
+                )}
+              </div>
+            </div>
+
+            {/* Custom CSS */}
+            <details className="rounded-xl border border-current/12 px-2.5 py-2">
+              <summary className="cursor-pointer text-[11px] font-bold select-none">
+                CSS Kustom (lanjutan)
+              </summary>
+              <div className="pt-2 space-y-1.5">
+                <textarea
+                  value={popupPrefs.customCss}
+                  onChange={(e) =>
+                    updatePopupPrefs({ customCss: e.target.value.slice(0, 8000) })
+                  }
+                  rows={4}
+                  spellCheck={false}
+                  placeholder={
+                    '.philia-dict-head-word {\n  color: #38bdf8;\n}\n.philia-dict-glosses li {\n  font-size: 1.05em;\n}'
+                  }
+                  className="w-full rounded-lg border border-current/15 bg-black/25 px-2.5 py-2 text-[11px] font-mono leading-relaxed focus:outline-none focus:border-sky-400"
+                />
+                <p className={`text-[10px] leading-snug ${themeStyle.mutedText}`}>
+                  Semua class popup diawali <code>.philia-dict-popup</code>.
+                  Contoh: <code>.philia-dict-head-word</code>,{' '}
+                  <code>.philia-dict-glosses</code>,{' '}
+                  <code>.philia-dict-entry</code>,{' '}
+                  <code>.philia-dict-pill</code>. Perubahan langsung dipakai
+                  saat popup dibuka berikutnya.
+                </p>
+              </div>
+            </details>
+
+            <div className="flex items-center justify-between gap-2 pt-1">
+              <span className={`text-[10px] ${themeStyle.mutedText}`}>
+                Pengaturan disimpan otomatis di browser ini.
+              </span>
+              <button
+                type="button"
+                onClick={() => updatePopupPrefs({ ...DEFAULT_DICT_POPUP_PREFS })}
+                className={`px-2.5 py-1 rounded-lg border text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer shrink-0 ${themeStyle.subtleBtn}`}
+              >
+                <RotateCcw className="w-3 h-3" />
+                <span>Reset Tampilan</span>
+              </button>
+            </div>
+          </div>
         )}
       </div>
 

@@ -3014,6 +3014,10 @@ html[data-theme="dark"] .yatsu-search-input:focus {
    ============================================================================ */
 .philia-dict-popup {
   --pd-bg: #ffffff;
+  --pd-bg-rgb: 255, 255, 255;
+  --pd-bg-elev-rgb: 248, 250, 252;
+  --pd-bg-alpha: 1;
+  --pd-fs: 1;
   --pd-bg-elev: #f8fafc;
   --pd-bg-soft: rgba(15, 23, 42, 0.045);
   --pd-bg-chip: rgba(15, 23, 42, 0.06);
@@ -3037,7 +3041,7 @@ html[data-theme="dark"] .yatsu-search-input:focus {
     0 6px 18px -8px rgba(15, 23, 42, 0.18);
   border-radius: 16px;
   border: 1px solid var(--pd-border) !important;
-  background: var(--pd-bg) !important;
+  background: rgba(var(--pd-bg-rgb), var(--pd-bg-alpha)) !important;
   color: var(--pd-text) !important;
   box-shadow: var(--pd-shadow);
   backdrop-filter: blur(18px);
@@ -3049,6 +3053,8 @@ html[data-theme="dark"] .yatsu-search-input:focus {
 
 .philia-dict-popup[data-tone='dark'] {
   --pd-bg: #131a26;
+  --pd-bg-rgb: 19, 26, 38;
+  --pd-bg-elev-rgb: 26, 35, 50;
   --pd-bg-elev: #1a2332;
   --pd-bg-soft: rgba(255, 255, 255, 0.045);
   --pd-bg-chip: rgba(255, 255, 255, 0.075);
@@ -3080,7 +3086,7 @@ html[data-theme="dark"] .yatsu-search-input:focus {
   border-bottom: 1px solid var(--pd-border-soft);
   background:
     radial-gradient(120% 140% at 0% 0%, var(--pd-accent-soft), transparent 58%),
-    var(--pd-bg-elev);
+    rgba(var(--pd-bg-elev-rgb), var(--pd-bg-alpha));
 }
 
 .philia-dict-popup .philia-dict-head-main {
@@ -3106,7 +3112,7 @@ html[data-theme="dark"] .yatsu-search-input:focus {
 }
 
 .philia-dict-popup .philia-dict-head-reading {
-  font-size: 11px;
+  font-size: calc(11px * var(--pd-fs));
   font-weight: 700;
   letter-spacing: 0.02em;
   color: var(--pd-accent);
@@ -3122,7 +3128,7 @@ html[data-theme="dark"] .yatsu-search-input:focus {
 }
 
 .philia-dict-popup .philia-dict-head-word {
-  font-size: 21px;
+  font-size: calc(21px * var(--pd-fs));
   font-weight: 800;
   letter-spacing: -0.01em;
   color: var(--pd-text);
@@ -3131,7 +3137,7 @@ html[data-theme="dark"] .yatsu-search-input:focus {
 }
 
 .philia-dict-popup .philia-dict-head-summary {
-  font-size: 12px;
+  font-size: calc(12px * var(--pd-fs));
   font-weight: 500;
   color: var(--pd-text-soft);
   overflow: hidden;
@@ -3141,7 +3147,7 @@ html[data-theme="dark"] .yatsu-search-input:focus {
 }
 
 .philia-dict-popup .philia-dict-head-meta {
-  font-size: 10px;
+  font-size: calc(10px * var(--pd-fs));
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -3220,7 +3226,7 @@ html[data-theme="dark"] .yatsu-search-input:focus {
   padding: 11px 12px 12px;
   border-radius: 13px;
   border: 1px solid var(--pd-border-soft);
-  background: var(--pd-bg-elev);
+  background: rgba(var(--pd-bg-elev-rgb), var(--pd-bg-alpha));
   display: flex;
   flex-direction: column;
   gap: 9px;
@@ -3238,14 +3244,14 @@ html[data-theme="dark"] .yatsu-search-input:focus {
 }
 
 .philia-dict-popup .philia-dict-entry-reading {
-  font-size: 11px;
+  font-size: calc(11px * var(--pd-fs));
   font-weight: 600;
   color: var(--pd-accent);
   line-height: 1.3;
 }
 
 .philia-dict-popup .philia-dict-entry-word {
-  font-size: 18px;
+  font-size: calc(18px * var(--pd-fs));
   font-weight: 800;
   letter-spacing: -0.005em;
   color: var(--pd-text);
@@ -3274,7 +3280,7 @@ html[data-theme="dark"] .yatsu-search-input:focus {
   padding: 1.5px 7px;
   border-radius: 999px;
   border: 1px solid transparent;
-  font-size: 10px;
+  font-size: calc(10px * var(--pd-fs));
   font-weight: 700;
   line-height: 1.5;
   letter-spacing: 0.01em;
@@ -3329,6 +3335,68 @@ html[data-theme="dark"] .yatsu-search-input:focus {
   color: var(--pd-text-soft);
 }
 
+.philia-dict-popup .philia-dict-pitch-inline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 9px;
+  border-radius: 9px;
+  background: var(--pd-bg-soft);
+  border: 1px solid var(--pd-border-soft);
+  font-size: calc(11.5px * var(--pd-fs));
+  font-weight: 700;
+  color: var(--pd-accent);
+  font-family: 'Noto Sans JP', 'Yu Gothic', 'Meiryo', sans-serif;
+}
+
+.philia-dict-popup .philia-dict-pitch-inline .philia-dict-section-label {
+  font-family: 'Inter', system-ui, sans-serif;
+  color: var(--pd-text-faint);
+}
+
+.philia-dict-popup .philia-dict-ghost-btn {
+  padding: 6px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--pd-border);
+  background: var(--pd-bg-chip);
+  color: var(--pd-text);
+  font-size: calc(11px * var(--pd-fs));
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.philia-dict-popup .philia-dict-ghost-btn:hover {
+  background: var(--pd-accent-soft);
+  border-color: var(--pd-accent);
+  color: var(--pd-accent);
+}
+
+.philia-dict-popup .philia-dict-status-btn {
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--pd-border);
+  background: var(--pd-bg-chip);
+  color: var(--pd-text-soft);
+  font-size: calc(10.5px * var(--pd-fs));
+  font-weight: 800;
+  line-height: 1.4;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.philia-dict-popup .philia-dict-status-btn:hover {
+  border-color: var(--pd-accent);
+  color: var(--pd-accent);
+  background: var(--pd-accent-soft);
+}
+
+.philia-dict-popup .philia-dict-status-btn.is-active {
+  border-color: transparent;
+  color: #0b1220;
+}
+
 .philia-dict-popup .philia-dict-pitch {
   display: flex;
   flex-direction: column;
@@ -3347,7 +3415,7 @@ html[data-theme="dark"] .yatsu-search-input:focus {
 }
 
 .philia-dict-popup .philia-dict-pitch-value {
-  font-size: 11px;
+  font-size: calc(11px * var(--pd-fs));
   font-weight: 700;
   color: var(--pd-text-soft);
   font-family: 'Noto Sans JP', 'Yu Gothic', 'Meiryo', sans-serif;
@@ -3356,7 +3424,7 @@ html[data-theme="dark"] .yatsu-search-input:focus {
 .philia-dict-popup .philia-dict-pitch-num {
   color: var(--pd-accent);
   font-family: 'Inter', system-ui, sans-serif;
-  font-size: 10px;
+  font-size: calc(10px * var(--pd-fs));
 }
 
 .philia-dict-popup .philia-dict-pitch-track {
@@ -3410,7 +3478,7 @@ html[data-theme="dark"] .yatsu-search-input:focus {
 }
 
 .philia-dict-popup .philia-dict-mora-text {
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--pd-fs));
   font-weight: 700;
   color: var(--pd-text-soft);
   font-family: 'Noto Sans JP', 'Yu Gothic', 'Meiryo', sans-serif;
@@ -3447,7 +3515,7 @@ html[data-theme="dark"] .yatsu-search-input:focus {
 .philia-dict-popup .philia-dict-glosses li {
   position: relative;
   padding-left: 13px;
-  font-size: 13px;
+  font-size: calc(13px * var(--pd-fs));
   font-weight: 500;
   color: var(--pd-text);
   line-height: 1.5;
@@ -3464,9 +3532,20 @@ html[data-theme="dark"] .yatsu-search-input:focus {
   background: var(--pd-accent);
 }
 
+.philia-dict-popup .philia-dict-glosses.is-compact {
+  display: block;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: calc(13px * var(--pd-fs));
+  font-weight: 500;
+  color: var(--pd-text);
+  line-height: 1.55;
+}
+
 .philia-dict-popup .philia-dict-section-label {
   display: block;
-  font-size: 9.5px;
+  font-size: calc(9.5px * var(--pd-fs));
   font-weight: 800;
   letter-spacing: 0.07em;
   text-transform: uppercase;
@@ -3495,7 +3574,7 @@ html[data-theme="dark"] .yatsu-search-input:focus {
 
 .philia-dict-popup .philia-dict-note p {
   margin: 0;
-  font-size: 12px;
+  font-size: calc(12px * var(--pd-fs));
   color: var(--pd-text-soft);
   line-height: 1.55;
 }
@@ -3515,7 +3594,7 @@ html[data-theme="dark"] .yatsu-search-input:focus {
 }
 
 .philia-dict-popup .philia-dict-example-ja {
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--pd-fs));
   font-weight: 600;
   color: var(--pd-text);
   line-height: 1.55;
@@ -3523,7 +3602,7 @@ html[data-theme="dark"] .yatsu-search-input:focus {
 }
 
 .philia-dict-popup .philia-dict-example-id {
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--pd-fs));
   color: var(--pd-text-soft);
   line-height: 1.45;
 }
@@ -3540,7 +3619,7 @@ html[data-theme="dark"] .yatsu-search-input:focus {
   border-radius: 8px;
   background: var(--pd-bg-chip);
   border: 1px solid var(--pd-border-soft);
-  font-size: 10.5px;
+  font-size: calc(10.5px * var(--pd-fs));
   font-weight: 600;
   color: var(--pd-text-soft);
   line-height: 1.45;
@@ -3553,7 +3632,7 @@ html[data-theme="dark"] .yatsu-search-input:focus {
   gap: 10px;
   padding: 18px 12px;
   text-align: center;
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--pd-fs));
   color: var(--pd-text-soft);
 }
 
@@ -3564,7 +3643,7 @@ html[data-theme="dark"] .yatsu-search-input:focus {
   gap: 8px;
   padding: 9px 12px;
   border-top: 1px solid var(--pd-border-soft);
-  background: var(--pd-bg-elev);
+  background: rgba(var(--pd-bg-elev-rgb), var(--pd-bg-alpha));
 }
 
 .philia-dict-popup .philia-dict-status-group {
@@ -3575,7 +3654,7 @@ html[data-theme="dark"] .yatsu-search-input:focus {
 }
 
 .philia-dict-popup .philia-dict-foot-label {
-  font-size: 10px;
+  font-size: calc(10px * var(--pd-fs));
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -3590,7 +3669,7 @@ html[data-theme="dark"] .yatsu-search-input:focus {
   border-radius: 9px;
   background: var(--pd-accent);
   color: #06131f;
-  font-size: 11px;
+  font-size: calc(11px * var(--pd-fs));
   font-weight: 800;
   text-decoration: none;
   flex-shrink: 0;
@@ -3615,7 +3694,7 @@ html[data-theme="dark"] .yatsu-search-input:focus {
   }
 
   .philia-dict-popup .philia-dict-head-word {
-    font-size: 19px;
+    font-size: calc(19px * var(--pd-fs));
   }
 
   .philia-dict-popup .philia-dict-scroll {
@@ -3631,7 +3710,7 @@ html[data-theme="dark"] .yatsu-search-input:focus {
   }
 
   .philia-dict-popup .philia-dict-pill {
-    font-size: 9.5px;
+    font-size: calc(9.5px * var(--pd-fs));
     padding: 1.5px 6px;
   }
 }
