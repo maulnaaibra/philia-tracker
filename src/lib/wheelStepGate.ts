@@ -4,16 +4,20 @@
  * Guarantees that 1 physical mouse-wheel roll ("diputer sekali" — even 2–6 rapid
  * detents, Windows smooth-wheel packets, free-spin flywheel coasting, or trackpad
  * momentum) triggers AT MOST 1 page turn without cutting the page-curl animation
- * mid-air, while consecutive intentional spins after a brief finger lift respond
- * immediately.
+ * mid-air, while a deliberate next spin after the animation + brief pause responds.
  */
 
 export interface WheelStepGateOptions {
   /** Minimum normalized pixel delta to start a step (default 18px; 1 mouse notch is ~100px). */
   triggerThresholdPx?: number;
-  /** Full page-turn animation lock duration in ms (default 470ms to match 460ms paper curl). */
+  /** Full page-turn animation lock duration in ms (default 470ms to match 480ms paper curl). */
   minTurnIntervalMs?: number;
-  /** Silence duration (ms without wheel packets) marking the end of a wheel spin/inertia (default 220ms). */
+  /**
+   * Silence duration (ms without any wheel packet) after the lock that marks the
+   * spin/inertia as truly finished before another page turn is allowed (default 480ms).
+   * High enough to swallow slow momentum/free-spin tail packets, short enough that
+   * intentional next spins feel responsive.
+   */
   gestureQuietMs?: number;
 }
 
@@ -36,15 +40,12 @@ export function createWheelStepGate(
 ): WheelStepGate {
   const triggerThresholdPx = options.triggerThresholdPx ?? 18;
   const minTurnIntervalMs = options.minTurnIntervalMs ?? 470;
-  const gestureQuietMs = options.gestureQuietMs ?? 220;
-  const earlyQuietTurnMs = Math.max(360, minTurnIntervalMs - 90);
-  const earlyQuietGapMs = Math.max(260, gestureQuietMs + 40);
+  const gestureQuietMs = options.gestureQuietMs ?? 480;
 
   let locked = false;
   let lockedDir: -1 | 0 | 1 = 0;
   let lastTurnAt = 0;
   let lastWheelAt = 0;
-  let minAbsSinceTurn = Number.POSITIVE_INFINITY;
   let accumPx = 0;
 
   const reset = () => {
@@ -52,7 +53,6 @@ export function createWheelStepGate(
     lockedDir = 0;
     lastTurnAt = 0;
     lastWheelAt = 0;
-    minAbsSinceTurn = Number.POSITIVE_INFINITY;
     accumPx = 0;
   };
 
@@ -84,40 +84,22 @@ export function createWheelStepGate(
     const dir: -1 | 1 = primaryPx > 0 ? 1 : -1;
 
     if (locked) {
-      // 1. Hard-lock during active curl animation so multi-notch single rolls never double-turn or chop the curl
-      if (sinceTurnMs < earlyQuietTurnMs) {
+      // 1. Hard-lock during the entire curl animation so multi-notch rolls never
+      //    double-turn or chop the curl mid-air.
+      if (sinceTurnMs < minTurnIntervalMs) {
         lastWheelAt = now;
-        minAbsSinceTurn = Math.min(minAbsSinceTurn, absPx);
         return 0;
       }
 
-      // 2. Between earlyQuietTurnMs and minTurnIntervalMs, only unlock after a clear full finger lift
-      if (sinceTurnMs < minTurnIntervalMs) {
-        if (gapMs >= earlyQuietGapMs) {
-          locked = false;
-        } else {
-          lastWheelAt = now;
-          minAbsSinceTurn = Math.min(minAbsSinceTurn, absPx);
-          return 0;
-        }
-      } else {
-        // 3. Past minTurnIntervalMs: release lock on quiet gap, intentional reversal, or trackpad re-flick spike
-        const quietEnded = gapMs >= gestureQuietMs;
-        const reversed = dir !== lockedDir && absPx >= 24;
-        const trackpadReflick =
-          minAbsSinceTurn <= 22 &&
-          sinceTurnMs >= minTurnIntervalMs + 90 &&
-          absPx >= Math.max(52, minAbsSinceTurn * 2.8) &&
-          absPx - minAbsSinceTurn >= 30;
-
-        if (quietEnded || reversed || trackpadReflick) {
-          locked = false;
-        } else {
-          lastWheelAt = now;
-          minAbsSinceTurn = Math.min(minAbsSinceTurn, absPx);
-          return 0;
-        }
+      // 2. Still inside the same spin/inertia burst: swallow every tail packet
+      //    until there is a long real silence or a deliberate reversal.
+      const quietEnded = gapMs >= gestureQuietMs;
+      const reversed = dir !== lockedDir && absPx >= 24;
+      if (!quietEnded && !reversed) {
+        lastWheelAt = now;
+        return 0;
       }
+      locked = false;
     }
 
     lastWheelAt = now;
@@ -134,7 +116,6 @@ export function createWheelStepGate(
     locked = true;
     lockedDir = dir;
     lastTurnAt = now;
-    minAbsSinceTurn = absPx;
     accumPx = 0;
     return dir;
   };

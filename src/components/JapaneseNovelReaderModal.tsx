@@ -1151,7 +1151,7 @@ export const JapaneseNovelReaderModal: React.FC<
     createWheelStepGate({
       triggerThresholdPx: 18,
       minTurnIntervalMs: 470,
-      gestureQuietMs: 220,
+      gestureQuietMs: 480,
     })
   );
   const vnWheelBurstLockedRef = useRef(false);
@@ -1230,12 +1230,10 @@ export const JapaneseNovelReaderModal: React.FC<
   const [showThemePicker, setShowThemePicker] = useState(false);
   const [showMoreMenu, setShowMoreMenu] = useState(false);
   const curlStageRef = useRef<HTMLDivElement | null>(null);
-  const curlRotatorRef = useRef<HTMLDivElement | null>(null);
-  const curlMaskRef = useRef<HTMLDivElement | null>(null);
-  const curlFrontInnerRef = useRef<HTMLDivElement | null>(null);
+  const curlFrontRef = useRef<HTMLDivElement | null>(null);
   const curlUnderShadowRef = useRef<HTMLDivElement | null>(null);
-  const curlFlapPosRef = useRef<HTMLDivElement | null>(null);
-  const curlFlapScaleRef = useRef<HTMLDivElement | null>(null);
+  const curlFlapRef = useRef<HTMLDivElement | null>(null);
+  const curlFlapGhostRef = useRef<HTMLDivElement | null>(null);
   const cancelCurlRef = useRef<(() => void) | null>(null);
   const suppressPagedScrollSyncRef = useRef(false);
   const stopPaperCurl = useCallback(() => {
@@ -2640,37 +2638,25 @@ export const JapaneseNovelReaderModal: React.FC<
         cancelCurlRef.current = null;
       }
       const stage = curlStageRef.current;
-      const rotator = curlRotatorRef.current;
-      const mask = curlMaskRef.current;
-      const frontInner = curlFrontInnerRef.current;
+      const front = curlFrontRef.current;
       const underShadow = curlUnderShadowRef.current;
-      const flapPos = curlFlapPosRef.current;
-      const flapScale = curlFlapScaleRef.current;
+      const flap = curlFlapRef.current;
+      const flapGhost = curlFlapGhostRef.current;
       const article = articleRef.current;
       const writingMode = axis === 'v' ? 'vertical' : 'horizontal';
 
       const snapshot =
-        stage &&
-        rotator &&
-        mask &&
-        frontInner &&
-        underShadow &&
-        flapPos &&
-        flapScale &&
-        article &&
-        typeof mask.animate === 'function'
+        stage && front && underShadow && flap && flapGhost && article
           ? captureVisiblePageSnapshot(el, article, writingMode, pageW, stride)
           : null;
 
       if (
         !snapshot ||
         !stage ||
-        !rotator ||
-        !mask ||
-        !frontInner ||
+        !front ||
         !underShadow ||
-        !flapPos ||
-        !flapScale
+        !flap ||
+        !flapGhost
       ) {
         suppressPagedScrollSyncRef.current = false;
         el.scrollTo({ left: targetSignedLeft, behavior: 'auto' });
@@ -2678,11 +2664,9 @@ export const JapaneseNovelReaderModal: React.FC<
         return;
       }
 
-      const vpRect = el.getBoundingClientRect();
-      const width = Math.max(200, Math.floor(vpRect.width) || el.clientWidth);
-      const height = Math.max(
+      const width = Math.max(
         200,
-        Math.floor(vpRect.height) || el.clientHeight
+        Math.floor(el.getBoundingClientRect().width) || el.clientWidth
       );
       const peelDir: 'ltr' | 'rtl' =
         (axis === 'v' && dir === 'next') || (axis === 'h' && dir === 'prev')
@@ -2695,17 +2679,14 @@ export const JapaneseNovelReaderModal: React.FC<
 
       cancelCurlRef.current = startPaperCurlAnimation({
         stage,
-        rotator,
-        mask,
-        frontInner,
+        front,
         underShadow,
-        flapPos,
-        flapScale,
+        flap,
+        flapGhost,
         snapshot,
         peelDir,
         width,
-        height,
-        durationMs: 460,
+        durationMs: 480,
         onFinish: () => {
           cancelCurlRef.current = null;
           suppressPagedScrollSyncRef.current = false;
@@ -4909,10 +4890,15 @@ export const JapaneseNovelReaderModal: React.FC<
 
   useEffect(() => {
     stopPaperCurl();
-    pagedWheelGateRef.current.reset();
     vnWheelBurstLockedRef.current = false;
     vnWheelBurstDirRef.current = 0;
-  }, [prefs.readingMode, prefs.writingMode, book?.currentChapter, book?.storageKey, stopPaperCurl]);
+  }, [prefs.readingMode, prefs.writingMode, book?.currentChapter, stopPaperCurl]);
+
+  // Reset the paginated wheel gate only when switching book/mode, NOT on chapter
+  // change: resetting mid-gesture lets leftover inertia packets turn extra pages.
+  useEffect(() => {
+    pagedWheelGateRef.current.reset();
+  }, [prefs.readingMode, prefs.writingMode, book?.storageKey]);
 
   useEffect(() => {
     setLightboxIndex(null);
@@ -11229,23 +11215,11 @@ export const JapaneseNovelReaderModal: React.FC<
                 aria-hidden="true"
                 className="jp-curl-stage"
               >
-                <div ref={curlRotatorRef} className="jp-curl-rotator">
-                  <div ref={curlMaskRef} className="jp-curl-mask">
-                    <div
-                      ref={curlFrontInnerRef}
-                      className="jp-curl-front-inner"
-                    />
-                  </div>
-                  <div
-                    ref={curlUnderShadowRef}
-                    className="jp-curl-under-shadow"
-                  />
-                  <div ref={curlFlapPosRef} className="jp-curl-flap-pos">
-                    <div
-                      ref={curlFlapScaleRef}
-                      className="jp-curl-flap-scale"
-                    />
-                  </div>
+                <div ref={curlFrontRef} className="jp-curl-front" />
+                <div ref={curlUnderShadowRef} className="jp-curl-under-shadow" />
+                <div ref={curlFlapRef} className="jp-curl-flap">
+                  <div ref={curlFlapGhostRef} className="jp-curl-flap-ghost" />
+                  <div className="jp-curl-flap-sheen" />
                 </div>
               </div>
             </div>
