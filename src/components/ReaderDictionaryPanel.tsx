@@ -18,6 +18,7 @@ import {
   DEFAULT_DICT_POPUP_PREFS,
   DICT_UPDATED_EVENT,
   deleteInstalledDictionary,
+  cleanupRetiredBuiltinDictionaries,
   ensureBuiltinDictionaries,
   hasPendingBuiltinDictionaries,
   isBuiltinInstallDeclined,
@@ -224,6 +225,7 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
     const toastId = 'philia-builtin-dicts';
     void (async () => {
       try {
+        await cleanupRetiredBuiltinDictionaries();
         if (isBuiltinInstallDeclined()) return;
         const pending = await hasPendingBuiltinDictionaries();
         if (!pending || cancelled) return;
@@ -362,9 +364,9 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
           <span>Kamus Offline ala Hachidori / Yomitan</span>
         </div>
         <p className={`text-[11px] leading-relaxed ${themeStyle.mutedText}`}>
-          Kamus bawaan <strong>Jitendex JP-ID</strong>, <strong>TMW v2</strong>,
-          dan <strong>JLPT</strong> otomatis dipasang saat pertama buka reader —
-          tinggal pakai. Bisa juga upload <strong>.zip</strong> kamus Yomitan
+          Kamus bawaan <strong>Jitendex JP-ID</strong> dan <strong>JLPT</strong>{' '}
+          bisa dipasang sekali di awal (bisa dilewati kalau cuma mau baca) —
+          setelah itu tinggal pakai. Bisa juga upload <strong>.zip</strong> kamus Yomitan
           lain (JMdict, kamus Jepang–Jepang, Pitch Accent). Disimpan permanen
           di browser ini — cepat &amp; tanpa kuota internet setelah terpasang.
           Pengaturan kamus &amp; tampilan popup otomatis tersinkron ke akun.

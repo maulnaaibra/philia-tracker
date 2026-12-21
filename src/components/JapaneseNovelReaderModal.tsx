@@ -180,6 +180,7 @@ import {
 import {
   DICT_UPDATED_EVENT,
   ensureBuiltinDictionaries,
+  cleanupRetiredBuiltinDictionaries,
   extractLookupTextAtPoint,
   hasPendingBuiltinDictionaries,
   isBuiltinInstallDeclined,
@@ -5446,6 +5447,7 @@ export const JapaneseNovelReaderModal: React.FC<
     const timer = window.setTimeout(() => {
       void (async () => {
         try {
+          await cleanupRetiredBuiltinDictionaries();
           if (isBuiltinInstallDeclined()) return;
           const pending = await hasPendingBuiltinDictionaries();
           if (!pending || cancelled) return;
@@ -5490,8 +5492,8 @@ export const JapaneseNovelReaderModal: React.FC<
                   Pasang kamus bawaan?
                 </p>
                 <p className="text-[11px] leading-snug text-slate-300 mt-1">
-                  Jitendex JP-ID, TMW v2, dan JLPT (±77 MB, sekali saja). Kalau
-                  cuma mau baca, lewati aja.
+                  Jitendex JP-ID dan JLPT (±72 MB, sekali saja). Kalau cuma
+                  mau baca, lewati aja.
                 </p>
                 <div className="flex items-center gap-2 mt-3">
                   <button

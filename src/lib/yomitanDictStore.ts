@@ -1436,18 +1436,49 @@ export const BUILTIN_DICTIONARIES: BuiltinDictionarySpec[] = [
     url: `${DICT_BASE_URL}dicts/jitendex-jp-id.zip`,
   },
   {
-    id: 'tmw-v2',
-    title: 'TMW v2',
-    fileName: 'tmw-v2-mythic.zip',
-    url: `${DICT_BASE_URL}dicts/tmw-v2-mythic.zip`,
-  },
-  {
     id: 'jlpt',
     title: 'JLPT',
     fileName: 'jlpt.zip',
     url: `${DICT_BASE_URL}dicts/jlpt.zip`,
   },
 ];
+
+/** Kamus bawaan yang dulu ikut terpasang otomatis lalu dihentikan. */
+const RETIRED_BUILTIN_DICT_IDS = ['tmw-v2'];
+const RETIRED_BUILTIN_DICT_TITLES = ['tmw v2'];
+
+/**
+ * Bersihkan kamus bawaan lama yang sudah tidak dipakai (mis. TMW v2 yang
+ * sempat terpasang otomatis). Cuma menghapus kalau memang dipasang oleh
+ * seeding bawaan — kamus yang diupload manual tidak disentuh.
+ */
+export async function cleanupRetiredBuiltinDictionaries(): Promise<void> {
+  try {
+    const seeded = loadSeededBuiltinIds();
+    const retiredSeeded = seeded.filter((id) =>
+      RETIRED_BUILTIN_DICT_IDS.includes(id)
+    );
+    if (retiredSeeded.length === 0) return;
+    const installed = await listInstalledDictionaries();
+    for (const d of installed) {
+      if (
+        RETIRED_BUILTIN_DICT_TITLES.includes(d.title.trim().toLowerCase())
+      ) {
+        await deleteInstalledDictionary(d.id);
+      }
+    }
+    const next = seeded.filter(
+      (id) => !RETIRED_BUILTIN_DICT_IDS.includes(id)
+    );
+    try {
+      localStorage.setItem(BUILTIN_SEEDED_KEY, JSON.stringify(next));
+    } catch {
+      // ignore
+    }
+  } catch {
+    // ignore cleanup failure
+  }
+}
 
 function loadSeededBuiltinIds(): string[] {
   try {
