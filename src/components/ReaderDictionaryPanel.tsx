@@ -14,7 +14,10 @@ import {
 import toast from 'react-hot-toast';
 import {
   DEFAULT_DICT_POPUP_PREFS,
+  DICT_UPDATED_EVENT,
   deleteInstalledDictionary,
+  ensureBuiltinDictionaries,
+  hasPendingBuiltinDictionaries,
   importYomitanDictionaryZip,
   listInstalledDictionaries,
   lookupWordInDictionaries,
@@ -206,6 +209,46 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
 
   useEffect(() => {
     void refreshDicts();
+    const onUpdated = () => {
+      void refreshDicts();
+    };
+    window.addEventListener(DICT_UPDATED_EVENT, onUpdated);
+    return () => window.removeEventListener(DICT_UPDATED_EVENT, onUpdated);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    let cancelled = false;
+    const toastId = 'philia-builtin-dicts';
+    void (async () => {
+      try {
+        const pending = await hasPendingBuiltinDictionaries();
+        if (!pending || cancelled) return;
+        toast.loading('Menyiapkan kamus bawaan...', { id: toastId });
+        const installed = await ensureBuiltinDictionaries((p) => {
+          if (!cancelled) toast.loading(p.message, { id: toastId });
+        });
+        if (cancelled) return;
+        if (installed.length > 0) {
+          toast.success('Kamus bawaan siap dipakai!', {
+            id: toastId,
+            duration: 4000,
+          });
+        } else {
+          toast.dismiss(toastId);
+        }
+        await refreshDicts();
+      } catch {
+        if (!cancelled) {
+          toast.error(
+            'Gagal mengunduh kamus bawaan. Cek koneksi lalu coba lagi.',
+            { id: toastId, duration: 5000 }
+          );
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleFiles = async (files: FileList | File[]) => {
@@ -264,10 +307,11 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
           <span>Kamus Offline ala Hachidori / Yomitan</span>
         </div>
         <p className={`text-[11px] leading-relaxed ${themeStyle.mutedText}`}>
-          Upload arsip <strong>.zip</strong> kamus format Yomitan/Yomichan
-          (misalnya <strong>JMdict</strong>, <strong>Jitendex</strong>, kamus
-          Jepang–Jepang, atau kamus Pitch Accent). Disimpan permanen di
-          browser ini — cepat &amp; tanpa kuota internet.
+          Kamus bawaan <strong>Jitendex JP-ID</strong>, <strong>TMW v2</strong>,
+          dan <strong>JLPT</strong> otomatis dipasang saat pertama buka reader —
+          tinggal pakai. Bisa juga upload <strong>.zip</strong> kamus Yomitan
+          lain (JMdict, kamus Jepang–Jepang, Pitch Accent). Disimpan permanen
+          di browser ini — cepat &amp; tanpa kuota internet setelah terpasang.
         </p>
       </div>
 

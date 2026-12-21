@@ -179,7 +179,9 @@ import {
 } from './ReaderDictPopup';
 import {
   DICT_UPDATED_EVENT,
+  ensureBuiltinDictionaries,
   extractLookupTextAtPoint,
+  hasPendingBuiltinDictionaries,
   listInstalledDictionaries,
   loadDictPrefs,
   lookupWordInDictionaries,
@@ -5431,6 +5433,47 @@ export const JapaneseNovelReaderModal: React.FC<
     syncDicts();
     window.addEventListener(DICT_UPDATED_EVENT, syncDicts);
     return () => window.removeEventListener(DICT_UPDATED_EVENT, syncDicts);
+  }, []);
+
+  // Pasang kamus bawaan (Jitendex JP-ID, TMW v2, JLPT) otomatis sekali di
+  // browser pengguna, biar pembaca baru bisa langsung lookup tanpa upload.
+  useEffect(() => {
+    let cancelled = false;
+    const toastId = 'philia-builtin-dicts';
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        try {
+          const pending = await hasPendingBuiltinDictionaries();
+          if (!pending || cancelled) return;
+          toast.loading('Menyiapkan kamus bawaan...', { id: toastId });
+          const installed = await ensureBuiltinDictionaries((p) => {
+            if (!cancelled) {
+              toast.loading(p.message, { id: toastId });
+            }
+          });
+          if (cancelled) return;
+          if (installed.length > 0) {
+            toast.success('Kamus bawaan siap dipakai!', {
+              id: toastId,
+              duration: 4000,
+            });
+          } else {
+            toast.dismiss(toastId);
+          }
+        } catch {
+          if (!cancelled) {
+            toast.error(
+              'Gagal mengunduh kamus bawaan. Cek koneksi lalu buka reader lagi.',
+              { id: toastId, duration: 5000 }
+            );
+          }
+        }
+      })();
+    }, 600);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, []);
 
   const hasEnabledTermDict = useMemo(

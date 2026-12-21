@@ -1346,6 +1346,175 @@ export async function importYomitanDictionaryZip(
   return record;
 }
 
+// === KAMUS BAWAAN (otomatis terpasang sekali di browser pengguna) ===
+
+export interface BuiltinDictionarySpec {
+  id: string;
+  title: string;
+  fileName: string;
+  url: string;
+}
+
+const BUILTIN_SEEDED_KEY = 'philia_builtin_dicts_seeded_v1';
+
+const DICT_BASE_URL = import.meta.env.BASE_URL || '/';
+
+export const BUILTIN_DICTIONARIES: BuiltinDictionarySpec[] = [
+  {
+    id: 'jitendex-jp-id',
+    title: 'Jitendex JP-ID',
+    fileName: 'jitendex-jp-id.zip',
+    url: `${DICT_BASE_URL}dicts/jitendex-jp-id.zip`,
+  },
+  {
+    id: 'tmw-v2',
+    title: 'TMW v2',
+    fileName: 'tmw-v2-mythic.zip',
+    url: `${DICT_BASE_URL}dicts/tmw-v2-mythic.zip`,
+  },
+  {
+    id: 'jlpt',
+    title: 'JLPT',
+    fileName: 'jlpt.zip',
+    url: `${DICT_BASE_URL}dicts/jlpt.zip`,
+  },
+];
+
+function loadSeededBuiltinIds(): string[] {
+  try {
+    const raw = localStorage.getItem(BUILTIN_SEEDED_KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed)
+      ? parsed.filter((x): x is string => typeof x === 'string')
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function markBuiltinSeeded(id: string): void {
+  const ids = loadSeededBuiltinIds();
+  if (ids.includes(id)) return;
+  ids.push(id);
+  try {
+    localStorage.setItem(BUILTIN_SEEDED_KEY, JSON.stringify(ids));
+  } catch {
+    // abaikan kalau localStorage penuh / diblokir
+  }
+}
+
+export async function getPendingBuiltinDictionaries(): Promise<
+  BuiltinDictionarySpec[]
+> {
+  const installed = await listInstalledDictionaries();
+  const seeded = new Set(loadSeededBuiltinIds());
+  const titles = new Set(installed.map((d) => d.title.trim().toLowerCase()));
+  return BUILTIN_DICTIONARIES.filter(
+    (spec) =>
+      !seeded.has(spec.id) && !titles.has(spec.title.trim().toLowerCase())
+  );
+}
+
+export async function hasPendingBuiltinDictionaries(): Promise<boolean> {
+  const pending = await getPendingBuiltinDictionaries();
+  return pending.length > 0;
+}
+
+let builtinEnsurePromise: Promise<InstalledDictionary[]> | null = null;
+
+export function ensureBuiltinDictionaries(
+  onProgress?: (progress: DictImportProgress) => void
+): Promise<InstalledDictionary[]> {
+  if (builtinEnsurePromise) return builtinEnsurePromise;
+  builtinEnsurePromise = (async () => {
+    const installed = await listInstalledDictionaries();
+    const installedTitles = new Set(
+      installed.map((d) => d.title.trim().toLowerCase())
+    );
+    const seeded = new Set(loadSeededBuiltinIds());
+    const pending: BuiltinDictionarySpec[] = [];
+    for (const spec of BUILTIN_DICTIONARIES) {
+      if (seeded.has(spec.id)) continue;
+      if (installedTitles.has(spec.title.trim().toLowerCase())) {
+        // Sudah ada (mis. diimpor manual) — anggap beres.
+        markBuiltinSeeded(spec.id);
+        continue;
+      }
+      pending.push(spec);
+    }
+
+    const results: InstalledDictionary[] = [];
+    for (const spec of pending) {
+      onProgress?.({
+        phase: 'reading',
+        message: `Mengunduh kamus bawaan ${spec.title}...`,
+        pct: 1,
+        entriesSoFar: 0,
+      });
+      const res = await fetch(spec.url);
+      if (!res.ok) {
+        throw new Error(
+          `Gagal mengunduh kamus bawaan ${spec.title} (HTTP ${res.status}).`
+        );
+      }
+      const total = Number(res.headers.get('content-length')) || 0;
+      let buffer: ArrayBuffer;
+      if (res.body && total > 0) {
+        const reader = res.body.getReader();
+        const chunks: Uint8Array[] = [];
+        let received = 0;
+        let lastStep = -1;
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (value) {
+            chunks.push(value);
+            received += value.length;
+            const step = Math.floor((received / total) * 20);
+            if (step !== lastStep) {
+              lastStep = step;
+              onProgress?.({
+                phase: 'reading',
+                message: `Mengunduh ${spec.title} (${(received / 1048576).toFixed(
+                  1
+                )} / ${(total / 1048576).toFixed(1)} MB)...`,
+                pct: Math.min(30, Math.round((received / total) * 30)),
+                entriesSoFar: 0,
+              });
+            }
+          }
+        }
+        const merged = new Uint8Array(received);
+        let offset = 0;
+        for (const chunk of chunks) {
+          merged.set(chunk, offset);
+          offset += chunk.length;
+        }
+        buffer = merged.buffer;
+      } else {
+        buffer = await res.arrayBuffer();
+      }
+
+      const file = new File([buffer], spec.fileName, {
+        type: 'application/zip',
+      });
+      const record = await importYomitanDictionaryZip(file, (p) => {
+        onProgress?.({
+          ...p,
+          pct: 30 + Math.round(p.pct * 0.7),
+          message: `${spec.title}: ${p.message}`,
+        });
+      });
+      results.push(record);
+      markBuiltinSeeded(spec.id);
+    }
+    return results;
+  })().finally(() => {
+    builtinEnsurePromise = null;
+  });
+  return builtinEnsurePromise;
+}
+
 // === JAPANESE DEINFLECTOR (multi-step, Hachidori / Yomitan-style) ===
 
 interface DeinflectCandidate {
