@@ -1484,6 +1484,92 @@ export async function getPendingBuiltinDictionaries(): Promise<
   );
 }
 
+const BUILTIN_DECLINED_KEY = 'philia_builtin_dicts_declined_v1';
+const BUILTIN_DECLINED_UPDATED_AT_KEY =
+  'philia_builtin_dicts_declined_updated_at_v1';
+
+function getLocalBuiltinDeclinedUpdatedAt(): number {
+  try {
+    const raw = localStorage.getItem(BUILTIN_DECLINED_UPDATED_AT_KEY);
+    const num = Number(raw || '0');
+    return Number.isFinite(num) && num > 0 ? num : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function isBuiltinInstallDeclined(): boolean {
+  try {
+    return localStorage.getItem(BUILTIN_DECLINED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+let builtinOptinPushTimer: number | null = null;
+
+function scheduleBuiltinOptinCloudPush(
+  declined: boolean,
+  updatedAt: number
+): void {
+  if (!isSupabaseConfigured || typeof window === 'undefined') return;
+  if (builtinOptinPushTimer !== null) {
+    window.clearTimeout(builtinOptinPushTimer);
+  }
+  builtinOptinPushTimer = window.setTimeout(() => {
+    builtinOptinPushTimer = null;
+    void (async () => {
+      try {
+        const { data } = await supabase.auth.getSession();
+        if (!data.session?.user) return;
+        await supabase.auth.updateUser({
+          data: {
+            app_dict_builtin_optin_v1: { updatedAt, declined },
+          },
+        });
+      } catch {
+        // ignore cloud sync failure
+      }
+    })();
+  }, 600);
+}
+
+export function setBuiltinInstallDeclined(
+  declined: boolean,
+  opts?: { fromCloud?: boolean; updatedAt?: number }
+): void {
+  const ts =
+    typeof opts?.updatedAt === 'number' && Number.isFinite(opts.updatedAt)
+      ? opts.updatedAt
+      : Date.now();
+  try {
+    if (declined) localStorage.setItem(BUILTIN_DECLINED_KEY, '1');
+    else localStorage.removeItem(BUILTIN_DECLINED_KEY);
+    localStorage.setItem(BUILTIN_DECLINED_UPDATED_AT_KEY, String(ts));
+  } catch {
+    // ignore
+  }
+  if (!opts?.fromCloud) {
+    scheduleBuiltinOptinCloudPush(declined, ts);
+  }
+}
+
+export function pullBuiltinOptinFromUserMeta(
+  authMeta?: Record<string, unknown> | null
+): boolean {
+  const raw = authMeta?.app_dict_builtin_optin_v1;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false;
+  const cloud = raw as { updatedAt?: unknown; declined?: unknown };
+  const cloudUpdatedAt = Number(cloud.updatedAt);
+  if (!Number.isFinite(cloudUpdatedAt) || cloudUpdatedAt <= 0) return false;
+  if (cloudUpdatedAt <= getLocalBuiltinDeclinedUpdatedAt()) return false;
+  setBuiltinInstallDeclined(cloud.declined === true, {
+    fromCloud: true,
+    updatedAt: cloudUpdatedAt,
+  });
+  return true;
+}
+
 const BUILTIN_ATTEMPT_KEY = 'philia_builtin_dicts_last_attempt_v1';
 const BUILTIN_RETRY_COOLDOWN_MS = 30 * 60 * 1000;
 

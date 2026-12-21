@@ -20,6 +20,7 @@ import {
   deleteInstalledDictionary,
   ensureBuiltinDictionaries,
   hasPendingBuiltinDictionaries,
+  isBuiltinInstallDeclined,
   importYomitanDictionaryZip,
   listInstalledDictionaries,
   lookupWordInDictionaries,
@@ -223,6 +224,7 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
     const toastId = 'philia-builtin-dicts';
     void (async () => {
       try {
+        if (isBuiltinInstallDeclined()) return;
         const pending = await hasPendingBuiltinDictionaries();
         if (!pending || cancelled) return;
         toast.loading('Menyiapkan kamus bawaan...', { id: toastId });

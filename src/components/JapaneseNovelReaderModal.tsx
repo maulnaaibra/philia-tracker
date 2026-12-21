@@ -182,10 +182,12 @@ import {
   ensureBuiltinDictionaries,
   extractLookupTextAtPoint,
   hasPendingBuiltinDictionaries,
+  isBuiltinInstallDeclined,
   listInstalledDictionaries,
   loadDictPrefs,
   lookupWordInDictionaries,
   saveDictPrefs,
+  setBuiltinInstallDeclined,
   type DictPrefs,
   type InstalledDictionary,
 } from '../lib/yomitanDictStore';
@@ -5435,44 +5437,90 @@ export const JapaneseNovelReaderModal: React.FC<
     return () => window.removeEventListener(DICT_UPDATED_EVENT, syncDicts);
   }, []);
 
-  // Pasang kamus bawaan (Jitendex JP-ID, TMW v2, JLPT) otomatis sekali di
-  // browser pengguna, biar pembaca baru bisa langsung lookup tanpa upload.
+  // Tanya dulu mau pasang kamus bawaan atau nggak — pembaca yang cuma mau
+  // baca bisa lewati tanpa dipaksa download. Pilihan "Cuma Baca" diingat.
   useEffect(() => {
     let cancelled = false;
-    const toastId = 'philia-builtin-dicts';
+    const askToastId = 'philia-builtin-dicts-ask';
+    const installToastId = 'philia-builtin-dicts';
     const timer = window.setTimeout(() => {
       void (async () => {
         try {
+          if (isBuiltinInstallDeclined()) return;
           const pending = await hasPendingBuiltinDictionaries();
           if (!pending || cancelled) return;
-          toast.loading('Menyiapkan kamus bawaan...', { id: toastId });
-          let lastToastAt = 0;
-          const installed = await ensureBuiltinDictionaries((p) => {
-            const now = Date.now();
-            if (!cancelled && now - lastToastAt > 450) {
-              lastToastAt = now;
-              toast.loading(p.message, { id: toastId });
+          const startInstall = async () => {
+            toast.dismiss(askToastId);
+            try {
+              setBuiltinInstallDeclined(false);
+              toast.loading('Menyiapkan kamus bawaan...', { id: installToastId });
+              let lastToastAt = 0;
+              const installed = await ensureBuiltinDictionaries(
+                (p) => {
+                  const now = Date.now();
+                  if (!cancelled && now - lastToastAt > 450) {
+                    lastToastAt = now;
+                    toast.loading(p.message, { id: installToastId });
+                  }
+                },
+                { force: true }
+              );
+              if (cancelled) return;
+              if (installed.length > 0) {
+                toast.success('Kamus bawaan siap dipakai!', {
+                  id: installToastId,
+                  duration: 4000,
+                });
+              } else {
+                toast.dismiss(installToastId);
+              }
+            } catch {
+              if (!cancelled) {
+                toast.error(
+                  'Gagal mengunduh kamus bawaan. Coba lagi dari Pengaturan → Kamus.',
+                  { id: installToastId, duration: 5000 }
+                );
+              }
             }
-          });
-          if (cancelled) return;
-          if (installed.length > 0) {
-            toast.success('Kamus bawaan siap dipakai!', {
-              id: toastId,
-              duration: 4000,
-            });
-          } else {
-            toast.dismiss(toastId);
-          }
+          };
+          toast.custom(
+            () => (
+              <div className="max-w-sm w-[calc(100vw-24px)] rounded-2xl border border-white/15 bg-slate-900/95 text-slate-100 shadow-2xl p-3.5 pointer-events-auto">
+                <p className="text-[12.5px] font-extrabold">
+                  Pasang kamus bawaan?
+                </p>
+                <p className="text-[11px] leading-snug text-slate-300 mt-1">
+                  Jitendex JP-ID, TMW v2, dan JLPT (±77 MB, sekali saja). Kalau
+                  cuma mau baca, lewati aja.
+                </p>
+                <div className="flex items-center gap-2 mt-3">
+                  <button
+                    type="button"
+                    onClick={() => void startInstall()}
+                    className="flex-1 py-1.5 px-3 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-[11px] font-extrabold cursor-pointer"
+                  >
+                    Pasang Kamus
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBuiltinInstallDeclined(true);
+                      toast.dismiss(askToastId);
+                    }}
+                    className="flex-1 py-1.5 px-3 rounded-lg border border-white/15 text-slate-200 hover:bg-white/10 text-[11px] font-bold cursor-pointer"
+                  >
+                    Cuma Baca
+                  </button>
+                </div>
+              </div>
+            ),
+            { id: askToastId, duration: 20000 }
+          );
         } catch {
-          if (!cancelled) {
-            toast.error(
-              'Gagal mengunduh kamus bawaan. Cek koneksi lalu buka reader lagi.',
-              { id: toastId, duration: 5000 }
-            );
-          }
+          // ignore
         }
       })();
-    }, 600);
+    }, 700);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
