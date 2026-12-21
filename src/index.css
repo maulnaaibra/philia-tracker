@@ -1255,7 +1255,7 @@ html[data-reader-open="true"] [data-dashboard-shell="true"] {
   inset: 0;
   pointer-events: none;
   z-index: 20;
-  perspective: 1800px;
+  perspective: 2200px;
   overflow: hidden;
   display: none;
   contain: strict;
@@ -1263,40 +1263,29 @@ html[data-reader-open="true"] [data-dashboard-shell="true"] {
 
 .jp-paper-flip-shadow {
   position: absolute;
-  inset: 0;
   pointer-events: none;
   will-change: transform, opacity;
+  opacity: 0;
+}
+
+/* Soft cast shadow band on the newly revealed page, sliding with the sheet edge */
+.jp-paper-flip-stage[data-flip-hinge='left'] .jp-paper-flip-shadow {
+  background: linear-gradient(
+    90deg,
+    rgba(0, 0, 0, 0.4) 0%,
+    rgba(0, 0, 0, 0.18) 12%,
+    rgba(0, 0, 0, 0.05) 26%,
+    transparent 38%
+  );
 }
 
 .jp-paper-flip-stage[data-flip-hinge='right'] .jp-paper-flip-shadow {
   background: linear-gradient(
-    90deg,
-    rgba(0, 0, 0, 0.42) 0%,
-    rgba(0, 0, 0, 0.24) 24%,
-    rgba(0, 0, 0, 0.06) 55%,
-    transparent 85%
-  );
-}
-
-.jp-paper-flip-stage[data-flip-hinge='left'] .jp-paper-flip-shadow {
-  background: linear-gradient(
     270deg,
-    rgba(0, 0, 0, 0.42) 0%,
-    rgba(0, 0, 0, 0.24) 24%,
-    rgba(0, 0, 0, 0.06) 55%,
-    transparent 85%
-  );
-}
-
-.jp-paged-stage[data-theme-tone='light']
-  .jp-paper-flip-stage[data-flip-hinge='right']
-  .jp-paper-flip-shadow {
-  background: linear-gradient(
-    90deg,
-    rgba(15, 23, 42, 0.22) 0%,
-    rgba(15, 23, 42, 0.11) 26%,
-    rgba(15, 23, 42, 0.03) 56%,
-    transparent 85%
+    rgba(0, 0, 0, 0.4) 0%,
+    rgba(0, 0, 0, 0.18) 12%,
+    rgba(0, 0, 0, 0.05) 26%,
+    transparent 38%
   );
 }
 
@@ -1304,17 +1293,28 @@ html[data-reader-open="true"] [data-dashboard-shell="true"] {
   .jp-paper-flip-stage[data-flip-hinge='left']
   .jp-paper-flip-shadow {
   background: linear-gradient(
+    90deg,
+    rgba(15, 23, 42, 0.24) 0%,
+    rgba(15, 23, 42, 0.11) 12%,
+    rgba(15, 23, 42, 0.03) 26%,
+    transparent 38%
+  );
+}
+
+.jp-paged-stage[data-theme-tone='light']
+  .jp-paper-flip-stage[data-flip-hinge='right']
+  .jp-paper-flip-shadow {
+  background: linear-gradient(
     270deg,
-    rgba(15, 23, 42, 0.22) 0%,
-    rgba(15, 23, 42, 0.11) 26%,
-    rgba(15, 23, 42, 0.03) 56%,
-    transparent 85%
+    rgba(15, 23, 42, 0.24) 0%,
+    rgba(15, 23, 42, 0.11) 12%,
+    rgba(15, 23, 42, 0.03) 26%,
+    transparent 38%
   );
 }
 
 .jp-paper-flip-sheet {
   position: absolute;
-  inset: 0;
   pointer-events: none;
   will-change: transform, opacity;
   transform-style: preserve-3d;
@@ -1323,6 +1323,7 @@ html[data-reader-open="true"] [data-dashboard-shell="true"] {
 .jp-paper-flip-face {
   position: absolute;
   inset: 0;
+  box-sizing: border-box;
   overflow: hidden;
   pointer-events: none;
   backface-visibility: hidden;
@@ -1331,83 +1332,80 @@ html[data-reader-open="true"] [data-dashboard-shell="true"] {
 
 .jp-paper-flip-face-front {
   background-color: var(--jp-paper-bg, #1b1d21);
-  border-left: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow:
+    20px 12px 44px rgba(0, 0, 0, 0.5),
+    0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+
+.jp-paper-flip-stage[data-flip-hinge='left'] .jp-paper-flip-face-front {
+  border-right: 2px solid rgba(255, 255, 255, 0.22);
 }
 
 .jp-paper-flip-stage[data-flip-hinge='right'] .jp-paper-flip-face-front {
-  border-left: none;
-  border-right: 1px solid rgba(255, 255, 255, 0.14);
+  border-left: 2px solid rgba(255, 255, 255, 0.22);
 }
 
-/* Back side of the turning sheet (visible after it passes 90deg) */
+.jp-paper-flip-snapshot {
+  position: absolute;
+  inset: 0;
+}
+
+/* Darkens the sheet as it tilts away from the light (free edge deepest) */
+.jp-paper-flip-shade {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.jp-paper-flip-stage[data-flip-hinge='left'] .jp-paper-flip-shade {
+  background: linear-gradient(
+    90deg,
+    rgba(0, 0, 0, 0) 0%,
+    rgba(0, 0, 0, 0.1) 40%,
+    rgba(0, 0, 0, 0.3) 82%,
+    rgba(0, 0, 0, 0.46) 100%
+  );
+}
+
+.jp-paper-flip-stage[data-flip-hinge='right'] .jp-paper-flip-shade {
+  background: linear-gradient(
+    270deg,
+    rgba(0, 0, 0, 0) 0%,
+    rgba(0, 0, 0, 0.1) 40%,
+    rgba(0, 0, 0, 0.3) 82%,
+    rgba(0, 0, 0, 0.46) 100%
+  );
+}
+
+/* Back side of the turning sheet (only visible at the very end if at all) */
 .jp-paper-flip-face-back {
   transform: rotateY(180deg);
   background-color: var(--jp-paper-bg, #1b1d21);
   background-image: linear-gradient(
     90deg,
-    rgba(255, 255, 255, 0.12) 0%,
-    rgba(255, 255, 255, 0.03) 14%,
-    rgba(0, 0, 0, 0.06) 54%,
-    rgba(0, 0, 0, 0.28) 92%,
-    rgba(0, 0, 0, 0.44) 100%
+    rgba(255, 255, 255, 0.05) 0%,
+    rgba(0, 0, 0, 0.28) 100%
   );
-  box-shadow: -18px 0 38px rgba(0, 0, 0, 0.45);
 }
 
-.jp-paper-flip-stage[data-flip-hinge='left'] .jp-paper-flip-face-back {
-  background-image: linear-gradient(
-    270deg,
-    rgba(255, 255, 255, 0.12) 0%,
-    rgba(255, 255, 255, 0.03) 14%,
-    rgba(0, 0, 0, 0.06) 54%,
-    rgba(0, 0, 0, 0.28) 92%,
-    rgba(0, 0, 0, 0.44) 100%
-  );
-  box-shadow: 18px 0 38px rgba(0, 0, 0, 0.45);
-}
-
-.jp-paper-flip-stage[data-flip-hinge='right'] .jp-paper-flip-face-back {
-  background-image: linear-gradient(
-    270deg,
-    rgba(255, 255, 255, 0.12) 0%,
-    rgba(255, 255, 255, 0.03) 14%,
-    rgba(0, 0, 0, 0.06) 54%,
-    rgba(0, 0, 0, 0.28) 92%,
-    rgba(0, 0, 0, 0.44) 100%
-  );
-  box-shadow: -18px 0 38px rgba(0, 0, 0, 0.45);
-}
-
-.jp-paged-stage[data-theme-tone='light']
-  .jp-paper-flip-face-front {
-  border-color: rgba(15, 23, 42, 0.14);
-}
-
-.jp-paged-stage[data-theme-tone='light']
-  .jp-paper-flip-face-back {
-  background-image: linear-gradient(
-    90deg,
-    rgba(255, 255, 255, 0.65) 0%,
-    rgba(255, 255, 255, 0.2) 16%,
-    rgba(15, 23, 42, 0.03) 56%,
-    rgba(15, 23, 42, 0.12) 92%,
-    rgba(15, 23, 42, 0.22) 100%
-  );
-  box-shadow: -18px 0 38px rgba(15, 23, 42, 0.2);
+.jp-paged-stage[data-theme-tone='light'] .jp-paper-flip-face-front {
+  box-shadow:
+    18px 12px 38px rgba(15, 23, 42, 0.22),
+    0 0 0 1px rgba(15, 23, 42, 0.06);
 }
 
 .jp-paged-stage[data-theme-tone='light']
   .jp-paper-flip-stage[data-flip-hinge='left']
-  .jp-paper-flip-face-back {
-  background-image: linear-gradient(
-    270deg,
-    rgba(255, 255, 255, 0.65) 0%,
-    rgba(255, 255, 255, 0.2) 16%,
-    rgba(15, 23, 42, 0.03) 56%,
-    rgba(15, 23, 42, 0.12) 92%,
-    rgba(15, 23, 42, 0.22) 100%
-  );
-  box-shadow: 18px 0 38px rgba(15, 23, 42, 0.2);
+  .jp-paper-flip-face-front {
+  border-right-color: rgba(15, 23, 42, 0.16);
+}
+
+.jp-paged-stage[data-theme-tone='light']
+  .jp-paper-flip-stage[data-flip-hinge='right']
+  .jp-paper-flip-face-front {
+  border-left-color: rgba(15, 23, 42, 0.16);
 }
 
 .jp-novel-reader-content p {
