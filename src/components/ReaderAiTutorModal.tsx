@@ -5,6 +5,7 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  ClipboardPaste,
   Copy,
   ExternalLink,
   Eye,
@@ -287,6 +288,11 @@ const AI_PANEL_WIDTH_KEY = 'immersiontrack_ai_panel_width_v1';
 const AI_CUSTOM_CSS_KEY = 'immersiontrack_ai_tutor_css_v1';
 const AI_FONT_SIZE_KEY = 'immersiontrack_ai_font_size_v1';
 const AI_PANEL_GLASS_KEY = 'immersiontrack_ai_panel_glass_v1';
+const AI_MOBILE_SHEET_KEY = 'immersiontrack_ai_mobile_sheet_v1';
+const AI_MOBILE_SHEET_LEVELS = [38, 58, 88] as const;
+type AiMobileSheetPct = (typeof AI_MOBILE_SHEET_LEVELS)[number];
+const DEFAULT_AI_MOBILE_SHEET_PCT: AiMobileSheetPct = 58;
+const MOBILE_AI_BLUR_CAP = 8;
 const DEFAULT_AI_PANEL_WIDTH = 500;
 const MIN_AI_PANEL_WIDTH = 340;
 const MAX_AI_PANEL_WIDTH = 760;
@@ -330,6 +336,63 @@ function loadAiPanelGlass(): { opacity: number; blur: number } {
       blur: DEFAULT_AI_PANEL_BLUR,
     };
   }
+}
+
+function loadAiMobileSheetPct(): AiMobileSheetPct {
+  try {
+    const raw = Number(localStorage.getItem(AI_MOBILE_SHEET_KEY));
+    if (
+      AI_MOBILE_SHEET_LEVELS.includes(raw as AiMobileSheetPct)
+    ) {
+      return raw as AiMobileSheetPct;
+    }
+  } catch {
+    // abaikan
+  }
+  return DEFAULT_AI_MOBILE_SHEET_PCT;
+}
+
+function useIsMobileViewport(): boolean {
+  const [isMobile, setIsMobile] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return window.innerWidth < 768;
+  });
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 767px)');
+    const onChange = () => setIsMobile(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+  return isMobile;
+}
+
+/** Tinggi keyboard iOS/Android (px) yang menutupi layout viewport. */
+function useVisualViewportInset(active: boolean): number {
+  const [inset, setInset] = useState(0);
+  useEffect(() => {
+    if (!active || typeof window === 'undefined' || !window.visualViewport) {
+      setInset(0);
+      return;
+    }
+    const vv = window.visualViewport;
+    const update = () => {
+      const raw = Math.max(
+        0,
+        Math.round(window.innerHeight - vv.height - vv.offsetTop)
+      );
+      setInset(raw > 80 ? raw : 0);
+    };
+    update();
+    vv.addEventListener('resize', update);
+    vv.addEventListener('scroll', update);
+    window.addEventListener('resize', update);
+    return () => {
+      vv.removeEventListener('resize', update);
+      vv.removeEventListener('scroll', update);
+      window.removeEventListener('resize', update);
+    };
+  }, [active]);
+  return inset;
 }
 
 const AI_JP_FONT_STACK =
@@ -982,6 +1045,21 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
   );
   const [panelBlur, setPanelBlur] = useState(() => loadAiPanelGlass().blur);
   const glassSaveTimerRef = useRef<number | null>(null);
+  const isMobile = useIsMobileViewport();
+  const [sheetPct, setSheetPct] = useState<AiMobileSheetPct>(() =>
+    loadAiMobileSheetPct()
+  );
+  const [sheetDragPct, setSheetDragPct] = useState<number | null>(null);
+  const [sheetDragging, setSheetDragging] = useState(false);
+  const sheetDragRef = useRef<{
+    startY: number;
+    startPct: number;
+    currentPct: number;
+    parentH: number;
+    moved: boolean;
+  } | null>(null);
+  const keyboardInset = useVisualViewportInset(open && isMobile);
+  const [mobilePasteOpen, setMobilePasteOpen] = useState(false);
   const [customCss, setCustomCss] = useState(() => {
     try {
       return localStorage.getItem(AI_CUSTOM_CSS_KEY) || '';
@@ -1281,6 +1359,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
     const cleanSentence = sentence.trim();
     setActiveSentence(cleanSentence);
     setSentenceExpanded(false);
+    setMobilePasteOpen(false);
 
     setView('chat');
     if (cleanSentence) {
@@ -1316,6 +1395,14 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
   }, [fontSizePx]);
 
   useEffect(() => {
+    try {
+      localStorage.setItem(AI_MOBILE_SHEET_KEY, String(sheetPct));
+    } catch {
+      // abaikan
+    }
+  }, [sheetPct]);
+
+  useEffect(() => {
     if (glassSaveTimerRef.current !== null) {
       window.clearTimeout(glassSaveTimerRef.current);
     }
@@ -1337,6 +1424,11 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
       }
     };
   }, [panelOpacity, panelBlur]);
+
+  const effectiveSheetPct = sheetDragPct ?? sheetPct;
+  const effectivePanelBlur = isMobile
+    ? Math.min(panelBlur, sheetDragging ? 4 : MOBILE_AI_BLUR_CAP)
+    : panelBlur;
 
   const themeKey: AiReaderThemeId = (
     theme && theme in AI_THEME_PALETTES ? theme : 'dark'
@@ -1406,7 +1498,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
   --ai-panel-width: ${panelWidthPx}px;
   --ai-font-size: ${fontSizePx}px;
   --ai-panel-opacity: ${panelOpacity}%;
-  --ai-panel-blur: ${panelBlur}px;
+  --ai-panel-blur: ${effectivePanelBlur}px;
 }`;
   }, [
     themeKey,
@@ -1418,7 +1510,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
     panelWidthPx,
     fontSizePx,
     panelOpacity,
-    panelBlur,
+    effectivePanelBlur,
   ]);
 
   const handleResizePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -1449,6 +1541,89 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
       e.currentTarget.releasePointerCapture(e.pointerId);
     } catch {
       // abaikan
+    }
+  };
+
+  const cycleSheetPct = () => {
+    setSheetPct((prev) => {
+      const idx = AI_MOBILE_SHEET_LEVELS.indexOf(prev);
+      return AI_MOBILE_SHEET_LEVELS[
+        (idx + 1) % AI_MOBILE_SHEET_LEVELS.length
+      ];
+    });
+  };
+
+  const handleSheetPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isMobile) return;
+    e.preventDefault();
+    const parentEl = e.currentTarget.closest('aside')?.parentElement;
+    const parentH =
+      parentEl?.clientHeight || (typeof window !== 'undefined' ? window.innerHeight : 600);
+    sheetDragRef.current = {
+      startY: e.clientY,
+      startPct: sheetPct,
+      currentPct: sheetPct,
+      parentH: Math.max(1, parentH),
+      moved: false,
+    };
+    setSheetDragPct(sheetPct);
+    setSheetDragging(true);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // abaikan
+    }
+  };
+
+  const handleSheetPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = sheetDragRef.current;
+    if (!drag) return;
+    const dy = drag.startY - e.clientY;
+    if (Math.abs(dy) > 4) drag.moved = true;
+    const next = Math.max(
+      26,
+      Math.min(94, drag.startPct + (dy / drag.parentH) * 100)
+    );
+    drag.currentPct = next;
+    setSheetDragPct(next);
+  };
+
+  const handleSheetPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = sheetDragRef.current;
+    if (!drag) return;
+    sheetDragRef.current = null;
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // abaikan
+    }
+    setSheetDragging(false);
+    if (!drag.moved) {
+      setSheetDragPct(null);
+      cycleSheetPct();
+      return;
+    }
+    const snapped = AI_MOBILE_SHEET_LEVELS.reduce((best, lvl) =>
+      Math.abs(lvl - drag.currentPct) < Math.abs(best - drag.currentPct)
+        ? lvl
+        : best
+    );
+    setSheetDragPct(null);
+    setSheetPct(snapped);
+  };
+
+  const handlePasteSentence = async () => {
+    try {
+      const text = await navigator.clipboard?.readText();
+      const clean = (text || '').trim();
+      if (!clean) {
+        toast.error('Clipboard kosong.');
+        return;
+      }
+      setActiveSentence(clean);
+      setSentenceExpanded(false);
+    } catch {
+      toast.error('Tidak bisa membaca clipboard. Tempel manual di kolom teks.');
     }
   };
 
@@ -1650,6 +1825,23 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
       isDirectOpenCodeBaseUrl(draftOpenAiBaseUrl));
   const isFreeModeActive = isOpenCodeFreeBase && !draftOpenAiKey.trim();
   const showOwnKeyInput = !isOpenCodeFreeBase || showOwnKeyField;
+  const hasConversationStarted =
+    loading || followUps.length > 0 || !!analysisResult;
+  const collapseManualPaste =
+    isMobile &&
+    !activeSentence.trim() &&
+    hasConversationStarted &&
+    !mobilePasteOpen;
+  const asideStyle: React.CSSProperties | undefined = isMobile
+    ? ({
+        height:
+          keyboardInset > 0
+            ? `calc(100% - ${keyboardInset}px)`
+            : `${effectiveSheetPct}%`,
+        transition: sheetDragging ? 'none' : 'height 180ms ease',
+        '--ai-panel-blur': `${effectivePanelBlur}px`,
+      } as React.CSSProperties)
+    : undefined;
 
   return (
     <>
@@ -1664,8 +1856,37 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
         onWheel={(e) => e.stopPropagation()}
         onTouchMove={(e) => e.stopPropagation()}
         onKeyDown={(e) => e.stopPropagation()}
-        className="philia-ai-panel relative shrink-0 z-30 flex flex-col h-[62%] md:h-full p-2 pt-0 md:p-2.5 md:pl-1.5"
+        className="philia-ai-panel relative shrink-0 z-30 flex flex-col h-[58%] md:h-full p-2 pt-0 md:p-2.5 md:pl-1.5"
+        style={asideStyle}
       >
+        {/* MOBILE DRAG HANDLE: 3 tingkat tinggi panel (Mini / Sedang / Penuh) */}
+        <div
+          role="button"
+          tabIndex={0}
+          aria-label={`Ubah tinggi panel Tanya AI (${Math.round(effectiveSheetPct)}%)`}
+          title="Tarik atau ketuk untuk ubah tinggi panel (Mini / Sedang / Penuh)"
+          data-testid="reader-ai-sheet-handle"
+          data-sheet-level={Math.round(effectiveSheetPct)}
+          onPointerDown={handleSheetPointerDown}
+          onPointerMove={handleSheetPointerMove}
+          onPointerUp={handleSheetPointerUp}
+          onPointerCancel={handleSheetPointerUp}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              cycleSheetPct();
+            }
+          }}
+          className="md:hidden shrink-0 h-4 mb-0.5 flex items-center justify-center touch-none select-none cursor-grab active:cursor-grabbing focus:outline-none"
+        >
+          <span
+            className={`h-1.5 rounded-full transition-all ${
+              sheetDragging
+                ? 'w-14 bg-[var(--ai-accent)]'
+                : 'w-10 bg-[var(--ai-border)]'
+            }`}
+          />
+        </div>
         <div
           role="separator"
           aria-orientation="vertical"
@@ -2499,6 +2720,17 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                       </a>
                     </div>
                   </div>
+                ) : collapseManualPaste ? (
+                  <button
+                    type="button"
+                    data-testid="reader-ai-paste-expand"
+                    onClick={() => setMobilePasteOpen(true)}
+                    className="w-full h-8 px-2.5 rounded-lg bg-[var(--ai-soft)] hover:bg-[var(--ai-soft-hover)] border border-[color:var(--ai-border)] text-[11.5px] font-bold text-[color:var(--ai-text-soft)] inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <ClipboardPaste className="w-3.5 h-3.5 text-[var(--ai-accent-readable)]" />
+                    <span>Tempel kalimat baru...</span>
+                    <ChevronDown className="w-3.5 h-3.5 ml-auto opacity-70" />
+                  </button>
                 ) : (
                   <div className="flex items-center gap-1.5">
                     <input
@@ -2506,9 +2738,26 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                       type="text"
                       value={activeSentence}
                       onChange={(e) => setActiveSentence(e.target.value)}
-                      placeholder="Blok kalimat di novel atau tempel di sini..."
-                      className="flex-1 h-8 px-2.5 rounded-lg bg-[var(--ai-soft)] border border-[color:var(--ai-border)] focus:border-[color:var(--ai-accent)] focus:outline-none text-xs text-[color:var(--ai-text)] placeholder:text-[color:var(--ai-muted)]"
+                      placeholder={
+                        isMobile
+                          ? 'Tempel kalimat Jepang...'
+                          : 'Blok kalimat di novel atau tempel di sini...'
+                      }
+                      className="flex-1 min-w-0 h-8 px-2.5 rounded-lg bg-[var(--ai-soft)] border border-[color:var(--ai-border)] focus:border-[color:var(--ai-accent)] focus:outline-none text-xs text-[color:var(--ai-text)] placeholder:text-[color:var(--ai-muted)]"
                     />
+                    {isMobile && (
+                      <button
+                        type="button"
+                        data-testid="reader-ai-paste-btn"
+                        onClick={() => void handlePasteSentence()}
+                        title="Tempel kalimat dari clipboard"
+                        aria-label="Tempel kalimat dari clipboard"
+                        className="h-8 px-2 rounded-lg bg-[var(--ai-soft)] hover:bg-[var(--ai-soft-hover)] border border-[color:var(--ai-border)] text-[color:var(--ai-text-soft)] text-[11px] font-bold inline-flex items-center gap-1 transition cursor-pointer shrink-0"
+                      >
+                        <ClipboardPaste className="w-3 h-3" />
+                        <span>Tempel</span>
+                      </button>
+                    )}
                     {keyConfigured && (
                       <button
                         type="button"
@@ -2528,6 +2777,19 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                         Cek
                       </button>
                     )}
+                    {isMobile &&
+                      hasConversationStarted &&
+                      !activeSentence.trim() && (
+                        <button
+                          type="button"
+                          onClick={() => setMobilePasteOpen(false)}
+                          title="Ringkas kotak tempel"
+                          aria-label="Ringkas kotak tempel"
+                          className="h-8 w-8 rounded-lg bg-[var(--ai-soft)] hover:bg-[var(--ai-soft-hover)] border border-[color:var(--ai-border)] text-[color:var(--ai-text-soft)] inline-flex items-center justify-center transition cursor-pointer shrink-0"
+                        >
+                          <ChevronUp className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                   </div>
                 )}
               </div>
@@ -2729,7 +2991,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
             {/* FOLLOW-UP QUESTION BAR */}
             <form
               onSubmit={handleSendFollowUp}
-              className="ai-composer px-3 py-2 border-t border-[color:var(--ai-border)] flex items-center gap-2 shrink-0"
+              className="ai-composer px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:pb-2 border-t border-[color:var(--ai-border)] flex items-center gap-2 shrink-0"
             >
               <div className="relative flex-1 min-w-0">
                 <MessageSquareText className="w-3.5 h-3.5 text-[color:var(--ai-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />

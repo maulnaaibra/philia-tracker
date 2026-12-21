@@ -1,15 +1,8 @@
 name: Build Android APK
 
 on:
+  # Hanya manual - jangan auto-run di setiap push supaya tidak spam notifikasi.
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - 'src/**'
-      - 'android/**'
-      - 'capacitor.config.json'
-      - 'package.json'
-      - '.github/workflows/build-android.yml'
 
 permissions:
   contents: write

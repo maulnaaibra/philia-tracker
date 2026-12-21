@@ -11643,6 +11643,8 @@ export const JapaneseNovelReaderModal: React.FC<
         prefs.readingMode !== 'vn' && (
           <footer
             className={`relative z-20 shrink-0 px-2.5 sm:px-5 py-2 border-t flex items-center justify-between gap-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] ${
+              aiTutorTarget !== null ? 'max-md:hidden' : ''
+            } ${
               hasActiveBg
                 ? themeStyle.toolbarGlass
                 : themeStyle.toolbar
