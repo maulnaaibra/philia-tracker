@@ -158,7 +158,7 @@ const EmptyLibraryMascot: React.FC = () => (
       strokeWidth="4"
       strokeLinejoin="round"
     />
-    {/* Cute indigo-violet bookmark tag */}
+    {/* Cute sky-violet bookmark tag */}
     <g transform="rotate(14 128 38)">
       <rect
         x="116"
@@ -1172,9 +1172,9 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                     setImportMenuOpen(false);
                     uploadInputRef.current?.click();
                   }}
-                  className="w-full px-3 py-2 rounded-xl text-xs font-bold text-left inline-flex items-center gap-2.5 hover:bg-indigo-500/10 cursor-pointer transition"
+                  className="w-full px-3 py-2 rounded-xl text-xs font-bold text-left inline-flex items-center gap-2.5 hover:bg-sky-500/10 cursor-pointer transition"
                 >
-                  <Upload className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+                  <Upload className="w-3.5 h-3.5 text-sky-400 shrink-0" />
                   <span>Tambah File (.EPUB / .TXT)</span>
                 </button>
                 <button
@@ -1183,7 +1183,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                     setImportMenuOpen(false);
                     setYatsuImportOpen(true);
                   }}
-                  className="w-full px-3 py-2 rounded-xl text-xs font-bold text-left inline-flex items-center gap-2.5 hover:bg-indigo-500/10 cursor-pointer transition"
+                  className="w-full px-3 py-2 rounded-xl text-xs font-bold text-left inline-flex items-center gap-2.5 hover:bg-sky-500/10 cursor-pointer transition"
                 >
                   <FileArchive className="w-3.5 h-3.5 text-sky-400 shrink-0" />
                   <span>Impor dari Yatsu</span>
@@ -1194,7 +1194,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                     setImportMenuOpen(false);
                     backupInputRef.current?.click();
                   }}
-                  className="w-full px-3 py-2 rounded-xl text-xs font-bold text-left inline-flex items-center gap-2.5 hover:bg-indigo-500/10 cursor-pointer transition"
+                  className="w-full px-3 py-2 rounded-xl text-xs font-bold text-left inline-flex items-center gap-2.5 hover:bg-sky-500/10 cursor-pointer transition"
                 >
                   <FolderInput className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                   <span>Pulihkan Backup (.json)</span>
@@ -1206,7 +1206,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                     setImportMenuOpen(false);
                     onGoToCatalog();
                   }}
-                  className="w-full px-3 py-2 rounded-xl text-xs font-bold text-left inline-flex items-center gap-2.5 hover:bg-indigo-500/10 cursor-pointer transition"
+                  className="w-full px-3 py-2 rounded-xl text-xs font-bold text-left inline-flex items-center gap-2.5 hover:bg-sky-500/10 cursor-pointer transition"
                 >
                   <Compass className="w-3.5 h-3.5 text-rose-400 shrink-0" />
                   <span>Jelajahi Katalog Novel</span>
@@ -1281,11 +1281,11 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                       setSortMode(opt.id);
                       setMoreMenuOpen(false);
                     }}
-                    className="w-full px-3 py-1.5 rounded-xl text-xs font-bold text-left inline-flex items-center justify-between gap-2 hover:bg-indigo-500/10 cursor-pointer transition"
+                    className="w-full px-3 py-1.5 rounded-xl text-xs font-bold text-left inline-flex items-center justify-between gap-2 hover:bg-sky-500/10 cursor-pointer transition"
                   >
                     <span>{opt.label}</span>
                     {sortMode === opt.id && (
-                      <Check className="w-3.5 h-3.5 text-indigo-400" />
+                      <Check className="w-3.5 h-3.5 text-sky-400" />
                     )}
                   </button>
                 ))}
@@ -1296,7 +1296,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                     setMoreMenuOpen(false);
                     void handleExportBackup();
                   }}
-                  className="w-full px-3 py-2 rounded-xl text-xs font-bold text-left inline-flex items-center gap-2.5 hover:bg-indigo-500/10 cursor-pointer transition"
+                  className="w-full px-3 py-2 rounded-xl text-xs font-bold text-left inline-flex items-center gap-2.5 hover:bg-sky-500/10 cursor-pointer transition"
                 >
                   <Download className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                   <span>Unduh Backup (.json)</span>
@@ -1387,7 +1387,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
 
             {subTab === 'novels' && recentReadBooks.length > 0 && (
               <span className="text-[11px] font-medium text-slate-500 app-canvas-subtitle inline-flex items-center gap-1.5 self-start sm:self-auto">
-                <Clock className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+                <Clock className="w-3.5 h-3.5 text-sky-400 shrink-0" />
                 <span>
                   Terakhir dibuka:{' '}
                   <strong className="text-slate-700 app-canvas-title">
@@ -1424,7 +1424,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
               className={`yatsu-pill-tray rounded-2xl p-3 sm:p-3.5 flex items-center gap-3 sm:gap-4 transition cursor-pointer group ${
                 lastCompleted
                   ? 'hover:border-emerald-400/50'
-                  : 'hover:border-indigo-400/45'
+                  : 'hover:border-sky-400/45'
               }`}
             >
               <div className="w-11 h-16 sm:w-12 sm:h-[70px] rounded-xl overflow-hidden border border-white/10 shadow-md shrink-0 bg-slate-900/50">
@@ -1446,7 +1446,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
 
               <div className="min-w-0 flex-1 space-y-1.5">
                 <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                  <span className="px-2 py-0.5 rounded-full bg-indigo-500/20 border border-indigo-400/30 text-indigo-300 text-[9px] font-extrabold uppercase tracking-wider leading-none">
+                  <span className="px-2 py-0.5 rounded-full bg-sky-500/20 border border-sky-400/30 text-sky-300 text-[9px] font-extrabold uppercase tracking-wider leading-none">
                     Terakhir Dibaca
                   </span>
                   {lastCompleted && (
@@ -1459,7 +1459,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                     </span>
                   )}
                   <span className="text-[10px] font-mono text-slate-400 inline-flex items-center gap-1">
-                    <Calendar className="w-3 h-3 text-indigo-400/80" />
+                    <Calendar className="w-3 h-3 text-sky-400/80" />
                     <span>Mulai: {formatShortDateId(trail.firstDateKey)}</span>
                   </span>
                   <span className="text-[10px] font-mono text-slate-400 inline-flex items-center gap-1">
@@ -1471,7 +1471,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                   </span>
                 </div>
 
-                <div className="text-sm font-extrabold truncate text-slate-900 app-canvas-title group-hover:text-indigo-400 transition-colors">
+                <div className="text-sm font-extrabold truncate text-slate-900 app-canvas-title group-hover:text-sky-400 transition-colors">
                   {lastOpenedBook.title}
                 </div>
 
@@ -1484,14 +1484,14 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                       className={`h-full rounded-full bg-gradient-to-r ${
                         lastCompleted
                           ? 'from-emerald-400 to-teal-300'
-                          : 'from-indigo-400 to-sky-400'
+                          : 'from-sky-400 to-sky-400'
                       }`}
                       style={{ width: `${Math.max(4, pct)}%` }}
                     />
                   </div>
                   <span
                     className={`text-[10px] font-mono font-extrabold shrink-0 ${
-                      lastCompleted ? 'text-emerald-400' : 'text-indigo-400'
+                      lastCompleted ? 'text-emerald-400' : 'text-sky-400'
                     }`}
                   >
                     {lastCompleted ? 'Tamat • 100%' : `${pct}%`}
@@ -1508,7 +1508,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                 className={`px-3.5 sm:px-4 py-2 rounded-full text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-lg transition shrink-0 cursor-pointer ${
                   lastCompleted
                     ? 'bg-emerald-600 hover:bg-emerald-500 shadow-emerald-500/20'
-                    : 'bg-indigo-500 hover:bg-indigo-400 shadow-indigo-500/20'
+                    : 'bg-sky-500 hover:bg-sky-400 shadow-sky-500/20'
                 }`}
               >
                 <BookOpen className="w-3.5 h-3.5" />
@@ -1553,7 +1553,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                 type="button"
                 disabled={importing}
                 onClick={() => uploadInputRef.current?.click()}
-                className="px-4 py-2 rounded-full bg-indigo-500 hover:bg-indigo-400 text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-lg shadow-indigo-500/25 transition cursor-pointer"
+                className="px-4 py-2 rounded-full bg-sky-500 hover:bg-sky-400 text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-lg shadow-sky-500/25 transition cursor-pointer"
               >
                 <Upload className="w-3.5 h-3.5" />
                 <span>Pilih File .EPUB / .TXT</span>
@@ -1584,7 +1584,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                 setSearchQuery('');
                 setCompletionFilter('all');
               }}
-              className="text-xs font-bold text-indigo-400 hover:underline cursor-pointer"
+              className="text-xs font-bold text-sky-400 hover:underline cursor-pointer"
             >
               Tampilkan Semua Buku
             </button>
@@ -1617,7 +1617,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                       className={`relative w-full aspect-[2/3] rounded-2xl overflow-hidden border shadow-lg bg-slate-900/50 transition-shadow duration-200 group-hover:shadow-xl ${
                         completed
                           ? 'border-emerald-400/45 group-hover:border-emerald-400/75'
-                          : 'border-white/10 group-hover:border-indigo-400/40'
+                          : 'border-white/10 group-hover:border-sky-400/40'
                       }`}
                     >
                       {sb.coverDataUrl ? (
@@ -1650,7 +1650,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                       <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent pt-7 pb-2 px-2.5 space-y-1">
                         <div className="flex items-center justify-between gap-1.5">
                           {isLast ? (
-                            <span className="px-2 py-0.5 rounded-full bg-indigo-500/90 text-white text-[9px] font-extrabold shadow leading-none">
+                            <span className="px-2 py-0.5 rounded-full bg-sky-500/90 text-white text-[9px] font-extrabold shadow leading-none">
                               Terakhir
                             </span>
                           ) : completed ? (
@@ -1662,7 +1662,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                           )}
                           <span
                             className={`px-1.5 py-0.5 rounded-md bg-black/65 text-[10px] font-mono font-extrabold leading-none ${
-                              completed ? 'text-emerald-200' : 'text-indigo-200'
+                              completed ? 'text-emerald-200' : 'text-sky-200'
                             }`}
                           >
                             {pct}%
@@ -1673,7 +1673,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                             className={`h-full rounded-full bg-gradient-to-r ${
                               completed
                                 ? 'from-emerald-400 to-teal-300'
-                                : 'from-indigo-400 to-sky-400'
+                                : 'from-sky-400 to-sky-400'
                             }`}
                             style={{ width: `${Math.max(4, pct)}%` }}
                           />
@@ -1682,7 +1682,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                     </div>
 
                     <div className="px-0.5 space-y-0.5 min-w-0">
-                      <div className="text-xs sm:text-[13px] font-bold leading-snug line-clamp-2 text-slate-900 app-canvas-title group-hover:text-indigo-400 transition-colors">
+                      <div className="text-xs sm:text-[13px] font-bold leading-snug line-clamp-2 text-slate-900 app-canvas-title group-hover:text-sky-400 transition-colors">
                         {sb.title}
                       </div>
                       <div className="text-[10px] font-mono text-slate-500 app-canvas-subtitle truncate flex items-center gap-1">
@@ -1694,7 +1694,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                         </span>
                       </div>
                       <div className="text-[10px] text-slate-500/85 app-canvas-subtitle inline-flex items-center gap-1 truncate max-w-full">
-                        <Calendar className="w-2.5 h-2.5 text-indigo-400/80 shrink-0" />
+                        <Calendar className="w-2.5 h-2.5 text-sky-400/80 shrink-0" />
                         <span className="truncate">
                           Mulai{' '}
                           {formatCompactDayMonthId(
@@ -1730,9 +1730,9 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                           setOpenCardMenuKey(null);
                           handleOpenBook(sb);
                         }}
-                        className="w-full px-3 py-1.5 rounded-xl text-xs font-bold text-left inline-flex items-center gap-2 hover:bg-indigo-500/10 cursor-pointer"
+                        className="w-full px-3 py-1.5 rounded-xl text-xs font-bold text-left inline-flex items-center gap-2 hover:bg-sky-500/10 cursor-pointer"
                       >
-                        <BookOpen className="w-3.5 h-3.5 text-indigo-400" />
+                        <BookOpen className="w-3.5 h-3.5 text-sky-400" />
                         <span>{completed ? 'Baca Lagi' : 'Lanjutkan Baca'}</span>
                       </button>
                       <button
@@ -1742,7 +1742,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                           setStatsBookKey(sb.storageKey);
                           setSubTab('stats');
                         }}
-                        className="w-full px-3 py-1.5 rounded-xl text-xs font-bold text-left inline-flex items-center gap-2 hover:bg-indigo-500/10 cursor-pointer"
+                        className="w-full px-3 py-1.5 rounded-xl text-xs font-bold text-left inline-flex items-center gap-2 hover:bg-sky-500/10 cursor-pointer"
                       >
                         <Gauge className="w-3.5 h-3.5 text-sky-400" />
                         <span>Statistik Novel</span>
@@ -1773,7 +1773,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                           setOpenCardMenuKey(null);
                           onLogReadingSession(sb.title, 30);
                         }}
-                        className="w-full px-3 py-1.5 rounded-xl text-xs font-bold text-left inline-flex items-center gap-2 hover:bg-indigo-500/10 cursor-pointer"
+                        className="w-full px-3 py-1.5 rounded-xl text-xs font-bold text-left inline-flex items-center gap-2 hover:bg-sky-500/10 cursor-pointer"
                       >
                         <Plus className="w-3.5 h-3.5 text-emerald-400" />
                         <span>Catat Sesi (+Log)</span>
@@ -1928,7 +1928,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                             onClick={() => handleOpenBook(sb)}
                             className="text-left min-w-0 cursor-pointer group"
                           >
-                            <div className="text-sm font-bold text-slate-900 group-hover:text-indigo-400 line-clamp-2 leading-snug">
+                            <div className="text-sm font-bold text-slate-900 group-hover:text-sky-400 line-clamp-2 leading-snug">
                               {sb.title}
                             </div>
                           </button>
@@ -1940,7 +1940,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                               </span>
                             )}
                             {isLast && (
-                              <span className="px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-400 text-[10px] font-extrabold">
+                              <span className="px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-400 text-[10px] font-extrabold">
                                 Terakhir
                               </span>
                             )}
@@ -1962,14 +1962,14 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                               className={`h-full rounded-full bg-gradient-to-r ${
                                 completed
                                   ? 'from-emerald-400 to-teal-300'
-                                  : 'from-indigo-400 to-sky-400'
+                                  : 'from-sky-400 to-sky-400'
                               }`}
                               style={{ width: `${Math.max(4, pct)}%` }}
                             />
                           </div>
                           <span
                             className={`text-[10px] font-mono font-bold shrink-0 ${
-                              completed ? 'text-emerald-400' : 'text-indigo-400'
+                              completed ? 'text-emerald-400' : 'text-sky-400'
                             }`}
                           >
                             {completed ? 'Tamat • 100%' : `${pct}%`}
@@ -1988,10 +1988,10 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                               [sb.storageKey]: !prev[sb.storageKey],
                             }))
                           }
-                          className="w-full px-2.5 py-1 rounded-xl border border-current/10 text-[11px] font-bold inline-flex items-center justify-between hover:bg-indigo-500/5 cursor-pointer"
+                          className="w-full px-2.5 py-1 rounded-xl border border-current/10 text-[11px] font-bold inline-flex items-center justify-between hover:bg-sky-500/5 cursor-pointer"
                         >
                           <span className="inline-flex items-center gap-1.5">
-                            <Bookmark className="w-3 h-3 text-indigo-400" />
+                            <Bookmark className="w-3 h-3 text-sky-400" />
                             <span>Bookmark ({bookmarks.length})</span>
                           </span>
                           {showBm ? (
@@ -2012,7 +2012,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                                   onClick={() => handleOpenBook(sb, bm)}
                                   className="flex-1 min-w-0 text-left cursor-pointer group"
                                 >
-                                  <div className="text-[11px] font-bold text-indigo-400 group-hover:underline truncate">
+                                  <div className="text-[11px] font-bold text-sky-400 group-hover:underline truncate">
                                     Bab {bm.chapterIndex + 1}: {bm.chapterTitle || `Bagian ${bm.chapterIndex + 1}`}
                                   </div>
                                   {bm.excerpt && (
@@ -2043,7 +2043,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                         <button
                           type="button"
                           onClick={() => handleOpenBook(sb)}
-                          className="px-3 py-1.5 rounded-full bg-indigo-500 hover:bg-indigo-400 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                          className="px-3 py-1.5 rounded-full bg-sky-500 hover:bg-sky-400 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                         >
                           <BookOpen className="w-3.5 h-3.5" />
                           <span>Lanjutkan</span>
@@ -2154,8 +2154,8 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
       ) : subTab === 'notes' ? (
         allBookmarks.length === 0 ? (
           <div className="min-h-[42vh] flex flex-col items-center justify-center text-center px-4 py-10 gap-3 animate-fade-up">
-            <div className="w-12 h-12 rounded-2xl bg-indigo-500/15 border border-indigo-400/25 flex items-center justify-center">
-              <StickyNote className="w-6 h-6 text-indigo-400" />
+            <div className="w-12 h-12 rounded-2xl bg-sky-500/15 border border-sky-400/25 flex items-center justify-center">
+              <StickyNote className="w-6 h-6 text-sky-400" />
             </div>
             <div className="space-y-1 max-w-sm">
               <h3 className="text-base font-extrabold text-slate-900 app-canvas-title">
@@ -2183,7 +2183,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                   onClick={() => handleOpenBook(book, bookmark)}
                   className="flex-1 min-w-0 text-left space-y-1 cursor-pointer group"
                 >
-                  <div className="text-[11px] font-bold text-indigo-400 truncate">
+                  <div className="text-[11px] font-bold text-sky-400 truncate">
                     {book.title}
                   </div>
                   <div className="text-xs font-extrabold group-hover:underline truncate">
@@ -2215,8 +2215,8 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
         )
       ) : watchlistItems.length === 0 ? (
         <div className="min-h-[42vh] flex flex-col items-center justify-center text-center px-4 py-10 gap-3 animate-fade-up">
-          <div className="w-12 h-12 rounded-2xl bg-indigo-500/15 border border-indigo-400/25 flex items-center justify-center">
-            <Bookmark className="w-6 h-6 text-indigo-400" />
+          <div className="w-12 h-12 rounded-2xl bg-sky-500/15 border border-sky-400/25 flex items-center justify-center">
+            <Bookmark className="w-6 h-6 text-sky-400" />
           </div>
           <div className="space-y-1 max-w-sm">
             <h3 className="text-base font-extrabold text-slate-900 app-canvas-title">
@@ -2256,7 +2256,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                     />
                   </div>
                   <div className="space-y-0.5">
-                    <span className="text-[10px] font-bold text-indigo-400">
+                    <span className="text-[10px] font-bold text-sky-400">
                       {item.section}
                     </span>
                     <div className="text-xs font-bold line-clamp-2 leading-snug">
@@ -2273,7 +2273,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                   <button
                     type="button"
                     onClick={() => onOpenCatalogItem(item.title)}
-                    className="px-2.5 py-1 rounded-full bg-indigo-500/15 text-indigo-300 text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                    className="px-2.5 py-1 rounded-full bg-sky-500/15 text-sky-300 text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
                   >
                     <ExternalLink className="w-3 h-3" />
                     <span>Buka</span>
@@ -2304,11 +2304,11 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
           >
             <div className="flex items-center justify-between gap-2 px-0.5">
               <div className="flex items-center gap-2">
-                <History className="w-4 h-4 text-indigo-400 shrink-0" />
+                <History className="w-4 h-4 text-sky-400 shrink-0" />
                 <h3 className="text-sm font-extrabold text-slate-900 app-canvas-title">
                   Riwayat Terakhir Baca
                 </h3>
-                <span className="px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-400 text-[10px] font-mono font-bold">
+                <span className="px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-400 text-[10px] font-mono font-bold">
                   {recentReadBooks.length}
                 </span>
               </div>
@@ -2316,7 +2316,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                 <button
                   type="button"
                   onClick={() => setSubTab('stats')}
-                  className="text-[11px] font-bold text-indigo-400 hover:underline cursor-pointer shrink-0"
+                  className="text-[11px] font-bold text-sky-400 hover:underline cursor-pointer shrink-0"
                 >
                   Lihat Statistik →
                 </button>
@@ -2333,7 +2333,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
               {recentReadBooks.length > 0 && (
                 <div className="card-pro p-3.5 space-y-2.5">
                   <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
-                    <BookOpen className="w-3.5 h-3.5 text-indigo-400" />
+                    <BookOpen className="w-3.5 h-3.5 text-sky-400" />
                     <span>Novel Terakhir Dibuka</span>
                   </div>
                   <div className="divide-y divide-current/8">
@@ -2357,7 +2357,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                           key={`hist-${sb.storageKey}`}
                           type="button"
                           onClick={() => handleOpenBook(sb)}
-                          className="w-full py-2.5 first:pt-1 last:pb-1 flex items-start gap-3 text-left group cursor-pointer hover:bg-indigo-500/5 rounded-xl px-1.5 -mx-1.5 transition"
+                          className="w-full py-2.5 first:pt-1 last:pb-1 flex items-start gap-3 text-left group cursor-pointer hover:bg-sky-500/5 rounded-xl px-1.5 -mx-1.5 transition"
                         >
                           <div className="w-9 h-12 rounded-lg overflow-hidden border border-white/10 shrink-0 bg-slate-900/50 mt-0.5">
                             {sb.coverDataUrl ? (
@@ -2376,7 +2376,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                           </div>
                           <div className="min-w-0 flex-1 space-y-1">
                             <div className="flex items-start justify-between gap-2">
-                              <div className="text-xs font-bold truncate text-slate-900 group-hover:text-indigo-400 transition-colors">
+                              <div className="text-xs font-bold truncate text-slate-900 group-hover:text-sky-400 transition-colors">
                                 {sb.title}
                               </div>
                               {completed ? (
@@ -2385,7 +2385,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                                   <span>Tamat</span>
                                 </span>
                               ) : (
-                                <span className="px-1.5 py-0.5 rounded-md bg-indigo-500/15 text-indigo-400 text-[10px] font-mono font-extrabold leading-none shrink-0">
+                                <span className="px-1.5 py-0.5 rounded-md bg-sky-500/15 text-sky-400 text-[10px] font-mono font-extrabold leading-none shrink-0">
                                   {pct}%
                                 </span>
                               )}
@@ -2395,7 +2395,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                             </div>
                             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-slate-500">
                               <span className="inline-flex items-center gap-1 font-medium">
-                                <Calendar className="w-2.5 h-2.5 text-indigo-400 shrink-0" />
+                                <Calendar className="w-2.5 h-2.5 text-sky-400 shrink-0" />
                                 <span>
                                   Mulai baca: {formatShortDateId(trail.firstDateKey)}
                                 </span>
@@ -2419,7 +2419,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                                       +{hiddenCount}
                                     </span>
                                   )}
-                                  <span className="px-1.5 py-0.5 rounded-md bg-indigo-500/10 border border-indigo-400/20 text-[9px] font-mono text-indigo-300 leading-none">
+                                  <span className="px-1.5 py-0.5 rounded-md bg-sky-500/10 border border-sky-400/20 text-[9px] font-mono text-sky-300 leading-none">
                                     {formatCompactDayMonthId(dk)}
                                   </span>
                                 </React.Fragment>
