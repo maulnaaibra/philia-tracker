@@ -1245,184 +1245,136 @@ html[data-reader-open="true"] [data-dashboard-shell="true"] {
   margin: 0;
 }
 
-/* Authentic Cylindrical Paper-Curl Page Turn Overlay (60fps, zero book DOM transform) */
+/* Zero-lag 3D Physical Paper-Sheet Flip Overlay (Web Animations API, never transforms book DOM) */
 .jp-paged-stage {
   position: relative;
 }
 
-.jp-curl-stage {
+.jp-paper-flip-stage {
   position: absolute;
   inset: 0;
   pointer-events: none;
   z-index: 20;
+  perspective: 1800px;
   overflow: hidden;
   display: none;
   contain: strict;
 }
 
-.jp-curl-front {
+.jp-paper-flip-shadow {
   position: absolute;
   inset: 0;
-  background-color: var(--jp-paper-bg, #1b1d21);
-  overflow: hidden;
-  will-change: clip-path;
-}
-
-.jp-curl-under-shadow {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 54px;
   pointer-events: none;
   will-change: transform, opacity;
 }
 
-.jp-curl-stage[data-curl-dir='ltr'] .jp-curl-under-shadow {
+.jp-paper-flip-stage[data-flip-hinge='right'] .jp-paper-flip-shadow {
   background: linear-gradient(
     90deg,
-    transparent 0%,
-    rgba(0, 0, 0, 0.14) 48%,
-    rgba(0, 0, 0, 0.44) 100%
+    rgba(0, 0, 0, 0.42) 0%,
+    rgba(0, 0, 0, 0.24) 24%,
+    rgba(0, 0, 0, 0.06) 55%,
+    transparent 85%
   );
 }
 
-.jp-curl-stage[data-curl-dir='rtl'] .jp-curl-under-shadow {
+.jp-paper-flip-stage[data-flip-hinge='left'] .jp-paper-flip-shadow {
   background: linear-gradient(
     270deg,
-    transparent 0%,
-    rgba(0, 0, 0, 0.14) 48%,
-    rgba(0, 0, 0, 0.44) 100%
+    rgba(0, 0, 0, 0.42) 0%,
+    rgba(0, 0, 0, 0.24) 24%,
+    rgba(0, 0, 0, 0.06) 55%,
+    transparent 85%
   );
 }
 
 .jp-paged-stage[data-theme-tone='light']
-  .jp-curl-stage[data-curl-dir='ltr']
-  .jp-curl-under-shadow {
+  .jp-paper-flip-stage[data-flip-hinge='right']
+  .jp-paper-flip-shadow {
   background: linear-gradient(
     90deg,
-    transparent 0%,
-    rgba(15, 23, 42, 0.07) 48%,
-    rgba(15, 23, 42, 0.24) 100%
+    rgba(15, 23, 42, 0.22) 0%,
+    rgba(15, 23, 42, 0.11) 26%,
+    rgba(15, 23, 42, 0.03) 56%,
+    transparent 85%
   );
 }
 
 .jp-paged-stage[data-theme-tone='light']
-  .jp-curl-stage[data-curl-dir='rtl']
-  .jp-curl-under-shadow {
+  .jp-paper-flip-stage[data-flip-hinge='left']
+  .jp-paper-flip-shadow {
   background: linear-gradient(
     270deg,
-    transparent 0%,
-    rgba(15, 23, 42, 0.07) 48%,
-    rgba(15, 23, 42, 0.24) 100%
+    rgba(15, 23, 42, 0.22) 0%,
+    rgba(15, 23, 42, 0.11) 26%,
+    rgba(15, 23, 42, 0.03) 56%,
+    transparent 85%
   );
 }
 
-.jp-curl-flap {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  overflow: hidden;
-  background-color: var(--jp-paper-bg, #1b1d21);
-  will-change: transform, width, opacity;
-}
-
-.jp-curl-stage[data-curl-dir='ltr'] .jp-curl-flap {
-  box-shadow:
-    18px 0 42px rgba(0, 0, 0, 0.62),
-    4px 0 12px rgba(0, 0, 0, 0.38);
-}
-
-.jp-curl-stage[data-curl-dir='rtl'] .jp-curl-flap {
-  box-shadow:
-    -18px 0 42px rgba(0, 0, 0, 0.62),
-    -4px 0 12px rgba(0, 0, 0, 0.38);
-}
-
-.jp-paged-stage[data-theme-tone='light']
-  .jp-curl-stage[data-curl-dir='ltr']
-  .jp-curl-flap {
-  box-shadow:
-    16px 0 36px rgba(15, 23, 42, 0.24),
-    4px 0 10px rgba(15, 23, 42, 0.14);
-}
-
-.jp-paged-stage[data-theme-tone='light']
-  .jp-curl-stage[data-curl-dir='rtl']
-  .jp-curl-flap {
-  box-shadow:
-    -16px 0 36px rgba(15, 23, 42, 0.24),
-    -4px 0 10px rgba(15, 23, 42, 0.14);
-}
-
-.jp-curl-flap-sheen {
+.jp-paper-flip-sheet {
   position: absolute;
   inset: 0;
-  z-index: 2;
   pointer-events: none;
+  will-change: transform, opacity;
+  transform-style: flat;
+  background-color: var(--jp-paper-bg, #1b1d21);
 }
 
-.jp-curl-stage[data-curl-dir='ltr'] .jp-curl-flap-sheen {
-  background: linear-gradient(
+.jp-paper-flip-stage[data-flip-hinge='right'] .jp-paper-flip-sheet {
+  border-left: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: -18px 0 38px rgba(0, 0, 0, 0.45);
+  background-image: linear-gradient(
     90deg,
-    rgba(0, 0, 0, 0.58) 0%,
-    rgba(0, 0, 0, 0.2) 10%,
-    rgba(255, 255, 255, 0.15) 28%,
-    rgba(255, 255, 255, 0.12) 42%,
-    rgba(0, 0, 0, 0.08) 72%,
-    rgba(0, 0, 0, 0.22) 95%,
-    rgba(255, 255, 255, 0.12) 99%
+    rgba(255, 255, 255, 0.12) 0%,
+    rgba(255, 255, 255, 0.03) 14%,
+    rgba(0, 0, 0, 0.06) 54%,
+    rgba(0, 0, 0, 0.28) 92%,
+    rgba(0, 0, 0, 0.44) 100%
   );
 }
 
-.jp-curl-stage[data-curl-dir='rtl'] .jp-curl-flap-sheen {
-  background: linear-gradient(
+.jp-paper-flip-stage[data-flip-hinge='left'] .jp-paper-flip-sheet {
+  border-right: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 18px 0 38px rgba(0, 0, 0, 0.45);
+  background-image: linear-gradient(
     270deg,
-    rgba(0, 0, 0, 0.58) 0%,
-    rgba(0, 0, 0, 0.2) 10%,
-    rgba(255, 255, 255, 0.15) 28%,
-    rgba(255, 255, 255, 0.12) 42%,
-    rgba(0, 0, 0, 0.08) 72%,
-    rgba(0, 0, 0, 0.22) 95%,
-    rgba(255, 255, 255, 0.12) 99%
+    rgba(255, 255, 255, 0.12) 0%,
+    rgba(255, 255, 255, 0.03) 14%,
+    rgba(0, 0, 0, 0.06) 54%,
+    rgba(0, 0, 0, 0.28) 92%,
+    rgba(0, 0, 0, 0.44) 100%
   );
 }
 
 .jp-paged-stage[data-theme-tone='light']
-  .jp-curl-stage[data-curl-dir='ltr']
-  .jp-curl-flap-sheen {
-  background: linear-gradient(
+  .jp-paper-flip-stage[data-flip-hinge='right']
+  .jp-paper-flip-sheet {
+  border-left: 1px solid rgba(15, 23, 42, 0.14);
+  box-shadow: -18px 0 34px rgba(15, 23, 42, 0.2);
+  background-image: linear-gradient(
     90deg,
-    rgba(15, 23, 42, 0.22) 0%,
-    rgba(15, 23, 42, 0.08) 10%,
-    rgba(255, 255, 255, 0.72) 28%,
-    rgba(255, 255, 255, 0.62) 40%,
-    rgba(15, 23, 42, 0.03) 70%,
-    rgba(15, 23, 42, 0.14) 100%
+    rgba(255, 255, 255, 0.65) 0%,
+    rgba(255, 255, 255, 0.2) 16%,
+    rgba(15, 23, 42, 0.03) 56%,
+    rgba(15, 23, 42, 0.12) 92%,
+    rgba(15, 23, 42, 0.22) 100%
   );
 }
 
 .jp-paged-stage[data-theme-tone='light']
-  .jp-curl-stage[data-curl-dir='rtl']
-  .jp-curl-flap-sheen {
-  background: linear-gradient(
+  .jp-paper-flip-stage[data-flip-hinge='left']
+  .jp-paper-flip-sheet {
+  border-right: 1px solid rgba(15, 23, 42, 0.14);
+  box-shadow: 18px 0 34px rgba(15, 23, 42, 0.2);
+  background-image: linear-gradient(
     270deg,
-    rgba(15, 23, 42, 0.22) 0%,
-    rgba(15, 23, 42, 0.08) 10%,
-    rgba(255, 255, 255, 0.72) 28%,
-    rgba(255, 255, 255, 0.62) 40%,
-    rgba(15, 23, 42, 0.03) 70%,
-    rgba(15, 23, 42, 0.14) 100%
+    rgba(255, 255, 255, 0.65) 0%,
+    rgba(255, 255, 255, 0.2) 16%,
+    rgba(15, 23, 42, 0.03) 56%,
+    rgba(15, 23, 42, 0.12) 92%,
+    rgba(15, 23, 42, 0.22) 100%
   );
-}
-
-.jp-curl-flap-ghost {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  opacity: 0.12;
-  pointer-events: none;
-  filter: blur(0.35px);
 }
 
 .jp-novel-reader-content p {

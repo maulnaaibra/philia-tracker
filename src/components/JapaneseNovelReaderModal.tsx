@@ -138,10 +138,6 @@ import {
   startLineByLineReveal,
   type VnRevealController,
 } from '../lib/vnLineReveal';
-import {
-  captureVisiblePageSnapshot,
-  startPaperCurlAnimation,
-} from '../lib/pageCurlEngine';
 import { createWheelStepGate } from '../lib/wheelStepGate';
 import { ReaderAiTutorModal } from './ReaderAiTutorModal';
 import {
@@ -1229,17 +1225,30 @@ export const JapaneseNovelReaderModal: React.FC<
   const [showSettings, setShowSettings] = useState(false);
   const [showThemePicker, setShowThemePicker] = useState(false);
   const [showMoreMenu, setShowMoreMenu] = useState(false);
-  const curlStageRef = useRef<HTMLDivElement | null>(null);
-  const curlFrontRef = useRef<HTMLDivElement | null>(null);
-  const curlUnderShadowRef = useRef<HTMLDivElement | null>(null);
-  const curlFlapRef = useRef<HTMLDivElement | null>(null);
-  const curlFlapGhostRef = useRef<HTMLDivElement | null>(null);
-  const cancelCurlRef = useRef<(() => void) | null>(null);
+  const paperStageRef = useRef<HTMLDivElement | null>(null);
+  const paperSheetRef = useRef<HTMLDivElement | null>(null);
+  const paperShadowRef = useRef<HTMLDivElement | null>(null);
+  const paperAnimsRef = useRef<Animation[]>([]);
+  const paperFallbackTimerRef = useRef<number | null>(null);
   const suppressPagedScrollSyncRef = useRef(false);
   const stopPaperCurl = useCallback(() => {
-    if (cancelCurlRef.current) {
-      cancelCurlRef.current();
-      cancelCurlRef.current = null;
+    if (paperFallbackTimerRef.current) {
+      window.clearTimeout(paperFallbackTimerRef.current);
+      paperFallbackTimerRef.current = null;
+    }
+    for (const anim of paperAnimsRef.current) {
+      try {
+        anim.cancel();
+      } catch {
+        // ignore cancel errors
+      }
+    }
+    paperAnimsRef.current = [];
+    const stage = paperStageRef.current;
+    if (stage) {
+      stage.style.display = 'none';
+      delete stage.dataset.flipActive;
+      delete stage.dataset.flipHinge;
     }
     suppressPagedScrollSyncRef.current = false;
   }, []);
@@ -2629,70 +2638,141 @@ export const JapaneseNovelReaderModal: React.FC<
       el: HTMLElement,
       targetSignedLeft: number,
       dir: 'next' | 'prev',
-      axis: 'v' | 'h',
-      pageW: number,
-      stride: number
+      axis: 'v' | 'h'
     ) => {
-      if (cancelCurlRef.current) {
-        cancelCurlRef.current();
-        cancelCurlRef.current = null;
-      }
-      const stage = curlStageRef.current;
-      const front = curlFrontRef.current;
-      const underShadow = curlUnderShadowRef.current;
-      const flap = curlFlapRef.current;
-      const flapGhost = curlFlapGhostRef.current;
-      const article = articleRef.current;
-      const writingMode = axis === 'v' ? 'vertical' : 'horizontal';
-
-      const snapshot =
-        stage && front && underShadow && flap && flapGhost && article
-          ? captureVisiblePageSnapshot(el, article, writingMode, pageW, stride)
-          : null;
-
-      if (
-        !snapshot ||
-        !stage ||
-        !front ||
-        !underShadow ||
-        !flap ||
-        !flapGhost
-      ) {
+      const stage = paperStageRef.current;
+      const sheet = paperSheetRef.current;
+      const shadow = paperShadowRef.current;
+      if (!stage || !sheet || !shadow || typeof sheet.animate !== 'function') {
         suppressPagedScrollSyncRef.current = false;
         el.scrollTo({ left: targetSignedLeft, behavior: 'auto' });
         syncProgressFromViewport(true);
         return;
       }
 
-      const width = Math.max(
-        200,
-        Math.floor(el.getBoundingClientRect().width) || el.clientWidth
-      );
-      const peelDir: 'ltr' | 'rtl' =
-        (axis === 'v' && dir === 'next') || (axis === 'h' && dir === 'prev')
-          ? 'ltr'
-          : 'rtl';
+      if (paperFallbackTimerRef.current) {
+        window.clearTimeout(paperFallbackTimerRef.current);
+        paperFallbackTimerRef.current = null;
+      }
+      for (const anim of paperAnimsRef.current) {
+        try {
+          anim.cancel();
+        } catch {
+          // ignore
+        }
+      }
+      paperAnimsRef.current = [];
 
-      // Scroll underneath immediately while snapshot covers old page cleanly
+      // Scroll underneath immediately; the paper sheet overlay covers the swap.
       suppressPagedScrollSyncRef.current = true;
       el.scrollTo({ left: targetSignedLeft, behavior: 'auto' });
 
-      cancelCurlRef.current = startPaperCurlAnimation({
-        stage,
-        front,
-        underShadow,
-        flap,
-        flapGhost,
-        snapshot,
-        peelDir,
-        width,
-        durationMs: 480,
-        onFinish: () => {
-          cancelCurlRef.current = null;
-          suppressPagedScrollSyncRef.current = false;
-          syncProgressFromViewport(true);
-        },
-      });
+      stage.dataset.flipHinge = axis === 'v' ? 'right' : 'left';
+      stage.dataset.flipActive = `${axis}-${dir}`;
+      stage.style.display = 'block';
+      sheet.style.transformOrigin =
+        axis === 'v' ? 'right center' : 'left center';
+
+      const timing: KeyframeAnimationOptions = {
+        duration: 360,
+        easing: 'cubic-bezier(0.22, 0.85, 0.36, 1)',
+        fill: 'forwards',
+      };
+
+      let sheetFrames: Keyframe[];
+      let shadowFrames: Keyframe[];
+
+      if (axis === 'v' && dir === 'next') {
+        sheetFrames = [
+          { transform: 'translate3d(0,0,0) rotateY(0deg)', opacity: 0.96 },
+          {
+            transform: 'translate3d(0,0,0) rotateY(42deg)',
+            opacity: 0.92,
+            offset: 0.42,
+          },
+          { transform: 'translate3d(0,0,0) rotateY(108deg)', opacity: 0.08 },
+        ];
+        shadowFrames = [
+          { transform: 'translate3d(-4%,0,0)', opacity: 0.72 },
+          { transform: 'translate3d(38%,0,0)', opacity: 0.42, offset: 0.5 },
+          { transform: 'translate3d(95%,0,0)', opacity: 0 },
+        ];
+      } else if (axis === 'v' && dir === 'prev') {
+        sheetFrames = [
+          { transform: 'translate3d(0,0,0) rotateY(98deg)', opacity: 0.16 },
+          {
+            transform: 'translate3d(0,0,0) rotateY(34deg)',
+            opacity: 0.88,
+            offset: 0.48,
+          },
+          { transform: 'translate3d(0,0,0) rotateY(0deg)', opacity: 0 },
+        ];
+        shadowFrames = [
+          { transform: 'translate3d(85%,0,0)', opacity: 0 },
+          { transform: 'translate3d(28%,0,0)', opacity: 0.5, offset: 0.5 },
+          { transform: 'translate3d(-10%,0,0)', opacity: 0 },
+        ];
+      } else if (axis === 'h' && dir === 'next') {
+        sheetFrames = [
+          { transform: 'translate3d(0,0,0) rotateY(0deg)', opacity: 0.96 },
+          {
+            transform: 'translate3d(0,0,0) rotateY(-42deg)',
+            opacity: 0.92,
+            offset: 0.42,
+          },
+          { transform: 'translate3d(0,0,0) rotateY(-108deg)', opacity: 0.08 },
+        ];
+        shadowFrames = [
+          { transform: 'translate3d(4%,0,0)', opacity: 0.72 },
+          { transform: 'translate3d(-38%,0,0)', opacity: 0.42, offset: 0.5 },
+          { transform: 'translate3d(-95%,0,0)', opacity: 0 },
+        ];
+      } else {
+        sheetFrames = [
+          { transform: 'translate3d(0,0,0) rotateY(-98deg)', opacity: 0.16 },
+          {
+            transform: 'translate3d(0,0,0) rotateY(-34deg)',
+            opacity: 0.88,
+            offset: 0.48,
+          },
+          { transform: 'translate3d(0,0,0) rotateY(0deg)', opacity: 0 },
+        ];
+        shadowFrames = [
+          { transform: 'translate3d(-85%,0,0)', opacity: 0 },
+          { transform: 'translate3d(-28%,0,0)', opacity: 0.5, offset: 0.5 },
+          { transform: 'translate3d(10%,0,0)', opacity: 0 },
+        ];
+      }
+
+      const sheetAnim = sheet.animate(sheetFrames, timing);
+      const shadowAnim = shadow.animate(shadowFrames, timing);
+      paperAnimsRef.current = [sheetAnim, shadowAnim];
+
+      let finished = false;
+      const finishFlip = () => {
+        if (finished) return;
+        finished = true;
+        if (paperFallbackTimerRef.current) {
+          window.clearTimeout(paperFallbackTimerRef.current);
+          paperFallbackTimerRef.current = null;
+        }
+        stage.style.display = 'none';
+        delete stage.dataset.flipActive;
+        delete stage.dataset.flipHinge;
+        for (const anim of paperAnimsRef.current) {
+          try {
+            anim.cancel();
+          } catch {
+            // ignore
+          }
+        }
+        paperAnimsRef.current = [];
+        suppressPagedScrollSyncRef.current = false;
+        syncProgressFromViewport(true);
+      };
+
+      sheetAnim.onfinish = finishFlip;
+      paperFallbackTimerRef.current = window.setTimeout(finishFlip, 400);
     },
     [syncProgressFromViewport]
   );
@@ -3541,9 +3621,7 @@ export const JapaneseNovelReaderModal: React.FC<
           el,
           nextScrolled > 0 ? -nextScrolled : 0,
           'next',
-          'v',
-          clientW,
-          stride
+          'v'
         );
         return;
       }
@@ -3568,7 +3646,7 @@ export const JapaneseNovelReaderModal: React.FC<
       }
       const curIdx = Math.round(el.scrollLeft / stride);
       const targetLeft = Math.min(maxScroll, (curIdx + 1) * stride);
-      runPaperCurl(el, targetLeft, 'next', 'h', pageW, stride);
+      runPaperCurl(el, targetLeft, 'next', 'h');
       return;
     }
 
@@ -3688,9 +3766,7 @@ export const JapaneseNovelReaderModal: React.FC<
           el,
           prevScrolled > 0 ? -prevScrolled : 0,
           'prev',
-          'v',
-          clientW,
-          stride
+          'v'
         );
         return;
       }
@@ -3714,7 +3790,7 @@ export const JapaneseNovelReaderModal: React.FC<
       }
       const curIdx = Math.round(el.scrollLeft / stride);
       const targetLeft = Math.max(0, (curIdx - 1) * stride);
-      runPaperCurl(el, targetLeft, 'prev', 'h', pageW, stride);
+      runPaperCurl(el, targetLeft, 'prev', 'h');
       return;
     }
 
@@ -11211,16 +11287,12 @@ export const JapaneseNovelReaderModal: React.FC<
                 </article>
               </div>
               <div
-                ref={curlStageRef}
+                ref={paperStageRef}
                 aria-hidden="true"
-                className="jp-curl-stage"
+                className="jp-paper-flip-stage"
               >
-                <div ref={curlFrontRef} className="jp-curl-front" />
-                <div ref={curlUnderShadowRef} className="jp-curl-under-shadow" />
-                <div ref={curlFlapRef} className="jp-curl-flap">
-                  <div ref={curlFlapGhostRef} className="jp-curl-flap-ghost" />
-                  <div className="jp-curl-flap-sheen" />
-                </div>
+                <div ref={paperShadowRef} className="jp-paper-flip-shadow" />
+                <div ref={paperSheetRef} className="jp-paper-flip-sheet" />
               </div>
             </div>
           </div>
