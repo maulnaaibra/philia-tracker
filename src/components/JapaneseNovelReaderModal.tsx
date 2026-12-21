@@ -138,6 +138,7 @@ import {
   startLineByLineReveal,
   type VnRevealController,
 } from '../lib/vnLineReveal';
+import { captureVisiblePageSnapshot } from '../lib/pageFlipSnapshot';
 import { createWheelStepGate } from '../lib/wheelStepGate';
 import { ReaderAiTutorModal } from './ReaderAiTutorModal';
 import {
@@ -1228,6 +1229,7 @@ export const JapaneseNovelReaderModal: React.FC<
   const paperStageRef = useRef<HTMLDivElement | null>(null);
   const paperSheetRef = useRef<HTMLDivElement | null>(null);
   const paperShadowRef = useRef<HTMLDivElement | null>(null);
+  const paperFrontRef = useRef<HTMLDivElement | null>(null);
   const paperAnimsRef = useRef<Animation[]>([]);
   const paperFallbackTimerRef = useRef<number | null>(null);
   const suppressPagedScrollSyncRef = useRef(false);
@@ -1249,7 +1251,10 @@ export const JapaneseNovelReaderModal: React.FC<
       stage.style.display = 'none';
       delete stage.dataset.flipActive;
       delete stage.dataset.flipHinge;
+      delete stage.dataset.flipDir;
     }
+    const front = paperFrontRef.current;
+    if (front) front.replaceChildren();
     suppressPagedScrollSyncRef.current = false;
   }, []);
   useEffect(() => {
@@ -2643,7 +2648,9 @@ export const JapaneseNovelReaderModal: React.FC<
       const stage = paperStageRef.current;
       const sheet = paperSheetRef.current;
       const shadow = paperShadowRef.current;
-      if (!stage || !sheet || !shadow || typeof sheet.animate !== 'function') {
+      const front = paperFrontRef.current;
+      const article = articleRef.current;
+      if (!stage || !sheet || !shadow || !front || typeof sheet.animate !== 'function') {
         suppressPagedScrollSyncRef.current = false;
         el.scrollTo({ left: targetSignedLeft, behavior: 'auto' });
         syncProgressFromViewport(true);
@@ -2663,86 +2670,88 @@ export const JapaneseNovelReaderModal: React.FC<
       }
       paperAnimsRef.current = [];
 
-      // Scroll underneath immediately; the paper sheet overlay covers the swap.
-      suppressPagedScrollSyncRef.current = true;
-      el.scrollTo({ left: targetSignedLeft, behavior: 'auto' });
+      // Capture the CURRENT visible page BEFORE scrolling so the turning sheet
+      // shows the real text/theme (never a blank mismatched-colored rectangle).
+      const vpRect = el.getBoundingClientRect();
+      const pageW = Math.max(
+        200,
+        (axis === 'h' ? effectivePagedWidthPx : 0) ||
+          Math.floor(vpRect.width) ||
+          el.clientWidth
+      );
+      const stride = axis === 'h' ? pageW + PAGE_GAP : Math.max(200, Math.round(pageW * 0.92));
+      const snapshot = article
+        ? captureVisiblePageSnapshot(
+            el,
+            article,
+            axis === 'v' ? 'vertical' : 'horizontal',
+            pageW,
+            stride
+          )
+        : null;
 
-      stage.dataset.flipHinge = axis === 'v' ? 'right' : 'left';
+      if (!snapshot) {
+        suppressPagedScrollSyncRef.current = false;
+        el.scrollTo({ left: targetSignedLeft, behavior: 'auto' });
+        syncProgressFromViewport(true);
+        return;
+      }
+
+      // Hinge side where the sheet stays attached while the free edge lifts:
+      // horizontal next -> left spine, horizontal prev -> right edge,
+      // vertical next (RTL) -> right spine, vertical prev -> left edge.
+      const hinge: 'left' | 'right' =
+        (axis === 'h') === (dir === 'next') ? 'left' : 'right';
+      const sign = hinge === 'left' ? -1 : 1;
+      const endAngle = sign * 118;
+
+      front.replaceChildren(snapshot);
+      stage.dataset.flipHinge = hinge;
+      stage.dataset.flipDir = dir;
       stage.dataset.flipActive = `${axis}-${dir}`;
       stage.style.display = 'block';
       sheet.style.transformOrigin =
-        axis === 'v' ? 'right center' : 'left center';
+        hinge === 'left' ? 'left center' : 'right center';
+
+      // Scroll underneath immediately; the snapshot sheet covers the swap and
+      // flips away in 3D perspective like a physical paper sheet.
+      suppressPagedScrollSyncRef.current = true;
+      el.scrollTo({ left: targetSignedLeft, behavior: 'auto' });
 
       const timing: KeyframeAnimationOptions = {
-        duration: 360,
-        easing: 'cubic-bezier(0.22, 0.85, 0.36, 1)',
+        duration: 420,
+        easing: 'cubic-bezier(0.24, 0.82, 0.32, 1)',
         fill: 'forwards',
       };
 
-      let sheetFrames: Keyframe[];
-      let shadowFrames: Keyframe[];
-
-      if (axis === 'v' && dir === 'next') {
-        sheetFrames = [
-          { transform: 'translate3d(0,0,0) rotateY(0deg)', opacity: 0.96 },
-          {
-            transform: 'translate3d(0,0,0) rotateY(42deg)',
-            opacity: 0.92,
-            offset: 0.42,
-          },
-          { transform: 'translate3d(0,0,0) rotateY(108deg)', opacity: 0.08 },
-        ];
-        shadowFrames = [
-          { transform: 'translate3d(-4%,0,0)', opacity: 0.72 },
-          { transform: 'translate3d(38%,0,0)', opacity: 0.42, offset: 0.5 },
-          { transform: 'translate3d(95%,0,0)', opacity: 0 },
-        ];
-      } else if (axis === 'v' && dir === 'prev') {
-        sheetFrames = [
-          { transform: 'translate3d(0,0,0) rotateY(98deg)', opacity: 0.16 },
-          {
-            transform: 'translate3d(0,0,0) rotateY(34deg)',
-            opacity: 0.88,
-            offset: 0.48,
-          },
-          { transform: 'translate3d(0,0,0) rotateY(0deg)', opacity: 0 },
-        ];
-        shadowFrames = [
-          { transform: 'translate3d(85%,0,0)', opacity: 0 },
-          { transform: 'translate3d(28%,0,0)', opacity: 0.5, offset: 0.5 },
-          { transform: 'translate3d(-10%,0,0)', opacity: 0 },
-        ];
-      } else if (axis === 'h' && dir === 'next') {
-        sheetFrames = [
-          { transform: 'translate3d(0,0,0) rotateY(0deg)', opacity: 0.96 },
-          {
-            transform: 'translate3d(0,0,0) rotateY(-42deg)',
-            opacity: 0.92,
-            offset: 0.42,
-          },
-          { transform: 'translate3d(0,0,0) rotateY(-108deg)', opacity: 0.08 },
-        ];
-        shadowFrames = [
-          { transform: 'translate3d(4%,0,0)', opacity: 0.72 },
-          { transform: 'translate3d(-38%,0,0)', opacity: 0.42, offset: 0.5 },
-          { transform: 'translate3d(-95%,0,0)', opacity: 0 },
-        ];
-      } else {
-        sheetFrames = [
-          { transform: 'translate3d(0,0,0) rotateY(-98deg)', opacity: 0.16 },
-          {
-            transform: 'translate3d(0,0,0) rotateY(-34deg)',
-            opacity: 0.88,
-            offset: 0.48,
-          },
-          { transform: 'translate3d(0,0,0) rotateY(0deg)', opacity: 0 },
-        ];
-        shadowFrames = [
-          { transform: 'translate3d(-85%,0,0)', opacity: 0 },
-          { transform: 'translate3d(-28%,0,0)', opacity: 0.5, offset: 0.5 },
-          { transform: 'translate3d(10%,0,0)', opacity: 0 },
-        ];
-      }
+      const sheetFrames: Keyframe[] = [
+        { transform: 'rotateY(0deg)', opacity: 1 },
+        {
+          transform: `rotateY(${(endAngle * 0.45).toFixed(1)}deg)`,
+          opacity: 1,
+          offset: 0.45,
+        },
+        {
+          transform: `rotateY(${(endAngle * 0.88).toFixed(1)}deg)`,
+          opacity: 0.94,
+          offset: 0.88,
+        },
+        { transform: `rotateY(${endAngle}deg)`, opacity: 0.72 },
+      ];
+      const shadowFrames: Keyframe[] =
+        hinge === 'left'
+          ? [
+              { transform: 'translate3d(6%,0,0)', opacity: 0 },
+              { transform: 'translate3d(-8%,0,0)', opacity: 0.62, offset: 0.4 },
+              { transform: 'translate3d(-38%,0,0)', opacity: 0.34, offset: 0.75 },
+              { transform: 'translate3d(-62%,0,0)', opacity: 0 },
+            ]
+          : [
+              { transform: 'translate3d(-6%,0,0)', opacity: 0 },
+              { transform: 'translate3d(8%,0,0)', opacity: 0.62, offset: 0.4 },
+              { transform: 'translate3d(38%,0,0)', opacity: 0.34, offset: 0.75 },
+              { transform: 'translate3d(62%,0,0)', opacity: 0 },
+            ];
 
       const sheetAnim = sheet.animate(sheetFrames, timing);
       const shadowAnim = shadow.animate(shadowFrames, timing);
@@ -2759,6 +2768,8 @@ export const JapaneseNovelReaderModal: React.FC<
         stage.style.display = 'none';
         delete stage.dataset.flipActive;
         delete stage.dataset.flipHinge;
+        delete stage.dataset.flipDir;
+        front.replaceChildren();
         for (const anim of paperAnimsRef.current) {
           try {
             anim.cancel();
@@ -2772,9 +2783,9 @@ export const JapaneseNovelReaderModal: React.FC<
       };
 
       sheetAnim.onfinish = finishFlip;
-      paperFallbackTimerRef.current = window.setTimeout(finishFlip, 400);
+      paperFallbackTimerRef.current = window.setTimeout(finishFlip, 460);
     },
-    [syncProgressFromViewport]
+    [effectivePagedWidthPx, syncProgressFromViewport]
   );
 
   const getCurrentLiveProgress = useCallback(
@@ -11292,7 +11303,13 @@ export const JapaneseNovelReaderModal: React.FC<
                 className="jp-paper-flip-stage"
               >
                 <div ref={paperShadowRef} className="jp-paper-flip-shadow" />
-                <div ref={paperSheetRef} className="jp-paper-flip-sheet" />
+                <div ref={paperSheetRef} className="jp-paper-flip-sheet">
+                  <div
+                    ref={paperFrontRef}
+                    className="jp-paper-flip-face jp-paper-flip-face-front"
+                  />
+                  <div className="jp-paper-flip-face jp-paper-flip-face-back" />
+                </div>
               </div>
             </div>
           </div>
