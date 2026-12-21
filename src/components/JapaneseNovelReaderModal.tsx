@@ -1434,6 +1434,7 @@ export const JapaneseNovelReaderModal: React.FC<
   );
   const [selectedSentence, setSelectedSentence] = useState('');
   const [selectedContextParagraph, setSelectedContextParagraph] = useState('');
+  const selectionClearTimerRef = useRef<number | null>(null);
 
   const [yatsuLinks, setYatsuLinks] = useState<Record<string, string>>(
     loadYatsuBookLinks
@@ -3944,6 +3945,10 @@ export const JapaneseNovelReaderModal: React.FC<
   const handleExplainSelectedSentence = useCallback(() => {
     const clean = selectedSentence.trim();
     if (!clean) return;
+    if (selectionClearTimerRef.current !== null) {
+      window.clearTimeout(selectionClearTimerRef.current);
+      selectionClearTimerRef.current = null;
+    }
     setAiTutorTarget({
       sentence: clean,
       contextParagraph: selectedContextParagraph,
@@ -4685,20 +4690,35 @@ export const JapaneseNovelReaderModal: React.FC<
     }
   };
 
-  const handleMouseOrKeySelection = () => {
-    const sel = window.getSelection();
-    if (!sel || sel.isCollapsed) {
+  const syncSelectionFromDom = useCallback((clearDelayMs = 0) => {
+    const clearSelectionState = () => {
       setSelectedSentence('');
       setSelectedContextParagraph('');
+    };
+    const scheduleClear = () => {
+      if (selectionClearTimerRef.current !== null) {
+        window.clearTimeout(selectionClearTimerRef.current);
+        selectionClearTimerRef.current = null;
+      }
+      if (clearDelayMs > 0) {
+        selectionClearTimerRef.current = window.setTimeout(() => {
+          selectionClearTimerRef.current = null;
+          clearSelectionState();
+        }, clearDelayMs);
+      } else {
+        clearSelectionState();
+      }
+    };
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
+      scheduleClear();
       return;
     }
     let cleanText = '';
     try {
-      if (sel.rangeCount > 0) {
-        const frag = sel.getRangeAt(0).cloneContents();
-        frag.querySelectorAll('rt, rp').forEach((n) => n.remove());
-        cleanText = (frag.textContent ?? '').replace(/\s+/g, ' ').trim();
-      }
+      const frag = sel.getRangeAt(0).cloneContents();
+      frag.querySelectorAll('rt, rp').forEach((n) => n.remove());
+      cleanText = (frag.textContent ?? '').replace(/\s+/g, ' ').trim();
     } catch {
       cleanText = '';
     }
@@ -4710,6 +4730,10 @@ export const JapaneseNovelReaderModal: React.FC<
       sel.anchorNode &&
       articleRef.current.contains(sel.anchorNode)
     ) {
+      if (selectionClearTimerRef.current !== null) {
+        window.clearTimeout(selectionClearTimerRef.current);
+        selectionClearTimerRef.current = null;
+      }
       setSelectedSentence(text);
       let ctx = '';
       try {
@@ -4728,9 +4752,35 @@ export const JapaneseNovelReaderModal: React.FC<
       }
       setSelectedContextParagraph(ctx);
     } else {
-      setSelectedSentence('');
-      setSelectedContextParagraph('');
+      scheduleClear();
     }
+  }, []);
+
+  // Mobile (Android/iOS) selections are finalized by long-press/drag handles,
+  // which do NOT fire mouseup/keyup. Listen to selectionchange/touchend so the
+  // floating "Tanya AI" bar appears on phones too. Clearing is delayed a bit so
+  // tapping a bar button isn't cancelled by the browser collapsing selection.
+  useEffect(() => {
+    const onSelectionChange = () => syncSelectionFromDom(320);
+    const onPointerOrTouchEnd = () => {
+      window.setTimeout(() => syncSelectionFromDom(320), 30);
+    };
+    document.addEventListener('selectionchange', onSelectionChange);
+    document.addEventListener('pointerup', onPointerOrTouchEnd);
+    document.addEventListener('touchend', onPointerOrTouchEnd);
+    return () => {
+      document.removeEventListener('selectionchange', onSelectionChange);
+      document.removeEventListener('pointerup', onPointerOrTouchEnd);
+      document.removeEventListener('touchend', onPointerOrTouchEnd);
+      if (selectionClearTimerRef.current !== null) {
+        window.clearTimeout(selectionClearTimerRef.current);
+        selectionClearTimerRef.current = null;
+      }
+    };
+  }, [syncSelectionFromDom]);
+
+  const handleMouseOrKeySelection = () => {
+    syncSelectionFromDom(0);
   };
 
   const handleDeleteCurrentBook = async () => {
@@ -11596,8 +11646,14 @@ export const JapaneseNovelReaderModal: React.FC<
       {selectedSentence && book && (
         <div
           onMouseDown={(e) => e.preventDefault()}
+          onPointerDown={() => {
+            if (selectionClearTimerRef.current !== null) {
+              window.clearTimeout(selectionClearTimerRef.current);
+              selectionClearTimerRef.current = null;
+            }
+          }}
           data-testid="reader-selection-bar"
-          className="fixed bottom-16 left-1/2 -translate-x-1/2 z-30 px-3 py-2 rounded-2xl bg-[#0b121c]/95 border border-sky-400/40 text-white shadow-2xl flex items-center gap-1.5 sm:gap-2 max-w-[94vw] flex-wrap sm:flex-nowrap backdrop-blur-md"
+          className="fixed top-[4.25rem] sm:top-auto sm:bottom-16 left-1/2 -translate-x-1/2 z-30 px-3 py-2 rounded-2xl bg-[#0b121c]/95 border border-sky-400/40 text-white shadow-2xl flex items-center gap-1.5 sm:gap-2 max-w-[94vw] flex-wrap sm:flex-nowrap backdrop-blur-md"
         >
           <span className="text-xs truncate max-w-[11rem] sm:max-w-[14rem] font-medium text-sky-100">
             「{selectedSentence}」
