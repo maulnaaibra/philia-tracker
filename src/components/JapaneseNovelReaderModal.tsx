@@ -2755,12 +2755,12 @@ export const JapaneseNovelReaderModal: React.FC<
       // sweeps fastest mid-turn, then settles edge-on at the spine.
       const steps = [
         { t: 0, angle: 0, shade: 0 },
-        { t: 0.16, angle: 14, shade: 0.22 },
-        { t: 0.32, angle: 34, shade: 0.45 },
-        { t: 0.5, angle: 55, shade: 0.62 },
-        { t: 0.68, angle: 73, shade: 0.72 },
-        { t: 0.84, angle: 84, shade: 0.55 },
-        { t: 1, angle: 90, shade: 0.15 },
+        { t: 0.16, angle: 14, shade: 0.25 },
+        { t: 0.32, angle: 34, shade: 0.5 },
+        { t: 0.5, angle: 55, shade: 0.68 },
+        { t: 0.68, angle: 73, shade: 0.78 },
+        { t: 0.84, angle: 84, shade: 0.6 },
+        { t: 1, angle: 90, shade: 0.2 },
       ];
 
       const sheetFrames: Keyframe[] = steps.map((s) => ({

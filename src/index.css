@@ -1307,23 +1307,49 @@ html[data-reader-open="true"] [data-dashboard-shell="true"] {
   opacity: 0;
 }
 
+/* Subtle light sheen near the hinge + gentle falloff toward the free edge so
+   dark themes keep their real paper colour instead of turning black. */
 .jp-paper-flip-stage[data-flip-hinge='left'] .jp-paper-flip-shade {
   background: linear-gradient(
     90deg,
-    rgba(0, 0, 0, 0) 0%,
-    rgba(0, 0, 0, 0.1) 40%,
-    rgba(0, 0, 0, 0.3) 82%,
-    rgba(0, 0, 0, 0.46) 100%
+    rgba(255, 255, 255, 0.09) 0%,
+    rgba(255, 255, 255, 0.02) 36%,
+    rgba(0, 0, 0, 0.05) 78%,
+    rgba(0, 0, 0, 0.15) 100%
   );
 }
 
 .jp-paper-flip-stage[data-flip-hinge='right'] .jp-paper-flip-shade {
   background: linear-gradient(
     270deg,
-    rgba(0, 0, 0, 0) 0%,
-    rgba(0, 0, 0, 0.1) 40%,
-    rgba(0, 0, 0, 0.3) 82%,
-    rgba(0, 0, 0, 0.46) 100%
+    rgba(255, 255, 255, 0.09) 0%,
+    rgba(255, 255, 255, 0.02) 36%,
+    rgba(0, 0, 0, 0.05) 78%,
+    rgba(0, 0, 0, 0.15) 100%
+  );
+}
+
+.jp-paged-stage[data-theme-tone='light']
+  .jp-paper-flip-stage[data-flip-hinge='left']
+  .jp-paper-flip-shade {
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.18) 0%,
+    rgba(255, 255, 255, 0) 30%,
+    rgba(15, 23, 42, 0.05) 74%,
+    rgba(15, 23, 42, 0.16) 100%
+  );
+}
+
+.jp-paged-stage[data-theme-tone='light']
+  .jp-paper-flip-stage[data-flip-hinge='right']
+  .jp-paper-flip-shade {
+  background: linear-gradient(
+    270deg,
+    rgba(255, 255, 255, 0.18) 0%,
+    rgba(255, 255, 255, 0) 30%,
+    rgba(15, 23, 42, 0.05) 74%,
+    rgba(15, 23, 42, 0.16) 100%
   );
 }
 

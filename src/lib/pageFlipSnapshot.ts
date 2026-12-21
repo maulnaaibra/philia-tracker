@@ -88,6 +88,127 @@ function copySurfaceBackground(src: HTMLElement, dest: HTMLElement): void {
   }
 }
 
+function isVisibleBgColor(bg: string): boolean {
+  if (!bg || bg === 'transparent') return false;
+  const m = bg.match(/^rgba?\([^,]+,[^,]+,[^,]+(?:,\s*([0-9.]+))?\)$/);
+  return !m || m[1] === undefined || Number(m[1]) > 0;
+}
+
+/**
+ * Rebuild the reader's visible page surface (theme color + wallpaper / app
+ * background / slideshow / paper texture + glass panel tint) inside the
+ * snapshot wrapper, so the flipping sheet looks identical to the live page
+ * in every theme and background mode instead of falling back to a dark slab.
+ */
+function buildSurfaceLayers(
+  wrapper: HTMLElement,
+  viewport: HTMLElement,
+  article: HTMLElement
+): void {
+  const vpRect = viewport.getBoundingClientRect();
+  const root = viewport.closest('[data-novel-reader="true"]') as HTMLElement | null;
+  if (!root) {
+    copySurfaceBackground(article, wrapper);
+    return;
+  }
+  const rootRect = root.getBoundingClientRect();
+  const rootCs = getComputedStyle(root);
+  if (isVisibleBgColor(rootCs.backgroundColor)) {
+    wrapper.style.backgroundColor = rootCs.backgroundColor;
+  } else {
+    copySurfaceBackground(article, wrapper);
+  }
+  if (rootCs.backgroundImage && rootCs.backgroundImage !== 'none') {
+    wrapper.style.backgroundImage = rootCs.backgroundImage;
+    wrapper.style.backgroundSize = rootCs.backgroundSize;
+    wrapper.style.backgroundPosition = rootCs.backgroundPosition;
+    wrapper.style.backgroundRepeat = rootCs.backgroundRepeat;
+  }
+
+  // Root-sized stage clipped to the visible page rect so absolute layers
+  // (wallpaper, paper texture) keep their exact live geometry.
+  const clip = document.createElement('div');
+  clip.style.cssText =
+    'position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:0;';
+  const stage = document.createElement('div');
+  stage.style.cssText = `position:absolute;left:${(rootRect.left - vpRect.left).toFixed(2)}px;top:${(rootRect.top - vpRect.top).toFixed(2)}px;width:${rootRect.width.toFixed(2)}px;height:${rootRect.height.toFixed(2)}px;overflow:hidden;pointer-events:none;isolation:isolate;`;
+
+  const bgLayer = root.querySelector(
+    ':scope > [data-testid="reader-bg-layer"]'
+  ) as HTMLElement | null;
+  if (bgLayer) {
+    const clone = bgLayer.cloneNode(true) as HTMLElement;
+    clone.querySelectorAll('iframe').forEach((el) => el.remove());
+    const liveVideos = Array.from(bgLayer.querySelectorAll('video'));
+    const clonedVideos = Array.from(clone.querySelectorAll('video'));
+    clonedVideos.forEach((video, idx) => {
+      const live = liveVideos[idx];
+      let replaced = false;
+      try {
+        if (live && live.videoWidth > 0 && live.videoHeight > 0) {
+          const canvas = document.createElement('canvas');
+          canvas.width = live.videoWidth;
+          canvas.height = live.videoHeight;
+          const ctx2d = canvas.getContext('2d');
+          if (ctx2d) {
+            ctx2d.drawImage(live, 0, 0, canvas.width, canvas.height);
+            // Throws when the video frame is cross-origin tainted.
+            ctx2d.getImageData(0, 0, 1, 1);
+            canvas.className = live.className;
+            canvas.style.cssText = live.style.cssText;
+            video.replaceWith(canvas);
+            replaced = true;
+          }
+        }
+      } catch {
+        replaced = false;
+      }
+      if (!replaced) video.remove();
+    });
+    stage.appendChild(clone);
+  }
+
+  root
+    .querySelectorAll(':scope > .jp-reader-paper-layer')
+    .forEach((layer) => stage.appendChild(layer.cloneNode(true)));
+
+  if (stage.childElementCount > 0) {
+    clip.appendChild(stage);
+    wrapper.appendChild(clip);
+  }
+
+  // Stack ancestor tints (e.g. glass panel rgba over wallpaper) from outermost
+  // to innermost, matching each layer's live box and corner radius.
+  const tints: Array<{ el: HTMLElement; color: string; radius: string }> = [];
+  let node: HTMLElement | null = article.parentElement;
+  while (node && node !== root) {
+    if (node !== viewport) {
+      const cs = getComputedStyle(node);
+      if (isVisibleBgColor(cs.backgroundColor)) {
+        tints.unshift({
+          el: node,
+          color: cs.backgroundColor,
+          radius: cs.borderRadius,
+        });
+      }
+    }
+    node = node.parentElement;
+  }
+  for (const t of tints) {
+    const r = t.el.getBoundingClientRect();
+    const ov = document.createElement('div');
+    ov.style.position = 'absolute';
+    ov.style.left = `${(r.left - vpRect.left).toFixed(2)}px`;
+    ov.style.top = `${(r.top - vpRect.top).toFixed(2)}px`;
+    ov.style.width = `${r.width.toFixed(2)}px`;
+    ov.style.height = `${r.height.toFixed(2)}px`;
+    ov.style.borderRadius = t.radius;
+    ov.style.backgroundColor = t.color;
+    ov.style.pointerEvents = 'none';
+    wrapper.appendChild(ov);
+  }
+}
+
 function getIntersectingSections(
   article: HTMLElement,
   minX: number,
@@ -126,9 +247,20 @@ export function captureVisiblePageSnapshot(
       vpRect.left - 80,
       vpRect.right + 80
     );
+    const wrapper = document.createElement('div');
+    wrapper.style.position = 'relative';
+    wrapper.style.width = `${W}px`;
+    wrapper.style.height = `${H}px`;
+    wrapper.style.overflow = 'hidden';
+    wrapper.style.pointerEvents = 'none';
+    wrapper.style.zoom = '1';
+    buildSurfaceLayers(wrapper, viewport, article);
+
     const snap = document.createElement('div');
     snap.className = 'jp-novel-reader-content jp-vertical-content';
-    snap.style.position = 'relative';
+    snap.style.position = 'absolute';
+    snap.style.inset = '0';
+    snap.style.zIndex = '1';
     snap.style.width = `${W}px`;
     snap.style.height = `${H}px`;
     snap.style.overflow = 'hidden';
@@ -136,7 +268,6 @@ export function captureVisiblePageSnapshot(
     snap.style.margin = '0';
     snap.style.pointerEvents = 'none';
     copyArticleAttrsAndStyle(article, snap, zoom);
-    copySurfaceBackground(article, snap);
 
     let clonedCount = 0;
     for (const sec of sections) {
@@ -165,7 +296,9 @@ export function captureVisiblePageSnapshot(
       }
       if (clonedCount >= 48) break;
     }
-    return clonedCount > 0 ? snap : null;
+    if (clonedCount === 0) return null;
+    wrapper.appendChild(snap);
+    return wrapper;
   }
 
   // Horizontal CSS multi-column Page mode
@@ -229,7 +362,14 @@ export function captureVisiblePageSnapshot(
   wrapper.style.overflow = 'hidden';
   wrapper.style.pointerEvents = 'none';
   wrapper.style.zoom = '1';
-  copySurfaceBackground(article, wrapper);
+  buildSurfaceLayers(wrapper, viewport, article);
+
+  const content = document.createElement('div');
+  content.style.position = 'absolute';
+  content.style.inset = '0';
+  content.style.zIndex = '1';
+  content.style.overflow = 'hidden';
+  content.style.pointerEvents = 'none';
 
   const mini = document.createElement('div');
   mini.className = article.className;
@@ -263,6 +403,7 @@ export function captureVisiblePageSnapshot(
   for (const el of visibleBlocks) {
     mini.appendChild(el.cloneNode(true));
   }
-  wrapper.appendChild(mini);
+  content.appendChild(mini);
+  wrapper.appendChild(content);
   return wrapper;
 }
