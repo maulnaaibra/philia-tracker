@@ -1446,32 +1446,39 @@ export const BUILTIN_DICTIONARIES: BuiltinDictionarySpec[] = [
 /** Kamus bawaan yang dulu ikut terpasang otomatis lalu dihentikan. */
 const RETIRED_BUILTIN_DICT_IDS = ['tmw-v2'];
 const RETIRED_BUILTIN_DICT_TITLES = ['tmw v2'];
+const RETIRED_CLEANUP_DONE_KEY = 'philia_retired_dict_cleanup_v1';
 
 /**
- * Bersihkan kamus bawaan lama yang sudah tidak dipakai (mis. TMW v2 yang
- * sempat terpasang otomatis). Cuma menghapus kalau memang dipasang oleh
- * seeding bawaan — kamus yang diupload manual tidak disentuh.
+ * Bersihkan kamus lama yang sudah tidak dipakai (TMW v2) di browser ini —
+ * baik yang terpasang lewat seeding bawaan maupun hasil upload manual dulu.
+ * Dijalankan sekali per browser.
  */
 export async function cleanupRetiredBuiltinDictionaries(): Promise<void> {
   try {
-    const seeded = loadSeededBuiltinIds();
-    const retiredSeeded = seeded.filter((id) =>
-      RETIRED_BUILTIN_DICT_IDS.includes(id)
-    );
-    if (retiredSeeded.length === 0) return;
+    let done = false;
+    try {
+      done = localStorage.getItem(RETIRED_CLEANUP_DONE_KEY) === '1';
+    } catch {
+      done = false;
+    }
+    if (done) return;
     const installed = await listInstalledDictionaries();
     for (const d of installed) {
+      const title = d.title.trim().toLowerCase();
       if (
-        RETIRED_BUILTIN_DICT_TITLES.includes(d.title.trim().toLowerCase())
+        RETIRED_BUILTIN_DICT_TITLES.includes(title) ||
+        title.startsWith('tmw v2')
       ) {
         await deleteInstalledDictionary(d.id);
       }
     }
+    const seeded = loadSeededBuiltinIds();
     const next = seeded.filter(
       (id) => !RETIRED_BUILTIN_DICT_IDS.includes(id)
     );
     try {
       localStorage.setItem(BUILTIN_SEEDED_KEY, JSON.stringify(next));
+      localStorage.setItem(RETIRED_CLEANUP_DONE_KEY, '1');
     } catch {
       // ignore
     }
