@@ -1299,6 +1299,7 @@ export const JapaneseNovelReaderModal: React.FC<
   const lastHoverLookupTextRef = useRef('');
   const hoverLookupTimerRef = useRef<number | null>(null);
   const dictLookupSeqRef = useRef(0);
+  const dictPopupDismissClickRef = useRef(0);
   const [vocabMap, setVocabMap] = useState<VocabDictionaryMap>(loadVocabStore);
   const [vocabVersion, setVocabVersion] = useState(0);
   const [inspectedWord, setInspectedWord] =
@@ -5490,14 +5491,21 @@ export const JapaneseNovelReaderModal: React.FC<
 
   useEffect(() => {
     if (!activeDictLookup) return;
-    const onPointerDown = (e: MouseEvent) => {
+    const onPointerDown = (e: PointerEvent) => {
       const t = e.target as HTMLElement | null;
       if (!t) return;
       if (t.closest('[data-reader-dict-popup="true"]')) return;
+      // Tandai klik yang dipakai buat menutup popup supaya click berikutnya
+      // tidak langsung membuka lookup baru di kata yang sama/terdekat.
+      dictPopupDismissClickRef.current = Date.now();
+      if (hoverLookupTimerRef.current !== null) {
+        window.clearTimeout(hoverLookupTimerRef.current);
+        hoverLookupTimerRef.current = null;
+      }
       setActiveDictLookup(null);
     };
-    window.addEventListener('mousedown', onPointerDown);
-    return () => window.removeEventListener('mousedown', onPointerDown);
+    window.addEventListener('pointerdown', onPointerDown);
+    return () => window.removeEventListener('pointerdown', onPointerDown);
   }, [activeDictLookup]);
 
   useEffect(() => {
@@ -5961,6 +5969,11 @@ export const JapaneseNovelReaderModal: React.FC<
   const handleArticleClickForAudio = useCallback(
     (e: React.MouseEvent<HTMLElement>) => {
       if (window.getSelection()?.toString().trim()) return;
+      // Klik yang baru saja dipakai untuk menutup popup jangan memicu lookup lagi.
+      if (Date.now() - dictPopupDismissClickRef.current < 600) {
+        dictPopupDismissClickRef.current = 0;
+        return;
+      }
       const targetEl = e.target as HTMLElement | null;
       if (!targetEl) return;
       if (

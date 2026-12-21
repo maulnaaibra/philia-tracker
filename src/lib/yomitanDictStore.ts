@@ -1864,14 +1864,9 @@ export function extractLookupTextAtPoint(
 
   if (!node || !rootEl.contains(node)) return null;
   if (node.nodeType !== Node.TEXT_NODE) {
-    // Handle edge case where caret hits an element node
-    const textChild = node.childNodes[offset] ?? node.firstChild;
-    if (textChild && textChild.nodeType === Node.TEXT_NODE) {
-      node = textChild;
-      offset = 0;
-    } else {
-      return null;
-    }
+    // Klik di area kosong / elemen non-teks jangan sampai "lompat" ke
+    // karakter pertama paragraf dan memicu lookup palsu.
+    return null;
   }
 
   const parentEl = node.parentElement;
@@ -1918,6 +1913,21 @@ export function extractLookupTextAtPoint(
   range.setStart(node, safeOffset);
   range.setEnd(node, Math.max(safeOffset, safeEnd));
   const rect = range.getBoundingClientRect();
+
+  // Pastikan titik klik/hover memang dekat dengan karakter yang terdeteksi.
+  // Tanpa ini, klik di ruang kosong masih bisa "nyangkut" ke karakter terdekat.
+  if (rect.width > 0 || rect.height > 0) {
+    const padX = 8;
+    const padY = 6;
+    if (
+      clientX < rect.left - padX ||
+      clientX > rect.right + padX ||
+      clientY < rect.top - padY ||
+      clientY > rect.bottom + padY
+    ) {
+      return null;
+    }
+  }
 
   return {
     text: slice,
