@@ -139,6 +139,8 @@ import {
   type VnRevealController,
 } from '../lib/vnLineReveal';
 import { captureVisiblePageSnapshot } from '../lib/pageFlipSnapshot';
+import { rasterizeSnapshot } from '../lib/pageTexture';
+import { startPageCurl, CURL_DURATION_MS, type PageCurlHandle } from '../lib/pageCurlGL';
 import { createWheelStepGate } from '../lib/wheelStepGate';
 import { ReaderAiTutorModal } from './ReaderAiTutorModal';
 import {
@@ -1252,6 +1254,11 @@ export const JapaneseNovelReaderModal: React.FC<
   const paperFallbackTimerRef = useRef<number | null>(null);
   const paperVtRef = useRef<PaperViewTransition | null>(null);
   const paperVtElRef = useRef<HTMLElement | null>(null);
+  const paperCurlRef = useRef<PageCurlHandle | null>(null);
+  const pageTexCacheRef = useRef<{ key: string; canvas: HTMLCanvasElement } | null>(
+    null
+  );
+  const curlTokenRef = useRef(0);
   const suppressPagedScrollSyncRef = useRef(false);
   const stopPaperCurl = useCallback(() => {
     if (paperFallbackTimerRef.current) {
@@ -1282,6 +1289,8 @@ export const JapaneseNovelReaderModal: React.FC<
       paperVtElRef.current = null;
     }
     clearPageTurnVtAttrs();
+    paperCurlRef.current?.dispose();
+    paperCurlRef.current = null;
     const stage = paperStageRef.current;
     if (stage) {
       stage.style.display = 'none';
@@ -1289,10 +1298,13 @@ export const JapaneseNovelReaderModal: React.FC<
       delete stage.dataset.flipHinge;
       delete stage.dataset.flipDir;
       delete stage.dataset.roll;
-      stage.querySelector('.jp-paper-roll')?.remove();
+      stage.querySelector('.jp-curl-canvas')?.remove();
     }
     const front = paperFrontRef.current;
-    if (front) front.replaceChildren();
+    if (front) {
+      front.style.visibility = '';
+      front.replaceChildren();
+    }
     suppressPagedScrollSyncRef.current = false;
   }, []);
   useEffect(() => {
@@ -2677,6 +2689,81 @@ export const JapaneseNovelReaderModal: React.FC<
     [computeScrollMetrics, recordLiveReadCharsDelta]
   );
 
+  // ── Tekstur halaman untuk efek gulung WebGL ──
+  const pageTexKey = useCallback(
+    (target: HTMLElement, ax: 'v' | 'h') => {
+      const root = target.closest('[data-novel-reader="true"]') as HTMLElement | null;
+      let sig = '';
+      if (root) {
+        const cs = getComputedStyle(root);
+        sig = `${cs.backgroundColor}|${(cs.backgroundImage || '').slice(0, 160)}`;
+      }
+      return [
+        ax,
+        Math.round(target.scrollLeft),
+        `${Math.round(target.clientWidth)}x${Math.round(target.clientHeight)}`,
+        contentZoom,
+        sig,
+      ].join('|');
+    },
+    [contentZoom]
+  );
+
+  const buildSnapshotFor = useCallback(
+    (target: HTMLElement, ax: 'v' | 'h'): HTMLElement | null => {
+      const art = articleRef.current;
+      if (!art) return null;
+      const r = target.getBoundingClientRect();
+      const pw = Math.max(
+        200,
+        (ax === 'h' ? effectivePagedWidthPx : 0) ||
+          Math.floor(r.width) ||
+          target.clientWidth
+      );
+      const stride =
+        ax === 'h' ? pw + PAGE_GAP : Math.max(200, Math.round(pw * 0.92));
+      return captureVisiblePageSnapshot(
+        target,
+        art,
+        ax === 'v' ? 'vertical' : 'horizontal',
+        pw,
+        stride,
+        contentZoom
+      );
+    },
+    [contentZoom, effectivePagedWidthPx]
+  );
+
+  // Rasterisasi halaman yang sedang tampil sekarang, simpan jadi cache supaya
+  // giliran berikutnya langsung jalan tanpa menunggu.
+  const precachePageTexture = useCallback(async () => {
+    try {
+      const target = scrollContainerRef.current;
+      if (!target || prefsRef.current.pageTurnEffect !== 'flip3d') return;
+      if (prefsRef.current.readingMode !== 'paginated') return;
+      const ax: 'v' | 'h' =
+        prefsRef.current.writingMode === 'vertical' ? 'v' : 'h';
+      const key = pageTexKey(target, ax);
+      if (pageTexCacheRef.current?.key === key) return;
+      const snapshot = buildSnapshotFor(target, ax);
+      if (!snapshot) return;
+      const canvas = await rasterizeSnapshot(snapshot);
+      if (canvas) pageTexCacheRef.current = { key, canvas };
+    } catch {
+      // biarkan; efek tetap jalan (rasterize saat giliran / fallback fade)
+    }
+  }, [buildSnapshotFor, pageTexKey]);
+
+  // Prewarm begitu reader terbuka: giliran PERTAMA sudah pakai tekstur siap
+  // (termasuk unduhan subset font Google pertama kali).
+  useEffect(() => {
+    if (prefs.pageTurnEffect !== 'flip3d') return;
+    const timer = window.setTimeout(() => {
+      void precachePageTexture();
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [prefs.pageTurnEffect, precachePageTexture, book]);
+
   const runPaperCurl = useCallback(
     (
       el: HTMLElement,
@@ -2805,7 +2892,6 @@ export const JapaneseNovelReaderModal: React.FC<
       const sheet = paperSheetRef.current;
       const front = paperFrontRef.current;
       const shade = paperShadeRef.current;
-      const article = articleRef.current;
       if (
         !stage ||
         !sheet ||
@@ -2832,38 +2918,12 @@ export const JapaneseNovelReaderModal: React.FC<
       }
       paperAnimsRef.current = [];
 
-      // Capture the CURRENT visible page BEFORE scrolling so the turning sheet
-      // shows the real text/theme (never a blank mismatched-colored rectangle).
+      // ── Efek Kertas 3D: gulung lembaran ala Fushi (WebGL) ──
+      // Halaman lama dirender jadi tekstur; shader membengkokkannya di GPU:
+      // tepi nungkit ke pembaca (ditarik), ditahan sebentar, lalu dilepas
+      // menggulung sampai halaman baru terungkap. Konten halaman ikut belok
+      // mengikuti kurva — geometri asli, bukan ilusi gradient.
       const vpRect = el.getBoundingClientRect();
-      const pageW = Math.max(
-        200,
-        (axis === 'h' ? effectivePagedWidthPx : 0) ||
-          Math.floor(vpRect.width) ||
-          el.clientWidth
-      );
-      const stride = axis === 'h' ? pageW + PAGE_GAP : Math.max(200, Math.round(pageW * 0.92));
-      const snapshot = article
-        ? captureVisiblePageSnapshot(
-            el,
-            article,
-            axis === 'v' ? 'vertical' : 'horizontal',
-            pageW,
-            stride,
-            contentZoom
-          )
-        : null;
-
-      if (!snapshot) {
-        suppressPagedScrollSyncRef.current = false;
-        el.scrollTo({ left: targetSignedLeft, behavior: 'auto' });
-        syncProgressFromViewport(true);
-        return;
-      }
-
-      // ── Efek Kertas 3D: gulung kertas ala Manatan ──
-      // Halaman lama diam di tempat; tabung kertas vertikal menyapu ke
-      // samping, menggulungnya dan mengungkap halaman baru. Arah sapuan
-      // mengikuti arah baca, sama dengan efek geser.
       const rtl = axis === 'v';
       const forward = dir === 'next';
       const move: 'left' | 'right' = forward !== rtl ? 'left' : 'right';
@@ -2872,11 +2932,10 @@ export const JapaneseNovelReaderModal: React.FC<
       delete stage.dataset.flipHinge;
       stage.dataset.flipDir = dir;
       stage.dataset.flipActive = `${axis}-${dir}`;
-      stage.dataset.roll = move;
       stage.style.display = 'block';
 
-      // Align the sheet exactly with the live page viewport (stage has padding
-      // around the viewport, so inset:0 would jump 12px).
+      // Align the curl canvas exactly with the live page viewport (stage has
+      // padding around the viewport, so inset:0 would jump 12px).
       const stageRect = stage.getBoundingClientRect();
       const vx = vpRect.left - stageRect.left;
       const vy = vpRect.top - stageRect.top;
@@ -2889,87 +2948,35 @@ export const JapaneseNovelReaderModal: React.FC<
       sheet.style.right = 'auto';
       sheet.style.bottom = 'auto';
 
-      // Snapshot halaman lama jadi satu-satunya isi face depan (tanpa back
-      // face: tidak ada rotasi lagi). Tabung gulungan dibuat sekali di sini.
-      stage.querySelector('.jp-paper-roll')?.remove();
-      front.replaceChildren(snapshot);
+      const token = ++curlTokenRef.current;
+      paperCurlRef.current?.dispose();
+      paperCurlRef.current = null;
+      stage.querySelector('.jp-curl-canvas')?.remove();
+      front.style.visibility = '';
+      front.replaceChildren();
       paperBackRef.current?.replaceChildren();
 
-      const tube = document.createElement('div');
-      tube.className = 'jp-paper-roll';
-      const tubeW = Math.round(Math.min(96, Math.max(48, vpW * 0.07)));
-      // Tepi serong: kertas beneran nggak pernah terpotong lurus tegak —
-      // sisi atas memimpin sapuan, sisi bawah sedikit tertinggal.
-      const slant = Math.min(36, Math.max(16, Math.round(vpH * 0.045)));
-      const over = tubeW / 2 + slant / 2;
-      const startC = move === 'left' ? vpW + over : -over;
-      const endC = move === 'left' ? -over : vpW + over;
-      tube.style.width = `${tubeW}px`;
-      tube.style.left = `${vx + startC - tubeW / 2}px`;
-      tube.style.top = `${vy}px`;
-      tube.style.height = `${vpH}px`;
-      // SkewX bikin tepi tabung ikut serong, sejajar dengan garis clip.
-      const skewDeg = (Math.atan2(slant, vpH) * 180) / Math.PI;
-      const skew = move === 'left' ? skewDeg : -skewDeg;
-      stage.appendChild(tube);
-
-      // Scroll di bawah snapshot seketika: tabung menutupi pergantian
-      // halaman sementara halaman lama digulung menjauh.
-      suppressPagedScrollSyncRef.current = true;
-      el.scrollTo({ left: targetSignedLeft, behavior: 'auto' });
-
-      const rollTiming: KeyframeAnimationOptions = {
-        duration: 420,
-        easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)',
-        fill: 'forwards',
-      };
-      // Bagian halaman lama yang belum digulung tetap utuh di depan tabung:
-      // clip polygon SERONG mengikuti tepi tabung (dua animasi komposit saja,
-      // ringan untuk HP). Clip-nya di FACE (bukan snapshot) supaya background
-      // gelap face ikut terpotong dan halaman baru tembus terlihat.
-      const c0 = startC;
-      const c1 = endC;
-      let clipFrom: string;
-      let clipTo: string;
-      if (move === 'left') {
-        clipFrom = `polygon(0px 0px, ${c0 - slant / 2}px 0px, ${c0 + slant / 2}px 100%, 0px 100%)`;
-        clipTo = `polygon(0px 0px, ${c1 - slant / 2}px 0px, ${c1 + slant / 2}px 100%, 0px 100%)`;
-      } else {
-        clipFrom = `polygon(${c0 + slant / 2}px 0px, ${vpW}px 0px, ${vpW}px 100%, ${c0 - slant / 2}px 100%)`;
-        clipTo = `polygon(${c1 + slant / 2}px 0px, ${vpW}px 0px, ${vpW}px 100%, ${c1 - slant / 2}px 100%)`;
-      }
-      const faceFront = (front.parentElement as HTMLElement | null) ?? front;
-      const skewStr = `skewX(${skew.toFixed(2)}deg)`;
-
-      const anims: Animation[] = [
-        faceFront.animate(
-          [{ clipPath: clipFrom }, { clipPath: clipTo }],
-          rollTiming
-        ),
-        tube.animate(
-          [
-            { transform: `translateX(0px) ${skewStr}` },
-            { transform: `translateX(${endC - startC}px) ${skewStr}` },
-          ],
-          rollTiming
-        ),
-      ];
-      paperAnimsRef.current = anims;
+      const texKey = pageTexKey(el, axis);
+      const cached = pageTexCacheRef.current;
+      const cachedCanvas = cached && cached.key === texKey ? cached.canvas : null;
 
       let finished = false;
-      const finishRoll = () => {
+      const finishCurl = () => {
         if (finished) return;
         finished = true;
         if (paperFallbackTimerRef.current) {
           window.clearTimeout(paperFallbackTimerRef.current);
           paperFallbackTimerRef.current = null;
         }
+        paperCurlRef.current?.dispose();
+        paperCurlRef.current = null;
         stage.style.display = 'none';
         delete stage.dataset.flipActive;
         delete stage.dataset.flipHinge;
         delete stage.dataset.flipDir;
         delete stage.dataset.roll;
-        tube.remove();
+        stage.querySelector('.jp-curl-canvas')?.remove();
+        front.style.visibility = '';
         front.replaceChildren();
         paperBackRef.current?.replaceChildren();
         for (const anim of paperAnimsRef.current) {
@@ -2982,14 +2989,94 @@ export const JapaneseNovelReaderModal: React.FC<
         paperAnimsRef.current = [];
         suppressPagedScrollSyncRef.current = false;
         syncProgressFromViewport(true);
+        // Panaskan tekstur halaman SEKARANG biar giliran berikutnya mulus.
+        void precachePageTexture();
       };
 
-      anims[0].onfinish = finishRoll;
-      // Jaga-jaga: kalau onfinish tidak pernah terpanggil (tab background /
-      // frame di-throttle), stage tetap dibersihkan supaya tidak nyangkut.
-      paperFallbackTimerRef.current = window.setTimeout(finishRoll, 700);
+      const startFadeFallback = (snapshot: HTMLElement | null) => {
+        if (token !== curlTokenRef.current) return;
+        if (snapshot && !front.firstElementChild) front.replaceChildren(snapshot);
+        front.style.visibility = '';
+        suppressPagedScrollSyncRef.current = true;
+        el.scrollTo({ left: targetSignedLeft, behavior: 'auto' });
+        const anim = front.animate(
+          [{ opacity: 1 }, { opacity: 0 }],
+          { duration: 300, easing: 'ease-out', fill: 'forwards' }
+        );
+        paperAnimsRef.current = [anim];
+        anim.onfinish = finishCurl;
+        paperFallbackTimerRef.current = window.setTimeout(finishCurl, 900);
+      };
+
+      const beginCurl = (tex: HTMLCanvasElement, snapshot: HTMLElement | null) => {
+        if (token !== curlTokenRef.current) return;
+        const handle = startPageCurl({
+          host: stage,
+          left: vx,
+          top: vy,
+          width: vpW,
+          height: vpH,
+          texture: tex,
+          flip: move === 'left' ? 1 : 0,
+          durationMs: CURL_DURATION_MS,
+          onDone: finishCurl,
+        });
+        if (!handle) {
+          startFadeFallback(snapshot);
+          return;
+        }
+        paperCurlRef.current = handle;
+        // Tekstur sudah menggambarkan halaman lama — sembunyikan salinan DOM-nya.
+        front.style.visibility = 'hidden';
+        front.replaceChildren();
+        paperBackRef.current?.replaceChildren();
+
+        // Scroll di bawah tekstur seketika: gulungan menutupi pergantian halaman.
+        suppressPagedScrollSyncRef.current = true;
+        el.scrollTo({ left: targetSignedLeft, behavior: 'auto' });
+        // Jaga-jaga: kalau rAF tidak pernah jalan (tab background / frame
+        // di-throttle), stage tetap dibersihkan supaya tidak nyangkut.
+        paperFallbackTimerRef.current = window.setTimeout(
+          finishCurl,
+          CURL_DURATION_MS + 700
+        );
+      };
+
+      void (async () => {
+        if (cachedCanvas) {
+          beginCurl(cachedCanvas, null);
+          return;
+        }
+        const snapshot = buildSnapshotFor(el, axis);
+        if (!snapshot) {
+          // Tidak bisa memotret halaman: lompat langsung tanpa flash.
+          if (token !== curlTokenRef.current) return;
+          suppressPagedScrollSyncRef.current = true;
+          el.scrollTo({ left: targetSignedLeft, behavior: 'auto' });
+          syncProgressFromViewport(true);
+          return;
+        }
+        const rasterP = rasterizeSnapshot(snapshot);
+        const timeout = new Promise<null>((resolve) =>
+          window.setTimeout(() => resolve(null), 1400)
+        );
+        const tex = await Promise.race([rasterP, timeout]);
+        // Hasil raster yang telat tetap dipakai untuk giliran berikutnya.
+        void rasterP.then((late) => {
+          if (late && token === curlTokenRef.current) {
+            pageTexCacheRef.current = { key: texKey, canvas: late };
+          }
+        });
+        if (token !== curlTokenRef.current) return; // sudah digantikan klik lain
+        if (tex) {
+          pageTexCacheRef.current = { key: texKey, canvas: tex };
+          beginCurl(tex, snapshot);
+        } else {
+          startFadeFallback(snapshot);
+        }
+      })();
     },
-    [contentZoom, effectivePagedWidthPx, syncProgressFromViewport]
+    [buildSnapshotFor, pageTexKey, precachePageTexture, syncProgressFromViewport]
   );
 
   const getCurrentLiveProgress = useCallback(

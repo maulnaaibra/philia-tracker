@@ -1,0 +1,294 @@
+/**
+ * Rasterize the reader's visible-page snapshot (live DOM) into a canvas so the
+ * WebGL page-curl can sample it as a texture.
+ *
+ * Strategy: serialize the snapshot into `<svg><foreignObject>` and let the
+ * browser's own renderer paint it — pixel-perfect for text (incl. vertical
+ * writing), themes, blend modes and CSS variables. The catch: SVG loaded as an
+ * image blocks every external resource, so:
+ *   - all document stylesheets are inlined as `<style>` text,
+ *   - Google Fonts @font-face rules are filtered to the unicode-range subsets
+ *     this page's text actually uses, then fetched (CORS-enabled) and inlined
+ *     as data: URLs (cached across turns),
+ *   - every remaining `url(...)`, `<img src>` and `<canvas>` becomes a data:
+ *     URL before serialization.
+ */
+
+const GOOGLE_FONTS_CSS =
+  'https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@200..900&family=Noto+Serif+JP:wght@200..900&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap';
+
+const XHTML_NS = 'http://www.w3.org/1999/xhtml';
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+let googleCssPromise: Promise<string | null> | null = null;
+const urlDataCache = new Map<string, Promise<string | null>>();
+
+function fetchGoogleFontCss(): Promise<string | null> {
+  if (!googleCssPromise) {
+    googleCssPromise = fetch(GOOGLE_FONTS_CSS, { cache: 'force-cache' })
+      .then((r) => (r.ok ? r.text() : null))
+      .catch(() => null);
+  }
+  return googleCssPromise;
+}
+
+function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+}
+
+/** Fetch any url(...) target once and hand back a data: URL (null on failure). */
+function resolveUrlData(raw: string): Promise<string | null> {
+  let pending = urlDataCache.get(raw);
+  if (!pending) {
+    pending = (async () => {
+      try {
+        const abs = new URL(raw, location.href).href;
+        const res = await fetch(abs, { cache: 'force-cache' });
+        if (!res.ok) return null;
+        return await blobToDataUrl(await res.blob());
+      } catch {
+        return null;
+      }
+    })();
+    urlDataCache.set(raw, pending);
+  }
+  return pending;
+}
+
+const URL_RE = /url\(\s*(['"]?)([^'")]+)\1\s*\)/g;
+
+/** Rewrite every non-data url(...) inside a CSS string to a data: URL. */
+async function embedCssUrls(css: string): Promise<string> {
+  const replacements = new Map<string, string>();
+  URL_RE.lastIndex = 0;
+  let m: RegExpExecArray | null;
+  while ((m = URL_RE.exec(css))) {
+    const raw = m[2].trim();
+    if (!raw || raw.startsWith('data:') || raw.startsWith('#')) continue;
+    if (replacements.has(raw)) continue;
+    const data = await resolveUrlData(raw);
+    if (data) replacements.set(raw, data);
+  }
+  if (replacements.size === 0) return css;
+  return css.replace(URL_RE, (full, _q, raw) => {
+    const rep = replacements.get(String(raw).trim());
+    return rep ? `url("${rep}")` : full;
+  });
+}
+
+/** Collect every same-origin stylesheet rule (dynamic <style> tags included). */
+function collectDocumentCss(): string {
+  const parts: string[] = [];
+  for (const sheet of Array.from(document.styleSheets)) {
+    let rules: CSSRuleList;
+    try {
+      rules = sheet.cssRules;
+    } catch {
+      continue; // cross-origin sheet without CORS — handled separately
+    }
+    for (const rule of Array.from(rules)) {
+      if (rule.type === CSSRule.IMPORT_RULE) {
+        const imported = (rule as CSSImportRule).styleSheet;
+        if (imported) {
+          try {
+            for (const inner of Array.from(imported.cssRules)) {
+              parts.push(inner.cssText);
+            }
+          } catch {
+            // ignore unreadable import
+          }
+        }
+        continue;
+      }
+      parts.push(rule.cssText);
+    }
+  }
+  return parts.join('\n');
+}
+
+function collectChars(text: string): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < text.length; i += 1) {
+    const cp = text.codePointAt(i);
+    if (cp === undefined) continue;
+    out.push(cp);
+    if (cp > 0xffff) i += 1;
+  }
+  out.sort((a, b) => a - b);
+  return out;
+}
+
+function parseRangeToken(token: string): Array<[number, number]> {
+  const body = token.trim().toUpperCase().replace(/^U\+/, '');
+  if (!body || !/^[0-9A-F?]+$/.test(body)) return [];
+  const q = body.indexOf('?');
+  if (q >= 0) {
+    const prefix = body.slice(0, q);
+    const start = parseInt(prefix + '0'.repeat(body.length - q), 16);
+    const end = parseInt(prefix + 'F'.repeat(body.length - q), 16);
+    return Number.isFinite(start) && Number.isFinite(end) ? [[start, end]] : [];
+  }
+  const dash = body.indexOf('-');
+  if (dash > 0) {
+    const a = parseInt(body.slice(0, dash), 16);
+    const b = parseInt(body.slice(dash + 1), 16);
+    return Number.isFinite(a) && Number.isFinite(b) ? [[a, b]] : [];
+  }
+  const a = parseInt(body, 16);
+  return Number.isFinite(a) ? [[a, a]] : [];
+}
+
+function sortedHasInRange(sorted: number[], lo: number, hi: number): boolean {
+  // Binary search for any code point inside [lo, hi].
+  let l = 0;
+  let r = sorted.length;
+  while (l < r) {
+    const mid = (l + r) >> 1;
+    if (sorted[mid] < lo) l = mid + 1;
+    else r = mid;
+  }
+  return l < sorted.length && sorted[l] <= hi;
+}
+
+/**
+ * Drop external @font-face blocks whose unicode-range does not intersect the
+ * page text (Japanese webfonts ship 100+ subsets; embedding only the used ones
+ * keeps the fetch to a few dozen KB).
+ */
+function filterFontFaces(css: string, sortedChars: number[]): string {
+  return css.replace(/@font-face\s*\{[^}]*\}/gi, (block) => {
+    if (!/url\(\s*https?:/i.test(block)) return block; // local/data urls: keep
+    const m = block.match(/unicode-range\s*:\s*([^;]+);/i);
+    if (!m) return block;
+    const ranges: Array<[number, number]> = [];
+    for (const tok of m[1].split(',')) ranges.push(...parseRangeToken(tok));
+    for (const [a, b] of ranges) {
+      if (sortedHasInRange(sortedChars, a, b)) return block;
+    }
+    return '';
+  });
+}
+
+/** Convert <img src>, inline style url(...) and <canvas> inside the clone. */
+async function inlineCloneResources(clone: HTMLElement): Promise<void> {
+  for (const cv of Array.from(clone.querySelectorAll('canvas'))) {
+    try {
+      const img = document.createElement('img');
+      img.alt = '';
+      img.src = cv.toDataURL('image/png');
+      cv.replaceWith(img);
+    } catch {
+      cv.remove(); // tainted or zero-sized canvas
+    }
+  }
+  clone.querySelectorAll('video, iframe').forEach((node) => node.remove());
+
+  for (const img of Array.from(clone.querySelectorAll('img'))) {
+    const src = img.getAttribute('src');
+    if (!src || src.startsWith('data:')) continue;
+    const data = await resolveUrlData(src);
+    if (data) img.setAttribute('src', data);
+    else img.removeAttribute('src');
+  }
+
+  for (const el of Array.from(clone.querySelectorAll('[style]'))) {
+    const st = (el as HTMLElement).style;
+    if (!st) continue;
+    for (let i = 0; i < st.length; i += 1) {
+      const prop = st.item(i);
+      const val = st.getPropertyValue(prop);
+      if (!val || !val.includes('url(')) continue;
+      const next = await embedCssUrls(val);
+      if (next !== val) st.setProperty(prop, next);
+    }
+  }
+}
+
+/**
+ * Render the snapshot (must be built by captureVisiblePageSnapshot) onto a
+ * canvas at devicePixelRatio. Returns null on any failure so callers can fall
+ * back to a plain CSS animation.
+ *
+ * The snapshot is attached to an off-screen holder during rasterization so
+ * getComputedStyle/getBoundingClientRect resolve against the real document.
+ */
+export async function rasterizeSnapshot(
+  snapshot: HTMLElement
+): Promise<HTMLCanvasElement | null> {
+  let holder: HTMLDivElement | null = null;
+  try {
+    holder = document.createElement('div');
+    holder.style.cssText =
+      'position:fixed;left:-99999px;top:0;pointer-events:none;visibility:hidden;';
+    holder.appendChild(snapshot);
+    document.body.appendChild(holder);
+
+    const rect = snapshot.getBoundingClientRect();
+    const W = Math.round(rect.width);
+    const H = Math.round(rect.height);
+    if (W < 40 || H < 40) return null;
+
+    const dpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
+    const outW = Math.max(2, Math.round(W * dpr));
+    const outH = Math.max(2, Math.round(H * dpr));
+
+    const sortedChars = collectChars(snapshot.textContent || '');
+    const googleCss = await fetchGoogleFontCss();
+    let styleText = collectDocumentCss();
+    if (googleCss) styleText += '\n' + filterFontFaces(googleCss, sortedChars);
+    styleText = await embedCssUrls(styleText);
+
+    const clone = snapshot.cloneNode(true) as HTMLElement;
+    clone.style.zoom = String(dpr);
+    await inlineCloneResources(clone);
+
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('xmlns', SVG_NS);
+    svg.setAttribute('width', String(outW));
+    svg.setAttribute('height', String(outH));
+    const fo = document.createElementNS(SVG_NS, 'foreignObject');
+    fo.setAttribute('width', String(outW));
+    fo.setAttribute('height', String(outH));
+    const style = document.createElementNS(XHTML_NS, 'style');
+    style.textContent = styleText;
+    const root = document.createElementNS(XHTML_NS, 'div');
+    root.appendChild(clone);
+    fo.appendChild(style);
+    fo.appendChild(root);
+    svg.appendChild(fo);
+
+    const str = new XMLSerializer().serializeToString(svg);
+    const blob = new Blob([str], { type: 'image/svg+xml;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    try {
+      const img = new Image();
+      img.width = outW;
+      img.height = outH;
+      await new Promise<void>((resolve, reject) => {
+        img.onload = () => resolve();
+        img.onerror = () => reject(new Error('svg-image-failed'));
+        img.src = url;
+      });
+      const canvas = document.createElement('canvas');
+      canvas.width = outW;
+      canvas.height = outH;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return null;
+      ctx.drawImage(img, 0, 0, outW, outH);
+      return canvas;
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  } catch {
+    return null;
+  } finally {
+    holder?.remove();
+    // The caller may want to re-attach the snapshot (CSS fallback); detaching
+    // from the holder must not destroy it — holder.remove() only unlinks.
+  }
+}

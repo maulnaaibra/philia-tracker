@@ -1442,35 +1442,15 @@ html[data-reader-open="true"] [data-dashboard-shell="true"] {
   border-right-color: rgba(15, 23, 42, 0.16);
 }
 
-/* ═══ Gulung kertas ala Manatan (efek "Gulung") ═══
-   Tabung kertas vertikal: sorotan lembut di tengah + tepi memudar membentuk
-   silinder, bayangan tipis jatuh ke kedua sisi halaman. Warna sengaja
-   ditahan (tanpa putih menyala) supaya menyatu dengan tema halaman. */
-.jp-paper-roll {
+/* ═══ Gulung lembaran ala Fushi (efek "Gulung", WebGL) ═══
+   Kanvas transparan di atas viewport halaman; shader WebGL menggambar
+   lembaran lama yang membengkok mengikuti kurva gulungan. Posisi & ukuran
+   di-set inline dari JS (sama dengan rect viewport halaman). */
+.jp-curl-canvas {
   position: absolute;
-  z-index: 4;
+  z-index: 6;
+  display: block;
   pointer-events: none;
-  background-color: var(--jp-paper-bg, #1b1d21);
-  background-image: linear-gradient(
-    90deg,
-    rgba(0, 0, 0, 0.36) 0%,
-    rgba(0, 0, 0, 0.1) 20%,
-    rgba(255, 255, 255, 0.1) 40%,
-    rgba(255, 255, 255, 0.24) 50%,
-    rgba(255, 255, 255, 0.1) 60%,
-    rgba(0, 0, 0, 0.12) 82%,
-    rgba(0, 0, 0, 0.32) 100%
-  );
-  box-shadow:
-    0 0 18px rgba(0, 0, 0, 0.32),
-    -12px 0 22px rgba(0, 0, 0, 0.2),
-    12px 0 20px rgba(0, 0, 0, 0.14);
-  will-change: transform;
-}
-
-/* Selama menggulung, pita sheen milik flip 3D tidak ikut tampil. */
-.jp-paper-flip-stage[data-roll] .jp-paper-flip-sheen {
-  display: none;
 }
 
 /* ═══ Page-turn ala Fushi (View Transitions API) ═══
