@@ -2898,12 +2898,19 @@ export const JapaneseNovelReaderModal: React.FC<
       const tube = document.createElement('div');
       tube.className = 'jp-paper-roll';
       const tubeW = Math.round(Math.min(96, Math.max(48, vpW * 0.07)));
-      const startC = move === 'left' ? vpW : 0;
-      const endC = move === 'left' ? 0 : vpW;
+      // Tepi serong: kertas beneran nggak pernah terpotong lurus tegak —
+      // sisi atas memimpin sapuan, sisi bawah sedikit tertinggal.
+      const slant = Math.min(36, Math.max(16, Math.round(vpH * 0.045)));
+      const over = tubeW / 2 + slant / 2;
+      const startC = move === 'left' ? vpW + over : -over;
+      const endC = move === 'left' ? -over : vpW + over;
       tube.style.width = `${tubeW}px`;
       tube.style.left = `${vx + startC - tubeW / 2}px`;
       tube.style.top = `${vy}px`;
       tube.style.height = `${vpH}px`;
+      // SkewX bikin tepi tabung ikut serong, sejajar dengan garis clip.
+      const skewDeg = (Math.atan2(slant, vpH) * 180) / Math.PI;
+      const skew = move === 'left' ? skewDeg : -skewDeg;
       stage.appendChild(tube);
 
       // Scroll di bawah snapshot seketika: tabung menutupi pergantian
@@ -2917,12 +2924,22 @@ export const JapaneseNovelReaderModal: React.FC<
         fill: 'forwards',
       };
       // Bagian halaman lama yang belum digulung tetap utuh di depan tabung:
-      // clip mengikuti tepi tabung saat menyapu (dua animasi komposit saja,
+      // clip polygon SERONG mengikuti tepi tabung (dua animasi komposit saja,
       // ringan untuk HP). Clip-nya di FACE (bukan snapshot) supaya background
       // gelap face ikut terpotong dan halaman baru tembus terlihat.
-      const clipFrom = move === 'left' ? 'inset(0 0% 0 0)' : 'inset(0 0 0 0%)';
-      const clipTo = move === 'left' ? 'inset(0 100% 0 0)' : 'inset(0 0 0 100%)';
+      const c0 = startC;
+      const c1 = endC;
+      let clipFrom: string;
+      let clipTo: string;
+      if (move === 'left') {
+        clipFrom = `polygon(0px 0px, ${c0 - slant / 2}px 0px, ${c0 + slant / 2}px 100%, 0px 100%)`;
+        clipTo = `polygon(0px 0px, ${c1 - slant / 2}px 0px, ${c1 + slant / 2}px 100%, 0px 100%)`;
+      } else {
+        clipFrom = `polygon(${c0 + slant / 2}px 0px, ${vpW}px 0px, ${vpW}px 100%, ${c0 - slant / 2}px 100%)`;
+        clipTo = `polygon(${c1 + slant / 2}px 0px, ${vpW}px 0px, ${vpW}px 100%, ${c1 - slant / 2}px 100%)`;
+      }
       const faceFront = (front.parentElement as HTMLElement | null) ?? front;
+      const skewStr = `skewX(${skew.toFixed(2)}deg)`;
 
       const anims: Animation[] = [
         faceFront.animate(
@@ -2931,8 +2948,8 @@ export const JapaneseNovelReaderModal: React.FC<
         ),
         tube.animate(
           [
-            { transform: 'translateX(0)' },
-            { transform: `translateX(${endC - startC}px)` },
+            { transform: `translateX(0px) ${skewStr}` },
+            { transform: `translateX(${endC - startC}px) ${skewStr}` },
           ],
           rollTiming
         ),

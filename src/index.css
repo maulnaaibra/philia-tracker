@@ -1443,9 +1443,9 @@ html[data-reader-open="true"] [data-dashboard-shell="true"] {
 }
 
 /* ═══ Gulung kertas ala Manatan (efek "Gulung") ═══
-   Tabung kertas vertikal: highlight terang di tengah + tepi gelap membentuk
-   silinder, bayangan lembut jatuh ke kedua sisi halaman. Menyapu mengikuti
-   clip halaman lama, jadi tidak pernah ada lembar kosong. */
+   Tabung kertas vertikal: sorotan lembut di tengah + tepi memudar membentuk
+   silinder, bayangan tipis jatuh ke kedua sisi halaman. Warna sengaja
+   ditahan (tanpa putih menyala) supaya menyatu dengan tema halaman. */
 .jp-paper-roll {
   position: absolute;
   z-index: 4;
@@ -1453,18 +1453,18 @@ html[data-reader-open="true"] [data-dashboard-shell="true"] {
   background-color: var(--jp-paper-bg, #1b1d21);
   background-image: linear-gradient(
     90deg,
-    rgba(0, 0, 0, 0.55) 0%,
-    rgba(0, 0, 0, 0.15) 14%,
-    rgba(255, 255, 255, 0.5) 36%,
-    rgba(255, 255, 255, 0.92) 47%,
-    rgba(255, 255, 255, 0.55) 58%,
-    rgba(0, 0, 0, 0.2) 84%,
-    rgba(0, 0, 0, 0.5) 100%
+    rgba(0, 0, 0, 0.36) 0%,
+    rgba(0, 0, 0, 0.1) 20%,
+    rgba(255, 255, 255, 0.1) 40%,
+    rgba(255, 255, 255, 0.24) 50%,
+    rgba(255, 255, 255, 0.1) 60%,
+    rgba(0, 0, 0, 0.12) 82%,
+    rgba(0, 0, 0, 0.32) 100%
   );
   box-shadow:
-    0 0 26px rgba(0, 0, 0, 0.45),
-    -16px 0 28px rgba(0, 0, 0, 0.3),
-    16px 0 24px rgba(0, 0, 0, 0.22);
+    0 0 18px rgba(0, 0, 0, 0.32),
+    -12px 0 22px rgba(0, 0, 0, 0.2),
+    12px 0 20px rgba(0, 0, 0, 0.14);
   will-change: transform;
 }
 
