@@ -68,9 +68,9 @@ void main() {
   // Extent of the page along travel (width units). The peel boundary sweeps
   // from one extreme corner to just past the opposite one, so every vertex
   // wraps around the cylinder and disappears.
-  float half = 0.5 * abs(c) + 0.5 * u_aspect * abs(sn);
-  float uMin = -half;
-  float span = half * 2.0;
+  float halfSpan = 0.5 * abs(c) + 0.5 * u_aspect * abs(sn);
+  float uMin = -halfSpan;
+  float span = halfSpan * 2.0;
   float B = uMin + (span + PI * RADIUS_END + TAIL) * u_peel;
   float s = B - u;
 
