@@ -54,8 +54,11 @@ void main() {
     } else {
       tx = u_peel - u_radius * sin(theta);
       tz = u_radius * (1.0 - cos(theta));
-      // Lambert-ish roll shading, continuous with the flat shade at theta=0.
-      shade = 0.60 + 0.40 * sin(theta);
+      // Lambert-ish roll shading, continuous with the flat shade at theta=0,
+      // plus a bright rim at the lifting edge: a real sheet catches light
+      // exactly where it peels off, which is what makes the curl readable
+      // even on dark themes (dark texture x dark shading would vanish).
+      shade = 0.60 + 0.40 * sin(theta) + 0.55 * exp(-theta * 6.0);
     }
   }
   float px = mix(tx, 1.0 - tx, u_flip);
