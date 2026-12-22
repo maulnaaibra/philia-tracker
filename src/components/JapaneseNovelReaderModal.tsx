@@ -116,6 +116,11 @@ import {
   type VnAnimationStyle,
 } from '../lib/epubReaderStore';
 import {
+  copyTextToClipboard,
+  getEpubMoeDownloadUrl,
+  stripRomajiParenthetical,
+} from '../lib/epubMoeSearch';
+import {
   exportFullLibraryBackup,
   importFullLibraryBackup,
   pullCloudLibraryState,
@@ -5105,14 +5110,18 @@ export const JapaneseNovelReaderModal: React.FC<
   };
 
   const handleOpenEpubPortal = (copyTitle: string) => {
-    try {
-      void navigator.clipboard?.writeText(copyTitle);
-    } catch {
-      // ignore clipboard errors
-    }
-    toast.success(
-      `Judul 「${copyTitle}」 disalin! Tempel (Ctrl+V) di Epub.moe → Enter → klik Download.`
-    );
+    const cleaned = stripRomajiParenthetical(copyTitle);
+    void copyTextToClipboard(cleaned).then((ok) => {
+      if (ok) {
+        toast.success(
+          `Judul 「${cleaned}」 disalin! Tempel (Ctrl+V) di Epub.moe → Enter → klik Download.`
+        );
+      } else {
+        toast.error(
+          'Gagal menyalin judul otomatis — salin manual lalu cari di Epub.moe.'
+        );
+      }
+    });
   };
 
   const handleSaveYatsuLink = (e: React.FormEvent) => {
@@ -5340,6 +5349,13 @@ export const JapaneseNovelReaderModal: React.FC<
     YATSU_THEME_OPTIONS.find((t) => t.id === activeYatsuThemeId) ??
     YATSU_THEME_OPTIONS[4];
   const directYatsuUrl = resolveYatsuUrl(activeKey, yatsuLinks);
+  const directEpubDownloadUrl =
+    target.volumes && target.volumes.length > 0
+      ? getEpubMoeDownloadUrl(target.volumes[0])
+      : target.downloadUrl &&
+          /epub\.moe\/books\/.+\/download/i.test(target.downloadUrl)
+        ? target.downloadUrl
+        : null;
 
   useEffect(() => {
     stopPaperCurl();
@@ -11696,10 +11712,16 @@ export const JapaneseNovelReaderModal: React.FC<
                 <div className="grid sm:grid-cols-2 gap-3 text-left pt-1">
                   {target.downloadUrl && (
                     <a
-                      href="https://epub.moe/"
+                      href={directEpubDownloadUrl || 'https://epub.moe/'}
                       target="_blank"
                       rel="noopener noreferrer"
-                      onClick={() => handleOpenEpubPortal(target.title)}
+                      onClick={() => {
+                        if (directEpubDownloadUrl) {
+                          toast.success('Mengunduh file EPUB dari Epub.moe...');
+                        } else {
+                          handleOpenEpubPortal(target.title);
+                        }
+                      }}
                       className={`p-4 rounded-xl border transition flex flex-col justify-between gap-2 ${themeStyle.subtleBtn}`}
                     >
                       <div className="text-[11px] font-mono uppercase tracking-wider text-sky-400 font-bold">
@@ -11707,12 +11729,16 @@ export const JapaneseNovelReaderModal: React.FC<
                       </div>
                       <div className="font-extrabold text-sm flex items-center gap-1.5">
                         <Download className="w-4 h-4 text-sky-400 shrink-0" />
-                        <span>Unduh .EPUB di Epub.moe</span>
+                        <span>
+                          {directEpubDownloadUrl
+                            ? 'Unduh .EPUB Langsung (Epub.moe)'
+                            : 'Unduh .EPUB di Epub.moe'}
+                        </span>
                       </div>
                       <p className={`text-[11px] ${themeStyle.mutedText}`}>
-                        Buka Epub.moe (judul otomatis disalin — cukup tekan
-                        Ctrl+V → Enter → Download), lalu tarik file .epub ke
-                        kotak di kanan.
+                        {directEpubDownloadUrl
+                          ? 'File .EPUB langsung terunduh dari Epub.moe — setelah selesai, tarik file .epub ke kotak di kanan.'
+                          : 'Buka Epub.moe (judul otomatis disalin — cukup tekan Ctrl+V → Enter → Download), lalu tarik file .epub ke kotak di kanan.'}
                       </p>
                     </a>
                   )}
@@ -11783,16 +11809,19 @@ export const JapaneseNovelReaderModal: React.FC<
                 {target.volumes && target.volumes.length > 1 && (
                   <div className="pt-2 border-t border-white/10 text-left space-y-2">
                     <div className={`text-[11px] font-bold ${themeStyle.mutedText}`}>
-                      Cari &amp; Unduh Volume Spesifik di Epub.moe (Judul Otomatis Disalin):
+                      Unduh Volume Spesifik Langsung dari Epub.moe:
                     </div>
                     <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
                       {target.volumes.map((v, i) => (
                         <a
                           key={v.md5}
-                          href="https://epub.moe/"
+                          href={getEpubMoeDownloadUrl(v)}
                           target="_blank"
                           rel="noopener noreferrer"
-                          onClick={() => handleOpenEpubPortal(v.title)}
+                          title={`Unduh EPUB: ${v.title}`}
+                          onClick={() =>
+                            toast.success(`Mengunduh EPUB Vol ${i + 1}...`)
+                          }
                           className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1 ${themeStyle.subtleBtn}`}
                         >
                           <Download className="w-3 h-3" />
