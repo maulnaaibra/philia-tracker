@@ -25,7 +25,6 @@ attribute vec2 a_pos;
 uniform float u_flip;
 uniform float u_peel;
 uniform float u_radius;
-uniform float u_tilt;
 uniform float u_aspect;
 uniform float u_persp;
 varying vec2 v_uv;
@@ -63,13 +62,12 @@ void main() {
   }
   float px = mix(tx, 1.0 - tx, u_flip);
 
-  // Whole-sheet yaw: the peel side leans toward the reader while pulled.
-  float rx = px - 0.5;
-  float c = cos(u_tilt);
-  float sn = sin(u_tilt);
-  float rx1 = rx * c + tz * sn;
-  float z1 = -rx * sn + tz * c;
-  float x1 = 0.5 + rx1;
+  // ONLY the curled edge lifts, via tz from the cylinder wrap. There is
+  // deliberately no whole-sheet yaw: rotating the whole page made the flat
+  // left side rise on every turn, which looks wrong — a real sheet keeps its
+  // bound side flat and lifts only the edge being peeled.
+  float x1 = px;
+  float z1 = tz;
 
   // Manual perspective (width-normalized units, y down).
   float k = u_persp / max(u_persp - z1, 0.08);
@@ -111,7 +109,6 @@ function easeInOutCubic(t: number): number {
 interface CurlState {
   peel: number;
   radius: number;
-  tiltMag: number;
 }
 
 /** Staged motion: pull (0-32%), hold (32-62%), release (62-100%). */
@@ -121,7 +118,6 @@ export function curlStateAt(p: number): CurlState {
     return {
       peel: 0.16 * t,
       radius: 0.6 - 0.43 * t,
-      tiltMag: 0.115 * t,
     };
   }
   if (p < 0.62) {
@@ -129,7 +125,6 @@ export function curlStateAt(p: number): CurlState {
     return {
       peel: 0.16 + 0.045 * t,
       radius: 0.17 - 0.02 * t,
-      tiltMag: 0.115 + 0.018 * Math.sin(t * Math.PI * 3) * (1 - 0.4 * t),
     };
   }
   const t = easeInOutCubic((p - 0.62) / 0.38);
@@ -137,7 +132,6 @@ export function curlStateAt(p: number): CurlState {
   return {
     peel: 0.205 + (peelEnd - 0.205) * t,
     radius: 0.15 - 0.035 * t,
-    tiltMag: 0.115 * (1 - t),
   };
 }
 
@@ -246,7 +240,6 @@ export function startPageCurl(opts: StartPageCurlOptions): PageCurlHandle | null
   const uFlip = u('u_flip');
   const uPeel = u('u_peel');
   const uRadius = u('u_radius');
-  const uTilt = u('u_tilt');
   const uAspect = u('u_aspect');
   const uPersp = u('u_persp');
   const uTex = u('u_tex');
@@ -282,10 +275,8 @@ export function startPageCurl(opts: StartPageCurlOptions): PageCurlHandle | null
 
   const draw = (p: number) => {
     const state = curlStateAt(p);
-    const tilt = flip ? -state.tiltMag : state.tiltMag;
     gl.uniform1f(uPeel, state.peel);
     gl.uniform1f(uRadius, state.radius);
-    gl.uniform1f(uTilt, tilt);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.drawArrays(gl.TRIANGLES, 0, SEGMENTS * 6);
   };
