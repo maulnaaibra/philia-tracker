@@ -718,8 +718,9 @@ export function loadReaderPrefs(): ReaderPreferences {
         Number.isFinite(parsed.vnAnimationDurationMs)
           ? Math.min(2000, Math.max(100, Math.round(parsed.vnAnimationDurationMs)))
           : DEFAULT_READER_PREFS.vnAnimationDurationMs;
-      const vnDisplayStyle: VnDisplayStyle =
-        parsed.vnDisplayStyle === 'stream' ? 'stream' : 'card';
+      // Mode VN selalu tampil per-step (bukan tumpuk/continuous) supaya
+      // animasi masuk mulai dari baris pertama paragraf yang aktif.
+      const vnDisplayStyle: VnDisplayStyle = 'card';
       const bgMode: ReaderBgMode =
         parsed.bgMode === 'app' ||
         parsed.bgMode === 'custom' ||
@@ -984,7 +985,12 @@ export function saveReaderPrefs(
       ? opts.updatedAt
       : Date.now();
   try {
-    localStorage.setItem(READER_PREFS_STORAGE_KEY, JSON.stringify(prefs));
+    // Paksa mode VN selalu per-step; nilai lama 'stream' dari cloud tidak boleh
+    // balik lagi supaya VN tidak berubah jadi mode continuous.
+    localStorage.setItem(
+      READER_PREFS_STORAGE_KEY,
+      JSON.stringify({ ...prefs, vnDisplayStyle: 'card' })
+    );
     localStorage.setItem(READER_PREFS_UPDATED_AT_KEY, String(ts));
     return true;
   } catch {

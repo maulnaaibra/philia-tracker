@@ -1117,7 +1117,6 @@ export const JapaneseNovelReaderModal: React.FC<
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const vnVerticalViewportRef = useRef<HTMLDivElement | null>(null);
   const vnCardScrollRef = useRef<HTMLDivElement | null>(null);
-  const vnStreamEndRef = useRef<HTMLDivElement | null>(null);
   const articleRef = useRef<HTMLElement | null>(null);
   const focusArticleRef = useRef<HTMLDivElement | null>(null);
   const vnRevealControllerRef = useRef<VnRevealController | null>(null);
@@ -3224,23 +3223,9 @@ export const JapaneseNovelReaderModal: React.FC<
 
     if (prefs.writingMode === 'vertical') {
       const vEl = vnVerticalViewportRef.current;
-      if (vEl) {
-        if (prefs.vnDisplayStyle === 'card') {
-          vEl.scrollLeft = 0;
-        } else {
-          const maxLeft = Math.max(0, vEl.scrollWidth - vEl.clientWidth);
-          vEl.scrollLeft = maxLeft > 0 ? -maxLeft : 0;
-        }
-      }
-    } else if (prefs.vnDisplayStyle === 'card') {
-      if (vnCardScrollRef.current) {
-        vnCardScrollRef.current.scrollTop = 0;
-      }
-    } else if (prefs.vnDisplayStyle === 'stream' && vnStreamEndRef.current) {
-      vnStreamEndRef.current.scrollIntoView({
-        behavior: 'auto',
-        block: 'end',
-      });
+      if (vEl) vEl.scrollLeft = 0;
+    } else if (vnCardScrollRef.current) {
+      vnCardScrollRef.current.scrollTop = 0;
     }
 
     const article = articleRef.current;
@@ -5367,9 +5352,7 @@ export const JapaneseNovelReaderModal: React.FC<
 
       const scrollEl = isVertical
         ? vnVerticalViewportRef.current
-        : prefs.vnDisplayStyle === 'card'
-          ? vnCardScrollRef.current
-          : vnVerticalViewportRef.current;
+        : vnCardScrollRef.current;
 
       const maxScroll = scrollEl
         ? isVertical
@@ -6029,22 +6012,10 @@ export const JapaneseNovelReaderModal: React.FC<
           Math.floor(targetTrack.paraIndex / perStep) * perStep
         );
         const curVn = vnIndexRef.current;
-        if (prefsRef.current.vnDisplayStyle === 'card') {
-          if (
-            targetTrack.paraIndex < curVn ||
-            targetTrack.paraIndex >= curVn + perStep
-          ) {
-            vnIndexRef.current = alignedVn;
-            setVnIndex(alignedVn);
-            const chapLen = chapterParaLenRef.current;
-            const ratio =
-              chapLen > 1 ? Math.min(1, alignedVn / (chapLen - 1)) : 0;
-            liveChapterRef.current = curBook.currentChapter;
-            liveScrollRatioRef.current = ratio;
-            setScrollPct(Math.round(ratio * 100));
-            return;
-          }
-        } else if (targetTrack.paraIndex >= curVn + perStep) {
+        if (
+          targetTrack.paraIndex < curVn ||
+          targetTrack.paraIndex >= curVn + perStep
+        ) {
           vnIndexRef.current = alignedVn;
           setVnIndex(alignedVn);
           const chapLen = chapterParaLenRef.current;
@@ -6889,16 +6860,9 @@ export const JapaneseNovelReaderModal: React.FC<
 
   const vnVisibleParagraphs = useMemo(() => {
     if (chapterParagraphs.length === 0) return [];
-    if (prefs.vnDisplayStyle === 'stream') {
-      return chapterParagraphs.slice(0, vnIndex + prefs.vnParagraphsPerStep);
-    }
+    // Mode VN selalu per-step (bukan tumpuk/continuous).
     return chapterParagraphs.slice(vnIndex, vnIndex + prefs.vnParagraphsPerStep);
-  }, [
-    chapterParagraphs,
-    prefs.vnDisplayStyle,
-    vnIndex,
-    prefs.vnParagraphsPerStep,
-  ]);
+  }, [chapterParagraphs, vnIndex, prefs.vnParagraphsPerStep]);
 
   const displayVnParagraphs = useMemo(() => {
     if (!isWordMarkerActive || prefs.readingMode !== 'vn') {
@@ -9229,33 +9193,6 @@ export const JapaneseNovelReaderModal: React.FC<
 
                   <div className="space-y-1.5">
                     <span className={`block text-[11px] font-bold ${themeStyle.mutedText}`}>
-                      Gaya Tampil VN
-                    </span>
-                    <div className="grid grid-cols-2 gap-1.5">
-                      {(
-                        [
-                          { id: 'card', label: 'Kotak VN' },
-                          { id: 'stream', label: 'Tumpuk Paragraf' },
-                        ] as const
-                      ).map((ds) => (
-                        <button
-                          key={ds.id}
-                          type="button"
-                          onClick={() => updatePrefs({ vnDisplayStyle: ds.id })}
-                          className={`px-2 py-1.5 rounded-xl text-[11px] font-bold border transition cursor-pointer ${
-                            prefs.vnDisplayStyle === ds.id
-                              ? 'bg-sky-500 text-slate-950 border-sky-400'
-                              : themeStyle.subtleBtn
-                          }`}
-                        >
-                          {ds.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <span className={`block text-[11px] font-bold ${themeStyle.mutedText}`}>
                       Animasi Teks Masuk
                     </span>
                     <div className="grid grid-cols-5 gap-1">
@@ -11021,21 +10958,6 @@ export const JapaneseNovelReaderModal: React.FC<
 
                   <button
                     type="button"
-                    onClick={() =>
-                      updatePrefs({
-                        vnDisplayStyle:
-                          prefs.vnDisplayStyle === 'card' ? 'stream' : 'card',
-                      })
-                    }
-                    className={`px-2.5 py-1 rounded-xl border text-[11px] font-bold cursor-pointer ${themeStyle.subtleBtn}`}
-                  >
-                    {prefs.vnDisplayStyle === 'card'
-                      ? 'Gaya: Kotak VN'
-                      : 'Gaya: Tumpuk'}
-                  </button>
-
-                  <button
-                    type="button"
                     onClick={() => {
                       setSettingsTab('vn');
                       setShowSettings(true);
@@ -11083,7 +11005,7 @@ export const JapaneseNovelReaderModal: React.FC<
                 Bab ini tidak memiliki teks paragraf. Gunakan tombol Bab
                 Berikutnya.
               </div>
-            ) : prefs.vnDisplayStyle === 'card' ? (
+            ) : (
               <div
                 ref={
                   prefs.writingMode === 'horizontal'
@@ -11171,71 +11093,6 @@ export const JapaneseNovelReaderModal: React.FC<
                     ))}
                   </article>
                 </div>
-              </div>
-            ) : (
-              /* Stream Mode (Tumpuk Paragraf) */
-              <div
-                ref={vnVerticalViewportRef}
-                className={`flex-1 min-h-0 px-2 sm:px-6 ${
-                  prefs.writingMode === 'vertical'
-                    ? 'jp-scroll-viewport-vertical py-4'
-                    : 'overflow-y-auto py-4'
-                }`}
-              >
-                <article data-reader-zoom="1"
-                  ref={articleRef}
-                  onClick={handleArticleClickForAudio}
-                  data-furigana={prefs.furigana}
-                  {...wordColorDataProps}
-                  className={`jp-novel-reader-content ${contentDirClass} ${widthClass} ${indentClass} ${cleanClass} ${
-                    [isAudioClickable ? 'jp-audio-clickable' : '', calibrateClickMode ? 'jp-audio-calibrate-mode' : ''].filter(Boolean).join(' ')
-                  } ${
-                    hasActiveBg &&
-                    prefs.bgPanelOpacity > 0 &&
-                    !prefs.cleanMode &&
-                    prefs.writingMode === 'horizontal'
-                      ? 'px-4 py-5 sm:px-8 sm:py-8 shadow-xl'
-                      : ''
-                  }`}
-                  style={
-                    {
-                      fontFamily: activeFontCss,
-                      fontSize: `${prefs.fontSize}px`,
-                      fontWeight: prefs.fontWeight,
-                      lineHeight: prefs.lineHeight,
-                      letterSpacing: `${prefs.letterSpacing}em`,
-                      '--jp-para-gap': `${prefs.paragraphSpacing}em`,
-                      ...(prefs.writingMode === 'horizontal'
-                        ? {
-                            width: '100%',
-                            maxWidth:
-                              resolvedMaxWidthPx === null
-                                ? 'none'
-                                : `${resolvedMaxWidthPx}px`,
-                          }
-                        : resolvedVHeightPx !== null
-                          ? { maxHeight: `min(100%, ${resolvedVHeightPx}px)` }
-                          : { maxHeight: '100%' }),
-                      ...wordColorStyleVars,
-                      ...articleGlassStyle,
-                    } as React.CSSProperties & Record<'--jp-para-gap', string>
-                  }
-                >
-                  {displayVnParagraphs.map((p, idx) => {
-                    const isNewBatch = idx >= vnIndex;
-                    return (
-                      <div
-                        key={`${book.currentChapter}-stream-${p.id}`}
-                        data-vn-reveal={isNewBatch ? 'true' : undefined}
-                        data-sync-chapter={book.currentChapter}
-                        data-sync-para={idx}
-                        className="jp-sync-block"
-                        dangerouslySetInnerHTML={{ __html: sanitizeBookHtml(p.html) }}
-                      />
-                    );
-                  })}
-                  <div ref={vnStreamEndRef} />
-                </article>
               </div>
             )}
 
