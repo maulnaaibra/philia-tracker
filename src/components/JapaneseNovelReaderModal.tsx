@@ -2918,12 +2918,14 @@ export const JapaneseNovelReaderModal: React.FC<
       };
       // Bagian halaman lama yang belum digulung tetap utuh di depan tabung:
       // clip mengikuti tepi tabung saat menyapu (dua animasi komposit saja,
-      // ringan untuk HP).
+      // ringan untuk HP). Clip-nya di FACE (bukan snapshot) supaya background
+      // gelap face ikut terpotong dan halaman baru tembus terlihat.
       const clipFrom = move === 'left' ? 'inset(0 0% 0 0)' : 'inset(0 0 0 0%)';
       const clipTo = move === 'left' ? 'inset(0 100% 0 0)' : 'inset(0 0 0 100%)';
+      const faceFront = (front.parentElement as HTMLElement | null) ?? front;
 
       const anims: Animation[] = [
-        front.animate(
+        faceFront.animate(
           [{ clipPath: clipFrom }, { clipPath: clipTo }],
           rollTiming
         ),
