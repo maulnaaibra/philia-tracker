@@ -231,6 +231,8 @@ export async function rasterizeSnapshot(
   snapshot: HTMLElement
 ): Promise<HTMLCanvasElement | null> {
   let holder: HTMLDivElement | null = null;
+  const dbg: Record<string, unknown> = { t: Date.now() };
+  (window as unknown as { __pageTexDbg?: unknown }).__pageTexDbg = dbg;
   try {
     holder = document.createElement('div');
     holder.style.cssText =
@@ -252,10 +254,19 @@ export async function rasterizeSnapshot(
     let styleText = collectDocumentCss();
     if (googleCss) styleText += '\n' + filterFontFaces(googleCss, sortedChars);
     styleText = await embedCssUrls(styleText);
+    dbg.W = W;
+    dbg.H = H;
+    dbg.chars = sortedChars.length;
+    dbg.google = !!googleCss;
+    dbg.cssLen = styleText.length;
 
     const clone = snapshot.cloneNode(true) as HTMLElement;
     clone.style.zoom = String(dpr);
     await inlineCloneResources(clone);
+    dbg.imgs = clone.querySelectorAll('img').length;
+    dbg.imgNoSrc = Array.from(clone.querySelectorAll('img')).filter(
+      (i) => !i.getAttribute('src')
+    ).length;
 
     const svg = document.createElementNS(SVG_NS, 'svg');
     svg.setAttribute('xmlns', SVG_NS);
@@ -288,20 +299,28 @@ export async function rasterizeSnapshot(
       canvas.width = outW;
       canvas.height = outH;
       const ctx = canvas.getContext('2d');
-      if (!ctx) return null;
+      if (!ctx) {
+        dbg.fail = 'no-2d-ctx';
+        return null;
+      }
       ctx.drawImage(img, 0, 0, outW, outH);
       // Taint probe: a single pixel read throws if anything external slipped
       // into the SVG. Return null so the caller falls back to plain CSS.
       try {
         ctx.getImageData(0, 0, 1, 1);
-      } catch {
+      } catch (e) {
+        dbg.fail = 'tainted';
+        dbg.taintErr = String(e);
         return null;
       }
+      dbg.ok = true;
       return canvas;
     } finally {
       URL.revokeObjectURL(url);
     }
-  } catch {
+  } catch (e) {
+    dbg.fail = 'exception';
+    dbg.err = String((e as Error)?.message || e);
     return null;
   } finally {
     holder?.remove();
