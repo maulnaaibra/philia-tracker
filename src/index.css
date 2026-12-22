@@ -1442,6 +1442,37 @@ html[data-reader-open="true"] [data-dashboard-shell="true"] {
   border-right-color: rgba(15, 23, 42, 0.16);
 }
 
+/* ═══ Gulung kertas ala Manatan (efek "Gulung") ═══
+   Tabung kertas vertikal: highlight terang di tengah + tepi gelap membentuk
+   silinder, bayangan lembut jatuh ke kedua sisi halaman. Menyapu mengikuti
+   clip halaman lama, jadi tidak pernah ada lembar kosong. */
+.jp-paper-roll {
+  position: absolute;
+  z-index: 4;
+  pointer-events: none;
+  background-color: var(--jp-paper-bg, #1b1d21);
+  background-image: linear-gradient(
+    90deg,
+    rgba(0, 0, 0, 0.55) 0%,
+    rgba(0, 0, 0, 0.15) 14%,
+    rgba(255, 255, 255, 0.5) 36%,
+    rgba(255, 255, 255, 0.92) 47%,
+    rgba(255, 255, 255, 0.55) 58%,
+    rgba(0, 0, 0, 0.2) 84%,
+    rgba(0, 0, 0, 0.5) 100%
+  );
+  box-shadow:
+    0 0 26px rgba(0, 0, 0, 0.45),
+    -16px 0 28px rgba(0, 0, 0, 0.3),
+    16px 0 24px rgba(0, 0, 0, 0.22);
+  will-change: transform;
+}
+
+/* Selama menggulung, pita sheen milik flip 3D tidak ikut tampil. */
+.jp-paper-flip-stage[data-roll] .jp-paper-flip-sheen {
+  display: none;
+}
+
 /* ═══ Page-turn ala Fushi (View Transitions API) ═══
    Snapshot halaman lama & baru digerakkan keyframe CSS; easing + bayangan
    mengikuti part_page_turn.js Fushi (cubic-bezier(.2,.7,.2,1), shadow

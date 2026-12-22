@@ -1288,6 +1288,8 @@ export const JapaneseNovelReaderModal: React.FC<
       delete stage.dataset.flipActive;
       delete stage.dataset.flipHinge;
       delete stage.dataset.flipDir;
+      delete stage.dataset.roll;
+      stage.querySelector('.jp-paper-roll')?.remove();
     }
     const front = paperFrontRef.current;
     if (front) front.replaceChildren();
@@ -2858,146 +2860,85 @@ export const JapaneseNovelReaderModal: React.FC<
         return;
       }
 
-      // Hinge side where the sheet stays attached while the free edge lifts:
-      // horizontal next -> left spine, horizontal prev -> right edge,
-      // vertical next (RTL) -> right spine, vertical prev -> left edge.
-      const hinge: 'left' | 'right' =
-        (axis === 'h') === (dir === 'next') ? 'left' : 'right';
-      // A slightly tilted 3D axis gives the diagonal "sheet lifted from an
-      // angle" look; the sign mirrors the tilt for the right hinge. (The
-      // swing direction itself is chosen later via dirSign: the free edge
-      // lifts toward the reader, like a real page turn.)
-      const sign = hinge === 'left' ? 1 : -1;
-      const tiltAxisX = 0.2 * sign;
+      // ── Efek Kertas 3D: gulung kertas ala Manatan ──
+      // Halaman lama diam di tempat; tabung kertas vertikal menyapu ke
+      // samping, menggulungnya dan mengungkap halaman baru. Arah sapuan
+      // mengikuti arah baca, sama dengan efek geser.
+      const rtl = axis === 'v';
+      const forward = dir === 'next';
+      const move: 'left' | 'right' = forward !== rtl ? 'left' : 'right';
 
       // Show the stage before measuring it (display:none has a 0x0 rect).
-      stage.dataset.flipHinge = hinge;
+      delete stage.dataset.flipHinge;
       stage.dataset.flipDir = dir;
       stage.dataset.flipActive = `${axis}-${dir}`;
+      stage.dataset.roll = move;
       stage.style.display = 'block';
 
       // Align the sheet exactly with the live page viewport (stage has padding
-      // around the viewport, so inset:0 would jump 12px). The sheet's own
-      // box-shadow casts a soft shadow on the newly revealed page underneath.
+      // around the viewport, so inset:0 would jump 12px).
       const stageRect = stage.getBoundingClientRect();
       const vx = vpRect.left - stageRect.left;
       const vy = vpRect.top - stageRect.top;
+      const vpW = vpRect.width;
+      const vpH = vpRect.height;
       sheet.style.left = `${vx}px`;
       sheet.style.top = `${vy}px`;
-      sheet.style.width = `${vpRect.width}px`;
-      sheet.style.height = `${vpRect.height}px`;
+      sheet.style.width = `${vpW}px`;
+      sheet.style.height = `${vpH}px`;
       sheet.style.right = 'auto';
       sheet.style.bottom = 'auto';
 
-      // Clone BEFORE moving: the back face shows the same page mirrored and
-      // faint (paper translucency) once the sheet passes edge-on.
-      const backSnapshot = snapshot.cloneNode(true) as HTMLElement;
+      // Snapshot halaman lama jadi satu-satunya isi face depan (tanpa back
+      // face: tidak ada rotasi lagi). Tabung gulungan dibuat sekali di sini.
+      stage.querySelector('.jp-paper-roll')?.remove();
       front.replaceChildren(snapshot);
-      paperBackRef.current?.replaceChildren(backSnapshot);
-      sheet.style.transformOrigin =
-        hinge === 'left' ? 'left center' : 'right center';
+      paperBackRef.current?.replaceChildren();
 
-      // Scroll underneath immediately; the snapshot sheet covers the swap and
-      // swings over in 3D like a physical paper sheet.
+      const tube = document.createElement('div');
+      tube.className = 'jp-paper-roll';
+      const tubeW = Math.round(Math.min(96, Math.max(48, vpW * 0.07)));
+      const startC = move === 'left' ? vpW : 0;
+      const endC = move === 'left' ? 0 : vpW;
+      tube.style.width = `${tubeW}px`;
+      tube.style.left = `${vx + startC - tubeW / 2}px`;
+      tube.style.top = `${vy}px`;
+      tube.style.height = `${vpH}px`;
+      stage.appendChild(tube);
+
+      // Scroll di bawah snapshot seketika: tabung menutupi pergantian
+      // halaman sementara halaman lama digulung menjauh.
       suppressPagedScrollSyncRef.current = true;
       el.scrollTo({ left: targetSignedLeft, behavior: 'auto' });
 
-      const timing: KeyframeAnimationOptions = {
-        duration: 520,
-        easing: 'linear',
+      const rollTiming: KeyframeAnimationOptions = {
+        duration: 420,
+        easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)',
         fill: 'forwards',
       };
-
-      // A real page lifts TOWARD the reader, passes edge-on at 90deg and lands
-      // on the far side of the spine showing its back (180deg). Motion starts
-      // gentle, sweeps fastest through the middle, then settles onto the page.
-      const dirSign = hinge === 'left' ? -1 : 1;
-      const steps = [
-        { t: 0, angle: 0, op: 1 },
-        { t: 0.12, angle: 10, op: 1 },
-        { t: 0.3, angle: 38, op: 1 },
-        { t: 0.48, angle: 78, op: 1 },
-        { t: 0.62, angle: 112, op: 1 },
-        { t: 0.8, angle: 148, op: 1 },
-        { t: 0.92, angle: 170, op: 0.85 },
-        { t: 1, angle: 179, op: 0 },
-      ];
-
-      const sheetFrames: Keyframe[] = steps.map((s) => ({
-        offset: s.t,
-        transform: `rotate3d(${tiltAxisX.toFixed(3)}, 1, 0, ${(
-          dirSign * s.angle
-        ).toFixed(2)}deg)`,
-        opacity: s.op,
-      }));
-
-      // Front darkens while it tilts away from the light; the back starts dark
-      // edge-on and brightens as it lands facing the reader again.
-      const frontShadeSteps = [
-        { t: 0, s: 0 },
-        { t: 0.14, s: 0.22 },
-        { t: 0.3, s: 0.48 },
-        { t: 0.46, s: 0.7 },
-        { t: 1, s: 0.72 },
-      ];
-      const backShadeSteps = [
-        { t: 0, s: 0.72 },
-        { t: 0.5, s: 0.7 },
-        { t: 0.64, s: 0.55 },
-        { t: 0.82, s: 0.26 },
-        { t: 1, s: 0.08 },
-      ];
-      const shadeFramesOf = (
-        list: Array<{ t: number; s: number }>
-      ): Keyframe[] => list.map((s) => ({ offset: s.t, opacity: s.s }));
-
-      // Specular band sweeping across the sheet: fakes the light sliding over
-      // the paper as it bends (front and back sweep in mirrored directions).
-      const sweepA = hinge === 'left' ? '34%' : '-34%';
-      const sweepB = hinge === 'left' ? '-34%' : '34%';
-      const frontSheen = sheet.querySelector<HTMLElement>(
-        '.jp-paper-flip-face-front .jp-paper-flip-sheen'
-      );
-      const backSheen = sheet.querySelector<HTMLElement>(
-        '.jp-paper-flip-face-back .jp-paper-flip-sheen'
-      );
-      const backShade = sheet.querySelector<HTMLElement>(
-        '.jp-paper-flip-face-back .jp-paper-flip-shade'
-      );
+      // Bagian halaman lama yang belum digulung tetap utuh di depan tabung:
+      // clip mengikuti tepi tabung saat menyapu (dua animasi komposit saja,
+      // ringan untuk HP).
+      const clipFrom = move === 'left' ? 'inset(0 0% 0 0)' : 'inset(0 0 0 0%)';
+      const clipTo = move === 'left' ? 'inset(0 100% 0 0)' : 'inset(0 0 0 100%)';
 
       const anims: Animation[] = [
-        sheet.animate(sheetFrames, timing),
-        shade.animate(shadeFramesOf(frontShadeSteps), timing),
+        front.animate(
+          [{ clipPath: clipFrom }, { clipPath: clipTo }],
+          rollTiming
+        ),
+        tube.animate(
+          [
+            { transform: 'translateX(0)' },
+            { transform: `translateX(${endC - startC}px)` },
+          ],
+          rollTiming
+        ),
       ];
-      if (backShade) {
-        anims.push(backShade.animate(shadeFramesOf(backShadeSteps), timing));
-      }
-      if (frontSheen) {
-        anims.push(
-          frontSheen.animate(
-            [
-              { offset: 0, transform: `translateX(${sweepA})` },
-              { offset: 1, transform: `translateX(${sweepB})` },
-            ],
-            timing
-          )
-        );
-      }
-      if (backSheen) {
-        anims.push(
-          backSheen.animate(
-            [
-              { offset: 0, transform: `translateX(${sweepB})` },
-              { offset: 1, transform: `translateX(${sweepA})` },
-            ],
-            timing
-          )
-        );
-      }
       paperAnimsRef.current = anims;
 
       let finished = false;
-      const finishFlip = () => {
+      const finishRoll = () => {
         if (finished) return;
         finished = true;
         if (paperFallbackTimerRef.current) {
@@ -3008,6 +2949,8 @@ export const JapaneseNovelReaderModal: React.FC<
         delete stage.dataset.flipActive;
         delete stage.dataset.flipHinge;
         delete stage.dataset.flipDir;
+        delete stage.dataset.roll;
+        tube.remove();
         front.replaceChildren();
         paperBackRef.current?.replaceChildren();
         for (const anim of paperAnimsRef.current) {
@@ -3022,8 +2965,10 @@ export const JapaneseNovelReaderModal: React.FC<
         syncProgressFromViewport(true);
       };
 
-      anims[0].onfinish = finishFlip;
-      paperFallbackTimerRef.current = window.setTimeout(finishFlip, 640);
+      anims[0].onfinish = finishRoll;
+      // Jaga-jaga: kalau onfinish tidak pernah terpanggil (tab background /
+      // frame di-throttle), stage tetap dibersihkan supaya tidak nyangkut.
+      paperFallbackTimerRef.current = window.setTimeout(finishRoll, 700);
     },
     [contentZoom, effectivePagedWidthPx, syncProgressFromViewport]
   );
@@ -8484,7 +8429,7 @@ export const JapaneseNovelReaderModal: React.FC<
                           { id: 'slide', label: 'Geser' },
                           { id: 'cover', label: 'Selimut' },
                           { id: 'fade', label: 'Fade' },
-                          { id: 'flip3d', label: 'Kertas 3D' },
+                          { id: 'flip3d', label: 'Gulung' },
                         ] as const
                       ).map((fx) => (
                         <button
