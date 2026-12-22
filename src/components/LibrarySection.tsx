@@ -805,39 +805,62 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
     );
   };
 
+  // Bersihkan salinan cloud di latar belakang. Jangan pernah menahan update
+  // UI menunggu jaringan — di HP (sinyal lambat) itu bikin tombol hapus
+  // kelihatan tidak bereaksi.
+  const cleanupDeletedBookInCloud = (storageKey: string, meta: { title?: string; fileName?: string }) => {
+    if (!userId) return;
+    void (async () => {
+      try {
+        await deleteNovelFromCloud(userId, storageKey, meta);
+        await pushCloudLibraryNow(userId);
+      } catch {
+        // best-effort; data lokal + tombstone sudah terhapus
+      }
+    })();
+  };
+
   const handleDeleteBook = async (sb: StoredNovelSummary) => {
-    await deleteStoredNovelBook(sb.storageKey, {
-      title: sb.title,
-      fileName: sb.fileName,
-    });
-    if (userId) {
-      await deleteNovelFromCloud(userId, sb.storageKey, {
+    try {
+      await deleteStoredNovelBook(sb.storageKey, {
         title: sb.title,
         fileName: sb.fileName,
       });
-      await pushCloudLibraryNow(userId);
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : 'Gagal menghapus buku dari Library.'
+      );
+      return;
     }
     await refreshLibrary();
     toast.success(`「${sb.title}」 dihapus permanen dari Library & Cloud.`);
+    cleanupDeletedBookInCloud(sb.storageKey, {
+      title: sb.title,
+      fileName: sb.fileName,
+    });
   };
 
   const handleDeleteCloudOnlyBook = async (snap: NovelProgressSnapshot) => {
-    await deleteStoredNovelBook(snap.storageKey, {
-      title: snap.title,
-      fileName: snap.fileName,
-    });
-    if (userId) {
-      await deleteNovelFromCloud(userId, snap.storageKey, {
+    try {
+      await deleteStoredNovelBook(snap.storageKey, {
         title: snap.title,
         fileName: snap.fileName,
       });
-      await pushCloudLibraryNow(userId);
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : 'Gagal menghapus buku dari Library.'
+      );
+      return;
     }
     if (missingBook?.storageKey === snap.storageKey) {
       setMissingBook(null);
     }
     await refreshLibrary();
     toast.success(`「${snap.title}」 dihapus permanen dari Cloud & Library.`);
+    cleanupDeletedBookInCloud(snap.storageKey, {
+      title: snap.title,
+      fileName: snap.fileName,
+    });
   };
 
 
@@ -1717,9 +1740,9 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                       setOpenCardMenuKey(menuOpen ? null : sb.storageKey);
                     }}
                     aria-label={`Menu untuk ${sb.title}`}
-                    className="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/60 hover:bg-black/80 text-white/90 inline-flex items-center justify-center opacity-90 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition cursor-pointer z-10"
+                    className="lib-card-menu-btn absolute top-2 right-2 w-8 h-8 rounded-full bg-black/60 hover:bg-black/80 text-white/90 inline-flex items-center justify-center focus:opacity-100 transition cursor-pointer z-10"
                   >
-                    <MoreVertical className="w-3.5 h-3.5" />
+                    <MoreVertical className="w-4 h-4" />
                   </button>
 
                   {menuOpen && (

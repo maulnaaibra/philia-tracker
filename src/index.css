@@ -2958,6 +2958,23 @@ html[data-theme="dark"] .app-surface .bg-slate-100 {
 }
 
 
+/* Tombol "⋮" menu kartu novel: di HP/tablet (layar sentuh, tanpa hover) harus
+   SELALU kelihatan — dulu `sm:opacity-0` bikin tombol tak terlihat di layar
+   sentuh >= 640px (HP landscape/tablet/mode situs desktop), jadi novel tak
+   bisa dihapus. Sembunyikan hanya di perangkat yang benar-benar punya hover. */
+.lib-card-menu-btn {
+  opacity: 0.9;
+}
+@media (hover: hover) and (pointer: fine) {
+  .lib-card-menu-btn {
+    opacity: 0;
+  }
+  .group:hover .lib-card-menu-btn,
+  .lib-card-menu-btn:focus-visible {
+    opacity: 1;
+  }
+}
+
 /* ==== Yatsu-inspired Library Pill Toolbar & Surfaces ==== */
 .yatsu-pill-tray {
   background-color: rgba(255, 255, 255, 0.94);

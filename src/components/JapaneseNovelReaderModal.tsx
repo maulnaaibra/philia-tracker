@@ -4658,10 +4658,26 @@ export const JapaneseNovelReaderModal: React.FC<
       title: targetSummary?.title || bookRef.current?.title,
       fileName: targetSummary?.fileName || bookRef.current?.fileName,
     };
-    await deleteStoredNovelBook(storageKey, meta);
+    try {
+      await deleteStoredNovelBook(storageKey, meta);
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : 'Gagal menghapus buku dari Library.'
+      );
+      return;
+    }
+    // Update UI dulu; pembersihan cloud jalan di latar belakang supaya di HP
+    // jaringan lambat tidak menahan feedback hapus.
     if (userIdRef.current) {
-      await deleteNovelFromCloud(userIdRef.current, storageKey, meta);
-      await pushCloudLibraryNow(userIdRef.current);
+      const uid = userIdRef.current;
+      void (async () => {
+        try {
+          await deleteNovelFromCloud(uid, storageKey, meta);
+          await pushCloudLibraryNow(uid);
+        } catch {
+          // best-effort
+        }
+      })();
     }
     const remaining = await listStoredNovelBooks();
     setSavedBooks(remaining);

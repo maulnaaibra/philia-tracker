@@ -2889,6 +2889,12 @@ export async function deleteStoredNovelBook(
       db.close();
       reject(tx.error ?? new Error('Gagal menghapus novel tersimpan.'));
     };
+    // Tanpa handler abort, Promise bisa menggantung selamanya (mis. transaksi
+    // dibatalkan di tengah jalan oleh browser HP) → tombol hapus seolah mati.
+    tx.onabort = () => {
+      db.close();
+      reject(tx.error ?? new Error('Penghapusan novel dibatalkan browser.'));
+    };
   });
 }
 
