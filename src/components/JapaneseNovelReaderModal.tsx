@@ -2743,6 +2743,8 @@ export const JapaneseNovelReaderModal: React.FC<
       const target = scrollContainerRef.current;
       if (!target || prefsRef.current.pageTurnEffect !== 'flip3d') return;
       if (prefsRef.current.readingMode !== 'paginated') return;
+      // Jangan berebut main thread dengan animasi yang sedang jalan.
+      if (paperCurlRef.current) return;
       const ax: 'v' | 'h' =
         prefsRef.current.writingMode === 'vertical' ? 'v' : 'h';
       const key = pageTexKey(target, ax);
@@ -2993,8 +2995,22 @@ export const JapaneseNovelReaderModal: React.FC<
         paperAnimsRef.current = [];
         suppressPagedScrollSyncRef.current = false;
         syncProgressFromViewport(true);
-        // Panaskan tekstur halaman SEKARANG biar giliran berikutnya mulus.
-        void precachePageTexture();
+        // Panaskan tekstur halaman biar giliran berikutnya mulus, tapi tunggu
+        // idle: rasterisasi (serialisasi SVG + decode image) berat di HP dan
+        // kalau jalan persis setelah turn bikin swipe berikutnya kerasa ngelag.
+        const runPrecache = () => {
+          if (!paperCurlRef.current) void precachePageTexture();
+        };
+        const ric = (
+          window as Window & {
+            requestIdleCallback?: (
+              cb: () => void,
+              opts?: { timeout: number }
+            ) => number;
+          }
+        ).requestIdleCallback;
+        if (typeof ric === 'function') ric(runPrecache, { timeout: 1500 });
+        else window.setTimeout(runPrecache, 300);
       };
 
       const startFadeFallback = (snapshot: HTMLElement | null) => {

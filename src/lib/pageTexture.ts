@@ -116,6 +116,29 @@ function collectDocumentCss(): string {
   return parts.join('\n');
 }
 
+// Base document CSS is the same on every page turn, but collecting every rule
+// and resolving/regexing every url() is main-thread heavy (notably on phones).
+// Cache the embedded result, keyed by stylesheet/rule count so dynamic changes
+// still invalidate it.
+let baseCssCache: { key: string; promise: Promise<string> } | null = null;
+
+function getBaseCssText(): Promise<string> {
+  let count = 0;
+  for (const sheet of Array.from(document.styleSheets)) {
+    try {
+      count += sheet.cssRules.length;
+    } catch {
+      // cross-origin sheet — not readable, doesn't affect key beyond count
+    }
+  }
+  const key = `${document.styleSheets.length}:${count}`;
+  if (!baseCssCache || baseCssCache.key !== key) {
+    const promise = embedCssUrls(collectDocumentCss());
+    baseCssCache = { key, promise };
+  }
+  return baseCssCache.promise;
+}
+
 function collectChars(text: string): number[] {
   const out: number[] = [];
   for (let i = 0; i < text.length; i += 1) {
@@ -245,15 +268,19 @@ export async function rasterizeSnapshot(
     const H = Math.round(rect.height);
     if (W < 40 || H < 40) return null;
 
-    const dpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
+    // 1.5x is plenty for a texture that is only visible mid-turn (it is shaded
+    // by the curl), while cutting raster/upload work ~45% vs DPR 2 on phones.
+    const dpr = Math.min(1.5, Math.max(1, window.devicePixelRatio || 1));
     const outW = Math.max(2, Math.round(W * dpr));
     const outH = Math.max(2, Math.round(H * dpr));
 
     const sortedChars = collectChars(snapshot.textContent || '');
-    const googleCss = await fetchGoogleFontCss();
-    let styleText = collectDocumentCss();
+    const [googleCss, baseCss] = await Promise.all([
+      fetchGoogleFontCss(),
+      getBaseCssText(),
+    ]);
+    let styleText = baseCss;
     if (googleCss) styleText += '\n' + filterFontFaces(googleCss, sortedChars);
-    styleText = await embedCssUrls(styleText);
     dbg.W = W;
     dbg.H = H;
     dbg.chars = sortedChars.length;
