@@ -1229,6 +1229,7 @@ export const JapaneseNovelReaderModal: React.FC<
   const paperSheetRef = useRef<HTMLDivElement | null>(null);
   const paperFrontRef = useRef<HTMLDivElement | null>(null);
   const paperShadeRef = useRef<HTMLDivElement | null>(null);
+  const paperBackRef = useRef<HTMLDivElement | null>(null);
   const paperAnimsRef = useRef<Animation[]>([]);
   const paperFallbackTimerRef = useRef<number | null>(null);
   const suppressPagedScrollSyncRef = useRef(false);
@@ -2709,10 +2710,10 @@ export const JapaneseNovelReaderModal: React.FC<
       // vertical next (RTL) -> right spine, vertical prev -> left edge.
       const hinge: 'left' | 'right' =
         (axis === 'h') === (dir === 'next') ? 'left' : 'right';
-      // Rotate AWAY from the camera (positive Y for left hinge, negative for
-      // right hinge) so the free edge recedes naturally instead of blowing up
-      // toward the viewer. A slightly tilted 3D axis gives the diagonal
-      // "sheet lifted from an angle" look. Sign flips mirror for hinge right.
+      // A slightly tilted 3D axis gives the diagonal "sheet lifted from an
+      // angle" look; the sign mirrors the tilt for the right hinge. (The
+      // swing direction itself is chosen later via dirSign: the free edge
+      // lifts toward the reader, like a real page turn.)
       const sign = hinge === 'left' ? 1 : -1;
       const tiltAxisX = 0.2 * sign;
 
@@ -2735,48 +2736,112 @@ export const JapaneseNovelReaderModal: React.FC<
       sheet.style.right = 'auto';
       sheet.style.bottom = 'auto';
 
+      // Clone BEFORE moving: the back face shows the same page mirrored and
+      // faint (paper translucency) once the sheet passes edge-on.
+      const backSnapshot = snapshot.cloneNode(true) as HTMLElement;
       front.replaceChildren(snapshot);
+      paperBackRef.current?.replaceChildren(backSnapshot);
       sheet.style.transformOrigin =
         hinge === 'left' ? 'left center' : 'right center';
 
       // Scroll underneath immediately; the snapshot sheet covers the swap and
-      // turns away in 3D like a physical paper sheet.
+      // swings over in 3D like a physical paper sheet.
       suppressPagedScrollSyncRef.current = true;
       el.scrollTo({ left: targetSignedLeft, behavior: 'auto' });
 
       const timing: KeyframeAnimationOptions = {
-        duration: 460,
+        duration: 520,
         easing: 'linear',
         fill: 'forwards',
       };
 
-      // Progress steps: angle (deg) + front shading. Motion eases in gently,
-      // sweeps fastest mid-turn, then settles edge-on at the spine.
+      // A real page lifts TOWARD the reader, passes edge-on at 90deg and lands
+      // on the far side of the spine showing its back (180deg). Motion starts
+      // gentle, sweeps fastest through the middle, then settles onto the page.
+      const dirSign = hinge === 'left' ? -1 : 1;
       const steps = [
-        { t: 0, angle: 0, shade: 0 },
-        { t: 0.16, angle: 14, shade: 0.25 },
-        { t: 0.32, angle: 34, shade: 0.5 },
-        { t: 0.5, angle: 55, shade: 0.68 },
-        { t: 0.68, angle: 73, shade: 0.78 },
-        { t: 0.84, angle: 84, shade: 0.6 },
-        { t: 1, angle: 90, shade: 0.2 },
+        { t: 0, angle: 0, op: 1 },
+        { t: 0.12, angle: 10, op: 1 },
+        { t: 0.3, angle: 38, op: 1 },
+        { t: 0.48, angle: 78, op: 1 },
+        { t: 0.62, angle: 112, op: 1 },
+        { t: 0.8, angle: 148, op: 1 },
+        { t: 0.92, angle: 170, op: 0.85 },
+        { t: 1, angle: 179, op: 0 },
       ];
 
       const sheetFrames: Keyframe[] = steps.map((s) => ({
         offset: s.t,
         transform: `rotate3d(${tiltAxisX.toFixed(3)}, 1, 0, ${(
-          sign * s.angle
+          dirSign * s.angle
         ).toFixed(2)}deg)`,
-        opacity: s.t === 1 ? 0 : 1,
-      }));
-      const shadeFrames: Keyframe[] = steps.map((s) => ({
-        offset: s.t,
-        opacity: s.shade,
+        opacity: s.op,
       }));
 
-      const sheetAnim = sheet.animate(sheetFrames, timing);
-      const shadeAnim = shade.animate(shadeFrames, timing);
-      paperAnimsRef.current = [sheetAnim, shadeAnim];
+      // Front darkens while it tilts away from the light; the back starts dark
+      // edge-on and brightens as it lands facing the reader again.
+      const frontShadeSteps = [
+        { t: 0, s: 0 },
+        { t: 0.14, s: 0.22 },
+        { t: 0.3, s: 0.48 },
+        { t: 0.46, s: 0.7 },
+        { t: 1, s: 0.72 },
+      ];
+      const backShadeSteps = [
+        { t: 0, s: 0.72 },
+        { t: 0.5, s: 0.7 },
+        { t: 0.64, s: 0.55 },
+        { t: 0.82, s: 0.26 },
+        { t: 1, s: 0.08 },
+      ];
+      const shadeFramesOf = (
+        list: Array<{ t: number; s: number }>
+      ): Keyframe[] => list.map((s) => ({ offset: s.t, opacity: s.s }));
+
+      // Specular band sweeping across the sheet: fakes the light sliding over
+      // the paper as it bends (front and back sweep in mirrored directions).
+      const sweepA = hinge === 'left' ? '34%' : '-34%';
+      const sweepB = hinge === 'left' ? '-34%' : '34%';
+      const frontSheen = sheet.querySelector<HTMLElement>(
+        '.jp-paper-flip-face-front .jp-paper-flip-sheen'
+      );
+      const backSheen = sheet.querySelector<HTMLElement>(
+        '.jp-paper-flip-face-back .jp-paper-flip-sheen'
+      );
+      const backShade = sheet.querySelector<HTMLElement>(
+        '.jp-paper-flip-face-back .jp-paper-flip-shade'
+      );
+
+      const anims: Animation[] = [
+        sheet.animate(sheetFrames, timing),
+        shade.animate(shadeFramesOf(frontShadeSteps), timing),
+      ];
+      if (backShade) {
+        anims.push(backShade.animate(shadeFramesOf(backShadeSteps), timing));
+      }
+      if (frontSheen) {
+        anims.push(
+          frontSheen.animate(
+            [
+              { offset: 0, transform: `translateX(${sweepA})` },
+              { offset: 1, transform: `translateX(${sweepB})` },
+            ],
+            timing
+          )
+        );
+      }
+      if (backSheen) {
+        anims.push(
+          backSheen.animate(
+            [
+              { offset: 0, transform: `translateX(${sweepB})` },
+              { offset: 1, transform: `translateX(${sweepA})` },
+            ],
+            timing
+          )
+        );
+      }
+      paperAnimsRef.current = anims;
 
       let finished = false;
       const finishFlip = () => {
@@ -2791,6 +2856,7 @@ export const JapaneseNovelReaderModal: React.FC<
         delete stage.dataset.flipHinge;
         delete stage.dataset.flipDir;
         front.replaceChildren();
+        paperBackRef.current?.replaceChildren();
         for (const anim of paperAnimsRef.current) {
           try {
             anim.cancel();
@@ -2803,8 +2869,8 @@ export const JapaneseNovelReaderModal: React.FC<
         syncProgressFromViewport(true);
       };
 
-      sheetAnim.onfinish = finishFlip;
-      paperFallbackTimerRef.current = window.setTimeout(finishFlip, 500);
+      anims[0].onfinish = finishFlip;
+      paperFallbackTimerRef.current = window.setTimeout(finishFlip, 640);
     },
     [contentZoom, effectivePagedWidthPx, syncProgressFromViewport]
   );
@@ -11242,8 +11308,16 @@ export const JapaneseNovelReaderModal: React.FC<
                       ref={paperShadeRef}
                       className="jp-paper-flip-shade"
                     />
+                    <div className="jp-paper-flip-sheen" />
                   </div>
-                  <div className="jp-paper-flip-face jp-paper-flip-face-back" />
+                  <div className="jp-paper-flip-face jp-paper-flip-face-back">
+                    <div
+                      ref={paperBackRef}
+                      className="jp-paper-flip-snapshot jp-paper-flip-snapshot-back"
+                    />
+                    <div className="jp-paper-flip-shade" />
+                    <div className="jp-paper-flip-sheen" />
+                  </div>
                 </div>
               </div>
             </div>
