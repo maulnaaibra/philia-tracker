@@ -102,36 +102,23 @@ function easeOutCubic(t: number): number {
   return 1 - (1 - t) ** 3;
 }
 
-function easeInOutCubic(t: number): number {
-  return t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
-}
-
 interface CurlState {
   peel: number;
   radius: number;
 }
 
-/** Staged motion: pull (0-32%), hold (32-62%), release (62-100%). */
+/**
+ * One continuous sweep: the edge lifts and the sheet rolls all the way away in
+ * a single smooth pass — no mid-animation hold/pause (the old 32-62% plateau
+ * read as "stopping halfway").
+ */
 export function curlStateAt(p: number): CurlState {
-  if (p < 0.32) {
-    const t = easeOutCubic(p / 0.32);
-    return {
-      peel: 0.16 * t,
-      radius: 0.6 - 0.43 * t,
-    };
-  }
-  if (p < 0.62) {
-    const t = (p - 0.32) / 0.3;
-    return {
-      peel: 0.16 + 0.045 * t,
-      radius: 0.17 - 0.02 * t,
-    };
-  }
-  const t = easeInOutCubic((p - 0.62) / 0.38);
+  const t = Math.min(1, Math.max(0, p));
+  const e = easeOutCubic(t);
   const peelEnd = 1 + Math.PI * 0.115 + 0.06;
   return {
-    peel: 0.205 + (peelEnd - 0.205) * t,
-    radius: 0.15 - 0.035 * t,
+    peel: peelEnd * e,
+    radius: 0.6 - (0.6 - 0.115) * e,
   };
 }
 
