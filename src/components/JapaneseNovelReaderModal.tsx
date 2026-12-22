@@ -1305,6 +1305,8 @@ export const JapaneseNovelReaderModal: React.FC<
       front.style.visibility = '';
       front.replaceChildren();
     }
+    const sheet = paperSheetRef.current;
+    if (sheet) sheet.style.visibility = '';
     suppressPagedScrollSyncRef.current = false;
   }, []);
   useEffect(() => {
@@ -2953,6 +2955,7 @@ export const JapaneseNovelReaderModal: React.FC<
       paperCurlRef.current = null;
       stage.querySelector('.jp-curl-canvas')?.remove();
       front.style.visibility = '';
+      sheet.style.visibility = '';
       front.replaceChildren();
       paperBackRef.current?.replaceChildren();
 
@@ -2977,6 +2980,7 @@ export const JapaneseNovelReaderModal: React.FC<
         delete stage.dataset.roll;
         stage.querySelector('.jp-curl-canvas')?.remove();
         front.style.visibility = '';
+        sheet.style.visibility = '';
         front.replaceChildren();
         paperBackRef.current?.replaceChildren();
         for (const anim of paperAnimsRef.current) {
@@ -3026,8 +3030,12 @@ export const JapaneseNovelReaderModal: React.FC<
           return;
         }
         paperCurlRef.current = handle;
-        // Tekstur sudah menggambarkan halaman lama — sembunyikan salinan DOM-nya.
-        front.style.visibility = 'hidden';
+        // Sembunyikan SELURUH sheet (front/back/shade/sheen): tekstur sudah
+        // menggambarkan halaman lama, dan bagian gulungan yang di-discard
+        // harus tembus ke halaman baru yang hidup di bawah stage — bukan ke
+        // surface gelap face-nya. (paperFrontRef menunjuk anak snapshot,
+        // jadi yang disembunyikan memang sheet-nya.)
+        sheet.style.visibility = 'hidden';
         front.replaceChildren();
         paperBackRef.current?.replaceChildren();
 
