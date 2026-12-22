@@ -1442,6 +1442,94 @@ html[data-reader-open="true"] [data-dashboard-shell="true"] {
   border-right-color: rgba(15, 23, 42, 0.16);
 }
 
+/* ═══ Page-turn ala Fushi (View Transitions API) ═══
+   Snapshot halaman lama & baru digerakkan keyframe CSS; easing + bayangan
+   mengikuti part_page_turn.js Fushi (cubic-bezier(.2,.7,.2,1), shadow
+   0 0 28px). Yang bergerak hanya isi halaman (elemen ber-view-transition-name),
+   chrome reader tetap diam. Diaktifkan lewat html[data-jp-pt]. */
+html[data-jp-pt]::view-transition-group(jp-pt-page) {
+  animation: none;
+}
+
+html[data-jp-pt]::view-transition-old(jp-pt-page),
+html[data-jp-pt]::view-transition-new(jp-pt-page) {
+  animation-duration: var(--jp-pt-dur, 320ms);
+  animation-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1);
+  animation-fill-mode: both;
+  mix-blend-mode: normal;
+  background-color: var(--jp-paper-bg, #1b1d21);
+}
+
+/* Snapshot root diam statis di bawah pair halaman (tanpa crossfade dobel). */
+html[data-jp-pt]::view-transition-group(root) {
+  animation: none;
+}
+
+html[data-jp-pt]::view-transition-old(root),
+html[data-jp-pt]::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+/* Pasangan snapshot terpotong rapi di kotak viewport halaman. */
+html[data-jp-pt]::view-transition-image-pair(jp-pt-page) {
+  overflow: hidden;
+}
+
+html[data-jp-pt-old='move']::view-transition-old(jp-pt-page) {
+  animation-name: jp-pt-old-move;
+}
+
+html[data-jp-pt-old='still']::view-transition-old(jp-pt-page) {
+  animation-name: none;
+}
+
+html[data-jp-pt-new='move']::view-transition-new(jp-pt-page) {
+  animation-name: jp-pt-new-move;
+}
+
+html[data-jp-pt-new='fade']::view-transition-new(jp-pt-page) {
+  animation-name: jp-pt-fade-in;
+}
+
+html[data-jp-pt-new='still']::view-transition-new(jp-pt-page) {
+  animation-name: none;
+}
+
+/* Lapisan yang bergerak di atas + bayangan kedalaman ala Fushi. */
+html[data-jp-pt-top='old']::view-transition-old(jp-pt-page),
+html[data-jp-pt-top='new']::view-transition-new(jp-pt-page) {
+  z-index: 1;
+  box-shadow: 0 0 28px rgba(0, 0, 0, 0.35);
+}
+
+@keyframes jp-pt-old-move {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(calc(var(--jp-pt-sign, 1) * 100%));
+  }
+}
+
+@keyframes jp-pt-new-move {
+  from {
+    transform: translateX(calc(var(--jp-pt-sign, 1) * -100%));
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes jp-pt-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 .jp-novel-reader-content p {
   margin-block-end: var(--jp-para-gap, 0.45em);
 }

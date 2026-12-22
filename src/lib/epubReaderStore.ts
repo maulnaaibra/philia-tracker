@@ -81,6 +81,9 @@ export type VnAnimationStyle =
   | 'blur-in'
   | 'none';
 export type VnDisplayStyle = 'card' | 'stream';
+
+// Efek transisi halaman mode Page (ala Fushi: slide/cover/fade + flip 3D kita).
+export type PageTurnEffect = 'slide' | 'cover' | 'fade' | 'flip3d';
 export type ReaderBgMode = 'none' | 'app' | 'custom' | 'slideshow';
 export type ReaderBgPosition = 'top' | 'center' | 'bottom';
 export type ReaderBgMediaKind =
@@ -366,6 +369,7 @@ export interface ReaderPreferences {
   vnAnimation: VnAnimationStyle;
   vnAnimationDurationMs: number;
   vnDisplayStyle: VnDisplayStyle;
+  pageTurnEffect: PageTurnEffect;
   bgMode: ReaderBgMode;
   bgImageUrl: string;
   customBgColor: string;
@@ -413,6 +417,7 @@ export const DEFAULT_READER_PREFS: ReaderPreferences = {
   vnAnimation: 'fade-up',
   vnAnimationDurationMs: 380,
   vnDisplayStyle: 'card',
+  pageTurnEffect: 'slide',
   bgMode: 'none',
   bgImageUrl: '',
   customBgColor: '',
@@ -721,6 +726,12 @@ export function loadReaderPrefs(): ReaderPreferences {
       // Mode VN selalu tampil per-step (bukan tumpuk/continuous) supaya
       // animasi masuk mulai dari baris pertama paragraf yang aktif.
       const vnDisplayStyle: VnDisplayStyle = 'card';
+      const pageTurnEffect: PageTurnEffect =
+        parsed.pageTurnEffect === 'cover' ||
+        parsed.pageTurnEffect === 'fade' ||
+        parsed.pageTurnEffect === 'flip3d'
+          ? parsed.pageTurnEffect
+          : 'slide';
       const bgMode: ReaderBgMode =
         parsed.bgMode === 'app' ||
         parsed.bgMode === 'custom' ||
@@ -932,6 +943,7 @@ export function loadReaderPrefs(): ReaderPreferences {
         vnAnimation,
         vnAnimationDurationMs,
         vnDisplayStyle,
+        pageTurnEffect,
         bgMode,
         bgImageUrl,
         customBgColor,

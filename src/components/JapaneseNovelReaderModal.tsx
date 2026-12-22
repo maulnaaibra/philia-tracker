@@ -539,6 +539,13 @@ interface LiveReaderMetricsSnapshot {
 type LiveStatsSubscribeFn = (listener: () => void) => () => void;
 type LiveStatsSnapshotFn = () => LiveReaderMetricsSnapshot;
 
+// View Transitions API dipakai untuk efek geser/selimut/fade ala Fushi.
+// Struktur minimal supaya aman kalau lib DOM project belum mengenalnya.
+type PaperViewTransition = {
+  finished: Promise<void>;
+  skipTransition?: () => void;
+};
+
 function useLiveReaderMetrics(
   subscribe: LiveStatsSubscribeFn,
   getSnapshot: LiveStatsSnapshotFn
@@ -788,6 +795,17 @@ function formatFocusAudioTime(sec: number): string {
 }
 
 const PAGE_GAP = 48;
+
+// Atribut CSS root untuk page-turn ala Fushi (View Transitions API).
+function clearPageTurnVtAttrs() {
+  const root = document.documentElement;
+  delete root.dataset.jpPt;
+  delete root.dataset.jpPtOld;
+  delete root.dataset.jpPtNew;
+  delete root.dataset.jpPtTop;
+  root.style.removeProperty('--jp-pt-sign');
+  root.style.removeProperty('--jp-pt-dur');
+}
 
 const FastRangeSlider: React.FC<{
   value: number;
@@ -1232,6 +1250,8 @@ export const JapaneseNovelReaderModal: React.FC<
   const paperBackRef = useRef<HTMLDivElement | null>(null);
   const paperAnimsRef = useRef<Animation[]>([]);
   const paperFallbackTimerRef = useRef<number | null>(null);
+  const paperVtRef = useRef<PaperViewTransition | null>(null);
+  const paperVtElRef = useRef<HTMLElement | null>(null);
   const suppressPagedScrollSyncRef = useRef(false);
   const stopPaperCurl = useCallback(() => {
     if (paperFallbackTimerRef.current) {
@@ -1246,6 +1266,22 @@ export const JapaneseNovelReaderModal: React.FC<
       }
     }
     paperAnimsRef.current = [];
+    // View Transitions (efek geser/selimut/fade): hentikan + bersihkan.
+    const vt = paperVtRef.current;
+    if (vt) {
+      paperVtRef.current = null;
+      try {
+        vt.skipTransition?.();
+      } catch {
+        // ignore skip errors
+      }
+    }
+    const vtEl = paperVtElRef.current;
+    if (vtEl) {
+      vtEl.style.removeProperty('view-transition-name');
+      paperVtElRef.current = null;
+    }
+    clearPageTurnVtAttrs();
     const stage = paperStageRef.current;
     if (stage) {
       stage.style.display = 'none';
@@ -2646,6 +2682,123 @@ export const JapaneseNovelReaderModal: React.FC<
       dir: 'next' | 'prev',
       axis: 'v' | 'h'
     ) => {
+      // ── Efek halaman ala Fushi (View Transitions API) ──
+      // Browser memotret halaman lama & baru sendiri, jadi tidak akan pernah
+      // ada lembar kosong; hanya isi halaman yang bergerak, chrome reader diam.
+      const turnEffect = prefsRef.current.pageTurnEffect;
+      const startViewTransition = (
+        document as Document & {
+          startViewTransition?: (cb: () => void) => PaperViewTransition;
+        }
+      ).startViewTransition;
+      if (
+        turnEffect !== 'flip3d' &&
+        typeof startViewTransition === 'function'
+      ) {
+        if (paperFallbackTimerRef.current) {
+          window.clearTimeout(paperFallbackTimerRef.current);
+          paperFallbackTimerRef.current = null;
+        }
+        for (const anim of paperAnimsRef.current) {
+          try {
+            anim.cancel();
+          } catch {
+            // ignore
+          }
+        }
+        paperAnimsRef.current = [];
+
+        // Arah gerak ikut arah baca (sama dengan pageTurnMoveDirection Fushi):
+        // maju ke kiri untuk LTR (横書き), maju ke kanan untuk 縦書き (RTL).
+        const rtl = axis === 'v';
+        const forward = dir === 'next';
+        const move: 'left' | 'right' = forward !== rtl ? 'left' : 'right';
+        const sign = move === 'left' ? -1 : 1;
+        // slide: dua-duanya bergeser; cover: halaman aktif menyingkir di ATAS
+        // (maju) atau halaman baru menimpa (mundur); fade: redup bertemu.
+        const plan =
+          turnEffect === 'fade'
+            ? { old: 'still', next: 'fade', top: '' }
+            : turnEffect === 'slide'
+              ? { old: 'move', next: 'move', top: '' }
+              : forward
+                ? { old: 'move', next: 'still', top: 'old' }
+                : { old: 'still', next: 'move', top: 'new' };
+
+        const root = document.documentElement;
+        root.dataset.jpPt = turnEffect;
+        root.dataset.jpPtOld = plan.old;
+        root.dataset.jpPtNew = plan.next;
+        if (plan.top) root.dataset.jpPtTop = plan.top;
+        else delete root.dataset.jpPtTop;
+        root.style.setProperty('--jp-pt-sign', String(sign));
+        root.style.setProperty('--jp-pt-dur', '320ms');
+        // Beri nama hanya viewport yang sedang dipakai (unik per transisi).
+        if (paperVtElRef.current && paperVtElRef.current !== el) {
+          paperVtElRef.current.style.removeProperty('view-transition-name');
+        }
+        el.style.setProperty('view-transition-name', 'jp-pt-page');
+        paperVtElRef.current = el;
+
+        let vt: PaperViewTransition | null = null;
+        try {
+          vt = startViewTransition(() => {
+            suppressPagedScrollSyncRef.current = true;
+            el.scrollTo({ left: targetSignedLeft, behavior: 'auto' });
+          });
+        } catch {
+          vt = null;
+        }
+
+        const cleanup = () => {
+          if (paperVtRef.current !== vt) return;
+          paperVtRef.current = null;
+          if (paperVtElRef.current) {
+            paperVtElRef.current.style.removeProperty('view-transition-name');
+            paperVtElRef.current = null;
+          }
+          clearPageTurnVtAttrs();
+          suppressPagedScrollSyncRef.current = false;
+          syncProgressFromViewport(true);
+        };
+
+        if (!vt) {
+          // View Transitions tidak didukung: lompat langsung tanpa flash.
+          if (paperVtElRef.current) {
+            paperVtElRef.current.style.removeProperty('view-transition-name');
+            paperVtElRef.current = null;
+          }
+          clearPageTurnVtAttrs();
+          suppressPagedScrollSyncRef.current = false;
+          el.scrollTo({ left: targetSignedLeft, behavior: 'auto' });
+          syncProgressFromViewport(true);
+          return;
+        }
+
+        paperVtRef.current = vt;
+        vt.finished.then(cleanup, cleanup);
+        // Jaga-jaga: kalau finished tidak pernah resolve, tetap dibersihkan.
+        paperFallbackTimerRef.current = window.setTimeout(cleanup, 700);
+        return;
+      }
+
+      // Efek Kertas 3D (atau browser tanpa View Transitions): pastikan tidak
+      // ada transisi tertinggal yang bisa melepas suppress di tengah animasi.
+      if (paperVtRef.current) {
+        const activeVt = paperVtRef.current;
+        paperVtRef.current = null;
+        try {
+          activeVt.skipTransition?.();
+        } catch {
+          // ignore
+        }
+        if (paperVtElRef.current) {
+          paperVtElRef.current.style.removeProperty('view-transition-name');
+          paperVtElRef.current = null;
+        }
+        clearPageTurnVtAttrs();
+      }
+
       const stage = paperStageRef.current;
       const sheet = paperSheetRef.current;
       const front = paperFrontRef.current;
@@ -8315,6 +8468,36 @@ export const JapaneseNovelReaderModal: React.FC<
                           }`}
                         >
                           {rm.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Animasi Halaman — efek ala Fushi (slide/cover/fade) + Kertas 3D */}
+                  <div className="space-y-1.5">
+                    <span className={`block text-[11px] font-bold ${themeStyle.mutedText}`}>
+                      Animasi Halaman (Mode Page)
+                    </span>
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {(
+                        [
+                          { id: 'slide', label: 'Geser' },
+                          { id: 'cover', label: 'Selimut' },
+                          { id: 'fade', label: 'Fade' },
+                          { id: 'flip3d', label: 'Kertas 3D' },
+                        ] as const
+                      ).map((fx) => (
+                        <button
+                          key={fx.id}
+                          type="button"
+                          onClick={() => updatePrefs({ pageTurnEffect: fx.id })}
+                          className={`px-2 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                            prefs.pageTurnEffect === fx.id
+                              ? 'bg-sky-500 text-slate-950 border-sky-400'
+                              : themeStyle.subtleBtn
+                          }`}
+                        >
+                          {fx.label}
                         </button>
                       ))}
                     </div>
