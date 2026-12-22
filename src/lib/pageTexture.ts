@@ -62,7 +62,12 @@ function resolveUrlData(raw: string): Promise<string | null> {
 
 const URL_RE = /url\(\s*(['"]?)([^'")]+)\1\s*\)/g;
 
-/** Rewrite every non-data url(...) inside a CSS string to a data: URL. */
+/**
+ * Rewrite every non-data url(...) inside a CSS string to a data: URL.
+ * When the fetch fails the url is neutralized to an empty data: URL instead —
+ * a leftover external reference can load inside the SVG image and taint the
+ * canvas, which would block WebGL upload entirely.
+ */
 async function embedCssUrls(css: string): Promise<string> {
   const replacements = new Map<string, string>();
   URL_RE.lastIndex = 0;
@@ -72,7 +77,7 @@ async function embedCssUrls(css: string): Promise<string> {
     if (!raw || raw.startsWith('data:') || raw.startsWith('#')) continue;
     if (replacements.has(raw)) continue;
     const data = await resolveUrlData(raw);
-    if (data) replacements.set(raw, data);
+    replacements.set(raw, data ?? 'data:,');
   }
   if (replacements.size === 0) return css;
   return css.replace(URL_RE, (full, _q, raw) => {
@@ -196,8 +201,13 @@ async function inlineCloneResources(clone: HTMLElement): Promise<void> {
     else img.removeAttribute('src');
   }
 
-  for (const el of Array.from(clone.querySelectorAll('[style]'))) {
-    const st = (el as HTMLElement).style;
+  // NOTE: querySelectorAll skips the root — the snapshot wrapper itself can
+  // carry a wallpaper url(...) in its inline style (that one tainted the
+  // canvas in testing), so the root is walked too.
+  const styleEls: Element[] = [clone, ...Array.from(clone.querySelectorAll('[style]'))];
+  for (const el of styleEls) {
+    if (!(el instanceof HTMLElement)) continue;
+    const st = el.style;
     if (!st) continue;
     for (let i = 0; i < st.length; i += 1) {
       const prop = st.item(i);
@@ -280,6 +290,13 @@ export async function rasterizeSnapshot(
       const ctx = canvas.getContext('2d');
       if (!ctx) return null;
       ctx.drawImage(img, 0, 0, outW, outH);
+      // Taint probe: a single pixel read throws if anything external slipped
+      // into the SVG. Return null so the caller falls back to plain CSS.
+      try {
+        ctx.getImageData(0, 0, 1, 1);
+      } catch {
+        return null;
+      }
       return canvas;
     } finally {
       URL.revokeObjectURL(url);
