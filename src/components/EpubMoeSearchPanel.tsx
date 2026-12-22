@@ -35,6 +35,7 @@ export const EpubMoeSearchPanel: React.FC<EpubMoeSearchPanelProps> = ({
   const [searching, setSearching] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [searchedQuery, setSearchedQuery] = useState('');
+  const [downloadingMd5, setDownloadingMd5] = useState<string | null>(null);
   const activeRequestRef = useRef<AbortController | null>(null);
 
   const executeSearch = useCallback(
@@ -110,6 +111,60 @@ export const EpubMoeSearchPanel: React.FC<EpubMoeSearchPanelProps> = ({
       toast.success('Judul disalin!');
     } else {
       toast.error('Gagal menyalin judul.');
+    }
+  };
+
+  const handleDownload = async (item: EpubMoeSearchResult) => {
+    if (downloadingMd5) return;
+    const url = getEpubMoeDownloadUrl(item);
+    setDownloadingMd5(item.md5);
+    try {
+      const res = await fetch(url, {
+        method: 'GET',
+        credentials: 'omit',
+        cache: 'no-store',
+      });
+      if (!res.ok && res.status !== 206) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+      const blob = await res.blob();
+      if (blob.size < 1024) {
+        throw new Error('File EPUB kosong / tidak valid.');
+      }
+      const cd = res.headers.get('content-disposition') || '';
+      const utf8Match = cd.match(/filename\*=UTF-8''([^;]+)/i);
+      const plainMatch = cd.match(/filename="?([^";]+)"?/i);
+      let fileName = `${item.title}.epub`;
+      try {
+        if (utf8Match?.[1]) {
+          fileName = decodeURIComponent(utf8Match[1]);
+        } else if (plainMatch?.[1]) {
+          fileName = plainMatch[1];
+        }
+      } catch {
+        // keep fallback filename
+      }
+      if (!/\.epub$/i.test(fileName)) {
+        fileName = `${fileName}.epub`;
+      }
+      fileName = fileName.replace(/[\\/:*?"<>|]/g, '_');
+      const objectUrl = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = objectUrl;
+      anchor.download = fileName;
+      anchor.style.display = 'none';
+      document.body.appendChild(anchor);
+      anchor.click();
+      document.body.removeChild(anchor);
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 30000);
+      toast.success(`EPUB 「${item.title}」 berhasil diunduh!`);
+    } catch {
+      // Fallback: biarkan browser membuka tautan download langsung
+      // (tetap berguna untuk browser yang memblokir fetch CORS).
+      window.location.assign(url);
+      toast('Membuka tautan unduhan EPUB...', { icon: '⬇️' });
+    } finally {
+      setDownloadingMd5(null);
     }
   };
 
@@ -247,15 +302,21 @@ export const EpubMoeSearchPanel: React.FC<EpubMoeSearchPanelProps> = ({
                     </div>
                   )}
                   <div className="flex items-center gap-1.5 flex-wrap">
-                    <a
-                      href={getEpubMoeDownloadUrl(item)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="px-2.5 py-1.5 rounded-lg bg-white text-slate-950 hover:bg-slate-200 text-[11px] font-extrabold inline-flex items-center gap-1 transition"
+                    <button
+                      type="button"
+                      onClick={() => void handleDownload(item)}
+                      disabled={Boolean(downloadingMd5)}
+                      className="px-2.5 py-1.5 rounded-lg bg-white text-slate-950 hover:bg-slate-200 text-[11px] font-extrabold inline-flex items-center gap-1 transition cursor-pointer disabled:opacity-70"
                     >
-                      <Download className="w-3 h-3" />
-                      <span>Unduh</span>
-                    </a>
+                      {downloadingMd5 === item.md5 ? (
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                      ) : (
+                        <Download className="w-3 h-3" />
+                      )}
+                      <span>
+                        {downloadingMd5 === item.md5 ? 'Mengunduh...' : 'Unduh'}
+                      </span>
+                    </button>
                     <a
                       href={getEpubMoeReaderUrl(item.md5)}
                       target="_blank"

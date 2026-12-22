@@ -1621,26 +1621,40 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
                   {dest.primary.label} ({dest.primary.siteName})
                 </a>
 
-                {dest.alternatives.map((alt) => (
-                  <a
-                    key={alt.label}
-                    href={alt.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={() =>
-                      handleExternalLaunch(
-                        selectedDetail.title,
-                        alt.siteName,
-                        selectedDetail.category,
-                        alt.url
-                      )
-                    }
-                    className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/10 text-white text-xs font-bold inline-flex items-center gap-1.5 transition"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5 text-rose-400" />
-                    {alt.label}
-                  </a>
-                ))}
+                {dest.alternatives.map((alt) =>
+                  isNovel &&
+                  alt.siteName === 'Epub.moe' &&
+                  !/epub\.moe\/books\//i.test(alt.url) ? (
+                    <button
+                      key={alt.label}
+                      type="button"
+                      onClick={scrollToEpubDownloadPanel}
+                      className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/10 text-white text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5 text-rose-400" />
+                      {alt.label}
+                    </button>
+                  ) : (
+                    <a
+                      key={alt.label}
+                      href={alt.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() =>
+                        handleExternalLaunch(
+                          selectedDetail.title,
+                          alt.siteName,
+                          selectedDetail.category,
+                          alt.url
+                        )
+                      }
+                      className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/10 text-white text-xs font-bold inline-flex items-center gap-1.5 transition"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5 text-rose-400" />
+                      {alt.label}
+                    </a>
+                  )
+                )}
               </div>
             </div>
           </div>

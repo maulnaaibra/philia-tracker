@@ -185,6 +185,9 @@ export function getCatalogMediaDestinations(
   ) {
     const YATSU_LIBRARY_URL = 'https://app.yatsu.moe/library';
     const EPUB_PORTAL_URL = 'https://epub.moe/';
+    const directEpubUrl = params.epubMoeMd5
+      ? `https://epub.moe/books/${params.epubMoeMd5}/download`
+      : null;
     const syosetuUrl = `https://yomou.syosetu.com/search.php?word=${q}`;
     const kakuyomuUrl = `https://kakuyomu.jp/search?q=${q}`;
     const isAozora = Boolean(params.sourceUrl?.includes('aozora.gr.jp'));
@@ -220,14 +223,23 @@ export function getCatalogMediaDestinations(
     }
 
     alternatives.push(
-      {
-        label: 'Unduh File .EPUB di Epub.moe (Judul Otomatis Disalin)',
-        shortLabel: 'Epub.moe',
-        siteName: 'Epub.moe',
-        url: EPUB_PORTAL_URL,
-        description:
-          'Buka Epub.moe — judul otomatis disalin, cukup tekan Ctrl+V → Enter → klik Download.',
-      },
+      directEpubUrl
+        ? {
+            label: 'Unduh File .EPUB Langsung (Epub.moe)',
+            shortLabel: 'Epub.moe',
+            siteName: 'Epub.moe',
+            url: directEpubUrl,
+            description:
+              'Unduh file .EPUB langsung dari Epub.moe tanpa copy-paste.',
+          }
+        : {
+            label: 'Cari & Unduh EPUB di Panel Halaman Ini (Epub.moe)',
+            shortLabel: 'Epub.moe',
+            siteName: 'Epub.moe',
+            url: EPUB_PORTAL_URL,
+            description:
+              'Gunakan panel Cari & Unduh EPUB di halaman ini untuk mencari dan mengunduh file .EPUB.',
+          },
       {
         label: 'Cari di BookWalker JP',
         shortLabel: 'BookWalker JP',
@@ -268,12 +280,15 @@ export function getCatalogMediaDestinations(
               description: 'Buka teks sastra Jepang di Aozora Bunko.',
             }
           : {
-              label: 'Unduh EPUB (Epub.moe)',
+              label: directEpubUrl
+                ? 'Unduh EPUB Langsung (Epub.moe)'
+                : 'Cari & Unduh EPUB (Epub.moe)',
               shortLabel: 'Unduh EPUB',
               siteName: 'Epub.moe',
-              url: EPUB_PORTAL_URL,
-              description:
-                'Buka Epub.moe — judul otomatis disalin, cukup Ctrl+V lalu klik Download.',
+              url: directEpubUrl || EPUB_PORTAL_URL,
+              description: directEpubUrl
+                ? 'Unduh file .EPUB langsung dari Epub.moe tanpa copy-paste.'
+                : 'Gunakan panel Cari & Unduh EPUB di halaman ini untuk mencari dan mengunduh file .EPUB.',
             },
       alternatives,
       volumes: params.epubMoeMd5 ? params.epubMoeVolumes : undefined,
