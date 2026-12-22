@@ -284,40 +284,38 @@ export async function rasterizeSnapshot(
     svg.appendChild(fo);
 
     const str = new XMLSerializer().serializeToString(svg);
-    const blob = new Blob([str], { type: 'image/svg+xml;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    try {
-      const img = new Image();
-      img.width = outW;
-      img.height = outH;
-      await new Promise<void>((resolve, reject) => {
-        img.onload = () => resolve();
-        img.onerror = () => reject(new Error('svg-image-failed'));
-        img.src = url;
-      });
-      const canvas = document.createElement('canvas');
-      canvas.width = outW;
-      canvas.height = outH;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) {
-        dbg.fail = 'no-2d-ctx';
-        return null;
-      }
-      ctx.drawImage(img, 0, 0, outW, outH);
-      // Taint probe: a single pixel read throws if anything external slipped
-      // into the SVG. Return null so the caller falls back to plain CSS.
-      try {
-        ctx.getImageData(0, 0, 1, 1);
-      } catch (e) {
-        dbg.fail = 'tainted';
-        dbg.taintErr = String(e);
-        return null;
-      }
-      dbg.ok = true;
-      return canvas;
-    } finally {
-      URL.revokeObjectURL(url);
+    // NOTE: in Chromium, an SVG loaded from a blob: URL that contains a
+    // foreignObject taints the drawing canvas (SecurityError on read/upload);
+    // the identical SVG from a data: URL draws clean. Use data: always.
+    const url = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(str);
+    const img = new Image();
+    img.width = outW;
+    img.height = outH;
+    await new Promise<void>((resolve, reject) => {
+      img.onload = () => resolve();
+      img.onerror = () => reject(new Error('svg-image-failed'));
+      img.src = url;
+    });
+    const canvas = document.createElement('canvas');
+    canvas.width = outW;
+    canvas.height = outH;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      dbg.fail = 'no-2d-ctx';
+      return null;
     }
+    ctx.drawImage(img, 0, 0, outW, outH);
+    // Taint probe: a single pixel read throws if anything external slipped
+    // into the SVG. Return null so the caller falls back to plain CSS.
+    try {
+      ctx.getImageData(0, 0, 1, 1);
+    } catch (e) {
+      dbg.fail = 'tainted';
+      dbg.taintErr = String(e);
+      return null;
+    }
+    dbg.ok = true;
+    return canvas;
   } catch (e) {
     dbg.fail = 'exception';
     dbg.err = String((e as Error)?.message || e);
