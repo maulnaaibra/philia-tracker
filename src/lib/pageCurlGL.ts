@@ -137,8 +137,8 @@ void main() {
 }
 `;
 
-function easeOutCubic(t: number): number {
-  return 1 - (1 - t) ** 3;
+function easeInOutSine(t: number): number {
+  return 0.5 - 0.5 * Math.cos(Math.PI * t);
 }
 
 interface CurlState {
@@ -154,7 +154,9 @@ interface CurlState {
  */
 export function curlStateAt(p: number): CurlState {
   const t = Math.min(1, Math.max(0, p));
-  const e = easeOutCubic(t);
+  // Smooth start (corner lifts) and smooth finish (sheet rolls away), with
+  // steady visible motion in between — no front-loaded rush and no plateau.
+  const e = easeInOutSine(t);
   return {
     peel: e,
     radius: 0.6 - (0.6 - 0.115) * e,
