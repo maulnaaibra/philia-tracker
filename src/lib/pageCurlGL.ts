@@ -58,8 +58,10 @@ uniform float u_persp;
 varying vec2 v_uv;
 varying float v_shade;
 varying float v_hide;
+varying float v_roll;
 const float PI = 3.14159265;
-const float RADIUS_END = 0.115;
+const float RADIUS_END = 0.085;
+const float HALF_PI = 1.5707963;
 const float TAIL = 0.06;
 
 void main() {
@@ -93,10 +95,15 @@ void main() {
   float tv = v;
   float tz = 0.0;
   float shade = 1.0;
-  // 1 = fully visible, 0 = wrapped out of sight. Faded near theta = PI so the
-  // trailing edge of the roll disappears smoothly instead of snapping off per
-  // mesh cell (which read as jagged/streaky remnants).
+  // 1 = fully visible, 0 = wrapped out of sight. Faded near the silhouette so
+  // the trailing edge of the roll disappears smoothly instead of snapping off
+  // per mesh cell (which read as jagged/streaky remnants).
   float hide = 1.0;
+  // 0 = flat old page (front face), 1 = outside of the rolled tube. The roll
+  // shows the PAPER BACK (solid surface), not the squeezed page text: when a
+  // page is rolled up its printed side faces inward, and sampling the text on
+  // the tube squashed it into diagonal streaks ("kresek-kresek").
+  float roll = 0.0;
 
   if (s <= 0.0) {
     // Flat page ahead of the peel: the lifted sheet casts a soft shadow.
@@ -104,17 +111,23 @@ void main() {
     shade = 1.0 - 0.40 * exp(-(d * d) / 0.0225);
   } else {
     float theta = s / max(u_radius, 0.0001);
-    if (theta >= PI) {
-      hide = 0.0; // wrapped out of sight — the new page shows through
+    if (theta >= HALF_PI) {
+      // Past 90 degrees the sheet's front faces away from the viewer and the
+      // roll's own silhouette hides it. Drawing it anyway squashed the page
+      // text into wide diagonal streaks ("kresek-kresek").
+      hide = 0.0;
     } else {
       tu = B - u_radius * sin(theta);
       tz = u_radius * (1.0 - cos(theta));
-      hide = clamp((PI - theta) / 0.35, 0.0, 1.0);
-      // Lambert-ish roll shading, continuous with the flat shade at theta=0,
-      // plus a bright rim at the lifting edge: a real sheet catches light
-      // exactly where it peels off, which is what makes the curl readable
-      // even on dark themes (dark texture x dark shading would vanish).
-      shade = 0.60 + 0.40 * sin(theta) + 0.55 * exp(-theta * 6.0);
+      roll = 1.0;
+      // Soft silhouette edge: fade over the last few degrees instead of a
+      // hard per-cell cut (no sawtooth along the roll rim).
+      hide = clamp((HALF_PI - theta) / 0.14, 0.0, 1.0);
+      // Cylinder shading: soft crease shadow toward theta=0 (continuous with
+      // the flat shadow), glossy highlight along the crest of the roll, and a
+      // dark silhouette rim — reads as a rolled sheet even on dark themes.
+      float hi = exp(-((theta - 0.42) * (theta - 0.42)) / 0.045);
+      shade = 0.52 + 0.42 * cos(theta * 1.1) + 0.55 * hi;
     }
   }
 
@@ -139,6 +152,7 @@ void main() {
   v_uv = vec2(X, Yn);
   v_shade = shade;
   v_hide = hide;
+  v_roll = roll;
 }
 `;
 
@@ -147,12 +161,15 @@ precision mediump float;
 varying vec2 v_uv;
 varying float v_shade;
 varying float v_hide;
+varying float v_roll;
 uniform sampler2D u_tex;
+uniform vec3 u_back;
 
 void main() {
   if (v_hide <= 0.004) discard;
   vec4 t = texture2D(u_tex, v_uv);
-  gl_FragColor = vec4(t.rgb * v_shade, t.a * v_hide);
+  vec3 base = mix(t.rgb, u_back, v_roll);
+  gl_FragColor = vec4(base * v_shade, t.a * v_hide);
 }
 `;
 
@@ -178,7 +195,9 @@ export function curlStateAt(p: number): CurlState {
   const e = easeInOutSine(t);
   return {
     peel: e,
-    radius: 0.6 - (0.6 - 0.115) * e,
+    // Slim tube (a real roll, not a huge smear): starts as a corner curl,
+    // fattens slightly mid-sweep, tightens as it rolls off the page.
+    radius: 0.085 + 0.075 * Math.sin(Math.PI * e),
   };
 }
 
@@ -208,6 +227,7 @@ interface GlRenderer {
   uAspect: WebGLUniformLocation | null;
   uPersp: WebGLUniformLocation | null;
   uTex: WebGLUniformLocation | null;
+  uBack: WebGLUniformLocation | null;
 }
 
 function createRenderer(): GlRenderer | null {
@@ -317,6 +337,7 @@ function createRenderer(): GlRenderer | null {
     uAspect: u('u_aspect'),
     uPersp: u('u_persp'),
     uTex,
+    uBack: u('u_back'),
   };
 }
 
@@ -400,6 +421,32 @@ export function startPageCurl(opts: StartPageCurlOptions): PageCurlHandle | null
   gl.uniform1f(r.uAspect, height / width);
   gl.uniform1f(r.uFlip, flip);
   gl.uniform1i(r.uTex, 0);
+
+  // Warna kertas punggung untuk gulungan: rata-rata warna tekstur halaman,
+  // sedikit dicerahkan supaya roll tetap terbaca di tema gelap maupun terang.
+  let br = 0.14;
+  let bg = 0.15;
+  let bb = 0.17;
+  try {
+    const probe = document.createElement('canvas');
+    probe.width = 1;
+    probe.height = 1;
+    const pctx = probe.getContext('2d', { willReadFrequently: true });
+    if (pctx) {
+      pctx.drawImage(texture, 0, 0, 1, 1);
+      const d = pctx.getImageData(0, 0, 1, 1).data;
+      br = d[0] / 255;
+      bg = d[1] / 255;
+      bb = d[2] / 255;
+      const lift = 0.16;
+      br = br + (1 - br) * lift;
+      bg = bg + (1 - bg) * lift;
+      bb = bb + (1 - bb) * lift;
+    }
+  } catch {
+    // ignore — pakai default
+  }
+  gl.uniform3f(r.uBack, br, bg, bb);
 
   const draw = (p: number) => {
     const state = curlStateAt(p);
