@@ -76,6 +76,7 @@ import {
   fetchYouTubeTranscriptViaCompanion,
   formatTimestamp,
   getYouTubeThumbnailUrl,
+  listCachedYouTubeVideos,
   loadFavoriteChannels,
   loadGroqApiKey,
   loadSavedSentences,
@@ -317,6 +318,9 @@ export const WatchLearnSection: React.FC = () => {
   );
   const initialFeedLoadedRef = useRef(false);
   const lastRandomQueryRef = useRef('');
+  const cloudCatalogRef = useRef<Partial<Record<'ja' | 'en', YouTubeSearchResult[]>>>({});
+  const [cloudCatalogCounts, setCloudCatalogCounts] = useState<Partial<Record<'ja' | 'en', number>>>({});
+  const [gridVisibleCount, setGridVisibleCount] = useState(24);
 
   // Popovers & Modals
   const [optionsOpen, setOptionsOpen] = useState(false);
@@ -1168,13 +1172,30 @@ export const WatchLearnSection: React.FC = () => {
   const handleLoadReadyCatalog = useCallback(
     (langOverride?: WatchLearnPrefs['lang'], shuffle = true) => {
       const targetLang = langOverride ?? prefs.lang;
-      const list = CURATED_VIDEOS_BY_LANG[targetLang];
+      const cached = cloudCatalogRef.current[targetLang];
+      const baseList = cached && cached.length > 0
+        ? cached
+        : CURATED_VIDEOS_BY_LANG[targetLang];
       setActiveCategory('Siap Instan');
       setBrowseQueryLabel('');
       setBrowseError(null);
       setUrlInput('');
       setBrowseMode(true);
-      setSearchResults(shuffle ? shuffleArray(list) : list);
+      setGridVisibleCount(24);
+      setSearchResults(shuffle ? shuffleArray(baseList) : baseList);
+
+      if (!cached || cached.length === 0) {
+        void listCachedYouTubeVideos(targetLang).then((liveItems) => {
+          if (liveItems.length > 0) {
+            cloudCatalogRef.current[targetLang] = liveItems;
+            setCloudCatalogCounts((prev) => ({
+              ...prev,
+              [targetLang]: liveItems.length,
+            }));
+            setSearchResults(shuffle ? shuffleArray(liveItems) : liveItems);
+          }
+        });
+      }
     },
     [prefs.lang]
   );
@@ -2368,7 +2389,7 @@ export const WatchLearnSection: React.FC = () => {
                     : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-600 dark:text-emerald-300 hover:bg-emerald-500/20'
                 }`}
               >
-                ✓ Siap Instan ({CURATED_VIDEOS_BY_LANG[prefs.lang].length})
+                ✓ Siap Instan ({cloudCatalogCounts[prefs.lang] ?? CURATED_VIDEOS_BY_LANG[prefs.lang].length})
               </button>
               {(favChannels.length > 0 ||
                 history.some((h) => Boolean(h.author))) && (
@@ -2587,8 +2608,9 @@ export const WatchLearnSection: React.FC = () => {
               </div>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-              {searchResults.map((v) => {
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                {searchResults.slice(0, gridVisibleCount).map((v) => {
                 const isFollowed = favChannels.some(
                   (c) => c.toLowerCase() === (v.channel || '').toLowerCase()
                 );
@@ -2662,6 +2684,18 @@ export const WatchLearnSection: React.FC = () => {
                   </div>
                 );
               })}
+              </div>
+              {searchResults.length > gridVisibleCount && (
+                <div className="flex justify-center pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setGridVisibleCount((n) => n + 24)}
+                    className="rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/80 hover:border-teal-500/50 hover:text-teal-500 px-5 py-2 text-xs font-bold cursor-pointer transition"
+                  >
+                    Tampilkan 24 lagi (sisa {searchResults.length - gridVisibleCount})
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </div>

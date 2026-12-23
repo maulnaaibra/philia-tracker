@@ -1559,6 +1559,22 @@ export async function saveYouTubeTranscriptToCloudCache(payload: {
   });
 }
 
+export async function listCachedYouTubeVideos(
+  lang: 'ja' | 'en' = 'ja'
+): Promise<YouTubeSearchResult[]> {
+  const cloud = await invokeYouTubeProxy<{
+    ok?: boolean;
+    items?: YouTubeSearchResult[];
+  }>({
+    action: 'list_cached',
+    lang,
+  });
+  if (cloud?.ok && Array.isArray(cloud.items) && cloud.items.length > 0) {
+    return cloud.items;
+  }
+  return CURATED_VIDEOS_BY_LANG[lang];
+}
+
 export async function searchYouTubeViaCompanion(
   query: string,
   lang: 'ja' | 'en' = 'ja'

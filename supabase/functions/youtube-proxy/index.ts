@@ -567,6 +567,55 @@ async function handleTranscript(rawVideo: string, langPref: string) {
   );
 }
 
+async function listCachedVideos(langPref: string) {
+  if (!SUPABASE_URL || !SERVICE_KEY) {
+    return json({ ok: false, error: 'Database belum terhubung.' }, 500);
+  }
+  const res = await fetch(
+    `${SUPABASE_URL}/rest/v1/youtube_transcript_cache?language_code=eq.${encodeURIComponent(
+      langPref
+    )}&select=video_id,title,author,duration_sec,is_auto,updated_at&order=updated_at.desc&limit=500`,
+    {
+      headers: {
+        apikey: SERVICE_KEY,
+        Authorization: `Bearer ${SERVICE_KEY}`,
+      },
+    }
+  );
+  if (!res.ok) {
+    return json({ ok: false, error: `Cache HTTP ${res.status}` }, 502);
+  }
+  const rows = (await res.json()) as Array<{
+    video_id: string;
+    title: string;
+    author: string;
+    duration_sec: number;
+    is_auto: boolean;
+  }>;
+  const formatDur = (sec: number) => {
+    const s = Math.max(0, Math.round(sec || 0));
+    if (!s) return '';
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const rem = s % 60;
+    if (h > 0) {
+      return `${h}:${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+    }
+    return `${m}:${String(rem).padStart(2, '0')}`;
+  };
+  const items = rows
+    .filter((r) => /^[A-Za-z0-9_-]{11}$/.test(r.video_id))
+    .map((r) => ({
+      videoId: r.video_id,
+      title: String(r.title || r.video_id),
+      channel: String(r.author || ''),
+      durationText: formatDur(r.duration_sec),
+      viewsText: r.is_auto ? 'Sync Akurat' : 'Siap Instan',
+      thumbnailUrl: `https://i.ytimg.com/vi/${r.video_id}/hqdefault.jpg`,
+    }));
+  return json({ ok: true, lang: langPref, total: items.length, items });
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: CORS_HEADERS });
@@ -617,6 +666,9 @@ Deno.serve(async (req) => {
 
     if (action === 'search') {
       return await handleSearch(query, lang);
+    }
+    if (action === 'list_cached') {
+      return await listCachedVideos(lang);
     }
     if (action === 'cache_save') {
       const cleanId = extractVideoId(videoId);
