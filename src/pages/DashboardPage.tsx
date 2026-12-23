@@ -2481,19 +2481,6 @@ export const DashboardPage: React.FC = () => {
               </span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => setShortcutsModalOpen(true)}
-              title="Buka Pintasan & Command Palette (Ctrl + K)"
-              className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-rose-50 border border-slate-200 hover:border-rose-300 text-[11px] font-bold text-slate-700 hover:text-rose-700 transition cursor-pointer"
-            >
-              <Keyboard className="w-3.5 h-3.5 text-rose-600" />
-              <span>{t('header.shortcuts')}</span>
-              <kbd className="px-1.5 py-0.2 rounded bg-white border border-slate-200 font-mono text-[10px] text-slate-500">
-                Ctrl+K
-              </kbd>
-            </button>
-
             <span
               title="Data tersinkron dengan akun cloud Supabase"
               className="hidden lg:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-700"
