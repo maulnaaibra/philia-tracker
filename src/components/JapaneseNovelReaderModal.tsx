@@ -2836,6 +2836,15 @@ export const JapaneseNovelReaderModal: React.FC<
       if (prefsRef.current.readingMode !== 'paginated') return;
       // Jangan berebut main thread dengan animasi / giliran yang sedang jalan.
       if (paperCurlRef.current || paperBusyRef.current) return;
+      // Jangan potret halaman saat webfont masih loading (font swap mengubah
+      // patahan kolom → tekstur beda halaman dengan layar).
+      if (document.fonts && document.fonts.status !== 'loaded') {
+        try {
+          await document.fonts.ready;
+        } catch {
+          // lanjut saja
+        }
+      }
       const ax: 'v' | 'h' =
         prefsRef.current.writingMode === 'vertical' ? 'v' : 'h';
       const req = acquirePageTexture(target, ax);

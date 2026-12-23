@@ -112,7 +112,8 @@ function isVisibleBgColor(bg: string): boolean {
 function buildSurfaceLayers(
   wrapper: HTMLElement,
   viewport: HTMLElement,
-  article: HTMLElement
+  article: HTMLElement,
+  scale = 1
 ): void {
   const vpRect = viewport.getBoundingClientRect();
   const root = viewport.closest('[data-novel-reader="true"]') as HTMLElement | null;
@@ -135,12 +136,14 @@ function buildSurfaceLayers(
   }
 
   // Root-sized stage clipped to the visible page rect so absolute layers
-  // (wallpaper, paper texture) keep their exact live geometry.
+  // (wallpaper, paper texture) keep their exact live geometry. Rect deltas
+  // are divided by `scale` because the reader modal animates in with a
+  // transform: scale() — getBoundingClientRect is scaled, layout is not.
   const clip = document.createElement('div');
   clip.style.cssText =
     'position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:0;';
   const stage = document.createElement('div');
-  stage.style.cssText = `position:absolute;left:${(rootRect.left - vpRect.left).toFixed(2)}px;top:${(rootRect.top - vpRect.top).toFixed(2)}px;width:${rootRect.width.toFixed(2)}px;height:${rootRect.height.toFixed(2)}px;overflow:hidden;pointer-events:none;isolation:isolate;`;
+  stage.style.cssText = `position:absolute;left:${((rootRect.left - vpRect.left) / scale).toFixed(2)}px;top:${((rootRect.top - vpRect.top) / scale).toFixed(2)}px;width:${(rootRect.width / scale).toFixed(2)}px;height:${(rootRect.height / scale).toFixed(2)}px;overflow:hidden;pointer-events:none;isolation:isolate;`;
 
   const bgLayer = root.querySelector(
     ':scope > [data-testid="reader-bg-layer"]'
@@ -207,10 +210,10 @@ function buildSurfaceLayers(
     const r = t.el.getBoundingClientRect();
     const ov = document.createElement('div');
     ov.style.position = 'absolute';
-    ov.style.left = `${(r.left - vpRect.left).toFixed(2)}px`;
-    ov.style.top = `${(r.top - vpRect.top).toFixed(2)}px`;
-    ov.style.width = `${r.width.toFixed(2)}px`;
-    ov.style.height = `${r.height.toFixed(2)}px`;
+    ov.style.left = `${((r.left - vpRect.left) / scale).toFixed(2)}px`;
+    ov.style.top = `${((r.top - vpRect.top) / scale).toFixed(2)}px`;
+    ov.style.width = `${(r.width / scale).toFixed(2)}px`;
+    ov.style.height = `${(r.height / scale).toFixed(2)}px`;
     ov.style.borderRadius = t.radius;
     ov.style.backgroundColor = t.color;
     ov.style.pointerEvents = 'none';
@@ -246,8 +249,15 @@ export function captureVisiblePageSnapshot(
   zoom = 1
 ): HTMLElement | null {
   const vpRect = viewport.getBoundingClientRect();
-  const W = vpRect.width;
-  const H = vpRect.height;
+  // The reader modal animates in with transform: scale(); getBoundingClientRect
+  // is scaled then while CSS layout is not. Recover layout-space size and
+  // offsets so a snapshot taken mid-animation (precache runs 1.2s after open)
+  // matches the settled page exactly — otherwise the cached texture is 2.5%
+  // smaller and the flipping sheet shows a different page slice.
+  const layoutW = viewport.offsetWidth;
+  const scale = layoutW > 0 && vpRect.width > 0 ? vpRect.width / layoutW : 1;
+  const W = vpRect.width / scale;
+  const H = vpRect.height / scale;
   if (W < 60 || H < 60) return null;
 
   if (writingMode === 'vertical') {
@@ -266,7 +276,7 @@ export function captureVisiblePageSnapshot(
     wrapper.style.overflow = 'hidden';
     wrapper.style.pointerEvents = 'none';
     wrapper.style.zoom = '1';
-    buildSurfaceLayers(wrapper, viewport, article);
+    buildSurfaceLayers(wrapper, viewport, article, scale);
 
     const snap = document.createElement('div');
     // Salin class artikel (jp-writing-vertical, jp-paged-v-article, dst) supaya
@@ -302,11 +312,12 @@ export function captureVisiblePageSnapshot(
           continue;
         }
         const clone = el.cloneNode(true) as HTMLElement;
+        const unit = scale * z;
         clone.style.position = 'absolute';
-        clone.style.left = `${((r.left - vpRect.left) / z).toFixed(2)}px`;
-        clone.style.top = `${((r.top - vpRect.top) / z).toFixed(2)}px`;
-        clone.style.width = `${(r.width / z).toFixed(2)}px`;
-        clone.style.height = `${(r.height / z).toFixed(2)}px`;
+        clone.style.left = `${((r.left - vpRect.left) / unit).toFixed(2)}px`;
+        clone.style.top = `${((r.top - vpRect.top) / unit).toFixed(2)}px`;
+        clone.style.width = `${(r.width / unit).toFixed(2)}px`;
+        clone.style.height = `${(r.height / unit).toFixed(2)}px`;
         clone.style.margin = '0';
         clone.style.writingMode = 'vertical-rl';
         clone.style.setProperty('-webkit-writing-mode', 'vertical-rl');
@@ -371,13 +382,13 @@ export function captureVisiblePageSnapshot(
   const colStart = Math.max(
     0,
     Math.round(
-      (firstBlockStartRect.left + scrollLeft - vpRect.left) /
+      ((firstBlockStartRect.left - vpRect.left) / scale + scrollLeft) /
         Math.max(1, stride)
     )
   );
   const topOffset = Math.max(
     0,
-    Math.min(H - 1, Math.round(firstBlockStartRect.top - vpRect.top))
+    Math.min(H - 1, Math.round((firstBlockStartRect.top - vpRect.top) / scale))
   );
 
   const wrapper = document.createElement('div');
@@ -387,7 +398,7 @@ export function captureVisiblePageSnapshot(
   wrapper.style.overflow = 'hidden';
   wrapper.style.pointerEvents = 'none';
   wrapper.style.zoom = '1';
-  buildSurfaceLayers(wrapper, viewport, article);
+  buildSurfaceLayers(wrapper, viewport, article, scale);
 
   const content = document.createElement('div');
   content.style.position = 'absolute';
