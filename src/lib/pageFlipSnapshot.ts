@@ -252,7 +252,8 @@ function getIntersectingSections(
 function freezeMediaBoxes(
   src: HTMLElement,
   dst: HTMLElement,
-  unit: number
+  unit: number,
+  vertical = false
 ): void {
   const srcMedia = src.querySelectorAll<HTMLElement>('img, svg, canvas');
   const dstMedia = dst.querySelectorAll<HTMLElement>('img, svg, canvas');
@@ -274,6 +275,14 @@ function freezeMediaBoxes(
     );
     d.style.setProperty('max-width', 'none', 'important');
     d.style.setProperty('max-height', 'none', 'important');
+    if (vertical) {
+      // Di tulisan vertikal (vertical-rl) margin kanan gambar (sisi start)
+      // runtuh keluar dari paragraf di live, sedangkan di clone paragraf
+      // ber-lebar auto margin itu ikut dihitung → gambar bergeser ~20px ke
+      // kiri/kanan saat halaman jadi lembaran. Nolkan margin kanan supaya
+      // posisi gambar identik dengan live.
+      d.style.setProperty('margin-right', '0', 'important');
+    }
   }
 }
 
@@ -423,9 +432,13 @@ export function captureVisiblePageSnapshot(
       // eksplisit mengubah posisi baris di dalam blok (line box rata kanan
       // dihitung dari lebar natural), teks bergeser ~5px. Tinggi tetap
       // dikunci supaya jumlah baris/kolom sama dengan halaman live.
-      if (TEXT_BLOCK_TAGS.has(el.tagName)) {
+      const hasMedia = el.querySelector('img, svg, canvas') !== null;
+      if (TEXT_BLOCK_TAGS.has(el.tagName) && !hasMedia) {
         clone.style.width = 'auto';
       } else {
+        // Blok berisi gambar/svg: kunci lebar ke ukuran live. Lebar auto
+        // membuat shrink-to-fit menghitung margin gambar sehingga gambar
+        // bergeser ~20px dibanding halaman live.
         clone.style.width = `${(r.width / unit).toFixed(2)}px`;
       }
       clone.style.height = `${(r.height / unit).toFixed(2)}px`;
@@ -433,7 +446,7 @@ export function captureVisiblePageSnapshot(
       clone.style.writingMode = 'vertical-rl';
       clone.style.setProperty('-webkit-writing-mode', 'vertical-rl');
       clone.style.textOrientation = 'mixed';
-      freezeMediaBoxes(el, clone, unit);
+      freezeMediaBoxes(el, clone, unit, true);
       snap.appendChild(clone);
       clonedCount += 1;
     };
