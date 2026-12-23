@@ -5,6 +5,7 @@ export interface TranscriptCue {
   startMs: number;
   durationMs: number;
   text: string;
+  translation?: string;
 }
 
 export interface TranscriptTrackInfo {
@@ -25,6 +26,22 @@ export interface SavedWatchVideo {
   updatedAt: number;
 }
 
+export interface SavedWatchSentence {
+  id: string;
+  videoId: string;
+  videoTitle: string;
+  startMs: number;
+  text: string;
+  translation?: string;
+  savedAt: number;
+}
+
+export interface WatchPracticeLog {
+  /** YYYY-MM-DD -> seconds practiced */
+  dailySeconds: Record<string, number>;
+  totalSeconds: number;
+}
+
 export interface FetchTranscriptResponse {
   ok: boolean;
   videoId: string;
@@ -39,21 +56,45 @@ export interface FetchTranscriptResponse {
 }
 
 const HISTORY_STORAGE_KEY = 'philia_watch_learn_history_v1';
-const PREFS_STORAGE_KEY = 'philia_watch_learn_prefs_v1';
+const PREFS_STORAGE_KEY = 'philia_watch_learn_prefs_v2';
+const SENTENCES_STORAGE_KEY = 'philia_watch_learn_sentences_v1';
+const PRACTICE_STORAGE_KEY = 'philia_watch_learn_practice_v1';
+const JA_ID_TRANS_CACHE_KEY = 'philia_watch_learn_ja_id_cache_v1';
 const MAX_SAVED_VIDEOS = 24;
+const MAX_SAVED_SENTENCES = 200;
 
 export interface WatchLearnPrefs {
   lang: 'ja' | 'en' | 'de';
+  pausePerSentence: boolean;
+  repeatForever: boolean;
   showFurigana: boolean;
+  showJlpt: boolean;
+  showTranslation: boolean;
+  showChunkBreakdown: boolean;
+  showGlossInline: boolean;
+  pauseOnWordClick: boolean;
+  showTimestampOnSub: boolean;
+  colorizeWords: boolean;
+  largeText: boolean;
   autoScroll: boolean;
-  subtitleScale: number;
+  playbackRate: number;
 }
 
 export const DEFAULT_WATCH_PREFS: WatchLearnPrefs = {
   lang: 'ja',
+  pausePerSentence: false,
+  repeatForever: false,
   showFurigana: true,
+  showJlpt: true,
+  showTranslation: true,
+  showChunkBreakdown: true,
+  showGlossInline: false,
+  pauseOnWordClick: false,
+  showTimestampOnSub: false,
+  colorizeWords: true,
+  largeText: false,
   autoScroll: true,
-  subtitleScale: 100,
+  playbackRate: 1,
 };
 
 export function loadWatchPrefs(): WatchLearnPrefs {
@@ -66,16 +107,33 @@ export function loadWatchPrefs(): WatchLearnPrefs {
         parsed.lang === 'en' || parsed.lang === 'de' || parsed.lang === 'ja'
           ? parsed.lang
           : 'ja',
+      pausePerSentence: Boolean(parsed.pausePerSentence),
+      repeatForever: Boolean(parsed.repeatForever),
       showFurigana:
         typeof parsed.showFurigana === 'boolean' ? parsed.showFurigana : true,
+      showJlpt: typeof parsed.showJlpt === 'boolean' ? parsed.showJlpt : true,
+      showTranslation:
+        typeof parsed.showTranslation === 'boolean'
+          ? parsed.showTranslation
+          : true,
+      showChunkBreakdown:
+        typeof parsed.showChunkBreakdown === 'boolean'
+          ? parsed.showChunkBreakdown
+          : true,
+      showGlossInline: Boolean(parsed.showGlossInline),
+      pauseOnWordClick: Boolean(parsed.pauseOnWordClick),
+      showTimestampOnSub: Boolean(parsed.showTimestampOnSub),
+      colorizeWords:
+        typeof parsed.colorizeWords === 'boolean' ? parsed.colorizeWords : true,
+      largeText: Boolean(parsed.largeText),
       autoScroll:
         typeof parsed.autoScroll === 'boolean' ? parsed.autoScroll : true,
-      subtitleScale:
-        typeof parsed.subtitleScale === 'number' &&
-        parsed.subtitleScale >= 80 &&
-        parsed.subtitleScale <= 150
-          ? parsed.subtitleScale
-          : 100,
+      playbackRate:
+        typeof parsed.playbackRate === 'number' &&
+        parsed.playbackRate >= 0.5 &&
+        parsed.playbackRate <= 2
+          ? parsed.playbackRate
+          : 1,
     };
   } catch {
     return DEFAULT_WATCH_PREFS;
@@ -209,6 +267,92 @@ export function parseSubtitleText(raw: string): TranscriptCue[] {
     }));
 }
 
+/** Pasangkan subtitle Indonesia (opsional) ke cue asli berdasarkan kedekatan waktu. */
+export function mergeTranslationCues(
+  baseCues: TranscriptCue[],
+  idCues: TranscriptCue[]
+): TranscriptCue[] {
+  if (idCues.length === 0) return baseCues;
+  return baseCues.map((cue) => {
+    const cueEnd = cue.startMs + cue.durationMs;
+    const overlapping = idCues.filter((t) => {
+      const tEnd = t.startMs + t.durationMs;
+      return t.startMs < cueEnd && tEnd > cue.startMs;
+    });
+    if (overlapping.length > 0) {
+      return {
+        ...cue,
+        translation: overlapping.map((o) => o.text).join(' '),
+      };
+    }
+    return cue;
+  });
+}
+
+// ---------- JA -> ID Auto-Translation Cache ----------
+let transCache: Record<string, string> | null = null;
+function loadTransCache(): Record<string, string> {
+  if (transCache) return transCache;
+  try {
+    transCache = JSON.parse(
+      localStorage.getItem(JA_ID_TRANS_CACHE_KEY) || '{}'
+    ) as Record<string, string>;
+  } catch {
+    transCache = {};
+  }
+  return transCache;
+}
+
+function persistTransCache(): void {
+  if (!transCache) return;
+  try {
+    const keys = Object.keys(transCache);
+    if (keys.length > 1500) {
+      const trimmed: Record<string, string> = {};
+      for (const k of keys.slice(-1000)) {
+        trimmed[k] = transCache[k];
+      }
+      transCache = trimmed;
+    }
+    localStorage.setItem(JA_ID_TRANS_CACHE_KEY, JSON.stringify(transCache));
+  } catch {
+    // ignore
+  }
+}
+
+export async function translateTextToIndonesian(
+  text: string,
+  sourceLang: 'ja' | 'en' | 'de' = 'ja'
+): Promise<string | null> {
+  const clean = text.trim();
+  if (!clean) return null;
+  const cache = loadTransCache();
+  const cacheKey = `${sourceLang}:${clean}`;
+  if (cache[cacheKey]) return cache[cacheKey];
+
+  try {
+    const url =
+      'https://translate.googleapis.com/translate_a/single?client=gtx' +
+      `&sl=${encodeURIComponent(sourceLang)}&tl=id&dt=t&q=${encodeURIComponent(clean)}`;
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const data = (await res.json()) as unknown;
+    const first = Array.isArray(data) ? (data[0] as unknown) : null;
+    if (!Array.isArray(first)) return null;
+    const out = (first as Array<Array<unknown>>)
+      .map((chunk) => (Array.isArray(chunk) ? String(chunk[0] ?? '') : ''))
+      .join('')
+      .trim();
+    if (!out || out === clean) return null;
+    cache[cacheKey] = out;
+    persistTransCache();
+    return out;
+  } catch {
+    return null;
+  }
+}
+
+// ---------- History ("Lanjutkan menonton") ----------
 export function loadWatchHistory(): SavedWatchVideo[] {
   try {
     const raw = localStorage.getItem(HISTORY_STORAGE_KEY);
@@ -234,7 +378,6 @@ export function saveWatchHistory(items: SavedWatchVideo[]): void {
       JSON.stringify(items.slice(0, MAX_SAVED_VIDEOS))
     );
   } catch {
-    // fallback: trim cues from oldest items if storage is full
     try {
       const trimmed = items.slice(0, 8).map((v, i) => ({
         ...v,
@@ -283,6 +426,163 @@ export function removeWatchHistoryItem(videoId: string): SavedWatchVideo[] {
   return next;
 }
 
+export function clearAllWatchData(): void {
+  try {
+    localStorage.removeItem(HISTORY_STORAGE_KEY);
+    localStorage.removeItem(SENTENCES_STORAGE_KEY);
+    localStorage.removeItem(PRACTICE_STORAGE_KEY);
+    localStorage.removeItem(JA_ID_TRANS_CACHE_KEY);
+    transCache = null;
+  } catch {
+    // ignore
+  }
+}
+
+// ---------- Saved Sentences ("Simpan kalimat ini ke Kata Saya") ----------
+export function loadSavedSentences(): SavedWatchSentence[] {
+  try {
+    const raw = localStorage.getItem(SENTENCES_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function toggleSaveSentence(
+  entry: Omit<SavedWatchSentence, 'id' | 'savedAt'>
+): { list: SavedWatchSentence[]; added: boolean } {
+  const prev = loadSavedSentences();
+  const matchIdx = prev.findIndex(
+    (s) => s.text === entry.text && s.videoId === entry.videoId
+  );
+  let next: SavedWatchSentence[];
+  let added = false;
+  if (matchIdx >= 0) {
+    next = prev.filter((_, i) => i !== matchIdx);
+  } else {
+    added = true;
+    next = [
+      {
+        ...entry,
+        id: `sent-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        savedAt: Date.now(),
+      },
+      ...prev,
+    ].slice(0, MAX_SAVED_SENTENCES);
+  }
+  try {
+    localStorage.setItem(SENTENCES_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // ignore
+  }
+  return { list: next, added };
+}
+
+export function removeSavedSentence(id: string): SavedWatchSentence[] {
+  const next = loadSavedSentences().filter((s) => s.id !== id);
+  try {
+    localStorage.setItem(SENTENCES_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // ignore
+  }
+  return next;
+}
+
+// ---------- Practice Stats (streak, today/total minutes, 7-day chart) ----------
+function getTodayKey(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(
+    2,
+    '0'
+  )}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+export function loadWatchPracticeLog(): WatchPracticeLog {
+  try {
+    const raw = localStorage.getItem(PRACTICE_STORAGE_KEY);
+    if (!raw) return { dailySeconds: {}, totalSeconds: 0 };
+    const parsed = JSON.parse(raw) as Partial<WatchPracticeLog>;
+    return {
+      dailySeconds:
+        parsed.dailySeconds && typeof parsed.dailySeconds === 'object'
+          ? parsed.dailySeconds
+          : {},
+      totalSeconds:
+        typeof parsed.totalSeconds === 'number' ? parsed.totalSeconds : 0,
+    };
+  } catch {
+    return { dailySeconds: {}, totalSeconds: 0 };
+  }
+}
+
+export function addWatchPracticeSeconds(seconds: number): WatchPracticeLog {
+  const log = loadWatchPracticeLog();
+  const key = getTodayKey();
+  const next: WatchPracticeLog = {
+    dailySeconds: {
+      ...log.dailySeconds,
+      [key]: (log.dailySeconds[key] || 0) + Math.max(0, Math.round(seconds)),
+    },
+    totalSeconds: log.totalSeconds + Math.max(0, Math.round(seconds)),
+  };
+  try {
+    localStorage.setItem(PRACTICE_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // ignore
+  }
+  return next;
+}
+
+export function computeWatchPracticeSummary(log: WatchPracticeLog): {
+  streakDays: number;
+  todayMinutes: number;
+  totalMinutes: number;
+  last7Days: Array<{ label: string; minutes: number }>;
+} {
+  const dayNames = ['M', 'S', 'S', 'R', 'K', 'J', 'S'];
+  const now = new Date();
+  const last7Days: Array<{ label: string; minutes: number }> = [];
+  for (let i = 6; i >= 0; i -= 1) {
+    const d = new Date(now);
+    d.setDate(now.getDate() - i);
+    const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(
+      2,
+      '0'
+    )}-${String(d.getDate()).padStart(2, '0')}`;
+    last7Days.push({
+      label: dayNames[d.getDay()],
+      minutes: Math.round((log.dailySeconds[k] || 0) / 60),
+    });
+  }
+
+  let streakDays = 0;
+  for (let i = 0; i < 365; i += 1) {
+    const d = new Date(now);
+    d.setDate(now.getDate() - i);
+    const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(
+      2,
+      '0'
+    )}-${String(d.getDate()).padStart(2, '0')}`;
+    if ((log.dailySeconds[k] || 0) > 0) {
+      streakDays += 1;
+    } else if (i === 0) {
+      continue;
+    } else {
+      break;
+    }
+  }
+
+  return {
+    streakDays,
+    todayMinutes: Math.round((log.dailySeconds[getTodayKey()] || 0) / 60),
+    totalMinutes: Math.round(log.totalSeconds / 60),
+    last7Days,
+  };
+}
+
+// ---------- Companion YouTube Transcript Fetch ----------
 export async function fetchYouTubeTranscriptViaCompanion(
   videoId: string,
   lang: string = 'ja'
