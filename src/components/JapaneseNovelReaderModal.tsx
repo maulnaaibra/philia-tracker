@@ -2753,6 +2753,10 @@ export const JapaneseNovelReaderModal: React.FC<
         ax,
         Math.round(target.scrollLeft),
         `${Math.round(target.clientWidth)}x${Math.round(target.clientHeight)}`,
+        // Total ukuran konten ikut jadi kunci: kalau layout reflow (font
+        // selesai load, tinggi viewport berubah, bab baru masuk window),
+        // scrollLeft bisa sama tapi halaman yang tampil sudah beda.
+        `${Math.round(target.scrollWidth)}x${Math.round(target.scrollHeight)}`,
         contentZoom,
         sig,
         artSig,
