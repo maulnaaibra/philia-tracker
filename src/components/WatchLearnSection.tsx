@@ -198,6 +198,7 @@ export const WatchLearnSection: React.FC = () => {
   const [tracks, setTracks] = useState<TranscriptTrackInfo[]>([]);
 
   const [currentTimeSec, setCurrentTimeSec] = useState(0);
+  const [videoDurationSec, setVideoDurationSec] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [transcriptQuery, setTranscriptQuery] = useState('');
   const [batchTranslating, setBatchTranslating] = useState(false);
@@ -478,6 +479,9 @@ export const WatchLearnSection: React.FC = () => {
               lastSavedSecRef.current = sec;
               setHistory(updateWatchProgress(activeVideo.videoId, sec));
             }
+          }
+          if (typeof data.info.duration === 'number' && data.info.duration > 0) {
+            setVideoDurationSec(data.info.duration);
           }
           if (typeof data.info.playerState === 'number') {
             setIsPlaying(data.info.playerState === 1);
@@ -1383,6 +1387,11 @@ export const WatchLearnSection: React.FC = () => {
                   ref={htmlVideoRef}
                   src={localVideoUrl}
                   controls
+                  onLoadedMetadata={(e) => {
+                    if (Number.isFinite(e.currentTarget.duration)) {
+                      setVideoDurationSec(e.currentTarget.duration);
+                    }
+                  }}
                   onTimeUpdate={(e) =>
                     setCurrentTimeSec(e.currentTarget.currentTime)
                   }
@@ -1548,28 +1557,47 @@ export const WatchLearnSection: React.FC = () => {
               </div>
             )}
 
-            {/* Scrubbable Cue Progress Bar */}
-            {activeVideo && activeVideo.cues.length > 0 && (
-              <div className="flex items-center gap-3 pt-1">
-                <span className="text-[11px] font-mono font-semibold text-slate-500 dark:text-slate-400 shrink-0 tabular-nums">
-                  {activeCueIndex >= 0 ? activeCueIndex + 1 : '–'} /{' '}
-                  {activeVideo.cues.length}
-                </span>
-                <input
-                  type="range"
-                  min={0}
-                  max={Math.max(0, activeVideo.cues.length - 1)}
-                  value={Math.max(0, activeCueIndex)}
-                  aria-label="Loncat ke baris subtitle"
-                  onChange={(e) => {
-                    const idx = Number(e.target.value);
-                    const target = activeVideo.cues[idx];
-                    if (target) seekToSeconds(target.startMs / 1000, isPlaying);
-                  }}
-                  className="flex-1 h-1.5 rounded-full accent-teal-500 bg-slate-200 dark:bg-slate-800 cursor-pointer"
-                />
-              </div>
-            )}
+            {/* Scrubbable Video Time Bar (matches YouTube 0:06 / 25:53) */}
+            {activeVideo && (() => {
+              const lastCueEndSec =
+                activeVideo.cues.length > 0
+                  ? Math.ceil(
+                      (activeVideo.cues[activeVideo.cues.length - 1].startMs +
+                        activeVideo.cues[activeVideo.cues.length - 1]
+                          .durationMs) /
+                        1000
+                    )
+                  : 0;
+              const totalDurSec = Math.max(
+                1,
+                Math.floor(
+                  videoDurationSec || activeVideo.durationSec || lastCueEndSec
+                )
+              );
+              const clampedCurSec = Math.min(
+                totalDurSec,
+                Math.max(0, Math.floor(currentTimeSec))
+              );
+              return (
+                <div className="flex items-center gap-3 pt-1">
+                  <span className="text-[11px] font-mono font-semibold text-slate-500 dark:text-slate-400 shrink-0 tabular-nums">
+                    {formatTimestamp(clampedCurSec)} /{' '}
+                    {formatTimestamp(totalDurSec)}
+                  </span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={totalDurSec}
+                    value={clampedCurSec}
+                    aria-label="Geser waktu video"
+                    onChange={(e) =>
+                      seekToSeconds(Number(e.target.value), isPlaying)
+                    }
+                    className="flex-1 h-1.5 rounded-full accent-teal-500 bg-slate-200 dark:bg-slate-800 cursor-pointer"
+                  />
+                </div>
+              );
+            })()}
 
             {/* Compact Playback Strip + Options Popover */}
             <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/80 dark:border-slate-800">
