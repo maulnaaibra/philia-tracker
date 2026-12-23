@@ -103,6 +103,19 @@ import {
   type WatchPracticeLog,
   type YouTubeSearchResult,
 } from '../lib/youtubeTranscript';
+import {
+  clearStoredYouTubeToken,
+  fetchMyYouTubeLikedVideos,
+  fetchMyYouTubePlaylists,
+  fetchMyYouTubeSubscriptions,
+  fetchPlaylistVideos,
+  loadStoredYouTubeToken,
+  saveStoredYouTubeToken,
+  startYouTubeOAuth,
+  type YouTubePlaylistItem,
+  type YouTubeSubscriptionItem,
+} from '../lib/youtubeApi';
+import { supabase } from '../lib/supabase';
 
 type SideTab = 'transcript' | 'media' | 'vocab' | 'drill';
 type DrillMode = 'menu' | 'dictation' | 'shadowing' | 'cloze';
@@ -231,6 +244,13 @@ export const WatchLearnSection: React.FC = () => {
   const [favChannels, setFavChannels] = useState<string[]>(() =>
     typeof window !== 'undefined' ? loadFavoriteChannels() : []
   );
+  // Official Google OAuth / YouTube Data API v3 state
+  const [ytToken, setYtToken] = useState<string>(() =>
+    typeof window !== 'undefined' ? loadStoredYouTubeToken() : ''
+  );
+  const [ytSubs, setYtSubs] = useState<YouTubeSubscriptionItem[]>([]);
+  const [ytPlaylists, setYtPlaylists] = useState<YouTubePlaylistItem[]>([]);
+  const [ytBusy, setYtBusy] = useState(false);
   const [aiTranscribing, setAiTranscribing] = useState(false);
   const [groqApiKey, setGroqApiKey] = useState<string>(() =>
     typeof window !== 'undefined' ? loadGroqApiKey() : ''
@@ -1009,6 +1029,138 @@ export const WatchLearnSection: React.FC = () => {
     }
   }, [favChannels, history, prefs.lang]);
 
+  // Capture Google OAuth provider_token when returning from "Hubungkan YouTube"
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => {
+      if (data.session?.provider_token) {
+        saveStoredYouTubeToken(data.session.provider_token);
+        setYtToken(data.session.provider_token);
+      }
+    });
+    const { data: sub } = supabase.auth.onAuthStateChange((_ev, session) => {
+      if (session?.provider_token) {
+        saveStoredYouTubeToken(session.provider_token);
+        setYtToken(session.provider_token);
+      }
+    });
+    return () => sub.subscription.unsubscribe();
+  }, []);
+
+  const handleConnectYouTube = useCallback(async () => {
+    setYtBusy(true);
+    try {
+      await startYouTubeOAuth();
+    } catch (err) {
+      setYtBusy(false);
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : 'Gagal memulai login Google YouTube.'
+      );
+    }
+  }, []);
+
+  const handleLoadYtLiked = useCallback(async () => {
+    if (!ytToken) {
+      await handleConnectYouTube();
+      return;
+    }
+    setSearching(true);
+    setBrowseError(null);
+    setActiveCategory('Disukai');
+    setBrowseQueryLabel('');
+    setBrowseMode(true);
+    try {
+      const items = await fetchMyYouTubeLikedVideos(ytToken);
+      setSearchResults(items);
+      if (items.length === 0) toast('Belum ada video yang disukai.');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Gagal memuat video disukai.';
+      setBrowseError(msg);
+      if (!loadStoredYouTubeToken()) setYtToken('');
+      toast.error(msg);
+    } finally {
+      setSearching(false);
+    }
+  }, [ytToken, handleConnectYouTube]);
+
+  const handleLoadYtSubscriptions = useCallback(async () => {
+    if (!ytToken) {
+      await handleConnectYouTube();
+      return;
+    }
+    setYtBusy(true);
+    setBrowseError(null);
+    setActiveCategory('Subscriptions');
+    setBrowseMode(true);
+    try {
+      const subs = await fetchMyYouTubeSubscriptions(ytToken);
+      setYtSubs(subs);
+      if (subs.length > 0) {
+        const merged = Array.from(
+          new Set([...favChannels, ...subs.slice(0, 8).map((s) => s.title)])
+        ).slice(0, 20);
+        setFavChannels(merged);
+        saveFavoriteChannels(merged);
+        toast.success(`${subs.length} channel disinkronkan dari YouTube!`);
+      } else {
+        toast('Tidak ditemukan subscription di akun YouTube ini.');
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Gagal memuat subscriptions.';
+      setBrowseError(msg);
+      if (!loadStoredYouTubeToken()) setYtToken('');
+      toast.error(msg);
+    } finally {
+      setYtBusy(false);
+    }
+  }, [ytToken, favChannels, handleConnectYouTube]);
+
+  const handleLoadYtPlaylists = useCallback(async () => {
+    if (!ytToken) {
+      await handleConnectYouTube();
+      return;
+    }
+    setYtBusy(true);
+    setBrowseError(null);
+    setActiveCategory('Playlist');
+    setBrowseMode(true);
+    try {
+      const pls = await fetchMyYouTubePlaylists(ytToken);
+      setYtPlaylists(pls);
+      if (pls.length === 0) toast('Belum ada playlist di akun YouTube ini.');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Gagal memuat playlist.';
+      setBrowseError(msg);
+      if (!loadStoredYouTubeToken()) setYtToken('');
+      toast.error(msg);
+    } finally {
+      setYtBusy(false);
+    }
+  }, [ytToken, handleConnectYouTube]);
+
+  const handleOpenYtPlaylist = useCallback(
+    async (pl: YouTubePlaylistItem) => {
+      if (!ytToken) return;
+      setSearching(true);
+      setBrowseError(null);
+      setBrowseQueryLabel(`Playlist: ${pl.title}`);
+      setActiveCategory('Playlist');
+      try {
+        const items = await fetchPlaylistVideos(ytToken, pl.playlistId);
+        setSearchResults(items);
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Gagal memuat isi playlist.';
+        setBrowseError(msg);
+        toast.error(msg);
+      } finally {
+        setSearching(false);
+      }
+    },
+    [ytToken]
+  );
+
   // Auto-load YouTube-style Beranda feed when opening Video Immersion
   useEffect(() => {
     if (initialFeedLoadedRef.current) return;
@@ -1641,6 +1793,41 @@ export const WatchLearnSection: React.FC = () => {
 
           <button
             type="button"
+            disabled={ytBusy}
+            onClick={() => {
+              if (ytToken) {
+                clearStoredYouTubeToken();
+                setYtToken('');
+                setYtSubs([]);
+                setYtPlaylists([]);
+                toast.success('Akun YouTube diputuskan.');
+              } else {
+                void handleConnectYouTube();
+              }
+            }}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-bold border cursor-pointer transition ${
+              ytToken
+                ? 'bg-red-500/15 border-red-500/40 text-red-500 dark:text-red-400 hover:bg-red-500/25'
+                : 'bg-red-600 hover:bg-red-500 border-red-600 text-white'
+            }`}
+            title={
+              ytToken
+                ? 'Klik untuk memutuskan koneksi YouTube'
+                : 'Login Google resmi untuk akses Subscriptions, Video Disukai, & Playlist YouTube'
+            }
+          >
+            {ytBusy ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Play className="w-3 h-3 fill-current" />
+            )}
+            <span className="hidden sm:inline">
+              {ytToken ? 'YT Terhubung' : 'Login YouTube'}
+            </span>
+          </button>
+
+          <button
+            type="button"
             disabled={dictInstalling || isJitendexReady}
             onClick={() => void handleInstallJitendex()}
             className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-bold border cursor-pointer ${
@@ -1786,6 +1973,43 @@ export const WatchLearnSection: React.FC = () => {
                   ★ Untuk Kamu
                 </button>
               )}
+              {ytToken && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => void handleLoadYtSubscriptions()}
+                    className={`rounded-full px-3.5 py-1.5 text-xs font-bold border transition cursor-pointer ${
+                      activeCategory === 'Subscriptions'
+                        ? 'bg-red-600 border-red-600 text-white shadow-sm'
+                        : 'bg-red-500/10 border-red-500/30 text-red-500 dark:text-red-400 hover:bg-red-500/20'
+                    }`}
+                  >
+                    Subscriptions
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleLoadYtLiked()}
+                    className={`rounded-full px-3.5 py-1.5 text-xs font-bold border transition cursor-pointer ${
+                      activeCategory === 'Disukai'
+                        ? 'bg-red-600 border-red-600 text-white shadow-sm'
+                        : 'bg-red-500/10 border-red-500/30 text-red-500 dark:text-red-400 hover:bg-red-500/20'
+                    }`}
+                  >
+                    Disukai
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleLoadYtPlaylists()}
+                    className={`rounded-full px-3.5 py-1.5 text-xs font-bold border transition cursor-pointer ${
+                      activeCategory === 'Playlist'
+                        ? 'bg-red-600 border-red-600 text-white shadow-sm'
+                        : 'bg-red-500/10 border-red-500/30 text-red-500 dark:text-red-400 hover:bg-red-500/20'
+                    }`}
+                  >
+                    Playlist
+                  </button>
+                </>
+              )}
               {QUICK_YT_CATEGORIES.map((cat) => {
                 const isActive = activeCategory === cat.label;
                 return (
@@ -1840,6 +2064,50 @@ export const WatchLearnSection: React.FC = () => {
               Muat ulang
             </button>
           </div>
+
+          {/* Personal YouTube Playlists picker when Playlist tab active */}
+          {activeCategory === 'Playlist' && ytPlaylists.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {ytPlaylists.map((pl) => (
+                <button
+                  key={pl.playlistId}
+                  type="button"
+                  onClick={() => void handleOpenYtPlaylist(pl)}
+                  className="inline-flex items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/80 hover:border-red-500/50 px-3 py-1.5 text-xs font-semibold cursor-pointer"
+                >
+                  <span className="truncate max-w-[180px]">{pl.title}</span>
+                  <span className="text-[10px] font-mono text-slate-400">
+                    {pl.itemCount}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* Personal YouTube Subscriptions strip */}
+          {activeCategory === 'Subscriptions' && ytSubs.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {ytSubs.map((s) => (
+                <button
+                  key={s.channelId}
+                  type="button"
+                  onClick={() =>
+                    void handleSearchYouTube(s.title, { openHome: true })
+                  }
+                  className="inline-flex items-center gap-2 rounded-full border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/80 hover:border-red-500/50 pl-1 pr-3 py-1 text-xs font-semibold cursor-pointer"
+                >
+                  {s.thumbnailUrl && (
+                    <img
+                      src={s.thumbnailUrl}
+                      alt=""
+                      className="w-5 h-5 rounded-full object-cover"
+                    />
+                  )}
+                  <span className="truncate max-w-[140px]">{s.title}</span>
+                </button>
+              ))}
+            </div>
+          )}
 
           {/* Followed channels strip */}
           {favChannels.length > 0 && (
