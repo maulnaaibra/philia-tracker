@@ -681,6 +681,14 @@ export const WatchLearnSection: React.FC = () => {
       ? activeVideo.cues[activeCueIndex]
       : activeVideo?.cues[0] ?? null;
 
+  const hasWordTimings = useMemo(() => {
+    if (!activeVideo || activeVideo.cues.length === 0) return false;
+    const withWords = activeVideo.cues.filter(
+      (c) => Array.isArray(c.words) && c.words.length > 0
+    ).length;
+    return withWords / activeVideo.cues.length >= 0.2;
+  }, [activeVideo]);
+
   useEffect(() => {
     if (!activeVideo || !isPlaying) return;
     if (
@@ -2664,6 +2672,32 @@ export const WatchLearnSection: React.FC = () => {
                     <span className="text-slate-400 font-sans">
                       · {activeCueIndex + 1}/{activeVideo.cues.length}
                     </span>
+                    {hasWordTimings ? (
+                      <span
+                        title="Subtitle memiliki timestamp per-kata asli (YouTube ASR / AI Whisper)"
+                        className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-sans font-bold text-emerald-500 dark:text-emerald-300"
+                      >
+                        <Sparkles className="w-2.5 h-2.5" />
+                        Sync Akurat
+                      </span>
+                    ) : (
+                      !activeVideo.videoId.startsWith('local-') && (
+                        <button
+                          type="button"
+                          disabled={aiTranscribing}
+                          onClick={() => void handleAiTranscribe()}
+                          title="Subtitle ini manual (tanpa timestamp per kata). Klik untuk sinkronisasi kata otomatis via AI Groq Whisper (gratis, dukung video panjang)."
+                          className="inline-flex items-center gap-1 rounded-full bg-violet-500/15 hover:bg-violet-500/25 border border-violet-500/40 px-2 py-0.5 text-[10px] font-sans font-bold text-violet-600 dark:text-violet-300 disabled:opacity-60 cursor-pointer transition"
+                        >
+                          {aiTranscribing ? (
+                            <Loader2 className="w-2.5 h-2.5 animate-spin" />
+                          ) : (
+                            <Sparkles className="w-2.5 h-2.5" />
+                          )}
+                          {aiTranscribing ? 'Menyinkronkan AI...' : 'Sinkronkan Kata (AI)'}
+                        </button>
+                      )
+                    )}
                   </span>
                   <div className="flex items-center gap-1.5">
                     <button

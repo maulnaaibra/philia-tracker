@@ -2736,84 +2736,183 @@ async function handleRequest(req, res) {
       if (files.length === 0) {
         throw new Error('File audio tidak ditemukan setelah unduhan.');
       }
-      const audioPath = path.join(tmpDir, files[0]);
-      const audioStat = fs.statSync(audioPath);
-      if (audioStat.size > 24.5 * 1024 * 1024) {
-        throw new Error(
-          `Ukuran audio terlalu besar (${(audioStat.size / 1048576).toFixed(1)} MB > batas 24.5 MB Groq gratis). Coba video yang lebih pendek (<25 menit).`
-        );
+      let audioPath = path.join(tmpDir, files[0]);
+      let audioStat = fs.statSync(audioPath);
+
+      const runFfmpeg = (args) =>
+        new Promise((resolve, reject) => {
+          const child = spawn('ffmpeg', args, { windowsHide: true });
+          let stderr = '';
+          child.stderr.on('data', (d) => {
+            stderr += String(d);
+          });
+          child.on('error', () => {
+            reject(
+              new Error(
+                'File audio >23 MB dan ffmpeg tidak ditemukan. Pasang dengan: winget install Gyan.FFmpeg'
+              )
+            );
+          });
+          child.on('close', (code) => {
+            if (code === 0) resolve();
+            else
+              reject(
+                new Error(
+                  `ffmpeg gagal mengompres audio (exit ${code}): ${stderr.slice(-220)}`
+                )
+              );
+          });
+        });
+
+      // Compress long videos (e.g. 60-min podcasts) to mono 16kHz 32kbps MP3 (~0.24 MB/min)
+      // so they fit comfortably under Groq Whisper's 25 MB free-tier upload limit.
+      const MAX_UPLOAD_BYTES = 23 * 1024 * 1024;
+      if (audioStat.size > MAX_UPLOAD_BYTES) {
+        const compressedPath = path.join(tmpDir, 'compressed.mp3');
+        await runFfmpeg([
+          '-y',
+          '-i',
+          audioPath,
+          '-vn',
+          '-ac',
+          '1',
+          '-ar',
+          '16000',
+          '-b:a',
+          '32k',
+          compressedPath,
+        ]);
+        audioPath = compressedPath;
+        audioStat = fs.statSync(audioPath);
       }
 
-      const audioBuffer = fs.readFileSync(audioPath);
-      const ext = path.extname(audioPath).toLowerCase();
-      const mime =
-        ext === '.webm'
-          ? 'audio/webm'
-          : ext === '.mp3'
-            ? 'audio/mpeg'
-            : ext === '.opus'
-              ? 'audio/ogg'
-              : 'audio/mp4';
-
-      const form = new FormData();
-      form.append('file', new Blob([audioBuffer], { type: mime }), files[0]);
-      form.append('model', 'whisper-large-v3-turbo');
-      form.append('response_format', 'verbose_json');
-      form.append('timestamp_granularities[]', 'segment');
-      form.append('timestamp_granularities[]', 'word');
-      if (langPref === 'ja' || langPref === 'en') {
-        form.append('language', langPref);
-      }
-
-      const groqRes = await fetch(
-        'https://api.groq.com/openai/v1/audio/transcriptions',
-        {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${groqKey}` },
-          body: form,
+      // If still >23 MB (e.g. 2+ hour podcast), split into 20-minute chunks.
+      let chunkPaths = [audioPath];
+      if (audioStat.size > MAX_UPLOAD_BYTES) {
+        const chunkPattern = path.join(tmpDir, 'chunk_%03d.mp3');
+        await runFfmpeg([
+          '-y',
+          '-i',
+          audioPath,
+          '-f',
+          'segment',
+          '-segment_time',
+          '1200',
+          '-c',
+          'copy',
+          chunkPattern,
+        ]);
+        chunkPaths = fs
+          .readdirSync(tmpDir)
+          .filter((f) => /^chunk_\d+\.mp3$/.test(f))
+          .sort()
+          .map((f) => path.join(tmpDir, f));
+        if (chunkPaths.length === 0) {
+          throw new Error('Gagal memecah file audio panjang.');
         }
-      );
-      if (!groqRes.ok) {
-        const errText = await groqRes.text();
-        throw new Error(
-          `Groq Whisper HTTP ${groqRes.status}: ${errText.slice(0, 220)}`
-        );
       }
-      const groqJson = await groqRes.json();
-      const allWords = Array.isArray(groqJson.words) ? groqJson.words : [];
-      const segments = Array.isArray(groqJson.segments) ? groqJson.segments : [];
-      const cues = segments
-        .map((seg, idx) => {
-          const startMs = Math.max(0, Math.round(Number(seg.start || 0) * 1000));
-          const endMs = Math.max(
-            startMs + 400,
+
+      const cues = [];
+      let offsetMs = 0;
+
+      for (const chunkFile of chunkPaths) {
+        const audioBuffer = fs.readFileSync(chunkFile);
+        const ext = path.extname(chunkFile).toLowerCase();
+        const mime =
+          ext === '.webm'
+            ? 'audio/webm'
+            : ext === '.mp3'
+              ? 'audio/mpeg'
+              : ext === '.opus'
+                ? 'audio/ogg'
+                : 'audio/mp4';
+
+        const form = new FormData();
+        form.append(
+          'file',
+          new Blob([audioBuffer], { type: mime }),
+          path.basename(chunkFile)
+        );
+        form.append('model', 'whisper-large-v3-turbo');
+        form.append('response_format', 'verbose_json');
+        form.append('timestamp_granularities[]', 'segment');
+        form.append('timestamp_granularities[]', 'word');
+        if (langPref === 'ja' || langPref === 'en') {
+          form.append('language', langPref);
+        }
+
+        const groqRes = await fetch(
+          'https://api.groq.com/openai/v1/audio/transcriptions',
+          {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${groqKey}` },
+            body: form,
+          }
+        );
+        if (!groqRes.ok) {
+          const errText = await groqRes.text();
+          throw new Error(
+            `Groq Whisper HTTP ${groqRes.status}: ${errText.slice(0, 220)}`
+          );
+        }
+        const groqJson = await groqRes.json();
+        const allWords = Array.isArray(groqJson.words) ? groqJson.words : [];
+        const segments = Array.isArray(groqJson.segments)
+          ? groqJson.segments
+          : [];
+
+        for (const seg of segments) {
+          const segStartLocalMs = Math.max(
+            0,
+            Math.round(Number(seg.start || 0) * 1000)
+          );
+          const segEndLocalMs = Math.max(
+            segStartLocalMs + 400,
             Math.round(Number(seg.end || 0) * 1000)
           );
           const text = String(seg.text || '').trim();
-          if (!text) return null;
+          if (!text) continue;
+          const startMs = offsetMs + segStartLocalMs;
+          const endMs = offsetMs + segEndLocalMs;
           const segWords = allWords
             .filter((w) => {
               const ws = Number(w.start || 0) * 1000;
-              return ws >= startMs - 150 && ws <= endMs + 150;
+              return ws >= segStartLocalMs - 150 && ws <= segEndLocalMs + 150;
             })
-            .map((w) => ({
-              text: String(w.word || '').trim(),
-              startMs: Math.max(startMs, Math.round(Number(w.start || 0) * 1000)),
-              endMs: Math.max(
-                startMs + 80,
-                Math.round(Number(w.end || 0) * 1000)
-              ),
-            }))
+            .map((w) => {
+              const wStart = Math.max(
+                startMs,
+                offsetMs + Math.round(Number(w.start || 0) * 1000)
+              );
+              const wEnd = Math.max(
+                wStart + 80,
+                offsetMs + Math.round(Number(w.end || 0) * 1000)
+              );
+              return {
+                text: String(w.word || '').trim(),
+                startMs: wStart,
+                endMs: wEnd,
+              };
+            })
             .filter((w) => w.text.length > 0);
-          return {
-            id: `ai-${videoId}-${idx}-${startMs}`,
+          cues.push({
+            id: `ai-${videoId}-${cues.length}-${startMs}`,
             startMs,
             durationMs: Math.max(400, endMs - startMs),
             text,
             ...(segWords.length > 0 ? { words: segWords } : {}),
-          };
-        })
-        .filter(Boolean);
+          });
+        }
+
+        const chunkDurSec = Number(groqJson.duration || 0);
+        if (chunkDurSec > 0) {
+          offsetMs += Math.round(chunkDurSec * 1000);
+        } else if (segments.length > 0) {
+          offsetMs += Math.round(
+            Number(segments[segments.length - 1].end || 0) * 1000
+          );
+        }
+      }
 
       sendJson(req, res, 200, {
         ok: true,
