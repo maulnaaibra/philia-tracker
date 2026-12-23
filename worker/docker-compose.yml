@@ -5,5 +5,7 @@ services:
     restart: unless-stopped
     env_file:
       - .env
+    volumes:
+      - /home/ibrauhuy/novel-library-storage:/data/novel-library
     ports:
       - "127.0.0.1:8787:8787"

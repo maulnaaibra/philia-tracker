@@ -22,6 +22,27 @@ const DAILY_LIMIT_PER_USER = Math.max(
 );
 const MAX_VIDEO_SEC = Math.max(300, Number(process.env.MAX_VIDEO_SEC || 1800)); // 30 min default (matches Groq ASH)
 const MAX_UPLOAD_BYTES = 23 * 1024 * 1024;
+const NOVEL_STORAGE_ROOT = path.resolve(
+  process.env.NOVEL_STORAGE_ROOT || '/data/novel-library'
+);
+const MAX_NOVEL_FILE_BYTES = 12 * 1024 * 1024;
+
+function safeNovelPath(userId, relPath) {
+  if (!/^[0-9a-f-]{36}$/i.test(userId)) return null;
+  const cleanRel = String(relPath || '').replace(/^\/+/, '');
+  if (!cleanRel || cleanRel.includes('..') || cleanRel.includes('\\')) return null;
+  if (
+    !/^(manifest\.json|books\/[A-Za-z0-9._-]+\.json|books\/parts\/[A-Za-z0-9._-]+\.json)$/.test(
+      cleanRel
+    )
+  ) {
+    return null;
+  }
+  const userRoot = path.join(NOVEL_STORAGE_ROOT, userId);
+  const resolved = path.resolve(userRoot, cleanRel);
+  if (!resolved.startsWith(userRoot + path.sep)) return null;
+  return { userRoot, resolved, cleanRel };
+}
 
 const ALLOWED_ORIGINS = new Set(
   (
@@ -45,7 +66,7 @@ function corsHeaders(req) {
   return {
     'Access-Control-Allow-Origin': allow,
     'Access-Control-Allow-Headers': 'authorization, content-type, apikey',
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, PUT, POST, DELETE, OPTIONS',
     'Access-Control-Max-Age': '600',
     Vary: 'Origin',
   };
@@ -349,8 +370,89 @@ const server = http.createServer(async (req, res) => {
       busy: activeJob,
       dailyLimitPerUser: DAILY_LIMIT_PER_USER,
       maxVideoSec: MAX_VIDEO_SEC,
+      novelStorage: fs.existsSync(NOVEL_STORAGE_ROOT),
     });
     return;
+  }
+
+  // Self-hosted Novel Library Storage (strict Supabase JWT, scoped strictly to user.id folder)
+  if (reqPath === '/novel-library/list' && req.method === 'GET') {
+    const user = await verifySupabaseUser(req);
+    if (!user) {
+      sendJson(req, res, 401, { ok: false, error: 'Unauthorized' });
+      return;
+    }
+    const u = new URL(req.url || '/', `http://127.0.0.1:${PORT}`);
+    const folder = u.searchParams.get('folder') || 'books';
+    if (folder !== 'books' && folder !== 'books/parts') {
+      sendJson(req, res, 400, { ok: false, error: 'Invalid folder' });
+      return;
+    }
+    const targetDir = path.join(NOVEL_STORAGE_ROOT, user.id, folder);
+    try {
+      const entries = fs.existsSync(targetDir)
+        ? fs
+            .readdirSync(targetDir)
+            .filter((n) => n.endsWith('.json'))
+            .map((name) => {
+              const st = fs.statSync(path.join(targetDir, name));
+              return { name, updated_at: st.mtime.toISOString(), size: st.size };
+            })
+            .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
+        : [];
+      sendJson(req, res, 200, { ok: true, items: entries });
+    } catch (err) {
+      sendJson(req, res, 500, { ok: false, error: String(err?.message || err) });
+    }
+    return;
+  }
+
+  if (reqPath.startsWith('/novel-library/file/')) {
+    const user = await verifySupabaseUser(req);
+    if (!user) {
+      sendJson(req, res, 401, { ok: false, error: 'Unauthorized' });
+      return;
+    }
+    const rel = decodeURIComponent(reqPath.slice('/novel-library/file/'.length));
+    const safe = safeNovelPath(user.id, rel);
+    if (!safe) {
+      sendJson(req, res, 400, { ok: false, error: 'Invalid path' });
+      return;
+    }
+    if (req.method === 'GET') {
+      if (!fs.existsSync(safe.resolved)) {
+        sendJson(req, res, 404, { ok: false, error: 'Not found' });
+        return;
+      }
+      res.writeHead(200, {
+        ...corsHeaders(req),
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'no-store',
+      });
+      fs.createReadStream(safe.resolved).pipe(res);
+      return;
+    }
+    if (req.method === 'PUT') {
+      try {
+        const bodyStr = await readBody(req, MAX_NOVEL_FILE_BYTES);
+        JSON.parse(bodyStr); // ensure valid JSON
+        fs.mkdirSync(path.dirname(safe.resolved), { recursive: true });
+        fs.writeFileSync(safe.resolved, bodyStr, 'utf8');
+        sendJson(req, res, 200, { ok: true, path: safe.cleanRel });
+      } catch (err) {
+        sendJson(req, res, 400, { ok: false, error: String(err?.message || err) });
+      }
+      return;
+    }
+    if (req.method === 'DELETE') {
+      try {
+        if (fs.existsSync(safe.resolved)) fs.unlinkSync(safe.resolved);
+        sendJson(req, res, 200, { ok: true });
+      } catch (err) {
+        sendJson(req, res, 500, { ok: false, error: String(err?.message || err) });
+      }
+      return;
+    }
   }
 
   if (req.method === 'POST' && reqPath === '/youtube-ai-transcribe') {

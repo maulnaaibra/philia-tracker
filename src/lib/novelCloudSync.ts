@@ -28,6 +28,141 @@ import { LIBRARY_DATA_CHANGED_EVENT } from './mediaCinematicDetails';
  */
 
 const BUCKET = 'novel-library';
+const NOVEL_SERVER_URL = (
+  (import.meta.env.VITE_AI_SYNC_WORKER_URL as string | undefined) ||
+  'https://ibrauhuy-1.tailabb513.ts.net'
+)
+  .trim()
+  .replace(/\/+$/, '');
+
+function stripUserPrefix(fullPath: string): string {
+  // Server derives userId strictly from verified Supabase JWT, so strip `<uuid>/`.
+  return fullPath.replace(/^[0-9a-f-]{36}\//i, '');
+}
+
+async function getAuthHeader(): Promise<Record<string, string>> {
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+// Drop-in Supabase Storage adapter backed by self-hosted Home Server storage.
+const novelBucket = {
+  async upload(
+    fullPath: string,
+    blob: Blob,
+    _opts?: { upsert?: boolean; contentType?: string; cacheControl?: string }
+  ): Promise<{ data: { path: string } | null; error: { message: string; status?: number } | null }> {
+    try {
+      const rel = stripUserPrefix(fullPath);
+      const auth = await getAuthHeader();
+      if (!auth.Authorization) {
+        return { data: null, error: { message: 'Belum login akun Philia.', status: 401 } };
+      }
+      const res = await fetch(
+        `${NOVEL_SERVER_URL}/novel-library/file/${encodeURIComponent(rel)}`,
+        {
+          method: 'PUT',
+          headers: { ...auth, 'Content-Type': 'application/json' },
+          body: blob,
+        }
+      );
+      if (!res.ok) {
+        return {
+          data: null,
+          error: { message: `Home server upload HTTP ${res.status}`, status: res.status },
+        };
+      }
+      return { data: { path: rel }, error: null };
+    } catch (err) {
+      return {
+        data: null,
+        error: { message: err instanceof Error ? err.message : 'Upload gagal.' },
+      };
+    }
+  },
+  async download(
+    fullPath: string
+  ): Promise<{ data: Blob | null; error: { message: string; status?: number; statusCode?: number } | null }> {
+    try {
+      const rel = stripUserPrefix(fullPath);
+      const auth = await getAuthHeader();
+      if (!auth.Authorization) {
+        return { data: null, error: { message: 'Belum login akun Philia.', status: 401 } };
+      }
+      const res = await fetch(
+        `${NOVEL_SERVER_URL}/novel-library/file/${encodeURIComponent(rel)}`,
+        { method: 'GET', headers: auth }
+      );
+      if (!res.ok) {
+        return {
+          data: null,
+          error: {
+            message: res.status === 404 ? 'Not found' : `Home server HTTP ${res.status}`,
+            status: res.status,
+            statusCode: res.status,
+          },
+        };
+      }
+      return { data: await res.blob(), error: null };
+    } catch (err) {
+      return {
+        data: null,
+        error: { message: err instanceof Error ? err.message : 'Download gagal.' },
+      };
+    }
+  },
+  async list(
+    prefix: string,
+    _opts?: { limit?: number; sortBy?: { column: string; order: string } }
+  ): Promise<{ data: Array<{ name: string; updated_at: string; created_at: string }> | null; error: { message: string } | null }> {
+    try {
+      const folder = stripUserPrefix(prefix).replace(/\/+$/, '');
+      const auth = await getAuthHeader();
+      if (!auth.Authorization) {
+        return { data: [], error: { message: 'Belum login akun Philia.' } };
+      }
+      const res = await fetch(
+        `${NOVEL_SERVER_URL}/novel-library/list?folder=${encodeURIComponent(folder)}`,
+        { method: 'GET', headers: auth }
+      );
+      if (!res.ok) {
+        return { data: [], error: { message: `List HTTP ${res.status}` } };
+      }
+      const json = (await res.json()) as {
+        items?: Array<{ name: string; updated_at: string }>;
+      };
+      const items = (json.items || []).map((i) => ({
+        name: i.name,
+        updated_at: i.updated_at,
+        created_at: i.updated_at,
+      }));
+      return { data: items, error: null };
+    } catch (err) {
+      return {
+        data: [],
+        error: { message: err instanceof Error ? err.message : 'List gagal.' },
+      };
+    }
+  },
+  async remove(fullPaths: string[]): Promise<{ error: null }> {
+    try {
+      const auth = await getAuthHeader();
+      if (!auth.Authorization) return { error: null };
+      for (const fp of fullPaths) {
+        const rel = stripUserPrefix(fp);
+        await fetch(
+          `${NOVEL_SERVER_URL}/novel-library/file/${encodeURIComponent(rel)}`,
+          { method: 'DELETE', headers: auth }
+        ).catch(() => {});
+      }
+    } catch {
+      // non-fatal
+    }
+    return { error: null };
+  },
+};
+void BUCKET;
 const MANIFEST_NAME = 'manifest.json';
 const CLOUD_COMPRESS_TRIGGER_BYTES = 4.5 * 1024 * 1024;
 const CLOUD_CHUNK_TARGET_BYTES = 3.4 * 1024 * 1024;
@@ -177,7 +312,7 @@ async function uploadJsonResilient(
   const blob = new Blob([jsonString], { type: 'application/json' });
   const primaryPath = makePath(preferredFileName);
 
-  const attempt1 = await supabase.storage.from(BUCKET).upload(primaryPath, blob, {
+  const attempt1 = await novelBucket.upload(primaryPath, blob, {
     upsert: true,
     contentType: 'application/json',
     cacheControl: '0',
@@ -188,11 +323,11 @@ async function uploadJsonResilient(
 
   // Fallback 1: hapus dulu lalu INSERT baru (aman jika policy UPDATE belum terpasang)
   try {
-    await supabase.storage.from(BUCKET).remove([primaryPath]);
+    await novelBucket.remove([primaryPath]);
   } catch {
     // lanjut cek insert / versioned fallback
   }
-  const attempt2 = await supabase.storage.from(BUCKET).upload(primaryPath, blob, {
+  const attempt2 = await novelBucket.upload(primaryPath, blob, {
     upsert: false,
     contentType: 'application/json',
     cacheControl: '0',
@@ -205,8 +340,7 @@ async function uploadJsonResilient(
   if (allowVersionedFallback) {
     const stem = preferredFileName.replace(/\.json$/i, '');
     const versionedName = `${stem}-${Date.now().toString(36)}.json`;
-    const attempt3 = await supabase.storage
-      .from(BUCKET)
+    const attempt3 = await novelBucket
       .upload(makePath(versionedName), blob, {
         upsert: false,
         contentType: 'application/json',
@@ -311,8 +445,7 @@ async function readManifest(userId: string): Promise<{
   notFound: boolean;
 }> {
   try {
-    const { data, error } = await supabase.storage
-      .from(BUCKET)
+    const { data, error } = await novelBucket
       .download(manifestPath(userId));
     if (error) {
       if (isObjectNotFoundError(error)) {
@@ -352,8 +485,7 @@ async function listRemoteBookFiles(
   userId: string
 ): Promise<Array<{ name: string; updatedAtMs: number; baseHash: string | null }>> {
   try {
-    const { data, error } = await supabase.storage
-      .from(BUCKET)
+    const { data, error } = await novelBucket
       .list(`${userId}/books`, {
         limit: 200,
         sortBy: { column: 'updated_at', order: 'desc' },
@@ -480,15 +612,14 @@ async function uploadBook(
   // Bersihkan part lama/duplikat untuk buku ini supaya kuota Storage tetap kecil.
   try {
     const keepSet = new Set(partFiles);
-    const { data: existingParts } = await supabase.storage
-      .from(BUCKET)
+    const { data: existingParts } = await novelBucket
       .list(`${userId}/books/parts`, { limit: 1000 });
     const stalePaths = (existingParts || [])
       .map((item) => item?.name || '')
       .filter((name) => name.startsWith(`${baseHash}-`) && name.endsWith('.json') && !keepSet.has(name))
       .map((name) => bookPartPath(userId, name));
     for (let i = 0; i < stalePaths.length; i += 100) {
-      await supabase.storage.from(BUCKET).remove(stalePaths.slice(i, i + 100));
+      await novelBucket.remove(stalePaths.slice(i, i + 100));
     }
   } catch {
     // non-fatal cleanup
@@ -530,8 +661,7 @@ async function downloadBook(
         await Promise.all(
           slice.map(async (partFile, offset) => {
             const idx = i + offset;
-            const res = await supabase.storage
-              .from(BUCKET)
+            const res = await novelBucket
               .download(bookPartPath(userId, partFile));
             if (res.error || !res.data) {
               throw new Error(`Part ${idx} gagal diunduh`);
@@ -805,8 +935,7 @@ export async function deleteNovelFromCloud(
     const partsToDelete: string[] = [];
     for (const file of filesToDelete) {
       try {
-        const { data } = await supabase.storage
-          .from(BUCKET)
+        const { data } = await novelBucket
           .download(bookPath(userId, file));
         if (data) {
           const parsed = JSON.parse(await data.text()) as Partial<CloudBookV2IndexPayload>;
@@ -824,7 +953,7 @@ export async function deleteNovelFromCloud(
       ...partsToDelete,
     ];
     if (paths.length > 0) {
-      await supabase.storage.from(BUCKET).remove(paths);
+      await novelBucket.remove(paths);
     }
 
     if (ok) {
@@ -1076,8 +1205,7 @@ export function syncNovelsWithCloud(
           for (const entry of stale) {
             if (entry.file !== file) {
               try {
-                await supabase.storage
-                  .from(BUCKET)
+                await novelBucket
                   .remove([bookPath(userId, entry.file)]);
               } catch {
                 // ignore cleanup errors if DELETE policy missing
