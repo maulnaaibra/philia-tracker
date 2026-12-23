@@ -1551,6 +1551,67 @@ export const WatchLearnSection: React.FC = () => {
         ? wordRanges.find((r) => nowMs >= r.startMs && nowMs < r.endMs) ?? null
         : null;
 
+    // For English / Latin subtitles (no Japanese characters), split cleanly by
+    // whitespace so every word highlights accurately with speaker timestamps
+    // and punctuation stays attached naturally ("shave," not "shave ,").
+    const hasJapaneseChars = /[\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FAF]/.test(
+      cue.text
+    );
+    if (!hasJapaneseChars) {
+      const words = cue.text.split(/\s+/).filter(Boolean);
+      let cursor = 0;
+      return words.map((word, idx) => {
+        const pos = cue.text.indexOf(word, cursor);
+        const startChar = pos >= 0 ? pos : cursor;
+        const endChar = startChar + word.length;
+        cursor = endChar;
+
+        const isSpeakingNow =
+          Boolean(activeWordWindow) &&
+          endChar > activeWordWindow!.startChar &&
+          startChar < activeWordWindow!.endChar;
+
+        return (
+          <button
+            key={`${mode}-${cue.id}-en-${idx}`}
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              if ('speechSynthesis' in window) {
+                window.speechSynthesis.cancel();
+                const u = new SpeechSynthesisUtterance(word);
+                u.lang = 'en-US';
+                u.rate = 0.95;
+                window.speechSynthesis.speak(u);
+              }
+            }}
+            style={{
+              color: isSpeakingNow
+                ? highlightHex
+                : isDarkMode
+                  ? '#f1f5f9'
+                  : '#0f172a',
+              backgroundColor: isSpeakingNow
+                ? `${highlightHex}28`
+                : 'transparent',
+              borderBottom: isSpeakingNow
+                ? `2px solid ${highlightHex}`
+                : '2px solid transparent',
+              textShadow:
+                isSpeakingNow && isDarkMode
+                  ? `0 0 10px ${highlightHex}40`
+                  : 'none',
+            }}
+            className={`inline-flex items-baseline rounded px-1 mr-1 transition-all duration-100 cursor-pointer hover:opacity-90 ${
+              isSpeakingNow ? 'font-bold' : ''
+            } ${mode === 'caption' ? 'leading-[1.75]' : 'leading-[1.6]'}`}
+          >
+            {word}
+          </button>
+        );
+      });
+    }
+
     let charCursor = 0;
     return tokens.map((tok, i) => {
       const tokStart = charCursor;
