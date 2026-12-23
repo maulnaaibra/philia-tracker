@@ -51,9 +51,14 @@ import {
   type VocabStatus,
 } from '../lib/vocabTrackerStore';
 import {
+  DICT_UPDATED_EVENT,
+  ensureBuiltinDictionaries,
+  listInstalledDictionaries,
   loadDictPrefs,
   lookupWordInDictionaries,
+  type DictImportProgress,
   type DictLookupResult,
+  type InstalledDictionary,
 } from '../lib/yomitanDictStore';
 import {
   DEFAULT_WATCH_PREFS,
@@ -247,6 +252,13 @@ export const WatchLearnSection: React.FC = () => {
     null
   );
   const [selectedTokenKey, setSelectedTokenKey] = useState<string | null>(null);
+  const [installedDicts, setInstalledDicts] = useState<InstalledDictionary[]>(
+    []
+  );
+  const [dictInstalling, setDictInstalling] = useState(false);
+  const [dictProgress, setDictProgress] = useState<DictImportProgress | null>(
+    null
+  );
 
   // Practice modes (Dikte / Shadowing / Kuis isian)
   const [practiceMode, setPracticeMode] = useState<PracticeMode>('menu');
@@ -303,6 +315,70 @@ export const WatchLearnSection: React.FC = () => {
     return () =>
       window.removeEventListener(VOCAB_CHANGED_EVENT, onVocabChanged);
   }, []);
+
+  // Track installed Yomitan dictionaries (Jitendex JP-ID 2026.12.21.0)
+  const refreshInstalledDicts = useCallback(async () => {
+    try {
+      const list = await listInstalledDictionaries();
+      setInstalledDicts(list);
+    } catch {
+      // ignore IndexedDB unavailable
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshInstalledDicts();
+    const onDictUpdated = () => {
+      void refreshInstalledDicts();
+    };
+    window.addEventListener(DICT_UPDATED_EVENT, onDictUpdated);
+    return () => window.removeEventListener(DICT_UPDATED_EVENT, onDictUpdated);
+  }, [refreshInstalledDicts]);
+
+  const jitendexInstalled = useMemo(
+    () =>
+      installedDicts.find(
+        (d) => d.title.trim().toLowerCase() === 'jitendex jp-id'
+      ) ?? null,
+    [installedDicts]
+  );
+  const isJitendexUpToDate =
+    Boolean(jitendexInstalled) &&
+    jitendexInstalled?.revision === '2026.12.21.0';
+
+  const handleInstallBuiltinDicts = useCallback(async () => {
+    if (dictInstalling) return;
+    setDictInstalling(true);
+    setDictProgress({
+      phase: 'reading',
+      message: 'Menyiapkan Jitendex JP-ID 2026.12.21.0...',
+      pct: 1,
+      entriesSoFar: 0,
+    });
+    try {
+      const installed = await ensureBuiltinDictionaries(
+        (p) => setDictProgress(p),
+        { force: true }
+      );
+      await refreshInstalledDicts();
+      if (installed.length > 0) {
+        toast.success(
+          `Kamus ${installed.map((d) => d.title).join(', ')} siap dipakai!`
+        );
+      } else {
+        toast.success('Jitendex JP-ID 2026.12.21.0 sudah aktif.');
+      }
+    } catch (err) {
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : 'Gagal memasang kamus Jitendex JP-ID.'
+      );
+    } finally {
+      setDictInstalling(false);
+      setDictProgress(null);
+    }
+  }, [dictInstalling, refreshInstalledDicts]);
 
   // Practice time tracker when user is in any active practice mode
   useEffect(() => {
@@ -1490,13 +1566,37 @@ export const WatchLearnSection: React.FC = () => {
                   </div>
                 )}
 
-                {/* JLPT info hint when enabled */}
+                {/* JLPT / Dictionary status row */}
                 {prefs.showJlpt && (
-                  <div className="flex items-center gap-2 text-[11px] text-slate-400">
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 dark:bg-[#20242d] px-2.5 py-0.5 border border-slate-200 dark:border-slate-700/60">
-                      <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
-                      Ketuk kata untuk lihat arti, pitch accent &amp; audio
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full ${
+                          isJitendexUpToDate
+                            ? 'bg-emerald-500'
+                            : 'bg-amber-500'
+                        }`}
+                      />
+                      {isJitendexUpToDate
+                        ? 'Lookup: Jitendex JP-ID (2026.12.21.0)'
+                        : jitendexInstalled
+                          ? `Jitendex JP-ID lama (${jitendexInstalled.revision})`
+                          : 'Kamus Jitendex JP-ID belum terpasang'}
                     </span>
+                    {!isJitendexUpToDate && (
+                      <button
+                        type="button"
+                        disabled={dictInstalling}
+                        onClick={() => void handleInstallBuiltinDicts()}
+                        className="inline-flex items-center gap-1 rounded-full bg-blue-500 hover:bg-blue-400 disabled:opacity-60 text-white px-2.5 py-0.5 font-semibold cursor-pointer"
+                      >
+                        {dictInstalling
+                          ? `${dictProgress?.pct ?? 1}%`
+                          : jitendexInstalled
+                            ? 'Update kamus'
+                            : 'Pasang Jitendex JP-ID'}
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
@@ -2672,6 +2772,59 @@ export const WatchLearnSection: React.FC = () => {
                 className="text-slate-400 hover:text-white cursor-pointer"
               >
                 <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="rounded-2xl bg-slate-50 dark:bg-[#1e222b] border border-slate-200 dark:border-slate-700/70 p-3.5 space-y-2 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <div className="font-bold text-slate-900 dark:text-white">
+                  Kamus Lookup (Jitendex JP-ID)
+                </div>
+                <span
+                  className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                    isJitendexUpToDate
+                      ? 'bg-emerald-500/15 text-emerald-500'
+                      : 'bg-amber-500/15 text-amber-500'
+                  }`}
+                >
+                  {isJitendexUpToDate
+                    ? 'Aktif · 2026.12.21.0'
+                    : jitendexInstalled
+                      ? `Lama · ${jitendexInstalled.revision}`
+                      : 'Belum terpasang'}
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Memakai kamus bawaan <code>jitendex-jp-id.zip</code> (revisi{' '}
+                <code>2026.12.21.0</code>) + <code>jlpt.zip</code> langsung di
+                browser.
+              </p>
+              {dictInstalling && dictProgress && (
+                <div className="space-y-1">
+                  <div className="text-[11px] text-blue-500 font-semibold truncate">
+                    {dictProgress.message} ({dictProgress.pct}%)
+                  </div>
+                  <div className="h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+                    <div
+                      className="h-full bg-blue-500 transition-all"
+                      style={{ width: `${dictProgress.pct}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+              <button
+                type="button"
+                disabled={dictInstalling || isJitendexUpToDate}
+                onClick={() => void handleInstallBuiltinDicts()}
+                className="w-full rounded-xl bg-blue-500 hover:bg-blue-400 disabled:opacity-50 text-white text-xs font-bold py-2 cursor-pointer"
+              >
+                {dictInstalling
+                  ? 'Memasang kamus...'
+                  : isJitendexUpToDate
+                    ? 'Sudah versi terbaru (2026.12.21.0)'
+                    : jitendexInstalled
+                      ? 'Update ke Jitendex JP-ID 2026.12.21.0'
+                      : 'Pasang Jitendex JP-ID 2026.12.21.0'}
               </button>
             </div>
 

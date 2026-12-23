@@ -1422,6 +1422,8 @@ export interface BuiltinDictionarySpec {
   title: string;
   fileName: string;
   url: string;
+  /** Jika ditentukan, versi lama dengan revisi berbeda akan diganti otomatis. */
+  revision?: string;
 }
 
 const BUILTIN_SEEDED_KEY = 'philia_builtin_dicts_seeded_v1';
@@ -1434,6 +1436,7 @@ export const BUILTIN_DICTIONARIES: BuiltinDictionarySpec[] = [
     title: 'Jitendex JP-ID',
     fileName: 'jitendex-jp-id.zip',
     url: `${DICT_BASE_URL}dicts/jitendex-jp-id.zip`,
+    revision: '2026.12.21.0',
   },
   {
     id: 'jlpt',
@@ -1515,11 +1518,20 @@ export async function getPendingBuiltinDictionaries(): Promise<
 > {
   const installed = await listInstalledDictionaries();
   const seeded = new Set(loadSeededBuiltinIds());
-  const titles = new Set(installed.map((d) => d.title.trim().toLowerCase()));
-  return BUILTIN_DICTIONARIES.filter(
-    (spec) =>
-      !seeded.has(spec.id) && !titles.has(spec.title.trim().toLowerCase())
+  const byTitle = new Map(
+    installed.map((d) => [d.title.trim().toLowerCase(), d])
   );
+  return BUILTIN_DICTIONARIES.filter((spec) => {
+    const existing = byTitle.get(spec.title.trim().toLowerCase());
+    if (existing) {
+      if (spec.revision && existing.revision !== spec.revision) {
+        return true;
+      }
+      return false;
+    }
+    if (spec.revision) return true;
+    return !seeded.has(spec.id);
+  });
 }
 
 const BUILTIN_DECLINED_KEY = 'philia_builtin_dicts_declined_v1';
@@ -1653,18 +1665,23 @@ export function ensureBuiltinDictionaries(
   builtinEnsurePromise = (async () => {
     if (!opts?.force && isBuiltinCooldownActive()) return [];
     const installed = await listInstalledDictionaries();
-    const installedTitles = new Set(
-      installed.map((d) => d.title.trim().toLowerCase())
+    const installedByTitle = new Map(
+      installed.map((d) => [d.title.trim().toLowerCase(), d])
     );
     const seeded = new Set(loadSeededBuiltinIds());
     const pending: BuiltinDictionarySpec[] = [];
     for (const spec of BUILTIN_DICTIONARIES) {
-      if (seeded.has(spec.id)) continue;
-      if (installedTitles.has(spec.title.trim().toLowerCase())) {
-        // Sudah ada (mis. diimpor manual) — anggap beres.
+      const existing = installedByTitle.get(spec.title.trim().toLowerCase());
+      if (existing) {
+        if (spec.revision && existing.revision !== spec.revision) {
+          pending.push(spec);
+          continue;
+        }
+        // Sudah ada dengan revisi terbaru — anggap beres.
         markBuiltinSeeded(spec.id);
         continue;
       }
+      if (seeded.has(spec.id) && !spec.revision) continue;
       pending.push(spec);
     }
     if (pending.length === 0) return [];
@@ -1728,6 +1745,16 @@ export function ensureBuiltinDictionaries(
         const file = new File([buffer], spec.fileName, {
           type: 'application/zip',
         });
+        const existingToReplace = installedByTitle.get(
+          spec.title.trim().toLowerCase()
+        );
+        if (
+          existingToReplace &&
+          spec.revision &&
+          existingToReplace.revision !== spec.revision
+        ) {
+          await deleteInstalledDictionary(existingToReplace.id);
+        }
         const record = await importYomitanDictionaryZip(file, (p) => {
           onProgress?.({
             ...p,
