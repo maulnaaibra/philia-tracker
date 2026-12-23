@@ -129,6 +129,7 @@ const HIGHLIGHT_COLOR_PRESETS = [
 ];
 
 const QUICK_YT_CATEGORIES = [
+  { label: 'Semua', query: 'Japanese listening podcast' },
   { label: 'JLPT N5–N4', query: 'Japanese listening practice N5 N4' },
   { label: 'JLPT N3–N2', query: 'Japanese listening podcast N3 N2' },
   { label: 'Podcast', query: 'YUYU Japanese podcast' },
@@ -221,10 +222,15 @@ export const WatchLearnSection: React.FC = () => {
   // In-app YouTube browser & AI fallback (Groq Whisper free tier)
   const [searchResults, setSearchResults] = useState<YouTubeSearchResult[]>([]);
   const [searching, setSearching] = useState(false);
+  const [activeCategory, setActiveCategory] = useState<string>('Semua');
+  const [browseQueryLabel, setBrowseQueryLabel] = useState<string>('');
+  const [browseError, setBrowseError] = useState<string | null>(null);
+  const [browseMode, setBrowseMode] = useState<boolean>(true);
   const [aiTranscribing, setAiTranscribing] = useState(false);
   const [groqApiKey, setGroqApiKey] = useState<string>(() =>
     typeof window !== 'undefined' ? loadGroqApiKey() : ''
   );
+  const initialFeedLoadedRef = useRef(false);
 
   // Popovers & Modals
   const [optionsOpen, setOptionsOpen] = useState(false);
@@ -822,6 +828,7 @@ export const WatchLearnSection: React.FC = () => {
         updatedAt: Date.now(),
       };
       setActiveVideo(baseVideo);
+      setBrowseMode(false);
       setCurrentTimeSec(baseVideo.lastPositionSec || 0);
       lastSavedSecRef.current = baseVideo.lastPositionSec || 0;
 
@@ -867,27 +874,45 @@ export const WatchLearnSection: React.FC = () => {
   );
 
   const handleSearchYouTube = useCallback(
-    async (rawQuery: string) => {
+    async (rawQuery: string, opts?: { categoryLabel?: string; openHome?: boolean; silent?: boolean }) => {
       const q = rawQuery.trim();
       if (!q) return;
       setSearching(true);
-      setSideTab('media');
+      setBrowseError(null);
+      if (opts?.categoryLabel) setActiveCategory(opts.categoryLabel);
+      else setActiveCategory('');
+      setBrowseQueryLabel(opts?.categoryLabel ? '' : q);
+      if (opts?.openHome !== false) setBrowseMode(true);
       try {
         const items = await searchYouTubeViaCompanion(q, prefs.lang);
         setSearchResults(items);
-        if (items.length === 0) toast('Video tidak ditemukan.');
+        if (items.length === 0 && !opts?.silent) {
+          toast('Video tidak ditemukan.');
+        }
       } catch (err) {
-        toast.error(
+        const msg =
           err instanceof Error
             ? err.message
-            : 'Gagal mencari video YouTube. Pastikan companion aktif.'
-        );
+            : 'Gagal memuat beranda YouTube. Pastikan companion aktif.';
+        setBrowseError(msg);
+        if (!opts?.silent) toast.error(msg);
       } finally {
         setSearching(false);
       }
     },
     [prefs.lang]
   );
+
+  // Auto-load YouTube-style Beranda feed when opening Video Immersion
+  useEffect(() => {
+    if (initialFeedLoadedRef.current) return;
+    initialFeedLoadedRef.current = true;
+    void handleSearchYouTube(QUICK_YT_CATEGORIES[0].query, {
+      categoryLabel: QUICK_YT_CATEGORIES[0].label,
+      openHome: true,
+      silent: true,
+    });
+  }, [handleSearchYouTube]);
 
   const handleSmartSubmit = useCallback(
     (raw?: string) => {
@@ -966,6 +991,7 @@ export const WatchLearnSection: React.FC = () => {
         setLocalVideoUrl(null);
       }
       setActiveVideo(video);
+      setBrowseMode(false);
       setUrlInput(`https://www.youtube.com/watch?v=${video.videoId}`);
       setCurrentTimeSec(video.lastPositionSec || 0);
       lastSavedSecRef.current = video.lastPositionSec || 0;
@@ -983,6 +1009,7 @@ export const WatchLearnSection: React.FC = () => {
       if (localVideoUrl) URL.revokeObjectURL(localVideoUrl);
       setLocalVideoUrl(URL.createObjectURL(file));
       setLocalVideoName(file.name);
+      setBrowseMode(false);
       setActiveVideo((prev) => ({
         videoId: `local-${Date.now()}`,
         title: file.name.replace(/\.[^.]+$/, ''),
@@ -1410,6 +1437,17 @@ export const WatchLearnSection: React.FC = () => {
       {/* Philia Original Top Studio Bar */}
       <div className="card-pro rounded-2xl p-3.5 sm:p-4 flex flex-col xl:flex-row xl:items-center gap-3">
         <div className="flex items-center gap-3 min-w-0 shrink-0">
+          {!browseMode && (
+            <button
+              type="button"
+              onClick={() => setBrowseMode(true)}
+              className="inline-flex items-center gap-1 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-teal-500/15 hover:text-teal-600 dark:hover:text-teal-300 border border-slate-200 dark:border-slate-700 px-2.5 py-2 text-xs font-bold cursor-pointer transition"
+              title="Kembali ke Beranda YouTube"
+            >
+              <ChevronLeft className="w-4 h-4" />
+              <span className="hidden sm:inline">Beranda</span>
+            </button>
+          )}
           <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-teal-500 to-cyan-600 text-white flex items-center justify-center shadow-sm">
             <Clapperboard className="w-5 h-5" />
           </div>
@@ -1520,7 +1558,249 @@ export const WatchLearnSection: React.FC = () => {
         </div>
       </div>
 
-      {/* Main Split Workspace */}
+      {/* BERANDA (YouTube-style Home Feed) vs WATCH STUDIO */}
+      {browseMode ? (
+        <div className="space-y-4">
+          {/* Compact cozy Japanese dusk hero banner */}
+          <div className="relative rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-950 min-h-[175px] sm:min-h-[205px] flex items-end p-4 sm:p-6">
+            <img
+              src={`${import.meta.env.BASE_URL}images/video-immersion-hero.jpg`}
+              alt="Philia Video Immersion Studio"
+              className="absolute inset-0 w-full h-full object-cover object-center"
+            />
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-slate-950/90 via-slate-950/60 to-slate-950/20" />
+            <div className="relative z-10 w-full flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+              <div className="space-y-1.5 max-w-xl">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-teal-500/20 border border-teal-400/30 px-2.5 py-0.5 text-[10px] font-bold text-teal-200">
+                  <Sparkles className="w-3 h-3 text-amber-300" />
+                  Philia Immersion Studio
+                </span>
+                <h2 className="text-lg sm:text-2xl font-extrabold text-white tracking-tight">
+                  Jelajah video Jepang, langsung belajar dari transkrip
+                </h2>
+                <p className="text-xs text-slate-200/85">
+                  Pilih video dari beranda di bawah, cari topik di bar atas,
+                  atau putar file lokal &amp; subtitle milikmu.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {activeVideo && (
+                  <button
+                    type="button"
+                    onClick={() => setBrowseMode(false)}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white text-xs font-bold px-3.5 py-2 backdrop-blur-md cursor-pointer"
+                  >
+                    <Play className="w-3.5 h-3.5 fill-white" />
+                    Kembali ke Video
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => localVideoRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs font-extrabold px-3.5 py-2 cursor-pointer"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  Video Lokal
+                </button>
+                <button
+                  type="button"
+                  onClick={() => localSubRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-slate-950/60 hover:bg-slate-900 border border-white/20 text-white text-xs font-semibold px-3.5 py-2 backdrop-blur-md cursor-pointer"
+                >
+                  <FileText className="w-3.5 h-3.5" />
+                  Upload .srt/.vtt
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Resume strip ("Lanjutkan menonton") */}
+          {history.length > 0 && (
+            <div className="space-y-2.5">
+              <div className="text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Lanjutkan Menonton
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                {history.slice(0, 4).map((v) => (
+                  <div
+                    key={v.videoId}
+                    onClick={() => handleOpenSavedVideo(v)}
+                    className="group card-pro rounded-xl overflow-hidden flex items-center gap-2.5 p-2 hover:border-teal-500/50 cursor-pointer transition"
+                  >
+                    <div className="relative w-20 aspect-video rounded-lg overflow-hidden bg-slate-800 shrink-0">
+                      <img
+                        src={v.thumbnailUrl}
+                        alt=""
+                        className="w-full h-full object-cover"
+                      />
+                      <span className="absolute bottom-0.5 right-0.5 rounded bg-black/80 px-1 py-0.5 text-[9px] font-mono text-white">
+                        {formatTimestamp(v.lastPositionSec)}
+                      </span>
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[11px] font-bold line-clamp-2 leading-snug text-slate-900 dark:text-white">
+                        {v.title}
+                      </div>
+                      <div className="text-[10px] text-teal-600 dark:text-teal-400 mt-0.5">
+                        {v.cues.length > 0 ? `${v.cues.length} baris sub` : 'Buka video'}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Category filter pills (YouTube-style!) */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {QUICK_YT_CATEGORIES.map((cat) => {
+                const isActive = activeCategory === cat.label;
+                return (
+                  <button
+                    key={cat.label}
+                    type="button"
+                    onClick={() => {
+                      setUrlInput('');
+                      void handleSearchYouTube(cat.query, {
+                        categoryLabel: cat.label,
+                        openHome: true,
+                      });
+                    }}
+                    className={`rounded-full px-3.5 py-1.5 text-xs font-bold border transition cursor-pointer ${
+                      isActive
+                        ? 'bg-teal-600 border-teal-600 text-white shadow-sm'
+                        : 'bg-slate-100 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-teal-500/50'
+                    }`}
+                  >
+                    {cat.label}
+                  </button>
+                );
+              })}
+              {browseQueryLabel && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-teal-500/15 border border-teal-500/30 px-3 py-1 text-xs font-semibold text-teal-600 dark:text-teal-300">
+                  Hasil: &ldquo;{browseQueryLabel}&rdquo;
+                </span>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                void handleSearchYouTube(
+                  browseQueryLabel ||
+                    QUICK_YT_CATEGORIES.find((c) => c.label === activeCategory)
+                      ?.query ||
+                    QUICK_YT_CATEGORIES[0].query,
+                  {
+                    categoryLabel: browseQueryLabel
+                      ? undefined
+                      : activeCategory || 'Semua',
+                    openHome: true,
+                  }
+                )
+              }
+              className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-teal-500 cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              Muat ulang
+            </button>
+          </div>
+
+          {/* YouTube-style 4-column video grid */}
+          {searching ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+              {Array.from({ length: 8 }).map((_, i) => (
+                <div
+                  key={i}
+                  className="card-pro rounded-2xl overflow-hidden animate-pulse"
+                >
+                  <div className="aspect-video bg-slate-200 dark:bg-slate-800" />
+                  <div className="p-3 space-y-2">
+                    <div className="h-3.5 w-4/5 rounded bg-slate-200 dark:bg-slate-800" />
+                    <div className="h-3 w-1/2 rounded bg-slate-200 dark:bg-slate-800" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : browseError ? (
+            <div className="card-pro rounded-2xl p-8 text-center space-y-3">
+              <Subtitles className="w-8 h-8 mx-auto text-amber-500" />
+              <p className="text-sm font-bold text-slate-900 dark:text-white">
+                Beranda YouTube belum bisa dimuat
+              </p>
+              <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+                {browseError}
+              </p>
+              <div className="flex justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    void handleSearchYouTube(QUICK_YT_CATEGORIES[0].query, {
+                      categoryLabel: 'Semua',
+                      openHome: true,
+                    })
+                  }
+                  className="rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold px-4 py-2 cursor-pointer"
+                >
+                  Coba Lagi
+                </button>
+                <button
+                  type="button"
+                  onClick={() => localVideoRef.current?.click()}
+                  className="rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold px-4 py-2 cursor-pointer"
+                >
+                  Putar Video Lokal
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+              {searchResults.map((v) => (
+                <button
+                  key={v.videoId}
+                  type="button"
+                  onClick={() => {
+                    setUrlInput(
+                      `https://www.youtube.com/watch?v=${v.videoId}`
+                    );
+                    void handleLoadYouTube(v.videoId);
+                  }}
+                  className="group card-pro rounded-2xl overflow-hidden text-left hover:border-teal-500/50 hover:-translate-y-0.5 transition-all cursor-pointer flex flex-col"
+                >
+                  <div className="relative aspect-video w-full overflow-hidden bg-slate-900">
+                    <img
+                      src={v.thumbnailUrl}
+                      alt={v.title}
+                      loading="lazy"
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                    />
+                    {v.durationText && (
+                      <span className="absolute bottom-2 right-2 rounded-md bg-black/85 px-1.5 py-0.5 text-[10px] font-mono font-bold text-white">
+                        {v.durationText}
+                      </span>
+                    )}
+                    <div className="opacity-0 group-hover:opacity-100 absolute inset-0 bg-black/30 flex items-center justify-center transition-opacity">
+                      <span className="w-11 h-11 rounded-full bg-teal-500 text-slate-950 flex items-center justify-center shadow-xl">
+                        <Play className="w-5 h-5 fill-slate-950 ml-0.5" />
+                      </span>
+                    </div>
+                  </div>
+                  <div className="p-3 space-y-1 flex-1 flex flex-col justify-between">
+                    <h3 className="text-xs sm:text-[13px] font-bold text-slate-900 dark:text-white line-clamp-2 leading-snug group-hover:text-teal-600 dark:group-hover:text-teal-400 transition-colors">
+                      {v.title}
+                    </h3>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate pt-0.5">
+                      {v.channel}
+                      {v.viewsText ? ` · ${v.viewsText}` : ''}
+                    </div>
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : (
+      /* Main Split Workspace */
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         {/* LEFT: Video Player + Caption Dock (sticky so video stays visible!) */}
         <div className="lg:col-span-7 space-y-3 min-w-0 lg:sticky lg:top-20">
@@ -2828,6 +3108,7 @@ export const WatchLearnSection: React.FC = () => {
           </div>
         </aside>
       </div>
+      )}
 
       {/* Hidden inputs */}
       <input
