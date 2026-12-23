@@ -54,7 +54,7 @@ const DPR_CAP = 1.5;
 // (per-vertex flags mixed across mesh cells produced a sawtooth rim).
 const CURL_CONSTS = `
 const float PI = 3.14159265;
-const float RADIUS_END = 0.085;
+const float RADIUS_END = 0.115;
 const float HALF_PI = 1.5707963;
 const float TAIL = 0.06;
 `;
@@ -153,32 +153,29 @@ void main() {
   float s = B - u;
 
   float shade = 1.0;
-  float roll = 0.0;
+  float backMix = 0.0;
   float alpha = 1.0;
   if (s <= 0.0) {
-    // Flat page ahead of the peel: the roll casts a soft shadow.
+    // Flat page ahead of the peel: the lifted sheet casts a soft shadow.
     float d = -s;
     shade = 1.0 - 0.40 * exp(-(d * d) / 0.0225);
   } else {
     float theta = s / max(u_radius, 0.0001);
     if (theta >= HALF_PI) discard;
-    // 0 = printed front face (flat), 1 = outside of the rolled tube. The tube
-    // shows the PAPER BACK (solid surface), not the squeezed page text: when
-    // a page rolls up its printed side faces inward, and sampling the text on
-    // the tube squashed it into diagonal streaks ("kresek-kresek").
-    roll = 1.0;
     // Soft silhouette edge: fade over the last few degrees (no hard rim).
     alpha = clamp((HALF_PI - theta) / 0.14, 0.0, 1.0);
     if (alpha <= 0.004) discard;
-    // Cylinder shading: soft crease shadow toward theta=0 (continuous with
-    // the flat shadow), glossy highlight along the crest of the roll, and a
-    // dark silhouette rim — reads as a rolled sheet even on dark themes.
-    float hi = exp(-((theta - 0.42) * (theta - 0.42)) / 0.045);
-    shade = 0.52 + 0.42 * cos(theta * 1.1) + 0.55 * hi;
+    // Original roll shading: bright rim at the lifting edge, Lambert-ish roll.
+    shade = 0.60 + 0.40 * sin(theta) + 0.55 * exp(-theta * 6.0);
+    // Near the silhouette the printed texture is foreshortened to almost zero
+    // width (infinite minification -> aliased dashes/streaks). Blend smoothly
+    // into the plain paper back there so the bend stays readable but breaks
+    // nothing into "kresek-kresek".
+    backMix = smoothstep(0.50, 1.30, theta);
   }
 
   vec4 t = texture2D(u_tex, v_uv);
-  vec3 base = mix(t.rgb, u_back, roll);
+  vec3 base = mix(t.rgb, u_back, backMix);
   gl_FragColor = vec4(base * shade, t.a * alpha);
 }
 `;
@@ -205,9 +202,7 @@ export function curlStateAt(p: number): CurlState {
   const e = easeInOutSine(t);
   return {
     peel: e,
-    // Slim tube (a real roll, not a huge smear): starts as a corner curl,
-    // fattens slightly mid-sweep, tightens as it rolls off the page.
-    radius: 0.085 + 0.075 * Math.sin(Math.PI * e),
+    radius: 0.6 - (0.6 - 0.115) * e,
   };
 }
 
