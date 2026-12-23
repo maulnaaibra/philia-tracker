@@ -15,6 +15,23 @@ const DATA_DIR = process.env.TRACKER_DATA_DIR
   : path.join(__dirname, 'data');
 const RULES_FILE = path.join(DATA_DIR, 'rules.json');
 const PENDING_FILE = path.join(DATA_DIR, 'pending-sessions.json');
+const GROQ_LOCAL_FILE = path.join(__dirname, 'data', 'groq.local');
+
+function resolveLocalGroqApiKey() {
+  if (process.env.GROQ_API_KEY && process.env.GROQ_API_KEY.trim()) {
+    return process.env.GROQ_API_KEY.trim();
+  }
+  try {
+    if (fs.existsSync(GROQ_LOCAL_FILE)) {
+      const content = fs.readFileSync(GROQ_LOCAL_FILE, 'utf8');
+      const m = content.match(/^GROQ_API_KEY\s*=\s*(.+)$/m);
+      if (m?.[1]?.trim()) return m[1].trim();
+    }
+  } catch {
+    // ignore
+  }
+  return '';
+}
 
 const PORT = Number(process.env.TRACKER_PORT || 41937);
 const HOST = '127.0.0.1';
@@ -2664,6 +2681,15 @@ async function handleRequest(req, res) {
     return;
   }
 
+  // Cek ketersediaan Groq API Key lokal tanpa pernah mengembalikan isi key
+  if (req.method === 'GET' && reqPath === '/youtube-ai-status') {
+    sendJson(req, res, 200, {
+      ok: true,
+      groqConfigured: Boolean(resolveLocalGroqApiKey()),
+    });
+    return;
+  }
+
   // Fallback transkrip AI gratis via Groq Whisper (whisper-large-v3-turbo)
   // untuk video YouTube tanpa subtitle. Memerlukan yt-dlp lokal + Groq API Key.
   if (req.method === 'POST' && reqPath === '/youtube-ai-transcribe') {
@@ -2677,7 +2703,7 @@ async function handleRequest(req, res) {
         .slice(0, 2)
         .toLowerCase();
       const groqKey = String(
-        payload.groqApiKey || process.env.GROQ_API_KEY || ''
+        payload.groqApiKey || resolveLocalGroqApiKey()
       ).trim();
 
       if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) {

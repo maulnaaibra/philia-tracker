@@ -1488,13 +1488,6 @@ export const WatchLearnSection: React.FC = () => {
       toast.error('Buka video YouTube terlebih dahulu.');
       return;
     }
-    if (!groqApiKey.trim()) {
-      setOptionsOpen(true);
-      toast.error(
-        'Masukkan Groq API Key gratis (console.groq.com) di menu opsi (🎚) dulu.'
-      );
-      return;
-    }
     setAiTranscribing(true);
     setErrorMsg(null);
     try {
@@ -3289,7 +3282,7 @@ export const WatchLearnSection: React.FC = () => {
                     {activeVideo && !activeVideo.videoId.startsWith('local-') && (
                       <button
                         type="button"
-                        disabled={aiTranscribing || !groqApiKey.trim()}
+                        disabled={aiTranscribing}
                         onClick={() => void handleAiTranscribe()}
                         className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 disabled:opacity-50 text-white text-[11px] font-bold px-3 py-1.5 cursor-pointer transition"
                       >
