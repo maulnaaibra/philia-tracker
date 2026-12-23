@@ -101,8 +101,13 @@ async function ytApiFetch<T>(
       (reason === 'accessNotConfigured' ||
         /not been used|disabled/i.test(body?.error?.message || ''))
     ) {
+      const rawMsg = body?.error?.message || '';
+      const projMatch = rawMsg.match(/project\s+(\d+)/i);
+      const projectHint = projMatch
+        ? ` [Project ID: ${projMatch[1]}]`
+        : '';
       throw new Error(
-        'YouTube Data API v3 belum diaktifkan di Google Cloud Console project Supabase kamu.'
+        `YouTube Data API v3 belum aktif di Google Cloud project milik OAuth Supabase${projectHint}. Cek kecocokan Project Number di Google Cloud Console & tunggu 2–5 menit setelah diaktifkan.`
       );
     }
     if (res.status === 403 && reason === 'insufficientPermissions') {

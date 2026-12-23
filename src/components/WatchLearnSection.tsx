@@ -1165,7 +1165,7 @@ export const WatchLearnSection: React.FC = () => {
       const msg = err instanceof Error ? err.message : 'Gagal memuat video disukai.';
       setBrowseError(msg);
       if (!loadStoredYouTubeToken()) setYtToken('');
-      toast.error(msg);
+      toast.error(msg, { id: 'yt-api-error' });
     } finally {
       setSearching(false);
     }
@@ -1197,7 +1197,7 @@ export const WatchLearnSection: React.FC = () => {
       const msg = err instanceof Error ? err.message : 'Gagal memuat subscriptions.';
       setBrowseError(msg);
       if (!loadStoredYouTubeToken()) setYtToken('');
-      toast.error(msg);
+      toast.error(msg, { id: 'yt-api-error' });
     } finally {
       setYtBusy(false);
     }
@@ -1220,7 +1220,7 @@ export const WatchLearnSection: React.FC = () => {
       const msg = err instanceof Error ? err.message : 'Gagal memuat playlist.';
       setBrowseError(msg);
       if (!loadStoredYouTubeToken()) setYtToken('');
-      toast.error(msg);
+      toast.error(msg, { id: 'yt-api-error' });
     } finally {
       setYtBusy(false);
     }
@@ -1240,7 +1240,7 @@ export const WatchLearnSection: React.FC = () => {
         const msg =
           err instanceof Error ? err.message : 'Gagal memuat isi playlist.';
         setBrowseError(msg);
-        toast.error(msg);
+        toast.error(msg, { id: 'yt-api-error' });
       } finally {
         setSearching(false);
       }
