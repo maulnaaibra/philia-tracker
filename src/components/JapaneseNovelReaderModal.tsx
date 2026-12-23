@@ -2862,9 +2862,12 @@ export const JapaneseNovelReaderModal: React.FC<
   // (termasuk unduhan subset font Google pertama kali).
   useEffect(() => {
     if (prefs.pageTurnEffect !== 'flip3d') return;
+    // Tunggu animasi buka modal + pemulihan posisi baca selesai (sekitar
+    // 1 detik); kalau dipotret lebih awal, scrollLeft masih posisi sementara
+    // sehingga cache berisi halaman yang salah dan giliran pertama jadi lambat.
     const timer = window.setTimeout(() => {
       void precachePageTexture();
-    }, 1200);
+    }, 2600);
     return () => window.clearTimeout(timer);
   }, [prefs.pageTurnEffect, precachePageTexture, book]);
 
