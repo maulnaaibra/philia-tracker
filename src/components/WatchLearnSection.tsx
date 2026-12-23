@@ -1602,6 +1602,23 @@ export const WatchLearnSection: React.FC = () => {
         ? wordRanges.find((r) => nowMs >= r.startMs && nowMs < r.endMs) ?? null
         : null;
 
+    // Clamped cue end time (never drift past next cue) for accurate fallback
+    // when manual subtitles / .srt files do not include per-word timestamps.
+    const nextCue =
+      isCueActive && activeCueIndex >= 0 && activeVideo
+        ? activeVideo.cues[activeCueIndex + 1]
+        : undefined;
+    const rawCueEndMs = cue.startMs + Math.max(400, cue.durationMs || 2500);
+    const effectiveEndMs =
+      nextCue && nextCue.startMs > cue.startMs
+        ? Math.min(rawCueEndMs, nextCue.startMs)
+        : rawCueEndMs;
+    const clampedCueDurMs = Math.max(400, effectiveEndMs - cue.startMs);
+    const fallbackProgress =
+      enableWordFollow && !activeWordWindow
+        ? Math.max(0, Math.min(0.9999, (nowMs - cue.startMs) / clampedCueDurMs))
+        : -1;
+
     // For English / Latin subtitles (no Japanese characters), split cleanly by
     // whitespace so every word highlights accurately with speaker timestamps
     // and punctuation stays attached naturally ("shave," not "shave ,").
@@ -1610,6 +1627,21 @@ export const WatchLearnSection: React.FC = () => {
     );
     if (!hasJapaneseChars) {
       const words = cue.text.split(/\s+/).filter(Boolean);
+      const enWeights = words.map(
+        (w) => Math.max(1, w.replace(/[^A-Za-z0-9]/g, '').length) + (/[,.?!;:]/.test(w) ? 1.8 : 0)
+      );
+      const enTotalW = enWeights.reduce((a, b) => a + b, 0);
+      let enActiveFallbackIdx = -1;
+      if (fallbackProgress >= 0 && enTotalW > 0) {
+        let acc = 0;
+        for (let k = 0; k < enWeights.length; k += 1) {
+          acc += enWeights[k];
+          if (fallbackProgress <= acc / enTotalW) {
+            enActiveFallbackIdx = k;
+            break;
+          }
+        }
+      }
       let cursor = 0;
       return words.map((word, idx) => {
         const pos = cue.text.indexOf(word, cursor);
@@ -1617,10 +1649,10 @@ export const WatchLearnSection: React.FC = () => {
         const endChar = startChar + word.length;
         cursor = endChar;
 
-        const isSpeakingNow =
-          Boolean(activeWordWindow) &&
-          endChar > activeWordWindow!.startChar &&
-          startChar < activeWordWindow!.endChar;
+        const isSpeakingNow = activeWordWindow
+          ? endChar > activeWordWindow.startChar &&
+            startChar < activeWordWindow.endChar
+          : idx === enActiveFallbackIdx;
 
         return (
           <button
@@ -1663,17 +1695,52 @@ export const WatchLearnSection: React.FC = () => {
       });
     }
 
+    // Mora-weighted single active token fallback for manual Japanese captions
+    // (which lack YouTube <s t="..."> per-word offsets): uses hiragana reading
+    // length + natural punctuation pauses, highlighting ONLY the active word.
+    let jpActiveFallbackIdx = -1;
+    if (fallbackProgress >= 0 && tokens.length > 0) {
+      const jpWeights = tokens.map((t) => {
+        if (!t.isWord) {
+          return /[、。？！…,.?!]/.test(t.surface) ? 1.8 : 0.25;
+        }
+        const moraLen = (t.reading || t.surface).replace(/\s+/g, '').length;
+        return Math.max(1, moraLen);
+      });
+      const jpTotalW = jpWeights.reduce((a, b) => a + b, 0);
+      if (jpTotalW > 0) {
+        let acc = 0;
+        for (let k = 0; k < jpWeights.length; k += 1) {
+          acc += jpWeights[k];
+          if (fallbackProgress <= acc / jpTotalW) {
+            if (tokens[k].isWord) {
+              jpActiveFallbackIdx = k;
+            } else {
+              // snap to nearest word token
+              const prevW = tokens
+                .slice(0, k)
+                .map((tk, idx) => (tk.isWord ? idx : -1))
+                .filter((x) => x >= 0)
+                .pop();
+              jpActiveFallbackIdx = prevW ?? -1;
+            }
+            break;
+          }
+        }
+      }
+    }
+
     let charCursor = 0;
     return tokens.map((tok, i) => {
       const tokStart = charCursor;
       const tokEnd = charCursor + tok.surface.length;
       charCursor = tokEnd;
 
-      const isSpeakingNow =
-        Boolean(activeWordWindow) &&
-        tok.isWord &&
-        tokEnd > activeWordWindow!.startChar &&
-        tokStart < activeWordWindow!.endChar;
+      const isSpeakingNow = activeWordWindow
+        ? tok.isWord &&
+          tokEnd > activeWordWindow.startChar &&
+          tokStart < activeWordWindow.endChar
+        : tok.isWord && i === jpActiveFallbackIdx;
 
       if (!tok.isWord) {
         return (
