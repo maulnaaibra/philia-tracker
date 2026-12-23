@@ -322,7 +322,9 @@ export async function rasterizeSnapshot(
     dbg.cssLen = styleText.length;
 
     const clone = snapshot.cloneNode(true) as HTMLElement;
-    clone.style.zoom = String(dpr);
+    // Scale via SVG viewBox instead of CSS zoom on the clone: changing zoom
+    // here would change the layout zoom the browser lays text out with and
+    // reflow the vertical columns (sheet showing a different page).
     await inlineCloneResources(clone);
     dbg.imgs = clone.querySelectorAll('img').length;
     dbg.imgNoSrc = Array.from(clone.querySelectorAll('img')).filter(
@@ -333,9 +335,10 @@ export async function rasterizeSnapshot(
     svg.setAttribute('xmlns', SVG_NS);
     svg.setAttribute('width', String(outW));
     svg.setAttribute('height', String(outH));
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
     const fo = document.createElementNS(SVG_NS, 'foreignObject');
-    fo.setAttribute('width', String(outW));
-    fo.setAttribute('height', String(outH));
+    fo.setAttribute('width', String(W));
+    fo.setAttribute('height', String(H));
     const style = document.createElementNS(XHTML_NS, 'style');
     style.textContent = styleText;
     const root = document.createElementNS(XHTML_NS, 'div');

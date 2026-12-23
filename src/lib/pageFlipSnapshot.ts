@@ -29,6 +29,12 @@ const COPY_TYPO_VARS = [
   '--jp-ul-offset',
 ];
 
+function getEffectiveZoom(src: HTMLElement, zoom: number): number {
+  if (zoom > 0) return zoom;
+  const computed = getComputedStyle(src);
+  return Number.parseFloat(computed.zoom || '1') || 1;
+}
+
 function copyArticleAttrsAndStyle(
   src: HTMLElement,
   dest: HTMLElement,
@@ -38,13 +44,16 @@ function copyArticleAttrsAndStyle(
   dest.style.fontFamily = s.fontFamily;
   const baseFontPx = Number.parseFloat(s.fontSize || '');
   const computed = getComputedStyle(src);
-  const effectiveZoom =
-    zoom > 0 ? zoom : Number.parseFloat(computed.zoom || '1') || 1;
-  // Snapshot lives outside the zoomed article; render it at zoom 1 with
-  // physical pixel sizes so geometry matches the zoomed live page exactly.
-  dest.style.zoom = '1';
+  const effectiveZoom = getEffectiveZoom(src, zoom);
+  // Keep the SAME CSS zoom as the live article and the same unzoomed
+  // font-size / typography. Baking the zoom into font-size (15.2px at zoom 1
+  // instead of 19px at zoom 0.8) changed Chrome's glyph advance rounding:
+  // every column held a slightly different number of characters, the drift
+  // accumulated across the chapter and the flipping sheet ended up showing a
+  // different page slice than the one on screen.
+  dest.style.zoom = String(effectiveZoom);
   dest.style.fontSize = Number.isFinite(baseFontPx)
-    ? `${(baseFontPx * effectiveZoom).toFixed(2)}px`
+    ? `${baseFontPx}px`
     : computed.fontSize;
   dest.style.fontWeight = s.fontWeight;
   dest.style.lineHeight = s.lineHeight;
@@ -242,6 +251,9 @@ export function captureVisiblePageSnapshot(
   if (W < 60 || H < 60) return null;
 
   if (writingMode === 'vertical') {
+    const z = getEffectiveZoom(article, zoom);
+    const cssW = W / z;
+    const cssH = H / z;
     const sections = getIntersectingSections(
       article,
       vpRect.left - 80,
@@ -259,10 +271,13 @@ export function captureVisiblePageSnapshot(
     const snap = document.createElement('div');
     snap.className = 'jp-novel-reader-content jp-vertical-content';
     snap.style.position = 'absolute';
-    snap.style.inset = '0';
+    snap.style.left = '0';
+    snap.style.top = '0';
     snap.style.zIndex = '1';
-    snap.style.width = `${W}px`;
-    snap.style.height = `${H}px`;
+    // Ukuran dalam CSS px sebelum zoom; zoom yang sama dengan artikel live
+    // (lihat copyArticleAttrsAndStyle) membuat patahan baris identik.
+    snap.style.width = `${cssW}px`;
+    snap.style.height = `${cssH}px`;
     snap.style.overflow = 'hidden';
     snap.style.padding = '0';
     snap.style.margin = '0';
@@ -282,10 +297,10 @@ export function captureVisiblePageSnapshot(
         }
         const clone = el.cloneNode(true) as HTMLElement;
         clone.style.position = 'absolute';
-        clone.style.left = `${(r.left - vpRect.left).toFixed(2)}px`;
-        clone.style.top = `${(r.top - vpRect.top).toFixed(2)}px`;
-        clone.style.width = `${r.width.toFixed(2)}px`;
-        clone.style.height = `${r.height.toFixed(2)}px`;
+        clone.style.left = `${((r.left - vpRect.left) / z).toFixed(2)}px`;
+        clone.style.top = `${((r.top - vpRect.top) / z).toFixed(2)}px`;
+        clone.style.width = `${(r.width / z).toFixed(2)}px`;
+        clone.style.height = `${(r.height / z).toFixed(2)}px`;
         clone.style.margin = '0';
         clone.style.writingMode = 'vertical-rl';
         clone.style.setProperty('-webkit-writing-mode', 'vertical-rl');
@@ -338,8 +353,12 @@ export function captureVisiblePageSnapshot(
 
   if (visibleBlocks.length === 0 || !firstBlockStartRect) return null;
 
+  const z = getEffectiveZoom(article, zoom);
   const safePageW = Math.max(160, pageW);
   const gap = Math.max(0, stride - safePageW);
+  const cssPageW = safePageW / z;
+  const cssGap = gap / z;
+  const cssH = H / z;
   const scrollLeft = Math.max(0, viewport.scrollLeft || 0);
   const pageIdx = Math.max(0, Math.round(scrollLeft / Math.max(1, stride)));
   // Kolom tempat blok pertama yang kelihatan mulai (di koordinat artikel penuh).
@@ -374,18 +393,18 @@ export function captureVisiblePageSnapshot(
   const mini = document.createElement('div');
   mini.className = article.className;
   copyArticleAttrsAndStyle(article, mini, zoom);
-  mini.style.width = `${safePageW}px`;
-  mini.style.height = `${H}px`;
-  mini.style.setProperty('--jp-page-width', `${safePageW}px`);
-  mini.style.setProperty('--jp-page-gap', `${gap}px`);
+  mini.style.width = `${cssPageW}px`;
+  mini.style.height = `${cssH}px`;
+  mini.style.setProperty('--jp-page-width', `${cssPageW}px`);
+  mini.style.setProperty('--jp-page-gap', `${cssGap}px`);
   // Geser supaya kolom halaman aktif pas di viewport overlay.
   if (pageIdx > 0) {
-    mini.style.transform = `translate3d(${-(pageIdx * stride)}px, 0, 0)`;
+    mini.style.transform = `translate3d(${-(pageIdx * stride) / z}px, 0, 0)`;
   }
 
   // Spacer multicol: isi kolom sebelum blok pertama + offset vertikal aslinya,
   // jadi patahan baris antar-kolom identik dengan halaman asli.
-  const spacerHeight = colStart * H + topOffset;
+  const spacerHeight = colStart * cssH + topOffset / z;
   if (spacerHeight > 1) {
     const spacer = document.createElement('div');
     spacer.style.display = 'block';
