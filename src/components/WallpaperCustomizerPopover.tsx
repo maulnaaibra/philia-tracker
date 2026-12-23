@@ -807,14 +807,14 @@ export const WallpaperNavbarButton: React.FC = () => {
       {open && (
         <>
           <div
-            className="fixed inset-0 z-40"
+            className="fixed inset-0 z-[90]"
             onClick={() => setOpen(false)}
             aria-hidden="true"
           />
           <div
             role="dialog"
             aria-label="Pengaturan Tema Warna dan Wallpaper"
-            className="fixed top-[calc(3.75rem+env(safe-area-inset-top))] right-3 sm:right-6 z-50 w-[min(25rem,calc(100vw-1.5rem))] max-h-[calc(100dvh-5rem)] overflow-y-auto rounded-2xl p-4 shadow-2xl appearance-popover-panel animate-scale-in space-y-3"
+            className="fixed top-[calc(3.75rem+env(safe-area-inset-top))] right-3 sm:right-6 z-[100] w-[min(25rem,calc(100vw-1.5rem))] max-h-[calc(100dvh-5rem)] overflow-y-auto rounded-2xl p-4 shadow-2xl appearance-popover-panel animate-scale-in space-y-3"
           >
             <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200/80">
               <div className="min-w-0">

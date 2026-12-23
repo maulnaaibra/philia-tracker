@@ -1567,9 +1567,9 @@ export const WatchLearnSection: React.FC = () => {
         return (
           <span
             key={`${cue.id}-${i}`}
-            className={`inline-flex items-baseline px-0.5 text-slate-400 border-b-2 border-transparent ${
-              mode === 'caption' ? 'leading-[1.95]' : 'leading-[1.75]'
-            }`}
+            className={`inline-flex items-baseline px-0.5 border-b-2 border-transparent ${
+              isDarkMode ? 'text-slate-400' : 'text-slate-500'
+            } ${mode === 'caption' ? 'leading-[1.95]' : 'leading-[1.75]'}`}
           >
             {tok.surface}
           </span>
@@ -1584,6 +1584,11 @@ export const WatchLearnSection: React.FC = () => {
       const accent = prefs.colorizeWords ? POS_ACCENT_MAP[tok.pos] : undefined;
 
       const tokenStyle: React.CSSProperties = {
+        color: isSpeakingNow
+          ? highlightHex
+          : isDarkMode
+            ? '#f1f5f9'
+            : '#0f172a',
         ...(accent && !isSpeakingNow
           ? { borderBottom: `2px solid ${accent}80` }
           : !isSpeakingNow
@@ -1591,10 +1596,9 @@ export const WatchLearnSection: React.FC = () => {
             : {}),
         ...(isSpeakingNow
           ? {
-              color: highlightHex,
               backgroundColor: `${highlightHex}28`,
               borderBottom: `2px solid ${highlightHex}`,
-              textShadow: `0 0 10px ${highlightHex}40`,
+              textShadow: isDarkMode ? `0 0 10px ${highlightHex}40` : 'none',
             }
           : {}),
       };
@@ -3696,29 +3700,39 @@ export const WatchLearnSection: React.FC = () => {
       {/* Existing Yomitan Dictionary Popup rendered via Portal above navbar */}
       {activeLookup &&
         createPortal(
-          <ReaderDictPopup
-            lookup={activeLookup}
-            panelClassName={
-              isDarkMode
-                ? 'bg-slate-900/95 border border-slate-700 text-slate-100 shadow-2xl rounded-2xl'
-                : 'bg-white/95 border border-slate-200 text-slate-900 shadow-2xl rounded-2xl'
-            }
-            subtleBtnClass={
-              isDarkMode
-                ? 'hover:bg-slate-800 text-slate-300'
-                : 'hover:bg-slate-100 text-slate-600'
-            }
-            mutedTextClass={isDarkMode ? 'text-slate-400' : 'text-slate-500'}
-            isDark={isDarkMode}
-            popupPrefs={dictPrefs.popup}
-            onSetStatus={handleSetVocabStatus}
-            onSpeakWord={(w) => void speakJapanese(w)}
-            onOpenDictSettings={() => setDictSettingsOpen(true)}
-            onClose={() => {
-              setActiveLookup(null);
-              setSelectedTokenKey(null);
-            }}
-          />,
+          <>
+            <div
+              className="fixed inset-0 z-[255] bg-transparent"
+              aria-hidden="true"
+              onClick={() => {
+                setActiveLookup(null);
+                setSelectedTokenKey(null);
+              }}
+            />
+            <ReaderDictPopup
+              lookup={activeLookup}
+              panelClassName={
+                isDarkMode
+                  ? 'bg-slate-900/95 border border-slate-700 text-slate-100 shadow-2xl rounded-2xl'
+                  : 'bg-white/95 border border-slate-200 text-slate-900 shadow-2xl rounded-2xl'
+              }
+              subtleBtnClass={
+                isDarkMode
+                  ? 'hover:bg-slate-800 text-slate-300'
+                  : 'hover:bg-slate-100 text-slate-600'
+              }
+              mutedTextClass={isDarkMode ? 'text-slate-400' : 'text-slate-500'}
+              isDark={isDarkMode}
+              popupPrefs={dictPrefs.popup}
+              onSetStatus={handleSetVocabStatus}
+              onSpeakWord={(w) => void speakJapanese(w)}
+              onOpenDictSettings={() => setDictSettingsOpen(true)}
+              onClose={() => {
+                setActiveLookup(null);
+                setSelectedTokenKey(null);
+              }}
+            />
+          </>,
           document.body
         )}
     </div>
