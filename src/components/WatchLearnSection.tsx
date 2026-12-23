@@ -95,7 +95,6 @@ type DrillMode = 'menu' | 'dictation' | 'shadowing' | 'cloze';
 const LANG_CHOICES: Array<{ id: WatchLearnPrefs['lang']; label: string }> = [
   { id: 'ja', label: 'JP' },
   { id: 'en', label: 'EN' },
-  { id: 'de', label: 'DE' },
 ];
 
 const SPEED_STEPS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
@@ -1312,35 +1311,66 @@ export const WatchLearnSection: React.FC = () => {
                 />
               </div>
             ) : (
-              /* Original Philia Minimal Studio Empty State */
-              <div className="relative aspect-video w-full bg-gradient-to-br from-slate-900 via-slate-900 to-teal-950/90 flex flex-col items-center justify-center p-6 text-center overflow-hidden">
-                <div
-                  className="pointer-events-none absolute inset-0 opacity-[0.09]"
-                  style={{
-                    backgroundImage:
-                      'radial-gradient(#2dd4bf 1px, transparent 1px)',
-                    backgroundSize: '20px 20px',
-                  }}
+              /* Original Pinterest-inspired cozy Japanese dusk study hero stage */
+              <div className="relative aspect-video w-full overflow-hidden bg-slate-950 flex flex-col items-center justify-end p-5 sm:p-8 text-center">
+                <img
+                  src={`${import.meta.env.BASE_URL}images/video-immersion-hero.jpg`}
+                  alt="Cozy Japanese evening study immersion scene"
+                  className="absolute inset-0 w-full h-full object-cover object-center scale-[1.01] transition-transform duration-700"
                 />
-                <div className="relative z-10 max-w-md space-y-3">
-                  <div className="w-14 h-14 mx-auto rounded-2xl bg-teal-500/15 border border-teal-400/30 flex items-center justify-center text-teal-300">
-                    <Subtitles className="w-7 h-7" />
-                  </div>
+                {/* Soft cinematic scrim for effortless text readability */}
+                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/92 via-slate-950/50 to-slate-950/20" />
+                <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,transparent_25%,rgba(2,6,23,0.55)_100%)]" />
+
+                {/* Top-left subtle pill badge */}
+                <div className="absolute top-4 left-4 z-10 inline-flex items-center gap-1.5 rounded-full bg-slate-950/55 border border-white/15 backdrop-blur-md px-3 py-1 text-[11px] font-semibold text-teal-200">
+                  <Sparkles className="w-3 h-3 text-amber-300" />
+                  Philia Immersion Studio
+                </div>
+
+                {/* Bottom glass content dock */}
+                <div className="relative z-10 w-full max-w-lg rounded-2xl bg-slate-950/55 border border-white/15 backdrop-blur-md p-4 sm:p-5 space-y-3 shadow-2xl">
                   <div className="space-y-1">
-                    <h2 className="text-base sm:text-lg font-extrabold text-white">
+                    <h2 className="text-base sm:text-xl font-extrabold text-white tracking-tight">
                       Mulai sesi Video Immersion
                     </h2>
-                    <p className="text-xs text-slate-300/85 leading-relaxed">
-                      Tempel link YouTube di bar atas untuk tarik transkrip
-                      otomatis, atau putar video &amp; subtitle lokal dari
+                    <p className="text-xs text-slate-200/85 leading-relaxed">
+                      Tempel link YouTube di bar atas untuk tarik transkrip &amp;
+                      Sub Indo otomatis, atau putar file lokal langsung dari
                       perangkatmu.
                     </p>
                   </div>
-                  <div className="flex flex-wrap justify-center gap-2 pt-1">
+
+                  {history.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => handleOpenSavedVideo(history[0])}
+                      className="w-full flex items-center gap-3 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 p-2 text-left transition cursor-pointer"
+                    >
+                      <img
+                        src={history[0].thumbnailUrl}
+                        alt=""
+                        className="w-16 h-10 rounded-lg object-cover bg-slate-800 shrink-0"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="text-[10px] font-semibold text-teal-300 uppercase tracking-wider">
+                          Lanjutkan · {formatTimestamp(history[0].lastPositionSec)}
+                        </div>
+                        <div className="text-xs font-bold text-white truncate">
+                          {history[0].title}
+                        </div>
+                      </div>
+                      <span className="w-8 h-8 rounded-lg bg-teal-500 text-slate-950 flex items-center justify-center shrink-0">
+                        <Play className="w-4 h-4 fill-slate-950 ml-0.5" />
+                      </span>
+                    </button>
+                  )}
+
+                  <div className="flex flex-wrap justify-center gap-2 pt-0.5">
                     <button
                       type="button"
                       onClick={() => localVideoRef.current?.click()}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold px-3.5 py-2 cursor-pointer"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs font-extrabold px-4 py-2 transition shadow-lg shadow-teal-500/20 cursor-pointer"
                     >
                       <Upload className="w-3.5 h-3.5" />
                       Video Lokal
@@ -1348,7 +1378,7 @@ export const WatchLearnSection: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => localSubRef.current?.click()}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white text-xs font-semibold px-3.5 py-2 cursor-pointer"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-semibold px-4 py-2 transition cursor-pointer"
                     >
                       <FileText className="w-3.5 h-3.5" />
                       Upload .srt / .vtt

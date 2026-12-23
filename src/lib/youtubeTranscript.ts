@@ -64,7 +64,7 @@ const MAX_SAVED_VIDEOS = 24;
 const MAX_SAVED_SENTENCES = 200;
 
 export interface WatchLearnPrefs {
-  lang: 'ja' | 'en' | 'de';
+  lang: 'ja' | 'en';
   pausePerSentence: boolean;
   repeatForever: boolean;
   showFurigana: boolean;
@@ -103,10 +103,7 @@ export function loadWatchPrefs(): WatchLearnPrefs {
     if (!raw) return DEFAULT_WATCH_PREFS;
     const parsed = JSON.parse(raw) as Partial<WatchLearnPrefs>;
     return {
-      lang:
-        parsed.lang === 'en' || parsed.lang === 'de' || parsed.lang === 'ja'
-          ? parsed.lang
-          : 'ja',
+      lang: parsed.lang === 'en' ? 'en' : 'ja',
       pausePerSentence: Boolean(parsed.pausePerSentence),
       repeatForever: Boolean(parsed.repeatForever),
       showFurigana:
