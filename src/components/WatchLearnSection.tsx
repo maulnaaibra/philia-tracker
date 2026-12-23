@@ -624,7 +624,8 @@ export const WatchLearnSection: React.FC = () => {
     return () => window.removeEventListener('message', onMessage);
   }, [isEmbeddableYouTube, activeVideo]);
 
-  // Smooth interpolation clock between YouTube infoDelivery ticks (~80ms)
+  // Smooth interpolation clock between YouTube infoDelivery ticks (~140ms)
+  // — lightweight on mobile CPUs while keeping word highlight responsive.
   useEffect(() => {
     if (!isPlaying || !isEmbeddableYouTube) return;
     syncAnchorRef.current = {
@@ -632,6 +633,7 @@ export const WatchLearnSection: React.FC = () => {
       wallMs: performance.now(),
     };
     const timer = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
       const elapsedSec =
         ((performance.now() - syncAnchorRef.current.wallMs) / 1000) *
         prefs.playbackRate;
@@ -639,7 +641,7 @@ export const WatchLearnSection: React.FC = () => {
       if (estimated >= 0 && elapsedSec < 3) {
         setCurrentTimeSec(estimated);
       }
-    }, 80);
+    }, 140);
     return () => window.clearInterval(timer);
   }, [isPlaying, isEmbeddableYouTube, prefs.playbackRate]);
 
@@ -894,6 +896,50 @@ export const WatchLearnSection: React.FC = () => {
     if (!activeVideo) return map;
     for (const cue of activeVideo.cues) {
       map.set(cue.id, tokenizeJapaneseText(cue.text));
+    }
+    return map;
+  }, [activeVideo?.cues]);
+
+  // Pre-compute whitespace-agnostic word timing char ranges once per video
+  // so the playback clock never rebuilds index maps on every tick.
+  const cueWordRangesMap = useMemo(() => {
+    const map = new Map<
+      string,
+      Array<{ startChar: number; endChar: number; startMs: number; endMs: number }>
+    >();
+    if (!activeVideo) return map;
+    for (const cue of activeVideo.cues) {
+      if (!cue.words || cue.words.length === 0) continue;
+      let compactText = '';
+      const compactToOrig: number[] = [];
+      for (let i = 0; i < cue.text.length; i += 1) {
+        if (!/\s/.test(cue.text[i])) {
+          compactText += cue.text[i];
+          compactToOrig.push(i);
+        }
+      }
+      const ranges: Array<{
+        startChar: number;
+        endChar: number;
+        startMs: number;
+        endMs: number;
+      }> = [];
+      let compactCursor = 0;
+      for (const w of cue.words) {
+        const cleanW = w.text.replace(/\s+/g, '');
+        if (!cleanW) continue;
+        const idx = compactText.indexOf(cleanW, compactCursor);
+        if (idx >= 0) {
+          ranges.push({
+            startChar: compactToOrig[idx],
+            endChar: compactToOrig[idx + cleanW.length - 1] + 1,
+            startMs: w.startMs,
+            endMs: w.endMs,
+          });
+          compactCursor = idx + cleanW.length;
+        }
+      }
+      if (ranges.length > 0) map.set(cue.id, ranges);
     }
     return map;
   }, [activeVideo?.cues]);
@@ -1747,40 +1793,15 @@ export const WatchLearnSection: React.FC = () => {
   const renderTokens = (cue: TranscriptCue, mode: 'caption' | 'list') => {
     const tokens = tokenizedCues.get(cue.id) ?? [];
     const isCueActive = Boolean(activeCue) && activeCue?.id === cue.id;
+    // Highlight spoken word in caption dock (and only the single active list row).
     const enableWordFollow = prefs.highlightActiveReading && isCueActive;
     const highlightHex = prefs.activeHighlightColor || '#2dd4bf';
     const nowMs = (currentTimeSec + subtitleOffsetSec) * 1000;
 
-    // Resolve REAL per-word millisecond timing from YouTube <s t="..."> / tOffsetMs
-    // using a whitespace-agnostic character index map so spaces never shift offsets.
-    const wordRanges: Array<{ startChar: number; endChar: number; startMs: number; endMs: number }> = [];
-    if (enableWordFollow && cue.words && cue.words.length > 0) {
-      let compactText = '';
-      const compactToOrig: number[] = [];
-      for (let i = 0; i < cue.text.length; i += 1) {
-        if (!/\s/.test(cue.text[i])) {
-          compactText += cue.text[i];
-          compactToOrig.push(i);
-        }
-      }
-      let compactCursor = 0;
-      for (const w of cue.words) {
-        const cleanW = w.text.replace(/\s+/g, '');
-        if (!cleanW) continue;
-        const idx = compactText.indexOf(cleanW, compactCursor);
-        if (idx >= 0) {
-          const startChar = compactToOrig[idx];
-          const endChar = compactToOrig[idx + cleanW.length - 1] + 1;
-          compactCursor = idx + cleanW.length;
-          wordRanges.push({
-            startChar,
-            endChar,
-            startMs: w.startMs,
-            endMs: w.endMs,
-          });
-        }
-      }
-    }
+    // Use pre-computed word ranges (zero string scanning on playback ticks).
+    const wordRanges = enableWordFollow
+      ? cueWordRangesMap.get(cue.id) ?? []
+      : [];
 
     // When real word timings exist, stay locked on the exact window or the most
     // recently started word during brief pauses (never jump to linear fallback).
@@ -1878,12 +1899,8 @@ export const WatchLearnSection: React.FC = () => {
               borderBottom: isSpeakingNow
                 ? `2px solid ${highlightHex}`
                 : '2px solid transparent',
-              textShadow:
-                isSpeakingNow && isDarkMode
-                  ? `0 0 10px ${highlightHex}40`
-                  : 'none',
             }}
-            className={`inline-flex items-baseline rounded px-1 mr-1 transition-all duration-100 cursor-pointer hover:opacity-90 ${
+            className={`inline-flex items-baseline rounded px-1 mr-1 transition-colors duration-75 cursor-pointer hover:opacity-90 ${
               isSpeakingNow ? 'font-bold' : ''
             } ${mode === 'caption' ? 'leading-[1.75]' : 'leading-[1.6]'}`}
           >
@@ -1975,7 +1992,6 @@ export const WatchLearnSection: React.FC = () => {
           ? {
               backgroundColor: `${highlightHex}28`,
               borderBottom: `2px solid ${highlightHex}`,
-              textShadow: isDarkMode ? `0 0 10px ${highlightHex}40` : 'none',
             }
           : {}),
       };
@@ -1987,7 +2003,7 @@ export const WatchLearnSection: React.FC = () => {
           data-dict-word-trigger="true"
           onClick={(e) => handleWordClick(tok, domKey, e)}
           style={tokenStyle}
-          className={`inline-flex items-baseline rounded px-0.5 transition-all duration-100 cursor-pointer ${
+          className={`inline-flex items-baseline rounded px-0.5 transition-colors duration-75 cursor-pointer ${
             selected
               ? 'bg-teal-500/25 ring-1 ring-teal-400'
               : isSpeakingNow
@@ -3419,52 +3435,99 @@ export const WatchLearnSection: React.FC = () => {
                       </div>
                     </div>
 
-                    <div className="divide-y divide-slate-200/70 dark:divide-slate-800">
-                      {filteredCues.map((cue) => {
-                        const isActive = activeCue?.id === cue.id;
-                        return (
-                          <div
-                            key={cue.id}
-                            ref={isActive ? activeCueRef : undefined}
-                            style={
-                              isActive
-                                ? {
-                                    backgroundColor: `${prefs.activeHighlightColor}14`,
-                                    boxShadow: `inset 0 0 0 1px ${prefs.activeHighlightColor}66`,
-                                  }
-                                : undefined
-                            }
-                            className={`py-2.5 px-2 -mx-2 rounded-xl transition ${
-                              isActive
-                                ? ''
-                                : 'hover:bg-slate-100/70 dark:hover:bg-slate-800/50'
-                            }`}
-                          >
-                            <div className="flex items-start gap-2">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  seekToSeconds(cue.startMs / 1000, true)
-                                }
-                                className="shrink-0 mt-0.5 text-[10px] font-mono font-semibold text-teal-600 dark:text-teal-400 hover:underline w-9 text-left cursor-pointer"
+                    {/* Windowed transcript list (~60 rows around active cue) so 1,000+ cue
+                        videos stay buttery smooth on mobile Safari & Chrome. */}
+                    {(() => {
+                      const isSearchingList = transcriptQuery.trim().length > 0;
+                      const totalFiltered = filteredCues.length;
+                      let startIdx = 0;
+                      let endIdx = totalFiltered;
+                      if (isSearchingList) {
+                        endIdx = Math.min(totalFiltered, 80);
+                      } else if (totalFiltered > 70) {
+                        const anchor = activeCueIndex >= 0 ? activeCueIndex : 0;
+                        startIdx = Math.max(0, anchor - 20);
+                        endIdx = Math.min(totalFiltered, startIdx + 60);
+                        if (endIdx - startIdx < 60) {
+                          startIdx = Math.max(0, endIdx - 60);
+                        }
+                      }
+                      const visibleCues = filteredCues.slice(startIdx, endIdx);
+                      return (
+                        <div className="divide-y divide-slate-200/70 dark:divide-slate-800">
+                          {startIdx > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const target = filteredCues[Math.max(0, startIdx - 1)];
+                                if (target) seekToSeconds(target.startMs / 1000, isPlaying);
+                              }}
+                              className="w-full py-2 text-[11px] font-semibold text-teal-600 dark:text-teal-400 hover:bg-teal-500/10 rounded-lg cursor-pointer"
+                            >
+                              ↑ {startIdx} baris sebelumnya (loncat ke atas)
+                            </button>
+                          )}
+                          {visibleCues.map((cue) => {
+                            const isActive = activeCue?.id === cue.id;
+                            return (
+                              <div
+                                key={cue.id}
+                                ref={isActive ? activeCueRef : undefined}
+                                style={{
+                                  contentVisibility: 'auto',
+                                  containIntrinsicSize: '56px',
+                                  ...(isActive
+                                    ? {
+                                        backgroundColor: `${prefs.activeHighlightColor}14`,
+                                        boxShadow: `inset 0 0 0 1px ${prefs.activeHighlightColor}66`,
+                                      }
+                                    : undefined),
+                                }}
+                                className={`py-2.5 px-2 -mx-2 rounded-xl transition-colors ${
+                                  isActive
+                                    ? ''
+                                    : 'hover:bg-slate-100/70 dark:hover:bg-slate-800/50'
+                                }`}
                               >
-                                {formatTimestamp(cue.startMs / 1000)}
-                              </button>
-                              <div className="min-w-0 flex-1 space-y-1">
-                                <div className="text-sm text-slate-900 dark:text-slate-100 flex flex-wrap items-baseline gap-x-0.5">
-                                  {renderTokens(cue, 'list')}
+                                <div className="flex items-start gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      seekToSeconds(cue.startMs / 1000, true)
+                                    }
+                                    className="shrink-0 mt-0.5 text-[10px] font-mono font-semibold text-teal-600 dark:text-teal-400 hover:underline w-9 text-left cursor-pointer"
+                                  >
+                                    {formatTimestamp(cue.startMs / 1000)}
+                                  </button>
+                                  <div className="min-w-0 flex-1 space-y-1">
+                                    <div className="text-sm text-slate-900 dark:text-slate-100 flex flex-wrap items-baseline gap-x-0.5">
+                                      {renderTokens(cue, 'list')}
+                                    </div>
+                                    {prefs.showTranslation && cue.translation && (
+                                      <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
+                                        {cue.translation}
+                                      </p>
+                                    )}
+                                  </div>
                                 </div>
-                                {prefs.showTranslation && cue.translation && (
-                                  <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
-                                    {cue.translation}
-                                  </p>
-                                )}
                               </div>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
+                            );
+                          })}
+                          {endIdx < totalFiltered && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const target = filteredCues[endIdx];
+                                if (target) seekToSeconds(target.startMs / 1000, isPlaying);
+                              }}
+                              className="w-full py-2 text-[11px] font-semibold text-teal-600 dark:text-teal-400 hover:bg-teal-500/10 rounded-lg cursor-pointer"
+                            >
+                              ↓ {totalFiltered - endIdx} baris berikutnya
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </>
                 )}
               </>
