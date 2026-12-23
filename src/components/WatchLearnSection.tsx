@@ -542,6 +542,10 @@ export const WatchLearnSection: React.FC = () => {
   const seekToSeconds = useCallback(
     (sec: number, autoPlay = true) => {
       const safe = Math.max(0, sec);
+      syncAnchorRef.current = {
+        mediaSec: safe,
+        wallMs: performance.now(),
+      };
       setCurrentTimeSec(safe);
       if (localVideoUrl && htmlVideoRef.current) {
         htmlVideoRef.current.currentTime = safe;
@@ -1643,33 +1647,54 @@ export const WatchLearnSection: React.FC = () => {
     const nowMs = (currentTimeSec + subtitleOffsetSec) * 1000;
 
     // Resolve REAL per-word millisecond timing from YouTube <s t="..."> / tOffsetMs
-    // when available; map each token's char position against those word windows.
+    // using a whitespace-agnostic character index map so spaces never shift offsets.
     const wordRanges: Array<{ startChar: number; endChar: number; startMs: number; endMs: number }> = [];
     if (enableWordFollow && cue.words && cue.words.length > 0) {
-      let cursor = 0;
+      let compactText = '';
+      const compactToOrig: number[] = [];
+      for (let i = 0; i < cue.text.length; i += 1) {
+        if (!/\s/.test(cue.text[i])) {
+          compactText += cue.text[i];
+          compactToOrig.push(i);
+        }
+      }
+      let compactCursor = 0;
       for (const w of cue.words) {
         const cleanW = w.text.replace(/\s+/g, '');
         if (!cleanW) continue;
-        const idx = cue.text.indexOf(cleanW, cursor);
-        const startChar = idx >= 0 ? idx : cursor;
-        const endChar = startChar + cleanW.length;
-        cursor = endChar;
-        wordRanges.push({
-          startChar,
-          endChar,
-          startMs: w.startMs,
-          endMs: w.endMs,
-        });
+        const idx = compactText.indexOf(cleanW, compactCursor);
+        if (idx >= 0) {
+          const startChar = compactToOrig[idx];
+          const endChar = compactToOrig[idx + cleanW.length - 1] + 1;
+          compactCursor = idx + cleanW.length;
+          wordRanges.push({
+            startChar,
+            endChar,
+            startMs: w.startMs,
+            endMs: w.endMs,
+          });
+        }
       }
     }
 
-    const activeWordWindow =
-      wordRanges.length > 0
-        ? wordRanges.find((r) => nowMs >= r.startMs && nowMs < r.endMs) ?? null
-        : null;
+    // When real word timings exist, stay locked on the exact window or the most
+    // recently started word during brief pauses (never jump to linear fallback).
+    let activeWordWindow: { startChar: number; endChar: number; startMs: number; endMs: number } | null = null;
+    if (wordRanges.length > 0) {
+      activeWordWindow =
+        wordRanges.find((r) => nowMs >= r.startMs && nowMs < r.endMs) ?? null;
+      if (!activeWordWindow) {
+        for (let i = wordRanges.length - 1; i >= 0; i -= 1) {
+          if (nowMs >= wordRanges[i].startMs) {
+            activeWordWindow = wordRanges[i];
+            break;
+          }
+        }
+      }
+    }
 
-    // Clamped cue end time (never drift past next cue) for accurate fallback
-    // when manual subtitles / .srt files do not include per-word timestamps.
+    // Clamped cue end time (never drift past next cue) for fallback ONLY when
+    // manual subtitles / .srt files do not include per-word timestamps.
     const nextCue =
       isCueActive && activeCueIndex >= 0 && activeVideo
         ? activeVideo.cues[activeCueIndex + 1]
@@ -1681,7 +1706,7 @@ export const WatchLearnSection: React.FC = () => {
         : rawCueEndMs;
     const clampedCueDurMs = Math.max(400, effectiveEndMs - cue.startMs);
     const fallbackProgress =
-      enableWordFollow && !activeWordWindow
+      enableWordFollow && wordRanges.length === 0
         ? Math.max(0, Math.min(0.9999, (nowMs - cue.startMs) / clampedCueDurMs))
         : -1;
 
@@ -1715,10 +1740,12 @@ export const WatchLearnSection: React.FC = () => {
         const endChar = startChar + word.length;
         cursor = endChar;
 
-        const isSpeakingNow = activeWordWindow
-          ? endChar > activeWordWindow.startChar &&
-            startChar < activeWordWindow.endChar
-          : idx === enActiveFallbackIdx;
+        const isSpeakingNow =
+          wordRanges.length > 0
+            ? Boolean(activeWordWindow) &&
+              endChar > activeWordWindow!.startChar &&
+              startChar < activeWordWindow!.endChar
+            : idx === enActiveFallbackIdx;
 
         return (
           <button
@@ -1796,17 +1823,17 @@ export const WatchLearnSection: React.FC = () => {
       }
     }
 
-    let charCursor = 0;
     return tokens.map((tok, i) => {
-      const tokStart = charCursor;
-      const tokEnd = charCursor + tok.surface.length;
-      charCursor = tokEnd;
+      const tokStart = tok.start;
+      const tokEnd = tok.end;
 
-      const isSpeakingNow = activeWordWindow
-        ? tok.isWord &&
-          tokEnd > activeWordWindow.startChar &&
-          tokStart < activeWordWindow.endChar
-        : tok.isWord && i === jpActiveFallbackIdx;
+      const isSpeakingNow =
+        wordRanges.length > 0
+          ? Boolean(activeWordWindow) &&
+            tok.isWord &&
+            tokEnd > activeWordWindow!.startChar &&
+            tokStart < activeWordWindow!.endChar
+          : tok.isWord && i === jpActiveFallbackIdx;
 
       if (!tok.isWord) {
         return (
@@ -2922,6 +2949,67 @@ export const WatchLearnSection: React.FC = () => {
                   </div>
                 </div>
 
+                {/* Sync offset control right next to highlight color (fine ±0.1s / ±0.5s) */}
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/70 dark:border-slate-800">
+                  <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                    Geser timing warna &amp; sub ({subtitleOffsetSec >= 0 ? '+' : ''}
+                    {subtitleOffsetSec.toFixed(1)}s)
+                  </span>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSubtitleOffsetSec((v) =>
+                          Math.round((v - 0.5) * 10) / 10
+                        )
+                      }
+                      className="px-2 py-1 rounded-md bg-slate-200 dark:bg-slate-800 text-[11px] font-bold cursor-pointer"
+                    >
+                      −0.5s
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSubtitleOffsetSec((v) =>
+                          Math.round((v - 0.1) * 10) / 10
+                        )
+                      }
+                      className="px-2 py-1 rounded-md bg-slate-200 dark:bg-slate-800 text-[11px] font-bold cursor-pointer"
+                    >
+                      −0.1s
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSubtitleOffsetSec(0)}
+                      className="px-2 py-1 rounded-md bg-slate-200 dark:bg-slate-800 text-[11px] font-semibold cursor-pointer"
+                    >
+                      Reset
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSubtitleOffsetSec((v) =>
+                          Math.round((v + 0.1) * 10) / 10
+                        )
+                      }
+                      className="px-2 py-1 rounded-md bg-slate-200 dark:bg-slate-800 text-[11px] font-bold cursor-pointer"
+                    >
+                      +0.1s
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSubtitleOffsetSec((v) =>
+                          Math.round((v + 0.5) * 10) / 10
+                        )
+                      }
+                      className="px-2 py-1 rounded-md bg-slate-200 dark:bg-slate-800 text-[11px] font-bold cursor-pointer"
+                    >
+                      +0.5s
+                    </button>
+                  </div>
+                </div>
+
                 {/* Groq Whisper free AI key (localStorage only, never committed) */}
                 <div className="space-y-1.5 pt-2 border-t border-slate-200/70 dark:border-slate-800">
                   <div className="flex items-center justify-between text-[11px]">
@@ -2947,45 +3035,6 @@ export const WatchLearnSection: React.FC = () => {
                     placeholder="gsk_... (disimpan lokal di browser ini)"
                     className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-2.5 py-1.5 text-[11px] outline-none focus:border-teal-500"
                   />
-                </div>
-
-                {/* Sync offset control (fix early/late subtitles per video) */}
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/70 dark:border-slate-800">
-                  <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
-                    Geser timing subtitle ({subtitleOffsetSec >= 0 ? '+' : ''}
-                    {subtitleOffsetSec.toFixed(1)}s)
-                  </span>
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setSubtitleOffsetSec((v) =>
-                          Math.round((v - 0.5) * 10) / 10
-                        )
-                      }
-                      className="px-2 py-1 rounded-md bg-slate-200 dark:bg-slate-800 text-[11px] font-bold cursor-pointer"
-                    >
-                      −0.5s
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSubtitleOffsetSec(0)}
-                      className="px-2 py-1 rounded-md bg-slate-200 dark:bg-slate-800 text-[11px] font-semibold cursor-pointer"
-                    >
-                      Reset
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setSubtitleOffsetSec((v) =>
-                          Math.round((v + 0.5) * 10) / 10
-                        )
-                      }
-                      className="px-2 py-1 rounded-md bg-slate-200 dark:bg-slate-800 text-[11px] font-bold cursor-pointer"
-                    >
-                      +0.5s
-                    </button>
-                  </div>
                 </div>
 
                 <button
