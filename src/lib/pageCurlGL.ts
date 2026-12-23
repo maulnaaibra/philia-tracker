@@ -47,6 +47,18 @@ const CURL_ANGLE = -Math.PI / 2 + 0.62;
 /** Cap for both the GL drawing buffer and the page texture raster. */
 const DPR_CAP = 1.5;
 
+// Both stages share these constants so the vertex stage can fold the mesh and
+// the fragment stage can classify each pixel (flat page / rolled tube) from
+// the same original page coordinates. Doing the classification per-pixel is
+// what keeps the diagonal edges of the roll crisp instead of staircase-shaped
+// (per-vertex flags mixed across mesh cells produced a sawtooth rim).
+const CURL_CONSTS = `
+const float PI = 3.14159265;
+const float RADIUS_END = 0.085;
+const float HALF_PI = 1.5707963;
+const float TAIL = 0.06;
+`;
+
 const VERT_SRC = `
 attribute vec2 a_pos;
 uniform float u_flip;
@@ -56,14 +68,7 @@ uniform float u_angle;
 uniform float u_aspect;
 uniform float u_persp;
 varying vec2 v_uv;
-varying float v_shade;
-varying float v_hide;
-varying float v_roll;
-const float PI = 3.14159265;
-const float RADIUS_END = 0.085;
-const float HALF_PI = 1.5707963;
-const float TAIL = 0.06;
-
+${CURL_CONSTS}
 void main() {
   // a_pos.y is normalized 0..1; multiply by aspect to get width units.
   float X = a_pos.x;
@@ -86,55 +91,22 @@ void main() {
   // from one extreme corner to just past the opposite one, so every vertex
   // wraps around the cylinder and disappears.
   float halfSpan = 0.5 * abs(c) + 0.5 * u_aspect * abs(sn);
-  float uMin = -halfSpan;
   float span = halfSpan * 2.0;
-  float B = uMin + (span + PI * RADIUS_END + TAIL) * u_peel;
+  float B = -halfSpan + (span + PI * RADIUS_END + TAIL) * u_peel;
   float s = B - u;
 
   float tu = u;
-  float tv = v;
   float tz = 0.0;
-  float shade = 1.0;
-  // 1 = fully visible, 0 = wrapped out of sight. Faded near the silhouette so
-  // the trailing edge of the roll disappears smoothly instead of snapping off
-  // per mesh cell (which read as jagged/streaky remnants).
-  float hide = 1.0;
-  // 0 = flat old page (front face), 1 = outside of the rolled tube. The roll
-  // shows the PAPER BACK (solid surface), not the squeezed page text: when a
-  // page is rolled up its printed side faces inward, and sampling the text on
-  // the tube squashed it into diagonal streaks ("kresek-kresek").
-  float roll = 0.0;
-
-  if (s <= 0.0) {
-    // Flat page ahead of the peel: the lifted sheet casts a soft shadow.
-    float d = -s;
-    shade = 1.0 - 0.40 * exp(-(d * d) / 0.0225);
-  } else {
+  if (s > 0.0) {
     float theta = s / max(u_radius, 0.0001);
-    if (theta >= HALF_PI) {
-      // Past 90 degrees the sheet's front faces away from the viewer and the
-      // roll's own silhouette hides it. Drawing it anyway squashed the page
-      // text into wide diagonal streaks ("kresek-kresek").
-      hide = 0.0;
-    } else {
-      tu = B - u_radius * sin(theta);
-      tz = u_radius * (1.0 - cos(theta));
-      roll = 1.0;
-      // Soft silhouette edge: fade over the last few degrees instead of a
-      // hard per-cell cut (no sawtooth along the roll rim).
-      hide = clamp((HALF_PI - theta) / 0.14, 0.0, 1.0);
-      // Cylinder shading: soft crease shadow toward theta=0 (continuous with
-      // the flat shadow), glossy highlight along the crest of the roll, and a
-      // dark silhouette rim — reads as a rolled sheet even on dark themes.
-      float hi = exp(-((theta - 0.42) * (theta - 0.42)) / 0.045);
-      shade = 0.52 + 0.42 * cos(theta * 1.1) + 0.55 * hi;
-    }
+    tu = B - u_radius * sin(theta);
+    tz = u_radius * (1.0 - cos(theta));
   }
 
   // Rotate the lifted point back into the page plane. ONLY the curled strip
   // gains height (tz); the flat part stays exactly where it was.
-  float dx1 = tu * c - tv * sn;
-  float dy1 = tu * sn + tv * c;
+  float dx1 = tu * c - v * sn;
+  float dy1 = tu * sn + v * c;
   float px1 = 0.5 + dx1;
   float py1 = u_aspect * 0.5 + dy1;
   float x1 = mix(px1, 1.0 - px1, u_flip);
@@ -148,28 +120,66 @@ void main() {
   float ndcX = sx * 2.0 - 1.0;
   float ndcY = 1.0 - (sy / u_aspect) * 2.0;
   // Feed k as w so the GPU interpolates UVs perspective-correctly.
-  gl_Position = vec4(ndcX * k, ndcY * k, tz * 0.5 * k, k);
+  gl_Position = vec4(ndcX * k, ndcY * k, 0.0, k);
   v_uv = vec2(X, Yn);
-  v_shade = shade;
-  v_hide = hide;
-  v_roll = roll;
 }
 `;
 
 const FRAG_SRC = `
-precision mediump float;
+// highp di fragment = presisi sama dengan uniform di vertex (tanpa ini linker
+// WebGL menolak: "Precisions of uniform differ between VERTEX and FRAGMENT").
+precision highp float;
 varying vec2 v_uv;
-varying float v_shade;
-varying float v_hide;
-varying float v_roll;
 uniform sampler2D u_tex;
 uniform vec3 u_back;
-
+uniform float u_flip;
+uniform float u_peel;
+uniform float u_radius;
+uniform float u_angle;
+uniform float u_aspect;
+${CURL_CONSTS}
 void main() {
-  if (v_hide <= 0.004) discard;
+  float X = v_uv.x;
+  float Yn = v_uv.y;
+  float px = mix(X, 1.0 - X, u_flip);
+  float dx = px - 0.5;
+  float dy = (Yn - 0.5) * u_aspect;
+  float c = cos(u_angle);
+  float sn = sin(u_angle);
+  float u = dx * c + dy * sn;
+  float halfSpan = 0.5 * abs(c) + 0.5 * u_aspect * abs(sn);
+  float span = halfSpan * 2.0;
+  float B = -halfSpan + (span + PI * RADIUS_END + TAIL) * u_peel;
+  float s = B - u;
+
+  float shade = 1.0;
+  float roll = 0.0;
+  float alpha = 1.0;
+  if (s <= 0.0) {
+    // Flat page ahead of the peel: the roll casts a soft shadow.
+    float d = -s;
+    shade = 1.0 - 0.40 * exp(-(d * d) / 0.0225);
+  } else {
+    float theta = s / max(u_radius, 0.0001);
+    if (theta >= HALF_PI) discard;
+    // 0 = printed front face (flat), 1 = outside of the rolled tube. The tube
+    // shows the PAPER BACK (solid surface), not the squeezed page text: when
+    // a page rolls up its printed side faces inward, and sampling the text on
+    // the tube squashed it into diagonal streaks ("kresek-kresek").
+    roll = 1.0;
+    // Soft silhouette edge: fade over the last few degrees (no hard rim).
+    alpha = clamp((HALF_PI - theta) / 0.14, 0.0, 1.0);
+    if (alpha <= 0.004) discard;
+    // Cylinder shading: soft crease shadow toward theta=0 (continuous with
+    // the flat shadow), glossy highlight along the crest of the roll, and a
+    // dark silhouette rim — reads as a rolled sheet even on dark themes.
+    float hi = exp(-((theta - 0.42) * (theta - 0.42)) / 0.045);
+    shade = 0.52 + 0.42 * cos(theta * 1.1) + 0.55 * hi;
+  }
+
   vec4 t = texture2D(u_tex, v_uv);
-  vec3 base = mix(t.rgb, u_back, v_roll);
-  gl_FragColor = vec4(base * v_shade, t.a * v_hide);
+  vec3 base = mix(t.rgb, u_back, roll);
+  gl_FragColor = vec4(base * shade, t.a * alpha);
 }
 `;
 
