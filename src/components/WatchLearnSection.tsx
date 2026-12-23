@@ -2235,8 +2235,8 @@ export const WatchLearnSection: React.FC = () => {
           )}
 
           {/* Category filter pills + Followed Channels (YouTube-style!) */}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex flex-1 min-w-0 flex-wrap items-center gap-1.5">
               {(favChannels.length > 0 ||
                 history.some((h) => Boolean(h.author))) && (
                 <button
@@ -2322,7 +2322,7 @@ export const WatchLearnSection: React.FC = () => {
               disabled={searching}
               onClick={handleRefreshRandomFeed}
               title="Cari media acak lain seperti beranda YouTube"
-              className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-teal-500 disabled:opacity-60 cursor-pointer shrink-0"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-teal-500 disabled:opacity-60 cursor-pointer shrink-0 whitespace-nowrap mt-1.5"
             >
               <RotateCcw className={`w-3.5 h-3.5 ${searching ? 'animate-spin' : ''}`} />
               Muat ulang
