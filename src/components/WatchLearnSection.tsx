@@ -166,6 +166,46 @@ const QUICK_YT_CATEGORIES_BY_LANG: Record<
   ],
 };
 
+const RANDOM_DISCOVERY_QUERIES_BY_LANG: Record<WatchLearnPrefs['lang'], string[]> = {
+  ja: [
+    '日本語 ポッドキャスト 日常会話',
+    'Tokyo daily life vlog Japanese subtitles',
+    'Japanese street interview subtitles',
+    '日本語 雑談 ラジオ 聞き流し',
+    'Kyoto travel vlog Japanese',
+    'Japanese cooking vlog 日本語',
+    'NHK やさしいニュース 日本語',
+    'Japanese story listening N4 N3',
+    '日本語 ゲーム実況 雑談',
+    'Japanese cafe vlog routine',
+    'Easy Japanese conversation podcast',
+    '日本語 アニメ 感想 トーク',
+  ],
+  en: [
+    'English podcast casual conversation subtitles',
+    'street interview English subtitles',
+    'daily life vlog English subtitles',
+    'BBC Learning English 6 minute English',
+    'TED talk inspiring story subtitles',
+    'travel vlog English narration',
+    'cooking tutorial English subtitles',
+    'science explainer video English',
+    'storytime podcast English listening',
+    'movie review discussion English',
+    'productivity morning routine vlog English',
+    'world news documentary short English',
+  ],
+};
+
+function shuffleArray<T>(items: T[]): T[] {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
 const VOCAB_BADGE: Record<VocabStatus, { label: string; className: string }> = {
   new: {
     label: 'Baru',
@@ -270,6 +310,7 @@ export const WatchLearnSection: React.FC = () => {
     typeof window !== 'undefined' ? loadGroqApiKey() : ''
   );
   const initialFeedLoadedRef = useRef(false);
+  const lastRandomQueryRef = useRef('');
 
   // Popovers & Modals
   const [optionsOpen, setOptionsOpen] = useState(false);
@@ -957,7 +998,15 @@ export const WatchLearnSection: React.FC = () => {
   );
 
   const handleSearchYouTube = useCallback(
-    async (rawQuery: string, opts?: { categoryLabel?: string; openHome?: boolean; silent?: boolean }) => {
+    async (
+      rawQuery: string,
+      opts?: {
+        categoryLabel?: string;
+        openHome?: boolean;
+        silent?: boolean;
+        shuffle?: boolean;
+      }
+    ) => {
       const q = rawQuery.trim();
       if (!q) return;
       setSearching(true);
@@ -968,7 +1017,7 @@ export const WatchLearnSection: React.FC = () => {
       if (opts?.openHome !== false) setBrowseMode(true);
       try {
         const items = await searchYouTubeViaCompanion(q, prefs.lang);
-        setSearchResults(items);
+        setSearchResults(opts?.shuffle ? shuffleArray(items) : items);
         if (items.length === 0 && !opts?.silent) {
           toast('Video tidak ditemukan.');
         }
@@ -976,7 +1025,7 @@ export const WatchLearnSection: React.FC = () => {
         // Fallback otomatis ke katalog pilihan terverifikasi agar Beranda tetap
         // penuh & bisa langsung dipakai tanpa Companion lokal maupun login.
         const curated = CURATED_VIDEOS_BY_LANG[prefs.lang];
-        setSearchResults(curated);
+        setSearchResults(opts?.shuffle ? shuffleArray(curated) : curated);
         setBrowseError(null);
         if (!opts?.silent) {
           toast('Menampilkan katalog pilihan (Companion lokal tidak terdeteksi).');
@@ -1004,7 +1053,7 @@ export const WatchLearnSection: React.FC = () => {
     });
   }, []);
 
-  const handleLoadMyFeed = useCallback(async () => {
+  const handleLoadMyFeed = useCallback(async (opts?: { shuffle?: boolean }) => {
     const sources =
       favChannels.length > 0
         ? favChannels.slice(0, 4)
@@ -1040,7 +1089,7 @@ export const WatchLearnSection: React.FC = () => {
         }
         if (merged.length >= 20) break;
       }
-      setSearchResults(merged);
+      setSearchResults(opts?.shuffle ? shuffleArray(merged) : merged);
     } catch (err) {
       const msg =
         err instanceof Error ? err.message : 'Gagal memuat feed pribadi.';
@@ -1049,6 +1098,23 @@ export const WatchLearnSection: React.FC = () => {
       setSearching(false);
     }
   }, [favChannels, history, prefs.lang]);
+
+  const handleRefreshRandomFeed = useCallback(() => {
+    if (activeCategory === 'Untuk Kamu') {
+      void handleLoadMyFeed({ shuffle: true });
+      return;
+    }
+    const pool = RANDOM_DISCOVERY_QUERIES_BY_LANG[prefs.lang];
+    const candidates = pool.filter((q) => q !== lastRandomQueryRef.current);
+    const nextQuery =
+      candidates[Math.floor(Math.random() * candidates.length)] || pool[0];
+    lastRandomQueryRef.current = nextQuery;
+    setUrlInput('');
+    void handleSearchYouTube(nextQuery, {
+      openHome: true,
+      shuffle: true,
+    });
+  }, [activeCategory, handleLoadMyFeed, prefs.lang, handleSearchYouTube]);
 
   // Capture Google OAuth provider_token when returning from "Hubungkan YouTube"
   useEffect(() => {
@@ -2226,26 +2292,12 @@ export const WatchLearnSection: React.FC = () => {
             </div>
             <button
               type="button"
-              onClick={() =>
-                activeCategory === 'Untuk Kamu'
-                  ? void handleLoadMyFeed()
-                  : void handleSearchYouTube(
-                      browseQueryLabel ||
-                        activeCategories.find(
-                          (c) => c.label === activeCategory
-                        )?.query ||
-                        activeCategories[0].query,
-                      {
-                        categoryLabel: browseQueryLabel
-                          ? undefined
-                          : activeCategory || 'Semua',
-                        openHome: true,
-                      }
-                    )
-              }
-              className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-teal-500 cursor-pointer"
+              disabled={searching}
+              onClick={handleRefreshRandomFeed}
+              title="Cari media acak lain seperti beranda YouTube"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-teal-500 disabled:opacity-60 cursor-pointer shrink-0"
             >
-              <RotateCcw className="w-3.5 h-3.5" />
+              <RotateCcw className={`w-3.5 h-3.5 ${searching ? 'animate-spin' : ''}`} />
               Muat ulang
             </button>
           </div>
