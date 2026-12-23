@@ -1263,9 +1263,19 @@ export const JapaneseNovelReaderModal: React.FC<
   const pageTexCacheRef = useRef<{ key: string; canvas: HTMLCanvasElement } | null>(
     null
   );
+  const pageTexPendingRef = useRef<{
+    key: string;
+    promise: Promise<HTMLCanvasElement | null>;
+  } | null>(null);
+  const paperBusyRef = useRef(false);
   const curlTokenRef = useRef(0);
   const suppressPagedScrollSyncRef = useRef(false);
   const stopPaperCurl = useCallback(() => {
+    // Batalkan giliran yang masih menunggu rasterisasi async supaya tidak
+    // menempelkan kanvas ke stage setelah modal ditutup / pindah halaman.
+    curlTokenRef.current += 1;
+    paperBusyRef.current = false;
+    pageTexPendingRef.current = null;
     if (paperFallbackTimerRef.current) {
       window.clearTimeout(paperFallbackTimerRef.current);
       paperFallbackTimerRef.current = null;
@@ -1310,6 +1320,7 @@ export const JapaneseNovelReaderModal: React.FC<
       front.style.visibility = '';
       front.replaceChildren();
     }
+    paperBackRef.current?.replaceChildren();
     const sheet = paperSheetRef.current;
     if (sheet) sheet.style.visibility = '';
     suppressPagedScrollSyncRef.current = false;
@@ -2741,6 +2752,46 @@ export const JapaneseNovelReaderModal: React.FC<
     [contentZoom, effectivePagedWidthPx]
   );
 
+  // Ambil tekstur halaman yang sedang tampil: pakai cache kalau ada, pakai
+  // rasterisasi yang masih berjalan kalau kuncinya sama, atau mulai baru.
+  // Dengan begitu precache dan giliran yang kebetulan barengan tidak
+  // rasterisasi dua kali (penyebab patah-patah di HP).
+  const acquirePageTexture = useCallback(
+    (
+      target: HTMLElement,
+      ax: 'v' | 'h'
+    ): {
+      key: string;
+      canvas: HTMLCanvasElement | null;
+      promise: Promise<HTMLCanvasElement | null> | null;
+    } => {
+      const key = pageTexKey(target, ax);
+      const cached = pageTexCacheRef.current;
+      if (cached && cached.key === key) {
+        return { key, canvas: cached.canvas, promise: null };
+      }
+      const pending = pageTexPendingRef.current;
+      if (pending && pending.key === key) {
+        return { key, canvas: null, promise: pending.promise };
+      }
+      const snapshot = buildSnapshotFor(target, ax);
+      if (!snapshot) return { key, canvas: null, promise: null };
+      let promise: Promise<HTMLCanvasElement | null>;
+      promise = rasterizeSnapshot(snapshot).then((canvas) => {
+        // Hanya tulis cache kalau tidak ada permintaan lebih baru yang
+        // menggantikannya (halaman sudah pindah lagi).
+        if (pageTexPendingRef.current?.promise === promise) {
+          pageTexPendingRef.current = null;
+          if (canvas) pageTexCacheRef.current = { key, canvas };
+        }
+        return canvas;
+      });
+      pageTexPendingRef.current = { key, promise };
+      return { key, canvas: null, promise };
+    },
+    [buildSnapshotFor, pageTexKey]
+  );
+
   // Rasterisasi halaman yang sedang tampil sekarang, simpan jadi cache supaya
   // giliran berikutnya langsung jalan tanpa menunggu.
   const precachePageTexture = useCallback(async () => {
@@ -2748,20 +2799,16 @@ export const JapaneseNovelReaderModal: React.FC<
       const target = scrollContainerRef.current;
       if (!target || prefsRef.current.pageTurnEffect !== 'flip3d') return;
       if (prefsRef.current.readingMode !== 'paginated') return;
-      // Jangan berebut main thread dengan animasi yang sedang jalan.
-      if (paperCurlRef.current) return;
+      // Jangan berebut main thread dengan animasi / giliran yang sedang jalan.
+      if (paperCurlRef.current || paperBusyRef.current) return;
       const ax: 'v' | 'h' =
         prefsRef.current.writingMode === 'vertical' ? 'v' : 'h';
-      const key = pageTexKey(target, ax);
-      if (pageTexCacheRef.current?.key === key) return;
-      const snapshot = buildSnapshotFor(target, ax);
-      if (!snapshot) return;
-      const canvas = await rasterizeSnapshot(snapshot);
-      if (canvas) pageTexCacheRef.current = { key, canvas };
+      const req = acquirePageTexture(target, ax);
+      if (req.promise) await req.promise;
     } catch {
       // biarkan; efek tetap jalan (rasterize saat giliran / fallback fade)
     }
-  }, [buildSnapshotFor, pageTexKey]);
+  }, [acquirePageTexture]);
 
   // Prewarm begitu reader terbuka: giliran PERTAMA sudah pakai tekstur siap
   // (termasuk unduhan subset font Google pertama kali).
@@ -2928,58 +2975,66 @@ export const JapaneseNovelReaderModal: React.FC<
       paperAnimsRef.current = [];
 
       // ── Efek Kertas 3D: gulung lembaran ala Fushi (WebGL) ──
-      // Halaman lama dirender jadi tekstur; shader membengkokkannya di GPU:
-      // tepi nungkit ke pembaca (ditarik), ditahan sebentar, lalu dilepas
-      // menggulung sampai halaman baru terungkap. Konten halaman ikut belok
-      // mengikuti kurva — geometri asli, bukan ilusi gradient.
+      // Halaman lama dirender jadi tekstur; shader membengkokkannya di GPU.
+      // Gulungan naik dari bawah ke atas dengan sumbu menyerong. Konten
+      // halaman ikut belok mengikuti kurva — geometri asli, bukan ilusi
+      // gradient.
       const vpRect = el.getBoundingClientRect();
       const rtl = axis === 'v';
       const forward = dir === 'next';
       const move: 'left' | 'right' = forward !== rtl ? 'left' : 'right';
 
-      // Show the stage before measuring it (display:none has a 0x0 rect).
-      delete stage.dataset.flipHinge;
-      stage.dataset.flipDir = dir;
-      stage.dataset.flipActive = `${axis}-${dir}`;
-      stage.style.display = 'block';
-
-      // Align the curl canvas exactly with the live page viewport (stage has
-      // padding around the viewport, so inset:0 would jump 12px).
-      const stageRect = stage.getBoundingClientRect();
-      const vx = vpRect.left - stageRect.left;
-      const vy = vpRect.top - stageRect.top;
-      const vpW = vpRect.width;
-      const vpH = vpRect.height;
-      sheet.style.left = `${vx}px`;
-      sheet.style.top = `${vy}px`;
-      sheet.style.width = `${vpW}px`;
-      sheet.style.height = `${vpH}px`;
-      sheet.style.right = 'auto';
-      sheet.style.bottom = 'auto';
-
       const token = ++curlTokenRef.current;
       paperCurlRef.current?.dispose();
       paperCurlRef.current = null;
+      paperBusyRef.current = true;
+      // Stage tetap tersembunyi selama tekstur belum siap: halaman lama
+      // dibiarkan utuh (tidak ada lembar kosong / konten baru yang nongol
+      // duluan) sampai kanvas gulungan benar-benar bisa digambar.
+      stage.style.display = 'none';
+      delete stage.dataset.flipHinge;
+      delete stage.dataset.flipActive;
+      delete stage.dataset.flipDir;
+      delete stage.dataset.roll;
       stage.querySelector('.jp-curl-canvas')?.remove();
       front.style.visibility = '';
       sheet.style.visibility = '';
       front.replaceChildren();
       paperBackRef.current?.replaceChildren();
 
-      const texKey = pageTexKey(el, axis);
-      const cached = pageTexCacheRef.current;
-      const cachedCanvas = cached && cached.key === texKey ? cached.canvas : null;
+      // Tampilkan stage lalu sejajarkan lembar/kanvas dengan viewport halaman
+      // (stage punya padding, jadi inset:0 akan meleset 12px).
+      const placeStage = () => {
+        delete stage.dataset.flipHinge;
+        stage.dataset.flipDir = dir;
+        stage.dataset.flipActive = `${axis}-${dir}`;
+        stage.style.display = 'block';
+        const stageRect = stage.getBoundingClientRect();
+        const vx = vpRect.left - stageRect.left;
+        const vy = vpRect.top - stageRect.top;
+        const vpW = vpRect.width;
+        const vpH = vpRect.height;
+        sheet.style.left = `${vx}px`;
+        sheet.style.top = `${vy}px`;
+        sheet.style.width = `${vpW}px`;
+        sheet.style.height = `${vpH}px`;
+        sheet.style.right = 'auto';
+        sheet.style.bottom = 'auto';
+        return { vx, vy, vpW, vpH };
+      };
 
       let finished = false;
       const finishCurl = () => {
         if (finished) return;
         finished = true;
+        if (token !== curlTokenRef.current) return;
         if (paperFallbackTimerRef.current) {
           window.clearTimeout(paperFallbackTimerRef.current);
           paperFallbackTimerRef.current = null;
         }
         paperCurlRef.current?.dispose();
         paperCurlRef.current = null;
+        paperBusyRef.current = false;
         stage.style.display = 'none';
         delete stage.dataset.flipActive;
         delete stage.dataset.flipHinge;
@@ -3000,11 +3055,15 @@ export const JapaneseNovelReaderModal: React.FC<
         paperAnimsRef.current = [];
         suppressPagedScrollSyncRef.current = false;
         syncProgressFromViewport(true);
-        // Panaskan tekstur halaman biar giliran berikutnya mulus, tapi tunggu
-        // idle: rasterisasi (serialisasi SVG + decode image) berat di HP dan
-        // kalau jalan persis setelah turn bikin swipe berikutnya kerasa ngelag.
+        // Panaskan tekstur halaman berikutnya biar giliran berikutnya mulus,
+        // tapi tunggu idle: rasterisasi (serialisasi SVG + decode image) berat
+        // di HP dan kalau jalan persis setelah turn bikin swipe berikutnya
+        // kerasa ngelag. Kalau keburu ada giliran baru, acquirePageTexture
+        // memakai rasterisasi yang sama supaya tidak dobel kerja.
         const runPrecache = () => {
-          if (!paperCurlRef.current) void precachePageTexture();
+          if (!paperCurlRef.current && !paperBusyRef.current) {
+            void precachePageTexture();
+          }
         };
         const ric = (
           window as Window & {
@@ -3014,13 +3073,24 @@ export const JapaneseNovelReaderModal: React.FC<
             ) => number;
           }
         ).requestIdleCallback;
-        if (typeof ric === 'function') ric(runPrecache, { timeout: 1500 });
+        if (typeof ric === 'function') ric(runPrecache, { timeout: 400 });
         else window.setTimeout(runPrecache, 300);
+      };
+
+      const jumpToTarget = () => {
+        suppressPagedScrollSyncRef.current = true;
+        el.scrollTo({ left: targetSignedLeft, behavior: 'auto' });
+        finishCurl();
       };
 
       const startFadeFallback = (snapshot: HTMLElement | null) => {
         if (token !== curlTokenRef.current) return;
-        if (snapshot && !front.firstElementChild) front.replaceChildren(snapshot);
+        if (stage.style.display !== 'block') placeStage();
+        if (!snapshot) {
+          jumpToTarget();
+          return;
+        }
+        if (!front.firstElementChild) front.replaceChildren(snapshot);
         front.style.visibility = '';
         suppressPagedScrollSyncRef.current = true;
         el.scrollTo({ left: targetSignedLeft, behavior: 'auto' });
@@ -3035,6 +3105,7 @@ export const JapaneseNovelReaderModal: React.FC<
 
       const beginCurl = (tex: HTMLCanvasElement, snapshot: HTMLElement | null) => {
         if (token !== curlTokenRef.current) return;
+        const { vx, vy, vpW, vpH } = placeStage();
         const handle = startPageCurl({
           host: stage,
           left: vx,
@@ -3071,41 +3142,33 @@ export const JapaneseNovelReaderModal: React.FC<
         );
       };
 
+      // Jalur cache-hit tetap sinkron (tanpa frame perantara); kalau tekstur
+      // belum ada, halaman lama tetap tampil sampai rasterisasi selesai.
+      const req = acquirePageTexture(el, axis);
+      if (req.canvas) {
+        beginCurl(req.canvas, null);
+        return;
+      }
+      if (!req.promise) {
+        jumpToTarget();
+        return;
+      }
       void (async () => {
-        if (cachedCanvas) {
-          beginCurl(cachedCanvas, null);
-          return;
-        }
-        const snapshot = buildSnapshotFor(el, axis);
-        if (!snapshot) {
-          // Tidak bisa memotret halaman: lompat langsung tanpa flash.
-          if (token !== curlTokenRef.current) return;
-          suppressPagedScrollSyncRef.current = true;
-          el.scrollTo({ left: targetSignedLeft, behavior: 'auto' });
-          syncProgressFromViewport(true);
-          return;
-        }
-        const rasterP = rasterizeSnapshot(snapshot);
         const timeout = new Promise<null>((resolve) =>
-          window.setTimeout(() => resolve(null), 1400)
+          window.setTimeout(() => resolve(null), 1000)
         );
-        const tex = await Promise.race([rasterP, timeout]);
-        // Hasil raster yang telat tetap dipakai untuk giliran berikutnya.
-        void rasterP.then((late) => {
-          if (late && token === curlTokenRef.current) {
-            pageTexCacheRef.current = { key: texKey, canvas: late };
-          }
-        });
+        const tex = await Promise.race([req.promise as Promise<HTMLCanvasElement | null>, timeout]);
         if (token !== curlTokenRef.current) return; // sudah digantikan klik lain
         if (tex) {
-          pageTexCacheRef.current = { key: texKey, canvas: tex };
-          beginCurl(tex, snapshot);
+          beginCurl(tex, null);
         } else {
-          startFadeFallback(snapshot);
+          // Rasterisasi kelamaan: lompat langsung tanpa meninggalkan stage
+          // kosong menggantung di atas halaman.
+          jumpToTarget();
         }
       })();
     },
-    [buildSnapshotFor, pageTexKey, precachePageTexture, syncProgressFromViewport]
+    [acquirePageTexture, precachePageTexture, syncProgressFromViewport]
   );
 
   const getCurrentLiveProgress = useCallback(

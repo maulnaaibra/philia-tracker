@@ -2,8 +2,9 @@
  * WebGL page-curl for the reader's "Gulung" effect.
  *
  * The old page is a texture on a finely tessellated quad. A cylinder roll
- * sweeps across it along a slightly diagonal axis (bottom corner lifts first,
- * like a real sheet peeled by hand): the paper ahead of the peel line stays
+ * sweeps upward from the bottom edge along a slightly diagonal axis (bottom
+ * corner lifts first, like a real sheet peeled by hand): the paper ahead of
+ * the peel line stays
  * flat, the paper behind it wraps around the cylinder — real per-vertex 3D
  * geometry, so the printed content bends with the sheet exactly like Fushi's
  * shader, but running on plain WebGL1 with no dependencies.
@@ -26,8 +27,12 @@ export const CURL_DURATION_MS = 900;
 
 const SEGMENTS = 72;
 
-/** Diagonal tilt of the peel axis (radians). Negative = bottom corner first. */
-const CURL_ANGLE = -0.28;
+/**
+ * Travel angle of the peel in the curl frame (radians from +X, y down).
+ * -PI/2 + 0.28 = sweep bottom → top with a diagonal (menyerong) tilt, so the
+ * bottom corner lifts first and the roll climbs upward to the top corner.
+ */
+const CURL_ANGLE = -Math.PI / 2 + 0.28;
 
 /** Cap for both the GL drawing buffer and the page texture raster. */
 const DPR_CAP = 1.5;
