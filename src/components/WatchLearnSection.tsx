@@ -314,6 +314,12 @@ export const WatchLearnSection: React.FC = () => {
   const [aiExplainOpenCueId, setAiExplainOpenCueId] = useState<string | null>(
     null
   );
+  const [aiExplainQuote, setAiExplainQuote] = useState<string>('');
+  const [selectedAiChip, setSelectedAiChip] = useState<{
+    text: string;
+    top: number;
+    left: number;
+  } | null>(null);
   const [groqApiKey, setGroqApiKey] = useState<string>(() =>
     typeof window !== 'undefined' ? loadGroqApiKey() : ''
   );
@@ -1425,83 +1431,143 @@ export const WatchLearnSection: React.FC = () => {
     [urlInput, handleLoadYouTube, handleSearchYouTube]
   );
 
-  const handleExplainActiveCue = useCallback(async () => {
-    if (!activeVideo || !activeCue) return;
-    if (aiExplainMap[activeCue.id]) {
-      setAiExplainOpenCueId((cur) =>
-        cur === activeCue.id ? null : activeCue.id
-      );
+  const handleExplainText = useCallback(
+    async (rawText: string, cacheKey: string, useCueContext = false) => {
+      const targetText = rawText.trim();
+      if (!targetText) return;
+      setAiExplainQuote(targetText);
+      setAiExplainOpenCueId(cacheKey);
+      if (aiExplainMap[cacheKey]) return;
+
+      setAiExplainBusy(true);
+      try {
+        const { data: sessData } = await supabase.auth.getSession();
+        const accessToken = sessData.session?.access_token;
+        if (!accessToken) {
+          setAiExplainOpenCueId(null);
+          toast.error('Login akun Philia dulu untuk memakai Jelaskan AI.');
+          return;
+        }
+        const prevCue =
+          useCueContext && activeCueIndex > 0 && activeVideo
+            ? activeVideo.cues[activeCueIndex - 1]
+            : undefined;
+        const nextCue =
+          useCueContext &&
+          activeVideo &&
+          activeCueIndex >= 0 &&
+          activeCueIndex < activeVideo.cues.length - 1
+            ? activeVideo.cues[activeCueIndex + 1]
+            : undefined;
+        const langLabel = prefs.lang === 'en' ? 'Inggris' : 'Jepang';
+        const contextLines = [
+          prevCue ? `Kalimat sebelumnya: ${prevCue.text}` : '',
+          `Teks target: ${targetText}`,
+          nextCue ? `Kalimat berikutnya: ${nextCue.text}` : '',
+        ]
+          .filter(Boolean)
+          .join('\n');
+
+        const res = await fetch(READER_AI_RELAY_URL, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            apikey: SUPABASE_ANON_KEY,
+            Authorization: `Bearer ${accessToken}`,
+          },
+          body: JSON.stringify({
+            stream: false,
+            max_tokens: 450,
+            temperature: 0.25,
+            messages: [
+              {
+                role: 'system',
+                content: `Kamu tutor bahasa ${langLabel} untuk pelajar Indonesia. Jawab singkat, padat, rapi tanpa basa-basi. Format:\nTerjemahan natural: ...\nPoin penting:\n- ... (2-3 poin tata bahasa / nuansa)\nKosakata kunci:\n- kata (bacaan) = arti`,
+              },
+              { role: 'user', content: contextLines },
+            ],
+          }),
+        });
+        const json = (await res.json().catch(() => ({}))) as {
+          choices?: Array<{ message?: { content?: string } }>;
+          error?: { message?: string };
+        };
+        if (!res.ok) {
+          throw new Error(
+            json?.error?.message || `Server AI error (HTTP ${res.status})`
+          );
+        }
+        const text = (json?.choices?.[0]?.message?.content || '').trim();
+        if (!text) {
+          throw new Error('AI tidak mengembalikan penjelasan.');
+        }
+        setAiExplainMap((prev) => ({ ...prev, [cacheKey]: text }));
+      } catch (err) {
+        setAiExplainOpenCueId(null);
+        toast.error(
+          err instanceof Error ? err.message : 'Gagal menghubungi AI Philia.',
+          { id: 'watch-ai-explain-err' }
+        );
+      } finally {
+        setAiExplainBusy(false);
+      }
+    },
+    [activeVideo, activeCueIndex, aiExplainMap, prefs.lang]
+  );
+
+  const handleExplainActiveCue = useCallback(() => {
+    if (!activeCue) return;
+    if (aiExplainOpenCueId === activeCue.id && aiExplainMap[activeCue.id]) {
+      setAiExplainOpenCueId(null);
       return;
     }
-    setAiExplainBusy(true);
-    setAiExplainOpenCueId(activeCue.id);
-    try {
-      const { data: sessData } = await supabase.auth.getSession();
-      const accessToken = sessData.session?.access_token;
-      if (!accessToken) {
-        setAiExplainOpenCueId(null);
-        toast.error('Login akun Philia dulu untuk memakai Jelaskan AI.');
-        return;
-      }
-      const prevCue =
-        activeCueIndex > 0 ? activeVideo.cues[activeCueIndex - 1] : undefined;
-      const nextCue =
-        activeCueIndex >= 0 && activeCueIndex < activeVideo.cues.length - 1
-          ? activeVideo.cues[activeCueIndex + 1]
-          : undefined;
-      const langLabel = prefs.lang === 'en' ? 'Inggris' : 'Jepang';
-      const contextLines = [
-        prevCue ? `Kalimat sebelumnya: ${prevCue.text}` : '',
-        `Kalimat target: ${activeCue.text}`,
-        nextCue ? `Kalimat berikutnya: ${nextCue.text}` : '',
-      ]
-        .filter(Boolean)
-        .join('\n');
+    void handleExplainText(activeCue.text, activeCue.id, true);
+  }, [activeCue, aiExplainOpenCueId, aiExplainMap, handleExplainText]);
 
-      const res = await fetch(READER_AI_RELAY_URL, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          apikey: SUPABASE_ANON_KEY,
-          Authorization: `Bearer ${accessToken}`,
-        },
-        body: JSON.stringify({
-          stream: false,
-          max_tokens: 450,
-          temperature: 0.25,
-          messages: [
-            {
-              role: 'system',
-              content: `Kamu tutor bahasa ${langLabel} untuk pelajar Indonesia. Jawab singkat, padat, rapi tanpa basa-basi. Format:\nTerjemahan natural: ...\nPoin penting:\n- ... (2-3 poin tata bahasa / nuansa)\nKosakata kunci:\n- kata (bacaan) = arti`,
-            },
-            { role: 'user', content: contextLines },
-          ],
-        }),
-      });
-      const json = (await res.json().catch(() => ({}))) as {
-        choices?: Array<{ message?: { content?: string } }>;
-        error?: { message?: string };
-      };
-      if (!res.ok) {
-        throw new Error(
-          json?.error?.message || `Server AI error (HTTP ${res.status})`
+  // Show floating "Jelaskan AI" button whenever user selects/blocks text inside caption or transcript list
+  useEffect(() => {
+    let timer = 0;
+    const readSelection = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        const sel = window.getSelection();
+        const text = sel ? sel.toString().replace(/\s+/g, ' ').trim() : '';
+        if (!sel || sel.isCollapsed || text.length < 2 || text.length > 400) {
+          setSelectedAiChip(null);
+          return;
+        }
+        const anchorNode = sel.anchorNode;
+        const anchorEl =
+          anchorNode instanceof Element
+            ? anchorNode
+            : anchorNode?.parentElement ?? null;
+        if (!anchorEl?.closest('[data-watch-selectable="true"]')) {
+          setSelectedAiChip(null);
+          return;
+        }
+        const rect = sel.getRangeAt(0).getBoundingClientRect();
+        if (!rect.width && !rect.height) {
+          setSelectedAiChip(null);
+          return;
+        }
+        const left = Math.max(
+          72,
+          Math.min(window.innerWidth - 72, rect.left + rect.width / 2)
         );
-      }
-      const text = (json?.choices?.[0]?.message?.content || '').trim();
-      if (!text) {
-        throw new Error('AI tidak mengembalikan penjelasan.');
-      }
-      setAiExplainMap((prev) => ({ ...prev, [activeCue.id]: text }));
-    } catch (err) {
-      setAiExplainOpenCueId(null);
-      toast.error(
-        err instanceof Error ? err.message : 'Gagal menghubungi AI Philia.',
-        { id: 'watch-ai-explain-err' }
-      );
-    } finally {
-      setAiExplainBusy(false);
-    }
-  }, [activeVideo, activeCue, activeCueIndex, aiExplainMap, prefs.lang]);
+        const top = Math.max(68, rect.top - 42);
+        setSelectedAiChip({ text, top, left });
+      }, 60);
+    };
+    document.addEventListener('mouseup', readSelection);
+    document.addEventListener('touchend', readSelection);
+    document.addEventListener('selectionchange', readSelection);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('mouseup', readSelection);
+      document.removeEventListener('touchend', readSelection);
+      document.removeEventListener('selectionchange', readSelection);
+    };
+  }, []);
 
   const handleAiTranscribe = useCallback(async () => {
     if (!activeVideo || activeVideo.videoId.startsWith('local-')) {
@@ -1735,6 +1801,9 @@ export const WatchLearnSection: React.FC = () => {
       e: React.MouseEvent<HTMLButtonElement>
     ) => {
       e.stopPropagation();
+      // Do not trigger dictionary popup when user just dragged to select a sentence for AI explain
+      const selText = window.getSelection()?.toString().trim() || '';
+      if (selText.length > 0) return;
       if (prefs.pauseOnWordClick && isPlaying) pausePlayback();
       setSelectedTokenKey(domKey);
       const rect = e.currentTarget.getBoundingClientRect();
@@ -1939,7 +2008,7 @@ export const WatchLearnSection: React.FC = () => {
                 ? `2px solid ${highlightHex}`
                 : '2px solid transparent',
             }}
-            className={`inline-flex items-baseline rounded px-1 mr-1 cursor-pointer hover:opacity-90 ${
+            className={`inline-flex items-baseline rounded px-1 mr-1 select-text cursor-pointer hover:opacity-90 ${
               isSpeakingNow ? 'font-bold' : ''
             } ${mode === 'caption' ? 'leading-[1.75]' : 'leading-[1.6]'}`}
           >
@@ -2042,7 +2111,7 @@ export const WatchLearnSection: React.FC = () => {
           data-dict-word-trigger="true"
           onClick={(e) => handleWordClick(tok, domKey, e)}
           style={tokenStyle}
-          className={`inline-flex items-baseline rounded px-0.5 cursor-pointer ${
+          className={`inline-flex items-baseline rounded px-0.5 select-text cursor-pointer ${
             selected
               ? 'bg-teal-500/25 ring-1 ring-teal-400'
               : isSpeakingNow
@@ -2926,7 +2995,8 @@ export const WatchLearnSection: React.FC = () => {
                 </div>
 
                 <div
-                  className={`font-medium text-slate-900 dark:text-white flex flex-wrap items-baseline gap-x-0.5 gap-y-1.5 ${
+                  data-watch-selectable="true"
+                  className={`font-medium text-slate-900 dark:text-white flex flex-wrap items-baseline gap-x-0.5 gap-y-1.5 select-text ${
                     prefs.largeText ? 'text-2xl sm:text-3xl' : 'text-lg sm:text-xl'
                   }`}
                 >
@@ -2939,7 +3009,7 @@ export const WatchLearnSection: React.FC = () => {
                   </p>
                 )}
 
-                {aiExplainOpenCueId === activeCue.id && (
+                {aiExplainOpenCueId && (
                   <div className="rounded-xl border border-teal-500/30 bg-teal-500/5 dark:bg-teal-500/10 p-3 text-xs text-slate-700 dark:text-slate-200 space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
                       <span className="inline-flex items-center gap-1 font-bold text-teal-600 dark:text-teal-300 text-[11px]">
@@ -2955,14 +3025,19 @@ export const WatchLearnSection: React.FC = () => {
                         <X className="w-3.5 h-3.5" />
                       </button>
                     </div>
-                    {aiExplainBusy && !aiExplainMap[activeCue.id] ? (
+                    {aiExplainQuote && (
+                      <p className="text-[11px] font-medium text-teal-700 dark:text-teal-200 bg-teal-500/10 rounded-lg px-2 py-1 border-l-2 border-teal-500">
+                        &ldquo;{aiExplainQuote}&rdquo;
+                      </p>
+                    )}
+                    {aiExplainBusy && !aiExplainMap[aiExplainOpenCueId] ? (
                       <div className="flex items-center gap-2 text-slate-500 dark:text-slate-400">
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        Menganalisis kalimat...
+                        Menganalisis teks terpilih...
                       </div>
                     ) : (
                       <div className="whitespace-pre-wrap leading-relaxed">
-                        {aiExplainMap[activeCue.id]}
+                        {aiExplainMap[aiExplainOpenCueId]}
                       </div>
                     )}
                   </div>
@@ -3530,7 +3605,10 @@ export const WatchLearnSection: React.FC = () => {
                       }
                       const visibleCues = filteredCues.slice(startIdx, endIdx);
                       return (
-                        <div className="divide-y divide-slate-200/70 dark:divide-slate-800">
+                        <div
+                          data-watch-selectable="true"
+                          className="divide-y divide-slate-200/70 dark:divide-slate-800 select-text"
+                        >
                           {startIdx > 0 && (
                             <button
                               type="button"
@@ -4311,6 +4389,34 @@ export const WatchLearnSection: React.FC = () => {
               />
             </div>
           </div>,
+          document.body
+        )}
+
+      {/* Floating "Jelaskan AI" button when user selects/blocks text */}
+      {selectedAiChip &&
+        createPortal(
+          <button
+            type="button"
+            onMouseDown={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+            }}
+            onClick={() => {
+              const txt = selectedAiChip.text;
+              setSelectedAiChip(null);
+              window.getSelection()?.removeAllRanges();
+              void handleExplainText(txt, `sel:${txt}`);
+            }}
+            style={{
+              top: selectedAiChip.top,
+              left: selectedAiChip.left,
+              transform: 'translateX(-50%)',
+            }}
+            className="fixed z-[265] inline-flex items-center gap-1.5 rounded-full bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold px-3.5 py-1.5 shadow-xl shadow-teal-900/40 border border-teal-400/50 cursor-pointer"
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            Jelaskan AI
+          </button>,
           document.body
         )}
 
