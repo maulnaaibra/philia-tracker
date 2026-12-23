@@ -1166,6 +1166,7 @@ export const WatchLearnSection: React.FC = () => {
         <button
           key={domKey}
           type="button"
+          data-dict-word-trigger="true"
           onClick={(e) => handleWordClick(tok, domKey, e)}
           style={tokenStyle}
           className={`inline-flex items-baseline rounded px-0.5 transition-all duration-150 cursor-pointer ${

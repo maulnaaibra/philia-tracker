@@ -512,6 +512,7 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
 }) => {
   const [audioLoading, setAudioLoading] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const popupRef = useRef<HTMLDivElement | null>(null);
   const tone = popupPrefs.theme === 'auto' ? (isDark ? 'dark' : 'light') : popupPrefs.theme;
   const compactGlosses = popupPrefs.glossaryLayout === 'compact';
 
@@ -522,8 +523,27 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
         onClose();
       }
     };
+    const onPointerDown = (e: PointerEvent) => {
+      const el = popupRef.current;
+      if (!el) return;
+      const target = e.target as Node | null;
+      if (target && !el.contains(target)) {
+        // Ignore clicks on another word button so handleWordClick swaps seamlessly
+        if (
+          target instanceof Element &&
+          target.closest('[data-dict-word-trigger="true"]')
+        ) {
+          return;
+        }
+        onClose();
+      }
+    };
     window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
+    window.addEventListener('pointerdown', onPointerDown, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('pointerdown', onPointerDown, true);
+    };
   }, [onClose]);
 
   useEffect(() => {
@@ -602,6 +622,7 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
 
   return (
     <div
+      ref={popupRef}
       data-testid="reader-dict-popup"
       data-reader-dict-popup="true"
       data-tone={tone}
@@ -639,23 +660,32 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
             }}
           />
         )}
-      {/* Header ala Hachidori: bacaan, kata, ringkasan arti, aksi */}
+      {/* Compact header (hindari dobel kata/arti jika hanya ada 1 entri) */}
       <div className="philia-dict-head shrink-0">
         <div className="philia-dict-head-main">
-          <div className="philia-dict-head-title">
-            <BookOpen className="philia-dict-head-icon" />
-            <div className="min-w-0">
-              {primaryReading && primaryReading !== primaryWord && (
-                <div className="philia-dict-head-reading">{primaryReading}</div>
-              )}
-              <div className="philia-dict-head-line">
-                <span className="philia-dict-head-word">{primaryWord}</span>
-                {primarySummary && (
-                  <span className="philia-dict-head-summary">{primarySummary}</span>
+          {lookup.result.entries.length > 1 ? (
+            <div className="philia-dict-head-title">
+              <BookOpen className="philia-dict-head-icon" />
+              <div className="min-w-0">
+                {primaryReading && primaryReading !== primaryWord && (
+                  <div className="philia-dict-head-reading">{primaryReading}</div>
                 )}
+                <div className="philia-dict-head-line">
+                  <span className="philia-dict-head-word">{primaryWord}</span>
+                  {primarySummary && (
+                    <span className="philia-dict-head-summary">{primarySummary}</span>
+                  )}
+                </div>
               </div>
             </div>
-          </div>
+          ) : (
+            <div className="philia-dict-head-title items-center">
+              <BookOpen className="philia-dict-head-icon !mt-0" />
+              <span className="text-xs font-bold tracking-wide text-[var(--pd-accent)] truncate">
+                {topEntry?.dictTitle || 'Kamus Lookup'}
+              </span>
+            </div>
+          )}
           <div className="philia-dict-head-meta">
             {lookup.result.entries.length > 0
               ? `${lookup.result.entries.length} entri · ${lookup.result.elapsedMs}ms`

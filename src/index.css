@@ -3236,9 +3236,11 @@ html[data-theme="dark"] .yatsu-search-input:focus {
   position: relative;
   z-index: 1;
   display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px 14px 11px;
+  flex-direction: row;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 12px 10px;
   border-bottom: 1px solid var(--pd-border-soft);
   background:
     radial-gradient(120% 140% at 0% 0%, var(--pd-accent-soft), transparent 58%),
@@ -3250,6 +3252,7 @@ html[data-theme="dark"] .yatsu-search-input:focus {
   flex-direction: column;
   gap: 2px;
   min-width: 0;
+  flex: 1;
 }
 
 .philia-dict-popup .philia-dict-head-title {
@@ -3326,6 +3329,7 @@ html[data-theme="dark"] .yatsu-search-input:focus {
   display: flex;
   align-items: center;
   gap: 6px;
+  flex-shrink: 0;
 }
 
 .philia-dict-popup .philia-dict-icon-btn {
