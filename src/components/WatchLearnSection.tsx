@@ -46,6 +46,7 @@ import {
   tokenizeJapaneseText,
   type JapaneseToken,
 } from '../lib/japaneseTextAnalyzer';
+import { katakanaToHiragana } from '../lib/japaneseCoreLexicon';
 import { resolvePhiliaWordAudioUrl } from '../lib/philiaAudio';
 import {
   VOCAB_CHANGED_EVENT,
@@ -315,6 +316,8 @@ export const WatchLearnSection: React.FC = () => {
     null
   );
   const [aiExplainQuote, setAiExplainQuote] = useState<string>('');
+  const [dictReadingMap, setDictReadingMap] = useState<Record<string, string>>({});
+  const dictReadingAttemptedRef = useRef<Set<string>>(new Set());
   const [selectedAiChip, setSelectedAiChip] = useState<{
     text: string;
     top: number;
@@ -673,28 +676,26 @@ export const WatchLearnSection: React.FC = () => {
     return () => window.clearInterval(timer);
   }, [isPlaying, isEmbeddableYouTube, prefs.playbackRate]);
 
+  const sendYtListeningPing = useCallback(() => {
+    ytIframeRef.current?.contentWindow?.postMessage(
+      JSON.stringify({ event: 'listening', id: 'philia-vl' }),
+      '*'
+    );
+    sendYtCommand('addEventListener', ['onStateChange']);
+    sendYtCommand('setPlaybackRate', [prefs.playbackRate]);
+  }, [sendYtCommand, prefs.playbackRate]);
+
   useEffect(() => {
     if (!isEmbeddableYouTube) return;
-    const ping = () => {
-      ytIframeRef.current?.contentWindow?.postMessage(
-        JSON.stringify({ event: 'listening', id: 'philia-vl' }),
-        '*'
-      );
-      sendYtCommand('addEventListener', ['onStateChange']);
-      sendYtCommand('setPlaybackRate', [prefs.playbackRate]);
-    };
-    const t1 = window.setTimeout(ping, 800);
-    const t2 = window.setTimeout(ping, 2200);
+    const t1 = window.setTimeout(sendYtListeningPing, 500);
+    const t2 = window.setTimeout(sendYtListeningPing, 1500);
+    const t3 = window.setTimeout(sendYtListeningPing, 3200);
     return () => {
       window.clearTimeout(t1);
       window.clearTimeout(t2);
+      window.clearTimeout(t3);
     };
-  }, [
-    activeVideo?.videoId,
-    isEmbeddableYouTube,
-    prefs.playbackRate,
-    sendYtCommand,
-  ]);
+  }, [activeVideo?.videoId, isEmbeddableYouTube, sendYtListeningPing]);
 
   // Pick the LATEST cue whose startMs <= effective time (prevents sticking on
   // overlapping YouTube ASR rolling captions!). Add small 120ms iframe lead while
@@ -1013,6 +1014,62 @@ export const WatchLearnSection: React.FC = () => {
     );
   }, [activeVideo, transcriptQuery]);
 
+  // Resolve missing kanji readings from installed Jitendex JP-ID dictionary
+  // (covers 200,000+ words missing from the tiny core lexicon, prioritizing visible cues).
+  useEffect(() => {
+    if (!prefs.showFurigana || !isJitendexReady || !activeVideo || activeVideo.cues.length === 0) {
+      return;
+    }
+    const anchor = activeCueIndex >= 0 ? activeCueIndex : 0;
+    const start = Math.max(0, anchor - 20);
+    const end = Math.min(activeVideo.cues.length, anchor + 40);
+    const pending = new Set<string>();
+    for (let i = start; i < end; i += 1) {
+      const toks = tokenizedCues.get(activeVideo.cues[i].id) ?? [];
+      for (const tok of toks) {
+        if (!tok.isWord || !hasKanji(tok.surface)) continue;
+        if (tok.reading !== tok.surface) continue;
+        if (dictReadingAttemptedRef.current.has(tok.surface)) continue;
+        pending.add(tok.surface);
+        if (pending.size >= 40) break;
+      }
+      if (pending.size >= 40) break;
+    }
+    if (pending.size === 0) return;
+    let cancelled = false;
+    for (const s of pending) dictReadingAttemptedRef.current.add(s);
+
+    void (async () => {
+      const found: Record<string, string> = {};
+      await Promise.all(
+        Array.from(pending).map(async (surface) => {
+          try {
+            const res = await lookupWordInDictionaries(surface, {
+              maxResults: 1,
+              exactOnly: true,
+            });
+            const entry = res.entries[0];
+            if (entry?.expression === surface && entry.reading) {
+              const hira = katakanaToHiragana(entry.reading).trim();
+              if (hira && hira !== surface) {
+                found[surface] = hira;
+              }
+            }
+          } catch {
+            // ignore single-word lookup failure
+          }
+        })
+      );
+      if (!cancelled && Object.keys(found).length > 0) {
+        setDictReadingMap((prev) => ({ ...prev, ...found }));
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeVideo, activeCueIndex, tokenizedCues, prefs.showFurigana, isJitendexReady]);
+
   const handleLoadYouTube = useCallback(
     async (raw?: string, overrideLang?: string) => {
       const input = (raw ?? urlInput).trim();
@@ -1040,10 +1097,16 @@ export const WatchLearnSection: React.FC = () => {
         cues: [],
         updatedAt: Date.now(),
       };
+      const initSec = baseVideo.lastPositionSec || 0;
       setActiveVideo(baseVideo);
       setBrowseMode(false);
-      setCurrentTimeSec(baseVideo.lastPositionSec || 0);
-      lastSavedSecRef.current = baseVideo.lastPositionSec || 0;
+      setIsPlaying(false);
+      setVideoDurationSec(baseVideo.durationSec || 0);
+      setSubtitleOffsetSec(0);
+      syncAnchorRef.current = { mediaSec: initSec, wallMs: performance.now() };
+      lastCueIdxRef.current = -1;
+      setCurrentTimeSec(initSec);
+      lastSavedSecRef.current = initSec;
 
       try {
         const res = await fetchYouTubeTranscriptViaCompanion(
@@ -1630,8 +1693,14 @@ export const WatchLearnSection: React.FC = () => {
         URL.revokeObjectURL(localVideoUrl);
         setLocalVideoUrl(null);
       }
+      const initSec = video.lastPositionSec || 0;
       setActiveVideo(video);
       setBrowseMode(false);
+      setIsPlaying(false);
+      setVideoDurationSec(video.durationSec || 0);
+      setSubtitleOffsetSec(0);
+      syncAnchorRef.current = { mediaSec: initSec, wallMs: performance.now() };
+      lastCueIdxRef.current = -1;
       setUrlInput(`https://www.youtube.com/watch?v=${video.videoId}`);
       setCurrentTimeSec(video.lastPositionSec || 0);
       lastSavedSecRef.current = video.lastPositionSec || 0;
@@ -2079,10 +2148,14 @@ export const WatchLearnSection: React.FC = () => {
       }
       const domKey = `${mode}-${cue.id}-${i}`;
       const selected = selectedTokenKey === domKey && Boolean(activeLookup);
+      const resolvedReading =
+        tok.reading !== tok.surface
+          ? tok.reading
+          : dictReadingMap[tok.surface] || tok.surface;
       const showRuby =
         prefs.showFurigana &&
         hasKanji(tok.surface) &&
-        tok.reading !== tok.surface;
+        resolvedReading !== tok.surface;
       const accent = prefs.colorizeWords ? POS_ACCENT_MAP[tok.pos] : undefined;
 
       const tokenStyle: React.CSSProperties = {
@@ -2120,10 +2193,13 @@ export const WatchLearnSection: React.FC = () => {
           } ${mode === 'caption' ? 'leading-[1.95]' : 'leading-[1.75]'}`}
         >
           {showRuby ? (
-            <ruby className="ruby-align-center">
+            <ruby
+              style={{ rubyPosition: 'over' }}
+              className="ruby-align-center"
+            >
               {tok.surface}
-              <rt className="text-[0.55em] font-normal text-slate-500 dark:text-slate-400 select-none">
-                {tok.reading}
+              <rt className="text-[0.58em] leading-none font-medium text-slate-600 dark:text-slate-300 select-none">
+                {resolvedReading}
               </rt>
             </ruby>
           ) : (
@@ -2820,9 +2896,12 @@ export const WatchLearnSection: React.FC = () => {
               <div className="relative aspect-video bg-slate-950">
                 <iframe
                   ref={ytIframeRef}
-                  src={`https://www.youtube.com/embed/${activeVideo.videoId}?enablejsapi=1&rel=0&modestbranding=1&start=${Math.floor(
-                    activeVideo.lastPositionSec || 0
-                  )}`}
+                  onLoad={sendYtListeningPing}
+                  src={`https://www.youtube.com/embed/${activeVideo.videoId}?enablejsapi=1&rel=0&modestbranding=1&origin=${encodeURIComponent(
+                    typeof window !== 'undefined'
+                      ? window.location.origin
+                      : 'https://philiatracker.my.id'
+                  )}&start=${Math.floor(activeVideo.lastPositionSec || 0)}`}
                   title={activeVideo.title}
                   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                   allowFullScreen
