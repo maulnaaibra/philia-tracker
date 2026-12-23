@@ -269,11 +269,17 @@ export function captureVisiblePageSnapshot(
     buildSurfaceLayers(wrapper, viewport, article);
 
     const snap = document.createElement('div');
-    snap.className = 'jp-novel-reader-content jp-vertical-content';
+    // Salin class artikel (jp-writing-vertical, jp-paged-v-article, dst) supaya
+    // aturan CSS turunan seperti .jp-paged-v-article img dan divider ikut
+    // berlaku identik dengan halaman live — kalau tidak, ukuran gambar beda
+    // dan lebar kolom bergeser puluhan px di sepanjang bab.
+    snap.className = `jp-novel-reader-content jp-vertical-content ${article.className}`;
     snap.style.position = 'absolute';
     snap.style.left = '0';
     snap.style.top = '0';
     snap.style.zIndex = '1';
+    snap.style.minWidth = '0';
+    snap.style.maxWidth = 'none';
     // Ukuran dalam CSS px sebelum zoom; zoom yang sama dengan artikel live
     // (lihat copyArticleAttrsAndStyle) membuat patahan baris identik.
     snap.style.width = `${cssW}px`;

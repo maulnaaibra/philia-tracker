@@ -278,7 +278,11 @@ async function fetchSubsetFace(
         const data = await resolveUrlData(m[1]);
         if (!data) continue;
         let next = block.replace(m[0], `url("${data}")`);
-        next = next.replace(/\}\s*$/, `  unicode-range: ${range};\n}`);
+        // Google already ships a unicode-range listing the requested glyphs;
+        // only add one if a response ever omits it.
+        if (!/unicode-range\s*:/i.test(next)) {
+          next = next.replace(/\}\s*$/, `  unicode-range: ${range};\n}`);
+        }
         out.push(next);
       }
       return out.length ? out.join('\n') : null;
