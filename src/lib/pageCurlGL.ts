@@ -25,7 +25,16 @@ export interface PageCurlHandle {
 
 export const CURL_DURATION_MS = 900;
 
-const SEGMENTS = 72;
+// 2D grid: the cylinder wrap has to be smooth along BOTH axes. A 1-row strip
+// (only X segments) was fine for a horizontal sweep, but with a vertical /
+// diagonal sweep the curvature varies mostly along Y — a 1-row mesh made the
+// GPU linearly interpolate the whole wrap across the page height, so the old
+// sheet tore into chunks/streaks (halaman kebuka duluan, sisa lembaran
+// "kresek-kresek" yang nyangkut). 64x64 cells = 8192 triangles, trivial even
+// for phones, and gives a clean roll at any angle.
+const SEG_X = 64;
+const SEG_Y = 64;
+const VERTEX_COUNT = SEG_X * SEG_Y * 6;
 
 /**
  * Travel angle of the peel in the curl frame (radians from +X, y down).
@@ -84,7 +93,10 @@ void main() {
   float tv = v;
   float tz = 0.0;
   float shade = 1.0;
-  float hide = 0.0;
+  // 1 = fully visible, 0 = wrapped out of sight. Faded near theta = PI so the
+  // trailing edge of the roll disappears smoothly instead of snapping off per
+  // mesh cell (which read as jagged/streaky remnants).
+  float hide = 1.0;
 
   if (s <= 0.0) {
     // Flat page ahead of the peel: the lifted sheet casts a soft shadow.
@@ -93,10 +105,11 @@ void main() {
   } else {
     float theta = s / max(u_radius, 0.0001);
     if (theta >= PI) {
-      hide = 1.0; // wrapped out of sight — the new page shows through
+      hide = 0.0; // wrapped out of sight — the new page shows through
     } else {
       tu = B - u_radius * sin(theta);
       tz = u_radius * (1.0 - cos(theta));
+      hide = clamp((PI - theta) / 0.35, 0.0, 1.0);
       // Lambert-ish roll shading, continuous with the flat shade at theta=0,
       // plus a bright rim at the lifting edge: a real sheet catches light
       // exactly where it peels off, which is what makes the curl readable
@@ -137,9 +150,9 @@ varying float v_hide;
 uniform sampler2D u_tex;
 
 void main() {
-  if (v_hide > 0.5) discard;
+  if (v_hide <= 0.004) discard;
   vec4 t = texture2D(u_tex, v_uv);
-  gl_FragColor = vec4(t.rgb * v_shade, t.a);
+  gl_FragColor = vec4(t.rgb * v_shade, t.a * v_hide);
 }
 `;
 
@@ -234,19 +247,23 @@ function createRenderer(): GlRenderer | null {
   }
   gl.useProgram(prog);
 
-  // Two-row strip: 6 vertices per segment (two triangles). Static geometry:
-  // y is normalized 0..1, aspect is applied in the shader.
-  const verts = new Float32Array(SEGMENTS * 6 * 2);
+  // Full 2D grid: 6 vertices per cell (two triangles). Static geometry:
+  // x/y are normalized 0..1, aspect is applied in the shader.
+  const verts = new Float32Array(VERTEX_COUNT * 2);
   let o = 0;
-  for (let i = 0; i < SEGMENTS; i += 1) {
-    const x0 = i / SEGMENTS;
-    const x1 = (i + 1) / SEGMENTS;
-    verts[o++] = x0; verts[o++] = 0;
-    verts[o++] = x1; verts[o++] = 0;
-    verts[o++] = x1; verts[o++] = 1;
-    verts[o++] = x0; verts[o++] = 0;
-    verts[o++] = x1; verts[o++] = 1;
-    verts[o++] = x0; verts[o++] = 1;
+  for (let iy = 0; iy < SEG_Y; iy += 1) {
+    const y0 = iy / SEG_Y;
+    const y1 = (iy + 1) / SEG_Y;
+    for (let ix = 0; ix < SEG_X; ix += 1) {
+      const x0 = ix / SEG_X;
+      const x1 = (ix + 1) / SEG_X;
+      verts[o++] = x0; verts[o++] = y0;
+      verts[o++] = x1; verts[o++] = y0;
+      verts[o++] = x1; verts[o++] = y1;
+      verts[o++] = x0; verts[o++] = y0;
+      verts[o++] = x1; verts[o++] = y1;
+      verts[o++] = x0; verts[o++] = y1;
+    }
   }
   const buf = gl.createBuffer();
   if (!buf) {
@@ -389,7 +406,7 @@ export function startPageCurl(opts: StartPageCurlOptions): PageCurlHandle | null
     gl.uniform1f(r.uPeel, state.peel);
     gl.uniform1f(r.uRadius, state.radius);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    gl.drawArrays(gl.TRIANGLES, 0, SEGMENTS * 6);
+    gl.drawArrays(gl.TRIANGLES, 0, VERTEX_COUNT);
   };
 
   draw(0);

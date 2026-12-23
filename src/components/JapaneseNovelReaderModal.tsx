@@ -2716,12 +2716,47 @@ export const JapaneseNovelReaderModal: React.FC<
         const cs = getComputedStyle(root);
         sig = `${cs.backgroundColor}|${(cs.backgroundImage || '').slice(0, 160)}`;
       }
+      // Teks & gaya ikut masuk kunci: kalau ganti bab / ganti font / tema /
+      // furigana / ukuran huruf, cache halaman lama tidak boleh dipakai
+      // (lembaran gulung jadi memperlihatkan halaman yang beda dari layar).
+      const p = prefsRef.current;
+      const art = articleRef.current;
+      let artSig = '';
+      if (art) {
+        const acs = getComputedStyle(art);
+        const txt = (art.textContent || '').slice(0, 48);
+        artSig = `${art.childElementCount}:${txt.length}:${txt.slice(0, 12)}|${acs.color}|${acs.fontFamily}|${acs.fontSize}|${acs.writingMode}`;
+      }
+      const prefSig = [
+        p.theme,
+        p.fontSize,
+        p.fontWeight,
+        p.fontFamily,
+        p.lineHeight,
+        p.letterSpacing,
+        p.paragraphSpacing,
+        p.furigana,
+        p.hideKnownFurigana,
+        p.cleanMode,
+        p.indentParagraphs,
+        p.wordUnderline,
+        p.textColorMode,
+        p.customTextColor,
+        p.customBgColor,
+        p.bgMode,
+        p.bgOpacity,
+        p.bgPanelOpacity,
+        p.bgBlur,
+        p.novelTexture,
+      ].join(',');
       return [
         ax,
         Math.round(target.scrollLeft),
         `${Math.round(target.clientWidth)}x${Math.round(target.clientHeight)}`,
         contentZoom,
         sig,
+        artSig,
+        prefSig,
       ].join('|');
     },
     [contentZoom]
