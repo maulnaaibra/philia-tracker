@@ -116,7 +116,8 @@ import {
   type YouTubePlaylistItem,
   type YouTubeSubscriptionItem,
 } from '../lib/youtubeApi';
-import { supabase } from '../lib/supabase';
+import { SUPABASE_ANON_KEY, supabase } from '../lib/supabase';
+import { READER_AI_RELAY_URL } from '../lib/audiobookEngine';
 
 type SideTab = 'transcript' | 'media' | 'vocab' | 'drill';
 type DrillMode = 'menu' | 'dictation' | 'shadowing' | 'cloze';
@@ -306,6 +307,11 @@ export const WatchLearnSection: React.FC = () => {
   const [ytPlaylists, setYtPlaylists] = useState<YouTubePlaylistItem[]>([]);
   const [ytBusy, setYtBusy] = useState(false);
   const [aiTranscribing, setAiTranscribing] = useState(false);
+  const [aiExplainBusy, setAiExplainBusy] = useState(false);
+  const [aiExplainMap, setAiExplainMap] = useState<Record<string, string>>({});
+  const [aiExplainOpenCueId, setAiExplainOpenCueId] = useState<string | null>(
+    null
+  );
   const [groqApiKey, setGroqApiKey] = useState<string>(() =>
     typeof window !== 'undefined' ? loadGroqApiKey() : ''
   );
@@ -1326,6 +1332,84 @@ export const WatchLearnSection: React.FC = () => {
     },
     [urlInput, handleLoadYouTube, handleSearchYouTube]
   );
+
+  const handleExplainActiveCue = useCallback(async () => {
+    if (!activeVideo || !activeCue) return;
+    if (aiExplainMap[activeCue.id]) {
+      setAiExplainOpenCueId((cur) =>
+        cur === activeCue.id ? null : activeCue.id
+      );
+      return;
+    }
+    setAiExplainBusy(true);
+    setAiExplainOpenCueId(activeCue.id);
+    try {
+      const { data: sessData } = await supabase.auth.getSession();
+      const accessToken = sessData.session?.access_token;
+      if (!accessToken) {
+        setAiExplainOpenCueId(null);
+        toast.error('Login akun Philia dulu untuk memakai Jelaskan AI.');
+        return;
+      }
+      const prevCue =
+        activeCueIndex > 0 ? activeVideo.cues[activeCueIndex - 1] : undefined;
+      const nextCue =
+        activeCueIndex >= 0 && activeCueIndex < activeVideo.cues.length - 1
+          ? activeVideo.cues[activeCueIndex + 1]
+          : undefined;
+      const langLabel = prefs.lang === 'en' ? 'Inggris' : 'Jepang';
+      const contextLines = [
+        prevCue ? `Kalimat sebelumnya: ${prevCue.text}` : '',
+        `Kalimat target: ${activeCue.text}`,
+        nextCue ? `Kalimat berikutnya: ${nextCue.text}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n');
+
+      const res = await fetch(READER_AI_RELAY_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: SUPABASE_ANON_KEY,
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({
+          stream: false,
+          max_tokens: 450,
+          temperature: 0.25,
+          messages: [
+            {
+              role: 'system',
+              content: `Kamu tutor bahasa ${langLabel} untuk pelajar Indonesia. Jawab singkat, padat, rapi tanpa basa-basi. Format:\nTerjemahan natural: ...\nPoin penting:\n- ... (2-3 poin tata bahasa / nuansa)\nKosakata kunci:\n- kata (bacaan) = arti`,
+            },
+            { role: 'user', content: contextLines },
+          ],
+        }),
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        choices?: Array<{ message?: { content?: string } }>;
+        error?: { message?: string };
+      };
+      if (!res.ok) {
+        throw new Error(
+          json?.error?.message || `Server AI error (HTTP ${res.status})`
+        );
+      }
+      const text = (json?.choices?.[0]?.message?.content || '').trim();
+      if (!text) {
+        throw new Error('AI tidak mengembalikan penjelasan.');
+      }
+      setAiExplainMap((prev) => ({ ...prev, [activeCue.id]: text }));
+    } catch (err) {
+      setAiExplainOpenCueId(null);
+      toast.error(
+        err instanceof Error ? err.message : 'Gagal menghubungi AI Philia.',
+        { id: 'watch-ai-explain-err' }
+      );
+    } finally {
+      setAiExplainBusy(false);
+    }
+  }, [activeVideo, activeCue, activeCueIndex, aiExplainMap, prefs.lang]);
 
   const handleAiTranscribe = useCallback(async () => {
     if (!activeVideo || activeVideo.videoId.startsWith('local-')) {
@@ -2710,6 +2794,25 @@ export const WatchLearnSection: React.FC = () => {
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
+                      disabled={aiExplainBusy}
+                      onClick={() => void handleExplainActiveCue()}
+                      title="Terjemahan natural & penjelasan tata bahasa via AI Philia (aman di server Supabase)"
+                      className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-bold border transition cursor-pointer disabled:opacity-60 ${
+                        aiExplainOpenCueId === activeCue.id &&
+                        aiExplainMap[activeCue.id]
+                          ? 'bg-teal-500/20 border-teal-500/40 text-teal-600 dark:text-teal-300'
+                          : 'bg-teal-500/10 hover:bg-teal-500/20 border-teal-500/30 text-teal-600 dark:text-teal-300'
+                      }`}
+                    >
+                      {aiExplainBusy && aiExplainOpenCueId === activeCue.id ? (
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                      ) : (
+                        <Sparkles className="w-3 h-3" />
+                      )}
+                      Jelaskan AI
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => void speakJapanese(activeCue.text)}
                       className="p-1.5 rounded-lg text-slate-400 hover:text-teal-500 hover:bg-teal-500/10 cursor-pointer"
                       title="Dengar kalimat"
@@ -2747,6 +2850,35 @@ export const WatchLearnSection: React.FC = () => {
                   <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 border-l-2 border-teal-500/60 pl-2.5">
                     {activeCue.translation}
                   </p>
+                )}
+
+                {aiExplainOpenCueId === activeCue.id && (
+                  <div className="rounded-xl border border-teal-500/30 bg-teal-500/5 dark:bg-teal-500/10 p-3 text-xs text-slate-700 dark:text-slate-200 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1 font-bold text-teal-600 dark:text-teal-300 text-[11px]">
+                        <Sparkles className="w-3 h-3" />
+                        Penjelasan AI Philia
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setAiExplainOpenCueId(null)}
+                        className="p-0.5 rounded text-slate-400 hover:text-slate-600 dark:hover:text-white cursor-pointer"
+                        aria-label="Tutup penjelasan AI"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    {aiExplainBusy && !aiExplainMap[activeCue.id] ? (
+                      <div className="flex items-center gap-2 text-slate-500 dark:text-slate-400">
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        Menganalisis kalimat...
+                      </div>
+                    ) : (
+                      <div className="whitespace-pre-wrap leading-relaxed">
+                        {aiExplainMap[activeCue.id]}
+                      </div>
+                    )}
+                  </div>
                 )}
               </div>
             ) : (
