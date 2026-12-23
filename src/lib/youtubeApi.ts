@@ -62,18 +62,24 @@ export async function startYouTubeOAuth(): Promise<void> {
     // ignore
   }
   const redirectTo = `${window.location.origin}${import.meta.env.BASE_URL}dashboard?tab=watch`;
-  const { error } = await supabase.auth.signInWithOAuth({
+  const { data, error } = await supabase.auth.signInWithOAuth({
     provider: 'google',
     options: {
       redirectTo,
+      skipBrowserRedirect: true,
       scopes: 'https://www.googleapis.com/auth/youtube.readonly',
       queryParams: {
-        prompt: 'consent',
+        prompt: 'select_account',
         access_type: 'online',
       },
     },
   });
   if (error) throw error;
+  if (data?.url) {
+    // Use replace() so clicking Browser Back does not loop users back into
+    // Google's OAuth consent screen.
+    window.location.replace(data.url);
+  }
 }
 
 async function ytApiFetch<T>(
