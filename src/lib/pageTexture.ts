@@ -69,17 +69,24 @@ const URL_RE = /url\(\s*(['"]?)([^'")]+)\1\s*\)/g;
  * canvas, which would block WebGL upload entirely.
  */
 async function embedCssUrls(css: string): Promise<string> {
-  const replacements = new Map<string, string>();
+  const raws: string[] = [];
+  const seen = new Set<string>();
   URL_RE.lastIndex = 0;
   let m: RegExpExecArray | null;
   while ((m = URL_RE.exec(css))) {
     const raw = m[2].trim();
     if (!raw || raw.startsWith('data:') || raw.startsWith('#')) continue;
-    if (replacements.has(raw)) continue;
-    const data = await resolveUrlData(raw);
-    replacements.set(raw, data ?? 'data:,');
+    if (seen.has(raw)) continue;
+    seen.add(raw);
+    raws.push(raw);
   }
-  if (replacements.size === 0) return css;
+  if (raws.length === 0) return css;
+  // Fetch unique targets in parallel: Google Fonts splits Japanese into many
+  // woff2 subsets and awaiting them one by one made the first rasterization
+  // take seconds (so it timed out and skipped the curl animation).
+  const resolved = await Promise.all(raws.map((raw) => resolveUrlData(raw)));
+  const replacements = new Map<string, string>();
+  raws.forEach((raw, i) => replacements.set(raw, resolved[i] ?? 'data:,'));
   return css.replace(URL_RE, (full, _q, raw) => {
     const rep = replacements.get(String(raw).trim());
     return rep ? `url("${rep}")` : full;
@@ -202,6 +209,27 @@ function filterFontFaces(css: string, sortedChars: number[]): string {
   });
 }
 
+// Filtered + inlined Google Fonts CSS, keyed by the filtered rule text so
+// repeat turns on the same text skip re-serializing hundreds of KB of data
+// URLs (each individual woff2 is already cached in urlDataCache).
+const embeddedFontCssCache = new Map<string, Promise<string>>();
+
+function embedFontFaces(
+  css: string,
+  sortedChars: number[]
+): Promise<string> {
+  const filtered = filterFontFaces(css, sortedChars);
+  const cached = embeddedFontCssCache.get(filtered);
+  if (cached) return cached;
+  const promise = embedCssUrls(filtered);
+  embeddedFontCssCache.set(filtered, promise);
+  if (embeddedFontCssCache.size > 4) {
+    const oldest = embeddedFontCssCache.keys().next().value;
+    if (oldest !== undefined) embeddedFontCssCache.delete(oldest);
+  }
+  return promise;
+}
+
 /** Convert <img src>, inline style url(...) and <canvas> inside the clone. */
 async function inlineCloneResources(clone: HTMLElement): Promise<void> {
   for (const cv of Array.from(clone.querySelectorAll('canvas'))) {
@@ -279,7 +307,14 @@ export async function rasterizeSnapshot(
       getBaseCssText(),
     ]);
     let styleText = baseCss;
-    if (googleCss) styleText += '\n' + filterFontFaces(googleCss, sortedChars);
+    if (googleCss) {
+      // SVG loaded as an image cannot fetch ANY external resource (fonts
+      // included), so the @font-face URLs must be inlined as data: URLs too —
+      // otherwise the snapshot falls back to a system font, the vertical text
+      // reflows differently and the flipping sheet shows a different page
+      // slice than the one on screen.
+      styleText += '\n' + (await embedFontFaces(googleCss, sortedChars));
+    }
     dbg.W = W;
     dbg.H = H;
     dbg.chars = sortedChars.length;

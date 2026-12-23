@@ -3203,7 +3203,7 @@ export const JapaneseNovelReaderModal: React.FC<
       }
       void (async () => {
         const timeout = new Promise<null>((resolve) =>
-          window.setTimeout(() => resolve(null), 1000)
+          window.setTimeout(() => resolve(null), 3000)
         );
         const tex = await Promise.race([req.promise as Promise<HTMLCanvasElement | null>, timeout]);
         if (token !== curlTokenRef.current) return; // sudah digantikan klik lain
