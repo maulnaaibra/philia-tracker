@@ -22,6 +22,7 @@ import {
   Sparkles,
   Target,
   Trophy,
+  Tv,
   User,
   X,
 } from 'lucide-react';
@@ -44,7 +45,8 @@ export type SidebarDashboardTab =
   | 'activity'
   | 'messages'
   | 'devices'
-  | 'texthooker';
+  | 'texthooker'
+  | 'watch';
 
 export interface WebShortcutItem {
   id: string;
@@ -338,6 +340,7 @@ export const LeftSidebarNavigation: React.FC<LeftSidebarNavigationProps> = ({
     { id: 'achievements', label: 'Achievements', icon: Award },
     { id: 'activity', label: 'Activity', icon: History },
     { id: 'texthooker', label: 'Texthooker', icon: Keyboard },
+    { id: 'watch', label: 'Nonton & Belajar', icon: Tv },
     { id: 'messages', label: 'Messages', icon: MessageSquare },
     {
       id: 'devices',

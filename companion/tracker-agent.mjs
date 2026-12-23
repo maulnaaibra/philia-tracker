@@ -2578,6 +2578,234 @@ async function handleRequest(req, res) {
     return;
   }
 
+  // Fetch transkrip/subtitle YouTube (browser diblokir CORS jika langsung).
+  if (req.method === 'GET' && reqPath === '/youtube-transcript') {
+    try {
+      const parsedUrl = new URL(req.url || '/', `http://${HOST}:${PORT}`);
+      const rawVideo = String(
+        parsedUrl.searchParams.get('videoId') ||
+          parsedUrl.searchParams.get('url') ||
+          ''
+      ).trim();
+      const langPref = String(parsedUrl.searchParams.get('lang') || 'ja')
+        .trim()
+        .toLowerCase();
+
+      let videoId = '';
+      if (/^[A-Za-z0-9_-]{11}$/.test(rawVideo)) {
+        videoId = rawVideo;
+      } else {
+        const m = rawVideo.match(
+          /(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|shorts\/|live\/))([A-Za-z0-9_-]{11})/i
+        );
+        if (m) videoId = m[1];
+      }
+      if (!videoId) {
+        sendJson(req, res, 400, {
+          ok: false,
+          error: 'videoId atau URL YouTube tidak valid.',
+        });
+        return;
+      }
+
+      const watchRes = await fetch(
+        `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}&hl=${encodeURIComponent(langPref || 'ja')}`,
+        {
+          headers: {
+            'User-Agent':
+              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+            'Accept-Language': `${langPref || 'ja'},en;q=0.8`,
+          },
+        }
+      );
+      if (!watchRes.ok) {
+        sendJson(req, res, 502, {
+          ok: false,
+          error: `Gagal memuat halaman YouTube (HTTP ${watchRes.status}).`,
+        });
+        return;
+      }
+
+      const html = await watchRes.text();
+      const marker = 'ytInitialPlayerResponse = ';
+      const idx = html.indexOf(marker);
+      let playerResponse = null;
+      if (idx >= 0) {
+        const jsonStart = html.indexOf('{', idx + marker.length);
+        if (jsonStart >= 0) {
+          let depth = 0;
+          let inStr = false;
+          let escaped = false;
+          for (let i = jsonStart; i < html.length; i += 1) {
+            const ch = html[i];
+            if (inStr) {
+              if (escaped) {
+                escaped = false;
+              } else if (ch === '\\') {
+                escaped = true;
+              } else if (ch === '"') {
+                inStr = false;
+              }
+            } else if (ch === '"') {
+              inStr = true;
+            } else if (ch === '{') {
+              depth += 1;
+            } else if (ch === '}') {
+              depth -= 1;
+              if (depth === 0) {
+                playerResponse = JSON.parse(html.slice(jsonStart, i + 1));
+                break;
+              }
+            }
+          }
+        }
+      }
+
+      if (!playerResponse) {
+        sendJson(req, res, 404, {
+          ok: false,
+          error: 'Data video YouTube tidak ditemukan.',
+        });
+        return;
+      }
+
+      const videoDetails = playerResponse.videoDetails || {};
+      const title = String(videoDetails.title || `YouTube ${videoId}`);
+      const author = String(videoDetails.author || '');
+      const durationSec = Math.max(0, Number(videoDetails.lengthSeconds || 0));
+      const rawTracks =
+        playerResponse.captions?.playerCaptionsTracklistRenderer
+          ?.captionTracks || [];
+
+      if (!Array.isArray(rawTracks) || rawTracks.length === 0) {
+        sendJson(req, res, 404, {
+          ok: false,
+          error:
+            'Video ini tidak memiliki subtitle/caption. Kamu bisa import file .srt/.vtt atau tempel transkrip manual.',
+          title,
+          author,
+          durationSec,
+        });
+        return;
+      }
+
+      const pickTrack = () => {
+        const exactManual = rawTracks.find(
+          (t) =>
+            String(t.languageCode || '').toLowerCase() === langPref &&
+            t.kind !== 'asr'
+        );
+        if (exactManual) return exactManual;
+        const prefixManual = rawTracks.find(
+          (t) =>
+            String(t.languageCode || '')
+              .toLowerCase()
+              .startsWith(langPref) && t.kind !== 'asr'
+        );
+        if (prefixManual) return prefixManual;
+        const exactAny = rawTracks.find((t) =>
+          String(t.languageCode || '').toLowerCase().startsWith(langPref)
+        );
+        if (exactAny) return exactAny;
+        return rawTracks[0];
+      };
+
+      const chosen = pickTrack();
+      const captionBase = String(chosen.baseUrl || '');
+      const captionUrl = captionBase.includes('fmt=')
+        ? captionBase.replace(/fmt=[^&]+/, 'fmt=json3')
+        : `${captionBase}&fmt=json3`;
+
+      const capRes = await fetch(captionUrl, {
+        headers: {
+          'User-Agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+        },
+      });
+      if (!capRes.ok) {
+        sendJson(req, res, 502, {
+          ok: false,
+          error: `Gagal mengunduh subtitle (HTTP ${capRes.status}).`,
+        });
+        return;
+      }
+
+      const capBody = await capRes.text();
+      const cues = [];
+      try {
+        const json = JSON.parse(capBody);
+        for (const ev of json.events || []) {
+          if (!Array.isArray(ev.segs)) continue;
+          const text = ev.segs
+            .map((s) => String(s.utf8 || ''))
+            .join('')
+            .replace(/\s+/g, ' ')
+            .trim();
+          if (!text) continue;
+          const startMs = Math.max(0, Math.round(Number(ev.tStartMs || 0)));
+          const durationMs = Math.max(
+            500,
+            Math.round(Number(ev.dDurationMs || 2500))
+          );
+          cues.push({ startMs, durationMs, text });
+        }
+      } catch {
+        // Fallback XML parsing
+        const re = /<text start="([^"]+)"(?: dur="([^"]+)")?[^>]*>([\s\S]*?)<\/text>/g;
+        let m;
+        while ((m = re.exec(capBody)) !== null) {
+          const decoded = m[3]
+            .replace(/&amp;/g, '&')
+            .replace(/&lt;/g, '<')
+            .replace(/&gt;/g, '>')
+            .replace(/&quot;/g, '"')
+            .replace(/&#39;/g, "'")
+            .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
+            .replace(/\s+/g, ' ')
+            .trim();
+          if (!decoded) continue;
+          cues.push({
+            startMs: Math.max(0, Math.round(Number(m[1]) * 1000)),
+            durationMs: Math.max(
+              500,
+              Math.round((Number(m[2]) || 2.5) * 1000)
+            ),
+            text: decoded,
+          });
+        }
+      }
+
+      const availableTracks = rawTracks.map((t) => ({
+        languageCode: String(t.languageCode || ''),
+        name: String(
+          t.name?.simpleText ||
+            t.name?.runs?.map((r) => r.text).join('') ||
+            t.languageCode ||
+            'Sub'
+        ),
+        isAuto: t.kind === 'asr',
+      }));
+
+      sendJson(req, res, 200, {
+        ok: true,
+        videoId,
+        title,
+        author,
+        durationSec,
+        languageCode: String(chosen.languageCode || ''),
+        isAuto: chosen.kind === 'asr',
+        availableTracks,
+        cues,
+      });
+    } catch (err) {
+      sendJson(req, res, 502, {
+        ok: false,
+        error: String((err && err.message) || err),
+      });
+    }
+    return;
+  }
+
   sendJson(req, res, 404, { ok: false, error: 'Endpoint tidak ditemukan' });
 }
 

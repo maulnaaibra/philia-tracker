@@ -29,6 +29,7 @@ import {
   Sparkles,
   Target,
   Trophy,
+  Tv,
   MessageSquare,
   User,
   Users,
@@ -206,6 +207,11 @@ const TexthookerSection = lazy(() =>
     default: m.TexthookerSection,
   }))
 );
+const WatchLearnSection = lazy(() =>
+  import('../components/WatchLearnSection').then((m) => ({
+    default: m.WatchLearnSection,
+  }))
+);
 import { FeedEngagement } from '../components/FeedEngagement';
 const FeedSection = lazy(() =>
   import('../components/FeedSection').then((m) => ({ default: m.FeedSection }))
@@ -256,7 +262,8 @@ type DashboardTab =
   | 'activity'
   | 'messages'
   | 'devices'
-  | 'texthooker';
+  | 'texthooker'
+  | 'watch';
 
 const VALID_DASHBOARD_TABS: DashboardTab[] = [
   'overview',
@@ -275,6 +282,7 @@ const VALID_DASHBOARD_TABS: DashboardTab[] = [
   'messages',
   'devices',
   'texthooker',
+  'watch',
 ];
 const ACTIVE_TAB_STORAGE_KEY = 'Philia Tracker_active_tab_v1';
 
@@ -2354,6 +2362,7 @@ export const DashboardPage: React.FC = () => {
     { id: 'achievements', label: t('nav.achievements'), icon: Award },
     { id: 'activity', label: t('nav.activity'), icon: History },
     { id: 'texthooker', label: 'Texthooker', icon: Keyboard },
+    { id: 'watch', label: 'Nonton & Belajar', icon: Tv },
     { id: 'messages', label: 'Messages', icon: MessageSquare },
     {
       id: 'devices',
@@ -3878,6 +3887,10 @@ export const DashboardPage: React.FC = () => {
               userId={user?.id}
               onSaved={() => setLogsVersion((v) => v + 1)}
             />
+          </div>
+        ) : activeTab === 'watch' ? (
+          <div key="tab-watch" className="animate-tab-in">
+            <WatchLearnSection />
           </div>
         ) : activeTab === 'messages' ? (
           <div key="tab-messages" className="animate-tab-in">
