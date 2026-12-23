@@ -5,6 +5,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Bookmark,
   ChevronLeft,
@@ -36,6 +37,11 @@ import {
   ReaderDictPopup,
   type ActiveDictLookup,
 } from './ReaderDictPopup';
+import { ReaderDictionaryPanel } from './ReaderDictionaryPanel';
+import {
+  loadAppearanceSettings,
+  subscribeAppearanceChanges,
+} from '../lib/appearance';
 import {
   tokenizeJapaneseText,
   type JapaneseToken,
@@ -54,8 +60,10 @@ import {
   listInstalledDictionaries,
   loadDictPrefs,
   lookupWordInDictionaries,
+  saveDictPrefs,
   type DictImportProgress,
   type DictLookupResult,
+  type DictPrefs,
   type InstalledDictionary,
 } from '../lib/yomitanDictStore';
 import {
@@ -188,8 +196,15 @@ export const WatchLearnSection: React.FC = () => {
 
   // Popovers & Modals
   const [optionsOpen, setOptionsOpen] = useState(false);
+  const [dictSettingsOpen, setDictSettingsOpen] = useState(false);
   const [pasteOpen, setPasteOpen] = useState(false);
   const [pasteText, setPasteText] = useState('');
+  const [isDarkMode, setIsDarkMode] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? loadAppearanceSettings().darkMode : true
+  );
+  const [dictPrefs, setDictPrefs] = useState<DictPrefs>(() =>
+    typeof window !== 'undefined' ? loadDictPrefs() : loadDictPrefs()
+  );
 
   // File refs
   const localVideoRef = useRef<HTMLInputElement | null>(null);
@@ -267,6 +282,18 @@ export const WatchLearnSection: React.FC = () => {
     const onVocab = () => setVocabMap({ ...loadVocabStore() });
     window.addEventListener(VOCAB_CHANGED_EVENT, onVocab);
     return () => window.removeEventListener(VOCAB_CHANGED_EVENT, onVocab);
+  }, []);
+
+  // Follow Philia Tracker's real dark mode setting (not html.dark)
+  useEffect(() => {
+    return subscribeAppearanceChanges((settings) => {
+      setIsDarkMode(settings.darkMode);
+    });
+  }, []);
+
+  const handleUpdateDictPrefs = useCallback((next: DictPrefs) => {
+    setDictPrefs(next);
+    saveDictPrefs(next);
   }, []);
 
   // Track installed Yomitan dictionaries (Jitendex JP-ID 2026.12.21.0)
@@ -1166,10 +1193,6 @@ export const WatchLearnSection: React.FC = () => {
   const missingTranslationCount = activeVideo
     ? activeVideo.cues.filter((c) => !c.translation).length
     : 0;
-  const isDarkTheme =
-    typeof document !== 'undefined' &&
-    document.documentElement.classList.contains('dark');
-  const dictPrefs = useMemo(() => loadDictPrefs(), [activeLookup]);
 
   return (
     <div className="space-y-4">
@@ -1269,6 +1292,16 @@ export const WatchLearnSection: React.FC = () => {
                 : jitendexInstalled
                   ? 'Update Kamus'
                   : 'Pasang Kamus'}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setDictSettingsOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-bold border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:border-teal-500/50 cursor-pointer"
+            title="Pengaturan tampilan kamus lookup"
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Atur Kamus</span>
           </button>
         </div>
       </div>
@@ -2382,24 +2415,84 @@ export const WatchLearnSection: React.FC = () => {
         </div>
       )}
 
-      {/* Existing Yomitan Dictionary Popup (powered by Jitendex JP-ID 2026.12.21.0) */}
-      {activeLookup && (
-        <ReaderDictPopup
-          lookup={activeLookup}
-          panelClassName="bg-white/95 dark:bg-slate-900/95 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100"
-          subtleBtnClass="hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300"
-          mutedTextClass="text-slate-500 dark:text-slate-400"
-          isDark={isDarkTheme}
-          popupPrefs={dictPrefs.popup}
-          onSetStatus={handleSetVocabStatus}
-          onSpeakWord={(w) => void speakJapanese(w)}
-          onOpenDictSettings={() => void handleInstallJitendex()}
-          onClose={() => {
-            setActiveLookup(null);
-            setSelectedTokenKey(null);
-          }}
-        />
-      )}
+      {/* Dictionary Appearance & Management Modal */}
+      {dictSettingsOpen &&
+        createPortal(
+          <div
+            onClick={() => setDictSettingsOpen(false)}
+            className="fixed inset-0 z-[270] bg-black/65 backdrop-blur-sm flex items-center justify-center p-4"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className={`w-full max-w-2xl max-h-[85vh] overflow-y-auto rounded-2xl border shadow-2xl p-5 space-y-4 ${
+                isDarkMode
+                  ? 'bg-slate-900 border-slate-700 text-slate-100'
+                  : 'bg-white border-slate-200 text-slate-900'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200/70 dark:border-slate-800">
+                <div>
+                  <h3 className="text-sm font-extrabold">
+                    Pengaturan Kamus &amp; Tampilan Popup
+                  </h3>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Atur ukuran, tema, opasitas, layout arti, pitch accent, dan
+                    kamus Jitendex JP-ID. Tersinkron dengan Reader.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDictSettingsOpen(false)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <ReaderDictionaryPanel
+                dictPrefs={dictPrefs}
+                onUpdateDictPrefs={handleUpdateDictPrefs}
+                themeStyle={{
+                  subtleBtn: isDarkMode
+                    ? 'bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700'
+                    : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200',
+                  mutedText: isDarkMode ? 'text-slate-400' : 'text-slate-500',
+                  accentText: isDarkMode ? 'text-teal-400' : 'text-teal-600',
+                }}
+                onDictsChanged={(list) => setInstalledDicts(list)}
+              />
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {/* Existing Yomitan Dictionary Popup rendered via Portal above navbar */}
+      {activeLookup &&
+        createPortal(
+          <ReaderDictPopup
+            lookup={activeLookup}
+            panelClassName={
+              isDarkMode
+                ? 'bg-slate-900/95 border border-slate-700 text-slate-100 shadow-2xl rounded-2xl'
+                : 'bg-white/95 border border-slate-200 text-slate-900 shadow-2xl rounded-2xl'
+            }
+            subtleBtnClass={
+              isDarkMode
+                ? 'hover:bg-slate-800 text-slate-300'
+                : 'hover:bg-slate-100 text-slate-600'
+            }
+            mutedTextClass={isDarkMode ? 'text-slate-400' : 'text-slate-500'}
+            isDark={isDarkMode}
+            popupPrefs={dictPrefs.popup}
+            onSetStatus={handleSetVocabStatus}
+            onSpeakWord={(w) => void speakJapanese(w)}
+            onOpenDictSettings={() => setDictSettingsOpen(true)}
+            onClose={() => {
+              setActiveLookup(null);
+              setSelectedTokenKey(null);
+            }}
+          />,
+          document.body
+        )}
     </div>
   );
 };

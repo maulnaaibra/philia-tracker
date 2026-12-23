@@ -581,7 +581,7 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
     220,
     Math.min(
       popupPrefs.heightPx,
-      isMobile ? Math.round(vh * 0.78) : vh - 24
+      isMobile ? Math.round(vh * 0.78) : vh - 88
     )
   );
   const preferBelow =
@@ -590,7 +590,8 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
   const rawTop = preferBelow
     ? lookup.anchorRect.bottom + 10
     : lookup.anchorRect.top - popMaxHeight - 10;
-  const top = Math.max(10, Math.min(vh - popMaxHeight - 10, rawTop));
+  const minTop = isMobile ? 10 : 72;
+  const top = Math.max(minTop, Math.min(vh - popMaxHeight - 12, rawTop));
   const left = Math.max(
     8,
     Math.min(
@@ -617,7 +618,7 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
           '--pd-bg-alpha': popupPrefs.opacityPercent / 100,
         } as React.CSSProperties
       }
-      className={`philia-dict-popup fixed z-[135] flex flex-col overflow-hidden animate-scale-in ${panelClassName}`}
+      className={`philia-dict-popup fixed z-[260] flex flex-col overflow-hidden animate-scale-in ${panelClassName}`}
     >
       {popupPrefs.customCss.trim() !== '' && (
         <style data-reader-dict-custom-css="true">{popupPrefs.customCss}</style>
