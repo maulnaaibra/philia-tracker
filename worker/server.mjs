@@ -1,0 +1,436 @@
+// Philia Tracker — Home Server AI Word-Sync Worker (zero npm dependencies!)
+// Runs yt-dlp + ffmpeg + Groq Whisper (whisper-large-v3-turbo) on your home server
+// with residential IP, Supabase JWT auth, per-user daily quota, and auto-caching
+// to public.youtube_transcript_cache via the `youtube-proxy` Edge Function.
+
+import http from 'node:http';
+import os from 'node:os';
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+
+const PORT = Number(process.env.PORT || 8787);
+const HOST = process.env.HOST || '0.0.0.0';
+const GROQ_API_KEY = (process.env.GROQ_API_KEY || '').trim();
+const SUPABASE_URL = (
+  process.env.SUPABASE_URL || 'https://zxdkyvxxtpnmitlcrhql.supabase.co'
+).replace(/\/+$/, '');
+const SUPABASE_ANON_KEY = (process.env.SUPABASE_ANON_KEY || '').trim();
+const DAILY_LIMIT_PER_USER = Math.max(
+  1,
+  Number(process.env.DAILY_LIMIT_PER_USER || 3)
+);
+const MAX_VIDEO_SEC = Math.max(300, Number(process.env.MAX_VIDEO_SEC || 1800)); // 30 min default (matches Groq ASH)
+const MAX_UPLOAD_BYTES = 23 * 1024 * 1024;
+
+const ALLOWED_ORIGINS = new Set(
+  (
+    process.env.ALLOWED_ORIGINS ||
+    'https://philiatracker.my.id,https://www.philiatracker.my.id'
+  )
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+);
+
+function isAllowedOrigin(origin) {
+  if (!origin) return false;
+  if (ALLOWED_ORIGINS.has(origin)) return true;
+  return /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin);
+}
+
+function corsHeaders(req) {
+  const origin = req.headers.origin || '';
+  const allow = isAllowedOrigin(origin) ? origin : 'https://philiatracker.my.id';
+  return {
+    'Access-Control-Allow-Origin': allow,
+    'Access-Control-Allow-Headers': 'authorization, content-type, apikey',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Max-Age': '600',
+    Vary: 'Origin',
+  };
+}
+
+function sendJson(req, res, status, body) {
+  res.writeHead(status, {
+    ...corsHeaders(req),
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+  });
+  res.end(JSON.stringify(body));
+}
+
+function readBody(req, maxBytes = 64 * 1024) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let total = 0;
+    req.on('data', (chunk) => {
+      total += chunk.length;
+      if (total > maxBytes) {
+        reject(new Error('Body terlalu besar.'));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('error', reject);
+  });
+}
+
+// Verify Supabase JWT so only logged-in Philia Tracker users can trigger AI sync.
+async function verifySupabaseUser(req) {
+  const auth = req.headers.authorization || '';
+  const m = auth.match(/^Bearer\s+(.+)$/i);
+  const token = m?.[1]?.trim() || '';
+  if (!token) return null;
+  try {
+    const res = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        ...(SUPABASE_ANON_KEY ? { apikey: SUPABASE_ANON_KEY } : {}),
+      },
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    return data?.id ? { id: String(data.id), email: String(data.email || '') } : null;
+  } catch {
+    return null;
+  }
+}
+
+// Lightweight in-memory daily quota & global concurrency lock (1 job at a time).
+const userUsage = new Map(); // `${day}:${userId}` -> { count, lastMs }
+let activeJob = false;
+
+function checkQuota(userId) {
+  const day = new Date().toISOString().slice(0, 10);
+  const key = `${day}:${userId}`;
+  const now = Date.now();
+  const entry = userUsage.get(key) || { count: 0, lastMs: 0 };
+  if (now - entry.lastMs < 15_000) {
+    return { ok: false, error: 'Tunggu 15 detik sebelum menyinkronkan video lain.' };
+  }
+  if (entry.count >= DAILY_LIMIT_PER_USER) {
+    return {
+      ok: false,
+      error: `Batas harian sync AI kamu (${DAILY_LIMIT_PER_USER} video/hari) sudah tercapai.`,
+    };
+  }
+  return { ok: true, key, entry };
+}
+
+function consumeQuota(key, entry) {
+  userUsage.set(key, { count: entry.count + 1, lastMs: Date.now() });
+}
+
+function runCmd(cmd, args) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(cmd, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', (d) => (stdout += String(d)));
+    child.stderr.on('data', (d) => (stderr += String(d)));
+    child.on('error', () => reject(new Error(`${cmd} tidak ditemukan di server.`)));
+    child.on('close', (code) => {
+      if (code === 0) resolve({ stdout, stderr });
+      else reject(new Error(`${cmd} exit ${code}: ${stderr.slice(-240)}`));
+    });
+  });
+}
+
+async function saveToSupabaseCache(payload) {
+  if (!SUPABASE_ANON_KEY) return false;
+  try {
+    const res = await fetch(`${SUPABASE_URL}/functions/v1/youtube-proxy`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        apikey: SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+      },
+      body: JSON.stringify({
+        action: 'cache_save',
+        ...payload,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    return Boolean(res.ok && data?.ok);
+  } catch {
+    return false;
+  }
+}
+
+async function transcribeVideo(videoId, langPref) {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'philia-worker-'));
+  try {
+    const ytUrl = `https://www.youtube.com/watch?v=${videoId}`;
+
+    // Check duration + title metadata via yt-dlp before downloading
+    let title = `YouTube ${videoId}`;
+    let author = '';
+    let durationSec = 0;
+    try {
+      const meta = await runCmd('yt-dlp', [
+        '--no-playlist',
+        '--print',
+        '%(title)s\n%(uploader)s\n%(duration)s',
+        '--skip-download',
+        ytUrl,
+      ]);
+      const lines = meta.stdout.trim().split(/\r?\n/);
+      if (lines[0]) title = lines[0].trim();
+      if (lines[1]) author = lines[1].trim();
+      durationSec = Math.max(0, Math.round(Number(lines[2] || 0)));
+    } catch {
+      // continue; download step will surface real error if unavailable
+    }
+    if (durationSec > MAX_VIDEO_SEC) {
+      throw new Error(
+        `Durasi video terlalu panjang (${Math.round(durationSec / 60)} menit > batas ${Math.round(MAX_VIDEO_SEC / 60)} menit).`
+      );
+    }
+
+    const outTemplate = path.join(tmpDir, 'audio.%(ext)s');
+    await runCmd('yt-dlp', [
+      '--no-playlist',
+      '-f',
+      'bestaudio[ext=m4a][filesize<24M]/bestaudio[ext=webm][filesize<24M]/worstaudio[ext=m4a]/worstaudio',
+      '-o',
+      outTemplate,
+      ytUrl,
+    ]);
+
+    const files = fs.readdirSync(tmpDir);
+    if (!files.length) throw new Error('File audio tidak ditemukan.');
+    let audioPath = path.join(tmpDir, files[0]);
+    let audioStat = fs.statSync(audioPath);
+
+    if (audioStat.size > MAX_UPLOAD_BYTES) {
+      const compressed = path.join(tmpDir, 'compressed.mp3');
+      await runCmd('ffmpeg', [
+        '-y',
+        '-i',
+        audioPath,
+        '-vn',
+        '-ac',
+        '1',
+        '-ar',
+        '16000',
+        '-b:a',
+        '32k',
+        compressed,
+      ]);
+      audioPath = compressed;
+      audioStat = fs.statSync(audioPath);
+    }
+
+    let chunkPaths = [audioPath];
+    if (audioStat.size > MAX_UPLOAD_BYTES) {
+      await runCmd('ffmpeg', [
+        '-y',
+        '-i',
+        audioPath,
+        '-f',
+        'segment',
+        '-segment_time',
+        '1200',
+        '-c',
+        'copy',
+        path.join(tmpDir, 'chunk_%03d.mp3'),
+      ]);
+      chunkPaths = fs
+        .readdirSync(tmpDir)
+        .filter((f) => /^chunk_\d+\.mp3$/.test(f))
+        .sort()
+        .map((f) => path.join(tmpDir, f));
+    }
+
+    const cues = [];
+    let offsetMs = 0;
+
+    for (const chunkFile of chunkPaths) {
+      const buf = fs.readFileSync(chunkFile);
+      const ext = path.extname(chunkFile).toLowerCase();
+      const mime =
+        ext === '.webm'
+          ? 'audio/webm'
+          : ext === '.mp3'
+            ? 'audio/mpeg'
+            : ext === '.opus'
+              ? 'audio/ogg'
+              : 'audio/mp4';
+
+      const form = new FormData();
+      form.append('file', new Blob([buf], { type: mime }), path.basename(chunkFile));
+      form.append('model', 'whisper-large-v3-turbo');
+      form.append('response_format', 'verbose_json');
+      form.append('timestamp_granularities[]', 'segment');
+      form.append('timestamp_granularities[]', 'word');
+      if (langPref === 'ja' || langPref === 'en') {
+        form.append('language', langPref);
+      }
+
+      const groqRes = await fetch(
+        'https://api.groq.com/openai/v1/audio/transcriptions',
+        {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${GROQ_API_KEY}` },
+          body: form,
+        }
+      );
+      if (!groqRes.ok) {
+        const detail = await groqRes.text();
+        throw new Error(`Groq Whisper HTTP ${groqRes.status}: ${detail.slice(0, 200)}`);
+      }
+      const groqJson = await groqRes.json();
+      const allWords = Array.isArray(groqJson.words) ? groqJson.words : [];
+      const segments = Array.isArray(groqJson.segments) ? groqJson.segments : [];
+
+      for (const seg of segments) {
+        const sLocal = Math.max(0, Math.round(Number(seg.start || 0) * 1000));
+        const eLocal = Math.max(sLocal + 400, Math.round(Number(seg.end || 0) * 1000));
+        const text = String(seg.text || '').trim();
+        if (!text) continue;
+        const startMs = offsetMs + sLocal;
+        const endMs = offsetMs + eLocal;
+        const segWords = allWords
+          .filter((w) => {
+            const ws = Number(w.start || 0) * 1000;
+            return ws >= sLocal - 150 && ws <= eLocal + 150;
+          })
+          .map((w) => {
+            const wStart = Math.max(startMs, offsetMs + Math.round(Number(w.start || 0) * 1000));
+            const wEnd = Math.max(wStart + 80, offsetMs + Math.round(Number(w.end || 0) * 1000));
+            return { text: String(w.word || '').trim(), startMs: wStart, endMs: wEnd };
+          })
+          .filter((w) => w.text.length > 0);
+        cues.push({
+          id: `ai-${videoId}-${cues.length}-${startMs}`,
+          startMs,
+          durationMs: Math.max(400, endMs - startMs),
+          text,
+          ...(segWords.length > 0 ? { words: segWords } : {}),
+        });
+      }
+
+      const durSec = Number(groqJson.duration || 0);
+      offsetMs +=
+        durSec > 0
+          ? Math.round(durSec * 1000)
+          : segments.length > 0
+            ? Math.round(Number(segments[segments.length - 1].end || 0) * 1000)
+            : 0;
+    }
+
+    return { videoId, title, author, durationSec, languageCode: langPref, cues };
+  } finally {
+    try {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    } catch {
+      // ignore cleanup
+    }
+  }
+}
+
+const server = http.createServer(async (req, res) => {
+  const reqPath = (req.url || '/').split('?')[0];
+
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204, corsHeaders(req));
+    res.end();
+    return;
+  }
+
+  if (req.method === 'GET' && reqPath === '/health') {
+    sendJson(req, res, 200, {
+      ok: true,
+      groqConfigured: Boolean(GROQ_API_KEY),
+      busy: activeJob,
+      dailyLimitPerUser: DAILY_LIMIT_PER_USER,
+      maxVideoSec: MAX_VIDEO_SEC,
+    });
+    return;
+  }
+
+  if (req.method === 'POST' && reqPath === '/youtube-ai-transcribe') {
+    if (!GROQ_API_KEY) {
+      sendJson(req, res, 503, { ok: false, error: 'GROQ_API_KEY belum diset di Home Server.' });
+      return;
+    }
+    const user = await verifySupabaseUser(req);
+    if (!user) {
+      sendJson(req, res, 401, {
+        ok: false,
+        error: 'Login akun Philia Tracker dulu untuk menggunakan Sync AI.',
+      });
+      return;
+    }
+    const quota = checkQuota(user.id);
+    if (!quota.ok) {
+      sendJson(req, res, 429, { ok: false, error: quota.error });
+      return;
+    }
+    if (activeJob) {
+      sendJson(req, res, 429, {
+        ok: false,
+        error: 'Server sedang menyinkronkan video lain. Coba lagi sebentar.',
+      });
+      return;
+    }
+
+    let payload;
+    try {
+      payload = JSON.parse(await readBody(req));
+    } catch {
+      sendJson(req, res, 400, { ok: false, error: 'JSON tidak valid.' });
+      return;
+    }
+
+    const videoId = String(payload.videoId || '').trim();
+    const langPref = String(payload.lang || 'ja').slice(0, 2).toLowerCase();
+    if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) {
+      sendJson(req, res, 400, { ok: false, error: 'videoId tidak valid.' });
+      return;
+    }
+
+    activeJob = true;
+    consumeQuota(quota.key, quota.entry);
+    try {
+      const result = await transcribeVideo(videoId, langPref);
+      if (result.cues.length === 0) {
+        throw new Error('AI tidak menghasilkan baris transkrip.');
+      }
+      await saveToSupabaseCache({
+        videoId: result.videoId,
+        title: payload.title || result.title,
+        author: payload.author || result.author,
+        durationSec: Number(payload.durationSec || result.durationSec || 0),
+        lang: langPref,
+        isAuto: true,
+        cues: result.cues,
+      });
+      sendJson(req, res, 200, {
+        ok: true,
+        engine: 'groq-whisper-worker',
+        ...result,
+      });
+    } catch (err) {
+      sendJson(req, res, 502, {
+        ok: false,
+        error: String(err?.message || err).slice(0, 260),
+      });
+    } finally {
+      activeJob = false;
+    }
+    return;
+  }
+
+  sendJson(req, res, 404, { ok: false, error: 'Not found' });
+});
+
+server.listen(PORT, HOST, () => {
+  console.log(
+    `[philia-ai-worker] listening on http://${HOST}:${PORT} | groq=${Boolean(GROQ_API_KEY)}`
+  );
+});

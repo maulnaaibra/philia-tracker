@@ -1,0 +1,9 @@
+services:
+  philia-ai-worker:
+    build: .
+    container_name: philia-ai-worker
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "127.0.0.1:8787:8787"

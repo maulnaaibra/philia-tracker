@@ -1614,12 +1614,51 @@ export async function searchYouTubeViaCompanion(
   return Array.isArray(data.items) ? data.items : [];
 }
 
+export const AI_SYNC_WORKER_URL = (
+  (import.meta.env.VITE_AI_SYNC_WORKER_URL as string | undefined) || ''
+)
+  .trim()
+  .replace(/\/+$/, '');
+
 export async function transcribeYouTubeWithGroqViaCompanion(
   videoId: string,
   lang: 'ja' | 'en' = 'ja',
   groqApiKey?: string,
   meta?: { title?: string; author?: string; durationSec?: number }
 ): Promise<TranscriptCue[]> {
+  // 1) Public Home Server worker (works for ALL logged-in users on HP & PC!)
+  if (AI_SYNC_WORKER_URL) {
+    const { data: sess } = await supabase.auth.getSession();
+    const token = sess.session?.access_token;
+    if (!token) {
+      throw new Error('Login akun Philia Tracker dulu untuk menggunakan Sync AI.');
+    }
+    const res = await fetch(`${AI_SYNC_WORKER_URL}/youtube-ai-transcribe`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        videoId,
+        lang,
+        title: meta?.title,
+        author: meta?.author,
+        durationSec: meta?.durationSec,
+      }),
+    });
+    const data = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      error?: string;
+      cues?: TranscriptCue[];
+    };
+    if (!res.ok || !data.ok) {
+      throw new Error(data.error || `Sync AI worker error (HTTP ${res.status}).`);
+    }
+    return Array.isArray(data.cues) ? data.cues : [];
+  }
+
+  // 2) Fallback: local Companion on admin PC
   const baseUrl = (
     loadCompanionSettings().url || 'http://127.0.0.1:41937'
   ).replace(/\/+$/, '');

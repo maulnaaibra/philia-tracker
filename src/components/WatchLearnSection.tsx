@@ -67,6 +67,7 @@ import {
   type InstalledDictionary,
 } from '../lib/yomitanDictStore';
 import {
+  AI_SYNC_WORKER_URL,
   CURATED_VIDEOS_BY_LANG,
   DEFAULT_WATCH_PREFS,
   addWatchPracticeSeconds,
@@ -2839,7 +2840,8 @@ export const WatchLearnSection: React.FC = () => {
                       </span>
                     ) : (
                       !activeVideo.videoId.startsWith('local-') &&
-                      groqApiKey.trim().length > 0 && (
+                      (Boolean(AI_SYNC_WORKER_URL) ||
+                        groqApiKey.trim().length > 0) && (
                         <button
                           type="button"
                           disabled={aiTranscribing}
