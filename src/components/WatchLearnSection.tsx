@@ -2766,19 +2766,20 @@ export const WatchLearnSection: React.FC = () => {
                     </span>
                     {hasWordTimings ? (
                       <span
-                        title="Subtitle memiliki timestamp per-kata asli (YouTube ASR / AI Whisper)"
+                        title="Subtitle memiliki timestamp per-kata asli"
                         className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-sans font-bold text-emerald-500 dark:text-emerald-300"
                       >
                         <Sparkles className="w-2.5 h-2.5" />
                         Sync Akurat
                       </span>
                     ) : (
-                      !activeVideo.videoId.startsWith('local-') && (
+                      !activeVideo.videoId.startsWith('local-') &&
+                      groqApiKey.trim().length > 0 && (
                         <button
                           type="button"
                           disabled={aiTranscribing}
                           onClick={() => void handleAiTranscribe()}
-                          title="Subtitle ini manual (tanpa timestamp per kata). Klik untuk sinkronisasi kata otomatis via AI Groq Whisper (gratis, dukung video panjang)."
+                          title="Sinkronkan timestamp per kata memakai Groq Whisper lokal"
                           className="inline-flex items-center gap-1 rounded-full bg-violet-500/15 hover:bg-violet-500/25 border border-violet-500/40 px-2 py-0.5 text-[10px] font-sans font-bold text-violet-600 dark:text-violet-300 disabled:opacity-60 cursor-pointer transition"
                         >
                           {aiTranscribing ? (
@@ -2786,7 +2787,7 @@ export const WatchLearnSection: React.FC = () => {
                           ) : (
                             <Sparkles className="w-2.5 h-2.5" />
                           )}
-                          {aiTranscribing ? 'Menyinkronkan AI...' : 'Sinkronkan Kata (AI)'}
+                          {aiTranscribing ? 'Menyinkronkan...' : 'Sinkronkan Kata (AI)'}
                         </button>
                       )
                     )}
@@ -3184,32 +3185,37 @@ export const WatchLearnSection: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Groq Whisper free AI key (localStorage only, never committed) */}
-                <div className="space-y-1.5 pt-2 border-t border-slate-200/70 dark:border-slate-800">
-                  <div className="flex items-center justify-between text-[11px]">
-                    <span className="font-semibold text-slate-600 dark:text-slate-300">
-                      Groq API Key (Subtitle AI gratis)
-                    </span>
-                    <a
-                      href="https://console.groq.com/keys"
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-teal-500 hover:underline font-semibold"
-                    >
-                      Ambil key
-                    </a>
+                {/* Advanced / admin-only local AI sync (hidden from casual users) */}
+                <details className="pt-2 border-t border-slate-200/70 dark:border-slate-800 group">
+                  <summary className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 hover:text-teal-500 cursor-pointer select-none">
+                    Opsi Lanjutan / Admin (Sync AI Lokal)
+                  </summary>
+                  <div className="space-y-1.5 mt-2">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="font-semibold text-slate-600 dark:text-slate-300">
+                        Groq API Key (opsional, PC lokal)
+                      </span>
+                      <a
+                        href="https://console.groq.com/keys"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-teal-500 hover:underline font-semibold"
+                      >
+                        Ambil key
+                      </a>
+                    </div>
+                    <input
+                      type="password"
+                      value={groqApiKey}
+                      onChange={(e) => {
+                        setGroqApiKey(e.target.value);
+                        saveGroqApiKey(e.target.value);
+                      }}
+                      placeholder="gsk_... (disimpan lokal di browser ini)"
+                      className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-2.5 py-1.5 text-[11px] outline-none focus:border-teal-500"
+                    />
                   </div>
-                  <input
-                    type="password"
-                    value={groqApiKey}
-                    onChange={(e) => {
-                      setGroqApiKey(e.target.value);
-                      saveGroqApiKey(e.target.value);
-                    }}
-                    placeholder="gsk_... (disimpan lokal di browser ini)"
-                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-2.5 py-1.5 text-[11px] outline-none focus:border-teal-500"
-                  />
-                </div>
+                </details>
 
                 <button
                   type="button"
