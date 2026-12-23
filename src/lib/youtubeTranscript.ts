@@ -665,6 +665,32 @@ export interface YouTubeSearchResult {
   thumbnailUrl: string;
 }
 
+const FAV_CHANNELS_STORAGE_KEY = 'philia_watch_fav_channels_v1';
+
+export function loadFavoriteChannels(): string[] {
+  try {
+    const raw = localStorage.getItem(FAV_CHANNELS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveFavoriteChannels(channels: string[]): void {
+  try {
+    const clean = Array.from(
+      new Set(channels.map((c) => c.trim()).filter(Boolean))
+    ).slice(0, 20);
+    localStorage.setItem(FAV_CHANNELS_STORAGE_KEY, JSON.stringify(clean));
+  } catch {
+    // ignore
+  }
+}
+
 const GROQ_KEY_STORAGE_KEY = 'philia_watch_groq_api_key_v1';
 
 export function loadGroqApiKey(): string {

@@ -75,6 +75,7 @@ import {
   fetchYouTubeTranscriptViaCompanion,
   formatTimestamp,
   getYouTubeThumbnailUrl,
+  loadFavoriteChannels,
   loadGroqApiKey,
   loadSavedSentences,
   loadWatchHistory,
@@ -84,6 +85,7 @@ import {
   parseSubtitleText,
   removeSavedSentence,
   removeWatchHistoryItem,
+  saveFavoriteChannels,
   saveGroqApiKey,
   saveWatchPrefs,
   searchYouTubeViaCompanion,
@@ -226,6 +228,9 @@ export const WatchLearnSection: React.FC = () => {
   const [browseQueryLabel, setBrowseQueryLabel] = useState<string>('');
   const [browseError, setBrowseError] = useState<string | null>(null);
   const [browseMode, setBrowseMode] = useState<boolean>(true);
+  const [favChannels, setFavChannels] = useState<string[]>(() =>
+    typeof window !== 'undefined' ? loadFavoriteChannels() : []
+  );
   const [aiTranscribing, setAiTranscribing] = useState(false);
   const [groqApiKey, setGroqApiKey] = useState<string>(() =>
     typeof window !== 'undefined' ? loadGroqApiKey() : ''
@@ -942,16 +947,83 @@ export const WatchLearnSection: React.FC = () => {
     [prefs.lang]
   );
 
+  const toggleFollowChannel = useCallback((channelName: string) => {
+    const clean = channelName.trim();
+    if (!clean) return;
+    setFavChannels((prev) => {
+      const exists = prev.some((c) => c.toLowerCase() === clean.toLowerCase());
+      const next = exists
+        ? prev.filter((c) => c.toLowerCase() !== clean.toLowerCase())
+        : [...prev, clean].slice(0, 20);
+      saveFavoriteChannels(next);
+      toast.success(
+        exists ? `Berhenti mengikuti ${clean}` : `Mengikuti ${clean}`
+      );
+      return next;
+    });
+  }, []);
+
+  const handleLoadMyFeed = useCallback(async () => {
+    const sources =
+      favChannels.length > 0
+        ? favChannels.slice(0, 4)
+        : Array.from(
+            new Set(history.map((h) => h.author || '').filter(Boolean))
+          ).slice(0, 3);
+    if (sources.length === 0) {
+      toast('Ikuti minimal 1 channel di kartu video untuk membuat feed pribadimu.');
+      return;
+    }
+    setSearching(true);
+    setBrowseError(null);
+    setActiveCategory('Untuk Kamu');
+    setBrowseQueryLabel('');
+    setBrowseMode(true);
+    try {
+      const batches = await Promise.all(
+        sources.map((ch) =>
+          searchYouTubeViaCompanion(ch, prefs.lang).catch(() => [])
+        )
+      );
+      const seen = new Set<string>();
+      const merged: YouTubeSearchResult[] = [];
+      const maxLen = Math.max(0, ...batches.map((b) => b.length));
+      for (let i = 0; i < maxLen; i += 1) {
+        for (const list of batches) {
+          const item = list[i];
+          if (item && !seen.has(item.videoId)) {
+            seen.add(item.videoId);
+            merged.push(item);
+          }
+          if (merged.length >= 20) break;
+        }
+        if (merged.length >= 20) break;
+      }
+      setSearchResults(merged);
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Gagal memuat feed pribadi.';
+      setBrowseError(msg);
+    } finally {
+      setSearching(false);
+    }
+  }, [favChannels, history, prefs.lang]);
+
   // Auto-load YouTube-style Beranda feed when opening Video Immersion
   useEffect(() => {
     if (initialFeedLoadedRef.current) return;
     initialFeedLoadedRef.current = true;
-    void handleSearchYouTube(QUICK_YT_CATEGORIES[0].query, {
-      categoryLabel: QUICK_YT_CATEGORIES[0].label,
-      openHome: true,
-      silent: true,
-    });
-  }, [handleSearchYouTube]);
+    const savedFavs = loadFavoriteChannels();
+    if (savedFavs.length > 0) {
+      void handleLoadMyFeed();
+    } else {
+      void handleSearchYouTube(QUICK_YT_CATEGORIES[0].query, {
+        categoryLabel: QUICK_YT_CATEGORIES[0].label,
+        openHome: true,
+        silent: true,
+      });
+    }
+  }, [handleSearchYouTube, handleLoadMyFeed]);
 
   const handleSmartSubmit = useCallback(
     (raw?: string) => {
@@ -1341,7 +1413,12 @@ export const WatchLearnSection: React.FC = () => {
 
       if (!tok.isWord) {
         return (
-          <span key={`${cue.id}-${i}`} className="text-slate-400">
+          <span
+            key={`${cue.id}-${i}`}
+            className={`inline-flex items-baseline px-0.5 text-slate-400 border-b-2 border-transparent ${
+              mode === 'caption' ? 'leading-[1.95]' : 'leading-[1.75]'
+            }`}
+          >
             {tok.surface}
           </span>
         );
@@ -1357,12 +1434,14 @@ export const WatchLearnSection: React.FC = () => {
       const tokenStyle: React.CSSProperties = {
         ...(accent && !isSpeakingNow
           ? { borderBottom: `2px solid ${accent}80` }
-          : {}),
+          : !isSpeakingNow
+            ? { borderBottom: '2px solid transparent' }
+            : {}),
         ...(isSpeakingNow
           ? {
               color: highlightHex,
               backgroundColor: `${highlightHex}28`,
-              borderBottom: `2.5px solid ${highlightHex}`,
+              borderBottom: `2px solid ${highlightHex}`,
               textShadow: `0 0 10px ${highlightHex}40`,
             }
           : {}),
@@ -1690,9 +1769,23 @@ export const WatchLearnSection: React.FC = () => {
             </div>
           )}
 
-          {/* Category filter pills (YouTube-style!) */}
+          {/* Category filter pills + Followed Channels (YouTube-style!) */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-1.5">
+              {(favChannels.length > 0 ||
+                history.some((h) => Boolean(h.author))) && (
+                <button
+                  type="button"
+                  onClick={() => void handleLoadMyFeed()}
+                  className={`rounded-full px-3.5 py-1.5 text-xs font-bold border transition cursor-pointer ${
+                    activeCategory === 'Untuk Kamu'
+                      ? 'bg-amber-500 border-amber-500 text-slate-950 shadow-sm'
+                      : 'bg-amber-500/10 border-amber-500/30 text-amber-600 dark:text-amber-300 hover:bg-amber-500/20'
+                  }`}
+                >
+                  ★ Untuk Kamu
+                </button>
+              )}
               {QUICK_YT_CATEGORIES.map((cat) => {
                 const isActive = activeCategory === cat.label;
                 return (
@@ -1725,18 +1818,21 @@ export const WatchLearnSection: React.FC = () => {
             <button
               type="button"
               onClick={() =>
-                void handleSearchYouTube(
-                  browseQueryLabel ||
-                    QUICK_YT_CATEGORIES.find((c) => c.label === activeCategory)
-                      ?.query ||
-                    QUICK_YT_CATEGORIES[0].query,
-                  {
-                    categoryLabel: browseQueryLabel
-                      ? undefined
-                      : activeCategory || 'Semua',
-                    openHome: true,
-                  }
-                )
+                activeCategory === 'Untuk Kamu'
+                  ? void handleLoadMyFeed()
+                  : void handleSearchYouTube(
+                      browseQueryLabel ||
+                        QUICK_YT_CATEGORIES.find(
+                          (c) => c.label === activeCategory
+                        )?.query ||
+                        QUICK_YT_CATEGORIES[0].query,
+                      {
+                        categoryLabel: browseQueryLabel
+                          ? undefined
+                          : activeCategory || 'Semua',
+                        openHome: true,
+                      }
+                    )
               }
               className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-teal-500 cursor-pointer"
             >
@@ -1744,6 +1840,39 @@ export const WatchLearnSection: React.FC = () => {
               Muat ulang
             </button>
           </div>
+
+          {/* Followed channels strip */}
+          {favChannels.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+              <span className="font-semibold text-slate-500 dark:text-slate-400 mr-1">
+                Channel favorit:
+              </span>
+              {favChannels.map((ch) => (
+                <span
+                  key={ch}
+                  className="inline-flex items-center gap-1 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 pl-2.5 pr-1 py-0.5 text-slate-700 dark:text-slate-200"
+                >
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void handleSearchYouTube(ch, { openHome: true })
+                    }
+                    className="hover:text-teal-500 font-semibold cursor-pointer"
+                  >
+                    {ch}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => toggleFollowChannel(ch)}
+                    title={`Hapus ${ch}`}
+                    className="p-0.5 rounded-full text-slate-400 hover:text-rose-500 cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
 
           {/* YouTube-style 4-column video grid */}
           {searching ? (
@@ -1794,47 +1923,80 @@ export const WatchLearnSection: React.FC = () => {
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-              {searchResults.map((v) => (
-                <button
-                  key={v.videoId}
-                  type="button"
-                  onClick={() => {
-                    setUrlInput(
-                      `https://www.youtube.com/watch?v=${v.videoId}`
-                    );
-                    void handleLoadYouTube(v.videoId);
-                  }}
-                  className="group card-pro rounded-2xl overflow-hidden text-left hover:border-teal-500/50 hover:-translate-y-0.5 transition-all cursor-pointer flex flex-col"
-                >
-                  <div className="relative aspect-video w-full overflow-hidden bg-slate-900">
-                    <img
-                      src={v.thumbnailUrl}
-                      alt={v.title}
-                      loading="lazy"
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                    />
-                    {v.durationText && (
-                      <span className="absolute bottom-2 right-2 rounded-md bg-black/85 px-1.5 py-0.5 text-[10px] font-mono font-bold text-white">
-                        {v.durationText}
-                      </span>
-                    )}
-                    <div className="opacity-0 group-hover:opacity-100 absolute inset-0 bg-black/30 flex items-center justify-center transition-opacity">
-                      <span className="w-11 h-11 rounded-full bg-teal-500 text-slate-950 flex items-center justify-center shadow-xl">
-                        <Play className="w-5 h-5 fill-slate-950 ml-0.5" />
-                      </span>
+              {searchResults.map((v) => {
+                const isFollowed = favChannels.some(
+                  (c) => c.toLowerCase() === (v.channel || '').toLowerCase()
+                );
+                return (
+                  <div
+                    key={v.videoId}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => {
+                      setUrlInput(
+                        `https://www.youtube.com/watch?v=${v.videoId}`
+                      );
+                      void handleLoadYouTube(v.videoId);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setUrlInput(
+                          `https://www.youtube.com/watch?v=${v.videoId}`
+                        );
+                        void handleLoadYouTube(v.videoId);
+                      }
+                    }}
+                    className="group card-pro rounded-2xl overflow-hidden text-left hover:border-teal-500/50 hover:-translate-y-0.5 transition-all cursor-pointer flex flex-col"
+                  >
+                    <div className="relative aspect-video w-full overflow-hidden bg-slate-900">
+                      <img
+                        src={v.thumbnailUrl}
+                        alt={v.title}
+                        loading="lazy"
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                      />
+                      {v.durationText && (
+                        <span className="absolute bottom-2 right-2 rounded-md bg-black/85 px-1.5 py-0.5 text-[10px] font-mono font-bold text-white">
+                          {v.durationText}
+                        </span>
+                      )}
+                      <div className="opacity-0 group-hover:opacity-100 absolute inset-0 bg-black/30 flex items-center justify-center transition-opacity">
+                        <span className="w-11 h-11 rounded-full bg-teal-500 text-slate-950 flex items-center justify-center shadow-xl">
+                          <Play className="w-5 h-5 fill-slate-950 ml-0.5" />
+                        </span>
+                      </div>
+                    </div>
+                    <div className="p-3 space-y-1.5 flex-1 flex flex-col justify-between">
+                      <h3 className="text-xs sm:text-[13px] font-bold text-slate-900 dark:text-white line-clamp-2 leading-snug group-hover:text-teal-600 dark:group-hover:text-teal-400 transition-colors">
+                        {v.title}
+                      </h3>
+                      <div className="flex items-center justify-between gap-2 pt-0.5">
+                        <span className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                          {v.channel}
+                          {v.viewsText ? ` · ${v.viewsText}` : ''}
+                        </span>
+                        {v.channel && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggleFollowChannel(v.channel);
+                            }}
+                            className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold border transition cursor-pointer ${
+                              isFollowed
+                                ? 'bg-teal-500/15 border-teal-500/40 text-teal-600 dark:text-teal-300'
+                                : 'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-teal-500/50 hover:text-teal-500'
+                            }`}
+                          >
+                            {isFollowed ? 'Diikuti' : '+ Ikuti'}
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </div>
-                  <div className="p-3 space-y-1 flex-1 flex flex-col justify-between">
-                    <h3 className="text-xs sm:text-[13px] font-bold text-slate-900 dark:text-white line-clamp-2 leading-snug group-hover:text-teal-600 dark:group-hover:text-teal-400 transition-colors">
-                      {v.title}
-                    </h3>
-                    <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate pt-0.5">
-                      {v.channel}
-                      {v.viewsText ? ` · ${v.viewsText}` : ''}
-                    </div>
-                  </div>
-                </button>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
@@ -1872,7 +2034,7 @@ export const WatchLearnSection: React.FC = () => {
               <div className="relative aspect-video bg-slate-950">
                 <iframe
                   ref={ytIframeRef}
-                  src={`https://www.youtube-nocookie.com/embed/${activeVideo.videoId}?enablejsapi=1&rel=0&modestbranding=1&start=${Math.floor(
+                  src={`https://www.youtube.com/embed/${activeVideo.videoId}?enablejsapi=1&rel=0&modestbranding=1&start=${Math.floor(
                     activeVideo.lastPositionSec || 0
                   )}`}
                   title={activeVideo.title}
@@ -2000,7 +2162,7 @@ export const WatchLearnSection: React.FC = () => {
                 </div>
 
                 <div
-                  className={`font-medium text-slate-900 dark:text-white flex flex-wrap items-end gap-x-0.5 gap-y-1.5 ${
+                  className={`font-medium text-slate-900 dark:text-white flex flex-wrap items-baseline gap-x-0.5 gap-y-1.5 ${
                     prefs.largeText ? 'text-2xl sm:text-3xl' : 'text-lg sm:text-xl'
                   }`}
                 >
@@ -2539,7 +2701,7 @@ export const WatchLearnSection: React.FC = () => {
                                 {formatTimestamp(cue.startMs / 1000)}
                               </button>
                               <div className="min-w-0 flex-1 space-y-1">
-                                <div className="text-sm text-slate-900 dark:text-slate-100 flex flex-wrap items-end gap-x-0.5">
+                                <div className="text-sm text-slate-900 dark:text-slate-100 flex flex-wrap items-baseline gap-x-0.5">
                                   {renderTokens(cue, 'list')}
                                 </div>
                                 {prefs.showTranslation && cue.translation && (
