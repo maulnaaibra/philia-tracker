@@ -465,17 +465,28 @@ export async function rasterizeSnapshot(
       (i) => !i.getAttribute('src')
     ).length;
 
+    // PENTING: jangan andalkan penskalaan viewBox untuk membesarkan snapshot.
+    // Di dalam SVG image, Chrome membulatkan advance glyph & lebar baris ke
+    // satuan CSS/SVG (mis. font 20.9px -> 21px) lalu baru diskalakan viewBox,
+    // sedangkan halaman live membulatkannya ke piksel device (20.9*1.375 ->
+    // 29 device px). Selisih ~0.1px per glyph menumpuk jadi 2-3px di dasar
+    // kolom (teks terlihat ngegeter/merapat tepat saat halaman berubah jadi
+    // lembaran). Render 1:1 dengan piksel device: foreignObject seukuran
+    // outW x outH, dan snapshot dibesarkan lewat CSS zoom = outW / W supaya
+    // layout-nya ikut satuan device — hasilnya identik piksel dengan live.
+    const scale = outW / W;
     const svg = document.createElementNS(SVG_NS, 'svg');
     svg.setAttribute('xmlns', SVG_NS);
     svg.setAttribute('width', String(outW));
     svg.setAttribute('height', String(outH));
-    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    svg.setAttribute('viewBox', `0 0 ${outW} ${outH}`);
     const fo = document.createElementNS(SVG_NS, 'foreignObject');
-    fo.setAttribute('width', String(W));
-    fo.setAttribute('height', String(H));
+    fo.setAttribute('width', String(outW));
+    fo.setAttribute('height', String(outH));
     const style = document.createElementNS(XHTML_NS, 'style');
     style.textContent = styleText;
     const root = document.createElementNS(XHTML_NS, 'div');
+    root.setAttribute('style', `width:${W}px;height:${H}px;zoom:${scale};`);
     root.appendChild(clone);
     fo.appendChild(style);
     fo.appendChild(root);
