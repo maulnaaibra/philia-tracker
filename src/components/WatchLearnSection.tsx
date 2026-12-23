@@ -199,6 +199,7 @@ export const WatchLearnSection: React.FC = () => {
 
   const [currentTimeSec, setCurrentTimeSec] = useState(0);
   const [videoDurationSec, setVideoDurationSec] = useState(0);
+  const [subtitleOffsetSec, setSubtitleOffsetSec] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [transcriptQuery, setTranscriptQuery] = useState('');
   const [batchTranslating, setBatchTranslating] = useState(false);
@@ -518,17 +519,21 @@ export const WatchLearnSection: React.FC = () => {
     sendYtCommand,
   ]);
 
+  // Pick the LATEST cue whose startMs <= effective time (prevents sticking on
+  // overlapping YouTube ASR rolling captions!)
   const activeCueIndex = useMemo(() => {
     if (!activeVideo || activeVideo.cues.length === 0) return -1;
-    const nowMs = currentTimeSec * 1000;
+    const nowMs = (currentTimeSec + subtitleOffsetSec) * 1000;
     let found = -1;
     for (let i = 0; i < activeVideo.cues.length; i += 1) {
-      const c = activeVideo.cues[i];
-      if (nowMs >= c.startMs && nowMs < c.startMs + c.durationMs) return i;
-      if (nowMs >= c.startMs) found = i;
+      if (nowMs >= activeVideo.cues[i].startMs) {
+        found = i;
+      } else {
+        break;
+      }
     }
     return found;
-  }, [activeVideo, currentTimeSec]);
+  }, [activeVideo, currentTimeSec, subtitleOffsetSec]);
 
   const activeCue =
     activeVideo && activeCueIndex >= 0
@@ -1109,9 +1114,24 @@ export const WatchLearnSection: React.FC = () => {
       totalWeight += w;
       return w;
     });
-    const cueDurMs = Math.max(500, cue.durationMs || 2500);
+    const nextCue =
+      activeCueIndex >= 0 && activeVideo
+        ? activeVideo.cues[activeCueIndex + 1]
+        : undefined;
+    const effectiveEndMs =
+      nextCue && nextCue.startMs > cue.startMs
+        ? Math.min(cue.startMs + Math.max(500, cue.durationMs || 2500), nextCue.startMs)
+        : cue.startMs + Math.max(500, cue.durationMs || 2500);
+    const cueDurMs = Math.max(400, effectiveEndMs - cue.startMs);
     const cueProgress = enableReadingHighlight
-      ? Math.max(0, Math.min(1, (currentTimeSec * 1000 - cue.startMs) / cueDurMs))
+      ? Math.max(
+          0,
+          Math.min(
+            1,
+            ((currentTimeSec + subtitleOffsetSec) * 1000 - cue.startMs) /
+              cueDurMs
+          )
+        )
       : 0;
 
     let accWeight = 0;
@@ -1791,6 +1811,45 @@ export const WatchLearnSection: React.FC = () => {
                       }
                       className="w-6 h-5 rounded border border-slate-600 bg-transparent cursor-pointer"
                     />
+                  </div>
+                </div>
+
+                {/* Sync offset control (fix early/late subtitles per video) */}
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/70 dark:border-slate-800">
+                  <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                    Geser timing subtitle ({subtitleOffsetSec >= 0 ? '+' : ''}
+                    {subtitleOffsetSec.toFixed(1)}s)
+                  </span>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSubtitleOffsetSec((v) =>
+                          Math.round((v - 0.5) * 10) / 10
+                        )
+                      }
+                      className="px-2 py-1 rounded-md bg-slate-200 dark:bg-slate-800 text-[11px] font-bold cursor-pointer"
+                    >
+                      −0.5s
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSubtitleOffsetSec(0)}
+                      className="px-2 py-1 rounded-md bg-slate-200 dark:bg-slate-800 text-[11px] font-semibold cursor-pointer"
+                    >
+                      Reset
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSubtitleOffsetSec((v) =>
+                          Math.round((v + 0.5) * 10) / 10
+                        )
+                      }
+                      className="px-2 py-1 rounded-md bg-slate-200 dark:bg-slate-800 text-[11px] font-bold cursor-pointer"
+                    >
+                      +0.5s
+                    </button>
                   </div>
                 </div>
 

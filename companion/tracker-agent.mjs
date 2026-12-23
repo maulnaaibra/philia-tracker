@@ -2599,6 +2599,35 @@ async function handleRequest(req, res) {
       const trimmed = String(body || '').trim();
       if (!trimmed) return cues;
 
+      // Sort & clamp overlapping cues (YouTube ASR captions overlap 2-4s!)
+      const normalizeCues = (list) => {
+        const sorted = list
+          .filter((c) => c && c.text && c.text.trim())
+          .sort((a, b) => a.startMs - b.startMs);
+        const deduped = [];
+        for (const c of sorted) {
+          const prev = deduped[deduped.length - 1];
+          if (
+            prev &&
+            prev.text === c.text &&
+            Math.abs(c.startMs - prev.startMs) < 1500
+          ) {
+            continue;
+          }
+          deduped.push({ ...c });
+        }
+        for (let i = 0; i < deduped.length - 1; i += 1) {
+          const nextStart = deduped[i + 1].startMs;
+          if (nextStart > deduped[i].startMs) {
+            deduped[i].durationMs = Math.min(
+              deduped[i].durationMs,
+              Math.max(400, nextStart - deduped[i].startMs)
+            );
+          }
+        }
+        return deduped;
+      };
+
       // 1) JSON3 format
       if (trimmed.startsWith('{')) {
         try {
@@ -2621,7 +2650,7 @@ async function handleRequest(req, res) {
               text,
             });
           }
-          if (cues.length > 0) return cues;
+          if (cues.length > 0) return normalizeCues(cues);
         } catch {
           // continue to XML fallback
         }
@@ -2647,7 +2676,7 @@ async function handleRequest(req, res) {
           text,
         });
       }
-      if (cues.length > 0) return cues;
+      if (cues.length > 0) return normalizeCues(cues);
 
       // 3) Legacy Timedtext XML format="1" (<text start="sec" dur="sec">)
       const tRe =
@@ -2665,7 +2694,7 @@ async function handleRequest(req, res) {
           text,
         });
       }
-      return cues;
+      return normalizeCues(cues);
     };
 
     try {
