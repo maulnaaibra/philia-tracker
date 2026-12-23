@@ -1482,6 +1482,29 @@ export const WatchLearnSection: React.FC = () => {
               </div>
             )}
 
+            {/* Scrubbable Cue Progress Bar */}
+            {activeVideo && activeVideo.cues.length > 0 && (
+              <div className="flex items-center gap-3 pt-1">
+                <span className="text-[11px] font-mono font-semibold text-slate-500 dark:text-slate-400 shrink-0 tabular-nums">
+                  {activeCueIndex >= 0 ? activeCueIndex + 1 : '–'} /{' '}
+                  {activeVideo.cues.length}
+                </span>
+                <input
+                  type="range"
+                  min={0}
+                  max={Math.max(0, activeVideo.cues.length - 1)}
+                  value={Math.max(0, activeCueIndex)}
+                  aria-label="Loncat ke baris subtitle"
+                  onChange={(e) => {
+                    const idx = Number(e.target.value);
+                    const target = activeVideo.cues[idx];
+                    if (target) seekToSeconds(target.startMs / 1000, isPlaying);
+                  }}
+                  className="flex-1 h-1.5 rounded-full accent-teal-500 bg-slate-200 dark:bg-slate-800 cursor-pointer"
+                />
+              </div>
+            )}
+
             {/* Compact Playback Strip + Options Popover */}
             <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/80 dark:border-slate-800">
               <div className="flex items-center gap-1.5">
