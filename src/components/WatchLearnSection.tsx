@@ -991,13 +991,15 @@ export const WatchLearnSection: React.FC = () => {
         );
       } catch (err) {
         const rawMsg =
-          err instanceof Error ? err.message : 'Companion lokal belum aktif.';
-        const isNetworkErr = /failed to fetch|networkerror|load failed/i.test(
+          err instanceof Error
+            ? err.message
+            : 'Transkrip otomatis belum tersedia.';
+        const isNetworkErr = /failed to fetch|networkerror|load failed|timed out|abort/i.test(
           rawMsg
         );
         setErrorMsg(
           isNetworkErr
-            ? 'Transkrip otomatis butuh Companion lokal (npm run tracker) di perangkat ini karena CORS YouTube. Video tetap bisa diputar — kamu juga bisa unggah file .srt/.vtt/.ass di tab Media.'
+            ? 'Transkrip otomatis untuk video ini belum tersedia di cache cloud. Video tetap bisa diputar — kamu juga bisa unggah file .srt/.vtt/.ass di tab Media.'
             : `${rawMsg} Video tetap dapat diputar — kamu juga bisa mengunggah file .srt/.vtt/.ass di tab Media.`
         );
         setHistory(upsertWatchHistoryItem(baseVideo));
@@ -1129,7 +1131,10 @@ export const WatchLearnSection: React.FC = () => {
   }, [activeCategory, handleLoadMyFeed, prefs.lang, handleSearchYouTube]);
 
   // Capture Google OAuth provider_token when returning from "Hubungkan YouTube"
+  // and clear stuck ytBusy spinner when iOS/mobile restores page from bfcache.
   useEffect(() => {
+    const onPageShow = () => setYtBusy(false);
+    window.addEventListener('pageshow', onPageShow);
     supabase.auth.getSession().then(({ data }) => {
       if (data.session?.provider_token) {
         saveStoredYouTubeToken(data.session.provider_token);
@@ -1142,7 +1147,10 @@ export const WatchLearnSection: React.FC = () => {
         setYtToken(session.provider_token);
       }
     });
-    return () => sub.subscription.unsubscribe();
+    return () => {
+      window.removeEventListener('pageshow', onPageShow);
+      sub.subscription.unsubscribe();
+    };
   }, []);
 
   const handleConnectYouTube = useCallback(async () => {

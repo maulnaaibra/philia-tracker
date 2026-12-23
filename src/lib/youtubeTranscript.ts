@@ -1,4 +1,5 @@
 import { loadCompanionSettings } from './companionClient';
+import { supabase } from './supabase';
 
 export interface TranscriptWordTiming {
   text: string;
@@ -850,15 +851,66 @@ export function saveGroqApiKey(key: string): void {
   }
 }
 
+async function invokeYouTubeProxy<T>(
+  body: Record<string, unknown>
+): Promise<T | null> {
+  try {
+    const { data, error } = await supabase.functions.invoke('youtube-proxy', {
+      body,
+    });
+    if (error || !data) return null;
+    return data as T;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveYouTubeTranscriptToCloudCache(payload: {
+  videoId: string;
+  title: string;
+  author?: string;
+  durationSec?: number;
+  languageCode: string;
+  isAuto?: boolean;
+  cues: TranscriptCue[];
+}): Promise<void> {
+  if (!payload.videoId || payload.cues.length === 0) return;
+  await invokeYouTubeProxy({
+    action: 'cache_save',
+    videoId: payload.videoId,
+    title: payload.title,
+    author: payload.author || '',
+    durationSec: payload.durationSec || 0,
+    lang: (payload.languageCode || 'ja').slice(0, 2).toLowerCase(),
+    isAuto: Boolean(payload.isAuto),
+    cues: payload.cues,
+  });
+}
+
 export async function searchYouTubeViaCompanion(
   query: string,
   lang: 'ja' | 'en' = 'ja'
 ): Promise<YouTubeSearchResult[]> {
+  // 1) Utamakan Supabase Edge Function (berjalan di HP/Android/iPhone/Linux tanpa Companion lokal)
+  const cloud = await invokeYouTubeProxy<{
+    ok?: boolean;
+    items?: YouTubeSearchResult[];
+  }>({
+    action: 'search',
+    query,
+    lang,
+  });
+  if (cloud?.ok && Array.isArray(cloud.items) && cloud.items.length > 0) {
+    return cloud.items;
+  }
+
+  // 2) Fallback ke Companion lokal bila tersedia
   const baseUrl = (
     loadCompanionSettings().url || 'http://127.0.0.1:41937'
   ).replace(/\/+$/, '');
   const res = await fetch(
-    `${baseUrl}/youtube-search?q=${encodeURIComponent(query)}&lang=${encodeURIComponent(lang)}`
+    `${baseUrl}/youtube-search?q=${encodeURIComponent(query)}&lang=${encodeURIComponent(lang)}`,
+    { signal: AbortSignal.timeout?.(5000) }
   );
   const data = (await res.json()) as {
     ok?: boolean;
@@ -868,7 +920,7 @@ export async function searchYouTubeViaCompanion(
   if (!res.ok || !data.ok) {
     throw new Error(
       data.error ||
-        'Pencarian YouTube gagal. Pastikan companion lokal (npm run tracker) aktif.'
+        'Pencarian YouTube sedang tidak tersedia. Coba beberapa saat lagi.'
     );
   }
   return Array.isArray(data.items) ? data.items : [];
@@ -902,22 +954,89 @@ export async function transcribeYouTubeWithGroqViaCompanion(
         'Transkrip AI gagal. Pastikan Groq API Key sudah diisi & companion aktif.'
     );
   }
-  return Array.isArray(data.cues) ? data.cues : [];
+  const cues = Array.isArray(data.cues) ? data.cues : [];
+  if (cues.length > 0) {
+    void saveYouTubeTranscriptToCloudCache({
+      videoId,
+      title: `YouTube ${videoId}`,
+      languageCode: lang,
+      isAuto: true,
+      cues,
+    });
+  }
+  return cues;
 }
 
-// ---------- Companion YouTube Transcript Fetch ----------
+// ---------- Cloud-First + Companion YouTube Transcript Fetch ----------
 export async function fetchYouTubeTranscriptViaCompanion(
   videoId: string,
   lang: string = 'ja'
 ): Promise<FetchTranscriptResponse> {
+  const langCode = (lang || 'ja').slice(0, 2).toLowerCase();
+
+  // 1) Utamakan Supabase Edge Function (cache bersama + Supadata cloud bila aktif)
+  // sehingga iPhone/Android/Linux langsung jalan tanpa `npm run tracker`.
+  const cloud = await invokeYouTubeProxy<
+    Partial<FetchTranscriptResponse> & {
+      cues?: Array<{
+        startMs: number;
+        durationMs: number;
+        text: string;
+        translation?: string;
+        words?: TranscriptWordTiming[];
+      }>;
+    }
+  >({
+    action: 'transcript',
+    videoId,
+    lang: langCode,
+  });
+
+  if (cloud?.ok && Array.isArray(cloud.cues) && cloud.cues.length > 0) {
+    return {
+      ok: true,
+      videoId: String(cloud.videoId || videoId),
+      title: String(cloud.title || `YouTube ${videoId}`),
+      author: String(cloud.author || ''),
+      durationSec: Number(cloud.durationSec || 0),
+      languageCode: String(cloud.languageCode || langCode),
+      isAuto: Boolean(cloud.isAuto),
+      availableTracks: Array.isArray(cloud.availableTracks)
+        ? cloud.availableTracks
+        : [],
+      cues: cloud.cues.map((c, idx) => ({
+        id: `yt-${videoId}-${idx}-${c.startMs}`,
+        startMs: Math.max(0, Math.round(Number(c.startMs || 0))),
+        durationMs: Math.max(500, Math.round(Number(c.durationMs || 2500))),
+        text: String(c.text || ''),
+        ...(typeof c.translation === 'string' && c.translation.trim()
+          ? { translation: c.translation.trim() }
+          : {}),
+        ...(Array.isArray(c.words) && c.words.length > 0
+          ? {
+              words: c.words.map((w) => ({
+                text: String(w.text || ''),
+                startMs: Math.max(0, Math.round(Number(w.startMs || 0))),
+                endMs: Math.max(0, Math.round(Number(w.endMs || 0))),
+              })),
+            }
+          : {}),
+      })),
+    };
+  }
+
+  // 2) Fallback ke Companion lokal (jika sedang aktif di PC ini)
   const baseUrl = (
     loadCompanionSettings().url || 'http://127.0.0.1:41937'
   ).replace(/\/+$/, '');
   const endpoint = `${baseUrl}/youtube-transcript?videoId=${encodeURIComponent(
     videoId
-  )}&lang=${encodeURIComponent(lang)}`;
+  )}&lang=${encodeURIComponent(langCode)}`;
 
-  const res = await fetch(endpoint, { method: 'GET' });
+  const res = await fetch(endpoint, {
+    method: 'GET',
+    signal: AbortSignal.timeout?.(12000),
+  });
   const data = (await res.json()) as Partial<FetchTranscriptResponse> & {
     error?: string;
     cues?: Array<{
@@ -932,17 +1051,17 @@ export async function fetchYouTubeTranscriptViaCompanion(
   if (!res.ok || !data.ok) {
     throw new Error(
       data.error ||
-        'Gagal mengambil transkrip dari Companion lokal. Pastikan tracker-agent sedang aktif.'
+        'Transkrip otomatis untuk video ini belum tersedia di server.'
     );
   }
 
-  return {
+  const parsed: FetchTranscriptResponse = {
     ok: true,
     videoId: String(data.videoId || videoId),
     title: String(data.title || `YouTube ${videoId}`),
     author: String(data.author || ''),
     durationSec: Number(data.durationSec || 0),
-    languageCode: String(data.languageCode || lang),
+    languageCode: String(data.languageCode || langCode),
     isAuto: Boolean(data.isAuto),
     availableTracks: Array.isArray(data.availableTracks)
       ? data.availableTracks
@@ -968,4 +1087,19 @@ export async function fetchYouTubeTranscriptViaCompanion(
         }))
       : [],
   };
+
+  // Simpan otomatis ke cache cloud Supabase supaya bisa langsung dibuka di HP/browser lain!
+  if (parsed.cues.length > 0) {
+    void saveYouTubeTranscriptToCloudCache({
+      videoId: parsed.videoId,
+      title: parsed.title,
+      author: parsed.author,
+      durationSec: parsed.durationSec,
+      languageCode: langCode,
+      isAuto: parsed.isAuto,
+      cues: parsed.cues,
+    });
+  }
+
+  return parsed;
 }
