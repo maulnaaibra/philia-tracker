@@ -1119,7 +1119,25 @@ export const WatchLearnSection: React.FC = () => {
     }
   }, [favChannels, history, prefs.lang]);
 
+  const handleLoadReadyCatalog = useCallback(
+    (langOverride?: WatchLearnPrefs['lang'], shuffle = true) => {
+      const targetLang = langOverride ?? prefs.lang;
+      const list = CURATED_VIDEOS_BY_LANG[targetLang];
+      setActiveCategory('Siap Instan');
+      setBrowseQueryLabel('');
+      setBrowseError(null);
+      setUrlInput('');
+      setBrowseMode(true);
+      setSearchResults(shuffle ? shuffleArray(list) : list);
+    },
+    [prefs.lang]
+  );
+
   const handleRefreshRandomFeed = useCallback(() => {
+    if (activeCategory === 'Siap Instan') {
+      handleLoadReadyCatalog(prefs.lang, true);
+      return;
+    }
     if (activeCategory === 'Untuk Kamu') {
       void handleLoadMyFeed({ shuffle: true });
       return;
@@ -1282,15 +1300,10 @@ export const WatchLearnSection: React.FC = () => {
     (nextLang: WatchLearnPrefs['lang']) => {
       if (nextLang === prefs.lang) return;
       updatePrefs({ lang: nextLang });
-      const nextCats = QUICK_YT_CATEGORIES_BY_LANG[nextLang];
-      setActiveCategory('Semua');
       setBrowseQueryLabel('');
       setUrlInput('');
       if (browseMode) {
-        void handleSearchYouTube(nextCats[0].query, {
-          categoryLabel: 'Semua',
-          openHome: true,
-        });
+        handleLoadReadyCatalog(nextLang, true);
       } else if (activeVideo && !activeVideo.videoId.startsWith('local-')) {
         // Reload active video's transcript in the newly selected language
         void handleLoadYouTube(activeVideo.videoId, nextLang);
@@ -1301,24 +1314,16 @@ export const WatchLearnSection: React.FC = () => {
           : 'Mode Bahasa Inggris (EN) aktif'
       );
     },
-    [prefs.lang, updatePrefs, browseMode, handleSearchYouTube, activeVideo, handleLoadYouTube]
+    [prefs.lang, updatePrefs, browseMode, handleLoadReadyCatalog, activeVideo, handleLoadYouTube]
   );
 
-  // Auto-load YouTube-style Beranda feed when opening Video Immersion
+  // Auto-load verified cached catalog (50 JP / 50 EN) on Beranda so every user
+  // on HP & PC immediately clicks videos with instant transcripts.
   useEffect(() => {
     if (initialFeedLoadedRef.current) return;
     initialFeedLoadedRef.current = true;
-    const savedFavs = loadFavoriteChannels();
-    if (savedFavs.length > 0 && prefs.lang === 'ja') {
-      void handleLoadMyFeed();
-    } else {
-      void handleSearchYouTube(activeCategories[0].query, {
-        categoryLabel: activeCategories[0].label,
-        openHome: true,
-        silent: true,
-      });
-    }
-  }, [handleSearchYouTube, handleLoadMyFeed, prefs.lang, activeCategories]);
+    handleLoadReadyCatalog(prefs.lang, true);
+  }, [handleLoadReadyCatalog, prefs.lang]);
 
   const handleSmartSubmit = useCallback(
     (raw?: string) => {
@@ -2337,6 +2342,18 @@ export const WatchLearnSection: React.FC = () => {
           {/* Category filter pills + Followed Channels (YouTube-style!) */}
           <div className="flex items-start justify-between gap-3">
             <div className="flex flex-1 min-w-0 flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => handleLoadReadyCatalog(prefs.lang, true)}
+                title="50 video terverifikasi yang transkripnya sudah siap instan di semua perangkat"
+                className={`rounded-full px-3.5 py-1.5 text-xs font-bold border transition cursor-pointer ${
+                  activeCategory === 'Siap Instan'
+                    ? 'bg-emerald-600 border-emerald-600 text-white shadow-sm'
+                    : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-600 dark:text-emerald-300 hover:bg-emerald-500/20'
+                }`}
+              >
+                ✓ Siap Instan ({CURATED_VIDEOS_BY_LANG[prefs.lang].length})
+              </button>
               {(favChannels.length > 0 ||
                 history.some((h) => Boolean(h.author))) && (
                 <button
