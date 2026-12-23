@@ -240,6 +240,43 @@ function getIntersectingSections(
   return out.length > 0 ? out : [article];
 }
 
+/**
+ * Freeze the live rendered box of every image/svg inside a cloned block.
+ * CSS for reader images uses viewport units (`max-height: min(88%, 80vh)`,
+ * `max-width: 82vw`). Inside the SVG texture those units resolve against the
+ * snapshot's own 848x517 viewport instead of the real window (912x672), so
+ * images rendered ~20% smaller and every column after them shifted — the
+ * flipping sheet showed a different page slice than the screen. Setting the
+ * measured live box with !important makes the sheet layout identical.
+ */
+function freezeMediaBoxes(
+  src: HTMLElement,
+  dst: HTMLElement,
+  unit: number
+): void {
+  const srcMedia = src.querySelectorAll<HTMLElement>('img, svg, canvas');
+  const dstMedia = dst.querySelectorAll<HTMLElement>('img, svg, canvas');
+  const n = Math.min(srcMedia.length, dstMedia.length);
+  for (let i = 0; i < n; i += 1) {
+    const s = srcMedia[i];
+    const d = dstMedia[i];
+    const r = s.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) continue;
+    d.style.setProperty(
+      'width',
+      `${(r.width / unit).toFixed(2)}px`,
+      'important'
+    );
+    d.style.setProperty(
+      'height',
+      `${(r.height / unit).toFixed(2)}px`,
+      'important'
+    );
+    d.style.setProperty('max-width', 'none', 'important');
+    d.style.setProperty('max-height', 'none', 'important');
+  }
+}
+
 export function captureVisiblePageSnapshot(
   viewport: HTMLElement,
   article: HTMLElement,
@@ -283,7 +320,7 @@ export function captureVisiblePageSnapshot(
     // aturan CSS turunan seperti .jp-paged-v-article img dan divider ikut
     // berlaku identik dengan halaman live — kalau tidak, ukuran gambar beda
     // dan lebar kolom bergeser puluhan px di sepanjang bab.
-    snap.className = `jp-novel-reader-content jp-vertical-content ${article.className}`;
+    snap.className = `jp-novel-reader-content jp-vertical-content jp-chapter-section ${article.className}`;
     snap.style.position = 'absolute';
     snap.style.left = '0';
     snap.style.top = '0';
@@ -322,6 +359,7 @@ export function captureVisiblePageSnapshot(
         clone.style.writingMode = 'vertical-rl';
         clone.style.setProperty('-webkit-writing-mode', 'vertical-rl');
         clone.style.textOrientation = 'mixed';
+        freezeMediaBoxes(el, clone, scale * z);
         snap.appendChild(clone);
         clonedCount += 1;
         if (clonedCount >= 48) break;
@@ -408,7 +446,7 @@ export function captureVisiblePageSnapshot(
   content.style.pointerEvents = 'none';
 
   const mini = document.createElement('div');
-  mini.className = article.className;
+  mini.className = `${article.className} jp-chapter-section`;
   copyArticleAttrsAndStyle(article, mini, zoom);
   mini.style.width = `${cssPageW}px`;
   mini.style.height = `${cssH}px`;
@@ -437,7 +475,9 @@ export function captureVisiblePageSnapshot(
     mini.appendChild(spacer);
   }
   for (const el of visibleBlocks) {
-    mini.appendChild(el.cloneNode(true));
+    const clone = el.cloneNode(true) as HTMLElement;
+    freezeMediaBoxes(el, clone, scale * z);
+    mini.appendChild(clone);
   }
   content.appendChild(mini);
   wrapper.appendChild(content);
