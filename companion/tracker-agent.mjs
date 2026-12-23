@@ -2628,26 +2628,56 @@ async function handleRequest(req, res) {
         return deduped;
       };
 
-      // 1) JSON3 format
+      // 1) JSON3 format (with real per-word tOffsetMs timestamps!)
       if (trimmed.startsWith('{')) {
         try {
           const json = JSON.parse(trimmed);
           for (const ev of json.events || []) {
             if (!Array.isArray(ev.segs)) continue;
-            const text = ev.segs
-              .map((s) => String(s.utf8 || ''))
-              .join('')
-              .replace(/\n+/g, ' ')
-              .replace(/\s+/g, ' ')
-              .trim();
-            if (!text) continue;
+            const baseStartMs = Math.max(0, Math.round(Number(ev.tStartMs || 0)));
+            const baseDurMs = Math.max(
+              500,
+              Math.round(Number(ev.dDurationMs || 2500))
+            );
+            const rawParts = [];
+            let fullText = '';
+            for (const s of ev.segs) {
+              const segText = String(s.utf8 || '').replace(/\n+/g, ' ');
+              if (!segText) continue;
+              const offsetMs = Math.max(0, Math.round(Number(s.tOffsetMs || 0)));
+              const trimmedSeg = segText.trim();
+              if (!trimmedSeg) {
+                fullText += segText;
+                continue;
+              }
+              const leadingWs = segText.length - segText.trimStart().length;
+              const startChar = fullText.length + leadingWs;
+              fullText += segText;
+              rawParts.push({
+                text: trimmedSeg,
+                startChar,
+                endChar: startChar + trimmedSeg.length,
+                startMs: baseStartMs + offsetMs,
+              });
+            }
+            const cleanedText = fullText.replace(/\s+/g, ' ').trim();
+            if (!cleanedText) continue;
+            const words =
+              rawParts.length > 1
+                ? rawParts.map((p, idx) => ({
+                    text: p.text,
+                    startMs: p.startMs,
+                    endMs:
+                      idx < rawParts.length - 1
+                        ? Math.max(p.startMs + 80, rawParts[idx + 1].startMs)
+                        : Math.max(p.startMs + 200, baseStartMs + baseDurMs),
+                  }))
+                : undefined;
             cues.push({
-              startMs: Math.max(0, Math.round(Number(ev.tStartMs || 0))),
-              durationMs: Math.max(
-                500,
-                Math.round(Number(ev.dDurationMs || 2500))
-              ),
-              text,
+              startMs: baseStartMs,
+              durationMs: baseDurMs,
+              text: cleanedText,
+              ...(words ? { words } : {}),
             });
           }
           if (cues.length > 0) return normalizeCues(cues);
@@ -2656,7 +2686,7 @@ async function handleRequest(req, res) {
         }
       }
 
-      // 2) Timedtext XML format="3" (<p t="ms" d="ms"><s>word</s>...</p>)
+      // 2) Timedtext XML format="3" (<p t="ms" d="ms"><s t="offsetMs">word</s>...</p>)
       const pRe = /<p\b([^>]*)>([\s\S]*?)<\/p>/g;
       let pm;
       while ((pm = pRe.exec(trimmed)) !== null) {
@@ -2664,16 +2694,48 @@ async function handleRequest(req, res) {
         const tMatch = attrs.match(/\bt="(\d+)"/);
         if (!tMatch) continue;
         const dMatch = attrs.match(/\bd="(\d+)"/);
-        const rawInner = pm[2].replace(/<[^>]+>/g, '');
+        const baseStartMs = Math.max(0, Number(tMatch[1]));
+        const baseDurMs = Math.max(500, dMatch ? Number(dMatch[1]) : 2500);
+        const inner = pm[2];
+
+        const segs = [];
+        const sRe = /<s\b([^>]*)>([\s\S]*?)<\/s>/g;
+        let sm;
+        while ((sm = sRe.exec(inner)) !== null) {
+          const offsetMatch = sm[1].match(/\bt="(\d+)"/);
+          const offsetMs = offsetMatch ? Number(offsetMatch[1]) : 0;
+          const segText = decodeXmlEntities(sm[2]).replace(/\n+/g, ' ').trim();
+          if (!segText) continue;
+          segs.push({
+            text: segText,
+            startMs: baseStartMs + offsetMs,
+          });
+        }
+
+        const rawInner = inner.replace(/<[^>]+>/g, '');
         const text = decodeXmlEntities(rawInner)
           .replace(/\n+/g, ' ')
           .replace(/\s+/g, ' ')
           .trim();
         if (!text) continue;
+
+        const words =
+          segs.length > 1
+            ? segs.map((seg, idx) => ({
+                text: seg.text,
+                startMs: seg.startMs,
+                endMs:
+                  idx < segs.length - 1
+                    ? Math.max(seg.startMs + 80, segs[idx + 1].startMs)
+                    : Math.max(seg.startMs + 200, baseStartMs + baseDurMs),
+              }))
+            : undefined;
+
         cues.push({
-          startMs: Math.max(0, Number(tMatch[1])),
-          durationMs: Math.max(500, dMatch ? Number(dMatch[1]) : 2500),
+          startMs: baseStartMs,
+          durationMs: baseDurMs,
           text,
+          ...(words ? { words } : {}),
         });
       }
       if (cues.length > 0) return normalizeCues(cues);

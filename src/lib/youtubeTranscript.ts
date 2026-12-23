@@ -1,11 +1,19 @@
 import { loadCompanionSettings } from './companionClient';
 
+export interface TranscriptWordTiming {
+  text: string;
+  startMs: number;
+  endMs: number;
+}
+
 export interface TranscriptCue {
   id: string;
   startMs: number;
   durationMs: number;
   text: string;
   translation?: string;
+  /** Timestamp per-kata asli dari YouTube timedtext (<s t="..."> / tOffsetMs). */
+  words?: TranscriptWordTiming[];
 }
 
 export interface TranscriptTrackInfo {
@@ -668,6 +676,7 @@ export async function fetchYouTubeTranscriptViaCompanion(
       durationMs: number;
       text: string;
       translation?: string;
+      words?: TranscriptWordTiming[];
     }>;
   };
 
@@ -697,6 +706,15 @@ export async function fetchYouTubeTranscriptViaCompanion(
           text: String(c.text || ''),
           ...(typeof c.translation === 'string' && c.translation.trim()
             ? { translation: c.translation.trim() }
+            : {}),
+          ...(Array.isArray(c.words) && c.words.length > 0
+            ? {
+                words: c.words.map((w) => ({
+                  text: String(w.text || ''),
+                  startMs: Math.max(0, Math.round(Number(w.startMs || 0))),
+                  endMs: Math.max(0, Math.round(Number(w.endMs || 0))),
+                })),
+              }
             : {}),
         }))
       : [],

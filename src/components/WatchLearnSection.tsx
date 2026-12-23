@@ -269,6 +269,10 @@ export const WatchLearnSection: React.FC = () => {
   const lastSavedSecRef = useRef<number>(0);
   const lastCueIdxRef = useRef<number>(-1);
   const practiceTimerRef = useRef<number | null>(null);
+  const syncAnchorRef = useRef<{ mediaSec: number; wallMs: number }>({
+    mediaSec: 0,
+    wallMs: 0,
+  });
 
   const updatePrefs = useCallback((patch: Partial<WatchLearnPrefs>) => {
     setPrefs((prev) => {
@@ -475,6 +479,10 @@ export const WatchLearnSection: React.FC = () => {
         if (data?.event === 'infoDelivery' && data.info) {
           if (typeof data.info.currentTime === 'number') {
             const sec = data.info.currentTime;
+            syncAnchorRef.current = {
+              mediaSec: sec,
+              wallMs: performance.now(),
+            };
             setCurrentTimeSec(sec);
             if (activeVideo && Math.abs(sec - lastSavedSecRef.current) >= 8) {
               lastSavedSecRef.current = sec;
@@ -495,6 +503,25 @@ export const WatchLearnSection: React.FC = () => {
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
   }, [isEmbeddableYouTube, activeVideo]);
+
+  // Smooth interpolation clock between YouTube infoDelivery ticks (~80ms)
+  useEffect(() => {
+    if (!isPlaying || !isEmbeddableYouTube) return;
+    syncAnchorRef.current = {
+      mediaSec: currentTimeSec,
+      wallMs: performance.now(),
+    };
+    const timer = window.setInterval(() => {
+      const elapsedSec =
+        ((performance.now() - syncAnchorRef.current.wallMs) / 1000) *
+        prefs.playbackRate;
+      const estimated = syncAnchorRef.current.mediaSec + elapsedSec;
+      if (estimated >= 0 && elapsedSec < 3) {
+        setCurrentTimeSec(estimated);
+      }
+    }, 80);
+    return () => window.clearInterval(timer);
+  }, [isPlaying, isEmbeddableYouTube, prefs.playbackRate]);
 
   useEffect(() => {
     if (!isEmbeddableYouTube) return;
@@ -1102,24 +1129,51 @@ export const WatchLearnSection: React.FC = () => {
   const renderTokens = (cue: TranscriptCue, mode: 'caption' | 'list') => {
     const tokens = tokenizedCues.get(cue.id) ?? [];
     const isCueActive = Boolean(activeCue) && activeCue?.id === cue.id;
-    const enableSentenceHighlight =
-      prefs.highlightActiveReading && isCueActive;
+    const enableWordFollow = prefs.highlightActiveReading && isCueActive;
     const highlightHex = prefs.activeHighlightColor || '#2dd4bf';
+    const nowMs = (currentTimeSec + subtitleOffsetSec) * 1000;
 
-    // Highlight the WHOLE active sentence accurately instead of guessing
-    // per-word timing (pauses/speed shifts cause linear estimates to run ahead).
+    // Resolve REAL per-word millisecond timing from YouTube <s t="..."> / tOffsetMs
+    // when available; map each token's char position against those word windows.
+    const wordRanges: Array<{ startChar: number; endChar: number; startMs: number; endMs: number }> = [];
+    if (enableWordFollow && cue.words && cue.words.length > 0) {
+      let cursor = 0;
+      for (const w of cue.words) {
+        const cleanW = w.text.replace(/\s+/g, '');
+        if (!cleanW) continue;
+        const idx = cue.text.indexOf(cleanW, cursor);
+        const startChar = idx >= 0 ? idx : cursor;
+        const endChar = startChar + cleanW.length;
+        cursor = endChar;
+        wordRanges.push({
+          startChar,
+          endChar,
+          startMs: w.startMs,
+          endMs: w.endMs,
+        });
+      }
+    }
+
+    const activeWordWindow =
+      wordRanges.length > 0
+        ? wordRanges.find((r) => nowMs >= r.startMs && nowMs < r.endMs) ?? null
+        : null;
+
+    let charCursor = 0;
     return tokens.map((tok, i) => {
+      const tokStart = charCursor;
+      const tokEnd = charCursor + tok.surface.length;
+      charCursor = tokEnd;
+
+      const isSpeakingNow =
+        Boolean(activeWordWindow) &&
+        tok.isWord &&
+        tokEnd > activeWordWindow!.startChar &&
+        tokStart < activeWordWindow!.endChar;
+
       if (!tok.isWord) {
         return (
-          <span
-            key={`${cue.id}-${i}`}
-            style={
-              enableSentenceHighlight
-                ? { color: `${highlightHex}cc` }
-                : undefined
-            }
-            className={enableSentenceHighlight ? '' : 'text-slate-400'}
-          >
+          <span key={`${cue.id}-${i}`} className="text-slate-400">
             {tok.surface}
           </span>
         );
@@ -1133,8 +1187,17 @@ export const WatchLearnSection: React.FC = () => {
       const accent = prefs.colorizeWords ? POS_ACCENT_MAP[tok.pos] : undefined;
 
       const tokenStyle: React.CSSProperties = {
-        ...(accent ? { borderBottom: `2px solid ${accent}80` } : {}),
-        ...(enableSentenceHighlight ? { color: highlightHex } : {}),
+        ...(accent && !isSpeakingNow
+          ? { borderBottom: `2px solid ${accent}80` }
+          : {}),
+        ...(isSpeakingNow
+          ? {
+              color: highlightHex,
+              backgroundColor: `${highlightHex}28`,
+              borderBottom: `2.5px solid ${highlightHex}`,
+              textShadow: `0 0 10px ${highlightHex}40`,
+            }
+          : {}),
       };
 
       return (
@@ -1144,10 +1207,12 @@ export const WatchLearnSection: React.FC = () => {
           data-dict-word-trigger="true"
           onClick={(e) => handleWordClick(tok, domKey, e)}
           style={tokenStyle}
-          className={`inline-flex items-baseline rounded px-0.5 transition-colors duration-150 cursor-pointer ${
+          className={`inline-flex items-baseline rounded px-0.5 transition-all duration-100 cursor-pointer ${
             selected
               ? 'bg-teal-500/25 ring-1 ring-teal-400'
-              : 'hover:bg-teal-500/15'
+              : isSpeakingNow
+                ? 'font-bold'
+                : 'hover:bg-teal-500/15'
           } ${mode === 'caption' ? 'leading-[1.95]' : 'leading-[1.75]'}`}
         >
           {showRuby ? (
