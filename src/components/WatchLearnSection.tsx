@@ -603,12 +603,29 @@ export const WatchLearnSection: React.FC = () => {
           typeof event.data === 'string' ? JSON.parse(event.data) : event.data;
         if (data?.event === 'infoDelivery' && data.info) {
           if (typeof data.info.currentTime === 'number') {
-            const sec = data.info.currentTime;
-            syncAnchorRef.current = {
-              mediaSec: sec,
-              wallMs: performance.now(),
-            };
-            setCurrentTimeSec(sec);
+            const rawSec = data.info.currentTime;
+            // Compensate YouTube's snapshot age when provided (seconds).
+            const updatedAt = Number(data.info.currentTimeLastUpdated_);
+            const snapshotAgeSec =
+              Number.isFinite(updatedAt) && updatedAt > 1_000_000_000
+                ? Math.min(0.6, Math.max(0, Date.now() / 1000 - updatedAt))
+                : 0;
+            const sec = rawSec + snapshotAgeSec * prefs.playbackRate;
+            const nowWall = performance.now();
+            const estNow =
+              syncAnchorRef.current.mediaSec +
+              ((nowWall - syncAnchorRef.current.wallMs) / 1000) *
+                prefs.playbackRate;
+            // Prevent tiny backward snaps from stale iframe infoDelivery frames
+            // while still honoring real seeks (> 0.45s jump).
+            const delta = sec - estNow;
+            if (!isPlaying || Math.abs(delta) > 0.45 || delta >= -0.05) {
+              syncAnchorRef.current = {
+                mediaSec: sec,
+                wallMs: nowWall,
+              };
+              setCurrentTimeSec(sec);
+            }
             if (activeVideo && Math.abs(sec - lastSavedSecRef.current) >= 8) {
               lastSavedSecRef.current = sec;
               setHistory(updateWatchProgress(activeVideo.videoId, sec));
@@ -627,10 +644,10 @@ export const WatchLearnSection: React.FC = () => {
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [isEmbeddableYouTube, activeVideo]);
+  }, [isEmbeddableYouTube, activeVideo, isPlaying, prefs.playbackRate]);
 
-  // Smooth interpolation clock between YouTube infoDelivery ticks (~140ms)
-  // — lightweight on mobile CPUs while keeping word highlight responsive.
+  // Smooth interpolation clock between YouTube infoDelivery ticks (~90ms).
+  // List is windowed & word ranges are precomputed, so 90ms stays light on mobile.
   useEffect(() => {
     if (!isPlaying || !isEmbeddableYouTube) return;
     syncAnchorRef.current = {
@@ -646,7 +663,7 @@ export const WatchLearnSection: React.FC = () => {
       if (estimated >= 0 && elapsedSec < 3) {
         setCurrentTimeSec(estimated);
       }
-    }, 140);
+    }, 90);
     return () => window.clearInterval(timer);
   }, [isPlaying, isEmbeddableYouTube, prefs.playbackRate]);
 
@@ -674,10 +691,12 @@ export const WatchLearnSection: React.FC = () => {
   ]);
 
   // Pick the LATEST cue whose startMs <= effective time (prevents sticking on
-  // overlapping YouTube ASR rolling captions!)
+  // overlapping YouTube ASR rolling captions!). Add small 120ms iframe lead while
+  // playing so highlights land right on the spoken syllable instead of trailing.
+  const ytLeadMs = isEmbeddableYouTube && isPlaying ? 120 : 0;
   const activeCueIndex = useMemo(() => {
     if (!activeVideo || activeVideo.cues.length === 0) return -1;
-    const nowMs = (currentTimeSec + subtitleOffsetSec) * 1000;
+    const nowMs = (currentTimeSec + subtitleOffsetSec) * 1000 + ytLeadMs;
     let found = -1;
     for (let i = 0; i < activeVideo.cues.length; i += 1) {
       if (nowMs >= activeVideo.cues[i].startMs) {
@@ -687,7 +706,7 @@ export const WatchLearnSection: React.FC = () => {
       }
     }
     return found;
-  }, [activeVideo, currentTimeSec, subtitleOffsetSec]);
+  }, [activeVideo, currentTimeSec, subtitleOffsetSec, ytLeadMs]);
 
   const activeCue =
     activeVideo && activeCueIndex >= 0
@@ -1816,7 +1835,7 @@ export const WatchLearnSection: React.FC = () => {
     // Highlight spoken word in caption dock (and only the single active list row).
     const enableWordFollow = prefs.highlightActiveReading && isCueActive;
     const highlightHex = prefs.activeHighlightColor || '#2dd4bf';
-    const nowMs = (currentTimeSec + subtitleOffsetSec) * 1000;
+    const nowMs = (currentTimeSec + subtitleOffsetSec) * 1000 + ytLeadMs;
 
     // Use pre-computed word ranges (zero string scanning on playback ticks).
     const wordRanges = enableWordFollow
@@ -1920,7 +1939,7 @@ export const WatchLearnSection: React.FC = () => {
                 ? `2px solid ${highlightHex}`
                 : '2px solid transparent',
             }}
-            className={`inline-flex items-baseline rounded px-1 mr-1 transition-colors duration-75 cursor-pointer hover:opacity-90 ${
+            className={`inline-flex items-baseline rounded px-1 mr-1 cursor-pointer hover:opacity-90 ${
               isSpeakingNow ? 'font-bold' : ''
             } ${mode === 'caption' ? 'leading-[1.75]' : 'leading-[1.6]'}`}
           >
@@ -2023,7 +2042,7 @@ export const WatchLearnSection: React.FC = () => {
           data-dict-word-trigger="true"
           onClick={(e) => handleWordClick(tok, domKey, e)}
           style={tokenStyle}
-          className={`inline-flex items-baseline rounded px-0.5 transition-colors duration-75 cursor-pointer ${
+          className={`inline-flex items-baseline rounded px-0.5 cursor-pointer ${
             selected
               ? 'bg-teal-500/25 ring-1 ring-teal-400'
               : isSpeakingNow
