@@ -656,6 +656,90 @@ export function computeWatchPracticeSummary(log: WatchPracticeLog): {
   };
 }
 
+export interface YouTubeSearchResult {
+  videoId: string;
+  title: string;
+  channel: string;
+  durationText: string;
+  viewsText: string;
+  thumbnailUrl: string;
+}
+
+const GROQ_KEY_STORAGE_KEY = 'philia_watch_groq_api_key_v1';
+
+export function loadGroqApiKey(): string {
+  try {
+    return localStorage.getItem(GROQ_KEY_STORAGE_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function saveGroqApiKey(key: string): void {
+  try {
+    const clean = key.trim();
+    if (clean) localStorage.setItem(GROQ_KEY_STORAGE_KEY, clean);
+    else localStorage.removeItem(GROQ_KEY_STORAGE_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+export async function searchYouTubeViaCompanion(
+  query: string,
+  lang: 'ja' | 'en' = 'ja'
+): Promise<YouTubeSearchResult[]> {
+  const baseUrl = (
+    loadCompanionSettings().url || 'http://127.0.0.1:41937'
+  ).replace(/\/+$/, '');
+  const res = await fetch(
+    `${baseUrl}/youtube-search?q=${encodeURIComponent(query)}&lang=${encodeURIComponent(lang)}`
+  );
+  const data = (await res.json()) as {
+    ok?: boolean;
+    error?: string;
+    items?: YouTubeSearchResult[];
+  };
+  if (!res.ok || !data.ok) {
+    throw new Error(
+      data.error ||
+        'Pencarian YouTube gagal. Pastikan companion lokal (npm run tracker) aktif.'
+    );
+  }
+  return Array.isArray(data.items) ? data.items : [];
+}
+
+export async function transcribeYouTubeWithGroqViaCompanion(
+  videoId: string,
+  lang: 'ja' | 'en' = 'ja',
+  groqApiKey?: string
+): Promise<TranscriptCue[]> {
+  const baseUrl = (
+    loadCompanionSettings().url || 'http://127.0.0.1:41937'
+  ).replace(/\/+$/, '');
+  const res = await fetch(`${baseUrl}/youtube-ai-transcribe`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      videoId,
+      lang,
+      groqApiKey: (groqApiKey ?? loadGroqApiKey()).trim(),
+    }),
+  });
+  const data = (await res.json()) as {
+    ok?: boolean;
+    error?: string;
+    cues?: TranscriptCue[];
+  };
+  if (!res.ok || !data.ok) {
+    throw new Error(
+      data.error ||
+        'Transkrip AI gagal. Pastikan Groq API Key sudah diisi & companion aktif.'
+    );
+  }
+  return Array.isArray(data.cues) ? data.cues : [];
+}
+
 // ---------- Companion YouTube Transcript Fetch ----------
 export async function fetchYouTubeTranscriptViaCompanion(
   videoId: string,

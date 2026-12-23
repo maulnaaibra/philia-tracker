@@ -75,6 +75,7 @@ import {
   fetchYouTubeTranscriptViaCompanion,
   formatTimestamp,
   getYouTubeThumbnailUrl,
+  loadGroqApiKey,
   loadSavedSentences,
   loadWatchHistory,
   loadWatchPracticeLog,
@@ -83,8 +84,11 @@ import {
   parseSubtitleText,
   removeSavedSentence,
   removeWatchHistoryItem,
+  saveGroqApiKey,
   saveWatchPrefs,
+  searchYouTubeViaCompanion,
   toggleSaveSentence,
+  transcribeYouTubeWithGroqViaCompanion,
   translateBatchToIndonesian,
   translateTextToIndonesian,
   updateWatchProgress,
@@ -95,6 +99,7 @@ import {
   type TranscriptTrackInfo,
   type WatchLearnPrefs,
   type WatchPracticeLog,
+  type YouTubeSearchResult,
 } from '../lib/youtubeTranscript';
 
 type SideTab = 'transcript' | 'media' | 'vocab' | 'drill';
@@ -121,6 +126,14 @@ const HIGHLIGHT_COLOR_PRESETS = [
   { id: 'emerald', hex: '#34d399', label: 'Emerald' },
   { id: 'rose', hex: '#fb7185', label: 'Rose' },
   { id: 'violet', hex: '#a78bfa', label: 'Violet' },
+];
+
+const QUICK_YT_CATEGORIES = [
+  { label: 'JLPT N5–N4', query: 'Japanese listening practice N5 N4' },
+  { label: 'JLPT N3–N2', query: 'Japanese listening podcast N3 N2' },
+  { label: 'Podcast', query: 'YUYU Japanese podcast' },
+  { label: 'Berita', query: 'NHK やさしいニュース 日本語' },
+  { label: 'Vlog Jepang', query: 'daily vlog Japanese subtitle' },
 ];
 
 const VOCAB_BADGE: Record<VocabStatus, { label: string; className: string }> = {
@@ -204,6 +217,14 @@ export const WatchLearnSection: React.FC = () => {
   const [transcriptQuery, setTranscriptQuery] = useState('');
   const [batchTranslating, setBatchTranslating] = useState(false);
   const [translatePct, setTranslatePct] = useState(0);
+
+  // In-app YouTube browser & AI fallback (Groq Whisper free tier)
+  const [searchResults, setSearchResults] = useState<YouTubeSearchResult[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [aiTranscribing, setAiTranscribing] = useState(false);
+  const [groqApiKey, setGroqApiKey] = useState<string>(() =>
+    typeof window !== 'undefined' ? loadGroqApiKey() : ''
+  );
 
   // Popovers & Modals
   const [optionsOpen, setOptionsOpen] = useState(false);
@@ -845,6 +866,87 @@ export const WatchLearnSection: React.FC = () => {
     [urlInput, prefs.lang, history, localVideoUrl]
   );
 
+  const handleSearchYouTube = useCallback(
+    async (rawQuery: string) => {
+      const q = rawQuery.trim();
+      if (!q) return;
+      setSearching(true);
+      setSideTab('media');
+      try {
+        const items = await searchYouTubeViaCompanion(q, prefs.lang);
+        setSearchResults(items);
+        if (items.length === 0) toast('Video tidak ditemukan.');
+      } catch (err) {
+        toast.error(
+          err instanceof Error
+            ? err.message
+            : 'Gagal mencari video YouTube. Pastikan companion aktif.'
+        );
+      } finally {
+        setSearching(false);
+      }
+    },
+    [prefs.lang]
+  );
+
+  const handleSmartSubmit = useCallback(
+    (raw?: string) => {
+      const input = (raw ?? urlInput).trim();
+      if (!input) return;
+      if (extractYouTubeVideoId(input)) {
+        void handleLoadYouTube(input);
+      } else {
+        void handleSearchYouTube(input);
+      }
+    },
+    [urlInput, handleLoadYouTube, handleSearchYouTube]
+  );
+
+  const handleAiTranscribe = useCallback(async () => {
+    if (!activeVideo || activeVideo.videoId.startsWith('local-')) {
+      toast.error('Buka video YouTube terlebih dahulu.');
+      return;
+    }
+    if (!groqApiKey.trim()) {
+      setOptionsOpen(true);
+      toast.error(
+        'Masukkan Groq API Key gratis (console.groq.com) di menu opsi (🎚) dulu.'
+      );
+      return;
+    }
+    setAiTranscribing(true);
+    setErrorMsg(null);
+    try {
+      const cues = await transcribeYouTubeWithGroqViaCompanion(
+        activeVideo.videoId,
+        prefs.lang,
+        groqApiKey
+      );
+      if (cues.length === 0) {
+        throw new Error('AI tidak menghasilkan baris transkrip.');
+      }
+      const next: SavedWatchVideo = {
+        ...activeVideo,
+        cues,
+        languageCode: prefs.lang,
+        updatedAt: Date.now(),
+      };
+      setActiveVideo(next);
+      setHistory(upsertWatchHistoryItem(next));
+      setSideTab('transcript');
+      toast.success(
+        `Transkrip AI selesai (${cues.length} baris + timestamp per kata)!`
+      );
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Transkrip AI gagal.';
+      setErrorMsg(msg);
+      toast.error(msg);
+    } finally {
+      setAiTranscribing(false);
+    }
+  }, [activeVideo, groqApiKey, prefs.lang]);
+
   const handlePasteClipboard = useCallback(async () => {
     try {
       const txt = await navigator.clipboard.readText();
@@ -1323,19 +1425,20 @@ export const WatchLearnSection: React.FC = () => {
           </div>
         </div>
 
-        {/* Inline URL loader bar */}
+        {/* Smart YouTube Search / URL bar */}
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            handleLoadYouTube();
+            handleSmartSubmit();
           }}
           className="flex-1 flex items-center gap-1.5 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 pl-3 pr-1.5 py-1.5 min-w-0"
         >
+          <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
           <input
             type="text"
             value={urlInput}
             onChange={(e) => setUrlInput(e.target.value)}
-            placeholder="Tempel link atau ID YouTube di sini..."
+            placeholder="Cari video YouTube atau tempel link..."
             className="min-w-0 flex-1 bg-transparent text-xs sm:text-sm text-slate-900 dark:text-white placeholder:text-slate-400 outline-none"
           />
           <button
@@ -1348,13 +1451,15 @@ export const WatchLearnSection: React.FC = () => {
           </button>
           <button
             type="submit"
-            disabled={loading}
+            disabled={loading || searching}
             className="inline-flex items-center gap-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 disabled:opacity-60 text-white text-xs font-bold px-3.5 py-1.5 cursor-pointer"
           >
-            {loading ? (
+            {loading || searching ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : (
+            ) : extractYouTubeVideoId(urlInput) ? (
               'Muat'
+            ) : (
+              'Cari'
             )}
           </button>
         </form>
@@ -1832,6 +1937,33 @@ export const WatchLearnSection: React.FC = () => {
                   </div>
                 </div>
 
+                {/* Groq Whisper free AI key (localStorage only, never committed) */}
+                <div className="space-y-1.5 pt-2 border-t border-slate-200/70 dark:border-slate-800">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="font-semibold text-slate-600 dark:text-slate-300">
+                      Groq API Key (Subtitle AI gratis)
+                    </span>
+                    <a
+                      href="https://console.groq.com/keys"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-teal-500 hover:underline font-semibold"
+                    >
+                      Ambil key
+                    </a>
+                  </div>
+                  <input
+                    type="password"
+                    value={groqApiKey}
+                    onChange={(e) => {
+                      setGroqApiKey(e.target.value);
+                      saveGroqApiKey(e.target.value);
+                    }}
+                    placeholder="gsk_... (disimpan lokal di browser ini)"
+                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-2.5 py-1.5 text-[11px] outline-none focus:border-teal-500"
+                  />
+                </div>
+
                 {/* Sync offset control (fix early/late subtitles per video) */}
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/70 dark:border-slate-800">
                   <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
@@ -1942,16 +2074,39 @@ export const WatchLearnSection: React.FC = () => {
                   <div className="py-12 px-4 text-center space-y-3">
                     <Subtitles className="w-7 h-7 mx-auto text-slate-400" />
                     <p className="text-xs text-slate-500 dark:text-slate-400">
-                      Belum ada baris transkrip. Tempel link YouTube di atas
-                      atau unggah file subtitle.
+                      {activeVideo
+                        ? 'Video ini belum punya subtitle YouTube. Buat otomatis pakai AI (Groq Whisper gratis) atau unggah file subtitle.'
+                        : 'Belum ada baris transkrip. Cari video YouTube di atas atau unggah file subtitle.'}
                     </p>
-                    <button
-                      type="button"
-                      onClick={() => localSubRef.current?.click()}
-                      className="rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold px-4 py-2 cursor-pointer"
-                    >
-                      Upload .srt / .vtt / .ass
-                    </button>
+                    <div className="flex flex-col gap-2">
+                      {activeVideo && !activeVideo.videoId.startsWith('local-') && (
+                        <button
+                          type="button"
+                          disabled={aiTranscribing}
+                          onClick={() => void handleAiTranscribe()}
+                          className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-teal-600 hover:bg-teal-500 disabled:opacity-60 text-white text-xs font-bold px-4 py-2 cursor-pointer"
+                        >
+                          {aiTranscribing ? (
+                            <>
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              Mentranskrip audio...
+                            </>
+                          ) : (
+                            <>
+                              <Sparkles className="w-3.5 h-3.5" />
+                              Buat Transkrip AI (Gratis)
+                            </>
+                          )}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => localSubRef.current?.click()}
+                        className="rounded-xl border border-slate-300 dark:border-slate-700 hover:border-teal-500/50 text-xs font-bold px-4 py-2 cursor-pointer"
+                      >
+                        Upload .srt / .vtt / .ass
+                      </button>
+                    </div>
                   </div>
                 ) : (
                   <>
@@ -2086,7 +2241,76 @@ export const WatchLearnSection: React.FC = () => {
 
             {sideTab === 'media' && (
               <div className="space-y-4">
+                {/* Direct YouTube browse categories (no cookies needed!) */}
                 <div className="space-y-2">
+                  <div className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                    Jelajah YouTube Langsung
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {QUICK_YT_CATEGORIES.map((cat) => (
+                      <button
+                        key={cat.label}
+                        type="button"
+                        onClick={() => {
+                          setUrlInput(cat.query);
+                          void handleSearchYouTube(cat.query);
+                        }}
+                        className="rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-teal-500/15 hover:text-teal-600 dark:hover:text-teal-300 border border-slate-200 dark:border-slate-700 px-2.5 py-1 text-[11px] font-semibold cursor-pointer transition"
+                      >
+                        {cat.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {searching && (
+                    <div className="flex items-center gap-2 text-xs text-slate-500 py-3">
+                      <Loader2 className="w-4 h-4 animate-spin text-teal-500" />
+                      Mencari video YouTube...
+                    </div>
+                  )}
+
+                  {!searching && searchResults.length > 0 && (
+                    <div className="space-y-2 pt-1 max-h-72 overflow-y-auto pr-1">
+                      {searchResults.map((v) => (
+                        <button
+                          key={v.videoId}
+                          type="button"
+                          onClick={() => {
+                            setUrlInput(
+                              `https://www.youtube.com/watch?v=${v.videoId}`
+                            );
+                            void handleLoadYouTube(v.videoId);
+                          }}
+                          className="w-full flex items-center gap-2.5 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-teal-500/50 bg-slate-50/50 dark:bg-slate-800/40 p-2 text-left transition cursor-pointer"
+                        >
+                          <div className="relative w-24 aspect-video rounded-lg overflow-hidden bg-slate-800 shrink-0">
+                            <img
+                              src={v.thumbnailUrl}
+                              alt=""
+                              className="w-full h-full object-cover"
+                            />
+                            {v.durationText && (
+                              <span className="absolute bottom-1 right-1 rounded bg-black/80 px-1 py-0.5 text-[9px] font-mono text-white">
+                                {v.durationText}
+                              </span>
+                            )}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="text-[11px] font-bold text-slate-900 dark:text-white line-clamp-2 leading-snug">
+                              {v.title}
+                            </div>
+                            <div className="text-[10px] text-slate-500 truncate mt-0.5">
+                              {v.channel}
+                              {v.viewsText ? ` · ${v.viewsText}` : ''}
+                            </div>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-800">
                   <div className="text-xs font-bold text-slate-800 dark:text-slate-100">
                     Media &amp; Subtitle Lokal
                   </div>

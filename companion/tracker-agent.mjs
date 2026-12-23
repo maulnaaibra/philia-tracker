@@ -2578,6 +2578,267 @@ async function handleRequest(req, res) {
     return;
   }
 
+  // Cari video YouTube langsung tanpa cookies/API key (InnerTube search).
+  if (req.method === 'GET' && reqPath === '/youtube-search') {
+    try {
+      const parsedUrl = new URL(req.url || '/', `http://${HOST}:${PORT}`);
+      const q = String(parsedUrl.searchParams.get('q') || '').trim().slice(0, 120);
+      const langPref = String(parsedUrl.searchParams.get('lang') || 'ja')
+        .trim()
+        .toLowerCase();
+      if (!q) {
+        sendJson(req, res, 400, { ok: false, error: 'Kata kunci pencarian kosong.' });
+        return;
+      }
+      const searchRes = await fetch('https://www.youtube.com/youtubei/v1/search', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'User-Agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+        },
+        body: JSON.stringify({
+          context: {
+            client: {
+              clientName: 'WEB',
+              clientVersion: '2.20241120.00.00',
+              hl: langPref === 'en' ? 'en' : 'ja',
+              gl: langPref === 'en' ? 'US' : 'JP',
+            },
+          },
+          query: q,
+          params: 'EgIQAQ%3D%3D', // Filter: Video only
+        }),
+      });
+      if (!searchRes.ok) {
+        sendJson(req, res, 502, {
+          ok: false,
+          error: `Gagal mencari di YouTube (HTTP ${searchRes.status}).`,
+        });
+        return;
+      }
+      const json = await searchRes.json();
+      const contents =
+        json?.contents?.twoColumnSearchResultsRenderer?.primaryContents
+          ?.sectionListRenderer?.contents || [];
+      const items = [];
+      for (const sec of contents) {
+        for (const entry of sec?.itemSectionRenderer?.contents || []) {
+          const v = entry?.videoRenderer;
+          if (!v || !v.videoId || !/^[A-Za-z0-9_-]{11}$/.test(v.videoId)) {
+            continue;
+          }
+          const thumbs = v.thumbnail?.thumbnails || [];
+          const bestThumb =
+            thumbs[thumbs.length - 1]?.url ||
+            `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`;
+          items.push({
+            videoId: v.videoId,
+            title: String(
+              v.title?.runs?.map((r) => r.text).join('') ||
+                v.title?.simpleText ||
+                v.videoId
+            ),
+            channel: String(
+              v.ownerText?.runs?.map((r) => r.text).join('') || ''
+            ),
+            durationText: String(v.lengthText?.simpleText || ''),
+            viewsText: String(
+              v.shortViewCountText?.simpleText ||
+                v.viewCountText?.simpleText ||
+                ''
+            ),
+            thumbnailUrl: bestThumb,
+          });
+          if (items.length >= 16) break;
+        }
+        if (items.length >= 16) break;
+      }
+      sendJson(req, res, 200, { ok: true, query: q, items });
+    } catch (err) {
+      sendJson(req, res, 502, {
+        ok: false,
+        error: String((err && err.message) || err),
+      });
+    }
+    return;
+  }
+
+  // Fallback transkrip AI gratis via Groq Whisper (whisper-large-v3-turbo)
+  // untuk video YouTube tanpa subtitle. Memerlukan yt-dlp lokal + Groq API Key.
+  if (req.method === 'POST' && reqPath === '/youtube-ai-transcribe') {
+    const raw = await readRequestBody(req);
+    let tmpDir = '';
+    try {
+      const payload = JSON.parse(raw || '{}');
+      const videoId = String(payload.videoId || '').trim();
+      const langPref = String(payload.lang || 'ja')
+        .trim()
+        .slice(0, 2)
+        .toLowerCase();
+      const groqKey = String(
+        payload.groqApiKey || process.env.GROQ_API_KEY || ''
+      ).trim();
+
+      if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) {
+        sendJson(req, res, 400, { ok: false, error: 'videoId tidak valid.' });
+        return;
+      }
+      if (!groqKey) {
+        sendJson(req, res, 400, {
+          ok: false,
+          error:
+            'Groq API Key belum diisi. Ambil gratis di console.groq.com lalu masukkan di menu opsi (🎚).',
+        });
+        return;
+      }
+
+      tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'philia-ai-sub-'));
+      const outTemplate = path.join(tmpDir, 'audio.%(ext)s');
+      const ytUrl = `https://www.youtube.com/watch?v=${videoId}`;
+
+      await new Promise((resolve, reject) => {
+        const child = spawn(
+          'yt-dlp',
+          [
+            '--no-playlist',
+            '-f',
+            'bestaudio[ext=m4a][filesize<24M]/bestaudio[ext=webm][filesize<24M]/worstaudio[ext=m4a]/worstaudio',
+            '-o',
+            outTemplate,
+            ytUrl,
+          ],
+          { windowsHide: true }
+        );
+        let stderr = '';
+        child.stderr.on('data', (d) => {
+          stderr += String(d);
+        });
+        child.on('error', () => {
+          reject(
+            new Error(
+              'yt-dlp belum terpasang atau tidak ada di PATH. Pasang dengan: winget install yt-dlp.yt-dlp'
+            )
+          );
+        });
+        child.on('close', (code) => {
+          if (code === 0) resolve();
+          else
+            reject(
+              new Error(
+                `Gagal mengunduh audio YouTube (yt-dlp exit ${code}): ${stderr.slice(0, 220)}`
+              )
+            );
+        });
+      });
+
+      const files = fs.readdirSync(tmpDir);
+      if (files.length === 0) {
+        throw new Error('File audio tidak ditemukan setelah unduhan.');
+      }
+      const audioPath = path.join(tmpDir, files[0]);
+      const audioStat = fs.statSync(audioPath);
+      if (audioStat.size > 24.5 * 1024 * 1024) {
+        throw new Error(
+          `Ukuran audio terlalu besar (${(audioStat.size / 1048576).toFixed(1)} MB > batas 24.5 MB Groq gratis). Coba video yang lebih pendek (<25 menit).`
+        );
+      }
+
+      const audioBuffer = fs.readFileSync(audioPath);
+      const ext = path.extname(audioPath).toLowerCase();
+      const mime =
+        ext === '.webm'
+          ? 'audio/webm'
+          : ext === '.mp3'
+            ? 'audio/mpeg'
+            : ext === '.opus'
+              ? 'audio/ogg'
+              : 'audio/mp4';
+
+      const form = new FormData();
+      form.append('file', new Blob([audioBuffer], { type: mime }), files[0]);
+      form.append('model', 'whisper-large-v3-turbo');
+      form.append('response_format', 'verbose_json');
+      form.append('timestamp_granularities[]', 'segment');
+      form.append('timestamp_granularities[]', 'word');
+      if (langPref === 'ja' || langPref === 'en') {
+        form.append('language', langPref);
+      }
+
+      const groqRes = await fetch(
+        'https://api.groq.com/openai/v1/audio/transcriptions',
+        {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${groqKey}` },
+          body: form,
+        }
+      );
+      if (!groqRes.ok) {
+        const errText = await groqRes.text();
+        throw new Error(
+          `Groq Whisper HTTP ${groqRes.status}: ${errText.slice(0, 220)}`
+        );
+      }
+      const groqJson = await groqRes.json();
+      const allWords = Array.isArray(groqJson.words) ? groqJson.words : [];
+      const segments = Array.isArray(groqJson.segments) ? groqJson.segments : [];
+      const cues = segments
+        .map((seg, idx) => {
+          const startMs = Math.max(0, Math.round(Number(seg.start || 0) * 1000));
+          const endMs = Math.max(
+            startMs + 400,
+            Math.round(Number(seg.end || 0) * 1000)
+          );
+          const text = String(seg.text || '').trim();
+          if (!text) return null;
+          const segWords = allWords
+            .filter((w) => {
+              const ws = Number(w.start || 0) * 1000;
+              return ws >= startMs - 150 && ws <= endMs + 150;
+            })
+            .map((w) => ({
+              text: String(w.word || '').trim(),
+              startMs: Math.max(startMs, Math.round(Number(w.start || 0) * 1000)),
+              endMs: Math.max(
+                startMs + 80,
+                Math.round(Number(w.end || 0) * 1000)
+              ),
+            }))
+            .filter((w) => w.text.length > 0);
+          return {
+            id: `ai-${videoId}-${idx}-${startMs}`,
+            startMs,
+            durationMs: Math.max(400, endMs - startMs),
+            text,
+            ...(segWords.length > 0 ? { words: segWords } : {}),
+          };
+        })
+        .filter(Boolean);
+
+      sendJson(req, res, 200, {
+        ok: true,
+        videoId,
+        engine: 'groq-whisper',
+        languageCode: langPref || 'ja',
+        cues,
+      });
+    } catch (err) {
+      sendJson(req, res, 502, {
+        ok: false,
+        error: String((err && err.message) || err),
+      });
+    } finally {
+      if (tmpDir) {
+        try {
+          fs.rmSync(tmpDir, { recursive: true, force: true });
+        } catch {
+          // ignore cleanup failure
+        }
+      }
+    }
+    return;
+  }
+
   // Fetch transkrip/subtitle YouTube lewat InnerTube ANDROID client
   // (endpoint WEB watch-page sekarang memakai exp=xpe / PO token sehingga
   // timedtext mengembalikan body kosong 0 byte).
