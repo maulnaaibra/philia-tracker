@@ -632,9 +632,7 @@ async function downloadBook(
   userId: string,
   file: string
 ): Promise<StoredNovelBook | null> {
-  const { data, error } = await supabase.storage
-    .from(BUCKET)
-    .download(bookPath(userId, file));
+  const { data, error } = await novelBucket.download(bookPath(userId, file));
   if (error || !data) return null;
 
   try {
