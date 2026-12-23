@@ -191,13 +191,24 @@ function sortedHasInRange(sorted: number[], lo: number, hi: number): boolean {
 }
 
 /**
- * Drop external @font-face blocks whose unicode-range does not intersect the
- * page text (Japanese webfonts ship 100+ subsets; embedding only the used ones
- * keeps the fetch to a few dozen KB).
+ * Drop external @font-face blocks whose family isn't used by the snapshot or
+ * whose unicode-range does not intersect the page text.
  */
-function filterFontFaces(css: string, sortedChars: number[]): string {
+function filterFontFaces(
+  css: string,
+  sortedChars: number[],
+  families: string[]
+): string {
   return css.replace(/@font-face\s*\{[^}]*\}/gi, (block) => {
     if (!/url\(\s*https?:/i.test(block)) return block; // local/data urls: keep
+    const fam = block.match(/font-family\s*:\s*['"]?([^;'"]+)/i);
+    const famName = fam ? fam[1].trim().toLowerCase() : '';
+    if (
+      families.length > 0 &&
+      !families.some((f) => f.toLowerCase() === famName)
+    ) {
+      return '';
+    }
     const m = block.match(/unicode-range\s*:\s*([^;]+);/i);
     if (!m) return block;
     const ranges: Array<[number, number]> = [];
@@ -209,25 +220,121 @@ function filterFontFaces(css: string, sortedChars: number[]): string {
   });
 }
 
-// Filtered + inlined Google Fonts CSS, keyed by the filtered rule text so
-// repeat turns on the same text skip re-serializing hundreds of KB of data
-// URLs (each individual woff2 is already cached in urlDataCache).
-const embeddedFontCssCache = new Map<string, Promise<string>>();
+const WEBFONT_FAMILIES = [
+  'Noto Sans JP',
+  'Noto Serif JP',
+  'Plus Jakarta Sans',
+];
+// Google Fonts' `text=` subset request stops working past ~8KB URL, so the
+// characters are split into chunks of this size.
+const SUBSET_CHUNK_MAX = 600;
 
-function embedFontFaces(
-  css: string,
-  sortedChars: number[]
-): Promise<string> {
-  const filtered = filterFontFaces(css, sortedChars);
-  const cached = embeddedFontCssCache.get(filtered);
+function usedWebfontFamilies(snapshot: HTMLElement): string[] {
+  const probe =
+    snapshot.querySelector('.jp-novel-reader-content') || snapshot;
+  const ff = getComputedStyle(probe).fontFamily || '';
+  const names = ff
+    .split(',')
+    .map((s) => s.trim().replace(/^['"]|['"]$/g, ''));
+  // Only the first webfont family in the stack actually draws the page text
+  // (fallbacks below it are only used for glyphs missing from the first).
+  const hit = names
+    .map((n) => WEBFONT_FAMILIES.find((w) => w.toLowerCase() === n.toLowerCase()))
+    .find((w): w is string => Boolean(w));
+  return hit ? [hit] : [];
+}
+
+// Subset @font-face CSS (already data:-inlined) keyed by family + chunk text.
+// Each entry is tiny (one font file covering the chunk's glyphs) and shared
+// between the precache and the actual page turn.
+const subsetFontCache = new Map<string, Promise<string | null>>();
+
+async function fetchSubsetFace(
+  family: string,
+  chars: string
+): Promise<string | null> {
+  const key = `${family}|${chars}`;
+  const cached = subsetFontCache.get(key);
   if (cached) return cached;
-  const promise = embedCssUrls(filtered);
-  embeddedFontCssCache.set(filtered, promise);
-  if (embeddedFontCssCache.size > 4) {
-    const oldest = embeddedFontCssCache.keys().next().value;
-    if (oldest !== undefined) embeddedFontCssCache.delete(oldest);
+  const promise = (async () => {
+    try {
+      const fam = encodeURIComponent(family).replace(/%20/g, '+');
+      const url = `https://fonts.googleapis.com/css2?family=${fam}:wght@200..900&text=${encodeURIComponent(chars)}`;
+      const res = await fetch(url, { cache: 'force-cache' });
+      if (!res.ok) return null;
+      const css = await res.text();
+      const blocks = css.match(/@font-face\s*\{[^}]*\}/gi) || [];
+      if (blocks.length === 0) return null;
+      // Google fell back to the full multi-subset stylesheet (text= ignored):
+      // let the caller use the family+range filtered fallback instead.
+      if (blocks.length > 2) return null;
+      const range = Array.from(chars)
+        .map((c) => `U+${(c.codePointAt(0) || 0).toString(16).toUpperCase()}`)
+        .join(',');
+      const out: string[] = [];
+      for (const block of blocks) {
+        const m = block.match(/url\(\s*['"]?(https?:[^'")]+)['"]?\s*\)/i);
+        if (!m) continue;
+        const data = await resolveUrlData(m[1]);
+        if (!data) continue;
+        let next = block.replace(m[0], `url("${data}")`);
+        next = next.replace(/\}\s*$/, `  unicode-range: ${range};\n}`);
+        out.push(next);
+      }
+      return out.length ? out.join('\n') : null;
+    } catch {
+      return null;
+    }
+  })();
+  subsetFontCache.set(key, promise);
+  if (subsetFontCache.size > 24) {
+    const oldest = subsetFontCache.keys().next().value;
+    if (oldest !== undefined) subsetFontCache.delete(oldest);
   }
   return promise;
+}
+
+/**
+ * Fonts for the snapshot's @font-face rules. SVG loaded as an image cannot
+ * fetch ANY external resource (fonts included), so the fonts must be inlined
+ * as data: URLs — otherwise the sheet falls back to a system font, the
+ * vertical text reflows differently and the flipping sheet shows a different
+ * page slice than the one on screen.
+ *
+ * Embedding the whole Google Fonts unicode-range set (70+ subsets, ~3MB per
+ * rasterization) made every page turn take seconds on phones, so we ask
+ * Google for a `text=` subset containing only the glyphs on this page
+ * (~1-2 files, a few hundred KB) and attach a unicode-range to each face.
+ */
+async function buildFontCssForSnapshot(
+  snapshot: HTMLElement,
+  sortedChars: number[]
+): Promise<string> {
+  const families = usedWebfontFamilies(snapshot);
+  if (families.length === 0) return '';
+  const chars = Array.from(
+    new Set(sortedChars.map((cp) => String.fromCodePoint(cp)))
+  );
+  const parts: string[] = [];
+  let allOk = true;
+  for (const family of families) {
+    for (let i = 0; i < chars.length; i += SUBSET_CHUNK_MAX) {
+      const chunk = chars.slice(i, i + SUBSET_CHUNK_MAX).join('');
+      const css = await fetchSubsetFace(family, chunk);
+      if (!css) {
+        allOk = false;
+        break;
+      }
+      parts.push(css);
+    }
+    if (!allOk) break;
+  }
+  if (allOk && parts.length > 0) return parts.join('\n');
+  // Fallback: full Google CSS filtered by used families + unicode-range.
+  const full = await fetchGoogleFontCss();
+  if (!full) return '';
+  const kept = filterFontFaces(full, sortedChars, families);
+  return embedCssUrls(kept);
 }
 
 /** Convert <img src>, inline style url(...) and <canvas> inside the clone. */
@@ -302,23 +409,15 @@ export async function rasterizeSnapshot(
     const outH = Math.max(2, Math.round(H * dpr));
 
     const sortedChars = collectChars(snapshot.textContent || '');
-    const [googleCss, baseCss] = await Promise.all([
-      fetchGoogleFontCss(),
+    const [fontCss, baseCss] = await Promise.all([
+      buildFontCssForSnapshot(snapshot, sortedChars),
       getBaseCssText(),
     ]);
-    let styleText = baseCss;
-    if (googleCss) {
-      // SVG loaded as an image cannot fetch ANY external resource (fonts
-      // included), so the @font-face URLs must be inlined as data: URLs too —
-      // otherwise the snapshot falls back to a system font, the vertical text
-      // reflows differently and the flipping sheet shows a different page
-      // slice than the one on screen.
-      styleText += '\n' + (await embedFontFaces(googleCss, sortedChars));
-    }
+    const styleText = fontCss ? baseCss + '\n' + fontCss : baseCss;
     dbg.W = W;
     dbg.H = H;
     dbg.chars = sortedChars.length;
-    dbg.google = !!googleCss;
+    dbg.fontCss = fontCss.length;
     dbg.cssLen = styleText.length;
 
     const clone = snapshot.cloneNode(true) as HTMLElement;
