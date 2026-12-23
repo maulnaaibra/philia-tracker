@@ -75,6 +75,8 @@ export interface WatchLearnPrefs {
   pauseOnWordClick: boolean;
   showTimestampOnSub: boolean;
   colorizeWords: boolean;
+  highlightActiveReading: boolean;
+  activeHighlightColor: string;
   largeText: boolean;
   autoScroll: boolean;
   playbackRate: number;
@@ -92,6 +94,8 @@ export const DEFAULT_WATCH_PREFS: WatchLearnPrefs = {
   pauseOnWordClick: false,
   showTimestampOnSub: false,
   colorizeWords: true,
+  highlightActiveReading: true,
+  activeHighlightColor: '#2dd4bf',
   largeText: false,
   autoScroll: true,
   playbackRate: 1,
@@ -122,6 +126,15 @@ export function loadWatchPrefs(): WatchLearnPrefs {
       showTimestampOnSub: Boolean(parsed.showTimestampOnSub),
       colorizeWords:
         typeof parsed.colorizeWords === 'boolean' ? parsed.colorizeWords : true,
+      highlightActiveReading:
+        typeof parsed.highlightActiveReading === 'boolean'
+          ? parsed.highlightActiveReading
+          : true,
+      activeHighlightColor:
+        typeof parsed.activeHighlightColor === 'string' &&
+        /^#[0-9a-fA-F]{6}$/.test(parsed.activeHighlightColor)
+          ? parsed.activeHighlightColor
+          : '#2dd4bf',
       largeText: Boolean(parsed.largeText),
       autoScroll:
         typeof parsed.autoScroll === 'boolean' ? parsed.autoScroll : true,

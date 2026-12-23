@@ -114,6 +114,15 @@ const POS_ACCENT_MAP: Record<string, string> = {
   adverb: '#8b5cf6',
 };
 
+const HIGHLIGHT_COLOR_PRESETS = [
+  { id: 'teal', hex: '#2dd4bf', label: 'Teal' },
+  { id: 'amber', hex: '#fbbf24', label: 'Amber' },
+  { id: 'sky', hex: '#38bdf8', label: 'Sky' },
+  { id: 'emerald', hex: '#34d399', label: 'Emerald' },
+  { id: 'rose', hex: '#fb7185', label: 'Rose' },
+  { id: 'violet', hex: '#a78bfa', label: 'Violet' },
+];
+
 const VOCAB_BADGE: Record<VocabStatus, { label: string; className: string }> = {
   new: {
     label: 'Baru',
@@ -254,6 +263,7 @@ export const WatchLearnSection: React.FC = () => {
   const ytIframeRef = useRef<HTMLIFrameElement | null>(null);
   const htmlVideoRef = useRef<HTMLVideoElement | null>(null);
   const activeCueRef = useRef<HTMLDivElement | null>(null);
+  const transcriptScrollRef = useRef<HTMLDivElement | null>(null);
   const lastSavedSecRef = useRef<number>(0);
   const lastCueIdxRef = useRef<number>(-1);
   const practiceTimerRef = useRef<number | null>(null);
@@ -545,17 +555,23 @@ export const WatchLearnSection: React.FC = () => {
     seekToSeconds,
   ]);
 
+  // Scroll ONLY the transcript panel (never scroll the main page / hide video)
   useEffect(() => {
-    if (
-      prefs.autoScroll &&
-      sideTab === 'transcript' &&
-      activeCueRef.current
-    ) {
-      activeCueRef.current.scrollIntoView({
-        behavior: 'smooth',
-        block: 'center',
-      });
-    }
+    if (!prefs.autoScroll || sideTab !== 'transcript') return;
+    const container = transcriptScrollRef.current;
+    const el = activeCueRef.current;
+    if (!container || !el) return;
+    const containerRect = container.getBoundingClientRect();
+    const elRect = el.getBoundingClientRect();
+    const delta =
+      elRect.top -
+      containerRect.top -
+      container.clientHeight / 2 +
+      elRect.height / 2;
+    container.scrollTo({
+      top: Math.max(0, container.scrollTop + delta),
+      behavior: 'smooth',
+    });
   }, [activeCueIndex, prefs.autoScroll, sideTab]);
 
   // Keyboard shortcuts
@@ -1076,7 +1092,38 @@ export const WatchLearnSection: React.FC = () => {
 
   const renderTokens = (cue: TranscriptCue, mode: 'caption' | 'list') => {
     const tokens = tokenizedCues.get(cue.id) ?? [];
+    const isCueActive =
+      Boolean(activeCue) && activeCue?.id === cue.id;
+    const enableReadingHighlight =
+      prefs.highlightActiveReading && isCueActive;
+    const highlightHex = prefs.activeHighlightColor || '#2dd4bf';
+
+    // Proportional karaoke-style progress within the active cue
+    let totalWeight = 0;
+    const weights = tokens.map((t) => {
+      const w = t.isWord ? Math.max(1, t.surface.length) : 0.35;
+      totalWeight += w;
+      return w;
+    });
+    const cueDurMs = Math.max(500, cue.durationMs || 2500);
+    const cueProgress = enableReadingHighlight
+      ? Math.max(0, Math.min(1, (currentTimeSec * 1000 - cue.startMs) / cueDurMs))
+      : 0;
+
+    let accWeight = 0;
     return tokens.map((tok, i) => {
+      const w = weights[i];
+      const startRatio = totalWeight > 0 ? accWeight / totalWeight : 0;
+      accWeight += w;
+      const endRatio = totalWeight > 0 ? accWeight / totalWeight : 1;
+      const isReadingNow =
+        enableReadingHighlight &&
+        tok.isWord &&
+        cueProgress >= startRatio &&
+        cueProgress < endRatio;
+      const isAlreadyRead =
+        enableReadingHighlight && tok.isWord && cueProgress >= endRatio;
+
       if (!tok.isWord) {
         return (
           <span key={`${cue.id}-${i}`} className="text-slate-400">
@@ -1092,18 +1139,37 @@ export const WatchLearnSection: React.FC = () => {
         tok.reading !== tok.surface;
       const accent = prefs.colorizeWords ? POS_ACCENT_MAP[tok.pos] : undefined;
 
+      const tokenStyle: React.CSSProperties = {
+        ...(accent && !isReadingNow
+          ? { borderBottom: `2px solid ${accent}80` }
+          : {}),
+        ...(isReadingNow
+          ? {
+              color: highlightHex,
+              backgroundColor: `${highlightHex}24`,
+              borderBottom: `2.5px solid ${highlightHex}`,
+              textShadow: `0 0 10px ${highlightHex}40`,
+            }
+          : isAlreadyRead
+            ? {
+                color: highlightHex,
+                opacity: 0.9,
+              }
+            : {}),
+      };
+
       return (
         <button
           key={domKey}
           type="button"
           onClick={(e) => handleWordClick(tok, domKey, e)}
-          style={
-            accent ? { borderBottom: `2px solid ${accent}80` } : undefined
-          }
-          className={`inline-flex items-baseline rounded px-0.5 transition-colors cursor-pointer ${
+          style={tokenStyle}
+          className={`inline-flex items-baseline rounded px-0.5 transition-all duration-150 cursor-pointer ${
             selected
               ? 'bg-teal-500/25 ring-1 ring-teal-400'
-              : 'hover:bg-teal-500/15 hover:text-teal-700 dark:hover:text-teal-300'
+              : isReadingNow
+                ? 'font-semibold'
+                : 'hover:bg-teal-500/15 hover:text-teal-700 dark:hover:text-teal-300'
           } ${mode === 'caption' ? 'leading-[1.95]' : 'leading-[1.75]'}`}
         >
           {showRuby ? (
@@ -1308,8 +1374,8 @@ export const WatchLearnSection: React.FC = () => {
 
       {/* Main Split Workspace */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        {/* LEFT: Video Player + Caption Dock */}
-        <div className="lg:col-span-7 space-y-3 min-w-0">
+        {/* LEFT: Video Player + Caption Dock (sticky so video stays visible!) */}
+        <div className="lg:col-span-7 space-y-3 min-w-0 lg:sticky lg:top-20">
           <div className="rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-950 shadow-sm">
             {localVideoUrl ? (
               <div className="relative aspect-video bg-black">
@@ -1623,34 +1689,82 @@ export const WatchLearnSection: React.FC = () => {
             </div>
 
             {optionsOpen && (
-              <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 p-3 grid grid-cols-2 gap-2 text-xs">
-                {(
-                  [
-                    ['pausePerSentence', 'Jeda tiap kalimat'],
-                    ['repeatForever', 'Loop kalimat aktif'],
-                    ['pauseOnWordClick', 'Jeda saat klik kata'],
-                    ['colorizeWords', 'Highlight jenis kata'],
-                    ['largeText', 'Teks caption besar'],
-                    ['autoScroll', 'Auto-scroll transkrip'],
-                  ] as Array<[keyof WatchLearnPrefs, string]>
-                ).map(([key, label]) => (
-                  <label
-                    key={key}
-                    className="flex items-center gap-2 cursor-pointer text-slate-700 dark:text-slate-200"
-                  >
+              <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 p-3 space-y-3 text-xs">
+                <div className="grid grid-cols-2 gap-2">
+                  {(
+                    [
+                      ['pausePerSentence', 'Jeda tiap kalimat'],
+                      ['repeatForever', 'Loop kalimat aktif'],
+                      ['pauseOnWordClick', 'Jeda saat klik kata'],
+                      ['colorizeWords', 'Highlight jenis kata'],
+                      ['highlightActiveReading', 'Warnai teks dibaca'],
+                      ['largeText', 'Teks caption besar'],
+                      ['autoScroll', 'Auto-scroll transkrip'],
+                    ] as Array<[keyof WatchLearnPrefs, string]>
+                  ).map(([key, label]) => (
+                    <label
+                      key={key}
+                      className="flex items-center gap-2 cursor-pointer text-slate-700 dark:text-slate-200"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={Boolean(prefs[key])}
+                        onChange={(e) =>
+                          updatePrefs({
+                            [key]: e.target.checked,
+                          } as Partial<WatchLearnPrefs>)
+                        }
+                        className="accent-teal-600"
+                      />
+                      <span>{label}</span>
+                    </label>
+                  ))}
+                </div>
+
+                {/* Color picker for active reading highlight */}
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/70 dark:border-slate-800">
+                  <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                    Warna teks dibaca
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    {HIGHLIGHT_COLOR_PRESETS.map((c) => {
+                      const active =
+                        prefs.activeHighlightColor.toLowerCase() === c.hex;
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          title={c.label}
+                          onClick={() =>
+                            updatePrefs({
+                              highlightActiveReading: true,
+                              activeHighlightColor: c.hex,
+                            })
+                          }
+                          style={{ backgroundColor: c.hex }}
+                          className={`w-5 h-5 rounded-full cursor-pointer transition ${
+                            active
+                              ? 'ring-2 ring-offset-2 ring-offset-slate-900 ring-white scale-110'
+                              : 'opacity-80 hover:opacity-100'
+                          }`}
+                        />
+                      );
+                    })}
                     <input
-                      type="checkbox"
-                      checked={Boolean(prefs[key])}
+                      type="color"
+                      aria-label="Pilih warna teks dibaca kustom"
+                      value={prefs.activeHighlightColor}
                       onChange={(e) =>
                         updatePrefs({
-                          [key]: e.target.checked,
-                        } as Partial<WatchLearnPrefs>)
+                          highlightActiveReading: true,
+                          activeHighlightColor: e.target.value,
+                        })
                       }
-                      className="accent-teal-600"
+                      className="w-6 h-5 rounded border border-slate-600 bg-transparent cursor-pointer"
                     />
-                    <span>{label}</span>
-                  </label>
-                ))}
+                  </div>
+                </div>
+
                 <button
                   type="button"
                   onClick={() => {
@@ -1662,7 +1776,7 @@ export const WatchLearnSection: React.FC = () => {
                     setOptionsOpen(false);
                     toast.success('Riwayat Video Immersion dibersihkan');
                   }}
-                  className="col-span-2 mt-1 text-[11px] font-semibold text-rose-500 hover:underline text-left cursor-pointer"
+                  className="text-[11px] font-semibold text-rose-500 hover:underline text-left cursor-pointer"
                 >
                   Hapus riwayat video &amp; latihan lokal
                 </button>
@@ -1712,7 +1826,10 @@ export const WatchLearnSection: React.FC = () => {
             ))}
           </div>
 
-          <div className="flex-1 overflow-y-auto p-3.5 space-y-3">
+          <div
+            ref={transcriptScrollRef}
+            className="flex-1 overflow-y-auto p-3.5 space-y-3"
+          >
             {sideTab === 'transcript' && (
               <>
                 {!activeVideo || activeVideo.cues.length === 0 ? (
@@ -1817,9 +1934,17 @@ export const WatchLearnSection: React.FC = () => {
                           <div
                             key={cue.id}
                             ref={isActive ? activeCueRef : undefined}
+                            style={
+                              isActive
+                                ? {
+                                    backgroundColor: `${prefs.activeHighlightColor}14`,
+                                    boxShadow: `inset 0 0 0 1px ${prefs.activeHighlightColor}66`,
+                                  }
+                                : undefined
+                            }
                             className={`py-2.5 px-2 -mx-2 rounded-xl transition ${
                               isActive
-                                ? 'bg-teal-500/10 ring-1 ring-teal-500/30'
+                                ? ''
                                 : 'hover:bg-slate-100/70 dark:hover:bg-slate-800/50'
                             }`}
                           >
