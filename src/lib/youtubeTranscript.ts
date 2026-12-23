@@ -1615,7 +1615,8 @@ export async function searchYouTubeViaCompanion(
 }
 
 export const AI_SYNC_WORKER_URL = (
-  (import.meta.env.VITE_AI_SYNC_WORKER_URL as string | undefined) || ''
+  (import.meta.env.VITE_AI_SYNC_WORKER_URL as string | undefined) ||
+  'https://ibrauhuy-1.tailabb513.ts.net'
 )
   .trim()
   .replace(/\/+$/, '');
