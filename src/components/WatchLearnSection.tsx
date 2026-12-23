@@ -1101,56 +1101,25 @@ export const WatchLearnSection: React.FC = () => {
 
   const renderTokens = (cue: TranscriptCue, mode: 'caption' | 'list') => {
     const tokens = tokenizedCues.get(cue.id) ?? [];
-    const isCueActive =
-      Boolean(activeCue) && activeCue?.id === cue.id;
-    const enableReadingHighlight =
+    const isCueActive = Boolean(activeCue) && activeCue?.id === cue.id;
+    const enableSentenceHighlight =
       prefs.highlightActiveReading && isCueActive;
     const highlightHex = prefs.activeHighlightColor || '#2dd4bf';
 
-    // Proportional karaoke-style progress within the active cue
-    let totalWeight = 0;
-    const weights = tokens.map((t) => {
-      const w = t.isWord ? Math.max(1, t.surface.length) : 0.35;
-      totalWeight += w;
-      return w;
-    });
-    const nextCue =
-      activeCueIndex >= 0 && activeVideo
-        ? activeVideo.cues[activeCueIndex + 1]
-        : undefined;
-    const effectiveEndMs =
-      nextCue && nextCue.startMs > cue.startMs
-        ? Math.min(cue.startMs + Math.max(500, cue.durationMs || 2500), nextCue.startMs)
-        : cue.startMs + Math.max(500, cue.durationMs || 2500);
-    const cueDurMs = Math.max(400, effectiveEndMs - cue.startMs);
-    const cueProgress = enableReadingHighlight
-      ? Math.max(
-          0,
-          Math.min(
-            1,
-            ((currentTimeSec + subtitleOffsetSec) * 1000 - cue.startMs) /
-              cueDurMs
-          )
-        )
-      : 0;
-
-    let accWeight = 0;
+    // Highlight the WHOLE active sentence accurately instead of guessing
+    // per-word timing (pauses/speed shifts cause linear estimates to run ahead).
     return tokens.map((tok, i) => {
-      const w = weights[i];
-      const startRatio = totalWeight > 0 ? accWeight / totalWeight : 0;
-      accWeight += w;
-      const endRatio = totalWeight > 0 ? accWeight / totalWeight : 1;
-      const isReadingNow =
-        enableReadingHighlight &&
-        tok.isWord &&
-        cueProgress >= startRatio &&
-        cueProgress < endRatio;
-      const isAlreadyRead =
-        enableReadingHighlight && tok.isWord && cueProgress >= endRatio;
-
       if (!tok.isWord) {
         return (
-          <span key={`${cue.id}-${i}`} className="text-slate-400">
+          <span
+            key={`${cue.id}-${i}`}
+            style={
+              enableSentenceHighlight
+                ? { color: `${highlightHex}cc` }
+                : undefined
+            }
+            className={enableSentenceHighlight ? '' : 'text-slate-400'}
+          >
             {tok.surface}
           </span>
         );
@@ -1164,22 +1133,8 @@ export const WatchLearnSection: React.FC = () => {
       const accent = prefs.colorizeWords ? POS_ACCENT_MAP[tok.pos] : undefined;
 
       const tokenStyle: React.CSSProperties = {
-        ...(accent && !isReadingNow
-          ? { borderBottom: `2px solid ${accent}80` }
-          : {}),
-        ...(isReadingNow
-          ? {
-              color: highlightHex,
-              backgroundColor: `${highlightHex}24`,
-              borderBottom: `2.5px solid ${highlightHex}`,
-              textShadow: `0 0 10px ${highlightHex}40`,
-            }
-          : isAlreadyRead
-            ? {
-                color: highlightHex,
-                opacity: 0.9,
-              }
-            : {}),
+        ...(accent ? { borderBottom: `2px solid ${accent}80` } : {}),
+        ...(enableSentenceHighlight ? { color: highlightHex } : {}),
       };
 
       return (
@@ -1189,12 +1144,10 @@ export const WatchLearnSection: React.FC = () => {
           data-dict-word-trigger="true"
           onClick={(e) => handleWordClick(tok, domKey, e)}
           style={tokenStyle}
-          className={`inline-flex items-baseline rounded px-0.5 transition-all duration-150 cursor-pointer ${
+          className={`inline-flex items-baseline rounded px-0.5 transition-colors duration-150 cursor-pointer ${
             selected
               ? 'bg-teal-500/25 ring-1 ring-teal-400'
-              : isReadingNow
-                ? 'font-semibold'
-                : 'hover:bg-teal-500/15 hover:text-teal-700 dark:hover:text-teal-300'
+              : 'hover:bg-teal-500/15'
           } ${mode === 'caption' ? 'leading-[1.95]' : 'leading-[1.75]'}`}
         >
           {showRuby ? (
