@@ -3023,11 +3023,26 @@ export const JapaneseNovelReaderModal: React.FC<
         return { vx, vy, vpW, vpH };
       };
 
+      // Pindah halaman BARU dilakukan setelah kanvas gulungan benar-benar
+      // sudah ter-paint menutupi halaman lama (lihat onReady di pageCurlGL):
+      // kalau di-scroll duluan, frame pertama bisa memperlihatkan halaman
+      // baru sebelum lembaran kertasnya muncul (kesan "halaman udah ganti
+      // duluan").
+      let scrollCommitted = false;
+      const commitScroll = () => {
+        if (scrollCommitted) return;
+        scrollCommitted = true;
+        suppressPagedScrollSyncRef.current = true;
+        el.scrollTo({ left: targetSignedLeft, behavior: 'auto' });
+      };
+
       let finished = false;
       const finishCurl = () => {
         if (finished) return;
         finished = true;
         if (token !== curlTokenRef.current) return;
+        // Pastikan halaman tetap sampai tujuan walau rAF mati di tengah jalan.
+        commitScroll();
         if (paperFallbackTimerRef.current) {
           window.clearTimeout(paperFallbackTimerRef.current);
           paperFallbackTimerRef.current = null;
@@ -3078,8 +3093,7 @@ export const JapaneseNovelReaderModal: React.FC<
       };
 
       const jumpToTarget = () => {
-        suppressPagedScrollSyncRef.current = true;
-        el.scrollTo({ left: targetSignedLeft, behavior: 'auto' });
+        commitScroll();
         finishCurl();
       };
 
@@ -3092,8 +3106,7 @@ export const JapaneseNovelReaderModal: React.FC<
         }
         if (!front.firstElementChild) front.replaceChildren(snapshot);
         front.style.visibility = '';
-        suppressPagedScrollSyncRef.current = true;
-        el.scrollTo({ left: targetSignedLeft, behavior: 'auto' });
+        commitScroll();
         const anim = front.animate(
           [{ opacity: 1 }, { opacity: 0 }],
           { duration: 300, easing: 'ease-out', fill: 'forwards' }
@@ -3115,6 +3128,7 @@ export const JapaneseNovelReaderModal: React.FC<
           texture: tex,
           flip: move === 'left' ? 1 : 0,
           durationMs: CURL_DURATION_MS,
+          onReady: commitScroll,
           onDone: finishCurl,
         });
         if (!handle) {
@@ -3131,14 +3145,13 @@ export const JapaneseNovelReaderModal: React.FC<
         front.replaceChildren();
         paperBackRef.current?.replaceChildren();
 
-        // Scroll di bawah tekstur seketika: gulungan menutupi pergantian halaman.
-        suppressPagedScrollSyncRef.current = true;
-        el.scrollTo({ left: targetSignedLeft, behavior: 'auto' });
-        // Jaga-jaga: kalau rAF tidak pernah jalan (tab background / frame
-        // di-throttle), stage tetap dibersihkan supaya tidak nyangkut.
+        // Pindah halaman ditunda ke onReady (setelah 2 frame kanvas
+        // ter-paint). Jaga-jaga: kalau rAF tidak pernah jalan (tab background
+        // / frame di-throttle), finishCurl tetap commit scroll + bersihkan
+        // stage supaya tidak nyangkut.
         paperFallbackTimerRef.current = window.setTimeout(
           finishCurl,
-          CURL_DURATION_MS + 700
+          CURL_DURATION_MS + 900
         );
       };
 

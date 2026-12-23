@@ -330,6 +330,13 @@ export interface StartPageCurlOptions {
   /** 1 = sweep right-to-left (maju untuk LTR), 0 = left-to-right. */
   flip: 0 | 1;
   durationMs: number;
+  /**
+   * Dipanggil setelah kanvas gulungan (p=0, tekstur halaman lama datar)
+   * benar-benar sudah ter-paint minimal 2 frame, tepat sebelum animasi mulai.
+   * Pemanggil menunda scroll ke halaman baru sampai titik ini supaya halaman
+   * baru tidak pernah tampil duluan sebelum lembaran kertasnya muncul.
+   */
+  onReady?: () => void;
   onDone: () => void;
 }
 
@@ -338,7 +345,7 @@ export interface StartPageCurlOptions {
  * caller can fall back to a plain CSS effect.
  */
 export function startPageCurl(opts: StartPageCurlOptions): PageCurlHandle | null {
-  const { host, left, top, width, height, texture, flip, durationMs, onDone } = opts;
+  const { host, left, top, width, height, texture, flip, durationMs, onReady, onDone } = opts;
   if (width < 40 || height < 40) return null;
 
   const r = getRenderer();
@@ -389,8 +396,15 @@ export function startPageCurl(opts: StartPageCurlOptions): PageCurlHandle | null
 
   let raf = 0;
   let startTs: number | null = null;
+  let warmupFrames = 0;
+  let ready = false;
   let finished = false;
   let disposed = false;
+  // Canvas WebGL yang baru di-append bisa belum ikut ter-composite di frame
+  // pertama; tahan lembaran datar (p=0) dulu beberapa frame sebelum memanggil
+  // onReady (yang men-scroll ke halaman baru) supaya halaman baru tidak
+  // pernah terlihat sebelum lembaran lama menutupi.
+  const WARMUP_FRAMES = 2;
 
   const finish = () => {
     if (finished) return;
@@ -400,6 +414,21 @@ export function startPageCurl(opts: StartPageCurlOptions): PageCurlHandle | null
 
   const loop = (ts: number) => {
     if (disposed) return;
+    if (!ready) {
+      draw(0);
+      warmupFrames += 1;
+      if (warmupFrames >= WARMUP_FRAMES) {
+        ready = true;
+        startTs = ts;
+        try {
+          onReady?.();
+        } catch {
+          // ignore
+        }
+      }
+      raf = window.requestAnimationFrame(loop);
+      return;
+    }
     if (startTs === null) startTs = ts;
     const p = Math.min(1, Math.max(0, (ts - startTs) / durationMs));
     draw(p);
