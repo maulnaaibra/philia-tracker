@@ -296,6 +296,9 @@ export const WatchLearnSection: React.FC = () => {
   const lastSavedSecRef = useRef<number>(0);
   const lastCueIdxRef = useRef<number>(-1);
   const practiceTimerRef = useRef<number | null>(null);
+  const autoTransKeyRef = useRef<string>('');
+  const activeVideoIdRef = useRef<string>('');
+  activeVideoIdRef.current = activeVideo?.videoId ?? '';
   const syncAnchorRef = useRef<{ mediaSec: number; wallMs: number }>({
     mediaSec: 0,
     wallMs: 0,
@@ -702,54 +705,90 @@ export const WatchLearnSection: React.FC = () => {
     activeCue?.id,
   ]);
 
-  // One-click batch translate entire transcript to Indonesian
-  const handleBatchTranslateAll = useCallback(async () => {
-    if (!activeVideo || activeVideo.cues.length === 0 || batchTranslating) {
-      return;
-    }
-    const missing = activeVideo.cues.filter((c) => !c.translation);
-    if (missing.length === 0) {
-      toast.success('Semua baris sudah punya Sub Indo!');
-      return;
-    }
-    setBatchTranslating(true);
-    setTranslatePct(0);
-    const srcLang = activeVideo.languageCode || prefs.lang;
-    const chunkSize = 18;
-    const updatedMap = new Map<string, string>();
-    try {
-      for (let i = 0; i < missing.length; i += chunkSize) {
-        const chunk = missing.slice(i, i + chunkSize);
-        const translated = await translateBatchToIndonesian(
-          chunk.map((c) => c.text),
-          srcLang
-        );
-        chunk.forEach((c, idx) => {
-          if (translated[idx]) updatedMap.set(c.id, translated[idx]!);
-        });
-        setTranslatePct(
-          Math.min(100, Math.round(((i + chunk.length) / missing.length) * 100))
-        );
-        setActiveVideo((prev) => {
-          if (!prev || prev.videoId !== activeVideo.videoId) return prev;
-          const next = {
-            ...prev,
-            cues: prev.cues.map((c) =>
-              updatedMap.has(c.id)
-                ? { ...c, translation: updatedMap.get(c.id) }
-                : c
-            ),
-          };
-          return next;
-        });
+  // Batch translate entire transcript to Indonesian (auto-triggered on load
+  // AND callable manually via the "Sub Indo" button).
+  const handleBatchTranslateAll = useCallback(
+    async (opts?: { silent?: boolean }) => {
+      if (!activeVideo || activeVideo.cues.length === 0 || batchTranslating) {
+        return;
       }
-      toast.success(`Sub Indo ditambahkan (${updatedMap.size} baris)`);
-    } catch {
-      toast.error('Sebagian terjemahan gagal dimuat.');
-    } finally {
-      setBatchTranslating(false);
+      const targetVideoId = activeVideo.videoId;
+      const missing = activeVideo.cues.filter((c) => !c.translation);
+      if (missing.length === 0) {
+        if (!opts?.silent) toast.success('Semua baris sudah punya Sub Indo!');
+        return;
+      }
+      setBatchTranslating(true);
+      setTranslatePct(0);
+      const srcLang = activeVideo.languageCode || prefs.lang;
+      const chunkSize = 20;
+      const updatedMap = new Map<string, string>();
+      try {
+        for (let i = 0; i < missing.length; i += chunkSize) {
+          if (activeVideoIdRef.current !== targetVideoId) return;
+          const chunk = missing.slice(i, i + chunkSize);
+          const translated = await translateBatchToIndonesian(
+            chunk.map((c) => c.text),
+            srcLang
+          );
+          if (activeVideoIdRef.current !== targetVideoId) return;
+          chunk.forEach((c, idx) => {
+            if (translated[idx]) updatedMap.set(c.id, translated[idx]!);
+          });
+          setTranslatePct(
+            Math.min(
+              100,
+              Math.round(((i + chunk.length) / missing.length) * 100)
+            )
+          );
+          setActiveVideo((prev) => {
+            if (!prev || prev.videoId !== targetVideoId) return prev;
+            const next = {
+              ...prev,
+              cues: prev.cues.map((c) =>
+                updatedMap.has(c.id)
+                  ? { ...c, translation: updatedMap.get(c.id) }
+                  : c
+              ),
+            };
+            // Persist progress back to history so next open is instant
+            if (
+              !targetVideoId.startsWith('local-') &&
+              (i + chunkSize >= missing.length || i === 0)
+            ) {
+              setHistory(upsertWatchHistoryItem(next));
+            }
+            return next;
+          });
+        }
+        if (!opts?.silent && updatedMap.size > 0) {
+          toast.success(`Sub Indo ditambahkan (${updatedMap.size} baris)`);
+        }
+      } catch {
+        if (!opts?.silent) toast.error('Sebagian terjemahan gagal dimuat.');
+      } finally {
+        setBatchTranslating(false);
+      }
+    },
+    [activeVideo, batchTranslating, prefs.lang]
+  );
+
+  // Automatically load Indonesian translations right alongside the Japanese
+  // transcript whenever a video opens with missing Sub Indo cues.
+  useEffect(() => {
+    if (!prefs.showTranslation || !activeVideo || activeVideo.cues.length === 0) {
+      return;
     }
-  }, [activeVideo, batchTranslating, prefs.lang]);
+    const jobKey = `${activeVideo.videoId}:${activeVideo.cues.length}`;
+    if (autoTransKeyRef.current === jobKey) return;
+    const hasMissing = activeVideo.cues.some((c) => !c.translation);
+    if (!hasMissing) {
+      autoTransKeyRef.current = jobKey;
+      return;
+    }
+    autoTransKeyRef.current = jobKey;
+    void handleBatchTranslateAll({ silent: true });
+  }, [activeVideo, prefs.showTranslation, handleBatchTranslateAll]);
 
   // Tokenize cues & compute real vocab stats
   const tokenizedCues = useMemo(() => {
