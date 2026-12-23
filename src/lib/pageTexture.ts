@@ -225,9 +225,13 @@ const WEBFONT_FAMILIES = [
   'Noto Serif JP',
   'Plus Jakarta Sans',
 ];
-// Google Fonts' `text=` subset request stops working past ~8KB URL, so the
-// characters are split into chunks of this size.
-const SUBSET_CHUNK_MAX = 600;
+// Google Fonts' `text=` subset request stops working past ~8KB URL (it
+// silently falls back to the full ~120-subset stylesheet). One request is a
+// hard requirement: the SVG loaded as an image only reliably applies a single
+// @font-face resource per family — several faces (or glyphs missing from the
+// subset) fall back to the system font, vertical columns reflow and the
+// flipping sheet shows a different page slice than the screen.
+const SUBSET_CHUNK_MAX = 800;
 
 function usedWebfontFamilies(snapshot: HTMLElement): string[] {
   const probe =
@@ -264,10 +268,10 @@ async function fetchSubsetFace(
       if (!res.ok) return null;
       const css = await res.text();
       const blocks = css.match(/@font-face\s*\{[^}]*\}/gi) || [];
-      if (blocks.length === 0) return null;
-      // Google fell back to the full multi-subset stylesheet (text= ignored):
-      // let the caller use the family+range filtered fallback instead.
-      if (blocks.length > 2) return null;
+      // Google fell back to the full multi-subset stylesheet (text= ignored)
+      // or split the response into several faces: reject it so the caller
+      // never feeds multiple font resources to the SVG image.
+      if (blocks.length !== 1) return null;
       const range = Array.from(chars)
         .map((c) => `U+${(c.codePointAt(0) || 0).toString(16).toUpperCase()}`)
         .join(',');
@@ -285,7 +289,7 @@ async function fetchSubsetFace(
         }
         out.push(next);
       }
-      return out.length ? out.join('\n') : null;
+      return out.length === 1 ? out[0] : null;
     } catch {
       return null;
     }
@@ -307,8 +311,10 @@ async function fetchSubsetFace(
  *
  * Embedding the whole Google Fonts unicode-range set (70+ subsets, ~3MB per
  * rasterization) made every page turn take seconds on phones, so we ask
- * Google for a `text=` subset containing only the glyphs on this page
- * (~1-2 files, a few hundred KB) and attach a unicode-range to each face.
+ * Google for ONE `text=` subset covering every glyph in the snapshot (the
+ * snapshot only contains the visible blocks, ~150-300 unique chars). Exactly
+ * one face per family is required: with several faces the SVG image fails to
+ * apply the webfont consistently and the layout shifts.
  */
 async function buildFontCssForSnapshot(
   snapshot: HTMLElement,
@@ -319,19 +325,30 @@ async function buildFontCssForSnapshot(
   const chars = Array.from(
     new Set(sortedChars.map((cp) => String.fromCodePoint(cp)))
   );
+  // Kalau kebetulan satu halaman punya > batas karakter unik, utamakan glyph
+  // yang paling sering muncul supaya teks utama tetap memakai webfont.
+  if (chars.length > SUBSET_CHUNK_MAX) {
+    const text = snapshot.textContent || '';
+    const counts = new Map<string, number>();
+    for (const cp of sortedChars) {
+      const ch = String.fromCodePoint(cp);
+      counts.set(ch, 0);
+    }
+    for (const ch of text) {
+      if (counts.has(ch)) counts.set(ch, (counts.get(ch) || 0) + 1);
+    }
+    chars.sort((a, b) => (counts.get(b) || 0) - (counts.get(a) || 0));
+    chars.length = SUBSET_CHUNK_MAX;
+  }
   const parts: string[] = [];
   let allOk = true;
   for (const family of families) {
-    for (let i = 0; i < chars.length; i += SUBSET_CHUNK_MAX) {
-      const chunk = chars.slice(i, i + SUBSET_CHUNK_MAX).join('');
-      const css = await fetchSubsetFace(family, chunk);
-      if (!css) {
-        allOk = false;
-        break;
-      }
-      parts.push(css);
+    const css = await fetchSubsetFace(family, chars.join(''));
+    if (!css) {
+      allOk = false;
+      break;
     }
-    if (!allOk) break;
+    parts.push(css);
   }
   if (allOk && parts.length > 0) return parts.join('\n');
   // Fallback: full Google CSS filtered by used families + unicode-range.

@@ -337,34 +337,109 @@ export function captureVisiblePageSnapshot(
     snap.style.pointerEvents = 'none';
     copyArticleAttrsAndStyle(article, snap, zoom);
 
-    let clonedCount = 0;
-    for (const sec of sections) {
-      const blocks = sec.children;
-      for (let i = 0; i < blocks.length; i += 1) {
-        const el = blocks[i];
-        if (!(el instanceof HTMLElement)) continue;
-        const r = el.getBoundingClientRect();
-        if (r.width === 0 && r.height === 0) continue;
-        if (r.right < vpRect.left - 32 || r.left > vpRect.right + 32) {
-          continue;
+    // Blok kontainer (mis. section > div > .main > ratusan <p>) tidak boleh
+    // dikloning utuh: seluruh bab ikut masuk snapshot, subset font jadi
+    // kelebihan karakter (sebagian glyph jatuh ke font fallback) dan lebar
+    // kolom bergeser → lembaran gulung menampilkan potongan halaman lain.
+    // Turun ke anak-anaknya dan kloning hanya blok yang kelihatan.
+    const MAX_CLONED_BLOCKS = 48;
+    const CONTAINER_TAGS = new Set([
+      'DIV',
+      'SECTION',
+      'ARTICLE',
+      'MAIN',
+      'UL',
+      'OL',
+      'DL',
+    ]);
+    const BLOCK_CHILD_TAGS = new Set([
+      'P',
+      'H1',
+      'H2',
+      'H3',
+      'H4',
+      'H5',
+      'H6',
+      'LI',
+      'BLOCKQUOTE',
+      'PRE',
+      'TABLE',
+      'FIGURE',
+      'HR',
+      'UL',
+      'OL',
+      'DL',
+      'DIV',
+      'SECTION',
+      'ARTICLE',
+      'MAIN',
+    ]);
+    const TEXT_BLOCK_TAGS = new Set([
+      'P',
+      'H1',
+      'H2',
+      'H3',
+      'H4',
+      'H5',
+      'H6',
+      'LI',
+      'BLOCKQUOTE',
+      'PRE',
+    ]);
+    const isBlockContainer = (el: HTMLElement): boolean => {
+      if (!CONTAINER_TAGS.has(el.tagName)) return false;
+      for (const child of Array.from(el.children)) {
+        if (
+          child instanceof HTMLElement &&
+          BLOCK_CHILD_TAGS.has(child.tagName)
+        ) {
+          return true;
         }
-        const clone = el.cloneNode(true) as HTMLElement;
-        const unit = scale * z;
-        clone.style.position = 'absolute';
-        clone.style.left = `${((r.left - vpRect.left) / unit).toFixed(2)}px`;
-        clone.style.top = `${((r.top - vpRect.top) / unit).toFixed(2)}px`;
-        clone.style.width = `${(r.width / unit).toFixed(2)}px`;
-        clone.style.height = `${(r.height / unit).toFixed(2)}px`;
-        clone.style.margin = '0';
-        clone.style.writingMode = 'vertical-rl';
-        clone.style.setProperty('-webkit-writing-mode', 'vertical-rl');
-        clone.style.textOrientation = 'mixed';
-        freezeMediaBoxes(el, clone, scale * z);
-        snap.appendChild(clone);
-        clonedCount += 1;
-        if (clonedCount >= 48) break;
       }
-      if (clonedCount >= 48) break;
+      return false;
+    };
+
+    let clonedCount = 0;
+    const unit = scale * z;
+    const visit = (el: HTMLElement) => {
+      if (clonedCount >= MAX_CLONED_BLOCKS) return;
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 && r.height === 0) return;
+      if (r.right < vpRect.left - 32 || r.left > vpRect.right + 32) {
+        return;
+      }
+      if (isBlockContainer(el)) {
+        for (const child of Array.from(el.children)) {
+          if (child instanceof HTMLElement) visit(child);
+          if (clonedCount >= MAX_CLONED_BLOCKS) return;
+        }
+        return;
+      }
+      const clone = el.cloneNode(true) as HTMLElement;
+      clone.style.position = 'absolute';
+      clone.style.left = `${((r.left - vpRect.left) / unit).toFixed(2)}px`;
+      clone.style.top = `${((r.top - vpRect.top) / unit).toFixed(2)}px`;
+      // Paragraf teks: biarkan lebar auto seperti di live. Memaksa lebar
+      // eksplisit mengubah posisi baris di dalam blok (line box rata kanan
+      // dihitung dari lebar natural), teks bergeser ~5px. Tinggi tetap
+      // dikunci supaya jumlah baris/kolom sama dengan halaman live.
+      if (TEXT_BLOCK_TAGS.has(el.tagName)) {
+        clone.style.width = 'auto';
+      } else {
+        clone.style.width = `${(r.width / unit).toFixed(2)}px`;
+      }
+      clone.style.height = `${(r.height / unit).toFixed(2)}px`;
+      clone.style.margin = '0';
+      clone.style.writingMode = 'vertical-rl';
+      clone.style.setProperty('-webkit-writing-mode', 'vertical-rl');
+      clone.style.textOrientation = 'mixed';
+      freezeMediaBoxes(el, clone, unit);
+      snap.appendChild(clone);
+      clonedCount += 1;
+    };
+    for (const sec of sections) {
+      visit(sec);
+      if (clonedCount >= MAX_CLONED_BLOCKS) break;
     }
     if (clonedCount === 0) return null;
     wrapper.appendChild(snap);
