@@ -29,10 +29,11 @@ const SEGMENTS = 72;
 
 /**
  * Travel angle of the peel in the curl frame (radians from +X, y down).
- * -PI/2 + 0.28 = sweep bottom → top with a diagonal (menyerong) tilt, so the
- * bottom corner lifts first and the roll climbs upward to the top corner.
+ * -PI/2 + 0.62 = sweep bottom → top on a clearly diagonal (menyerong) tilt:
+ * the bottom corner lifts first and the roll climbs up to the opposite top
+ * corner at ~35° from vertical.
  */
-const CURL_ANGLE = -Math.PI / 2 + 0.28;
+const CURL_ANGLE = -Math.PI / 2 + 0.62;
 
 /** Cap for both the GL drawing buffer and the page texture raster. */
 const DPR_CAP = 1.5;
