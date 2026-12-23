@@ -937,10 +937,15 @@ export const WatchLearnSection: React.FC = () => {
             : `Transkrip dimuat (${res.cues.length} baris). Klik "Sub Indo" untuk menerjemahkan.`
         );
       } catch (err) {
-        const msg =
+        const rawMsg =
           err instanceof Error ? err.message : 'Companion lokal belum aktif.';
+        const isNetworkErr = /failed to fetch|networkerror|load failed/i.test(
+          rawMsg
+        );
         setErrorMsg(
-          `${msg} Video tetap dapat diputar — kamu juga bisa mengunggah file .srt/.vtt/.ass di tab Media.`
+          isNetworkErr
+            ? 'Transkrip otomatis butuh Companion lokal (npm run tracker) di perangkat ini karena CORS YouTube. Video tetap bisa diputar — kamu juga bisa unggah file .srt/.vtt/.ass di tab Media.'
+            : `${rawMsg} Video tetap dapat diputar — kamu juga bisa mengunggah file .srt/.vtt/.ass di tab Media.`
         );
         setHistory(upsertWatchHistoryItem(baseVideo));
         if (baseVideo.cues.length > 0) setSideTab('transcript');
@@ -2574,32 +2579,31 @@ export const WatchLearnSection: React.FC = () => {
                         1000
                     )
                   : 0;
-              const totalDurSec = Math.max(
-                1,
-                Math.floor(
-                  videoDurationSec || activeVideo.durationSec || lastCueEndSec
-                )
+              const knownTotalSec = Math.floor(
+                videoDurationSec || activeVideo.durationSec || lastCueEndSec
               );
-              const clampedCurSec = Math.min(
-                totalDurSec,
-                Math.max(0, Math.floor(currentTimeSec))
-              );
+              const totalDurSec = Math.max(1, knownTotalSec);
+              const clampedCurSec =
+                knownTotalSec > 0
+                  ? Math.min(totalDurSec, Math.max(0, Math.floor(currentTimeSec)))
+                  : Math.max(0, Math.floor(currentTimeSec));
               return (
                 <div className="flex items-center gap-3 pt-1">
                   <span className="text-[11px] font-mono font-semibold text-slate-500 dark:text-slate-400 shrink-0 tabular-nums">
                     {formatTimestamp(clampedCurSec)} /{' '}
-                    {formatTimestamp(totalDurSec)}
+                    {knownTotalSec > 0 ? formatTimestamp(knownTotalSec) : '--:--'}
                   </span>
                   <input
                     type="range"
                     min={0}
                     max={totalDurSec}
-                    value={clampedCurSec}
+                    disabled={knownTotalSec <= 0}
+                    value={Math.min(totalDurSec, clampedCurSec)}
                     aria-label="Geser waktu video"
                     onChange={(e) =>
                       seekToSeconds(Number(e.target.value), isPlaying)
                     }
-                    className="flex-1 h-1.5 rounded-full accent-teal-500 bg-slate-200 dark:bg-slate-800 cursor-pointer"
+                    className="flex-1 h-1.5 rounded-full accent-teal-500 bg-slate-200 dark:bg-slate-800 cursor-pointer disabled:opacity-50"
                   />
                 </div>
               );
