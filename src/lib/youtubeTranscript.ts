@@ -665,6 +665,145 @@ export interface YouTubeSearchResult {
   thumbnailUrl: string;
 }
 
+/**
+ * Katalog video asli (terverifikasi) untuk fallback saat Companion lokal tidak
+ * aktif (mis. dibuka dari HP, Linux, atau perangkat lain tanpa tracker-agent).
+ */
+export const CURATED_VIDEOS_BY_LANG: Record<'ja' | 'en', YouTubeSearchResult[]> = {
+  ja: [
+    {
+      videoId: 'SmxSCZzV7j0',
+      title: '自然な日本語ってなに？ Japanese Listening Practice N3・N2向け Ep.622',
+      channel: 'Bite Size Japanese',
+      durationText: '24:20',
+      viewsText: '68万回視聴',
+      thumbnailUrl: 'https://i.ytimg.com/vi/SmxSCZzV7j0/hqdefault.jpg',
+    },
+    {
+      videoId: 'C9VabhxOPbA',
+      title: '会話のアドバイス / Get better slowly (Japanese Podcast for Listening Practice)',
+      channel: 'YUYUの日本語Podcast',
+      durationText: '17:13',
+      viewsText: '94万回視聴',
+      thumbnailUrl: 'https://i.ytimg.com/vi/C9VabhxOPbA/hqdefault.jpg',
+    },
+    {
+      videoId: 'J_1p8pCcFPU',
+      title: 'EP017 (N2-N1) | Natural Japanese Speaking Style | 自然な話し方',
+      channel: 'Easy Japanese',
+      durationText: '15:42',
+      viewsText: '12万回視聴',
+      thumbnailUrl: 'https://i.ytimg.com/vi/J_1p8pCcFPU/hqdefault.jpg',
+    },
+    {
+      videoId: 'lXcXkOa5LAU',
+      title: '【N5】Easy Japanese Conversation Podcast with @OkkeiJapanese',
+      channel: 'Japanese with Shun',
+      durationText: '13:40',
+      viewsText: '57万回視聴',
+      thumbnailUrl: 'https://i.ytimg.com/vi/lXcXkOa5LAU/hqdefault.jpg',
+    },
+    {
+      videoId: 'notJC37E6vA',
+      title: '【N5-N4】Easy Japanese Listening with YUYU NIHONGO',
+      channel: 'Japanese with Shun',
+      durationText: '9:04',
+      viewsText: '41万回視聴',
+      thumbnailUrl: 'https://i.ytimg.com/vi/notJC37E6vA/hqdefault.jpg',
+    },
+    {
+      videoId: 'XkJ2qeynXgM',
+      title: '【Japanese Listening】ビジネスの挨拶 | N2 level podcast with subtitle',
+      channel: 'HINA Japanese',
+      durationText: '10:29',
+      viewsText: '3.2万回視聴',
+      thumbnailUrl: 'https://i.ytimg.com/vi/XkJ2qeynXgM/hqdefault.jpg',
+    },
+    {
+      videoId: 'ufNTZZ2zX2E',
+      title: 'Casual talk in Japanese - Feeling behind in life 【Japanese listening practice】',
+      channel: 'FujiのJapanese Podcast',
+      durationText: '14:26',
+      viewsText: '34万回視聴',
+      thumbnailUrl: 'https://i.ytimg.com/vi/ufNTZZ2zX2E/hqdefault.jpg',
+    },
+    {
+      videoId: 'GUqFU5u7rLQ',
+      title: 'Japanese Listening Practice With A Story #1 | Family [Beginner Level 1]',
+      channel: "Japarrot!- Let's Learn Japanese",
+      durationText: '6:21',
+      viewsText: '272万回視聴',
+      thumbnailUrl: 'https://i.ytimg.com/vi/GUqFU5u7rLQ/hqdefault.jpg',
+    },
+  ],
+  en: [
+    {
+      videoId: 'b9OVPcW1gfY',
+      title: 'Slow English Podcast #1 | Listen and learn clear, slow, natural English',
+      channel: 'Volka English',
+      durationText: '12:44',
+      viewsText: '2.4M views',
+      thumbnailUrl: 'https://i.ytimg.com/vi/b9OVPcW1gfY/hqdefault.jpg',
+    },
+    {
+      videoId: 'VGoJrwil_7c',
+      title: 'Slow English Podcast: My Trip to New York City Level B1',
+      channel: 'Miss Honey',
+      durationText: '25:35',
+      viewsText: '993K views',
+      thumbnailUrl: 'https://i.ytimg.com/vi/VGoJrwil_7c/hqdefault.jpg',
+    },
+    {
+      videoId: 'h_obRl-ouzs',
+      title: 'Slow English Podcast Speaking Practice | You become what you think',
+      channel: 'LEP - Learn English Podcast',
+      durationText: '17:48',
+      viewsText: '539K views',
+      thumbnailUrl: 'https://i.ytimg.com/vi/h_obRl-ouzs/hqdefault.jpg',
+    },
+    {
+      videoId: 'aNYEtGxjGVc',
+      title: 'Learn English with Podcast | Slow English Listening & Fluency A1 & A2',
+      channel: 'English Unleashed: The Podcast',
+      durationText: '19:01',
+      viewsText: '15M views',
+      thumbnailUrl: 'https://i.ytimg.com/vi/aNYEtGxjGVc/hqdefault.jpg',
+    },
+    {
+      videoId: 'gejjMrJMxYs',
+      title: 'Learn English with Stories | Slow English Podcast for Fluency & Shadowing',
+      channel: 'English Unleashed: The Podcast',
+      durationText: '22:16',
+      viewsText: '1.6M views',
+      thumbnailUrl: 'https://i.ytimg.com/vi/gejjMrJMxYs/hqdefault.jpg',
+    },
+    {
+      videoId: 'elOvSr5FyxE',
+      title: 'What we do at Christmas time | Improve your listening with Real Easy English',
+      channel: 'BBC Learning English',
+      durationText: '8:09',
+      viewsText: '240K views',
+      thumbnailUrl: 'https://i.ytimg.com/vi/elOvSr5FyxE/hqdefault.jpg',
+    },
+    {
+      videoId: '24bcC4CoMGI',
+      title: 'Slow English Podcast for Beginner | Listen and Speak',
+      channel: 'Slow English Time',
+      durationText: '16:02',
+      viewsText: '1.4M views',
+      thumbnailUrl: 'https://i.ytimg.com/vi/24bcC4CoMGI/hqdefault.jpg',
+    },
+    {
+      videoId: 'MmUDYpfNJQU',
+      title: 'Slow English Podcast to listen -- WHILE YOU SLEEP',
+      channel: 'Miss Honey',
+      durationText: '44:34',
+      viewsText: '1.5M views',
+      thumbnailUrl: 'https://i.ytimg.com/vi/MmUDYpfNJQU/hqdefault.jpg',
+    },
+  ],
+};
+
 const FAV_CHANNELS_STORAGE_KEY = 'philia_watch_fav_channels_v1';
 
 export function loadFavoriteChannels(): string[] {

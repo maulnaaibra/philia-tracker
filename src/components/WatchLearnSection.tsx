@@ -67,6 +67,7 @@ import {
   type InstalledDictionary,
 } from '../lib/yomitanDictStore';
 import {
+  CURATED_VIDEOS_BY_LANG,
   DEFAULT_WATCH_PREFS,
   addWatchPracticeSeconds,
   clearAllWatchData,
@@ -966,13 +967,15 @@ export const WatchLearnSection: React.FC = () => {
         if (items.length === 0 && !opts?.silent) {
           toast('Video tidak ditemukan.');
         }
-      } catch (err) {
-        const msg =
-          err instanceof Error
-            ? err.message
-            : 'Gagal memuat beranda YouTube. Pastikan companion aktif.';
-        setBrowseError(msg);
-        if (!opts?.silent) toast.error(msg);
+      } catch {
+        // Fallback otomatis ke katalog pilihan terverifikasi agar Beranda tetap
+        // penuh & bisa langsung dipakai tanpa Companion lokal maupun login.
+        const curated = CURATED_VIDEOS_BY_LANG[prefs.lang];
+        setSearchResults(curated);
+        setBrowseError(null);
+        if (!opts?.silent) {
+          toast('Menampilkan katalog pilihan (Companion lokal tidak terdeteksi).');
+        }
       } finally {
         setSearching(false);
       }
