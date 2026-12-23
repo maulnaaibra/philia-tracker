@@ -413,8 +413,9 @@ async function uploadBook(
   }
 
   // Novel besar / penuh ilustrasi: pecah jadi beberapa part <= 3.4 MB (semua application/json!)
+  // Pakai nama file deterministik (`${baseHash}-p${idx}.json`) supaya overwrite/upsert
+  // tidak pernah menumpuk ribuan chunk yatim yang membuat Storage membengkak ke puluhan GB.
   const { chapters, ...bookMeta } = preparedBook;
-  const versionStamp = Date.now().toString(36);
   const partFiles: string[] = [];
   let batch: StoredNovelChapter[] = [];
   let batchBytes = 256;
@@ -422,7 +423,7 @@ async function uploadBook(
   const flushPart = async () => {
     if (batch.length === 0) return;
     const partIndex = partFiles.length;
-    const partFileName = `${baseHash}-${versionStamp}-p${partIndex}.json`;
+    const partFileName = `${baseHash}-p${partIndex}.json`;
     const partPayload = JSON.stringify({
       v: 2,
       partIndex,
@@ -433,7 +434,7 @@ async function uploadBook(
       'parts',
       partFileName,
       partPayload,
-      true
+      false
     );
     partFiles.push(savedPart);
     batch = [];
@@ -468,13 +469,32 @@ async function uploadBook(
     parts: partFiles,
   } satisfies CloudBookV2IndexPayload);
 
-  return await uploadJsonResilient(
+  const savedIndex = await uploadJsonResilient(
     userId,
     'books',
     preferredFile,
     indexPayload,
-    true
+    false
   );
+
+  // Bersihkan part lama/duplikat untuk buku ini supaya kuota Storage tetap kecil.
+  try {
+    const keepSet = new Set(partFiles);
+    const { data: existingParts } = await supabase.storage
+      .from(BUCKET)
+      .list(`${userId}/books/parts`, { limit: 1000 });
+    const stalePaths = (existingParts || [])
+      .map((item) => item?.name || '')
+      .filter((name) => name.startsWith(`${baseHash}-`) && name.endsWith('.json') && !keepSet.has(name))
+      .map((name) => bookPartPath(userId, name));
+    for (let i = 0; i < stalePaths.length; i += 100) {
+      await supabase.storage.from(BUCKET).remove(stalePaths.slice(i, i + 100));
+    }
+  } catch {
+    // non-fatal cleanup
+  }
+
+  return savedIndex;
 }
 
 async function downloadBook(
