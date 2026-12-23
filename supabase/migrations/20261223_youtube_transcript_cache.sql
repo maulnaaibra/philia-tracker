@@ -14,3 +14,4 @@ create table if not exists public.youtube_transcript_cache (
 
 alter table public.youtube_transcript_cache enable row level security;
 revoke all on table public.youtube_transcript_cache from anon, authenticated;
+grant select, insert, update, delete on table public.youtube_transcript_cache to service_role;
