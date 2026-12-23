@@ -242,6 +242,44 @@ function hasKanji(text: string): boolean {
   return /[\u4E00-\u9FAF\u3400-\u4DBF々ヶ]/.test(text);
 }
 
+const PURE_HIRA_RE = /^[\u3040-\u309Fー]+$/;
+const SINGLE_PARTICLE_RE = /^(は|が|を|に|へ|で|と|も|の|や|か|ね|よ|わ|さ|な)$/;
+
+function deriveSurfaceReading(
+  surface: string,
+  expression: string,
+  dictReading: string
+): string | null {
+  const hiraReading = katakanaToHiragana(dictReading).trim();
+  if (!hiraReading) return null;
+  if (expression === surface) {
+    return hiraReading !== surface ? hiraReading : null;
+  }
+  const kanjiMatches = Array.from(
+    expression.matchAll(/[\u4E00-\u9FAF\u3400-\u4DBF々ヶ]/g)
+  );
+  if (kanjiMatches.length === 0) return null;
+  const lastKanji = kanjiMatches[kanjiMatches.length - 1];
+  const kanjiEnd = (lastKanji.index ?? 0) + lastKanji[0].length;
+  const kanjiPrefix = expression.slice(0, kanjiEnd);
+  if (!surface.startsWith(kanjiPrefix)) return null;
+
+  const exprTailRaw = expression.slice(kanjiEnd);
+  const surfTailRaw = surface.slice(kanjiEnd);
+  if (hasKanji(exprTailRaw) || hasKanji(surfTailRaw)) return null;
+
+  const exprTail = katakanaToHiragana(exprTailRaw);
+  const surfTail = katakanaToHiragana(surfTailRaw);
+  if (exprTail && !hiraReading.endsWith(exprTail)) return null;
+
+  const stemReading = exprTail
+    ? hiraReading.slice(0, hiraReading.length - exprTail.length)
+    : hiraReading;
+  if (!stemReading) return null;
+  const derived = stemReading + surfTail;
+  return derived !== surface ? derived : null;
+}
+
 async function speakJapanese(text: string, rate = 0.94): Promise<void> {
   const clean = text.trim();
   if (!clean) return;
@@ -718,7 +756,7 @@ export const WatchLearnSection: React.FC = () => {
   const activeCue =
     activeVideo && activeCueIndex >= 0
       ? activeVideo.cues[activeCueIndex]
-      : activeVideo?.cues[0] ?? null;
+      : null;
 
   const hasWordTimings = useMemo(() => {
     if (!activeVideo || activeVideo.cues.length === 0) return false;
@@ -1015,7 +1053,8 @@ export const WatchLearnSection: React.FC = () => {
   }, [activeVideo, transcriptQuery]);
 
   // Resolve missing kanji readings from installed Jitendex JP-ID dictionary
-  // (covers 200,000+ words missing from the tiny core lexicon, prioritizing visible cues).
+  // (covers 200,000+ words missing from the tiny core lexicon, including
+  // conjugated forms and bare kanji stems before okurigana).
   useEffect(() => {
     if (!prefs.showFurigana || !isJitendexReady || !activeVideo || activeVideo.cues.length === 0) {
       return;
@@ -1023,36 +1062,97 @@ export const WatchLearnSection: React.FC = () => {
     const anchor = activeCueIndex >= 0 ? activeCueIndex : 0;
     const start = Math.max(0, anchor - 20);
     const end = Math.min(activeVideo.cues.length, anchor + 40);
-    const pending = new Set<string>();
+    const pending = new Map<string, string>();
     for (let i = start; i < end; i += 1) {
       const toks = tokenizedCues.get(activeVideo.cues[i].id) ?? [];
-      for (const tok of toks) {
+      for (let j = 0; j < toks.length; j += 1) {
+        const tok = toks[j];
         if (!tok.isWord || !hasKanji(tok.surface)) continue;
         if (tok.reading !== tok.surface) continue;
         if (dictReadingAttemptedRef.current.has(tok.surface)) continue;
-        pending.add(tok.surface);
+
+        let nextHira = '';
+        if (!pending.has(tok.surface)) {
+          // Capture short trailing okurigana when Segmenter splits a bare stem (e.g. 帰 + って)
+          let combinedTail = '';
+          for (let k = j + 1; k < Math.min(toks.length, j + 3); k += 1) {
+            const nt = toks[k];
+            if (!PURE_HIRA_RE.test(nt.surface)) break;
+            if (k === j + 1 && SINGLE_PARTICLE_RE.test(nt.surface)) break;
+            combinedTail += nt.surface;
+            if (combinedTail.length >= 4) break;
+          }
+          nextHira = combinedTail;
+          pending.set(tok.surface, nextHira);
+        }
         if (pending.size >= 40) break;
       }
       if (pending.size >= 40) break;
     }
     if (pending.size === 0) return;
     let cancelled = false;
-    for (const s of pending) dictReadingAttemptedRef.current.add(s);
+    for (const s of pending.keys()) dictReadingAttemptedRef.current.add(s);
 
     void (async () => {
       const found: Record<string, string> = {};
       await Promise.all(
-        Array.from(pending).map(async (surface) => {
+        Array.from(pending.entries()).map(async ([surface, nextHira]) => {
           try {
+            // 1) Try bare-kanji stem + trailing okurigana first ONLY if surface is
+            //    pure kanji and the combined form deinflects to a longer lemma (e.g. 帰って -> 帰る).
+            if (nextHira && !/[\u3040-\u309F\u30A0-\u30FF]/.test(surface)) {
+              const combined = surface + nextHira;
+              const stemRes = await lookupWordInDictionaries(combined, {
+                maxResults: 3,
+                exactOnly: true,
+              });
+              for (const entry of stemRes.entries) {
+                if (!entry?.expression || !entry.reading) continue;
+                if (entry.expression === surface || entry.expression === combined) continue;
+                const derivedCombined = deriveSurfaceReading(
+                  combined,
+                  entry.expression,
+                  entry.reading
+                );
+                if (
+                  derivedCombined &&
+                  derivedCombined.endsWith(nextHira) &&
+                  derivedCombined.length > nextHira.length
+                ) {
+                  found[surface] = derivedCombined.slice(
+                    0,
+                    derivedCombined.length - nextHira.length
+                  );
+                  return;
+                }
+              }
+            }
+
+            // 2) Exact or deinflected lookup on surface itself (e.g. 雑談, 思って, 食べました).
             const res = await lookupWordInDictionaries(surface, {
-              maxResults: 1,
+              maxResults: 3,
               exactOnly: true,
             });
-            const entry = res.entries[0];
-            if (entry?.expression === surface && entry.reading) {
-              const hira = katakanaToHiragana(entry.reading).trim();
-              if (hira && hira !== surface) {
-                found[surface] = hira;
+            for (const entry of res.entries) {
+              if (!entry?.expression || !entry.reading) continue;
+              if (entry.expression === surface) {
+                const hira = katakanaToHiragana(entry.reading).trim();
+                if (hira && hira !== surface) {
+                  found[surface] = hira;
+                  return;
+                }
+              }
+            }
+            for (const entry of res.entries) {
+              if (!entry?.expression || !entry.reading) continue;
+              const derived = deriveSurfaceReading(
+                surface,
+                entry.expression,
+                entry.reading
+              );
+              if (derived) {
+                found[surface] = derived;
+                return;
               }
             }
           } catch {
@@ -3121,6 +3221,21 @@ export const WatchLearnSection: React.FC = () => {
                     )}
                   </div>
                 )}
+              </div>
+            ) : activeVideo && activeVideo.cues.length > 0 && activeCueIndex < 0 ? (
+              <div className="flex items-center justify-center gap-2 text-xs text-slate-500 dark:text-slate-400 py-2">
+                <span>
+                  Intro · Subtitle pertama mulai pada{' '}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      seekToSeconds(activeVideo.cues[0].startMs / 1000, true)
+                    }
+                    className="font-mono font-semibold text-teal-600 dark:text-teal-400 hover:underline cursor-pointer"
+                  >
+                    {formatTimestamp(activeVideo.cues[0].startMs / 1000)}
+                  </button>
+                </span>
               </div>
             ) : (
               <div className="text-xs text-slate-500 dark:text-slate-400 text-center py-2">
