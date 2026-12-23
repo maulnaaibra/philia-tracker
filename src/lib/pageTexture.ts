@@ -255,7 +255,6 @@ export async function rasterizeSnapshot(
 ): Promise<HTMLCanvasElement | null> {
   let holder: HTMLDivElement | null = null;
   const dbg: Record<string, unknown> = { t: Date.now() };
-  (window as unknown as { __pageTexDbg?: unknown }).__pageTexDbg = dbg;
   try {
     holder = document.createElement('div');
     holder.style.cssText =
