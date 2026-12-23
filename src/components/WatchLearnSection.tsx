@@ -143,14 +143,27 @@ const HIGHLIGHT_COLOR_PRESETS = [
   { id: 'violet', hex: '#a78bfa', label: 'Violet' },
 ];
 
-const QUICK_YT_CATEGORIES = [
-  { label: 'Semua', query: 'Japanese listening podcast' },
-  { label: 'JLPT N5–N4', query: 'Japanese listening practice N5 N4' },
-  { label: 'JLPT N3–N2', query: 'Japanese listening podcast N3 N2' },
-  { label: 'Podcast', query: 'YUYU Japanese podcast' },
-  { label: 'Berita', query: 'NHK やさしいニュース 日本語' },
-  { label: 'Vlog Jepang', query: 'daily vlog Japanese subtitle' },
-];
+const QUICK_YT_CATEGORIES_BY_LANG: Record<
+  WatchLearnPrefs['lang'],
+  Array<{ label: string; query: string }>
+> = {
+  ja: [
+    { label: 'Semua', query: 'Japanese listening podcast' },
+    { label: 'JLPT N5–N4', query: 'Japanese listening practice N5 N4' },
+    { label: 'JLPT N3–N2', query: 'Japanese listening podcast N3 N2' },
+    { label: 'Podcast', query: 'YUYU Japanese podcast' },
+    { label: 'Berita', query: 'NHK やさしいニュース 日本語' },
+    { label: 'Vlog Jepang', query: 'daily vlog Japanese subtitle' },
+  ],
+  en: [
+    { label: 'Semua', query: 'slow English listening podcast' },
+    { label: 'Beginner A1–A2', query: 'English listening practice beginner A1 A2' },
+    { label: 'Intermediate B1–B2', query: 'English listening practice intermediate B1 B2' },
+    { label: 'Podcast', query: 'slow English podcast conversation subtitles' },
+    { label: 'News', query: 'BBC Learning English 6 minute English' },
+    { label: 'Daily Vlog', query: 'daily life vlog English subtitles' },
+  ],
+};
 
 const VOCAB_BADGE: Record<VocabStatus, { label: string; className: string }> = {
   new: {
@@ -1161,21 +1174,51 @@ export const WatchLearnSection: React.FC = () => {
     [ytToken]
   );
 
+  const isDarkModeRef = isDarkMode;
+  void isDarkModeRef;
+  const activeCategories = QUICK_YT_CATEGORIES_BY_LANG[prefs.lang];
+
+  const handleSwitchLanguage = useCallback(
+    (nextLang: WatchLearnPrefs['lang']) => {
+      if (nextLang === prefs.lang) return;
+      updatePrefs({ lang: nextLang });
+      const nextCats = QUICK_YT_CATEGORIES_BY_LANG[nextLang];
+      setActiveCategory('Semua');
+      setBrowseQueryLabel('');
+      setUrlInput('');
+      if (browseMode) {
+        void handleSearchYouTube(nextCats[0].query, {
+          categoryLabel: 'Semua',
+          openHome: true,
+        });
+      } else if (activeVideo && !activeVideo.videoId.startsWith('local-')) {
+        // Reload active video's transcript in the newly selected language
+        void handleLoadYouTube(activeVideo.videoId, nextLang);
+      }
+      toast.success(
+        nextLang === 'ja'
+          ? 'Mode Bahasa Jepang (JP) aktif'
+          : 'Mode Bahasa Inggris (EN) aktif'
+      );
+    },
+    [prefs.lang, updatePrefs, browseMode, handleSearchYouTube, activeVideo, handleLoadYouTube]
+  );
+
   // Auto-load YouTube-style Beranda feed when opening Video Immersion
   useEffect(() => {
     if (initialFeedLoadedRef.current) return;
     initialFeedLoadedRef.current = true;
     const savedFavs = loadFavoriteChannels();
-    if (savedFavs.length > 0) {
+    if (savedFavs.length > 0 && prefs.lang === 'ja') {
       void handleLoadMyFeed();
     } else {
-      void handleSearchYouTube(QUICK_YT_CATEGORIES[0].query, {
-        categoryLabel: QUICK_YT_CATEGORIES[0].label,
+      void handleSearchYouTube(activeCategories[0].query, {
+        categoryLabel: activeCategories[0].label,
         openHome: true,
         silent: true,
       });
     }
-  }, [handleSearchYouTube, handleLoadMyFeed]);
+  }, [handleSearchYouTube, handleLoadMyFeed, prefs.lang, activeCategories]);
 
   const handleSmartSubmit = useCallback(
     (raw?: string) => {
@@ -1844,7 +1887,7 @@ export const WatchLearnSection: React.FC = () => {
               <button
                 key={c.id}
                 type="button"
-                onClick={() => updatePrefs({ lang: c.id })}
+                onClick={() => handleSwitchLanguage(c.id)}
                 className={`px-2 py-1 rounded-md text-[11px] font-bold cursor-pointer transition ${
                   prefs.lang === c.id
                     ? 'bg-teal-600 text-white'
@@ -1946,7 +1989,9 @@ export const WatchLearnSection: React.FC = () => {
                   Philia Immersion Studio
                 </span>
                 <h2 className="text-lg sm:text-2xl font-extrabold text-white tracking-tight">
-                  Jelajah video Jepang, langsung belajar dari transkrip
+                  {prefs.lang === 'en'
+                    ? 'Jelajah video Inggris, langsung belajar dari transkrip'
+                    : 'Jelajah video Jepang, langsung belajar dari transkrip'}
                 </h2>
                 <p className="text-xs text-slate-200/85">
                   Pilih video dari beranda di bawah, cari topik di bar atas,
@@ -2075,7 +2120,7 @@ export const WatchLearnSection: React.FC = () => {
                   </button>
                 </>
               )}
-              {QUICK_YT_CATEGORIES.map((cat) => {
+              {activeCategories.map((cat) => {
                 const isActive = activeCategory === cat.label;
                 return (
                   <button
@@ -2111,10 +2156,10 @@ export const WatchLearnSection: React.FC = () => {
                   ? void handleLoadMyFeed()
                   : void handleSearchYouTube(
                       browseQueryLabel ||
-                        QUICK_YT_CATEGORIES.find(
+                        activeCategories.find(
                           (c) => c.label === activeCategory
                         )?.query ||
-                        QUICK_YT_CATEGORIES[0].query,
+                        activeCategories[0].query,
                       {
                         categoryLabel: browseQueryLabel
                           ? undefined
@@ -2236,7 +2281,7 @@ export const WatchLearnSection: React.FC = () => {
                 <button
                   type="button"
                   onClick={() =>
-                    void handleSearchYouTube(QUICK_YT_CATEGORIES[0].query, {
+                    void handleSearchYouTube(activeCategories[0].query, {
                       categoryLabel: 'Semua',
                       openHome: true,
                     })
@@ -3061,7 +3106,7 @@ export const WatchLearnSection: React.FC = () => {
                     Jelajah YouTube Langsung
                   </div>
                   <div className="flex flex-wrap gap-1.5">
-                    {QUICK_YT_CATEGORIES.map((cat) => (
+                    {activeCategories.map((cat) => (
                       <button
                         key={cat.label}
                         type="button"
