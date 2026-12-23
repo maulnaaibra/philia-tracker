@@ -322,18 +322,20 @@ function persistTransCache(): void {
 
 export async function translateTextToIndonesian(
   text: string,
-  sourceLang: 'ja' | 'en' | 'de' = 'ja'
+  sourceLang: string = 'auto'
 ): Promise<string | null> {
   const clean = text.trim();
   if (!clean) return null;
+  const normalizedLang = (sourceLang || 'auto').slice(0, 2).toLowerCase();
+  if (normalizedLang === 'id') return clean;
   const cache = loadTransCache();
-  const cacheKey = `${sourceLang}:${clean}`;
+  const cacheKey = `${normalizedLang}:${clean}`;
   if (cache[cacheKey]) return cache[cacheKey];
 
   try {
     const url =
       'https://translate.googleapis.com/translate_a/single?client=gtx' +
-      `&sl=${encodeURIComponent(sourceLang)}&tl=id&dt=t&q=${encodeURIComponent(clean)}`;
+      `&sl=${encodeURIComponent(normalizedLang)}&tl=id&dt=t&q=${encodeURIComponent(clean)}`;
     const res = await fetch(url);
     if (!res.ok) return null;
     const data = (await res.json()) as unknown;
@@ -350,6 +352,60 @@ export async function translateTextToIndonesian(
   } catch {
     return null;
   }
+}
+
+/** Terjemahkan sekumpulan kalimat sekaligus memakai pemisah baris. */
+export async function translateBatchToIndonesian(
+  texts: string[],
+  sourceLang: string = 'auto'
+): Promise<Array<string | null>> {
+  if (texts.length === 0) return [];
+  const normalizedLang = (sourceLang || 'auto').slice(0, 2).toLowerCase();
+  if (normalizedLang === 'id') return texts;
+  const cache = loadTransCache();
+  const results: Array<string | null> = texts.map(
+    (t) => cache[`${normalizedLang}:${t.trim()}`] ?? null
+  );
+  const missingIdx: number[] = [];
+  for (let i = 0; i < texts.length; i += 1) {
+    if (!results[i] && texts[i].trim()) missingIdx.push(i);
+  }
+  if (missingIdx.length === 0) return results;
+
+  try {
+    const joined = missingIdx.map((i) => texts[i].trim()).join('\n');
+    const url =
+      'https://translate.googleapis.com/translate_a/single?client=gtx' +
+      `&sl=${encodeURIComponent(normalizedLang)}&tl=id&dt=t&q=${encodeURIComponent(joined)}`;
+    const res = await fetch(url);
+    if (!res.ok) return results;
+    const data = (await res.json()) as unknown;
+    const first = Array.isArray(data) ? (data[0] as unknown) : null;
+    if (!Array.isArray(first)) return results;
+    const translatedJoined = (first as Array<Array<unknown>>)
+      .map((chunk) => (Array.isArray(chunk) ? String(chunk[0] ?? '') : ''))
+      .join('');
+    const lines = translatedJoined.split('\n');
+    if (lines.length === missingIdx.length) {
+      for (let k = 0; k < missingIdx.length; k += 1) {
+        const idx = missingIdx[k];
+        const out = (lines[k] || '').trim();
+        if (out) {
+          results[idx] = out;
+          cache[`${normalizedLang}:${texts[idx].trim()}`] = out;
+        }
+      }
+      persistTransCache();
+      return results;
+    }
+  } catch {
+    // fallback per item below
+  }
+
+  for (const idx of missingIdx.slice(0, 6)) {
+    results[idx] = await translateTextToIndonesian(texts[idx], normalizedLang);
+  }
+  return results;
 }
 
 // ---------- History ("Lanjutkan menonton") ----------
@@ -597,7 +653,12 @@ export async function fetchYouTubeTranscriptViaCompanion(
   const res = await fetch(endpoint, { method: 'GET' });
   const data = (await res.json()) as Partial<FetchTranscriptResponse> & {
     error?: string;
-    cues?: Array<{ startMs: number; durationMs: number; text: string }>;
+    cues?: Array<{
+      startMs: number;
+      durationMs: number;
+      text: string;
+      translation?: string;
+    }>;
   };
 
   if (!res.ok || !data.ok) {
@@ -624,6 +685,9 @@ export async function fetchYouTubeTranscriptViaCompanion(
           startMs: Math.max(0, Math.round(Number(c.startMs || 0))),
           durationMs: Math.max(500, Math.round(Number(c.durationMs || 2500))),
           text: String(c.text || ''),
+          ...(typeof c.translation === 'string' && c.translation.trim()
+            ? { translation: c.translation.trim() }
+            : {}),
         }))
       : [],
   };

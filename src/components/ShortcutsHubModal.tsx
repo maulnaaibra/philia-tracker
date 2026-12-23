@@ -6,6 +6,7 @@ import {
   MessageSquare,
   ChevronLeft,
   ChevronRight,
+  Clapperboard,
   Command,
   Compass,
   ExternalLink,
@@ -22,7 +23,6 @@ import {
   Sparkles,
   Target,
   Trophy,
-  Tv,
   User,
   X,
 } from 'lucide-react';
@@ -340,7 +340,7 @@ export const LeftSidebarNavigation: React.FC<LeftSidebarNavigationProps> = ({
     { id: 'achievements', label: 'Achievements', icon: Award },
     { id: 'activity', label: 'Activity', icon: History },
     { id: 'texthooker', label: 'Texthooker', icon: Keyboard },
-    { id: 'watch', label: 'Nonton & Belajar', icon: Tv },
+    { id: 'watch', label: 'Video Immersion', icon: Clapperboard },
     { id: 'messages', label: 'Messages', icon: MessageSquare },
     {
       id: 'devices',

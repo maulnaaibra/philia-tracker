@@ -2578,8 +2578,96 @@ async function handleRequest(req, res) {
     return;
   }
 
-  // Fetch transkrip/subtitle YouTube (browser diblokir CORS jika langsung).
+  // Fetch transkrip/subtitle YouTube lewat InnerTube ANDROID client
+  // (endpoint WEB watch-page sekarang memakai exp=xpe / PO token sehingga
+  // timedtext mengembalikan body kosong 0 byte).
   if (req.method === 'GET' && reqPath === '/youtube-transcript') {
+    const decodeXmlEntities = (s) =>
+      String(s || '')
+        .replace(/&amp;/g, '&')
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .replace(/&quot;/g, '"')
+        .replace(/&#39;/g, "'")
+        .replace(/&#x([0-9a-fA-F]+);/g, (_, h) =>
+          String.fromCodePoint(parseInt(h, 16))
+        )
+        .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)));
+
+    const parseCaptionBody = (body) => {
+      const cues = [];
+      const trimmed = String(body || '').trim();
+      if (!trimmed) return cues;
+
+      // 1) JSON3 format
+      if (trimmed.startsWith('{')) {
+        try {
+          const json = JSON.parse(trimmed);
+          for (const ev of json.events || []) {
+            if (!Array.isArray(ev.segs)) continue;
+            const text = ev.segs
+              .map((s) => String(s.utf8 || ''))
+              .join('')
+              .replace(/\n+/g, ' ')
+              .replace(/\s+/g, ' ')
+              .trim();
+            if (!text) continue;
+            cues.push({
+              startMs: Math.max(0, Math.round(Number(ev.tStartMs || 0))),
+              durationMs: Math.max(
+                500,
+                Math.round(Number(ev.dDurationMs || 2500))
+              ),
+              text,
+            });
+          }
+          if (cues.length > 0) return cues;
+        } catch {
+          // continue to XML fallback
+        }
+      }
+
+      // 2) Timedtext XML format="3" (<p t="ms" d="ms"><s>word</s>...</p>)
+      const pRe = /<p\b([^>]*)>([\s\S]*?)<\/p>/g;
+      let pm;
+      while ((pm = pRe.exec(trimmed)) !== null) {
+        const attrs = pm[1];
+        const tMatch = attrs.match(/\bt="(\d+)"/);
+        if (!tMatch) continue;
+        const dMatch = attrs.match(/\bd="(\d+)"/);
+        const rawInner = pm[2].replace(/<[^>]+>/g, '');
+        const text = decodeXmlEntities(rawInner)
+          .replace(/\n+/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim();
+        if (!text) continue;
+        cues.push({
+          startMs: Math.max(0, Number(tMatch[1])),
+          durationMs: Math.max(500, dMatch ? Number(dMatch[1]) : 2500),
+          text,
+        });
+      }
+      if (cues.length > 0) return cues;
+
+      // 3) Legacy Timedtext XML format="1" (<text start="sec" dur="sec">)
+      const tRe =
+        /<text\s+start="([^"]+)"(?:\s+dur="([^"]+)")?[^>]*>([\s\S]*?)<\/text>/g;
+      let tm;
+      while ((tm = tRe.exec(trimmed)) !== null) {
+        const text = decodeXmlEntities(tm[3].replace(/<[^>]+>/g, ''))
+          .replace(/\n+/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim();
+        if (!text) continue;
+        cues.push({
+          startMs: Math.max(0, Math.round(Number(tm[1]) * 1000)),
+          durationMs: Math.max(500, Math.round((Number(tm[2]) || 2.5) * 1000)),
+          text,
+        });
+      }
+      return cues;
+    };
+
     try {
       const parsedUrl = new URL(req.url || '/', `http://${HOST}:${PORT}`);
       const rawVideo = String(
@@ -2596,7 +2684,7 @@ async function handleRequest(req, res) {
         videoId = rawVideo;
       } else {
         const m = rawVideo.match(
-          /(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|shorts\/|live\/))([A-Za-z0-9_-]{11})/i
+          /(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/))([A-Za-z0-9_-]{11})/i
         );
         if (m) videoId = m[1];
       }
@@ -2608,15 +2696,21 @@ async function handleRequest(req, res) {
         return;
       }
 
+      const webHeaders = {
+        'User-Agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+        'Accept-Language': `${langPref || 'ja'},en;q=0.8`,
+      };
+      const androidHeaders = {
+        'Content-Type': 'application/json',
+        'User-Agent':
+          'com.google.android.youtube/20.10.38 (Linux; U; Android 11) gzip',
+      };
+
+      // Ambil INNERTUBE_API_KEY dari halaman watch (plus metadata fallback)
       const watchRes = await fetch(
         `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}&hl=${encodeURIComponent(langPref || 'ja')}`,
-        {
-          headers: {
-            'User-Agent':
-              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
-            'Accept-Language': `${langPref || 'ja'},en;q=0.8`,
-          },
-        }
+        { headers: webHeaders }
       );
       if (!watchRes.ok) {
         sendJson(req, res, 502, {
@@ -2625,36 +2719,69 @@ async function handleRequest(req, res) {
         });
         return;
       }
-
       const html = await watchRes.text();
-      const marker = 'ytInitialPlayerResponse = ';
-      const idx = html.indexOf(marker);
+      const apiKeyMatch = html.match(/"INNERTUBE_API_KEY":"([^"]+)"/);
+
       let playerResponse = null;
-      if (idx >= 0) {
-        const jsonStart = html.indexOf('{', idx + marker.length);
-        if (jsonStart >= 0) {
-          let depth = 0;
-          let inStr = false;
-          let escaped = false;
-          for (let i = jsonStart; i < html.length; i += 1) {
-            const ch = html[i];
-            if (inStr) {
-              if (escaped) {
-                escaped = false;
-              } else if (ch === '\\') {
-                escaped = true;
+      let captionHeaders = webHeaders;
+
+      // Utamakan InnerTube ANDROID client (tanpa PO token / body tidak kosong)
+      if (apiKeyMatch && apiKeyMatch[1]) {
+        const innRes = await fetch(
+          `https://www.youtube.com/youtubei/v1/player?key=${apiKeyMatch[1]}`,
+          {
+            method: 'POST',
+            headers: androidHeaders,
+            body: JSON.stringify({
+              context: {
+                client: {
+                  clientName: 'ANDROID',
+                  clientVersion: '20.10.38',
+                  hl: langPref || 'ja',
+                  gl: 'JP',
+                },
+              },
+              videoId,
+            }),
+          }
+        );
+        if (innRes.ok) {
+          const innJson = await innRes.json();
+          const innTracks =
+            innJson?.captions?.playerCaptionsTracklistRenderer?.captionTracks;
+          if (Array.isArray(innTracks) && innTracks.length > 0) {
+            playerResponse = innJson;
+            captionHeaders = { 'User-Agent': androidHeaders['User-Agent'] };
+          }
+        }
+      }
+
+      // Fallback: parse ytInitialPlayerResponse dari HTML watch-page
+      if (!playerResponse) {
+        const marker = 'ytInitialPlayerResponse = ';
+        const idx = html.indexOf(marker);
+        if (idx >= 0) {
+          const jsonStart = html.indexOf('{', idx + marker.length);
+          if (jsonStart >= 0) {
+            let depth = 0;
+            let inStr = false;
+            let escaped = false;
+            for (let i = jsonStart; i < html.length; i += 1) {
+              const ch = html[i];
+              if (inStr) {
+                if (escaped) escaped = false;
+                else if (ch === '\\') escaped = true;
+                else if (ch === '"') inStr = false;
               } else if (ch === '"') {
-                inStr = false;
-              }
-            } else if (ch === '"') {
-              inStr = true;
-            } else if (ch === '{') {
-              depth += 1;
-            } else if (ch === '}') {
-              depth -= 1;
-              if (depth === 0) {
-                playerResponse = JSON.parse(html.slice(jsonStart, i + 1));
-                break;
+                inStr = true;
+              } else if (ch === '{') {
+                depth += 1;
+              } else if (ch === '}') {
+                depth -= 1;
+                if (depth === 0) {
+                  playerResponse = JSON.parse(html.slice(jsonStart, i + 1));
+                  break;
+                }
               }
             }
           }
@@ -2681,7 +2808,7 @@ async function handleRequest(req, res) {
         sendJson(req, res, 404, {
           ok: false,
           error:
-            'Video ini tidak memiliki subtitle/caption. Kamu bisa import file .srt/.vtt atau tempel transkrip manual.',
+            'Video ini tidak memiliki subtitle/caption. Kamu bisa import file .srt/.vtt/.ass atau tempel transkrip manual.',
           title,
           author,
           durationSec,
@@ -2689,10 +2816,10 @@ async function handleRequest(req, res) {
         return;
       }
 
-      const pickTrack = () => {
+      const pickTrack = (targetLang) => {
         const exactManual = rawTracks.find(
           (t) =>
-            String(t.languageCode || '').toLowerCase() === langPref &&
+            String(t.languageCode || '').toLowerCase() === targetLang &&
             t.kind !== 'asr'
         );
         if (exactManual) return exactManual;
@@ -2700,79 +2827,80 @@ async function handleRequest(req, res) {
           (t) =>
             String(t.languageCode || '')
               .toLowerCase()
-              .startsWith(langPref) && t.kind !== 'asr'
+              .startsWith(targetLang) && t.kind !== 'asr'
         );
         if (prefixManual) return prefixManual;
         const exactAny = rawTracks.find((t) =>
-          String(t.languageCode || '').toLowerCase().startsWith(langPref)
+          String(t.languageCode || '').toLowerCase().startsWith(targetLang)
         );
         if (exactAny) return exactAny;
-        return rawTracks[0];
+        return null;
       };
 
-      const chosen = pickTrack();
-      const captionBase = String(chosen.baseUrl || '');
-      const captionUrl = captionBase.includes('fmt=')
-        ? captionBase.replace(/fmt=[^&]+/, 'fmt=json3')
-        : `${captionBase}&fmt=json3`;
+      const chosen = pickTrack(langPref) || rawTracks[0];
+      const baseUrl = String(chosen.baseUrl || '');
 
-      const capRes = await fetch(captionUrl, {
-        headers: {
-          'User-Agent':
-            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
-        },
-      });
-      if (!capRes.ok) {
-        sendJson(req, res, 502, {
+      // Coba raw timedtext terlebih dahulu (lebih reliabel di ANDROID),
+      // lalu fallback json3 bila kosong.
+      let cues = [];
+      for (const tryUrl of [
+        baseUrl,
+        baseUrl.includes('fmt=')
+          ? baseUrl.replace(/fmt=[^&]+/, 'fmt=json3')
+          : `${baseUrl}&fmt=json3`,
+      ]) {
+        const capRes = await fetch(tryUrl, { headers: captionHeaders });
+        if (!capRes.ok) continue;
+        const body = await capRes.text();
+        cues = parseCaptionBody(body);
+        if (cues.length > 0) break;
+      }
+
+      if (cues.length === 0) {
+        sendJson(req, res, 404, {
           ok: false,
-          error: `Gagal mengunduh subtitle (HTTP ${capRes.status}).`,
+          error:
+            'Subtitle terdeteksi tetapi YouTube mengembalikan data kosong. Silakan import file .srt/.vtt/.ass manual.',
+          title,
+          author,
+          durationSec,
         });
         return;
       }
 
-      const capBody = await capRes.text();
-      const cues = [];
+      // Bonus: ambil subtitle Indonesia langsung dari track `id` atau `tlang=id`
+      let idCues = [];
       try {
-        const json = JSON.parse(capBody);
-        for (const ev of json.events || []) {
-          if (!Array.isArray(ev.segs)) continue;
-          const text = ev.segs
-            .map((s) => String(s.utf8 || ''))
-            .join('')
-            .replace(/\s+/g, ' ')
-            .trim();
-          if (!text) continue;
-          const startMs = Math.max(0, Math.round(Number(ev.tStartMs || 0)));
-          const durationMs = Math.max(
-            500,
-            Math.round(Number(ev.dDurationMs || 2500))
-          );
-          cues.push({ startMs, durationMs, text });
+        const nativeIdTrack = pickTrack('id');
+        const idUrl = nativeIdTrack
+          ? String(nativeIdTrack.baseUrl || '')
+          : `${baseUrl}${baseUrl.includes('?') ? '&' : '?'}tlang=id`;
+        if (idUrl && chosen.languageCode !== 'id') {
+          const idRes = await fetch(idUrl, { headers: captionHeaders });
+          if (idRes.ok) {
+            idCues = parseCaptionBody(await idRes.text());
+          }
         }
       } catch {
-        // Fallback XML parsing
-        const re = /<text start="([^"]+)"(?: dur="([^"]+)")?[^>]*>([\s\S]*?)<\/text>/g;
-        let m;
-        while ((m = re.exec(capBody)) !== null) {
-          const decoded = m[3]
-            .replace(/&amp;/g, '&')
-            .replace(/&lt;/g, '<')
-            .replace(/&gt;/g, '>')
-            .replace(/&quot;/g, '"')
-            .replace(/&#39;/g, "'")
-            .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
-            .replace(/\s+/g, ' ')
-            .trim();
-          if (!decoded) continue;
-          cues.push({
-            startMs: Math.max(0, Math.round(Number(m[1]) * 1000)),
-            durationMs: Math.max(
-              500,
-              Math.round((Number(m[2]) || 2.5) * 1000)
-            ),
-            text: decoded,
+        // opsional, lanjut tanpa idCues jika gagal
+      }
+
+      // Gabungkan terjemahan Indonesia bila ada
+      if (idCues.length > 0) {
+        cues = cues.map((cue) => {
+          const cueEnd = cue.startMs + cue.durationMs;
+          const overlaps = idCues.filter((t) => {
+            const tEnd = t.startMs + t.durationMs;
+            return t.startMs < cueEnd && tEnd > cue.startMs;
           });
-        }
+          if (overlaps.length > 0) {
+            return {
+              ...cue,
+              translation: overlaps.map((o) => o.text).join(' '),
+            };
+          }
+          return cue;
+        });
       }
 
       const availableTracks = rawTracks.map((t) => ({
@@ -2794,6 +2922,7 @@ async function handleRequest(req, res) {
         durationSec,
         languageCode: String(chosen.languageCode || ''),
         isAuto: chosen.kind === 'asr',
+        hasIndonesianTranslation: idCues.length > 0,
         availableTracks,
         cues,
       });
