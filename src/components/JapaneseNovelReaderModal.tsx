@@ -2815,8 +2815,17 @@ export const JapaneseNovelReaderModal: React.FC<
       }
       const snapshot = buildSnapshotFor(target, ax);
       if (!snapshot) return { key, canvas: null, promise: null };
+      // Ukuran raster = ukuran backing canvas WebGL (lihat startPageCurl):
+      // round(vpRect * dpr). Dengan begitu frame datar p=0 memetakan tekstur
+      // 1:1 ke piksel layar (tanpa resample bilinear yang bikin teks geser).
+      const vpRect = target.getBoundingClientRect();
+      const dpr = Math.min(1.5, Math.max(1, window.devicePixelRatio || 1));
+      const pixelSize = {
+        width: Math.max(2, Math.round(vpRect.width * dpr)),
+        height: Math.max(2, Math.round(vpRect.height * dpr)),
+      };
       let promise: Promise<HTMLCanvasElement | null>;
-      promise = rasterizeSnapshot(snapshot).then((canvas) => {
+      promise = rasterizeSnapshot(snapshot, pixelSize).then((canvas) => {
         // Hanya tulis cache kalau tidak ada permintaan lebih baru yang
         // menggantikannya (halaman sudah pindah lagi).
         if (pageTexPendingRef.current?.promise === promise) {

@@ -131,6 +131,7 @@ const FRAG_SRC = `
 precision highp float;
 varying vec2 v_uv;
 uniform sampler2D u_tex;
+uniform vec2 u_uvScale;
 uniform vec3 u_back;
 uniform float u_flip;
 uniform float u_peel;
@@ -157,8 +158,11 @@ void main() {
   float alpha = 1.0;
   if (s <= 0.0) {
     // Flat page ahead of the peel: the lifted sheet casts a soft shadow.
+    // Ramp bayangan dari 0 seiring peel naik: di p=0 (frame datar pengganti
+    // halaman live) tidak boleh ada sudut yang tiba-tiba menghitam.
     float d = -s;
-    shade = 1.0 - 0.40 * exp(-(d * d) / 0.0225);
+    float shadowGate = smoothstep(0.0, 0.035, u_peel);
+    shade = 1.0 - 0.40 * exp(-(d * d) / 0.0225) * shadowGate;
   } else {
     float theta = s / max(u_radius, 0.0001);
     if (theta >= HALF_PI) discard;
@@ -174,7 +178,9 @@ void main() {
     backMix = smoothstep(0.50, 1.30, theta);
   }
 
-  vec4 t = texture2D(u_tex, v_uv);
+  // Tekstur di-pad ke ukuran power-of-two (lihat startPageCurl) supaya bisa
+  // pakai mipmap; v_uv 0..1 tetap ruang halaman, dipetakan ke ruang POT di sini.
+  vec4 t = texture2D(u_tex, v_uv * u_uvScale);
   vec3 base = mix(t.rgb, u_back, backMix);
   gl_FragColor = vec4(base * shade, t.a * alpha);
 }
@@ -233,6 +239,7 @@ interface GlRenderer {
   uPersp: WebGLUniformLocation | null;
   uTex: WebGLUniformLocation | null;
   uBack: WebGLUniformLocation | null;
+  uUvScale: WebGLUniformLocation | null;
 }
 
 function createRenderer(): GlRenderer | null {
@@ -313,8 +320,27 @@ function createRenderer(): GlRenderer | null {
   gl.bindTexture(gl.TEXTURE_2D, tex);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  // LINEAR biasa dulu; startPageCurl menaikkan ke mipmap saat tekstur POT
+  // sudah ter-upload.
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  // Filter anisotropik: bagian gulungan dilihat miring (sudut grazing) dan
+  // sangat termampatkan — tanpa ini teks tipis berkedip/shimmer tiap frame.
+  try {
+    const aniso = gl.getExtension('EXT_texture_filter_anisotropic') as
+      | EXT_texture_filter_anisotropic
+      | null;
+    if (aniso) {
+      const max = gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT) as number;
+      gl.texParameterf(
+        gl.TEXTURE_2D,
+        aniso.TEXTURE_MAX_ANISOTROPY_EXT,
+        Math.min(8, Math.max(1, max || 1))
+      );
+    }
+  } catch {
+    // ignore — mipmap tetap jalan
+  }
 
   gl.enable(gl.DEPTH_TEST);
   gl.depthFunc(gl.LEQUAL);
@@ -343,7 +369,23 @@ function createRenderer(): GlRenderer | null {
     uPersp: u('u_persp'),
     uTex,
     uBack: u('u_back'),
+    uUvScale: u('u_uvScale'),
   };
+}
+
+function nextPow2(n: number): number {
+  let p = 1;
+  while (p < n) p <<= 1;
+  return p;
+}
+
+// Kanvas bantu untuk padding tekstur ke ukuran POT (dipakai ulang tiap turn).
+let padCanvas: HTMLCanvasElement | null = null;
+function getPadCanvas(w: number, h: number): HTMLCanvasElement {
+  if (!padCanvas) padCanvas = document.createElement('canvas');
+  if (padCanvas.width !== w) padCanvas.width = w;
+  if (padCanvas.height !== h) padCanvas.height = h;
+  return padCanvas;
 }
 
 // The renderer outlives individual turns; only a lost context rebuilds it.
@@ -416,8 +458,45 @@ export function startPageCurl(opts: StartPageCurlOptions): PageCurlHandle | null
   gl.viewport(0, 0, bw, bh);
   gl.activeTexture(gl.TEXTURE0);
   gl.bindTexture(gl.TEXTURE_2D, tex);
+  // Mipmap butuh tekstur power-of-two di WebGL1. Padding direplikasi dari
+  // tepi tekstur supaya mip level tidak mencampur tepi dengan area kosong.
+  const potW = nextPow2(bw);
+  const potH = nextPow2(bh);
+  const maxTex = (gl.getParameter(gl.MAX_TEXTURE_SIZE) as number) || 2048;
+  const useMip = potW <= maxTex && potH <= maxTex;
   try {
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, texture);
+    if (useMip) {
+      const pad = getPadCanvas(potW, potH);
+      const pctx = pad.getContext('2d');
+      if (!pctx) throw new Error('no-2d');
+      pctx.clearRect(0, 0, potW, potH);
+      // Skala tekstur ke ukuran backing canvas persis (1:1 kalau ukurannya
+      // sudah sama) supaya frame datar p=0 tidak di-resample ulang.
+      pctx.drawImage(texture, 0, 0, bw, bh);
+      const tw = texture.width;
+      const th = texture.height;
+      if (potW > bw) {
+        pctx.drawImage(texture, tw - 1, 0, 1, th, bw, 0, potW - bw, bh);
+      }
+      if (potH > bh) {
+        pctx.drawImage(texture, 0, th - 1, tw, 1, 0, bh, bw, potH - bh);
+        if (potW > bw) {
+          pctx.drawImage(texture, tw - 1, th - 1, 1, 1, bw, bh, potW - bw, potH - bh);
+        }
+      }
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, pad);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(
+        gl.TEXTURE_2D,
+        gl.TEXTURE_MIN_FILTER,
+        gl.LINEAR_MIPMAP_LINEAR
+      );
+      gl.uniform2f(r.uUvScale, bw / potW, bh / potH);
+    } else {
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, texture);
+      gl.uniform2f(r.uUvScale, 1, 1);
+    }
   } catch {
     // Sumber tekstur terkontaminasi (tainted) — mundur ke fallback CSS.
     canvas.remove();

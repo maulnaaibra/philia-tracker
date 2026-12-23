@@ -272,9 +272,6 @@ async function fetchSubsetFace(
       // or split the response into several faces: reject it so the caller
       // never feeds multiple font resources to the SVG image.
       if (blocks.length !== 1) return null;
-      const range = Array.from(chars)
-        .map((c) => `U+${(c.codePointAt(0) || 0).toString(16).toUpperCase()}`)
-        .join(',');
       const out: string[] = [];
       for (const block of blocks) {
         const m = block.match(/url\(\s*['"]?(https?:[^'")]+)['"]?\s*\)/i);
@@ -282,11 +279,14 @@ async function fetchSubsetFace(
         const data = await resolveUrlData(m[1]);
         if (!data) continue;
         let next = block.replace(m[0], `url("${data}")`);
-        // Google already ships a unicode-range listing the requested glyphs;
-        // only add one if a response ever omits it.
-        if (!/unicode-range\s*:/i.test(next)) {
-          next = next.replace(/\}\s*$/, `  unicode-range: ${range};\n}`);
-        }
+        // PENTING: buang unicode-range. Chrome memperlakukan @font-face
+        // ber-unicode-range sebagai face "sebagian": metrik baris vertikal
+        // dihitung beda (kotak inline 21px vs 27px di font penuh), sehingga
+        // semua glyph bergeser ~2-3px ke samping di dalam kolom dan teks
+        // terlihat ngegeter tepat saat halaman berubah jadi lembaran animasi.
+        // Tanpa unicode-range, glyph yang tidak ada di subset tetap fallback
+        // ke font berikutnya di stack (sudah diuji, bukan tofu).
+        next = next.replace(/\s*unicode-range\s*:\s*[^;]+;/i, '');
         out.push(next);
       }
       return out.length === 1 ? out[0] : null;
@@ -407,7 +407,8 @@ async function inlineCloneResources(clone: HTMLElement): Promise<void> {
  * getComputedStyle/getBoundingClientRect resolve against the real document.
  */
 export async function rasterizeSnapshot(
-  snapshot: HTMLElement
+  snapshot: HTMLElement,
+  pixelSize?: { width: number; height: number }
 ): Promise<HTMLCanvasElement | null> {
   let holder: HTMLDivElement | null = null;
   const dbg: Record<string, unknown> = { t: Date.now() };
@@ -419,15 +420,28 @@ export async function rasterizeSnapshot(
     document.body.appendChild(holder);
 
     const rect = snapshot.getBoundingClientRect();
-    const W = Math.round(rect.width);
-    const H = Math.round(rect.height);
+    // Pakai ukuran pecahan persis (bukan Math.round): wrapper snapshot
+    // 1332x550.656px, kalau viewBox dibulatkan ke 551 tinggi teks dikompresi
+    // ~0.5px di bawah relatif terhadap halaman live.
+    const W = rect.width;
+    const H = rect.height;
     if (W < 40 || H < 40) return null;
 
     // 1.5x is plenty for a texture that is only visible mid-turn (it is shaded
     // by the curl), while cutting raster/upload work ~45% vs DPR 2 on phones.
     const dpr = Math.min(1.5, Math.max(1, window.devicePixelRatio || 1));
-    const outW = Math.max(2, Math.round(W * dpr));
-    const outH = Math.max(2, Math.round(H * dpr));
+    // Pemanggil bisa meminta ukuran piksel persis sama dengan backing canvas
+    // WebGL (round(vpRect * dpr)). Kalau tekstur dan backing beda 1px, frame
+    // datar p=0 di-resample bilinear dan teks tampak bergeser/blur tepat saat
+    // halaman berubah jadi lembaran.
+    const outW = Math.max(
+      2,
+      Math.round(pixelSize?.width ?? W * dpr)
+    );
+    const outH = Math.max(
+      2,
+      Math.round(pixelSize?.height ?? H * dpr)
+    );
 
     const sortedChars = collectChars(snapshot.textContent || '');
     const [fontCss, baseCss] = await Promise.all([
