@@ -1617,7 +1617,8 @@ export async function searchYouTubeViaCompanion(
 export async function transcribeYouTubeWithGroqViaCompanion(
   videoId: string,
   lang: 'ja' | 'en' = 'ja',
-  groqApiKey?: string
+  groqApiKey?: string,
+  meta?: { title?: string; author?: string; durationSec?: number }
 ): Promise<TranscriptCue[]> {
   const baseUrl = (
     loadCompanionSettings().url || 'http://127.0.0.1:41937'
@@ -1643,10 +1644,12 @@ export async function transcribeYouTubeWithGroqViaCompanion(
     );
   }
   const cues = Array.isArray(data.cues) ? data.cues : [];
-  if (cues.length > 0) {
+  if (cues.length > 0 && meta?.title) {
     void saveYouTubeTranscriptToCloudCache({
       videoId,
-      title: `YouTube ${videoId}`,
+      title: meta.title,
+      author: meta.author || '',
+      durationSec: meta.durationSec || 0,
       languageCode: lang,
       isAuto: true,
       cues,

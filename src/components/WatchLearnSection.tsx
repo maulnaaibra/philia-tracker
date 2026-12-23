@@ -1501,7 +1501,12 @@ export const WatchLearnSection: React.FC = () => {
       const cues = await transcribeYouTubeWithGroqViaCompanion(
         activeVideo.videoId,
         prefs.lang,
-        groqApiKey
+        groqApiKey,
+        {
+          title: activeVideo.title,
+          author: activeVideo.author,
+          durationSec: activeVideo.durationSec || videoDurationSec,
+        }
       );
       if (cues.length === 0) {
         throw new Error('AI tidak menghasilkan baris transkrip.');
@@ -1526,7 +1531,7 @@ export const WatchLearnSection: React.FC = () => {
     } finally {
       setAiTranscribing(false);
     }
-  }, [activeVideo, groqApiKey, prefs.lang]);
+  }, [activeVideo, groqApiKey, prefs.lang, videoDurationSec]);
 
   const handlePasteClipboard = useCallback(async () => {
     try {
@@ -3281,6 +3286,29 @@ export const WatchLearnSection: React.FC = () => {
                       placeholder="gsk_... (disimpan lokal di browser ini)"
                       className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-2.5 py-1.5 text-[11px] outline-none focus:border-teal-500"
                     />
+                    {activeVideo && !activeVideo.videoId.startsWith('local-') && (
+                      <button
+                        type="button"
+                        disabled={aiTranscribing || !groqApiKey.trim()}
+                        onClick={() => void handleAiTranscribe()}
+                        className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 disabled:opacity-50 text-white text-[11px] font-bold px-3 py-1.5 cursor-pointer transition"
+                      >
+                        {aiTranscribing ? (
+                          <>
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            Menyinkronkan kata via AI...
+                          </>
+                        ) : (
+                          <>
+                            <Sparkles className="w-3.5 h-3.5" />
+                            Sinkronkan Kata Video Ini (AI)
+                          </>
+                        )}
+                      </button>
+                    )}
+                    <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-snug">
+                      Butuh Groq API Key gratis + Companion lokal aktif (<code className="text-[10px]">npm run tracker</code>). Hasil otomatis disimpan ke cache Supabase untuk semua pengguna HP &amp; PC.
+                    </p>
                   </div>
                 </details>
 
