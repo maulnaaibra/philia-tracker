@@ -365,10 +365,21 @@ export const AchievementsSection: React.FC<AchievementsSectionProps> = ({
         })}
       </div>
 
-      {/* Open Trophy Showcase Grid — bare logo only, zero wrapper/circle */}
+      {/* Open Trophy Showcase Grid — bare animated logos, zero wrapper/circle */}
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-x-5 gap-y-8 pt-2">
-        {visible.map((ach) => {
+        {visible.map((ach, idx) => {
           const theme = RARITY_THEMES[ach.rarity];
+          const animClass = !ach.unlocked
+            ? ''
+            : ach.icon === 'flame'
+              ? 'ach-anim-flicker'
+              : ach.icon === 'zap'
+                ? 'ach-anim-pulse'
+                : ach.icon === 'sparkles'
+                  ? 'ach-anim-twinkle'
+                  : ach.icon === 'headphones'
+                    ? 'ach-anim-beat'
+                    : 'ach-anim-float';
           return (
             <div
               key={ach.id}
@@ -378,10 +389,17 @@ export const AchievementsSection: React.FC<AchievementsSectionProps> = ({
               }`}
             >
               {/* Bare SVG logo — no circle, no plate, no ring */}
-              <div className="relative flex items-center justify-center w-20 h-20">
+              <div
+                style={
+                  ach.unlocked
+                    ? { animationDelay: `${-(idx % 7) * 0.42}s` }
+                    : undefined
+                }
+                className={`relative flex items-center justify-center w-20 h-20 ${animClass}`}
+              >
                 <FlatMedalIllustration
                   icon={ach.icon}
-                  className={`w-20 h-20 transition-transform duration-200 group-hover:scale-105 ${
+                  className={`w-20 h-20 transition-transform duration-200 group-hover:scale-110 ${
                     ach.unlocked ? '' : 'grayscale opacity-40'
                   }`}
                 />

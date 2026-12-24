@@ -3922,4 +3922,41 @@ html[data-theme="dark"] .yatsu-search-input:focus {
     transition: none !important;
     animation: none !important;
   }
+  .ach-anim-float,
+  .ach-anim-flicker,
+  .ach-anim-pulse,
+  .ach-anim-twinkle,
+  .ach-anim-beat {
+    animation: none !important;
+  }
 }
+
+/* Lightweight GPU-only animations for unlocked Achievement icons */
+@keyframes achFloat {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-4px); }
+}
+@keyframes achFlicker {
+  0%, 100% { transform: scale(1) rotate(-1.5deg); }
+  35% { transform: scale(1.06) rotate(1.5deg); }
+  70% { transform: scale(0.98) rotate(-1deg); }
+}
+@keyframes achPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.08); }
+}
+@keyframes achTwinkle {
+  0%, 100% { transform: scale(1) rotate(0deg); }
+  50% { transform: scale(1.07) rotate(6deg); }
+}
+@keyframes achBeat {
+  0%, 100% { transform: scale(1) translateY(0); }
+  25% { transform: scale(1.06) translateY(-2px); }
+  50% { transform: scale(0.98) translateY(0); }
+  75% { transform: scale(1.05) translateY(-1px); }
+}
+.ach-anim-float { animation: achFloat 3.4s ease-in-out infinite; }
+.ach-anim-flicker { animation: achFlicker 1.9s ease-in-out infinite; }
+.ach-anim-pulse { animation: achPulse 2.1s ease-in-out infinite; }
+.ach-anim-twinkle { animation: achTwinkle 3.2s ease-in-out infinite; }
+.ach-anim-beat { animation: achBeat 2.2s ease-in-out infinite; }
