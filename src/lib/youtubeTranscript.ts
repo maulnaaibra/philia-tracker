@@ -1756,7 +1756,65 @@ export async function fetchYouTubeTranscriptViaCompanion(
     };
   }
 
-  // 2) Fallback ke Companion lokal (jika sedang aktif di PC ini)
+  // 2) Fallback otomatis ke Home Server yt-dlp worker (CC/auto-CC YouTube asli,
+  // 0 kuota Groq, langsung tersimpan ke cache Supabase untuk semua pengguna!)
+  if (AI_SYNC_WORKER_URL) {
+    try {
+      const wRes = await fetch(
+        `${AI_SYNC_WORKER_URL}/youtube-transcript?videoId=${encodeURIComponent(
+          videoId
+        )}&lang=${encodeURIComponent(langCode)}`,
+        { signal: AbortSignal.timeout?.(22000) }
+      );
+      if (wRes.ok) {
+        const wData = (await wRes.json().catch(() => ({}))) as Partial<FetchTranscriptResponse> & {
+          cues?: Array<{
+            startMs: number;
+            durationMs: number;
+            text: string;
+            translation?: string;
+            words?: TranscriptWordTiming[];
+          }>;
+        };
+        if (wData?.ok && Array.isArray(wData.cues) && wData.cues.length > 0) {
+          return {
+            ok: true,
+            videoId: String(wData.videoId || videoId),
+            title: String(wData.title || `YouTube ${videoId}`),
+            author: String(wData.author || ''),
+            durationSec: Number(wData.durationSec || 0),
+            languageCode: String(wData.languageCode || langCode),
+            isAuto: Boolean(wData.isAuto),
+            availableTracks: Array.isArray(wData.availableTracks)
+              ? wData.availableTracks
+              : [],
+            cues: wData.cues.map((c, idx) => ({
+              id: `yt-${videoId}-${idx}-${c.startMs}`,
+              startMs: Math.max(0, Math.round(Number(c.startMs || 0))),
+              durationMs: Math.max(500, Math.round(Number(c.durationMs || 2500))),
+              text: String(c.text || ''),
+              ...(typeof c.translation === 'string' && c.translation.trim()
+                ? { translation: c.translation.trim() }
+                : {}),
+              ...(Array.isArray(c.words) && c.words.length > 0
+                ? {
+                    words: c.words.map((w) => ({
+                      text: String(w.text || ''),
+                      startMs: Math.max(0, Math.round(Number(w.startMs || 0))),
+                      endMs: Math.max(0, Math.round(Number(w.endMs || 0))),
+                    })),
+                  }
+                : {}),
+            })),
+          };
+        }
+      }
+    } catch {
+      // continue to local Companion fallback below
+    }
+  }
+
+  // 3) Fallback ke Companion lokal (jika sedang aktif di PC ini)
   const baseUrl = (
     loadCompanionSettings().url || 'http://127.0.0.1:41937'
   ).replace(/\/+$/, '');
@@ -1766,7 +1824,7 @@ export async function fetchYouTubeTranscriptViaCompanion(
 
   const res = await fetch(endpoint, {
     method: 'GET',
-    signal: AbortSignal.timeout?.(12000),
+    signal: AbortSignal.timeout?.(4000),
   });
   const data = (await res.json()) as Partial<FetchTranscriptResponse> & {
     error?: string;

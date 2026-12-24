@@ -120,9 +120,185 @@ async function verifySupabaseUser(req) {
   }
 }
 
-// Lightweight in-memory daily quota & global concurrency lock (1 job at a time).
+// Lightweight in-memory daily quota & global concurrency lock (1 AI job at a time).
 const userUsage = new Map(); // `${day}:${userId}` -> { count, lastMs }
 let activeJob = false;
+
+// Lightweight rate limit & negative cache for free yt-dlp caption fetches (0 Groq quota).
+const captionRateMap = new Map(); // ip -> number[] timestamps
+const noCaptionCache = new Map(); // `${videoId}:${lang}` -> expiresMs
+let activeCaptionJobs = 0;
+
+function checkCaptionRate(ip) {
+  const now = Date.now();
+  const prev = (captionRateMap.get(ip) || []).filter((t) => now - t < 60_000);
+  if (prev.length >= 12) return false;
+  prev.push(now);
+  captionRateMap.set(ip, prev);
+  if (captionRateMap.size > 500) {
+    for (const [k, arr] of captionRateMap.entries()) {
+      if (arr.every((t) => now - t >= 60_000)) captionRateMap.delete(k);
+    }
+  }
+  return true;
+}
+
+function parseJson3ToCues(videoId, json3) {
+  const events = Array.isArray(json3?.events) ? json3.events : [];
+  const cues = [];
+  const seen = new Set();
+
+  for (const ev of events) {
+    if (!ev || !Array.isArray(ev.segs) || ev.segs.length === 0) continue;
+    const baseStartMs = Math.max(0, Math.round(Number(ev.tStartMs || 0)));
+    const rawDurMs = Math.max(400, Math.round(Number(ev.dDurationMs || 2500)));
+    const segItems = [];
+    let fullText = '';
+
+    for (const seg of ev.segs) {
+      const piece = String(seg?.utf8 || '').replace(/\r?\n/g, ' ');
+      if (!piece) continue;
+      const offsetMs = Math.max(0, Math.round(Number(seg?.tOffsetMs || 0)));
+      fullText += piece;
+      const trimmedPiece = piece.trim();
+      if (trimmedPiece) {
+        segItems.push({
+          text: trimmedPiece,
+          startMs: baseStartMs + offsetMs,
+        });
+      }
+    }
+
+    const text = fullText.replace(/\s+/g, ' ').trim();
+    if (!text) continue;
+    const dedupeKey = `${baseStartMs}:${text}`;
+    if (seen.has(dedupeKey)) continue;
+    seen.add(dedupeKey);
+
+    const cueEndMs = baseStartMs + rawDurMs;
+    const words =
+      segItems.length > 1
+        ? segItems.map((w, idx) => {
+            const nextStart =
+              idx + 1 < segItems.length ? segItems[idx + 1].startMs : cueEndMs;
+            return {
+              text: w.text,
+              startMs: w.startMs,
+              endMs: Math.max(w.startMs + 80, nextStart),
+            };
+          })
+        : undefined;
+
+    cues.push({
+      id: `yt-${videoId}-${cues.length}-${baseStartMs}`,
+      startMs: baseStartMs,
+      durationMs: rawDurMs,
+      text,
+      ...(words ? { words } : {}),
+    });
+  }
+
+  cues.sort((a, b) => a.startMs - b.startMs);
+  return cues;
+}
+
+async function fetchCaptionsViaYtDlp(videoId, langPref) {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'philia-cap-'));
+  try {
+    const ytUrl = `https://www.youtube.com/watch?v=${videoId}`;
+    const subLangs =
+      langPref === 'en' ? 'en,en-orig,en-US,en-GB' : `${langPref},${langPref}-orig`;
+
+    await runCmd('yt-dlp', [
+      '--no-playlist',
+      '--no-warnings',
+      '--ignore-errors',
+      '--skip-download',
+      '--write-subs',
+      '--write-auto-subs',
+      '--write-info-json',
+      '--sub-format',
+      'json3',
+      '--sub-langs',
+      subLangs,
+      '--socket-timeout',
+      '12',
+      '-o',
+      path.join(tmpDir, 'cap'),
+      ytUrl,
+    ]).catch(() => {});
+
+    const files = fs.readdirSync(tmpDir);
+    let title = `YouTube ${videoId}`;
+    let author = '';
+    let durationSec = 0;
+    let infoJson = null;
+
+    const infoFile = files.find((f) => f.endsWith('.info.json'));
+    if (infoFile) {
+      try {
+        infoJson = JSON.parse(
+          fs.readFileSync(path.join(tmpDir, infoFile), 'utf8')
+        );
+        if (infoJson?.title) title = String(infoJson.title).trim();
+        if (infoJson?.uploader || infoJson?.channel) {
+          author = String(infoJson.uploader || infoJson.channel).trim();
+        }
+        durationSec = Math.max(0, Math.round(Number(infoJson?.duration || 0)));
+      } catch {
+        // ignore info parse failure
+      }
+    }
+
+    const json3Files = files.filter((f) => f.endsWith('.json3'));
+    if (json3Files.length === 0) {
+      return {
+        ok: false,
+        title,
+        author,
+        durationSec,
+        cues: [],
+        isAuto: false,
+        languageCode: langPref,
+      };
+    }
+
+    // Prefer exact langPref file over -orig / regional variants
+    const preferredOrder = [
+      `cap.${langPref}.json3`,
+      `cap.${langPref}-orig.json3`,
+      ...json3Files,
+    ];
+    const pickedFile = preferredOrder.find((name) => json3Files.includes(name));
+    const parsed = JSON.parse(
+      fs.readFileSync(path.join(tmpDir, pickedFile), 'utf8')
+    );
+    const cues = parseJson3ToCues(videoId, parsed);
+    const manualSubs = infoJson?.subtitles || {};
+    const hasManual = Object.keys(manualSubs).some(
+      (k) => k === langPref || k.startsWith(`${langPref}-`)
+    );
+    const isAuto = !hasManual;
+
+    return {
+      ok: cues.length > 0,
+      videoId,
+      title,
+      author,
+      durationSec,
+      languageCode: langPref,
+      isAuto,
+      availableTracks: [],
+      cues,
+    };
+  } finally {
+    try {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    } catch {
+      // ignore cleanup
+    }
+  }
+}
 
 function checkQuota(userId) {
   const day = new Date().toISOString().slice(0, 10);
@@ -368,10 +544,87 @@ const server = http.createServer(async (req, res) => {
       ok: true,
       groqConfigured: Boolean(GROQ_API_KEY),
       busy: activeJob,
+      captionBusy: activeCaptionJobs,
       dailyLimitPerUser: DAILY_LIMIT_PER_USER,
       maxVideoSec: MAX_VIDEO_SEC,
       novelStorage: fs.existsSync(NOVEL_STORAGE_ROOT),
     });
+    return;
+  }
+
+  // Free yt-dlp YouTube CC/auto-CC fetcher (0 Groq quota, auto-caches to Supabase)
+  if (req.method === 'GET' && reqPath === '/youtube-transcript') {
+    const u = new URL(req.url || '/', `http://127.0.0.1:${PORT}`);
+    const videoId = String(u.searchParams.get('videoId') || '').trim();
+    const langPref = String(u.searchParams.get('lang') || 'ja')
+      .slice(0, 2)
+      .toLowerCase();
+    if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) {
+      sendJson(req, res, 400, { ok: false, error: 'videoId tidak valid.' });
+      return;
+    }
+    const negKey = `${videoId}:${langPref}`;
+    const negExp = noCaptionCache.get(negKey) || 0;
+    if (negExp > Date.now()) {
+      sendJson(req, res, 404, {
+        ok: false,
+        error: 'Video ini belum punya subtitle/CC YouTube.',
+      });
+      return;
+    }
+    const clientIp = String(
+      req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'anon'
+    )
+      .split(',')[0]
+      .trim();
+    if (!checkCaptionRate(clientIp)) {
+      sendJson(req, res, 429, {
+        ok: false,
+        error: 'Terlalu banyak permintaan subtitle. Tunggu sebentar.',
+      });
+      return;
+    }
+    if (activeCaptionJobs >= 3) {
+      sendJson(req, res, 429, {
+        ok: false,
+        error: 'Server sedang mengambil subtitle video lain. Coba sebentar lagi.',
+      });
+      return;
+    }
+    activeCaptionJobs += 1;
+    try {
+      const cap = await fetchCaptionsViaYtDlp(videoId, langPref);
+      if (!cap.ok || cap.cues.length === 0) {
+        noCaptionCache.set(negKey, Date.now() + 10 * 60_000);
+        sendJson(req, res, 404, {
+          ok: false,
+          error: 'Video ini belum punya subtitle/CC YouTube.',
+        });
+        return;
+      }
+      // Cache to Supabase so everyone gets instant loads next time!
+      void saveToSupabaseCache({
+        videoId: cap.videoId,
+        title: cap.title,
+        author: cap.author,
+        durationSec: cap.durationSec,
+        lang: langPref,
+        isAuto: cap.isAuto,
+        cues: cap.cues,
+      });
+      sendJson(req, res, 200, {
+        ok: true,
+        engine: 'yt-dlp-worker',
+        ...cap,
+      });
+    } catch (err) {
+      sendJson(req, res, 502, {
+        ok: false,
+        error: String(err?.message || err).slice(0, 200),
+      });
+    } finally {
+      activeCaptionJobs -= 1;
+    }
     return;
   }
 
