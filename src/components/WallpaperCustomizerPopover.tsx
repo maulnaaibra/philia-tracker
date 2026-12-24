@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   CheckCircle2,
   Image as ImageIcon,
@@ -804,7 +805,9 @@ export const WallpaperNavbarButton: React.FC = () => {
         <span className="hidden sm:inline">Tema &amp; BG</span>
       </button>
 
-      {open && (
+      {open &&
+        typeof document !== 'undefined' &&
+        createPortal(
         <>
           <div
             className="fixed inset-0 z-[90]"
@@ -862,7 +865,8 @@ export const WallpaperNavbarButton: React.FC = () => {
 
             <AppearanceControlsContent compact />
           </div>
-        </>
+        </>,
+        document.body
       )}
     </div>
   );

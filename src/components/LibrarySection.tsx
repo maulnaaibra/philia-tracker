@@ -467,8 +467,6 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
   const [importMenuOpen, setImportMenuOpen] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [openCardMenuKey, setOpenCardMenuKey] = useState<string | null>(null);
-  const toolbarRef = useRef<HTMLDivElement | null>(null);
-
   const { items: allCatalogItems } = useCatalog<SheetCatalogItem>(
     subTab === 'watchlist'
   );
@@ -487,12 +485,13 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
 
   useEffect(() => {
     if (!importMenuOpen && !moreMenuOpen && !openCardMenuKey) return;
-    const onPointerDown = (e: MouseEvent) => {
+    const onPointerDown = (e: PointerEvent) => {
       const target = e.target as Node | null;
-      if (target && toolbarRef.current?.contains(target)) return;
+      if (!target) return;
       if (
         target instanceof Element &&
-        target.closest('[data-card-menu-root="true"]')
+        (target.closest('[data-library-menu-root="true"]') ||
+          target.closest('[data-card-menu-root="true"]'))
       ) {
         return;
       }
@@ -507,10 +506,10 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
         setOpenCardMenuKey(null);
       }
     };
-    window.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('keydown', onKeyDown);
     return () => {
-      window.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('keydown', onKeyDown);
     };
   }, [importMenuOpen, moreMenuOpen, openCardMenuKey]);
@@ -1090,7 +1089,6 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
 
       {/* YATSU-STYLE FLOATING PILL TOP TOOLBAR */}
       <div
-        ref={toolbarRef}
         className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2.5 pt-0.5"
       >
         <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 max-w-full">
@@ -1164,7 +1162,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
 
         {/* Right Floating Action Pill Group */}
         <div className="yatsu-pill-tray rounded-full p-1 inline-flex items-center gap-0.5 relative shrink-0">
-          <div className="relative">
+          <div className="relative" data-library-menu-root="true">
             <button
               type="button"
               data-testid="library-import-menu-btn"
@@ -1271,7 +1269,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
             )}
           </button>
 
-          <div className="relative">
+          <div className="relative" data-library-menu-root="true">
             <button
               type="button"
               onClick={() => {
@@ -1626,7 +1624,6 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
               return (
                 <div
                   key={sb.storageKey}
-                  data-card-menu-root="true"
                   className="animate-book-card group relative flex flex-col gap-2"
                   style={{ animationDelay: `${Math.min(idx, 9) * 35}ms` }}
                 >
@@ -1735,6 +1732,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                   {/* Top-right ⋮ quick actions trigger */}
                   <button
                     type="button"
+                    data-card-menu-root="true"
                     onClick={(e) => {
                       e.stopPropagation();
                       setOpenCardMenuKey(menuOpen ? null : sb.storageKey);
@@ -1746,7 +1744,10 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                   </button>
 
                   {menuOpen && (
-                    <div className="yatsu-popover animate-scale-in absolute right-1 top-10 w-48 rounded-2xl p-1.5 z-30 space-y-0.5">
+                    <div
+                      data-card-menu-root="true"
+                      className="yatsu-popover animate-scale-in absolute right-1 top-10 w-48 rounded-2xl p-1.5 z-30 space-y-0.5"
+                    >
                       <button
                         type="button"
                         onClick={() => {
