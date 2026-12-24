@@ -449,13 +449,21 @@ export const WatchLearnSection: React.FC = () => {
   const [dictSettingsOpen, setDictSettingsOpen] = useState(false);
   const [pasteOpen, setPasteOpen] = useState(false);
 
-  // Lock background page scroll while modal overlay is open
+  // Lock background page scroll (both <html> and <body>) while modal overlay is open
   useEffect(() => {
     if (!dictSettingsOpen && !pasteOpen) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    const html = document.documentElement;
+    const body = document.body;
+    const prevHtmlOverflow = html.style.overflow;
+    const prevBodyOverflow = body.style.overflow;
+    const prevHtmlOverscroll = html.style.overscrollBehavior;
+    html.style.overflow = 'hidden';
+    body.style.overflow = 'hidden';
+    html.style.overscrollBehavior = 'none';
     return () => {
-      document.body.style.overflow = prevOverflow;
+      html.style.overflow = prevHtmlOverflow;
+      body.style.overflow = prevBodyOverflow;
+      html.style.overscrollBehavior = prevHtmlOverscroll;
     };
   }, [dictSettingsOpen, pasteOpen]);
   const [pasteText, setPasteText] = useState('');
@@ -5253,7 +5261,10 @@ export const WatchLearnSection: React.FC = () => {
         createPortal(
           <div
             onClick={() => setDictSettingsOpen(false)}
-            className="fixed inset-0 z-[270] bg-black/75 flex items-center justify-center p-4 overscroll-contain"
+            onWheel={(e) => {
+              if (e.target === e.currentTarget) e.stopPropagation();
+            }}
+            className="fixed inset-0 z-[270] bg-black/75 flex items-center justify-center p-4 overscroll-none"
           >
             <div
               onClick={(e) => e.stopPropagation()}
