@@ -2104,27 +2104,44 @@ function trimQueryChunk(raw: string): string {
   return out;
 }
 
-async function getBucketsByKey<T>(
+async function getBucketsByKeysBatch<T>(
   db: IDBDatabase,
   storeName: string,
-  key: string
-): Promise<T[]> {
-  return await new Promise<T[]>((resolve) => {
+  keys: string[]
+): Promise<Array<{ key: string; rows: T[] }>> {
+  if (keys.length === 0) return [];
+  return await new Promise<Array<{ key: string; rows: T[] }>>((resolve) => {
     try {
       const tx = db.transaction(storeName, 'readonly');
       const idx = tx.objectStore(storeName).index('by_k');
-      const req = idx.getAll(IDBKeyRange.only(key));
-      req.onsuccess = () => resolve((req.result as T[]) ?? []);
-      req.onerror = () => resolve([]);
+      const results: Array<{ key: string; rows: T[] }> = keys.map((key) => ({
+        key,
+        rows: [],
+      }));
+      let remaining = keys.length;
+      const done = () => {
+        remaining -= 1;
+        if (remaining === 0) resolve(results);
+      };
+      keys.forEach((key, i) => {
+        const req = idx.getAll(IDBKeyRange.only(key));
+        req.onsuccess = () => {
+          results[i].rows = (req.result as T[]) ?? [];
+          done();
+        };
+        req.onerror = done;
+      });
+      tx.onerror = () => resolve(results);
+      tx.onabort = () => resolve(results);
     } catch {
-      resolve([]);
+      resolve(keys.map((key) => ({ key, rows: [] })));
     }
   });
 }
 
 export async function lookupWordInDictionaries(
   rawText: string,
-  opts?: { maxResults?: number; exactOnly?: boolean }
+  opts?: { maxResults?: number; exactOnly?: boolean; skipMeta?: boolean }
 ): Promise<DictLookupResult> {
   const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
   const queryText = trimQueryChunk(rawText);
@@ -2174,11 +2191,10 @@ export async function lookupWordInDictionaries(
   }
 
   const uniqueKeys = Array.from(termToMatches.keys()).slice(0, 72);
-  const fetched = await Promise.all(
-    uniqueKeys.map(async (key) => ({
-      key,
-      rows: await getBucketsByKey<TermBucketRow>(db, STORE_TERMS, key),
-    }))
+  const fetched = await getBucketsByKeysBatch<TermBucketRow>(
+    db,
+    STORE_TERMS,
+    uniqueKeys
   );
 
   const collected: DictLookupEntry[] = [];
@@ -2251,14 +2267,14 @@ export async function lookupWordInDictionaries(
   const topEntries = collected.slice(0, maxResults);
 
   // Enrich top entries with pitch accent & frequency metadata from enabled meta dicts
-  const hasEnabledMetaDict = enabledDicts.some((d) => d.metaCount > 0);
+  const hasEnabledMetaDict =
+    !opts?.skipMeta && enabledDicts.some((d) => d.metaCount > 0);
   if (hasEnabledMetaDict && topEntries.length > 0) {
     const metaKeys = Array.from(new Set(topEntries.map((e) => e.expression))).slice(0, 16);
-    const metaResults = await Promise.all(
-      metaKeys.map(async (key) => ({
-        key,
-        rows: await getBucketsByKey<MetaBucketRow>(db, STORE_META, key),
-      }))
+    const metaResults = await getBucketsByKeysBatch<MetaBucketRow>(
+      db,
+      STORE_META,
+      metaKeys
     );
     const metaByKey = new Map<string, CompactMetaEntry[]>();
     for (const mr of metaResults) {

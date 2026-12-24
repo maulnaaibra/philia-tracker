@@ -1708,25 +1708,33 @@ export const WatchLearnSection: React.FC = () => {
   }, [activeVideo, transcriptQuery]);
 
   // Resolve missing kanji readings from installed Jitendex JP-ID dictionary
-  // (covers 200,000+ words missing from the tiny core lexicon, including
-  // conjugated forms and bare kanji stems before okurigana).
+  // using a small sequential batch (max 12 words, skipMeta: true, keyed on
+  // cueStructureKey) so playback NEVER slams IndexedDB with thousands of
+  // concurrent transactions or gets canceled by batch-translate state updates.
   useEffect(() => {
-    if (!prefs.showFurigana || !isJitendexReady || !activeVideo || activeVideo.cues.length === 0) {
+    const vid = activeVideoRef.current;
+    if (
+      !prefs.showFurigana ||
+      !isJitendexReady ||
+      !cueStructureKey ||
+      !vid ||
+      vid.cues.length === 0
+    ) {
       return;
     }
+    const targetVideoId = vid.videoId;
     const anchor = activeCueIndex >= 0 ? activeCueIndex : 0;
-    const start = Math.max(0, anchor - 20);
-    const end = Math.min(activeVideo.cues.length, anchor + 40);
+    const start = Math.max(0, anchor - 2);
+    const end = Math.min(vid.cues.length, anchor + 14);
     const pending = new Map<string, string>();
     for (let i = start; i < end; i += 1) {
-      const toks = tokenizedCues.get(activeVideo.cues[i].id) ?? [];
+      const toks = tokenizedCues.get(vid.cues[i].id) ?? [];
       for (let j = 0; j < toks.length; j += 1) {
         const tok = toks[j];
         if (!tok.isWord || !hasKanji(tok.surface)) continue;
         if (tok.reading !== tok.surface) continue;
         if (dictReadingAttemptedRef.current.has(tok.surface)) continue;
 
-        let nextHira = '';
         if (!pending.has(tok.surface)) {
           // Capture trailing okurigana when Segmenter splits a bare stem (e.g. 帰 + って, 離 + さないで)
           let combinedTail = '';
@@ -1737,114 +1745,126 @@ export const WatchLearnSection: React.FC = () => {
             combinedTail += nt.surface;
             if (combinedTail.length >= 6) break;
           }
-          nextHira = combinedTail;
-          pending.set(tok.surface, nextHira);
+          pending.set(tok.surface, combinedTail);
         }
-        if (pending.size >= 80) break;
+        if (pending.size >= 12) break;
       }
-      if (pending.size >= 80) break;
+      if (pending.size >= 12) break;
     }
     if (pending.size === 0) return;
-    let cancelled = false;
     for (const s of pending.keys()) dictReadingAttemptedRef.current.add(s);
 
     void (async () => {
       const found: Record<string, string> = {};
-      await Promise.all(
-        Array.from(pending.entries()).map(async ([surface, nextHira]) => {
-          try {
-            // 1) Try bare-kanji stem + trailing okurigana first ONLY if surface is
-            //    pure kanji and the combined form deinflects to a longer lemma (e.g. 帰って -> 帰る).
-            if (nextHira && !/[\u3040-\u309F\u30A0-\u30FF]/.test(surface)) {
-              const combined = surface + nextHira;
-              const stemRes = await lookupWordInDictionaries(combined, {
-                maxResults: 3,
-                exactOnly: true,
-              });
-              for (const entry of stemRes.entries) {
-                if (!entry?.expression || !entry.reading) continue;
-                if (entry.expression === surface || entry.expression === combined) continue;
-                const derivedCombined = deriveSurfaceReading(
-                  combined,
-                  entry.expression,
-                  entry.reading
+      const entries = Array.from(pending.entries());
+      for (let idx = 0; idx < entries.length; idx += 1) {
+        if (activeVideoIdRef.current !== targetVideoId) return;
+        const [surface, nextHira] = entries[idx];
+        try {
+          let resolved: string | null = null;
+          // 1) Bare-kanji stem + trailing okurigana (e.g. 帰って -> 帰る).
+          if (nextHira && !/[\u3040-\u309F\u30A0-\u30FF]/.test(surface)) {
+            const combined = surface + nextHira;
+            const stemRes = await lookupWordInDictionaries(combined, {
+              maxResults: 3,
+              exactOnly: true,
+              skipMeta: true,
+            });
+            for (const entry of stemRes.entries) {
+              if (!entry?.expression || !entry.reading) continue;
+              if (entry.expression === surface || entry.expression === combined) continue;
+              const derivedCombined = deriveSurfaceReading(
+                combined,
+                entry.expression,
+                entry.reading
+              );
+              if (
+                derivedCombined &&
+                derivedCombined.endsWith(nextHira) &&
+                derivedCombined.length > nextHira.length
+              ) {
+                resolved = derivedCombined.slice(
+                  0,
+                  derivedCombined.length - nextHira.length
                 );
-                if (
-                  derivedCombined &&
-                  derivedCombined.endsWith(nextHira) &&
-                  derivedCombined.length > nextHira.length
-                ) {
-                  found[surface] = derivedCombined.slice(
-                    0,
-                    derivedCombined.length - nextHira.length
-                  );
-                  return;
-                }
+                break;
               }
             }
+          }
 
-            // 2) Exact or deinflected lookup on surface itself (e.g. 雑談, 思って, 食べました).
+          // 2) Exact or deinflected lookup on surface itself.
+          if (!resolved) {
             const res = await lookupWordInDictionaries(surface, {
               maxResults: 3,
               exactOnly: true,
+              skipMeta: true,
             });
             for (const entry of res.entries) {
               if (!entry?.expression || !entry.reading) continue;
               if (entry.expression === surface) {
                 const hira = katakanaToHiragana(entry.reading).trim();
                 if (hira && hira !== surface) {
-                  found[surface] = hira;
-                  return;
+                  resolved = hira;
+                  break;
                 }
               }
             }
-            for (const entry of res.entries) {
-              if (!entry?.expression || !entry.reading) continue;
-              const derived = deriveSurfaceReading(
-                surface,
-                entry.expression,
-                entry.reading
-              );
-              if (derived) {
-                found[surface] = derived;
-                return;
-              }
-            }
-            // 3) Honorific prefix fallback (e.g. ご視聴 -> ご + 視聴, お仕事 -> お + 仕事).
-            if (
-              (surface.startsWith('ご') || surface.startsWith('お')) &&
-              surface.length >= 2 &&
-              hasKanji(surface.slice(1))
-            ) {
-              const base = surface.slice(1);
-              const baseRes = await lookupWordInDictionaries(base, {
-                maxResults: 2,
-                exactOnly: true,
-              });
-              for (const entry of baseRes.entries) {
-                if (entry?.expression === base && entry.reading) {
-                  const hira = katakanaToHiragana(entry.reading).trim();
-                  if (hira && hira !== base) {
-                    found[surface] = `${surface[0]}${hira}`;
-                    return;
-                  }
+            if (!resolved) {
+              for (const entry of res.entries) {
+                if (!entry?.expression || !entry.reading) continue;
+                const derived = deriveSurfaceReading(
+                  surface,
+                  entry.expression,
+                  entry.reading
+                );
+                if (derived) {
+                  resolved = derived;
+                  break;
                 }
               }
             }
-          } catch {
-            // ignore single-word lookup failure
           }
-        })
-      );
-      if (!cancelled && Object.keys(found).length > 0) {
+
+          // 3) Honorific prefix fallback (e.g. ご視聴 -> ご + 視聴, お仕事 -> お + 仕事).
+          if (
+            !resolved &&
+            (surface.startsWith('ご') || surface.startsWith('お')) &&
+            surface.length >= 2 &&
+            hasKanji(surface.slice(1))
+          ) {
+            const base = surface.slice(1);
+            const baseRes = await lookupWordInDictionaries(base, {
+              maxResults: 2,
+              exactOnly: true,
+              skipMeta: true,
+            });
+            for (const entry of baseRes.entries) {
+              if (entry?.expression === base && entry.reading) {
+                const hira = katakanaToHiragana(entry.reading).trim();
+                if (hira && hira !== base) {
+                  resolved = `${surface[0]}${hira}`;
+                  break;
+                }
+              }
+            }
+          }
+          if (resolved) found[surface] = resolved;
+        } catch {
+          // ignore single-word lookup failure
+        }
+        // Yield briefly between words so video clock ticks always run on time.
+        if (idx < entries.length - 1) {
+          await new Promise((r) => window.setTimeout(r, 16));
+        }
+      }
+      if (
+        activeVideoIdRef.current === targetVideoId &&
+        Object.keys(found).length > 0
+      ) {
         setDictReadingMap((prev) => ({ ...prev, ...found }));
       }
     })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [activeVideo, activeCueIndex, tokenizedCues, prefs.showFurigana, isJitendexReady]);
+  }, [cueStructureKey, activeCueIndex, tokenizedCues, prefs.showFurigana, isJitendexReady]);
 
   const handleLoadYouTube = useCallback(
     async (raw?: string, overrideLang?: string) => {

@@ -323,21 +323,28 @@ function loadTransCache(): Record<string, string> {
   return transCache;
 }
 
+let transCachePersistTimer: number | null = null;
+
 function persistTransCache(): void {
   if (!transCache) return;
-  try {
-    const keys = Object.keys(transCache);
-    if (keys.length > 1500) {
-      const trimmed: Record<string, string> = {};
-      for (const k of keys.slice(-1000)) {
-        trimmed[k] = transCache[k];
+  if (transCachePersistTimer !== null) return;
+  transCachePersistTimer = window.setTimeout(() => {
+    transCachePersistTimer = null;
+    if (!transCache) return;
+    try {
+      const keys = Object.keys(transCache);
+      if (keys.length > 1500) {
+        const trimmed: Record<string, string> = {};
+        for (const k of keys.slice(-1000)) {
+          trimmed[k] = transCache[k];
+        }
+        transCache = trimmed;
       }
-      transCache = trimmed;
+      localStorage.setItem(JA_ID_TRANS_CACHE_KEY, JSON.stringify(transCache));
+    } catch {
+      // ignore
     }
-    localStorage.setItem(JA_ID_TRANS_CACHE_KEY, JSON.stringify(transCache));
-  } catch {
-    // ignore
-  }
+  }, 2000);
 }
 
 const JP_CHAR_RE = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff]/;
