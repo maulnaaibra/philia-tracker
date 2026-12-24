@@ -365,107 +365,124 @@ export const AchievementsSection: React.FC<AchievementsSectionProps> = ({
         })}
       </div>
 
-      {/* Trophy Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+      {/* Open Trophy Showcase Grid (no boxy cards — real sculpted medallions) */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-x-5 gap-y-8 pt-2">
         {visible.map((ach) => {
           const theme = RARITY_THEMES[ach.rarity];
           return (
             <div
               key={ach.id}
-              style={
+              title={ach.description}
+              className={`group flex flex-col items-center text-center transition-all duration-200 ${
                 ach.unlocked
-                  ? { boxShadow: `0 6px 24px -14px ${theme.glow}` }
-                  : undefined
-              }
-              className={`group card-pro rounded-2xl p-4 flex flex-col justify-between gap-4 transition-all duration-200 ${
-                ach.unlocked
-                  ? 'hover:-translate-y-0.5'
-                  : 'opacity-80 hover:opacity-100'
+                  ? 'hover:-translate-y-1'
+                  : 'opacity-70 hover:opacity-100'
               }`}
             >
-              <div className="flex items-start gap-3.5">
-                {/* Illustrated Medallion */}
+              {/* Sculpted Circular Medallion */}
+              <div className="relative flex items-center justify-center">
+                {ach.unlocked && (
+                  <div
+                    className="absolute inset-0 rounded-full blur-xl opacity-45 group-hover:opacity-75 transition-opacity pointer-events-none"
+                    style={{ backgroundColor: theme.ring }}
+                  />
+                )}
+                {/* Progress ring framing the medal */}
+                <svg
+                  viewBox="0 0 100 100"
+                  className="w-24 h-24 -rotate-90 drop-shadow-md"
+                >
+                  <circle
+                    cx="50"
+                    cy="50"
+                    r="44"
+                    fill="none"
+                    stroke="currentColor"
+                    className="text-slate-300/60 dark:text-slate-800"
+                    strokeWidth="5"
+                  />
+                  <circle
+                    cx="50"
+                    cy="50"
+                    r="44"
+                    fill="none"
+                    stroke={ach.unlocked ? theme.ring : 'var(--app-accent-primary, #38bdf8)'}
+                    strokeWidth="5"
+                    strokeLinecap="round"
+                    strokeDasharray={2 * Math.PI * 44}
+                    strokeDashoffset={
+                      2 * Math.PI * 44 * (1 - Math.min(100, Math.max(0, ach.progressPct)) / 100)
+                    }
+                    className="transition-all duration-500"
+                  />
+                </svg>
+
+                {/* Inner round emblem */}
                 <div
                   style={
                     ach.unlocked
                       ? { borderColor: theme.ring }
                       : undefined
                   }
-                  className={`relative w-16 h-16 shrink-0 rounded-2xl bg-gradient-to-br ${theme.plate} border-2 flex items-center justify-center transition-transform duration-200 ${
+                  className={`absolute w-[74px] h-[74px] rounded-full bg-gradient-to-br ${theme.plate} border-2 flex items-center justify-center transition-transform duration-200 group-hover:scale-105 ${
                     ach.unlocked
-                      ? 'group-hover:scale-105'
-                      : 'border-slate-300/60 dark:border-slate-700 grayscale-[0.85] opacity-70'
+                      ? 'shadow-inner'
+                      : 'border-slate-300/50 dark:border-slate-700 grayscale-[0.9] opacity-75'
                   }`}
                 >
                   <FlatMedalIllustration icon={ach.icon} className="w-11 h-11" />
-                  <span
-                    style={
-                      ach.unlocked
-                        ? { backgroundColor: theme.ring }
-                        : undefined
-                    }
-                    className={`absolute -bottom-1.5 -right-1.5 w-5 h-5 rounded-full flex items-center justify-center ring-2 ring-white dark:ring-slate-900 ${
-                      ach.unlocked
-                        ? 'text-white'
-                        : 'bg-slate-400 dark:bg-slate-700 text-white'
-                    }`}
-                  >
-                    {ach.unlocked ? (
-                      <Check className="w-3 h-3 stroke-[3]" />
-                    ) : (
-                      <Lock className="w-2.5 h-2.5" />
-                    )}
-                  </span>
                 </div>
 
-                {/* Title & Description */}
-                <div className="min-w-0 flex-1 pt-0.5">
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <span
-                      className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${theme.badgeBg} ${theme.badgeText}`}
-                    >
-                      {theme.label}
-                    </span>
-                    {ach.level && (
-                      <span className="text-[10px] font-bold font-mono text-amber-700 dark:text-amber-300">
-                        Lv.{ach.level}
-                      </span>
-                    )}
-                  </div>
-                  <h4 className="font-bold text-sm text-slate-900 dark:text-white leading-snug mt-1.5">
-                    {ach.title}
-                  </h4>
-                  <p className="text-[11.5px] text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
-                    {ach.description}
-                  </p>
-                </div>
+                {/* Status pip */}
+                <span
+                  style={ach.unlocked ? { backgroundColor: theme.ring } : undefined}
+                  className={`absolute bottom-0.5 right-1 w-6 h-6 rounded-full flex items-center justify-center ring-2 ring-white dark:ring-slate-950 shadow-sm ${
+                    ach.unlocked
+                      ? 'text-white'
+                      : 'bg-slate-400 dark:bg-slate-700 text-white'
+                  }`}
+                >
+                  {ach.unlocked ? (
+                    <Check className="w-3.5 h-3.5 stroke-[3]" />
+                  ) : (
+                    <Lock className="w-3 h-3" />
+                  )}
+                </span>
               </div>
 
-              {/* Clean Progress Footer */}
-              <div className="space-y-1.5 pt-2 border-t border-slate-100 dark:border-slate-800/80">
-                <div className="flex items-center justify-between text-[11px] font-mono">
-                  <span className="text-slate-500 dark:text-slate-400">
-                    {ach.currentLabel} / {ach.targetLabel}
-                  </span>
+              {/* Label directly on canvas */}
+              <div className="mt-3 space-y-1 max-w-[170px]">
+                <div className="flex items-center justify-center gap-1.5">
                   <span
-                    style={{ color: ach.unlocked ? theme.ring : undefined }}
-                    className={`font-bold ${
-                      ach.unlocked ? '' : 'text-slate-500 dark:text-slate-400'
-                    }`}
+                    className={`text-[9.5px] font-bold uppercase tracking-wider ${theme.badgeText}`}
                   >
-                    {ach.unlocked ? 'Tercapai' : `${ach.progressPct}%`}
+                    {theme.label}
                   </span>
+                  {ach.level && (
+                    <span className="text-[9.5px] font-bold font-mono text-amber-600 dark:text-amber-300">
+                      · Lv.{ach.level}
+                    </span>
+                  )}
                 </div>
-                <div className="h-2 rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden">
-                  <div
-                    className="h-full rounded-full animate-bar transition-all duration-500"
-                    style={{
-                      width: `${ach.progressPct}%`,
-                      backgroundColor: ach.unlocked
-                        ? theme.ring
-                        : 'var(--app-accent-primary, #38bdf8)',
-                    }}
-                  />
+                <h4 className="font-bold text-[13px] text-slate-900 dark:text-white leading-snug">
+                  {ach.title}
+                </h4>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug line-clamp-2">
+                  {ach.description}
+                </p>
+                <div
+                  className="pt-0.5 text-[10.5px] font-mono font-semibold"
+                  style={{
+                    color: ach.unlocked ? theme.ring : undefined,
+                  }}
+                >
+                  {ach.unlocked ? (
+                    <span>{ach.targetLabel}</span>
+                  ) : (
+                    <span className="text-slate-400 dark:text-slate-500">
+                      {ach.currentLabel} / {ach.targetLabel} ({ach.progressPct}%)
+                    </span>
+                  )}
                 </div>
               </div>
             </div>
