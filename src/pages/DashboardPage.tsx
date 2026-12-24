@@ -3999,7 +3999,7 @@ export const DashboardPage: React.FC = () => {
             {(
               [
                 { id: 'overview', label: t('nav.overview'), icon: LayoutDashboard },
-                { id: 'leaderboard', label: t('nav.leaderboard'), icon: Trophy },
+                { id: 'watch', label: 'Video Immersion', icon: Clapperboard },
                 { id: 'library', label: t('nav.library'), icon: Library },
                 { id: 'catalog', label: t('nav.catalog'), icon: Compass },
               ] as const
@@ -4026,7 +4026,15 @@ export const DashboardPage: React.FC = () => {
                   >
                     <item.icon className="w-4 h-4" />
                   </div>
-                  <span>{item.label}</span>
+                  <span
+                    className={
+                      item.id === 'watch'
+                        ? 'whitespace-nowrap text-[9px] tracking-tight'
+                        : undefined
+                    }
+                  >
+                    {item.label}
+                  </span>
                 </button>
               );
             })}
