@@ -80,7 +80,6 @@ import {
   getYouTubeThumbnailUrl,
   listCachedYouTubeVideos,
   loadFavoriteChannels,
-  loadGroqApiKey,
   loadSavedSentences,
   loadWatchHistory,
   loadWatchPracticeLog,
@@ -377,9 +376,7 @@ export const WatchLearnSection: React.FC = () => {
     top: number;
     left: number;
   } | null>(null);
-  const [groqApiKey, setGroqApiKey] = useState<string>(() =>
-    typeof window !== 'undefined' ? loadGroqApiKey() : ''
-  );
+  const [groqApiKey] = useState<string>('');
   const initialFeedLoadedRef = useRef(false);
   const lastRandomQueryRef = useRef('');
   const cloudCatalogRef = useRef<Partial<Record<'ja' | 'en', YouTubeSearchResult[]>>>({});
@@ -1425,6 +1422,41 @@ export const WatchLearnSection: React.FC = () => {
       shuffle: true,
     });
   }, [activeCategory, handleLoadMyFeed, prefs.lang, handleSearchYouTube]);
+
+  // Remember the active video across tab switches / page reloads, and clear any
+  // stale local Groq key since Home Server handles AI sync securely.
+  useEffect(() => {
+    try {
+      saveGroqApiKey('');
+      const lastVid = sessionStorage.getItem('philia_watch_active_vid_v1');
+      if (lastVid && history.length > 0 && !activeVideo) {
+        const match = history.find((v) => v.videoId === lastVid);
+        if (match) {
+          setActiveVideo(match);
+          setBrowseMode(false);
+          setCurrentTimeSec(match.lastPositionSec || 0);
+          lastSavedSecRef.current = match.lastPositionSec || 0;
+          setUrlInput(`https://www.youtube.com/watch?v=${match.videoId}`);
+          setSideTab(match.cues.length > 0 ? 'transcript' : 'media');
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    try {
+      if (!browseMode && activeVideo && !activeVideo.videoId.startsWith('local-')) {
+        sessionStorage.setItem('philia_watch_active_vid_v1', activeVideo.videoId);
+      } else if (browseMode) {
+        sessionStorage.removeItem('philia_watch_active_vid_v1');
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [browseMode, activeVideo]);
 
   // Clear stuck ytBusy spinner if iOS/mobile restores page from bfcache.
   useEffect(() => {
@@ -3730,60 +3762,36 @@ export const WatchLearnSection: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Advanced / admin-only local AI sync (hidden from casual users) */}
-                <details className="pt-2 border-t border-slate-200/70 dark:border-slate-800 group">
-                  <summary className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 hover:text-teal-500 cursor-pointer select-none">
-                    Opsi Lanjutan / Admin (Sync AI Lokal)
-                  </summary>
-                  <div className="space-y-1.5 mt-2">
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="font-semibold text-slate-600 dark:text-slate-300">
-                        Groq API Key (opsional, PC lokal)
-                      </span>
-                      <a
-                        href="https://console.groq.com/keys"
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-teal-500 hover:underline font-semibold"
-                      >
-                        Ambil key
-                      </a>
-                    </div>
-                    <input
-                      type="password"
-                      value={groqApiKey}
-                      onChange={(e) => {
-                        setGroqApiKey(e.target.value);
-                        saveGroqApiKey(e.target.value);
+                {/* AI Word-Sync trigger (uses secure Home Server worker — no API key needed in browser) */}
+                {activeVideo && !activeVideo.videoId.startsWith('local-') && (
+                  <div className="pt-2 border-t border-slate-200/70 dark:border-slate-800 space-y-1.5">
+                    <button
+                      type="button"
+                      disabled={aiTranscribing}
+                      onClick={() => void handleAiTranscribe()}
+                      style={{
+                        backgroundColor: 'var(--app-accent-primary, #38bdf8)',
+                        color: 'var(--app-accent-contrast, #06131f)',
                       }}
-                      placeholder="gsk_... (tersimpan lokal)"
-                      className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-2.5 py-1.5 text-[11px] outline-none focus:border-teal-500 text-ellipsis"
-                    />
-                    {activeVideo && !activeVideo.videoId.startsWith('local-') && (
-                      <button
-                        type="button"
-                        disabled={aiTranscribing}
-                        onClick={() => void handleAiTranscribe()}
-                        className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 disabled:opacity-50 text-white text-[11px] font-bold px-3 py-1.5 cursor-pointer transition"
-                      >
-                        {aiTranscribing ? (
-                          <>
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                            Menyinkronkan kata via AI...
-                          </>
-                        ) : (
-                          <>
-                            <Sparkles className="w-3.5 h-3.5" />
-                            Sinkronkan Kata Video Ini (AI)
-                          </>
-                        )}
-                      </button>
-                    )}
+                      className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg hover:brightness-110 disabled:opacity-50 text-[11px] font-extrabold px-3 py-2 cursor-pointer transition"
+                    >
+                      {aiTranscribing ? (
+                        <>
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          Menyinkronkan kata via AI...
+                        </>
+                      ) : (
+                        <>
+                          <Sparkles className="w-3.5 h-3.5" />
+                          Sinkronkan Kata Video Ini (AI)
+                        </>
+                      )}
+                    </button>
                     <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-snug">
-                      Butuh Groq API Key gratis + Companion lokal aktif (<code className="text-[10px]">npm run tracker</code>). Hasil otomatis disimpan ke cache Supabase untuk semua pengguna HP &amp; PC.
+                      Diproses lewat server Philia (tanpa API key di browser). Hasil otomatis disimpan ke cache cloud untuk semua pengguna.
                     </p>
                   </div>
-                </details>
+                )}
 
                 <button
                   type="button"
