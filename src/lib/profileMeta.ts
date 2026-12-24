@@ -2016,7 +2016,7 @@ export async function fetchCommunityActivityFeed(
   limit = 12
 ): Promise<CommunityFeedItem[]> {
   const { data, error } = await supabase.rpc('get_community_activity_feed', {
-    p_limit: Math.min(100, Math.max(limit * 4, limit)),
+    p_limit: Math.min(100, Math.max(limit * 6, 60)),
   });
 
   if (error || !Array.isArray(data)) {
@@ -2025,6 +2025,18 @@ export async function fetchCommunityActivityFeed(
 
   const NON_MEDIA_FILE_RE =
     /\.(pdf|apk|exe|msi|zip|rar|7z|tar|gz|doc|docx|xls|xlsx|ppt|pptx|iso|dmg|bin|csv)\s*$/i;
+  // Tolak tab/aplikasi non-immersion (meski mengandung username Jepang/Inggris).
+  const NOISE_APP_RE =
+    /^(?:\(\d+\)\s*)?discord\b|\bdiscord\s*\||\bphilia\s*space\b|\b(whatsapp|telegram|messenger|slack|microsoft teams|google meet|zoom meeting|philia tracker|supabase|github|localhost|new tab|tab baru|file explorer|visual studio code|chatgpt|gemini|claude)\b|^(untitled|video|audio|youtube|home|beranda|search|pencarian)$/i;
+  // Harus mengandung aksara Jepang atau kata/penanda bahasa Inggris.
+  const JA_SCRIPT_RE =
+    /[\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FAF\u3400-\u4DBF]/;
+  // Tolak judul berbahasa Indonesia / slang yang bukan target immersion JP/EN.
+  const ID_NOISE_RE =
+    /\b(yang|dan|untuk|dengan|tidak|nggak|bukan|kamu|aku|saya|gue|gua|kita|kami|mereka|sudah|udah|belum|banget|bikin|cara|belajar|bahasa|jepang|indonesia|sub\s*indo|pelari|kalcer|lagu|berita|cerita|kisah|resep|masak|wisata|hiburan|komedi|ngobrol|bareng|kenapa|gimana|bagaimana|kalau|kalo|tapi|terus|malah|memang|terbaru|hari\s+ini|kemarin|selamat|terima\s+kasih|video\s+lucu|lucu\s+banget|podcast\s+indonesia)\b/i;
+  const EN_SIGNAL_RE =
+    /\b(the|and|with|for|from|you|your|this|that|what|why|how|when|where|who|about|into|over|after|before|never|always|every|more|most|some|make|made|life|world|love|time|people|story|chapter|episode|ep|vol|season|part|official|music|podcast|news|interview|explained|lesson|course|listen|listening|speak|speaking|learn|learning|japanese|english|anime|manga|novel|movie|film|documentary|vlog|daily|study|grammar|review|guide|tutorial|in|of|to|on|at|is|are|was|were|be|my|our|we|they|it|its|can|will|just|like|good|best|new|all|no|not|out|up|down|one|two|first|last|real|true|night|day|home|school|work|city|japan|tokyo|kyoto|osaka)\b/i;
+
   const MEDIA_CATEGORIES = new Set([
     'anime',
     'manga',
@@ -2041,9 +2053,16 @@ export async function fetchCommunityActivityFeed(
     if (!clean) return false;
     if (NON_MEDIA_FILE_RE.test(clean)) return false;
     if (/\bpdf\b/i.test(clean)) return false;
+    if (NOISE_APP_RE.test(clean)) return false;
     // Judul yang ada di katalog Philia = media immersion asli.
     if (findLocalCatalogCategory(clean)) return true;
-    return MEDIA_CATEGORIES.has(category);
+    if (!MEDIA_CATEGORIES.has(category)) return false;
+    // Lolos jika mengandung aksara Jepang.
+    if (JA_SCRIPT_RE.test(clean)) return true;
+    // Tolak jika jelas judul Indonesia.
+    if (ID_NOISE_RE.test(clean)) return false;
+    // Lolos jika terdeteksi bahasa Inggris.
+    return EN_SIGNAL_RE.test(clean);
   };
 
   return (data as RpcCommunityFeedRow[])
