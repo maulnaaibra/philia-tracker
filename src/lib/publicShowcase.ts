@@ -70,6 +70,7 @@ export interface CommunityFeedItem {
   category: PrimaryMediaCategory;
   minutes: number;
   cardsMined?: number;
+  sourceUrl?: string;
   timeAgo: string;
 }
 

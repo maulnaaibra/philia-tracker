@@ -1139,6 +1139,7 @@ export const LandingPage: React.FC = () => {
                           <MediaCover
                             title={item.title}
                             category={item.category}
+                            source={item.sourceUrl ?? ''}
                             className="w-11 h-12 rounded-lg"
                           />
                           <div className="min-w-0 flex-1">

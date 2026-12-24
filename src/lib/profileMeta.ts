@@ -1557,6 +1557,7 @@ export interface RpcCommunityFeedRow {
   cards_mined: number;
   logged_date: string;
   created_at: string;
+  source_url?: string | null;
 }
 
 function toPrimaryMediaCategory(
@@ -2091,6 +2092,7 @@ export async function fetchCommunityActivityFeed(
         category: cat,
         minutes: Math.max(0, Number(row.duration_minutes) || 0),
         cardsMined: Math.max(0, Number(row.cards_mined) || 0),
+        sourceUrl: row.source_url || undefined,
         timeAgo: formatRelativeTimeId(row.created_at || row.logged_date),
       };
     })
