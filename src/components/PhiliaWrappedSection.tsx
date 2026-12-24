@@ -1153,10 +1153,8 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
       {/* Hub Grid ("Lanjut jelajahi Wrapped-mu") — follows web Tema Terang / Tema Gelap */}
       <div
         data-testid="wrapped-hub-container"
-        className={`rounded-3xl border p-5 sm:p-7 space-y-5 ${
-          isDark
-            ? 'bg-[#0b0c10] border-white/[0.08] shadow-xl pw-t-strong'
-            : 'card-pro bg-white border-slate-200 shadow-sm text-slate-900'
+        className={`card-pro rounded-3xl border p-5 sm:p-7 space-y-5 ${
+          isDark ? 'pw-t-strong' : 'text-slate-900'
         }`}
       >
         <div className="flex items-center justify-between gap-2 flex-wrap">
