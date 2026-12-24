@@ -819,13 +819,13 @@ const server = http.createServer(async (req, res) => {
         });
         return;
       }
-      // Cache to Supabase so everyone gets instant loads next time!
+      // Cache to Supabase under the ACTUAL track language (never poison `ja` with `en`!)
       void saveToSupabaseCache({
         videoId: cap.videoId,
         title: cap.title,
         author: cap.author,
         durationSec: cap.durationSec,
-        lang: langPref,
+        lang: cap.languageCode || langPref,
         isAuto: cap.isAuto,
         cues: cap.cues,
       });
