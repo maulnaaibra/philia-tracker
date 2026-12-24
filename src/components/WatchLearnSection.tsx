@@ -3818,7 +3818,13 @@ export const WatchLearnSection: React.FC = () => {
   return (
     <div className="space-y-4">
       {/* Philia Original Top Studio Bar */}
-      <div className="card-pro rounded-2xl p-3.5 sm:p-4 flex flex-col gap-3">
+      <div
+        className={`card-pro rounded-2xl p-3.5 sm:p-4 flex flex-col gap-3 ${
+          !browseMode && cleanMode && !aiExplainOpenCueId
+            ? 'max-w-4xl mx-auto w-full'
+            : ''
+        }`}
+      >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             {!browseMode && (
