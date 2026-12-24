@@ -1356,25 +1356,34 @@ export const WatchLearnSection: React.FC = () => {
   }, []);
 
   const handleLoadMyFeed = useCallback(async (opts?: { shuffle?: boolean }) => {
-    const sources =
-      favChannels.length > 0
-        ? favChannels.slice(0, 4)
-        : Array.from(
-            new Set(history.map((h) => h.author || '').filter(Boolean))
-          ).slice(0, 3);
-    if (sources.length === 0) {
-      toast('Ikuti minimal 1 channel di kartu video untuk membuat feed pribadimu.');
-      return;
-    }
+    const personalSources = Array.from(
+      new Set([
+        ...favChannels.slice(0, 3),
+        ...history.map((h) => h.author || '').filter(Boolean),
+      ])
+    ).slice(0, 3);
+    const pool = RANDOM_DISCOVERY_QUERIES_BY_LANG[prefs.lang];
+    const candidates = pool.filter((q) => q !== lastRandomQueryRef.current);
+    const discoveryQuery =
+      candidates[Math.floor(Math.random() * candidates.length)] || pool[0];
+    lastRandomQueryRef.current = discoveryQuery;
+
+    // Blend personal channels/history with 1 fresh discovery topic so "Semua"
+    // acts like a real personalized YouTube home feed without an extra tab.
+    const queries =
+      personalSources.length > 0
+        ? [...personalSources, discoveryQuery]
+        : [discoveryQuery];
+
     setSearching(true);
     setBrowseError(null);
-    setActiveCategory('Untuk Kamu');
+    setActiveCategory('Semua');
     setBrowseQueryLabel('');
     setBrowseMode(true);
     try {
       const batches = await Promise.all(
-        sources.map((ch) =>
-          searchYouTubeViaCompanion(ch, prefs.lang).catch(() => [])
+        queries.map((q) =>
+          searchYouTubeViaCompanion(q, prefs.lang).catch(() => [])
         )
       );
       const seen = new Set<string>();
@@ -1387,14 +1396,14 @@ export const WatchLearnSection: React.FC = () => {
             seen.add(item.videoId);
             merged.push(item);
           }
-          if (merged.length >= 20) break;
+          if (merged.length >= 24) break;
         }
-        if (merged.length >= 20) break;
+        if (merged.length >= 24) break;
       }
-      setSearchResults(opts?.shuffle ? shuffleArray(merged) : merged);
+      setSearchResults(opts?.shuffle !== false ? shuffleArray(merged) : merged);
     } catch (err) {
       const msg =
-        err instanceof Error ? err.message : 'Gagal memuat feed pribadi.';
+        err instanceof Error ? err.message : 'Gagal memuat beranda rekomendasi.';
       setBrowseError(msg);
     } finally {
       setSearching(false);
@@ -1437,7 +1446,7 @@ export const WatchLearnSection: React.FC = () => {
       handleLoadReadyCatalog(prefs.lang, true);
       return;
     }
-    if (activeCategory === 'Untuk Kamu') {
+    if (activeCategory === 'Semua') {
       void handleLoadMyFeed({ shuffle: true });
       return;
     }
@@ -2889,29 +2898,6 @@ export const WatchLearnSection: React.FC = () => {
               >
                 ✓ Siap Instan ({cloudCatalogCounts[prefs.lang] ?? CURATED_VIDEOS_BY_LANG[prefs.lang].length})
               </button>
-              {(favChannels.length > 0 ||
-                history.some((h) => Boolean(h.author))) && (
-                <button
-                  type="button"
-                  onClick={() => void handleLoadMyFeed()}
-                  style={
-                    activeCategory === 'Untuk Kamu'
-                      ? {
-                          backgroundColor: 'var(--app-accent-primary, #38bdf8)',
-                          borderColor: 'var(--app-accent-primary, #38bdf8)',
-                          color: 'var(--app-accent-contrast, #06131f)',
-                        }
-                      : undefined
-                  }
-                  className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-bold border transition cursor-pointer ${
-                    activeCategory === 'Untuk Kamu'
-                      ? 'shadow-sm'
-                      : 'bg-slate-100 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-slate-400 dark:hover:border-slate-500'
-                  }`}
-                >
-                  ★ Untuk Kamu
-                </button>
-              )}
               {ytToken && (
                 <>
                   <button
@@ -2985,6 +2971,10 @@ export const WatchLearnSection: React.FC = () => {
                     type="button"
                     onClick={() => {
                       setUrlInput('');
+                      if (cat.label === 'Semua') {
+                        void handleLoadMyFeed({ shuffle: true });
+                        return;
+                      }
                       void handleSearchYouTube(cat.query, {
                         categoryLabel: cat.label,
                         openHome: true,
