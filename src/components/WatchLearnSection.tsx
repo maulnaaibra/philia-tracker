@@ -1653,12 +1653,7 @@ export const WatchLearnSection: React.FC = () => {
       const subs = await fetchMyYouTubeSubscriptions(ytToken);
       setYtSubs(subs);
       if (subs.length > 0) {
-        const merged = Array.from(
-          new Set([...favChannels, ...subs.slice(0, 8).map((s) => s.title)])
-        ).slice(0, 20);
-        setFavChannels(merged);
-        saveFavoriteChannels(merged);
-        toast.success(`${subs.length} channel disinkronkan dari YouTube!`);
+        toast.success(`${subs.length} channel dimuat dari YouTube!`);
       } else {
         toast('Tidak ditemukan subscription di akun YouTube ini.');
       }
@@ -1670,7 +1665,7 @@ export const WatchLearnSection: React.FC = () => {
     } finally {
       setYtBusy(false);
     }
-  }, [ytToken, favChannels, handleConnectYouTube]);
+  }, [ytToken, handleConnectYouTube]);
 
   const handleLoadYtPlaylists = useCallback(async () => {
     if (!ytToken) {
@@ -3108,6 +3103,18 @@ export const WatchLearnSection: React.FC = () => {
                   </button>
                 </span>
               ))}
+              <button
+                type="button"
+                onClick={() => {
+                  setFavChannels([]);
+                  saveFavoriteChannels([]);
+                  toast.success('Daftar channel favorit dibersihkan.');
+                }}
+                title="Bersihkan semua channel favorit"
+                className="shrink-0 whitespace-nowrap ml-1 text-[10px] font-semibold text-slate-400 hover:text-rose-500 cursor-pointer px-1.5 py-0.5 rounded-full transition-colors"
+              >
+                Bersihkan
+              </button>
             </div>
           )}
 
