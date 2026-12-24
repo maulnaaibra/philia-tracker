@@ -1244,8 +1244,8 @@ export const WatchLearnSection: React.FC = () => {
         );
         setErrorMsg(
           isNetworkErr
-            ? 'Transkrip otomatis untuk video ini belum tersedia di cache cloud. Video tetap bisa diputar — kamu juga bisa unggah file .srt/.vtt/.ass di tab Media.'
-            : `${rawMsg} Video tetap dapat diputar — kamu juga bisa mengunggah file .srt/.vtt/.ass di tab Media.`
+            ? 'Subtitle video ini belum ada di cache cloud. Klik tombol "Buat Subtitle AI" di bawah (atau unggah .srt/.vtt/.ass di tab Media).'
+            : `${rawMsg} Klik "Buat Subtitle AI" di bawah atau unggah .srt/.vtt/.ass di tab Media.`
         );
         setHistory(upsertWatchHistoryItem(baseVideo));
         if (baseVideo.cues.length > 0) setSideTab('transcript');
@@ -3227,6 +3227,37 @@ export const WatchLearnSection: React.FC = () => {
                     {formatTimestamp(activeVideo.cues[0].startMs / 1000)}
                   </button>
                 </span>
+              </div>
+            ) : activeVideo &&
+              !activeVideo.videoId.startsWith('local-') &&
+              !loading &&
+              activeVideo.cues.length === 0 ? (
+              <div className="flex flex-col items-center justify-center gap-2.5 text-center py-2">
+                <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md">
+                  {errorMsg ||
+                    'Subtitle video ini belum ada di cache cloud.'}
+                </p>
+                {(Boolean(AI_SYNC_WORKER_URL) ||
+                  groqApiKey.trim().length > 0) && (
+                  <button
+                    type="button"
+                    disabled={aiTranscribing}
+                    onClick={() => void handleAiTranscribe()}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-60 text-white text-xs font-bold px-4 py-2 cursor-pointer transition shadow-sm"
+                  >
+                    {aiTranscribing ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Sparkles className="w-3.5 h-3.5" />
+                    )}
+                    {aiTranscribing
+                      ? 'Membuat subtitle AI (10–30 dtk)...'
+                      : 'Buat Subtitle AI (Otomatis)'}
+                  </button>
+                )}
+                <p className="text-[10px] text-slate-400 dark:text-slate-500">
+                  Gratis via server Philia · hasilnya otomatis tersimpan untuk semua pengguna.
+                </p>
               </div>
             ) : (
               <div className="text-xs text-slate-500 dark:text-slate-400 text-center py-2">
