@@ -428,6 +428,24 @@ export const WatchLearnSection: React.FC = () => {
 
   // Popovers & Modals
   const [optionsOpen, setOptionsOpen] = useState(false);
+  const [cleanMode, setCleanMode] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('philia_watch_clean_mode_v1') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const toggleCleanMode = useCallback(() => {
+    setCleanMode((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('philia_watch_clean_mode_v1', next ? '1' : '0');
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  }, []);
   const [dictSettingsOpen, setDictSettingsOpen] = useState(false);
   const [pasteOpen, setPasteOpen] = useState(false);
   const [pasteText, setPasteText] = useState('');
@@ -3392,13 +3410,23 @@ export const WatchLearnSection: React.FC = () => {
           )}
         </div>
       ) : (
-      /* Main Split Workspace */
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start lg:items-stretch">
+      /* Main Split Workspace (or Centered Focus Mode) */
+      <div
+        className={
+          cleanMode
+            ? 'max-w-4xl mx-auto space-y-3'
+            : 'grid grid-cols-1 lg:grid-cols-12 gap-4 items-start lg:items-stretch'
+        }
+      >
         {/* LEFT: Video Player + Caption Dock */}
-        <div className="lg:col-span-7 space-y-3 min-w-0">
+        <div className={cleanMode ? 'space-y-3 min-w-0' : 'lg:col-span-7 space-y-3 min-w-0'}>
           <div className="rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-950 shadow-sm">
             {localVideoUrl ? (
-              <div className="relative aspect-video w-full max-h-[52vh] mx-auto bg-black">
+              <div
+                className={`relative aspect-video w-full mx-auto bg-black ${
+                  cleanMode ? 'max-h-[62vh]' : 'max-h-[52vh]'
+                }`}
+              >
                 <video
                   ref={htmlVideoRef}
                   src={localVideoUrl}
@@ -3847,15 +3875,19 @@ export const WatchLearnSection: React.FC = () => {
                   ['showTranslation', 'Sub Indo'],
                   ['highlightActiveReading', 'Warnai Aktif'],
                   ['pausePerSentence', 'Jeda / Baris'],
-                  ['repeatForever', 'Loop'],
-                  ...(prefs.lang !== 'en' && activeVideo?.languageCode !== 'en'
-                    ? ([['colorizeWords', 'Jenis Kata']] as Array<
-                        [keyof WatchLearnPrefs, string]
-                      >)
-                    : []),
-                  ['pauseOnWordClick', 'Jeda Klik'],
-                  ['autoScroll', 'Auto-scroll'],
-                  ['largeText', 'Teks Besar'],
+                  ...(cleanMode && !optionsOpen
+                    ? []
+                    : ([
+                        ['repeatForever', 'Loop'],
+                        ...(prefs.lang !== 'en' && activeVideo?.languageCode !== 'en'
+                          ? ([['colorizeWords', 'Jenis Kata']] as Array<
+                              [keyof WatchLearnPrefs, string]
+                            >)
+                          : []),
+                        ['pauseOnWordClick', 'Jeda Klik'],
+                        ['autoScroll', 'Auto-scroll'],
+                        ['largeText', 'Teks Besar'],
+                      ] as Array<[keyof WatchLearnPrefs, string]>)),
                 ] as Array<[keyof WatchLearnPrefs, string]>
               ).map(([key, label]) => {
                 const active = Boolean(prefs[key]);
@@ -3895,7 +3927,34 @@ export const WatchLearnSection: React.FC = () => {
                   </button>
                 );
               })}
-              {isEmbeddableYouTube && activeVideo && (
+              <button
+                type="button"
+                onClick={toggleCleanMode}
+                style={
+                  cleanMode
+                    ? {
+                        backgroundColor:
+                          'var(--app-accent-soft, rgba(56, 189, 248, 0.16))',
+                        borderColor:
+                          'var(--app-accent-border, rgba(56, 189, 248, 0.45))',
+                        color: 'var(--app-accent-primary, #38bdf8)',
+                      }
+                    : undefined
+                }
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold cursor-pointer transition ${
+                  cleanMode
+                    ? ''
+                    : 'bg-slate-100/80 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700/80 text-slate-600 dark:text-slate-300 hover:border-slate-400 dark:hover:border-slate-500'
+                }`}
+                title={
+                  cleanMode
+                    ? 'Tampilkan kembali panel Transkrip, Media & Kosakata'
+                    : 'Sembunyikan panel kanan untuk nonton lebih fokus & lega'
+                }
+              >
+                {cleanMode ? 'Tampilkan Panel' : 'Mode Fokus'}
+              </button>
+              {isEmbeddableYouTube && activeVideo && (!cleanMode || optionsOpen) && (
                 <a
                   href={`https://www.youtube.com/watch?v=${activeVideo.videoId}${
                     Math.floor(currentTimeSec) > 0
@@ -4096,7 +4155,8 @@ export const WatchLearnSection: React.FC = () => {
           </div>
         </div>
 
-        {/* RIGHT: Study Dock (matches left column height seamlessly on desktop) */}
+        {/* RIGHT: Study Dock (hidden in Mode Fokus for clean watching) */}
+        {!cleanMode && (
         <div className="lg:col-span-5 relative min-h-[300px] lg:min-h-[560px]">
           <aside className="card-pro rounded-2xl overflow-hidden flex flex-col h-[50vh] min-h-[300px] max-h-[460px] lg:h-auto lg:min-h-0 lg:max-h-none lg:absolute lg:inset-0">
           <div className="grid grid-cols-4 border-b border-slate-200 dark:border-slate-800 p-1.5 gap-1 bg-slate-50/70 dark:bg-slate-900/60">
@@ -4955,6 +5015,7 @@ export const WatchLearnSection: React.FC = () => {
           </div>
         </aside>
         </div>
+        )}
       </div>
       )}
 
