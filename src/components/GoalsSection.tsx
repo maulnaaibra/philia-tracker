@@ -73,7 +73,7 @@ export const GoalsSection: React.FC<GoalsSectionProps> = ({
                 Target Harian Aktif
               </span>
             </div>
-            <div className="text-2xl font-extrabold font-mono text-slate-900 tabular-nums">
+            <div className="text-2xl font-extrabold text-slate-900 tabular-nums">
               {todayMinutes}{' '}
               <span className="text-sm font-semibold text-slate-500">
                 / {dailyGoal} menit ({dailyPct}%)
@@ -151,7 +151,7 @@ export const GoalsSection: React.FC<GoalsSectionProps> = ({
                 max={5000}
                 value={targetHours}
                 onChange={(e) => setTargetHours(Number(e.target.value))}
-                className="w-full px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm font-mono text-slate-900 focus:outline-none focus:border-rose-500 focus:bg-white"
+                className="w-full px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-rose-500 focus:bg-white"
               />
             </div>
           </div>
@@ -272,13 +272,13 @@ export const GoalsSection: React.FC<GoalsSectionProps> = ({
                   </div>
 
                   <div className="flex items-baseline justify-between">
-                    <span className="text-xl font-bold font-mono text-slate-900 tabular-nums">
+                    <span className="text-xl font-bold text-slate-900 tabular-nums">
                       {p.loggedHours.toFixed(1)}j{' '}
                       <span className="text-xs font-normal text-slate-500">
                         / {goal.targetHours}j
                       </span>
                     </span>
-                    <span className="text-xs font-mono font-semibold text-slate-700">
+                    <span className="text-xs font-semibold text-slate-700">
                       {p.progressPct}%
                     </span>
                   </div>

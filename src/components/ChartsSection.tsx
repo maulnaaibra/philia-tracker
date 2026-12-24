@@ -377,25 +377,25 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({ logs }) => {
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
             <div>
               <div className="text-xs font-semibold text-slate-500">Total Jam</div>
-              <div className="text-xl font-extrabold font-mono text-rose-600 mt-1 tabular-nums">
+              <div className="text-xl font-extrabold text-rose-600 mt-1 tabular-nums">
                 {kpis.totalHours.toFixed(1)}j
               </div>
             </div>
             <div>
               <div className="text-xs text-slate-500">Total EXP</div>
-              <div className="text-xl font-bold font-mono text-amber-600 mt-1 tabular-nums">
+              <div className="text-xl font-bold text-amber-600 mt-1 tabular-nums">
                 {kpis.totalXp.toLocaleString('id-ID')}
               </div>
             </div>
             <div>
               <div className="text-xs text-slate-500">Rata-rata / Hari</div>
-              <div className="text-xl font-bold font-mono text-emerald-600 mt-1 tabular-nums">
+              <div className="text-xl font-bold text-emerald-600 mt-1 tabular-nums">
                 {kpis.dailyAvgMinutes}m
               </div>
             </div>
             <div>
               <div className="text-xs text-slate-500">Karakter / Kata</div>
-              <div className="text-base font-bold font-mono text-sky-700 mt-1 tabular-nums">
+              <div className="text-base font-bold text-sky-700 mt-1 tabular-nums">
                 {kpis.totalChars.toLocaleString('id-ID')}k
                 {kpis.totalWords > 0 && (
                   <span className="text-xs font-normal text-slate-500 ml-1">
@@ -406,7 +406,7 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({ logs }) => {
             </div>
             <div>
               <div className="text-xs text-slate-500">Kecepatan Baca</div>
-              <div className="text-base font-bold font-mono text-slate-900 mt-1 tabular-nums">
+              <div className="text-base font-bold text-slate-900 mt-1 tabular-nums">
                 {kpis.avgCharsPerHour > 0
                   ? `${kpis.avgCharsPerHour.toLocaleString('id-ID')} kar/j`
                   : '-'}
@@ -414,8 +414,8 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({ logs }) => {
             </div>
             <div>
               <div className="text-xs text-slate-500">Kartu &amp; Sesi</div>
-              <div className="text-base font-bold font-mono text-slate-900 mt-1 tabular-nums">
-                +{kpis.totalCards.toLocaleString()} • {kpis.logCount} sesi
+              <div className="text-base font-bold text-slate-900 mt-1 tabular-nums">
+                +{kpis.totalCards.toLocaleString('id-ID')} • {kpis.logCount} sesi
               </div>
             </div>
           </div>
@@ -426,7 +426,7 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({ logs }) => {
             <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
               Distribusi Input & Konsistensi
             </p>
-            <span className="text-xs font-mono font-bold text-slate-700">
+            <span className="text-xs font-bold text-slate-700">
               L/R: {kpis.balance.inputListeningPct}% /{' '}
               {kpis.balance.inputReadingPct}%
             </span>
@@ -457,7 +457,7 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({ logs }) => {
                 <span className="w-2 h-2 rounded-full bg-sky-400" />
                 Listening
               </div>
-              <div className="text-xl font-bold font-mono text-slate-900 mt-1 tabular-nums">
+              <div className="text-xl font-bold text-slate-900 mt-1 tabular-nums">
                 {(kpis.balance.listeningMin / 60).toFixed(1)}j{' '}
                 <span className="text-xs font-normal text-slate-500">
                   ({kpis.balance.listeningPct}%)
@@ -469,7 +469,7 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({ logs }) => {
                 <span className="w-2 h-2 rounded-full bg-indigo-400" />
                 Reading
               </div>
-              <div className="text-xl font-bold font-mono text-slate-900 mt-1 tabular-nums">
+              <div className="text-xl font-bold text-slate-900 mt-1 tabular-nums">
                 {(kpis.balance.readingMin / 60).toFixed(1)}j{' '}
                 <span className="text-xs font-normal text-slate-500">
                   ({kpis.balance.readingPct}%)
@@ -481,7 +481,7 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({ logs }) => {
                 <span className="w-2 h-2 rounded-full bg-emerald-400" />
                 Anki / Study
               </div>
-              <div className="text-xl font-bold font-mono text-slate-900 mt-1 tabular-nums">
+              <div className="text-xl font-bold text-slate-900 mt-1 tabular-nums">
                 {(kpis.balance.studyMin / 60).toFixed(1)}j{' '}
                 <span className="text-xs font-normal text-slate-500">
                   ({kpis.balance.studyPct}%)
@@ -490,7 +490,7 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({ logs }) => {
             </div>
             <div>
               <div className="text-xs text-slate-500">Streak Terbaik</div>
-              <div className="text-xl font-bold font-mono text-rose-600 mt-1 tabular-nums">
+              <div className="text-xl font-bold text-rose-600 mt-1 tabular-nums">
                 {kpis.longestStreak}h
               </div>
             </div>
@@ -817,7 +817,7 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({ logs }) => {
                         />
                         {item.name}
                       </span>
-                      <span className="text-slate-500 font-mono tabular-nums">
+                      <span className="text-slate-500 tabular-nums">
                         {(item.minutes / 60).toFixed(1)}j • {item.sessions} sesi •{' '}
                         <span className="text-slate-900 font-semibold">
                           {pct}%
@@ -854,7 +854,7 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({ logs }) => {
                 : 'Terus tambah sesi immersion untuk membuka proyeksi menuju milestone berikutnya.'}
             </p>
           </div>
-          <span className="text-xs font-mono font-semibold text-rose-600">
+          <span className="text-xs font-semibold text-rose-600">
             {Math.round(kpis.milestone.progress)}% menuju{' '}
             {kpis.milestone.nextMilestone}j
           </span>
@@ -881,7 +881,7 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({ logs }) => {
                       : 'bg-slate-50 border-slate-200 text-slate-400'
                 }`}
               >
-                <div className="text-sm font-bold font-mono">{m}j</div>
+                <div className="text-sm font-bold">{m}j</div>
                 <div className="text-[10px] mt-0.5">
                   {reached
                     ? 'Tercapai'
@@ -965,7 +965,7 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({ logs }) => {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-3 font-mono text-xs shrink-0">
+                  <div className="flex items-center gap-3 text-xs shrink-0">
                     <span className="font-extrabold text-rose-600">
                       {(item.minutes / 60).toFixed(1)}j
                     </span>
@@ -1058,7 +1058,7 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({ logs }) => {
                 <>
                   <div className="flex items-center justify-between text-xs font-bold text-slate-700">
                     <span>Komitmen Harian: {dailyMins} mnt/hari</span>
-                    <span className="font-mono text-rose-600">
+                    <span className="text-rose-600">
                       ({hoursPerDay.toFixed(1)} jam/hari)
                     </span>
                   </div>
@@ -1074,7 +1074,7 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({ logs }) => {
                   <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2 text-xs">
                     <span className="text-slate-600">
                       Sisa{' '}
-                      <strong className="font-mono text-slate-900">
+                      <strong className="text-slate-900">
                         {remainingHours.toFixed(1)} jam
                       </strong>{' '}
                       ({estDays.toLocaleString('id-ID')} hari lagi)

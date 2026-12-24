@@ -270,10 +270,10 @@ export const AchievementsSection: React.FC<AchievementsSectionProps> = ({
               Lemari Pencapaian
             </div>
             <div className="flex items-baseline gap-2 mt-0.5">
-              <span className="text-3xl font-extrabold font-mono text-slate-900 dark:text-white tabular-nums">
+              <span className="text-3xl font-extrabold text-slate-900 dark:text-white tabular-nums">
                 {earnedCount}
               </span>
-              <span className="text-sm font-semibold text-slate-400 font-mono">
+              <span className="text-sm font-semibold text-slate-400">
                 / {achievements.length} terbuka
               </span>
             </div>
@@ -310,7 +310,7 @@ export const AchievementsSection: React.FC<AchievementsSectionProps> = ({
                 <div className={`text-[10px] font-bold ${theme.badgeText}`}>
                   {st.label}
                 </div>
-                <div className="text-xs font-extrabold font-mono text-slate-800 dark:text-slate-100 mt-0.5 tabular-nums">
+                <div className="text-xs font-extrabold text-slate-800 dark:text-slate-100 mt-0.5 tabular-nums">
                   {st.earned}/{st.total}
                 </div>
               </button>
@@ -354,7 +354,7 @@ export const AchievementsSection: React.FC<AchievementsSectionProps> = ({
             >
               <span>{item.label}</span>
               <span
-                className={`text-[10px] font-mono ${
+                className={`text-[10px] ${
                   active ? 'opacity-80' : 'text-slate-400'
                 }`}
               >
@@ -426,7 +426,7 @@ export const AchievementsSection: React.FC<AchievementsSectionProps> = ({
                     {theme.label}
                   </span>
                   {ach.level && (
-                    <span className="text-[9.5px] font-bold font-mono text-amber-600 dark:text-amber-300">
+                    <span className="text-[9.5px] font-bold text-amber-600 dark:text-amber-300">
                       · Lv.{ach.level}
                     </span>
                   )}
@@ -438,7 +438,7 @@ export const AchievementsSection: React.FC<AchievementsSectionProps> = ({
                   {ach.description}
                 </p>
                 <div
-                  className="pt-0.5 text-[10.5px] font-mono font-semibold"
+                  className="pt-0.5 text-[10.5px] font-semibold"
                   style={{
                     color: ach.unlocked ? theme.ring : undefined,
                   }}
