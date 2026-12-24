@@ -3925,7 +3925,7 @@ export const WatchLearnSection: React.FC = () => {
         </div>
 
         {/* RIGHT: Study Dock */}
-        <aside className="lg:col-span-5 card-pro rounded-2xl overflow-hidden flex flex-col h-[52vh] min-h-[320px] max-h-[560px] lg:sticky lg:top-20 lg:h-[calc(100dvh-6.5rem)] lg:max-h-none">
+        <aside className="lg:col-span-5 card-pro rounded-2xl overflow-hidden flex flex-col h-[50vh] min-h-[300px] max-h-[460px] lg:sticky lg:top-20 lg:h-[min(calc(100dvh-7.5rem),640px)] lg:max-h-[640px]">
           <div className="grid grid-cols-4 border-b border-slate-200 dark:border-slate-800 p-1.5 gap-1 bg-slate-50/70 dark:bg-slate-900/60">
             {(
               [
