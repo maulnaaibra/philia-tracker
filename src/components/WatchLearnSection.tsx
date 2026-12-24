@@ -1316,7 +1316,8 @@ export const WatchLearnSection: React.FC = () => {
 
       let wordIdx = -1;
       if (highlightActiveRef.current && vid && cueIdx >= 0) {
-        const ranges = cueWordRangesMapRef.current.get(vid.cues[cueIdx].id);
+        const curCue = vid.cues[cueIdx];
+        const ranges = cueWordRangesMapRef.current.get(curCue.id);
         if (ranges && ranges.length > 0) {
           for (let i = ranges.length - 1; i >= 0; i -= 1) {
             if (nowMs >= ranges[i].startMs) {
@@ -1324,6 +1325,9 @@ export const WatchLearnSection: React.FC = () => {
               break;
             }
           }
+        } else {
+          // Smooth ~140ms step trigger for mora-weighted fallback on manual CC cues.
+          wordIdx = 10000 + Math.floor(Math.max(0, nowMs - curCue.startMs) / 140);
         }
       }
 
@@ -3395,10 +3399,22 @@ export const WatchLearnSection: React.FC = () => {
       }
     }
 
-    // Only highlight individual spoken words when real per-word timestamps exist.
-    // Manual CC videos (781 cached videos without word timings) used linear
-    // character guessing which drifted 0.5-1.5s off actual speech on pauses.
-    const fallbackProgress = -1;
+    // Clamped cue end time (never drift past next cue) for smooth mora-weighted
+    // fallback on manual subtitles / songs without per-word timestamps.
+    const nextCue =
+      isCueActive && activeCueIndex >= 0 && activeVideo
+        ? activeVideo.cues[activeCueIndex + 1]
+        : undefined;
+    const rawCueEndMs = cue.startMs + Math.max(400, cue.durationMs || 2500);
+    const effectiveEndMs =
+      nextCue && nextCue.startMs > cue.startMs
+        ? Math.min(rawCueEndMs, nextCue.startMs)
+        : rawCueEndMs;
+    const clampedCueDurMs = Math.max(400, effectiveEndMs - cue.startMs);
+    const fallbackProgress =
+      enableWordFollow && wordRanges.length === 0
+        ? Math.max(0, Math.min(0.9999, (nowMs - cue.startMs) / clampedCueDurMs))
+        : -1;
 
     // For English / Latin subtitles (no Japanese characters), split cleanly by
     // whitespace so every word highlights accurately with speaker timestamps
