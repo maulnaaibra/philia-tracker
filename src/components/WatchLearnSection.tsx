@@ -211,6 +211,85 @@ function shuffleArray<T>(items: T[]): T[] {
   return copy;
 }
 
+/**
+ * Lightweight markdown formatter for Tanya AI replies so raw `**bold**`,
+ * `*bullet*`, `### heading`, and `` `code` `` render cleanly without stray asterisks.
+ */
+function renderFormattedAiText(raw: string): React.ReactNode {
+  if (!raw) return null;
+  const renderInline = (line: string, keyPrefix: string) => {
+    const parts = line.split(/(\*\*[^*\n]+\*\*|`[^`\n]+`|\*[^*\n]+\*)/g);
+    return parts.map((part, idx) => {
+      if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+        return (
+          <strong
+            key={`${keyPrefix}-${idx}`}
+            className="font-bold text-slate-900 dark:text-white"
+          >
+            {part.slice(2, -2)}
+          </strong>
+        );
+      }
+      if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
+        return (
+          <span
+            key={`${keyPrefix}-${idx}`}
+            style={{
+              backgroundColor:
+                'var(--app-accent-soft, rgba(56, 189, 248, 0.14))',
+              color: 'var(--app-accent-primary, #38bdf8)',
+            }}
+            className="px-1 py-0.5 rounded font-semibold"
+          >
+            {part.slice(1, -1)}
+          </span>
+        );
+      }
+      if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
+        return (
+          <em key={`${keyPrefix}-${idx}`} className="italic">
+            {part.slice(1, -1)}
+          </em>
+        );
+      }
+      // Clean up any stray unmatched double asterisks
+      return part.replace(/\*\*/g, '');
+    });
+  };
+
+  return raw.split(/\r?\n/).map((line, i) => {
+    const headingMatch = line.match(/^#{1,4}\s+(.*)$/);
+    if (headingMatch) {
+      return (
+        <div
+          key={`ai-l-${i}`}
+          className="font-bold text-slate-900 dark:text-white pt-1"
+        >
+          {renderInline(headingMatch[1], `ai-h-${i}`)}
+        </div>
+      );
+    }
+    const bulletMatch = line.match(/^\s*[-*•]\s+(.*)$/);
+    if (bulletMatch) {
+      return (
+        <div key={`ai-l-${i}`} className="flex items-start gap-1.5 pl-1">
+          <span
+            style={{ color: 'var(--app-accent-primary, #38bdf8)' }}
+            className="font-bold leading-relaxed select-none"
+          >
+            •
+          </span>
+          <span className="flex-1">{renderInline(bulletMatch[1], `ai-b-${i}`)}</span>
+        </div>
+      );
+    }
+    if (!line.trim()) {
+      return <div key={`ai-l-${i}`} className="h-1.5" />;
+    }
+    return <div key={`ai-l-${i}`}>{renderInline(line, `ai-p-${i}`)}</div>;
+  });
+}
+
 const JP_SCRIPT_RE = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff]/;
 const OTHER_NON_LATIN_RE =
   /[\u0400-\u04ff\u0600-\u06ff\u0900-\u097f\u0b80-\u0bff\u0e00-\u0e7f\uac00-\ud7af]/;
@@ -3986,8 +4065,8 @@ export const WatchLearnSection: React.FC = () => {
                         Menganalisis teks terpilih...
                       </div>
                     ) : (
-                      <div className="whitespace-pre-wrap leading-relaxed">
-                        {aiExplainMap[aiExplainOpenCueId]}
+                      <div className="space-y-0.5 leading-relaxed">
+                        {renderFormattedAiText(aiExplainMap[aiExplainOpenCueId] || '')}
                       </div>
                     )}
                   </div>
@@ -5389,8 +5468,8 @@ export const WatchLearnSection: React.FC = () => {
                     Menganalisis kalimat...
                   </div>
                 ) : (
-                  <div className="whitespace-pre-wrap leading-relaxed">
-                    {aiExplainMap[aiExplainOpenCueId]}
+                  <div className="space-y-0.5 leading-relaxed">
+                    {renderFormattedAiText(aiExplainMap[aiExplainOpenCueId] || '')}
                   </div>
                 )}
 
@@ -5419,7 +5498,13 @@ export const WatchLearnSection: React.FC = () => {
                           : 'bg-slate-100/80 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700/80 text-slate-800 dark:text-slate-100'
                       }`}
                     >
-                      {msg.content || (
+                      {msg.content ? (
+                        <div className="space-y-0.5">
+                          {msg.role === 'assistant'
+                            ? renderFormattedAiText(msg.content)
+                            : msg.content}
+                        </div>
+                      ) : (
                         <span className="inline-flex items-center gap-1.5 text-slate-400">
                           <Loader2 className="w-3 h-3 animate-spin" />
                           Menjawab...
