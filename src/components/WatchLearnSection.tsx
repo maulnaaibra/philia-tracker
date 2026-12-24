@@ -2378,7 +2378,7 @@ export const WatchLearnSection: React.FC = () => {
         return (
           <span
             key={`${cue.id}-${i}`}
-            className={`inline-flex items-baseline px-0.5 border-b-2 border-transparent ${
+            className={`inline px-0.5 border-b-2 border-transparent ${
               isDarkMode ? 'text-slate-400' : 'text-slate-500'
             } ${mode === 'caption' ? 'leading-[1.95]' : 'leading-[1.75]'}`}
           >
@@ -2434,7 +2434,7 @@ export const WatchLearnSection: React.FC = () => {
             }
           }}
           style={tokenStyle}
-          className={`inline-flex items-baseline rounded px-0.5 select-text cursor-pointer ${
+          className={`inline rounded px-0.5 select-text cursor-pointer ${
             selected
               ? 'bg-teal-500/25 ring-1 ring-teal-400'
               : isSpeakingNow
@@ -3435,7 +3435,7 @@ export const WatchLearnSection: React.FC = () => {
 
                 <div
                   data-watch-selectable="true"
-                  className={`font-medium text-slate-900 dark:text-white flex flex-wrap items-baseline gap-x-0.5 gap-y-1.5 select-text ${
+                  className={`font-medium text-slate-900 dark:text-white select-text leading-[2.1] ${
                     prefs.largeText ? 'text-2xl sm:text-3xl' : 'text-lg sm:text-xl'
                   }`}
                 >
@@ -4137,7 +4137,10 @@ export const WatchLearnSection: React.FC = () => {
                                     {formatTimestamp(cue.startMs / 1000)}
                                   </button>
                                   <div className="min-w-0 flex-1 space-y-1">
-                                    <div className="text-sm text-slate-900 dark:text-slate-100 flex flex-wrap items-baseline gap-x-0.5">
+                                    <div
+                                      data-watch-selectable="true"
+                                      className="text-sm text-slate-900 dark:text-slate-100 leading-[1.9] select-text"
+                                    >
                                       {renderTokens(cue, 'list')}
                                     </div>
                                     {prefs.showTranslation && cue.translation && (
