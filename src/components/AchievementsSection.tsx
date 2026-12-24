@@ -1,15 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import {
-  BookOpen,
-  CheckCircle2,
-  Clock,
-  Flame,
-  Headphones,
-  Layers,
-  Sparkles,
-  Trophy,
-  Zap,
-} from 'lucide-react';
+import { Check, Lock } from 'lucide-react';
 import type { AchievementItem, AchievementRarity, ImmersionLog } from '../types';
 import { computeAchievements } from '../utils/stats';
 
@@ -17,61 +7,183 @@ interface AchievementsSectionProps {
   logs: ImmersionLog[];
 }
 
-const RARITY_STYLES: Record<
-  AchievementRarity,
-  { label: string; badge: string; iconBg: string }
-> = {
+interface RarityTheme {
+  label: string;
+  ring: string;
+  plate: string;
+  badgeText: string;
+  badgeBg: string;
+  barColor: string;
+  glow: string;
+}
+
+const RARITY_THEMES: Record<AchievementRarity, RarityTheme> = {
   common: {
     label: 'Dasar',
-    badge: 'bg-slate-100 text-slate-700 border-slate-200',
-    iconBg: 'bg-slate-100 text-slate-600',
+    ring: '#94a3b8',
+    plate: 'from-slate-200/80 to-slate-100/50 dark:from-slate-700/60 dark:to-slate-800/40',
+    badgeText: 'text-slate-600 dark:text-slate-300',
+    badgeBg: 'bg-slate-100 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700',
+    barColor: '#64748b',
+    glow: 'rgba(148, 163, 184, 0.16)',
   },
   uncommon: {
     label: 'Rutin',
-    badge: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-    iconBg: 'bg-emerald-50 text-emerald-600',
+    ring: '#10b981',
+    plate: 'from-emerald-100/90 to-teal-50/50 dark:from-emerald-900/45 dark:to-teal-950/30',
+    badgeText: 'text-emerald-700 dark:text-emerald-300',
+    badgeBg: 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800/70',
+    barColor: '#10b981',
+    glow: 'rgba(16, 185, 129, 0.20)',
   },
   rare: {
     label: 'Lanjutan',
-    badge: 'bg-sky-50 text-sky-700 border-sky-200',
-    iconBg: 'bg-sky-50 text-sky-600',
+    ring: '#0ea5e9',
+    plate: 'from-sky-100/90 to-blue-50/50 dark:from-sky-900/45 dark:to-blue-950/30',
+    badgeText: 'text-sky-700 dark:text-sky-300',
+    badgeBg: 'bg-sky-50 dark:bg-sky-950/60 border-sky-200 dark:border-sky-800/70',
+    barColor: '#0ea5e9',
+    glow: 'rgba(14, 165, 233, 0.22)',
   },
   epic: {
     label: 'Mahir',
-    badge: 'bg-rose-50 text-rose-700 border-rose-200',
-    iconBg: 'bg-rose-50 text-rose-600',
+    ring: '#f43f5e',
+    plate: 'from-rose-100/90 to-pink-50/50 dark:from-rose-900/45 dark:to-pink-950/30',
+    badgeText: 'text-rose-700 dark:text-rose-300',
+    badgeBg: 'bg-rose-50 dark:bg-rose-950/60 border-rose-200 dark:border-rose-800/70',
+    barColor: '#f43f5e',
+    glow: 'rgba(244, 63, 94, 0.22)',
   },
   legendary: {
     label: 'Master',
-    badge: 'bg-amber-50 text-amber-800 border-amber-200',
-    iconBg: 'bg-amber-50 text-amber-600',
+    ring: '#f59e0b',
+    plate: 'from-amber-100/95 to-yellow-50/60 dark:from-amber-900/50 dark:to-yellow-950/30',
+    badgeText: 'text-amber-800 dark:text-amber-300',
+    badgeBg: 'bg-amber-50 dark:bg-amber-950/60 border-amber-300/80 dark:border-amber-700/70',
+    barColor: '#f59e0b',
+    glow: 'rgba(245, 158, 11, 0.28)',
   },
 };
 
-function AchievementIcon({
+/**
+ * Illustrated flat-vector achievement medallions (no external CDN needed,
+ * crisp at any DPR, works offline & behind strict adblockers).
+ */
+function FlatMedalIllustration({
   icon,
-  className,
+  className = 'w-11 h-11',
 }: {
   icon: AchievementItem['icon'];
   className?: string;
 }) {
   switch (icon) {
     case 'flame':
-      return <Flame className={className} />;
+      return (
+        <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
+          <path
+            d="M33 6c2 10 14 14 14 29 0 11-7 21-15 21S17 47 17 35c0-7 4-13 8-17 0 5 2 8 5 9-1-8 1-16 3-21Z"
+            fill="#f97316"
+          />
+          <path
+            d="M33 22c4 6 9 10 9 19 0 7-4 13-10 13s-9-6-9-13c0-5 3-9 6-12 0 3 1 5 3 6-1-5 0-9 1-13Z"
+            fill="#fbbf24"
+          />
+          <ellipse cx="32" cy="45" rx="5.5" ry="7" fill="#fef3c7" />
+        </svg>
+      );
     case 'book':
-      return <BookOpen className={className} />;
+      return (
+        <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
+          <rect x="8" y="14" width="48" height="38" rx="6" fill="#0d9488" />
+          <path d="M12 18h18a4 4 0 0 1 4 4v26H12V18Z" fill="#fefce8" />
+          <path d="M52 18H34a4 4 0 0 0-4 4v26h22V18Z" fill="#fef9c3" />
+          <path d="M32 22v26" stroke="#cbd5e1" strokeWidth="1.5" />
+          <path d="M17 26h10M17 32h10M17 38h7" stroke="#64748b" strokeWidth="2.4" strokeLinecap="round" />
+          <path d="M37 26h10M37 32h10M37 38h7" stroke="#64748b" strokeWidth="2.4" strokeLinecap="round" />
+          <path d="M41 10h8v14l-4-3-4 3V10Z" fill="#f43f5e" />
+        </svg>
+      );
     case 'headphones':
-      return <Headphones className={className} />;
+      return (
+        <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
+          <path
+            d="M14 34v-4c0-9.9 8.1-18 18-18s18 8.1 18 18v4"
+            fill="none"
+            stroke="#6366f1"
+            strokeWidth="6.5"
+            strokeLinecap="round"
+          />
+          <rect x="10" y="31" width="12" height="21" rx="6" fill="#4f46e5" />
+          <rect x="42" y="31" width="12" height="21" rx="6" fill="#4f46e5" />
+          <rect x="13" y="34" width="6" height="15" rx="3" fill="#a5b4fc" />
+          <rect x="45" y="34" width="6" height="15" rx="3" fill="#a5b4fc" />
+          <circle cx="32" cy="40" r="6" fill="#fb7185" />
+          <path d="M30 37v6l5-3-5-3Z" fill="#fff" />
+        </svg>
+      );
     case 'sparkles':
-      return <Sparkles className={className} />;
+      return (
+        <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
+          <circle cx="32" cy="32" r="22" fill="#f59e0b" />
+          <circle cx="32" cy="32" r="17" fill="#fbbf24" />
+          <path
+            d="M32 14l4.5 11.2L48 29l-11.5 3.8L32 44l-4.5-11.2L16 29l11.5-3.8L32 14Z"
+            fill="#fffbeb"
+          />
+          <circle cx="48" cy="14" r="4" fill="#38bdf8" />
+          <circle cx="15" cy="47" r="3" fill="#38bdf8" />
+        </svg>
+      );
     case 'trophy':
-      return <Trophy className={className} />;
+      return (
+        <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
+          <path
+            d="M18 16H11c0 10 4 16 11 16M46 16h7c0 10-4 16-11 16"
+            fill="none"
+            stroke="#d97706"
+            strokeWidth="4.5"
+            strokeLinecap="round"
+          />
+          <path d="M18 12h28v17c0 8.5-6.2 14-14 14s-14-5.5-14-14V12Z" fill="#f59e0b" />
+          <path d="M22 15h8v15c0 4 2 8 4 10-7-1-12-6-12-13V15Z" fill="#fde68a" opacity="0.55" />
+          <rect x="28" y="42" width="8" height="8" rx="2" fill="#d97706" />
+          <rect x="20" y="49" width="24" height="7" rx="3" fill="#b45309" />
+          <path d="M32 18l2.2 4.6 5 .7-3.6 3.5.9 5-4.5-2.4-4.5 2.4.9-5-3.6-3.5 5-.7L32 18Z" fill="#fffbeb" />
+        </svg>
+      );
     case 'zap':
-      return <Zap className={className} />;
+      return (
+        <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
+          <circle cx="32" cy="32" r="23" fill="#0ea5e9" />
+          <circle cx="32" cy="32" r="18" fill="#38bdf8" opacity="0.45" />
+          <path
+            d="M36 9L17 35h13l-2 20 19-26H34l2-20Z"
+            fill="#fde047"
+            stroke="#f59e0b"
+            strokeWidth="2"
+            strokeLinejoin="round"
+          />
+        </svg>
+      );
     case 'layers':
-      return <Layers className={className} />;
+      return (
+        <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
+          <path d="M32 34L10 44l22 10 22-10-22-10Z" fill="#0284c7" />
+          <path d="M32 24L10 34l22 10 22-10-22-10Z" fill="#14b8a6" />
+          <path d="M32 13L10 23l22 10 22-10-22-10Z" fill="#34d399" />
+          <path d="M32 17l13 6-13 6-13-6 13-6Z" fill="#d1fae5" opacity="0.7" />
+        </svg>
+      );
     default:
-      return <Clock className={className} />;
+      return (
+        <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
+          <rect x="26" y="6" width="12" height="5" rx="2.5" fill="#64748b" />
+          <circle cx="32" cy="34" r="22" fill="#3b82f6" />
+          <circle cx="32" cy="34" r="17" fill="#f8fafc" />
+          <path d="M32 22v12l8 5" fill="none" stroke="#1e293b" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
+          <circle cx="32" cy="34" r="3" fill="#f43f5e" />
+        </svg>
+      );
   }
 }
 
@@ -90,122 +202,269 @@ export const AchievementsSection: React.FC<AchievementsSectionProps> = ({
     (earnedCount / Math.max(1, achievements.length)) * 100
   );
 
+  const tierStats = useMemo(() => {
+    const order: AchievementRarity[] = [
+      'common',
+      'uncommon',
+      'rare',
+      'epic',
+      'legendary',
+    ];
+    return order.map((tier) => {
+      const items = achievements.filter((a) => a.rarity === tier);
+      return {
+        tier,
+        label: RARITY_THEMES[tier].label,
+        earned: items.filter((a) => a.unlocked).length,
+        total: items.length,
+      };
+    });
+  }, [achievements]);
+
   const visible =
     rarityFilter === 'all'
       ? achievements
       : achievements.filter((a) => a.rarity === rarityFilter);
 
+  // Circular completion ring geometry
+  const ringR = 34;
+  const ringCirc = 2 * Math.PI * ringR;
+  const ringOffset = ringCirc - (completionPct / 100) * ringCirc;
+
   return (
-    <div className="space-y-6">
-      <div className="grid grid-cols-3 gap-4">
-        <div className="card-pro p-4">
-          <div className="text-xs text-slate-500">Tercapai</div>
-          <div className="text-2xl font-bold font-mono text-slate-900 mt-1 tabular-nums">
-            {earnedCount}{' '}
-            <span className="text-sm font-normal text-slate-400">
-              / {achievements.length}
-            </span>
+    <div className="space-y-5">
+      {/* Showcase Header */}
+      <div className="card-pro rounded-2xl p-5 flex flex-col md:flex-row md:items-center gap-5">
+        <div className="flex items-center gap-4">
+          <div className="relative w-20 h-20 shrink-0">
+            <svg viewBox="0 0 80 80" className="w-20 h-20 -rotate-90">
+              <circle
+                cx="40"
+                cy="40"
+                r={ringR}
+                fill="none"
+                stroke="currentColor"
+                className="text-slate-200 dark:text-slate-800"
+                strokeWidth="7"
+              />
+              <circle
+                cx="40"
+                cy="40"
+                r={ringR}
+                fill="none"
+                stroke="var(--app-accent-primary, #10b981)"
+                strokeWidth="7"
+                strokeLinecap="round"
+                strokeDasharray={ringCirc}
+                strokeDashoffset={ringOffset}
+                className="transition-all duration-700"
+              />
+            </svg>
+            <div className="absolute inset-0 flex items-center justify-center">
+              <FlatMedalIllustration icon="trophy" className="w-10 h-10" />
+            </div>
+          </div>
+
+          <div>
+            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Lemari Pencapaian
+            </div>
+            <div className="flex items-baseline gap-2 mt-0.5">
+              <span className="text-3xl font-extrabold font-mono text-slate-900 dark:text-white tabular-nums">
+                {earnedCount}
+              </span>
+              <span className="text-sm font-semibold text-slate-400 font-mono">
+                / {achievements.length} terbuka
+              </span>
+            </div>
+            <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+              <span
+                style={{ color: 'var(--app-accent-primary, #10b981)' }}
+                className="font-bold"
+              >
+                {completionPct}% selesai
+              </span>
+              {' · '}
+              {remainingCount} lagi menanti
+            </div>
           </div>
         </div>
-        <div className="card-pro p-4">
-          <div className="text-xs text-slate-500">Sisa Pencapaian</div>
-          <div className="text-2xl font-bold font-mono text-rose-600 mt-1 tabular-nums">
-            {remainingCount}
-          </div>
-        </div>
-        <div className="card-pro p-4">
-          <div className="text-xs text-slate-500">Penyelesaian</div>
-          <div className="text-2xl font-bold font-mono text-emerald-600 mt-1 tabular-nums">
-            {completionPct}%
-          </div>
+
+        {/* Tier mini-breakdown */}
+        <div className="md:ml-auto grid grid-cols-5 gap-2">
+          {tierStats.map((st) => {
+            const theme = RARITY_THEMES[st.tier];
+            return (
+              <button
+                key={st.tier}
+                type="button"
+                onClick={() =>
+                  setRarityFilter(rarityFilter === st.tier ? 'all' : st.tier)
+                }
+                className={`rounded-xl border px-2.5 py-2 text-center transition cursor-pointer ${
+                  rarityFilter === st.tier
+                    ? 'border-[var(--app-accent-primary,#0ea5e9)] bg-[var(--app-accent-soft,rgba(14,165,233,0.12))]'
+                    : 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 hover:border-slate-300 dark:hover:border-slate-700'
+                }`}
+              >
+                <div className={`text-[10px] font-bold ${theme.badgeText}`}>
+                  {st.label}
+                </div>
+                <div className="text-xs font-extrabold font-mono text-slate-800 dark:text-slate-100 mt-0.5 tabular-nums">
+                  {st.earned}/{st.total}
+                </div>
+              </button>
+            );
+          })}
         </div>
       </div>
 
+      {/* Filter Pills */}
       <div className="flex items-center gap-1.5 flex-wrap">
         {(
           [
-            { id: 'all', label: 'Semua' },
-            { id: 'common', label: 'Dasar' },
-            { id: 'uncommon', label: 'Rutin' },
-            { id: 'rare', label: 'Lanjutan' },
-            { id: 'epic', label: 'Mahir' },
-            { id: 'legendary', label: 'Master' },
+            { id: 'all', label: 'Semua', count: achievements.length },
+            ...tierStats.map((t) => ({
+              id: t.tier,
+              label: t.label,
+              count: t.total,
+            })),
           ] as const
-        ).map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => setRarityFilter(item.id)}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
-              rarityFilter === item.id
-                ? 'bg-rose-600 text-white'
-                : 'bg-white text-slate-600 hover:text-slate-900 border border-slate-200'
-            }`}
-          >
-            {item.label}
-          </button>
-        ))}
+        ).map((item) => {
+          const active = rarityFilter === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setRarityFilter(item.id)}
+              style={
+                active
+                  ? {
+                      backgroundColor: 'var(--app-accent-primary, #38bdf8)',
+                      borderColor: 'var(--app-accent-primary, #38bdf8)',
+                      color: 'var(--app-accent-contrast, #06131f)',
+                    }
+                  : undefined
+              }
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition cursor-pointer ${
+                active
+                  ? 'shadow-sm'
+                  : 'bg-white dark:bg-slate-900/60 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+              }`}
+            >
+              <span>{item.label}</span>
+              <span
+                className={`text-[10px] font-mono ${
+                  active ? 'opacity-80' : 'text-slate-400'
+                }`}
+              >
+                {item.count}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
-      <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* Trophy Grid */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
         {visible.map((ach) => {
-          const style = RARITY_STYLES[ach.rarity];
+          const theme = RARITY_THEMES[ach.rarity];
           return (
             <div
               key={ach.id}
-              className={`card-pro p-4 flex flex-col justify-between gap-4 transition ${
-                ach.unlocked ? '' : 'opacity-65 hover:opacity-100'
+              style={
+                ach.unlocked
+                  ? { boxShadow: `0 6px 24px -14px ${theme.glow}` }
+                  : undefined
+              }
+              className={`group card-pro rounded-2xl p-4 flex flex-col justify-between gap-4 transition-all duration-200 ${
+                ach.unlocked
+                  ? 'hover:-translate-y-0.5'
+                  : 'opacity-80 hover:opacity-100'
               }`}
             >
-              <div className="space-y-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div className={`p-2.5 rounded-xl ${style.iconBg}`}>
-                    <AchievementIcon icon={ach.icon} className="w-5 h-5" />
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <span
-                      className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${style.badge}`}
-                    >
-                      {style.label}
-                    </span>
-                    {ach.unlocked && (
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+              <div className="flex items-start gap-3.5">
+                {/* Illustrated Medallion */}
+                <div
+                  style={
+                    ach.unlocked
+                      ? { borderColor: theme.ring }
+                      : undefined
+                  }
+                  className={`relative w-16 h-16 shrink-0 rounded-2xl bg-gradient-to-br ${theme.plate} border-2 flex items-center justify-center transition-transform duration-200 ${
+                    ach.unlocked
+                      ? 'group-hover:scale-105'
+                      : 'border-slate-300/60 dark:border-slate-700 grayscale-[0.85] opacity-70'
+                  }`}
+                >
+                  <FlatMedalIllustration icon={ach.icon} className="w-11 h-11" />
+                  <span
+                    style={
+                      ach.unlocked
+                        ? { backgroundColor: theme.ring }
+                        : undefined
+                    }
+                    className={`absolute -bottom-1.5 -right-1.5 w-5 h-5 rounded-full flex items-center justify-center ring-2 ring-white dark:ring-slate-900 ${
+                      ach.unlocked
+                        ? 'text-white'
+                        : 'bg-slate-400 dark:bg-slate-700 text-white'
+                    }`}
+                  >
+                    {ach.unlocked ? (
+                      <Check className="w-3 h-3 stroke-[3]" />
+                    ) : (
+                      <Lock className="w-2.5 h-2.5" />
                     )}
-                  </div>
+                  </span>
                 </div>
 
-                <div>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <h4 className="font-semibold text-sm text-slate-900">
-                      {ach.title}
-                    </h4>
+                {/* Title & Description */}
+                <div className="min-w-0 flex-1 pt-0.5">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span
+                      className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${theme.badgeBg} ${theme.badgeText}`}
+                    >
+                      {theme.label}
+                    </span>
                     {ach.level && (
-                      <span className="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-[10px] font-bold text-amber-700">
-                        Lv {ach.level}
+                      <span className="text-[10px] font-bold font-mono text-amber-700 dark:text-amber-300">
+                        Lv.{ach.level}
                       </span>
                     )}
                   </div>
-                  <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                  <h4 className="font-bold text-sm text-slate-900 dark:text-white leading-snug mt-1.5">
+                    {ach.title}
+                  </h4>
+                  <p className="text-[11.5px] text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
                     {ach.description}
                   </p>
                 </div>
               </div>
 
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between text-[11px] font-mono text-slate-500">
-                  <span>
+              {/* Clean Progress Footer */}
+              <div className="space-y-1.5 pt-2 border-t border-slate-100 dark:border-slate-800/80">
+                <div className="flex items-center justify-between text-[11px] font-mono">
+                  <span className="text-slate-500 dark:text-slate-400">
                     {ach.currentLabel} / {ach.targetLabel}
                   </span>
-                  <span className="text-rose-600 font-bold">
-                    {ach.progressPct}%
+                  <span
+                    style={{ color: ach.unlocked ? theme.ring : undefined }}
+                    className={`font-bold ${
+                      ach.unlocked ? '' : 'text-slate-500 dark:text-slate-400'
+                    }`}
+                  >
+                    {ach.unlocked ? 'Tercapai' : `${ach.progressPct}%`}
                   </span>
                 </div>
-                <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                <div className="h-2 rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden">
                   <div
-                    className={`h-full rounded-full animate-bar ${
-                      ach.unlocked ? 'bg-emerald-600' : 'bg-rose-500'
-                    }`}
-                    style={{ width: `${ach.progressPct}%` }}
+                    className="h-full rounded-full animate-bar transition-all duration-500"
+                    style={{
+                      width: `${ach.progressPct}%`,
+                      backgroundColor: ach.unlocked
+                        ? theme.ring
+                        : 'var(--app-accent-primary, #38bdf8)',
+                    }}
                   />
                 </div>
               </div>
