@@ -4032,7 +4032,7 @@ export const WatchLearnSection: React.FC = () => {
           {/* Compact cozy Japanese dusk hero banner */}
           <div className="relative rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-950 min-h-[175px] sm:min-h-[205px] flex items-end p-4 sm:p-6">
             <img
-              src={`${import.meta.env.BASE_URL}images/video-immersion-hero.jpg?v=3`}
+              src={`${import.meta.env.BASE_URL}images/video-immersion-hero.jpg?v=4`}
               alt="Philia Video Immersion Studio"
               className="absolute inset-0 w-full h-full object-cover object-center"
             />
@@ -4625,7 +4625,7 @@ export const WatchLearnSection: React.FC = () => {
               /* Original Pinterest-inspired cozy Japanese dusk study hero stage */
               <div className="relative aspect-video w-full overflow-hidden bg-slate-950 flex flex-col items-center justify-end p-5 sm:p-8 text-center">
                 <img
-                  src={`${import.meta.env.BASE_URL}images/video-immersion-hero.jpg?v=3`}
+                  src={`${import.meta.env.BASE_URL}images/video-immersion-hero.jpg?v=4`}
                   alt="Cozy Japanese evening study immersion scene"
                   className="absolute inset-0 w-full h-full object-cover object-center scale-[1.01] transition-transform duration-700"
                 />
