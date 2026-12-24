@@ -2393,61 +2393,172 @@ export const WatchLearnSection: React.FC = () => {
   return (
     <div className="space-y-4">
       {/* Philia Original Top Studio Bar */}
-      <div className="card-pro rounded-2xl p-3.5 sm:p-4 flex flex-col xl:flex-row xl:items-center gap-3">
-        <div className="flex items-center gap-3 min-w-0 shrink-0">
-          {!browseMode && (
+      <div className="card-pro rounded-2xl p-3.5 sm:p-4 flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            {!browseMode && (
+              <button
+                type="button"
+                onClick={() => setBrowseMode(true)}
+                className="inline-flex items-center gap-1 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-teal-500/15 hover:text-teal-600 dark:hover:text-teal-300 border border-slate-200 dark:border-slate-700 px-2.5 py-2 text-xs font-bold cursor-pointer transition"
+                title="Kembali ke Beranda YouTube"
+              >
+                <ChevronLeft className="w-4 h-4" />
+                <span className="hidden sm:inline">Beranda</span>
+              </button>
+            )}
+            <div
+              style={{
+                backgroundImage:
+                  'linear-gradient(135deg, var(--app-accent-grad-from, #56ccf7), var(--app-accent-grad-to, #1d6ce0))',
+                color: 'var(--app-accent-contrast, #06131f)',
+              }}
+              className="w-10 h-10 rounded-xl flex items-center justify-center shadow-sm shrink-0"
+            >
+              <Clapperboard className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <h1 className="text-base sm:text-lg font-extrabold tracking-tight text-slate-900 dark:text-white leading-tight">
+                Video Immersion
+              </h1>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate max-w-[320px]">
+                {activeVideo
+                  ? activeVideo.title
+                  : 'Philia Studio · Transkrip & lookup Jitendex JP-ID'}
+              </p>
+            </div>
+          </div>
+
+          {/* Right utility pills */}
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <div className="inline-flex rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 p-0.5">
+              {LANG_CHOICES.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => handleSwitchLanguage(c.id)}
+                  style={
+                    prefs.lang === c.id
+                      ? {
+                          backgroundColor: 'var(--app-accent-primary, #38bdf8)',
+                          color: 'var(--app-accent-contrast, #06131f)',
+                        }
+                      : undefined
+                  }
+                  className={`px-2 py-1 rounded-md text-[11px] font-bold cursor-pointer transition ${
+                    prefs.lang === c.id
+                      ? ''
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white'
+                  }`}
+                >
+                  {c.label}
+                </button>
+              ))}
+            </div>
+
             <button
               type="button"
-              onClick={() => setBrowseMode(true)}
-              className="inline-flex items-center gap-1 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-teal-500/15 hover:text-teal-600 dark:hover:text-teal-300 border border-slate-200 dark:border-slate-700 px-2.5 py-2 text-xs font-bold cursor-pointer transition"
-              title="Kembali ke Beranda YouTube"
+              disabled={ytBusy}
+              onClick={() => {
+                if (ytToken) {
+                  clearStoredYouTubeToken();
+                  setYtToken('');
+                  setYtSubs([]);
+                  setYtPlaylists([]);
+                  toast.success('Akun YouTube diputuskan.');
+                } else {
+                  void handleConnectYouTube();
+                }
+              }}
+              style={
+                ytToken
+                  ? {
+                      backgroundColor: 'var(--app-accent-soft, rgba(56,189,248,0.16))',
+                      borderColor: 'var(--app-accent-border, rgba(56,189,248,0.35))',
+                    }
+                  : undefined
+              }
+              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-bold border cursor-pointer transition ${
+                ytToken
+                  ? 'text-slate-900 dark:text-white hover:brightness-110'
+                  : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 hover:border-slate-400 dark:hover:border-slate-500'
+              }`}
+              title={
+                ytToken
+                  ? 'Klik untuk memutuskan koneksi YouTube'
+                  : 'Login Google resmi untuk akses Subscriptions, Video Disukai, & Playlist YouTube'
+              }
             >
-              <ChevronLeft className="w-4 h-4" />
-              <span className="hidden sm:inline">Beranda</span>
+              {ytBusy ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <YouTubeIcon className="w-4 h-3 shrink-0" />
+              )}
+              <span className="hidden sm:inline">
+                {ytToken ? 'YT Terhubung' : 'Login YouTube'}
+              </span>
+              {ytToken && (
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
+              )}
             </button>
-          )}
-          <div
-            style={{
-              backgroundImage:
-                'linear-gradient(135deg, var(--app-accent-grad-from, #56ccf7), var(--app-accent-grad-to, #1d6ce0))',
-              color: 'var(--app-accent-contrast, #06131f)',
-            }}
-            className="w-10 h-10 rounded-xl flex items-center justify-center shadow-sm"
-          >
-            <Clapperboard className="w-5 h-5" />
-          </div>
-          <div className="min-w-0">
-            <h1 className="text-base sm:text-lg font-extrabold tracking-tight text-slate-900 dark:text-white leading-tight">
-              Video Immersion
-            </h1>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate max-w-[260px]">
-              {activeVideo
-                ? activeVideo.title
-                : 'Philia Studio · Transkrip & lookup Jitendex JP-ID'}
-            </p>
+
+            <button
+              type="button"
+              disabled={dictInstalling || isJitendexReady}
+              onClick={() => void handleInstallJitendex()}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-bold border transition ${
+                isJitendexReady
+                  ? 'bg-slate-100 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 cursor-default'
+                  : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 hover:border-amber-400/60 cursor-pointer'
+              }`}
+              title="Status kamus Jitendex JP-ID 2026.12.21.0"
+            >
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${
+                  isJitendexReady ? 'bg-emerald-500' : 'bg-amber-500'
+                }`}
+              />
+              {dictInstalling
+                ? `Pasang ${dictProgress?.pct ?? 1}%`
+                : isJitendexReady
+                  ? 'Jitendex ID'
+                  : jitendexInstalled
+                    ? 'Update Kamus'
+                    : 'Pasang Kamus'}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setDictSettingsOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-bold border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:border-teal-500/50 cursor-pointer"
+              title="Pengaturan tampilan kamus lookup"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Atur Kamus</span>
+            </button>
           </div>
         </div>
 
-        {/* Smart YouTube Search / URL bar */}
+        {/* Full-width Smart YouTube Search / URL bar */}
         <form
           onSubmit={(e) => {
             e.preventDefault();
             handleSmartSubmit();
           }}
-          className="flex-1 flex items-center gap-1.5 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 pl-3 pr-1.5 py-1.5 min-w-0"
+          className="w-full flex items-center gap-1.5 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 pl-3 pr-1.5 py-1.5 min-w-0"
         >
           <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
           <input
             type="text"
             value={urlInput}
             onChange={(e) => setUrlInput(e.target.value)}
-            placeholder="Cari video YouTube atau tempel link..."
-            className="min-w-0 flex-1 bg-transparent text-xs sm:text-sm text-slate-900 dark:text-white placeholder:text-slate-400 outline-none"
+            placeholder="Cari video atau tempel link YouTube..."
+            className="min-w-0 flex-1 bg-transparent text-xs sm:text-sm text-slate-900 dark:text-white placeholder:text-slate-400 placeholder:text-ellipsis outline-none text-ellipsis"
           />
           <button
             type="button"
             onClick={handlePasteClipboard}
-            className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-slate-700 cursor-pointer"
+            className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-slate-700 cursor-pointer shrink-0"
             title="Tempel link"
           >
             <ClipboardPaste className="w-3.5 h-3.5" />
@@ -2459,7 +2570,7 @@ export const WatchLearnSection: React.FC = () => {
               backgroundColor: 'var(--app-accent-primary, #38bdf8)',
               color: 'var(--app-accent-contrast, #06131f)',
             }}
-            className="inline-flex items-center gap-1.5 rounded-lg hover:brightness-110 disabled:opacity-60 text-xs font-extrabold px-3.5 py-1.5 cursor-pointer transition"
+            className="inline-flex items-center gap-1.5 rounded-lg hover:brightness-110 disabled:opacity-60 text-xs font-extrabold px-4 py-1.5 cursor-pointer transition shrink-0"
           >
             {loading || searching ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -2470,115 +2581,6 @@ export const WatchLearnSection: React.FC = () => {
             )}
           </button>
         </form>
-
-        {/* Right utility pills */}
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <div className="inline-flex rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 p-0.5">
-            {LANG_CHOICES.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                onClick={() => handleSwitchLanguage(c.id)}
-                style={
-                  prefs.lang === c.id
-                    ? {
-                        backgroundColor: 'var(--app-accent-primary, #38bdf8)',
-                        color: 'var(--app-accent-contrast, #06131f)',
-                      }
-                    : undefined
-                }
-                className={`px-2 py-1 rounded-md text-[11px] font-bold cursor-pointer transition ${
-                  prefs.lang === c.id
-                    ? ''
-                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white'
-                }`}
-              >
-                {c.label}
-              </button>
-            ))}
-          </div>
-
-          <button
-            type="button"
-            disabled={ytBusy}
-            onClick={() => {
-              if (ytToken) {
-                clearStoredYouTubeToken();
-                setYtToken('');
-                setYtSubs([]);
-                setYtPlaylists([]);
-                toast.success('Akun YouTube diputuskan.');
-              } else {
-                void handleConnectYouTube();
-              }
-            }}
-            style={
-              ytToken
-                ? {
-                    backgroundColor: 'var(--app-accent-soft, rgba(56,189,248,0.16))',
-                    borderColor: 'var(--app-accent-border, rgba(56,189,248,0.35))',
-                  }
-                : undefined
-            }
-            className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-bold border cursor-pointer transition ${
-              ytToken
-                ? 'text-slate-900 dark:text-white hover:brightness-110'
-                : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 hover:border-slate-400 dark:hover:border-slate-500'
-            }`}
-            title={
-              ytToken
-                ? 'Klik untuk memutuskan koneksi YouTube'
-                : 'Login Google resmi untuk akses Subscriptions, Video Disukai, & Playlist YouTube'
-            }
-          >
-            {ytBusy ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : (
-              <YouTubeIcon className="w-4 h-3 shrink-0" />
-            )}
-            <span className="hidden sm:inline">
-              {ytToken ? 'YT Terhubung' : 'Login YouTube'}
-            </span>
-            {ytToken && (
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
-            )}
-          </button>
-
-          <button
-            type="button"
-            disabled={dictInstalling || isJitendexReady}
-            onClick={() => void handleInstallJitendex()}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-bold border transition ${
-              isJitendexReady
-                ? 'bg-slate-100 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 cursor-default'
-                : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 hover:border-amber-400/60 cursor-pointer'
-            }`}
-            title="Status kamus Jitendex JP-ID 2026.12.21.0"
-          >
-            <span
-              className={`w-1.5 h-1.5 rounded-full ${
-                isJitendexReady ? 'bg-emerald-500' : 'bg-amber-500'
-              }`}
-            />
-            {dictInstalling
-              ? `Pasang ${dictProgress?.pct ?? 1}%`
-              : isJitendexReady
-                ? 'Jitendex ID'
-                : jitendexInstalled
-                  ? 'Update Kamus'
-                  : 'Pasang Kamus'}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setDictSettingsOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-bold border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:border-teal-500/50 cursor-pointer"
-            title="Pengaturan tampilan kamus lookup"
-          >
-            <SlidersHorizontal className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Atur Kamus</span>
-          </button>
-        </div>
       </div>
 
       {/* BERANDA (YouTube-style Home Feed) vs WATCH STUDIO */}
@@ -3728,8 +3730,8 @@ export const WatchLearnSection: React.FC = () => {
                         setGroqApiKey(e.target.value);
                         saveGroqApiKey(e.target.value);
                       }}
-                      placeholder="gsk_... (disimpan lokal di browser ini)"
-                      className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-2.5 py-1.5 text-[11px] outline-none focus:border-teal-500"
+                      placeholder="gsk_... (tersimpan lokal)"
+                      className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-2.5 py-1.5 text-[11px] outline-none focus:border-teal-500 text-ellipsis"
                     />
                     {activeVideo && !activeVideo.videoId.startsWith('local-') && (
                       <button

@@ -114,9 +114,9 @@ export const EmojiPicker: React.FC<EmojiPickerProps> = ({
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Cari emoji… (mis. fire, heart, cat)"
+              placeholder="Cari emoji…"
               autoFocus
-              className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-rose-500 focus:bg-white"
+              className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-rose-500 focus:bg-white text-ellipsis"
             />
           </div>
         </div>

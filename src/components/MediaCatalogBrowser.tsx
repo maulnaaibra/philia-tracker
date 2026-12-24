@@ -1481,8 +1481,8 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
                     type="text"
                     value={yatsuInputDraft}
                     onChange={(e) => setYatsuInputDraft(e.target.value)}
-                    placeholder="Tempel link https://app.yatsu.moe/b?id=... atau ID buku Yatsu"
-                    className="flex-1 min-w-0 px-3 py-1.5 rounded-xl bg-black/30 border border-white/15 text-xs text-white placeholder:text-white/40 focus:outline-none focus:border-sky-400"
+                    placeholder="Tempel link / ID buku Yatsu..."
+                    className="flex-1 min-w-0 px-3 py-1.5 rounded-xl bg-black/30 border border-white/15 text-xs text-white placeholder:text-white/40 focus:outline-none focus:border-sky-400 text-ellipsis"
                   />
                   <div className="flex items-center gap-1.5 shrink-0">
                     <button
@@ -1801,8 +1801,8 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
                 setSearchQuery(e.target.value);
                 setVisibleLimit(pageSize);
               }}
-              placeholder="Cari judul anime, novel, manga, VN, game, atau drama..."
-              className="w-full pl-10 pr-9 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-rose-500 focus:bg-white transition"
+              placeholder="Cari anime, novel, manga, VN, drama..."
+              className="w-full pl-10 pr-9 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-rose-500 focus:bg-white transition text-ellipsis"
             />
             {searchingLive ? (
               <Loader2 className="w-4 h-4 text-rose-600 animate-spin absolute right-3 top-3" />

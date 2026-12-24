@@ -401,10 +401,10 @@ export const AppearanceControlsContent: React.FC<
         <form onSubmit={handleApplyUrl} className="flex gap-1.5">
           <input
             type="url"
-            placeholder="Tempel URL gambar (https://...)"
+            placeholder="Tempel URL gambar..."
             value={urlDraft}
             onChange={(e) => setUrlDraft(e.target.value)}
-            className="flex-1 min-w-0 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-medium text-slate-900 focus:outline-none focus:border-rose-500"
+            className="flex-1 min-w-0 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-medium text-slate-900 focus:outline-none focus:border-rose-500 text-ellipsis"
           />
           <button
             type="submit"

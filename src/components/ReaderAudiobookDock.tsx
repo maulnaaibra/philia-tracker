@@ -3587,16 +3587,16 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
                         type="text"
                         value={urlTitleInput}
                         onChange={(e) => setUrlTitleInput(e.target.value)}
-                        placeholder="Judul track (opsional, misal: Bab 1)"
-                        className="w-full px-2.5 py-1.5 rounded-xl bg-black/25 border border-white/15 text-xs focus:outline-none focus:border-sky-400"
+                        placeholder="Judul track (opsional)"
+                        className="w-full px-2.5 py-1.5 rounded-xl bg-black/25 border border-white/15 text-xs focus:outline-none focus:border-sky-400 text-ellipsis"
                       />
                       <div className="flex gap-1.5">
                         <input
                           type="url"
                           value={urlInput}
                           onChange={(e) => setUrlInput(e.target.value)}
-                          placeholder="Tempel URL audio (https://...mp3)"
-                          className="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl bg-black/25 border border-white/15 text-xs focus:outline-none focus:border-sky-400"
+                          placeholder="URL audio (.mp3 / .m4a)"
+                          className="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl bg-black/25 border border-white/15 text-xs focus:outline-none focus:border-sky-400 text-ellipsis"
                         />
                         <button
                           type="submit"

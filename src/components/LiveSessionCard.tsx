@@ -825,8 +825,8 @@ export const LiveSessionCard: React.FC<LiveSessionCardProps> = ({
             list="philia-live-title-suggestions"
             value={draftTitle}
             onChange={(e) => handleTitleChange(e.target.value)}
-            placeholder="Judul anime / video / manga / novel..."
-            className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-rose-500 focus:bg-white"
+            placeholder="Judul media..."
+            className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-rose-500 focus:bg-white text-ellipsis"
           />
           <datalist id="philia-live-title-suggestions">
             {titleSuggestions.map((item) => (

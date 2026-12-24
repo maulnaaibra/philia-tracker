@@ -206,10 +206,10 @@ export const ReaderBgSlideshowPanel: React.FC<ReaderBgSlideshowPanelProps> = ({
         <form onSubmit={(e) => void handleUrlSubmit(e)} className="flex gap-1.5">
           <input
             type="url"
-            placeholder="Atau tempel URL gambar ke slideshow (https://...)"
+            placeholder="Tempel URL gambar..."
             value={urlDraft}
             onChange={(e) => setUrlDraft(e.target.value)}
-            className="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl bg-black/25 border border-current/15 text-[11px] focus:outline-none focus:border-sky-400"
+            className="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl bg-black/25 border border-current/15 text-[11px] focus:outline-none focus:border-sky-400 text-ellipsis"
           />
           <button
             type="submit"

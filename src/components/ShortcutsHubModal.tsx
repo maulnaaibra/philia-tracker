@@ -561,8 +561,8 @@ export const ShortcutsHubModal: React.FC<ShortcutsHubModalProps> = ({
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Cari shortcut website (Bettermelon, Jisho, Yatsu, Epub.moe), fitur, atau judul anime/novel..."
-            className="flex-1 bg-transparent text-sm font-semibold text-slate-900 placeholder:text-slate-400 focus:outline-none"
+            placeholder="Cari shortcut, fitur, atau judul..."
+            className="flex-1 min-w-0 bg-transparent text-sm font-semibold text-slate-900 placeholder:text-slate-400 focus:outline-none text-ellipsis"
           />
           <kbd className="px-2 py-0.5 rounded bg-white border border-slate-200 text-[10px] font-mono text-slate-500">
             ESC
