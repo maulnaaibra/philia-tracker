@@ -3334,12 +3334,29 @@ html[data-theme="dark"] .yatsu-search-input:focus {
   position: absolute;
   right: 0;
   bottom: 0;
-  background-size: contain;
-  background-repeat: no-repeat;
-  background-position: bottom right;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  object-position: bottom right;
   pointer-events: none;
   z-index: 0;
   user-select: none;
+}
+
+/* Biarkan watermark di z-index: 0 tetap terlihat di belakang teks meski
+   opasitas latar popup 100% (kartu entri sebelumnya solid menutup penuh). */
+.philia-dict-popup[data-has-watermark='true'] .philia-dict-head {
+  background:
+    radial-gradient(120% 140% at 0% 0%, var(--pd-accent-soft), transparent 58%),
+    rgba(var(--pd-bg-elev-rgb), 0.35);
+}
+
+.philia-dict-popup[data-has-watermark='true'] .philia-dict-entry {
+  background: rgba(var(--pd-bg-elev-rgb), 0.14);
+}
+
+.philia-dict-popup[data-has-watermark='true'] .philia-dict-foot {
+  background: rgba(var(--pd-bg-elev-rgb), 0.42);
 }
 
 .philia-dict-popup .philia-dict-head-summary {

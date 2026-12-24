@@ -608,12 +608,16 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
     )
   );
 
+  const watermarkSrc = popupPrefs.watermarkUrl.trim();
+  const hasWatermark = popupPrefs.watermarkEnabled && watermarkSrc !== '';
+
   return (
     <div
       ref={popupRef}
       data-testid="reader-dict-popup"
       data-reader-dict-popup="true"
       data-tone={tone}
+      data-has-watermark={hasWatermark ? 'true' : undefined}
       onClick={(e) => e.stopPropagation()}
       onWheel={(e) => e.stopPropagation()}
       style={
@@ -632,22 +636,26 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
       {popupPrefs.customCss.trim() !== '' && (
         <style data-reader-dict-custom-css="true">{popupPrefs.customCss}</style>
       )}
-      {popupPrefs.watermarkEnabled &&
-        popupPrefs.watermarkUrl.trim() !== '' && (
-          <div
-            aria-hidden="true"
-            data-reader-dict-watermark="true"
-            className="philia-dict-watermark"
-            style={{
-              width: popupPrefs.watermarkSizePx,
-              height: popupPrefs.watermarkSizePx,
-              opacity: popupPrefs.watermarkOpacityPercent / 100,
-              backgroundImage: `url("${popupPrefs.watermarkUrl
-                .trim()
-                .replace(/"/g, '\\"')}")`,
-            }}
-          />
-        )}
+      {hasWatermark && (
+        <img
+          key={watermarkSrc}
+          aria-hidden="true"
+          alt=""
+          referrerPolicy="no-referrer"
+          draggable={false}
+          data-reader-dict-watermark="true"
+          src={watermarkSrc}
+          onError={(e) => {
+            e.currentTarget.style.display = 'none';
+          }}
+          className="philia-dict-watermark"
+          style={{
+            width: popupPrefs.watermarkSizePx,
+            height: popupPrefs.watermarkSizePx,
+            opacity: popupPrefs.watermarkOpacityPercent / 100,
+          }}
+        />
+      )}
       {/* Compact single-line header (never duplicate headword/reading/summary above entry card) */}
       <div className="philia-dict-head shrink-0">
         <div className="philia-dict-head-main">
