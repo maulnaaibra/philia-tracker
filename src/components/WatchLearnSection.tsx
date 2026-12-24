@@ -91,6 +91,7 @@ import {
   saveFavoriteChannels,
   saveGroqApiKey,
   saveWatchPrefs,
+  searchYouTubePageViaCompanion,
   searchYouTubeViaCompanion,
   toggleSaveSentence,
   transcribeYouTubeWithGroqViaCompanion,
@@ -348,6 +349,8 @@ export const WatchLearnSection: React.FC = () => {
 
   // In-app YouTube browser & AI fallback (Groq Whisper free tier)
   const [searchResults, setSearchResults] = useState<YouTubeSearchResult[]>([]);
+  const [searchContinuation, setSearchContinuation] = useState<string | null>(null);
+  const [loadingMoreSearch, setLoadingMoreSearch] = useState(false);
   const [searching, setSearching] = useState(false);
   const [activeCategory, setActiveCategory] = useState<string>('Semua');
   const [browseQueryLabel, setBrowseQueryLabel] = useState<string>('');
@@ -1313,14 +1316,17 @@ export const WatchLearnSection: React.FC = () => {
       if (!q) return;
       setSearching(true);
       setBrowseError(null);
+      setSearchContinuation(null);
+      setGridVisibleCount(24);
       if (opts?.categoryLabel) setActiveCategory(opts.categoryLabel);
       else setActiveCategory('');
       setBrowseQueryLabel(opts?.categoryLabel ? '' : q);
       if (opts?.openHome !== false) setBrowseMode(true);
       try {
-        const items = await searchYouTubeViaCompanion(q, prefs.lang);
-        setSearchResults(opts?.shuffle ? shuffleArray(items) : items);
-        if (items.length === 0 && !opts?.silent) {
+        const page = await searchYouTubePageViaCompanion(q, prefs.lang);
+        setSearchResults(opts?.shuffle ? shuffleArray(page.items) : page.items);
+        setSearchContinuation(page.continuation);
+        if (page.items.length === 0 && !opts?.silent) {
           toast('Video tidak ditemukan.');
         }
       } catch {
@@ -1328,6 +1334,7 @@ export const WatchLearnSection: React.FC = () => {
         // penuh & bisa langsung dipakai tanpa Companion lokal maupun login.
         const curated = CURATED_VIDEOS_BY_LANG[prefs.lang];
         setSearchResults(opts?.shuffle ? shuffleArray(curated) : curated);
+        setSearchContinuation(null);
         setBrowseError(null);
         if (!opts?.silent) {
           toast('Menampilkan katalog pilihan (Companion lokal tidak terdeteksi).');
@@ -1338,6 +1345,40 @@ export const WatchLearnSection: React.FC = () => {
     },
     [prefs.lang]
   );
+
+  const handleLoadMoreYouTube = useCallback(async () => {
+    if (!searchContinuation || loadingMoreSearch) return;
+    setLoadingMoreSearch(true);
+    try {
+      const page = await searchYouTubePageViaCompanion(
+        browseQueryLabel || activeCategory || '',
+        prefs.lang,
+        searchContinuation
+      );
+      if (page.items.length > 0) {
+        setSearchResults((prev) => {
+          const seen = new Set(prev.map((x) => x.videoId));
+          const merged = [...prev];
+          for (const item of page.items) {
+            if (!seen.has(item.videoId)) {
+              seen.add(item.videoId);
+              merged.push(item);
+            }
+          }
+          return merged;
+        });
+        setGridVisibleCount((n) => n + page.items.length);
+      }
+      setSearchContinuation(page.continuation);
+      if (page.items.length === 0 && !page.continuation) {
+        toast('Tidak ada hasil tambahan dari YouTube.');
+      }
+    } catch {
+      toast.error('Gagal memuat video tambahan dari YouTube.');
+    } finally {
+      setLoadingMoreSearch(false);
+    }
+  }, [searchContinuation, loadingMoreSearch, browseQueryLabel, activeCategory, prefs.lang]);
 
   const toggleFollowChannel = useCallback((channelName: string) => {
     const clean = channelName.trim();
@@ -1377,6 +1418,8 @@ export const WatchLearnSection: React.FC = () => {
 
     setSearching(true);
     setBrowseError(null);
+    setSearchContinuation(null);
+    setGridVisibleCount(24);
     setActiveCategory('Semua');
     setBrowseQueryLabel('');
     setBrowseMode(true);
@@ -1396,9 +1439,9 @@ export const WatchLearnSection: React.FC = () => {
             seen.add(item.videoId);
             merged.push(item);
           }
-          if (merged.length >= 24) break;
+          if (merged.length >= 48) break;
         }
-        if (merged.length >= 24) break;
+        if (merged.length >= 48) break;
       }
       setSearchResults(opts?.shuffle !== false ? shuffleArray(merged) : merged);
     } catch (err) {
@@ -1420,6 +1463,7 @@ export const WatchLearnSection: React.FC = () => {
       setActiveCategory('Siap Instan');
       setBrowseQueryLabel('');
       setBrowseError(null);
+      setSearchContinuation(null);
       setUrlInput('');
       setBrowseMode(true);
       setGridVisibleCount(24);
@@ -3243,15 +3287,31 @@ export const WatchLearnSection: React.FC = () => {
                 );
               })}
               </div>
-              {searchResults.length > gridVisibleCount && (
-                <div className="flex justify-center pt-1">
-                  <button
-                    type="button"
-                    onClick={() => setGridVisibleCount((n) => n + 24)}
-                    className="rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/80 hover:border-teal-500/50 hover:text-teal-500 px-5 py-2 text-xs font-bold cursor-pointer transition"
-                  >
-                    Tampilkan 24 lagi (sisa {searchResults.length - gridVisibleCount})
-                  </button>
+              {(searchResults.length > gridVisibleCount || searchContinuation) && (
+                <div className="flex justify-center gap-2 pt-1">
+                  {searchResults.length > gridVisibleCount ? (
+                    <button
+                      type="button"
+                      onClick={() => setGridVisibleCount((n) => n + 24)}
+                      className="rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/80 hover:border-teal-500/50 hover:text-teal-500 px-5 py-2 text-xs font-bold cursor-pointer transition"
+                    >
+                      Tampilkan 24 lagi (sisa {searchResults.length - gridVisibleCount})
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={loadingMoreSearch}
+                      onClick={() => void handleLoadMoreYouTube()}
+                      className="inline-flex items-center gap-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/80 hover:border-[var(--app-accent-border)] hover:text-[var(--app-accent-text)] px-5 py-2 text-xs font-bold cursor-pointer transition disabled:opacity-60"
+                    >
+                      {loadingMoreSearch && (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      )}
+                      {loadingMoreSearch
+                        ? 'Memuat...'
+                        : 'Muat lebih banyak dari YouTube'}
+                    </button>
+                  )}
                 </div>
               )}
             </div>

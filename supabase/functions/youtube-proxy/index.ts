@@ -323,10 +323,27 @@ async function fetchOembedMeta(videoId: string) {
   }
 }
 
-async function handleSearch(q: string, langPref: string) {
+async function handleSearch(q: string, langPref: string, continuation = '') {
   const cleanQ = q.trim().slice(0, 120);
-  if (!cleanQ) {
+  const cleanCont = continuation.trim().slice(0, 1024);
+  if (!cleanQ && !cleanCont) {
     return json({ ok: false, error: 'Kata kunci pencarian kosong.' }, 400);
+  }
+  const reqBody: Record<string, unknown> = {
+    context: {
+      client: {
+        clientName: 'WEB',
+        clientVersion: '2.20241120.00.00',
+        hl: langPref === 'en' ? 'en' : 'ja',
+        gl: langPref === 'en' ? 'US' : 'JP',
+      },
+    },
+  };
+  if (cleanCont) {
+    reqBody.continuation = cleanCont;
+  } else {
+    reqBody.query = cleanQ;
+    reqBody.params = 'EgIQAQ%3D%3D';
   }
   const searchRes = await fetch('https://www.youtube.com/youtubei/v1/search', {
     method: 'POST',
@@ -335,18 +352,7 @@ async function handleSearch(q: string, langPref: string) {
       'User-Agent':
         'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
     },
-    body: JSON.stringify({
-      context: {
-        client: {
-          clientName: 'WEB',
-          clientVersion: '2.20241120.00.00',
-          hl: langPref === 'en' ? 'en' : 'ja',
-          gl: langPref === 'en' ? 'US' : 'JP',
-        },
-      },
-      query: cleanQ,
-      params: 'EgIQAQ%3D%3D',
-    }),
+    body: JSON.stringify(reqBody),
   });
   if (!searchRes.ok) {
     return json(
@@ -354,34 +360,49 @@ async function handleSearch(q: string, langPref: string) {
       502
     );
   }
+  type VideoRenderer = {
+    videoId?: string;
+    title?: { simpleText?: string; runs?: Array<{ text?: string }> };
+    ownerText?: { runs?: Array<{ text?: string }> };
+    lengthText?: { simpleText?: string };
+    shortViewCountText?: { simpleText?: string };
+    viewCountText?: { simpleText?: string };
+    thumbnail?: { thumbnails?: Array<{ url?: string }> };
+  };
+  type SectionEntry = {
+    itemSectionRenderer?: {
+      contents?: Array<{
+        videoRenderer?: VideoRenderer;
+      }>;
+    };
+    continuationItemRenderer?: {
+      continuationEndpoint?: {
+        continuationCommand?: { token?: string };
+      };
+    };
+  };
   const data = (await searchRes.json()) as {
     contents?: {
       twoColumnSearchResultsRenderer?: {
         primaryContents?: {
           sectionListRenderer?: {
-            contents?: Array<{
-              itemSectionRenderer?: {
-                contents?: Array<{
-                  videoRenderer?: {
-                    videoId?: string;
-                    title?: { simpleText?: string; runs?: Array<{ text?: string }> };
-                    ownerText?: { runs?: Array<{ text?: string }> };
-                    lengthText?: { simpleText?: string };
-                    shortViewCountText?: { simpleText?: string };
-                    viewCountText?: { simpleText?: string };
-                    thumbnail?: { thumbnails?: Array<{ url?: string }> };
-                  };
-                }>;
-              };
-            }>;
+            contents?: SectionEntry[];
           };
         };
       };
     };
+    onResponseReceivedCommands?: Array<{
+      appendContinuationItemsAction?: {
+        continuationItems?: SectionEntry[];
+      };
+    }>;
   };
-  const contents =
-    data?.contents?.twoColumnSearchResultsRenderer?.primaryContents
-      ?.sectionListRenderer?.contents || [];
+  const sections: SectionEntry[] = [
+    ...(data?.contents?.twoColumnSearchResultsRenderer?.primaryContents
+      ?.sectionListRenderer?.contents || []),
+    ...(data?.onResponseReceivedCommands?.[0]?.appendContinuationItemsAction
+      ?.continuationItems || []),
+  ];
   const items: Array<{
     videoId: string;
     title: string;
@@ -390,11 +411,21 @@ async function handleSearch(q: string, langPref: string) {
     viewsText: string;
     thumbnailUrl: string;
   }> = [];
+  const seen = new Set<string>();
+  let nextContinuation = '';
 
-  for (const sec of contents) {
+  for (const sec of sections) {
+    const token =
+      sec?.continuationItemRenderer?.continuationEndpoint?.continuationCommand
+        ?.token;
+    if (token && !nextContinuation) {
+      nextContinuation = token;
+    }
     for (const entry of sec?.itemSectionRenderer?.contents || []) {
       const v = entry?.videoRenderer;
       if (!v || !v.videoId || !/^[A-Za-z0-9_-]{11}$/.test(v.videoId)) continue;
+      if (seen.has(v.videoId)) continue;
+      seen.add(v.videoId);
       const thumbs = v.thumbnail?.thumbnails || [];
       const bestThumb =
         thumbs[thumbs.length - 1]?.url ||
@@ -413,12 +444,17 @@ async function handleSearch(q: string, langPref: string) {
         ),
         thumbnailUrl: bestThumb,
       });
-      if (items.length >= 16) break;
+      if (items.length >= 40) break;
     }
-    if (items.length >= 16) break;
+    if (items.length >= 40) break;
   }
 
-  return json({ ok: true, query: cleanQ, items });
+  return json({
+    ok: true,
+    query: cleanQ,
+    items,
+    continuation: nextContinuation || null,
+  });
 }
 
 async function handleTranscript(rawVideo: string, langPref: string) {
@@ -624,6 +660,7 @@ Deno.serve(async (req) => {
     let action = 'transcript';
     let videoId = '';
     let query = '';
+    let continuation = '';
     let lang = 'ja';
     let cuesToCache: RawCue[] = [];
     let metaTitle = '';
@@ -636,6 +673,7 @@ Deno.serve(async (req) => {
       action = (u.searchParams.get('action') || 'transcript').toLowerCase();
       videoId = u.searchParams.get('videoId') || u.searchParams.get('url') || '';
       query = u.searchParams.get('q') || '';
+      continuation = u.searchParams.get('continuation') || '';
       lang = (u.searchParams.get('lang') || 'ja').toLowerCase().slice(0, 2);
     } else if (req.method === 'POST') {
       const body = (await req.json().catch(() => ({}))) as {
@@ -644,6 +682,7 @@ Deno.serve(async (req) => {
         url?: string;
         query?: string;
         q?: string;
+        continuation?: string;
         lang?: string;
         cues?: RawCue[];
         title?: string;
@@ -654,6 +693,7 @@ Deno.serve(async (req) => {
       action = String(body.action || 'transcript').toLowerCase();
       videoId = String(body.videoId || body.url || '');
       query = String(body.query || body.q || '');
+      continuation = String(body.continuation || '');
       lang = String(body.lang || 'ja').toLowerCase().slice(0, 2);
       if (Array.isArray(body.cues)) cuesToCache = body.cues;
       metaTitle = String(body.title || '');
@@ -665,7 +705,7 @@ Deno.serve(async (req) => {
     }
 
     if (action === 'search') {
-      return await handleSearch(query, lang);
+      return await handleSearch(query, lang, continuation);
     }
     if (action === 'list_cached') {
       return await listCachedVideos(lang);

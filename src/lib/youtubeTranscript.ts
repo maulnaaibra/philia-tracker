@@ -1575,21 +1575,35 @@ export async function listCachedYouTubeVideos(
   return CURATED_VIDEOS_BY_LANG[lang];
 }
 
-export async function searchYouTubeViaCompanion(
+export interface YouTubeSearchPage {
+  items: YouTubeSearchResult[];
+  continuation: string | null;
+}
+
+export async function searchYouTubePageViaCompanion(
   query: string,
-  lang: 'ja' | 'en' = 'ja'
-): Promise<YouTubeSearchResult[]> {
+  lang: 'ja' | 'en' = 'ja',
+  continuation?: string | null
+): Promise<YouTubeSearchPage> {
   // 1) Utamakan Supabase Edge Function (berjalan di HP/Android/iPhone/Linux tanpa Companion lokal)
   const cloud = await invokeYouTubeProxy<{
     ok?: boolean;
     items?: YouTubeSearchResult[];
+    continuation?: string | null;
   }>({
     action: 'search',
     query,
     lang,
+    ...(continuation ? { continuation } : {}),
   });
   if (cloud?.ok && Array.isArray(cloud.items) && cloud.items.length > 0) {
-    return cloud.items;
+    return {
+      items: cloud.items,
+      continuation: cloud.continuation || null,
+    };
+  }
+  if (continuation) {
+    return { items: [], continuation: null };
   }
 
   // 2) Fallback ke Companion lokal bila tersedia
@@ -1611,7 +1625,18 @@ export async function searchYouTubeViaCompanion(
         'Pencarian YouTube sedang tidak tersedia. Coba beberapa saat lagi.'
     );
   }
-  return Array.isArray(data.items) ? data.items : [];
+  return {
+    items: Array.isArray(data.items) ? data.items : [],
+    continuation: null,
+  };
+}
+
+export async function searchYouTubeViaCompanion(
+  query: string,
+  lang: 'ja' | 'en' = 'ja'
+): Promise<YouTubeSearchResult[]> {
+  const page = await searchYouTubePageViaCompanion(query, lang);
+  return page.items;
 }
 
 export const AI_SYNC_WORKER_URL = (
