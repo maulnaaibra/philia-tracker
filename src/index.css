@@ -871,12 +871,30 @@ html[data-theme="dark"] .philia-solid-popover {
   color: #f3f7fc !important;
 }
 
+html[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+.scrollbar-thin {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+}
+
+html[data-theme="dark"] .scrollbar-thin {
+  scrollbar-color: rgba(var(--app-accent-rgb, 56, 189, 248), 0.28) transparent;
+}
+
 html[data-theme="dark"] ::-webkit-scrollbar-track {
-  background: var(--app-bg-base, #0b121c);
+  background: transparent;
 }
 
 html[data-theme="dark"] ::-webkit-scrollbar-thumb {
-  background: rgba(var(--app-border-rgb, 148, 179, 214), 0.25);
+  background: rgba(var(--app-accent-rgb, 56, 189, 248), 0.26);
+  border-radius: 9999px;
+}
+
+html[data-theme="dark"] ::-webkit-scrollbar-thumb:hover {
+  background: rgba(var(--app-accent-rgb, 56, 189, 248), 0.48);
 }
 
 /* ============================================================================
