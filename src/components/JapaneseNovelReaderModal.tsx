@@ -6040,7 +6040,7 @@ export const JapaneseNovelReaderModal: React.FC<
         try {
           await cleanupRetiredBuiltinDictionaries();
           if (isBuiltinInstallDeclined()) return;
-          const pending = await hasPendingBuiltinDictionaries();
+          const pending = await hasPendingBuiltinDictionaries({ lang: 'ja' });
           if (!pending || cancelled) return;
           const startInstall = async () => {
             toast.dismiss(askToastId);
@@ -6056,7 +6056,7 @@ export const JapaneseNovelReaderModal: React.FC<
                     toast.loading(p.message, { id: installToastId });
                   }
                 },
-                { force: true }
+                { force: true, lang: 'ja' }
               );
               if (cancelled) return;
               if (installed.length > 0) {

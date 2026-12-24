@@ -227,17 +227,20 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
       try {
         await cleanupRetiredBuiltinDictionaries();
         if (isBuiltinInstallDeclined()) return;
-        const pending = await hasPendingBuiltinDictionaries();
+        const pending = await hasPendingBuiltinDictionaries({ lang: 'ja' });
         if (!pending || cancelled) return;
         toast.loading('Menyiapkan kamus bawaan...', { id: toastId });
         let lastToastAt = 0;
-        const installed = await ensureBuiltinDictionaries((p) => {
-          const now = Date.now();
-          if (!cancelled && now - lastToastAt > 450) {
-            lastToastAt = now;
-            toast.loading(p.message, { id: toastId });
-          }
-        });
+        const installed = await ensureBuiltinDictionaries(
+          (p) => {
+            const now = Date.now();
+            if (!cancelled && now - lastToastAt > 450) {
+              lastToastAt = now;
+              toast.loading(p.message, { id: toastId });
+            }
+          },
+          { lang: 'ja' }
+        );
         if (cancelled) return;
         if (installed.length > 0) {
           toast.success('Kamus bawaan siap dipakai!', {
@@ -311,17 +314,26 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
   const missingBuiltins = BUILTIN_DICTIONARIES.filter(
     (spec) =>
       !dicts.some(
-        (d) => d.title.trim().toLowerCase() === spec.title.trim().toLowerCase()
+        (d) =>
+          d.title.trim().toLowerCase() === spec.title.trim().toLowerCase() &&
+          (!spec.revision || d.revision === spec.revision)
       )
   );
+  const missingJaBuiltins = missingBuiltins.filter((m) => m.lang === 'ja');
+  const missingEnBuiltins = missingBuiltins.filter((m) => m.lang === 'en');
 
-  const handleInstallBuiltin = async () => {
+  const handleInstallBuiltin = async (lang?: 'ja' | 'en') => {
     if (importing) return;
     setImporting(true);
     const toastId = 'philia-builtin-dicts';
     let lastToastAt = 0;
     try {
-      toast.loading('Menyiapkan kamus bawaan...', { id: toastId });
+      toast.loading(
+        lang === 'en'
+          ? 'Menyiapkan kamus Inggris EN-IDict...'
+          : 'Menyiapkan kamus bawaan...',
+        { id: toastId }
+      );
       const installed = await ensureBuiltinDictionaries(
         (p) => {
           setImportProgress(p);
@@ -331,7 +343,7 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
             toast.loading(p.message, { id: toastId });
           }
         },
-        { force: true }
+        { force: true, ...(lang ? { lang } : {}) }
       );
       if (installed.length > 0) {
         toast.success('Kamus bawaan siap dipakai!', {
@@ -364,12 +376,13 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
           <span>Kamus Offline ala Hachidori / Yomitan</span>
         </div>
         <p className={`text-[11px] leading-relaxed ${themeStyle.mutedText}`}>
-          Kamus bawaan <strong>Jitendex JP-ID</strong> dan <strong>JLPT</strong>{' '}
-          bisa dipasang sekali di awal (bisa dilewati kalau cuma mau baca) —
-          setelah itu tinggal pakai. Bisa juga upload <strong>.zip</strong> kamus Yomitan
-          lain (JMdict, kamus Jepang–Jepang, Pitch Accent). Disimpan permanen
-          di browser ini — cepat &amp; tanpa kuota internet setelah terpasang.
-          Pengaturan kamus &amp; tampilan popup otomatis tersinkron ke akun.
+          Kamus bawaan <strong>Jitendex JP-ID</strong>, <strong>JLPT</strong>,
+          dan <strong>EN-IDict WTY+</strong> (Inggris→Indonesia) bisa dipasang
+          sekali di awal — setelah itu tinggal pakai. Bisa juga upload{' '}
+          <strong>.zip</strong> kamus Yomitan lain (JMdict, kamus Jepang–Jepang,
+          Pitch Accent). Disimpan permanen di browser ini — cepat &amp; tanpa
+          kuota internet setelah terpasang. Pengaturan kamus &amp; tampilan popup
+          otomatis tersinkron ke akun.
         </p>
       </div>
 
@@ -423,11 +436,11 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
           Jangan di-unzip — pilih langsung file <code>.zip</code> Yomitan/Hachidori.
         </div>
 
-        {missingBuiltins.length > 0 && (
+        {missingJaBuiltins.length > 0 && (
           <button
             type="button"
             disabled={importing}
-            onClick={() => void handleInstallBuiltin()}
+            onClick={() => void handleInstallBuiltin('ja')}
             className={`w-full py-2 px-3 rounded-xl border text-[11px] font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 ${themeStyle.subtleBtn}`}
           >
             {importing ? (
@@ -436,8 +449,23 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
               <Download className="w-3.5 h-3.5" />
             )}
             <span>
-              Pasang Kamus Bawaan ({missingBuiltins.map((m) => m.title).join(', ')})
+              Pasang Kamus Jepang ({missingJaBuiltins.map((m) => m.title).join(', ')})
             </span>
+          </button>
+        )}
+        {missingEnBuiltins.length > 0 && (
+          <button
+            type="button"
+            disabled={importing}
+            onClick={() => void handleInstallBuiltin('en')}
+            className={`w-full py-2 px-3 rounded-xl border text-[11px] font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 ${themeStyle.subtleBtn}`}
+          >
+            {importing ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Download className="w-3.5 h-3.5" />
+            )}
+            <span>Pasang Kamus Inggris (EN-IDict WTY+)</span>
           </button>
         )}
 
@@ -966,7 +994,7 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
               data-testid="reader-dict-test-input"
               value={testQuery}
               onChange={(e) => setTestQuery(e.target.value)}
-              placeholder="Contoh: 食べた / 異世界"
+              placeholder="Contoh: 食べた / 異世界 / hello"
               className="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl border border-current/15 bg-black/20 text-xs focus:outline-none focus:border-sky-400"
             />
             <button

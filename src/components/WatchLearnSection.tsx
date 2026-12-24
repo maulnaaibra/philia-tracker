@@ -801,37 +801,58 @@ export const WatchLearnSection: React.FC = () => {
     Boolean(jitendexInstalled) &&
     jitendexInstalled?.revision === '2026.12.21.0';
 
-  const handleInstallJitendex = useCallback(async () => {
+  const enDictInstalled = useMemo(
+    () =>
+      installedDicts.find(
+        (d) =>
+          d.title.trim().toLowerCase() === 'en-idict wty+ [2026-12-24]' ||
+          d.sourceLang === 'en' ||
+          /\ben-idict\b/i.test(d.title)
+      ) ?? null,
+    [installedDicts]
+  );
+  const isEnDictReady =
+    Boolean(enDictInstalled) &&
+    enDictInstalled?.revision === '2026.12.24.4';
+
+  const isEnMode = prefs.lang === 'en';
+  const activeDictInstalled = isEnMode ? enDictInstalled : jitendexInstalled;
+  const isActiveDictReady = isEnMode ? isEnDictReady : isJitendexReady;
+
+  const handleInstallActiveDict = useCallback(async () => {
     if (dictInstalling) return;
+    const targetLang: 'ja' | 'en' = prefs.lang === 'en' ? 'en' : 'ja';
+    const label =
+      targetLang === 'en'
+        ? 'EN-IDict WTY+ [2026-12-24]'
+        : 'Jitendex JP-ID 2026.12.21.0';
     setDictInstalling(true);
     setDictProgress({
       phase: 'reading',
-      message: 'Menyiapkan Jitendex JP-ID 2026.12.21.0...',
+      message: `Menyiapkan ${label}...`,
       pct: 1,
       entriesSoFar: 0,
     });
     try {
       const done = await ensureBuiltinDictionaries(
         (p) => setDictProgress(p),
-        { force: true }
+        { force: true, lang: targetLang }
       );
       await refreshDicts();
       toast.success(
         done.length > 0
           ? `Kamus ${done.map((d) => d.title).join(', ')} aktif!`
-          : 'Jitendex JP-ID 2026.12.21.0 sudah terpasang.'
+          : `${label} sudah terpasang.`
       );
     } catch (err) {
       toast.error(
-        err instanceof Error
-          ? err.message
-          : 'Gagal memasang Jitendex JP-ID.'
+        err instanceof Error ? err.message : `Gagal memasang ${label}.`
       );
     } finally {
       setDictInstalling(false);
       setDictProgress(null);
     }
-  }, [dictInstalling, refreshDicts]);
+  }, [dictInstalling, prefs.lang, refreshDicts]);
 
   // Practice time tracking
   useEffect(() => {
@@ -3352,6 +3373,96 @@ export const WatchLearnSection: React.FC = () => {
     [prefs.pauseOnWordClick, isPlaying, pausePlayback, vocabMap, isJitendexReady]
   );
 
+  // English word lookup via built-in EN-IDict WTY+ [2026-12-24]
+  const handleEnglishWordClick = useCallback(
+    async (
+      rawWord: string,
+      domKey: string,
+      e: React.MouseEvent<HTMLElement>
+    ) => {
+      e.stopPropagation();
+      const selText = window.getSelection()?.toString().trim() || '';
+      if (selText.length > 0) return;
+      const cleanWord = rawWord
+        .trim()
+        .replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9'’-]+$/g, '');
+      if (!cleanWord) return;
+      if (prefs.pauseOnWordClick && isPlaying) pausePlayback();
+      setSelectedTokenKey(domKey);
+      const rect = e.currentTarget.getBoundingClientRect();
+      const existingStatus = vocabMap[cleanWord.toLowerCase()]?.status ?? 'new';
+
+      let dictResult: DictLookupResult;
+      try {
+        dictResult = await lookupWordInDictionaries(cleanWord, {
+          maxResults: 10,
+          lang: 'en',
+        });
+      } catch {
+        dictResult = {
+          queryText: cleanWord,
+          matchedText: cleanWord,
+          candidates: [cleanWord],
+          entries: [],
+          elapsedMs: 0,
+        };
+      }
+
+      if (dictResult.entries.length === 0) {
+        const msg = isEnDictReady
+          ? `Kata "${cleanWord}" belum ditemukan di EN-IDict WTY+.`
+          : 'Klik "Pasang EN-IDict" di bar atas untuk mengaktifkan kamus Inggris→Indonesia bawaan.';
+        dictResult = {
+          ...dictResult,
+          matchedText: cleanWord,
+          entries: [
+            {
+              expression: cleanWord,
+              reading: '',
+              matchedSurface: cleanWord,
+              dictId: 'philia-en-hint',
+              dictTitle: 'EN-IDict WTY+',
+              dictPriority: 0,
+              tags: [],
+              rules: [],
+              score: 0,
+              glossary: [msg],
+              display: {
+                info: [],
+                senses: [
+                  {
+                    tags: [],
+                    glosses: [msg],
+                    notes: [],
+                    examples: [],
+                    xrefs: [],
+                  },
+                ],
+                notes: [],
+                examples: [],
+                xrefs: [],
+              },
+              pitches: [],
+              freqs: [],
+            },
+          ],
+        };
+      }
+
+      setActiveLookup({
+        result: dictResult,
+        anchorRect: {
+          top: rect.top,
+          left: rect.left,
+          bottom: rect.bottom,
+          width: rect.width,
+        },
+        selectedStatus: existingStatus,
+      });
+    },
+    [prefs.pauseOnWordClick, isPlaying, pausePlayback, vocabMap, isEnDictReady]
+  );
+
   const handleSetVocabStatus = useCallback(
     (lemma: string, status: VocabStatus) => {
       const next = setWordVocabStatus(lemma, status);
@@ -3453,24 +3564,19 @@ export const WatchLearnSection: React.FC = () => {
               startChar < activeWordWindow!.endChar
             : idx === enActiveFallbackIdx;
 
+        const domKey = `${mode}-${cue.id}-en-${idx}`;
+        const selected = selectedTokenKey === domKey && Boolean(activeLookup);
+
         return (
           <span
-            key={`${mode}-${cue.id}-en-${idx}`}
+            key={domKey}
             role="button"
             tabIndex={0}
+            data-dict-word-trigger="true"
             onMouseDown={(e) => {
               if (e.button === 1) e.preventDefault();
             }}
-            onClick={(e) => {
-              e.stopPropagation();
-              if ('speechSynthesis' in window) {
-                window.speechSynthesis.cancel();
-                const u = new SpeechSynthesisUtterance(word);
-                u.lang = 'en-US';
-                u.rate = 0.95;
-                window.speechSynthesis.speak(u);
-              }
-            }}
+            onClick={(e) => void handleEnglishWordClick(word, domKey, e)}
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault();
@@ -3490,9 +3596,9 @@ export const WatchLearnSection: React.FC = () => {
                 ? `2px solid ${highlightHex}`
                 : '2px solid transparent',
             }}
-            className={`inline-flex items-baseline rounded px-1 mr-1 select-text cursor-pointer hover:opacity-90 ${
-              mode === 'caption' ? 'leading-[1.75]' : 'leading-[1.6]'
-            }`}
+            className={`inline-flex items-baseline rounded px-1 mr-1 select-text cursor-pointer ${
+              selected ? 'bg-teal-500/25 ring-1 ring-teal-400' : 'hover:opacity-90'
+            } ${mode === 'caption' ? 'leading-[1.75]' : 'leading-[1.6]'}`}
           >
             {word}
           </span>
@@ -3650,36 +3756,34 @@ export const WatchLearnSection: React.FC = () => {
       );
       if (!hasJapaneseChars) {
         const words = cue.text.split(/\s+/).filter(Boolean);
-        return words.map((word, idx) => (
-          <span
-            key={`list-${cue.id}-en-${idx}`}
-            role="button"
-            tabIndex={0}
-            onMouseDown={(e) => {
-              if (e.button === 1) e.preventDefault();
-            }}
-            onClick={(e) => {
-              e.stopPropagation();
-              if ('speechSynthesis' in window) {
-                window.speechSynthesis.cancel();
-                const u = new SpeechSynthesisUtterance(word);
-                u.lang = 'en-US';
-                u.rate = 0.95;
-                window.speechSynthesis.speak(u);
-              }
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                e.currentTarget.click();
-              }
-            }}
-            style={{ color: isDarkMode ? '#f1f5f9' : '#0f172a' }}
-            className="inline-flex items-baseline rounded px-1 mr-1 select-text cursor-pointer hover:opacity-90 border-b-2 border-transparent leading-[1.6]"
-          >
-            {word}
-          </span>
-        ));
+        return words.map((word, idx) => {
+          const domKey = `list-${cue.id}-en-${idx}`;
+          const selected = selectedTokenKey === domKey && Boolean(activeLookup);
+          return (
+            <span
+              key={domKey}
+              role="button"
+              tabIndex={0}
+              data-dict-word-trigger="true"
+              onMouseDown={(e) => {
+                if (e.button === 1) e.preventDefault();
+              }}
+              onClick={(e) => void handleEnglishWordClick(word, domKey, e)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  e.currentTarget.click();
+                }
+              }}
+              style={{ color: isDarkMode ? '#f1f5f9' : '#0f172a' }}
+              className={`inline-flex items-baseline rounded px-1 mr-1 select-text cursor-pointer border-b-2 border-transparent leading-[1.6] ${
+                selected ? 'bg-teal-500/25 ring-1 ring-teal-400' : 'hover:opacity-90'
+              }`}
+            >
+              {word}
+            </span>
+          );
+        });
       }
       return tokens.map((tok, i) => {
         if (!tok.isWord) {
@@ -3755,6 +3859,7 @@ export const WatchLearnSection: React.FC = () => {
       selectedTokenKey,
       activeLookup,
       handleWordClick,
+      handleEnglishWordClick,
     ]
   );
 
@@ -3871,7 +3976,9 @@ export const WatchLearnSection: React.FC = () => {
               <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate max-w-[320px]">
                 {activeVideo
                   ? activeVideo.title
-                  : 'Philia Studio · Transkrip & lookup Jitendex JP-ID'}
+                  : isEnMode
+                    ? 'Philia Studio · Transkrip & lookup EN-IDict ID'
+                    : 'Philia Studio · Transkrip & lookup Jitendex JP-ID'}
               </p>
             </div>
           </div>
@@ -3951,27 +4058,37 @@ export const WatchLearnSection: React.FC = () => {
 
             <button
               type="button"
-              disabled={dictInstalling || isJitendexReady}
-              onClick={() => void handleInstallJitendex()}
+              disabled={dictInstalling || isActiveDictReady}
+              onClick={() => void handleInstallActiveDict()}
               className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-bold border transition ${
-                isJitendexReady
+                isActiveDictReady
                   ? 'bg-slate-100 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 cursor-default'
                   : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 hover:border-amber-400/60 cursor-pointer'
               }`}
-              title="Status kamus Jitendex JP-ID 2026.12.21.0"
+              title={
+                isEnMode
+                  ? 'Status kamus EN-IDict WTY+ [2026-12-24] (Inggris→Indonesia)'
+                  : 'Status kamus Jitendex JP-ID 2026.12.21.0'
+              }
             >
               <span
                 className={`w-1.5 h-1.5 rounded-full ${
-                  isJitendexReady ? 'bg-emerald-500' : 'bg-amber-500'
+                  isActiveDictReady ? 'bg-emerald-500' : 'bg-amber-500'
                 }`}
               />
               {dictInstalling
                 ? `Pasang ${dictProgress?.pct ?? 1}%`
-                : isJitendexReady
-                  ? 'Jitendex ID'
-                  : jitendexInstalled
-                    ? 'Update Kamus'
-                    : 'Pasang Kamus'}
+                : isActiveDictReady
+                  ? isEnMode
+                    ? 'EN-IDict ID'
+                    : 'Jitendex ID'
+                  : activeDictInstalled
+                    ? isEnMode
+                      ? 'Update EN-IDict'
+                      : 'Update Kamus'
+                    : isEnMode
+                      ? 'Pasang EN-IDict'
+                      : 'Pasang Kamus'}
             </button>
 
             <button
@@ -4904,7 +5021,9 @@ export const WatchLearnSection: React.FC = () => {
             ) : (
               <div className="text-xs text-slate-500 dark:text-slate-400 text-center py-2">
                 {errorMsg ||
-                  'Subtitle aktif muncul di sini. Klik kata Jepang mana pun untuk lookup kamus Jitendex JP-ID.'}
+                  (isEnMode
+                    ? 'Subtitle aktif muncul di sini. Klik kata Inggris mana pun untuk lookup kamus EN-IDict WTY+.'
+                    : 'Subtitle aktif muncul di sini. Klik kata Jepang mana pun untuk lookup kamus Jitendex JP-ID.')}
               </div>
             )}
 
@@ -6405,8 +6524,8 @@ export const WatchLearnSection: React.FC = () => {
                     Pengaturan Kamus &amp; Tampilan Popup
                   </h3>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Atur ukuran, tema, opasitas, layout arti, pitch accent, dan
-                    kamus Jitendex JP-ID. Tersinkron dengan Reader.
+                    Atur ukuran, tema, opasitas, layout arti, pitch accent, serta
+                    kamus Jitendex JP-ID &amp; EN-IDict WTY+. Tersinkron dengan Reader.
                   </p>
                 </div>
                 <button
@@ -6490,7 +6609,17 @@ export const WatchLearnSection: React.FC = () => {
               isDark={isDarkMode}
               popupPrefs={dictPrefs.popup}
               onSetStatus={handleSetVocabStatus}
-              onSpeakWord={(w) => void speakJapanese(w)}
+              onSpeakWord={(w) => {
+                if (/[\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FAF]/.test(w)) {
+                  void speakJapanese(w);
+                } else if ('speechSynthesis' in window) {
+                  window.speechSynthesis.cancel();
+                  const u = new SpeechSynthesisUtterance(w);
+                  u.lang = 'en-US';
+                  u.rate = 0.95;
+                  window.speechSynthesis.speak(u);
+                }
+              }}
               onOpenDictSettings={() => setDictSettingsOpen(true)}
               onClose={() => {
                 setActiveLookup(null);

@@ -102,6 +102,8 @@ export interface InstalledDictionary {
   kind: 'term' | 'pitch' | 'freq' | 'mixed';
   /** True kalau diimpor dengan parser definisi terstruktur (gaya Hachidori). */
   supportsStructured?: boolean;
+  /** Kode bahasa sumber dari index.json (mis. "en", "ja"). */
+  sourceLang?: string;
   importedAt: number;
 }
 
@@ -870,6 +872,38 @@ function parseStructuredDisplay(rawGlossary: unknown): DictDisplayData | null {
       return;
     }
 
+    if (ct === 'examples') {
+      walk(obj.content, groupTags, currentSense, ct);
+      return;
+    }
+
+    if (ct === 'examples-label') {
+      return;
+    }
+
+    if (ct === 'example') {
+      const enText = clipDictDisplayText(
+        findStructuredTextByContent(obj.content, 'example-en'),
+        240
+      );
+      const idText = clipDictDisplayText(
+        findStructuredTextByContent(obj.content, 'example-id'),
+        240
+      );
+      if (enText || idText) {
+        const example: DictDisplayExample = {
+          ja: enText,
+          ...(idText ? { id: idText } : {}),
+        };
+        if (currentSense) {
+          if (currentSense.examples.length < 2) currentSense.examples.push(example);
+        } else if (display.examples.length < 2) {
+          display.examples.push(example);
+        }
+      }
+      return;
+    }
+
     if (ct === 'example-sentence') {
       const ja = clipDictDisplayText(
         findStructuredTextByContent(obj.content, 'example-sentence-a'),
@@ -956,6 +990,18 @@ function parseStructuredDisplay(rawGlossary: unknown): DictDisplayData | null {
           } else {
             plainLines.push(text);
           }
+        } else {
+          plainLines.push(text);
+        }
+      }
+      return;
+    }
+
+    if (ct === 'gloss') {
+      const text = clipDictDisplayText(structuredNodeText(obj.content), 280);
+      if (text) {
+        if (currentSense) {
+          if (currentSense.glosses.length < 7) currentSense.glosses.push(text);
         } else {
           plainLines.push(text);
         }
@@ -1172,14 +1218,27 @@ export async function importYomitanDictionaryZip(
     typeof indexJson.description === 'string' ? indexJson.description.trim() : '';
   const attribution =
     typeof indexJson.attribution === 'string' ? indexJson.attribution.trim() : '';
+  const sourceLang =
+    typeof indexJson.sourceLanguage === 'string'
+      ? indexJson.sourceLanguage.trim().toLowerCase()
+      : '';
+  const isEnglishDict = sourceLang === 'en' || /\ben-idict\b/i.test(title);
 
   const allEntries = Object.keys(zip.files).filter((name) => !zip.files[name].dir);
   const termBanks = allEntries
     .filter((name) => /(^|\/)term_bank_\d+\.json$/i.test(name))
-    .sort();
+    .sort((a, b) => {
+      const na = Number(a.match(/term_bank_(\d+)\.json$/i)?.[1] ?? 0);
+      const nb = Number(b.match(/term_bank_(\d+)\.json$/i)?.[1] ?? 0);
+      return na - nb;
+    });
   const metaBanks = allEntries
     .filter((name) => /(^|\/)term_meta_bank_\d+\.json$/i.test(name))
-    .sort();
+    .sort((a, b) => {
+      const na = Number(a.match(/term_meta_bank_(\d+)\.json$/i)?.[1] ?? 0);
+      const nb = Number(b.match(/term_meta_bank_(\d+)\.json$/i)?.[1] ?? 0);
+      return na - nb;
+    });
 
   if (termBanks.length === 0 && metaBanks.length === 0) {
     throw new Error(
@@ -1265,10 +1324,12 @@ export async function importYomitanDictionaryZip(
             glossary,
             display ?? undefined,
           ];
-          addTerm(expression, compact);
+          const termKey = isEnglishDict ? expression.toLowerCase() : expression;
+          addTerm(termKey, compact);
           if (reading && reading !== expression) {
-            addTerm(reading, compact);
-            const hira = katakanaToHiragana(reading);
+            const readKey = isEnglishDict ? reading.toLowerCase() : reading;
+            if (readKey !== termKey) addTerm(readKey, compact);
+            const hira = isEnglishDict ? '' : katakanaToHiragana(reading);
             if (hira && hira !== reading && hira !== expression) {
               addTerm(hira, compact);
             }
@@ -1393,6 +1454,7 @@ export async function importYomitanDictionaryZip(
     priority: nextPriority,
     kind,
     supportsStructured: termCount > 0,
+    ...(sourceLang ? { sourceLang } : {}),
     importedAt: Date.now(),
   };
 
@@ -1437,6 +1499,8 @@ export interface BuiltinDictionarySpec {
   url: string;
   /** Jika ditentukan, versi lama dengan revisi berbeda akan diganti otomatis. */
   revision?: string;
+  /** Bahasa sumber utama kamus bawaan. */
+  lang: 'ja' | 'en';
 }
 
 const BUILTIN_SEEDED_KEY = 'philia_builtin_dicts_seeded_v1';
@@ -1450,12 +1514,22 @@ export const BUILTIN_DICTIONARIES: BuiltinDictionarySpec[] = [
     fileName: 'jitendex-jp-id.zip',
     url: `${DICT_BASE_URL}dicts/jitendex-jp-id.zip`,
     revision: '2026.12.21.0',
+    lang: 'ja',
   },
   {
     id: 'jlpt',
     title: 'JLPT',
     fileName: 'jlpt.zip',
     url: `${DICT_BASE_URL}dicts/jlpt.zip`,
+    lang: 'ja',
+  },
+  {
+    id: 'en-idict-wty-plus',
+    title: 'EN-IDict WTY+ [2026-12-24]',
+    fileName: 'en-idict-wty-plus.zip',
+    url: `${DICT_BASE_URL}dicts/en-idict-wty-plus.zip`,
+    revision: '2026.12.24.4',
+    lang: 'en',
   },
 ];
 
@@ -1526,15 +1600,16 @@ function markBuiltinSeeded(id: string): void {
   }
 }
 
-export async function getPendingBuiltinDictionaries(): Promise<
-  BuiltinDictionarySpec[]
-> {
+export async function getPendingBuiltinDictionaries(opts?: {
+  lang?: 'ja' | 'en';
+}): Promise<BuiltinDictionarySpec[]> {
   const installed = await listInstalledDictionaries();
   const seeded = new Set(loadSeededBuiltinIds());
   const byTitle = new Map(
     installed.map((d) => [d.title.trim().toLowerCase(), d])
   );
   return BUILTIN_DICTIONARIES.filter((spec) => {
+    if (opts?.lang && spec.lang !== opts.lang) return false;
     const existing = byTitle.get(spec.title.trim().toLowerCase());
     if (existing) {
       if (spec.revision && existing.revision !== spec.revision) {
@@ -1662,9 +1737,10 @@ function isBuiltinCooldownActive(): boolean {
 
 export async function hasPendingBuiltinDictionaries(opts?: {
   force?: boolean;
+  lang?: 'ja' | 'en';
 }): Promise<boolean> {
   if (!opts?.force && isBuiltinCooldownActive()) return false;
-  const pending = await getPendingBuiltinDictionaries();
+  const pending = await getPendingBuiltinDictionaries({ lang: opts?.lang });
   return pending.length > 0;
 }
 
@@ -1672,7 +1748,7 @@ let builtinEnsurePromise: Promise<InstalledDictionary[]> | null = null;
 
 export function ensureBuiltinDictionaries(
   onProgress?: (progress: DictImportProgress) => void,
-  opts?: { force?: boolean }
+  opts?: { force?: boolean; lang?: 'ja' | 'en' }
 ): Promise<InstalledDictionary[]> {
   if (builtinEnsurePromise) return builtinEnsurePromise;
   builtinEnsurePromise = (async () => {
@@ -1684,6 +1760,7 @@ export function ensureBuiltinDictionaries(
     const seeded = new Set(loadSeededBuiltinIds());
     const pending: BuiltinDictionarySpec[] = [];
     for (const spec of BUILTIN_DICTIONARIES) {
+      if (opts?.lang && spec.lang !== opts.lang) continue;
       const existing = installedByTitle.get(spec.title.trim().toLowerCase());
       if (existing) {
         if (spec.revision && existing.revision !== spec.revision) {
@@ -2093,8 +2170,116 @@ function generateDeinflections(surface: string): DeinflectCandidate[] {
 const STOP_CHAR_RE = /[\s、。．，！？「」『』（）()［］[\]{}〈〉《》・･…―—ｰ\-～〜:;"'`.,!?]/;
 const JP_CHAR_RE = /[\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FAF\u3400-\u4DBF々ヶー]/;
 
+function generateEnglishDeinflections(surface: string): DeinflectCandidate[] {
+  const seen = new Map<string, DeinflectCandidate>();
+  const add = (term: string, note?: string) => {
+    const k = term.trim().toLowerCase();
+    if (!k || seen.has(k)) return;
+    seen.set(k, { term: k, note });
+  };
+
+  const lower = surface.toLowerCase();
+  add(lower);
+
+  const base =
+    lower.endsWith("'s") || lower.endsWith('’s')
+      ? lower.slice(0, -2)
+      : lower;
+  if (base !== lower && base.length >= 2) {
+    add(base, 'kepemilikan / singkatan');
+  }
+
+  const stem = base;
+  if (stem.length > 3 && stem.endsWith('ies')) {
+    add(`${stem.slice(0, -3)}y`, 'bentuk dasar');
+  }
+  if (stem.length > 3 && stem.endsWith('ves')) {
+    add(`${stem.slice(0, -3)}f`, 'jamak');
+    add(`${stem.slice(0, -3)}fe`, 'jamak');
+  }
+  if (stem.length > 3 && stem.endsWith('es')) {
+    add(stem.slice(0, -2), 'bentuk dasar');
+    add(stem.slice(0, -1), 'bentuk dasar');
+  }
+  if (stem.length > 2 && stem.endsWith('s') && !stem.endsWith('ss')) {
+    add(stem.slice(0, -1), 'jamak / orang ke-3');
+  }
+  if (stem.length > 4 && stem.endsWith('ied')) {
+    add(`${stem.slice(0, -3)}y`, 'lampau');
+  }
+  if (stem.length > 3 && stem.endsWith('ed')) {
+    const noEd = stem.slice(0, -2);
+    add(noEd, 'lampau');
+    add(`${noEd}e`, 'lampau');
+    if (
+      noEd.length >= 3 &&
+      noEd[noEd.length - 1] === noEd[noEd.length - 2] &&
+      /[bcdfghjklmnpqrstvwxz]/.test(noEd[noEd.length - 1])
+    ) {
+      add(noEd.slice(0, -1), 'lampau');
+    }
+  }
+  if (stem.length > 4 && stem.endsWith('ying')) {
+    add(`${stem.slice(0, -4)}ie`, 'bentuk -ing');
+  }
+  if (stem.length > 4 && stem.endsWith('ing')) {
+    const noIng = stem.slice(0, -3);
+    add(noIng, 'bentuk -ing');
+    add(`${noIng}e`, 'bentuk -ing');
+    if (
+      noIng.length >= 3 &&
+      noIng[noIng.length - 1] === noIng[noIng.length - 2] &&
+      /[bcdfghjklmnpqrstvwxz]/.test(noIng[noIng.length - 1])
+    ) {
+      add(noIng.slice(0, -1), 'bentuk -ing');
+    }
+  }
+  if (stem.length > 4 && stem.endsWith('ier')) {
+    add(`${stem.slice(0, -3)}y`, 'komparatif');
+  }
+  if (stem.length > 5 && stem.endsWith('iest')) {
+    add(`${stem.slice(0, -4)}y`, 'superlatif');
+  }
+  if (stem.length > 3 && stem.endsWith('er')) {
+    const noEr = stem.slice(0, -2);
+    add(noEr, 'komparatif');
+    add(`${noEr}e`, 'komparatif');
+    if (
+      noEr.length >= 3 &&
+      noEr[noEr.length - 1] === noEr[noEr.length - 2] &&
+      /[bcdfghjklmnpqrstvwxz]/.test(noEr[noEr.length - 1])
+    ) {
+      add(noEr.slice(0, -1), 'komparatif');
+    }
+  }
+  if (stem.length > 4 && stem.endsWith('est')) {
+    const noEst = stem.slice(0, -3);
+    add(noEst, 'superlatif');
+    add(`${noEst}e`, 'superlatif');
+  }
+  if (stem.length > 4 && stem.endsWith('ily')) {
+    add(`${stem.slice(0, -3)}y`, 'adverbia');
+  }
+  if (stem.length > 4 && stem.endsWith('ly')) {
+    add(stem.slice(0, -2), 'adverbia');
+  }
+  return Array.from(seen.values());
+}
+
+function isEnglishDictionaryRecord(d: InstalledDictionary): boolean {
+  return (
+    d.sourceLang === 'en' || /\ben-idict\b/i.test(d.title)
+  );
+}
+
 function trimQueryChunk(raw: string): string {
   const clean = raw.replace(/\r?\n/g, '').trimStart();
+  if (!JP_CHAR_RE.test(clean.slice(0, 16))) {
+    return clean
+      .trim()
+      .replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9'’-]+$/g, '')
+      .slice(0, 48);
+  }
   let out = '';
   for (let i = 0; i < Math.min(16, clean.length); i += 1) {
     const ch = clean[i];
@@ -2141,7 +2326,12 @@ async function getBucketsByKeysBatch<T>(
 
 export async function lookupWordInDictionaries(
   rawText: string,
-  opts?: { maxResults?: number; exactOnly?: boolean; skipMeta?: boolean }
+  opts?: {
+    maxResults?: number;
+    exactOnly?: boolean;
+    skipMeta?: boolean;
+    lang?: 'ja' | 'en';
+  }
 ): Promise<DictLookupResult> {
   const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
   const queryText = trimQueryChunk(rawText);
@@ -2149,8 +2339,21 @@ export async function lookupWordInDictionaries(
     return { queryText: '', matchedText: '', candidates: [], entries: [], elapsedMs: 0 };
   }
 
+  const isLatinQuery = !JP_CHAR_RE.test(queryText);
   const dicts = await listInstalledDictionaries();
-  const enabledDicts = dicts.filter((d) => d.enabled);
+  const allEnabledDicts = dicts.filter((d) => d.enabled);
+  let enabledDicts = allEnabledDicts;
+  if (opts?.lang === 'en') {
+    enabledDicts = allEnabledDicts.filter(isEnglishDictionaryRecord);
+  } else if (opts?.lang === 'ja') {
+    enabledDicts = allEnabledDicts.filter((d) => !isEnglishDictionaryRecord(d));
+  } else if (isLatinQuery) {
+    const enOnly = allEnabledDicts.filter(isEnglishDictionaryRecord);
+    if (enOnly.length > 0) enabledDicts = enOnly;
+  } else {
+    const jpOnly = allEnabledDicts.filter((d) => !isEnglishDictionaryRecord(d));
+    if (jpOnly.length > 0) enabledDicts = jpOnly;
+  }
   const enabledById = new Map(enabledDicts.map((d) => [d.id, d]));
   const hasEnabledTermDict = enabledDicts.some((d) => d.termCount > 0);
   if (!hasEnabledTermDict) {
@@ -2165,27 +2368,46 @@ export async function lookupWordInDictionaries(
 
   const db = await openDictDb();
 
-  // Generate longest-to-shortest prefixes & deinflections
+  // Generate candidates: English uses exact/lowercase + morphology (no random prefix truncation);
+  // Japanese uses longest-to-shortest prefixes & multi-step deinflections.
   const termToMatches = new Map<
     string,
     Array<{ surface: string; note?: string; surfaceLen: number }>
   >();
 
-  const minLen = 1;
-  const maxLen = opts?.exactOnly ? queryText.length : Math.min(12, queryText.length);
-  const startLen = maxLen;
-  for (let len = startLen; len >= minLen; len -= 1) {
-    const surface = queryText.slice(0, len);
-    if (opts?.exactOnly && len !== queryText.length) continue;
-    const cands = generateDeinflections(surface);
+  if (isLatinQuery) {
+    const cands = generateEnglishDeinflections(queryText);
     for (const c of cands) {
-      let list = termToMatches.get(c.term);
-      if (!list) {
-        list = [];
-        termToMatches.set(c.term, list);
-      }
-      if (!list.some((x) => x.surface === surface)) {
-        list.push({ surface, note: c.note, surfaceLen: len });
+      const list = termToMatches.get(c.term) ?? [];
+      list.push({
+        surface: queryText,
+        note: c.note,
+        surfaceLen: queryText.length,
+      });
+      termToMatches.set(c.term, list);
+    }
+    if (queryText !== queryText.toLowerCase()) {
+      const list = termToMatches.get(queryText) ?? [];
+      list.push({ surface: queryText, surfaceLen: queryText.length });
+      termToMatches.set(queryText, list);
+    }
+  } else {
+    const minLen = 1;
+    const maxLen = opts?.exactOnly ? queryText.length : Math.min(12, queryText.length);
+    const startLen = maxLen;
+    for (let len = startLen; len >= minLen; len -= 1) {
+      const surface = queryText.slice(0, len);
+      if (opts?.exactOnly && len !== queryText.length) continue;
+      const cands = generateDeinflections(surface);
+      for (const c of cands) {
+        let list = termToMatches.get(c.term);
+        if (!list) {
+          list = [];
+          termToMatches.set(c.term, list);
+        }
+        if (!list.some((x) => x.surface === surface)) {
+          list.push({ surface, note: c.note, surfaceLen: len });
+        }
       }
     }
   }
@@ -2244,7 +2466,8 @@ export async function lookupWordInDictionaries(
           pitches: [],
           freqs: [],
           deinflectNote:
-            bestSurface.surface !== expression && bestSurface.surface !== reading
+            bestSurface.surface.toLowerCase() !== expression.toLowerCase() &&
+            bestSurface.surface !== reading
               ? bestSurface.note
               : undefined,
         });
@@ -2256,8 +2479,16 @@ export async function lookupWordInDictionaries(
   collected.sort((a, b) => {
     const lenDiff = b.matchedSurface.length - a.matchedSurface.length;
     if (lenDiff !== 0) return lenDiff;
-    const exactA = a.expression === a.matchedSurface || a.reading === a.matchedSurface ? 1 : 0;
-    const exactB = b.expression === b.matchedSurface || b.reading === b.matchedSurface ? 1 : 0;
+    const surfLowA = a.matchedSurface.toLowerCase();
+    const surfLowB = b.matchedSurface.toLowerCase();
+    const exactA =
+      a.expression.toLowerCase() === surfLowA || a.reading === a.matchedSurface
+        ? 1
+        : 0;
+    const exactB =
+      b.expression.toLowerCase() === surfLowB || b.reading === b.matchedSurface
+        ? 1
+        : 0;
     if (exactB !== exactA) return exactB - exactA;
     if (a.dictPriority !== b.dictPriority) return a.dictPriority - b.dictPriority;
     return b.score - a.score;

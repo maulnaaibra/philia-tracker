@@ -542,6 +542,11 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
   const topEntry = lookup.result.entries[0];
   const primaryWord =
     topEntry?.expression || lookup.result.queryText;
+  const isPrimaryJapanese = hasJapanese(primaryWord);
+  const externalLookupUrl = isPrimaryJapanese
+    ? `https://jisho.org/search/${encodeURIComponent(primaryWord)}`
+    : `https://en.wiktionary.org/wiki/${encodeURIComponent(primaryWord.toLowerCase())}`;
+  const externalLookupLabel = isPrimaryJapanese ? 'Jisho' : 'Wiktionary';
 
   const handleSpeak = async () => {
     const wordText = topEntry?.expression || lookup.result.matchedText || lookup.result.queryText;
@@ -549,6 +554,10 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
     if (audioRef.current) {
       audioRef.current.pause();
       audioRef.current = null;
+    }
+    if (!hasJapanese(wordText)) {
+      onSpeakWord(wordText);
+      return;
     }
     setAudioLoading(true);
     try {
@@ -709,13 +718,13 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
                 Kelola Kamus
               </button>
               <a
-                href={`https://jisho.org/search/${encodeURIComponent(lookup.result.queryText)}`}
+                href={externalLookupUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="px-3 py-1.5 rounded-xl bg-sky-500 text-slate-950 text-[11px] font-extrabold inline-flex items-center gap-1"
               >
                 <Search className="w-3 h-3" />
-                <span>Jisho</span>
+                <span>{externalLookupLabel}</span>
               </a>
             </div>
           </div>
@@ -842,13 +851,13 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
             ))}
           </div>
           <a
-            href={`https://jisho.org/search/${encodeURIComponent(primaryWord)}`}
+            href={externalLookupUrl}
             target="_blank"
             rel="noopener noreferrer"
             className="philia-dict-jisho"
           >
             <Search className="w-3 h-3" />
-            <span>Jisho</span>
+            <span>{externalLookupLabel}</span>
           </a>
         </div>
       )}
