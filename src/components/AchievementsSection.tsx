@@ -365,7 +365,7 @@ export const AchievementsSection: React.FC<AchievementsSectionProps> = ({
         })}
       </div>
 
-      {/* Open Trophy Showcase Grid — solid full-logo circular medallions */}
+      {/* Open Trophy Showcase Grid — bare logo only, zero wrapper/circle */}
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-x-5 gap-y-8 pt-2">
         {visible.map((ach) => {
           const theme = RARITY_THEMES[ach.rarity];
@@ -377,76 +377,26 @@ export const AchievementsSection: React.FC<AchievementsSectionProps> = ({
                 ach.unlocked ? 'hover:-translate-y-1' : ''
               }`}
             >
-              {/* Solid Circular Medallion (no transparent halo blur) */}
-              <div className="relative flex items-center justify-center w-24 h-24">
-                {/* Inner solid full-size badge */}
-                <div
-                  className={`w-[86px] h-[86px] rounded-full flex items-center justify-center transition-transform duration-200 group-hover:scale-105 shadow-md ${
-                    ach.unlocked
-                      ? `bg-gradient-to-br ${theme.plate}`
-                      : 'bg-slate-200 dark:bg-slate-800 grayscale'
+              {/* Bare SVG logo — no circle, no plate, no ring */}
+              <div className="relative flex items-center justify-center w-20 h-20">
+                <FlatMedalIllustration
+                  icon={ach.icon}
+                  className={`w-20 h-20 transition-transform duration-200 group-hover:scale-105 ${
+                    ach.unlocked ? '' : 'grayscale opacity-40'
                   }`}
-                >
-                  <FlatMedalIllustration
-                    icon={ach.icon}
-                    className={`w-16 h-16 drop-shadow-sm ${
-                      ach.unlocked ? '' : 'brightness-75'
-                    }`}
-                  />
-                </div>
-
-                {/* Tight progress ring hugging outer edge */}
-                <svg
-                  viewBox="0 0 100 100"
-                  className="pointer-events-none absolute inset-0 w-24 h-24 -rotate-90"
-                >
-                  <circle
-                    cx="50"
-                    cy="50"
-                    r="46"
-                    fill="none"
-                    stroke="currentColor"
-                    className="text-slate-300 dark:text-slate-700"
-                    strokeWidth="4"
-                  />
-                  <circle
-                    cx="50"
-                    cy="50"
-                    r="46"
-                    fill="none"
-                    stroke={
-                      ach.unlocked
-                        ? theme.ring
-                        : 'var(--app-accent-primary, #38bdf8)'
-                    }
-                    strokeWidth="4"
-                    strokeLinecap="round"
-                    strokeDasharray={2 * Math.PI * 46}
-                    strokeDashoffset={
-                      2 *
-                      Math.PI *
-                      46 *
-                      (1 - Math.min(100, Math.max(0, ach.progressPct)) / 100)
-                    }
-                    className="transition-all duration-500"
-                  />
-                </svg>
-
-                {/* Status pip */}
-                <span
-                  style={ach.unlocked ? { backgroundColor: theme.ring } : undefined}
-                  className={`absolute bottom-0 right-0.5 w-6 h-6 rounded-full flex items-center justify-center ring-2 ring-white dark:ring-slate-950 shadow ${
-                    ach.unlocked
-                      ? 'text-white'
-                      : 'bg-slate-500 dark:bg-slate-600 text-white'
-                  }`}
-                >
-                  {ach.unlocked ? (
-                    <Check className="w-3.5 h-3.5 stroke-[3]" />
-                  ) : (
-                    <Lock className="w-3 h-3" />
-                  )}
-                </span>
+                />
+                {ach.unlocked ? (
+                  <span
+                    style={{ backgroundColor: theme.ring }}
+                    className="absolute bottom-0 right-0 w-5 h-5 rounded-full flex items-center justify-center text-white ring-2 ring-white dark:ring-slate-950"
+                  >
+                    <Check className="w-3 h-3 stroke-[3]" />
+                  </span>
+                ) : (
+                  <span className="absolute bottom-0 right-0 w-5 h-5 rounded-full flex items-center justify-center bg-slate-500 dark:bg-slate-600 text-white ring-2 ring-white dark:ring-slate-950">
+                    <Lock className="w-2.5 h-2.5" />
+                  </span>
+                )}
               </div>
 
               {/* Label directly on canvas */}
