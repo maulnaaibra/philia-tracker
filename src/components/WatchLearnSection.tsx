@@ -1932,7 +1932,7 @@ export const WatchLearnSection: React.FC = () => {
           },
           body: JSON.stringify({
             stream: false,
-            max_tokens: 450,
+            max_tokens: 1400,
             temperature: 0.25,
             messages: [
               {
@@ -1943,18 +1943,63 @@ export const WatchLearnSection: React.FC = () => {
             ],
           }),
         });
-        const json = (await res.json().catch(() => ({}))) as {
-          choices?: Array<{ message?: { content?: string } }>;
-          error?: { message?: string };
-        };
-        if (!res.ok) {
-          throw new Error(
-            json?.error?.message || `Server AI error (HTTP ${res.status})`
-          );
+        const rawBody = await res.text();
+        let text = '';
+        let errMsg = '';
+        try {
+          const json = JSON.parse(rawBody) as {
+            choices?: Array<{
+              message?: { content?: string; reasoning_content?: string };
+              text?: string;
+            }>;
+            error?: { message?: string };
+          };
+          if (!res.ok) {
+            errMsg =
+              json?.error?.message || `Server AI error (HTTP ${res.status})`;
+          } else {
+            const choice = json?.choices?.[0];
+            text = (
+              choice?.message?.content ||
+              choice?.text ||
+              choice?.message?.reasoning_content ||
+              ''
+            ).trim();
+          }
+        } catch {
+          // Handle SSE response in case upstream ignored stream: false
+          if (rawBody.includes('data:')) {
+            let contentAcc = '';
+            let reasonAcc = '';
+            for (const line of rawBody.split(/\r?\n/)) {
+              const trimmed = line.trim();
+              if (!trimmed.startsWith('data:')) continue;
+              const payload = trimmed.slice(5).trim();
+              if (!payload || payload === '[DONE]') continue;
+              try {
+                const chunk = JSON.parse(payload) as {
+                  choices?: Array<{
+                    delta?: { content?: string; reasoning_content?: string };
+                  }>;
+                };
+                const d = chunk?.choices?.[0]?.delta;
+                if (d?.content) contentAcc += d.content;
+                if (d?.reasoning_content) reasonAcc += d.reasoning_content;
+              } catch {
+                // ignore malformed chunk
+              }
+            }
+            text = (contentAcc || reasonAcc).trim();
+          }
+          if (!res.ok && !errMsg) {
+            errMsg = `Server AI error (HTTP ${res.status})`;
+          }
         }
-        const text = (json?.choices?.[0]?.message?.content || '').trim();
+        if (errMsg) {
+          throw new Error(errMsg);
+        }
         if (!text) {
-          throw new Error('AI tidak mengembalikan penjelasan.');
+          throw new Error('AI tidak mengembalikan penjelasan. Coba klik lagi.');
         }
         setAiExplainMap((prev) => ({ ...prev, [cacheKey]: text }));
       } catch (err) {
