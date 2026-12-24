@@ -2348,21 +2348,21 @@ export const DashboardPage: React.FC = () => {
     icon: React.ComponentType<{ className?: string }>;
     dot?: boolean;
   }> = [
-    { id: 'overview', label: t('nav.overview'), icon: LayoutDashboard },
     { id: 'wrapped', label: 'Wrapped', icon: Sparkles, dot: true },
-    { id: 'leaderboard', label: t('nav.leaderboard'), icon: Trophy },
-    { id: 'community', label: 'Community', icon: Users },
+    { id: 'profile', label: t('nav.profile'), icon: User },
+    { id: 'overview', label: t('nav.overview'), icon: LayoutDashboard },
     { id: 'feed', label: 'Feed', icon: Images },
     { id: 'exercise', label: 'Practice', icon: GraduationCap },
-    { id: 'profile', label: t('nav.profile'), icon: User },
     { id: 'library', label: t('nav.library'), icon: Library },
+    { id: 'watch', label: 'Video Immersion', icon: Clapperboard },
+    { id: 'leaderboard', label: t('nav.leaderboard'), icon: Trophy },
+    { id: 'community', label: 'Community', icon: Users },
     { id: 'catalog', label: t('nav.catalog'), icon: Compass },
     { id: 'stats', label: t('nav.stats'), icon: BarChart3 },
     { id: 'goals', label: t('nav.goals'), icon: Target },
     { id: 'achievements', label: t('nav.achievements'), icon: Award },
     { id: 'activity', label: t('nav.activity'), icon: History },
     { id: 'texthooker', label: 'Texthooker', icon: Keyboard },
-    { id: 'watch', label: 'Video Immersion', icon: Clapperboard },
     { id: 'messages', label: 'Messages', icon: MessageSquare },
     {
       id: 'devices',
