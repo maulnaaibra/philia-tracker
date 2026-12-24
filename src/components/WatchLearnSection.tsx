@@ -3424,21 +3424,27 @@ export const WatchLearnSection: React.FC = () => {
           )}
         </div>
       ) : (
-      /* Main Split Workspace (or Centered Focus Mode) */
+      /* Main Split Workspace (or Centered Focus Mode, shifting left when Tanya AI opens) */
       <div
         className={
-          cleanMode
+          cleanMode && !aiExplainOpenCueId
             ? 'max-w-4xl mx-auto space-y-3'
             : 'grid grid-cols-1 lg:grid-cols-12 gap-4 items-start lg:items-stretch'
         }
       >
         {/* LEFT: Video Player + Caption Dock */}
-        <div className={cleanMode ? 'space-y-3 min-w-0' : 'lg:col-span-7 space-y-3 min-w-0'}>
+        <div
+          className={
+            cleanMode && !aiExplainOpenCueId
+              ? 'space-y-3 min-w-0'
+              : 'lg:col-span-7 space-y-3 min-w-0'
+          }
+        >
           <div className="rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-950 shadow-sm">
             {localVideoUrl ? (
               <div
                 className={`relative aspect-video w-full mx-auto bg-black ${
-                  cleanMode ? 'max-h-[62vh]' : 'max-h-[52vh]'
+                  cleanMode && !aiExplainOpenCueId ? 'max-h-[62vh]' : 'max-h-[52vh]'
                 }`}
               >
                 <video
@@ -3661,7 +3667,7 @@ export const WatchLearnSection: React.FC = () => {
                   </p>
                 )}
 
-                {aiExplainOpenCueId && (
+                {aiExplainOpenCueId && !cleanMode && (
                   <div className="rounded-xl border border-teal-500/30 bg-teal-500/5 dark:bg-teal-500/10 p-3 text-xs text-slate-700 dark:text-slate-200 space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
                       <span className="inline-flex items-center gap-1 font-bold text-teal-600 dark:text-teal-300 text-[11px]">
@@ -5034,6 +5040,66 @@ export const WatchLearnSection: React.FC = () => {
           </div>
         </aside>
         </div>
+        )}
+
+        {/* RIGHT: Dedicated Tanya AI Side Panel in Mode Fokus (fills right space beside video) */}
+        {cleanMode && aiExplainOpenCueId && (
+          <div className="lg:col-span-5 relative min-h-[260px] lg:min-h-[480px]">
+            <aside className="card-pro rounded-2xl overflow-hidden flex flex-col h-full lg:absolute lg:inset-0">
+              <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 shrink-0">
+                <div className="inline-flex items-center gap-2 text-xs font-extrabold text-slate-900 dark:text-white">
+                  <Sparkles
+                    className="w-4 h-4 shrink-0"
+                    style={{ color: 'var(--app-accent-primary, #38bdf8)' }}
+                  />
+                  <span>Tanya AI Philia</span>
+                </div>
+                <div className="flex items-center gap-1">
+                  {activeCue && aiExplainOpenCueId !== activeCue.id && (
+                    <button
+                      type="button"
+                      onClick={() => void handleExplainActiveCue()}
+                      className="px-2 py-1 rounded-lg text-[10px] font-bold border border-slate-300 dark:border-slate-700 hover:border-[var(--app-accent-border)] text-slate-600 dark:text-slate-300 cursor-pointer transition"
+                    >
+                      Baris Aktif
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setAiExplainOpenCueId(null)}
+                    title="Tutup panel Tanya AI"
+                    className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+              <div className="flex-1 overflow-y-auto scrollbar-thin p-4 space-y-3 text-xs sm:text-[13px] text-slate-700 dark:text-slate-200">
+                {aiExplainQuote && (
+                  <p
+                    style={{
+                      borderColor: 'var(--app-accent-primary, #38bdf8)',
+                      backgroundColor:
+                        'var(--app-accent-soft, rgba(56, 189, 248, 0.12))',
+                    }}
+                    className="text-xs sm:text-sm font-medium text-slate-900 dark:text-white rounded-xl px-3 py-2 border-l-2 leading-relaxed"
+                  >
+                    &ldquo;{aiExplainQuote}&rdquo;
+                  </p>
+                )}
+                {aiExplainBusy && !aiExplainMap[aiExplainOpenCueId] ? (
+                  <div className="flex items-center gap-2 text-slate-500 dark:text-slate-400 py-4">
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    Menganalisis kalimat...
+                  </div>
+                ) : (
+                  <div className="whitespace-pre-wrap leading-relaxed">
+                    {aiExplainMap[aiExplainOpenCueId]}
+                  </div>
+                )}
+              </div>
+            </aside>
+          </div>
         )}
       </div>
       )}
