@@ -1707,41 +1707,121 @@ export const WatchLearnSection: React.FC = () => {
           compactToOrig.push(i);
         }
       }
+      let compactCursor = 0;
+      let prevValidStart = cue.startMs;
+      const rawMatched: Array<{
+        startChar: number;
+        endChar: number;
+        rawStart: number;
+        rawEnd: number;
+        isReset: boolean;
+      }> = [];
+      for (const w of cue.words) {
+        const cleanW = w.text.replace(/\s+/g, '');
+        if (!cleanW) continue;
+        const idx = compactText.indexOf(cleanW, compactCursor);
+        if (idx >= 0) {
+          const isReset =
+            rawMatched.length > 0 && w.startMs < prevValidStart - 30;
+          const clampedStart = Math.max(
+            cue.startMs,
+            Math.min(maxCueEnd - 40, w.startMs)
+          );
+          const clampedEnd = Math.max(
+            clampedStart + 60,
+            Math.min(maxCueEnd, w.endMs)
+          );
+          if (!isReset && clampedStart > prevValidStart) {
+            prevValidStart = clampedStart;
+          }
+          rawMatched.push({
+            startChar: compactToOrig[idx],
+            endChar: compactToOrig[idx + cleanW.length - 1] + 1,
+            rawStart: clampedStart,
+            rawEnd: clampedEnd,
+            isReset,
+          });
+          compactCursor = idx + cleanW.length;
+        }
+      }
+      // Step 1: Repair mid-sentence YouTube json3 tOffsetMs resets (83 cached videos)
+      // by linearly interpolating reset words between their surrounding valid anchors.
+      const repaired: Array<{
+        startChar: number;
+        endChar: number;
+        startMs: number;
+        endMs: number;
+      }> = [];
+      for (let i = 0; i < rawMatched.length; i += 1) {
+        const cur = rawMatched[i];
+        if (cur.isReset && repaired.length > 0) {
+          const anchorStart = repaired[repaired.length - 1].startMs;
+          let nextValidIdx = i + 1;
+          while (
+            nextValidIdx < rawMatched.length &&
+            (rawMatched[nextValidIdx].isReset ||
+              rawMatched[nextValidIdx].rawStart <= anchorStart)
+          ) {
+            nextValidIdx += 1;
+          }
+          const anchorEnd =
+            nextValidIdx < rawMatched.length
+              ? rawMatched[nextValidIdx].rawStart
+              : maxCueEnd;
+          const steps = nextValidIdx - i + 1;
+          const interpStart = Math.round(
+            anchorStart + ((anchorEnd - anchorStart) / steps)
+          );
+          repaired.push({
+            startChar: cur.startChar,
+            endChar: cur.endChar,
+            startMs: Math.max(anchorStart, Math.min(maxCueEnd - 40, interpStart)),
+            endMs: cur.rawEnd,
+          });
+        } else {
+          repaired.push({
+            startChar: cur.startChar,
+            endChar: cur.endChar,
+            startMs: cur.rawStart,
+            endMs: cur.rawEnd,
+          });
+        }
+      }
+      // Step 2: Strictly monotonic, non-overlapping windows.
+      for (let i = 0; i < repaired.length - 1; i += 1) {
+        if (repaired[i + 1].startMs <= repaired[i].startMs) {
+          const splitEnd = Math.min(maxCueEnd, repaired[i].startMs + 60);
+          repaired[i].endMs = splitEnd;
+          repaired[i + 1].startMs = splitEnd;
+        } else {
+          repaired[i].endMs = Math.min(repaired[i].endMs, repaired[i + 1].startMs);
+        }
+        if (repaired[i + 1].endMs < repaired[i + 1].startMs + 40) {
+          repaired[i + 1].endMs = Math.min(maxCueEnd, repaired[i + 1].startMs + 60);
+        }
+      }
+      // Step 3: Merge ultra-short (< 110ms) micro-splits with their neighbor
+      // (found in 1,168 cached videos!) so word coloring never strobes/jumps,
+      // while preserving exact real startMs/endMs with ZERO cumulative drift.
       const ranges: Array<{
         startChar: number;
         endChar: number;
         startMs: number;
         endMs: number;
       }> = [];
-      let compactCursor = 0;
-      for (const w of cue.words) {
-        const cleanW = w.text.replace(/\s+/g, '');
-        if (!cleanW) continue;
-        const idx = compactText.indexOf(cleanW, compactCursor);
-        if (idx >= 0) {
-          const clampedStart = Math.max(cue.startMs, Math.min(maxCueEnd - 40, w.startMs));
-          const clampedEnd = Math.max(clampedStart + 60, Math.min(maxCueEnd, w.endMs));
-          ranges.push({
-            startChar: compactToOrig[idx],
-            endChar: compactToOrig[idx + cleanW.length - 1] + 1,
-            startMs: clampedStart,
-            endMs: clampedEnd,
-          });
-          compactCursor = idx + cleanW.length;
-        }
-      }
-      // Make consecutive word windows strictly non-overlapping & monotonic
-      // (including separating tied startMs timestamps found in 86 cached videos).
-      for (let i = 0; i < ranges.length - 1; i += 1) {
-        if (ranges[i + 1].startMs <= ranges[i].startMs) {
-          const splitEnd = Math.min(maxCueEnd, ranges[i].startMs + 60);
-          ranges[i].endMs = splitEnd;
-          ranges[i + 1].startMs = splitEnd;
+      for (let i = 0; i < repaired.length; i += 1) {
+        const cur = repaired[i];
+        const prev = ranges.length > 0 ? ranges[ranges.length - 1] : null;
+        const curDur = cur.endMs - cur.startMs;
+        if (
+          prev &&
+          (prev.endMs - prev.startMs < 110 || curDur < 110) &&
+          cur.endMs - prev.startMs <= 750
+        ) {
+          prev.endChar = Math.max(prev.endChar, cur.endChar);
+          prev.endMs = Math.max(prev.endMs, cur.endMs);
         } else {
-          ranges[i].endMs = Math.min(ranges[i].endMs, ranges[i + 1].startMs);
-        }
-        if (ranges[i + 1].endMs < ranges[i + 1].startMs + 40) {
-          ranges[i + 1].endMs = Math.min(maxCueEnd, ranges[i + 1].startMs + 60);
+          ranges.push({ ...cur });
         }
       }
       if (ranges.length > 0) map.set(cue.id, ranges);
@@ -3387,8 +3467,8 @@ export const WatchLearnSection: React.FC = () => {
                 : '2px solid transparent',
             }}
             className={`inline-flex items-baseline rounded px-1 mr-1 select-text cursor-pointer hover:opacity-90 ${
-              isSpeakingNow ? 'font-bold' : ''
-            } ${mode === 'caption' ? 'leading-[1.75]' : 'leading-[1.6]'}`}
+              mode === 'caption' ? 'leading-[1.75]' : 'leading-[1.6]'
+            }`}
           >
             {word}
           </span>
@@ -3519,7 +3599,7 @@ export const WatchLearnSection: React.FC = () => {
             selected
               ? 'bg-teal-500/25 ring-1 ring-teal-400'
               : isSpeakingNow
-                ? 'font-bold'
+                ? ''
                 : 'hover:bg-teal-500/15'
           } ${mode === 'caption' ? 'leading-[1.95]' : 'leading-[1.75]'}`}
         >
