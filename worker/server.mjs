@@ -458,29 +458,50 @@ async function transcribeVideo(videoId, langPref) {
               ? 'audio/ogg'
               : 'audio/mp4';
 
-      const form = new FormData();
-      form.append('file', new Blob([buf], { type: mime }), path.basename(chunkFile));
-      form.append('model', 'whisper-large-v3-turbo');
-      form.append('response_format', 'verbose_json');
-      form.append('timestamp_granularities[]', 'segment');
-      form.append('timestamp_granularities[]', 'word');
-      if (langPref === 'ja' || langPref === 'en') {
-        form.append('language', langPref);
-      }
-
-      const groqRes = await fetch(
-        'https://api.groq.com/openai/v1/audio/transcriptions',
-        {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${GROQ_API_KEY}` },
-          body: form,
+      const whisperModels = ['whisper-large-v3-turbo', 'whisper-large-v3'];
+      let groqJson = null;
+      let lastRateMsg = '';
+      for (const model of whisperModels) {
+        const form = new FormData();
+        form.append('file', new Blob([buf], { type: mime }), path.basename(chunkFile));
+        form.append('model', model);
+        form.append('response_format', 'verbose_json');
+        form.append('timestamp_granularities[]', 'segment');
+        form.append('timestamp_granularities[]', 'word');
+        if (langPref === 'ja' || langPref === 'en') {
+          form.append('language', langPref);
         }
-      );
-      if (!groqRes.ok) {
+
+        const groqRes = await fetch(
+          'https://api.groq.com/openai/v1/audio/transcriptions',
+          {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${GROQ_API_KEY}` },
+            body: form,
+          }
+        );
+        if (groqRes.ok) {
+          groqJson = await groqRes.json();
+          break;
+        }
         const detail = await groqRes.text();
-        throw new Error(`Groq Whisper HTTP ${groqRes.status}: ${detail.slice(0, 200)}`);
+        if (groqRes.status === 429) {
+          lastRateMsg = detail;
+          continue; // Try fallback model with its own separate free-tier quota
+        }
+        throw new Error(`Groq Whisper HTTP ${groqRes.status}: ${detail.slice(0, 180)}`);
       }
-      const groqJson = await groqRes.json();
+      if (!groqJson) {
+        const waitMatch = lastRateMsg.match(/try again in\s+([0-9hms.\s]+)/i);
+        const waitHint = waitMatch
+          ? ` Coba lagi dalam ${waitMatch[1].trim()}`
+          : ' Coba lagi beberapa saat nanti';
+        const err = new Error(
+          `Kuota audio AI gratis per jam (30 mnt/jam per model) sedang penuh.${waitHint} atau pilih video yang lebih pendek / sudah punya CC YouTube.`
+        );
+        err.statusCode = 429;
+        throw err;
+      }
       const allWords = Array.isArray(groqJson.words) ? groqJson.words : [];
       const segments = Array.isArray(groqJson.segments) ? groqJson.segments : [];
 
@@ -750,12 +771,12 @@ const server = http.createServer(async (req, res) => {
     }
 
     activeJob = true;
-    consumeQuota(quota.key, quota.entry);
     try {
       const result = await transcribeVideo(videoId, langPref);
       if (result.cues.length === 0) {
         throw new Error('AI tidak menghasilkan baris transkrip.');
       }
+      consumeQuota(quota.key, quota.entry);
       await saveToSupabaseCache({
         videoId: result.videoId,
         title: payload.title || result.title,
@@ -771,7 +792,8 @@ const server = http.createServer(async (req, res) => {
         ...result,
       });
     } catch (err) {
-      sendJson(req, res, 502, {
+      const code = Number(err?.statusCode || 502);
+      sendJson(req, res, code, {
         ok: false,
         error: String(err?.message || err).slice(0, 260),
       });

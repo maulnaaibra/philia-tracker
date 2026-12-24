@@ -3367,7 +3367,11 @@ export const WatchLearnSection: React.FC = () => {
                     type="button"
                     disabled={aiTranscribing}
                     onClick={() => void handleAiTranscribe()}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-60 text-white text-xs font-bold px-4 py-2 cursor-pointer transition shadow-sm"
+                    style={{
+                      backgroundColor: 'var(--app-accent-primary, #38bdf8)',
+                      color: 'var(--app-accent-contrast, #06131f)',
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-xl hover:brightness-110 disabled:opacity-60 text-xs font-extrabold px-4 py-2 cursor-pointer transition shadow-sm"
                   >
                     {aiTranscribing ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
