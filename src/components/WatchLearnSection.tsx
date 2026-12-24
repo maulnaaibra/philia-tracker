@@ -13,6 +13,7 @@ import {
   Clapperboard,
   ClipboardPaste,
   Clock,
+  ExternalLink,
   FileText,
   Flame,
   Languages,
@@ -3381,6 +3382,24 @@ export const WatchLearnSection: React.FC = () => {
                 >
                   Sub Indo
                 </button>
+                {isEmbeddableYouTube && activeVideo && (
+                  <a
+                    href={`https://www.youtube.com/watch?v=${activeVideo.videoId}${
+                      Math.floor(currentTimeSec) > 0
+                        ? `&t=${Math.floor(currentTimeSec)}s`
+                        : ''
+                    }`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => pausePlayback()}
+                    title="Buka di YouTube pada detik ini (agar tercatat di History & algoritma YouTube)"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-[11px] font-bold text-red-500 dark:text-red-400 cursor-pointer transition"
+                  >
+                    <ExternalLink className="w-3 h-3" />
+                    <span className="hidden sm:inline">Buka di YouTube</span>
+                    <span className="sm:hidden">YT</span>
+                  </a>
+                )}
                 <button
                   type="button"
                   onClick={() => setOptionsOpen((v) => !v)}
