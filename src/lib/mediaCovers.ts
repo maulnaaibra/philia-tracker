@@ -492,10 +492,24 @@ export function isAnkiMedia(
   return category === 'study' || /\banki\b/i.test(title);
 }
 
+function stripLoneSurrogates(text: string): string {
+  return text.replace(
+    /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g,
+    ''
+  );
+}
+
+function truncateCodePoints(text: string, maxCodePoints: number): string {
+  const safe = stripLoneSurrogates(text);
+  const chars = Array.from(safe);
+  return chars.length > maxCodePoints
+    ? `${chars.slice(0, maxCodePoints - 1).join('')}…`
+    : safe;
+}
+
 export function generateAnkiLogoDataUrl(title: string): string {
   const cleanTitle = title.trim() || 'Anki Review';
-  const shortTitle =
-    cleanTitle.length > 22 ? `${cleanTitle.slice(0, 21)}…` : cleanTitle;
+  const shortTitle = truncateCodePoints(cleanTitle, 22);
 
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 320" width="240" height="320">
   <defs>
@@ -531,7 +545,7 @@ export function generateAnkiLogoDataUrl(title: string): string {
   <text x="18" y="294" font-family="'Plus Jakarta Sans',system-ui,sans-serif" font-size="10.5" font-weight="600" fill="#7dd3fc">Spaced Repetition</text>
 </svg>`;
 
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(stripLoneSurrogates(svg))}`;
 }
 
 function getFallbackVectorGlyph(
@@ -600,8 +614,7 @@ export function generatePosterSvgDataUrl(
   const accentHex = isLiveTv ? '#38bdf8' : meta.color;
   const glyphSvg = getFallbackVectorGlyph(cleanTitle, category, accentHex);
 
-  const shortTitle =
-    cleanTitle.length > 24 ? `${cleanTitle.slice(0, 23)}…` : cleanTitle;
+  const shortTitle = truncateCodePoints(cleanTitle, 24);
 
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 320" width="240" height="320">
   <defs>
@@ -637,7 +650,7 @@ export function generatePosterSvgDataUrl(
   )}</text>
 </svg>`;
 
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(stripLoneSurrogates(svg))}`;
 }
 
 function getAniListMediaType(
