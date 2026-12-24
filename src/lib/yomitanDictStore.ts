@@ -71,7 +71,7 @@ export const DEFAULT_DICT_POPUP_PREFS: DictPopupPrefs = {
   watermarkEnabled: true,
   watermarkUrl: 'https://i.imgur.com/oshuzU5.png',
   watermarkSizePx: 360,
-  watermarkOpacityPercent: 20,
+  watermarkOpacityPercent: 30,
 };
 
 export interface DictPrefs {
