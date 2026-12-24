@@ -96,8 +96,8 @@ import {
   searchYouTubeViaCompanion,
   toggleSaveSentence,
   transcribeYouTubeWithGroqViaCompanion,
+  getCachedIndonesianTranslation,
   translateBatchToIndonesian,
-  translateTextToIndonesian,
   updateWatchProgress,
   upsertWatchHistoryItem,
   type SavedWatchSentence,
@@ -712,6 +712,7 @@ export const WatchLearnSection: React.FC = () => {
   const pauseCooldownRef = useRef<number>(0);
   const practiceTimerRef = useRef<number | null>(null);
   const autoTransKeyRef = useRef<string>('');
+  const inflightCueTransRef = useRef<Set<string>>(new Set());
   const activeVideoIdRef = useRef<string>('');
   activeVideoIdRef.current = activeVideo?.videoId ?? '';
   const activeVideoRef = useRef<SavedWatchVideo | null>(null);
@@ -1546,95 +1547,186 @@ export const WatchLearnSection: React.FC = () => {
     return () => window.removeEventListener('keydown', onKey);
   }, [togglePlayPause, seekToSeconds]);
 
-  // Auto-translate active cue using the ACTUAL track language
-  // (skipped while batch translation is already running so requests don't duplicate).
+  // Lookahead-prefetch active cue + next 8 cues immediately on playback/seek
+  // (NEVER blocked by background batchTranslating so jumping ahead shows Sub Indo right away).
   useEffect(() => {
-    if (!prefs.showTranslation || !activeVideo || !activeCue || batchTranslating) return;
-    if (activeCue.translation) return;
+    if (!prefs.showTranslation || !activeVideo || activeCueIndex < 0) return;
+    const targetVideoId = activeVideo.videoId;
     const srcLang = activeVideo.languageCode || prefs.lang;
-    let cancelled = false;
-    translateTextToIndonesian(activeCue.text, srcLang).then((tr) => {
-      if (cancelled || !tr) return;
+    const windowCues = activeVideo.cues.slice(
+      activeCueIndex,
+      Math.min(activeVideo.cues.length, activeCueIndex + 8)
+    );
+    const needed = windowCues.filter(
+      (c) =>
+        !c.translation &&
+        c.text.trim() &&
+        !inflightCueTransRef.current.has(`${targetVideoId}:${c.id}`)
+    );
+    if (needed.length === 0) return;
+
+    // Apply any already-cached translations synchronously first.
+    const cachedHits = new Map<string, string>();
+    const toFetch: TranscriptCue[] = [];
+    for (const c of needed) {
+      const hit = getCachedIndonesianTranslation(c.text, srcLang);
+      if (hit) cachedHits.set(c.id, hit);
+      else toFetch.push(c);
+    }
+    if (cachedHits.size > 0) {
       setActiveVideo((prev) => {
-        if (!prev || prev.videoId !== activeVideo.videoId) return prev;
+        if (!prev || prev.videoId !== targetVideoId) return prev;
         return {
           ...prev,
           cues: prev.cues.map((c) =>
-            c.id === activeCue.id ? { ...c, translation: tr } : c
+            cachedHits.has(c.id) && !c.translation
+              ? { ...c, translation: cachedHits.get(c.id) }
+              : c
           ),
         };
       });
-    });
+    }
+    if (toFetch.length === 0) return;
+
+    for (const c of toFetch) {
+      inflightCueTransRef.current.add(`${targetVideoId}:${c.id}`);
+    }
+    let cancelled = false;
+    void translateBatchToIndonesian(
+      toFetch.map((c) => c.text),
+      srcLang
+    )
+      .then((translated) => {
+        if (cancelled || activeVideoIdRef.current !== targetVideoId) return;
+        const map = new Map<string, string>();
+        toFetch.forEach((c, idx) => {
+          if (translated[idx]) map.set(c.id, translated[idx]!);
+        });
+        if (map.size === 0) return;
+        setActiveVideo((prev) => {
+          if (!prev || prev.videoId !== targetVideoId) return prev;
+          return {
+            ...prev,
+            cues: prev.cues.map((c) =>
+              map.has(c.id) && !c.translation
+                ? { ...c, translation: map.get(c.id) }
+                : c
+            ),
+          };
+        });
+      })
+      .finally(() => {
+        for (const c of toFetch) {
+          inflightCueTransRef.current.delete(`${targetVideoId}:${c.id}`);
+        }
+      });
     return () => {
       cancelled = true;
     };
   }, [
     prefs.showTranslation,
     prefs.lang,
-    batchTranslating,
     activeVideo?.videoId,
     activeVideo?.languageCode,
-    activeCue?.id,
+    activeCueIndex,
   ]);
 
-  // Batch translate entire transcript to Indonesian (auto-triggered on load
-  // AND callable manually via the "Sub Indo" button).
+  // Batch translate entire transcript to Indonesian — prioritizes the active
+  // playback window FIRST with zero delay, then runs remaining chunks with
+  // concurrency=3 so Sub Indo fills almost instantly without blocking playback.
   const handleBatchTranslateAll = useCallback(
     async (opts?: { silent?: boolean }) => {
       if (!activeVideo || activeVideo.cues.length === 0 || batchTranslating) {
         return;
       }
       const targetVideoId = activeVideo.videoId;
-      const missing = activeVideo.cues.filter((c) => !c.translation);
-      if (missing.length === 0) {
+      const srcLang = activeVideo.languageCode || prefs.lang;
+      const allCues = activeVideo.cues;
+      const anchor = Math.max(
+        0,
+        Math.min(allCues.length - 1, activeCueIndexRef.current >= 0 ? activeCueIndexRef.current : 0)
+      );
+
+      // Build missing index list ordered: [anchor .. end], then [anchor-1 .. 0] (closest first)
+      const orderedMissing: TranscriptCue[] = [];
+      for (let i = anchor; i < allCues.length; i += 1) {
+        if (!allCues[i].translation && allCues[i].text.trim()) {
+          orderedMissing.push(allCues[i]);
+        }
+      }
+      for (let i = anchor - 1; i >= 0; i -= 1) {
+        if (!allCues[i].translation && allCues[i].text.trim()) {
+          orderedMissing.push(allCues[i]);
+        }
+      }
+      if (orderedMissing.length === 0) {
         if (!opts?.silent) toast.success('Semua baris sudah punya Sub Indo!');
         return;
       }
+
       setBatchTranslating(true);
       setTranslatePct(0);
-      const srcLang = activeVideo.languageCode || prefs.lang;
-      const chunkSize = 30;
       const updatedMap = new Map<string, string>();
+      const chunkSize = 20;
+      const chunks: TranscriptCue[][] = [];
+      for (let i = 0; i < orderedMissing.length; i += chunkSize) {
+        chunks.push(orderedMissing.slice(i, i + chunkSize));
+      }
+
+      const flushMap = (completed: number) => {
+        setTranslatePct(
+          Math.min(100, Math.round((completed / orderedMissing.length) * 100))
+        );
+        if (updatedMap.size === 0) return;
+        setActiveVideo((prev) => {
+          if (!prev || prev.videoId !== targetVideoId) return prev;
+          return {
+            ...prev,
+            cues: prev.cues.map((c) =>
+              !c.translation && updatedMap.has(c.id)
+                ? { ...c, translation: updatedMap.get(c.id) }
+                : c
+            ),
+          };
+        });
+      };
+
+      const runChunk = async (chunk: TranscriptCue[]) => {
+        if (activeVideoIdRef.current !== targetVideoId) return;
+        const translated = await translateBatchToIndonesian(
+          chunk.map((c) => c.text),
+          srcLang
+        );
+        if (activeVideoIdRef.current !== targetVideoId) return;
+        chunk.forEach((c, idx) => {
+          if (translated[idx]) updatedMap.set(c.id, translated[idx]!);
+        });
+      };
+
       try {
-        for (let i = 0; i < missing.length; i += chunkSize) {
+        // Wave 0: translate active playback window immediately (0ms delay).
+        let completed = 0;
+        const firstChunk = chunks.shift();
+        if (firstChunk) {
+          await runChunk(firstChunk);
+          completed += firstChunk.length;
+          flushMap(completed);
+        }
+
+        // Remaining waves: 3 parallel batches at a time for fast full coverage.
+        const CONCURRENCY = 3;
+        for (let i = 0; i < chunks.length; i += CONCURRENCY) {
           if (activeVideoIdRef.current !== targetVideoId) return;
-          const chunk = missing.slice(i, i + chunkSize);
-          const translated = await translateBatchToIndonesian(
-            chunk.map((c) => c.text),
-            srcLang
-          );
+          const wave = chunks.slice(i, i + CONCURRENCY);
+          await Promise.all(wave.map((ch) => runChunk(ch)));
           if (activeVideoIdRef.current !== targetVideoId) return;
-          let added = 0;
-          chunk.forEach((c, idx) => {
-            if (translated[idx]) {
-              updatedMap.set(c.id, translated[idx]!);
-              added += 1;
-            }
-          });
-          setTranslatePct(
-            Math.min(
-              100,
-              Math.round(((i + chunk.length) / missing.length) * 100)
-            )
-          );
-          if (added > 0) {
-            setActiveVideo((prev) => {
-              if (!prev || prev.videoId !== targetVideoId) return prev;
-              return {
-                ...prev,
-                cues: prev.cues.map((c) =>
-                  updatedMap.has(c.id)
-                    ? { ...c, translation: updatedMap.get(c.id) }
-                    : c
-                ),
-              };
-            });
-          }
-          // Yield briefly between batches so YouTube iframe & UI stay silky smooth.
-          if (i + chunkSize < missing.length) {
-            await new Promise((r) => window.setTimeout(r, 80));
+          completed += wave.reduce((sum, ch) => sum + ch.length, 0);
+          flushMap(completed);
+          if (i + CONCURRENCY < chunks.length) {
+            await new Promise((r) => window.setTimeout(r, 20));
           }
         }
+
         // Persist history ONCE after translation finishes (never inside React state updater).
         const curVid = activeVideoRef.current;
         if (
@@ -2104,26 +2196,81 @@ export const WatchLearnSection: React.FC = () => {
           videoId,
           targetLang
         );
+        const existingTransByText = new Map<string, string>();
+        if (existing?.cues?.length) {
+          for (const ec of existing.cues) {
+            if (ec.translation && ec.text.trim()) {
+              existingTransByText.set(ec.text.replace(/\s+/g, ' ').trim(), ec.translation);
+            }
+          }
+        }
+        const trackLang = res.languageCode || targetLang;
+        let hydratedCues = res.cues.map((c) => {
+          if (c.translation) return c;
+          const clean = c.text.replace(/\s+/g, ' ').trim();
+          const tr =
+            existingTransByText.get(clean) ||
+            getCachedIndonesianTranslation(c.text, trackLang);
+          return tr ? { ...c, translation: tr } : c;
+        });
+
+        // Pre-translate the opening window (around initSec) right before rendering
+        // so original subtitles & Sub Indo appear TOGETHER immediately (capped at 550ms
+        // so slow connections never stall video opening).
+        const resumePos = existing?.lastPositionSec ?? 0;
+        if (prefs.showTranslation && hydratedCues.length > 0) {
+          const startMs = resumePos * 1000;
+          let startIdx = hydratedCues.findIndex(
+            (c) => c.startMs + c.durationMs > startMs
+          );
+          if (startIdx < 0) startIdx = 0;
+          const openingWindow = hydratedCues
+            .slice(startIdx, Math.min(hydratedCues.length, startIdx + 14))
+            .filter((c) => !c.translation && c.text.trim());
+          if (openingWindow.length > 0) {
+            const openResults = await Promise.race([
+              translateBatchToIndonesian(
+                openingWindow.map((c) => c.text),
+                trackLang
+              ).catch(() => [] as Array<string | null>),
+              new Promise<Array<string | null>>((resolve) =>
+                window.setTimeout(() => resolve([]), 550)
+              ),
+            ]);
+            if (openResults.length > 0) {
+              const openMap = new Map<string, string>();
+              openingWindow.forEach((c, idx) => {
+                if (openResults[idx]) openMap.set(c.id, openResults[idx]!);
+              });
+              if (openMap.size > 0) {
+                hydratedCues = hydratedCues.map((c) =>
+                  openMap.has(c.id) ? { ...c, translation: openMap.get(c.id) } : c
+                );
+              }
+            }
+          }
+        }
+
         const saved: SavedWatchVideo = {
           videoId,
           title: res.title,
           author: res.author,
           thumbnailUrl: getYouTubeThumbnailUrl(videoId),
           durationSec: res.durationSec,
-          lastPositionSec: existing?.lastPositionSec ?? 0,
+          lastPositionSec: resumePos,
           languageCode: res.languageCode,
-          cues: res.cues,
+          cues: hydratedCues,
           updatedAt: Date.now(),
         };
         setActiveVideo(saved);
         setTracks(res.availableTracks);
         setHistory(upsertWatchHistoryItem(saved));
         setSideTab('transcript');
-        const idCount = res.cues.filter((c) => Boolean(c.translation)).length;
+        const idCount = hydratedCues.filter((c) => Boolean(c.translation)).length;
         toast.success(
           idCount > 0
-            ? `Transkrip (${res.cues.length}) & Sub Indo dimuat!`
-            : `Transkrip dimuat (${res.cues.length} baris). Klik "Sub Indo" untuk menerjemahkan.`
+            ? `Transkrip (${hydratedCues.length}) & Sub Indo langsung siap!`
+            : `Transkrip dimuat (${hydratedCues.length} baris), Sub Indo sedang disiapkan.`
         );
       } catch (err) {
         const rawMsg =
@@ -2144,7 +2291,7 @@ export const WatchLearnSection: React.FC = () => {
         setLoading(false);
       }
     },
-    [urlInput, prefs.lang, history, localVideoUrl]
+    [urlInput, prefs.lang, prefs.showTranslation, history, localVideoUrl]
   );
 
   const handleSearchYouTube = useCallback(
