@@ -605,6 +605,7 @@ export const WatchLearnSection: React.FC = () => {
   const chunksRef = useRef<Blob[]>([]);
 
   // Player & scroll refs
+  const ytHostRef = useRef<HTMLDivElement | null>(null);
   const ytIframeRef = useRef<HTMLIFrameElement | null>(null);
   const ytPlayerRef = useRef<{
     getCurrentTime?: () => number;
@@ -614,8 +615,12 @@ export const WatchLearnSection: React.FC = () => {
     playVideo?: () => void;
     pauseVideo?: () => void;
     setPlaybackRate?: (rate: number) => void;
+    destroy?: () => void;
   } | null>(null);
+  const ytPlayerReadyRef = useRef<boolean>(false);
+  const ytPlayerStateRef = useRef<number>(-1);
   const lastYtTickWallRef = useRef<number>(0);
+  const [ytApiFallback, setYtApiFallback] = useState(false);
   const htmlVideoRef = useRef<HTMLVideoElement | null>(null);
   const activeCueRef = useRef<HTMLDivElement | null>(null);
   const transcriptScrollRef = useRef<HTMLDivElement | null>(null);
@@ -764,32 +769,34 @@ export const WatchLearnSection: React.FC = () => {
   const sendYtCommand = useCallback(
     (func: string, args: unknown[] = []) => {
       const p = ytPlayerRef.current;
-      try {
-        if (func === 'playVideo' && typeof p?.playVideo === 'function') {
-          p.playVideo();
-          return;
+      if (ytPlayerReadyRef.current && p) {
+        try {
+          if (func === 'playVideo' && typeof p.playVideo === 'function') {
+            p.playVideo();
+            return;
+          }
+          if (func === 'pauseVideo' && typeof p.pauseVideo === 'function') {
+            p.pauseVideo();
+            return;
+          }
+          if (func === 'seekTo' && typeof p.seekTo === 'function') {
+            p.seekTo(Number(args[0]) || 0, args[1] !== false);
+            return;
+          }
+          if (
+            func === 'setPlaybackRate' &&
+            typeof p.setPlaybackRate === 'function'
+          ) {
+            p.setPlaybackRate(Number(args[0]) || 1);
+            return;
+          }
+        } catch {
+          // Fall through to postMessage
         }
-        if (func === 'pauseVideo' && typeof p?.pauseVideo === 'function') {
-          p.pauseVideo();
-          return;
-        }
-        if (func === 'seekTo' && typeof p?.seekTo === 'function') {
-          p.seekTo(Number(args[0]) || 0, args[1] !== false);
-          return;
-        }
-        if (
-          func === 'setPlaybackRate' &&
-          typeof p?.setPlaybackRate === 'function'
-        ) {
-          p.setPlaybackRate(Number(args[0]) || 1);
-          return;
-        }
-      } catch {
-        // Fall through to postMessage
       }
       ytIframeRef.current?.contentWindow?.postMessage(
         JSON.stringify({ event: 'command', func, args, id: 1, channel: 'widget' }),
-        '*'
+        'https://www.youtube.com'
       );
     },
     []
@@ -809,10 +816,12 @@ export const WatchLearnSection: React.FC = () => {
       void htmlVideoRef.current.play();
     } else if (isEmbeddableYouTube) {
       sendYtCommand('playVideo');
-      ytIframeRef.current?.contentWindow?.postMessage(
-        JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }),
-        '*'
-      );
+      if (!ytPlayerReadyRef.current) {
+        ytIframeRef.current?.contentWindow?.postMessage(
+          JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }),
+          'https://www.youtube.com'
+        );
+      }
     }
     setIsPlaying(true);
   }, [localVideoUrl, isEmbeddableYouTube, sendYtCommand]);
@@ -829,6 +838,7 @@ export const WatchLearnSection: React.FC = () => {
         mediaSec: safe,
         wallMs: performance.now(),
       };
+      currentTimeRef.current = safe;
       setCurrentTimeSec(safe);
       if (localVideoUrl && htmlVideoRef.current) {
         htmlVideoRef.current.currentTime = safe;
@@ -875,6 +885,9 @@ export const WatchLearnSection: React.FC = () => {
         const data =
           typeof event.data === 'string' ? JSON.parse(event.data) : event.data;
         if (data?.event === 'infoDelivery' && data.info) {
+          // When the official YT.Player instance is ready, its 100ms polling
+          // owns clock & state updates cleanly so both paths never fight.
+          if (ytPlayerReadyRef.current) return;
           if (typeof data.info.currentTime === 'number') {
             const rawSec = data.info.currentTime;
             // Ignore bogus wall-clock skew from YouTube's currentTimeLastUpdated_
@@ -925,6 +938,7 @@ export const WatchLearnSection: React.FC = () => {
             setVideoDurationSec(data.info.duration);
           }
           if (typeof data.info.playerState === 'number') {
+            ytPlayerStateRef.current = data.info.playerState;
             const nowPlaying = data.info.playerState === 1;
             isPlayingRef.current = nowPlaying;
             setIsPlaying(nowPlaying);
@@ -939,47 +953,102 @@ export const WatchLearnSection: React.FC = () => {
   }, [isEmbeddableYouTube]);
 
   const sendYtListeningPing = useCallback(() => {
+    if (ytPlayerReadyRef.current) return;
     ytIframeRef.current?.contentWindow?.postMessage(
       JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }),
-      '*'
+      'https://www.youtube.com'
     );
     sendYtCommand('addEventListener', ['onStateChange']);
     sendYtCommand('setPlaybackRate', [prefs.playbackRate]);
   }, [sendYtCommand, prefs.playbackRate]);
 
-  // Attach official YouTube IFrame Player API to the existing React <iframe>
-  // so we can read exact player.getCurrentTime() & getPlayerState() directly
-  // instead of relying only on push infoDelivery postMessages.
+  // Mount the official YouTube IFrame Player API into a dedicated host <div>
+  // (NOT onto a pre-existing React iframe with hardcoded widgetid=1, which
+  // mismatched www-widgetapi's internal Z[id] map and silenced getCurrentTime!).
+  // Falls back to a plain <iframe> + postMessage only if iframe_api is blocked.
   useEffect(() => {
     ytPlayerRef.current = null;
+    ytPlayerReadyRef.current = false;
+    ytPlayerStateRef.current = -1;
     lastYtTickWallRef.current = 0;
+    setYtApiFallback(false);
     if (!isEmbeddableYouTube || !activeVideo?.videoId) return;
 
+    const videoId = activeVideo.videoId;
+    const initStartSec = Math.max(
+      0,
+      Math.floor(activeVideoRef.current?.lastPositionSec || 0)
+    );
     let cancelled = false;
+    let fallbackTimer: number | null = null;
+    type YtPlayerApi = {
+      getCurrentTime?: () => number;
+      getPlayerState?: () => number;
+      getDuration?: () => number;
+      seekTo?: (seconds: number, allowSeekAhead: boolean) => void;
+      playVideo?: () => void;
+      pauseVideo?: () => void;
+      setPlaybackRate?: (rate: number) => void;
+      destroy?: () => void;
+    };
+    const createdPlayerRef: { current: YtPlayerApi | null } = { current: null };
+
     type YtGlobal = {
       Player?: new (
         el: HTMLElement | string,
         opts: {
+          width?: string | number;
+          height?: string | number;
+          videoId: string;
+          host?: string;
+          playerVars?: Record<string, string | number>;
           events?: {
-            onReady?: (e: { target: NonNullable<typeof ytPlayerRef.current> }) => void;
+            onReady?: (e: { target: YtPlayerApi }) => void;
             onStateChange?: (e: { data: number }) => void;
           };
         }
-      ) => NonNullable<typeof ytPlayerRef.current>;
+      ) => YtPlayerApi;
     };
     const w = window as unknown as {
       YT?: YtGlobal;
       onYouTubeIframeAPIReady?: () => void;
     };
 
-    const attach = () => {
-      if (cancelled || !ytIframeRef.current || !w.YT?.Player) return;
+    const mountPlayer = () => {
+      if (cancelled || !ytHostRef.current || !w.YT?.Player) return;
+      if (fallbackTimer !== null) {
+        window.clearTimeout(fallbackTimer);
+        fallbackTimer = null;
+      }
+      // Give YT.Player its own detached child <div> so destroy() never conflicts with React.
+      ytHostRef.current.innerHTML = '';
+      const mountEl = document.createElement('div');
+      mountEl.style.width = '100%';
+      mountEl.style.height = '100%';
+      ytHostRef.current.appendChild(mountEl);
+
       try {
-        const player = new w.YT.Player(ytIframeRef.current, {
+        createdPlayerRef.current = new w.YT.Player(mountEl, {
+          width: '100%',
+          height: '100%',
+          videoId,
+          host: 'https://www.youtube.com',
+          playerVars: {
+            enablejsapi: 1,
+            rel: 0,
+            modestbranding: 1,
+            playsinline: 1,
+            origin:
+              typeof window !== 'undefined'
+                ? window.location.origin
+                : 'https://philiatracker.my.id',
+            start: initStartSec,
+          },
           events: {
             onReady: (e) => {
               if (cancelled) return;
               ytPlayerRef.current = e.target;
+              ytPlayerReadyRef.current = true;
               try {
                 const dur = e.target.getDuration?.();
                 if (typeof dur === 'number' && dur > 0) {
@@ -992,6 +1061,7 @@ export const WatchLearnSection: React.FC = () => {
             },
             onStateChange: (e) => {
               if (cancelled) return;
+              ytPlayerStateRef.current = e.data;
               const nowPlaying = e.data === 1;
               isPlayingRef.current = nowPlaying;
               setIsPlaying(nowPlaying);
@@ -1010,14 +1080,14 @@ export const WatchLearnSection: React.FC = () => {
             },
           },
         });
-        ytPlayerRef.current = player;
+        ytPlayerRef.current = createdPlayerRef.current;
       } catch {
-        // Fallback to postMessage listener below
+        setYtApiFallback(true);
       }
     };
 
     if (w.YT?.Player) {
-      attach();
+      mountPlayer();
     } else {
       const prevReady = w.onYouTubeIframeAPIReady;
       w.onYouTubeIframeAPIReady = () => {
@@ -1026,29 +1096,37 @@ export const WatchLearnSection: React.FC = () => {
         } catch {
           // ignore
         }
-        attach();
+        mountPlayer();
       };
-      if (
-        !document.querySelector('script[src*="youtube.com/iframe_api"]')
-      ) {
+      if (!document.querySelector('script[src*="youtube.com/iframe_api"]')) {
         const script = document.createElement('script');
         script.src = 'https://www.youtube.com/iframe_api';
         script.async = true;
+        script.onerror = () => {
+          if (!cancelled) setYtApiFallback(true);
+        };
         document.head.appendChild(script);
       }
+      // If iframe_api is blocked/slow (> 3.5s), fall back to plain iframe.
+      fallbackTimer = window.setTimeout(() => {
+        if (!cancelled && !w.YT?.Player) {
+          setYtApiFallback(true);
+        }
+      }, 3500);
     }
 
-    // Poll exact player clock & state every 120ms so subtitles never freeze
-    // even if postMessage infoDelivery events stop arriving.
+    // Poll exact player clock & state every 100ms once onReady has fired.
     const pollId = window.setInterval(() => {
       if (cancelled || (typeof document !== 'undefined' && document.hidden)) {
         return;
       }
+      if (!ytPlayerReadyRef.current) return;
       const p = ytPlayerRef.current;
       if (!p) return;
       try {
         const state = p.getPlayerState?.();
         if (typeof state === 'number') {
+          ytPlayerStateRef.current = state;
           const playingNow = state === 1;
           if (playingNow !== isPlayingRef.current) {
             isPlayingRef.current = playingNow;
@@ -1059,12 +1137,10 @@ export const WatchLearnSection: React.FC = () => {
         if (typeof t === 'number' && Number.isFinite(t) && t >= 0) {
           const nowWall = performance.now();
           lastYtTickWallRef.current = nowWall;
-          if (Math.abs(t - currentTimeRef.current) >= 0.03) {
-            syncAnchorRef.current = { mediaSec: t, wallMs: nowWall };
+          syncAnchorRef.current = { mediaSec: t, wallMs: nowWall };
+          if (Math.abs(t - currentTimeRef.current) >= 0.025) {
             currentTimeRef.current = t;
             setCurrentTimeSec(t);
-          } else {
-            syncAnchorRef.current = { mediaSec: t, wallMs: nowWall };
           }
           const vid = activeVideoRef.current;
           if (vid && Math.abs(t - lastSavedSecRef.current) >= 8) {
@@ -1079,18 +1155,26 @@ export const WatchLearnSection: React.FC = () => {
       } catch {
         // ignore transient iframe errors
       }
-    }, 120);
+    }, 100);
 
     return () => {
       cancelled = true;
+      if (fallbackTimer !== null) window.clearTimeout(fallbackTimer);
       window.clearInterval(pollId);
+      ytPlayerReadyRef.current = false;
       ytPlayerRef.current = null;
+      try {
+        createdPlayerRef.current?.destroy?.();
+      } catch {
+        // ignore
+      }
+      if (ytHostRef.current) ytHostRef.current.innerHTML = '';
     };
   }, [activeVideo?.videoId, isEmbeddableYouTube]);
 
-  // Smooth interpolation fallback between YouTube ticks (only runs when
-  // YT.Player polling hasn't delivered a tick recently). Re-pings the iframe
-  // automatically if infoDelivery goes quiet for > 1.5s.
+  // Smooth interpolation fallback ONLY when YT.Player polling is not ready
+  // (e.g., iframe_api blocked). Never stops advancing at 4s while playing
+  // unless YouTube explicitly reports PAUSED (2), ENDED (0), or BUFFERING (3).
   useEffect(() => {
     if (!isPlaying || !isEmbeddableYouTube) return;
     syncAnchorRef.current = {
@@ -1100,18 +1184,25 @@ export const WatchLearnSection: React.FC = () => {
     let lastPingMs = 0;
     const timer = window.setInterval(() => {
       if (typeof document !== 'undefined' && document.hidden) return;
+      if (ytPlayerReadyRef.current) return;
+      if (
+        ytPlayerStateRef.current === 0 ||
+        ytPlayerStateRef.current === 2 ||
+        ytPlayerStateRef.current === 3
+      ) {
+        return;
+      }
       const nowWall = performance.now();
       const sinceRealTickMs =
         lastYtTickWallRef.current > 0
           ? nowWall - lastYtTickWallRef.current
           : Number.POSITIVE_INFINITY;
-      // When YT.Player or infoDelivery ticked very recently (< 250ms), trust it directly.
       if (sinceRealTickMs < 250) return;
       const elapsedSec =
         ((nowWall - syncAnchorRef.current.wallMs) / 1000) *
         playbackRateRef.current;
       const estimated = syncAnchorRef.current.mediaSec + elapsedSec;
-      if (estimated >= 0 && elapsedSec < 4) {
+      if (estimated >= 0) {
         currentTimeRef.current = estimated;
         setCurrentTimeSec(estimated);
       }
@@ -1124,7 +1215,7 @@ export const WatchLearnSection: React.FC = () => {
   }, [isPlaying, isEmbeddableYouTube, prefs.playbackRate, sendYtListeningPing]);
 
   useEffect(() => {
-    if (!isEmbeddableYouTube) return;
+    if (!isEmbeddableYouTube || !ytApiFallback) return;
     const t1 = window.setTimeout(sendYtListeningPing, 500);
     const t2 = window.setTimeout(sendYtListeningPing, 1500);
     const t3 = window.setTimeout(sendYtListeningPing, 3200);
@@ -1133,7 +1224,7 @@ export const WatchLearnSection: React.FC = () => {
       window.clearTimeout(t2);
       window.clearTimeout(t3);
     };
-  }, [activeVideo?.videoId, isEmbeddableYouTube, sendYtListeningPing]);
+  }, [activeVideo?.videoId, isEmbeddableYouTube, ytApiFallback, sendYtListeningPing]);
 
   // Minimal 40ms iframe lead while playing (previously 120ms + up to 600ms
   // snapshotAgeSec caused subtitles to jump nearly 1 second ahead of speech!).
@@ -4117,20 +4208,27 @@ export const WatchLearnSection: React.FC = () => {
               </div>
             ) : isEmbeddableYouTube && activeVideo ? (
               <div className="relative aspect-video w-full max-h-[52vh] mx-auto bg-slate-950">
-                <iframe
-                  key={activeVideo.videoId}
-                  ref={ytIframeRef}
-                  onLoad={sendYtListeningPing}
-                  src={`https://www.youtube.com/embed/${activeVideo.videoId}?enablejsapi=1&rel=0&modestbranding=1&widgetid=1&origin=${encodeURIComponent(
-                    typeof window !== 'undefined'
-                      ? window.location.origin
-                      : 'https://philiatracker.my.id'
-                  )}&start=${Math.floor(activeVideo.lastPositionSec || 0)}`}
-                  title={activeVideo.title}
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                  allowFullScreen
-                  className="absolute inset-0 w-full h-full border-0"
-                />
+                {ytApiFallback ? (
+                  <iframe
+                    key={activeVideo.videoId}
+                    ref={ytIframeRef}
+                    onLoad={sendYtListeningPing}
+                    src={`https://www.youtube.com/embed/${activeVideo.videoId}?enablejsapi=1&rel=0&modestbranding=1&origin=${encodeURIComponent(
+                      typeof window !== 'undefined'
+                        ? window.location.origin
+                        : 'https://philiatracker.my.id'
+                    )}&start=${Math.floor(activeVideo.lastPositionSec || 0)}`}
+                    title={activeVideo.title}
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                    allowFullScreen
+                    className="absolute inset-0 w-full h-full border-0"
+                  />
+                ) : (
+                  <div
+                    ref={ytHostRef}
+                    className="absolute inset-0 w-full h-full [&>iframe]:w-full [&>iframe]:h-full [&>iframe]:border-0"
+                  />
+                )}
               </div>
             ) : (
               /* Original Pinterest-inspired cozy Japanese dusk study hero stage */
