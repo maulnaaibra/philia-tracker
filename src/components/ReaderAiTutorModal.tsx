@@ -306,18 +306,50 @@ const DEFAULT_AI_PANEL_BLUR = 12;
 const MIN_AI_PANEL_BLUR = 0;
 const MAX_AI_PANEL_BLUR = 24;
 
-function loadAiPanelGlass(): { opacity: number; blur: number } {
+const AI_HIGHLIGHT_HEX_RE = /^#[0-9a-fA-F]{6}$/;
+const AI_HIGHLIGHT_PRESETS = [
+  { hex: '#a78bfa', label: 'Ungu' },
+  { hex: '#38bdf8', label: 'Biru' },
+  { hex: '#34d399', label: 'Hijau' },
+  { hex: '#fbbf24', label: 'Kuning' },
+  { hex: '#fb7185', label: 'Merah Muda' },
+  { hex: '#fb923c', label: 'Oranye' },
+] as const;
+
+function hexToRgba(hex: string, alpha: number): string {
+  if (!AI_HIGHLIGHT_HEX_RE.test(hex)) return `rgba(125, 211, 252, ${alpha})`;
+  const r = parseInt(hex.slice(1, 3), 16);
+  const g = parseInt(hex.slice(3, 5), 16);
+  const b = parseInt(hex.slice(5, 7), 16);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+function loadAiPanelGlass(): {
+  opacity: number;
+  blur: number;
+  highlightColor: string;
+} {
   try {
     const raw = localStorage.getItem(AI_PANEL_GLASS_KEY);
     if (!raw) {
       return {
         opacity: DEFAULT_AI_PANEL_OPACITY,
         blur: DEFAULT_AI_PANEL_BLUR,
+        highlightColor: '',
       };
     }
-    const parsed = JSON.parse(raw) as { opacity?: unknown; blur?: unknown };
+    const parsed = JSON.parse(raw) as {
+      opacity?: unknown;
+      blur?: unknown;
+      highlightColor?: unknown;
+    };
     const op = Number(parsed?.opacity);
     const bl = Number(parsed?.blur);
+    const hl =
+      typeof parsed?.highlightColor === 'string' &&
+      AI_HIGHLIGHT_HEX_RE.test(parsed.highlightColor.trim())
+        ? parsed.highlightColor.trim().toLowerCase()
+        : '';
     return {
       opacity:
         Number.isFinite(op) &&
@@ -329,11 +361,13 @@ function loadAiPanelGlass(): { opacity: number; blur: number } {
         Number.isFinite(bl) && bl >= MIN_AI_PANEL_BLUR && bl <= MAX_AI_PANEL_BLUR
           ? Math.round(bl)
           : DEFAULT_AI_PANEL_BLUR,
+      highlightColor: hl,
     };
   } catch {
     return {
       opacity: DEFAULT_AI_PANEL_OPACITY,
       blur: DEFAULT_AI_PANEL_BLUR,
+      highlightColor: '',
     };
   }
 }
@@ -1044,6 +1078,9 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
     () => loadAiPanelGlass().opacity
   );
   const [panelBlur, setPanelBlur] = useState(() => loadAiPanelGlass().blur);
+  const [highlightColor, setHighlightColor] = useState(
+    () => loadAiPanelGlass().highlightColor
+  );
   const glassSaveTimerRef = useRef<number | null>(null);
   const isMobile = useIsMobileViewport();
   const [sheetPct, setSheetPct] = useState<AiMobileSheetPct>(() =>
@@ -1411,7 +1448,11 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
       try {
         localStorage.setItem(
           AI_PANEL_GLASS_KEY,
-          JSON.stringify({ opacity: panelOpacity, blur: panelBlur })
+          JSON.stringify({
+            opacity: panelOpacity,
+            blur: panelBlur,
+            highlightColor,
+          })
         );
       } catch {
         // abaikan
@@ -1423,7 +1464,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
         glassSaveTimerRef.current = null;
       }
     };
-  }, [panelOpacity, panelBlur]);
+  }, [panelOpacity, panelBlur, highlightColor]);
 
   const effectiveSheetPct = sheetDragPct ?? sheetPct;
   const effectivePanelBlur = isMobile
@@ -1433,6 +1474,30 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
   const themeKey: AiReaderThemeId = (
     theme && theme in AI_THEME_PALETTES ? theme : 'dark'
   ) as AiReaderThemeId;
+
+  const themeDefaultHighlightHex = useMemo(() => {
+    const candidate = accentColor || AI_THEME_PALETTES[themeKey].accent;
+    return AI_HIGHLIGHT_HEX_RE.test(candidate)
+      ? candidate.toLowerCase()
+      : AI_THEME_PALETTES[themeKey].accent;
+  }, [accentColor, themeKey]);
+
+  const effectiveHighlightHex = highlightColor || themeDefaultHighlightHex;
+
+  // Sinkronkan warna garis bawah Tanya AI ke CSS root (diwarisi ::highlight(philia-ai-target))
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const rootStyle = document.documentElement.style;
+    rootStyle.setProperty('--philia-ai-hl-color', effectiveHighlightHex);
+    rootStyle.setProperty(
+      '--philia-ai-hl-bg',
+      hexToRgba(effectiveHighlightHex, 0.18)
+    );
+    return () => {
+      rootStyle.removeProperty('--philia-ai-hl-color');
+      rootStyle.removeProperty('--philia-ai-hl-bg');
+    };
+  }, [effectiveHighlightHex]);
 
   const themeCss = useMemo(() => {
     const base = { ...AI_THEME_PALETTES[themeKey] };
@@ -2084,6 +2149,89 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
                   onChange={(e) => setPanelBlur(Number(e.target.value))}
                   className="w-full accent-[var(--ai-accent)] cursor-pointer"
                 />
+              </div>
+            </div>
+
+            {/* WARNA GARIS BAWAH TEKS AKTIF */}
+            <div className="rounded-xl bg-[var(--ai-soft)] border border-[color:var(--ai-border)] p-3.5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-[12.5px] font-extrabold text-[color:var(--ai-text)]">
+                    Warna Garis Teks
+                  </div>
+                  <div className="text-[10.5px] text-[color:var(--ai-muted)]">
+                    {highlightColor
+                      ? `Kustom (${highlightColor.toUpperCase()})`
+                      : `Otomatis ikut tema (${themeDefaultHighlightHex.toUpperCase()})`}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  data-testid="reader-ai-hl-theme-reset"
+                  onClick={() => setHighlightColor('')}
+                  className={`px-2 py-0.5 rounded-md border text-[10.5px] font-bold cursor-pointer shrink-0 transition ${
+                    highlightColor === ''
+                      ? 'bg-[var(--ai-accent-soft-strong)] border-[color:var(--ai-accent-border)] text-[color:var(--ai-accent-readable)]'
+                      : 'bg-[var(--ai-soft)] hover:bg-[var(--ai-soft-hover)] border-[color:var(--ai-border)] text-[color:var(--ai-text-soft)]'
+                  }`}
+                >
+                  Sesuai Tema
+                </button>
+              </div>
+
+              <div className="flex items-center gap-2 flex-wrap">
+                <label className="inline-flex items-center gap-2 px-2 py-1 rounded-lg bg-[var(--ai-input-bg)] border border-[color:var(--ai-border)] cursor-pointer text-[11px] font-mono text-[color:var(--ai-text-soft)]">
+                  <input
+                    type="color"
+                    data-testid="reader-ai-hl-color-picker"
+                    aria-label="Pilih warna garis bawah Tanya AI"
+                    value={effectiveHighlightHex}
+                    onChange={(e) =>
+                      setHighlightColor(e.target.value.toLowerCase())
+                    }
+                    className="w-6 h-5 rounded border-0 bg-transparent p-0 cursor-pointer"
+                  />
+                  <span>{effectiveHighlightHex.toUpperCase()}</span>
+                </label>
+
+                <div className="flex items-center gap-1.5">
+                  {AI_HIGHLIGHT_PRESETS.map((p) => {
+                    const active = highlightColor === p.hex;
+                    return (
+                      <button
+                        key={p.hex}
+                        type="button"
+                        title={p.label}
+                        aria-label={`Warna garis ${p.label}`}
+                        onClick={() => setHighlightColor(p.hex)}
+                        className={`w-6 h-6 rounded-full border-2 transition cursor-pointer ${
+                          active
+                            ? 'scale-110 border-white shadow-sm'
+                            : 'border-transparent opacity-85 hover:opacity-100 hover:scale-105'
+                        }`}
+                        style={{ backgroundColor: p.hex }}
+                      />
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="rounded-lg bg-[var(--ai-input-bg)] border border-[color:var(--ai-border)] px-3 py-2 text-[12.5px] text-[color:var(--ai-text)]">
+                Contoh:{' '}
+                <span
+                  style={{
+                    backgroundColor: hexToRgba(effectiveHighlightHex, 0.18),
+                    textDecorationLine: 'underline',
+                    textDecorationStyle: 'solid',
+                    textDecorationColor: effectiveHighlightHex,
+                    textDecorationThickness: '2.5px',
+                    textUnderlineOffset: '0.24em',
+                    padding: '1px 2px',
+                    borderRadius: '2px',
+                  }}
+                >
+                  そんな事を言いながら笑い合う。
+                </span>
               </div>
             </div>
 

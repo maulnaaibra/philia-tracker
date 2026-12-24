@@ -1844,10 +1844,10 @@ html[data-jp-pt-top='new']::view-transition-new(jp-pt-page) {
 
 /* Penanda garis bawah non-destruktif untuk kalimat/kata yang sedang dijelaskan Tanya AI */
 ::highlight(philia-ai-target) {
-  background-color: rgba(139, 92, 246, 0.16);
+  background-color: var(--philia-ai-hl-bg, rgba(125, 211, 252, 0.18));
   text-decoration-line: underline;
   text-decoration-style: solid;
-  text-decoration-color: #8b5cf6;
+  text-decoration-color: var(--philia-ai-hl-color, #7dd3fc);
   text-decoration-thickness: 2.5px;
   text-underline-offset: 0.24em;
 }
