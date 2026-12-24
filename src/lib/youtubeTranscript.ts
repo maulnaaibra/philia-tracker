@@ -65,11 +65,12 @@ export interface FetchTranscriptResponse {
 }
 
 const HISTORY_STORAGE_KEY = 'philia_watch_learn_history_v1';
+const POS_STORAGE_KEY = 'philia_watch_pos_v1';
 const PREFS_STORAGE_KEY = 'philia_watch_learn_prefs_v2';
 const SENTENCES_STORAGE_KEY = 'philia_watch_learn_sentences_v1';
 const PRACTICE_STORAGE_KEY = 'philia_watch_learn_practice_v1';
 const JA_ID_TRANS_CACHE_KEY = 'philia_watch_learn_ja_id_cache_v1';
-const MAX_SAVED_VIDEOS = 24;
+const MAX_SAVED_VIDEOS = 12;
 const MAX_SAVED_SENTENCES = 200;
 
 export interface WatchLearnPrefs {
@@ -477,19 +478,53 @@ export async function translateBatchToIndonesian(
 }
 
 // ---------- History ("Lanjutkan menonton") ----------
+function readWatchPositions(): Record<string, number> {
+  try {
+    const raw = localStorage.getItem(POS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, number>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeWatchPosition(videoId: string, sec: number): void {
+  try {
+    const map = readWatchPositions();
+    map[videoId] = Math.max(0, Math.floor(sec));
+    const keys = Object.keys(map);
+    if (keys.length > 80) {
+      for (const k of keys.slice(0, keys.length - 80)) {
+        delete map[k];
+      }
+    }
+    localStorage.setItem(POS_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // ignore
+  }
+}
+
 export function loadWatchHistory(): SavedWatchVideo[] {
   try {
     const raw = localStorage.getItem(HISTORY_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
-      (item): item is SavedWatchVideo =>
-        item &&
-        typeof item === 'object' &&
-        typeof item.videoId === 'string' &&
-        Array.isArray(item.cues)
-    );
+    const posMap = readWatchPositions();
+    return parsed
+      .filter(
+        (item): item is SavedWatchVideo =>
+          item &&
+          typeof item === 'object' &&
+          typeof item.videoId === 'string' &&
+          Array.isArray(item.cues)
+      )
+      .map((item) =>
+        typeof posMap[item.videoId] === 'number'
+          ? { ...item, lastPositionSec: posMap[item.videoId] }
+          : item
+      );
   } catch {
     return [];
   }
@@ -517,6 +552,7 @@ export function saveWatchHistory(items: SavedWatchVideo[]): void {
 export function upsertWatchHistoryItem(
   item: SavedWatchVideo
 ): SavedWatchVideo[] {
+  writeWatchPosition(item.videoId, item.lastPositionSec || 0);
   const prev = loadWatchHistory().filter((v) => v.videoId !== item.videoId);
   const next = [{ ...item, updatedAt: Date.now() }, ...prev].slice(
     0,
@@ -526,25 +562,25 @@ export function upsertWatchHistoryItem(
   return next;
 }
 
+/**
+ * Lightweight playback timestamp writer (< 1 KB JSON key) so the 8s save
+ * during video playback NEVER parses/stringifies megabytes of cues!
+ */
 export function updateWatchProgress(
   videoId: string,
   lastPositionSec: number
-): SavedWatchVideo[] {
-  const list = loadWatchHistory();
-  const next = list.map((v) =>
-    v.videoId === videoId
-      ? {
-          ...v,
-          lastPositionSec: Math.max(0, Math.floor(lastPositionSec)),
-          updatedAt: Date.now(),
-        }
-      : v
-  );
-  saveWatchHistory(next);
-  return next;
+): void {
+  writeWatchPosition(videoId, lastPositionSec);
 }
 
 export function removeWatchHistoryItem(videoId: string): SavedWatchVideo[] {
+  try {
+    const map = readWatchPositions();
+    delete map[videoId];
+    localStorage.setItem(POS_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // ignore
+  }
   const next = loadWatchHistory().filter((v) => v.videoId !== videoId);
   saveWatchHistory(next);
   return next;
@@ -553,6 +589,7 @@ export function removeWatchHistoryItem(videoId: string): SavedWatchVideo[] {
 export function clearAllWatchData(): void {
   try {
     localStorage.removeItem(HISTORY_STORAGE_KEY);
+    localStorage.removeItem(POS_STORAGE_KEY);
     localStorage.removeItem(SENTENCES_STORAGE_KEY);
     localStorage.removeItem(PRACTICE_STORAGE_KEY);
     localStorage.removeItem(JA_ID_TRANS_CACHE_KEY);

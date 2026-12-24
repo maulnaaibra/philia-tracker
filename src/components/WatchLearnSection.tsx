@@ -439,6 +439,89 @@ async function speakJapanese(text: string, rate = 0.94): Promise<void> {
   }
 }
 
+interface MemoTranscriptRowProps {
+  cue: TranscriptCue;
+  isActive: boolean;
+  showTranslation: boolean;
+  highlightColor: string;
+  activeContent: React.ReactNode | null;
+  rowRef?: React.RefObject<HTMLDivElement | null>;
+  onSeek: (startSec: number) => void;
+  renderStatic: (cue: TranscriptCue) => React.ReactNode;
+  showFurigana: boolean;
+  colorizeWords: boolean;
+  isDarkMode: boolean;
+  selectedForRow: string | null;
+  dictReadingMap: Record<string, string>;
+}
+
+const MemoTranscriptRow = React.memo<MemoTranscriptRowProps>(
+  ({
+    cue,
+    isActive,
+    showTranslation,
+    highlightColor,
+    activeContent,
+    rowRef,
+    onSeek,
+    renderStatic,
+  }) => (
+    <div
+      ref={isActive ? rowRef : undefined}
+      style={
+        isActive
+          ? {
+              backgroundColor: `${highlightColor}14`,
+              boxShadow: `inset 0 0 0 1px ${highlightColor}66`,
+            }
+          : undefined
+      }
+      className={`py-2.5 px-2 -mx-2 rounded-xl transition-colors ${
+        isActive ? '' : 'hover:bg-slate-100/70 dark:hover:bg-slate-800/50'
+      }`}
+    >
+      <div className="flex items-start gap-2">
+        <button
+          type="button"
+          onClick={() => onSeek(cue.startMs / 1000)}
+          className="shrink-0 mt-0.5 text-[10px] font-mono font-semibold text-teal-600 dark:text-teal-400 hover:underline w-9 text-left cursor-pointer"
+        >
+          {formatTimestamp(cue.startMs / 1000)}
+        </button>
+        <div className="min-w-0 flex-1 space-y-1">
+          <div
+            data-watch-selectable="true"
+            className="text-sm text-slate-900 dark:text-slate-100 leading-[1.9] select-text"
+          >
+            {isActive ? activeContent : renderStatic(cue)}
+          </div>
+          {showTranslation && cue.translation && (
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
+              {cue.translation}
+            </p>
+          )}
+        </div>
+      </div>
+    </div>
+  ),
+  (prev, next) => {
+    if (prev.isActive || next.isActive) return false;
+    return (
+      prev.cue.id === next.cue.id &&
+      prev.cue.text === next.cue.text &&
+      prev.cue.translation === next.cue.translation &&
+      prev.showTranslation === next.showTranslation &&
+      prev.showFurigana === next.showFurigana &&
+      prev.colorizeWords === next.colorizeWords &&
+      prev.isDarkMode === next.isDarkMode &&
+      prev.selectedForRow === next.selectedForRow &&
+      prev.dictReadingMap === next.dictReadingMap &&
+      prev.renderStatic === next.renderStatic
+    );
+  }
+);
+MemoTranscriptRow.displayName = 'MemoTranscriptRow';
+
 export const WatchLearnSection: React.FC = () => {
   const [prefs, setPrefs] = useState<WatchLearnPrefs>(() =>
     typeof window !== 'undefined' ? loadWatchPrefs() : DEFAULT_WATCH_PREFS
@@ -637,6 +720,8 @@ export const WatchLearnSection: React.FC = () => {
   isPlayingRef.current = isPlaying;
   const currentTimeRef = useRef<number>(0);
   currentTimeRef.current = currentTimeSec;
+  const activeCueIndexRef = useRef<number>(-1);
+  const activeCueRefObj = useRef<TranscriptCue | null>(null);
   const playbackRateRef = useRef<number>(prefs.playbackRate);
   playbackRateRef.current = prefs.playbackRate;
   const syncAnchorRef = useRef<{ mediaSec: number; wallMs: number }>({
@@ -931,7 +1016,7 @@ export const WatchLearnSection: React.FC = () => {
             const vid = activeVideoRef.current;
             if (vid && Math.abs(sec - lastSavedSecRef.current) >= 8) {
               lastSavedSecRef.current = sec;
-              setHistory(updateWatchProgress(vid.videoId, sec));
+              updateWatchProgress(vid.videoId, sec);
             }
           }
           if (typeof data.info.duration === 'number' && data.info.duration > 0) {
@@ -972,7 +1057,7 @@ export const WatchLearnSection: React.FC = () => {
     ytPlayerStateRef.current = -1;
     lastYtTickWallRef.current = 0;
     setYtApiFallback(false);
-    if (!isEmbeddableYouTube || !activeVideo?.videoId) return;
+    if (!isEmbeddableYouTube || !activeVideo?.videoId || browseMode) return;
 
     const videoId = activeVideo.videoId;
     const initStartSec = Math.max(
@@ -1145,7 +1230,7 @@ export const WatchLearnSection: React.FC = () => {
           const vid = activeVideoRef.current;
           if (vid && Math.abs(t - lastSavedSecRef.current) >= 8) {
             lastSavedSecRef.current = t;
-            setHistory(updateWatchProgress(vid.videoId, t));
+            updateWatchProgress(vid.videoId, t);
           }
         }
         const dur = p.getDuration?.();
@@ -1170,7 +1255,7 @@ export const WatchLearnSection: React.FC = () => {
       }
       if (ytHostRef.current) ytHostRef.current.innerHTML = '';
     };
-  }, [activeVideo?.videoId, isEmbeddableYouTube]);
+  }, [activeVideo?.videoId, isEmbeddableYouTube, browseMode]);
 
   // Smooth interpolation fallback ONLY when YT.Player polling is not ready
   // (e.g., iframe_api blocked). Never stops advancing at 4s while playing
@@ -1247,6 +1332,8 @@ export const WatchLearnSection: React.FC = () => {
     activeVideo && activeCueIndex >= 0
       ? activeVideo.cues[activeCueIndex]
       : null;
+  activeCueIndexRef.current = activeCueIndex;
+  activeCueRefObj.current = activeCue;
 
   const hasWordTimings = useMemo(() => {
     if (!activeVideo || activeVideo.cues.length === 0) return false;
@@ -1320,45 +1407,37 @@ export const WatchLearnSection: React.FC = () => {
     return () => window.cancelAnimationFrame(raf);
   }, [activeCueIndex, prefs.autoScroll, sideTab]);
 
-  // Keyboard shortcuts
+  // Keyboard shortcuts — read live values via refs so we attach ONCE instead
+  // of tearing down & re-attaching the listener 10x/sec during playback.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      if (!activeVideo) return;
+      const vid = activeVideoRef.current;
+      if (!vid) return;
       if (e.key === ' ') {
         e.preventDefault();
         togglePlayPause();
       } else if (e.key.toLowerCase() === 'j') {
-        seekToSeconds(currentTimeSec - 3, isPlaying);
-      } else if (e.key.toLowerCase() === 'r' && activeCue) {
-        seekToSeconds(activeCue.startMs / 1000, true);
-      } else if (e.key === 'ArrowLeft' && activeVideo.cues.length > 0) {
-        const prev = Math.max(0, activeCueIndex - 1);
-        seekToSeconds(activeVideo.cues[prev].startMs / 1000, isPlaying);
-      } else if (e.key === 'ArrowRight' && activeVideo.cues.length > 0) {
-        const next = Math.min(
-          activeVideo.cues.length - 1,
-          activeCueIndex + 1
-        );
-        seekToSeconds(activeVideo.cues[next].startMs / 1000, isPlaying);
+        seekToSeconds(currentTimeRef.current - 3, isPlayingRef.current);
+      } else if (e.key.toLowerCase() === 'r' && activeCueRefObj.current) {
+        seekToSeconds(activeCueRefObj.current.startMs / 1000, true);
+      } else if (e.key === 'ArrowLeft' && vid.cues.length > 0) {
+        const prev = Math.max(0, activeCueIndexRef.current - 1);
+        seekToSeconds(vid.cues[prev].startMs / 1000, isPlayingRef.current);
+      } else if (e.key === 'ArrowRight' && vid.cues.length > 0) {
+        const next = Math.min(vid.cues.length - 1, activeCueIndexRef.current + 1);
+        seekToSeconds(vid.cues[next].startMs / 1000, isPlayingRef.current);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [
-    activeVideo,
-    activeCue,
-    activeCueIndex,
-    currentTimeSec,
-    isPlaying,
-    togglePlayPause,
-    seekToSeconds,
-  ]);
+  }, [togglePlayPause, seekToSeconds]);
 
   // Auto-translate active cue using the ACTUAL track language
+  // (skipped while batch translation is already running so requests don't duplicate).
   useEffect(() => {
-    if (!prefs.showTranslation || !activeVideo || !activeCue) return;
+    if (!prefs.showTranslation || !activeVideo || !activeCue || batchTranslating) return;
     if (activeCue.translation) return;
     const srcLang = activeVideo.languageCode || prefs.lang;
     let cancelled = false;
@@ -1380,6 +1459,7 @@ export const WatchLearnSection: React.FC = () => {
   }, [
     prefs.showTranslation,
     prefs.lang,
+    batchTranslating,
     activeVideo?.videoId,
     activeVideo?.languageCode,
     activeCue?.id,
@@ -3247,13 +3327,15 @@ export const WatchLearnSection: React.FC = () => {
             if (tokens[k].isWord) {
               jpActiveFallbackIdx = k;
             } else {
-              // snap to nearest word token
-              const prevW = tokens
-                .slice(0, k)
-                .map((tk, idx) => (tk.isWord ? idx : -1))
-                .filter((x) => x >= 0)
-                .pop();
-              jpActiveFallbackIdx = prevW ?? -1;
+              // snap to nearest word token without temporary array allocations
+              let prevW = -1;
+              for (let p = k - 1; p >= 0; p -= 1) {
+                if (tokens[p].isWord) {
+                  prevW = p;
+                  break;
+                }
+              }
+              jpActiveFallbackIdx = prevW;
             }
             break;
           }
@@ -3368,6 +3450,137 @@ export const WatchLearnSection: React.FC = () => {
       );
     });
   };
+
+  const handleRowSeek = useCallback(
+    (startSec: number) => seekToSeconds(startSec, true),
+    [seekToSeconds]
+  );
+
+  // Stable renderer for INACTIVE list rows so 59 of 60 rows skip re-render on 10Hz ticks.
+  const renderStaticListTokens = useCallback(
+    (cue: TranscriptCue) => {
+      const tokens = tokenizedCues.get(cue.id) ?? [];
+      const hasJapaneseChars = /[\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FAF]/.test(
+        cue.text
+      );
+      if (!hasJapaneseChars) {
+        const words = cue.text.split(/\s+/).filter(Boolean);
+        return words.map((word, idx) => (
+          <span
+            key={`list-${cue.id}-en-${idx}`}
+            role="button"
+            tabIndex={0}
+            onMouseDown={(e) => {
+              if (e.button === 1) e.preventDefault();
+            }}
+            onClick={(e) => {
+              e.stopPropagation();
+              if ('speechSynthesis' in window) {
+                window.speechSynthesis.cancel();
+                const u = new SpeechSynthesisUtterance(word);
+                u.lang = 'en-US';
+                u.rate = 0.95;
+                window.speechSynthesis.speak(u);
+              }
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                e.currentTarget.click();
+              }
+            }}
+            style={{ color: isDarkMode ? '#f1f5f9' : '#0f172a' }}
+            className="inline-flex items-baseline rounded px-1 mr-1 select-text cursor-pointer hover:opacity-90 border-b-2 border-transparent leading-[1.6]"
+          >
+            {word}
+          </span>
+        ));
+      }
+      return tokens.map((tok, i) => {
+        if (!tok.isWord) {
+          const isPunct = /^[、。？！…,.?!「」『』（）()【】\[\]:;・〜～—–\-\s]+$/.test(
+            tok.surface
+          );
+          return (
+            <span
+              key={`${cue.id}-${i}`}
+              className={`inline px-0.5 border-b-2 border-transparent font-inherit leading-[1.75] ${
+                isPunct
+                  ? isDarkMode
+                    ? 'text-slate-400'
+                    : 'text-slate-500'
+                  : isDarkMode
+                    ? 'text-slate-100'
+                    : 'text-slate-900'
+              }`}
+            >
+              {tok.surface}
+            </span>
+          );
+        }
+        const domKey = `list-${cue.id}-${i}`;
+        const selected = selectedTokenKey === domKey && Boolean(activeLookup);
+        const resolvedReading =
+          tok.reading !== tok.surface
+            ? tok.reading
+            : dictReadingMap[tok.surface] || tok.surface;
+        const showRuby =
+          prefs.showFurigana &&
+          hasKanji(tok.surface) &&
+          resolvedReading !== tok.surface &&
+          !hasKanji(resolvedReading);
+        const accent = prefs.colorizeWords ? POS_ACCENT_MAP[tok.pos] : undefined;
+        return (
+          <span
+            key={domKey}
+            role="button"
+            tabIndex={0}
+            data-dict-word-trigger="true"
+            onMouseDown={(e) => {
+              if (e.button === 1) e.preventDefault();
+            }}
+            onClick={(e) => handleWordClick(tok, domKey, e)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                e.currentTarget.click();
+              }
+            }}
+            style={{
+              color: isDarkMode ? '#f1f5f9' : '#0f172a',
+              borderBottom: accent
+                ? `2px solid ${accent}80`
+                : '2px solid transparent',
+            }}
+            className={`inline rounded px-0.5 select-text cursor-pointer leading-[1.75] ${
+              selected ? 'bg-teal-500/25 ring-1 ring-teal-400' : 'hover:bg-teal-500/15'
+            }`}
+          >
+            {showRuby ? (
+              <ruby style={{ rubyPosition: 'over' }} className="ruby-align-center">
+                {tok.surface}
+                <rt className="text-[0.58em] leading-none font-medium text-slate-600 dark:text-slate-300 select-none">
+                  {resolvedReading}
+                </rt>
+              </ruby>
+            ) : (
+              tok.surface
+            )}
+          </span>
+        );
+      });
+    },
+    [
+      tokenizedCues,
+      isDarkMode,
+      prefs.showFurigana,
+      prefs.colorizeWords,
+      dictReadingMap,
+      selectedTokenKey,
+      activeLookup,
+      handleWordClick,
+    ]
+  );
 
   // Shadowing microphone
   const toggleRecording = useCallback(async () => {
@@ -5140,51 +5353,30 @@ export const WatchLearnSection: React.FC = () => {
                           )}
                           {visibleCues.map((cue) => {
                             const isActive = activeCue?.id === cue.id;
+                            const selectedForRow =
+                              activeLookup &&
+                              selectedTokenKey?.startsWith(`list-${cue.id}-`)
+                                ? selectedTokenKey
+                                : null;
                             return (
-                              <div
+                              <MemoTranscriptRow
                                 key={cue.id}
-                                ref={isActive ? activeCueRef : undefined}
-                                style={{
-                                  contentVisibility: 'auto',
-                                  containIntrinsicSize: '56px',
-                                  ...(isActive
-                                    ? {
-                                        backgroundColor: `${prefs.activeHighlightColor}14`,
-                                        boxShadow: `inset 0 0 0 1px ${prefs.activeHighlightColor}66`,
-                                      }
-                                    : undefined),
-                                }}
-                                className={`py-2.5 px-2 -mx-2 rounded-xl transition-colors ${
-                                  isActive
-                                    ? ''
-                                    : 'hover:bg-slate-100/70 dark:hover:bg-slate-800/50'
-                                }`}
-                              >
-                                <div className="flex items-start gap-2">
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      seekToSeconds(cue.startMs / 1000, true)
-                                    }
-                                    className="shrink-0 mt-0.5 text-[10px] font-mono font-semibold text-teal-600 dark:text-teal-400 hover:underline w-9 text-left cursor-pointer"
-                                  >
-                                    {formatTimestamp(cue.startMs / 1000)}
-                                  </button>
-                                  <div className="min-w-0 flex-1 space-y-1">
-                                    <div
-                                      data-watch-selectable="true"
-                                      className="text-sm text-slate-900 dark:text-slate-100 leading-[1.9] select-text"
-                                    >
-                                      {renderTokens(cue, 'list')}
-                                    </div>
-                                    {prefs.showTranslation && cue.translation && (
-                                      <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
-                                        {cue.translation}
-                                      </p>
-                                    )}
-                                  </div>
-                                </div>
-                              </div>
+                                cue={cue}
+                                isActive={isActive}
+                                showTranslation={prefs.showTranslation}
+                                highlightColor={prefs.activeHighlightColor}
+                                activeContent={
+                                  isActive ? renderTokens(cue, 'list') : null
+                                }
+                                rowRef={activeCueRef}
+                                onSeek={handleRowSeek}
+                                renderStatic={renderStaticListTokens}
+                                showFurigana={prefs.showFurigana}
+                                colorizeWords={prefs.colorizeWords}
+                                isDarkMode={isDarkMode}
+                                selectedForRow={selectedForRow}
+                                dictReadingMap={dictReadingMap}
+                              />
                             );
                           })}
                           {endIdx < totalFiltered && (
