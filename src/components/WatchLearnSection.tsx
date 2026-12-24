@@ -1974,7 +1974,7 @@ export const WatchLearnSection: React.FC = () => {
     async (
       tok: JapaneseToken,
       domKey: string,
-      e: React.MouseEvent<HTMLButtonElement>
+      e: React.MouseEvent<HTMLElement>
     ) => {
       e.stopPropagation();
       // Do not trigger dictionary popup when user just dragged to select a sentence for AI explain
@@ -2158,9 +2158,13 @@ export const WatchLearnSection: React.FC = () => {
             : idx === enActiveFallbackIdx;
 
         return (
-          <button
+          <span
             key={`${mode}-${cue.id}-en-${idx}`}
-            type="button"
+            role="button"
+            tabIndex={0}
+            onMouseDown={(e) => {
+              if (e.button === 1) e.preventDefault();
+            }}
             onClick={(e) => {
               e.stopPropagation();
               if ('speechSynthesis' in window) {
@@ -2169,6 +2173,12 @@ export const WatchLearnSection: React.FC = () => {
                 u.lang = 'en-US';
                 u.rate = 0.95;
                 window.speechSynthesis.speak(u);
+              }
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                e.currentTarget.click();
               }
             }}
             style={{
@@ -2189,7 +2199,7 @@ export const WatchLearnSection: React.FC = () => {
             } ${mode === 'caption' ? 'leading-[1.75]' : 'leading-[1.6]'}`}
           >
             {word}
-          </button>
+          </span>
         );
       });
     }
@@ -2285,11 +2295,21 @@ export const WatchLearnSection: React.FC = () => {
       };
 
       return (
-        <button
+        <span
           key={domKey}
-          type="button"
+          role="button"
+          tabIndex={0}
           data-dict-word-trigger="true"
+          onMouseDown={(e) => {
+            if (e.button === 1) e.preventDefault();
+          }}
           onClick={(e) => handleWordClick(tok, domKey, e)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              e.currentTarget.click();
+            }
+          }}
           style={tokenStyle}
           className={`inline-flex items-baseline rounded px-0.5 select-text cursor-pointer ${
             selected
@@ -2312,7 +2332,7 @@ export const WatchLearnSection: React.FC = () => {
           ) : (
             tok.surface
           )}
-        </button>
+        </span>
       );
     });
   };
