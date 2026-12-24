@@ -1443,6 +1443,7 @@ export const JapaneseNovelReaderModal: React.FC<
     contextParagraph: string;
     token: number;
   } | null>(null);
+  const aiTargetRangeRef = useRef<Range | null>(null);
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [zenMode, setZenMode] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -4442,6 +4443,27 @@ export const JapaneseNovelReaderModal: React.FC<
     setOneShotSpeakRequest({ id: Date.now(), text: clean });
   }, [selectedSentence]);
 
+  const captureCurrentSelectionRange = useCallback((): Range | null => {
+    try {
+      const sel = window.getSelection();
+      const article = articleRef.current;
+      if (
+        !sel ||
+        sel.isCollapsed ||
+        sel.rangeCount === 0 ||
+        !article ||
+        !sel.anchorNode ||
+        !article.contains(sel.anchorNode)
+      ) {
+        return null;
+      }
+      const range = sel.getRangeAt(0).cloneRange();
+      return article.contains(range.endContainer) ? range : null;
+    } catch {
+      return null;
+    }
+  }, []);
+
   const handleExplainSelectedSentence = useCallback(() => {
     const clean = selectedSentence.trim();
     if (!clean) return;
@@ -4449,6 +4471,7 @@ export const JapaneseNovelReaderModal: React.FC<
       window.clearTimeout(selectionClearTimerRef.current);
       selectionClearTimerRef.current = null;
     }
+    aiTargetRangeRef.current = captureCurrentSelectionRange();
     setAiTutorTarget({
       sentence: clean,
       contextParagraph: selectedContextParagraph,
@@ -4461,7 +4484,189 @@ export const JapaneseNovelReaderModal: React.FC<
     } catch {
       // ignore selection clear errors
     }
-  }, [selectedSentence, selectedContextParagraph]);
+  }, [selectedSentence, selectedContextParagraph, captureCurrentSelectionRange]);
+
+  // Tandai kalimat/kata yang sedang dijelaskan Tanya AI dengan garis bawah (CSS Custom Highlight API, tanpa mutasi DOM)
+  useEffect(() => {
+    const cssApi = (
+      typeof CSS !== 'undefined'
+        ? (CSS as unknown as {
+            highlights?: {
+              set: (name: string, h: unknown) => void;
+              delete: (name: string) => void;
+            };
+          })
+        : null
+    )?.highlights;
+    const HighlightCtor = (
+      typeof window !== 'undefined'
+        ? (window as unknown as {
+            Highlight?: new (...ranges: Range[]) => unknown;
+          })
+        : null
+    )?.Highlight;
+    const HIGHLIGHT_NAME = 'philia-ai-target';
+
+    if (!cssApi || !HighlightCtor) return;
+
+    const clearHighlight = () => {
+      try {
+        cssApi.delete(HIGHLIGHT_NAME);
+      } catch {
+        // ignore
+      }
+    };
+
+    if (loadingBook || !aiTutorTarget || !aiTutorTarget.sentence.trim()) {
+      aiTargetRangeRef.current = null;
+      clearHighlight();
+      return clearHighlight;
+    }
+
+    const article = articleRef.current;
+    if (!article) {
+      clearHighlight();
+      return clearHighlight;
+    }
+
+    const findTextRangeInScope = (
+      scope: HTMLElement,
+      rawTarget: string
+    ): Range | null => {
+      const needle = rawTarget.replace(/\s+/g, '').trim();
+      if (!needle) return null;
+      const nodes: Array<{ node: Text; start: number; end: number }> = [];
+      let hay = '';
+      const walker = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT, {
+        acceptNode(n) {
+          let p = n.parentElement;
+          while (p && p !== scope) {
+            const tag = p.tagName;
+            if (tag === 'RT' || tag === 'RP' || tag === 'SCRIPT' || tag === 'STYLE') {
+              return NodeFilter.FILTER_REJECT;
+            }
+            p = p.parentElement;
+          }
+          return NodeFilter.FILTER_ACCEPT;
+        },
+      });
+      let cur: Node | null;
+      while ((cur = walker.nextNode())) {
+        const textNode = cur as Text;
+        const val = textNode.data;
+        if (!val) continue;
+        // Petakan hanya karakter non-whitespace agar cocok meski ada spasi/baris baru di EPUB
+        for (let i = 0; i < val.length; i += 1) {
+          if (/\s/.test(val[i])) continue;
+          hay += val[i];
+          const last = nodes[nodes.length - 1];
+          if (last && last.node === textNode && last.end === i) {
+            last.end = i + 1;
+          } else {
+            nodes.push({ node: textNode, start: i, end: i + 1 });
+          }
+        }
+      }
+      const matchStart = hay.indexOf(needle);
+      if (matchStart < 0) return null;
+      const matchEnd = matchStart + needle.length - 1;
+
+      // Resolve matchStart & matchEnd back to (Text node, UTF-16 offset)
+      let pos = 0;
+      let startNode: Text | null = null;
+      let startOffset = 0;
+      let endNode: Text | null = null;
+      let endOffset = 0;
+      for (const seg of nodes) {
+        const len = seg.end - seg.start;
+        if (!startNode && matchStart < pos + len) {
+          startNode = seg.node;
+          startOffset = seg.start + (matchStart - pos);
+        }
+        if (matchEnd < pos + len) {
+          endNode = seg.node;
+          endOffset = seg.start + (matchEnd - pos) + 1;
+          break;
+        }
+        pos += len;
+      }
+      if (!startNode || !endNode) return null;
+      const range = document.createRange();
+      range.setStart(startNode, startOffset);
+      range.setEnd(endNode, endOffset);
+      return range;
+    };
+
+    let range = aiTargetRangeRef.current;
+    if (
+      !range ||
+      !range.startContainer.isConnected ||
+      !range.endContainer.isConnected ||
+      !article.contains(range.startContainer) ||
+      !article.contains(range.endContainer)
+    ) {
+      range = null;
+      const ctxNorm = (aiTutorTarget.contextParagraph || '')
+        .replace(/\s+/g, '')
+        .slice(0, 80);
+      if (ctxNorm) {
+        const blocks = Array.from(
+          article.querySelectorAll<HTMLElement>('p, blockquote, li, .jp-sync-block')
+        );
+        for (const blk of blocks) {
+          let blkText = '';
+          const bw = document.createTreeWalker(blk, NodeFilter.SHOW_TEXT, {
+            acceptNode(n) {
+              let p = n.parentElement;
+              while (p && p !== blk) {
+                const tag = p.tagName;
+                if (tag === 'RT' || tag === 'RP' || tag === 'SCRIPT' || tag === 'STYLE') {
+                  return NodeFilter.FILTER_REJECT;
+                }
+                p = p.parentElement;
+              }
+              return NodeFilter.FILTER_ACCEPT;
+            },
+          });
+          let bn: Node | null;
+          while ((bn = bw.nextNode())) {
+            blkText += (bn as Text).data;
+          }
+          if (blkText.replace(/\s+/g, '').includes(ctxNorm)) {
+            range = findTextRangeInScope(blk, aiTutorTarget.sentence);
+            if (range) break;
+          }
+        }
+      }
+      if (!range) {
+        range = findTextRangeInScope(article, aiTutorTarget.sentence);
+      }
+      aiTargetRangeRef.current = range;
+    }
+
+    if (range) {
+      try {
+        cssApi.set(HIGHLIGHT_NAME, new HighlightCtor(range));
+      } catch {
+        clearHighlight();
+      }
+    } else {
+      clearHighlight();
+    }
+
+    return clearHighlight;
+  }, [
+    aiTutorTarget,
+    loadingBook,
+    book?.storageKey,
+    book?.currentChapter,
+    prefs.readingMode,
+    prefs.writingMode,
+    vnIndex,
+    vocabVersion,
+    chapterWindow.start,
+    chapterWindow.end,
+  ]);
 
   // Global keyboard shortcuts inside Reader
   useEffect(() => {
@@ -8220,6 +8425,7 @@ export const JapaneseNovelReaderModal: React.FC<
                     if (aiTutorTarget) {
                       setAiTutorTarget(null);
                     } else {
+                      aiTargetRangeRef.current = captureCurrentSelectionRange();
                       setAiTutorTarget({
                         sentence: selectedSentence.trim(),
                         contextParagraph: selectedContextParagraph,
@@ -8527,6 +8733,7 @@ export const JapaneseNovelReaderModal: React.FC<
                   data-testid="reader-menu-ask-ai"
                   onClick={() => {
                     setShowMoreMenu(false);
+                    aiTargetRangeRef.current = captureCurrentSelectionRange();
                     setAiTutorTarget({
                       sentence: selectedSentence.trim(),
                       contextParagraph: selectedContextParagraph,
@@ -12180,6 +12387,7 @@ export const JapaneseNovelReaderModal: React.FC<
             setOneShotSpeakRequest({ id: Date.now(), text });
           }}
           onAskAi={(sentence) => {
+            aiTargetRangeRef.current = null;
             setAiTutorTarget({
               sentence,
               contextParagraph: '',

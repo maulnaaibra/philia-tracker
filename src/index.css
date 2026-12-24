@@ -1842,6 +1842,16 @@ html[data-jp-pt-top='new']::view-transition-new(jp-pt-page) {
   box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.45);
 }
 
+/* Penanda garis bawah non-destruktif untuk kalimat/kata yang sedang dijelaskan Tanya AI */
+::highlight(philia-ai-target) {
+  background-color: rgba(139, 92, 246, 0.16);
+  text-decoration-line: underline;
+  text-decoration-style: solid;
+  text-decoration-color: #8b5cf6;
+  text-decoration-thickness: 2.5px;
+  text-underline-offset: 0.24em;
+}
+
 /* Word Underline Tracking (Migaku / Yomitan style: solid/dotted/dashed per vocab status) */
 .jp-novel-reader-content[data-word-underline="true"] .jp-tok {
   padding-block-end: var(--jp-ul-offset, 3px);
