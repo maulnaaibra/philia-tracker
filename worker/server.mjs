@@ -327,6 +327,8 @@ async function fetchCaptionsViaYtDlp(videoId, langPref) {
       '--no-playlist',
       '--no-warnings',
       '--ignore-errors',
+      '--js-runtimes',
+      'node',
       '--skip-download',
       '--write-subs',
       '--write-auto-subs',
@@ -566,6 +568,9 @@ async function transcribeVideo(videoId, langPref) {
     try {
       const meta = await runCmd('yt-dlp', [
         '--no-playlist',
+        '--no-warnings',
+        '--js-runtimes',
+        'node',
         '--print',
         '%(title)s\n%(uploader)s\n%(duration)s',
         '--skip-download',
@@ -585,14 +590,56 @@ async function transcribeVideo(videoId, langPref) {
     }
 
     const outTemplate = path.join(tmpDir, 'audio.%(ext)s');
-    await runCmd('yt-dlp', [
-      '--no-playlist',
-      '-f',
-      'bestaudio[ext=m4a][filesize<24M]/bestaudio[ext=webm][filesize<24M]/worstaudio[ext=m4a]/worstaudio',
-      '-o',
-      outTemplate,
-      ytUrl,
-    ]);
+    const audioFormat =
+      'bestaudio[ext=m4a][filesize<24M]/bestaudio[ext=webm][filesize<24M]/worstaudio[ext=m4a]/worstaudio';
+    const attempts = [
+      ['--no-playlist', '--no-warnings', '--js-runtimes', 'node', '-f', audioFormat, '-o', outTemplate, ytUrl],
+      [
+        '--no-playlist',
+        '--no-warnings',
+        '--js-runtimes',
+        'node',
+        '--extractor-args',
+        'youtube:player_client=android_vr,web_safari',
+        '-f',
+        audioFormat,
+        '-o',
+        outTemplate,
+        ytUrl,
+      ],
+      [
+        '--no-playlist',
+        '--no-warnings',
+        '--js-runtimes',
+        'node',
+        '--extractor-args',
+        'youtube:player_client=tv_embedded,mweb,android',
+        '-f',
+        'worstaudio/bestaudio',
+        '-o',
+        outTemplate,
+        ytUrl,
+      ],
+    ];
+    let dlErr = null;
+    for (const args of attempts) {
+      try {
+        for (const f of fs.readdirSync(tmpDir)) {
+          fs.rmSync(path.join(tmpDir, f), { force: true });
+        }
+        await runCmd('yt-dlp', args);
+        const downloaded = fs
+          .readdirSync(tmpDir)
+          .filter((f) => !f.endsWith('.part') && !f.endsWith('.ytdl'));
+        if (downloaded.length > 0) {
+          dlErr = null;
+          break;
+        }
+      } catch (err) {
+        dlErr = err;
+      }
+    }
+    if (dlErr) throw dlErr;
 
     const files = fs.readdirSync(tmpDir);
     if (!files.length) throw new Error('File audio tidak ditemukan.');
