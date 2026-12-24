@@ -722,6 +722,13 @@ export const WatchLearnSection: React.FC = () => {
   currentTimeRef.current = currentTimeSec;
   const activeCueIndexRef = useRef<number>(-1);
   const activeCueRefObj = useRef<TranscriptCue | null>(null);
+  const subtitleOffsetRef = useRef<number>(0);
+  subtitleOffsetRef.current = subtitleOffsetSec;
+  const highlightActiveRef = useRef<boolean>(prefs.highlightActiveReading);
+  highlightActiveRef.current = prefs.highlightActiveReading;
+  const cueWordRangesMapRef = useRef<
+    Map<string, Array<{ startChar: number; endChar: number; startMs: number; endMs: number }>>
+  >(new Map());
   const playbackRateRef = useRef<number>(prefs.playbackRate);
   playbackRateRef.current = prefs.playbackRate;
   const syncAnchorRef = useRef<{ mediaSec: number; wallMs: number }>({
@@ -1200,7 +1207,8 @@ export const WatchLearnSection: React.FC = () => {
       }, 3500);
     }
 
-    // Poll exact player clock & state every 100ms once onReady has fired.
+    // Poll player state, duration, and lightweight timestamp save every 250ms.
+    // (Frame-accurate cue & word transitions are driven by the rAF loop below.)
     const pollId = window.setInterval(() => {
       if (cancelled || (typeof document !== 'undefined' && document.hidden)) {
         return;
@@ -1223,7 +1231,7 @@ export const WatchLearnSection: React.FC = () => {
           const nowWall = performance.now();
           lastYtTickWallRef.current = nowWall;
           syncAnchorRef.current = { mediaSec: t, wallMs: nowWall };
-          if (Math.abs(t - currentTimeRef.current) >= 0.025) {
+          if (!isPlayingRef.current && Math.abs(t - currentTimeRef.current) >= 0.05) {
             currentTimeRef.current = t;
             setCurrentTimeSec(t);
           }
@@ -1240,7 +1248,7 @@ export const WatchLearnSection: React.FC = () => {
       } catch {
         // ignore transient iframe errors
       }
-    }, 100);
+    }, 250);
 
     return () => {
       cancelled = true;
@@ -1256,6 +1264,77 @@ export const WatchLearnSection: React.FC = () => {
       if (ytHostRef.current) ytHostRef.current.innerHTML = '';
     };
   }, [activeVideo?.videoId, isEmbeddableYouTube, browseMode]);
+
+  // Event-driven rAF clock while playing: reads exact YT.Player.getCurrentTime()
+  // each frame (~16ms precision) and ONLY triggers a React render when the active
+  // cue index, active real-timed word index, or scrubber whole second changes.
+  useEffect(() => {
+    if (!isPlaying || !isEmbeddableYouTube || browseMode) return;
+    let rafId = 0;
+    let lastCueKey = -999;
+    let lastWordKey = -999;
+    let lastWholeSec = -999;
+
+    const tick = () => {
+      rafId = window.requestAnimationFrame(tick);
+      if (typeof document !== 'undefined' && document.hidden) return;
+      if (!ytPlayerReadyRef.current || !ytPlayerRef.current) return;
+      let t = -1;
+      try {
+        const raw = ytPlayerRef.current.getCurrentTime?.();
+        if (typeof raw === 'number' && Number.isFinite(raw) && raw >= 0) {
+          t = raw;
+        }
+      } catch {
+        return;
+      }
+      if (t < 0) return;
+
+      const nowWall = performance.now();
+      lastYtTickWallRef.current = nowWall;
+      syncAnchorRef.current = { mediaSec: t, wallMs: nowWall };
+      currentTimeRef.current = t;
+
+      const vid = activeVideoRef.current;
+      const nowMs = (t + subtitleOffsetRef.current) * 1000;
+      let cueIdx = -1;
+      if (vid && vid.cues.length > 0) {
+        const cues = vid.cues;
+        for (let i = 0; i < cues.length; i += 1) {
+          if (nowMs >= cues[i].startMs) cueIdx = i;
+          else break;
+        }
+      }
+
+      let wordIdx = -1;
+      if (highlightActiveRef.current && vid && cueIdx >= 0) {
+        const ranges = cueWordRangesMapRef.current.get(vid.cues[cueIdx].id);
+        if (ranges && ranges.length > 0) {
+          for (let i = ranges.length - 1; i >= 0; i -= 1) {
+            if (nowMs >= ranges[i].startMs) {
+              wordIdx = i;
+              break;
+            }
+          }
+        }
+      }
+
+      const wholeSec = Math.floor(t);
+      if (
+        cueIdx !== lastCueKey ||
+        wordIdx !== lastWordKey ||
+        wholeSec !== lastWholeSec
+      ) {
+        lastCueKey = cueIdx;
+        lastWordKey = wordIdx;
+        lastWholeSec = wholeSec;
+        setCurrentTimeSec(t);
+      }
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [isPlaying, isEmbeddableYouTube, browseMode]);
 
   // Smooth interpolation fallback ONLY when YT.Player polling is not ready
   // (e.g., iframe_api blocked). Never stops advancing at 4s while playing
@@ -1311,9 +1390,9 @@ export const WatchLearnSection: React.FC = () => {
     };
   }, [activeVideo?.videoId, isEmbeddableYouTube, ytApiFallback, sendYtListeningPing]);
 
-  // Minimal 40ms iframe lead while playing (previously 120ms + up to 600ms
-  // snapshotAgeSec caused subtitles to jump nearly 1 second ahead of speech!).
-  const ytLeadMs = isEmbeddableYouTube && isPlaying ? 40 : 0;
+  // Zero artificial lead: www-widgetapi's getCurrentTime() already extrapolates
+  // from currentTimeLastUpdated_, so adding extra lead pushed highlights ahead.
+  const ytLeadMs = 0;
   const activeCueIndex = useMemo(() => {
     if (!activeVideo || activeVideo.cues.length === 0) return -1;
     const nowMs = (currentTimeSec + subtitleOffsetSec) * 1000 + ytLeadMs;
@@ -1651,12 +1730,14 @@ export const WatchLearnSection: React.FC = () => {
           compactCursor = idx + cleanW.length;
         }
       }
-      // Make consecutive word windows strictly non-overlapping & monotonic.
+      // Make consecutive word windows strictly non-overlapping & monotonic
+      // (including separating tied startMs timestamps found in 86 cached videos).
       for (let i = 0; i < ranges.length - 1; i += 1) {
-        if (ranges[i + 1].startMs < ranges[i].startMs) {
-          ranges[i + 1].startMs = ranges[i].startMs;
-        }
-        if (ranges[i + 1].startMs > ranges[i].startMs) {
+        if (ranges[i + 1].startMs <= ranges[i].startMs) {
+          const splitEnd = Math.min(maxCueEnd, ranges[i].startMs + 60);
+          ranges[i].endMs = splitEnd;
+          ranges[i + 1].startMs = splitEnd;
+        } else {
           ranges[i].endMs = Math.min(ranges[i].endMs, ranges[i + 1].startMs);
         }
         if (ranges[i + 1].endMs < ranges[i + 1].startMs + 40) {
@@ -1667,6 +1748,7 @@ export const WatchLearnSection: React.FC = () => {
     }
     return map;
   }, [cueStructureKey]);
+  cueWordRangesMapRef.current = cueWordRangesMap;
 
   const vocabStats = useMemo(() => {
     const seen = new Set<string>();
@@ -3225,22 +3307,10 @@ export const WatchLearnSection: React.FC = () => {
       }
     }
 
-    // Clamped cue end time (never drift past next cue) for fallback ONLY when
-    // manual subtitles / .srt files do not include per-word timestamps.
-    const nextCue =
-      isCueActive && activeCueIndex >= 0 && activeVideo
-        ? activeVideo.cues[activeCueIndex + 1]
-        : undefined;
-    const rawCueEndMs = cue.startMs + Math.max(400, cue.durationMs || 2500);
-    const effectiveEndMs =
-      nextCue && nextCue.startMs > cue.startMs
-        ? Math.min(rawCueEndMs, nextCue.startMs)
-        : rawCueEndMs;
-    const clampedCueDurMs = Math.max(400, effectiveEndMs - cue.startMs);
-    const fallbackProgress =
-      enableWordFollow && wordRanges.length === 0
-        ? Math.max(0, Math.min(0.9999, (nowMs - cue.startMs) / clampedCueDurMs))
-        : -1;
+    // Only highlight individual spoken words when real per-word timestamps exist.
+    // Manual CC videos (781 cached videos without word timings) used linear
+    // character guessing which drifted 0.5-1.5s off actual speech on pauses.
+    const fallbackProgress = -1;
 
     // For English / Latin subtitles (no Japanese characters), split cleanly by
     // whitespace so every word highlights accurately with speaker timestamps
