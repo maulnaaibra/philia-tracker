@@ -23,6 +23,7 @@ import {
   Play,
   RotateCcw,
   Search,
+  Send,
   SlidersHorizontal,
   Sparkles,
   Square,
@@ -412,6 +413,12 @@ export const WatchLearnSection: React.FC = () => {
     null
   );
   const [aiExplainQuote, setAiExplainQuote] = useState<string>('');
+  const [aiChatMap, setAiChatMap] = useState<
+    Record<string, Array<{ role: 'user' | 'assistant'; content: string }>>
+  >({});
+  const [aiChatInput, setAiChatInput] = useState('');
+  const [aiChatBusy, setAiChatBusy] = useState(false);
+  const aiChatScrollRef = useRef<HTMLDivElement | null>(null);
   const [dictReadingMap, setDictReadingMap] = useState<Record<string, string>>({});
   const dictReadingAttemptedRef = useRef<Set<string>>(new Set());
   const [selectedAiChip, setSelectedAiChip] = useState<{
@@ -2086,6 +2093,173 @@ export const WatchLearnSection: React.FC = () => {
     }
     void handleExplainText(activeCue.text, activeCue.id, true);
   }, [activeCue, aiExplainOpenCueId, aiExplainMap, handleExplainText]);
+
+  const handleSendAiFollowUp = useCallback(async () => {
+    const key = aiExplainOpenCueId;
+    const question = aiChatInput.trim();
+    if (!key || !question || aiChatBusy) return;
+    setAiChatInput('');
+    setAiChatBusy(true);
+    const prevTurns = aiChatMap[key] || [];
+    const baseExplain = aiExplainMap[key] || '';
+    const langLabel = prefs.lang === 'en' ? 'Inggris' : 'Jepang';
+
+    setAiChatMap((prev) => ({
+      ...prev,
+      [key]: [
+        ...(prev[key] || []),
+        { role: 'user', content: question },
+        { role: 'assistant', content: '' },
+      ],
+    }));
+    window.setTimeout(() => {
+      aiChatScrollRef.current?.scrollTo({
+        top: aiChatScrollRef.current.scrollHeight,
+        behavior: 'smooth',
+      });
+    }, 30);
+
+    try {
+      const { data: sessData } = await supabase.auth.getSession();
+      const accessToken = sessData.session?.access_token;
+      if (!accessToken) {
+        throw new Error('Login akun Philia dulu untuk melanjutkan chat AI.');
+      }
+      const messages = [
+        {
+          role: 'system',
+          content: `Kamu tutor bahasa ${langLabel} untuk pelajar Indonesia. Jawab pertanyaan lanjutan dengan singkat, jelas, natural, dan langsung ke inti.`,
+        },
+        ...(aiExplainQuote
+          ? [{ role: 'user', content: `Kalimat yang sedang dibahas: ${aiExplainQuote}` }]
+          : []),
+        ...(baseExplain
+          ? [{ role: 'assistant', content: baseExplain }]
+          : []),
+        ...prevTurns.map((m) => ({ role: m.role, content: m.content })),
+        { role: 'user', content: question },
+      ];
+      const res = await fetch(READER_AI_RELAY_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: SUPABASE_ANON_KEY,
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({
+          model: 'deepseek-v4.1-flash',
+          reasoning_effort: 'none',
+          stream: true,
+          max_tokens: 1600,
+          temperature: 0.3,
+          messages,
+        }),
+      });
+      if (!res.ok) {
+        const errRaw = await res.text().catch(() => '');
+        throw new Error(errRaw.slice(0, 140) || `Server AI error (HTTP ${res.status})`);
+      }
+
+      const updateLastAssistant = (text: string) => {
+        setAiChatMap((prev) => {
+          const list = [...(prev[key] || [])];
+          if (list.length > 0 && list[list.length - 1].role === 'assistant') {
+            list[list.length - 1] = { role: 'assistant', content: text };
+          }
+          return { ...prev, [key]: list };
+        });
+      };
+
+      const ctype = (res.headers.get('content-type') || '').toLowerCase();
+      let acc = '';
+      if (!res.body || ctype.includes('application/json')) {
+        const j = (await res.json()) as {
+          choices?: Array<{
+            message?: { content?: string; reasoning_content?: string };
+          }>;
+        };
+        const ch = j?.choices?.[0];
+        acc = (
+          ch?.message?.content ||
+          ch?.message?.reasoning_content ||
+          ''
+        ).trim();
+        if (acc) updateLastAssistant(acc);
+      } else {
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder('utf-8');
+        let buffer = '';
+        const processLine = (rawLine: string) => {
+          const line = rawLine.trim();
+          if (!line.startsWith('data:')) return;
+          const payload = line.slice(5).trim();
+          if (!payload || payload === '[DONE]') return;
+          try {
+            const chunk = JSON.parse(payload) as {
+              choices?: Array<{
+                delta?: { content?: string };
+                message?: { content?: string };
+              }>;
+            };
+            const piece =
+              chunk?.choices?.[0]?.delta?.content ||
+              chunk?.choices?.[0]?.message?.content ||
+              '';
+            if (piece) {
+              acc += piece;
+              updateLastAssistant(acc);
+            }
+          } catch {
+            // partial frame
+          }
+        };
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split(/\r?\n/);
+          buffer = lines.pop() ?? '';
+          for (const l of lines) processLine(l);
+        }
+        if (buffer.trim()) processLine(buffer);
+      }
+      if (!acc.trim()) {
+        updateLastAssistant('Maaf, AI tidak mengembalikan jawaban. Coba tanya lagi.');
+      }
+      window.setTimeout(() => {
+        aiChatScrollRef.current?.scrollTo({
+          top: aiChatScrollRef.current.scrollHeight,
+          behavior: 'smooth',
+        });
+      }, 40);
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : 'Gagal mengirim pertanyaan AI.',
+        { id: 'watch-ai-chat-err' }
+      );
+      setAiChatMap((prev) => {
+        const list = [...(prev[key] || [])];
+        if (
+          list.length > 0 &&
+          list[list.length - 1].role === 'assistant' &&
+          !list[list.length - 1].content
+        ) {
+          list.pop();
+        }
+        return { ...prev, [key]: list };
+      });
+    } finally {
+      setAiChatBusy(false);
+    }
+  }, [
+    aiExplainOpenCueId,
+    aiChatInput,
+    aiChatBusy,
+    aiChatMap,
+    aiExplainMap,
+    aiExplainQuote,
+    prefs.lang,
+  ]);
 
   // Show floating "Jelaskan AI" button whenever user selects/blocks text inside caption or transcript list
   useEffect(() => {
@@ -5193,7 +5367,10 @@ export const WatchLearnSection: React.FC = () => {
                   </button>
                 </div>
               </div>
-              <div className="flex-1 overflow-y-auto scrollbar-thin p-4 space-y-3 text-xs sm:text-[13px] text-slate-700 dark:text-slate-200">
+              <div
+                ref={aiChatScrollRef}
+                className="flex-1 overflow-y-auto scrollbar-thin p-4 space-y-3 text-xs sm:text-[13px] text-slate-700 dark:text-slate-200"
+              >
                 {aiExplainQuote && (
                   <p
                     style={{
@@ -5216,7 +5393,76 @@ export const WatchLearnSection: React.FC = () => {
                     {aiExplainMap[aiExplainOpenCueId]}
                   </div>
                 )}
+
+                {/* Follow-up Q&A thread (matches Reader AI Tutor) */}
+                {(aiChatMap[aiExplainOpenCueId] || []).map((msg, idx) => (
+                  <div
+                    key={idx}
+                    className={`flex ${
+                      msg.role === 'user' ? 'justify-end' : 'justify-start'
+                    }`}
+                  >
+                    <div
+                      style={
+                        msg.role === 'user'
+                          ? {
+                              backgroundColor:
+                                'var(--app-accent-soft, rgba(56, 189, 248, 0.16))',
+                              borderColor:
+                                'var(--app-accent-border, rgba(56, 189, 248, 0.45))',
+                            }
+                          : undefined
+                      }
+                      className={`max-w-[90%] rounded-2xl px-3 py-2 whitespace-pre-wrap leading-relaxed border ${
+                        msg.role === 'user'
+                          ? 'text-slate-900 dark:text-white font-medium'
+                          : 'bg-slate-100/80 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700/80 text-slate-800 dark:text-slate-100'
+                      }`}
+                    >
+                      {msg.content || (
+                        <span className="inline-flex items-center gap-1.5 text-slate-400">
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                          Menjawab...
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                ))}
               </div>
+
+              {/* Sticky follow-up chat input */}
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void handleSendAiFollowUp();
+                }}
+                className="shrink-0 p-2.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 flex items-center gap-2"
+              >
+                <input
+                  type="text"
+                  value={aiChatInput}
+                  onChange={(e) => setAiChatInput(e.target.value)}
+                  disabled={aiChatBusy || aiExplainBusy}
+                  placeholder="Tanya lanjutan... (mis: bedanya かね vs かな?)"
+                  className="flex-1 min-w-0 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950/70 px-3 py-2 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[var(--app-accent-primary,#38bdf8)]"
+                />
+                <button
+                  type="submit"
+                  disabled={!aiChatInput.trim() || aiChatBusy || aiExplainBusy}
+                  style={{
+                    backgroundColor: 'var(--app-accent-primary, #38bdf8)',
+                    color: 'var(--app-accent-contrast, #06131f)',
+                  }}
+                  className="shrink-0 w-9 h-9 rounded-xl flex items-center justify-center cursor-pointer transition hover:brightness-110 disabled:opacity-40"
+                  title="Kirim pertanyaan"
+                >
+                  {aiChatBusy ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Send className="w-4 h-4" />
+                  )}
+                </button>
+              </form>
             </aside>
           </div>
         )}
