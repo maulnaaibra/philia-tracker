@@ -65,6 +65,11 @@ const float TAIL = 0.06;
 `;
 
 const VERT_SRC = `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
 attribute vec2 a_pos;
 uniform float u_flip;
 uniform float u_peel;
@@ -131,9 +136,13 @@ void main() {
 `;
 
 const FRAG_SRC = `
-// highp di fragment = presisi sama dengan uniform di vertex (tanpa ini linker
-// WebGL menolak: "Precisions of uniform differ between VERTEX and FRAGMENT").
+// Samakan presisi uniform antara VERTEX dan FRAGMENT, tapi tetap aman di GPU
+// mobile lama yang tidak mendukung highp di fragment shader.
+#ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
+#else
+precision mediump float;
+#endif
 varying vec2 v_uv;
 uniform sampler2D u_tex;
 uniform vec2 u_uvScale;
@@ -263,6 +272,13 @@ function createRenderer(): GlRenderer | null {
   }) as WebGLRenderingContext | null;
   if (!gl) return null;
 
+  canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+    if (renderer?.canvas === canvas) {
+      renderer = null;
+    }
+  });
+
   const vs = compile(gl, gl.VERTEX_SHADER, VERT_SRC);
   const fs = compile(gl, gl.FRAGMENT_SHADER, FRAG_SRC);
   const prog = vs && fs ? gl.createProgram() : null;
@@ -384,8 +400,9 @@ function nextPow2(n: number): number {
   return p;
 }
 
-// Kanvas bantu untuk padding tekstur ke ukuran POT (dipakai ulang tiap turn).
+// Kanvas bantu untuk padding tekstur ke ukuran POT & probe warna punggung.
 let padCanvas: HTMLCanvasElement | null = null;
+let probeCanvas: HTMLCanvasElement | null = null;
 function getPadCanvas(w: number, h: number): HTMLCanvasElement {
   if (!padCanvas) padCanvas = document.createElement('canvas');
   if (padCanvas.width !== w) padCanvas.width = w;
@@ -393,9 +410,35 @@ function getPadCanvas(w: number, h: number): HTMLCanvasElement {
   return padCanvas;
 }
 
-// The renderer outlives individual turns; only a lost context rebuilds it.
+// The renderer outlives individual turns; only a lost context or reader close rebuilds/frees it.
 let renderer: GlRenderer | null = null;
 let ownerToken = 0;
+
+export function disposePageCurlResources(): void {
+  ownerToken += 1;
+  if (renderer) {
+    try {
+      renderer.canvas.remove();
+      renderer.gl.deleteTexture(renderer.tex);
+      renderer.gl.deleteBuffer(renderer.buf);
+      renderer.gl.deleteProgram(renderer.prog);
+      renderer.gl.getExtension('WEBGL_lose_context')?.loseContext();
+    } catch {
+      // ignore
+    }
+    renderer = null;
+  }
+  if (padCanvas) {
+    padCanvas.width = 0;
+    padCanvas.height = 0;
+    padCanvas = null;
+  }
+  if (probeCanvas) {
+    probeCanvas.width = 0;
+    probeCanvas.height = 0;
+    probeCanvas = null;
+  }
+}
 
 function getRenderer(): GlRenderer | null {
   if (renderer && !renderer.gl.isContextLost()) return renderer;
@@ -463,12 +506,14 @@ export function startPageCurl(opts: StartPageCurlOptions): PageCurlHandle | null
   gl.viewport(0, 0, bw, bh);
   gl.activeTexture(gl.TEXTURE0);
   gl.bindTexture(gl.TEXTURE_2D, tex);
-  // Mipmap butuh tekstur power-of-two di WebGL1. Padding direplikasi dari
-  // tepi tekstur supaya mip level tidak mencampur tepi dengan area kosong.
+  // Mipmap butuh tekstur power-of-two di WebGL1. Batasi padCanvas <= 2048px
+  // supaya layar Retina/FHD besar tidak mengalokasikan buffer 4096x4096 (64 MB)
+  // tiap kali membalik halaman.
   const potW = nextPow2(bw);
   const potH = nextPow2(bh);
   const maxTex = (gl.getParameter(gl.MAX_TEXTURE_SIZE) as number) || 2048;
-  const useMip = potW <= maxTex && potH <= maxTex;
+  const maxMipDim = Math.min(2048, maxTex);
+  const useMip = potW <= maxMipDim && potH <= maxMipDim;
   try {
     if (useMip) {
       const pad = getPadCanvas(potW, potH);
@@ -517,11 +562,14 @@ export function startPageCurl(opts: StartPageCurlOptions): PageCurlHandle | null
   let bg = 0.15;
   let bb = 0.17;
   try {
-    const probe = document.createElement('canvas');
-    probe.width = 1;
-    probe.height = 1;
-    const pctx = probe.getContext('2d', { willReadFrequently: true });
+    if (!probeCanvas) {
+      probeCanvas = document.createElement('canvas');
+      probeCanvas.width = 1;
+      probeCanvas.height = 1;
+    }
+    const pctx = probeCanvas.getContext('2d', { willReadFrequently: true });
     if (pctx) {
+      pctx.clearRect(0, 0, 1, 1);
       pctx.drawImage(texture, 0, 0, 1, 1);
       const d = pctx.getImageData(0, 0, 1, 1).data;
       br = d[0] / 255;
@@ -566,7 +614,7 @@ export function startPageCurl(opts: StartPageCurlOptions): PageCurlHandle | null
   };
 
   const loop = (ts: number) => {
-    if (disposed) return;
+    if (disposed || ownerToken !== myToken) return;
     if (!ready) {
       draw(0);
       warmupFrames += 1;

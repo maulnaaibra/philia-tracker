@@ -510,8 +510,17 @@ html[data-bg-preset="custom"] .app-canvas-accent {
 
 @media (prefers-reduced-motion: reduce) {
   .animate-float-slow,
-  .animate-float-reverse {
+  .animate-float-reverse,
+  .animate-book-card,
+  .jp-vn-anim-fade-up,
+  .jp-vn-anim-typewriter,
+  .jp-vn-anim-slide,
+  .jp-vn-anim-blur-in {
     animation: none !important;
+  }
+  html[data-jp-pt]::view-transition-old(jp-pt-page),
+  html[data-jp-pt]::view-transition-new(jp-pt-page) {
+    animation-duration: 0.01ms !important;
   }
 }
 

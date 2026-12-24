@@ -122,8 +122,10 @@ import {
 } from '../lib/epubMoeSearch';
 import {
   exportFullLibraryBackup,
+  hasPendingCloudLibraryPush,
   importFullLibraryBackup,
   pullCloudLibraryState,
+  pushCloudLibraryKeepalive,
   pushCloudLibraryNow,
   scheduleCloudLibraryPush,
 } from '../lib/libraryCloudSync';
@@ -145,7 +147,13 @@ import {
 } from '../lib/vnLineReveal';
 import { captureVisiblePageSnapshot } from '../lib/pageFlipSnapshot';
 import { rasterizeSnapshot } from '../lib/pageTexture';
-import { startPageCurl, CURL_DURATION_MS, CURL_DPR_CAP, type PageCurlHandle } from '../lib/pageCurlGL';
+import {
+  startPageCurl,
+  disposePageCurlResources,
+  CURL_DURATION_MS,
+  CURL_DPR_CAP,
+  type PageCurlHandle,
+} from '../lib/pageCurlGL';
 import { createWheelStepGate } from '../lib/wheelStepGate';
 import { ReaderAiTutorModal } from './ReaderAiTutorModal';
 import {
@@ -1328,6 +1336,8 @@ export const JapaneseNovelReaderModal: React.FC<
   useEffect(() => {
     return () => {
       stopPaperCurl();
+      pageTexCacheRef.current = null;
+      disposePageCurlResources();
     };
   }, [stopPaperCurl]);
   const [readerAccent, setReaderAccent] = useState('');
@@ -1346,6 +1356,8 @@ export const JapaneseNovelReaderModal: React.FC<
       return 1;
     }
   });
+  const contentZoomRef = useRef(contentZoom);
+  contentZoomRef.current = contentZoom;
   const applyContentZoom = useCallback((next: number) => {
     const clamped = Math.min(2.5, Math.max(0.6, Math.round(next * 20) / 20));
     setContentZoom(clamped);
@@ -1395,6 +1407,8 @@ export const JapaneseNovelReaderModal: React.FC<
     slotAUrl: string;
     slotBUrl: string;
   }>({ activeSlot: 'a', slotAUrl: '', slotBUrl: '' });
+  const slideCrossfadeRef = useRef(slideCrossfade);
+  slideCrossfadeRef.current = slideCrossfade;
   const slideBlobUrlsRef = useRef<Map<string, string>>(new Map());
   const [appWallpaperUrl, setAppWallpaperUrl] = useState<string>(
     () => loadAppearanceSettings().customImageUrl
@@ -3433,18 +3447,66 @@ export const JapaneseNovelReaderModal: React.FC<
     [getCurrentLiveProgress, flushProgressSyncNow]
   );
 
+  const flushPendingPrefsAndZoom = useCallback((): boolean => {
+    let flushedPrefs = false;
+    if (persistPrefsTimerRef.current !== null) {
+      window.clearTimeout(persistPrefsTimerRef.current);
+      persistPrefsTimerRef.current = null;
+      saveReaderPrefs(prefsRef.current);
+      scheduleCloudLibraryPush(userIdRef.current);
+      flushedPrefs = true;
+    }
+    if (persistZoomTimerRef.current !== null) {
+      window.clearTimeout(persistZoomTimerRef.current);
+      persistZoomTimerRef.current = null;
+      try {
+        localStorage.setItem(
+          'philia_reader_zoom_v1',
+          String(
+            readerRootRef.current?.style.getPropertyValue('--reader-zoom') ||
+              contentZoomRef.current
+          )
+        );
+      } catch {
+        // ignore
+      }
+    }
+    return flushedPrefs;
+  }, []);
+
   useEffect(() => {
     const onHideOrUnload = () => {
+      const prefsDirty = flushPendingPrefsAndZoom();
       flushTrackerRef.current('final');
       if (!hasSavedOnCloseRef.current && !loadingBookRef.current) {
-        flushProgressSyncRef.current({ flushIdb: true, pushCloudNow: true });
+        const shouldPushCloud =
+          prefsDirty ||
+          hasPendingProgressChangeRef.current ||
+          hasPendingCloudLibraryPush();
+        flushProgressSyncRef.current({ flushIdb: true, pushCloudNow: false });
+        if (shouldPushCloud) {
+          pushCloudLibraryKeepalive(userIdRef.current);
+        }
+      } else if (prefsDirty || hasPendingCloudLibraryPush()) {
+        pushCloudLibraryKeepalive(userIdRef.current);
       }
     };
     const onVisibilityChange = () => {
       if (document.visibilityState === 'hidden') {
+        const prefsDirty = flushPendingPrefsAndZoom();
         flushTrackerRef.current('final');
         if (!hasSavedOnCloseRef.current && !loadingBookRef.current) {
-          flushProgressSyncRef.current({ flushIdb: true, pushCloudNow: true });
+          const shouldPushCloud =
+            prefsDirty ||
+            hasPendingProgressChangeRef.current ||
+            hasPendingCloudLibraryPush();
+          flushProgressSyncRef.current({
+            flushIdb: true,
+            pushCloudNow: shouldPushCloud,
+          });
+          if (shouldPushCloud && hasPendingCloudLibraryPush()) {
+            void pushCloudLibraryNow(userIdRef.current);
+          }
         }
       } else {
         lastActivityAtRef.current = Date.now();
@@ -3459,46 +3521,37 @@ export const JapaneseNovelReaderModal: React.FC<
     window.addEventListener('philia:flush-reader-progress', onHideOrUnload);
     document.addEventListener('visibilitychange', onVisibilityChange);
     return () => {
+      const prefsDirty = flushPendingPrefsAndZoom();
       flushTrackerRef.current('final');
       if (!hasSavedOnCloseRef.current && !loadingBookRef.current) {
-        flushProgressSyncRef.current({ flushIdb: true, pushCloudNow: true });
+        const shouldPushCloud =
+          prefsDirty ||
+          hasPendingProgressChangeRef.current ||
+          hasPendingCloudLibraryPush();
+        flushProgressSyncRef.current({ flushIdb: true, pushCloudNow: false });
+        if (shouldPushCloud) {
+          pushCloudLibraryKeepalive(userIdRef.current);
+        }
+      } else if (prefsDirty || hasPendingCloudLibraryPush()) {
+        pushCloudLibraryKeepalive(userIdRef.current);
       }
       window.removeEventListener('pagehide', onHideOrUnload);
       window.removeEventListener('beforeunload', onHideOrUnload);
       window.removeEventListener('philia:flush-reader-progress', onHideOrUnload);
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
-  }, [notifyLiveStats]);
+  }, [notifyLiveStats, flushPendingPrefsAndZoom]);
 
   const handleCloseReader = useCallback(async () => {
     flushTrackerRef.current('final');
-    if (persistPrefsTimerRef.current !== null) {
-      window.clearTimeout(persistPrefsTimerRef.current);
-      persistPrefsTimerRef.current = null;
-      saveReaderPrefs(prefsRef.current);
-      scheduleCloudLibraryPush(userIdRef.current);
-    }
-    if (persistZoomTimerRef.current !== null) {
-      window.clearTimeout(persistZoomTimerRef.current);
-      persistZoomTimerRef.current = null;
-      try {
-        localStorage.setItem(
-          'philia_reader_zoom_v1',
-          String(
-            readerRootRef.current?.style.getPropertyValue('--reader-zoom') ||
-              contentZoom
-          )
-        );
-      } catch {
-        // ignore
-      }
-    }
+    flushPendingPrefsAndZoom();
     if (progressTimerRef.current) {
       window.clearTimeout(progressTimerRef.current);
       progressTimerRef.current = null;
     }
     await persistCurrentProgress();
     hasSavedOnCloseRef.current = true;
+    void pushCloudLibraryNow(userIdRef.current);
     onBookLibraryChanged?.();
     window.dispatchEvent(new CustomEvent(LIBRARY_DATA_CHANGED_EVENT));
     if (document.fullscreenElement) {
@@ -3509,7 +3562,12 @@ export const JapaneseNovelReaderModal: React.FC<
       }
     }
     onClose();
-  }, [persistCurrentProgress, onBookLibraryChanged, onClose]);
+  }, [
+    flushPendingPrefsAndZoom,
+    persistCurrentProgress,
+    onBookLibraryChanged,
+    onClose,
+  ]);
 
   useEffect(() => {
     const prevHtmlOverflow = document.documentElement.style.overflow;
@@ -5069,17 +5127,9 @@ export const JapaneseNovelReaderModal: React.FC<
 
   useEffect(() => {
     return () => {
-      if (persistPrefsTimerRef.current !== null) {
-        window.clearTimeout(persistPrefsTimerRef.current);
-        persistPrefsTimerRef.current = null;
-        saveReaderPrefs(prefsRef.current);
-      }
-      if (persistZoomTimerRef.current !== null) {
-        window.clearTimeout(persistZoomTimerRef.current);
-        persistZoomTimerRef.current = null;
-      }
+      flushPendingPrefsAndZoom();
     };
-  }, []);
+  }, [flushPendingPrefsAndZoom]);
 
   // Ctrl/Cmd + scroll = zoom teks saja (jangan zoom seluruh halaman/browser).
   useEffect(() => {
@@ -6873,29 +6923,42 @@ export const JapaneseNovelReaderModal: React.FC<
   // Dual-layer smooth crossfade state machine for slideshow backgrounds
   useEffect(() => {
     if (!activeSlideUrl) {
-      setSlideCrossfade({ activeSlot: 'a', slotAUrl: '', slotBUrl: '' });
+      const cleared = { activeSlot: 'a' as const, slotAUrl: '', slotBUrl: '' };
+      slideCrossfadeRef.current = cleared;
+      setSlideCrossfade(cleared);
       return;
     }
+    const prev = slideCrossfadeRef.current;
+    const currentVisible =
+      prev.activeSlot === 'a' ? prev.slotAUrl : prev.slotBUrl;
+    if (currentVisible === activeSlideUrl) return;
+    if (!currentVisible || prefs.bgSlideshowTransitionMs === 0) {
+      const next = {
+        activeSlot: 'a' as const,
+        slotAUrl: activeSlideUrl,
+        slotBUrl: '',
+      };
+      slideCrossfadeRef.current = next;
+      setSlideCrossfade(next);
+      return;
+    }
+    const targetSlot: 'a' | 'b' = prev.activeSlot === 'a' ? 'b' : 'a';
+    const updated =
+      targetSlot === 'a'
+        ? { ...prev, slotAUrl: activeSlideUrl }
+        : { ...prev, slotBUrl: activeSlideUrl };
+    slideCrossfadeRef.current = updated;
+    setSlideCrossfade(updated);
     let raf1 = 0;
     let raf2 = 0;
-    setSlideCrossfade((prev) => {
-      const currentVisible =
-        prev.activeSlot === 'a' ? prev.slotAUrl : prev.slotBUrl;
-      if (currentVisible === activeSlideUrl) return prev;
-      if (!currentVisible || prefs.bgSlideshowTransitionMs === 0) {
-        return { activeSlot: 'a', slotAUrl: activeSlideUrl, slotBUrl: '' };
-      }
-      const targetSlot: 'a' | 'b' = prev.activeSlot === 'a' ? 'b' : 'a';
-      const updated =
-        targetSlot === 'a'
-          ? { ...prev, slotAUrl: activeSlideUrl }
-          : { ...prev, slotBUrl: activeSlideUrl };
-      raf1 = window.requestAnimationFrame(() => {
-        raf2 = window.requestAnimationFrame(() => {
-          setSlideCrossfade((cur) => ({ ...cur, activeSlot: targetSlot }));
+    raf1 = window.requestAnimationFrame(() => {
+      raf2 = window.requestAnimationFrame(() => {
+        setSlideCrossfade((cur) => {
+          const next = { ...cur, activeSlot: targetSlot };
+          slideCrossfadeRef.current = next;
+          return next;
         });
       });
-      return updated;
     });
     return () => {
       if (raf1) window.cancelAnimationFrame(raf1);

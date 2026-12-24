@@ -24,7 +24,7 @@ import {
   saveUserWatchlist,
   saveWatchedEpisodesMap,
 } from './mediaCinematicDetails';
-import { isSupabaseConfigured, supabase } from './supabase';
+import { isSupabaseConfigured, SUPABASE_ANON_KEY, SUPABASE_URL, supabase } from './supabase';
 import { syncNovelsWithCloud } from './novelCloudSync';
 
 export interface LibraryBackupPayload {
@@ -40,6 +40,38 @@ export interface LibraryBackupPayload {
 
 let cloudLibraryTableAvailable = true;
 let cloudSyncTimer: number | null = null;
+let cachedAccessToken = '';
+let authTokenListenerStarted = false;
+
+function ensureAuthTokenCache(): void {
+  if (authTokenListenerStarted || !isSupabaseConfigured || typeof window === 'undefined') {
+    return;
+  }
+  authTokenListenerStarted = true;
+  void supabase.auth
+    .getSession()
+    .then(({ data }) => {
+      cachedAccessToken = data.session?.access_token ?? '';
+    })
+    .catch(() => {
+      // ignore
+    });
+  supabase.auth.onAuthStateChange((_event, session) => {
+    cachedAccessToken = session?.access_token ?? '';
+  });
+}
+
+function stableJsonForDiff(value: unknown): string {
+  if (value === null || typeof value !== 'object') {
+    return JSON.stringify(value);
+  }
+  if (Array.isArray(value)) {
+    return `[${value.map((v) => stableJsonForDiff(v)).join(',')}]`;
+  }
+  const obj = value as Record<string, unknown>;
+  const keys = Object.keys(obj).sort();
+  return `{${keys.map((k) => `${JSON.stringify(k)}:${stableJsonForDiff(obj[k])}`).join(',')}}`;
+}
 
 function isMissingCloudTableError(error: unknown): boolean {
   if (!error || typeof error !== 'object') return false;
@@ -348,6 +380,7 @@ export async function pullCloudLibraryState(userId: string): Promise<boolean> {
   if (!userId || !isSupabaseConfigured || !cloudLibraryTableAvailable) {
     return false;
   }
+  ensureAuthTokenCache();
 
   try {
     const { data, error } = await supabase
@@ -379,13 +412,35 @@ export async function pullCloudLibraryState(userId: string): Promise<boolean> {
       updated_at?: string | null;
     };
 
-    saveUserWatchlist(mergeWatchlistIds(loadUserWatchlist(), row.watchlist));
-    saveWatchedEpisodesMap(
-      mergeWatchedEpisodesMaps(loadWatchedEpisodesMap(), row.watched_episodes)
+    const mergedWatchlist = mergeWatchlistIds(loadUserWatchlist(), row.watchlist);
+    const mergedEpisodes = mergeWatchedEpisodesMaps(
+      loadWatchedEpisodesMap(),
+      row.watched_episodes
     );
-    saveAllYatsuBookLinks(
-      mergeYatsuLinkMaps(loadYatsuBookLinks(), row.yatsu_links)
-    );
+    const mergedYatsu = mergeYatsuLinkMaps(loadYatsuBookLinks(), row.yatsu_links);
+    saveUserWatchlist(mergedWatchlist);
+    saveWatchedEpisodesMap(mergedEpisodes);
+    saveAllYatsuBookLinks(mergedYatsu);
+
+    let needsCloudPush = false;
+    if (
+      stableJsonForDiff(mergedWatchlist) !==
+        stableJsonForDiff(Array.isArray(row.watchlist) ? row.watchlist : []) ||
+      stableJsonForDiff(mergedEpisodes) !==
+        stableJsonForDiff(
+          row.watched_episodes && typeof row.watched_episodes === 'object'
+            ? row.watched_episodes
+            : {}
+        ) ||
+      stableJsonForDiff(mergedYatsu) !==
+        stableJsonForDiff(
+          row.yatsu_links && typeof row.yatsu_links === 'object'
+            ? row.yatsu_links
+            : {}
+        )
+    ) {
+      needsCloudPush = true;
+    }
 
     if (
       row.novel_progress &&
@@ -396,8 +451,15 @@ export async function pullCloudLibraryState(userId: string): Promise<boolean> {
         row.novel_progress as Record<string, NovelProgressSnapshot>
       );
       await applyMergedSnapshotsToStoredBooks(mergedMirror);
-      // Simpan balik hasil gabungan supaya salinan dobel di cloud ikut rapi.
-      scheduleCloudLibraryPush(userId);
+      // Hanya push balik kalau hasil gabungan benar-benar berbeda dari cloud
+      // (mencegah updated_at terus naik tiap 2 menit saat tidak ada perubahan).
+      const nextCloudPayload = buildNovelProgressPayloadForCloud();
+      if (
+        stableJsonForDiff(nextCloudPayload) !==
+        stableJsonForDiff(row.novel_progress)
+      ) {
+        needsCloudPush = true;
+      }
     }
 
     if (
@@ -433,7 +495,13 @@ export async function pullCloudLibraryState(userId: string): Promise<boolean> {
                 : Date.now(),
           }
         );
+      } else if (localUpdatedAt > cloudUpdatedAt) {
+        needsCloudPush = true;
       }
+    }
+
+    if (needsCloudPush) {
+      scheduleCloudLibraryPush(userId);
     }
 
     dispatchLibraryChanged();
@@ -449,12 +517,19 @@ async function performCloudLibraryUpsert(
   if (!userId || !isSupabaseConfigured || !cloudLibraryTableAvailable) {
     return 'local-only';
   }
+  ensureAuthTokenCache();
   try {
     // Gabung dulu dengan data cloud supaya perangkat yang progress-nya lebih
-    // lama tidak menimpa progress perangkat lain.
+    // lama tidak menimpa progress atau pengaturan baca perangkat lain.
+    let readerPrefsForCloud: Partial<ReaderPreferences> =
+      sanitizeReaderPrefsForCloud(loadReaderPrefs());
+    const localPrefsUpdatedAt = getReaderPrefsUpdatedAt();
+
     const { data: cloudRow, error: readError } = await supabase
       .from('user_library_state')
-      .select('watchlist, watched_episodes, yatsu_links, novel_progress')
+      .select(
+        'watchlist, watched_episodes, yatsu_links, novel_progress, reader_prefs, updated_at'
+      )
       .eq('user_id', userId)
       .maybeSingle();
     if (!readError && cloudRow) {
@@ -463,6 +538,8 @@ async function performCloudLibraryUpsert(
         watched_episodes?: unknown;
         yatsu_links?: unknown;
         novel_progress?: unknown;
+        reader_prefs?: unknown;
+        updated_at?: string | null;
       };
       if (cr.watchlist !== undefined) {
         saveUserWatchlist(mergeWatchlistIds(loadUserWatchlist(), cr.watchlist));
@@ -486,6 +563,19 @@ async function performCloudLibraryUpsert(
         );
         await applyMergedSnapshotsToStoredBooks(merged);
       }
+      if (
+        cr.reader_prefs &&
+        typeof cr.reader_prefs === 'object' &&
+        !Array.isArray(cr.reader_prefs)
+      ) {
+        const cloudUpdatedAt = cr.updated_at ? Date.parse(cr.updated_at) : 0;
+        if (
+          Number.isFinite(cloudUpdatedAt) &&
+          cloudUpdatedAt > localPrefsUpdatedAt
+        ) {
+          readerPrefsForCloud = cr.reader_prefs as Partial<ReaderPreferences>;
+        }
+      }
     }
 
     const { error } = await supabase.from('user_library_state').upsert(
@@ -495,7 +585,7 @@ async function performCloudLibraryUpsert(
         watched_episodes: loadWatchedEpisodesMap(),
         yatsu_links: loadYatsuBookLinks(),
         novel_progress: buildNovelProgressPayloadForCloud(),
-        reader_prefs: sanitizeReaderPrefsForCloud(loadReaderPrefs()),
+        reader_prefs: readerPrefsForCloud,
         updated_at: new Date().toISOString(),
       },
       { onConflict: 'user_id' }
@@ -509,6 +599,64 @@ async function performCloudLibraryUpsert(
     return 'synced';
   } catch {
     return 'local-only';
+  }
+}
+
+export function hasPendingCloudLibraryPush(): boolean {
+  return cloudSyncTimer !== null;
+}
+
+export function pushCloudLibraryKeepalive(userId?: string): void {
+  if (
+    !userId ||
+    !isSupabaseConfigured ||
+    !cloudLibraryTableAvailable ||
+    typeof fetch !== 'function'
+  ) {
+    return;
+  }
+  ensureAuthTokenCache();
+  if (!cachedAccessToken) {
+    void pushCloudLibraryNow(userId);
+    return;
+  }
+  if (cloudSyncTimer !== null && typeof window !== 'undefined') {
+    window.clearTimeout(cloudSyncTimer);
+    cloudSyncTimer = null;
+  }
+  try {
+    const body = JSON.stringify({
+      user_id: userId,
+      watchlist: loadUserWatchlist(),
+      watched_episodes: loadWatchedEpisodesMap(),
+      yatsu_links: loadYatsuBookLinks(),
+      novel_progress: buildNovelProgressPayloadForCloud(),
+      reader_prefs: sanitizeReaderPrefsForCloud(loadReaderPrefs()),
+      updated_at: new Date().toISOString(),
+    });
+    // Batas spesifikasi keepalive fetch browser ~64 KB.
+    if (body.length > 60_000) {
+      void performCloudLibraryUpsert(userId);
+      return;
+    }
+    void fetch(
+      `${SUPABASE_URL}/rest/v1/user_library_state?on_conflict=user_id`,
+      {
+        method: 'POST',
+        headers: {
+          apikey: SUPABASE_ANON_KEY,
+          Authorization: `Bearer ${cachedAccessToken}`,
+          'Content-Type': 'application/json',
+          Prefer: 'resolution=merge-duplicates,return=minimal',
+        },
+        body,
+        keepalive: true,
+      }
+    ).catch(() => {
+      // ignore unload network errors; localStorage mirror already holds latest state
+    });
+  } catch {
+    // ignore serialization errors
   }
 }
 

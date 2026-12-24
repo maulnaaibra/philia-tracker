@@ -24,6 +24,14 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 
 let googleCssPromise: Promise<string | null> | null = null;
 const urlDataCache = new Map<string, Promise<string | null>>();
+const MAX_URL_DATA_CACHE = 48;
+
+function stripLoneSurrogates(s: string): string {
+  return s.replace(
+    /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g,
+    '\uFFFD'
+  );
+}
 
 function fetchGoogleFontCss(): Promise<string | null> {
   if (!googleCssPromise) {
@@ -58,6 +66,10 @@ function resolveUrlData(raw: string): Promise<string | null> {
       }
     })();
     urlDataCache.set(raw, pending);
+    if (urlDataCache.size > MAX_URL_DATA_CACHE) {
+      const oldest = urlDataCache.keys().next().value;
+      if (oldest !== undefined) urlDataCache.delete(oldest);
+    }
   }
   return pending;
 }
@@ -508,7 +520,9 @@ export async function rasterizeSnapshot(
     // NOTE: in Chromium, an SVG loaded from a blob: URL that contains a
     // foreignObject taints the drawing canvas (SecurityError on read/upload);
     // the identical SVG from a data: URL draws clean. Use data: always.
-    const url = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(str);
+    const url =
+      'data:image/svg+xml;charset=utf-8,' +
+      encodeURIComponent(stripLoneSurrogates(str));
     const img = new Image();
     img.width = layoutW;
     img.height = layoutH;
