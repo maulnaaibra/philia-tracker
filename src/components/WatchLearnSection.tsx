@@ -13,7 +13,6 @@ import {
   Clapperboard,
   ClipboardPaste,
   Clock,
-  ExternalLink,
   FileText,
   Flame,
   Languages,
@@ -237,6 +236,23 @@ const VOCAB_BADGE: Record<VocabStatus, { label: string; className: string }> = {
       'bg-slate-500/10 text-slate-500 dark:text-slate-400 border-slate-400/30',
   },
 };
+
+const YouTubeIcon: React.FC<{ className?: string }> = ({
+  className = 'w-4 h-3 shrink-0',
+}) => (
+  <svg
+    viewBox="0 0 24 17"
+    fill="none"
+    aria-hidden="true"
+    className={className}
+  >
+    <path
+      d="M23.5 2.65a3.01 3.01 0 0 0-2.12-2.13C19.5 0 12 0 12 0S4.5 0 2.62.52A3.01 3.01 0 0 0 .5 2.65C0 4.54 0 8.5 0 8.5s0 3.96.5 5.85a3.01 3.01 0 0 0 2.12 2.13C4.5 17 12 17 12 17s7.5 0 9.38-.52a3.01 3.01 0 0 0 2.12-2.13C24 12.46 24 8.5 24 8.5s0-3.96-.5-5.85Z"
+      fill="#FF0000"
+    />
+    <path d="M9.6 12.14 15.84 8.5 9.6 4.86v7.28Z" fill="#FFFFFF" />
+  </svg>
+);
 
 function hasKanji(text: string): boolean {
   return /[\u4E00-\u9FAF\u3400-\u4DBF々ヶ]/.test(text);
@@ -2390,7 +2406,14 @@ export const WatchLearnSection: React.FC = () => {
               <span className="hidden sm:inline">Beranda</span>
             </button>
           )}
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-teal-500 to-cyan-600 text-white flex items-center justify-center shadow-sm">
+          <div
+            style={{
+              backgroundImage:
+                'linear-gradient(135deg, var(--app-accent-grad-from, #56ccf7), var(--app-accent-grad-to, #1d6ce0))',
+              color: 'var(--app-accent-contrast, #06131f)',
+            }}
+            className="w-10 h-10 rounded-xl flex items-center justify-center shadow-sm"
+          >
             <Clapperboard className="w-5 h-5" />
           </div>
           <div className="min-w-0">
@@ -2432,7 +2455,11 @@ export const WatchLearnSection: React.FC = () => {
           <button
             type="submit"
             disabled={loading || searching}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 disabled:opacity-60 text-white text-xs font-bold px-3.5 py-1.5 cursor-pointer"
+            style={{
+              backgroundColor: 'var(--app-accent-primary, #38bdf8)',
+              color: 'var(--app-accent-contrast, #06131f)',
+            }}
+            className="inline-flex items-center gap-1.5 rounded-lg hover:brightness-110 disabled:opacity-60 text-xs font-extrabold px-3.5 py-1.5 cursor-pointer transition"
           >
             {loading || searching ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -2452,9 +2479,17 @@ export const WatchLearnSection: React.FC = () => {
                 key={c.id}
                 type="button"
                 onClick={() => handleSwitchLanguage(c.id)}
+                style={
+                  prefs.lang === c.id
+                    ? {
+                        backgroundColor: 'var(--app-accent-primary, #38bdf8)',
+                        color: 'var(--app-accent-contrast, #06131f)',
+                      }
+                    : undefined
+                }
                 className={`px-2 py-1 rounded-md text-[11px] font-bold cursor-pointer transition ${
                   prefs.lang === c.id
-                    ? 'bg-teal-600 text-white'
+                    ? ''
                     : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white'
                 }`}
               >
@@ -2477,10 +2512,18 @@ export const WatchLearnSection: React.FC = () => {
                 void handleConnectYouTube();
               }
             }}
+            style={
+              ytToken
+                ? {
+                    backgroundColor: 'var(--app-accent-soft, rgba(56,189,248,0.16))',
+                    borderColor: 'var(--app-accent-border, rgba(56,189,248,0.35))',
+                  }
+                : undefined
+            }
             className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-bold border cursor-pointer transition ${
               ytToken
-                ? 'bg-red-500/15 border-red-500/40 text-red-500 dark:text-red-400 hover:bg-red-500/25'
-                : 'bg-red-600 hover:bg-red-500 border-red-600 text-white'
+                ? 'text-slate-900 dark:text-white hover:brightness-110'
+                : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 hover:border-slate-400 dark:hover:border-slate-500'
             }`}
             title={
               ytToken
@@ -2491,21 +2534,24 @@ export const WatchLearnSection: React.FC = () => {
             {ytBusy ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
             ) : (
-              <Play className="w-3 h-3 fill-current" />
+              <YouTubeIcon className="w-4 h-3 shrink-0" />
             )}
             <span className="hidden sm:inline">
               {ytToken ? 'YT Terhubung' : 'Login YouTube'}
             </span>
+            {ytToken && (
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
+            )}
           </button>
 
           <button
             type="button"
             disabled={dictInstalling || isJitendexReady}
             onClick={() => void handleInstallJitendex()}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-bold border cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-bold border transition ${
               isJitendexReady
-                ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300 cursor-default'
-                : 'bg-amber-500/10 border-amber-500/30 text-amber-700 dark:text-amber-300 hover:bg-amber-500/20'
+                ? 'bg-slate-100 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 cursor-default'
+                : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 hover:border-amber-400/60 cursor-pointer'
             }`}
             title="Status kamus Jitendex JP-ID 2026.12.21.0"
           >
@@ -2548,8 +2594,15 @@ export const WatchLearnSection: React.FC = () => {
             <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-slate-950/90 via-slate-950/60 to-slate-950/20" />
             <div className="relative z-10 w-full flex flex-col lg:flex-row lg:items-end justify-between gap-4">
               <div className="space-y-1.5 max-w-xl">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-teal-500/20 border border-teal-400/30 px-2.5 py-0.5 text-[10px] font-bold text-teal-200">
-                  <Sparkles className="w-3 h-3 text-amber-300" />
+                <span
+                  style={{
+                    backgroundColor: 'var(--app-accent-soft, rgba(56,189,248,0.18))',
+                    borderColor: 'var(--app-accent-border, rgba(56,189,248,0.35))',
+                    color: 'var(--app-accent-light, #7dd3fc)',
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-bold backdrop-blur-sm"
+                >
+                  <Sparkles className="w-3 h-3" />
                   Philia Immersion Studio
                 </span>
                 <h2 className="text-lg sm:text-2xl font-extrabold text-white tracking-tight">
@@ -2576,7 +2629,11 @@ export const WatchLearnSection: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => localVideoRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs font-extrabold px-3.5 py-2 cursor-pointer"
+                  style={{
+                    backgroundColor: 'var(--app-accent-primary, #38bdf8)',
+                    color: 'var(--app-accent-contrast, #06131f)',
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-xl hover:brightness-110 text-xs font-extrabold px-3.5 py-2 cursor-pointer transition"
                 >
                   <Upload className="w-3.5 h-3.5" />
                   Video Lokal
@@ -2620,7 +2677,10 @@ export const WatchLearnSection: React.FC = () => {
                       <div className="text-[11px] font-bold line-clamp-2 leading-snug text-slate-900 dark:text-white">
                         {v.title}
                       </div>
-                      <div className="text-[10px] text-teal-600 dark:text-teal-400 mt-0.5">
+                      <div
+                        style={{ color: 'var(--app-accent-primary, #38bdf8)' }}
+                        className="text-[10px] font-semibold mt-0.5"
+                      >
                         {v.cues.length > 0 ? `${v.cues.length} baris sub` : 'Buka video'}
                       </div>
                     </div>
@@ -2637,10 +2697,19 @@ export const WatchLearnSection: React.FC = () => {
                 type="button"
                 onClick={() => handleLoadReadyCatalog(prefs.lang, true)}
                 title="Video terverifikasi yang transkripnya sudah siap instan di semua perangkat"
+                style={
+                  activeCategory === 'Siap Instan'
+                    ? {
+                        backgroundColor: 'var(--app-accent-primary, #38bdf8)',
+                        borderColor: 'var(--app-accent-primary, #38bdf8)',
+                        color: 'var(--app-accent-contrast, #06131f)',
+                      }
+                    : undefined
+                }
                 className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-bold border transition cursor-pointer ${
                   activeCategory === 'Siap Instan'
-                    ? 'bg-emerald-600 border-emerald-600 text-white shadow-sm'
-                    : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-600 dark:text-emerald-300 hover:bg-emerald-500/20'
+                    ? 'shadow-sm'
+                    : 'bg-slate-100 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-slate-400 dark:hover:border-slate-500'
                 }`}
               >
                 ✓ Siap Instan ({cloudCatalogCounts[prefs.lang] ?? CURATED_VIDEOS_BY_LANG[prefs.lang].length})
@@ -2650,10 +2719,19 @@ export const WatchLearnSection: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => void handleLoadMyFeed()}
+                  style={
+                    activeCategory === 'Untuk Kamu'
+                      ? {
+                          backgroundColor: 'var(--app-accent-primary, #38bdf8)',
+                          borderColor: 'var(--app-accent-primary, #38bdf8)',
+                          color: 'var(--app-accent-contrast, #06131f)',
+                        }
+                      : undefined
+                  }
                   className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-bold border transition cursor-pointer ${
                     activeCategory === 'Untuk Kamu'
-                      ? 'bg-amber-500 border-amber-500 text-slate-950 shadow-sm'
-                      : 'bg-amber-500/10 border-amber-500/30 text-amber-600 dark:text-amber-300 hover:bg-amber-500/20'
+                      ? 'shadow-sm'
+                      : 'bg-slate-100 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-slate-400 dark:hover:border-slate-500'
                   }`}
                 >
                   ★ Untuk Kamu
@@ -2664,21 +2742,40 @@ export const WatchLearnSection: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => void handleLoadYtSubscriptions()}
-                    className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-bold border transition cursor-pointer ${
+                    style={
                       activeCategory === 'Subscriptions'
-                        ? 'bg-red-600 border-red-600 text-white shadow-sm'
-                        : 'bg-red-500/10 border-red-500/30 text-red-500 dark:text-red-400 hover:bg-red-500/20'
+                        ? {
+                            backgroundColor: 'var(--app-accent-primary, #38bdf8)',
+                            borderColor: 'var(--app-accent-primary, #38bdf8)',
+                            color: 'var(--app-accent-contrast, #06131f)',
+                          }
+                        : undefined
+                    }
+                    className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-bold border transition cursor-pointer ${
+                      activeCategory === 'Subscriptions'
+                        ? 'shadow-sm'
+                        : 'bg-slate-100 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-slate-400 dark:hover:border-slate-500'
                     }`}
                   >
+                    <YouTubeIcon className="w-3.5 h-2.5 shrink-0" />
                     Subscriptions
                   </button>
                   <button
                     type="button"
                     onClick={() => void handleLoadYtLiked()}
+                    style={
+                      activeCategory === 'Disukai'
+                        ? {
+                            backgroundColor: 'var(--app-accent-primary, #38bdf8)',
+                            borderColor: 'var(--app-accent-primary, #38bdf8)',
+                            color: 'var(--app-accent-contrast, #06131f)',
+                          }
+                        : undefined
+                    }
                     className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-bold border transition cursor-pointer ${
                       activeCategory === 'Disukai'
-                        ? 'bg-red-600 border-red-600 text-white shadow-sm'
-                        : 'bg-red-500/10 border-red-500/30 text-red-500 dark:text-red-400 hover:bg-red-500/20'
+                        ? 'shadow-sm'
+                        : 'bg-slate-100 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-slate-400 dark:hover:border-slate-500'
                     }`}
                   >
                     Disukai
@@ -2686,10 +2783,19 @@ export const WatchLearnSection: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => void handleLoadYtPlaylists()}
+                    style={
+                      activeCategory === 'Playlist'
+                        ? {
+                            backgroundColor: 'var(--app-accent-primary, #38bdf8)',
+                            borderColor: 'var(--app-accent-primary, #38bdf8)',
+                            color: 'var(--app-accent-contrast, #06131f)',
+                          }
+                        : undefined
+                    }
                     className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-bold border transition cursor-pointer ${
                       activeCategory === 'Playlist'
-                        ? 'bg-red-600 border-red-600 text-white shadow-sm'
-                        : 'bg-red-500/10 border-red-500/30 text-red-500 dark:text-red-400 hover:bg-red-500/20'
+                        ? 'shadow-sm'
+                        : 'bg-slate-100 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-slate-400 dark:hover:border-slate-500'
                     }`}
                   >
                     Playlist
@@ -2709,10 +2815,19 @@ export const WatchLearnSection: React.FC = () => {
                         openHome: true,
                       });
                     }}
+                    style={
+                      isActive
+                        ? {
+                            backgroundColor: 'var(--app-accent-primary, #38bdf8)',
+                            borderColor: 'var(--app-accent-primary, #38bdf8)',
+                            color: 'var(--app-accent-contrast, #06131f)',
+                          }
+                        : undefined
+                    }
                     className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-bold border transition cursor-pointer ${
                       isActive
-                        ? 'bg-teal-600 border-teal-600 text-white shadow-sm'
-                        : 'bg-slate-100 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-teal-500/50'
+                        ? 'shadow-sm'
+                        : 'bg-slate-100 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-slate-400 dark:hover:border-slate-500'
                     }`}
                   >
                     {cat.label}
@@ -2720,7 +2835,14 @@ export const WatchLearnSection: React.FC = () => {
                 );
               })}
               {browseQueryLabel && (
-                <span className="shrink-0 whitespace-nowrap inline-flex items-center gap-1 rounded-full bg-teal-500/15 border border-teal-500/30 px-3 py-1 text-[11px] font-semibold text-teal-600 dark:text-teal-300">
+                <span
+                  style={{
+                    backgroundColor: 'var(--app-accent-soft, rgba(56,189,248,0.16))',
+                    borderColor: 'var(--app-accent-border, rgba(56,189,248,0.35))',
+                    color: 'var(--app-accent-light, #7dd3fc)',
+                  }}
+                  className="shrink-0 whitespace-nowrap inline-flex items-center gap-1 rounded-full border px-3 py-1 text-[11px] font-semibold"
+                >
                   Hasil: &ldquo;{browseQueryLabel}&rdquo;
                 </span>
               )}
@@ -2730,7 +2852,7 @@ export const WatchLearnSection: React.FC = () => {
               disabled={searching}
               onClick={handleRefreshRandomFeed}
               title="Cari media acak lain seperti beranda YouTube"
-              className="inline-flex items-center gap-1 pl-2.5 py-1 border-l border-slate-200/70 dark:border-slate-700/70 text-[11px] font-semibold text-slate-500 hover:text-teal-500 disabled:opacity-60 cursor-pointer shrink-0 whitespace-nowrap"
+              className="inline-flex items-center gap-1 pl-2.5 py-1 border-l border-slate-200/70 dark:border-slate-700/70 text-[11px] font-semibold text-slate-500 hover:text-slate-800 dark:hover:text-white disabled:opacity-60 cursor-pointer shrink-0 whitespace-nowrap"
             >
               <RotateCcw className={`w-3.5 h-3.5 ${searching ? 'animate-spin' : ''}`} />
               Muat ulang
@@ -3424,9 +3546,9 @@ export const WatchLearnSection: React.FC = () => {
                     rel="noopener noreferrer"
                     onClick={() => pausePlayback()}
                     title="Buka di YouTube pada detik ini (agar tercatat di History & algoritma YouTube)"
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-[11px] font-bold text-red-500 dark:text-red-400 cursor-pointer transition"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-[11px] font-bold text-slate-700 dark:text-slate-200 cursor-pointer transition"
                   >
-                    <ExternalLink className="w-3 h-3" />
+                    <YouTubeIcon className="w-4 h-3 shrink-0" />
                     <span className="hidden sm:inline">Buka di YouTube</span>
                     <span className="sm:hidden">YT</span>
                   </a>
