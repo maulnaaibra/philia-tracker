@@ -28,3 +28,6 @@ android/app/build/
 android/build/
 android/local.properties
 supabase/.temp/
+.env
+.env.*
+!.env.example

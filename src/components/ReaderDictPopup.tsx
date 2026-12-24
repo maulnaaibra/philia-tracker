@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { buildMoraPitchDiagram } from '../lib/japaneseTextAnalyzer';
 import { resolvePhiliaWordAudioUrl } from '../lib/philiaAudio';
+import { sanitizeCustomCss } from '../lib/sanitizeHtml';
 import type { VocabStatus } from '../lib/vocabTrackerStore';
 import type {
   DictDisplayData,
@@ -633,9 +634,12 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
       }
       className={`philia-dict-popup fixed z-[260] flex flex-col overflow-hidden animate-scale-in ${panelClassName}`}
     >
-      {popupPrefs.customCss.trim() !== '' && (
-        <style data-reader-dict-custom-css="true">{popupPrefs.customCss}</style>
-      )}
+      {(() => {
+        const safeCss = sanitizeCustomCss(popupPrefs.customCss);
+        return safeCss ? (
+          <style data-reader-dict-custom-css="true">{safeCss}</style>
+        ) : null;
+      })()}
       {hasWatermark && (
         <img
           key={watermarkSrc}

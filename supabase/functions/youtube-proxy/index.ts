@@ -2,16 +2,73 @@
 // Uses SUPADATA_API_KEY secret (if configured) for reliable cloud transcripts,
 // with InnerTube ANDROID fallback + shared Supabase cache support.
 
-const CORS_HEADERS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers':
-    'authorization, x-client-info, apikey, content-type',
-  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-};
+const ALLOWED_ORIGINS = new Set([
+  'https://philiatracker.my.id',
+  'https://www.philiatracker.my.id',
+]);
+
+function isAllowedOrigin(origin: string): boolean {
+  if (!origin) return false;
+  if (ALLOWED_ORIGINS.has(origin)) return true;
+  return /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin);
+}
+
+function corsHeaders(req: Request): Record<string, string> {
+  const origin = req.headers.get('origin') || '';
+  const allow = isAllowedOrigin(origin) ? origin : 'https://philiatracker.my.id';
+  return {
+    'Access-Control-Allow-Origin': allow,
+    'Access-Control-Allow-Headers':
+      'authorization, x-client-info, apikey, content-type, x-philia-cache-secret',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    Vary: 'Origin',
+  };
+}
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
 const SUPADATA_API_KEY = Deno.env.get('SUPADATA_API_KEY') ?? '';
+const CACHE_WRITE_SECRET = (
+  Deno.env.get('YOUTUBE_CACHE_WRITE_SECRET') ?? ''
+).trim();
+
+function constantTimeEqual(a: string, b: string): boolean {
+  if (!a || !b || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i += 1) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+function sanitizeCachedCues(raw: RawCue[]): RawCue[] {
+  const out: RawCue[] = [];
+  for (const c of raw.slice(0, 5000)) {
+    if (!c || typeof c !== 'object') continue;
+    const text = String(c.text || '').trim().slice(0, 500);
+    if (!text) continue;
+    const startMs = Math.max(0, Math.round(Number(c.startMs || 0)));
+    const durationMs = Math.min(60_000, Math.max(200, Math.round(Number(c.durationMs || 2000))));
+    if (!Number.isFinite(startMs) || !Number.isFinite(durationMs)) continue;
+    const words = Array.isArray(c.words)
+      ? c.words
+          .slice(0, 80)
+          .map((w) => ({
+            text: String(w?.text || '').trim().slice(0, 80),
+            startMs: Math.max(0, Math.round(Number(w?.startMs || startMs))),
+            endMs: Math.max(0, Math.round(Number(w?.endMs || startMs + 100))),
+          }))
+          .filter((w) => w.text.length > 0 && w.endMs >= w.startMs)
+      : undefined;
+    out.push({
+      startMs,
+      durationMs,
+      text,
+      ...(words && words.length > 0 ? { words } : {}),
+    });
+  }
+  return normalizeCues(out);
+}
 
 interface WordTiming {
   text: string;
@@ -27,10 +84,14 @@ interface RawCue {
   words?: WordTiming[];
 }
 
-function json(body: unknown, status = 200) {
+function json(req: Request, body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' },
+    headers: {
+      ...corsHeaders(req),
+      'Content-Type': 'application/json',
+      'Cache-Control': 'no-store',
+    },
   });
 }
 
@@ -323,11 +384,16 @@ async function fetchOembedMeta(videoId: string) {
   }
 }
 
-async function handleSearch(q: string, langPref: string, continuation = '') {
+async function handleSearch(
+  req: Request,
+  q: string,
+  langPref: string,
+  continuation = ''
+) {
   const cleanQ = q.trim().slice(0, 120);
   const cleanCont = continuation.trim().slice(0, 1024);
   if (!cleanQ && !cleanCont) {
-    return json({ ok: false, error: 'Kata kunci pencarian kosong.' }, 400);
+    return json(req, { ok: false, error: 'Kata kunci pencarian kosong.' }, 400);
   }
   const reqBody: Record<string, unknown> = {
     context: {
@@ -356,6 +422,7 @@ async function handleSearch(q: string, langPref: string, continuation = '') {
   });
   if (!searchRes.ok) {
     return json(
+      req,
       { ok: false, error: `Gagal mencari di YouTube (HTTP ${searchRes.status}).` },
       502
     );
@@ -449,7 +516,7 @@ async function handleSearch(q: string, langPref: string, continuation = '') {
     if (items.length >= 40) break;
   }
 
-  return json({
+  return json(req, {
     ok: true,
     query: cleanQ,
     items,
@@ -457,16 +524,20 @@ async function handleSearch(q: string, langPref: string, continuation = '') {
   });
 }
 
-async function handleTranscript(rawVideo: string, langPref: string) {
+async function handleTranscript(
+  req: Request,
+  rawVideo: string,
+  langPref: string
+) {
   const videoId = extractVideoId(rawVideo);
   if (!videoId) {
-    return json({ ok: false, error: 'videoId atau URL YouTube tidak valid.' }, 400);
+    return json(req, { ok: false, error: 'videoId atau URL YouTube tidak valid.' }, 400);
   }
 
   // 1) Shared Supabase cache (instant load on iPhone / Android / Linux / any browser!)
   const cached = await readSharedCache(videoId, langPref);
   if (cached) {
-    return json({
+    return json(req, {
       ok: true,
       source: 'cache',
       videoId: cached.video_id,
@@ -493,7 +564,7 @@ async function handleTranscript(rawVideo: string, langPref: string) {
       isAuto: false,
       cues: supa.cues,
     });
-    return json({
+    return json(req, {
       ok: true,
       source: 'cloud',
       videoId,
@@ -570,7 +641,7 @@ async function handleTranscript(rawVideo: string, langPref: string) {
               isAuto: chosen.kind === 'asr',
               cues,
             });
-            return json({
+            return json(req, {
               ok: true,
               source: 'innertube',
               videoId,
@@ -591,6 +662,7 @@ async function handleTranscript(rawVideo: string, langPref: string) {
   }
 
   return json(
+    req,
     {
       ok: false,
       code: 'CLOUD_UNAVAILABLE',
@@ -603,9 +675,9 @@ async function handleTranscript(rawVideo: string, langPref: string) {
   );
 }
 
-async function listCachedVideos(langPref: string) {
+async function listCachedVideos(req: Request, langPref: string) {
   if (!SUPABASE_URL || !SERVICE_KEY) {
-    return json({ ok: false, error: 'Database belum terhubung.' }, 500);
+    return json(req, { ok: false, error: 'Database belum terhubung.' }, 500);
   }
   const base = `${SUPABASE_URL}/rest/v1/youtube_transcript_cache?language_code=eq.${encodeURIComponent(
     langPref
@@ -626,7 +698,7 @@ async function listCachedVideos(langPref: string) {
     fetch(`${base}&limit=1000&offset=1000`, { headers }),
   ]);
   if (!res1.ok) {
-    return json({ ok: false, error: `Cache HTTP ${res1.status}` }, 502);
+    return json(req, { ok: false, error: `Cache HTTP ${res1.status}` }, 502);
   }
   const rows1 = (await res1.json()) as CachedRow[];
   const rows2 = res2.ok ? ((await res2.json()) as CachedRow[]) : [];
@@ -652,12 +724,12 @@ async function listCachedVideos(langPref: string) {
       viewsText: r.is_auto ? 'Sync Akurat' : 'Siap Instan',
       thumbnailUrl: `https://i.ytimg.com/vi/${r.video_id}/hqdefault.jpg`,
     }));
-  return json({ ok: true, lang: langPref, total: items.length, items });
+  return json(req, { ok: true, lang: langPref, total: items.length, items });
 }
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
-    return new Response('ok', { headers: CORS_HEADERS });
+    return new Response(null, { status: 204, headers: corsHeaders(req) });
   }
   try {
     let action = 'transcript';
@@ -704,34 +776,46 @@ Deno.serve(async (req) => {
       metaDurationSec = Math.max(0, Math.round(Number(body.durationSec || 0)));
       metaIsAuto = Boolean(body.isAuto);
     } else {
-      return json({ ok: false, error: 'Method not allowed' }, 405);
+      return json(req, { ok: false, error: 'Method not allowed' }, 405);
     }
 
     if (action === 'search') {
-      return await handleSearch(query, lang, continuation);
+      return await handleSearch(req, query, lang, continuation);
     }
     if (action === 'list_cached') {
-      return await listCachedVideos(lang);
+      return await listCachedVideos(req, lang);
     }
     if (action === 'cache_save') {
+      // Fail-closed: hanya Home Server / worker ber-secret yang boleh menulis cache global.
+      const providedSecret = (req.headers.get('x-philia-cache-secret') || '').trim();
+      if (!CACHE_WRITE_SECRET || !constantTimeEqual(providedSecret, CACHE_WRITE_SECRET)) {
+        return json(
+          req,
+          { ok: false, error: 'Forbidden: cache_save memerlukan secret worker.' },
+          403
+        );
+      }
       const cleanId = extractVideoId(videoId);
-      if (!cleanId || cuesToCache.length === 0 || cuesToCache.length > 5000) {
-        return json({ ok: false, error: 'Invalid cache payload' }, 400);
+      const cleanLang = lang === 'en' ? 'en' : lang === 'ja' ? 'ja' : '';
+      const cleanCues = sanitizeCachedCues(cuesToCache);
+      if (!cleanId || !cleanLang || cleanCues.length === 0) {
+        return json(req, { ok: false, error: 'Invalid cache payload' }, 400);
       }
       await writeSharedCache({
         videoId: cleanId,
-        title: metaTitle || `YouTube ${cleanId}`,
-        author: metaAuthor,
-        durationSec: metaDurationSec,
-        languageCode: lang,
+        title: (metaTitle || `YouTube ${cleanId}`).slice(0, 200),
+        author: metaAuthor.slice(0, 120),
+        durationSec: Math.min(86_400, metaDurationSec),
+        languageCode: cleanLang,
         isAuto: metaIsAuto,
-        cues: cuesToCache,
+        cues: cleanCues,
       });
-      return json({ ok: true });
+      return json(req, { ok: true });
     }
-    return await handleTranscript(videoId, lang);
+    return await handleTranscript(req, videoId, lang);
   } catch (err) {
     return json(
+      req,
       { ok: false, error: String((err as Error)?.message || err).slice(0, 250) },
       502
     );

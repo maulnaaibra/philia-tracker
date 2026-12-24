@@ -44,6 +44,7 @@ import {
   type AiTtsSettings,
   type AiTutorMessage,
 } from '../lib/audiobookEngine';
+import { sanitizeCustomCss } from '../lib/sanitizeHtml';
 
 interface ReaderAiTutorModalProps {
   open: boolean;
@@ -833,11 +834,12 @@ const AiPanelStyles = React.memo(function AiPanelStyles({
   themeCss: string;
   customCss: string;
 }) {
+  const safeCustomCss = useMemo(() => sanitizeCustomCss(customCss), [customCss]);
   return (
     <>
       <style>{AI_BASE_CSS}</style>
       <style>{themeCss}</style>
-      {customCss ? <style>{customCss}</style> : null}
+      {safeCustomCss ? <style>{safeCustomCss}</style> : null}
     </>
   );
 });
@@ -1698,7 +1700,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
   };
 
   const handleSaveCustomCss = () => {
-    const clean = draftCss.trim();
+    const clean = sanitizeCustomCss(draftCss);
     try {
       if (clean) localStorage.setItem(AI_CUSTOM_CSS_KEY, clean);
       else localStorage.removeItem(AI_CUSTOM_CSS_KEY);
@@ -1708,7 +1710,9 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
     setCustomCss(clean);
     setDraftCss(clean);
     toast.success(
-      clean ? 'CSS Tanya AI disimpan!' : 'CSS Tanya AI direset ke default.'
+      clean
+        ? 'CSS Tanya AI disimpan (aturan berisiko disaring otomatis)!'
+        : 'CSS Tanya AI direset ke default.'
     );
     setView('chat');
   };

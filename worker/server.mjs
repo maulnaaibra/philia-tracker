@@ -16,6 +16,9 @@ const SUPABASE_URL = (
   process.env.SUPABASE_URL || 'https://zxdkyvxxtpnmitlcrhql.supabase.co'
 ).replace(/\/+$/, '');
 const SUPABASE_ANON_KEY = (process.env.SUPABASE_ANON_KEY || '').trim();
+const YOUTUBE_CACHE_WRITE_SECRET = (
+  process.env.YOUTUBE_CACHE_WRITE_SECRET || ''
+).trim();
 const DAILY_LIMIT_PER_USER = Math.max(
   1,
   Number(process.env.DAILY_LIMIT_PER_USER || 3)
@@ -535,7 +538,7 @@ function runCmd(cmd, args) {
 }
 
 async function saveToSupabaseCache(payload) {
-  if (!SUPABASE_ANON_KEY) return false;
+  if (!SUPABASE_ANON_KEY || !YOUTUBE_CACHE_WRITE_SECRET) return false;
   try {
     const res = await fetch(`${SUPABASE_URL}/functions/v1/youtube-proxy`, {
       method: 'POST',
@@ -543,6 +546,7 @@ async function saveToSupabaseCache(payload) {
         'Content-Type': 'application/json',
         apikey: SUPABASE_ANON_KEY,
         Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+        'x-philia-cache-secret': YOUTUBE_CACHE_WRITE_SECRET,
       },
       body: JSON.stringify({
         action: 'cache_save',
