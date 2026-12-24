@@ -803,23 +803,31 @@ export const WatchLearnSection: React.FC = () => {
     seekToSeconds,
   ]);
 
-  // Scroll ONLY the transcript panel (never scroll the main page / hide video)
+  // Scroll ONLY the transcript panel (never scroll the main page / hide video).
+  // Runs in rAF so layout settles after cue switch / content-visibility changes.
   useEffect(() => {
     if (!prefs.autoScroll || sideTab !== 'transcript') return;
-    const container = transcriptScrollRef.current;
-    const el = activeCueRef.current;
-    if (!container || !el) return;
-    const containerRect = container.getBoundingClientRect();
-    const elRect = el.getBoundingClientRect();
-    const delta =
-      elRect.top -
-      containerRect.top -
-      container.clientHeight / 2 +
-      elRect.height / 2;
-    container.scrollTo({
-      top: Math.max(0, container.scrollTop + delta),
-      behavior: 'smooth',
+    if (activeCueIndex < 0) return;
+    const raf = window.requestAnimationFrame(() => {
+      const container = transcriptScrollRef.current;
+      const el = activeCueRef.current;
+      if (!container || !el) return;
+      if (container.scrollHeight <= container.clientHeight + 4) return;
+      const containerRect = container.getBoundingClientRect();
+      const elRect = el.getBoundingClientRect();
+      const delta =
+        elRect.top -
+        containerRect.top -
+        container.clientHeight / 2 +
+        elRect.height / 2;
+      if (Math.abs(delta) < 6) return;
+      const targetTop = Math.max(0, container.scrollTop + delta);
+      container.scrollTo({
+        top: targetTop,
+        behavior: Math.abs(delta) > container.clientHeight * 1.5 ? 'auto' : 'smooth',
+      });
     });
+    return () => window.cancelAnimationFrame(raf);
   }, [activeCueIndex, prefs.autoScroll, sideTab]);
 
   // Keyboard shortcuts
@@ -1086,21 +1094,21 @@ export const WatchLearnSection: React.FC = () => {
 
         let nextHira = '';
         if (!pending.has(tok.surface)) {
-          // Capture short trailing okurigana when Segmenter splits a bare stem (e.g. 帰 + って)
+          // Capture trailing okurigana when Segmenter splits a bare stem (e.g. 帰 + って, 離 + さないで)
           let combinedTail = '';
-          for (let k = j + 1; k < Math.min(toks.length, j + 3); k += 1) {
+          for (let k = j + 1; k < Math.min(toks.length, j + 4); k += 1) {
             const nt = toks[k];
             if (!PURE_HIRA_RE.test(nt.surface)) break;
             if (k === j + 1 && SINGLE_PARTICLE_RE.test(nt.surface)) break;
             combinedTail += nt.surface;
-            if (combinedTail.length >= 4) break;
+            if (combinedTail.length >= 6) break;
           }
           nextHira = combinedTail;
           pending.set(tok.surface, nextHira);
         }
-        if (pending.size >= 40) break;
+        if (pending.size >= 80) break;
       }
-      if (pending.size >= 40) break;
+      if (pending.size >= 80) break;
     }
     if (pending.size === 0) return;
     let cancelled = false;
@@ -1166,6 +1174,27 @@ export const WatchLearnSection: React.FC = () => {
               if (derived) {
                 found[surface] = derived;
                 return;
+              }
+            }
+            // 3) Honorific prefix fallback (e.g. ご視聴 -> ご + 視聴, お仕事 -> お + 仕事).
+            if (
+              (surface.startsWith('ご') || surface.startsWith('お')) &&
+              surface.length >= 2 &&
+              hasKanji(surface.slice(1))
+            ) {
+              const base = surface.slice(1);
+              const baseRes = await lookupWordInDictionaries(base, {
+                maxResults: 2,
+                exactOnly: true,
+              });
+              for (const entry of baseRes.entries) {
+                if (entry?.expression === base && entry.reading) {
+                  const hira = katakanaToHiragana(entry.reading).trim();
+                  if (hira && hira !== base) {
+                    found[surface] = `${surface[0]}${hira}`;
+                    return;
+                  }
+                }
               }
             }
           } catch {
@@ -3227,7 +3256,7 @@ export const WatchLearnSection: React.FC = () => {
         <div className="lg:col-span-7 space-y-3 min-w-0 lg:sticky lg:top-20">
           <div className="rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-950 shadow-sm">
             {localVideoUrl ? (
-              <div className="relative aspect-video bg-black">
+              <div className="relative aspect-video w-full max-h-[52vh] mx-auto bg-black">
                 <video
                   ref={htmlVideoRef}
                   src={localVideoUrl}
@@ -3251,7 +3280,7 @@ export const WatchLearnSection: React.FC = () => {
                 />
               </div>
             ) : isEmbeddableYouTube && activeVideo ? (
-              <div className="relative aspect-video bg-slate-950">
+              <div className="relative aspect-video w-full max-h-[52vh] mx-auto bg-slate-950">
                 <iframe
                   ref={ytIframeRef}
                   onLoad={sendYtListeningPing}
@@ -3436,7 +3465,7 @@ export const WatchLearnSection: React.FC = () => {
                 <div
                   data-watch-selectable="true"
                   className={`font-medium text-slate-900 dark:text-white select-text leading-[2.1] ${
-                    prefs.largeText ? 'text-2xl sm:text-3xl' : 'text-lg sm:text-xl'
+                    prefs.largeText ? 'text-xl sm:text-2xl' : 'text-base sm:text-lg'
                   }`}
                 >
                   {renderTokens(activeCue, 'caption')}
@@ -3905,7 +3934,7 @@ export const WatchLearnSection: React.FC = () => {
         </div>
 
         {/* RIGHT: Study Dock */}
-        <aside className="lg:col-span-5 card-pro rounded-2xl overflow-hidden flex flex-col lg:sticky lg:top-20 lg:h-[calc(100dvh-6.5rem)]">
+        <aside className="lg:col-span-5 card-pro rounded-2xl overflow-hidden flex flex-col h-[52vh] min-h-[320px] max-h-[560px] lg:sticky lg:top-20 lg:h-[calc(100dvh-6.5rem)] lg:max-h-none">
           <div className="grid grid-cols-4 border-b border-slate-200 dark:border-slate-800 p-1.5 gap-1 bg-slate-50/70 dark:bg-slate-900/60">
             {(
               [
