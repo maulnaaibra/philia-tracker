@@ -2490,26 +2490,7 @@ export const WatchLearnSection: React.FC = () => {
     [prefs.lang]
   );
 
-  const handleRefreshRandomFeed = useCallback(() => {
-    if (activeCategory === 'Siap Instan') {
-      handleLoadReadyCatalog(prefs.lang, true);
-      return;
-    }
-    if (activeCategory === 'Semua') {
-      void handleLoadMyFeed({ shuffle: true });
-      return;
-    }
-    const pool = RANDOM_DISCOVERY_QUERIES_BY_LANG[prefs.lang];
-    const candidates = pool.filter((q) => q !== lastRandomQueryRef.current);
-    const nextQuery =
-      candidates[Math.floor(Math.random() * candidates.length)] || pool[0];
-    lastRandomQueryRef.current = nextQuery;
-    setUrlInput('');
-    void handleSearchYouTube(nextQuery, {
-      openHome: true,
-      shuffle: true,
-    });
-  }, [activeCategory, handleLoadMyFeed, prefs.lang, handleSearchYouTube]);
+
 
   // Remember the active video across tab switches / page reloads, and clear any
   // stale local Groq key since Home Server handles AI sync securely.
@@ -2764,6 +2745,66 @@ export const WatchLearnSection: React.FC = () => {
   const isDarkModeRef = isDarkMode;
   void isDarkModeRef;
   const activeCategories = QUICK_YT_CATEGORIES_BY_LANG[prefs.lang];
+
+  const handleRefreshRandomFeed = useCallback(() => {
+    if (activeCategory === 'Siap Instan') {
+      handleLoadReadyCatalog(prefs.lang, true);
+      return;
+    }
+    if (activeCategory === 'Semua') {
+      void handleLoadMyFeed({ shuffle: true });
+      return;
+    }
+    if (activeCategory === 'Subscription') {
+      void handleLoadYtSubscriptions();
+      return;
+    }
+    if (activeCategory === 'Disukai') {
+      void handleLoadYtLiked();
+      return;
+    }
+    if (activeCategory === 'Playlist') {
+      void handleLoadYtPlaylists();
+      return;
+    }
+    const matchedCat = activeCategories.find((c) => c.label === activeCategory);
+    if (matchedCat) {
+      void handleSearchYouTube(matchedCat.query, {
+        categoryLabel: matchedCat.label,
+        openHome: true,
+        shuffle: true,
+      });
+      return;
+    }
+    if (browseQueryLabel.trim()) {
+      void handleSearchYouTube(browseQueryLabel.trim(), {
+        openHome: true,
+        shuffle: true,
+      });
+      return;
+    }
+    const pool = RANDOM_DISCOVERY_QUERIES_BY_LANG[prefs.lang];
+    const candidates = pool.filter((q) => q !== lastRandomQueryRef.current);
+    const nextQuery =
+      candidates[Math.floor(Math.random() * candidates.length)] || pool[0];
+    lastRandomQueryRef.current = nextQuery;
+    setUrlInput('');
+    void handleSearchYouTube(nextQuery, {
+      openHome: true,
+      shuffle: true,
+    });
+  }, [
+    activeCategory,
+    activeCategories,
+    browseQueryLabel,
+    handleLoadReadyCatalog,
+    handleLoadMyFeed,
+    handleLoadYtSubscriptions,
+    handleLoadYtLiked,
+    handleLoadYtPlaylists,
+    prefs.lang,
+    handleSearchYouTube,
+  ]);
 
   const handleSwitchLanguage = useCallback(
     (nextLang: WatchLearnPrefs['lang']) => {
@@ -4565,7 +4606,13 @@ export const WatchLearnSection: React.FC = () => {
               type="button"
               disabled={searching}
               onClick={handleRefreshRandomFeed}
-              title="Cari media acak lain seperti beranda YouTube"
+              title={
+                activeCategory
+                  ? `Muat ulang kategori ${activeCategory}`
+                  : browseQueryLabel
+                    ? `Muat ulang hasil "${browseQueryLabel}"`
+                    : 'Cari media acak lain seperti beranda YouTube'
+              }
               className="inline-flex items-center gap-1 pl-2.5 py-1 border-l border-slate-200/70 dark:border-slate-700/70 text-[11px] font-semibold text-slate-500 hover:text-slate-800 dark:hover:text-white disabled:opacity-60 cursor-pointer shrink-0 whitespace-nowrap"
             >
               <RotateCcw className={`w-3.5 h-3.5 ${searching ? 'animate-spin' : ''}`} />
