@@ -1941,9 +1941,11 @@ export const WatchLearnSection: React.FC = () => {
             Authorization: `Bearer ${accessToken}`,
           },
           body: JSON.stringify({
+            model: 'deepseek-v4.1-flash',
+            reasoning_effort: 'none',
             stream: false,
-            max_tokens: 1400,
-            temperature: 0.25,
+            max_tokens: 2048,
+            temperature: 0.3,
             messages: [
               {
                 role: 'system',
@@ -1962,16 +1964,27 @@ export const WatchLearnSection: React.FC = () => {
               message?: { content?: string; reasoning_content?: string };
               text?: string;
             }>;
-            error?: { message?: string };
+            output_text?: string;
+            content?: string | Array<{ text?: string }>;
+            error?: { message?: string } | string;
           };
           if (!res.ok) {
             errMsg =
-              json?.error?.message || `Server AI error (HTTP ${res.status})`;
+              (typeof json?.error === 'string'
+                ? json.error
+                : json?.error?.message) || `Server AI error (HTTP ${res.status})`;
           } else {
             const choice = json?.choices?.[0];
+            const contentField = Array.isArray(json?.content)
+              ? json.content.map((c) => c?.text || '').join('')
+              : typeof json?.content === 'string'
+                ? json.content
+                : '';
             text = (
               choice?.message?.content ||
               choice?.text ||
+              json?.output_text ||
+              contentField ||
               choice?.message?.reasoning_content ||
               ''
             ).trim();
@@ -2000,6 +2013,8 @@ export const WatchLearnSection: React.FC = () => {
               }
             }
             text = (contentAcc || reasonAcc).trim();
+          } else if (rawBody.trim() && res.ok) {
+            text = rawBody.trim();
           }
           if (!res.ok && !errMsg) {
             errMsg = `Server AI error (HTTP ${res.status})`;
@@ -2009,7 +2024,12 @@ export const WatchLearnSection: React.FC = () => {
           throw new Error(errMsg);
         }
         if (!text) {
-          throw new Error('AI tidak mengembalikan penjelasan. Coba klik lagi.');
+          const preview = rawBody.replace(/\s+/g, ' ').trim().slice(0, 120);
+          throw new Error(
+            preview
+              ? `Respons AI kosong: ${preview}`
+              : 'AI tidak mengembalikan penjelasan (respons kosong).'
+          );
         }
         setAiExplainMap((prev) => ({ ...prev, [cacheKey]: text }));
       } catch (err) {
