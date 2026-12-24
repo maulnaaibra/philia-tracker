@@ -2359,9 +2359,9 @@ export const DashboardPage: React.FC = () => {
     { id: 'library', label: t('nav.library'), icon: Library },
     { id: 'catalog', label: t('nav.catalog'), icon: Compass },
     { id: 'watch', label: 'Video Immersion', icon: Clapperboard },
-    { id: 'leaderboard', label: t('nav.leaderboard'), icon: Trophy },
     { id: 'community', label: 'Community', icon: Users },
     { id: 'activity', label: t('nav.activity'), icon: History },
+    { id: 'leaderboard', label: t('nav.leaderboard'), icon: Trophy },
     { id: 'texthooker', label: 'Texthooker', icon: Keyboard },
     { id: 'messages', label: 'Messages', icon: MessageSquare },
     {

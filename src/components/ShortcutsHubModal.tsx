@@ -337,9 +337,9 @@ export const LeftSidebarNavigation: React.FC<LeftSidebarNavigationProps> = ({
     { id: 'library', label: 'Library', icon: Library },
     { id: 'catalog', label: 'Katalog', icon: Compass },
     { id: 'watch', label: 'Video Immersion', icon: Clapperboard },
-    { id: 'leaderboard', label: 'Leaderboard', icon: Trophy },
     { id: 'community', label: 'Community', icon: Globe },
     { id: 'activity', label: 'Activity', icon: History },
+    { id: 'leaderboard', label: 'Leaderboard', icon: Trophy },
     { id: 'texthooker', label: 'Texthooker', icon: Keyboard },
     { id: 'messages', label: 'Messages', icon: MessageSquare },
     {
