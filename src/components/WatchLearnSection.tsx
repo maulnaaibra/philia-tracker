@@ -2925,7 +2925,15 @@ export const WatchLearnSection: React.FC = () => {
 
           {/* Category filter pills + Followed Channels (YouTube-style single row!) */}
           <div className="flex items-center gap-2">
-            <div className="flex flex-1 min-w-0 flex-nowrap items-center gap-1.5 overflow-x-auto py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <div
+              onWheel={(e) => {
+                const el = e.currentTarget;
+                if (el.scrollWidth > el.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+                  el.scrollLeft += e.deltaY;
+                }
+              }}
+              className="flex flex-1 min-w-0 flex-nowrap items-center gap-1.5 overflow-x-auto pb-1.5 pt-0.5 scrollbar-thin"
+            >
               <button
                 type="button"
                 onClick={() => handleLoadReadyCatalog(prefs.lang, true)}
@@ -3119,7 +3127,15 @@ export const WatchLearnSection: React.FC = () => {
 
           {/* Followed channels strip */}
           {favChannels.length > 0 && (
-            <div className="flex flex-nowrap items-center gap-1.5 text-[11px] overflow-x-auto py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <div
+              onWheel={(e) => {
+                const el = e.currentTarget;
+                if (el.scrollWidth > el.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+                  el.scrollLeft += e.deltaY;
+                }
+              }}
+              className="flex flex-nowrap items-center gap-1.5 text-[11px] overflow-x-auto pb-1.5 pt-0.5 scrollbar-thin"
+            >
               <span className="shrink-0 whitespace-nowrap font-semibold text-slate-500 dark:text-slate-400 mr-1">
                 Channel favorit:
               </span>
@@ -3319,9 +3335,9 @@ export const WatchLearnSection: React.FC = () => {
         </div>
       ) : (
       /* Main Split Workspace */
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        {/* LEFT: Video Player + Caption Dock (sticky so video stays visible!) */}
-        <div className="lg:col-span-7 space-y-3 min-w-0 lg:sticky lg:top-20">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start lg:items-stretch">
+        {/* LEFT: Video Player + Caption Dock */}
+        <div className="lg:col-span-7 space-y-3 min-w-0">
           <div className="rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-950 shadow-sm">
             {localVideoUrl ? (
               <div className="relative aspect-video w-full max-h-[52vh] mx-auto bg-black">
@@ -4022,8 +4038,9 @@ export const WatchLearnSection: React.FC = () => {
           </div>
         </div>
 
-        {/* RIGHT: Study Dock */}
-        <aside className="lg:col-span-5 card-pro rounded-2xl overflow-hidden flex flex-col h-[50vh] min-h-[300px] max-h-[460px] lg:sticky lg:top-20 lg:h-[min(calc(100dvh-7.5rem),640px)] lg:max-h-[640px]">
+        {/* RIGHT: Study Dock (matches left column height seamlessly on desktop) */}
+        <div className="lg:col-span-5 relative min-h-[300px] lg:min-h-[560px]">
+          <aside className="card-pro rounded-2xl overflow-hidden flex flex-col h-[50vh] min-h-[300px] max-h-[460px] lg:h-auto lg:min-h-0 lg:max-h-none lg:absolute lg:inset-0">
           <div className="grid grid-cols-4 border-b border-slate-200 dark:border-slate-800 p-1.5 gap-1 bg-slate-50/70 dark:bg-slate-900/60">
             {(
               [
@@ -4879,6 +4896,7 @@ export const WatchLearnSection: React.FC = () => {
             )}
           </div>
         </aside>
+        </div>
       </div>
       )}
 
