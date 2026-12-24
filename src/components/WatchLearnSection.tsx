@@ -3610,176 +3610,197 @@ export const WatchLearnSection: React.FC = () => {
               );
             })()}
 
-            {/* Compact Playback Strip + Options Popover */}
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/80 dark:border-slate-800">
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  disabled={!activeVideo || activeVideo.cues.length === 0}
-                  onClick={() => {
-                    if (!activeVideo) return;
-                    const prev = Math.max(0, activeCueIndex - 1);
-                    seekToSeconds(
-                      activeVideo.cues[prev].startMs / 1000,
-                      isPlaying
-                    );
-                  }}
-                  className="p-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-40 cursor-pointer"
-                  title="Kalimat sebelumnya (←)"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  disabled={!activeVideo}
-                  onClick={() => seekToSeconds(currentTimeSec - 3, isPlaying)}
-                  className="px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-[11px] font-bold disabled:opacity-40 cursor-pointer"
-                  title="Mundur 3 dtk (J)"
-                >
-                  −3s
-                </button>
-                <button
-                  type="button"
-                  disabled={!activeVideo}
-                  onClick={togglePlayPause}
-                  className="w-9 h-9 rounded-xl bg-teal-600 hover:bg-teal-500 disabled:opacity-40 text-white flex items-center justify-center cursor-pointer"
-                  title="Putar / Jeda (Spasi)"
-                >
-                  {isPlaying ? (
-                    <Pause className="w-4 h-4 fill-white" />
-                  ) : (
-                    <Play className="w-4 h-4 fill-white ml-0.5" />
-                  )}
-                </button>
-                <button
-                  type="button"
-                  disabled={!activeCue}
-                  onClick={() => {
-                    if (activeCue) seekToSeconds(activeCue.startMs / 1000, true);
-                  }}
-                  className="p-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-40 cursor-pointer"
-                  title="Ulang kalimat (R)"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  disabled={!activeVideo || activeVideo.cues.length === 0}
-                  onClick={() => {
-                    if (!activeVideo) return;
-                    const next = Math.min(
-                      activeVideo.cues.length - 1,
-                      activeCueIndex + 1
-                    );
-                    seekToSeconds(
-                      activeVideo.cues[next].startMs / 1000,
-                      isPlaying
-                    );
-                  }}
-                  className="p-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-40 cursor-pointer"
-                  title="Kalimat berikutnya (→)"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
-
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={cycleSpeed}
-                  className="px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-[11px] font-bold cursor-pointer"
-                  title="Kecepatan putar"
-                >
-                  {prefs.playbackRate}×
-                </button>
-                <button
-                  type="button"
-                  onClick={() => updatePrefs({ showFurigana: !prefs.showFurigana })}
-                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border cursor-pointer ${
-                    prefs.showFurigana
-                      ? 'bg-teal-500/15 border-teal-500/40 text-teal-600 dark:text-teal-300'
-                      : 'bg-slate-100 dark:bg-slate-800 border-transparent text-slate-500'
-                  }`}
-                >
-                  Furigana
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    updatePrefs({ showTranslation: !prefs.showTranslation })
-                  }
-                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border cursor-pointer ${
-                    prefs.showTranslation
-                      ? 'bg-teal-500/15 border-teal-500/40 text-teal-600 dark:text-teal-300'
-                      : 'bg-slate-100 dark:bg-slate-800 border-transparent text-slate-500'
-                  }`}
-                >
-                  Sub Indo
-                </button>
-                {isEmbeddableYouTube && activeVideo && (
-                  <a
-                    href={`https://www.youtube.com/watch?v=${activeVideo.videoId}${
-                      Math.floor(currentTimeSec) > 0
-                        ? `&t=${Math.floor(currentTimeSec)}s`
-                        : ''
-                    }`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={() => pausePlayback()}
-                    title="Buka di YouTube pada detik ini (agar tercatat di History & algoritma YouTube)"
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-[11px] font-bold text-slate-700 dark:text-slate-200 cursor-pointer transition"
-                  >
-                    <YouTubeIcon className="w-4 h-3 shrink-0" />
-                    <span className="hidden sm:inline">Buka di YouTube</span>
-                    <span className="sm:hidden">YT</span>
-                  </a>
+            {/* Centered Playback Transport Bar */}
+            <div className="flex items-center justify-center gap-2 pt-2 border-t border-slate-200/80 dark:border-slate-800">
+              <button
+                type="button"
+                disabled={!activeVideo || activeVideo.cues.length === 0}
+                onClick={() => {
+                  if (!activeVideo) return;
+                  const prev = Math.max(0, activeCueIndex - 1);
+                  seekToSeconds(
+                    activeVideo.cues[prev].startMs / 1000,
+                    isPlaying
+                  );
+                }}
+                className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800/90 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-40 cursor-pointer transition"
+                title="Kalimat sebelumnya (←)"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                disabled={!activeVideo}
+                onClick={() => seekToSeconds(currentTimeSec - 3, isPlaying)}
+                className="px-2.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800/90 hover:bg-slate-200 dark:hover:bg-slate-700 text-[11px] font-bold disabled:opacity-40 cursor-pointer transition"
+                title="Mundur 3 dtk (J)"
+              >
+                −3s
+              </button>
+              <button
+                type="button"
+                disabled={!activeVideo}
+                onClick={togglePlayPause}
+                style={{
+                  backgroundColor: 'var(--app-accent-primary, #38bdf8)',
+                  color: 'var(--app-accent-contrast, #06131f)',
+                }}
+                className="w-11 h-11 rounded-2xl hover:brightness-110 disabled:opacity-40 flex items-center justify-center shadow-sm cursor-pointer transition"
+                title="Putar / Jeda (Spasi)"
+              >
+                {isPlaying ? (
+                  <Pause className="w-5 h-5 fill-current" />
+                ) : (
+                  <Play className="w-5 h-5 fill-current ml-0.5" />
                 )}
-                <button
-                  type="button"
-                  onClick={() => setOptionsOpen((v) => !v)}
-                  className="p-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer"
-                  title="Opsi tampilan"
+              </button>
+              <button
+                type="button"
+                disabled={!activeCue}
+                onClick={() => {
+                  if (activeCue) seekToSeconds(activeCue.startMs / 1000, true);
+                }}
+                className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800/90 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-40 cursor-pointer transition"
+                title="Ulang kalimat (R)"
+              >
+                <RotateCcw className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={cycleSpeed}
+                className="px-2.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800/90 hover:bg-slate-200 dark:hover:bg-slate-700 text-[11px] font-bold cursor-pointer transition"
+                title="Kecepatan putar"
+              >
+                {prefs.playbackRate}×
+              </button>
+              <button
+                type="button"
+                disabled={!activeVideo || activeVideo.cues.length === 0}
+                onClick={() => {
+                  if (!activeVideo) return;
+                  const next = Math.min(
+                    activeVideo.cues.length - 1,
+                    activeCueIndex + 1
+                  );
+                  seekToSeconds(
+                    activeVideo.cues[next].startMs / 1000,
+                    isPlaying
+                  );
+                }}
+                className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800/90 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-40 cursor-pointer transition"
+                title="Kalimat berikutnya (→)"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Original Philia Quick-Toggle Strip (centered, theme-matched squircles) */}
+            <div className="flex flex-wrap items-center justify-center gap-1.5 pt-1">
+              {(
+                [
+                  ...(prefs.lang !== 'en' && activeVideo?.languageCode !== 'en'
+                    ? ([['showFurigana', 'Furigana']] as Array<
+                        [keyof WatchLearnPrefs, string]
+                      >)
+                    : []),
+                  ['showTranslation', 'Sub Indo'],
+                  ['highlightActiveReading', 'Warnai Aktif'],
+                  ['pausePerSentence', 'Jeda / Baris'],
+                  ['repeatForever', 'Loop'],
+                  ...(prefs.lang !== 'en' && activeVideo?.languageCode !== 'en'
+                    ? ([['colorizeWords', 'Jenis Kata']] as Array<
+                        [keyof WatchLearnPrefs, string]
+                      >)
+                    : []),
+                  ['pauseOnWordClick', 'Jeda Klik'],
+                  ['autoScroll', 'Auto-scroll'],
+                  ['largeText', 'Teks Besar'],
+                ] as Array<[keyof WatchLearnPrefs, string]>
+              ).map(([key, label]) => {
+                const active = Boolean(prefs[key]);
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() =>
+                      updatePrefs({
+                        [key]: !active,
+                      } as Partial<WatchLearnPrefs>)
+                    }
+                    style={
+                      active
+                        ? {
+                            backgroundColor:
+                              'var(--app-accent-soft, rgba(56, 189, 248, 0.16))',
+                            borderColor:
+                              'var(--app-accent-border, rgba(56, 189, 248, 0.45))',
+                            color: 'var(--app-accent-primary, #38bdf8)',
+                          }
+                        : undefined
+                    }
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition cursor-pointer ${
+                      active
+                        ? ''
+                        : 'bg-slate-100/80 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700/80 text-slate-600 dark:text-slate-300 hover:border-slate-400 dark:hover:border-slate-500'
+                    }`}
+                  >
+                    {key === 'highlightActiveReading' && (
+                      <span
+                        className="w-2 h-2 rounded-full shrink-0"
+                        style={{ backgroundColor: prefs.activeHighlightColor }}
+                      />
+                    )}
+                    {label}
+                  </button>
+                );
+              })}
+              {isEmbeddableYouTube && activeVideo && (
+                <a
+                  href={`https://www.youtube.com/watch?v=${activeVideo.videoId}${
+                    Math.floor(currentTimeSec) > 0
+                      ? `&t=${Math.floor(currentTimeSec)}s`
+                      : ''
+                  }`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => pausePlayback()}
+                  title="Buka di YouTube pada detik ini (agar tercatat di History & algoritma YouTube)"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-100/80 dark:bg-slate-800/70 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700/80 text-[11px] font-bold text-slate-700 dark:text-slate-200 cursor-pointer transition"
                 >
-                  <SlidersHorizontal className="w-3.5 h-3.5" />
-                </button>
-              </div>
+                  <YouTubeIcon className="w-3.5 h-2.5 shrink-0" />
+                  <span className="hidden sm:inline">YouTube</span>
+                </a>
+              )}
+              <button
+                type="button"
+                onClick={() => setOptionsOpen((v) => !v)}
+                style={
+                  optionsOpen
+                    ? {
+                        backgroundColor:
+                          'var(--app-accent-soft, rgba(56, 189, 248, 0.16))',
+                        borderColor:
+                          'var(--app-accent-border, rgba(56, 189, 248, 0.45))',
+                        color: 'var(--app-accent-primary, #38bdf8)',
+                      }
+                    : undefined
+                }
+                className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold cursor-pointer transition ${
+                  optionsOpen
+                    ? ''
+                    : 'bg-slate-100/80 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700/80 text-slate-600 dark:text-slate-300 hover:border-slate-400 dark:hover:border-slate-500'
+                }`}
+                title="Atur warna highlight, geser timing & Sync AI"
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5" />
+                <span>Atur</span>
+              </button>
             </div>
 
             {optionsOpen && (
               <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 p-3 space-y-3 text-xs">
-                <div className="grid grid-cols-2 gap-2">
-                  {(
-                    [
-                      ['pausePerSentence', 'Jeda tiap kalimat'],
-                      ['repeatForever', 'Loop kalimat aktif'],
-                      ['pauseOnWordClick', 'Jeda saat klik kata'],
-                      ['colorizeWords', 'Highlight jenis kata'],
-                      ['highlightActiveReading', 'Warnai teks dibaca'],
-                      ['largeText', 'Teks caption besar'],
-                      ['autoScroll', 'Auto-scroll transkrip'],
-                    ] as Array<[keyof WatchLearnPrefs, string]>
-                  ).map(([key, label]) => (
-                    <label
-                      key={key}
-                      className="flex items-center gap-2 cursor-pointer text-slate-700 dark:text-slate-200"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={Boolean(prefs[key])}
-                        onChange={(e) =>
-                          updatePrefs({
-                            [key]: e.target.checked,
-                          } as Partial<WatchLearnPrefs>)
-                        }
-                        className="accent-teal-600"
-                      />
-                      <span>{label}</span>
-                    </label>
-                  ))}
-                </div>
-
                 {/* Color picker for active reading highlight */}
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/70 dark:border-slate-800">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
                     Warna teks dibaca
                   </span>
