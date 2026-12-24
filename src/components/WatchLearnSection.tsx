@@ -919,7 +919,7 @@ export const WatchLearnSection: React.FC = () => {
         currentTimeRef.current = estimated;
         setCurrentTimeSec(estimated);
       }
-    }, 80);
+    }, 110);
     return () => window.clearInterval(timer);
   }, [isPlaying, isEmbeddableYouTube, prefs.playbackRate]);
 
@@ -1119,7 +1119,7 @@ export const WatchLearnSection: React.FC = () => {
       setBatchTranslating(true);
       setTranslatePct(0);
       const srcLang = activeVideo.languageCode || prefs.lang;
-      const chunkSize = 20;
+      const chunkSize = 30;
       const updatedMap = new Map<string, string>();
       try {
         for (let i = 0; i < missing.length; i += chunkSize) {
@@ -1130,8 +1130,12 @@ export const WatchLearnSection: React.FC = () => {
             srcLang
           );
           if (activeVideoIdRef.current !== targetVideoId) return;
+          let added = 0;
           chunk.forEach((c, idx) => {
-            if (translated[idx]) updatedMap.set(c.id, translated[idx]!);
+            if (translated[idx]) {
+              updatedMap.set(c.id, translated[idx]!);
+              added += 1;
+            }
           });
           setTranslatePct(
             Math.min(
@@ -1139,25 +1143,41 @@ export const WatchLearnSection: React.FC = () => {
               Math.round(((i + chunk.length) / missing.length) * 100)
             )
           );
-          setActiveVideo((prev) => {
-            if (!prev || prev.videoId !== targetVideoId) return prev;
-            const next = {
-              ...prev,
-              cues: prev.cues.map((c) =>
-                updatedMap.has(c.id)
-                  ? { ...c, translation: updatedMap.get(c.id) }
-                  : c
-              ),
-            };
-            // Persist progress back to history so next open is instant
-            if (
-              !targetVideoId.startsWith('local-') &&
-              (i + chunkSize >= missing.length || i === 0)
-            ) {
-              setHistory(upsertWatchHistoryItem(next));
-            }
-            return next;
-          });
+          if (added > 0) {
+            setActiveVideo((prev) => {
+              if (!prev || prev.videoId !== targetVideoId) return prev;
+              return {
+                ...prev,
+                cues: prev.cues.map((c) =>
+                  updatedMap.has(c.id)
+                    ? { ...c, translation: updatedMap.get(c.id) }
+                    : c
+                ),
+              };
+            });
+          }
+          // Yield briefly between batches so YouTube iframe & UI stay silky smooth.
+          if (i + chunkSize < missing.length) {
+            await new Promise((r) => window.setTimeout(r, 80));
+          }
+        }
+        // Persist history ONCE after translation finishes (never inside React state updater).
+        const curVid = activeVideoRef.current;
+        if (
+          curVid &&
+          curVid.videoId === targetVideoId &&
+          !targetVideoId.startsWith('local-') &&
+          updatedMap.size > 0
+        ) {
+          const mergedVid = {
+            ...curVid,
+            cues: curVid.cues.map((c) =>
+              updatedMap.has(c.id)
+                ? { ...c, translation: updatedMap.get(c.id) }
+                : c
+            ),
+          };
+          setHistory(upsertWatchHistoryItem(mergedVid));
         }
         if (!opts?.silent && updatedMap.size > 0) {
           toast.success(`Sub Indo ditambahkan (${updatedMap.size} baris)`);
@@ -1188,17 +1208,35 @@ export const WatchLearnSection: React.FC = () => {
     void handleBatchTranslateAll({ silent: true });
   }, [activeVideo, prefs.showTranslation, handleBatchTranslateAll]);
 
-  // Tokenize cues & compute real vocab stats
+  // Stable structural key for the current video's cues — ignores translation-only
+  // updates so opening a 1,000+ cue video NEVER re-tokenizes 50 times in a row!
+  const cueStructureKey = useMemo(() => {
+    if (!activeVideo || activeVideo.cues.length === 0) return '';
+    const first = activeVideo.cues[0];
+    const last = activeVideo.cues[activeVideo.cues.length - 1];
+    const wordsCount = activeVideo.cues.reduce(
+      (n, c) => n + (Array.isArray(c.words) ? c.words.length : 0),
+      0
+    );
+    return `${activeVideo.videoId}:${activeVideo.cues.length}:${wordsCount}:${first.startMs}:${last.startMs}:${first.text.slice(0, 12)}:${last.text.slice(0, 12)}`;
+  }, [activeVideo?.videoId, activeVideo?.cues]);
+
+  // Tokenize cues once per video structure (skipping pure-English lines completely).
   const tokenizedCues = useMemo(() => {
     const map = new Map<string, JapaneseToken[]>();
-    if (!activeVideo) return map;
-    for (const cue of activeVideo.cues) {
+    const vid = activeVideoRef.current;
+    if (!cueStructureKey || !vid) return map;
+    for (const cue of vid.cues) {
+      if (!JP_SCRIPT_RE.test(cue.text)) {
+        map.set(cue.id, []);
+        continue;
+      }
       map.set(cue.id, tokenizeJapaneseText(cue.text));
     }
     return map;
-  }, [activeVideo?.cues]);
+  }, [cueStructureKey]);
 
-  // Pre-compute whitespace-agnostic word timing char ranges once per video
+  // Pre-compute whitespace-agnostic word timing char ranges once per video structure
   // and clamp/monotonicize word boundaries so YouTube ASR json3 tracks never
   // stretch words past the next cue or jump backwards.
   const cueWordRangesMap = useMemo(() => {
@@ -1206,8 +1244,9 @@ export const WatchLearnSection: React.FC = () => {
       string,
       Array<{ startChar: number; endChar: number; startMs: number; endMs: number }>
     >();
-    if (!activeVideo) return map;
-    const cues = activeVideo.cues;
+    const vid = activeVideoRef.current;
+    if (!cueStructureKey || !vid) return map;
+    const cues = vid.cues;
     for (let ci = 0; ci < cues.length; ci += 1) {
       const cue = cues[ci];
       if (!cue.words || cue.words.length === 0) continue;
@@ -1265,7 +1304,7 @@ export const WatchLearnSection: React.FC = () => {
       if (ranges.length > 0) map.set(cue.id, ranges);
     }
     return map;
-  }, [activeVideo?.cues]);
+  }, [cueStructureKey]);
 
   const vocabStats = useMemo(() => {
     const seen = new Set<string>();
