@@ -616,6 +616,14 @@ export const WatchLearnSection: React.FC = () => {
   const autoTransKeyRef = useRef<string>('');
   const activeVideoIdRef = useRef<string>('');
   activeVideoIdRef.current = activeVideo?.videoId ?? '';
+  const activeVideoRef = useRef<SavedWatchVideo | null>(null);
+  activeVideoRef.current = activeVideo;
+  const isPlayingRef = useRef<boolean>(false);
+  isPlayingRef.current = isPlaying;
+  const currentTimeRef = useRef<number>(0);
+  currentTimeRef.current = currentTimeSec;
+  const playbackRateRef = useRef<number>(prefs.playbackRate);
+  playbackRateRef.current = prefs.playbackRate;
   const syncAnchorRef = useRef<{ mediaSec: number; wallMs: number }>({
     mediaSec: 0,
     wallMs: 0,
@@ -814,7 +822,8 @@ export const WatchLearnSection: React.FC = () => {
     sendYtCommand,
   ]);
 
-  // YouTube iframe events
+  // YouTube iframe events — keep listener stable (refs avoid re-attaching on
+  // every play/pause toggle or video tick, which dropped infoDelivery frames).
   useEffect(() => {
     if (!isEmbeddableYouTube) return;
     const onMessage = (event: MessageEvent) => {
@@ -830,38 +839,49 @@ export const WatchLearnSection: React.FC = () => {
         if (data?.event === 'infoDelivery' && data.info) {
           if (typeof data.info.currentTime === 'number') {
             const rawSec = data.info.currentTime;
-            // Compensate YouTube's snapshot age when provided (seconds).
+            // Ignore bogus wall-clock skew from YouTube's currentTimeLastUpdated_
+            // (a skewed PC clock previously added +600ms permanently!). Cap at 0.12s
+            // and only apply while actively playing.
+            const rate = playbackRateRef.current;
+            const playing = isPlayingRef.current;
             const updatedAt = Number(data.info.currentTimeLastUpdated_);
             const snapshotAgeSec =
-              Number.isFinite(updatedAt) && updatedAt > 1_000_000_000
-                ? Math.min(0.6, Math.max(0, Date.now() / 1000 - updatedAt))
+              playing &&
+              Number.isFinite(updatedAt) &&
+              updatedAt > 1_000_000_000
+                ? Math.min(0.12, Math.max(0, Date.now() / 1000 - updatedAt))
                 : 0;
-            const sec = rawSec + snapshotAgeSec * prefs.playbackRate;
+            const sec = Math.max(0, rawSec + snapshotAgeSec * rate);
             const nowWall = performance.now();
             const estNow =
-              syncAnchorRef.current.mediaSec +
-              ((nowWall - syncAnchorRef.current.wallMs) / 1000) *
-                prefs.playbackRate;
-            // Prevent tiny backward snaps from stale iframe infoDelivery frames
-            // while still honoring real seeks (> 0.45s jump).
+              syncAnchorRef.current.wallMs > 0
+                ? syncAnchorRef.current.mediaSec +
+                  ((nowWall - syncAnchorRef.current.wallMs) / 1000) * rate
+                : sec;
+            // Trust YouTube's real clock on BOTH forward and backward corrections
+            // (only suppress tiny < 40ms jitter while playing so highlights never drift ahead).
             const delta = sec - estNow;
-            if (!isPlaying || Math.abs(delta) > 0.45 || delta >= -0.05) {
+            if (!playing || Math.abs(delta) >= 0.04) {
               syncAnchorRef.current = {
                 mediaSec: sec,
                 wallMs: nowWall,
               };
+              currentTimeRef.current = sec;
               setCurrentTimeSec(sec);
             }
-            if (activeVideo && Math.abs(sec - lastSavedSecRef.current) >= 8) {
+            const vid = activeVideoRef.current;
+            if (vid && Math.abs(sec - lastSavedSecRef.current) >= 8) {
               lastSavedSecRef.current = sec;
-              setHistory(updateWatchProgress(activeVideo.videoId, sec));
+              setHistory(updateWatchProgress(vid.videoId, sec));
             }
           }
           if (typeof data.info.duration === 'number' && data.info.duration > 0) {
             setVideoDurationSec(data.info.duration);
           }
           if (typeof data.info.playerState === 'number') {
-            setIsPlaying(data.info.playerState === 1);
+            const nowPlaying = data.info.playerState === 1;
+            isPlayingRef.current = nowPlaying;
+            setIsPlaying(nowPlaying);
           }
         }
       } catch {
@@ -870,26 +890,36 @@ export const WatchLearnSection: React.FC = () => {
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [isEmbeddableYouTube, activeVideo, isPlaying, prefs.playbackRate]);
+  }, [isEmbeddableYouTube]);
 
   // Smooth interpolation clock between YouTube infoDelivery ticks (~90ms).
-  // List is windowed & word ranges are precomputed, so 90ms stays light on mobile.
+  // Never overwrite a newer infoDelivery anchor with stale React state.
   useEffect(() => {
     if (!isPlaying || !isEmbeddableYouTube) return;
-    syncAnchorRef.current = {
-      mediaSec: currentTimeSec,
-      wallMs: performance.now(),
-    };
+    if (syncAnchorRef.current.wallMs === 0) {
+      syncAnchorRef.current = {
+        mediaSec: currentTimeRef.current,
+        wallMs: performance.now(),
+      };
+    } else {
+      syncAnchorRef.current = {
+        mediaSec: syncAnchorRef.current.mediaSec,
+        wallMs: performance.now(),
+      };
+    }
     const timer = window.setInterval(() => {
       if (typeof document !== 'undefined' && document.hidden) return;
       const elapsedSec =
         ((performance.now() - syncAnchorRef.current.wallMs) / 1000) *
-        prefs.playbackRate;
+        playbackRateRef.current;
       const estimated = syncAnchorRef.current.mediaSec + elapsedSec;
-      if (estimated >= 0 && elapsedSec < 3) {
+      // Keep interpolating only up to 1.2s without a fresh YouTube tick so buffering
+      // stalls don't run subtitles seconds ahead of the real audio.
+      if (estimated >= 0 && elapsedSec < 1.2) {
+        currentTimeRef.current = estimated;
         setCurrentTimeSec(estimated);
       }
-    }, 90);
+    }, 80);
     return () => window.clearInterval(timer);
   }, [isPlaying, isEmbeddableYouTube, prefs.playbackRate]);
 
@@ -914,10 +944,9 @@ export const WatchLearnSection: React.FC = () => {
     };
   }, [activeVideo?.videoId, isEmbeddableYouTube, sendYtListeningPing]);
 
-  // Pick the LATEST cue whose startMs <= effective time (prevents sticking on
-  // overlapping YouTube ASR rolling captions!). Add small 120ms iframe lead while
-  // playing so highlights land right on the spoken syllable instead of trailing.
-  const ytLeadMs = isEmbeddableYouTube && isPlaying ? 120 : 0;
+  // Minimal 40ms iframe lead while playing (previously 120ms + up to 600ms
+  // snapshotAgeSec caused subtitles to jump nearly 1 second ahead of speech!).
+  const ytLeadMs = isEmbeddableYouTube && isPlaying ? 40 : 0;
   const activeCueIndex = useMemo(() => {
     if (!activeVideo || activeVideo.cues.length === 0) return -1;
     const nowMs = (currentTimeSec + subtitleOffsetSec) * 1000 + ytLeadMs;
@@ -1170,15 +1199,26 @@ export const WatchLearnSection: React.FC = () => {
   }, [activeVideo?.cues]);
 
   // Pre-compute whitespace-agnostic word timing char ranges once per video
-  // so the playback clock never rebuilds index maps on every tick.
+  // and clamp/monotonicize word boundaries so YouTube ASR json3 tracks never
+  // stretch words past the next cue or jump backwards.
   const cueWordRangesMap = useMemo(() => {
     const map = new Map<
       string,
       Array<{ startChar: number; endChar: number; startMs: number; endMs: number }>
     >();
     if (!activeVideo) return map;
-    for (const cue of activeVideo.cues) {
+    const cues = activeVideo.cues;
+    for (let ci = 0; ci < cues.length; ci += 1) {
+      const cue = cues[ci];
       if (!cue.words || cue.words.length === 0) continue;
+      const nextCueStart =
+        ci < cues.length - 1 ? cues[ci + 1].startMs : cue.startMs + cue.durationMs;
+      const maxCueEnd = Math.max(
+        cue.startMs + 400,
+        nextCueStart > cue.startMs
+          ? Math.min(cue.startMs + cue.durationMs + 200, nextCueStart)
+          : cue.startMs + cue.durationMs
+      );
       let compactText = '';
       const compactToOrig: number[] = [];
       for (let i = 0; i < cue.text.length; i += 1) {
@@ -1199,13 +1239,27 @@ export const WatchLearnSection: React.FC = () => {
         if (!cleanW) continue;
         const idx = compactText.indexOf(cleanW, compactCursor);
         if (idx >= 0) {
+          const clampedStart = Math.max(cue.startMs, Math.min(maxCueEnd - 40, w.startMs));
+          const clampedEnd = Math.max(clampedStart + 60, Math.min(maxCueEnd, w.endMs));
           ranges.push({
             startChar: compactToOrig[idx],
             endChar: compactToOrig[idx + cleanW.length - 1] + 1,
-            startMs: w.startMs,
-            endMs: w.endMs,
+            startMs: clampedStart,
+            endMs: clampedEnd,
           });
           compactCursor = idx + cleanW.length;
+        }
+      }
+      // Make consecutive word windows strictly non-overlapping & monotonic.
+      for (let i = 0; i < ranges.length - 1; i += 1) {
+        if (ranges[i + 1].startMs < ranges[i].startMs) {
+          ranges[i + 1].startMs = ranges[i].startMs;
+        }
+        if (ranges[i + 1].startMs > ranges[i].startMs) {
+          ranges[i].endMs = Math.min(ranges[i].endMs, ranges[i + 1].startMs);
+        }
+        if (ranges[i + 1].endMs < ranges[i + 1].startMs + 40) {
+          ranges[i + 1].endMs = Math.min(maxCueEnd, ranges[i + 1].startMs + 60);
         }
       }
       if (ranges.length > 0) map.set(cue.id, ranges);
@@ -2451,6 +2505,7 @@ export const WatchLearnSection: React.FC = () => {
       setBrowseMode(false);
       setIsPlaying(false);
       setVideoDurationSec(video.durationSec || 0);
+      setSubtitleOffsetSec(0);
       setSubtitleOffsetSec(0);
       syncAnchorRef.current = { mediaSec: initSec, wallMs: performance.now() };
       lastCueIdxRef.current = -1;
