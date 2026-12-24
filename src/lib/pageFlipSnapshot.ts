@@ -286,6 +286,67 @@ function freezeMediaBoxes(
   }
 }
 
+// Blok kontainer (mis. section > div > .main > ratusan <p>) tidak boleh
+// dikloning utuh: seluruh bab ikut masuk snapshot, subset font jadi
+// kelebihan karakter (sebagian glyph jatuh ke font fallback) dan lebar
+// kolom bergeser → lembaran gulung menampilkan potongan halaman lain.
+// Turun ke anak-anaknya dan kloning hanya blok yang kelihatan.
+const CONTAINER_TAGS = new Set([
+  'DIV',
+  'SECTION',
+  'ARTICLE',
+  'MAIN',
+  'UL',
+  'OL',
+  'DL',
+]);
+const BLOCK_CHILD_TAGS = new Set([
+  'P',
+  'H1',
+  'H2',
+  'H3',
+  'H4',
+  'H5',
+  'H6',
+  'LI',
+  'BLOCKQUOTE',
+  'PRE',
+  'TABLE',
+  'FIGURE',
+  'HR',
+  'UL',
+  'OL',
+  'DL',
+  'DIV',
+  'SECTION',
+  'ARTICLE',
+  'MAIN',
+]);
+const TEXT_BLOCK_TAGS = new Set([
+  'P',
+  'H1',
+  'H2',
+  'H3',
+  'H4',
+  'H5',
+  'H6',
+  'LI',
+  'BLOCKQUOTE',
+  'PRE',
+]);
+const isBlockContainer = (el: HTMLElement): boolean => {
+  if (!CONTAINER_TAGS.has(el.tagName)) return false;
+  for (const child of Array.from(el.children)) {
+    if (
+      child instanceof HTMLElement &&
+      BLOCK_CHILD_TAGS.has(child.tagName)
+    ) {
+      return true;
+    }
+  }
+  return false;
+};
+
 export function captureVisiblePageSnapshot(
   viewport: HTMLElement,
   article: HTMLElement,
@@ -346,68 +407,7 @@ export function captureVisiblePageSnapshot(
     snap.style.pointerEvents = 'none';
     copyArticleAttrsAndStyle(article, snap, zoom);
 
-    // Blok kontainer (mis. section > div > .main > ratusan <p>) tidak boleh
-    // dikloning utuh: seluruh bab ikut masuk snapshot, subset font jadi
-    // kelebihan karakter (sebagian glyph jatuh ke font fallback) dan lebar
-    // kolom bergeser → lembaran gulung menampilkan potongan halaman lain.
-    // Turun ke anak-anaknya dan kloning hanya blok yang kelihatan.
     const MAX_CLONED_BLOCKS = 48;
-    const CONTAINER_TAGS = new Set([
-      'DIV',
-      'SECTION',
-      'ARTICLE',
-      'MAIN',
-      'UL',
-      'OL',
-      'DL',
-    ]);
-    const BLOCK_CHILD_TAGS = new Set([
-      'P',
-      'H1',
-      'H2',
-      'H3',
-      'H4',
-      'H5',
-      'H6',
-      'LI',
-      'BLOCKQUOTE',
-      'PRE',
-      'TABLE',
-      'FIGURE',
-      'HR',
-      'UL',
-      'OL',
-      'DL',
-      'DIV',
-      'SECTION',
-      'ARTICLE',
-      'MAIN',
-    ]);
-    const TEXT_BLOCK_TAGS = new Set([
-      'P',
-      'H1',
-      'H2',
-      'H3',
-      'H4',
-      'H5',
-      'H6',
-      'LI',
-      'BLOCKQUOTE',
-      'PRE',
-    ]);
-    const isBlockContainer = (el: HTMLElement): boolean => {
-      if (!CONTAINER_TAGS.has(el.tagName)) return false;
-      for (const child of Array.from(el.children)) {
-        if (
-          child instanceof HTMLElement &&
-          BLOCK_CHILD_TAGS.has(child.tagName)
-        ) {
-          return true;
-        }
-      }
-      return false;
-    };
-
     let clonedCount = 0;
     const unit = scale * z;
     const visit = (el: HTMLElement) => {
@@ -466,34 +466,47 @@ export function captureVisiblePageSnapshot(
     vpRect.right + 80
   );
   const visibleBlocks: HTMLElement[] = [];
-  let firstBlockStartRect: DOMRect | null = null;
+  const firstBlock: { rect: DOMRect | null } = { rect: null };
 
-  for (const sec of sections) {
-    const blocks = sec.children;
-    for (let i = 0; i < blocks.length; i += 1) {
-      const el = blocks[i];
-      if (!(el instanceof HTMLElement)) continue;
-      const rects = el.getClientRects();
-      let hit = false;
-      for (let j = 0; j < rects.length; j += 1) {
-        const rc = rects[j];
-        if (rc.width === 0 && rc.height === 0) continue;
-        if (rc.right >= vpRect.left - 8 && rc.left <= vpRect.right + 8) {
-          hit = true;
-          break;
-        }
-      }
-      if (hit) {
-        if (!firstBlockStartRect) {
-          firstBlockStartRect = rects[0] ?? el.getBoundingClientRect();
-        }
-        visibleBlocks.push(el);
-        if (visibleBlocks.length >= 42) break;
+  // Sama seperti mode vertikal: blok kontainer (section > div > .main >
+  // ratusan <p>) tidak boleh dikloning utuh — seluruh section ikut masuk,
+  // subset font (maks ~800 glyph unik) terpotong, sisa glyph jatuh ke font
+  // sistem dengan metrik berbeda, patahan baris bergeser dan lembaran
+  // gulung menampilkan potongan halaman lain (teks terlihat melompat saat
+  // gulungan mulai). Turun ke blok daun dan kloning hanya blok yang
+  // terlihat; spacer multicol menjaga posisi kolom/baris identik dengan live.
+  const MAX_H_BLOCKS = 64;
+  const visit = (el: HTMLElement) => {
+    if (visibleBlocks.length >= MAX_H_BLOCKS) return;
+    const rects = el.getClientRects();
+    let hit = false;
+    for (let j = 0; j < rects.length; j += 1) {
+      const rc = rects[j];
+      if (rc.width === 0 && rc.height === 0) continue;
+      if (rc.right > vpRect.left - 2 && rc.left < vpRect.right + 2) {
+        hit = true;
+        break;
       }
     }
-    if (visibleBlocks.length >= 42) break;
+    if (!hit) return;
+    if (isBlockContainer(el)) {
+      for (const child of Array.from(el.children)) {
+        if (child instanceof HTMLElement) visit(child);
+        if (visibleBlocks.length >= MAX_H_BLOCKS) return;
+      }
+      return;
+    }
+    if (!firstBlock.rect) {
+      firstBlock.rect = rects[0] ?? el.getBoundingClientRect();
+    }
+    visibleBlocks.push(el);
+  };
+  for (const sec of sections) {
+    visit(sec);
+    if (visibleBlocks.length >= MAX_H_BLOCKS) break;
   }
 
+  const firstBlockStartRect = firstBlock.rect;
   if (visibleBlocks.length === 0 || !firstBlockStartRect) return null;
 
   const z = getEffectiveZoom(article, zoom);

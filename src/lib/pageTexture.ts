@@ -14,6 +14,8 @@
  *     URL before serialization.
  */
 
+import { CURL_DPR_CAP } from './pageCurlGL';
+
 const GOOGLE_FONTS_CSS =
   'https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@200..900&family=Noto+Serif+JP:wght@200..900&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap';
 
@@ -427,21 +429,30 @@ export async function rasterizeSnapshot(
     const H = rect.height;
     if (W < 40 || H < 40) return null;
 
-    // 1.5x is plenty for a texture that is only visible mid-turn (it is shaded
-    // by the curl), while cutting raster/upload work ~45% vs DPR 2 on phones.
-    const dpr = Math.min(1.5, Math.max(1, window.devicePixelRatio || 1));
+    // Ukuran piksel tekstur dibatasi CURL_DPR_CAP (hemat raster/upload saat
+    // animasi), TAPI layout di dalam SVG harus tetap dirender di
+    // devicePixelRatio ASLI. Di perangkat DPR tinggi (HP 2.75x / 3x, layar
+    // 200%, zoom browser), merender layout di zoom 1.5x membuat Chrome
+    // membulatkan advance glyph & lebar baris di satuan yang beda dari
+    // halaman live — kolom bergeser beberapa px dan teks terlihat "gerak"
+    // begitu lembaran gulung muncul. Jadi: layout di DPR asli, lalu
+    // di-downscale ke ukuran piksel output kalau perlu.
+    const realDpr = Math.max(1, window.devicePixelRatio || 1);
+    const outDpr = Math.min(CURL_DPR_CAP, realDpr);
     // Pemanggil bisa meminta ukuran piksel persis sama dengan backing canvas
     // WebGL (round(vpRect * dpr)). Kalau tekstur dan backing beda 1px, frame
     // datar p=0 di-resample bilinear dan teks tampak bergeser/blur tepat saat
     // halaman berubah jadi lembaran.
     const outW = Math.max(
       2,
-      Math.round(pixelSize?.width ?? W * dpr)
+      Math.round(pixelSize?.width ?? W * outDpr)
     );
     const outH = Math.max(
       2,
-      Math.round(pixelSize?.height ?? H * dpr)
+      Math.round(pixelSize?.height ?? H * outDpr)
     );
+    const layoutW = Math.max(2, Math.round(W * realDpr));
+    const layoutH = Math.max(2, Math.round(H * realDpr));
 
     const sortedChars = collectChars(snapshot.textContent || '');
     const [fontCss, baseCss] = await Promise.all([
@@ -472,21 +483,22 @@ export async function rasterizeSnapshot(
     // 29 device px). Selisih ~0.1px per glyph menumpuk jadi 2-3px di dasar
     // kolom (teks terlihat ngegeter/merapat tepat saat halaman berubah jadi
     // lembaran). Render 1:1 dengan piksel device: foreignObject seukuran
-    // outW x outH, dan snapshot dibesarkan lewat CSS zoom = outW / W supaya
-    // layout-nya ikut satuan device — hasilnya identik piksel dengan live.
-    const scale = outW / W;
+    // layoutW x layoutH (W * DPR asli), dan snapshot dibesarkan lewat CSS
+    // zoom = realDpr supaya layout-nya ikut satuan device — hasilnya identik
+    // dengan live. Kalau ukuran output lebih kecil dari layout (cap DPR),
+    // gambar di-downscale saat digambar ke canvas.
     const svg = document.createElementNS(SVG_NS, 'svg');
     svg.setAttribute('xmlns', SVG_NS);
-    svg.setAttribute('width', String(outW));
-    svg.setAttribute('height', String(outH));
-    svg.setAttribute('viewBox', `0 0 ${outW} ${outH}`);
+    svg.setAttribute('width', String(layoutW));
+    svg.setAttribute('height', String(layoutH));
+    svg.setAttribute('viewBox', `0 0 ${layoutW} ${layoutH}`);
     const fo = document.createElementNS(SVG_NS, 'foreignObject');
-    fo.setAttribute('width', String(outW));
-    fo.setAttribute('height', String(outH));
+    fo.setAttribute('width', String(layoutW));
+    fo.setAttribute('height', String(layoutH));
     const style = document.createElementNS(XHTML_NS, 'style');
     style.textContent = styleText;
     const root = document.createElementNS(XHTML_NS, 'div');
-    root.setAttribute('style', `width:${W}px;height:${H}px;zoom:${scale};`);
+    root.setAttribute('style', `width:${W}px;height:${H}px;zoom:${realDpr};`);
     root.appendChild(clone);
     fo.appendChild(style);
     fo.appendChild(root);
@@ -498,8 +510,8 @@ export async function rasterizeSnapshot(
     // the identical SVG from a data: URL draws clean. Use data: always.
     const url = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(str);
     const img = new Image();
-    img.width = outW;
-    img.height = outH;
+    img.width = layoutW;
+    img.height = layoutH;
     await new Promise<void>((resolve, reject) => {
       img.onload = () => resolve();
       img.onerror = () => reject(new Error('svg-image-failed'));
@@ -513,7 +525,9 @@ export async function rasterizeSnapshot(
       dbg.fail = 'no-2d-ctx';
       return null;
     }
-    ctx.drawImage(img, 0, 0, outW, outH);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, 0, 0, layoutW, layoutH, 0, 0, outW, outH);
     // Taint probe: a single pixel read throws if anything external slipped
     // into the SVG. Return null so the caller falls back to plain CSS.
     try {

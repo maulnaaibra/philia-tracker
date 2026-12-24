@@ -145,7 +145,7 @@ import {
 } from '../lib/vnLineReveal';
 import { captureVisiblePageSnapshot } from '../lib/pageFlipSnapshot';
 import { rasterizeSnapshot } from '../lib/pageTexture';
-import { startPageCurl, CURL_DURATION_MS, type PageCurlHandle } from '../lib/pageCurlGL';
+import { startPageCurl, CURL_DURATION_MS, CURL_DPR_CAP, type PageCurlHandle } from '../lib/pageCurlGL';
 import { createWheelStepGate } from '../lib/wheelStepGate';
 import { ReaderAiTutorModal } from './ReaderAiTutorModal';
 import {
@@ -2818,8 +2818,10 @@ export const JapaneseNovelReaderModal: React.FC<
       // Ukuran raster = ukuran backing canvas WebGL (lihat startPageCurl):
       // round(vpRect * dpr). Dengan begitu frame datar p=0 memetakan tekstur
       // 1:1 ke piksel layar (tanpa resample bilinear yang bikin teks geser).
+      // Catatan: layout snapshot selalu dirender di devicePixelRatio asli
+      // (lihat rasterizeSnapshot); cap ini hanya untuk ukuran piksel tekstur.
       const vpRect = target.getBoundingClientRect();
-      const dpr = Math.min(1.5, Math.max(1, window.devicePixelRatio || 1));
+      const dpr = Math.min(CURL_DPR_CAP, Math.max(1, window.devicePixelRatio || 1));
       const pixelSize = {
         width: Math.max(2, Math.round(vpRect.width * dpr)),
         height: Math.max(2, Math.round(vpRect.height * dpr)),

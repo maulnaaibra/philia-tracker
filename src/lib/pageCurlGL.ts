@@ -44,8 +44,13 @@ const VERTEX_COUNT = SEG_X * SEG_Y * 6;
  */
 const CURL_ANGLE = -Math.PI / 2 + 0.62;
 
-/** Cap for both the GL drawing buffer and the page texture raster. */
-const DPR_CAP = 1.5;
+/**
+ * Cap for the GL drawing buffer and the page texture pixel size. 2x keeps the
+ * sheet crisp on phones/Retina, while the snapshot LAYOUT is always rendered at
+ * the real devicePixelRatio (see pageTexture.rasterizeSnapshot) so glyph
+ * advances round exactly like the live page on any DPR.
+ */
+export const CURL_DPR_CAP = 2;
 
 // Both stages share these constants so the vertex stage can fold the mesh and
 // the fragment stage can classify each pixel (flat page / rolled tube) from
@@ -438,7 +443,7 @@ export function startPageCurl(opts: StartPageCurlOptions): PageCurlHandle | null
   const { canvas, gl, prog, buf, tex } = r;
 
   const myToken = ++ownerToken;
-  const dpr = Math.min(DPR_CAP, Math.max(1, window.devicePixelRatio || 1));
+  const dpr = Math.min(CURL_DPR_CAP, Math.max(1, window.devicePixelRatio || 1));
   const bw = Math.max(2, Math.round(width * dpr));
   const bh = Math.max(2, Math.round(height * dpr));
   if (canvas.width !== bw) canvas.width = bw;
