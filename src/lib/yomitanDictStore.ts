@@ -494,20 +494,17 @@ async function deleteStoreEntriesByDict(
   storeName: string,
   dictId: string
 ): Promise<void> {
+  // Primary key is ['dictId', 'k']: a single key-range delete removes all rows
+  // for dictId instantly without queuing up to 1,000,000 cursor delete ops in RAM.
   await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(storeName, 'readwrite');
+    const tx = db.transaction(storeName, 'readwrite', {
+      durability: 'relaxed',
+    });
     const store = tx.objectStore(storeName);
-    const idx = store.index('by_dict');
-    const req = idx.openKeyCursor(IDBKeyRange.only(dictId));
-    req.onsuccess = () => {
-      const cursor = req.result;
-      if (cursor) {
-        store.delete(cursor.primaryKey);
-        cursor.continue();
-      }
-    };
+    store.delete(IDBKeyRange.bound([dictId], [dictId, []]));
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error ?? new Error(`Gagal menghapus ${storeName}.`));
+    tx.onabort = () => reject(tx.error ?? new Error(`Gagal menghapus ${storeName}.`));
   });
 }
 
@@ -635,9 +632,9 @@ function extractGlossaryLines(rawGlossary: unknown): string[] {
 
 let lastImportYieldAt = 0;
 
-function yieldToUi(): Promise<void> {
+function yieldToUi(delayMs = 0): Promise<void> {
   lastImportYieldAt = Date.now();
-  return new Promise((resolve) => window.setTimeout(resolve, 0));
+  return new Promise((resolve) => window.setTimeout(resolve, delayMs));
 }
 
 async function maybeYieldToUi(budgetMs = 60): Promise<void> {
@@ -1221,18 +1218,60 @@ function buildFlatGlossaryFromDisplay(display: DictDisplayData): string[] {
   return lines;
 }
 
+/**
+ * Fixed 1 MB Bloom filter (8,388,608 bits, k=3 hashes) replacing Set<string>
+ * which grew to ~180 MB RAM for 1M+ dictionary keys and triggered browser tab OOM reloads.
+ * Zero false negatives; ~2.7% false positives safely fall back to store.get().
+ */
+class KeyBloomFilter {
+  private readonly bits = new Uint8Array(1 << 20);
+  private static readonly MASK = (1 << 23) - 1;
+
+  private hashes(key: string): [number, number, number] {
+    let h1 = 0x811c9dc5;
+    let h2 = 0x9e3779b1;
+    for (let i = 0; i < key.length; i += 1) {
+      const c = key.charCodeAt(i);
+      h1 ^= c;
+      h1 = Math.imul(h1, 0x01000193);
+      h2 ^= c + i;
+      h2 = Math.imul(h2, 0x85ebca6b);
+    }
+    const a = (h1 >>> 0) & KeyBloomFilter.MASK;
+    const b = (h2 >>> 0) & KeyBloomFilter.MASK;
+    const c = ((h1 + Math.imul(h2, 3)) >>> 0) & KeyBloomFilter.MASK;
+    return [a, b, c];
+  }
+
+  has(key: string): boolean {
+    const [a, b, c] = this.hashes(key);
+    return (
+      (this.bits[a >>> 3] & (1 << (a & 7))) !== 0 &&
+      (this.bits[b >>> 3] & (1 << (b & 7))) !== 0 &&
+      (this.bits[c >>> 3] & (1 << (c & 7))) !== 0
+    );
+  }
+
+  add(key: string): void {
+    const [a, b, c] = this.hashes(key);
+    this.bits[a >>> 3] |= 1 << (a & 7);
+    this.bits[b >>> 3] |= 1 << (b & 7);
+    this.bits[c >>> 3] |= 1 << (c & 7);
+  }
+}
+
 async function mergeBucketsIntoStore<T>(
   db: IDBDatabase,
   storeName: string,
   dictId: string,
   entries: Array<[string, T[]]>,
   maxPerKey: number,
-  seenKeys?: Set<string>
+  seenKeys?: KeyBloomFilter
 ): Promise<void> {
   if (entries.length === 0) return;
-  // Batch besar + durability 'relaxed' + lewati store.get() untuk key baru
-  // agar impor kamus besar (Jitendex / EN-IDict) jauh lebih cepat di PC maupun HP.
-  const CHUNK = 12000;
+  // CHUNK 2500 + durability 'relaxed' + 1 MB Bloom filter keeps IndexedDB IPC
+  // buffer & JS heap small so importing 1M+ rows never OOM-reloads the tab.
+  const CHUNK = 2500;
   for (let i = 0; i < entries.length; i += CHUNK) {
     const chunk = entries.slice(i, i + CHUNK);
     await new Promise<void>((resolve, reject) => {
@@ -1263,7 +1302,7 @@ async function mergeBucketsIntoStore<T>(
       tx.onabort = () =>
         reject(tx.error ?? new Error(`Gagal menyimpan data ${storeName}.`));
     });
-    await maybeYieldToUi(60);
+    await maybeYieldToUi(32);
   }
 }
 
@@ -1446,169 +1485,167 @@ async function importYomitanDictionaryBuffer(
   let totalKeys = 0;
   const totalBanks = termBanks.length + metaBanks.length;
   let doneBanks = 0;
-  const termSeenKeys = new Set<string>();
-  const metaSeenKeys = new Set<string>();
+  const termSeenKeys = new KeyBloomFilter();
+  const metaSeenKeys = new KeyBloomFilter();
 
   try {
-    // Dekompresi paralel (C++ DecompressionStream) dalam gelombang 3 bank,
-    // gabungkan duplikat di RAM, lalu tulis 1 batch besar ke IndexedDB.
-    const PARALLEL_BANKS = 3;
-    const batchBuckets = new Map<string, CompactTermEntry[]>();
-    const addTerm = (key: string, entry: CompactTermEntry) => {
-      if (!key) return;
-      let bucket = batchBuckets.get(key);
-      if (!bucket) {
-        bucket = [];
-        batchBuckets.set(key, bucket);
-      }
-      if (bucket.length < 24) {
-        bucket.push(entry);
-      }
-    };
-
-    for (let bIdx = 0; bIdx < termBanks.length; bIdx += PARALLEL_BANKS) {
-      const waveNames = termBanks.slice(bIdx, bIdx + PARALLEL_BANKS);
-      const waveTexts = await Promise.all(
-        waveNames.map((name) => reader!.readText(name))
-      );
-
-      for (let w = 0; w < waveNames.length; w += 1) {
-        doneBanks += 1;
-        const rows = JSON.parse(waveTexts[w]) as unknown[];
-        if (Array.isArray(rows)) {
-          for (const row of rows) {
-            if (!Array.isArray(row) || row.length < 6) continue;
-            const expression = String(row[0] ?? '').trim();
-            if (!expression) continue;
-            const reading = String(row[1] ?? '').trim();
-            const rawTags = String(row[2] ?? '').trim();
-            const rules = String(row[3] ?? '').trim();
-            const score =
-              typeof row[4] === 'number' && Number.isFinite(row[4]) ? row[4] : 0;
-            const parsedDisplay = parseStructuredDisplay(row[5]);
-            const glossary = parsedDisplay
-              ? buildFlatGlossaryFromDisplay(parsedDisplay)
-              : extractGlossaryLines(row[5]);
-            if (glossary.length === 0 && !parsedDisplay) continue;
-
-            const compacted = parsedDisplay
-              ? compactDisplayForStorage(parsedDisplay, rawTags)
-              : { tags: rawTags, display: undefined };
-
-            const compact: CompactTermEntry = [
-              expression,
-              reading,
-              compacted.tags,
-              rules,
-              score,
-              glossary,
-              compacted.display,
-            ];
-            const termKey = isEnglishDict ? expression.toLowerCase() : expression;
-            addTerm(termKey, compact);
-            if (reading && reading !== expression) {
-              const readKey = isEnglishDict ? reading.toLowerCase() : reading;
-              if (readKey !== termKey) addTerm(readKey, compact);
-              const hira = isEnglishDict ? '' : katakanaToHiragana(reading);
-              if (hira && hira !== reading && hira !== expression) {
-                addTerm(hira, compact);
-              }
-            }
-            termCount += 1;
-          }
-        }
-        await maybeYieldToUi(60);
-      }
-
-      const entries = Array.from(batchBuckets.entries());
-      totalKeys += entries.length;
-      batchBuckets.clear();
+    // Proses 1 bank per iterasi dengan C++ DecompressionStream + pemangkasan
+    // display sederhana + Bloom filter 1 MB agar RAM tetap rendah & stabil
+    // (mencegah browser kehabisan memori / auto-refresh menjelang 100%).
+    for (const bankName of termBanks) {
+      doneBanks += 1;
       const pct = 10 + Math.round((doneBanks / Math.max(1, totalBanks)) * 80);
       onProgress?.({
         phase: 'parsing',
-        message: `Memproses ${waveNames[waveNames.length - 1].split('/').pop()} (${doneBanks}/${totalBanks})...`,
+        message: `Memproses ${bankName.split('/').pop()} (${doneBanks}/${totalBanks})...`,
         pct,
         entriesSoFar: termCount + metaCount,
       });
+
+      const bankBuckets = new Map<string, CompactTermEntry[]>();
+      const addTerm = (key: string, entry: CompactTermEntry) => {
+        if (!key) return;
+        let bucket = bankBuckets.get(key);
+        if (!bucket) {
+          bucket = [];
+          bankBuckets.set(key, bucket);
+        }
+        if (bucket.length < 24) {
+          bucket.push(entry);
+        }
+      };
+
+      const rawText = await reader!.readText(bankName);
+      const rows = JSON.parse(rawText) as unknown[];
+      if (Array.isArray(rows)) {
+        for (let rIdx = 0; rIdx < rows.length; rIdx += 1) {
+          const row = rows[rIdx];
+          if (!Array.isArray(row) || row.length < 6) continue;
+          const expression = String(row[0] ?? '').trim();
+          if (!expression) continue;
+          const reading = String(row[1] ?? '').trim();
+          const rawTags = String(row[2] ?? '').trim();
+          const rules = String(row[3] ?? '').trim();
+          const score =
+            typeof row[4] === 'number' && Number.isFinite(row[4]) ? row[4] : 0;
+          const parsedDisplay = parseStructuredDisplay(row[5]);
+          const glossary = parsedDisplay
+            ? buildFlatGlossaryFromDisplay(parsedDisplay)
+            : extractGlossaryLines(row[5]);
+          if (glossary.length === 0 && !parsedDisplay) continue;
+
+          const compacted = parsedDisplay
+            ? compactDisplayForStorage(parsedDisplay, rawTags)
+            : { tags: rawTags, display: undefined };
+
+          const compact: CompactTermEntry = [
+            expression,
+            reading,
+            compacted.tags,
+            rules,
+            score,
+            glossary,
+            compacted.display,
+          ];
+          const termKey = isEnglishDict ? expression.toLowerCase() : expression;
+          addTerm(termKey, compact);
+          if (reading && reading !== expression) {
+            const readKey = isEnglishDict ? reading.toLowerCase() : reading;
+            if (readKey !== termKey) addTerm(readKey, compact);
+            const hira = isEnglishDict ? '' : katakanaToHiragana(reading);
+            if (hira && hira !== reading && hira !== expression) {
+              addTerm(hira, compact);
+            }
+          }
+          termCount += 1;
+        }
+      }
+
+      const entries = Array.from(bankBuckets.entries());
+      totalKeys += entries.length;
+      bankBuckets.clear();
       await mergeBucketsIntoStore(db, STORE_TERMS, dictId, entries, 24, termSeenKeys);
+      entries.length = 0;
+      await yieldToUi(16);
     }
 
-    const metaBuckets = new Map<string, CompactMetaEntry[]>();
-    const addMeta = (key: string, entry: CompactMetaEntry) => {
-      if (!key) return;
-      let bucket = metaBuckets.get(key);
-      if (!bucket) {
-        bucket = [];
-        metaBuckets.set(key, bucket);
-      }
-      if (bucket.length < 16) {
-        bucket.push(entry);
-      }
-    };
+    for (const bankName of metaBanks) {
+      doneBanks += 1;
+      const pct = 10 + Math.round((doneBanks / Math.max(1, totalBanks)) * 80);
+      onProgress?.({
+        phase: 'parsing',
+        message: `Memproses metadata ${bankName.split('/').pop()} (${doneBanks}/${totalBanks})...`,
+        pct,
+        entriesSoFar: termCount + metaCount,
+      });
 
-    for (let bIdx = 0; bIdx < metaBanks.length; bIdx += PARALLEL_BANKS) {
-      const waveNames = metaBanks.slice(bIdx, bIdx + PARALLEL_BANKS);
-      const waveTexts = await Promise.all(
-        waveNames.map((name) => reader!.readText(name))
-      );
+      const metaBuckets = new Map<string, CompactMetaEntry[]>();
+      const addMeta = (key: string, entry: CompactMetaEntry) => {
+        if (!key) return;
+        let bucket = metaBuckets.get(key);
+        if (!bucket) {
+          bucket = [];
+          metaBuckets.set(key, bucket);
+        }
+        if (bucket.length < 16) {
+          bucket.push(entry);
+        }
+      };
 
-      for (let w = 0; w < waveNames.length; w += 1) {
-        doneBanks += 1;
-        const rows = JSON.parse(waveTexts[w]) as unknown[];
-        if (Array.isArray(rows)) {
-          for (const row of rows) {
-            if (!Array.isArray(row) || row.length < 3) continue;
-            const expression = String(row[0] ?? '').trim();
-            const mode = String(row[1] ?? '').trim();
-            const rawData = row[2];
-            if (!expression) continue;
-            if (mode === 'pitch') {
-              const reading =
-                rawData && typeof rawData === 'object'
-                  ? String((rawData as { reading?: unknown }).reading ?? '').trim()
-                  : '';
-              const positions = extractPitchPositions(rawData);
-              if (positions.length > 0) {
-                hasPitch = true;
-                for (const pos of positions) {
-                  addMeta(expression, [reading, 'p', pos]);
-                }
-                metaCount += 1;
+      const rawText = await reader!.readText(bankName);
+      const rows = JSON.parse(rawText) as unknown[];
+      if (Array.isArray(rows)) {
+        for (let rIdx = 0; rIdx < rows.length; rIdx += 1) {
+          const row = rows[rIdx];
+          if (!Array.isArray(row) || row.length < 3) continue;
+          const expression = String(row[0] ?? '').trim();
+          const mode = String(row[1] ?? '').trim();
+          const rawData = row[2];
+          if (!expression) continue;
+          if (mode === 'pitch') {
+            const reading =
+              rawData && typeof rawData === 'object'
+                ? String((rawData as { reading?: unknown }).reading ?? '').trim()
+                : '';
+            const positions = extractPitchPositions(rawData);
+            if (positions.length > 0) {
+              hasPitch = true;
+              for (const pos of positions) {
+                addMeta(expression, [reading, 'p', pos]);
               }
-            } else if (mode === 'freq') {
-              let reading = '';
-              let freqLabel: string | null = null;
-              if (rawData && typeof rawData === 'object' && 'reading' in rawData) {
-                reading = String((rawData as { reading?: unknown }).reading ?? '').trim();
-                freqLabel = parseFreqDisplay(
-                  (rawData as { frequency?: unknown }).frequency
-                );
-              } else {
-                freqLabel = parseFreqDisplay(rawData);
-              }
-              if (freqLabel) {
-                hasFreq = true;
-                addMeta(expression, [reading, 'f', freqLabel]);
-                metaCount += 1;
-              }
+              metaCount += 1;
+            }
+          } else if (mode === 'freq') {
+            let reading = '';
+            let freqLabel: string | null = null;
+            if (rawData && typeof rawData === 'object' && 'reading' in rawData) {
+              reading = String((rawData as { reading?: unknown }).reading ?? '').trim();
+              freqLabel = parseFreqDisplay(
+                (rawData as { frequency?: unknown }).frequency
+              );
+            } else {
+              freqLabel = parseFreqDisplay(rawData);
+            }
+            if (freqLabel) {
+              hasFreq = true;
+              addMeta(expression, [reading, 'f', freqLabel]);
+              metaCount += 1;
             }
           }
         }
-        await maybeYieldToUi(60);
       }
 
       const entries = Array.from(metaBuckets.entries());
       totalKeys += entries.length;
       metaBuckets.clear();
-      const pct = 10 + Math.round((doneBanks / Math.max(1, totalBanks)) * 80);
-      onProgress?.({
-        phase: 'parsing',
-        message: `Memproses metadata ${waveNames[waveNames.length - 1].split('/').pop()} (${doneBanks}/${totalBanks})...`,
-        pct,
-        entriesSoFar: termCount + metaCount,
-      });
       await mergeBucketsIntoStore(db, STORE_META, dictId, entries, 16, metaSeenKeys);
+      entries.length = 0;
+      await yieldToUi(16);
     }
+
+    // Drop zip buffer references before final metadata write & old dict cleanup.
+    reader = null;
+    jsZipFallback = null;
   } catch (err) {
     // Bersihkan data setengah jadi supaya tidak menumpuk di IndexedDB.
     try {
