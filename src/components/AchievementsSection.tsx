@@ -20,48 +20,48 @@ interface RarityTheme {
 const RARITY_THEMES: Record<AchievementRarity, RarityTheme> = {
   common: {
     label: 'Dasar',
-    ring: '#94a3b8',
-    plate: 'from-slate-200/80 to-slate-100/50 dark:from-slate-700/60 dark:to-slate-800/40',
+    ring: '#64748b',
+    plate: 'from-slate-600 to-slate-800',
     badgeText: 'text-slate-600 dark:text-slate-300',
-    badgeBg: 'bg-slate-100 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700',
+    badgeBg: 'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700',
     barColor: '#64748b',
-    glow: 'rgba(148, 163, 184, 0.16)',
+    glow: 'transparent',
   },
   uncommon: {
     label: 'Rutin',
     ring: '#10b981',
-    plate: 'from-emerald-100/90 to-teal-50/50 dark:from-emerald-900/45 dark:to-teal-950/30',
+    plate: 'from-emerald-500 to-teal-700',
     badgeText: 'text-emerald-700 dark:text-emerald-300',
-    badgeBg: 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800/70',
+    badgeBg: 'bg-emerald-50 dark:bg-emerald-950 border-emerald-200 dark:border-emerald-800',
     barColor: '#10b981',
-    glow: 'rgba(16, 185, 129, 0.20)',
+    glow: 'transparent',
   },
   rare: {
     label: 'Lanjutan',
     ring: '#0ea5e9',
-    plate: 'from-sky-100/90 to-blue-50/50 dark:from-sky-900/45 dark:to-blue-950/30',
+    plate: 'from-sky-500 to-indigo-700',
     badgeText: 'text-sky-700 dark:text-sky-300',
-    badgeBg: 'bg-sky-50 dark:bg-sky-950/60 border-sky-200 dark:border-sky-800/70',
+    badgeBg: 'bg-sky-50 dark:bg-sky-950 border-sky-200 dark:border-sky-800',
     barColor: '#0ea5e9',
-    glow: 'rgba(14, 165, 233, 0.22)',
+    glow: 'transparent',
   },
   epic: {
     label: 'Mahir',
     ring: '#f43f5e',
-    plate: 'from-rose-100/90 to-pink-50/50 dark:from-rose-900/45 dark:to-pink-950/30',
+    plate: 'from-rose-500 to-fuchsia-700',
     badgeText: 'text-rose-700 dark:text-rose-300',
-    badgeBg: 'bg-rose-50 dark:bg-rose-950/60 border-rose-200 dark:border-rose-800/70',
+    badgeBg: 'bg-rose-50 dark:bg-rose-950 border-rose-200 dark:border-rose-800',
     barColor: '#f43f5e',
-    glow: 'rgba(244, 63, 94, 0.22)',
+    glow: 'transparent',
   },
   legendary: {
     label: 'Master',
     ring: '#f59e0b',
-    plate: 'from-amber-100/95 to-yellow-50/60 dark:from-amber-900/50 dark:to-yellow-950/30',
-    badgeText: 'text-amber-800 dark:text-amber-300',
-    badgeBg: 'bg-amber-50 dark:bg-amber-950/60 border-amber-300/80 dark:border-amber-700/70',
+    plate: 'from-amber-400 to-orange-600',
+    badgeText: 'text-amber-700 dark:text-amber-300',
+    badgeBg: 'bg-amber-50 dark:bg-amber-950 border-amber-300 dark:border-amber-700',
     barColor: '#f59e0b',
-    glow: 'rgba(245, 158, 11, 0.28)',
+    glow: 'transparent',
   },
 };
 
@@ -365,7 +365,7 @@ export const AchievementsSection: React.FC<AchievementsSectionProps> = ({
         })}
       </div>
 
-      {/* Open Trophy Showcase Grid (no boxy cards — real sculpted medallions) */}
+      {/* Open Trophy Showcase Grid — solid full-logo circular medallions */}
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-x-5 gap-y-8 pt-2">
         {visible.map((ach) => {
           const theme = RARITY_THEMES[ach.rarity];
@@ -373,73 +373,72 @@ export const AchievementsSection: React.FC<AchievementsSectionProps> = ({
             <div
               key={ach.id}
               title={ach.description}
-              className={`group flex flex-col items-center text-center transition-all duration-200 ${
-                ach.unlocked
-                  ? 'hover:-translate-y-1'
-                  : 'opacity-70 hover:opacity-100'
+              className={`group flex flex-col items-center text-center transition-transform duration-200 ${
+                ach.unlocked ? 'hover:-translate-y-1' : ''
               }`}
             >
-              {/* Sculpted Circular Medallion */}
-              <div className="relative flex items-center justify-center">
-                {ach.unlocked && (
-                  <div
-                    className="absolute inset-0 rounded-full blur-xl opacity-45 group-hover:opacity-75 transition-opacity pointer-events-none"
-                    style={{ backgroundColor: theme.ring }}
+              {/* Solid Circular Medallion (no transparent halo blur) */}
+              <div className="relative flex items-center justify-center w-24 h-24">
+                {/* Inner solid full-size badge */}
+                <div
+                  className={`w-[86px] h-[86px] rounded-full flex items-center justify-center transition-transform duration-200 group-hover:scale-105 shadow-md ${
+                    ach.unlocked
+                      ? `bg-gradient-to-br ${theme.plate}`
+                      : 'bg-slate-200 dark:bg-slate-800 grayscale'
+                  }`}
+                >
+                  <FlatMedalIllustration
+                    icon={ach.icon}
+                    className={`w-16 h-16 drop-shadow-sm ${
+                      ach.unlocked ? '' : 'brightness-75'
+                    }`}
                   />
-                )}
-                {/* Progress ring framing the medal */}
+                </div>
+
+                {/* Tight progress ring hugging outer edge */}
                 <svg
                   viewBox="0 0 100 100"
-                  className="w-24 h-24 -rotate-90 drop-shadow-md"
+                  className="pointer-events-none absolute inset-0 w-24 h-24 -rotate-90"
                 >
                   <circle
                     cx="50"
                     cy="50"
-                    r="44"
+                    r="46"
                     fill="none"
                     stroke="currentColor"
-                    className="text-slate-300/60 dark:text-slate-800"
-                    strokeWidth="5"
+                    className="text-slate-300 dark:text-slate-700"
+                    strokeWidth="4"
                   />
                   <circle
                     cx="50"
                     cy="50"
-                    r="44"
+                    r="46"
                     fill="none"
-                    stroke={ach.unlocked ? theme.ring : 'var(--app-accent-primary, #38bdf8)'}
-                    strokeWidth="5"
+                    stroke={
+                      ach.unlocked
+                        ? theme.ring
+                        : 'var(--app-accent-primary, #38bdf8)'
+                    }
+                    strokeWidth="4"
                     strokeLinecap="round"
-                    strokeDasharray={2 * Math.PI * 44}
+                    strokeDasharray={2 * Math.PI * 46}
                     strokeDashoffset={
-                      2 * Math.PI * 44 * (1 - Math.min(100, Math.max(0, ach.progressPct)) / 100)
+                      2 *
+                      Math.PI *
+                      46 *
+                      (1 - Math.min(100, Math.max(0, ach.progressPct)) / 100)
                     }
                     className="transition-all duration-500"
                   />
                 </svg>
 
-                {/* Inner round emblem */}
-                <div
-                  style={
-                    ach.unlocked
-                      ? { borderColor: theme.ring }
-                      : undefined
-                  }
-                  className={`absolute w-[74px] h-[74px] rounded-full bg-gradient-to-br ${theme.plate} border-2 flex items-center justify-center transition-transform duration-200 group-hover:scale-105 ${
-                    ach.unlocked
-                      ? 'shadow-inner'
-                      : 'border-slate-300/50 dark:border-slate-700 grayscale-[0.9] opacity-75'
-                  }`}
-                >
-                  <FlatMedalIllustration icon={ach.icon} className="w-11 h-11" />
-                </div>
-
                 {/* Status pip */}
                 <span
                   style={ach.unlocked ? { backgroundColor: theme.ring } : undefined}
-                  className={`absolute bottom-0.5 right-1 w-6 h-6 rounded-full flex items-center justify-center ring-2 ring-white dark:ring-slate-950 shadow-sm ${
+                  className={`absolute bottom-0 right-0.5 w-6 h-6 rounded-full flex items-center justify-center ring-2 ring-white dark:ring-slate-950 shadow ${
                     ach.unlocked
                       ? 'text-white'
-                      : 'bg-slate-400 dark:bg-slate-700 text-white'
+                      : 'bg-slate-500 dark:bg-slate-600 text-white'
                   }`}
                 >
                   {ach.unlocked ? (
