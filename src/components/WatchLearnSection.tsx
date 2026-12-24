@@ -2630,14 +2630,14 @@ export const WatchLearnSection: React.FC = () => {
             </div>
           )}
 
-          {/* Category filter pills + Followed Channels (YouTube-style!) */}
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex flex-1 min-w-0 flex-wrap items-center gap-1.5">
+          {/* Category filter pills + Followed Channels (YouTube-style single row!) */}
+          <div className="flex items-center gap-2">
+            <div className="flex flex-1 min-w-0 flex-nowrap items-center gap-1.5 overflow-x-auto py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               <button
                 type="button"
                 onClick={() => handleLoadReadyCatalog(prefs.lang, true)}
-                title="50 video terverifikasi yang transkripnya sudah siap instan di semua perangkat"
-                className={`rounded-full px-3.5 py-1.5 text-xs font-bold border transition cursor-pointer ${
+                title="Video terverifikasi yang transkripnya sudah siap instan di semua perangkat"
+                className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-bold border transition cursor-pointer ${
                   activeCategory === 'Siap Instan'
                     ? 'bg-emerald-600 border-emerald-600 text-white shadow-sm'
                     : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-600 dark:text-emerald-300 hover:bg-emerald-500/20'
@@ -2650,7 +2650,7 @@ export const WatchLearnSection: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => void handleLoadMyFeed()}
-                  className={`rounded-full px-3.5 py-1.5 text-xs font-bold border transition cursor-pointer ${
+                  className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-bold border transition cursor-pointer ${
                     activeCategory === 'Untuk Kamu'
                       ? 'bg-amber-500 border-amber-500 text-slate-950 shadow-sm'
                       : 'bg-amber-500/10 border-amber-500/30 text-amber-600 dark:text-amber-300 hover:bg-amber-500/20'
@@ -2664,7 +2664,7 @@ export const WatchLearnSection: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => void handleLoadYtSubscriptions()}
-                    className={`rounded-full px-3.5 py-1.5 text-xs font-bold border transition cursor-pointer ${
+                    className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-bold border transition cursor-pointer ${
                       activeCategory === 'Subscriptions'
                         ? 'bg-red-600 border-red-600 text-white shadow-sm'
                         : 'bg-red-500/10 border-red-500/30 text-red-500 dark:text-red-400 hover:bg-red-500/20'
@@ -2675,7 +2675,7 @@ export const WatchLearnSection: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => void handleLoadYtLiked()}
-                    className={`rounded-full px-3.5 py-1.5 text-xs font-bold border transition cursor-pointer ${
+                    className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-bold border transition cursor-pointer ${
                       activeCategory === 'Disukai'
                         ? 'bg-red-600 border-red-600 text-white shadow-sm'
                         : 'bg-red-500/10 border-red-500/30 text-red-500 dark:text-red-400 hover:bg-red-500/20'
@@ -2686,7 +2686,7 @@ export const WatchLearnSection: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => void handleLoadYtPlaylists()}
-                    className={`rounded-full px-3.5 py-1.5 text-xs font-bold border transition cursor-pointer ${
+                    className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-bold border transition cursor-pointer ${
                       activeCategory === 'Playlist'
                         ? 'bg-red-600 border-red-600 text-white shadow-sm'
                         : 'bg-red-500/10 border-red-500/30 text-red-500 dark:text-red-400 hover:bg-red-500/20'
@@ -2709,7 +2709,7 @@ export const WatchLearnSection: React.FC = () => {
                         openHome: true,
                       });
                     }}
-                    className={`rounded-full px-3.5 py-1.5 text-xs font-bold border transition cursor-pointer ${
+                    className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-bold border transition cursor-pointer ${
                       isActive
                         ? 'bg-teal-600 border-teal-600 text-white shadow-sm'
                         : 'bg-slate-100 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-teal-500/50'
@@ -2720,7 +2720,7 @@ export const WatchLearnSection: React.FC = () => {
                 );
               })}
               {browseQueryLabel && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-teal-500/15 border border-teal-500/30 px-3 py-1 text-xs font-semibold text-teal-600 dark:text-teal-300">
+                <span className="shrink-0 whitespace-nowrap inline-flex items-center gap-1 rounded-full bg-teal-500/15 border border-teal-500/30 px-3 py-1 text-[11px] font-semibold text-teal-600 dark:text-teal-300">
                   Hasil: &ldquo;{browseQueryLabel}&rdquo;
                 </span>
               )}
@@ -2730,7 +2730,7 @@ export const WatchLearnSection: React.FC = () => {
               disabled={searching}
               onClick={handleRefreshRandomFeed}
               title="Cari media acak lain seperti beranda YouTube"
-              className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-teal-500 disabled:opacity-60 cursor-pointer shrink-0 whitespace-nowrap mt-1.5"
+              className="inline-flex items-center gap-1 pl-2.5 py-1 border-l border-slate-200/70 dark:border-slate-700/70 text-[11px] font-semibold text-slate-500 hover:text-teal-500 disabled:opacity-60 cursor-pointer shrink-0 whitespace-nowrap"
             >
               <RotateCcw className={`w-3.5 h-3.5 ${searching ? 'animate-spin' : ''}`} />
               Muat ulang
