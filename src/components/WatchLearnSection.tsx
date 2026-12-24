@@ -4299,11 +4299,17 @@ export const WatchLearnSection: React.FC = () => {
         <div className="space-y-4">
           {/* Compact cozy Japanese dusk hero banner */}
           <div className="relative rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-950 min-h-[175px] sm:min-h-[205px] flex items-end p-4 sm:p-6">
-            <img
-              src={`${import.meta.env.BASE_URL}images/video-immersion-hero.jpg?v=4`}
-              alt="Philia Video Immersion Studio"
-              className="absolute inset-0 w-full h-full object-cover object-center"
-            />
+            <picture>
+              <source
+                media="(max-width: 639px)"
+                srcSet={`${import.meta.env.BASE_URL}images/video-immersion-hero-mobile.jpg?v=1`}
+              />
+              <img
+                src={`${import.meta.env.BASE_URL}images/video-immersion-hero.jpg?v=4`}
+                alt="Philia Video Immersion Studio"
+                className="absolute inset-0 w-full h-full object-cover object-[50%_55%] sm:object-center"
+              />
+            </picture>
             <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-slate-950/90 via-slate-950/60 to-slate-950/20" />
             <div className="relative z-10 w-full flex flex-col lg:flex-row lg:items-end justify-between gap-4">
               <div className="space-y-1.5 max-w-xl">
@@ -4892,11 +4898,17 @@ export const WatchLearnSection: React.FC = () => {
             ) : (
               /* Original Pinterest-inspired cozy Japanese dusk study hero stage */
               <div className="relative aspect-video w-full overflow-hidden bg-slate-950 flex flex-col items-center justify-end p-5 sm:p-8 text-center">
-                <img
-                  src={`${import.meta.env.BASE_URL}images/video-immersion-hero.jpg?v=4`}
-                  alt="Cozy Japanese evening study immersion scene"
-                  className="absolute inset-0 w-full h-full object-cover object-center scale-[1.01] transition-transform duration-700"
-                />
+                <picture>
+                  <source
+                    media="(max-width: 639px)"
+                    srcSet={`${import.meta.env.BASE_URL}images/video-immersion-hero-mobile.jpg?v=1`}
+                  />
+                  <img
+                    src={`${import.meta.env.BASE_URL}images/video-immersion-hero.jpg?v=4`}
+                    alt="Cozy Japanese evening study immersion scene"
+                    className="absolute inset-0 w-full h-full object-cover object-[50%_55%] sm:object-center scale-[1.01] transition-transform duration-700"
+                  />
+                </picture>
                 {/* Soft cinematic scrim for effortless text readability */}
                 <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/92 via-slate-950/50 to-slate-950/20" />
                 <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,transparent_25%,rgba(2,6,23,0.55)_100%)]" />
