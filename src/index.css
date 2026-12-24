@@ -685,7 +685,10 @@ html[data-theme="dark"] textarea::placeholder {
 }
 
 html[data-theme="dark"] :is(#root, [data-mobile-bottom-nav="true"], [data-mobile-drawer="true"]) .hover\:bg-slate-50:hover,
+html[data-theme="dark"] :is(#root, [data-mobile-bottom-nav="true"], [data-mobile-drawer="true"]) .hover\:bg-slate-50\/90:hover,
 html[data-theme="dark"] :is(#root, [data-mobile-bottom-nav="true"], [data-mobile-drawer="true"]) .hover\:bg-slate-100:hover,
+html[data-theme="dark"] :is(#root, [data-mobile-bottom-nav="true"], [data-mobile-drawer="true"]) .hover\:bg-slate-100\/90:hover,
+html[data-theme="dark"] :is(#root, [data-mobile-bottom-nav="true"], [data-mobile-drawer="true"]) .hover\:bg-slate-100\/80:hover,
 html[data-theme="dark"] :is(#root, [data-mobile-bottom-nav="true"], [data-mobile-drawer="true"]) .hover\:bg-slate-200:hover {
   background-color: rgba(var(--app-card-hover-rgb, 30, 45, 68), 0.74) !important;
   color: var(--app-ink-primary, #f3f7fc) !important;
