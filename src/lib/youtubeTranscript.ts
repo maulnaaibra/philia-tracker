@@ -339,23 +339,24 @@ function persistTransCache(): void {
   }
 }
 
-export async function translateTextToIndonesian(
-  text: string,
-  sourceLang: string = 'auto'
-): Promise<string | null> {
-  const clean = text.trim();
-  if (!clean) return null;
-  const normalizedLang = (sourceLang || 'auto').slice(0, 2).toLowerCase();
-  if (normalizedLang === 'id') return clean;
-  const cache = loadTransCache();
-  const cacheKey = `${normalizedLang}:${clean}`;
-  if (cache[cacheKey]) return cache[cacheKey];
+const JP_CHAR_RE = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff]/;
 
+function detectTranslateSourceLang(text: string, hint: string): string {
+  const norm = (hint || 'auto').slice(0, 2).toLowerCase();
+  if (JP_CHAR_RE.test(text)) return 'ja';
+  if (norm === 'ja' && !JP_CHAR_RE.test(text)) return 'auto';
+  return norm === 'id' ? 'id' : norm || 'auto';
+}
+
+async function fetchGoogleTranslateText(
+  text: string,
+  sl: string
+): Promise<string | null> {
   try {
     const url =
       'https://translate.googleapis.com/translate_a/single?client=gtx' +
-      `&sl=${encodeURIComponent(normalizedLang)}&tl=id&dt=t&q=${encodeURIComponent(clean)}`;
-    const res = await fetch(url);
+      `&sl=${encodeURIComponent(sl)}&tl=id&dt=t&q=${encodeURIComponent(text)}`;
+    const res = await fetch(url, { signal: AbortSignal.timeout?.(7000) });
     if (!res.ok) return null;
     const data = (await res.json()) as unknown;
     const first = Array.isArray(data) ? (data[0] as unknown) : null;
@@ -364,13 +365,54 @@ export async function translateTextToIndonesian(
       .map((chunk) => (Array.isArray(chunk) ? String(chunk[0] ?? '') : ''))
       .join('')
       .trim();
-    if (!out || out === clean) return null;
-    cache[cacheKey] = out;
-    persistTransCache();
+    return out && out !== text ? out : null;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchMyMemoryTranslateText(
+  text: string,
+  sl: string
+): Promise<string | null> {
+  try {
+    const pairSl = sl === 'auto' ? (JP_CHAR_RE.test(text) ? 'ja' : 'en') : sl;
+    const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(
+      text.slice(0, 480)
+    )}&langpair=${encodeURIComponent(`${pairSl}|id`)}`;
+    const res = await fetch(url, { signal: AbortSignal.timeout?.(7000) });
+    if (!res.ok) return null;
+    const data = (await res.json()) as {
+      responseData?: { translatedText?: string };
+      responseStatus?: number;
+    };
+    const out = String(data?.responseData?.translatedText || '').trim();
+    if (!out || out === text || /MYMEMORY WARNING/i.test(out)) return null;
     return out;
   } catch {
     return null;
   }
+}
+
+export async function translateTextToIndonesian(
+  text: string,
+  sourceLang: string = 'auto'
+): Promise<string | null> {
+  const clean = text.trim();
+  if (!clean) return null;
+  const normalizedLang = detectTranslateSourceLang(clean, sourceLang);
+  if (normalizedLang === 'id') return clean;
+  const cache = loadTransCache();
+  const cacheKey = `${normalizedLang}:${clean}`;
+  if (cache[cacheKey]) return cache[cacheKey];
+
+  const out =
+    (await fetchGoogleTranslateText(clean, normalizedLang)) ||
+    (await fetchMyMemoryTranslateText(clean, normalizedLang));
+  if (!out) return null;
+  cache[cacheKey] = out;
+  persistTransCache();
+  return out;
 }
 
 /** Terjemahkan sekumpulan kalimat sekaligus memakai pemisah baris. */
@@ -379,7 +421,8 @@ export async function translateBatchToIndonesian(
   sourceLang: string = 'auto'
 ): Promise<Array<string | null>> {
   if (texts.length === 0) return [];
-  const normalizedLang = (sourceLang || 'auto').slice(0, 2).toLowerCase();
+  const sample = texts.find((t) => t.trim()) || '';
+  const normalizedLang = detectTranslateSourceLang(sample, sourceLang);
   if (normalizedLang === 'id') return texts;
   const cache = loadTransCache();
   const results: Array<string | null> = texts.map(
@@ -396,32 +439,38 @@ export async function translateBatchToIndonesian(
     const url =
       'https://translate.googleapis.com/translate_a/single?client=gtx' +
       `&sl=${encodeURIComponent(normalizedLang)}&tl=id&dt=t&q=${encodeURIComponent(joined)}`;
-    const res = await fetch(url);
-    if (!res.ok) return results;
-    const data = (await res.json()) as unknown;
-    const first = Array.isArray(data) ? (data[0] as unknown) : null;
-    if (!Array.isArray(first)) return results;
-    const translatedJoined = (first as Array<Array<unknown>>)
-      .map((chunk) => (Array.isArray(chunk) ? String(chunk[0] ?? '') : ''))
-      .join('');
-    const lines = translatedJoined.split('\n');
-    if (lines.length === missingIdx.length) {
-      for (let k = 0; k < missingIdx.length; k += 1) {
-        const idx = missingIdx[k];
-        const out = (lines[k] || '').trim();
-        if (out) {
-          results[idx] = out;
-          cache[`${normalizedLang}:${texts[idx].trim()}`] = out;
+    const res = await fetch(url, { signal: AbortSignal.timeout?.(9000) });
+    if (res.ok) {
+      const data = (await res.json()) as unknown;
+      const first = Array.isArray(data) ? (data[0] as unknown) : null;
+      if (Array.isArray(first)) {
+        const translatedJoined = (first as Array<Array<unknown>>)
+          .map((chunk) => (Array.isArray(chunk) ? String(chunk[0] ?? '') : ''))
+          .join('');
+        const lines = translatedJoined.split('\n');
+        if (lines.length === missingIdx.length) {
+          let filled = 0;
+          for (let k = 0; k < missingIdx.length; k += 1) {
+            const idx = missingIdx[k];
+            const out = (lines[k] || '').trim();
+            if (out && out !== texts[idx].trim()) {
+              results[idx] = out;
+              cache[`${normalizedLang}:${texts[idx].trim()}`] = out;
+              filled += 1;
+            }
+          }
+          if (filled > 0) {
+            persistTransCache();
+            return results;
+          }
         }
       }
-      persistTransCache();
-      return results;
     }
   } catch {
     // fallback per item below
   }
 
-  for (const idx of missingIdx.slice(0, 6)) {
+  for (const idx of missingIdx.slice(0, 8)) {
     results[idx] = await translateTextToIndonesian(texts[idx], normalizedLang);
   }
   return results;

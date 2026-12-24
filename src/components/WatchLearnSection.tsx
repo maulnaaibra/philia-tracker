@@ -507,6 +507,7 @@ export const WatchLearnSection: React.FC = () => {
   const transcriptScrollRef = useRef<HTMLDivElement | null>(null);
   const lastSavedSecRef = useRef<number>(0);
   const lastCueIdxRef = useRef<number>(-1);
+  const pauseCooldownRef = useRef<number>(0);
   const practiceTimerRef = useRef<number | null>(null);
   const autoTransKeyRef = useRef<string>('');
   const activeVideoIdRef = useRef<string>('');
@@ -842,16 +843,29 @@ export const WatchLearnSection: React.FC = () => {
 
   useEffect(() => {
     if (!activeVideo || !isPlaying) return;
+    const now = Date.now();
     if (
       lastCueIdxRef.current >= 0 &&
       activeCueIndex !== lastCueIdxRef.current
     ) {
       const prevCue = activeVideo.cues[lastCueIdxRef.current];
-      if (prefs.repeatForever && prevCue) {
-        seekToSeconds(prevCue.startMs / 1000, true);
+      const movedForward = activeCueIndex > lastCueIdxRef.current;
+      if (prefs.repeatForever && prevCue && movedForward) {
+        if (now > pauseCooldownRef.current) {
+          pauseCooldownRef.current = now + 700;
+          seekToSeconds(prevCue.startMs / 1000, true);
+        }
         return;
       }
-      if (prefs.pausePerSentence) pausePlayback();
+      if (prefs.pausePerSentence && movedForward) {
+        // Ignore rapid iframe jitter right after resuming or pausing.
+        if (now > pauseCooldownRef.current) {
+          pauseCooldownRef.current = now + 900;
+          lastCueIdxRef.current = activeCueIndex;
+          pausePlayback();
+        }
+        return;
+      }
     }
     lastCueIdxRef.current = activeCueIndex;
   }, [
@@ -3895,11 +3909,16 @@ export const WatchLearnSection: React.FC = () => {
                   <button
                     key={key}
                     type="button"
-                    onClick={() =>
+                    onClick={() => {
+                      const nextVal = !active;
+                      if (key === 'showTranslation' && nextVal) {
+                        // Allow auto-batch translator to retry if previous run failed (e.g. mobile network)
+                        autoTransKeyRef.current = '';
+                      }
                       updatePrefs({
-                        [key]: !active,
-                      } as Partial<WatchLearnPrefs>)
-                    }
+                        [key]: nextVal,
+                      } as Partial<WatchLearnPrefs>);
+                    }}
                     style={
                       active
                         ? {
