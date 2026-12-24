@@ -210,6 +210,45 @@ function shuffleArray<T>(items: T[]): T[] {
   return copy;
 }
 
+const JP_SCRIPT_RE = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff]/;
+const OTHER_NON_LATIN_RE =
+  /[\u0400-\u04ff\u0600-\u06ff\u0900-\u097f\u0b80-\u0bff\u0e00-\u0e7f\uac00-\ud7af]/;
+const JP_MARKER_RE =
+  /\b(japanese\s*listening|japanese\s*podcast|learn\s*japanese|study\s*japanese|speak\s*japanese|easy\s*japanese|bite\s*size\s*japanese|miku\s*real\s*japanese|japanese\s*with\s*shun|yuyu|nihongo|jlpt|kanji|hiragana|katakana|genki|minna\s*no\s*nihongo|radwimps|back\s*number|yoasobi|kenshi\s*yonezu|aimyon|ado|king\s*gnu|j-?pop|vocaloid|nhk)\b/i;
+const EN_NOISE_REGION_RE =
+  /\b(tamil|hindi|telugu|malayalam|kannada|punjabi|bengali|urdu|tagalog|bahasa\s*indonesia|sub\s*indo|berita\s*terbaru|vlog\s*indonesia|malay)\b/i;
+
+function isJapaneseMedia(title?: string, channel?: string): boolean {
+  const t = title || '';
+  const c = channel || '';
+  return (
+    JP_SCRIPT_RE.test(t) ||
+    JP_SCRIPT_RE.test(c) ||
+    JP_MARKER_RE.test(t) ||
+    JP_MARKER_RE.test(c)
+  );
+}
+
+function matchesTargetLanguage(
+  item: { title?: string; channel?: string; author?: string; languageCode?: string },
+  targetLang: WatchLearnPrefs['lang']
+): boolean {
+  const title = item.title || '';
+  const channel = item.channel || item.author || '';
+  const code = (item.languageCode || '').toLowerCase();
+  if (targetLang === 'en') {
+    if (code.startsWith('ja')) return false;
+    if (isJapaneseMedia(title, channel)) return false;
+    if (OTHER_NON_LATIN_RE.test(title)) return false;
+    if (EN_NOISE_REGION_RE.test(title)) return false;
+    return true;
+  }
+  // targetLang === 'ja'
+  if (code.startsWith('en') && !JP_SCRIPT_RE.test(title)) return false;
+  if (OTHER_NON_LATIN_RE.test(title) && !JP_SCRIPT_RE.test(title)) return false;
+  return isJapaneseMedia(title, channel);
+}
+
 const VOCAB_BADGE: Record<VocabStatus, { label: string; className: string }> = {
   new: {
     label: 'Baru',
@@ -1324,9 +1363,13 @@ export const WatchLearnSection: React.FC = () => {
       if (opts?.openHome !== false) setBrowseMode(true);
       try {
         const page = await searchYouTubePageViaCompanion(q, prefs.lang);
-        setSearchResults(opts?.shuffle ? shuffleArray(page.items) : page.items);
+        const filtered = opts?.categoryLabel
+          ? page.items.filter((it) => matchesTargetLanguage(it, prefs.lang))
+          : page.items;
+        const finalItems = filtered.length > 0 ? filtered : page.items;
+        setSearchResults(opts?.shuffle ? shuffleArray(finalItems) : finalItems);
         setSearchContinuation(page.continuation);
-        if (page.items.length === 0 && !opts?.silent) {
+        if (finalItems.length === 0 && !opts?.silent) {
           toast('Video tidak ditemukan.');
         }
       } catch {
@@ -1397,11 +1440,15 @@ export const WatchLearnSection: React.FC = () => {
   }, []);
 
   const handleLoadMyFeed = useCallback(async (opts?: { shuffle?: boolean }) => {
+    const langFavs = favChannels.filter((ch) =>
+      prefs.lang === 'en' ? !isJapaneseMedia('', ch) : isJapaneseMedia('', ch)
+    );
+    const langHistoryAuthors = history
+      .filter((h) => matchesTargetLanguage(h, prefs.lang))
+      .map((h) => h.author || '')
+      .filter(Boolean);
     const personalSources = Array.from(
-      new Set([
-        ...favChannels.slice(0, 3),
-        ...history.map((h) => h.author || '').filter(Boolean),
-      ])
+      new Set([...langFavs.slice(0, 3), ...langHistoryAuthors])
     ).slice(0, 3);
     const pool = RANDOM_DISCOVERY_QUERIES_BY_LANG[prefs.lang];
     const candidates = pool.filter((q) => q !== lastRandomQueryRef.current);
@@ -1409,12 +1456,13 @@ export const WatchLearnSection: React.FC = () => {
       candidates[Math.floor(Math.random() * candidates.length)] || pool[0];
     lastRandomQueryRef.current = discoveryQuery;
 
-    // Blend personal channels/history with 1 fresh discovery topic so "Semua"
-    // acts like a real personalized YouTube home feed without an extra tab.
+    // Blend lang-matched channels/history with fresh discovery topics so "Semua"
+    // stays strictly in the selected language (JP or EN).
+    const extraDiscovery = pool.find((q) => q !== discoveryQuery) || discoveryQuery;
     const queries =
       personalSources.length > 0
         ? [...personalSources, discoveryQuery]
-        : [discoveryQuery];
+        : [discoveryQuery, extraDiscovery];
 
     setSearching(true);
     setBrowseError(null);
@@ -1435,7 +1483,11 @@ export const WatchLearnSection: React.FC = () => {
       for (let i = 0; i < maxLen; i += 1) {
         for (const list of batches) {
           const item = list[i];
-          if (item && !seen.has(item.videoId)) {
+          if (
+            item &&
+            !seen.has(item.videoId) &&
+            matchesTargetLanguage(item, prefs.lang)
+          ) {
             seen.add(item.videoId);
             merged.push(item);
           }
@@ -2883,14 +2935,19 @@ export const WatchLearnSection: React.FC = () => {
             </div>
           </div>
 
-          {/* Resume strip ("Lanjutkan menonton") */}
-          {history.length > 0 && (
-            <div className="space-y-2.5">
-              <div className="text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                Lanjutkan Menonton
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                {history.slice(0, 4).map((v) => (
+          {/* Resume strip ("Lanjutkan menonton") — filtered to active language */}
+          {(() => {
+            const langHistory = history
+              .filter((v) => matchesTargetLanguage(v, prefs.lang))
+              .slice(0, 4);
+            if (langHistory.length === 0) return null;
+            return (
+              <div className="space-y-2.5">
+                <div className="text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Lanjutkan Menonton
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  {langHistory.map((v) => (
                   <div
                     key={v.videoId}
                     onClick={() => handleOpenSavedVideo(v)}
@@ -2919,9 +2976,10 @@ export const WatchLearnSection: React.FC = () => {
                     </div>
                   </div>
                 ))}
+                </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           {/* Category filter pills + Followed Channels (YouTube-style single row!) */}
           <div className="flex items-center gap-2">
