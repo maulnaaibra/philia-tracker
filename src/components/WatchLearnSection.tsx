@@ -977,63 +977,48 @@ export const WatchLearnSection: React.FC = () => {
         const data =
           typeof event.data === 'string' ? JSON.parse(event.data) : event.data;
         if (data?.event === 'infoDelivery' && data.info) {
-          // When the official YT.Player instance is ready, its 100ms polling
-          // owns clock & state updates cleanly so both paths never fight.
-          if (ytPlayerReadyRef.current) return;
-          if (typeof data.info.currentTime === 'number') {
-            const rawSec = data.info.currentTime;
-            // Ignore bogus wall-clock skew from YouTube's currentTimeLastUpdated_
-            // (a skewed PC clock previously added +600ms permanently!). Cap at 0.12s
-            // and only apply while actively playing.
+          // ALWAYS feed raw un-extrapolated data.info.currentTime into our
+          // phase-locked media clock (www-widgetapi's getCurrentTime() adds up
+          // to +1s coarse extrapolation and swung +1.6s ahead to -0.8s behind
+          // in live NECm5Vy2UUo testing!).
+          if (typeof data.info.currentTime === 'number' && Number.isFinite(data.info.currentTime)) {
+            const rawSec = Math.max(0, data.info.currentTime);
             const rate = playbackRateRef.current;
             const playing = isPlayingRef.current;
-            const updatedAt = Number(data.info.currentTimeLastUpdated_);
-            const snapshotAgeSec =
-              playing &&
-              Number.isFinite(updatedAt) &&
-              updatedAt > 1_000_000_000
-                ? Math.min(0.12, Math.max(0, Date.now() / 1000 - updatedAt))
-                : 0;
-            const sec = Math.max(0, rawSec + snapshotAgeSec * rate);
             const nowWall = performance.now();
-            // Always record that YouTube is alive so the watchdog doesn't spam pings
-            // and the interpolation anchor stays fresh even when delta < 40ms.
             lastYtTickWallRef.current = nowWall;
-            const estNow =
-              syncAnchorRef.current.wallMs > 0
-                ? syncAnchorRef.current.mediaSec +
-                  ((nowWall - syncAnchorRef.current.wallMs) / 1000) * rate
-                : sec;
-            // Trust YouTube's real clock on BOTH forward and backward corrections
-            // (only suppress tiny < 40ms jitter while playing so highlights never drift ahead).
-            const delta = sec - estNow;
-            if (!playing || Math.abs(delta) >= 0.04) {
-              syncAnchorRef.current = {
-                mediaSec: sec,
-                wallMs: nowWall,
-              };
-              currentTimeRef.current = sec;
-              setCurrentTimeSec(sec);
+            const hasAnchor = syncAnchorRef.current.wallMs > 0;
+            const estNow = hasAnchor
+              ? syncAnchorRef.current.mediaSec +
+                ((nowWall - syncAnchorRef.current.wallMs) / 1000) * rate
+              : rawSec;
+            const drift = rawSec - estNow;
+            if (!playing || !hasAnchor || Math.abs(drift) > 0.65) {
+              syncAnchorRef.current = { mediaSec: rawSec, wallMs: nowWall };
+              currentTimeRef.current = rawSec;
+              setCurrentTimeSec(rawSec);
             } else {
-              syncAnchorRef.current = {
-                mediaSec: estNow,
-                wallMs: nowWall,
-              };
+              // Soft phase-lock nudge: converges tightly to real <video> time
+              // without snapping backward/forward or skipping intermediate words.
+              const corrected = Math.max(0, estNow + drift * 0.25);
+              syncAnchorRef.current = { mediaSec: corrected, wallMs: nowWall };
             }
             const vid = activeVideoRef.current;
-            if (vid && Math.abs(sec - lastSavedSecRef.current) >= 8) {
-              lastSavedSecRef.current = sec;
-              updateWatchProgress(vid.videoId, sec);
+            if (vid && Math.abs(rawSec - lastSavedSecRef.current) >= 8) {
+              lastSavedSecRef.current = rawSec;
+              updateWatchProgress(vid.videoId, rawSec);
             }
           }
-          if (typeof data.info.duration === 'number' && data.info.duration > 0) {
-            setVideoDurationSec(data.info.duration);
-          }
-          if (typeof data.info.playerState === 'number') {
-            ytPlayerStateRef.current = data.info.playerState;
-            const nowPlaying = data.info.playerState === 1;
-            isPlayingRef.current = nowPlaying;
-            setIsPlaying(nowPlaying);
+          if (!ytPlayerReadyRef.current) {
+            if (typeof data.info.duration === 'number' && data.info.duration > 0) {
+              setVideoDurationSec(data.info.duration);
+            }
+            if (typeof data.info.playerState === 'number') {
+              ytPlayerStateRef.current = data.info.playerState;
+              const nowPlaying = data.info.playerState === 1;
+              isPlayingRef.current = nowPlaying;
+              setIsPlaying(nowPlaying);
+            }
           }
         }
       } catch {
@@ -1207,8 +1192,9 @@ export const WatchLearnSection: React.FC = () => {
       }, 3500);
     }
 
-    // Poll player state, duration, and lightweight timestamp save every 250ms.
-    // (Frame-accurate cue & word transitions are driven by the rAF loop below.)
+    // Poll player state, duration, and fallback anchor every 250ms.
+    // Raw infoDelivery frames already feed our smooth PLL clock above;
+    // only consult getCurrentTime() when paused or if infoDelivery went quiet > 1.2s.
     const pollId = window.setInterval(() => {
       if (cancelled || (typeof document !== 'undefined' && document.hidden)) {
         return;
@@ -1226,19 +1212,37 @@ export const WatchLearnSection: React.FC = () => {
             setIsPlaying(playingNow);
           }
         }
-        const t = p.getCurrentTime?.();
-        if (typeof t === 'number' && Number.isFinite(t) && t >= 0) {
-          const nowWall = performance.now();
-          lastYtTickWallRef.current = nowWall;
-          syncAnchorRef.current = { mediaSec: t, wallMs: nowWall };
-          if (!isPlayingRef.current && Math.abs(t - currentTimeRef.current) >= 0.05) {
-            currentTimeRef.current = t;
-            setCurrentTimeSec(t);
-          }
-          const vid = activeVideoRef.current;
-          if (vid && Math.abs(t - lastSavedSecRef.current) >= 8) {
-            lastSavedSecRef.current = t;
-            updateWatchProgress(vid.videoId, t);
+        const nowWall = performance.now();
+        const rawQuietMs =
+          lastYtTickWallRef.current > 0
+            ? nowWall - lastYtTickWallRef.current
+            : Number.POSITIVE_INFINITY;
+        if (!isPlayingRef.current || rawQuietMs > 1200) {
+          const t = p.getCurrentTime?.();
+          if (typeof t === 'number' && Number.isFinite(t) && t >= 0) {
+            if (!isPlayingRef.current) {
+              syncAnchorRef.current = { mediaSec: t, wallMs: nowWall };
+              if (Math.abs(t - currentTimeRef.current) >= 0.05) {
+                currentTimeRef.current = t;
+                setCurrentTimeSec(t);
+              }
+            } else {
+              const est =
+                syncAnchorRef.current.wallMs > 0
+                  ? syncAnchorRef.current.mediaSec +
+                    ((nowWall - syncAnchorRef.current.wallMs) / 1000) *
+                      playbackRateRef.current
+                  : t;
+              const drift = t - est;
+              const nextAnchor =
+                Math.abs(drift) > 0.8 ? t : Math.max(0, est + drift * 0.25);
+              syncAnchorRef.current = { mediaSec: nextAnchor, wallMs: nowWall };
+            }
+            const vid = activeVideoRef.current;
+            if (vid && Math.abs(t - lastSavedSecRef.current) >= 8) {
+              lastSavedSecRef.current = t;
+              updateWatchProgress(vid.videoId, t);
+            }
           }
         }
         const dur = p.getDuration?.();
@@ -1265,11 +1269,16 @@ export const WatchLearnSection: React.FC = () => {
     };
   }, [activeVideo?.videoId, isEmbeddableYouTube, browseMode]);
 
-  // Event-driven rAF clock while playing: reads exact YT.Player.getCurrentTime()
-  // each frame (~16ms precision) and ONLY triggers a React render when the active
-  // cue index, active real-timed word index, or scrubber whole second changes.
+  // Smooth 60fps PLL rAF clock while playing: advances monotonically via
+  // performance.now() anchored to raw YouTube infoDelivery frames (soft-corrected
+  // in onMessage above). Eliminates www-widgetapi's 0.5-1.0s step jumps and
+  // +1.6s/-0.8s jitter, and ONLY re-renders when cue, word, or second changes.
   useEffect(() => {
     if (!isPlaying || !isEmbeddableYouTube || browseMode) return;
+    syncAnchorRef.current = {
+      mediaSec: currentTimeRef.current,
+      wallMs: performance.now(),
+    };
     let rafId = 0;
     let lastCueKey = -999;
     let lastWordKey = -999;
@@ -1278,21 +1287,20 @@ export const WatchLearnSection: React.FC = () => {
     const tick = () => {
       rafId = window.requestAnimationFrame(tick);
       if (typeof document !== 'undefined' && document.hidden) return;
-      if (!ytPlayerReadyRef.current || !ytPlayerRef.current) return;
-      let t = -1;
-      try {
-        const raw = ytPlayerRef.current.getCurrentTime?.();
-        if (typeof raw === 'number' && Number.isFinite(raw) && raw >= 0) {
-          t = raw;
-        }
-      } catch {
+      if (
+        ytPlayerStateRef.current === 0 ||
+        ytPlayerStateRef.current === 2 ||
+        ytPlayerStateRef.current === 3
+      ) {
+        syncAnchorRef.current.wallMs = performance.now();
         return;
       }
-      if (t < 0) return;
-
       const nowWall = performance.now();
-      lastYtTickWallRef.current = nowWall;
-      syncAnchorRef.current = { mediaSec: t, wallMs: nowWall };
+      const elapsed = Math.max(0, (nowWall - syncAnchorRef.current.wallMs) / 1000);
+      const t = Math.max(
+        0,
+        syncAnchorRef.current.mediaSec + elapsed * playbackRateRef.current
+      );
       currentTimeRef.current = t;
 
       const vid = activeVideoRef.current;
