@@ -3213,13 +3213,15 @@ export const WatchLearnSection: React.FC = () => {
                       · {activeCueIndex + 1}/{activeVideo.cues.length}
                     </span>
                     {hasWordTimings ? (
-                      <span
-                        title="Subtitle memiliki timestamp per-kata asli"
-                        className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-sans font-bold text-emerald-500 dark:text-emerald-300"
+                      <button
+                        type="button"
+                        onClick={() => setOptionsOpen(true)}
+                        title="Timestamp per kata aktif — klik untuk atur Geser Timing jika terasa sedikit maju/mundur"
+                        className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 px-2.5 py-0.5 text-[10px] font-sans font-bold text-emerald-500 dark:text-emerald-300 whitespace-nowrap cursor-pointer transition"
                       >
-                        <Sparkles className="w-2.5 h-2.5" />
+                        <Sparkles className="w-2.5 h-2.5 shrink-0" />
                         Sync Akurat
-                      </span>
+                      </button>
                     ) : (
                       !activeVideo.videoId.startsWith('local-') &&
                       (Boolean(AI_SYNC_WORKER_URL) ||
