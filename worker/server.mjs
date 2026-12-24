@@ -206,8 +206,13 @@ async function fetchCaptionsViaYtDlp(videoId, langPref) {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'philia-cap-'));
   try {
     const ytUrl = `https://www.youtube.com/watch?v=${videoId}`;
+    // Match exact language, -orig, regional codes, AND 11-char manual YouTube
+    // track IDs (e.g. en-eEY6OEpapPo, id-zBybV2B7RDk) while excluding 200+
+    // auto-translated tracks like ja-zh-HK-2ePwJfpMbiA.
     const subLangs =
-      langPref === 'en' ? 'en,en-orig,en-US,en-GB' : `${langPref},${langPref}-orig`;
+      langPref === 'en'
+        ? '^en(-orig|-US|-GB|-[A-Za-z0-9_]{11})?$,^id(-[A-Za-z0-9_]{11})?$'
+        : `^${langPref}(-orig|-JP|-[A-Za-z0-9_]{11})?$,^en(-orig|-US|-GB|-[A-Za-z0-9_]{11})?$,^id(-[A-Za-z0-9_]{11})?$`;
 
     await runCmd('yt-dlp', [
       '--no-playlist',
@@ -263,20 +268,69 @@ async function fetchCaptionsViaYtDlp(videoId, langPref) {
       };
     }
 
-    // Prefer exact langPref file over -orig / regional variants
-    const preferredOrder = [
-      `cap.${langPref}.json3`,
-      `cap.${langPref}-orig.json3`,
-      ...json3Files,
-    ];
-    const pickedFile = preferredOrder.find((name) => json3Files.includes(name));
+    const pickForLang = (code) => {
+      const exact = json3Files.find((f) => f === `cap.${code}.json3`);
+      if (exact) return exact;
+      const orig = json3Files.find((f) => f === `cap.${code}-orig.json3`);
+      if (orig) return orig;
+      return json3Files.find(
+        (f) => f.startsWith(`cap.${code}-`) && f.endsWith('.json3')
+      );
+    };
+
+    const candidateLangs =
+      langPref === 'en' ? ['en', 'id'] : [langPref, 'en', 'id'];
+    let pickedFile = null;
+    let pickedLang = langPref;
+    for (const code of candidateLangs) {
+      const found = pickForLang(code);
+      if (found) {
+        pickedFile = found;
+        pickedLang = code;
+        break;
+      }
+    }
+    if (!pickedFile) {
+      pickedFile = json3Files[0];
+    }
+
     const parsed = JSON.parse(
       fs.readFileSync(path.join(tmpDir, pickedFile), 'utf8')
     );
-    const cues = parseJson3ToCues(videoId, parsed);
+    let cues = parseJson3ToCues(videoId, parsed);
+
+    // Bonus: merge Indonesian human subtitles directly when available!
+    if (pickedLang !== 'id') {
+      const idFile = pickForLang('id');
+      if (idFile) {
+        try {
+          const idParsed = JSON.parse(
+            fs.readFileSync(path.join(tmpDir, idFile), 'utf8')
+          );
+          const idCues = parseJson3ToCues(videoId, idParsed);
+          if (idCues.length > 0) {
+            cues = cues.map((cue) => {
+              const cueEnd = cue.startMs + cue.durationMs;
+              const hits = idCues.filter((t) => {
+                const tEnd = t.startMs + t.durationMs;
+                return t.startMs < cueEnd && tEnd > cue.startMs;
+              });
+              if (hits.length === 0) return cue;
+              return {
+                ...cue,
+                translation: hits.map((h) => h.text).join(' '),
+              };
+            });
+          }
+        } catch {
+          // ignore optional id merge failure
+        }
+      }
+    }
+
     const manualSubs = infoJson?.subtitles || {};
     const hasManual = Object.keys(manualSubs).some(
-      (k) => k === langPref || k.startsWith(`${langPref}-`)
+      (k) => k === pickedLang || k.startsWith(`${pickedLang}-`)
     );
     const isAuto = !hasManual;
 
@@ -286,7 +340,7 @@ async function fetchCaptionsViaYtDlp(videoId, langPref) {
       title,
       author,
       durationSec,
-      languageCode: langPref,
+      languageCode: pickedLang,
       isAuto,
       availableTracks: [],
       cues,
