@@ -83,9 +83,11 @@ export const EpubMoeSearchPanel: React.FC<EpubMoeSearchPanelProps> = ({
         setResults([]);
         setTotal(0);
         setError(
-          err instanceof Error
-            ? `Pencarian Epub.moe gagal: ${err.message}`
-            : 'Pencarian Epub.moe gagal. Cek koneksi lalu coba lagi.'
+          err instanceof Error && /567|403|429/.test(err.message)
+            ? `Server epub.moe sedang membatasi akses otomatis (${err.message} — perlindungan TencentEdgeOne). Klik "Salin & Buka Epub.moe" untuk unduh manual di tab browser lalu unggah ke Philia Reader.`
+            : err instanceof Error
+              ? `Pencarian Epub.moe gagal: ${err.message}`
+              : 'Pencarian Epub.moe gagal. Cek koneksi lalu coba lagi.'
         );
       } finally {
         window.clearTimeout(timer);
@@ -248,14 +250,17 @@ export const EpubMoeSearchPanel: React.FC<EpubMoeSearchPanelProps> = ({
             >
               Coba Lagi
             </button>
-            <a
-              href="https://epub.moe/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 border border-white/15 text-[11px] font-bold inline-flex items-center gap-1"
+            <button
+              type="button"
+              onClick={async () => {
+                await copyTextToClipboard(query.trim() || initialQuery);
+                window.open('https://epub.moe/', '_blank', 'noopener,noreferrer');
+                toast.success('Judul disalin — tempel di kolom cari Epub.moe lalu unggah file .EPUB ke Philia Reader!');
+              }}
+              className="px-3 py-1.5 rounded-lg bg-white text-slate-950 hover:bg-slate-200 text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer"
             >
-              Buka Portal <ExternalLink className="w-3 h-3" />
-            </a>
+              Salin &amp; Buka Epub.moe <ExternalLink className="w-3 h-3" />
+            </button>
           </div>
         </div>
       ) : results.length === 0 ? (

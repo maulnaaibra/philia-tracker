@@ -43,12 +43,7 @@ import {
 import {
   getLastOpenedNovelKey,
   listStoredNovelBooks,
-  loadYatsuBookLinks,
-  normalizeYatsuUrl,
-  removeYatsuBookLink,
   requestPersistentLibraryStorage,
-  resolveYatsuUrl,
-  saveYatsuBookLink,
   setLastOpenedNovelKey,
   type StoredNovelSummary,
 } from '../lib/epubReaderStore';
@@ -178,9 +173,8 @@ function clearPendingEpisode() {
 }
 
 const SECTION_ORDER: CatalogSection[] = [
-  'Semua',
-  'Novels',
   'Anime',
+  'Novels',
   'Manga',
   'Visual Novels',
   'Video Games',
@@ -188,6 +182,7 @@ const SECTION_ORDER: CatalogSection[] = [
   'YouTube',
   'VTubers',
   'Podcasts',
+  'Semua',
 ];
 
 const DIFFICULTY_FILTERS: Array<{ id: DifficultyTier; label: string }> = [
@@ -232,13 +227,13 @@ interface MediaCatalogBrowserProps {
   onOpenLibrary?: () => void;
 }
 
-const CATALOG_SECTION_STORAGE_KEY = 'immersiontrack_catalog_section_v1';
+const CATALOG_SECTION_STORAGE_KEY = 'immersiontrack_catalog_section_v2';
 const CATALOG_TIER_STORAGE_KEY = 'immersiontrack_catalog_tier_v1';
 const CATALOG_DETAIL_ITEM_CACHE_KEY = 'immersiontrack_catalog_detail_item_v1';
 
 export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
   onStartMedia,
-  defaultSection = 'Semua',
+  defaultSection = 'Anime',
   pageSize: customPageSize,
   compact = false,
   initialSelectedTitle = null,
@@ -316,11 +311,6 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
     return map;
   }, [savedNovels]);
 
-  const [yatsuLinks, setYatsuLinks] = useState<Record<string, string>>(
-    loadYatsuBookLinks
-  );
-  const [yatsuInputDraft, setYatsuInputDraft] = useState('');
-
   const refreshStoredBooks = useCallback(async () => {
     const items = await listStoredNovelBooks();
     setSavedNovels(items);
@@ -337,7 +327,6 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
       if (pulled) {
         setWatchlistIds(loadUserWatchlist());
         setWatchedEpisodesMap(loadWatchedEpisodesMap());
-        setYatsuLinks(loadYatsuBookLinks());
         void refreshStoredBooks();
       }
     });
@@ -347,7 +336,6 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
     const syncLocalViews = () => {
       setWatchlistIds(loadUserWatchlist());
       setWatchedEpisodesMap(loadWatchedEpisodesMap());
-      setYatsuLinks(loadYatsuBookLinks());
       void refreshStoredBooks();
     };
     window.addEventListener(LIBRARY_DATA_CHANGED_EVENT, syncLocalViews);
@@ -368,14 +356,6 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
     }
     return null;
   }, [mediaIdFromUrl, allItems, liveResults, cachedLiveDetail]);
-
-  useEffect(() => {
-    if (!selectedDetail) {
-      setYatsuInputDraft('');
-      return;
-    }
-    setYatsuInputDraft(yatsuLinks[`catalog:${selectedDetail.id}`] ?? '');
-  }, [selectedDetail, yatsuLinks]);
 
   // Deep link dari profil / luar katalog: ?media=<id>&read=1 -> langsung buka Reader Philia.
   const readDeepLink = searchParams.get('read');
@@ -883,8 +863,6 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
 
     const novelStorageKey = `catalog:${selectedDetail.id}`;
     const hasSavedBook = Boolean(storedBooksMap[novelStorageKey]);
-    const linkedYatsuBookUrl = yatsuLinks[novelStorageKey];
-    const yatsuTargetUrl = resolveYatsuUrl(novelStorageKey, yatsuLinks);
 
     return (
       <div className="rounded-2xl sm:rounded-3xl bg-[#09090d] text-white overflow-hidden shadow-2xl border border-white/10 animate-fade-in">
@@ -1068,28 +1046,6 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
                           : 'Baca di Reader (Philia)'}
                       </span>
                     </button>
-
-                    <a
-                      href={yatsuTargetUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={() =>
-                        handleExternalLaunch(
-                          selectedDetail.title,
-                          'Yatsu Reader',
-                          selectedDetail.category,
-                          yatsuTargetUrl
-                        )
-                      }
-                      className="px-4 sm:px-5 py-2.5 sm:py-3 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-sky-200 font-bold text-xs sm:text-sm inline-flex items-center gap-2 transition cursor-pointer"
-                    >
-                      <ExternalLink className="w-4 h-4 shrink-0" />
-                      <span>
-                        {linkedYatsuBookUrl
-                          ? 'Baca di Yatsu (Langsung)'
-                          : 'Buka Yatsu Library'}
-                      </span>
-                    </a>
 
                     <a
                       href={novelOnlineUrl}
@@ -1339,7 +1295,7 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
                   selectedDetail.section === 'Drama & TV'
                     ? `Timeline Episode (${watchedEps.length}/${totalEpisodes || 12} Selesai)`
                     : dest.volumes && dest.volumes.length > 0
-                      ? `Timeline Volume Novel — Yatsu Reader (${dest.volumes.length} Volume)`
+                      ? `Timeline Volume Novel — Philia Reader (${dest.volumes.length} Volume)`
                       : 'Timeline & Sumber Immersion Langsung'}
                 </h2>
                 <p className="text-xs text-white/55 mt-0.5">
@@ -1442,75 +1398,6 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
               </div>
             )}
 
-            {/* Novel Yatsu Direct Book Link Connector */}
-            {isNovel && (
-              <div className="p-3.5 sm:p-4 rounded-2xl bg-sky-500/[0.08] border border-sky-400/25 space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="text-xs font-bold text-sky-200 flex items-center gap-1.5">
-                    <BookOpen className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-                    <span>
-                      Hubungkan Link Buku Yatsu (Opsional — agar tombol Yatsu
-                      langsung buka bukunya)
-                    </span>
-                  </div>
-                  {linkedYatsuBookUrl && (
-                    <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/35 text-[10px] font-bold text-emerald-300">
-                      ✓ Link Yatsu Terpasang
-                    </span>
-                  )}
-                </div>
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    const normalized = normalizeYatsuUrl(yatsuInputDraft);
-                    if (!normalized) {
-                      toast.error(
-                        'Tempel link buku dari Yatsu, misalnya https://app.yatsu.moe/b?id=...'
-                      );
-                      return;
-                    }
-                    const next = saveYatsuBookLink(novelStorageKey, normalized);
-                    setYatsuLinks(next);
-                    setYatsuInputDraft(normalized);
-                    scheduleCloudLibraryPush(user?.id);
-                    toast.success('Link buku Yatsu tersimpan!');
-                  }}
-                  className="flex flex-col sm:flex-row gap-2"
-                >
-                  <input
-                    type="text"
-                    value={yatsuInputDraft}
-                    onChange={(e) => setYatsuInputDraft(e.target.value)}
-                    placeholder="Tempel link / ID buku Yatsu..."
-                    className="flex-1 min-w-0 px-3 py-1.5 rounded-xl bg-black/30 border border-white/15 text-xs text-white placeholder:text-white/40 focus:outline-none focus:border-sky-400 text-ellipsis"
-                  />
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="submit"
-                      className="btn-crimson px-3.5 py-1.5 rounded-xl text-xs font-bold cursor-pointer"
-                    >
-                      Simpan Link
-                    </button>
-                    {linkedYatsuBookUrl && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const next = removeYatsuBookLink(novelStorageKey);
-                          setYatsuLinks(next);
-                          setYatsuInputDraft('');
-                          scheduleCloudLibraryPush(user?.id);
-                          toast.success('Link Yatsu dihapus.');
-                        }}
-                        className="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold text-white/80 cursor-pointer"
-                      >
-                        Hapus
-                      </button>
-                    )}
-                  </div>
-                </form>
-              </div>
-            )}
-
             {/* In-app Epub.moe search & direct EPUB download for novels */}
             {isNovel && (
               <EpubMoeSearchPanel
@@ -1521,13 +1408,12 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
               />
             )}
 
-            {/* Novel Philia / Yatsu Reader Volumes Timeline */}
+            {/* Novel Philia Reader Volumes Timeline */}
             {dest.volumes && dest.volumes.length > 0 && (
               <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
                 {dest.volumes.map((vol, idx) => {
                   const volKey = `vol:${vol.md5}`;
                   const volSaved = Boolean(storedBooksMap[volKey]);
-                  const volYatsuUrl = yatsuLinks[volKey] || yatsuTargetUrl;
                   return (
                     <div
                       key={vol.md5}
@@ -1573,22 +1459,6 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
                         >
                           <Download className="w-3 h-3" />
                           EPUB
-                        </a>
-                        <a
-                          href={volYatsuUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          onClick={() =>
-                            handleExternalLaunch(
-                              vol.title,
-                              'Yatsu Reader',
-                              selectedDetail.category,
-                              volYatsuUrl
-                            )
-                          }
-                          className="px-2.5 py-1.5 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/30 text-sky-200 text-xs font-bold inline-flex items-center gap-1"
-                        >
-                          Yatsu
                         </a>
                       </div>
                     </div>

@@ -183,7 +183,6 @@ export function getCatalogMediaDestinations(
     category === 'light_novel' ||
     category === 'book'
   ) {
-    const YATSU_LIBRARY_URL = 'https://app.yatsu.moe/library';
     const EPUB_PORTAL_URL = 'https://epub.moe/';
     const directEpubUrl = params.epubMoeMd5
       ? `https://epub.moe/books/${params.epubMoeMd5}/download`
@@ -263,12 +262,12 @@ export function getCatalogMediaDestinations(
 
     return {
       primary: {
-        label: 'Baca di Yatsu Reader',
-        shortLabel: 'Baca di Yatsu',
-        siteName: 'Yatsu Reader',
-        url: YATSU_LIBRARY_URL,
+        label: 'Baca di Philia Reader',
+        shortLabel: 'Philia Reader',
+        siteName: 'Philia Reader',
+        url: directEpubUrl || EPUB_PORTAL_URL,
         description:
-          'Langsung membuka Yatsu Reader Library (app.yatsu.moe/library) untuk membaca novel ini.',
+          'Baca novel langsung di Philia Reader bawaan (lengkap dengan Kamus Jitendex & Tanya AI).',
       },
       quickSecondary:
         isAozora && params.sourceUrl

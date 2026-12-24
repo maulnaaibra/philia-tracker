@@ -3841,7 +3841,7 @@ export const DashboardPage: React.FC = () => {
               )}
             </div>
             <MediaCatalogBrowser
-              defaultSection="Semua"
+              defaultSection="Anime"
               pageSize={12}
               initialSelectedTitle={initialCatalogTitle}
               onClearInitialSelected={() => setInitialCatalogTitle(null)}
