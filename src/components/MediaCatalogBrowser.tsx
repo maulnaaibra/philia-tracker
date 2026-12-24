@@ -73,7 +73,6 @@ import { MediaCover } from './MediaCover';
 import { EpubMoeSearchPanel } from './EpubMoeSearchPanel';
 import {
   copyTextToClipboard,
-  getEpubMoeDownloadUrl,
   stripRomajiParenthetical,
 } from '../lib/epubMoeSearch';
 import { getCategoryMeta, type PrimaryMediaCategory } from '../types';
@@ -752,10 +751,17 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
     }
   };
 
-  const scrollToEpubDownloadPanel = () => {
-    const panel = document.getElementById('epub-moe-download-panel');
-    if (panel) {
-      panel.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  const openOfficialEpubMoe = async (rawTitle: string) => {
+    const cleaned = stripRomajiParenthetical(rawTitle);
+    const copied = await copyTextToClipboard(cleaned);
+    window.open('https://epub.moe/', '_blank', 'noopener,noreferrer');
+    if (copied) {
+      toast.success(
+        `Judul 「${cleaned}」 disalin — tinggal tempel di Epub.moe lalu unggah .EPUB ke Philia Reader!`,
+        { duration: 4500 }
+      );
+    } else {
+      toast('Membuka Epub.moe resmi — salin & cari judul novelnya di sana.');
     }
   };
 
@@ -836,18 +842,8 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
             selectedDetail.title
           )}`;
 
-    const knownEpubMd5 =
-      selectedDetail.epubMoeMd5 || dest.volumes?.[0]?.md5 || null;
-    const primaryEpubDownloadUrl =
-      knownEpubMd5
-        ? selectedDetail.downloadUrl &&
-          /epub\.moe\/books\/.+\/download/i.test(selectedDetail.downloadUrl)
-          ? selectedDetail.downloadUrl
-          : getEpubMoeDownloadUrl({ md5: knownEpubMd5 })
-        : null;
-
     const downloadOrSecondaryLink = isNovel
-      ? primaryEpubDownloadUrl || 'https://epub.moe/'
+      ? 'https://epub.moe/'
       : dest.quickSecondary?.url ||
         dest.alternatives[0]?.url ||
         dest.primary.url;
@@ -1142,38 +1138,22 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
                 </button>
 
                 {isNovel ? (
-                  primaryEpubDownloadUrl ? (
-                    <a
-                      href={primaryEpubDownloadUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={() =>
-                        handleExternalLaunch(
-                          selectedDetail.title,
-                          'Epub.moe',
-                          selectedDetail.category,
-                          primaryEpubDownloadUrl
-                        )
-                      }
-                      className="px-5 py-3 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur-md border border-white/15 text-white text-sm font-bold inline-flex items-center gap-2 transition cursor-pointer"
-                    >
-                      <Download className="w-4 h-4" />
-                      <span>
-                        {dest.volumes && dest.volumes.length > 1
-                          ? 'Unduh EPUB Vol 1 (Epub.moe)'
-                          : 'Unduh EPUB (Epub.moe)'}
-                      </span>
-                    </a>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={scrollToEpubDownloadPanel}
-                      className="px-5 py-3 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur-md border border-white/15 text-white text-sm font-bold inline-flex items-center gap-2 transition cursor-pointer"
-                    >
-                      <Download className="w-4 h-4" />
-                      <span>Cari &amp; Unduh EPUB (Epub.moe)</span>
-                    </button>
-                  )
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void openOfficialEpubMoe(selectedDetail.title);
+                      handleExternalLaunch(
+                        selectedDetail.title,
+                        'Epub.moe',
+                        selectedDetail.category,
+                        'https://epub.moe/'
+                      );
+                    }}
+                    className="px-5 py-3 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur-md border border-white/15 text-white text-sm font-bold inline-flex items-center gap-2 transition cursor-pointer"
+                  >
+                    <Download className="w-4 h-4" />
+                    <span>Salin &amp; Buka Epub.moe</span>
+                  </button>
                 ) : (
                   <a
                     href={downloadOrSecondaryLink}
@@ -1450,16 +1430,15 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
                           <BookOpen className="w-3 h-3 text-slate-950" />
                           <span>{volSaved ? 'Lanjut Baca' : 'Baca'}</span>
                         </button>
-                        <a
-                          href={getEpubMoeDownloadUrl(vol)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          title="Unduh file EPUB volume ini langsung dari Epub.moe"
-                          className="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold inline-flex items-center gap-1"
+                        <button
+                          type="button"
+                          onClick={() => void openOfficialEpubMoe(vol.title)}
+                          title="Salin judul volume & buka Epub.moe resmi"
+                          className="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
                         >
                           <Download className="w-3 h-3" />
                           EPUB
-                        </a>
+                        </button>
                       </div>
                     </div>
                   );
@@ -1492,13 +1471,11 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
                 </a>
 
                 {dest.alternatives.map((alt) =>
-                  isNovel &&
-                  alt.siteName === 'Epub.moe' &&
-                  !/epub\.moe\/books\//i.test(alt.url) ? (
+                  isNovel && alt.siteName === 'Epub.moe' ? (
                     <button
                       key={alt.label}
                       type="button"
-                      onClick={scrollToEpubDownloadPanel}
+                      onClick={() => void openOfficialEpubMoe(selectedDetail.title)}
                       className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/10 text-white text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer"
                     >
                       <Download className="w-3.5 h-3.5 text-rose-400" />

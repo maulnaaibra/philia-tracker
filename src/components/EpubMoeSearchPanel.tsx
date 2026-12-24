@@ -10,7 +10,6 @@ import {
 import toast from 'react-hot-toast';
 import {
   copyTextToClipboard,
-  getEpubMoeDownloadUrl,
   getEpubMoeReaderUrl,
   searchEpubMoe,
   stripRomajiParenthetical,
@@ -118,53 +117,19 @@ export const EpubMoeSearchPanel: React.FC<EpubMoeSearchPanelProps> = ({
 
   const handleDownload = async (item: EpubMoeSearchResult) => {
     if (downloadingMd5) return;
-    const url = getEpubMoeDownloadUrl(item);
     setDownloadingMd5(item.md5);
     try {
-      const res = await fetch(url, {
-        method: 'GET',
-        credentials: 'omit',
-        cache: 'no-store',
-      });
-      if (!res.ok && res.status !== 206) {
-        throw new Error(`HTTP ${res.status}`);
+      const cleaned = stripRomajiParenthetical(item.title);
+      const copied = await copyTextToClipboard(cleaned);
+      window.open('https://epub.moe/', '_blank', 'noopener,noreferrer');
+      if (copied) {
+        toast.success(
+          `Judul 「${cleaned}」 disalin — tempel di Epub.moe resmi lalu unggah .EPUB ke Philia Reader!`,
+          { duration: 4500 }
+        );
+      } else {
+        toast('Membuka situs resmi Epub.moe...');
       }
-      const blob = await res.blob();
-      if (blob.size < 1024) {
-        throw new Error('File EPUB kosong / tidak valid.');
-      }
-      const cd = res.headers.get('content-disposition') || '';
-      const utf8Match = cd.match(/filename\*=UTF-8''([^;]+)/i);
-      const plainMatch = cd.match(/filename="?([^";]+)"?/i);
-      let fileName = `${item.title}.epub`;
-      try {
-        if (utf8Match?.[1]) {
-          fileName = decodeURIComponent(utf8Match[1]);
-        } else if (plainMatch?.[1]) {
-          fileName = plainMatch[1];
-        }
-      } catch {
-        // keep fallback filename
-      }
-      if (!/\.epub$/i.test(fileName)) {
-        fileName = `${fileName}.epub`;
-      }
-      fileName = fileName.replace(/[\\/:*?"<>|]/g, '_');
-      const objectUrl = URL.createObjectURL(blob);
-      const anchor = document.createElement('a');
-      anchor.href = objectUrl;
-      anchor.download = fileName;
-      anchor.style.display = 'none';
-      document.body.appendChild(anchor);
-      anchor.click();
-      document.body.removeChild(anchor);
-      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 30000);
-      toast.success(`EPUB 「${item.title}」 berhasil diunduh!`);
-    } catch {
-      // Fallback: biarkan browser membuka tautan download langsung
-      // (tetap berguna untuk browser yang memblokir fetch CORS).
-      window.location.assign(url);
-      toast('Membuka tautan unduhan EPUB...', { icon: '⬇️' });
     } finally {
       setDownloadingMd5(null);
     }

@@ -184,9 +184,6 @@ export function getCatalogMediaDestinations(
     category === 'book'
   ) {
     const EPUB_PORTAL_URL = 'https://epub.moe/';
-    const directEpubUrl = params.epubMoeMd5
-      ? `https://epub.moe/books/${params.epubMoeMd5}/download`
-      : null;
     const syosetuUrl = `https://yomou.syosetu.com/search.php?word=${q}`;
     const kakuyomuUrl = `https://kakuyomu.jp/search?q=${q}`;
     const isAozora = Boolean(params.sourceUrl?.includes('aozora.gr.jp'));
@@ -222,23 +219,14 @@ export function getCatalogMediaDestinations(
     }
 
     alternatives.push(
-      directEpubUrl
-        ? {
-            label: 'Unduh File .EPUB Langsung (Epub.moe)',
-            shortLabel: 'Epub.moe',
-            siteName: 'Epub.moe',
-            url: directEpubUrl,
-            description:
-              'Unduh file .EPUB langsung dari Epub.moe tanpa copy-paste.',
-          }
-        : {
-            label: 'Cari & Unduh EPUB di Panel Halaman Ini (Epub.moe)',
-            shortLabel: 'Epub.moe',
-            siteName: 'Epub.moe',
-            url: EPUB_PORTAL_URL,
-            description:
-              'Gunakan panel Cari & Unduh EPUB di halaman ini untuk mencari dan mengunduh file .EPUB.',
-          },
+      {
+        label: 'Salin Judul & Buka Epub.moe Resmi',
+        shortLabel: 'Epub.moe',
+        siteName: 'Epub.moe',
+        url: EPUB_PORTAL_URL,
+        description:
+          'Salin judul novel dan buka situs resmi Epub.moe untuk mencari & mengunduh .EPUB, lalu unggah ke Philia Reader.',
+      },
       {
         label: 'Cari di BookWalker JP',
         shortLabel: 'BookWalker JP',
@@ -265,7 +253,7 @@ export function getCatalogMediaDestinations(
         label: 'Baca di Philia Reader',
         shortLabel: 'Philia Reader',
         siteName: 'Philia Reader',
-        url: directEpubUrl || EPUB_PORTAL_URL,
+        url: EPUB_PORTAL_URL,
         description:
           'Baca novel langsung di Philia Reader bawaan (lengkap dengan Kamus Jitendex & Tanya AI).',
       },
@@ -279,15 +267,12 @@ export function getCatalogMediaDestinations(
               description: 'Buka teks sastra Jepang di Aozora Bunko.',
             }
           : {
-              label: directEpubUrl
-                ? 'Unduh EPUB Langsung (Epub.moe)'
-                : 'Cari & Unduh EPUB (Epub.moe)',
-              shortLabel: 'Unduh EPUB',
+              label: 'Salin Judul & Buka Epub.moe Resmi',
+              shortLabel: 'Buka Epub.moe',
               siteName: 'Epub.moe',
-              url: directEpubUrl || EPUB_PORTAL_URL,
-              description: directEpubUrl
-                ? 'Unduh file .EPUB langsung dari Epub.moe tanpa copy-paste.'
-                : 'Gunakan panel Cari & Unduh EPUB di halaman ini untuk mencari dan mengunduh file .EPUB.',
+              url: EPUB_PORTAL_URL,
+              description:
+                'Salin judul novel dan buka situs resmi Epub.moe untuk mencari & mengunduh .EPUB, lalu unggah ke Philia Reader.',
             },
       alternatives,
       volumes: params.epubMoeMd5 ? params.epubMoeVolumes : undefined,
