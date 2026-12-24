@@ -1458,6 +1458,97 @@ export const WatchLearnSection: React.FC = () => {
     }
   }, [browseMode, activeVideo]);
 
+  // Auto-log Video Immersion watch time to Supabase `immersion_logs`
+  // (Activity / History / Stats / Log Komunitas) with YouTube URL so real
+  // video thumbnails render automatically without duplicate 1-min spam rows.
+  const watchPlayedSecRef = useRef(0);
+  const watchLogIdRef = useRef<string | null>(null);
+  const watchLogVidRef = useRef<string | null>(null);
+  const watchLoggedMinRef = useRef(0);
+  const watchFlushingRef = useRef(false);
+
+  const flushWatchLog = useCallback(async (vid: SavedWatchVideo | null) => {
+    if (!vid || watchFlushingRef.current) return;
+    const totalMin = Math.floor(watchPlayedSecRef.current / 60);
+    if (totalMin < 1 || totalMin <= watchLoggedMinRef.current) return;
+    watchFlushingRef.current = true;
+    try {
+      const { data: userData } = await supabase.auth.getUser();
+      const userId = userData?.user?.id;
+      if (!userId) return;
+      const now = new Date();
+      const loggedDate = `${now.getFullYear()}-${String(
+        now.getMonth() + 1
+      ).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      const isLocal = vid.videoId.startsWith('local-');
+      const notes = isLocal
+        ? 'Video Immersion [app:philia]'
+        : `Video Immersion [app:philia] [site:youtube] https://www.youtube.com/watch?v=${vid.videoId}`;
+      const cleanTitle = (vid.title || `YouTube ${vid.videoId}`)
+        .replace(/^YouTube \([A-Za-z0-9_-]{11}\)$/, `YouTube ${vid.videoId}`)
+        .trim()
+        .slice(0, 180);
+
+      if (watchLogIdRef.current && watchLogVidRef.current === vid.videoId) {
+        await supabase
+          .from('immersion_logs')
+          .update({
+            duration_minutes: totalMin,
+            title: cleanTitle,
+            notes,
+          })
+          .eq('id', watchLogIdRef.current);
+      } else {
+        const { data: inserted } = await supabase
+          .from('immersion_logs')
+          .insert({
+            user_id: userId,
+            title: cleanTitle,
+            category: 'video',
+            duration_minutes: totalMin,
+            cards_mined: 0,
+            characters_read: 0,
+            logged_date: loggedDate,
+            notes,
+          })
+          .select('id')
+          .single();
+        if (inserted?.id) {
+          watchLogIdRef.current = String(inserted.id);
+          watchLogVidRef.current = vid.videoId;
+        }
+      }
+      watchLoggedMinRef.current = totalMin;
+    } catch {
+      // ignore transient network error; retry on next flush
+    } finally {
+      watchFlushingRef.current = false;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (watchLogVidRef.current && activeVideo?.videoId !== watchLogVidRef.current) {
+      watchPlayedSecRef.current = 0;
+      watchLogIdRef.current = null;
+      watchLogVidRef.current = null;
+      watchLoggedMinRef.current = 0;
+    }
+  }, [activeVideo?.videoId]);
+
+  useEffect(() => {
+    if (!isPlaying || !activeVideo) return;
+    const timer = window.setInterval(() => {
+      watchPlayedSecRef.current += 1;
+      if (watchPlayedSecRef.current >= 60 && watchPlayedSecRef.current % 60 === 0) {
+        void flushWatchLog(activeVideo);
+      }
+    }, 1000);
+    return () => {
+      window.clearInterval(timer);
+      void flushWatchLog(activeVideo);
+    };
+  }, [isPlaying, activeVideo, flushWatchLog]);
+
   // Clear stuck ytBusy spinner if iOS/mobile restores page from bfcache.
   useEffect(() => {
     const onPageShow = () => setYtBusy(false);

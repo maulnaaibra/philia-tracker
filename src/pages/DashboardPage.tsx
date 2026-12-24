@@ -450,6 +450,17 @@ export const DashboardPage: React.FC = () => {
     }
     return map;
   }, [logs]);
+  // Simpan notes asli (berisi URL YouTube / thumbnail bila ada) supaya MediaCover
+  // bisa menampilkan thumbnail video asli di Log Komunitas.
+  const ownLogNotesById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const log of logs) {
+      if (log.notes && /https?:\/\/|youtu\.be|youtube\.com|\[thumb:/i.test(log.notes)) {
+        map.set(log.id, log.notes);
+      }
+    }
+    return map;
+  }, [logs]);
   const [goals, setGoals] = useState<CustomGoal[]>(() =>
     loadUserGoals(user?.id ?? 'default')
   );
@@ -3693,7 +3704,10 @@ export const DashboardPage: React.FC = () => {
                       <MediaCover
                         title={item.title}
                         category={item.category}
-                        source={ownLogSourceById.get(item.id)}
+                        source={
+                          ownLogNotesById.get(item.id) ||
+                          ownLogSourceById.get(item.id)
+                        }
                         className="w-11 h-12 rounded-lg"
                       />
                       <div className="min-w-0 flex-1">
