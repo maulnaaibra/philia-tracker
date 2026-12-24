@@ -322,25 +322,25 @@ export const LeftSidebarNavigation: React.FC<LeftSidebarNavigationProps> = ({
     icon: React.ComponentType<{ className?: string }>;
     dot?: boolean;
   }> = [
+    { id: 'wrapped', label: 'Wrapped', icon: Sparkles, dot: true },
+    { id: 'profile', label: 'Profil', icon: User },
     {
       id: 'overview',
       label: 'Overview',
       icon: LayoutDashboard,
     },
-    { id: 'wrapped', label: 'Wrapped', icon: Sparkles, dot: true },
-    { id: 'leaderboard', label: 'Leaderboard', icon: Trophy },
-    { id: 'community', label: 'Community', icon: Globe },
     { id: 'feed', label: 'Feed', icon: Images },
     { id: 'exercise', label: 'Practice', icon: GraduationCap },
-    { id: 'profile', label: 'Profil', icon: User },
     { id: 'library', label: 'Library', icon: Library },
+    { id: 'watch', label: 'Video Immersion', icon: Clapperboard },
+    { id: 'leaderboard', label: 'Leaderboard', icon: Trophy },
+    { id: 'community', label: 'Community', icon: Globe },
     { id: 'catalog', label: 'Katalog', icon: Compass },
     { id: 'stats', label: 'Stats', icon: BarChart3 },
     { id: 'goals', label: 'Goals', icon: Target },
     { id: 'achievements', label: 'Achievements', icon: Award },
     { id: 'activity', label: 'Activity', icon: History },
     { id: 'texthooker', label: 'Texthooker', icon: Keyboard },
-    { id: 'watch', label: 'Video Immersion', icon: Clapperboard },
     { id: 'messages', label: 'Messages', icon: MessageSquare },
     {
       id: 'devices',
