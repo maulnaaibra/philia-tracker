@@ -114,8 +114,7 @@ import {
   fetchMyYouTubeSubscriptions,
   fetchPlaylistVideos,
   loadStoredYouTubeToken,
-  saveStoredYouTubeToken,
-  startYouTubeOAuth,
+  requestYouTubeAccessTokenPopup,
   type YouTubePlaylistItem,
   type YouTubeSubscriptionItem,
 } from '../lib/youtubeApi';
@@ -1410,40 +1409,31 @@ export const WatchLearnSection: React.FC = () => {
     });
   }, [activeCategory, handleLoadMyFeed, prefs.lang, handleSearchYouTube]);
 
-  // Capture Google OAuth provider_token when returning from "Hubungkan YouTube"
-  // and clear stuck ytBusy spinner when iOS/mobile restores page from bfcache.
+  // Clear stuck ytBusy spinner if iOS/mobile restores page from bfcache.
   useEffect(() => {
     const onPageShow = () => setYtBusy(false);
     window.addEventListener('pageshow', onPageShow);
-    supabase.auth.getSession().then(({ data }) => {
-      if (data.session?.provider_token) {
-        saveStoredYouTubeToken(data.session.provider_token);
-        setYtToken(data.session.provider_token);
-      }
-    });
-    const { data: sub } = supabase.auth.onAuthStateChange((_ev, session) => {
-      if (session?.provider_token) {
-        saveStoredYouTubeToken(session.provider_token);
-        setYtToken(session.provider_token);
-      }
-    });
     return () => {
       window.removeEventListener('pageshow', onPageShow);
-      sub.subscription.unsubscribe();
     };
   }, []);
 
   const handleConnectYouTube = useCallback(async () => {
     setYtBusy(true);
     try {
-      await startYouTubeOAuth();
+      const token = await requestYouTubeAccessTokenPopup();
+      setYtToken(token);
+      toast.success('YouTube terhubung! Akun Philia kamu tetap sama.');
     } catch (err) {
-      setYtBusy(false);
-      toast.error(
+      const msg =
         err instanceof Error
           ? err.message
-          : 'Gagal memulai login Google YouTube.'
-      );
+          : 'Gagal menghubungkan akun YouTube.';
+      if (!/ditutup/i.test(msg)) {
+        toast.error(msg);
+      }
+    } finally {
+      setYtBusy(false);
     }
   }, []);
 

@@ -2,7 +2,85 @@ import { isSupabaseConfigured, supabase } from './supabase';
 import type { YouTubeSearchResult } from './youtubeTranscript';
 
 const YT_TOKEN_KEY = 'philia_yt_oauth_token_v1';
+const YT_TOKEN_EXP_KEY = 'philia_yt_oauth_exp_v1';
 const YT_RETURN_FLAG_KEY = 'philia_yt_oauth_return_watch_v1';
+// Public Google OAuth 2.0 Web Client ID (project top-virtue-518615-m7).
+// Client IDs are public identifiers for Google Identity Services popups;
+// Client Secret stays strictly on Supabase Auth / server side.
+const DEFAULT_GOOGLE_YOUTUBE_CLIENT_ID =
+  '451394348597-u33jll734u066tgh4c29e6995qmn520o.apps.googleusercontent.com';
+const GIS_SCRIPT_SRC = 'https://accounts.google.com/gsi/client';
+
+interface GisTokenResponse {
+  access_token?: string;
+  expires_in?: number;
+  error?: string;
+  error_description?: string;
+}
+
+interface GisTokenClient {
+  requestAccessToken: (opts?: { prompt?: string }) => void;
+}
+
+interface GisWindow {
+  google?: {
+    accounts?: {
+      oauth2?: {
+        initTokenClient: (config: {
+          client_id: string;
+          scope: string;
+          prompt?: string;
+          callback: (resp: GisTokenResponse) => void;
+          error_callback?: (err: { type?: string; message?: string }) => void;
+        }) => GisTokenClient;
+      };
+    };
+  };
+}
+
+let gisLoadPromise: Promise<void> | null = null;
+
+function loadGoogleIdentityScript(): Promise<void> {
+  if (typeof window === 'undefined') {
+    return Promise.reject(new Error('Browser tidak tersedia.'));
+  }
+  if ((window as GisWindow).google?.accounts?.oauth2) {
+    return Promise.resolve();
+  }
+  if (gisLoadPromise) return gisLoadPromise;
+  gisLoadPromise = new Promise<void>((resolve, reject) => {
+    const existing = document.querySelector<HTMLScriptElement>(
+      `script[src="${GIS_SCRIPT_SRC}"]`
+    );
+    if (existing) {
+      existing.addEventListener('load', () => resolve(), { once: true });
+      existing.addEventListener(
+        'error',
+        () => {
+          gisLoadPromise = null;
+          reject(new Error('Gagal memuat Google Identity Services.'));
+        },
+        { once: true }
+      );
+      return;
+    }
+    const script = document.createElement('script');
+    script.src = GIS_SCRIPT_SRC;
+    script.async = true;
+    script.defer = true;
+    script.onload = () => resolve();
+    script.onerror = () => {
+      gisLoadPromise = null;
+      reject(
+        new Error(
+          'Gagal memuat skrip login Google (cek koneksi / adblocker).'
+        )
+      );
+    };
+    document.head.appendChild(script);
+  });
+  return gisLoadPromise;
+}
 
 export interface YouTubeSubscriptionItem {
   channelId: string;
@@ -19,17 +97,36 @@ export interface YouTubePlaylistItem {
 
 export function loadStoredYouTubeToken(): string {
   try {
-    return sessionStorage.getItem(YT_TOKEN_KEY) || '';
+    const token = sessionStorage.getItem(YT_TOKEN_KEY) || '';
+    if (!token) return '';
+    const expRaw = Number(sessionStorage.getItem(YT_TOKEN_EXP_KEY) || '0');
+    if (expRaw > 0 && Date.now() >= expRaw) {
+      sessionStorage.removeItem(YT_TOKEN_KEY);
+      sessionStorage.removeItem(YT_TOKEN_EXP_KEY);
+      return '';
+    }
+    return token;
   } catch {
     return '';
   }
 }
 
-export function saveStoredYouTubeToken(token: string): void {
+export function saveStoredYouTubeToken(
+  token: string,
+  expiresInSec = 3500
+): void {
   try {
     const clean = token.trim();
-    if (clean) sessionStorage.setItem(YT_TOKEN_KEY, clean);
-    else sessionStorage.removeItem(YT_TOKEN_KEY);
+    if (clean) {
+      sessionStorage.setItem(YT_TOKEN_KEY, clean);
+      sessionStorage.setItem(
+        YT_TOKEN_EXP_KEY,
+        String(Date.now() + Math.max(60, expiresInSec - 60) * 1000)
+      );
+    } else {
+      sessionStorage.removeItem(YT_TOKEN_KEY);
+      sessionStorage.removeItem(YT_TOKEN_EXP_KEY);
+    }
   } catch {
     // ignore
   }
@@ -50,6 +147,79 @@ export function consumeReturnToWatchFlag(): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * Request a standalone YouTube read-only OAuth access token via Google Identity
+ * Services popup. Does NOT call supabase.auth.signInWithOAuth, so the user's
+ * current Philia Tracker account (Discord / email / another Google account)
+ * never gets switched or signed out.
+ */
+export async function requestYouTubeAccessTokenPopup(): Promise<string> {
+  const clientId = (
+    (import.meta.env.VITE_GOOGLE_YOUTUBE_CLIENT_ID as string | undefined) ||
+    DEFAULT_GOOGLE_YOUTUBE_CLIENT_ID
+  ).trim();
+  if (!clientId) {
+    throw new Error('Google OAuth Client ID belum dikonfigurasi.');
+  }
+  await loadGoogleIdentityScript();
+  const oauth2 = (window as GisWindow).google?.accounts?.oauth2;
+  if (!oauth2) {
+    throw new Error('Google OAuth popup tidak tersedia di browser ini.');
+  }
+
+  return new Promise<string>((resolve, reject) => {
+    let settled = false;
+    const finish = (fn: () => void) => {
+      if (settled) return;
+      settled = true;
+      fn();
+    };
+    const tokenClient = oauth2.initTokenClient({
+      client_id: clientId,
+      scope: 'https://www.googleapis.com/auth/youtube.readonly',
+      prompt: 'select_account',
+      callback: (resp) => {
+        if (resp.error || !resp.access_token) {
+          finish(() =>
+            reject(
+              new Error(
+                resp.error_description ||
+                  resp.error ||
+                  'Izin YouTube tidak diberikan.'
+              )
+            )
+          );
+          return;
+        }
+        saveStoredYouTubeToken(resp.access_token, resp.expires_in ?? 3600);
+        finish(() => resolve(resp.access_token!));
+      },
+      error_callback: (err) => {
+        if (err.type === 'popup_closed') {
+          finish(() => reject(new Error('Popup login YouTube ditutup.')));
+          return;
+        }
+        if (err.type === 'popup_failed_to_open') {
+          finish(() =>
+            reject(
+              new Error(
+                'Popup login diblokir browser. Izinkan popup untuk situs ini lalu coba lagi.'
+              )
+            )
+          );
+          return;
+        }
+        finish(() =>
+          reject(
+            new Error(err.message || 'Gagal membuka popup login Google YouTube.')
+          )
+        );
+      },
+    });
+    tokenClient.requestAccessToken({ prompt: 'select_account' });
+  });
 }
 
 export async function startYouTubeOAuth(): Promise<void> {
@@ -107,6 +277,7 @@ async function ytApiFetch<T>(
       (reason === 'accessNotConfigured' ||
         /not been used|disabled/i.test(body?.error?.message || ''))
     ) {
+      clearStoredYouTubeToken();
       const rawMsg = body?.error?.message || '';
       const projMatch = rawMsg.match(/project\s+(\d+)/i);
       const projectHint = projMatch
