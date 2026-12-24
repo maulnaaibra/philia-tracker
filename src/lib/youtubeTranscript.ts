@@ -356,39 +356,102 @@ function detectTranslateSourceLang(text: string, hint: string): string {
   return norm === 'id' ? 'id' : norm || 'auto';
 }
 
+const endpointBlockedUntil: Record<string, number> = {};
+const RATE_LIMIT_COOLDOWN_MS = 60_000;
+
+function isEndpointAvailable(key: string): boolean {
+  return Date.now() >= (endpointBlockedUntil[key] || 0);
+}
+
+function blockEndpoint(key: string, ms = RATE_LIMIT_COOLDOWN_MS): void {
+  endpointBlockedUntil[key] = Date.now() + ms;
+}
+
+type TranslateProviderResult =
+  | { status: 'ok'; text: string }
+  | { status: 'rate_limited' }
+  | { status: 'error' };
+
+async function callTranslateProvider(
+  provider: 'clients5' | 'at' | 'gtx',
+  text: string,
+  sl: string
+): Promise<TranslateProviderResult> {
+  if (!isEndpointAvailable(provider)) return { status: 'rate_limited' };
+  const encSl = encodeURIComponent(sl);
+  const encQ = encodeURIComponent(text);
+  const url =
+    provider === 'clients5'
+      ? `https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=${encSl}&tl=id&q=${encQ}`
+      : provider === 'at'
+        ? `https://translate.googleapis.com/translate_a/single?client=at&sl=${encSl}&tl=id&dt=t&q=${encQ}`
+        : `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encSl}&tl=id&dt=t&q=${encQ}`;
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout?.(7000) });
+    if (res.status === 429 || res.status === 403) {
+      blockEndpoint(provider);
+      return { status: 'rate_limited' };
+    }
+    if (!res.ok) return { status: 'error' };
+    const data = (await res.json()) as unknown;
+    let out = '';
+    if (provider === 'clients5') {
+      if (Array.isArray(data) && typeof data[0] === 'string') {
+        out = data[0];
+      } else if (Array.isArray(data) && Array.isArray(data[0]) && typeof data[0][0] === 'string') {
+        out = data[0][0];
+      }
+    } else {
+      const first = Array.isArray(data) ? (data[0] as unknown) : null;
+      if (Array.isArray(first)) {
+        out = (first as Array<Array<unknown>>)
+          .map((chunk) => (Array.isArray(chunk) ? String(chunk[0] ?? '') : ''))
+          .join('');
+      }
+    }
+    return out ? { status: 'ok', text: out } : { status: 'error' };
+  } catch {
+    return { status: 'error' };
+  }
+}
+
 async function fetchGoogleTranslateText(
   text: string,
   sl: string
-): Promise<string | null> {
-  try {
-    const url =
-      'https://translate.googleapis.com/translate_a/single?client=gtx' +
-      `&sl=${encodeURIComponent(sl)}&tl=id&dt=t&q=${encodeURIComponent(text)}`;
-    const res = await fetch(url, { signal: AbortSignal.timeout?.(7000) });
-    if (!res.ok) return null;
-    const data = (await res.json()) as unknown;
-    const first = Array.isArray(data) ? (data[0] as unknown) : null;
-    if (!Array.isArray(first)) return null;
-    const out = (first as Array<Array<unknown>>)
-      .map((chunk) => (Array.isArray(chunk) ? String(chunk[0] ?? '') : ''))
-      .join('')
-      .trim();
-    return out && out !== text ? out : null;
-  } catch {
-    return null;
+): Promise<{ text: string | null; rateLimitedAll: boolean }> {
+  const providers: Array<'clients5' | 'at' | 'gtx'> = ['clients5', 'at', 'gtx'];
+  let sawRateLimit = false;
+  let sawAttempt = false;
+  for (const p of providers) {
+    if (!isEndpointAvailable(p)) {
+      sawRateLimit = true;
+      continue;
+    }
+    sawAttempt = true;
+    const r = await callTranslateProvider(p, text, sl);
+    if (r.status === 'ok') {
+      return { text: r.text, rateLimitedAll: false };
+    }
+    if (r.status === 'rate_limited') sawRateLimit = true;
   }
+  return { text: null, rateLimitedAll: sawRateLimit && !sawAttempt ? true : sawRateLimit };
 }
 
 async function fetchMyMemoryTranslateText(
   text: string,
   sl: string
 ): Promise<string | null> {
+  if (!isEndpointAvailable('mymemory')) return null;
   try {
     const pairSl = sl === 'auto' ? (JP_CHAR_RE.test(text) ? 'ja' : 'en') : sl;
     const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(
       text.slice(0, 480)
     )}&langpair=${encodeURIComponent(`${pairSl}|id`)}`;
     const res = await fetch(url, { signal: AbortSignal.timeout?.(7000) });
+    if (res.status === 429 || res.status === 403) {
+      blockEndpoint('mymemory');
+      return null;
+    }
     if (!res.ok) return null;
     const data = (await res.json()) as {
       responseData?: { translatedText?: string };
@@ -427,13 +490,14 @@ export async function translateTextToIndonesian(
   const cacheKey = `${normalizedLang}:${clean}`;
   if (cache[cacheKey]) return cache[cacheKey];
 
-  const out =
-    (await fetchGoogleTranslateText(clean, normalizedLang)) ||
+  const g = await fetchGoogleTranslateText(clean, normalizedLang);
+  const rawOut =
+    (g.text && g.text.trim() !== clean ? g.text.trim() : null) ||
     (await fetchMyMemoryTranslateText(clean, normalizedLang));
-  if (!out) return null;
-  cache[cacheKey] = out;
+  if (!rawOut) return null;
+  cache[cacheKey] = rawOut;
   persistTransCache();
-  return out;
+  return rawOut;
 }
 
 async function translateJoinedChunk(
@@ -444,48 +508,34 @@ async function translateJoinedChunk(
   if (items.length === 1) {
     return [await translateTextToIndonesian(items[0], normalizedLang)];
   }
-  try {
-    const joined = items.join('\n');
-    const url =
-      'https://translate.googleapis.com/translate_a/single?client=gtx' +
-      `&sl=${encodeURIComponent(normalizedLang)}&tl=id&dt=t&q=${encodeURIComponent(joined)}`;
-    const res = await fetch(url, { signal: AbortSignal.timeout?.(7000) });
-    if (res.ok) {
-      const data = (await res.json()) as unknown;
-      const first = Array.isArray(data) ? (data[0] as unknown) : null;
-      if (Array.isArray(first)) {
-        const translatedJoined = (first as Array<Array<unknown>>)
-          .map((chunk) => (Array.isArray(chunk) ? String(chunk[0] ?? '') : ''))
-          .join('');
-        const lines = translatedJoined.split('\n');
-        if (lines.length === items.length) {
-          return lines.map((line, i) => {
-            const out = line.trim();
-            return out && out !== items[i] ? out : null;
-          });
-        }
-      }
+  const joined = items.join('\n');
+  const g = await fetchGoogleTranslateText(joined, normalizedLang);
+  if (g.text) {
+    const lines = g.text.split('\n');
+    if (lines.length === items.length) {
+      return lines.map((line, i) => {
+        const out = line.trim();
+        return out && out !== items[i] ? out : null;
+      });
     }
-  } catch {
-    // split and retry below
+    // Line-count mismatch on a 200 OK response: bisect cleanly instead of dropping all.
+    if (items.length <= 2) {
+      return await Promise.all(
+        items.map((t) => translateTextToIndonesian(t, normalizedLang))
+      );
+    }
+    const mid = Math.ceil(items.length / 2);
+    const [left, right] = await Promise.all([
+      translateJoinedChunk(items.slice(0, mid), normalizedLang),
+      translateJoinedChunk(items.slice(mid), normalizedLang),
+    ]);
+    return [...left, ...right];
   }
-
-  // If Google merged/split a newline or hit a transient error, bisect in parallel
-  // instead of throwing away the whole batch and falling back serially.
-  if (items.length <= 2) {
-    return await Promise.all(
-      items.map((t) => translateTextToIndonesian(t, normalizedLang))
-    );
-  }
-  const mid = Math.ceil(items.length / 2);
-  const [left, right] = await Promise.all([
-    translateJoinedChunk(items.slice(0, mid), normalizedLang),
-    translateJoinedChunk(items.slice(mid), normalizedLang),
-  ]);
-  return [...left, ...right];
+  // Never spam-bisect when providers are rate-limiting (HTTP 429) or unreachable.
+  return items.map(() => null);
 }
 
-/** Terjemahkan sekumpulan kalimat dengan chunk aman (bebas HTTP 414 & tahan newline). */
+/** Terjemahkan sekumpulan kalimat dengan chunk aman (bebas HTTP 414, anti-429, fallback multi-endpoint). */
 export async function translateBatchToIndonesian(
   texts: string[],
   sourceLang: string = 'auto'
@@ -509,33 +559,30 @@ export async function translateBatchToIndonesian(
   }
   if (missingIdx.length === 0) return results;
 
-  // Group into safe GET chunks (<= 20 lines and <= 900 raw chars) so URL never exceeds limits.
+  // Group into safe GET chunks (<= 25 lines and encoded query <= 3000 bytes).
   const subChunks: number[][] = [];
   let cur: number[] = [];
-  let curLen = 0;
+  let curEncoded = 0;
   for (const idx of missingIdx) {
-    const len = cleanedTexts[idx].length + 1;
-    if (cur.length > 0 && (cur.length >= 20 || curLen + len > 900)) {
+    const encLen = encodeURIComponent(cleanedTexts[idx]).length + 3;
+    if (cur.length > 0 && (cur.length >= 25 || curEncoded + encLen > 3000)) {
       subChunks.push(cur);
       cur = [];
-      curLen = 0;
+      curEncoded = 0;
     }
     cur.push(idx);
-    curLen += len;
+    curEncoded += encLen;
   }
   if (cur.length > 0) subChunks.push(cur);
 
   let filled = 0;
-  const translatedChunks = await Promise.all(
-    subChunks.map((idxs) =>
-      translateJoinedChunk(
-        idxs.map((i) => cleanedTexts[i]),
-        normalizedLang
-      )
-    )
-  );
-  subChunks.forEach((idxs, cIdx) => {
-    const outs = translatedChunks[cIdx];
+  // Run sub-chunks sequentially to avoid tripping Google/MyMemory HTTP 429 limits.
+  for (let cIdx = 0; cIdx < subChunks.length; cIdx += 1) {
+    const idxs = subChunks[cIdx];
+    const outs = await translateJoinedChunk(
+      idxs.map((i) => cleanedTexts[i]),
+      normalizedLang
+    );
     idxs.forEach((origIdx, k) => {
       const out = outs[k];
       if (out) {
@@ -544,7 +591,10 @@ export async function translateBatchToIndonesian(
         filled += 1;
       }
     });
-  });
+    if (cIdx + 1 < subChunks.length) {
+      await new Promise((r) => window.setTimeout(r, 80));
+    }
+  }
 
   if (filled > 0) persistTransCache();
   return results;

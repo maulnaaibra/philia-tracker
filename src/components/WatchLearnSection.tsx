@@ -1591,13 +1591,14 @@ export const WatchLearnSection: React.FC = () => {
     for (const c of toFetch) {
       inflightCueTransRef.current.add(`${targetVideoId}:${c.id}`);
     }
-    let cancelled = false;
+    // Keep applying results even if activeCueIndex advances while fetching;
+    // only ignore if the user switched to a different video.
     void translateBatchToIndonesian(
       toFetch.map((c) => c.text),
       srcLang
     )
       .then((translated) => {
-        if (cancelled || activeVideoIdRef.current !== targetVideoId) return;
+        if (activeVideoIdRef.current !== targetVideoId) return;
         const map = new Map<string, string>();
         toFetch.forEach((c, idx) => {
           if (translated[idx]) map.set(c.id, translated[idx]!);
@@ -1620,9 +1621,6 @@ export const WatchLearnSection: React.FC = () => {
           inflightCueTransRef.current.delete(`${targetVideoId}:${c.id}`);
         }
       });
-    return () => {
-      cancelled = true;
-    };
   }, [
     prefs.showTranslation,
     prefs.lang,
@@ -1667,7 +1665,7 @@ export const WatchLearnSection: React.FC = () => {
       setBatchTranslating(true);
       setTranslatePct(0);
       const updatedMap = new Map<string, string>();
-      const chunkSize = 20;
+      const chunkSize = 25;
       const chunks: TranscriptCue[][] = [];
       for (let i = 0; i < orderedMissing.length; i += chunkSize) {
         chunks.push(orderedMissing.slice(i, i + chunkSize));
@@ -1713,17 +1711,17 @@ export const WatchLearnSection: React.FC = () => {
           flushMap(completed);
         }
 
-        // Remaining waves: 3 parallel batches at a time for fast full coverage.
-        const CONCURRENCY = 3;
-        for (let i = 0; i < chunks.length; i += CONCURRENCY) {
+        // Remaining chunks: run sequentially with a gentle 120ms breather so
+        // free translation endpoints never trigger HTTP 429 rate limits.
+        for (let i = 0; i < chunks.length; i += 1) {
           if (activeVideoIdRef.current !== targetVideoId) return;
-          const wave = chunks.slice(i, i + CONCURRENCY);
-          await Promise.all(wave.map((ch) => runChunk(ch)));
+          const ch = chunks[i];
+          await runChunk(ch);
           if (activeVideoIdRef.current !== targetVideoId) return;
-          completed += wave.reduce((sum, ch) => sum + ch.length, 0);
+          completed += ch.length;
           flushMap(completed);
-          if (i + CONCURRENCY < chunks.length) {
-            await new Promise((r) => window.setTimeout(r, 20));
+          if (i + 1 < chunks.length) {
+            await new Promise((r) => window.setTimeout(r, 120));
           }
         }
 
