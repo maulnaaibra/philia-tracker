@@ -79,14 +79,18 @@ export function isGenericPlatformOnlyTitle(title: string): boolean {
 
 function cleanAudioSearchQuery(rawTitle: string): string {
   return rawTitle
+    .replace(/^\s*(?:\(\d+\)|\[\d+\])\s*/, '')
+    .replace(
+      /^\s*(?:spotify|apple music|youtube(?:\s+music)?|soundcloud|tidal|deezer|amazon music)\s*[-–—:|•·]\s*/i,
+      ''
+    )
     .replace(/\s*[-–—|]\s*(?:spotify|apple music|youtube(?:\s+music)?|soundcloud|podcast|vlc media player|mpv).*$/i, '')
     .replace(/\s*[•·]\s*(?:spotify|apple music|youtube).*$/i, '')
     .replace(/\.(?:mp3|flac|m4a|wav|opus|ogg|aac|wma|alac)\s*$/i, '')
-    .replace(/^\s*(?:\(\d+\)|\[\d+\])\s*/, '')
     .replace(/\s*\((?:official\s*(?:music\s*)?video|mv|audio|lyrics?|feat\.?[^)]*|episode\s*\d+|ep\.?\s*\d+)\)/gi, '')
     .replace(/\s*【[^】]*(?:mv|official|pv|full|歌ってみた|公式)[^】]*】/gi, '')
     .replace(/\s*[|｜].*$/, '')
-    .replace(/\s*[-–—/]\s*/g, ' ')
+    .replace(/\s*[-–—/•·・]\s*/g, ' ')
     .replace(/\s{2,}/g, ' ')
     .trim();
 }
@@ -176,65 +180,96 @@ async function resolveItunesArtwork(
 
   const reqPromise = (async () => {
     try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 3500);
-      const res = await fetch(
-        `${ITUNES_SEARCH_ENDPOINT}?term=${encodeURIComponent(query)}&entity=${encodeURIComponent(entity)}&limit=3&country=JP`,
-        { signal: controller.signal }
-      );
-      clearTimeout(timer);
-      if (!res.ok) return null;
-      const json = (await res.json()) as {
-        results?: Array<{
+      const fetchItunes = async (country: string) => {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 3500);
+        try {
+          const res = await fetch(
+            `${ITUNES_SEARCH_ENDPOINT}?term=${encodeURIComponent(query)}&entity=${encodeURIComponent(entity)}&limit=5&country=${country}`,
+            { signal: controller.signal }
+          );
+          if (!res.ok) return [];
+          const json = (await res.json()) as {
+            results?: Array<{
+              artworkUrl100?: string;
+              artworkUrl600?: string;
+              trackName?: string;
+              collectionName?: string;
+              artistName?: string;
+            }>;
+          };
+          return json.results ?? [];
+        } finally {
+          clearTimeout(timer);
+        }
+      };
+
+      const strippedTitle = title
+        .replace(/^\s*(?:\(\d+\)|\[\d+\])\s*/, '')
+        .replace(
+          /^\s*(?:spotify|apple music|youtube(?:\s+music)?|soundcloud|tidal|deezer|amazon music)\s*[-–—:|•·]\s*/i,
+          ''
+        )
+        .trim();
+      const normQ = normalizeComparableTitle(query);
+      const qTokens = tokenizeTitle(query);
+      const bulletSplit = strippedTitle.match(/^(.+?)\s*[•·・]\s*([^•·・]+)$/);
+      const artistSplit = strippedTitle.match(/^([^–—\-/|｜]+?)\s*[-–—/|｜]\s*(.+)$/);
+      const normArtistHint = bulletSplit
+        ? normalizeComparableTitle(bulletSplit[2])
+        : artistSplit
+          ? normalizeComparableTitle(artistSplit[1])
+          : '';
+
+      const matchItems = (
+        items: Array<{
           artworkUrl100?: string;
           artworkUrl600?: string;
           trackName?: string;
           collectionName?: string;
           artistName?: string;
-        }>;
-      };
-      const items = json.results ?? [];
-      const normQ = normalizeComparableTitle(query);
-      const qTokens = tokenizeTitle(query);
-      const artistSplit = title.match(/^([^–—\-/|｜]+?)\s*[-–—/|｜]\s*(.+)$/);
-      const normArtistHint = artistSplit
-        ? normalizeComparableTitle(artistSplit[1])
-        : '';
-
-      const matching = items.filter((r) => {
-        const resArtist = normalizeComparableTitle(r.artistName || '');
-        const resTrack = normalizeComparableTitle(r.trackName || '');
-        const resCol = normalizeComparableTitle(r.collectionName || '');
-        const hay = `${resArtist}${resTrack}${resCol}`;
-        if (!hay || !normQ) return false;
-        if (hay.includes(normQ) || (resTrack.length >= 3 && normQ.includes(resTrack))) {
-          return true;
-        }
-        // Artist prefix match allows JP romaji song queries like "back number - Takaneno Hanakosan"
-        // to match official JP track "back number | 高嶺の花子さん" returned by iTunes Search.
-        if (
-          normArtistHint.length >= 3 &&
-          resArtist.length >= 3 &&
-          (resArtist === normArtistHint ||
-            resArtist.includes(normArtistHint) ||
-            normArtistHint.includes(resArtist))
-        ) {
-          return true;
-        }
-        if (qTokens.length >= 2) {
-          const hayTokens = new Set(
-            tokenizeTitle(
-              `${r.artistName || ''} ${r.trackName || ''} ${r.collectionName || ''}`
-            )
-          );
-          let hits = 0;
-          for (const tok of qTokens) {
-            if (hayTokens.has(tok)) hits += 1;
+        }>
+      ) =>
+        items.filter((r) => {
+          const resArtist = normalizeComparableTitle(r.artistName || '');
+          const resTrack = normalizeComparableTitle(r.trackName || '');
+          const resCol = normalizeComparableTitle(r.collectionName || '');
+          const hay = `${resArtist}${resTrack}${resCol}`;
+          if (!hay || !normQ) return false;
+          if (hay.includes(normQ) || (resTrack.length >= 3 && normQ.includes(resTrack))) {
+            return true;
           }
-          if (hits >= Math.ceil(qTokens.length * 0.6)) return true;
-        }
-        return false;
-      });
+          // Artist prefix/suffix match allows JP romaji song queries like
+          // "Spotify - Yuzutsu • RADWIMPS" or "back number - Takaneno Hanakosan"
+          // to match official JP/US artwork returned by iTunes Search.
+          if (
+            normArtistHint.length >= 3 &&
+            resArtist.length >= 3 &&
+            (resArtist === normArtistHint ||
+              resArtist.includes(normArtistHint) ||
+              normArtistHint.includes(resArtist))
+          ) {
+            return true;
+          }
+          if (qTokens.length >= 2) {
+            const hayTokens = new Set(
+              tokenizeTitle(
+                `${r.artistName || ''} ${r.trackName || ''} ${r.collectionName || ''}`
+              )
+            );
+            let hits = 0;
+            for (const tok of qTokens) {
+              if (hayTokens.has(tok)) hits += 1;
+            }
+            if (hits >= Math.ceil(qTokens.length * 0.6)) return true;
+          }
+          return false;
+        });
+
+      let matching = matchItems(await fetchItunes('JP'));
+      if (matching.length === 0) {
+        matching = matchItems(await fetchItunes('US'));
+      }
 
       // Prefer studio release artwork over live/karaoke/instrumental versions
       matching.sort((a, b) => {
