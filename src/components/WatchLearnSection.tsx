@@ -3534,20 +3534,11 @@ export const WatchLearnSection: React.FC = () => {
           : tok.isWord && i === jpActiveFallbackIdx;
 
       if (!tok.isWord) {
-        const isPunct = /^[、。？！…,.?!「」『』（）()【】\[\]:;・〜～—–\-\s]+$/.test(
-          tok.surface
-        );
         return (
           <span
             key={`${cue.id}-${i}`}
             className={`inline px-0.5 border-b-2 border-transparent font-inherit ${
-              isPunct
-                ? isDarkMode
-                  ? 'text-slate-400'
-                  : 'text-slate-500'
-                : isDarkMode
-                  ? 'text-slate-100'
-                  : 'text-slate-900'
+              isDarkMode ? 'text-slate-100' : 'text-slate-900'
             } ${mode === 'caption' ? 'leading-[1.95]' : 'leading-[1.75]'}`}
           >
             {tok.surface}
@@ -3676,20 +3667,11 @@ export const WatchLearnSection: React.FC = () => {
       }
       return tokens.map((tok, i) => {
         if (!tok.isWord) {
-          const isPunct = /^[、。？！…,.?!「」『』（）()【】\[\]:;・〜～—–\-\s]+$/.test(
-            tok.surface
-          );
           return (
             <span
               key={`${cue.id}-${i}`}
               className={`inline px-0.5 border-b-2 border-transparent font-inherit leading-[1.75] ${
-                isPunct
-                  ? isDarkMode
-                    ? 'text-slate-400'
-                    : 'text-slate-500'
-                  : isDarkMode
-                    ? 'text-slate-100'
-                    : 'text-slate-900'
+                isDarkMode ? 'text-slate-100' : 'text-slate-900'
               }`}
             >
               {tok.surface}
