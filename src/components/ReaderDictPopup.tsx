@@ -12,7 +12,6 @@ import { resolvePhiliaWordAudioUrl } from '../lib/philiaAudio';
 import type { VocabStatus } from '../lib/vocabTrackerStore';
 import type {
   DictDisplayData,
-  DictLookupEntry,
   DictLookupResult,
   DictPopupPrefs,
 } from '../lib/yomitanDictStore';
@@ -216,21 +215,6 @@ function buildFlatBlocks(lines: string[]): FlatBlock[] {
   }
   flushGlosses();
   return blocks;
-}
-
-function getEntrySummary(entry: DictLookupEntry, count = 2): string {
-  const limit = Math.max(1, Math.min(6, count));
-  const display = entry.display;
-  if (display) {
-    const first = display.senses.flatMap((s) => s.glosses).slice(0, limit);
-    if (first.length > 0) return first.join(' · ');
-  }
-  const blocks = buildFlatBlocks(entry.glossary);
-  const glosses = blocks
-    .filter((b): b is Extract<FlatBlock, { kind: 'glosses' }> => b.kind === 'glosses')
-    .flatMap((b) => b.items)
-    .slice(0, limit);
-  return glosses.join(' · ');
 }
 
 function Pill({
@@ -558,11 +542,6 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
   const topEntry = lookup.result.entries[0];
   const primaryWord =
     topEntry?.expression || lookup.result.queryText;
-  const primaryReading = topEntry?.reading || '';
-  const primarySummary =
-    topEntry && popupPrefs.showSummary
-      ? getEntrySummary(topEntry, popupPrefs.summaryCount)
-      : '';
 
   const handleSpeak = async () => {
     const wordText = topEntry?.expression || lookup.result.matchedText || lookup.result.queryText;
@@ -660,32 +639,15 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
             }}
           />
         )}
-      {/* Compact header (hindari dobel kata/arti jika hanya ada 1 entri) */}
+      {/* Compact single-line header (never duplicate headword/reading/summary above entry card) */}
       <div className="philia-dict-head shrink-0">
         <div className="philia-dict-head-main">
-          {lookup.result.entries.length > 1 ? (
-            <div className="philia-dict-head-title">
-              <BookOpen className="philia-dict-head-icon" />
-              <div className="min-w-0">
-                {primaryReading && primaryReading !== primaryWord && (
-                  <div className="philia-dict-head-reading">{primaryReading}</div>
-                )}
-                <div className="philia-dict-head-line">
-                  <span className="philia-dict-head-word">{primaryWord}</span>
-                  {primarySummary && (
-                    <span className="philia-dict-head-summary">{primarySummary}</span>
-                  )}
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div className="philia-dict-head-title items-center">
-              <BookOpen className="philia-dict-head-icon !mt-0" />
-              <span className="text-xs font-bold tracking-wide text-[var(--pd-accent)] truncate">
-                {topEntry?.dictTitle || 'Kamus Lookup'}
-              </span>
-            </div>
-          )}
+          <div className="philia-dict-head-title items-center">
+            <BookOpen className="philia-dict-head-icon !mt-0" />
+            <span className="text-xs font-bold tracking-wide text-[var(--pd-accent)] truncate">
+              {topEntry?.dictTitle || 'Kamus Lookup'}
+            </span>
+          </div>
           <div className="philia-dict-head-meta">
             {lookup.result.entries.length > 0
               ? `${lookup.result.entries.length} entri · ${lookup.result.elapsedMs}ms`
