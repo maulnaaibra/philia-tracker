@@ -3677,7 +3677,10 @@ export const WatchLearnSection: React.FC = () => {
             {activeVideo && activeCue ? (
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2 text-[11px]">
-                  <span className="inline-flex items-center gap-1.5 font-mono font-semibold text-teal-600 dark:text-teal-400">
+                  <span
+                    style={{ color: 'var(--app-accent-primary, #38bdf8)' }}
+                    className="inline-flex items-center gap-1.5 font-mono font-semibold"
+                  >
                     {formatTimestamp(activeCue.startMs / 1000)}
                     <span className="text-slate-400 font-sans">
                       · {activeCueIndex + 1}/{activeVideo.cues.length}
@@ -3719,12 +3722,14 @@ export const WatchLearnSection: React.FC = () => {
                       disabled={aiExplainBusy}
                       onClick={() => void handleExplainActiveCue()}
                       title="Terjemahan natural & penjelasan tata bahasa via AI Philia (aman di server Supabase)"
-                      className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-bold border transition cursor-pointer disabled:opacity-60 ${
-                        aiExplainOpenCueId === activeCue.id &&
-                        aiExplainMap[activeCue.id]
-                          ? 'bg-teal-500/20 border-teal-500/40 text-teal-600 dark:text-teal-300'
-                          : 'bg-teal-500/10 hover:bg-teal-500/20 border-teal-500/30 text-teal-600 dark:text-teal-300'
-                      }`}
+                      style={{
+                        backgroundColor:
+                          'var(--app-accent-soft, rgba(56, 189, 248, 0.14))',
+                        borderColor:
+                          'var(--app-accent-border, rgba(56, 189, 248, 0.42))',
+                        color: 'var(--app-accent-primary, #38bdf8)',
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-bold border transition hover:brightness-110 cursor-pointer disabled:opacity-60"
                     >
                       {aiExplainBusy && aiExplainOpenCueId === activeCue.id ? (
                         <Loader2 className="w-3 h-3 animate-spin" />
@@ -3770,7 +3775,12 @@ export const WatchLearnSection: React.FC = () => {
                 </div>
 
                 {prefs.showTranslation && activeCue.translation && (
-                  <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 border-l-2 border-teal-500/60 pl-2.5">
+                  <p
+                    style={{
+                      borderColor: 'var(--app-accent-primary, #38bdf8)',
+                    }}
+                    className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 border-l-2 pl-2.5"
+                  >
                     {activeCue.translation}
                   </p>
                 )}
@@ -3901,7 +3911,8 @@ export const WatchLearnSection: React.FC = () => {
                     onChange={(e) =>
                       seekToSeconds(Number(e.target.value), isPlaying)
                     }
-                    className="flex-1 h-1.5 rounded-full accent-teal-500 bg-slate-200 dark:bg-slate-800 cursor-pointer disabled:opacity-50"
+                    style={{ accentColor: 'var(--app-accent-primary, #38bdf8)' }}
+                    className="flex-1 h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 cursor-pointer disabled:opacity-50"
                   />
                 </div>
               );
