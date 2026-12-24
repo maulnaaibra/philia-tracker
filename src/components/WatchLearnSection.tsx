@@ -1951,7 +1951,7 @@ export const WatchLearnSection: React.FC = () => {
           body: JSON.stringify({
             model: 'deepseek-v4.1-flash',
             reasoning_effort: 'none',
-            stream: false,
+            stream: true,
             max_tokens: 2048,
             temperature: 0.3,
             messages: [
@@ -1963,79 +1963,104 @@ export const WatchLearnSection: React.FC = () => {
             ],
           }),
         });
-        const rawBody = await res.text();
-        let text = '';
-        let errMsg = '';
-        try {
-          const json = JSON.parse(rawBody) as {
-            choices?: Array<{
-              message?: { content?: string; reasoning_content?: string };
-              text?: string;
-            }>;
-            output_text?: string;
-            content?: string | Array<{ text?: string }>;
-            error?: { message?: string } | string;
-          };
-          if (!res.ok) {
+        if (!res.ok) {
+          const errRaw = await res.text().catch(() => '');
+          let errMsg = `Server AI error (HTTP ${res.status})`;
+          try {
+            const j = JSON.parse(errRaw) as {
+              error?: { message?: string } | string;
+            };
             errMsg =
-              (typeof json?.error === 'string'
-                ? json.error
-                : json?.error?.message) || `Server AI error (HTTP ${res.status})`;
-          } else {
-            const choice = json?.choices?.[0];
-            const contentField = Array.isArray(json?.content)
-              ? json.content.map((c) => c?.text || '').join('')
-              : typeof json?.content === 'string'
-                ? json.content
-                : '';
-            text = (
-              choice?.message?.content ||
-              choice?.text ||
-              json?.output_text ||
-              contentField ||
-              choice?.message?.reasoning_content ||
-              ''
-            ).trim();
+              (typeof j?.error === 'string' ? j.error : j?.error?.message) ||
+              errMsg;
+          } catch {
+            // keep HTTP message
           }
-        } catch {
-          // Handle SSE response in case upstream ignored stream: false
-          if (rawBody.includes('data:')) {
-            let contentAcc = '';
-            let reasonAcc = '';
-            for (const line of rawBody.split(/\r?\n/)) {
-              const trimmed = line.trim();
-              if (!trimmed.startsWith('data:')) continue;
-              const payload = trimmed.slice(5).trim();
-              if (!payload || payload === '[DONE]') continue;
-              try {
-                const chunk = JSON.parse(payload) as {
-                  choices?: Array<{
-                    delta?: { content?: string; reasoning_content?: string };
-                  }>;
-                };
-                const d = chunk?.choices?.[0]?.delta;
-                if (d?.content) contentAcc += d.content;
-                if (d?.reasoning_content) reasonAcc += d.reasoning_content;
-              } catch {
-                // ignore malformed chunk
-              }
-            }
-            text = (contentAcc || reasonAcc).trim();
-          } else if (rawBody.trim() && res.ok) {
-            text = rawBody.trim();
-          }
-          if (!res.ok && !errMsg) {
-            errMsg = `Server AI error (HTTP ${res.status})`;
-          }
-        }
-        if (errMsg) {
           throw new Error(errMsg);
         }
+
+        const ctype = (res.headers.get('content-type') || '').toLowerCase();
+        let text = '';
+        let diag = '';
+
+        if (!res.body || ctype.includes('application/json')) {
+          const rawBody = await res.text();
+          try {
+            const json = JSON.parse(rawBody) as {
+              choices?: Array<{
+                finish_reason?: string;
+                message?: { content?: string; reasoning_content?: string };
+                delta?: { content?: string; reasoning_content?: string };
+                text?: string;
+              }>;
+              error?: { message?: string } | string;
+            };
+            const choice = json?.choices?.[0];
+            text = (
+              choice?.message?.content ||
+              choice?.delta?.content ||
+              choice?.text ||
+              choice?.message?.reasoning_content ||
+              choice?.delta?.reasoning_content ||
+              ''
+            ).trim();
+            if (!text) {
+              diag = JSON.stringify(choice ?? json).slice(0, 140);
+            }
+          } catch {
+            diag = rawBody.replace(/\s+/g, ' ').trim().slice(0, 140);
+          }
+        } else {
+          // Stream SSE chunks live into the Tanya AI panel (same path as Reader)
+          const reader = res.body.getReader();
+          const decoder = new TextDecoder('utf-8');
+          let buffer = '';
+          let contentAcc = '';
+          let reasonAcc = '';
+          const processLine = (rawLine: string) => {
+            const line = rawLine.trim();
+            if (!line.startsWith('data:')) return;
+            const payload = line.slice(5).trim();
+            if (!payload || payload === '[DONE]') return;
+            try {
+              const chunk = JSON.parse(payload) as {
+                choices?: Array<{
+                  delta?: { content?: string; reasoning_content?: string };
+                  message?: { content?: string; reasoning_content?: string };
+                }>;
+              };
+              const ch = chunk?.choices?.[0];
+              const cPiece = ch?.delta?.content || ch?.message?.content || '';
+              const rPiece =
+                ch?.delta?.reasoning_content ||
+                ch?.message?.reasoning_content ||
+                '';
+              if (cPiece) {
+                contentAcc += cPiece;
+                setAiExplainMap((prev) => ({ ...prev, [cacheKey]: contentAcc }));
+              }
+              if (rPiece) reasonAcc += rPiece;
+            } catch {
+              // partial SSE frame
+            }
+          };
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            const lines = buffer.split(/\r?\n/);
+            buffer = lines.pop() ?? '';
+            for (const l of lines) processLine(l);
+          }
+          if (buffer.trim()) processLine(buffer);
+          text = (contentAcc || reasonAcc).trim();
+          if (!text) diag = buffer.replace(/\s+/g, ' ').trim().slice(0, 140);
+        }
+
         if (!text) {
-          const preview = rawBody.replace(/\s+/g, ' ').trim().slice(0, 120);
           throw new Error(
-            preview
-              ? `Respons AI kosong: ${preview}`
+            diag
+              ? `Respons AI kosong: ${diag}`
               : 'AI tidak mengembalikan penjelasan (respons kosong).'
           );
         }
