@@ -775,6 +775,10 @@ export const WatchLearnSection: React.FC = () => {
       void htmlVideoRef.current.play();
     } else if (isEmbeddableYouTube) {
       sendYtCommand('playVideo');
+      ytIframeRef.current?.contentWindow?.postMessage(
+        JSON.stringify({ event: 'listening', id: 'philia-vl' }),
+        '*'
+      );
     }
     setIsPlaying(true);
   }, [localVideoUrl, isEmbeddableYouTube, sendYtCommand]);
@@ -892,37 +896,6 @@ export const WatchLearnSection: React.FC = () => {
     return () => window.removeEventListener('message', onMessage);
   }, [isEmbeddableYouTube]);
 
-  // Smooth interpolation clock between YouTube infoDelivery ticks (~90ms).
-  // Never overwrite a newer infoDelivery anchor with stale React state.
-  useEffect(() => {
-    if (!isPlaying || !isEmbeddableYouTube) return;
-    if (syncAnchorRef.current.wallMs === 0) {
-      syncAnchorRef.current = {
-        mediaSec: currentTimeRef.current,
-        wallMs: performance.now(),
-      };
-    } else {
-      syncAnchorRef.current = {
-        mediaSec: syncAnchorRef.current.mediaSec,
-        wallMs: performance.now(),
-      };
-    }
-    const timer = window.setInterval(() => {
-      if (typeof document !== 'undefined' && document.hidden) return;
-      const elapsedSec =
-        ((performance.now() - syncAnchorRef.current.wallMs) / 1000) *
-        playbackRateRef.current;
-      const estimated = syncAnchorRef.current.mediaSec + elapsedSec;
-      // Keep interpolating only up to 1.2s without a fresh YouTube tick so buffering
-      // stalls don't run subtitles seconds ahead of the real audio.
-      if (estimated >= 0 && elapsedSec < 1.2) {
-        currentTimeRef.current = estimated;
-        setCurrentTimeSec(estimated);
-      }
-    }, 110);
-    return () => window.clearInterval(timer);
-  }, [isPlaying, isEmbeddableYouTube, prefs.playbackRate]);
-
   const sendYtListeningPing = useCallback(() => {
     ytIframeRef.current?.contentWindow?.postMessage(
       JSON.stringify({ event: 'listening', id: 'philia-vl' }),
@@ -931,6 +904,35 @@ export const WatchLearnSection: React.FC = () => {
     sendYtCommand('addEventListener', ['onStateChange']);
     sendYtCommand('setPlaybackRate', [prefs.playbackRate]);
   }, [sendYtCommand, prefs.playbackRate]);
+
+  // Smooth interpolation clock between YouTube infoDelivery ticks (~100ms).
+  // Re-pings the iframe automatically if ticks go quiet for > 2s so the
+  // transcript never freezes mid-video.
+  useEffect(() => {
+    if (!isPlaying || !isEmbeddableYouTube) return;
+    syncAnchorRef.current = {
+      mediaSec: currentTimeRef.current,
+      wallMs: performance.now(),
+    };
+    let lastPingMs = 0;
+    const timer = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      const nowWall = performance.now();
+      const elapsedSec =
+        ((nowWall - syncAnchorRef.current.wallMs) / 1000) *
+        playbackRateRef.current;
+      const estimated = syncAnchorRef.current.mediaSec + elapsedSec;
+      if (estimated >= 0 && elapsedSec < 4) {
+        currentTimeRef.current = estimated;
+        setCurrentTimeSec(estimated);
+      }
+      if (elapsedSec > 2.0 && nowWall - lastPingMs > 2500) {
+        lastPingMs = nowWall;
+        sendYtListeningPing();
+      }
+    }, 100);
+    return () => window.clearInterval(timer);
+  }, [isPlaying, isEmbeddableYouTube, prefs.playbackRate, sendYtListeningPing]);
 
   useEffect(() => {
     if (!isEmbeddableYouTube) return;
