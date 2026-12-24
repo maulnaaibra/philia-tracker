@@ -132,6 +132,64 @@ const LANG_CHOICES: Array<{ id: WatchLearnPrefs['lang']; label: string }> = [
 
 const SPEED_STEPS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 
+const WATCH_SYNC_OFFSETS_KEY = 'philia_watch_sync_v1';
+
+interface VideoSyncOffsets {
+  subOffsetSec: number;
+  wordOffsetMs: number;
+}
+
+function readAllVideoSyncOffsets(): Record<string, VideoSyncOffsets> {
+  try {
+    const raw = localStorage.getItem(WATCH_SYNC_OFFSETS_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === 'object'
+      ? (parsed as Record<string, VideoSyncOffsets>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+function readVideoSyncOffsets(videoId: string | null | undefined): VideoSyncOffsets {
+  if (!videoId) return { subOffsetSec: 0, wordOffsetMs: 0 };
+  const entry = readAllVideoSyncOffsets()[videoId];
+  if (!entry) return { subOffsetSec: 0, wordOffsetMs: 0 };
+  const sub = Number(entry.subOffsetSec);
+  const word = Number(entry.wordOffsetMs);
+  return {
+    subOffsetSec: Number.isFinite(sub) ? Math.max(-10, Math.min(10, Math.round(sub * 10) / 10)) : 0,
+    wordOffsetMs: Number.isFinite(word) ? Math.max(-3000, Math.min(3000, Math.round(word))) : 0,
+  };
+}
+
+function saveVideoSyncOffsets(
+  videoId: string | null | undefined,
+  subOffsetSec: number,
+  wordOffsetMs: number
+): void {
+  if (!videoId) return;
+  try {
+    const all = readAllVideoSyncOffsets();
+    const s = Math.round(subOffsetSec * 10) / 10;
+    const w = Math.round(wordOffsetMs);
+    if (s === 0 && w === 0) {
+      delete all[videoId];
+    } else {
+      all[videoId] = { subOffsetSec: s, wordOffsetMs: w };
+    }
+    const keys = Object.keys(all);
+    if (keys.length > 120) {
+      for (const k of keys.slice(0, keys.length - 120)) {
+        delete all[k];
+      }
+    }
+    localStorage.setItem(WATCH_SYNC_OFFSETS_KEY, JSON.stringify(all));
+  } catch {
+    // ignore storage errors
+  }
+}
+
 const POS_ACCENT_MAP: Record<string, string> = {
   noun: '#0ea5e9',
   verb: '#14b8a6',
@@ -544,6 +602,8 @@ export const WatchLearnSection: React.FC = () => {
   const [currentTimeSec, setCurrentTimeSec] = useState(0);
   const [videoDurationSec, setVideoDurationSec] = useState(0);
   const [subtitleOffsetSec, setSubtitleOffsetSec] = useState(0);
+  const [wordHighlightOffsetMs, setWordHighlightOffsetMs] = useState(0);
+  const [tapSyncMode, setTapSyncMode] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const [transcriptQuery, setTranscriptQuery] = useState('');
   const [batchTranslating, setBatchTranslating] = useState(false);
@@ -725,6 +785,8 @@ export const WatchLearnSection: React.FC = () => {
   const activeCueRefObj = useRef<TranscriptCue | null>(null);
   const subtitleOffsetRef = useRef<number>(0);
   subtitleOffsetRef.current = subtitleOffsetSec;
+  const wordHighlightOffsetRef = useRef<number>(0);
+  wordHighlightOffsetRef.current = wordHighlightOffsetMs;
   const highlightActiveRef = useRef<boolean>(prefs.highlightActiveReading);
   highlightActiveRef.current = prefs.highlightActiveReading;
   const cueWordRangesMapRef = useRef<
@@ -1339,17 +1401,18 @@ export const WatchLearnSection: React.FC = () => {
       let wordIdx = -1;
       if (highlightActiveRef.current && vid && cueIdx >= 0) {
         const curCue = vid.cues[cueIdx];
+        const wordNowMs = nowMs + wordHighlightOffsetRef.current;
         const ranges = cueWordRangesMapRef.current.get(curCue.id);
         if (ranges && ranges.length > 0) {
           for (let i = ranges.length - 1; i >= 0; i -= 1) {
-            if (nowMs >= ranges[i].startMs) {
+            if (wordNowMs >= ranges[i].startMs) {
               wordIdx = i;
               break;
             }
           }
         } else {
           // Smooth ~140ms step trigger for mora-weighted fallback on manual CC cues.
-          wordIdx = 10000 + Math.floor(Math.max(0, nowMs - curCue.startMs) / 140);
+          wordIdx = 10000 + Math.floor(Math.max(0, wordNowMs - curCue.startMs) / 140);
         }
       }
 
@@ -1867,6 +1930,18 @@ export const WatchLearnSection: React.FC = () => {
           compactCursor = idx + cleanW.length;
         }
       }
+      // Step 0: Fill missing leading fragment (found in 8 cached JP videos such as
+      // 9sgdQO087vo & IkLJGoOboeQ where YouTube/AI leaked char 0 into the previous cue).
+      if (rawMatched.length > 0 && rawMatched[0].startChar > 0) {
+        const firstValidStart = Math.max(cue.startMs + 60, rawMatched[0].rawStart);
+        rawMatched.unshift({
+          startChar: 0,
+          endChar: rawMatched[0].startChar,
+          rawStart: cue.startMs,
+          rawEnd: firstValidStart,
+          isReset: false,
+        });
+      }
       // Step 1: Repair mid-sentence YouTube json3 tOffsetMs resets (83 cached videos)
       // by linearly interpolating reset words between their surrounding valid anchors.
       const repaired: Array<{
@@ -1910,18 +1985,37 @@ export const WatchLearnSection: React.FC = () => {
           });
         }
       }
-      // Step 2: Strictly monotonic, non-overlapping windows.
-      for (let i = 0; i < repaired.length - 1; i += 1) {
+      // Step 2: Strictly monotonic, non-overlapping windows. Distribute tied
+      // timestamps evenly up to the next valid anchor instead of cascading +60ms.
+      for (let i = 0; i < repaired.length - 1; ) {
         if (repaired[i + 1].startMs <= repaired[i].startMs) {
-          const splitEnd = Math.min(maxCueEnd, repaired[i].startMs + 60);
-          repaired[i].endMs = splitEnd;
-          repaired[i + 1].startMs = splitEnd;
-        } else {
-          repaired[i].endMs = Math.min(repaired[i].endMs, repaired[i + 1].startMs);
+          const tieStart = repaired[i].startMs;
+          let j = i + 1;
+          while (j < repaired.length && repaired[j].startMs <= tieStart) {
+            j += 1;
+          }
+          const tieEnd =
+            j < repaired.length
+              ? Math.max(tieStart + (j - i) * 40, repaired[j].startMs)
+              : maxCueEnd;
+          const stepMs = Math.max(40, (tieEnd - tieStart) / (j - i));
+          for (let k = i; k < j; k += 1) {
+            const s = Math.min(maxCueEnd - 40, Math.round(tieStart + (k - i) * stepMs));
+            const e = Math.min(
+              maxCueEnd,
+              Math.max(s + 40, Math.round(tieStart + (k - i + 1) * stepMs))
+            );
+            repaired[k].startMs = s;
+            repaired[k].endMs = e;
+          }
+          i = j;
+          continue;
         }
-        if (repaired[i + 1].endMs < repaired[i + 1].startMs + 40) {
-          repaired[i + 1].endMs = Math.min(maxCueEnd, repaired[i + 1].startMs + 60);
+        repaired[i].endMs = Math.min(repaired[i].endMs, repaired[i + 1].startMs);
+        if (repaired[i].endMs < repaired[i].startMs + 40) {
+          repaired[i].endMs = Math.min(maxCueEnd, repaired[i].startMs + 60);
         }
+        i += 1;
       }
       // Step 3: Merge ultra-short (< 110ms) micro-splits with their neighbor
       // (found in 1,168 cached videos!) so word coloring never strobes/jumps,
@@ -2183,7 +2277,10 @@ export const WatchLearnSection: React.FC = () => {
       setBrowseMode(false);
       setIsPlaying(false);
       setVideoDurationSec(baseVideo.durationSec || 0);
-      setSubtitleOffsetSec(0);
+      const savedSync = readVideoSyncOffsets(videoId);
+      setSubtitleOffsetSec(savedSync.subOffsetSec);
+      setWordHighlightOffsetMs(savedSync.wordOffsetMs);
+      setTapSyncMode(false);
       syncAnchorRef.current = { mediaSec: initSec, wallMs: performance.now() };
       lastCueIdxRef.current = -1;
       setCurrentTimeSec(initSec);
@@ -2512,6 +2609,71 @@ export const WatchLearnSection: React.FC = () => {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Restore & persist per-video manual sync offsets (subtitle + word highlight).
+  useEffect(() => {
+    const vidId = activeVideo?.videoId;
+    if (!vidId) return;
+    const saved = readVideoSyncOffsets(vidId);
+    setSubtitleOffsetSec(saved.subOffsetSec);
+    setWordHighlightOffsetMs(saved.wordOffsetMs);
+    setTapSyncMode(false);
+  }, [activeVideo?.videoId]);
+
+  const updateSubOffset = useCallback(
+    (nextVal: number) => {
+      const clamped = Math.max(-10, Math.min(10, Math.round(nextVal * 10) / 10));
+      setSubtitleOffsetSec(clamped);
+      saveVideoSyncOffsets(activeVideoRef.current?.videoId, clamped, wordHighlightOffsetRef.current);
+    },
+    []
+  );
+
+  const updateWordOffset = useCallback(
+    (nextMs: number) => {
+      const clamped = Math.max(-3000, Math.min(3000, Math.round(nextMs)));
+      setWordHighlightOffsetMs(clamped);
+      saveVideoSyncOffsets(activeVideoRef.current?.videoId, subtitleOffsetRef.current, clamped);
+    },
+    []
+  );
+
+  const handleTapSyncWord = useCallback(
+    (cue: TranscriptCue, startChar: number, endChar: number, label: string) => {
+      const ranges = cueWordRangesMapRef.current.get(cue.id) ?? [];
+      let targetMs = cue.startMs;
+      if (ranges.length > 0) {
+        const hit =
+          ranges.find((r) => endChar > r.startChar && startChar < r.endChar) ??
+          ranges[0];
+        targetMs = hit.startMs;
+      } else {
+        const idx = activeVideoRef.current?.cues.findIndex((c) => c.id === cue.id) ?? -1;
+        const nextCue =
+          idx >= 0 && activeVideoRef.current
+            ? activeVideoRef.current.cues[idx + 1]
+            : undefined;
+        const rawEnd = cue.startMs + Math.max(400, cue.durationMs || 2500);
+        const effEnd =
+          nextCue && nextCue.startMs > cue.startMs
+            ? Math.min(rawEnd, nextCue.startMs)
+            : rawEnd;
+        const ratio =
+          cue.text.length > 0
+            ? Math.max(0, Math.min(0.98, startChar / cue.text.length))
+            : 0;
+        targetMs = cue.startMs + ratio * Math.max(400, effEnd - cue.startMs);
+      }
+      const baseNowMs = (currentTimeRef.current + subtitleOffsetRef.current) * 1000;
+      const nextOffset = Math.max(-3000, Math.min(3000, Math.round(targetMs - baseNowMs)));
+      updateWordOffset(nextOffset);
+      setTapSyncMode(false);
+      toast.success(
+        `Pewarnaan disinkronkan ke "${label}" (${nextOffset >= 0 ? '+' : ''}${nextOffset} ms)`
+      );
+    },
+    [updateWordOffset]
+  );
 
   useEffect(() => {
     try {
@@ -3307,8 +3469,10 @@ export const WatchLearnSection: React.FC = () => {
       setBrowseMode(false);
       setIsPlaying(false);
       setVideoDurationSec(video.durationSec || 0);
-      setSubtitleOffsetSec(0);
-      setSubtitleOffsetSec(0);
+      const savedSync = readVideoSyncOffsets(video.videoId);
+      setSubtitleOffsetSec(savedSync.subOffsetSec);
+      setWordHighlightOffsetMs(savedSync.wordOffsetMs);
+      setTapSyncMode(false);
       syncAnchorRef.current = { mediaSec: initSec, wallMs: performance.now() };
       lastCueIdxRef.current = -1;
       setUrlInput(`https://www.youtube.com/watch?v=${video.videoId}`);
@@ -3673,7 +3837,10 @@ export const WatchLearnSection: React.FC = () => {
     // Highlight spoken word in caption dock (and only the single active list row).
     const enableWordFollow = prefs.highlightActiveReading && isCueActive;
     const highlightHex = prefs.activeHighlightColor || '#2dd4bf';
-    const nowMs = (currentTimeSec + subtitleOffsetSec) * 1000 + ytLeadMs;
+    const nowMs =
+      (currentTimeSec + subtitleOffsetSec) * 1000 +
+      ytLeadMs +
+      wordHighlightOffsetMs;
 
     // Use pre-computed word ranges (zero string scanning on playback ticks).
     const wordRanges = enableWordFollow
@@ -3762,7 +3929,14 @@ export const WatchLearnSection: React.FC = () => {
             onMouseDown={(e) => {
               if (e.button === 1) e.preventDefault();
             }}
-            onClick={(e) => void handleEnglishWordClick(word, domKey, e)}
+            onClick={(e) => {
+              if (tapSyncMode && isCueActive) {
+                e.stopPropagation();
+                handleTapSyncWord(cue, startChar, endChar, word);
+                return;
+              }
+              void handleEnglishWordClick(word, domKey, e);
+            }}
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault();
@@ -3894,7 +4068,14 @@ export const WatchLearnSection: React.FC = () => {
           onMouseDown={(e) => {
             if (e.button === 1) e.preventDefault();
           }}
-          onClick={(e) => handleWordClick(tok, domKey, e)}
+          onClick={(e) => {
+            if (tapSyncMode && isCueActive) {
+              e.stopPropagation();
+              handleTapSyncWord(cue, tokStart, tokEnd, tok.surface);
+              return;
+            }
+            handleWordClick(tok, domKey, e);
+          }}
           onKeyDown={(e) => {
             if (e.key === 'Enter' || e.key === ' ') {
               e.preventDefault();
@@ -5042,31 +5223,46 @@ export const WatchLearnSection: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => setOptionsOpen(true)}
-                        title="Timestamp per kata aktif — klik untuk atur Geser Timing jika terasa sedikit maju/mundur"
+                        title="Timestamp per kata aktif — klik untuk kalibrasi manual pewarnaan/baris jika terasa maju/mundur"
                         className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 px-2.5 py-0.5 text-[10px] font-sans font-bold text-emerald-500 dark:text-emerald-300 whitespace-nowrap cursor-pointer transition"
                       >
                         <Sparkles className="w-2.5 h-2.5 shrink-0" />
                         Sync Akurat
+                        {wordHighlightOffsetMs !== 0 &&
+                          ` (${wordHighlightOffsetMs > 0 ? '+' : ''}${wordHighlightOffsetMs}ms)`}
                       </button>
                     ) : (
-                      !activeVideo.videoId.startsWith('local-') &&
-                      (Boolean(AI_SYNC_WORKER_URL) ||
-                        groqApiKey.trim().length > 0) && (
+                      <span className="inline-flex items-center gap-1">
                         <button
                           type="button"
-                          disabled={aiTranscribing}
-                          onClick={() => void handleAiTranscribe()}
-                          title="Sinkronkan timestamp per kata memakai Groq Whisper lokal"
-                          className="inline-flex items-center gap-1 rounded-full bg-violet-500/15 hover:bg-violet-500/25 border border-violet-500/40 px-2 py-0.5 text-[10px] font-sans font-bold text-violet-600 dark:text-violet-300 disabled:opacity-60 cursor-pointer transition"
+                          onClick={() => setOptionsOpen(true)}
+                          title="Video ini belum punya timestamp per kata — klik untuk geser atau kalibrasi pewarnaan secara manual"
+                          className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 px-2 py-0.5 text-[10px] font-sans font-bold text-amber-500 dark:text-amber-300 whitespace-nowrap cursor-pointer transition"
                         >
-                          {aiTranscribing ? (
-                            <Loader2 className="w-2.5 h-2.5 animate-spin" />
-                          ) : (
-                            <Sparkles className="w-2.5 h-2.5" />
-                          )}
-                          {aiTranscribing ? 'Menyinkronkan...' : 'Sinkronkan Kata (AI)'}
+                          <SlidersHorizontal className="w-2.5 h-2.5 shrink-0" />
+                          Sync Manual
+                          {wordHighlightOffsetMs !== 0 &&
+                            ` (${wordHighlightOffsetMs > 0 ? '+' : ''}${wordHighlightOffsetMs}ms)`}
                         </button>
-                      )
+                        {!activeVideo.videoId.startsWith('local-') &&
+                          (Boolean(AI_SYNC_WORKER_URL) ||
+                            groqApiKey.trim().length > 0) && (
+                            <button
+                              type="button"
+                              disabled={aiTranscribing}
+                              onClick={() => void handleAiTranscribe()}
+                              title="Sinkronkan timestamp per kata memakai Groq Whisper lokal"
+                              className="inline-flex items-center gap-1 rounded-full bg-violet-500/15 hover:bg-violet-500/25 border border-violet-500/40 px-2 py-0.5 text-[10px] font-sans font-bold text-violet-600 dark:text-violet-300 disabled:opacity-60 cursor-pointer transition"
+                            >
+                              {aiTranscribing ? (
+                                <Loader2 className="w-2.5 h-2.5 animate-spin" />
+                              ) : (
+                                <Sparkles className="w-2.5 h-2.5" />
+                              )}
+                              {aiTranscribing ? 'Menyinkronkan...' : 'Sync AI'}
+                            </button>
+                          )}
+                      </span>
                     )}
                   </span>
                   <div className="flex items-center gap-1.5">
@@ -5542,65 +5738,139 @@ export const WatchLearnSection: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Sync offset control right next to highlight color (fine ±0.1s / ±0.5s) */}
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/70 dark:border-slate-800">
-                  <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
-                    Geser timing warna &amp; sub ({subtitleOffsetSec >= 0 ? '+' : ''}
-                    {subtitleOffsetSec.toFixed(1)}s)
-                  </span>
-                  <div className="flex items-center gap-1">
+                {/* Independent manual word-highlight sync (saved per video) */}
+                <div className="space-y-2 pt-2 border-t border-slate-200/70 dark:border-slate-800">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                      Geser pewarnaan kata ({wordHighlightOffsetMs >= 0 ? '+' : ''}
+                      {wordHighlightOffsetMs}ms)
+                    </span>
                     <button
                       type="button"
-                      onClick={() =>
-                        setSubtitleOffsetSec((v) =>
-                          Math.round((v - 0.5) * 10) / 10
-                        )
-                      }
-                      className="px-2 py-1 rounded-md bg-slate-200 dark:bg-slate-800 text-[11px] font-bold cursor-pointer"
+                      onClick={() => {
+                        const next = !tapSyncMode;
+                        setTapSyncMode(next);
+                        if (next) {
+                          toast('Klik kata yang sedang diucapkan di teks aktif untuk menyamakan warna.', {
+                            duration: 4000,
+                          });
+                        }
+                      }}
+                      className={`px-2 py-1 rounded-md text-[10.5px] font-bold border cursor-pointer transition ${
+                        tapSyncMode
+                          ? 'bg-amber-500 text-slate-950 border-amber-400'
+                          : 'bg-slate-200 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                      }`}
                     >
-                      −0.5s
+                      {tapSyncMode ? 'Batal Kalibrasi' : 'Kalibrasi Klik'}
                     </button>
+                  </div>
+                  {tapSyncMode && (
+                    <p className="text-[10px] font-medium text-amber-500 dark:text-amber-300 leading-snug">
+                      Mode aktif: dengarkan video, lalu klik kata yang sedang diucapkan di baris subtitle aktif.
+                    </p>
+                  )}
+                  <input
+                    type="range"
+                    min={-2000}
+                    max={2000}
+                    step={25}
+                    value={Math.max(-2000, Math.min(2000, wordHighlightOffsetMs))}
+                    aria-label="Geser pewarnaan kata"
+                    onChange={(e) => updateWordOffset(Number(e.target.value))}
+                    style={{ accentColor: prefs.activeHighlightColor || '#38bdf8' }}
+                    className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 cursor-pointer"
+                  />
+                  <div className="flex flex-wrap items-center gap-1">
+                    {[-500, -100, -50].map((d) => (
+                      <button
+                        key={d}
+                        type="button"
+                        onClick={() => updateWordOffset(wordHighlightOffsetMs + d)}
+                        className="px-2 py-1 rounded-md bg-slate-200 dark:bg-slate-800 text-[11px] font-bold cursor-pointer"
+                      >
+                        {d}ms
+                      </button>
+                    ))}
                     <button
                       type="button"
-                      onClick={() =>
-                        setSubtitleOffsetSec((v) =>
-                          Math.round((v - 0.1) * 10) / 10
-                        )
-                      }
-                      className="px-2 py-1 rounded-md bg-slate-200 dark:bg-slate-800 text-[11px] font-bold cursor-pointer"
-                    >
-                      −0.1s
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSubtitleOffsetSec(0)}
+                      onClick={() => updateWordOffset(0)}
                       className="px-2 py-1 rounded-md bg-slate-200 dark:bg-slate-800 text-[11px] font-semibold cursor-pointer"
                     >
                       Reset
                     </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setSubtitleOffsetSec((v) =>
-                          Math.round((v + 0.1) * 10) / 10
-                        )
-                      }
-                      className="px-2 py-1 rounded-md bg-slate-200 dark:bg-slate-800 text-[11px] font-bold cursor-pointer"
-                    >
-                      +0.1s
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setSubtitleOffsetSec((v) =>
-                          Math.round((v + 0.5) * 10) / 10
-                        )
-                      }
-                      className="px-2 py-1 rounded-md bg-slate-200 dark:bg-slate-800 text-[11px] font-bold cursor-pointer"
-                    >
-                      +0.5s
-                    </button>
+                    {[50, 100, 500].map((d) => (
+                      <button
+                        key={d}
+                        type="button"
+                        onClick={() => updateWordOffset(wordHighlightOffsetMs + d)}
+                        className="px-2 py-1 rounded-md bg-slate-200 dark:bg-slate-800 text-[11px] font-bold cursor-pointer"
+                      >
+                        +{d}ms
+                      </button>
+                    ))}
                   </div>
+                </div>
+
+                {/* Subtitle line offset control (saved per video) */}
+                <div className="space-y-2 pt-2 border-t border-slate-200/70 dark:border-slate-800">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                      Geser baris subtitle ({subtitleOffsetSec >= 0 ? '+' : ''}
+                      {subtitleOffsetSec.toFixed(1)}s)
+                    </span>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => updateSubOffset(subtitleOffsetSec - 0.5)}
+                        className="px-2 py-1 rounded-md bg-slate-200 dark:bg-slate-800 text-[11px] font-bold cursor-pointer"
+                      >
+                        −0.5s
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => updateSubOffset(subtitleOffsetSec - 0.1)}
+                        className="px-2 py-1 rounded-md bg-slate-200 dark:bg-slate-800 text-[11px] font-bold cursor-pointer"
+                      >
+                        −0.1s
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => updateSubOffset(0)}
+                        className="px-2 py-1 rounded-md bg-slate-200 dark:bg-slate-800 text-[11px] font-semibold cursor-pointer"
+                      >
+                        Reset
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => updateSubOffset(subtitleOffsetSec + 0.1)}
+                        className="px-2 py-1 rounded-md bg-slate-200 dark:bg-slate-800 text-[11px] font-bold cursor-pointer"
+                      >
+                        +0.1s
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => updateSubOffset(subtitleOffsetSec + 0.5)}
+                        className="px-2 py-1 rounded-md bg-slate-200 dark:bg-slate-800 text-[11px] font-bold cursor-pointer"
+                      >
+                        +0.5s
+                      </button>
+                    </div>
+                  </div>
+                  <input
+                    type="range"
+                    min={-5}
+                    max={5}
+                    step={0.1}
+                    value={Math.max(-5, Math.min(5, subtitleOffsetSec))}
+                    aria-label="Geser baris subtitle"
+                    onChange={(e) => updateSubOffset(Number(e.target.value))}
+                    style={{ accentColor: 'var(--app-accent-primary, #38bdf8)' }}
+                    className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 cursor-pointer"
+                  />
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                    Nilai positif memajukan subtitle/warna, negatif memundurkan. Tersimpan otomatis per video.
+                  </p>
                 </div>
 
                 {/* AI Word-Sync trigger (uses secure Home Server worker — no API key needed in browser) */}
