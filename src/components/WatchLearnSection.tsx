@@ -154,6 +154,7 @@ const QUICK_YT_CATEGORIES_BY_LANG: Record<
     { label: 'Semua', query: 'Japanese listening podcast' },
     { label: 'JLPT N5–N4', query: 'Japanese listening practice N5 N4' },
     { label: 'JLPT N3–N2', query: 'Japanese listening podcast N3 N2' },
+    { label: 'JLPT N1', query: '日本語 ラジオ 雑談 上級 JLPT N1' },
     { label: 'Podcast', query: 'YUYU Japanese podcast' },
     { label: 'Berita', query: 'NHK やさしいニュース 日本語' },
     { label: 'Vlog Jepang', query: 'daily vlog Japanese subtitle' },
@@ -3079,14 +3080,14 @@ export const WatchLearnSection: React.FC = () => {
 
           {/* Followed channels strip */}
           {favChannels.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-              <span className="font-semibold text-slate-500 dark:text-slate-400 mr-1">
+            <div className="flex flex-nowrap items-center gap-1.5 text-[11px] overflow-x-auto py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              <span className="shrink-0 whitespace-nowrap font-semibold text-slate-500 dark:text-slate-400 mr-1">
                 Channel favorit:
               </span>
               {favChannels.map((ch) => (
                 <span
                   key={ch}
-                  className="inline-flex items-center gap-1 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 pl-2.5 pr-1 py-0.5 text-slate-700 dark:text-slate-200"
+                  className="shrink-0 whitespace-nowrap inline-flex items-center gap-1 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 pl-2.5 pr-1 py-0.5 text-slate-700 dark:text-slate-200"
                 >
                   <button
                     type="button"
