@@ -284,7 +284,29 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
       // ignore storage errors
     }
   };
-  const [exportFormat, setExportFormat] = useState<'story' | 'wide'>('wide');
+  const [exportFormat, setExportFormat] = useState<'story' | 'wide'>(() => {
+    if (typeof window === 'undefined') return 'wide';
+    return window.innerWidth < 768 || window.innerHeight > window.innerWidth
+      ? 'story'
+      : 'wide';
+  });
+  const exportFormatManualRef = useRef(false);
+  useEffect(() => {
+    const syncFormat = () => {
+      if (exportFormatManualRef.current) return;
+      const next: 'story' | 'wide' =
+        window.innerWidth < 768 || window.innerHeight > window.innerWidth
+          ? 'story'
+          : 'wide';
+      setExportFormat(next);
+    };
+    window.addEventListener('resize', syncFormat);
+    window.addEventListener('orientationchange', syncFormat);
+    return () => {
+      window.removeEventListener('resize', syncFormat);
+      window.removeEventListener('orientationchange', syncFormat);
+    };
+  }, []);
   const [exportingPng, setExportingPng] = useState(false);
   const [copiedSummary, setCopiedSummary] = useState(false);
   const [seenSlides, setSeenSlides] = useState<WrappedSlideId[]>(() =>
@@ -2587,16 +2609,32 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                           ))}
                         </div>
 
-                        <div className="flex items-center gap-1 rounded-xl bg-black/60 border border-white/15 p-1">
+                        <div
+                          className="flex items-center gap-1 rounded-xl bg-black/50 border border-white/15 p-1"
+                          title="Otomatis mengikuti layar (HP: 9:16, Laptop/PC: 16:9). Klik untuk ganti manual."
+                        >
                           {(['story', 'wide'] as const).map((fmt) => (
                             <button
                               key={fmt}
                               type="button"
-                              onClick={() => setExportFormat(fmt)}
-                              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
+                              onClick={() => {
+                                exportFormatManualRef.current = true;
+                                setExportFormat(fmt);
+                              }}
+                              style={
                                 exportFormat === fmt
-                                  ? 'bg-zinc-700 pw-t-strong'
-                                  : 'pw-t-dim'
+                                  ? {
+                                      backgroundColor:
+                                        'var(--app-accent-primary, #38bdf8)',
+                                      color:
+                                        'var(--app-accent-contrast, #06131f)',
+                                    }
+                                  : undefined
+                              }
+                              className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold cursor-pointer transition ${
+                                exportFormat === fmt
+                                  ? 'shadow-sm'
+                                  : 'text-slate-300 hover:text-white'
                               }`}
                             >
                               {fmt === 'story' ? '9:16' : '16:9'}
