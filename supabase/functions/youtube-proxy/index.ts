@@ -607,27 +607,30 @@ async function listCachedVideos(langPref: string) {
   if (!SUPABASE_URL || !SERVICE_KEY) {
     return json({ ok: false, error: 'Database belum terhubung.' }, 500);
   }
-  const res = await fetch(
-    `${SUPABASE_URL}/rest/v1/youtube_transcript_cache?language_code=eq.${encodeURIComponent(
-      langPref
-    )}&select=video_id,title,author,duration_sec,is_auto,updated_at&order=updated_at.desc&limit=500`,
-    {
-      headers: {
-        apikey: SERVICE_KEY,
-        Authorization: `Bearer ${SERVICE_KEY}`,
-      },
-    }
-  );
-  if (!res.ok) {
-    return json({ ok: false, error: `Cache HTTP ${res.status}` }, 502);
-  }
-  const rows = (await res.json()) as Array<{
+  const base = `${SUPABASE_URL}/rest/v1/youtube_transcript_cache?language_code=eq.${encodeURIComponent(
+    langPref
+  )}&select=video_id,title,author,duration_sec,is_auto,updated_at&order=updated_at.desc`;
+  const headers = {
+    apikey: SERVICE_KEY,
+    Authorization: `Bearer ${SERVICE_KEY}`,
+  };
+  type CachedRow = {
     video_id: string;
     title: string;
     author: string;
     duration_sec: number;
     is_auto: boolean;
-  }>;
+  };
+  const [res1, res2] = await Promise.all([
+    fetch(`${base}&limit=1000&offset=0`, { headers }),
+    fetch(`${base}&limit=1000&offset=1000`, { headers }),
+  ]);
+  if (!res1.ok) {
+    return json({ ok: false, error: `Cache HTTP ${res1.status}` }, 502);
+  }
+  const rows1 = (await res1.json()) as CachedRow[];
+  const rows2 = res2.ok ? ((await res2.json()) as CachedRow[]) : [];
+  const rows = [...rows1, ...rows2];
   const formatDur = (sec: number) => {
     const s = Math.max(0, Math.round(sec || 0));
     if (!s) return '';
