@@ -465,8 +465,8 @@ export function captureVisiblePageSnapshot(
     vpRect.left - 80,
     vpRect.right + 80
   );
-  const visibleBlocks: HTMLElement[] = [];
-  const firstBlock: { rect: DOMRect | null } = { rect: null };
+  type HBlock = { el: HTMLElement; frag: DOMRect; priorH: number; split: boolean };
+  const visibleBlocks: HBlock[] = [];
 
   // Sama seperti mode vertikal: blok kontainer (section > div > .main >
   // ratusan <p>) tidak boleh dikloning utuh — seluruh section ikut masuk,
@@ -474,21 +474,25 @@ export function captureVisiblePageSnapshot(
   // sistem dengan metrik berbeda, patahan baris bergeser dan lembaran
   // gulung menampilkan potongan halaman lain (teks terlihat melompat saat
   // gulungan mulai). Turun ke blok daun dan kloning hanya blok yang
-  // terlihat; spacer multicol menjaga posisi kolom/baris identik dengan live.
+  // terlihat, lalu tempatkan tiap blok secara absolut seperti mode vertikal.
+  //
+  // Kenapa absolut, bukan aliran multicol + spacer: saat dirender di dalam
+  // SVG foreignObject (rasterisasi tekstur), Chrome menghitung jarak antar
+  // paragraf ~3px lebih renggang daripada DOM live. Selisih itu menumpuk di
+  // 12 paragraf → baris bawah bergeser satu baris penuh dan lembaran gulung
+  // tampak "melompat" dibanding halaman aslinya. Dengan posisi absolut dari
+  // getBoundingClientRect live, tiap blok duduk di koordinat yang sama persis.
   const MAX_H_BLOCKS = 64;
   const visit = (el: HTMLElement) => {
     if (visibleBlocks.length >= MAX_H_BLOCKS) return;
-    const rects = el.getClientRects();
-    let hit = false;
-    for (let j = 0; j < rects.length; j += 1) {
-      const rc = rects[j];
-      if (rc.width === 0 && rc.height === 0) continue;
-      if (rc.right > vpRect.left - 2 && rc.left < vpRect.right + 2) {
-        hit = true;
-        break;
-      }
-    }
-    if (!hit) return;
+    const all = Array.from(el.getClientRects()).filter(
+      (rc) => rc.width > 0 && rc.height > 0
+    );
+    if (all.length === 0) return;
+    const hitIndex = all.findIndex(
+      (rc) => rc.right > vpRect.left - 2 && rc.left < vpRect.right + 2
+    );
+    if (hitIndex < 0) return;
     if (isBlockContainer(el)) {
       for (const child of Array.from(el.children)) {
         if (child instanceof HTMLElement) visit(child);
@@ -496,39 +500,27 @@ export function captureVisiblePageSnapshot(
       }
       return;
     }
-    if (!firstBlock.rect) {
-      firstBlock.rect = rects[0] ?? el.getBoundingClientRect();
-    }
-    visibleBlocks.push(el);
+    let priorH = 0;
+    for (let i = 0; i < hitIndex; i += 1) priorH += all[i].height;
+    visibleBlocks.push({
+      el,
+      frag: all[hitIndex],
+      priorH,
+      split: all.length > 1,
+    });
   };
   for (const sec of sections) {
     visit(sec);
     if (visibleBlocks.length >= MAX_H_BLOCKS) break;
   }
 
-  const firstBlockStartRect = firstBlock.rect;
-  if (visibleBlocks.length === 0 || !firstBlockStartRect) return null;
+  if (visibleBlocks.length === 0) return null;
 
   const z = getEffectiveZoom(article, zoom);
+  const unit = scale * z;
   const safePageW = Math.max(160, pageW);
-  const gap = Math.max(0, stride - safePageW);
   const cssPageW = safePageW / z;
-  const cssGap = gap / z;
   const cssH = H / z;
-  const scrollLeft = Math.max(0, viewport.scrollLeft || 0);
-  const pageIdx = Math.max(0, Math.round(scrollLeft / Math.max(1, stride)));
-  // Kolom tempat blok pertama yang kelihatan mulai (di koordinat artikel penuh).
-  const colStart = Math.max(
-    0,
-    Math.round(
-      ((firstBlockStartRect.left - vpRect.left) / scale + scrollLeft) /
-        Math.max(1, stride)
-    )
-  );
-  const topOffset = Math.max(
-    0,
-    Math.min(H - 1, Math.round((firstBlockStartRect.top - vpRect.top) / scale))
-  );
 
   const wrapper = document.createElement('div');
   wrapper.style.position = 'relative';
@@ -549,35 +541,43 @@ export function captureVisiblePageSnapshot(
   const mini = document.createElement('div');
   mini.className = `${article.className} jp-chapter-section`;
   copyArticleAttrsAndStyle(article, mini, zoom);
+  mini.style.position = 'absolute';
+  mini.style.left = '0';
+  mini.style.top = '0';
   mini.style.width = `${cssPageW}px`;
   mini.style.height = `${cssH}px`;
+  mini.style.overflow = 'hidden';
+  mini.style.padding = '0';
+  mini.style.margin = '0';
   mini.style.setProperty('--jp-page-width', `${cssPageW}px`);
-  mini.style.setProperty('--jp-page-gap', `${cssGap}px`);
-  // Geser supaya kolom halaman aktif pas di viewport overlay.
-  if (pageIdx > 0) {
-    mini.style.transform = `translate3d(${-(pageIdx * stride) / z}px, 0, 0)`;
-  }
+  mini.style.setProperty('--jp-page-gap', `${Math.max(0, stride - safePageW) / z}px`);
 
-  // Spacer multicol: isi kolom sebelum blok pertama + offset vertikal aslinya,
-  // jadi patahan baris antar-kolom identik dengan halaman asli.
-  const spacerHeight = colStart * cssH + topOffset / z;
-  if (spacerHeight > 1) {
-    const spacer = document.createElement('div');
-    spacer.style.display = 'block';
-    spacer.style.height = `${spacerHeight.toFixed(1)}px`;
-    spacer.style.width = '1px';
-    spacer.style.margin = '0';
-    spacer.style.padding = '0';
-    spacer.style.border = '0';
-    spacer.style.fontSize = '0';
-    spacer.style.lineHeight = '0';
-    spacer.style.breakInside = 'auto';
-    spacer.style.pageBreakInside = 'auto';
-    mini.appendChild(spacer);
-  }
-  for (const el of visibleBlocks) {
+  for (const { el, frag, priorH, split } of visibleBlocks) {
     const clone = el.cloneNode(true) as HTMLElement;
-    freezeMediaBoxes(el, clone, scale * z);
+    clone.style.position = 'absolute';
+    clone.style.left = `${((frag.left - vpRect.left) / unit).toFixed(2)}px`;
+    clone.style.top = `${((frag.top - vpRect.top - priorH) / unit).toFixed(2)}px`;
+    clone.style.margin = '0';
+    const hasMedia = el.querySelector('img, svg, canvas') !== null;
+    if (TEXT_BLOCK_TAGS.has(el.tagName) && !hasMedia) {
+      // Kunci lebar ke lebar kolom live supaya patahan baris identik.
+      clone.style.width = `${(frag.width / unit).toFixed(2)}px`;
+      if (split) {
+        // Paragraf yang terpotong antar-kolom: biarkan tinggi natural, teks
+        // baris sebelumnya berada di atas viewport (ter-clip) dan baris
+        // lanjutan mendarat tepat di fragmen yang terlihat.
+        clone.style.height = 'auto';
+        clone.style.overflow = 'visible';
+      } else {
+        clone.style.height = `${(frag.height / unit).toFixed(2)}px`;
+      }
+    } else {
+      clone.style.width = `${(frag.width / unit).toFixed(2)}px`;
+      clone.style.height = `${(frag.height / unit).toFixed(2)}px`;
+      clone.style.maxWidth = 'none';
+      clone.style.maxHeight = 'none';
+    }
+    freezeMediaBoxes(el, clone, unit);
     mini.appendChild(clone);
   }
   content.appendChild(mini);
