@@ -603,7 +603,9 @@ html[data-theme="dark"] .card-pro-interactive {
 }
 
 html[data-theme="dark"][data-bg-preset="custom"] .card-pro,
-html[data-theme="dark"][data-bg-preset="custom"] .card-pro-interactive {
+html[data-theme="dark"][data-bg-preset="custom"] .card-pro-interactive,
+html[data-theme="dark"][data-custom-card="true"] .card-pro,
+html[data-theme="dark"][data-custom-card="true"] .card-pro-interactive {
   background-color: rgba(var(--app-card-rgb, 15, 24, 38), var(--app-glass-alpha, 0.76)) !important;
   backdrop-filter: blur(min(var(--app-glass-blur, 8px), 8px)) !important;
   -webkit-backdrop-filter: blur(min(var(--app-glass-blur, 8px), 8px)) !important;
@@ -3013,7 +3015,9 @@ html[data-theme="dark"] .yatsu-pill-tray {
 }
 
 html[data-theme="dark"][data-bg-preset="custom"] .yatsu-pill-tray,
-html[data-theme="dark"][data-bg-preset="custom"] .yatsu-popover {
+html[data-theme="dark"][data-bg-preset="custom"] .yatsu-popover,
+html[data-theme="dark"][data-custom-card="true"] .yatsu-pill-tray,
+html[data-theme="dark"][data-custom-card="true"] .yatsu-popover {
   background-color: rgba(var(--app-card-rgb, 15, 24, 38), var(--app-glass-alpha, 0.76));
   backdrop-filter: blur(min(var(--app-glass-blur, 8px), 8px));
   -webkit-backdrop-filter: blur(min(var(--app-glass-blur, 8px), 8px));
