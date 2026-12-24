@@ -577,6 +577,37 @@ export function captureVisiblePageSnapshot(
       clone.style.maxWidth = 'none';
       clone.style.maxHeight = 'none';
     }
+    // Furigana (rt) di live menumpang di atas baris sebelumnya (tidak
+    // menambah tinggi baris), KECUALI blok pertama di puncak kolom. Clone
+    // absolut berdiri sendiri tanpa baris sebelumnya, jadi semua rt ikut
+    // mendorong baris turun ~5px. Kunci tiap rt ke koordinat live (absolut
+    // terhadap blok) supaya tinggi baris & posisi furigana identik; blok di
+    // puncak kolom dibiarkan inline karena di live pun line box-nya melebar.
+    const cloneRts = clone.querySelectorAll('rt');
+    const atColumnTop = Math.abs(frag.top - vpRect.top) < 0.5 * unit;
+    if (cloneRts.length > 0 && !atColumnTop) {
+      const liveRts = el.querySelectorAll('rt');
+      const nRts = Math.min(cloneRts.length, liveRts.length);
+      for (let ri = 0; ri < nRts; ri += 1) {
+        const cRt = cloneRts[ri] as HTMLElement;
+        const rr = liveRts[ri].getBoundingClientRect();
+        const inColumn =
+          rr.right > vpRect.left - 4 && rr.left < vpRect.right + 4;
+        cRt.style.position = 'absolute';
+        cRt.style.margin = '0';
+        cRt.style.padding = '0';
+        cRt.style.whiteSpace = 'nowrap';
+        cRt.style.lineHeight = 'normal';
+        if (inColumn) {
+          cRt.style.left = `${((rr.left - frag.left) / unit).toFixed(2)}px`;
+          cRt.style.top = `${((rr.top - frag.top + priorH) / unit).toFixed(2)}px`;
+        } else {
+          cRt.style.left = '0';
+          cRt.style.top = '0';
+          cRt.style.visibility = 'hidden';
+        }
+      }
+    }
     freezeMediaBoxes(el, clone, unit);
     mini.appendChild(clone);
   }
