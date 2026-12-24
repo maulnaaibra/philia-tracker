@@ -202,6 +202,115 @@ function parseJson3ToCues(videoId, json3) {
   return cues;
 }
 
+function looksLikeMusicVideo(title, author, infoJson) {
+  const cats = Array.isArray(infoJson?.categories) ? infoJson.categories : [];
+  if (cats.some((c) => /music/i.test(String(c || '')))) return true;
+  if (/vevo|-\s*topic$/i.test(String(author || '').trim())) return true;
+  return /\b(official\s*(?:music\s*)?video|mv|lyric(?:s|\s+video)|music\s+video|audio)\b|【[^】]*(?:mv|公式|歌ってみた|歌詞|full)[^】]*】|\(\s*full\s*\)|歌詞|full\s*ver/i.test(
+    String(title || '')
+  );
+}
+
+function cleanMusicQuery(rawTitle) {
+  return String(rawTitle || '')
+    .replace(/^\s*(?:\(\d+\)|\[\d+\])\s*/, '')
+    .replace(/\s*\((?:official\s*(?:music\s*)?video|mv|full(?:\s*ver\.?)?|audio|lyrics?(?:\s*video)?|hd|4k|feat\.?[^)]*)\)/gi, '')
+    .replace(/\s*【[^】]*】/g, '')
+    .replace(/\s*\[[^\]]*(?:mv|official|pv|full|lyric|4k|hd)[^\]]*\]/gi, '')
+    .replace(/\s*[|｜].*$/, '')
+    .replace(/\s*[-–—]\s*/g, ' ')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
+function parseLrcToCues(videoId, lrcText, durationSec = 0) {
+  const lines = String(lrcText || '').split(/\r?\n/);
+  const rows = [];
+  for (const line of lines) {
+    const m = line.match(/^\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?\]\s*(.*)$/);
+    if (!m) continue;
+    const min = Number(m[1] || 0);
+    const sec = Number(m[2] || 0);
+    const fracRaw = m[3] || '0';
+    const ms =
+      fracRaw.length === 1
+        ? Number(fracRaw) * 100
+        : fracRaw.length === 2
+          ? Number(fracRaw) * 10
+          : Number(fracRaw.slice(0, 3));
+    const startMs = Math.max(0, Math.round(min * 60_000 + sec * 1000 + ms));
+    const text = String(m[4] || '').trim();
+    if (!text) continue;
+    rows.push({ startMs, text });
+  }
+  rows.sort((a, b) => a.startMs - b.startMs);
+  return rows.map((row, idx) => {
+    const nextStart =
+      idx + 1 < rows.length
+        ? rows[idx + 1].startMs
+        : durationSec > 0
+          ? Math.max(row.startMs + 3000, durationSec * 1000)
+          : row.startMs + 4000;
+    return {
+      id: `lrc-${videoId}-${idx}-${row.startMs}`,
+      startMs: row.startMs,
+      durationMs: Math.max(600, Math.min(12_000, nextStart - row.startMs)),
+      text: row.text,
+    };
+  });
+}
+
+async function fetchSyncedLyricsFromLrclib(videoId, title, author, durationSec, langPref) {
+  if (durationSec > 600) return []; // Skip full-album compilations (>10 min)
+  const q = cleanMusicQuery(title);
+  if (q.length < 2) return [];
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    const res = await fetch(
+      `https://lrclib.net/api/search?q=${encodeURIComponent(q)}`,
+      {
+        headers: { 'User-Agent': 'PhiliaTracker/1.0 (https://philiatracker.my.id)' },
+        signal: controller.signal,
+      }
+    );
+    clearTimeout(timer);
+    if (!res.ok) return [];
+    const items = await res.json();
+    if (!Array.isArray(items) || items.length === 0) return [];
+
+    const jaRe = /[\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FAF]/;
+    const synced = items.filter(
+      (it) => typeof it?.syncedLyrics === 'string' && it.syncedLyrics.trim().length > 20
+    );
+    if (synced.length === 0) return [];
+
+    // Prefer target language (JP script for ja) + duration within ±12s
+    const scored = synced
+      .map((it) => {
+        const durDiff =
+          durationSec > 0 && Number(it.duration) > 0
+            ? Math.abs(Number(it.duration) - durationSec)
+            : 0;
+        const hasJa = jaRe.test(it.syncedLyrics);
+        let score = 0;
+        if (langPref === 'ja' && hasJa) score += 100;
+        if (langPref === 'en' && !hasJa) score += 60;
+        if (durDiff <= 5) score += 50;
+        else if (durDiff <= 12) score += 30;
+        else if (durationSec > 0 && durDiff > 25) score -= 80;
+        return { it, score, durDiff };
+      })
+      .sort((a, b) => b.score - a.score || a.durDiff - b.durDiff);
+
+    const best = scored[0];
+    if (!best || best.score < 0) return [];
+    return parseLrcToCues(videoId, best.it.syncedLyrics, durationSec);
+  } catch {
+    return [];
+  }
+}
+
 async function fetchCaptionsViaYtDlp(videoId, langPref) {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'philia-cap-'));
   try {
@@ -256,18 +365,6 @@ async function fetchCaptionsViaYtDlp(videoId, langPref) {
     }
 
     const json3Files = files.filter((f) => f.endsWith('.json3'));
-    if (json3Files.length === 0) {
-      return {
-        ok: false,
-        title,
-        author,
-        durationSec,
-        cues: [],
-        isAuto: false,
-        languageCode: langPref,
-      };
-    }
-
     const pickForLang = (code) => {
       const exact = json3Files.find((f) => f === `cap.${code}.json3`);
       if (exact) return exact;
@@ -276,6 +373,32 @@ async function fetchCaptionsViaYtDlp(videoId, langPref) {
       return json3Files.find(
         (f) => f.startsWith(`cap.${code}-`) && f.endsWith('.json3')
       );
+    };
+
+    const mergeIndonesianFile = (baseCues) => {
+      const idFile = pickForLang('id');
+      if (!idFile || baseCues.length === 0) return baseCues;
+      try {
+        const idParsed = JSON.parse(
+          fs.readFileSync(path.join(tmpDir, idFile), 'utf8')
+        );
+        const idCues = parseJson3ToCues(videoId, idParsed);
+        if (idCues.length === 0) return baseCues;
+        return baseCues.map((cue) => {
+          const cueEnd = cue.startMs + cue.durationMs;
+          const hits = idCues.filter((t) => {
+            const tEnd = t.startMs + t.durationMs;
+            return t.startMs < cueEnd && tEnd > cue.startMs;
+          });
+          if (hits.length === 0) return cue;
+          return {
+            ...cue,
+            translation: hits.map((h) => h.text).join(' '),
+          };
+        });
+      } catch {
+        return baseCues;
+      }
     };
 
     const candidateLangs =
@@ -290,8 +413,51 @@ async function fetchCaptionsViaYtDlp(videoId, langPref) {
         break;
       }
     }
-    if (!pickedFile) {
+    if (!pickedFile && json3Files.length > 0) {
       pickedFile = json3Files[0];
+    }
+
+    // Music video shortcut: if YouTube has NO track in target langPref (e.g.
+    // back number - 花束 only has en/id CC, or an MV has no CC at all), fetch
+    // real synced lyrics from LRCLIB (0 Groq quota, millisecond LRC sync!).
+    if (
+      (!pickedFile || pickedLang !== langPref) &&
+      looksLikeMusicVideo(title, author, infoJson)
+    ) {
+      const lrcCues = await fetchSyncedLyricsFromLrclib(
+        videoId,
+        title,
+        author,
+        durationSec,
+        langPref
+      );
+      if (lrcCues.length > 0) {
+        const merged = mergeIndonesianFile(lrcCues);
+        return {
+          ok: true,
+          engine: 'lrclib-worker',
+          videoId,
+          title,
+          author,
+          durationSec,
+          languageCode: langPref,
+          isAuto: false,
+          availableTracks: [],
+          cues: merged,
+        };
+      }
+    }
+
+    if (!pickedFile) {
+      return {
+        ok: false,
+        title,
+        author,
+        durationSec,
+        cues: [],
+        isAuto: false,
+        languageCode: langPref,
+      };
     }
 
     const parsed = JSON.parse(
@@ -301,31 +467,7 @@ async function fetchCaptionsViaYtDlp(videoId, langPref) {
 
     // Bonus: merge Indonesian human subtitles directly when available!
     if (pickedLang !== 'id') {
-      const idFile = pickForLang('id');
-      if (idFile) {
-        try {
-          const idParsed = JSON.parse(
-            fs.readFileSync(path.join(tmpDir, idFile), 'utf8')
-          );
-          const idCues = parseJson3ToCues(videoId, idParsed);
-          if (idCues.length > 0) {
-            cues = cues.map((cue) => {
-              const cueEnd = cue.startMs + cue.durationMs;
-              const hits = idCues.filter((t) => {
-                const tEnd = t.startMs + t.durationMs;
-                return t.startMs < cueEnd && tEnd > cue.startMs;
-              });
-              if (hits.length === 0) return cue;
-              return {
-                ...cue,
-                translation: hits.map((h) => h.text).join(' '),
-              };
-            });
-          }
-        } catch {
-          // ignore optional id merge failure
-        }
-      }
+      cues = mergeIndonesianFile(cues);
     }
 
     const manualSubs = infoJson?.subtitles || {};
