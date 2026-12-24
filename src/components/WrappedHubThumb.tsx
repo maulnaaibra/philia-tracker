@@ -46,7 +46,12 @@ const renderMotif = (slideId: WrappedSlideId): React.ReactNode => {
               filter: 'blur(14px)',
             }}
           />
-          <div className="absolute w-36 h-36 rounded-full bg-[#070d18]/92 shadow-[0_0_24px_rgba(6,12,24,0.95)]" />
+          <div
+            className="absolute w-36 h-36 rounded-full shadow-[0_0_24px_rgba(6,12,24,0.45)]"
+            style={{
+              backgroundColor: 'rgba(var(--app-card-rgb, 15 23 42), 0.9)',
+            }}
+          />
         </div>
       );
 
@@ -322,16 +327,18 @@ export const WrappedHubThumb: React.FC<WrappedHubThumbProps> = React.memo(({
       type="button"
       data-testid={`wrapped-hub-card-${slideId}`}
       onClick={onClick}
-      style={{ backgroundColor: styleMeta.bg }}
-      className="group relative isolate [contain:layout_style_paint] aspect-[3/4] min-h-[215px] rounded-[22px] border border-white/[0.12] hover:border-white/32 overflow-hidden p-4 flex flex-col justify-center items-center text-center transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl cursor-pointer"
+      style={{
+        backgroundColor: 'rgb(var(--app-card-rgb, 15 23 42))',
+      }}
+      className="group relative isolate [contain:layout_style_paint] aspect-[3/4] min-h-[215px] rounded-[22px] border border-white/[0.12] hover:border-[var(--app-accent-border,rgba(255,255,255,0.32))] overflow-hidden p-4 flex flex-col justify-center items-center text-center transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl cursor-pointer"
     >
-      {/* Selected Color Preset Animated Multi-Color Aurora Wash */}
+      {/* Dynamic Theme-Matched Aurora Wash */}
       <div
         className={`absolute -inset-6 pointer-events-none ${
           driftAlt ? 'pw-ambient-drift-alt' : 'pw-ambient-drift'
         }`}
         style={{
-          background: `radial-gradient(circle at 20% 18%, ${styleMeta.glowA} 0%, transparent 58%), radial-gradient(circle at 82% 84%, ${styleMeta.glowB} 0%, transparent 60%), radial-gradient(circle at 75% 20%, ${styleMeta.glowC} 0%, transparent 56%)`,
+          background: `radial-gradient(circle at 20% 18%, rgba(var(--app-accent-rgb, 56 189 248), 0.36) 0%, transparent 58%), radial-gradient(circle at 82% 84%, ${styleMeta.glowB} 0%, transparent 60%), radial-gradient(circle at 75% 20%, rgba(var(--app-accent-rgb, 129 140 248), 0.24) 0%, transparent 56%)`,
           animationDelay: SLIDE_DRIFT_DELAY[slideId],
         }}
       />
