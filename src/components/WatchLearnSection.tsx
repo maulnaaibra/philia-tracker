@@ -448,6 +448,16 @@ export const WatchLearnSection: React.FC = () => {
   }, []);
   const [dictSettingsOpen, setDictSettingsOpen] = useState(false);
   const [pasteOpen, setPasteOpen] = useState(false);
+
+  // Lock background page scroll while modal overlay is open
+  useEffect(() => {
+    if (!dictSettingsOpen && !pasteOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [dictSettingsOpen, pasteOpen]);
   const [pasteText, setPasteText] = useState('');
   const [isDarkMode, setIsDarkMode] = useState<boolean>(() =>
     typeof window !== 'undefined' ? loadAppearanceSettings().darkMode : true
@@ -5175,7 +5185,7 @@ export const WatchLearnSection: React.FC = () => {
       {/* Paste transcript modal */}
       {pasteOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4 overscroll-contain"
           onClick={(e) => {
             if (e.target === e.currentTarget) setPasteOpen(false);
           }}
@@ -5223,11 +5233,11 @@ export const WatchLearnSection: React.FC = () => {
         createPortal(
           <div
             onClick={() => setDictSettingsOpen(false)}
-            className="fixed inset-0 z-[270] bg-black/65 backdrop-blur-sm flex items-center justify-center p-4"
+            className="fixed inset-0 z-[270] bg-black/75 flex items-center justify-center p-4 overscroll-contain"
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className={`w-full max-w-2xl max-h-[85vh] overflow-y-auto rounded-2xl border shadow-2xl p-5 space-y-4 ${
+              className={`w-full max-w-2xl max-h-[85vh] overflow-y-auto overscroll-contain scrollbar-thin rounded-2xl border shadow-2xl p-5 space-y-4 ${
                 isDarkMode
                   ? 'bg-slate-900 border-slate-700 text-slate-100'
                   : 'bg-white border-slate-200 text-slate-900'
