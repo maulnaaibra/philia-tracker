@@ -389,12 +389,8 @@ export const LeftSidebarNavigation: React.FC<LeftSidebarNavigationProps> = ({
               title={item.label}
               className={`relative w-full py-2.5 px-3 rounded-xl text-xs font-bold flex items-center justify-between gap-2.5 transition-all cursor-pointer ${
                 active
-                  ? item.id === 'wrapped'
-                    ? 'bg-gradient-to-r from-zinc-800 to-slate-700 text-white shadow-xs border border-white/15'
-                    : 'bg-gradient-to-r from-rose-600 to-rose-500 text-white shadow-xs'
-                  : item.id === 'wrapped'
-                    ? 'text-slate-700 hover:bg-slate-100/90'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/90'
+                  ? 'bg-gradient-to-r from-rose-600 to-rose-500 text-white shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/90'
               } ${collapsed ? 'justify-center px-0' : ''}`}
             >
               <span className="inline-flex items-center gap-2.5 min-w-0">
