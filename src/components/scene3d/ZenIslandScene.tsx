@@ -78,7 +78,7 @@ export default function ZenIslandScene({
       const cy =
         w >= 1024
           ? clamp(y, 100, Math.max(100, h - 84))
-          : clamp(y, Math.max(255, h * 0.42), Math.max(260, h - 88));
+          : clamp(y, Math.max(300, h * 0.45), Math.max(305, h - 88));
       el.style.transform = `translate3d(${cx.toFixed(1)}px, ${cy.toFixed(1)}px, 0) translate(-50%, -100%)`;
       el.style.visibility = 'visible';
     };

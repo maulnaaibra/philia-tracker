@@ -100,6 +100,12 @@ export class ImmersionSceneController {
   private charm!: THREE.Group;
   private gem!: THREE.Mesh;
 
+  // Live Streak counter & animated bars (Zona 05)
+  private streakCtx: CanvasRenderingContext2D | null = null;
+  private streakTex: THREE.CanvasTexture | null = null;
+  private streakBars: Array<{ mesh: THREE.Mesh; fullH: number; delay: number }> = [];
+  private lastRenderedStreakDay = -1;
+
   private cur: CameraState | null = null;
   private visible = true;
   private dead = false;
@@ -169,7 +175,7 @@ export class ImmersionSceneController {
     renderer.shadowMap.enabled = false;
     this.renderer = renderer;
     const initW = this.container.clientWidth || window.innerWidth || 1280;
-    this.dpr = Math.min(window.devicePixelRatio || 1, initW >= 1024 ? 1.25 : 1.5);
+    this.dpr = Math.min(window.devicePixelRatio || 1, initW >= 1024 ? 1.25 : 2);
     renderer.setPixelRatio(this.dpr);
 
     // Bake latar radial gradient ke CanvasTexture agar swapchain opaque (cepat di Windows DWM).
@@ -253,7 +259,7 @@ export class ImmersionSceneController {
     if (!w || !h || !this.renderer) return;
     this.width = w;
     this.height = h;
-    const maxDpr = this.downgraded ? 1 : w >= 1024 ? 1.25 : 1.5;
+    const maxDpr = this.downgraded ? 1 : w >= 1024 ? 1.25 : 2;
     const nextDpr = Math.min(window.devicePixelRatio || 1, maxDpr);
     if (nextDpr !== this.dpr) {
       this.dpr = nextDpr;
@@ -585,21 +591,44 @@ export class ImmersionSceneController {
     orbit(0);
     this.anim.push(orbit);
 
-    // Streak: layar grafik.
-    const chart = this.tex(640, 400, (g) => {
-      g.fillStyle = '#0d1b33';
-      g.fillRect(0, 0, 640, 400);
-      g.fillStyle = '#F2F5FA';
-      g.font = '800 44px "Plus Jakarta Sans",sans-serif';
-      g.fillText('Streak 180 hari', 36, 70);
-      [80, 120, 100, 170, 150, 220, 260].forEach((h, i) => {
-        g.fillStyle = i > 4 ? '#56CCF7' : '#1D6CE0';
-        g.fillRect(40 + i * 82, 360 - h, 54, h);
-      });
-    });
-    this.box('#56CCF7', [2.8, 2.2, -3.9], [3.4, 2.2, 0.1]);
-    this.mesh(this.unit('plane'), this.textured(chart), [2.8, 2.2, -3.83], [3.25, 2.05, 1]);
+    // Streak: layar grafik live mengikuti scrollProgress (0 -> 180 hari).
+    const screenW = 3.25;
+    const screenH = 2.05;
+    const screenX = 2.8;
+    const screenY = 2.2;
+    const chartCanvas = document.createElement('canvas');
+    chartCanvas.width = 640;
+    chartCanvas.height = 400;
+    const chartCtx = chartCanvas.getContext('2d');
+    if (chartCtx) {
+      this.streakCtx = chartCtx;
+      const chartTex = new THREE.CanvasTexture(chartCanvas);
+      chartTex.colorSpace = THREE.SRGBColorSpace;
+      this.texs.add(chartTex);
+      this.streakTex = chartTex;
+      this.mesh(this.unit('plane'), this.textured(chartTex), [screenX, screenY, -3.83], [screenW, screenH, 1]);
+    }
+    this.box('#56CCF7', [screenX, screenY, -3.9], [3.4, 2.2, 0.1]);
     for (const x of [1.6, 4]) this.box(D, [x, 0.55, -3.9], [0.14, 1.1, 0.14]);
+
+    // Batang grafik dipisahkan sebagai mesh 3D ringan agar scale.y tumbuh tanpa redraw canvas.
+    const barGeo = this.geo('streakBar', () => {
+      const g = new THREE.PlaneGeometry(1, 1);
+      g.translate(0, 0.5, 0);
+      return g;
+    });
+    const baseY = screenY + (0.5 - 360 / 400) * screenH;
+    const barHeights = [80, 120, 100, 170, 150, 220, 260];
+    this.streakBars = barHeights.map((h, i) => {
+      const xCenter = 40 + i * 82 + 27;
+      const bx = screenX + (xCenter / 640 - 0.5) * screenW;
+      const bw = (54 / 640) * screenW;
+      const fullH = (h / 400) * screenH;
+      const mat = this.mat(i > 4 ? '#56CCF7' : '#1D6CE0', true);
+      const mesh = this.mesh(barGeo, mat, [bx, baseY, -3.815], [bw, fullH * 0.04, 1]);
+      return { mesh, fullH, delay: i * 0.06 };
+    });
+    this.updateStreakDisplay(this.currentProgress);
   }
 
   /* ========== sakura & kelopak (tanpa mutasi needsUpdate di RAF loop) ========== */
@@ -1117,6 +1146,7 @@ export class ImmersionSceneController {
     }
 
     this.updateHero(dt, scrollDiff);
+    this.updateStreakDisplay(this.currentProgress);
 
     const sampled = this.sampleStage(this.currentProgress);
     const k = this.reduced ? 1 : 1 - Math.exp(-dt * 5);
@@ -1155,6 +1185,31 @@ export class ImmersionSceneController {
 
     if (this.visible && (!this.reduced || !settled)) {
       this.raf = requestAnimationFrame(this.loop);
+    }
+  }
+
+  private updateStreakDisplay(progress: number): void {
+    const clamped = clamp(progress, 0, 1);
+    const day = Math.round(clamped * 180);
+
+    // Gambar ulang CanvasTexture hanya saat angka bulat hari berubah (anti-lag Windows).
+    if (this.streakCtx && this.streakTex && day !== this.lastRenderedStreakDay) {
+      this.lastRenderedStreakDay = day;
+      const g = this.streakCtx;
+      g.fillStyle = '#0d1b33';
+      g.fillRect(0, 0, 640, 400);
+      g.fillStyle = '#F2F5FA';
+      g.font = '800 44px "Plus Jakarta Sans",sans-serif';
+      g.fillText(`Streak ${day} hari`, 36, 70);
+      this.streakTex.needsUpdate = true;
+    }
+
+    // Skala tinggi batang grafik tumbuh halus mengikuti scrollProgress.
+    for (let i = 0; i < this.streakBars.length; i++) {
+      const bar = this.streakBars[i];
+      const localT = clamp((clamped - bar.delay) / (0.85 - bar.delay), 0, 1);
+      const eased = localT * localT * (3 - 2 * localT);
+      bar.mesh.scale.y = Math.max(bar.fullH * 0.04, bar.fullH * eased);
     }
   }
 }

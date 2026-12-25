@@ -1,12 +1,12 @@
 /**
  * Kontroler audio ambient Zen untuk diorama 3D Philia Tracker.
- * - Default mati (hormat autoplay browser); tidak membuat AudioContext sebelum play().
- * - Prioritas ke `/audio/zen-bgm.mp3` bila tersedia (cek HEAD + content-type audio/*).
+ * - Prioritas ke `/audio/zen-bgm.mp3` (`public/audio/zen-bgm.mp3`, loop, vol 0.25).
  * - Fallback otomatis ke synth Web Audio API (pad hangat frekuensi rendah + chime pentatonik jarang).
+ * - Autoplay-safe: `play()` mengembalikan `true` jika benar-benar berbunyi, `false` jika diblokir browser.
  */
 
 const BGM_URL = '/audio/zen-bgm.mp3';
-const TARGET_VOLUME = 0.2;
+const TARGET_VOLUME = 0.25;
 const PENTATONIC_HZ = [587.33, 659.25, 783.99, 880.0, 987.77, 1174.66]; // D5 E5 G5 A5 B5 D6
 
 type AudioWindow = Window & {
@@ -29,8 +29,14 @@ export class ZenAmbientAudio {
   private disposed = false;
   private token = 0;
 
-  async play(): Promise<void> {
-    if (this.disposed || this.playing) return;
+  /**
+   * Mencoba memutar musik ambient. Mengembalikan `true` bila playback benar-benar berjalan,
+   * atau `false` bila diblokir kebijakan autoplay browser / sudah di-dispose.
+   */
+  async play(): Promise<boolean> {
+    if (this.disposed) return false;
+    if (this.playing) return true;
+
     this.playing = true;
     const runToken = ++this.token;
     this.clearTimers();
@@ -38,13 +44,16 @@ export class ZenAmbientAudio {
     if (this.bgmAvailable === null) {
       this.bgmAvailable = await this.probeBgmFile();
     }
-    if (this.disposed || !this.playing || runToken !== this.token) return;
+    if (this.disposed || !this.playing || runToken !== this.token) return false;
 
-    if (this.bgmAvailable) {
-      await this.startFileAudio(runToken);
-    } else {
-      await this.startSynthAudio(runToken);
+    const started = this.bgmAvailable
+      ? await this.startFileAudio(runToken)
+      : await this.startSynthAudio(runToken);
+
+    if (!started && runToken === this.token) {
+      this.playing = false;
     }
+    return started;
   }
 
   stop(): void {
@@ -121,7 +130,7 @@ export class ZenAmbientAudio {
     }
   }
 
-  private async startFileAudio(runToken: number): Promise<void> {
+  private async startFileAudio(runToken: number): Promise<boolean> {
     if (!this.audioEl) {
       const el = new Audio(BGM_URL);
       el.loop = true;
@@ -134,15 +143,21 @@ export class ZenAmbientAudio {
       await el.play();
       if (this.disposed || !this.playing || runToken !== this.token) {
         el.pause();
-        return;
+        return false;
       }
       this.fadeElementVolume(el, TARGET_VOLUME, 800);
-    } catch {
-      // File gagal diputar -> jatuh kembali ke Web Audio synth.
+      return true;
+    } catch (err) {
+      // Autoplay diblokir: kembalikan false tanpa fallback agar nanti bisa retry saat user klik.
+      if (err instanceof DOMException && err.name === 'NotAllowedError') {
+        return false;
+      }
+      // File rusak/gagal dimuat: jatuh kembali ke Web Audio synth.
       this.bgmAvailable = false;
       if (this.playing && runToken === this.token) {
-        await this.startSynthAudio(runToken);
+        return this.startSynthAudio(runToken);
       }
+      return false;
     }
   }
 
@@ -183,14 +198,25 @@ export class ZenAmbientAudio {
     }
   }
 
-  private async startSynthAudio(runToken: number): Promise<void> {
+  private async startSynthAudio(runToken: number): Promise<boolean> {
     const ctx = this.ensureContext();
-    if (!ctx || !this.masterGain) return;
+    if (!ctx || !this.masterGain) return false;
 
     if (ctx.state === 'suspended') {
-      await ctx.resume().catch(() => {});
+      try {
+        await Promise.race([
+          ctx.resume(),
+          new Promise((resolve) => window.setTimeout(resolve, 250)),
+        ]);
+      } catch {
+        return false;
+      }
     }
-    if (this.disposed || !this.playing || runToken !== this.token) return;
+    if (this.disposed || !this.playing || runToken !== this.token) return false;
+    if (ctx.state !== 'running') {
+      // Autoplay diblokir browser — tunggu interaksi pertama pengunjung.
+      return false;
+    }
 
     this.stopPadNodes();
 
@@ -235,6 +261,7 @@ export class ZenAmbientAudio {
     this.masterGain.gain.exponentialRampToValueAtTime(TARGET_VOLUME, now + 1.2);
 
     this.scheduleNextChime(1400);
+    return true;
   }
 
   private scheduleNextChime(delayMs?: number): void {

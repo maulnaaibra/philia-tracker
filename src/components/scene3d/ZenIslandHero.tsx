@@ -47,7 +47,7 @@ const STORY_ZONES: StoryZone[] = [
   },
   {
     badge: '04 · VOCAB SRS',
-    jp: '語彙',
+    jp: '漢字',
     title: 'Kosakata FSRS',
     desc: 'Ulas kosakata baru dengan penjadwalan FSRS dan sinkronisasi AnkiConnect tanpa ribet.',
   },
@@ -100,6 +100,7 @@ export function ZenIslandHero({
   const trackRef = useRef<HTMLElement>(null);
   const calloutElRef = useRef<HTMLDivElement>(null);
   const audioRef = useRef<ZenAmbientAudio | null>(null);
+  const userMutedRef = useRef(false);
 
   const [zone, setZone] = useState(0);
   const [calloutZone, setCalloutZone] = useState<number | null>(0);
@@ -111,23 +112,63 @@ export function ZenIslandHero({
     if (next !== null) setLastCalloutZone(next);
   }, []);
 
+  // Autoplay-safe: coba putar saat mount; bila diblokir browser, putar saat interaksi pertama.
   useEffect(() => {
+    let active = true;
+    const audio = new ZenAmbientAudio();
+    audioRef.current = audio;
+
+    const cleanupUnlock = () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+      window.removeEventListener('touchstart', unlock);
+    };
+
+    const unlock = (e: Event) => {
+      if (e.target instanceof Element && e.target.closest('[data-zen-audio-toggle="true"]')) {
+        return;
+      }
+      cleanupUnlock();
+      if (!active || userMutedRef.current) return;
+      void audio.play().then((ok) => {
+        if (active && ok) setIsAudioPlaying(true);
+      });
+    };
+
+    void audio.play().then((ok) => {
+      if (!active) return;
+      if (ok) {
+        setIsAudioPlaying(true);
+      } else if (!userMutedRef.current) {
+        window.addEventListener('pointerdown', unlock, { passive: true, once: true });
+        window.addEventListener('keydown', unlock, { passive: true, once: true });
+        window.addEventListener('touchstart', unlock, { passive: true, once: true });
+      }
+    });
+
     return () => {
-      audioRef.current?.dispose();
+      active = false;
+      cleanupUnlock();
+      audio.dispose();
       audioRef.current = null;
     };
   }, []);
 
-  const toggleAudio = () => {
+  const toggleAudio = (e: React.MouseEvent<HTMLButtonElement>) => {
+    // Mencegah event click ini dianggap interaksi unlock ulang.
+    e.stopPropagation();
     if (!audioRef.current) {
       audioRef.current = new ZenAmbientAudio();
     }
     if (isAudioPlaying) {
+      userMutedRef.current = true;
       audioRef.current.stop();
       setIsAudioPlaying(false);
     } else {
-      void audioRef.current.play();
-      setIsAudioPlaying(true);
+      userMutedRef.current = false;
+      void audioRef.current.play().then((ok) => {
+        setIsAudioPlaying(ok);
+      });
     }
   };
 
@@ -163,7 +204,7 @@ export function ZenIslandHero({
             className="pointer-events-none absolute inset-0 z-[5] hidden lg:block bg-gradient-to-r from-[#07111c]/80 via-[#07111c]/35 to-transparent"
           />
 
-          {/* Micro callout di dekat objek 3D tiap zona (tanpa backdrop-filter blur) */}
+          {/* Speech bubble callout di dekat objek 3D tiap zona (tanpa backdrop-filter blur) */}
           <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-[15]">
             <div
               ref={calloutElRef}
@@ -171,7 +212,7 @@ export function ZenIslandHero({
               className="pointer-events-none absolute left-0 top-0 will-change-transform"
             >
               <div
-                className={`bg-[#0b1929]/85 border border-sky-400/25 rounded-xl px-3.5 py-2 text-xs shadow-lg max-w-[235px] transition-[opacity,transform] duration-300 ease-out motion-reduce:transition-none ${
+                className={`relative bg-[#0b1929]/95 border border-sky-400/35 rounded-2xl px-3.5 py-2 text-xs shadow-lg max-w-[235px] transition-[opacity,transform] duration-300 ease-out motion-reduce:transition-none ${
                   calloutZone !== null
                     ? 'opacity-100 translate-y-0'
                     : 'opacity-0 translate-y-2'
@@ -186,12 +227,17 @@ export function ZenIslandHero({
                 <p className="text-[11px] font-medium text-slate-200 leading-snug mt-0.5">
                   {activeCallout.text}
                 </p>
+                {/* Ekor segitiga lancip di bagian bawah-kiri dengan border menyatu */}
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-5 -bottom-[6.5px] w-3 h-3 rotate-45 rounded-br-[2px] bg-[#0b1929] border-r border-b border-sky-400/35"
+                />
               </div>
             </div>
           </div>
 
-          {/* Overlay konten hero & cerita tiap zona */}
-          <div className="pointer-events-none relative z-10 h-full max-w-6xl mx-auto px-4 sm:px-6 pt-20 sm:pt-24 pb-10 flex flex-col justify-start lg:justify-center">
+          {/* Overlay konten hero & cerita tiap zona (mobile diberi jarak aman di bawah navbar) */}
+          <div className="pointer-events-none relative z-10 h-full max-w-6xl mx-auto px-4 sm:px-6 pt-[calc(max(8rem,15vh)+env(safe-area-inset-top,0px))] md:pt-24 lg:pt-20 pb-10 flex flex-col justify-start lg:justify-center">
             <div className="relative w-full max-w-xl lg:max-w-lg min-h-[260px] sm:min-h-[300px]">
               {/* Zona 01: Hero Utama */}
               <div
@@ -255,7 +301,7 @@ export function ZenIslandHero({
                 </div>
               </div>
 
-              {/* Zona 02–05: Info singkat tiap zona mengikuti scroll */}
+              {/* Zona 02–05: Bahasa Jepang & Indonesia dipisahkan secara rapi */}
               {STORY_ZONES.map((item, idx) => {
                 const targetZone = idx + 1;
                 const active = zone === targetZone;
@@ -264,33 +310,33 @@ export function ZenIslandHero({
                     key={item.badge}
                     aria-hidden={!active}
                     inert={!active ? true : undefined}
-                    className={`space-y-4 text-center lg:text-left transition-[opacity,transform] duration-300 ease-out motion-reduce:transition-none ${
+                    className={`text-center lg:text-left transition-[opacity,transform] duration-300 ease-out motion-reduce:transition-none ${
                       active
                         ? 'opacity-100 translate-y-0 absolute inset-x-0 top-0'
                         : 'opacity-0 translate-y-4 pointer-events-none absolute inset-x-0 top-0'
                     }`}
                   >
-                    <span className="inline-block px-3.5 py-1 rounded-full bg-[#0d1d33]/90 border border-[#7dd3fc]/25 text-[11px] font-extrabold tracking-[0.14em] text-[#7DD3FC] tabular-nums">
+                    <span className="inline-block text-[11px] font-semibold tracking-widest uppercase text-sky-300 bg-sky-500/15 border border-sky-400/25 px-3 py-1 rounded-full tabular-nums">
                       {item.badge}
                     </span>
 
-                    <h2 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight leading-[1.1] text-[#F2F5FA]">
-                      <span
-                        lang="ja"
-                        className="text-[#56CCF7] mr-2.5 [font-family:'Noto_Sans_JP',sans-serif]"
-                      >
-                        {item.jp}
-                      </span>
-                      <span className="text-[#7dd3fc]/60 mr-2.5">—</span>
-                      <span>{item.title}</span>
+                    <p
+                      lang="ja"
+                      className="text-sm font-medium tracking-[0.2em] text-sky-400/90 mt-2 [font-family:'Noto_Sans_JP',sans-serif]"
+                    >
+                      {item.jp}
+                    </p>
+
+                    <h2 className="text-[26px] sm:text-4xl lg:text-5xl leading-[1.18] lg:leading-[1.1] font-bold tracking-tight text-white text-balance mt-1">
+                      {item.title}
                     </h2>
 
-                    <p className="text-[#CDD5E1] text-sm sm:text-lg font-medium leading-relaxed max-w-md mx-auto lg:mx-0">
+                    <p className="text-[13.5px] sm:text-base lg:text-lg leading-relaxed text-slate-300/90 max-w-[30ch] sm:max-w-md mx-auto lg:mx-0 mt-2.5">
                       {item.desc}
                     </p>
 
                     {item.showCta && (
-                      <div className="pt-2 flex items-center justify-center lg:justify-start">
+                      <div className="pt-5 flex items-center justify-center lg:justify-start">
                         <button
                           type="button"
                           onClick={onOpenDashboard}
@@ -312,9 +358,10 @@ export function ZenIslandHero({
         </div>
       </section>
 
-      {/* Toggle suara ambient Zen minimalis (default muted, tanpa backdrop-filter blur) */}
+      {/* Toggle suara ambient Zen minimalis (tanpa backdrop-filter blur) */}
       <button
         type="button"
+        data-zen-audio-toggle="true"
         onClick={toggleAudio}
         aria-pressed={isAudioPlaying}
         aria-label={isAudioPlaying ? 'Matikan musik ambient Zen' : 'Putar musik ambient Zen'}
