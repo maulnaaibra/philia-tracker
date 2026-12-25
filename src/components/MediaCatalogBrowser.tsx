@@ -172,6 +172,7 @@ function clearPendingEpisode() {
 }
 
 const SECTION_ORDER: CatalogSection[] = [
+  'Semua',
   'Anime',
   'Novels',
   'Manga',
@@ -181,7 +182,6 @@ const SECTION_ORDER: CatalogSection[] = [
   'YouTube',
   'VTubers',
   'Podcasts',
-  'Semua',
 ];
 
 const DIFFICULTY_FILTERS: Array<{ id: DifficultyTier; label: string }> = [
@@ -591,6 +591,25 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
         .toLowerCase();
       return haystack.includes(q);
     });
+
+    if (!q && section === 'Semua') {
+      const sectionOrderRank: Record<string, number> = {
+        Anime: 0,
+        Manga: 1,
+        Novels: 2,
+        'Visual Novels': 3,
+        'Drama & TV': 4,
+        'Video Games': 5,
+        YouTube: 6,
+        VTubers: 7,
+        Podcasts: 8,
+      };
+      localMatched.sort((a, b) => {
+        const ra = sectionOrderRank[a.section] ?? 9;
+        const rb = sectionOrderRank[b.section] ?? 9;
+        return ra - rb;
+      });
+    }
 
     if (!q || liveResults.length === 0 || onlyWatchlist) {
       return localMatched;
