@@ -169,7 +169,11 @@ async function mintSupabaseLink(env, { email, fullName, avatarUrl, provider }) {
       },
     }),
   });
-  if (!res.ok) throw new Error(`generate_link_${res.status}`);
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    console.error('[philia-auth] generate_link error:', res.status, errText.slice(0, 300));
+    throw new Error(`generate_link_${res.status}`);
+  }
   const data = await res.json();
   const hashedToken = data?.hashed_token || data?.properties?.hashed_token || '';
   if (!hashedToken) throw new Error('missing_hashed_token');
@@ -291,15 +295,19 @@ export default {
           method: 'POST',
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
           body: new URLSearchParams({
-            client_id: env.GOOGLE_CLIENT_ID,
-            client_secret: env.GOOGLE_CLIENT_SECRET,
+            client_id: String(env.GOOGLE_CLIENT_ID || '').trim(),
+            client_secret: String(env.GOOGLE_CLIENT_SECRET || '').trim(),
             code,
             code_verifier: String(stateData.cv || ''),
             grant_type: 'authorization_code',
             redirect_uri: `${authOrigin}/google/callback`,
           }),
         });
-        if (!tokenRes.ok) return errorRedirect(appOrigin, 'token_exchange_failed');
+        if (!tokenRes.ok) {
+          const errText = await tokenRes.text().catch(() => '');
+          console.error('[philia-auth] google token error:', tokenRes.status, errText.slice(0, 300));
+          return errorRedirect(appOrigin, 'token_exchange_failed');
+        }
         const tokens = await tokenRes.json();
         const accessToken = String(tokens.access_token || '');
         if (!accessToken) return errorRedirect(appOrigin, 'token_exchange_failed');
@@ -307,7 +315,11 @@ export default {
         const profileRes = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
           headers: { Authorization: `Bearer ${accessToken}` },
         });
-        if (!profileRes.ok) return errorRedirect(appOrigin, 'profile_fetch_failed');
+        if (!profileRes.ok) {
+          const errText = await profileRes.text().catch(() => '');
+          console.error('[philia-auth] google profile error:', profileRes.status, errText.slice(0, 300));
+          return errorRedirect(appOrigin, 'profile_fetch_failed');
+        }
         const profile = await profileRes.json();
         const email = String(profile.email || '').trim().toLowerCase();
         if (!email || profile.email_verified !== true) {
@@ -399,15 +411,19 @@ export default {
           method: 'POST',
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
           body: new URLSearchParams({
-            client_id: env.DISCORD_CLIENT_ID,
-            client_secret: env.DISCORD_CLIENT_SECRET,
+            client_id: String(env.DISCORD_CLIENT_ID || '').trim(),
+            client_secret: String(env.DISCORD_CLIENT_SECRET || '').trim(),
             grant_type: 'authorization_code',
             code,
             code_verifier: String(stateData.cv || ''),
             redirect_uri: `${authOrigin}/discord/callback`,
           }),
         });
-        if (!tokenRes.ok) return errorRedirect(appOrigin, 'token_exchange_failed');
+        if (!tokenRes.ok) {
+          const errText = await tokenRes.text().catch(() => '');
+          console.error('[philia-auth] discord token error:', tokenRes.status, errText.slice(0, 300));
+          return errorRedirect(appOrigin, 'token_exchange_failed');
+        }
         const tokens = await tokenRes.json();
         const accessToken = String(tokens.access_token || '');
         if (!accessToken) return errorRedirect(appOrigin, 'token_exchange_failed');
@@ -415,7 +431,11 @@ export default {
         const profileRes = await fetch('https://discord.com/api/users/@me', {
           headers: { Authorization: `Bearer ${accessToken}` },
         });
-        if (!profileRes.ok) return errorRedirect(appOrigin, 'profile_fetch_failed');
+        if (!profileRes.ok) {
+          const errText = await profileRes.text().catch(() => '');
+          console.error('[philia-auth] discord profile error:', profileRes.status, errText.slice(0, 300));
+          return errorRedirect(appOrigin, 'profile_fetch_failed');
+        }
         const profile = await profileRes.json();
         const email = String(profile.email || '').trim().toLowerCase();
         if (!email || profile.verified !== true) {
