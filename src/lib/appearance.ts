@@ -52,7 +52,7 @@ let appearancePushTimer: number | null = null;
 export const BACKGROUND_PRESETS: BackgroundPresetMeta[] = [
   {
     id: 'midnight-slate',
-    name: 'Manatan Navy (Gelap Glass)',
+    name: 'Midnight Navy (Gelap Glass)',
     description: 'Tema gelap navy & sky-cyan lembut di mata dengan efek blur kaca transparan',
     swatchStyle: 'linear-gradient(145deg, #0b121c 0%, #111c2d 60%, #1c324a 100%)',
     isDarkCanvas: true,
@@ -90,7 +90,7 @@ export const BACKGROUND_PRESETS: BackgroundPresetMeta[] = [
 export const CUSTOM_THEME_PALETTES: CustomThemePaletteMeta[] = [
   {
     id: 'manatan-navy',
-    name: 'Manatan',
+    name: 'Midnight',
     darkMode: true,
     accentColor: '#38bdf8',
     bgColor: '#0b121c',
