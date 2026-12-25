@@ -80,9 +80,64 @@ export const LinkedAccountsSection: React.FC = () => {
     void syncDiscordProfile();
   }, [load, syncDiscordProfile]);
 
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const linked = params.get('linked');
+    const linkError = params.get('link_error');
+    if (!linked && !linkError) return;
+
+    if (linked === 'discord' || linked === 'google') {
+      toast.success(`Akun ${PROVIDER_LABEL[linked]} berhasil ditautkan!`);
+      void load().then(() => {
+        if (linked === 'discord') void syncDiscordProfile();
+      });
+    } else if (linkError === 'already_linked') {
+      toast.error('Akun tersebut sudah terhubung ke akun lain.');
+    } else if (linkError) {
+      toast.error('Gagal menautkan akun. Silakan coba lagi.');
+    }
+
+    params.delete('linked');
+    params.delete('link_error');
+    const nextSearch = params.toString();
+    const nextUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash}`;
+    window.history.replaceState({}, '', nextUrl);
+  }, [load, syncDiscordProfile]);
+
   const connect = async (provider: 'discord' | 'google') => {
     setBusy(provider);
     try {
+      const customAuthDomain = (
+        import.meta.env.VITE_AUTH_CUSTOM_DOMAIN as string | undefined
+      )
+        ?.trim()
+        .replace(/\/+$/, '');
+
+      if (customAuthDomain) {
+        const { data: sessionData } = await supabase.auth.getSession();
+        const accessToken = sessionData.session?.access_token;
+        if (!accessToken) {
+          throw new Error('Sesi login tidak ditemukan. Silakan masuk ulang.');
+        }
+        const res = await fetch(`${customAuthDomain}/link/start`, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ provider, next: '/settings' }),
+        });
+        if (!res.ok) {
+          throw new Error('Gagal memulai penautan akun. Silakan coba lagi.');
+        }
+        const payload = (await res.json()) as { redirectUrl?: string };
+        if (!payload.redirectUrl) {
+          throw new Error('URL penautan akun tidak valid.');
+        }
+        window.location.assign(payload.redirectUrl);
+        return;
+      }
+
       const { error } = await supabase.auth.linkIdentity({
         provider,
         options: {
@@ -96,7 +151,7 @@ export const LinkedAccountsSection: React.FC = () => {
       if (/manual linking/i.test(msg)) {
         toast.error('Penautan akun belum diaktifkan di Supabase.');
       } else if (/already/i.test(msg)) {
-        toast.error('Akun Discord itu sudah terhubung ke akun lain.');
+        toast.error('Akun tersebut sudah terhubung ke akun lain.');
       } else {
         toast.error(msg || 'Gagal menautkan akun.');
       }

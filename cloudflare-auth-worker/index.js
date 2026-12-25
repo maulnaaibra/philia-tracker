@@ -15,8 +15,10 @@
 
 const STATE_COOKIE_NAME = 'philia_oauth_state';
 const STATE_TTL_MS = 10 * 60 * 1000;
+const LINK_TICKET_TTL_MS = 5 * 60 * 1000;
 const SAFE_NEXT_RE = /^\/(?:dashboard|settings|auth\/callback)(?:\?[^#]*)?$/;
 const SAFE_DISCORD_HASH_RE = /^[a-zA-Z0-9_]{4,80}$/;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function base64UrlEncode(bytes) {
   let binary = '';
@@ -119,30 +121,89 @@ function clearStateCookie() {
   return `${STATE_COOKIE_NAME}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
 }
 
-async function createStateCookie(secret, payload) {
+async function createSignedToken(secret, payload) {
   const encoded = base64UrlEncode(new TextEncoder().encode(JSON.stringify(payload)));
   const sig = await hmacSign(secret, encoded);
-  return `${STATE_COOKIE_NAME}=${encoded}.${sig}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=600`;
+  return `${encoded}.${sig}`;
 }
 
-async function verifyStateCookie(secret, cookieVal, expectedProvider, returnedState) {
-  if (!cookieVal || !returnedState) return null;
-  const dot = cookieVal.indexOf('.');
+async function verifySignedToken(secret, token, ttlMs) {
+  if (!token) return null;
+  const dot = token.indexOf('.');
   if (dot <= 0) return null;
-  const encoded = cookieVal.slice(0, dot);
-  const sig = cookieVal.slice(dot + 1);
+  const encoded = token.slice(0, dot);
+  const sig = token.slice(dot + 1);
   const expectedSig = await hmacSign(secret, encoded);
   if (!constantTimeEqual(sig, expectedSig)) return null;
   try {
     const data = JSON.parse(new TextDecoder().decode(base64UrlDecode(encoded)));
     if (!data || typeof data !== 'object') return null;
-    if (data.provider !== expectedProvider) return null;
-    if (!constantTimeEqual(String(data.state || ''), String(returnedState))) return null;
-    if (!Number.isFinite(data.ts) || Date.now() - data.ts > STATE_TTL_MS) return null;
+    if (!Number.isFinite(data.ts) || Date.now() - data.ts > ttlMs) return null;
     return data;
   } catch {
     return null;
   }
+}
+
+async function createStateCookie(secret, payload) {
+  const token = await createSignedToken(secret, payload);
+  return `${STATE_COOKIE_NAME}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=600`;
+}
+
+async function verifyStateCookie(secret, cookieVal, expectedProvider, returnedState) {
+  if (!cookieVal || !returnedState) return null;
+  const data = await verifySignedToken(secret, cookieVal, STATE_TTL_MS);
+  if (!data) return null;
+  if (data.provider !== expectedProvider) return null;
+  if (!constantTimeEqual(String(data.state || ''), String(returnedState))) return null;
+  return data;
+}
+
+function linkErrorRedirect(appOrigin, code) {
+  return redirectWithHeaders(
+    `${appOrigin}/settings?link_error=${encodeURIComponent(code)}`,
+    { 'Set-Cookie': clearStateCookie() }
+  );
+}
+
+function corsHeaders(req, appOrigin) {
+  const origin = String(req.headers.get('origin') || '').replace(/\/+$/, '');
+  const allowed = origin === appOrigin ? origin : appOrigin;
+  return {
+    'Access-Control-Allow-Origin': allowed,
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+    'Access-Control-Max-Age': '600',
+    Vary: 'Origin',
+  };
+}
+
+async function linkSupabaseIdentity(env, { userId, provider, providerId, identityData }) {
+  const supaUrl = String(env.SUPABASE_URL || '').replace(/\/+$/, '');
+  const svcKey = String(env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+  if (!supaUrl || !svcKey) throw new Error('missing_supabase_env');
+
+  const res = await fetch(`${supaUrl}/rest/v1/rpc/link_oauth_identity`, {
+    method: 'POST',
+    headers: {
+      apikey: svcKey,
+      Authorization: `Bearer ${svcKey}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      p_user_id: userId,
+      p_provider: provider,
+      p_provider_id: providerId,
+      p_identity_data: identityData,
+    }),
+  });
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    console.error('[philia-auth] link_oauth_identity error:', res.status, errText.slice(0, 300));
+    throw new Error(`link_oauth_identity_${res.status}`);
+  }
+  const result = await res.json();
+  return typeof result === 'string' ? result : '';
 }
 
 async function resolveLinkedPrimaryEmail(supaUrl, svcKey, provider, providerId) {
@@ -259,8 +320,139 @@ export default {
       });
     }
 
+    // ─── CORS PREFLIGHT & TICKET ISSUER FOR CUSTOM-DOMAIN ACCOUNT LINKING ───
+    if (url.pathname === '/link/start' && req.method === 'OPTIONS') {
+      return new Response(null, {
+        status: 204,
+        headers: securityHeaders(corsHeaders(req, appOrigin)),
+      });
+    }
+
+    if (url.pathname === '/link/start' && req.method === 'POST') {
+      const cors = corsHeaders(req, appOrigin);
+      if (
+        !assertEnv(env, ['STATE_SIGNING_SECRET', 'SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY'], 'link_start')
+      ) {
+        return new Response(JSON.stringify({ error: 'server_not_configured' }), {
+          status: 500,
+          headers: securityHeaders({ ...cors, 'Content-Type': 'application/json; charset=utf-8' }),
+        });
+      }
+      const authHeader = String(req.headers.get('authorization') || '');
+      const accessToken = authHeader.toLowerCase().startsWith('bearer ')
+        ? authHeader.slice(7).trim()
+        : '';
+      if (!accessToken) {
+        return new Response(JSON.stringify({ error: 'unauthorized' }), {
+          status: 401,
+          headers: securityHeaders({ ...cors, 'Content-Type': 'application/json; charset=utf-8' }),
+        });
+      }
+      let body = {};
+      try {
+        body = await req.json();
+      } catch {
+        body = {};
+      }
+      const provider = String(body?.provider || '').trim().toLowerCase();
+      if (provider !== 'google' && provider !== 'discord') {
+        return new Response(JSON.stringify({ error: 'invalid_provider' }), {
+          status: 400,
+          headers: securityHeaders({ ...cors, 'Content-Type': 'application/json; charset=utf-8' }),
+        });
+      }
+      const supaUrl = String(env.SUPABASE_URL || '').replace(/\/+$/, '');
+      const svcKey = String(env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+      const userRes = await fetch(`${supaUrl}/auth/v1/user`, {
+        headers: {
+          apikey: svcKey,
+          Authorization: `Bearer ${accessToken}`,
+        },
+      });
+      if (!userRes.ok) {
+        return new Response(JSON.stringify({ error: 'invalid_session' }), {
+          status: 401,
+          headers: securityHeaders({ ...cors, 'Content-Type': 'application/json; charset=utf-8' }),
+        });
+      }
+      const userData = await userRes.json();
+      const uid = String(userData?.id || '').trim();
+      if (!UUID_RE.test(uid)) {
+        return new Response(JSON.stringify({ error: 'invalid_session' }), {
+          status: 401,
+          headers: securityHeaders({ ...cors, 'Content-Type': 'application/json; charset=utf-8' }),
+        });
+      }
+      const ticket = await createSignedToken(env.STATE_SIGNING_SECRET, {
+        purpose: 'link',
+        uid,
+        provider,
+        ts: Date.now(),
+      });
+      const next = sanitizeNextPath(body?.next || '/settings');
+      const redirectUrl = `${authOrigin}/${provider}/link?ticket=${encodeURIComponent(ticket)}&next=${encodeURIComponent(next)}`;
+      return new Response(JSON.stringify({ redirectUrl }), {
+        status: 200,
+        headers: securityHeaders({ ...cors, 'Content-Type': 'application/json; charset=utf-8' }),
+      });
+    }
+
     if (req.method !== 'GET') {
       return new Response('Method Not Allowed', { status: 405, headers: securityHeaders() });
+    }
+
+    // ─── GOOGLE / DISCORD ACCOUNT LINK START (TOP-LEVEL REDIRECT) ───
+    if (url.pathname === '/google/link' || url.pathname === '/discord/link') {
+      const provider = url.pathname === '/google/link' ? 'google' : 'discord';
+      const requiredClientKey = provider === 'google' ? 'GOOGLE_CLIENT_ID' : 'DISCORD_CLIENT_ID';
+      if (!assertEnv(env, [requiredClientKey, 'STATE_SIGNING_SECRET'], `${provider}_link`)) {
+        return linkErrorRedirect(appOrigin, 'server_not_configured');
+      }
+      const ticketStr = url.searchParams.get('ticket') || '';
+      const ticket = await verifySignedToken(env.STATE_SIGNING_SECRET, ticketStr, LINK_TICKET_TTL_MS);
+      if (
+        !ticket ||
+        ticket.purpose !== 'link' ||
+        ticket.provider !== provider ||
+        !UUID_RE.test(String(ticket.uid || ''))
+      ) {
+        return linkErrorRedirect(appOrigin, 'invalid_ticket');
+      }
+      const state = randomToken(32);
+      const codeVerifier = randomToken(32);
+      const codeChallenge = await sha256Base64Url(codeVerifier);
+      const next = sanitizeNextPath(url.searchParams.get('next') || '/settings');
+      const cookie = await createStateCookie(env.STATE_SIGNING_SECRET, {
+        provider,
+        mode: 'link',
+        linkUid: String(ticket.uid),
+        state,
+        cv: codeVerifier,
+        next,
+        ts: Date.now(),
+      });
+      if (provider === 'google') {
+        const authorize = new URL('https://accounts.google.com/o/oauth2/v2/auth');
+        authorize.searchParams.set('client_id', String(env.GOOGLE_CLIENT_ID || '').trim());
+        authorize.searchParams.set('redirect_uri', `${authOrigin}/google/callback`);
+        authorize.searchParams.set('response_type', 'code');
+        authorize.searchParams.set('scope', 'openid email profile');
+        authorize.searchParams.set('state', state);
+        authorize.searchParams.set('code_challenge', codeChallenge);
+        authorize.searchParams.set('code_challenge_method', 'S256');
+        authorize.searchParams.set('prompt', 'select_account');
+        authorize.searchParams.set('access_type', 'online');
+        return redirectWithHeaders(authorize.toString(), { 'Set-Cookie': cookie });
+      }
+      const authorize = new URL('https://discord.com/oauth2/authorize');
+      authorize.searchParams.set('client_id', String(env.DISCORD_CLIENT_ID || '').trim());
+      authorize.searchParams.set('redirect_uri', `${authOrigin}/discord/callback`);
+      authorize.searchParams.set('response_type', 'code');
+      authorize.searchParams.set('scope', 'identify email');
+      authorize.searchParams.set('state', state);
+      authorize.searchParams.set('code_challenge', codeChallenge);
+      authorize.searchParams.set('code_challenge_method', 'S256');
+      return redirectWithHeaders(authorize.toString(), { 'Set-Cookie': cookie });
     }
 
     // ─── GOOGLE (+ optional YOUTUBE readonly scope) LOGIN ───
@@ -360,12 +552,43 @@ export default {
           return errorRedirect(appOrigin, 'unverified_email');
         }
 
+        const googleSub = String(profile.sub || '').trim();
+        const fullName = String(profile.name || '').trim();
+        const avatarUrl = String(profile.picture || '').trim();
+
+        if (stateData.mode === 'link' && UUID_RE.test(String(stateData.linkUid || ''))) {
+          if (!googleSub) return linkErrorRedirect(appOrigin, 'profile_fetch_failed');
+          const linkStatus = await linkSupabaseIdentity(env, {
+            userId: String(stateData.linkUid),
+            provider: 'google',
+            providerId: googleSub,
+            identityData: {
+              sub: googleSub,
+              provider_id: googleSub,
+              email,
+              email_verified: true,
+              ...(fullName ? { full_name: fullName.slice(0, 100), name: fullName.slice(0, 100) } : {}),
+              ...(avatarUrl.startsWith('https://') ? { avatar_url: avatarUrl.slice(0, 2000), picture: avatarUrl.slice(0, 2000) } : {}),
+            },
+          });
+          if (linkStatus === 'already_linked_other') {
+            return linkErrorRedirect(appOrigin, 'already_linked');
+          }
+          if (linkStatus !== 'linked' && linkStatus !== 'already_linked_self') {
+            return linkErrorRedirect(appOrigin, 'link_failed');
+          }
+          return redirectWithHeaders(
+            `${appOrigin}/settings?linked=google`,
+            { 'Set-Cookie': clearStateCookie() }
+          );
+        }
+
         const hashedToken = await mintSupabaseLink(env, {
           email,
-          fullName: String(profile.name || '').trim(),
-          avatarUrl: String(profile.picture || '').trim(),
+          fullName,
+          avatarUrl,
           provider: 'google',
-          providerId: String(profile.sub || '').trim(),
+          providerId: googleSub,
         });
 
         const hashParams = new URLSearchParams({
@@ -477,19 +700,49 @@ export default {
           return errorRedirect(appOrigin, 'unverified_email');
         }
 
-        const discordId = String(profile.id || '');
+        const discordId = String(profile.id || '').trim();
         const avatarHash = String(profile.avatar || '');
         const avatarUrl =
           /^\d{10,25}$/.test(discordId) && SAFE_DISCORD_HASH_RE.test(avatarHash)
             ? `https://cdn.discordapp.com/avatars/${discordId}/${avatarHash}.png`
             : '';
+        const discordName = String(profile.global_name || profile.username || '').trim();
+        const discordUsername = String(profile.username || '').trim();
+
+        if (stateData.mode === 'link' && UUID_RE.test(String(stateData.linkUid || ''))) {
+          if (!discordId) return linkErrorRedirect(appOrigin, 'profile_fetch_failed');
+          const linkStatus = await linkSupabaseIdentity(env, {
+            userId: String(stateData.linkUid),
+            provider: 'discord',
+            providerId: discordId,
+            identityData: {
+              sub: discordId,
+              provider_id: discordId,
+              email,
+              email_verified: true,
+              ...(discordUsername ? { username: discordUsername.slice(0, 100), preferred_username: discordUsername.slice(0, 100) } : {}),
+              ...(discordName ? { full_name: discordName.slice(0, 100) } : {}),
+              ...(avatarUrl ? { avatar_url: avatarUrl, picture: avatarUrl } : {}),
+            },
+          });
+          if (linkStatus === 'already_linked_other') {
+            return linkErrorRedirect(appOrigin, 'already_linked');
+          }
+          if (linkStatus !== 'linked' && linkStatus !== 'already_linked_self') {
+            return linkErrorRedirect(appOrigin, 'link_failed');
+          }
+          return redirectWithHeaders(
+            `${appOrigin}/settings?linked=discord`,
+            { 'Set-Cookie': clearStateCookie() }
+          );
+        }
 
         const hashedToken = await mintSupabaseLink(env, {
           email,
-          fullName: String(profile.global_name || profile.username || '').trim(),
+          fullName: discordName,
           avatarUrl,
           provider: 'discord',
-          providerId: discordId.trim(),
+          providerId: discordId,
         });
 
         const hashParams = new URLSearchParams({
