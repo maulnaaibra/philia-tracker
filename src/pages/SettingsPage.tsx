@@ -81,10 +81,25 @@ export const SettingsPage: React.FC = () => {
     }
     setDeletingAccount(true);
     try {
+      const { data: sessionData, error: sessionErr } = await supabase.auth.refreshSession();
+      if (sessionErr || !sessionData.session?.access_token) {
+        toast.error('Sesi login sudah tidak aktif atau akun sudah terhapus. Silakan keluar lalu masuk ulang.');
+        return;
+      }
       const { error } = await supabase.functions.invoke('delete-account', {
         body: {},
+        headers: {
+          Authorization: `Bearer ${sessionData.session.access_token}`,
+        },
       });
-      if (error) throw error;
+      if (error) {
+        const status = (error as { context?: { status?: number } }).context?.status;
+        if (status === 401) {
+          toast.error('Sesi login sudah tidak valid atau akun sudah terhapus. Silakan keluar lalu masuk ulang.');
+          return;
+        }
+        throw error;
+      }
       toast.success('Akun dihapus. Sampai jumpa!');
       await signOut();
       navigate('/', { replace: true });
