@@ -420,7 +420,8 @@ async function handleSearch(
   req: Request,
   q: string,
   langPref: string,
-  continuation = ''
+  continuation = '',
+  sort = 'relevance'
 ) {
   const cleanQ = q.trim().slice(0, 120);
   const cleanCont = continuation.trim().slice(0, 1024);
@@ -441,7 +442,12 @@ async function handleSearch(
     reqBody.continuation = cleanCont;
   } else {
     reqBody.query = cleanQ;
-    reqBody.params = 'EgIQAQ%3D%3D';
+    reqBody.params =
+      sort === 'latest'
+        ? 'CAI%3D'
+        : sort === 'popular'
+          ? 'CAM%3D'
+          : 'EgIQAQ%3D%3D';
   }
   const searchRes = await fetch('https://www.youtube.com/youtubei/v1/search', {
     method: 'POST',
@@ -466,6 +472,7 @@ async function handleSearch(
     lengthText?: { simpleText?: string };
     shortViewCountText?: { simpleText?: string };
     viewCountText?: { simpleText?: string };
+    publishedTimeText?: { simpleText?: string };
     thumbnail?: { thumbnails?: Array<{ url?: string }> };
   };
   type SectionEntry = {
@@ -508,6 +515,7 @@ async function handleSearch(
     channel: string;
     durationText: string;
     viewsText: string;
+    publishedText: string;
     thumbnailUrl: string;
   }> = [];
   const seen = new Set<string>();
@@ -541,6 +549,7 @@ async function handleSearch(
         viewsText: String(
           v.shortViewCountText?.simpleText || v.viewCountText?.simpleText || ''
         ),
+        publishedText: String(v.publishedTimeText?.simpleText || ''),
         thumbnailUrl: bestThumb,
       });
       if (items.length >= 40) break;
@@ -768,6 +777,7 @@ Deno.serve(async (req) => {
     let videoId = '';
     let query = '';
     let continuation = '';
+    let sort = 'relevance';
     let lang = 'ja';
     let cuesToCache: RawCue[] = [];
     let metaTitle = '';
@@ -781,6 +791,7 @@ Deno.serve(async (req) => {
       videoId = u.searchParams.get('videoId') || u.searchParams.get('url') || '';
       query = u.searchParams.get('q') || '';
       continuation = u.searchParams.get('continuation') || '';
+      sort = (u.searchParams.get('sort') || 'relevance').toLowerCase();
       lang = (u.searchParams.get('lang') || 'ja').toLowerCase().slice(0, 2);
     } else if (req.method === 'POST') {
       const body = (await req.json().catch(() => ({}))) as {
@@ -790,6 +801,7 @@ Deno.serve(async (req) => {
         query?: string;
         q?: string;
         continuation?: string;
+        sort?: string;
         lang?: string;
         cues?: RawCue[];
         title?: string;
@@ -801,6 +813,7 @@ Deno.serve(async (req) => {
       videoId = String(body.videoId || body.url || '');
       query = String(body.query || body.q || '');
       continuation = String(body.continuation || '');
+      sort = String(body.sort || 'relevance').toLowerCase();
       lang = String(body.lang || 'ja').toLowerCase().slice(0, 2);
       if (Array.isArray(body.cues)) cuesToCache = body.cues;
       metaTitle = String(body.title || '');
@@ -812,7 +825,7 @@ Deno.serve(async (req) => {
     }
 
     if (action === 'search') {
-      return await handleSearch(req, query, lang, continuation);
+      return await handleSearch(req, query, lang, continuation, sort);
     }
     if (action === 'list_cached') {
       return await listCachedVideos(req, lang);

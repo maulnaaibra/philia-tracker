@@ -261,6 +261,29 @@ const RANDOM_DISCOVERY_QUERIES_BY_LANG: Record<WatchLearnPrefs['lang'], string[]
   ],
 };
 
+const VIRAL_LATEST_QUERIES_BY_LANG: Record<WatchLearnPrefs['lang'], string[]> = {
+  ja: [
+    '日本 ニュース 最新',
+    '日本 トレンド 話題',
+    '東京 日常 vlog 最新',
+    '日本語 ポッドキャスト 最新',
+    '日本 人気 YouTuber',
+    'アニメ 最新 情報',
+  ],
+  en: [
+    'trending viral videos English',
+    'latest popular podcast English',
+    'world news today English',
+    'trending documentary essay English',
+    'popular daily vlog English',
+    'science tech news latest English',
+  ],
+};
+
+// Module-level cache so returning to Video Immersion never double-flashes/refetches
+// the 1,000+ catalog, while still shuffling fresh order on every visit.
+const cloudCatalogCache: Partial<Record<'ja' | 'en', YouTubeSearchResult[]>> = {};
+
 function shuffleArray<T>(items: T[]): T[] {
   const copy = [...items];
   for (let i = copy.length - 1; i > 0; i -= 1) {
@@ -652,8 +675,10 @@ export const WatchLearnSection: React.FC = () => {
   const [groqApiKey, setGroqApiKey] = useState<string>(() => loadGroqApiKey());
   const initialFeedLoadedRef = useRef(false);
   const lastRandomQueryRef = useRef('');
-  const cloudCatalogRef = useRef<Partial<Record<'ja' | 'en', YouTubeSearchResult[]>>>({});
-  const [cloudCatalogCounts, setCloudCatalogCounts] = useState<Partial<Record<'ja' | 'en', number>>>({});
+  const [cloudCatalogCounts, setCloudCatalogCounts] = useState<Partial<Record<'ja' | 'en', number>>>(() => ({
+    ...(cloudCatalogCache.ja ? { ja: cloudCatalogCache.ja.length } : {}),
+    ...(cloudCatalogCache.en ? { en: cloudCatalogCache.en.length } : {}),
+  }));
   const [gridVisibleCount, setGridVisibleCount] = useState(24);
 
   // Popovers & Modals
@@ -2557,29 +2582,14 @@ export const WatchLearnSection: React.FC = () => {
   }, []);
 
   const handleLoadMyFeed = useCallback(async (opts?: { shuffle?: boolean }) => {
-    const langFavs = favChannels.filter((ch) =>
-      prefs.lang === 'en' ? !isJapaneseMedia('', ch) : isJapaneseMedia('', ch)
-    );
-    const langHistoryAuthors = history
-      .filter((h) => matchesTargetLanguage(h, prefs.lang))
-      .map((h) => h.author || '')
-      .filter(Boolean);
-    const personalSources = Array.from(
-      new Set([...langFavs.slice(0, 3), ...langHistoryAuthors])
-    ).slice(0, 3);
-    const pool = RANDOM_DISCOVERY_QUERIES_BY_LANG[prefs.lang];
-    const candidates = pool.filter((q) => q !== lastRandomQueryRef.current);
+    const viralPool = shuffleArray(VIRAL_LATEST_QUERIES_BY_LANG[prefs.lang]);
+    const latestQuery = viralPool[0];
+    const popularQuery = viralPool[1] || viralPool[0];
+    const discoveryPool = RANDOM_DISCOVERY_QUERIES_BY_LANG[prefs.lang];
+    const candidates = discoveryPool.filter((q) => q !== lastRandomQueryRef.current);
     const discoveryQuery =
-      candidates[Math.floor(Math.random() * candidates.length)] || pool[0];
+      candidates[Math.floor(Math.random() * candidates.length)] || discoveryPool[0];
     lastRandomQueryRef.current = discoveryQuery;
-
-    // Blend lang-matched channels/history with fresh discovery topics so "Semua"
-    // stays strictly in the selected language (JP or EN).
-    const extraDiscovery = pool.find((q) => q !== discoveryQuery) || discoveryQuery;
-    const queries =
-      personalSources.length > 0
-        ? [...personalSources, discoveryQuery]
-        : [discoveryQuery, extraDiscovery];
 
     setSearching(true);
     setBrowseError(null);
@@ -2589,11 +2599,11 @@ export const WatchLearnSection: React.FC = () => {
     setBrowseQueryLabel('');
     setBrowseMode(true);
     try {
-      const batches = await Promise.all(
-        queries.map((q) =>
-          searchYouTubeViaCompanion(q, prefs.lang).catch(() => [])
-        )
-      );
+      const batches = await Promise.all([
+        searchYouTubeViaCompanion(latestQuery, prefs.lang, 'latest').catch(() => []),
+        searchYouTubeViaCompanion(popularQuery, prefs.lang, 'popular').catch(() => []),
+        searchYouTubeViaCompanion(discoveryQuery, prefs.lang, 'latest').catch(() => []),
+      ]);
       const seen = new Set<string>();
       const merged: YouTubeSearchResult[] = [];
       const maxLen = Math.max(0, ...batches.map((b) => b.length));
@@ -2620,15 +2630,12 @@ export const WatchLearnSection: React.FC = () => {
     } finally {
       setSearching(false);
     }
-  }, [favChannels, history, prefs.lang]);
+  }, [prefs.lang]);
 
   const handleLoadReadyCatalog = useCallback(
     (langOverride?: WatchLearnPrefs['lang'], shuffle = true) => {
       const targetLang = langOverride ?? prefs.lang;
-      const cached = cloudCatalogRef.current[targetLang];
-      const baseList = cached && cached.length > 0
-        ? cached
-        : CURATED_VIDEOS_BY_LANG[targetLang];
+      const cached = cloudCatalogCache[targetLang];
       setActiveCategory('Siap Instan');
       setBrowseQueryLabel('');
       setBrowseError(null);
@@ -2636,20 +2643,33 @@ export const WatchLearnSection: React.FC = () => {
       setUrlInput('');
       setBrowseMode(true);
       setGridVisibleCount(24);
-      setSearchResults(shuffle ? shuffleArray(baseList) : baseList);
 
-      if (!cached || cached.length === 0) {
-        void listCachedYouTubeVideos(targetLang).then((liveItems) => {
-          if (liveItems.length > 0) {
-            cloudCatalogRef.current[targetLang] = liveItems;
-            setCloudCatalogCounts((prev) => ({
-              ...prev,
-              [targetLang]: liveItems.length,
-            }));
-            setSearchResults(shuffle ? shuffleArray(liveItems) : liveItems);
-          }
-        });
+      if (cached && cached.length > 0) {
+        // Already loaded in this browser session: instant random shuffle, zero refetch/flicker.
+        setSearchResults(shuffle ? shuffleArray(cached) : cached);
+        return;
       }
+
+      // First load only: fetch once cleanly with spinner (no flashing 50 curated -> 1014 replace).
+      setSearching(true);
+      void listCachedYouTubeVideos(targetLang)
+        .then((liveItems) => {
+          const finalItems =
+            liveItems.length > 0 ? liveItems : CURATED_VIDEOS_BY_LANG[targetLang];
+          cloudCatalogCache[targetLang] = finalItems;
+          setCloudCatalogCounts((prev) => ({
+            ...prev,
+            [targetLang]: finalItems.length,
+          }));
+          setSearchResults(shuffle ? shuffleArray(finalItems) : finalItems);
+        })
+        .catch(() => {
+          const fallback = CURATED_VIDEOS_BY_LANG[targetLang];
+          setSearchResults(shuffle ? shuffleArray(fallback) : fallback);
+        })
+        .finally(() => {
+          setSearching(false);
+        });
     },
     [prefs.lang]
   );
@@ -5077,10 +5097,16 @@ export const WatchLearnSection: React.FC = () => {
                         {v.title}
                       </h3>
                       <div className="flex items-center justify-between gap-2 pt-0.5">
-                        <span className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                          {v.channel}
-                          {v.viewsText ? ` · ${v.viewsText}` : ''}
-                        </span>
+                        <div className="min-w-0">
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                            {v.channel}
+                          </div>
+                          {(v.viewsText || v.publishedText) && (
+                            <div className="text-[10px] text-slate-400 dark:text-slate-500 truncate">
+                              {[v.viewsText, v.publishedText].filter(Boolean).join(' · ')}
+                            </div>
+                          )}
+                        </div>
                         {v.channel && (
                           <button
                             type="button"
@@ -6387,8 +6413,7 @@ export const WatchLearnSection: React.FC = () => {
                               {v.title}
                             </div>
                             <div className="text-[10px] text-slate-500 truncate mt-0.5">
-                              {v.channel}
-                              {v.viewsText ? ` · ${v.viewsText}` : ''}
+                              {[v.channel, v.viewsText, v.publishedText].filter(Boolean).join(' · ')}
                             </div>
                           </div>
                         </button>

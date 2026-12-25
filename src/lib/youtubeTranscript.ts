@@ -872,6 +872,7 @@ export interface YouTubeSearchResult {
   channel: string;
   durationText: string;
   viewsText: string;
+  publishedText?: string;
   thumbnailUrl: string;
 }
 
@@ -1792,7 +1793,8 @@ export interface YouTubeSearchPage {
 export async function searchYouTubePageViaCompanion(
   query: string,
   lang: 'ja' | 'en' = 'ja',
-  continuation?: string | null
+  continuation?: string | null,
+  sort?: 'relevance' | 'latest' | 'popular'
 ): Promise<YouTubeSearchPage> {
   // 1) Utamakan Supabase Edge Function (berjalan di HP/Android/iPhone/Linux tanpa Companion lokal)
   const cloud = await invokeYouTubeProxy<{
@@ -1803,6 +1805,7 @@ export async function searchYouTubePageViaCompanion(
     action: 'search',
     query,
     lang,
+    ...(sort && sort !== 'relevance' ? { sort } : {}),
     ...(continuation ? { continuation } : {}),
   });
   if (cloud?.ok && Array.isArray(cloud.items) && cloud.items.length > 0) {
@@ -1842,9 +1845,10 @@ export async function searchYouTubePageViaCompanion(
 
 export async function searchYouTubeViaCompanion(
   query: string,
-  lang: 'ja' | 'en' = 'ja'
+  lang: 'ja' | 'en' = 'ja',
+  sort?: 'relevance' | 'latest' | 'popular'
 ): Promise<YouTubeSearchResult[]> {
-  const page = await searchYouTubePageViaCompanion(query, lang);
+  const page = await searchYouTubePageViaCompanion(query, lang, null, sort);
   return page.items;
 }
 
