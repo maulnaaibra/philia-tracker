@@ -101,8 +101,8 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
             </span>
             <span className="block overflow-hidden py-[0.03em]">
               <span
-                style={{ animationDelay: '120ms', animationPlayState: animState }}
-                className="editorial-anim-cta-word block text-sky-400 will-change-transform"
+                style={{ animationDelay: '220ms', animationPlayState: animState }}
+                className="editorial-anim-cta-word block text-sky-400 will-change-[transform,opacity]"
               >
                 MULAI.
               </span>
@@ -140,32 +140,28 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
       >
         <div className="max-w-7xl mx-auto text-center space-y-7">
           <div className="space-y-3">
-            <div className="whitespace-nowrap font-extrabold tracking-tight leading-[1.06] text-[clamp(2.2rem,8.5vw,5.25rem)] select-none inline-flex items-baseline justify-center gap-[0.22em]">
-              <span className="inline-block overflow-hidden align-bottom py-[0.04em]">
-                <span
-                  style={{ animationDelay: '0ms', animationPlayState: footerAnimState }}
-                  className="editorial-anim-footer-word inline-block text-white will-change-transform"
-                >
-                  Philia
-                </span>
+            <div className="inline-flex items-baseline justify-center gap-2.5 whitespace-nowrap font-extrabold tracking-tight leading-none text-[clamp(2.2rem,8.5vw,5.25rem)] select-none">
+              <span
+                style={{ animationDelay: '0ms', animationPlayState: footerAnimState }}
+                className="editorial-anim-footer-philia inline-block text-white will-change-[transform,opacity]"
+              >
+                Philia
               </span>
-              <span className="inline-block overflow-hidden align-bottom py-[0.04em]">
+              <span
+                style={{ animationDelay: '200ms', animationPlayState: footerAnimState }}
+                className="editorial-anim-footer-tracker relative inline-block text-sky-400 will-change-[clip-path,opacity]"
+              >
+                <span>Tracker</span>
                 <span
-                  style={{ animationDelay: '130ms', animationPlayState: footerAnimState }}
-                  className="editorial-anim-footer-word relative inline-block overflow-hidden text-sky-400 will-change-transform"
-                >
-                  <span>Tracker</span>
-                  <span
-                    aria-hidden="true"
-                    style={{ animationPlayState: footerAnimState }}
-                    className="editorial-anim-tracker-sheen pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-white/55 to-transparent mix-blend-overlay will-change-transform"
-                  />
-                </span>
+                  aria-hidden="true"
+                  style={{ animationPlayState: footerAnimState }}
+                  className="editorial-anim-tracker-sheen pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-white/55 to-transparent mix-blend-overlay will-change-transform"
+                />
               </span>
             </div>
             <p
               style={{ animationPlayState: footerAnimState }}
-              className="editorial-anim-footer-tagline text-sm sm:text-base font-medium text-slate-400 will-change-transform"
+              className="editorial-anim-footer-tagline text-sm sm:text-base font-medium text-slate-400 will-change-[transform,opacity]"
             >
               ruang immersion bahasa Jepang — konsisten tiap hari
             </p>
