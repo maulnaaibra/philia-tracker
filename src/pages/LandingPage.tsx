@@ -343,17 +343,10 @@ export const LandingPage: React.FC = () => {
 
   return (
     <div className="min-h-screen overflow-x-clip app-bg-canvas text-slate-900 flex flex-col relative">
-      {/* Subtle floating ambient orbs */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -top-24 left-[12%] w-[420px] h-[300px] bg-rose-200/35 blur-3xl rounded-full animate-float-slow"
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute top-28 right-[10%] w-[360px] h-[260px] bg-sky-200/30 blur-3xl rounded-full animate-float-reverse"
-      />
-
-      <header className="sticky top-0 z-30 bg-white/85 backdrop-blur-md border-b border-slate-200/80 transition-colors pt-[env(safe-area-inset-top)]">
+      <header
+        data-no-glass="true"
+        className="sticky top-0 z-30 bg-white/96 border-b border-slate-200/80 transition-colors pt-[env(safe-area-inset-top)]"
+      >
         <div className="max-w-6xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-4">
           <div className="flex items-center gap-2 min-w-0 shrink-0">
             <button

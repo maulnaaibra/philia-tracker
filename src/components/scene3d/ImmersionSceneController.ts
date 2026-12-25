@@ -12,6 +12,8 @@ export interface ImmersionSceneOptions {
   reducedMotion: boolean;
   initialProgress?: number;
   onZoneChange?: (index: number) => void;
+  onCalloutChange?: (zone: number | null) => void;
+  onCalloutPosition?: (x: number, y: number, visible: boolean) => void;
   onContextLost?: () => void;
 }
 
@@ -51,7 +53,15 @@ const STAGES: Stage[] = [
 ];
 export const ZONE_COUNT = STAGES.length;
 
-const MAX_DPR = 1.5;
+// Titik jangkar 3D untuk micro callout tiap zona (sedikit di atas/samping objek).
+const CALLOUT_ANCHORS: Vec3[] = [
+  [1.5, 3.65, 5.0],
+  [-4.2, 3.1, -0.2],
+  [3.8, 3.15, 0.6],
+  [-2.0, 3.2, -3.4],
+  [2.8, 3.55, -3.9],
+];
+const CALLOUT_RADIUS = 0.085;
 const SCROLL_DAMPING = 0.08;
 
 const clamp = THREE.MathUtils.clamp;
@@ -74,7 +84,9 @@ export class ImmersionSceneController {
   private readonly anim: Array<(t: number) => void> = [];
   private readonly o = new THREE.Object3D();
   private readonly tv = new THREE.Vector3();
+  private readonly pv = new THREE.Vector3();
   private readonly stageTarget = new THREE.Vector3();
+  private readonly calloutAnchors = CALLOUT_ANCHORS.map((p) => new THREE.Vector3(...p));
 
   private curve!: THREE.CatmullRomCurve3;
   private len = 1;
@@ -97,12 +109,16 @@ export class ImmersionSceneController {
   private slow = 0;
   private frames = 0;
   private dpr = 1;
+  private downgraded = false;
+  private width = 1;
+  private height = 1;
   private zoom = 1;
 
   // Scroll scrollytelling state (0..1)
   private targetProgress = 0;
   private currentProgress = 0;
   private activeZone = 0;
+  private activeCallout: number | null = null;
 
   // Mouse parallax state (-1..1)
   private ptrTargetX = 0;
@@ -125,6 +141,7 @@ export class ImmersionSceneController {
     this.targetProgress = initP;
     this.currentProgress = initP;
     this.activeZone = this.progressToZone(initP);
+    this.activeCallout = this.progressToCallout(initP);
 
     const canvas = document.createElement('canvas');
     canvas.setAttribute('aria-label', 'Diorama 3D pulau belajar bahasa Jepang Philia Tracker');
@@ -145,12 +162,24 @@ export class ImmersionSceneController {
     const renderer = new THREE.WebGLRenderer({
       canvas: this.canvas,
       antialias: true,
-      alpha: true,
+      alpha: false,
+      stencil: false,
       powerPreference: 'high-performance',
     });
+    renderer.shadowMap.enabled = false;
     this.renderer = renderer;
-    this.dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
+    const initW = this.container.clientWidth || window.innerWidth || 1280;
+    this.dpr = Math.min(window.devicePixelRatio || 1, initW >= 1024 ? 1.25 : 1.5);
     renderer.setPixelRatio(this.dpr);
+
+    // Bake latar radial gradient ke CanvasTexture agar swapchain opaque (cepat di Windows DWM).
+    this.scene.background = this.tex(256, 256, (g, w, h) => {
+      const grad = g.createRadialGradient(w * 0.6, h * 0.55, 8, w * 0.6, h * 0.55, 190);
+      grad.addColorStop(0, '#14284a');
+      grad.addColorStop(1, '#07111c');
+      g.fillStyle = grad;
+      g.fillRect(0, 0, w, h);
+    });
 
     this.canvas.addEventListener(
       'webglcontextlost',
@@ -186,6 +215,7 @@ export class ImmersionSceneController {
     this.cur = { t: s.t.clone(), r: s.r, th: s.th, ph: s.ph };
     this.resize();
     this.opts.onZoneChange?.(this.activeZone);
+    this.opts.onCalloutChange?.(this.activeCallout);
   }
 
   /* ========== API publik ========== */
@@ -221,6 +251,14 @@ export class ImmersionSceneController {
     const w = this.container.clientWidth;
     const h = this.container.clientHeight;
     if (!w || !h || !this.renderer) return;
+    this.width = w;
+    this.height = h;
+    const maxDpr = this.downgraded ? 1 : w >= 1024 ? 1.25 : 1.5;
+    const nextDpr = Math.min(window.devicePixelRatio || 1, maxDpr);
+    if (nextDpr !== this.dpr) {
+      this.dpr = nextDpr;
+      this.renderer.setPixelRatio(nextDpr);
+    }
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
 
@@ -265,6 +303,12 @@ export class ImmersionSceneController {
 
   private progressToZone(progress: number): number {
     return clamp(Math.round(progress * (ZONE_COUNT - 1)), 0, ZONE_COUNT - 1);
+  }
+
+  private progressToCallout(progress: number): number | null {
+    const nearest = this.progressToZone(progress);
+    const center = nearest / (ZONE_COUNT - 1);
+    return Math.abs(progress - center) <= CALLOUT_RADIUS ? nearest : null;
   }
 
   private progressToDistance(progress: number): number {
@@ -574,12 +618,12 @@ export class ImmersionSceneController {
     this.inst(this.unit('cyl'), this.mat('#4a3440'), trunks);
     this.inst(this.unit('ico'), this.mat('#ffffff'), bloom);
 
-    // 4 lapis InstancedMesh kelopak yang digerakkan lewat transform Group (0 needsUpdate di loop).
+    // 4 lapis InstancedMesh kelopak (~40 kelopak total) yang digerakkan lewat transform Group.
     const petalMat = this.mat('#f0bdd5', true, { side: THREE.DoubleSide });
     const layers = [0, 1, 2, 3].map((layerIdx) => {
       const g = new THREE.Group();
       this.scene.add(g);
-      const specs = Array.from({ length: 26 }, (): InstanceSpec => [
+      const specs = Array.from({ length: 10 }, (): InstanceSpec => [
         this.rnd() * 14 - 7,
         this.rnd() * 6,
         this.rnd() * 14 - 7,
@@ -943,7 +987,16 @@ export class ImmersionSceneController {
       [0, -0.18, -0.012]
     );
 
-    /* cincin & berlian */
+    /* bayangan blob statis, cincin & berlian */
+    const shadowMat = new THREE.MeshBasicMaterial({
+      color: '#050b14',
+      transparent: true,
+      opacity: 0.38,
+      depthWrite: false,
+    });
+    this.mats.set('blobShadow', shadowMat);
+    const shadow = this.mesh(this.geo('blobShadow', () => new THREE.CircleGeometry(0.42, 24)), shadowMat, [0, 0.055, 0], [1, 1, 1], root);
+    shadow.rotation.x = -PI / 2;
     const ring = this.mesh(this.geo('ring', () => new THREE.RingGeometry(0.62, 0.71, 48)), this.mat('#38BDF8', true, { side: THREE.DoubleSide }), [0, 0.07, 0], [1, 1, 1], root);
     ring.rotation.x = -PI / 2;
     this.gem = this.mesh(this.geo('gem', () => new THREE.OctahedronGeometry(0.14)), this.mat('#56CCF7', true), [0, 2.5, 0], [1, 1.3, 1], root);
@@ -1039,6 +1092,12 @@ export class ImmersionSceneController {
       this.opts.onZoneChange?.(nextZone);
     }
 
+    const nextCallout = this.progressToCallout(this.currentProgress);
+    if (nextCallout !== this.activeCallout) {
+      this.activeCallout = nextCallout;
+      this.opts.onCalloutChange?.(nextCallout);
+    }
+
     if (!this.reduced) {
       this.time += dt;
       for (const f of this.anim) f(this.time);
@@ -1046,6 +1105,7 @@ export class ImmersionSceneController {
       if (raw > 0 && this.dpr > 1 && this.frames < 120) {
         this.slow += raw;
         if (++this.frames === 120 && this.slow / 120 > 0.022) {
+          this.downgraded = true;
           this.dpr = 1;
           renderer.setPixelRatio(1);
           this.resize();
@@ -1079,6 +1139,14 @@ export class ImmersionSceneController {
     this.camera.position.setFromSphericalCoords(c.r, c.ph, c.th).add(c.t);
     this.camera.lookAt(c.t);
     renderer.render(this.scene, this.camera);
+
+    if (this.activeCallout !== null && this.opts.onCalloutPosition) {
+      this.pv.copy(this.calloutAnchors[this.activeCallout]).project(this.camera);
+      const vis = this.pv.z < 1 && Math.abs(this.pv.x) <= 1.2 && Math.abs(this.pv.y) <= 1.2;
+      const sx = (this.pv.x * 0.5 + 0.5) * this.width;
+      const sy = (-this.pv.y * 0.5 + 0.5) * this.height;
+      this.opts.onCalloutPosition(sx, sy, vis);
+    }
 
     const settled =
       Math.abs(this.targetProgress - this.currentProgress) < 0.0005 &&
