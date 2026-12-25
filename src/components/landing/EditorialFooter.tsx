@@ -9,10 +9,10 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
   return (
     <>
       {/* Dark Navy Final CTA */}
-      <section className="relative w-full bg-[#0b1623] border-t border-sky-400/15 text-white py-20 sm:py-28 px-5 sm:px-8 overflow-x-clip">
+      <section className="relative w-full bg-[#07111c] text-white py-20 sm:py-28 px-5 sm:px-8 overflow-x-clip">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_40%,rgba(56,189,248,0.12),transparent_65%)]"
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_55%_45%_at_50%_46%,rgba(14,165,233,0.10),transparent_72%)]"
         />
         <div className="relative z-10 max-w-5xl mx-auto text-center space-y-8 sm:space-y-10">
           <h2 className="font-display uppercase leading-[0.9] text-[clamp(4rem,14vw,9.5rem)] select-none">
@@ -24,7 +24,7 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
             <button
               type="button"
               onClick={onOpenDashboard}
-              className="rounded-full bg-sky-500 hover:bg-sky-400 text-[#06131f] px-8 sm:px-10 py-4 text-sm sm:text-base font-bold inline-flex items-center gap-2.5 transition-colors duration-150 ease-out cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-sky-300"
+              className="rounded-full bg-sky-400 hover:bg-sky-300 text-[#07111c] px-8 sm:px-10 py-4 text-sm sm:text-base font-semibold inline-flex items-center gap-2.5 transition-colors duration-150 ease-out cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-sky-300"
             >
               <span>Ke Dashboard Anda</span>
               <ArrowRight className="w-4 h-4 sm:w-5 sm:h-5" />
@@ -36,7 +36,7 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
       {/* Dark Navy Footer */}
       <footer
         data-editorial-footer="true"
-        className="w-full bg-[#07111c] text-white border-t border-sky-400/15 pt-16 sm:pt-20 pb-12 px-5 sm:px-8"
+        className="w-full bg-[#07111c] text-white border-t border-sky-400/10 pt-16 sm:pt-20 pb-12 px-5 sm:px-8"
       >
         <div className="max-w-7xl mx-auto text-center space-y-7">
           <div className="space-y-3">

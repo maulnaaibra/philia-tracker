@@ -89,20 +89,20 @@ export function EditorialHero({
                 <span className="absolute top-1/2 -right-1 -translate-y-1/2 w-2.5 h-2.5 rounded-full bg-indigo-400 shadow-[0_0_10px_rgba(129,140,248,0.85)]" />
               </div>
 
-              {/* Central glowing orbital sphere with animated Anki logo */}
-              <div className="group relative flex items-center justify-center w-40 h-40 sm:w-52 sm:h-52 rounded-full bg-[radial-gradient(circle_at_32%_28%,#7dd3fc_0%,#38bdf8_24%,#0284c7_52%,#1e3a8a_78%,#0b1623_100%)] shadow-[0_0_60px_-10px_rgba(56,189,248,0.45)]">
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-4 rounded-full bg-[radial-gradient(circle,rgba(125,211,252,0.45)_0%,rgba(56,189,248,0.12)_55%,transparent_75%)]"
-                />
-                <div className="editorial-anim-float relative z-10 flex items-center justify-center">
+              {/* Central glowing orbital sphere filled edge-to-edge with Anki logo */}
+              <div className="editorial-anim-float relative z-10">
+                <div className="group relative w-40 h-40 sm:w-52 sm:h-52 rounded-full overflow-hidden bg-[#0f233a] shadow-[0_0_52px_-8px_rgba(56,189,248,0.55)] ring-1 ring-sky-400/35 transition-transform duration-300 ease-out hover:scale-105 motion-reduce:transition-none">
                   <img
                     src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/webp/anki.webp"
                     alt="Logo Anki"
                     loading="eager"
                     decoding="async"
                     draggable={false}
-                    className="w-16 h-16 sm:w-20 sm:h-20 lg:w-24 lg:h-24 object-contain drop-shadow-[0_0_16px_rgba(56,189,248,0.6)] transition-transform duration-300 ease-out group-hover:scale-105 hover:scale-105 motion-reduce:transition-none"
+                    className="w-full h-full object-cover scale-[1.16]"
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 rounded-full ring-1 ring-inset ring-sky-300/25 shadow-[inset_0_0_24px_rgba(7,17,28,0.35)]"
                   />
                 </div>
               </div>

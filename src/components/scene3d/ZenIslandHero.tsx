@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowRight, MessageCircle, Volume2, VolumeX } from 'lucide-react';
+import { ArrowRight, Volume2, VolumeX } from 'lucide-react';
 import { SceneFallback } from './SceneFallback';
 import { ZenAmbientAudio } from './zenAmbientAudio';
 
@@ -189,7 +189,7 @@ export function ZenIslandHero({
             className="pointer-events-none absolute inset-0 z-[5] hidden lg:block bg-gradient-to-r from-[#07111c]/80 via-[#07111c]/35 to-transparent"
           />
 
-          {/* Speech bubble / balon chat modern di dekat objek 3D tiap zona (tanpa backdrop-filter blur) */}
+          {/* Balon chat oval organik melengkung (gaya Flaticon chat-bubble_1310190) */}
           <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-[15]">
             <div
               ref={calloutElRef}
@@ -197,44 +197,38 @@ export function ZenIslandHero({
               className="pointer-events-none absolute left-0 top-0 will-change-transform"
             >
               <div
-                className={`relative bg-[#0d2137] border border-sky-400/40 rounded-2xl max-w-[230px] px-3.5 py-2.5 text-xs shadow-[0_12px_28px_-8px_rgba(2,10,20,0.75)] transition-[opacity,transform] duration-300 ease-out motion-reduce:transition-none ${
+                className={`relative inline-block max-w-[235px] sm:max-w-[265px] px-7 sm:px-8 pt-3.5 pb-6 text-center transition-[opacity,transform] duration-300 ease-out motion-reduce:transition-none ${
                   calloutZone !== null
                     ? 'opacity-100 translate-y-0'
                     : 'opacity-0 translate-y-2'
                 }`}
               >
-                <div className="flex items-start gap-2">
-                  <MessageCircle
-                    aria-hidden="true"
-                    className="w-3.5 h-3.5 text-sky-400 shrink-0 mt-0.5"
-                  />
-                  <div className="min-w-0">
-                    <p
-                      lang="ja"
-                      className="font-bold text-sky-300 leading-snug [font-family:'Noto_Sans_JP',sans-serif]"
-                    >
-                      {activeCallout.jp}
-                    </p>
-                    <p className="text-[11px] font-medium text-slate-200 leading-snug mt-0.5">
-                      {activeCallout.text}
-                    </p>
-                  </div>
-                </div>
-                {/* Ekor segitiga balon chat yang tegas di bawah-kiri dengan border menyatu */}
                 <svg
-                  viewBox="0 0 16 12"
+                  viewBox="0 0 240 120"
+                  preserveAspectRatio="none"
                   aria-hidden="true"
-                  className="pointer-events-none absolute left-5 -bottom-[11px] w-4 h-3 overflow-visible"
+                  className="pointer-events-none absolute inset-0 w-full h-full overflow-visible drop-shadow-[0_12px_24px_rgba(2,10,20,0.68)]"
                 >
-                  <path d="M0,0 L16,0 L2,12 Z" fill="#0d2137" />
                   <path
-                    d="M0.5,0 L2,11 L15.5,0"
-                    fill="none"
-                    stroke="rgba(56, 189, 248, 0.4)"
-                    strokeWidth="1.2"
+                    d="M 55,91.5 A 114,48 0 1,0 27,79.8 Q 24,99 14,114 Q 38,108 55,91.5 Z"
+                    fill="rgba(11, 25, 41, 0.90)"
+                    stroke="#38bdf8"
+                    strokeWidth="1.75"
                     strokeLinejoin="round"
+                    vectorEffect="non-scaling-stroke"
                   />
                 </svg>
+                <div className="relative z-10 min-w-0">
+                  <p
+                    lang="ja"
+                    className="text-xs font-bold text-sky-300 leading-snug [font-family:'Noto_Sans_JP',sans-serif]"
+                  >
+                    {activeCallout.jp}
+                  </p>
+                  <p className="text-[11px] font-medium text-slate-200 leading-snug mt-0.5">
+                    {activeCallout.text}
+                  </p>
+                </div>
               </div>
             </div>
           </div>

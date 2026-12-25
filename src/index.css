@@ -707,7 +707,7 @@ html[data-theme="dark"] #root footer[data-editorial-footer="true"] {
   background-color: #07111c !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
-  border-color: rgba(56, 189, 248, 0.14) !important;
+  border-color: rgba(56, 189, 248, 0.10) !important;
   color: #ffffff !important;
 }
 

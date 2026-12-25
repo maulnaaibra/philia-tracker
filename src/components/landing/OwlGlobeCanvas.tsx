@@ -151,6 +151,10 @@ export default function OwlGlobeCanvas() {
     rimLight.position.set(3, -1, -4);
     scene.add(ambient, hemi, keyLight, rimLight);
 
+    // Single parent group holding BOTH owl and wireframe globe so they rotate in 3D lockstep
+    const rootGroup = new THREE.Group();
+    scene.add(rootGroup);
+
     // Low-poly Owl centered at (0, 0, 0)
     const owlGroup = new THREE.Group();
     const grouped = new Map<string, number[]>();
@@ -182,9 +186,9 @@ export default function OwlGlobeCanvas() {
     }
 
     owlGroup.scale.setScalar(0.54);
-    scene.add(owlGroup);
+    rootGroup.add(owlGroup);
 
-    // Rotating clean latitude/longitude wireframe globe
+    // Clean latitude/longitude wireframe globe attached to the same parent group
     const globeGroup = new THREE.Group();
     globeGroup.rotation.z = 0.22;
     globeGroup.rotation.x = 0.14;
@@ -199,7 +203,7 @@ export default function OwlGlobeCanvas() {
     materials.push(globeMat);
     globeGroup.add(new THREE.LineSegments(globeGeom, globeMat));
 
-    scene.add(globeGroup);
+    rootGroup.add(globeGroup);
 
     // Reduced motion preference
     const mq = window.matchMedia?.('(prefers-reduced-motion: reduce)');
@@ -211,13 +215,14 @@ export default function OwlGlobeCanvas() {
     let lastTime = 0;
     let elapsed = 0;
 
-    // Interactive drag state (yaw + clamped pitch, no zoom)
+    // Interactive drag state (synced 3D yaw + pitch on rootGroup, no zoom)
     let isDragging = false;
     let activePointerId: number | null = null;
     let lastX = 0;
     let lastY = 0;
     let userYaw = 0;
     let userPitch = 0;
+    let autoYaw = 0;
 
     const renderOnce = () => {
       if (isDisposed) return;
@@ -241,10 +246,12 @@ export default function OwlGlobeCanvas() {
       lastTime = now;
       elapsed += dt;
 
-      globeGroup.rotation.y += dt * 0.22;
-      owlGroup.position.y = Math.sin(elapsed * 1.6) * 0.055;
-      owlGroup.rotation.y = userYaw + Math.sin(elapsed * 0.85) * 0.22;
-      owlGroup.rotation.x = userPitch;
+      if (!isDragging) {
+        autoYaw += dt * 0.24;
+      }
+      rootGroup.rotation.y = userYaw + autoYaw;
+      rootGroup.rotation.x = userPitch;
+      rootGroup.position.y = Math.sin(elapsed * 1.5) * 0.055;
 
       renderOnce();
       rafId = window.requestAnimationFrame(tick);
@@ -306,12 +313,12 @@ export default function OwlGlobeCanvas() {
 
       userYaw += dx * 0.011;
       if (e.pointerType === 'mouse' || Math.abs(dx) > Math.abs(dy)) {
-        userPitch = Math.max(-0.35, Math.min(0.35, userPitch + dy * 0.006));
+        userPitch = Math.max(-1.25, Math.min(1.25, userPitch + dy * 0.009));
       }
 
+      rootGroup.rotation.y = userYaw + autoYaw;
+      rootGroup.rotation.x = userPitch;
       if (reducedMotion || !rafId) {
-        owlGroup.rotation.y = userYaw;
-        owlGroup.rotation.x = userPitch;
         renderOnce();
       }
     };
@@ -331,9 +338,9 @@ export default function OwlGlobeCanvas() {
       reducedMotion = Boolean(mq?.matches);
       if (reducedMotion) {
         stopLoop();
-        owlGroup.position.y = 0;
-        owlGroup.rotation.y = userYaw;
-        owlGroup.rotation.x = userPitch;
+        rootGroup.position.y = 0;
+        rootGroup.rotation.y = userYaw + autoYaw;
+        rootGroup.rotation.x = userPitch;
         renderOnce();
       } else {
         startLoop();
