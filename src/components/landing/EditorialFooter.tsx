@@ -6,6 +6,9 @@ interface EditorialFooterProps {
   onOpenDashboard: () => void;
 }
 
+const CTA_LINE_1 = ['M', 'A', 'R', 'I'] as const;
+const CTA_LINE_2 = ['M', 'U', 'L', 'A', 'I'] as const;
+
 export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
   const ctaSectionRef = useRef<HTMLElement>(null);
   const footerRef = useRef<HTMLElement>(null);
@@ -93,31 +96,48 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
         </div>
 
         <div className="relative z-10 max-w-5xl mx-auto text-center space-y-8 sm:space-y-10">
-          <h2 className="font-black tracking-tight leading-[0.98] text-[clamp(3.3rem,11.5vw,7.4rem)] select-none">
-            <span className="block">
-              <span className="overflow-hidden inline-flex align-bottom py-[0.04em]">
-                <span
-                  style={{ animationDelay: '0ms', animationPlayState: animState }}
-                  className="editorial-anim-cta-word inline-block text-white will-change-[transform,opacity]"
-                >
-                  MARI
-                </span>
+          <h2
+            aria-label="MARI MULAI"
+            className="font-cta-display font-bold tracking-tight leading-[0.96] text-[clamp(3.3rem,11.5vw,7.4rem)] select-none"
+          >
+            <span aria-hidden="true" className="block">
+              <span
+                style={{ animationPlayState: animState }}
+                className="editorial-anim-cta-exit inline-flex justify-center will-change-[transform,opacity]"
+              >
+                {CTA_LINE_1.map((ch, i) => (
+                  <span key={`1-${i}`} className="overflow-hidden inline-flex py-[0.04em]">
+                    <span
+                      style={{
+                        animationDelay: `${i * 35}ms`,
+                        animationPlayState: animState,
+                      }}
+                      className="editorial-anim-cta-letter inline-block text-white will-change-[transform,opacity]"
+                    >
+                      {ch}
+                    </span>
+                  </span>
+                ))}
               </span>
             </span>
-            <span className="block">
-              <span className="overflow-hidden inline-flex items-baseline align-bottom py-[0.04em]">
-                <span
-                  style={{ animationDelay: '180ms', animationPlayState: animState }}
-                  className="editorial-anim-cta-word inline-block text-sky-400 will-change-[transform,opacity]"
-                >
-                  MULAI
-                </span>
-                <span
-                  style={{ animationDelay: '290ms', animationPlayState: animState }}
-                  className="editorial-anim-cta-dot inline-block text-[0.55em] align-baseline opacity-80 text-sky-300 will-change-[transform,opacity]"
-                >
-                  .
-                </span>
+            <span aria-hidden="true" className="block">
+              <span
+                style={{ animationPlayState: animState }}
+                className="editorial-anim-cta-exit inline-flex justify-center will-change-[transform,opacity]"
+              >
+                {CTA_LINE_2.map((ch, i) => (
+                  <span key={`2-${i}`} className="overflow-hidden inline-flex py-[0.04em]">
+                    <span
+                      style={{
+                        animationDelay: `${140 + i * 35}ms`,
+                        animationPlayState: animState,
+                      }}
+                      className="editorial-anim-cta-letter inline-block text-sky-400 will-change-[transform,opacity]"
+                    >
+                      {ch}
+                    </span>
+                  </span>
+                ))}
               </span>
             </span>
           </h2>

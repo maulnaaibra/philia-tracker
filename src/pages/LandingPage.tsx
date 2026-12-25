@@ -151,12 +151,14 @@ export const LandingPage: React.FC = () => {
 
   const calcSectionRef = useRef<HTMLElement>(null);
   const catalogSectionRef = useRef<HTMLElement>(null);
-  const leaderboardCardRef = useRef<HTMLDivElement>(null);
   const activityCardRef = useRef<HTMLDivElement>(null);
+  const leaderboardRowElsRef = useRef<Map<string, HTMLAnchorElement>>(new Map());
 
   const [calcRevealed, setCalcRevealed] = useState(false);
   const [catalogInView, setCatalogInView] = useState(false);
-  const [leaderboardRevealed, setLeaderboardRevealed] = useState(false);
+  const [revealedLeaderboardRows, setRevealedLeaderboardRows] = useState<
+    Record<string, number>
+  >({});
   const [activityRevealed, setActivityRevealed] = useState(false);
   const [calcRevision, setCalcRevision] = useState(0);
 
@@ -183,7 +185,6 @@ export const LandingPage: React.FC = () => {
     };
 
     observeOnce(calcSectionRef.current, () => setCalcRevealed(true), 0.15);
-    observeOnce(leaderboardCardRef.current, () => setLeaderboardRevealed(true), 0.12);
     observeOnce(activityCardRef.current, () => setActivityRevealed(true), 0.12);
 
     if (catalogSectionRef.current) {
@@ -255,6 +256,50 @@ export const LandingPage: React.FC = () => {
   const [leaderboard, setLeaderboard] = useState<CommunityLearner[]>([]);
   const [activityFeed, setActivityFeed] = useState<CommunityFeedItem[]>([]);
   const [loadingCommunity, setLoadingCommunity] = useState(true);
+
+  useEffect(() => {
+    if (leaderboard.length === 0) return;
+
+    const reduced = Boolean(
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    );
+    if (reduced) {
+      const all: Record<string, number> = {};
+      for (const member of leaderboard) all[member.id] = 0;
+      setRevealedLeaderboardRows(all);
+      return;
+    }
+
+    const io = new IntersectionObserver(
+      (entries) => {
+        const visibleEntries = entries
+          .filter((entry) => entry.isIntersecting)
+          .sort(
+            (a, b) =>
+              Number(a.target.getAttribute('data-lb-idx') || 0) -
+              Number(b.target.getAttribute('data-lb-idx') || 0)
+          );
+        if (visibleEntries.length === 0) return;
+
+        const updates: Record<string, number> = {};
+        visibleEntries.forEach((entry, batchIdx) => {
+          const id = entry.target.getAttribute('data-lb-id');
+          if (id) {
+            updates[id] = batchIdx * 40;
+          }
+          io.unobserve(entry.target);
+        });
+
+        if (Object.keys(updates).length > 0) {
+          setRevealedLeaderboardRows((prev) => ({ ...prev, ...updates }));
+        }
+      },
+      { threshold: 0.15, rootMargin: '0px 0px -8% 0px' }
+    );
+
+    leaderboardRowElsRef.current.forEach((el) => io.observe(el));
+    return () => io.disconnect();
+  }, [leaderboard]);
 
   useEffect(() => {
     let active = true;
@@ -1104,10 +1149,7 @@ export const LandingPage: React.FC = () => {
           </div>
 
           <div className="grid lg:grid-cols-12 gap-5">
-            <div
-              ref={leaderboardCardRef}
-              className="lg:col-span-7 rounded-2xl bg-[#0e1c2e] border border-sky-400/20 overflow-hidden p-4 sm:p-6 space-y-4"
-            >
+            <div className="lg:col-span-7 rounded-2xl bg-[#0e1c2e] border border-sky-400/20 overflow-hidden p-4 sm:p-6 space-y-4">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
                   <Trophy className="w-4 h-4 text-sky-400 shrink-0" />
@@ -1139,17 +1181,28 @@ export const LandingPage: React.FC = () => {
                   {leaderboard.map((member, idx) => {
                     const isCurrentUser = Boolean(user?.id && user.id === member.id);
                     const isTopOne = idx === 0;
+                    const rowDelay = revealedLeaderboardRows[member.id];
+                    const isRevealed = rowDelay !== undefined;
                     return (
                       <Link
                         key={member.id}
+                        ref={(el) => {
+                          if (el) {
+                            leaderboardRowElsRef.current.set(member.id, el);
+                          } else {
+                            leaderboardRowElsRef.current.delete(member.id);
+                          }
+                        }}
+                        data-lb-id={member.id}
+                        data-lb-idx={idx}
                         to={`/u/${encodeURIComponent(member.username || member.id)}`}
                         style={{
-                          transitionDelay: leaderboardRevealed ? `${idx * 40}ms` : '0ms',
+                          transitionDelay: isRevealed ? `${rowDelay}ms` : '0ms',
                         }}
-                        className={`py-2.5 sm:py-3 px-3 rounded-xl border flex items-center justify-between gap-2.5 sm:gap-3 transition-[transform,opacity,background-color,border-color] duration-[420ms] ease-[cubic-bezier(0.19,1,0.22,1)] motion-reduce:transition-none overflow-hidden focus-visible:outline-none focus-visible:bg-sky-500/15 focus-visible:border-sky-400/35 ${
-                          leaderboardRevealed
-                            ? 'opacity-100 translate-x-0'
-                            : 'opacity-0 -translate-x-3'
+                        className={`py-2.5 sm:py-3 px-3 rounded-xl border flex items-center justify-between gap-2.5 sm:gap-3 transition-[transform,opacity,background-color,border-color] duration-[340ms] ease-[cubic-bezier(0.19,1,0.22,1)] motion-reduce:opacity-100 motion-reduce:translate-x-0 motion-reduce:translate-y-0 motion-reduce:transition-none overflow-hidden focus-visible:outline-none focus-visible:bg-sky-500/15 focus-visible:border-sky-400/35 ${
+                          isRevealed
+                            ? 'opacity-100 translate-x-0 translate-y-0'
+                            : 'opacity-0 -translate-x-[14px] translate-y-[6px]'
                         } ${
                           isCurrentUser
                             ? 'bg-sky-500/15 border-sky-400/40'

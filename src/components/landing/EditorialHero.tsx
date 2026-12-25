@@ -91,7 +91,7 @@ export function EditorialHero({
               className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_50%,rgba(56,189,248,0.14),rgba(14,165,233,0.06)_48%,transparent_72%)]"
             />
 
-            {/* Outer concentric orbit ring (staged motion graphic entrance) */}
+            {/* Outer concentric orbit ring (staged motion graphic entrance + idle breathing pulse) */}
             <div className="relative flex items-center justify-center w-64 h-64 sm:w-80 sm:h-80">
               <div
                 aria-hidden="true"
@@ -99,17 +99,22 @@ export function EditorialHero({
               >
                 <div
                   style={{ animationPlayState: loopState }}
-                  className="editorial-anim-spin absolute inset-0 rounded-full border border-sky-400/20"
+                  className="editorial-anim-orbit-pulse absolute inset-0 will-change-[transform,opacity]"
                 >
-                  <span className="absolute -top-1.5 left-1/2 -translate-x-1/2 w-3 h-3 rounded-full bg-sky-400 shadow-[0_0_12px_rgba(56,189,248,0.9)]" />
-                  <span className="absolute -bottom-1 right-1/4 w-2 h-2 rounded-full bg-sky-400/80 shadow-[0_0_8px_rgba(56,189,248,0.75)]" />
-                </div>
+                  <div
+                    style={{ animationPlayState: loopState }}
+                    className="editorial-anim-spin absolute inset-0 rounded-full border border-sky-400/20"
+                  >
+                    <span className="absolute -top-1.5 left-1/2 -translate-x-1/2 w-3 h-3 rounded-full bg-sky-400 shadow-[0_0_12px_rgba(56,189,248,0.9)]" />
+                    <span className="absolute -bottom-1 right-1/4 w-2 h-2 rounded-full bg-sky-400/80 shadow-[0_0_8px_rgba(56,189,248,0.75)]" />
+                  </div>
 
-                <div
-                  style={{ animationPlayState: loopState }}
-                  className="editorial-anim-spin-rev absolute inset-6 sm:inset-7 rounded-full border border-sky-400/20"
-                >
-                  <span className="absolute top-1/2 -right-1 -translate-y-1/2 w-2.5 h-2.5 rounded-full bg-sky-400 shadow-[0_0_10px_rgba(56,189,248,0.85)]" />
+                  <div
+                    style={{ animationPlayState: loopState }}
+                    className="editorial-anim-spin-rev absolute inset-6 sm:inset-7 rounded-full border border-sky-400/20"
+                  >
+                    <span className="absolute top-1/2 -right-1 -translate-y-1/2 w-2.5 h-2.5 rounded-full bg-sky-400 shadow-[0_0_10px_rgba(56,189,248,0.85)]" />
+                  </div>
                 </div>
               </div>
 
@@ -121,7 +126,7 @@ export function EditorialHero({
                   style={{ animationPlayState: loopState }}
                   className="editorial-anim-anki-glow pointer-events-none absolute inset-3 rounded-full bg-[radial-gradient(circle,rgba(56,189,248,0.32)_0%,rgba(14,165,233,0.10)_52%,transparent_76%)] will-change-[transform,opacity]"
                 />
-                <div className="editorial-anim-anki-enter relative z-10 w-[72%] h-[72%] will-change-[transform,opacity]">
+                <div className="editorial-anim-anki-enter relative z-10 w-[70%] h-[70%] will-change-[transform,opacity]">
                   <div
                     style={{ animationPlayState: loopState }}
                     className="editorial-anim-anki-float relative w-full h-full flex items-center justify-center will-change-transform"
@@ -129,9 +134,9 @@ export function EditorialHero({
                     <div
                       style={{
                         maskImage:
-                          'radial-gradient(ellipse 68% 68% at 50% 50%, black 42%, rgba(0,0,0,0.72) 58%, transparent 80%)',
+                          'radial-gradient(circle at 50% 50%, black 34%, rgba(0,0,0,0.65) 50%, transparent 70%)',
                         WebkitMaskImage:
-                          'radial-gradient(ellipse 68% 68% at 50% 50%, black 42%, rgba(0,0,0,0.72) 58%, transparent 80%)',
+                          'radial-gradient(circle at 50% 50%, black 34%, rgba(0,0,0,0.65) 50%, transparent 70%)',
                       }}
                       className="w-full h-full flex items-center justify-center transition-transform duration-300 ease-out group-hover:scale-105 hover:scale-105 motion-reduce:transition-none"
                     >
@@ -141,7 +146,7 @@ export function EditorialHero({
                         loading="eager"
                         decoding="async"
                         draggable={false}
-                        className="w-full h-full object-contain mix-blend-screen brightness-105 contrast-110"
+                        className="w-full h-full object-contain mix-blend-screen contrast-[1.45] brightness-[0.82] saturate-[1.35]"
                       />
                     </div>
                   </div>
