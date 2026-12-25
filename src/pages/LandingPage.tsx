@@ -48,6 +48,7 @@ import { useAuth } from '../context/AuthContext';
 import { PhiliaLogo } from '../components/PhiliaLogo';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { ZenIslandHero } from '../components/scene3d/ZenIslandHero';
+import { EditorialHero } from '../components/landing/EditorialHero';
 import { KineticMarquee } from '../components/landing/KineticMarquee';
 import { EditorialBento } from '../components/landing/EditorialBento';
 import { EditorialStats } from '../components/landing/EditorialStats';
@@ -400,7 +401,7 @@ export const LandingPage: React.FC = () => {
             <button
               type="button"
               onClick={handleOpenDashboard}
-              className="rounded-full bg-sky-500 hover:bg-sky-400 text-[#06131f] px-4 sm:px-5 py-2 text-xs sm:text-[13px] font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+              className="rounded-full bg-sky-400 hover:bg-sky-300 text-[#07111c] px-4 sm:px-5 py-2 text-xs sm:text-[13px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
             >
               <span className="hidden sm:inline">Ke Dashboard</span>
               <span className="sm:hidden">Dashboard</span>
@@ -475,26 +476,21 @@ export const LandingPage: React.FC = () => {
         )}
       </header>
 
-      {/* 1. Single Unified Hero + Full-Screen Sticky Scrollytelling 3D Pulau Zen */}
-      <ZenIslandHero
-        tagline={t('landing.tagline')}
-        heroLine1={t('landing.heroLine1')}
-        heroLine2={t('landing.heroLine2')}
-        heroDesc={t('landing.heroDesc')}
-        ctaLabel={t('landing.cta')}
-        loginLabel={t('landing.login')}
-        chips={[
-          t('landing.chipCatalog', { count: CATALOG_TOTAL.toLocaleString('id-ID') }),
-          t('landing.chipAnalytics'),
-          t('landing.chipTracker'),
-          t('landing.chipTheme'),
-        ]}
+      {/* 1. Modern Dark Navy Editorial Hero */}
+      <EditorialHero
         isCloudLoggedIn={isCloudLoggedIn}
+        loginLabel={t('landing.login')}
         onOpenDashboard={handleOpenDashboard}
         onOpenAuth={() => {
           setIsSignUp(false);
           setShowAuthModal(true);
         }}
+      />
+
+      {/* 2. Full-Screen Sticky Scrollytelling 3D Pulau Zen */}
+      <ZenIslandHero
+        ctaLabel={t('landing.cta')}
+        onOpenDashboard={handleOpenDashboard}
       />
 
       {/* 2. Subtle Dark Navy Kinetic Marquee */}
@@ -515,7 +511,7 @@ export const LandingPage: React.FC = () => {
             <div className="px-4 py-3 bg-[#0b1623] border-b border-sky-400/15 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 shrink-0">
                 <span className="w-2.5 h-2.5 rounded-full bg-sky-400/80" />
-                <span className="w-2.5 h-2.5 rounded-full bg-indigo-400/80" />
+                <span className="w-2.5 h-2.5 rounded-full bg-sky-300/70" />
                 <span className="w-2.5 h-2.5 rounded-full bg-emerald-400/80" />
               </div>
               <div className="px-4 py-1 rounded-full bg-[#07111c] border border-sky-400/15 text-[11px] font-medium text-slate-300 truncate">
@@ -935,15 +931,15 @@ export const LandingPage: React.FC = () => {
             </div>
 
             <div className="grid lg:grid-cols-12 gap-5">
-              <div className="lg:col-span-7 rounded-3xl bg-[#0e1c2e] border border-sky-400/15 p-5 sm:p-6 space-y-4">
+              <div className="lg:col-span-7 rounded-2xl bg-[#0e1c2e] border border-sky-400/20 overflow-hidden p-4 sm:p-6 space-y-4">
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Trophy className="w-4 h-4 text-sky-400" />
-                    <h3 className="font-bold text-white text-sm">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Trophy className="w-4 h-4 text-sky-400 shrink-0" />
+                    <h3 className="font-bold text-white text-sm truncate">
                       {t('landing.topLearners')}
                     </h3>
                   </div>
-                  <span className="text-[11px] font-medium text-slate-400">
+                  <span className="text-[11px] font-medium text-slate-400 shrink-0">
                     Total Jam &amp; Streak
                   </span>
                 </div>
@@ -963,24 +959,24 @@ export const LandingPage: React.FC = () => {
                     menampilkan progresmu di peringkat komunitas.
                   </div>
                 ) : (
-                  <div className="space-y-1.5">
+                  <div className="space-y-2">
                     {leaderboard.map((member, idx) => {
                       const isCurrentUser = Boolean(user?.id && user.id === member.id);
                       return (
                         <Link
                           key={member.id}
                           to={`/u/${encodeURIComponent(member.username || member.id)}`}
-                          className={`py-3 px-3 rounded-xl border flex items-center justify-between gap-3 transition-colors overflow-hidden focus-visible:outline-none focus-visible:bg-sky-500/15 focus-visible:border-sky-400/35 ${
+                          className={`py-2.5 sm:py-3 px-3 rounded-xl border flex items-center justify-between gap-2.5 sm:gap-3 transition-colors overflow-hidden focus-visible:outline-none focus-visible:bg-sky-500/15 focus-visible:border-sky-400/35 ${
                             isCurrentUser
-                              ? 'bg-sky-500/15 border-sky-400/35'
-                              : 'border-transparent hover:bg-sky-500/15 hover:border-sky-400/35'
+                              ? 'bg-sky-500/15 border-sky-400/40'
+                              : 'bg-[#0b1929]/60 border-sky-400/15 hover:bg-sky-500/15 hover:border-sky-400/35'
                           }`}
                         >
-                          <div className="flex items-center gap-3 min-w-0 flex-1">
+                          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1 overflow-hidden">
                             <span
                               className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold tabular-nums shrink-0 ${
                                 idx === 0
-                                  ? 'bg-sky-500 text-[#06131f]'
+                                  ? 'bg-sky-400 text-[#07111c]'
                                   : idx <= 2
                                     ? 'bg-sky-500/20 text-sky-200 border border-sky-400/35'
                                     : 'bg-white/[0.08] text-slate-300'
@@ -991,11 +987,11 @@ export const LandingPage: React.FC = () => {
                             <UserAvatar
                               name={member.name}
                               avatarUrl={member.avatarUrl}
-                              sizeClass="w-10 h-10"
+                              sizeClass="w-9 h-9 sm:w-10 sm:h-10 shrink-0"
                             />
-                            <div className="min-w-0 flex-1">
-                              <div className="font-semibold text-sm text-white truncate flex items-center gap-1.5">
-                                <span className="truncate max-w-[60%]">{member.name}</span>
+                            <div className="min-w-0 flex-1 overflow-hidden">
+                              <div className="font-semibold text-sm text-white flex items-center gap-1.5 min-w-0">
+                                <span className="truncate">{member.name}</span>
                                 {member.stageCode && (
                                   <span className="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-400/35 text-[10px] font-bold tabular-nums text-sky-300 shrink-0">
                                     {member.stageCode}
@@ -1009,12 +1005,12 @@ export const LandingPage: React.FC = () => {
                             </div>
                           </div>
 
-                          <div className="text-right shrink-0 hidden sm:block">
-                            <div className="text-sm font-bold tabular-nums text-white">
+                          <div className="shrink-0 text-right pl-1">
+                            <div className="text-xs sm:text-sm font-bold tabular-nums text-white whitespace-nowrap">
                               {member.totalHours.toLocaleString('id-ID')} j
                             </div>
-                            <div className="text-[11px] font-semibold tabular-nums text-emerald-400 inline-flex items-center gap-1">
-                              <Flame className="w-3 h-3 text-sky-400" />
+                            <div className="text-[11px] font-semibold tabular-nums text-emerald-400 inline-flex items-center justify-end gap-1 whitespace-nowrap">
+                              <Flame className="w-3 h-3 text-sky-400 shrink-0" />
                               {member.streak}h
                             </div>
                           </div>
@@ -1026,9 +1022,9 @@ export const LandingPage: React.FC = () => {
               </div>
 
               <div className="lg:col-span-5 flex flex-col gap-4">
-                <div className="rounded-3xl bg-[#0e1c2e] border border-sky-400/15 p-5 space-y-3.5 flex-1">
+                <div className="rounded-2xl bg-[#0e1c2e] border border-sky-400/20 overflow-hidden p-4 sm:p-5 space-y-3.5 flex-1">
                   <div className="flex items-center gap-2">
-                    <BookOpen className="w-4 h-4 text-sky-400" />
+                    <BookOpen className="w-4 h-4 text-sky-400 shrink-0" />
                     <h3 className="font-bold text-white text-sm">
                       {t('landing.recentActivity')}
                     </h3>
@@ -1052,20 +1048,20 @@ export const LandingPage: React.FC = () => {
                       {activityFeed.map((item) => (
                         <div
                           key={item.id}
-                          className="p-2.5 rounded-xl bg-[#0b1623] hover:bg-white/[0.08] border border-sky-400/15 flex items-center gap-3 transition-colors"
+                          className="p-2.5 rounded-xl bg-[#0b1623] hover:bg-white/[0.08] border border-sky-400/15 flex items-start gap-3 transition-colors overflow-hidden"
                         >
                           <MediaCover
                             title={item.title}
                             category={item.category}
                             source={item.sourceUrl ?? ''}
-                            className="w-11 h-12 rounded-lg"
+                            className="w-11 h-12 rounded-lg shrink-0"
                           />
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-1.5 mb-0.5">
+                          <div className="min-w-0 flex-1 overflow-hidden">
+                            <div className="flex items-center gap-1.5 mb-0.5 min-w-0">
                               <UserAvatar
                                 name={item.userName}
                                 avatarUrl={item.avatarUrl}
-                                sizeClass="w-4 h-4"
+                                sizeClass="w-4 h-4 shrink-0"
                                 textSizeClass="text-[8px]"
                                 ringClass=""
                               />
@@ -1073,13 +1069,13 @@ export const LandingPage: React.FC = () => {
                                 {item.userName}
                               </span>
                             </div>
-                            <div className="text-xs font-medium text-slate-300 leading-snug">
+                            <div className="text-xs font-medium text-slate-300 leading-snug line-clamp-2 break-words">
                               {item.action}{' '}
-                              <span className="font-bold text-sky-300">
+                              <span className="font-bold text-sky-300 break-words">
                                 {item.title}
                               </span>
                             </div>
-                            <div className="text-[11px] font-medium tabular-nums text-slate-400 mt-0.5">
+                            <div className="text-[11px] font-medium tabular-nums text-slate-400 mt-0.5 truncate">
                               +{item.minutes} mnt • {item.timeAgo}
                             </div>
                           </div>
@@ -1118,7 +1114,7 @@ export const LandingPage: React.FC = () => {
                       href="https://discord.gg/9ZbwNtxe"
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 text-[11px] font-bold text-indigo-400 hover:underline"
+                      className="inline-flex items-center gap-1.5 text-[11px] font-bold text-sky-400 hover:text-sky-300 hover:underline"
                     >
                       <svg viewBox="0 0 24 24" className="w-3.5 h-3.5" aria-hidden="true">
                         <path

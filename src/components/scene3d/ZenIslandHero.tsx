@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowRight, LogIn, MessageCircle, Sparkles, Volume2, VolumeX } from 'lucide-react';
+import { ArrowRight, MessageCircle, Volume2, VolumeX } from 'lucide-react';
 import { SceneFallback } from './SceneFallback';
 import { ZenAmbientAudio } from './zenAmbientAudio';
 
@@ -7,16 +7,8 @@ import { ZenAmbientAudio } from './zenAmbientAudio';
 const ZenIslandScene = lazy(() => import('./ZenIslandScene'));
 
 export interface ZenIslandHeroProps {
-  tagline: string;
-  heroLine1: string;
-  heroLine2: string;
-  heroDesc: string;
   ctaLabel: string;
-  loginLabel: string;
-  chips: string[];
-  isCloudLoggedIn: boolean;
   onOpenDashboard: () => void;
-  onOpenAuth: () => void;
 }
 
 interface StoryZone {
@@ -86,16 +78,8 @@ class SceneErrorBoundary extends React.Component<{ children: React.ReactNode }, 
 }
 
 export function ZenIslandHero({
-  tagline: _tagline,
-  heroLine1,
-  heroLine2,
-  heroDesc,
   ctaLabel,
-  loginLabel,
-  chips,
-  isCloudLoggedIn,
   onOpenDashboard,
-  onOpenAuth,
 }: ZenIslandHeroProps) {
   const trackRef = useRef<HTMLElement>(null);
   const calloutElRef = useRef<HTMLDivElement>(null);
@@ -258,66 +242,34 @@ export function ZenIslandHero({
           {/* Overlay konten hero & cerita tiap zona (mobile diberi jarak aman di bawah navbar) */}
           <div className="pointer-events-none relative z-10 h-full max-w-6xl mx-auto px-4 sm:px-6 pt-[calc(max(8rem,15vh)+env(safe-area-inset-top,0px))] md:pt-24 lg:pt-20 pb-10 flex flex-col justify-start lg:justify-center">
             <div className="relative w-full max-w-xl lg:max-w-lg min-h-[260px] sm:min-h-[300px]">
-              {/* Zona 01: Hero Utama */}
+              {/* Zona 01: Langkah pembuka tur interaktif Pulau Zen (tanpa duplikasi Hero) */}
               <div
                 aria-hidden={zone !== 0}
                 inert={zone !== 0 ? true : undefined}
-                className={`-mt-8 md:mt-0 space-y-3 sm:space-y-5 text-center lg:text-left transition-[opacity,transform] duration-300 ease-out motion-reduce:transition-none ${
+                className={`text-center lg:text-left transition-[opacity,transform] duration-300 ease-out motion-reduce:transition-none ${
                   zone === 0
                     ? 'opacity-100 translate-y-0'
                     : 'opacity-0 translate-y-4 pointer-events-none absolute inset-x-0 top-0'
                 }`}
               >
-                <div className="inline-flex items-center gap-2 whitespace-nowrap px-3 py-1.5 rounded-full bg-sky-500/15 border border-sky-400/25 text-sky-300 text-[11px] font-semibold">
-                  <Sparkles className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-                  <span>Platform Immersion · JLPT N5–N1</span>
-                </div>
+                <span className="inline-block text-[11px] font-semibold tracking-widest uppercase text-sky-300 bg-sky-500/15 border border-sky-400/25 px-3 py-1 rounded-full tabular-nums">
+                  01 · TUR INTERAKTIF
+                </span>
 
-                <h1 className="text-[2rem] sm:text-5xl lg:text-[3.25rem] font-extrabold tracking-tight leading-[1.08] text-white">
-                  {heroLine1}{' '}
-                  <span className="text-sky-400">{heroLine2}</span>
-                </h1>
-
-                <p className="text-slate-300 text-[13.5px] sm:text-lg font-medium leading-relaxed max-w-md mx-auto lg:mx-0">
-                  {heroDesc}
+                <p
+                  lang="ja"
+                  className="text-sm font-medium tracking-[0.2em] text-sky-400/90 mt-2 [font-family:'Noto_Sans_JP',sans-serif]"
+                >
+                  入口
                 </p>
 
-                <div className="flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-2 sm:gap-3 pt-1">
-                  <button
-                    type="button"
-                    onClick={onOpenDashboard}
-                    tabIndex={zone === 0 ? undefined : -1}
-                    className={`${
-                      zone === 0 ? 'pointer-events-auto' : 'pointer-events-none'
-                    } w-full sm:w-auto px-6 py-2.5 sm:py-3.5 rounded-full bg-sky-500 hover:bg-sky-400 text-[#06131f] font-bold text-sm flex items-center justify-center gap-2 transition-colors duration-150 ease-out cursor-pointer`}
-                  >
-                    <span>{ctaLabel}</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
+                <h2 className="text-[26px] sm:text-4xl lg:text-5xl leading-[1.18] lg:leading-[1.1] font-bold tracking-tight text-white text-balance mt-1">
+                  Jelajahi Pulau Zen
+                </h2>
 
-                  <button
-                    type="button"
-                    onClick={onOpenAuth}
-                    tabIndex={zone === 0 ? undefined : -1}
-                    className={`${
-                      zone === 0 ? 'pointer-events-auto' : 'pointer-events-none'
-                    } w-full sm:w-auto px-6 py-2.5 sm:py-3.5 rounded-full bg-[#0e1c2e]/90 hover:bg-[#152942] border border-sky-400/25 text-white font-bold text-sm inline-flex items-center justify-center gap-2 transition-colors duration-150 ease-out cursor-pointer shadow-xs`}
-                  >
-                    <LogIn className="w-4 h-4 text-sky-400" />
-                    <span>{isCloudLoggedIn ? 'Akun & Ganti Login' : loginLabel}</span>
-                  </button>
-                </div>
-
-                <div className="hidden sm:flex flex-wrap items-center justify-center lg:justify-start gap-2 pt-1 text-xs font-semibold text-slate-300">
-                  {chips.map((pill) => (
-                    <span
-                      key={pill}
-                      className="px-3.5 py-1 rounded-full bg-[#0e1c2e]/85 border border-sky-400/15"
-                    >
-                      {pill}
-                    </span>
-                  ))}
-                </div>
+                <p className="text-[13.5px] sm:text-base lg:text-lg leading-relaxed text-slate-300/90 max-w-[30ch] sm:max-w-md mx-auto lg:mx-0 mt-2.5">
+                  Gulir perlahan untuk mengikuti perjalanan immersion dari gerbang awal hingga target streak 180 hari.
+                </p>
               </div>
 
               {/* Zona 02–05: Bahasa Jepang & Indonesia dipisahkan secara rapi */}
@@ -362,7 +314,7 @@ export function ZenIslandHero({
                           tabIndex={active ? undefined : -1}
                           className={`${
                             active ? 'pointer-events-auto' : 'pointer-events-none'
-                          } btn-crimson px-6 py-3 sm:py-3.5 rounded-xl font-bold text-sm inline-flex items-center justify-center gap-2 cursor-pointer`}
+                          } bg-sky-400 hover:bg-sky-300 text-[#07111c] font-semibold rounded-full px-6 py-3 sm:py-3.5 text-sm inline-flex items-center justify-center gap-2 transition-colors duration-150 ease-out cursor-pointer`}
                         >
                           <span>{ctaLabel}</span>
                           <ArrowRight className="w-4 h-4" />

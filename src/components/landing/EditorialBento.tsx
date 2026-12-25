@@ -1,4 +1,37 @@
-import { useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
+
+const OwlGlobeCanvas = lazy(() => import('./OwlGlobeCanvas'));
+
+function StaticWireframeFallback() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 320 320"
+      className="w-56 h-56 sm:w-64 sm:h-64"
+    >
+      <circle cx="160" cy="160" r="112" fill="none" stroke="#38bdf8" strokeOpacity="0.32" strokeWidth="1.5" />
+      <ellipse cx="160" cy="160" rx="112" ry="42" fill="none" stroke="#38bdf8" strokeOpacity="0.26" strokeWidth="1.5" />
+      <ellipse cx="160" cy="160" rx="112" ry="78" fill="none" stroke="#38bdf8" strokeOpacity="0.18" strokeWidth="1.2" />
+      <ellipse cx="160" cy="160" rx="44" ry="112" fill="none" stroke="#38bdf8" strokeOpacity="0.26" strokeWidth="1.5" />
+      <ellipse cx="160" cy="160" rx="82" ry="112" fill="none" stroke="#38bdf8" strokeOpacity="0.18" strokeWidth="1.2" />
+      <line x1="48" y1="160" x2="272" y2="160" stroke="#38bdf8" strokeOpacity="0.2" strokeWidth="1.2" />
+      <circle cx="272" cy="160" r="10" fill="#38bdf8" />
+    </svg>
+  );
+}
+
+class OwlErrorBoundary extends React.Component<{ children: React.ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return <StaticWireframeFallback />;
+  }
+}
 
 const BAR_HEIGHTS = [38, 56, 48, 72, 62, 86, 76, 98];
 const SHAPES = [
@@ -74,25 +107,15 @@ export function EditorialBento() {
               visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-8'
             }`}
           >
-            <div className="flex-1 flex items-center justify-center py-4">
-              <svg
-                aria-hidden="true"
-                viewBox="0 0 320 320"
-                className="w-56 h-56 sm:w-64 sm:h-64"
-              >
-                <g
-                  className="editorial-anim-spin"
-                  style={{ transformOrigin: '160px 160px', animationDuration: '28s' }}
-                >
-                  <circle cx="160" cy="160" r="112" fill="none" stroke="#38bdf8" strokeOpacity="0.32" strokeWidth="1.5" />
-                  <ellipse cx="160" cy="160" rx="112" ry="42" fill="none" stroke="#38bdf8" strokeOpacity="0.26" strokeWidth="1.5" />
-                  <ellipse cx="160" cy="160" rx="112" ry="78" fill="none" stroke="#38bdf8" strokeOpacity="0.18" strokeWidth="1.2" />
-                  <ellipse cx="160" cy="160" rx="44" ry="112" fill="none" stroke="#38bdf8" strokeOpacity="0.26" strokeWidth="1.5" />
-                  <ellipse cx="160" cy="160" rx="82" ry="112" fill="none" stroke="#38bdf8" strokeOpacity="0.18" strokeWidth="1.2" />
-                  <line x1="48" y1="160" x2="272" y2="160" stroke="#38bdf8" strokeOpacity="0.2" strokeWidth="1.2" />
-                  <circle cx="272" cy="160" r="10" fill="#38bdf8" />
-                </g>
-              </svg>
+            <div className="relative flex-1 flex items-center justify-center w-full h-64 sm:h-72 lg:h-80 min-h-[256px]">
+              <OwlErrorBoundary>
+                <Suspense fallback={<StaticWireframeFallback />}>
+                  <OwlGlobeCanvas />
+                </Suspense>
+              </OwlErrorBoundary>
+              <span className="pointer-events-none absolute bottom-1.5 left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded-full bg-[#07111c]/60 border border-sky-400/15 text-[11px] font-medium text-slate-400/80 whitespace-nowrap">
+                Geser untuk memutar
+              </span>
             </div>
             <div className="space-y-1.5 relative z-10">
               <h3 className="text-2xl sm:text-[1.7rem] font-bold tracking-tight text-white">

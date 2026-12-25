@@ -824,7 +824,7 @@ html[data-theme="dark"] input[type="range"] {
   width: 16px;
   height: 16px;
   border-radius: 9999px;
-  background: var(--app-accent-primary, #a78bfa);
+  background: #38bdf8;
   border: 2px solid #ffffff;
   box-shadow: 0 1px 6px rgba(0, 0, 0, 0.35);
   margin-top: -5px;
@@ -846,7 +846,7 @@ html[data-theme="dark"] input[type="range"] {
   width: 16px;
   height: 16px;
   border-radius: 9999px;
-  background: var(--app-accent-primary, #a78bfa);
+  background: #38bdf8;
   border: 2px solid #ffffff;
   box-shadow: 0 1px 6px rgba(0, 0, 0, 0.35);
   cursor: pointer;
