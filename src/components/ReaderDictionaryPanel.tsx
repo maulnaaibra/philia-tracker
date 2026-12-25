@@ -368,7 +368,7 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" data-no-autotranslate="true">
       {/* Intro Banner */}
       <div className="p-3 rounded-xl bg-sky-500/10 border border-sky-400/25 space-y-1">
         <div className={`text-[11.5px] font-extrabold inline-flex items-center gap-1.5 ${themeStyle.accentText}`}>

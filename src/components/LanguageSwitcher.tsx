@@ -19,10 +19,14 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({
         value={lang}
         onChange={(e) => setLang(e.target.value as Language)}
         aria-label="Language"
-        className={`px-2 py-1.5 rounded-lg bg-slate-100 border border-slate-200 text-[11px] font-bold text-slate-700 focus:outline-none focus:border-rose-500 cursor-pointer ${className}`}
+        className={`px-2 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[11px] font-bold text-slate-700 dark:text-slate-100 focus:outline-none focus:border-sky-500 cursor-pointer ${className}`}
       >
         {LANGUAGES.map((item) => (
-          <option key={item.id} value={item.id}>
+          <option
+            key={item.id}
+            value={item.id}
+            className="bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-100"
+          >
             {item.short}
           </option>
         ))}

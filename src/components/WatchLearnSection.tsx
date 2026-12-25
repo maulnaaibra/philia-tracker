@@ -6543,8 +6543,9 @@ export const WatchLearnSection: React.FC = () => {
 
                 {vocabEntries.length === 0 && savedSentences.length === 0 ? (
                   <p className="text-center text-xs text-slate-500 py-8">
-                    Ketuk kata di transkrip lalu simpan lewat popup Jitendex
-                    JP-ID.
+                    {isEnMode
+                      ? 'Ketuk kata di transkrip lalu simpan lewat popup EN-IDict.'
+                      : 'Ketuk kata di transkrip lalu simpan lewat popup Jitendex JP-ID.'}
                   </p>
                 ) : (
                   <div className="space-y-1.5">

@@ -32,16 +32,29 @@ const SKIP = new Set([
   'TEXTAREA',
   'INPUT',
   'SELECT',
+  'OPTION',
   'KBD',
   'svg',
   'SVG',
 ]);
+
+const SKIP_SELECTOR =
+  '[data-no-autotranslate], [aria-busy="true"], [role="progressbar"], [contenteditable="true"]';
+
+function isSkippedElement(el: Element | null): boolean {
+  if (!el) return true;
+  if (SKIP.has(el.tagName)) return true;
+  if (el.closest(SKIP_SELECTOR)) return true;
+  return false;
+}
 
 function translatable(text: string) {
   const t = text.trim();
   if (t.length < 3) return false;
   if (!/[a-zA-Z]/.test(t)) return false;
   if (/^https?:\/\//i.test(t)) return false;
+  // Do not rewrite live progress counters / percentages / file sizes
+  if (/\b\d+\s*%/.test(t) || /\b\d+\s*(?:ms|s|kb|mb|gb)\b/i.test(t)) return false;
   return true;
 }
 
@@ -207,14 +220,16 @@ export async function translateString(text: string, lang: string): Promise<strin
 }
 
 let originals = new Map<Text, string>();
+let lastWritten = new Map<Text, string>();
 let attrOriginals = new Map<Element, Record<string, string>>();
 let observer: MutationObserver | null = null;
 let lang = 'id';
+let runGen = 0;
 let queue: Array<() => Promise<void>> = [];
 let running = 0;
 
 function pump() {
-  while (running < 40 && queue.length) {
+  while (running < 6 && queue.length) {
     const task = queue.shift();
     if (!task) return;
     running += 1;
@@ -226,21 +241,34 @@ function pump() {
 }
 
 function push(task: () => Promise<void>) {
+  // Cap backlog so rapid UI updates (e.g. dictionary import) never freeze the app
+  if (queue.length > 150) return;
   queue.push(task);
   pump();
 }
 
-async function doText(node: Text) {
-  const source = originals.get(node) ?? node.nodeValue ?? '';
-  if (!originals.has(node)) originals.set(node, source);
+async function doText(node: Text, myGen: number) {
+  if (myGen !== runGen || !node.isConnected) return;
+  if (isSkippedElement(node.parentElement)) return;
+  const current = node.nodeValue ?? '';
+  // If we wrote this exact string ourselves, ignore the echo
+  if (lastWritten.get(node) === current) return;
+  // React legitimately updated this node's text; treat the new text as the source
+  const source = current;
+  originals.set(node, source);
   if (!translatable(source)) return;
   const out = await translateString(source, lang);
-  if (out && out !== node.nodeValue && node.isConnected) {
+  // Abort if language changed, node unmounted, or React updated the text while in flight
+  if (myGen !== runGen || !observer || !node.isConnected) return;
+  if ((node.nodeValue ?? '') !== source) return;
+  if (out && out !== source) {
+    lastWritten.set(node, out);
     node.nodeValue = out;
   }
 }
 
-async function doAttr(el: Element, name: string) {
+async function doAttr(el: Element, name: string, myGen: number) {
+  if (myGen !== runGen || !el.isConnected || isSkippedElement(el)) return;
   const value = el.getAttribute(name);
   if (!value || !translatable(value)) return;
   const store = attrOriginals.get(el) ?? {};
@@ -249,18 +277,21 @@ async function doAttr(el: Element, name: string) {
     attrOriginals.set(el, store);
   }
   const out = await translateString(value, lang);
+  if (myGen !== runGen || !observer || !el.isConnected) return;
+  if (el.getAttribute(name) !== value) return;
   if (out && out !== value) el.setAttribute(name, out);
 }
 
-function scan(root: ParentNode) {
-  if (!root) return;
+function scan(root: ParentNode, myGen: number) {
+  if (!root || myGen !== runGen) return;
+  if (root instanceof Element && isSkippedElement(root)) return;
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   let node = walker.nextNode();
   while (node) {
     const parent = (node as Text).parentElement;
-    if (parent && !SKIP.has(parent.tagName)) {
+    if (parent && !isSkippedElement(parent)) {
       const textNode = node as Text;
-      push(() => doText(textNode));
+      push(() => doText(textNode, myGen));
     }
     node = walker.nextNode();
   }
@@ -268,8 +299,9 @@ function scan(root: ParentNode) {
     (root as ParentNode)
       .querySelectorAll('[placeholder],[title],[aria-label]')
       .forEach((el) => {
+        if (isSkippedElement(el)) return;
         ['placeholder', 'title', 'aria-label'].forEach((name) => {
-          if (el.hasAttribute(name)) push(() => doAttr(el, name));
+          if (el.hasAttribute(name)) push(() => doAttr(el, name, myGen));
         });
       });
   }
@@ -280,23 +312,32 @@ export function installAutoTranslator(nextLang: string): void {
     uninstallAutoTranslator();
     return;
   }
+  if (lang !== nextLang) {
+    uninstallAutoTranslator();
+  }
   lang = nextLang;
-  scan(document.body);
+  const myGen = runGen;
+  scan(document.body, myGen);
   if (!observer) {
     observer = new MutationObserver((mutations) => {
+      if (myGen !== runGen) return;
       mutations.forEach((m) => {
         if (m.type === 'childList') {
           m.addedNodes.forEach((n) => {
             if (n.nodeType === Node.TEXT_NODE) {
               const t = n as Text;
-              push(() => doText(t));
+              if (!isSkippedElement(t.parentElement)) {
+                push(() => doText(t, myGen));
+              }
             } else if (n.nodeType === Node.ELEMENT_NODE) {
-              scan(n as Element);
+              scan(n as Element, myGen);
             }
           });
         } else if (m.type === 'characterData') {
           const t = m.target as Text;
-          push(() => doText(t));
+          if (!isSkippedElement(t.parentElement)) {
+            push(() => doText(t, myGen));
+          }
         }
       });
     });
@@ -309,15 +350,19 @@ export function installAutoTranslator(nextLang: string): void {
 }
 
 export function uninstallAutoTranslator(): void {
+  runGen += 1;
   if (observer) {
     observer.disconnect();
     observer = null;
   }
   queue = [];
   originals.forEach((src, node) => {
-    if (node.isConnected && node.nodeValue !== src) node.nodeValue = src;
+    if (node.isConnected && lastWritten.get(node) === node.nodeValue && node.nodeValue !== src) {
+      node.nodeValue = src;
+    }
   });
   originals = new Map();
+  lastWritten = new Map();
   attrOriginals.forEach((store, el) => {
     if (el.isConnected) {
       Object.entries(store).forEach(([name, v]) => el.setAttribute(name, v));
