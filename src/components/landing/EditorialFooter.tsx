@@ -10,6 +10,7 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
   const ctaSectionRef = useRef<HTMLElement>(null);
   const footerRef = useRef<HTMLElement>(null);
   const [ctaInView, setCtaInView] = useState(false);
+  const [ctaRevealed, setCtaRevealed] = useState(false);
   const [footerInView, setFooterInView] = useState(false);
 
   useEffect(() => {
@@ -17,7 +18,9 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
     if (!el) return;
     const io = new IntersectionObserver(
       ([entry]) => {
-        setCtaInView(Boolean(entry?.isIntersecting));
+        const visible = Boolean(entry?.isIntersecting);
+        setCtaInView(visible);
+        if (visible) setCtaRevealed(true);
       },
       { threshold: 0.05 }
     );
@@ -90,26 +93,40 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
         </div>
 
         <div className="relative z-10 max-w-5xl mx-auto text-center space-y-8 sm:space-y-10">
-          <h2 className="font-display uppercase leading-[0.9] text-[clamp(4rem,14vw,9.5rem)] select-none">
-            <span className="block overflow-hidden py-[0.03em]">
-              <span
-                style={{ animationDelay: '0ms', animationPlayState: animState }}
-                className="editorial-anim-cta-word block text-white will-change-transform"
-              >
-                MARI
+          <h2 className="font-black tracking-tight leading-[0.98] text-[clamp(3.3rem,11.5vw,7.4rem)] select-none">
+            <span className="block">
+              <span className="overflow-hidden inline-flex align-bottom py-[0.04em]">
+                <span
+                  style={{ animationDelay: '0ms', animationPlayState: animState }}
+                  className="editorial-anim-cta-word inline-block text-white will-change-[transform,opacity]"
+                >
+                  MARI
+                </span>
               </span>
             </span>
-            <span className="block overflow-hidden py-[0.03em]">
-              <span
-                style={{ animationDelay: '220ms', animationPlayState: animState }}
-                className="editorial-anim-cta-word block text-sky-400 will-change-[transform,opacity]"
-              >
-                MULAI.
+            <span className="block">
+              <span className="overflow-hidden inline-flex items-baseline align-bottom py-[0.04em]">
+                <span
+                  style={{ animationDelay: '180ms', animationPlayState: animState }}
+                  className="editorial-anim-cta-word inline-block text-sky-400 will-change-[transform,opacity]"
+                >
+                  MULAI
+                </span>
+                <span
+                  style={{ animationDelay: '290ms', animationPlayState: animState }}
+                  className="editorial-anim-cta-dot inline-block text-[0.55em] align-baseline opacity-80 text-sky-300 will-change-[transform,opacity]"
+                >
+                  .
+                </span>
               </span>
             </span>
           </h2>
 
-          <div className="pt-2 inline-flex relative items-center justify-center">
+          <div
+            className={`pt-2 inline-flex relative items-center justify-center ${
+              ctaRevealed ? 'editorial-anim-cta-btn-enter' : 'opacity-0'
+            }`}
+          >
             <span
               aria-hidden="true"
               style={{ animationPlayState: animState }}
@@ -120,11 +137,12 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
               onClick={onOpenDashboard}
               className="relative overflow-hidden rounded-full bg-sky-400 hover:bg-sky-300 text-[#07111c] px-8 sm:px-10 py-4 text-sm sm:text-base font-semibold inline-flex items-center gap-2.5 transition-colors duration-150 ease-out cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-sky-300"
             >
-              <span
-                aria-hidden="true"
-                style={{ animationPlayState: animState }}
-                className="editorial-anim-cta-shimmer pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/55 to-transparent"
-              />
+              {ctaRevealed && (
+                <span
+                  aria-hidden="true"
+                  className="editorial-anim-cta-shimmer-once pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/55 to-transparent"
+                />
+              )}
               <span className="relative z-10">Ke Dashboard Anda</span>
               <ArrowRight className="relative z-10 w-4 h-4 sm:w-5 sm:h-5" />
             </button>
