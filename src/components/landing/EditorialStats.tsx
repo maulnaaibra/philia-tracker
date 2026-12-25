@@ -86,7 +86,7 @@ export function EditorialStats({ catalogTotal }: EditorialStatsProps) {
     {
       display: String(counts[1]),
       label: 'Target streak konsisten',
-      colorClass: 'text-emerald-400',
+      colorClass: 'text-sky-300',
     },
     {
       display: `${counts[2]} FPS`,

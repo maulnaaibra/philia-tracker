@@ -207,13 +207,13 @@ export function ZenIslandHero({
                   viewBox="0 0 240 120"
                   preserveAspectRatio="none"
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 w-full h-full overflow-visible drop-shadow-[0_12px_24px_rgba(2,10,20,0.68)]"
+                  className="pointer-events-none absolute inset-0 w-full h-full overflow-visible drop-shadow-[0_10px_22px_rgba(2,10,20,0.45)]"
                 >
                   <path
                     d="M 55,91.5 A 114,48 0 1,0 27,79.8 Q 24,99 14,114 Q 38,108 55,91.5 Z"
-                    fill="rgba(11, 25, 41, 0.90)"
-                    stroke="#38bdf8"
-                    strokeWidth="1.75"
+                    fill="#f8fafc"
+                    stroke="#cbd5e1"
+                    strokeWidth="1.5"
                     strokeLinejoin="round"
                     vectorEffect="non-scaling-stroke"
                   />
@@ -221,11 +221,11 @@ export function ZenIslandHero({
                 <div className="relative z-10 min-w-0">
                   <p
                     lang="ja"
-                    className="text-xs font-bold text-sky-300 leading-snug [font-family:'Noto_Sans_JP',sans-serif]"
+                    className="text-xs font-bold text-[#0284c7] leading-snug [font-family:'Noto_Sans_JP',sans-serif]"
                   >
                     {activeCallout.jp}
                   </p>
-                  <p className="text-[11px] font-medium text-slate-200 leading-snug mt-0.5">
+                  <p className="text-[11px] font-medium text-[#0f172a] leading-snug mt-0.5">
                     {activeCallout.text}
                   </p>
                 </div>

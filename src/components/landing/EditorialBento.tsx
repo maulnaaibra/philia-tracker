@@ -32,17 +32,19 @@ class OwlErrorBoundary extends React.Component<{ children: React.ReactNode }, { 
   }
 }
 
-const BAR_HEIGHTS = [38, 56, 48, 72, 62, 86, 76, 98];
+const BAR_HEIGHTS = [26, 38, 50, 62, 74, 86, 98];
 const SHAPES = [
   { label: 'Anki', color: '#38bdf8' },
   { label: 'Baca', color: '#0ea5e9' },
   { label: 'Dengar', color: '#818cf8' },
-  { label: 'Streak', color: '#34d399' },
+  { label: 'Streak', color: '#7dd3fc' },
 ];
 
 export function EditorialBento() {
   const sectionRef = useRef<HTMLElement>(null);
+  const chartCardRef = useRef<HTMLElement>(null);
   const [visible, setVisible] = useState(false);
+  const [chartVisible, setChartVisible] = useState(false);
   const [morphed, setMorphed] = useState<boolean[]>([false, true, false, true]);
   const [reducedMotion, setReducedMotion] = useState(() =>
     typeof window !== 'undefined' &&
@@ -68,6 +70,22 @@ export function EditorialBento() {
         }
       },
       { threshold: 0.16 }
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const el = chartCardRef.current;
+    if (!el) return;
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        if (entry?.isIntersecting) {
+          setChartVisible(true);
+          io.disconnect();
+        }
+      },
+      { threshold: 0.25 }
     );
     io.observe(el);
     return () => io.disconnect();
@@ -128,24 +146,28 @@ export function EditorialBento() {
 
           {/* Kartu Tengah Atas */}
           <article
+            ref={chartCardRef}
             style={{ transitionDelay: '80ms' }}
             className={`lg:col-span-4 rounded-3xl bg-[#0e1c2e] border border-sky-400/15 hover:border-sky-400/35 text-white min-h-[245px] p-7 flex flex-col justify-between overflow-hidden transition-[opacity,transform,border-color] duration-500 ease-out motion-reduce:transition-none ${
               visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-8'
             }`}
           >
             <div className="h-28 flex items-end gap-2.5 px-1" aria-hidden="true">
-              {BAR_HEIGHTS.map((h, i) => (
-                <div
-                  key={i}
-                  style={{
-                    height: `${h}%`,
-                    transform: visible ? 'scaleY(1)' : 'scaleY(0.1)',
-                    transitionDelay: `${160 + i * 55}ms`,
-                    opacity: 0.45 + i * 0.075,
-                  }}
-                  className="flex-1 rounded-lg bg-gradient-to-t from-sky-600 to-sky-300 origin-bottom transition-transform duration-500 ease-out motion-reduce:transition-none"
-                />
-              ))}
+              {BAR_HEIGHTS.map((h, i) => {
+                const shown = chartVisible || reducedMotion;
+                return (
+                  <div
+                    key={i}
+                    style={{
+                      height: `${h}%`,
+                      transform: shown ? 'scaleY(1)' : 'scaleY(0.05)',
+                      opacity: shown ? Math.min(0.55 + i * 0.075, 1) : 0,
+                      transitionDelay: reducedMotion ? '0ms' : `${i * 80}ms`,
+                    }}
+                    className="flex-1 rounded-lg bg-gradient-to-t from-sky-600 to-sky-300 origin-bottom will-change-transform transition-[transform,opacity] duration-[650ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+                  />
+                );
+              })}
             </div>
             <div className="space-y-1 pt-5">
               <h3 className="text-2xl font-bold tracking-tight text-white">
@@ -173,9 +195,9 @@ export function EditorialBento() {
                 strokeLinecap="round"
               />
               {reducedMotion ? (
-                <circle cx="136" cy="58" r="10" fill="#34d399" />
+                <circle cx="136" cy="58" r="10" fill="#7dd3fc" />
               ) : (
-                <circle r="10" fill="#34d399">
+                <circle r="10" fill="#7dd3fc">
                   <animateMotion
                     dur="3.6s"
                     repeatCount="indefinite"

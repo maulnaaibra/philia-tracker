@@ -65,7 +65,7 @@ export function EditorialHero({
 
         {/* Right column: Organic orbit stage */}
         <div className="lg:col-span-6">
-          <div className="relative rounded-3xl bg-[#0b1623] border border-sky-400/20 overflow-hidden min-h-[300px] sm:min-h-[380px] lg:min-h-[420px] flex items-center justify-center p-6">
+          <div className="relative rounded-3xl bg-[#0b1623] border border-sky-400/20 overflow-hidden min-h-[340px] sm:min-h-[380px] lg:min-h-[420px] flex items-center justify-center p-6">
             {/* Subtle background grid glow */}
             <div
               aria-hidden="true"
@@ -89,20 +89,20 @@ export function EditorialHero({
                 <span className="absolute top-1/2 -right-1 -translate-y-1/2 w-2.5 h-2.5 rounded-full bg-indigo-400 shadow-[0_0_10px_rgba(129,140,248,0.85)]" />
               </div>
 
-              {/* Central glowing orbital sphere filled edge-to-edge with Anki logo */}
-              <div className="editorial-anim-float relative z-10">
-                <div className="group relative w-40 h-40 sm:w-52 sm:h-52 rounded-full overflow-hidden bg-[#0f233a] shadow-[0_0_52px_-8px_rgba(56,189,248,0.55)] ring-1 ring-sky-400/35 transition-transform duration-300 ease-out hover:scale-105 motion-reduce:transition-none">
+              {/* Central glowing orbital sphere with clean uncropped Anki logo */}
+              <div className="group relative flex items-center justify-center w-40 h-40 sm:w-52 sm:h-52 rounded-full bg-[radial-gradient(circle_at_32%_28%,#38bdf8_0%,#0369a1_36%,#0f2942_72%,#07111c_100%)] shadow-[0_0_56px_-10px_rgba(56,189,248,0.45)] ring-1 ring-sky-400/30">
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-4 rounded-full bg-[radial-gradient(circle,rgba(56,189,248,0.22)_0%,transparent_72%)]"
+                />
+                <div className="editorial-anim-float relative z-10 w-[60%] h-[60%] flex items-center justify-center">
                   <img
                     src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/webp/anki.webp"
                     alt="Logo Anki"
                     loading="eager"
                     decoding="async"
                     draggable={false}
-                    className="w-full h-full object-cover scale-[1.16]"
-                  />
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 rounded-full ring-1 ring-inset ring-sky-300/25 shadow-[inset_0_0_24px_rgba(7,17,28,0.35)]"
+                    className="w-full h-full object-contain rounded-2xl drop-shadow-[0_10px_25px_rgba(56,189,248,0.35)] transition-transform duration-300 ease-out group-hover:scale-105 hover:scale-105 motion-reduce:transition-none"
                   />
                 </div>
               </div>
@@ -111,7 +111,7 @@ export function EditorialHero({
             {/* 3 floating pill badges */}
             <div
               style={{ animationDelay: '0s' }}
-              className="editorial-anim-float absolute top-5 left-4 sm:top-7 sm:left-6 bg-[#0e1c2e]/90 border border-sky-400/30 text-white text-[11px] sm:text-xs font-semibold px-3.5 py-2 rounded-full shadow-lg inline-flex items-center gap-2 whitespace-nowrap"
+              className="editorial-anim-float absolute top-3.5 left-3 sm:top-7 sm:left-6 bg-[#0e1c2e]/90 border border-sky-400/30 text-white text-[11px] sm:text-xs font-semibold px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-full shadow-lg inline-flex items-center gap-1.5 sm:gap-2 whitespace-nowrap"
             >
               <BookOpen className="w-3.5 h-3.5 text-sky-400 shrink-0" aria-hidden="true" />
               <span>Reading &amp; Novel</span>
@@ -119,7 +119,7 @@ export function EditorialHero({
 
             <div
               style={{ animationDelay: '1.2s' }}
-              className="editorial-anim-float absolute bottom-16 right-4 sm:top-1/2 sm:bottom-auto sm:right-6 bg-[#0e1c2e]/90 border border-sky-400/30 text-white text-[11px] sm:text-xs font-semibold px-3.5 py-2 rounded-full shadow-lg inline-flex items-center gap-2 whitespace-nowrap"
+              className="editorial-anim-float absolute bottom-3.5 right-3 sm:top-1/2 sm:bottom-auto sm:right-6 bg-[#0e1c2e]/90 border border-sky-400/30 text-white text-[11px] sm:text-xs font-semibold px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-full shadow-lg inline-flex items-center gap-1.5 sm:gap-2 whitespace-nowrap"
             >
               <Headphones className="w-3.5 h-3.5 text-cyan-300 shrink-0" aria-hidden="true" />
               <span>Listening &amp; Anime</span>
@@ -127,7 +127,7 @@ export function EditorialHero({
 
             <div
               style={{ animationDelay: '2.4s' }}
-              className="editorial-anim-float absolute bottom-4 left-4 sm:bottom-7 sm:left-8 bg-[#0e1c2e]/90 border border-sky-400/30 text-white text-[11px] sm:text-xs font-semibold px-3.5 py-2 rounded-full shadow-lg inline-flex items-center gap-2 whitespace-nowrap"
+              className="editorial-anim-float absolute bottom-3.5 left-3 sm:bottom-7 sm:left-8 bg-[#0e1c2e]/90 border border-sky-400/30 text-white text-[11px] sm:text-xs font-semibold px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-full shadow-lg inline-flex items-center gap-1.5 sm:gap-2 whitespace-nowrap"
             >
               <Layers className="w-3.5 h-3.5 text-sky-300 shrink-0" aria-hidden="true" />
               <span>Anki SRS &amp; Kanji</span>

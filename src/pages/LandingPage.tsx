@@ -510,9 +510,9 @@ export const LandingPage: React.FC = () => {
           <div className="rounded-3xl bg-[#0e1c2e] border border-sky-400/15 overflow-hidden shadow-2xl">
             <div className="px-4 py-3 bg-[#0b1623] border-b border-sky-400/15 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 shrink-0">
-                <span className="w-2.5 h-2.5 rounded-full bg-sky-400/80" />
-                <span className="w-2.5 h-2.5 rounded-full bg-sky-300/70" />
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-400/80" />
+                <span className="w-2.5 h-2.5 rounded-full bg-sky-400/30" />
+                <span className="w-2.5 h-2.5 rounded-full bg-sky-400/60" />
+                <span className="w-2.5 h-2.5 rounded-full bg-sky-400" />
               </div>
               <div className="px-4 py-1 rounded-full bg-[#07111c] border border-sky-400/15 text-[11px] font-medium text-slate-300 truncate">
                 philiatracker.my.id/dashboard
@@ -554,7 +554,7 @@ export const LandingPage: React.FC = () => {
                     <span>Streak Aktif</span>
                     <Flame className="w-4 h-4 text-sky-400" />
                   </div>
-                  <div className="text-2xl font-bold tabular-nums text-emerald-400 my-2">
+                  <div className="text-2xl font-bold tabular-nums text-sky-400 my-2">
                     12 Hari
                   </div>
                   <p className="text-xs font-medium text-slate-400 tabular-nums">
@@ -565,7 +565,7 @@ export const LandingPage: React.FC = () => {
                 <div className="rounded-2xl bg-[#0e1c2e] border border-sky-400/15 p-4 flex flex-col justify-between">
                   <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                     <span>Progres Bulan Ini</span>
-                    <span className="text-[11px] font-bold tabular-nums text-emerald-400">
+                    <span className="text-[11px] font-bold tabular-nums text-sky-400">
                       ▲ +42%
                     </span>
                   </div>
@@ -742,7 +742,7 @@ export const LandingPage: React.FC = () => {
                     </div>
                     <p className="text-xs font-medium text-slate-400 mt-1 tabular-nums">
                       Sekitar{' '}
-                      <strong className="font-bold tabular-nums text-emerald-400">
+                      <strong className="font-bold tabular-nums text-sky-300">
                         <AnimatedNumber value={calculatorResult.daysNeeded} />{' '}
                         hari
                       </strong>{' '}
@@ -821,7 +821,7 @@ export const LandingPage: React.FC = () => {
           <section id="katalog" className="space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
               <div className="space-y-1.5">
-                <div className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-400">
+                <div className="inline-flex items-center gap-1.5 text-xs font-bold text-sky-400">
                   <Compass className="w-3.5 h-3.5" />
                   PREVIEW KATALOG MEDIA
                 </div>
@@ -1009,7 +1009,7 @@ export const LandingPage: React.FC = () => {
                             <div className="text-xs sm:text-sm font-bold tabular-nums text-white whitespace-nowrap">
                               {member.totalHours.toLocaleString('id-ID')} j
                             </div>
-                            <div className="text-[11px] font-semibold tabular-nums text-emerald-400 inline-flex items-center justify-end gap-1 whitespace-nowrap">
+                            <div className="text-[11px] font-semibold tabular-nums text-sky-300 inline-flex items-center justify-end gap-1 whitespace-nowrap">
                               <Flame className="w-3 h-3 text-sky-400 shrink-0" />
                               {member.streak}h
                             </div>
@@ -1167,12 +1167,12 @@ export const LandingPage: React.FC = () => {
             </div>
 
             {isCloudLoggedIn && user && (
-              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-2 text-xs">
+              <div className="p-3 rounded-xl bg-sky-50 border border-sky-200 flex items-center justify-between gap-2 text-xs">
                 <div className="min-w-0">
-                  <span className="font-bold text-emerald-800 block">
+                  <span className="font-bold text-sky-800 block">
                     Akun Aktif Saat Ini
                   </span>
-                  <span className="font-medium text-emerald-700 truncate block">
+                  <span className="font-medium text-sky-700 truncate block">
                     {user.email}
                   </span>
                 </div>
@@ -1182,7 +1182,7 @@ export const LandingPage: React.FC = () => {
                     await signOut();
                     toast.success('Berhasil keluar dari akun.');
                   }}
-                  className="px-2.5 py-1.5 rounded-lg bg-white border border-emerald-200 text-rose-600 font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                  className="px-2.5 py-1.5 rounded-lg bg-white border border-sky-200 text-rose-600 font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer"
                 >
                   <LogOut className="w-3 h-3" />
                   Keluar
