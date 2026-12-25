@@ -2,10 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 
 const BAR_HEIGHTS = [38, 56, 48, 72, 62, 86, 76, 98];
 const SHAPES = [
-  { label: 'Anki', color: '#c8ff2e' },
-  { label: 'Baca', color: '#ff4d1a' },
-  { label: 'Dengar', color: '#f4f1ea' },
-  { label: 'Streak', color: '#0e0f12' },
+  { label: 'Anki', color: '#38bdf8' },
+  { label: 'Baca', color: '#0ea5e9' },
+  { label: 'Dengar', color: '#818cf8' },
+  { label: 'Streak', color: '#34d399' },
 ];
 
 export function EditorialBento() {
@@ -49,7 +49,7 @@ export function EditorialBento() {
     <section
       id="fitur"
       ref={sectionRef}
-      className="editorial-cream relative w-full bg-[#f4f1ea] text-[#0e0f12] py-16 sm:py-24 overflow-x-clip"
+      className="relative w-full bg-[#07111c] text-white py-16 sm:py-24 overflow-x-clip"
     >
       <div className="max-w-7xl mx-auto px-5 sm:px-8 lg:px-10 space-y-10">
         {/* Header */}
@@ -58,19 +58,19 @@ export function EditorialBento() {
             visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-6'
           }`}
         >
-          <h2 className="font-display uppercase leading-[0.95] text-[clamp(2.8rem,7vw,5.4rem)] text-[#0e0f12]">
+          <h2 className="font-display uppercase leading-[0.96] text-[clamp(2.6rem,6.5vw,4.8rem)] text-white">
             APA YANG KAMU DAPAT
           </h2>
-          <span className="text-sm sm:text-base font-semibold text-[#0e0f12]/65 tabular-nums shrink-0">
+          <span className="text-sm sm:text-base font-semibold text-sky-400/80 tabular-nums shrink-0">
             (04 fitur inti)
           </span>
         </div>
 
-        {/* Asymmetric 4-Card Bento Grid */}
+        {/* Asymmetric 4-Card Bento Grid (Unified Dark Navy Philia Tracker) */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          {/* Kartu Kiri Tinggi (#0e0f12) */}
+          {/* Kartu Kiri Tinggi */}
           <article
-            className={`lg:col-span-5 lg:row-span-2 rounded-3xl bg-[#0e0f12] text-[#f4f1ea] min-h-[360px] lg:min-h-[520px] p-7 sm:p-8 flex flex-col justify-between relative overflow-hidden transition-[opacity,transform] duration-500 ease-out motion-reduce:transition-none ${
+            className={`lg:col-span-5 lg:row-span-2 rounded-3xl bg-[#0e1c2e] border border-sky-400/15 hover:border-sky-400/35 text-white min-h-[360px] lg:min-h-[520px] p-7 sm:p-8 flex flex-col justify-between relative overflow-hidden transition-[opacity,transform,border-color] duration-500 ease-out motion-reduce:transition-none ${
               visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-8'
             }`}
           >
@@ -84,30 +84,30 @@ export function EditorialBento() {
                   className="editorial-anim-spin"
                   style={{ transformOrigin: '160px 160px', animationDuration: '28s' }}
                 >
-                  <circle cx="160" cy="160" r="112" fill="none" stroke="#f4f1ea" strokeOpacity="0.28" strokeWidth="1.5" />
-                  <ellipse cx="160" cy="160" rx="112" ry="42" fill="none" stroke="#f4f1ea" strokeOpacity="0.24" strokeWidth="1.5" />
-                  <ellipse cx="160" cy="160" rx="112" ry="78" fill="none" stroke="#f4f1ea" strokeOpacity="0.18" strokeWidth="1.2" />
-                  <ellipse cx="160" cy="160" rx="44" ry="112" fill="none" stroke="#f4f1ea" strokeOpacity="0.24" strokeWidth="1.5" />
-                  <ellipse cx="160" cy="160" rx="82" ry="112" fill="none" stroke="#f4f1ea" strokeOpacity="0.18" strokeWidth="1.2" />
-                  <line x1="48" y1="160" x2="272" y2="160" stroke="#f4f1ea" strokeOpacity="0.2" strokeWidth="1.2" />
-                  <circle cx="272" cy="160" r="11" fill="#ff4d1a" />
+                  <circle cx="160" cy="160" r="112" fill="none" stroke="#38bdf8" strokeOpacity="0.32" strokeWidth="1.5" />
+                  <ellipse cx="160" cy="160" rx="112" ry="42" fill="none" stroke="#38bdf8" strokeOpacity="0.26" strokeWidth="1.5" />
+                  <ellipse cx="160" cy="160" rx="112" ry="78" fill="none" stroke="#38bdf8" strokeOpacity="0.18" strokeWidth="1.2" />
+                  <ellipse cx="160" cy="160" rx="44" ry="112" fill="none" stroke="#38bdf8" strokeOpacity="0.26" strokeWidth="1.5" />
+                  <ellipse cx="160" cy="160" rx="82" ry="112" fill="none" stroke="#38bdf8" strokeOpacity="0.18" strokeWidth="1.2" />
+                  <line x1="48" y1="160" x2="272" y2="160" stroke="#38bdf8" strokeOpacity="0.2" strokeWidth="1.2" />
+                  <circle cx="272" cy="160" r="10" fill="#38bdf8" />
                 </g>
               </svg>
             </div>
             <div className="space-y-1.5 relative z-10">
-              <h3 className="text-2xl sm:text-[1.7rem] font-bold tracking-tight text-[#f4f1ea]">
+              <h3 className="text-2xl sm:text-[1.7rem] font-bold tracking-tight text-white">
                 Immersion 3D &amp; Tracker
               </h3>
-              <p className="text-sm text-[#f4f1ea]/70 leading-relaxed max-w-[34ch]">
+              <p className="text-sm text-slate-300 leading-relaxed max-w-[34ch]">
                 Visualisasi progres WebGL yang ringan, stopwatch persisten lintas tab, dan sinkronisasi cloud otomatis.
               </p>
             </div>
           </article>
 
-          {/* Kartu Tengah Atas (#ff4d1a) */}
+          {/* Kartu Tengah Atas */}
           <article
             style={{ transitionDelay: '80ms' }}
-            className={`lg:col-span-4 rounded-3xl bg-[#ff4d1a] text-[#f4f1ea] min-h-[245px] p-7 flex flex-col justify-between overflow-hidden transition-[opacity,transform] duration-500 ease-out motion-reduce:transition-none ${
+            className={`lg:col-span-4 rounded-3xl bg-[#0e1c2e] border border-sky-400/15 hover:border-sky-400/35 text-white min-h-[245px] p-7 flex flex-col justify-between overflow-hidden transition-[opacity,transform,border-color] duration-500 ease-out motion-reduce:transition-none ${
               visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-8'
             }`}
           >
@@ -121,40 +121,39 @@ export function EditorialBento() {
                     transitionDelay: `${160 + i * 55}ms`,
                     opacity: 0.45 + i * 0.075,
                   }}
-                  className="flex-1 rounded-lg bg-[#f4f1ea] origin-bottom transition-transform duration-500 ease-out motion-reduce:transition-none"
+                  className="flex-1 rounded-lg bg-gradient-to-t from-sky-600 to-sky-300 origin-bottom transition-transform duration-500 ease-out motion-reduce:transition-none"
                 />
               ))}
             </div>
             <div className="space-y-1 pt-5">
-              <h3 className="text-2xl font-bold tracking-tight text-[#f4f1ea]">
+              <h3 className="text-2xl font-bold tracking-tight text-white">
                 Statistik Bercerita
               </h3>
-              <p className="text-sm text-[#f4f1ea]/85 leading-relaxed">
+              <p className="text-sm text-slate-300 leading-relaxed">
                 Jam baca, dengar, dan target JLPT yang mudah dipahami dalam sekali lihat.
               </p>
             </div>
           </article>
 
-          {/* Kartu Kanan Atas (#c8ff2e) */}
+          {/* Kartu Kanan Atas */}
           <article
             style={{ transitionDelay: '160ms' }}
-            className={`lg:col-span-3 rounded-3xl bg-[#c8ff2e] text-[#0e0f12] min-h-[245px] p-7 flex flex-col justify-between overflow-hidden transition-[opacity,transform] duration-500 ease-out motion-reduce:transition-none ${
+            className={`lg:col-span-3 rounded-3xl bg-[#0e1c2e] border border-sky-400/15 hover:border-sky-400/35 text-white min-h-[245px] p-7 flex flex-col justify-between overflow-hidden transition-[opacity,transform,border-color] duration-500 ease-out motion-reduce:transition-none ${
               visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-8'
             }`}
           >
             <svg aria-hidden="true" viewBox="0 0 260 120" className="w-full h-28 overflow-visible">
               <path
-                id="editorial-habit-curve"
                 d="M12,102 C95,102 108,20 248,20"
                 fill="none"
-                stroke="#0e0f12"
+                stroke="#38bdf8"
                 strokeWidth="4.5"
                 strokeLinecap="round"
               />
               {reducedMotion ? (
-                <circle cx="136" cy="58" r="11" fill="#ff4d1a" />
+                <circle cx="136" cy="58" r="10" fill="#34d399" />
               ) : (
-                <circle r="11" fill="#ff4d1a">
+                <circle r="10" fill="#34d399">
                   <animateMotion
                     dur="3.6s"
                     repeatCount="indefinite"
@@ -164,19 +163,19 @@ export function EditorialBento() {
               )}
             </svg>
             <div className="space-y-1 pt-3">
-              <h3 className="text-2xl font-bold tracking-tight text-[#0e0f12]">
+              <h3 className="text-2xl font-bold tracking-tight text-white">
                 Ritme &amp; Habit
               </h3>
-              <p className="text-sm text-[#0e0f12]/75 leading-relaxed">
+              <p className="text-sm text-slate-300 leading-relaxed">
                 Streak harian dan pace mingguan yang menjaga konsistensi.
               </p>
             </div>
           </article>
 
-          {/* Kartu Bawah Lebar (#2b44ff) */}
+          {/* Kartu Bawah Lebar */}
           <article
             style={{ transitionDelay: '220ms' }}
-            className={`lg:col-span-7 rounded-3xl bg-[#2b44ff] text-[#f4f1ea] min-h-[245px] p-7 flex flex-col justify-between overflow-hidden transition-[opacity,transform] duration-500 ease-out motion-reduce:transition-none ${
+            className={`lg:col-span-7 rounded-3xl bg-[#0e1c2e] border border-sky-400/15 hover:border-sky-400/35 text-white min-h-[245px] p-7 flex flex-col justify-between overflow-hidden transition-[opacity,transform,border-color] duration-500 ease-out motion-reduce:transition-none ${
               visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-8'
             }`}
           >
@@ -191,7 +190,7 @@ export function EditorialBento() {
                     onMouseEnter={() => toggleShape(idx)}
                     aria-label={`Ubah bentuk ${shape.label}`}
                     style={{ backgroundColor: shape.color }}
-                    className={`w-16 h-16 sm:w-20 sm:h-20 cursor-pointer transition-transform duration-300 ease-out motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f4f1ea] ${
+                    className={`w-16 h-16 sm:w-20 sm:h-20 cursor-pointer transition-transform duration-300 ease-out motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300 ${
                       isCircle ? 'rounded-full rotate-45 scale-95' : 'rounded-2xl rotate-0 scale-100'
                     }`}
                   />
@@ -199,10 +198,10 @@ export function EditorialBento() {
               })}
             </div>
             <div className="space-y-1 pt-4">
-              <h3 className="text-2xl font-bold tracking-tight text-[#f4f1ea]">
+              <h3 className="text-2xl font-bold tracking-tight text-white">
                 Review &amp; Interaksi
               </h3>
-              <p className="text-sm text-[#f4f1ea]/80 leading-relaxed max-w-[44ch]">
+              <p className="text-sm text-slate-300 leading-relaxed max-w-[44ch]">
                 Kartu kosakata FSRS, integrasi AnkiConnect, dan reader novel interaktif di satu tempat.
               </p>
             </div>

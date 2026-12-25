@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowRight, LogIn, Sparkles, Volume2, VolumeX } from 'lucide-react';
+import { ArrowRight, LogIn, MessageCircle, Sparkles, Volume2, VolumeX } from 'lucide-react';
 import { SceneFallback } from './SceneFallback';
 import { ZenAmbientAudio } from './zenAmbientAudio';
 
@@ -86,7 +86,7 @@ class SceneErrorBoundary extends React.Component<{ children: React.ReactNode }, 
 }
 
 export function ZenIslandHero({
-  tagline,
+  tagline: _tagline,
   heroLine1,
   heroLine2,
   heroDesc,
@@ -205,7 +205,7 @@ export function ZenIslandHero({
             className="pointer-events-none absolute inset-0 z-[5] hidden lg:block bg-gradient-to-r from-[#07111c]/80 via-[#07111c]/35 to-transparent"
           />
 
-          {/* Speech bubble callout di dekat objek 3D tiap zona (tanpa backdrop-filter blur) */}
+          {/* Speech bubble / balon chat modern di dekat objek 3D tiap zona (tanpa backdrop-filter blur) */}
           <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-[15]">
             <div
               ref={calloutElRef}
@@ -213,26 +213,44 @@ export function ZenIslandHero({
               className="pointer-events-none absolute left-0 top-0 will-change-transform"
             >
               <div
-                className={`relative bg-[#0b1929]/95 border border-sky-400/35 rounded-2xl px-3.5 py-2 text-xs shadow-lg max-w-[235px] transition-[opacity,transform] duration-300 ease-out motion-reduce:transition-none ${
+                className={`relative bg-[#0d2137] border border-sky-400/40 rounded-2xl max-w-[230px] px-3.5 py-2.5 text-xs shadow-[0_12px_28px_-8px_rgba(2,10,20,0.75)] transition-[opacity,transform] duration-300 ease-out motion-reduce:transition-none ${
                   calloutZone !== null
                     ? 'opacity-100 translate-y-0'
                     : 'opacity-0 translate-y-2'
                 }`}
               >
-                <p
-                  lang="ja"
-                  className="font-bold text-sky-300 leading-snug [font-family:'Noto_Sans_JP',sans-serif]"
-                >
-                  {activeCallout.jp}
-                </p>
-                <p className="text-[11px] font-medium text-slate-200 leading-snug mt-0.5">
-                  {activeCallout.text}
-                </p>
-                {/* Ekor segitiga lancip di bagian bawah-kiri dengan border menyatu */}
-                <span
+                <div className="flex items-start gap-2">
+                  <MessageCircle
+                    aria-hidden="true"
+                    className="w-3.5 h-3.5 text-sky-400 shrink-0 mt-0.5"
+                  />
+                  <div className="min-w-0">
+                    <p
+                      lang="ja"
+                      className="font-bold text-sky-300 leading-snug [font-family:'Noto_Sans_JP',sans-serif]"
+                    >
+                      {activeCallout.jp}
+                    </p>
+                    <p className="text-[11px] font-medium text-slate-200 leading-snug mt-0.5">
+                      {activeCallout.text}
+                    </p>
+                  </div>
+                </div>
+                {/* Ekor segitiga balon chat yang tegas di bawah-kiri dengan border menyatu */}
+                <svg
+                  viewBox="0 0 16 12"
                   aria-hidden="true"
-                  className="pointer-events-none absolute left-5 -bottom-[6.5px] w-3 h-3 rotate-45 rounded-br-[2px] bg-[#0b1929] border-r border-b border-sky-400/35"
-                />
+                  className="pointer-events-none absolute left-5 -bottom-[11px] w-4 h-3 overflow-visible"
+                >
+                  <path d="M0,0 L16,0 L2,12 Z" fill="#0d2137" />
+                  <path
+                    d="M0.5,0 L2,11 L15.5,0"
+                    fill="none"
+                    stroke="rgba(56, 189, 248, 0.4)"
+                    strokeWidth="1.2"
+                    strokeLinejoin="round"
+                  />
+                </svg>
               </div>
             </div>
           </div>
@@ -244,34 +262,34 @@ export function ZenIslandHero({
               <div
                 aria-hidden={zone !== 0}
                 inert={zone !== 0 ? true : undefined}
-                className={`space-y-4 sm:space-y-6 text-center lg:text-left transition-[opacity,transform] duration-300 ease-out motion-reduce:transition-none ${
+                className={`-mt-8 md:mt-0 space-y-3 sm:space-y-5 text-center lg:text-left transition-[opacity,transform] duration-300 ease-out motion-reduce:transition-none ${
                   zone === 0
                     ? 'opacity-100 translate-y-0'
                     : 'opacity-0 translate-y-4 pointer-events-none absolute inset-x-0 top-0'
                 }`}
               >
-                <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#0d1d33]/90 border border-[#7dd3fc]/25 text-[#7DD3FC] text-[11px] sm:text-xs font-bold shadow-xs">
-                  <Sparkles className="w-3.5 h-3.5 text-[#56CCF7] shrink-0" />
-                  <span>{tagline}</span>
+                <div className="inline-flex items-center gap-2 whitespace-nowrap px-3 py-1.5 rounded-full bg-sky-500/15 border border-sky-400/25 text-sky-300 text-[11px] font-semibold">
+                  <Sparkles className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                  <span>Platform Immersion · JLPT N5–N1</span>
                 </div>
 
-                <h2 className="text-3xl sm:text-5xl lg:text-[3.25rem] font-extrabold tracking-tight leading-[1.08] text-[#F2F5FA]">
+                <h1 className="text-[2rem] sm:text-5xl lg:text-[3.25rem] font-extrabold tracking-tight leading-[1.08] text-white">
                   {heroLine1}{' '}
-                  <span className="text-[#56CCF7]">{heroLine2}</span>
-                </h2>
+                  <span className="text-sky-400">{heroLine2}</span>
+                </h1>
 
-                <p className="text-[#CDD5E1] text-sm sm:text-lg font-medium leading-relaxed max-w-md mx-auto lg:mx-0">
+                <p className="text-slate-300 text-[13.5px] sm:text-lg font-medium leading-relaxed max-w-md mx-auto lg:mx-0">
                   {heroDesc}
                 </p>
 
-                <div className="flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-2.5 sm:gap-3 pt-1">
+                <div className="flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-2 sm:gap-3 pt-1">
                   <button
                     type="button"
                     onClick={onOpenDashboard}
                     tabIndex={zone === 0 ? undefined : -1}
                     className={`${
                       zone === 0 ? 'pointer-events-auto' : 'pointer-events-none'
-                    } btn-crimson w-full sm:w-auto px-6 py-3 sm:py-3.5 rounded-xl font-bold text-sm flex items-center justify-center gap-2 cursor-pointer`}
+                    } w-full sm:w-auto px-6 py-2.5 sm:py-3.5 rounded-full bg-sky-500 hover:bg-sky-400 text-[#06131f] font-bold text-sm flex items-center justify-center gap-2 transition-colors duration-150 ease-out cursor-pointer`}
                   >
                     <span>{ctaLabel}</span>
                     <ArrowRight className="w-4 h-4" />
@@ -283,18 +301,18 @@ export function ZenIslandHero({
                     tabIndex={zone === 0 ? undefined : -1}
                     className={`${
                       zone === 0 ? 'pointer-events-auto' : 'pointer-events-none'
-                    } w-full sm:w-auto px-6 py-3 sm:py-3.5 rounded-xl bg-[#101d35]/90 hover:bg-[#172a4a] border border-[#7dd3fc]/25 text-[#F2F5FA] font-bold text-sm inline-flex items-center justify-center gap-2 transition-colors duration-150 ease-out cursor-pointer shadow-xs`}
+                    } w-full sm:w-auto px-6 py-2.5 sm:py-3.5 rounded-full bg-[#0e1c2e]/90 hover:bg-[#152942] border border-sky-400/25 text-white font-bold text-sm inline-flex items-center justify-center gap-2 transition-colors duration-150 ease-out cursor-pointer shadow-xs`}
                   >
-                    <LogIn className="w-4 h-4 text-[#56CCF7]" />
+                    <LogIn className="w-4 h-4 text-sky-400" />
                     <span>{isCloudLoggedIn ? 'Akun & Ganti Login' : loginLabel}</span>
                   </button>
                 </div>
 
-                <div className="hidden sm:flex flex-wrap items-center justify-center lg:justify-start gap-2 pt-1 text-xs font-semibold text-[#CDD5E1]">
+                <div className="hidden sm:flex flex-wrap items-center justify-center lg:justify-start gap-2 pt-1 text-xs font-semibold text-slate-300">
                   {chips.map((pill) => (
                     <span
                       key={pill}
-                      className="px-3.5 py-1 rounded-full bg-[#0d1d33]/85 border border-[#7dd3fc]/20"
+                      className="px-3.5 py-1 rounded-full bg-[#0e1c2e]/85 border border-sky-400/15"
                     >
                       {pill}
                     </span>

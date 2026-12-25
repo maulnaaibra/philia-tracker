@@ -48,8 +48,6 @@ import { useAuth } from '../context/AuthContext';
 import { PhiliaLogo } from '../components/PhiliaLogo';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { ZenIslandHero } from '../components/scene3d/ZenIslandHero';
-import { EditorialPreloader } from '../components/landing/EditorialPreloader';
-import { EditorialHero } from '../components/landing/EditorialHero';
 import { KineticMarquee } from '../components/landing/KineticMarquee';
 import { EditorialBento } from '../components/landing/EditorialBento';
 import { EditorialStats } from '../components/landing/EditorialStats';
@@ -344,12 +342,10 @@ export const LandingPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen overflow-x-clip flex flex-col relative font-editorial-body bg-[#0e0f12] text-[#f4f1ea]">
-      <EditorialPreloader />
-
+    <div className="min-h-screen overflow-x-clip flex flex-col relative font-editorial-body bg-[#07111c] text-white [color-scheme:dark]">
       <header
         data-editorial-header="true"
-        className="editorial-cream sticky top-0 z-30 bg-[#f4f1ea]/96 border-b border-[#0e0f12]/10 pt-[env(safe-area-inset-top)]"
+        className="sticky top-0 z-30 bg-[#07111c]/94 border-b border-sky-400/15 pt-[env(safe-area-inset-top)]"
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-8 h-16 flex items-center justify-between gap-2 sm:gap-4">
           <div className="flex items-center gap-2.5 min-w-0 shrink-0">
@@ -357,7 +353,7 @@ export const LandingPage: React.FC = () => {
               type="button"
               onClick={() => setMobileMenuOpen((prev) => !prev)}
               aria-label="Menu Navigasi Beranda"
-              className="lg:hidden p-2 rounded-full bg-[#0e0f12]/8 border border-[#0e0f12]/15 text-[#0e0f12] hover:bg-[#0e0f12]/15 transition-colors cursor-pointer shrink-0"
+              className="lg:hidden p-2 rounded-full bg-white/[0.06] border border-white/10 text-slate-200 hover:bg-white/[0.12] transition-colors cursor-pointer shrink-0"
             >
               {mobileMenuOpen ? (
                 <X className="w-4 h-4" />
@@ -366,25 +362,26 @@ export const LandingPage: React.FC = () => {
               )}
             </button>
             <PhiliaLogo className="w-8 h-8" withShadow={false} />
-            <span className="font-display text-xl sm:text-2xl tracking-wide text-[#0e0f12] leading-none">
-              PHILIA<span className="text-[#ff4d1a]">°</span>
+            <span className="font-extrabold text-base sm:text-lg tracking-tight leading-none whitespace-nowrap">
+              <span className="text-white">Philia</span>{' '}
+              <span className="text-sky-400">Tracker</span>
             </span>
           </div>
 
-          <nav className="hidden lg:flex items-center gap-7 text-[13px] font-semibold text-[#0e0f12]/75">
-            <a href="#tur-3d" className="hover:text-[#ff4d1a] transition-colors whitespace-nowrap">
+          <nav className="hidden lg:flex items-center gap-7 text-[13px] font-semibold text-slate-300">
+            <a href="#tur-3d" className="hover:text-sky-300 transition-colors whitespace-nowrap">
               Tur 3D
             </a>
-            <a href="#fitur" className="hover:text-[#ff4d1a] transition-colors whitespace-nowrap">
+            <a href="#fitur" className="hover:text-sky-300 transition-colors whitespace-nowrap">
               {t('landing.navFeatures')}
             </a>
-            <a href="#preview" className="hover:text-[#ff4d1a] transition-colors whitespace-nowrap">
+            <a href="#preview" className="hover:text-sky-300 transition-colors whitespace-nowrap">
               {t('landing.navSummary')}
             </a>
-            <a href="#kalkulator" className="hover:text-[#ff4d1a] transition-colors whitespace-nowrap">
+            <a href="#kalkulator" className="hover:text-sky-300 transition-colors whitespace-nowrap">
               {t('landing.navCalculator')}
             </a>
-            <a href="#komunitas" className="hover:text-[#ff4d1a] transition-colors whitespace-nowrap">
+            <a href="#komunitas" className="hover:text-sky-300 transition-colors whitespace-nowrap">
               {t('landing.navLeaderboard')}
             </a>
           </nav>
@@ -395,7 +392,7 @@ export const LandingPage: React.FC = () => {
               to="/settings"
               title="Pengaturan & Background"
               aria-label="Pengaturan & Background"
-              className="p-2 rounded-full bg-[#0e0f12]/8 hover:bg-[#0e0f12]/15 border border-[#0e0f12]/12 text-[#0e0f12] inline-flex items-center justify-center transition-colors"
+              className="p-2 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-slate-200 inline-flex items-center justify-center transition-colors"
             >
               <Settings className="w-4 h-4 shrink-0" />
             </Link>
@@ -403,7 +400,7 @@ export const LandingPage: React.FC = () => {
             <button
               type="button"
               onClick={handleOpenDashboard}
-              className="rounded-full bg-[#0e0f12] hover:bg-[#23252d] text-[#f4f1ea] px-4 sm:px-5 py-2 text-xs sm:text-[13px] font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+              className="rounded-full bg-sky-500 hover:bg-sky-400 text-[#06131f] px-4 sm:px-5 py-2 text-xs sm:text-[13px] font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
             >
               <span className="hidden sm:inline">Ke Dashboard</span>
               <span className="sm:hidden">Dashboard</span>
@@ -414,49 +411,49 @@ export const LandingPage: React.FC = () => {
 
         {/* Mobile Navigation Dropdown */}
         {mobileMenuOpen && (
-          <div className="lg:hidden border-t border-[#0e0f12]/10 px-4 py-3 space-y-2 bg-[#f4f1ea]">
-            <div className="grid grid-cols-2 gap-1.5 text-xs font-bold text-[#0e0f12]">
+          <div className="lg:hidden border-t border-sky-400/15 px-4 py-3 space-y-2 bg-[#0b1623]">
+            <div className="grid grid-cols-2 gap-1.5 text-xs font-bold text-slate-200">
               <a
                 href="#tur-3d"
                 onClick={() => setMobileMenuOpen(false)}
-                className="px-3 py-2 rounded-xl bg-[#0e0f12]/6 hover:bg-[#0e0f12]/12"
+                className="px-3 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12]"
               >
                 Tur 3D
               </a>
               <a
                 href="#fitur"
                 onClick={() => setMobileMenuOpen(false)}
-                className="px-3 py-2 rounded-xl bg-[#0e0f12]/6 hover:bg-[#0e0f12]/12"
+                className="px-3 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12]"
               >
                 {t('landing.navFeatures')}
               </a>
               <a
                 href="#preview"
                 onClick={() => setMobileMenuOpen(false)}
-                className="px-3 py-2 rounded-xl bg-[#0e0f12]/6 hover:bg-[#0e0f12]/12"
+                className="px-3 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12]"
               >
                 {t('landing.navSummary')}
               </a>
               <a
                 href="#kalkulator"
                 onClick={() => setMobileMenuOpen(false)}
-                className="px-3 py-2 rounded-xl bg-[#0e0f12]/6 hover:bg-[#0e0f12]/12"
+                className="px-3 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12]"
               >
                 {t('landing.navCalculator')}
               </a>
               <a
                 href="#komunitas"
                 onClick={() => setMobileMenuOpen(false)}
-                className="px-3 py-2 rounded-xl bg-[#0e0f12]/6 hover:bg-[#0e0f12]/12"
+                className="px-3 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12]"
               >
                 {t('landing.navLeaderboard')}
               </a>
               <Link
                 to="/settings"
                 onClick={() => setMobileMenuOpen(false)}
-                className="px-3 py-2 rounded-xl bg-[#0e0f12]/6 hover:bg-[#0e0f12]/12 inline-flex items-center gap-1.5"
+                className="px-3 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] inline-flex items-center gap-1.5"
               >
-                <Settings className="w-3.5 h-3.5" />
+                <Settings className="w-3.5 h-3.5 text-sky-400" />
                 <span>Pengaturan</span>
               </Link>
             </div>
@@ -467,7 +464,7 @@ export const LandingPage: React.FC = () => {
                 setIsSignUp(false);
                 setShowAuthModal(true);
               }}
-              className="w-full py-2.5 px-3 rounded-full bg-[#2b44ff] text-xs font-bold text-[#f4f1ea] flex items-center justify-center gap-1.5 cursor-pointer"
+              className="w-full py-2.5 px-3 rounded-full bg-sky-500 hover:bg-sky-400 text-xs font-bold text-[#06131f] flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <LogIn className="w-3.5 h-3.5" />
               <span>
@@ -478,21 +475,7 @@ export const LandingPage: React.FC = () => {
         )}
       </header>
 
-      {/* 1. Editorial Hero (Warm Cream) */}
-      <EditorialHero
-        subtitle={t('landing.heroDesc')}
-        isCloudLoggedIn={isCloudLoggedIn}
-        onOpenDashboard={handleOpenDashboard}
-        onOpenAuth={() => {
-          setIsSignUp(false);
-          setShowAuthModal(true);
-        }}
-      />
-
-      {/* 2. Kinetic Marquee Diagonal (Electric Blue + Curved Wipe to #07111c) */}
-      <KineticMarquee />
-
-      {/* 3. Full-Screen Sticky Scrollytelling 3D Pulau Zen (UTUH) */}
+      {/* 1. Single Unified Hero + Full-Screen Sticky Scrollytelling 3D Pulau Zen */}
       <ZenIslandHero
         tagline={t('landing.tagline')}
         heroLine1={t('landing.heroLine1')}
@@ -514,25 +497,28 @@ export const LandingPage: React.FC = () => {
         }}
       />
 
-      {/* 4. Bento Grid Fitur (Warm Cream) */}
+      {/* 2. Subtle Dark Navy Kinetic Marquee */}
+      <KineticMarquee />
+
+      {/* 3. Bento Grid Fitur (Dark Navy) */}
       <EditorialBento />
 
-      {/* 5. Live Counter Statistik (#0e0f12) */}
+      {/* 4. Live Counter Statistik (Fixed 700ms count-up) */}
       <EditorialStats catalogTotal={CATALOG_TOTAL} />
 
-      {/* 6. Dark Showcase: Preview, Kalkulator JLPT, Katalog, Leaderboard */}
-      <main className="flex-1 w-full bg-[#0e0f12] text-[#f4f1ea] [color-scheme:dark] relative z-10 border-t border-white/10">
+      {/* 5. Dark Navy Showcase: Preview, Kalkulator JLPT, Katalog, Leaderboard */}
+      <main className="flex-1 w-full bg-[#07111c] text-white [color-scheme:dark] relative z-10">
         <div className="max-w-6xl w-full mx-auto px-4 sm:px-6 pt-16 pb-24 space-y-24">
         {/* Dashboard Preview */}
         <section id="preview" className="animate-fade-up delay-2">
-          <div className="rounded-3xl bg-[#14171f] border border-white/10 overflow-hidden shadow-2xl">
-            <div className="px-4 py-3 bg-[#191d27] border-b border-white/10 flex items-center justify-between gap-2">
+          <div className="rounded-3xl bg-[#0e1c2e] border border-sky-400/15 overflow-hidden shadow-2xl">
+            <div className="px-4 py-3 bg-[#0b1623] border-b border-sky-400/15 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 shrink-0">
-                <span className="w-2.5 h-2.5 rounded-full bg-[#ff4d1a]" />
-                <span className="w-2.5 h-2.5 rounded-full bg-[#c8ff2e]" />
-                <span className="w-2.5 h-2.5 rounded-full bg-[#2b44ff]" />
+                <span className="w-2.5 h-2.5 rounded-full bg-sky-400/80" />
+                <span className="w-2.5 h-2.5 rounded-full bg-indigo-400/80" />
+                <span className="w-2.5 h-2.5 rounded-full bg-emerald-400/80" />
               </div>
-              <div className="px-4 py-1 rounded-full bg-[#0e0f12] border border-white/10 text-[11px] font-mono text-slate-300 truncate">
+              <div className="px-4 py-1 rounded-full bg-[#07111c] border border-sky-400/15 text-[11px] font-medium text-slate-300 truncate">
                 philiatracker.my.id/dashboard
               </div>
               <button
@@ -544,9 +530,9 @@ export const LandingPage: React.FC = () => {
               </button>
             </div>
 
-            <div className="p-5 sm:p-7 space-y-5 bg-[#10131a]">
+            <div className="p-5 sm:p-7 space-y-5 bg-[#0b1623]/60">
               <div className="grid md:grid-cols-3 gap-4">
-                <div className="rounded-2xl bg-[#161a24] border border-white/10 p-4 space-y-3">
+                <div className="rounded-2xl bg-[#0e1c2e] border border-sky-400/15 p-4 space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                       Tahap Immersion
@@ -555,11 +541,11 @@ export const LandingPage: React.FC = () => {
                       34.3 / 150 Jam
                     </span>
                   </div>
-                  <div className="text-2xl font-bold text-[#f4f1ea]">
+                  <div className="text-2xl font-bold text-white">
                     Tahap N5 · Dasar
                   </div>
                   <div className="h-2 rounded-full bg-white/10 overflow-hidden">
-                    <div className="h-full w-1/4 bg-gradient-to-r from-[#ff4d1a] to-amber-400 rounded-full animate-bar" />
+                    <div className="h-full w-1/4 bg-gradient-to-r from-sky-500 to-cyan-300 rounded-full animate-bar" />
                   </div>
                   <div className="flex justify-between text-[11px] text-slate-400 tabular-nums">
                     <span>Listening 19.8 jam</span>
@@ -567,12 +553,12 @@ export const LandingPage: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="rounded-2xl bg-[#161a24] border border-white/10 p-4 flex flex-col justify-between">
+                <div className="rounded-2xl bg-[#0e1c2e] border border-sky-400/15 p-4 flex flex-col justify-between">
                   <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                     <span>Streak Aktif</span>
-                    <Flame className="w-4 h-4 text-[#ff4d1a]" />
+                    <Flame className="w-4 h-4 text-sky-400" />
                   </div>
-                  <div className="text-2xl font-bold tabular-nums text-[#c8ff2e] my-2">
+                  <div className="text-2xl font-bold tabular-nums text-emerald-400 my-2">
                     12 Hari
                   </div>
                   <p className="text-xs font-medium text-slate-400 tabular-nums">
@@ -580,14 +566,14 @@ export const LandingPage: React.FC = () => {
                   </p>
                 </div>
 
-                <div className="rounded-2xl bg-[#161a24] border border-white/10 p-4 flex flex-col justify-between">
+                <div className="rounded-2xl bg-[#0e1c2e] border border-sky-400/15 p-4 flex flex-col justify-between">
                   <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                     <span>Progres Bulan Ini</span>
-                    <span className="text-[11px] font-bold tabular-nums text-[#c8ff2e]">
+                    <span className="text-[11px] font-bold tabular-nums text-emerald-400">
                       ▲ +42%
                     </span>
                   </div>
-                  <div className="text-2xl font-bold tabular-nums text-[#f4f1ea] my-2">
+                  <div className="text-2xl font-bold tabular-nums text-white my-2">
                     28.4 Jam
                   </div>
                   <p className="text-xs font-medium text-slate-400 tabular-nums">
@@ -619,7 +605,7 @@ export const LandingPage: React.FC = () => {
                 ].map((card) => (
                   <div
                     key={card.title}
-                    className="rounded-2xl bg-[#161a24] hover:bg-white/[0.08] border border-white/10 hover:border-sky-400/35 p-3 flex items-center gap-3 transition-colors group"
+                    className="rounded-2xl bg-[#0e1c2e] hover:bg-white/[0.08] border border-sky-400/15 hover:border-sky-400/35 p-3 flex items-center gap-3 transition-colors group"
                   >
                     <MediaCover
                       title={card.title}
@@ -630,7 +616,7 @@ export const LandingPage: React.FC = () => {
                       <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                         {card.label}
                       </div>
-                      <div className="text-sm font-bold text-[#f4f1ea] truncate">
+                      <div className="text-sm font-bold text-white truncate">
                         {card.title}
                       </div>
                       <div className="text-[11px] font-medium tabular-nums text-slate-400">
@@ -649,11 +635,11 @@ export const LandingPage: React.FC = () => {
           <section id="kalkulator" className="space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
               <div className="space-y-1.5">
-                <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#ff4d1a]">
+                <div className="inline-flex items-center gap-1.5 text-xs font-bold text-sky-400">
                   <Calculator className="w-3.5 h-3.5" />
                   SIMULASI RENCANA BELAJAR
                 </div>
-                <h2 className="text-2xl sm:text-3xl font-bold text-[#f4f1ea]">
+                <h2 className="text-2xl sm:text-3xl font-bold text-white">
                   {t('landing.sectionCalculator')}
                 </h2>
                 <p className="text-sm font-medium text-slate-400">
@@ -663,7 +649,7 @@ export const LandingPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="rounded-3xl bg-[#14171f] border border-white/10 p-6 sm:p-7 grid lg:grid-cols-12 gap-6 items-center">
+            <div className="rounded-3xl bg-[#0e1c2e] border border-sky-400/15 p-6 sm:p-7 grid lg:grid-cols-12 gap-6 items-center">
               <div className="lg:col-span-6 space-y-5">
                 <div className="space-y-2">
                   <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400">
@@ -679,14 +665,14 @@ export const LandingPage: React.FC = () => {
                           onClick={() => setSelectedMilestoneCode(item.code)}
                           className={`p-3 rounded-xl text-left border transition-colors cursor-pointer ${
                             active
-                              ? 'bg-sky-500/15 border-sky-400/35'
-                              : 'bg-white/[0.04] border-white/10 hover:bg-white/[0.09] hover:border-white/20'
+                              ? 'bg-sky-500/15 border-sky-400/40'
+                              : 'bg-[#0b1623] border-sky-400/15 hover:bg-white/[0.08] hover:border-sky-400/30'
                           }`}
                         >
                           <div className="flex items-center justify-between gap-2">
                             <span
                               className={`text-sm font-bold ${
-                                active ? 'text-sky-300' : 'text-[#f4f1ea]'
+                                active ? 'text-sky-300' : 'text-white'
                               }`}
                             >
                               JLPT {item.code}
@@ -739,7 +725,7 @@ export const LandingPage: React.FC = () => {
                         className={`px-3 py-1 rounded-full text-xs font-semibold tabular-nums border transition-colors cursor-pointer ${
                           calcMinutes === preset
                             ? 'bg-sky-500/20 text-sky-200 border-sky-400/45'
-                            : 'bg-white/[0.06] text-slate-300 border-white/10 hover:bg-white/[0.12]'
+                            : 'bg-[#0b1623] text-slate-300 border-sky-400/15 hover:bg-white/[0.1]'
                         }`}
                       >
                         {preset}m
@@ -749,18 +735,18 @@ export const LandingPage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="lg:col-span-6 p-5 sm:p-6 rounded-2xl bg-[#10131a] border border-white/10 space-y-5">
+              <div className="lg:col-span-6 p-5 sm:p-6 rounded-2xl bg-[#0b1623] border border-sky-400/15 space-y-5">
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                       Estimasi Tercapai
                     </span>
-                    <div className="text-2xl sm:text-3xl font-bold text-[#f4f1ea] mt-0.5 tabular-nums">
+                    <div className="text-2xl sm:text-3xl font-bold text-white mt-0.5 tabular-nums">
                       {calculatorResult.etaLabel}
                     </div>
                     <p className="text-xs font-medium text-slate-400 mt-1 tabular-nums">
                       Sekitar{' '}
-                      <strong className="font-bold tabular-nums text-[#c8ff2e]">
+                      <strong className="font-bold tabular-nums text-emerald-400">
                         <AnimatedNumber value={calculatorResult.daysNeeded} />{' '}
                         hari
                       </strong>{' '}
@@ -783,11 +769,11 @@ export const LandingPage: React.FC = () => {
                 </div>
 
                 <div className="grid grid-cols-3 gap-2.5">
-                  <div className="p-3 rounded-xl bg-white/[0.05] border border-white/10">
+                  <div className="p-3 rounded-xl bg-[#0e1c2e] border border-sky-400/15">
                     <div className="text-[11px] font-medium text-slate-400">
                       Anime
                     </div>
-                    <div className="text-base font-bold tabular-nums text-[#f4f1ea] mt-0.5">
+                    <div className="text-base font-bold tabular-nums text-white mt-0.5">
                       ~
                       <AnimatedNumber value={calculatorResult.animeEpisodes} />
                     </div>
@@ -795,11 +781,11 @@ export const LandingPage: React.FC = () => {
                       episode
                     </div>
                   </div>
-                  <div className="p-3 rounded-xl bg-white/[0.05] border border-white/10">
+                  <div className="p-3 rounded-xl bg-[#0e1c2e] border border-sky-400/15">
                     <div className="text-[11px] font-medium text-slate-400">
                       Manga
                     </div>
-                    <div className="text-base font-bold tabular-nums text-[#f4f1ea] mt-0.5">
+                    <div className="text-base font-bold tabular-nums text-white mt-0.5">
                       ~
                       <AnimatedNumber value={calculatorResult.mangaVolumes} />
                     </div>
@@ -807,11 +793,11 @@ export const LandingPage: React.FC = () => {
                       volume
                     </div>
                   </div>
-                  <div className="p-3 rounded-xl bg-white/[0.05] border border-white/10">
+                  <div className="p-3 rounded-xl bg-[#0e1c2e] border border-sky-400/15">
                     <div className="text-[11px] font-medium text-slate-400">
                       Anki Mining
                     </div>
-                    <div className="text-base font-bold tabular-nums text-[#f4f1ea] mt-0.5">
+                    <div className="text-base font-bold tabular-nums text-white mt-0.5">
                       ~
                       <AnimatedNumber value={calculatorResult.estimatedCards} />
                     </div>
@@ -824,7 +810,7 @@ export const LandingPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={handleApplyCalculatorGoal}
-                  className="w-full py-3 rounded-full bg-[#2b44ff] hover:bg-[#2036d9] text-[#f4f1ea] text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                  className="w-full py-3 rounded-full bg-sky-500 hover:bg-sky-400 text-[#06131f] text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
                 >
                   Terapkan Target {calcMinutes} mnt/hari ke Dashboard
                   <ArrowRight className="w-4 h-4" />
@@ -839,11 +825,11 @@ export const LandingPage: React.FC = () => {
           <section id="katalog" className="space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
               <div className="space-y-1.5">
-                <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#c8ff2e]">
+                <div className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-400">
                   <Compass className="w-3.5 h-3.5" />
                   PREVIEW KATALOG MEDIA
                 </div>
-                <h2 className="text-2xl sm:text-3xl font-bold text-[#f4f1ea]">
+                <h2 className="text-2xl sm:text-3xl font-bold text-white">
                   {t('landing.sectionCatalog', { count: CATALOG_TOTAL.toLocaleString('id-ID') })}
                 </h2>
                 <p className="text-sm font-medium text-slate-400">
@@ -852,8 +838,8 @@ export const LandingPage: React.FC = () => {
                   mencari, membaca dengan Philia, dan mencatat progres.
                 </p>
               </div>
-              <span className="self-start sm:self-auto px-3 py-1 rounded-full bg-white/[0.06] border border-white/10 text-[11px] font-semibold text-slate-300 inline-flex items-center gap-1.5 shrink-0">
-                <Lock className="w-3 h-3 text-sky-300" />
+              <span className="self-start sm:self-auto px-3 py-1 rounded-full bg-[#0e1c2e] border border-sky-400/15 text-[11px] font-semibold text-slate-300 inline-flex items-center gap-1.5 shrink-0">
+                <Lock className="w-3 h-3 text-sky-400" />
                 Hanya Tampilan Preview (6 acak)
               </span>
             </div>
@@ -864,7 +850,7 @@ export const LandingPage: React.FC = () => {
                   key={`${catalogCycle}-${item.id}`}
                   style={{ animationDelay: `${previewIndex * 55}ms` }}
                   aria-label={`Preview ${item.title}`}
-                  className="rounded-2xl bg-[#14171f] border border-white/10 landing-preview-card p-4 flex items-start gap-3.5 select-none pointer-events-none cursor-default"
+                  className="rounded-2xl bg-[#0e1c2e] border border-sky-400/15 landing-preview-card p-4 flex items-start gap-3.5 select-none pointer-events-none cursor-default"
                 >
                   <MediaCover
                     title={item.title}
@@ -877,12 +863,12 @@ export const LandingPage: React.FC = () => {
                       <span className="px-2 py-0.5 rounded-md bg-sky-500/15 border border-sky-400/30 text-[10px] font-bold text-sky-300">
                         {item.section}
                       </span>
-                      <span className="px-2 py-0.5 rounded-md bg-white/[0.06] border border-white/10 text-[10px] font-semibold text-slate-300">
+                      <span className="px-2 py-0.5 rounded-md bg-[#0b1623] border border-sky-400/15 text-[10px] font-semibold text-slate-300">
                         {item.difficultyTier}
                       </span>
                     </div>
 
-                    <h3 className="text-sm font-bold text-[#f4f1ea] leading-snug line-clamp-2">
+                    <h3 className="text-sm font-bold text-white leading-snug line-clamp-2">
                       {item.title}
                     </h3>
 
@@ -905,9 +891,9 @@ export const LandingPage: React.FC = () => {
               ))}
             </div>
 
-            <div className="rounded-2xl bg-[#14171f] border border-white/10 p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div className="rounded-2xl bg-[#0e1c2e] border border-sky-400/15 p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
               <div className="space-y-1">
-                <div className="text-sm font-bold text-[#f4f1ea] tabular-nums">
+                <div className="text-sm font-bold text-white tabular-nums">
                   Ingin membuka seluruh {CATALOG_TOTAL.toLocaleString('id-ID')}+ katalog &amp; Reader Novel Philia?
                 </div>
                 <p className="text-xs font-medium text-slate-400">
@@ -918,7 +904,7 @@ export const LandingPage: React.FC = () => {
               <button
                 type="button"
                 onClick={handleOpenCatalog}
-                className="rounded-full bg-[#ff4d1a] hover:bg-[#e24112] text-[#f4f1ea] px-5 py-2.5 text-xs font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors"
+                className="rounded-full bg-sky-500 hover:bg-sky-400 text-[#06131f] px-5 py-2.5 text-xs font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors"
               >
                 <span>
                   {isCloudLoggedIn
@@ -935,11 +921,11 @@ export const LandingPage: React.FC = () => {
         <Reveal>
           <section id="komunitas" className="space-y-6">
             <div className="space-y-1.5">
-              <div className="inline-flex items-center gap-1.5 text-xs font-bold text-sky-300">
+              <div className="inline-flex items-center gap-1.5 text-xs font-bold text-sky-400">
                 <Users className="w-3.5 h-3.5" />
                 BELAJAR BERSAMA KOMUNITAS
               </div>
-              <h2 className="text-2xl sm:text-3xl font-bold text-[#f4f1ea]">
+              <h2 className="text-2xl sm:text-3xl font-bold text-white">
                 {t('landing.sectionCommunity')}
               </h2>
               <p className="text-sm font-medium text-slate-400">
@@ -949,11 +935,11 @@ export const LandingPage: React.FC = () => {
             </div>
 
             <div className="grid lg:grid-cols-12 gap-5">
-              <div className="lg:col-span-7 rounded-3xl bg-[#14171f] border border-white/10 p-5 sm:p-6 space-y-4">
+              <div className="lg:col-span-7 rounded-3xl bg-[#0e1c2e] border border-sky-400/15 p-5 sm:p-6 space-y-4">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <Trophy className="w-4 h-4 text-[#c8ff2e]" />
-                    <h3 className="font-bold text-[#f4f1ea] text-sm">
+                    <Trophy className="w-4 h-4 text-sky-400" />
+                    <h3 className="font-bold text-white text-sm">
                       {t('landing.topLearners')}
                     </h3>
                   </div>
@@ -972,7 +958,7 @@ export const LandingPage: React.FC = () => {
                     ))}
                   </div>
                 ) : leaderboard.length === 0 ? (
-                  <div className="p-6 text-center text-xs text-slate-400 bg-white/[0.04] rounded-xl border border-white/10">
+                  <div className="p-6 text-center text-xs text-slate-400 bg-[#0b1623] rounded-xl border border-sky-400/15">
                     Belum ada pelajar publik tercatat. Daftar atau masuk untuk
                     menampilkan progresmu di peringkat komunitas.
                   </div>
@@ -994,7 +980,7 @@ export const LandingPage: React.FC = () => {
                             <span
                               className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold tabular-nums shrink-0 ${
                                 idx === 0
-                                  ? 'bg-[#ff4d1a] text-[#f4f1ea]'
+                                  ? 'bg-sky-500 text-[#06131f]'
                                   : idx <= 2
                                     ? 'bg-sky-500/20 text-sky-200 border border-sky-400/35'
                                     : 'bg-white/[0.08] text-slate-300'
@@ -1008,7 +994,7 @@ export const LandingPage: React.FC = () => {
                               sizeClass="w-10 h-10"
                             />
                             <div className="min-w-0 flex-1">
-                              <div className="font-semibold text-sm text-[#f4f1ea] truncate flex items-center gap-1.5">
+                              <div className="font-semibold text-sm text-white truncate flex items-center gap-1.5">
                                 <span className="truncate max-w-[60%]">{member.name}</span>
                                 {member.stageCode && (
                                   <span className="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-400/35 text-[10px] font-bold tabular-nums text-sky-300 shrink-0">
@@ -1024,11 +1010,11 @@ export const LandingPage: React.FC = () => {
                           </div>
 
                           <div className="text-right shrink-0 hidden sm:block">
-                            <div className="text-sm font-bold tabular-nums text-[#f4f1ea]">
+                            <div className="text-sm font-bold tabular-nums text-white">
                               {member.totalHours.toLocaleString('id-ID')} j
                             </div>
-                            <div className="text-[11px] font-semibold tabular-nums text-[#c8ff2e] inline-flex items-center gap-1">
-                              <Flame className="w-3 h-3 text-[#ff4d1a]" />
+                            <div className="text-[11px] font-semibold tabular-nums text-emerald-400 inline-flex items-center gap-1">
+                              <Flame className="w-3 h-3 text-sky-400" />
                               {member.streak}h
                             </div>
                           </div>
@@ -1040,10 +1026,10 @@ export const LandingPage: React.FC = () => {
               </div>
 
               <div className="lg:col-span-5 flex flex-col gap-4">
-                <div className="rounded-3xl bg-[#14171f] border border-white/10 p-5 space-y-3.5 flex-1">
+                <div className="rounded-3xl bg-[#0e1c2e] border border-sky-400/15 p-5 space-y-3.5 flex-1">
                   <div className="flex items-center gap-2">
-                    <BookOpen className="w-4 h-4 text-sky-300" />
-                    <h3 className="font-bold text-[#f4f1ea] text-sm">
+                    <BookOpen className="w-4 h-4 text-sky-400" />
+                    <h3 className="font-bold text-white text-sm">
                       {t('landing.recentActivity')}
                     </h3>
                   </div>
@@ -1058,7 +1044,7 @@ export const LandingPage: React.FC = () => {
                       ))}
                     </div>
                   ) : activityFeed.length === 0 ? (
-                    <div className="p-5 text-center text-xs text-slate-400 bg-white/[0.04] rounded-xl border border-white/10">
+                    <div className="p-5 text-center text-xs text-slate-400 bg-[#0b1623] rounded-xl border border-sky-400/15">
                       Belum ada catatan sesi terbaru dari komunitas.
                     </div>
                   ) : (
@@ -1066,7 +1052,7 @@ export const LandingPage: React.FC = () => {
                       {activityFeed.map((item) => (
                         <div
                           key={item.id}
-                          className="p-2.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.09] border border-white/10 flex items-center gap-3 transition-colors"
+                          className="p-2.5 rounded-xl bg-[#0b1623] hover:bg-white/[0.08] border border-sky-400/15 flex items-center gap-3 transition-colors"
                         >
                           <MediaCover
                             title={item.title}
@@ -1083,7 +1069,7 @@ export const LandingPage: React.FC = () => {
                                 textSizeClass="text-[8px]"
                                 ringClass=""
                               />
-                              <span className="text-[11px] font-bold text-[#f4f1ea] truncate">
+                              <span className="text-[11px] font-bold text-white truncate">
                                 {item.userName}
                               </span>
                             </div>
@@ -1103,8 +1089,8 @@ export const LandingPage: React.FC = () => {
                   )}
                 </div>
 
-                <div className="rounded-3xl bg-[#14171f] border border-white/10 p-5 space-y-3">
-                  <h3 className="font-bold text-[#f4f1ea] text-sm">
+                <div className="rounded-3xl bg-[#0e1c2e] border border-sky-400/15 p-5 space-y-3">
+                  <h3 className="font-bold text-white text-sm">
                     {t('landing.ctaQuestion')}
                   </h3>
                   <p className="text-xs font-medium text-slate-400 leading-relaxed">
@@ -1114,25 +1100,25 @@ export const LandingPage: React.FC = () => {
                   <div className="flex flex-wrap items-center gap-2">
                     <Link
                       to="/login?mode=signup"
-                      className="rounded-full bg-[#2b44ff] hover:bg-[#2036d9] text-[#f4f1ea] px-5 py-2.5 text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
+                      className="rounded-full bg-sky-500 hover:bg-sky-400 text-[#06131f] px-5 py-2.5 text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
                     >
                       Gabung &amp; Buat Akun Gratis
                       <ArrowRight className="w-3.5 h-3.5" />
                     </Link>
                     <Link
                       to="/login"
-                      className="px-4 py-2.5 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-xs font-bold text-[#f4f1ea] shrink-0 transition-colors"
+                      className="px-4 py-2.5 rounded-full bg-[#0b1623] hover:bg-white/[0.1] border border-sky-400/20 text-xs font-bold text-white shrink-0 transition-colors"
                     >
                       Masuk
                     </Link>
                   </div>
 
-                  <div className="pt-2.5 border-t border-white/10">
+                  <div className="pt-2.5 border-t border-sky-400/15">
                     <a
                       href="https://discord.gg/9ZbwNtxe"
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#8ea1ff] hover:underline"
+                      className="inline-flex items-center gap-1.5 text-[11px] font-bold text-indigo-400 hover:underline"
                     >
                       <svg viewBox="0 0 24 24" className="w-3.5 h-3.5" aria-hidden="true">
                         <path
@@ -1151,7 +1137,7 @@ export const LandingPage: React.FC = () => {
         </div>
       </main>
 
-      {/* 7. Full-Bleed Orange CTA + Dark Footer */}
+      {/* 6. Dark Navy Final CTA + Philia Tracker Footer */}
       <EditorialFooter onOpenDashboard={handleOpenDashboard} />
 
       {showAuthModal && (
