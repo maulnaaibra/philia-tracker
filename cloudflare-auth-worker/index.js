@@ -145,10 +145,44 @@ async function verifyStateCookie(secret, cookieVal, expectedProvider, returnedSt
   }
 }
 
-async function mintSupabaseLink(env, { email, fullName, avatarUrl, provider }) {
+async function resolveLinkedPrimaryEmail(supaUrl, svcKey, provider, providerId) {
+  const cleanProvider = String(provider || '').trim().toLowerCase();
+  const cleanId = String(providerId || '').trim();
+  if (!cleanId || (cleanProvider !== 'google' && cleanProvider !== 'discord')) {
+    return '';
+  }
+  const res = await fetch(`${supaUrl}/rest/v1/rpc/resolve_oauth_user_email`, {
+    method: 'POST',
+    headers: {
+      apikey: svcKey,
+      Authorization: `Bearer ${svcKey}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      p_provider: cleanProvider,
+      p_provider_id: cleanId,
+    }),
+  });
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    console.error('[philia-auth] resolve_oauth_user_email error:', res.status, errText.slice(0, 300));
+    throw new Error(`resolve_oauth_email_${res.status}`);
+  }
+  const data = await res.json();
+  const resolved = typeof data === 'string' ? data.trim().toLowerCase() : '';
+  return resolved.includes('@') ? resolved : '';
+}
+
+async function mintSupabaseLink(env, { email, fullName, avatarUrl, provider, providerId }) {
   const supaUrl = String(env.SUPABASE_URL || '').replace(/\/+$/, '');
   const svcKey = String(env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
   if (!supaUrl || !svcKey) throw new Error('missing_supabase_env');
+
+  // Resolve already-linked OAuth identities by (provider, provider_id) first so
+  // users whose linked Google/Discord email differs from their primary account
+  // email sign into their existing account instead of creating a duplicate.
+  const linkedEmail = await resolveLinkedPrimaryEmail(supaUrl, svcKey, provider, providerId);
+  const targetEmail = linkedEmail || email;
 
   const res = await fetch(`${supaUrl}/auth/v1/admin/generate_link`, {
     method: 'POST',
@@ -159,7 +193,7 @@ async function mintSupabaseLink(env, { email, fullName, avatarUrl, provider }) {
     },
     body: JSON.stringify({
       type: 'magiclink',
-      email,
+      email: targetEmail,
       data: {
         ...(fullName ? { full_name: fullName.slice(0, 100) } : {}),
         ...(avatarUrl && avatarUrl.startsWith('https://')
@@ -331,6 +365,7 @@ export default {
           fullName: String(profile.name || '').trim(),
           avatarUrl: String(profile.picture || '').trim(),
           provider: 'google',
+          providerId: String(profile.sub || '').trim(),
         });
 
         const hashParams = new URLSearchParams({
@@ -454,6 +489,7 @@ export default {
           fullName: String(profile.global_name || profile.username || '').trim(),
           avatarUrl,
           provider: 'discord',
+          providerId: discordId.trim(),
         });
 
         const hashParams = new URLSearchParams({
