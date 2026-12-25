@@ -1,0 +1,214 @@
+import { useEffect, useRef, useState } from 'react';
+
+const BAR_HEIGHTS = [38, 56, 48, 72, 62, 86, 76, 98];
+const SHAPES = [
+  { label: 'Anki', color: '#c8ff2e' },
+  { label: 'Baca', color: '#ff4d1a' },
+  { label: 'Dengar', color: '#f4f1ea' },
+  { label: 'Streak', color: '#0e0f12' },
+];
+
+export function EditorialBento() {
+  const sectionRef = useRef<HTMLElement>(null);
+  const [visible, setVisible] = useState(false);
+  const [morphed, setMorphed] = useState<boolean[]>([false, true, false, true]);
+  const [reducedMotion, setReducedMotion] = useState(() =>
+    typeof window !== 'undefined' &&
+    Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+  );
+
+  useEffect(() => {
+    const mq = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    if (!mq) return;
+    const onChange = () => setReducedMotion(mq.matches);
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
+  }, []);
+
+  useEffect(() => {
+    const el = sectionRef.current;
+    if (!el) return;
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        if (entry?.isIntersecting) {
+          setVisible(true);
+          io.disconnect();
+        }
+      },
+      { threshold: 0.16 }
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
+  const toggleShape = (idx: number) => {
+    setMorphed((prev) => prev.map((val, i) => (i === idx ? !val : val)));
+  };
+
+  return (
+    <section
+      id="fitur"
+      ref={sectionRef}
+      className="editorial-cream relative w-full bg-[#f4f1ea] text-[#0e0f12] py-16 sm:py-24 overflow-x-clip"
+    >
+      <div className="max-w-7xl mx-auto px-5 sm:px-8 lg:px-10 space-y-10">
+        {/* Header */}
+        <div
+          className={`flex flex-col sm:flex-row sm:items-end justify-between gap-3 transition-[opacity,transform] duration-500 ease-out motion-reduce:transition-none ${
+            visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-6'
+          }`}
+        >
+          <h2 className="font-display uppercase leading-[0.95] text-[clamp(2.8rem,7vw,5.4rem)] text-[#0e0f12]">
+            APA YANG KAMU DAPAT
+          </h2>
+          <span className="text-sm sm:text-base font-semibold text-[#0e0f12]/65 tabular-nums shrink-0">
+            (04 fitur inti)
+          </span>
+        </div>
+
+        {/* Asymmetric 4-Card Bento Grid */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          {/* Kartu Kiri Tinggi (#0e0f12) */}
+          <article
+            className={`lg:col-span-5 lg:row-span-2 rounded-3xl bg-[#0e0f12] text-[#f4f1ea] min-h-[360px] lg:min-h-[520px] p-7 sm:p-8 flex flex-col justify-between relative overflow-hidden transition-[opacity,transform] duration-500 ease-out motion-reduce:transition-none ${
+              visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-8'
+            }`}
+          >
+            <div className="flex-1 flex items-center justify-center py-4">
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 320 320"
+                className="w-56 h-56 sm:w-64 sm:h-64"
+              >
+                <g
+                  className="editorial-anim-spin"
+                  style={{ transformOrigin: '160px 160px', animationDuration: '28s' }}
+                >
+                  <circle cx="160" cy="160" r="112" fill="none" stroke="#f4f1ea" strokeOpacity="0.28" strokeWidth="1.5" />
+                  <ellipse cx="160" cy="160" rx="112" ry="42" fill="none" stroke="#f4f1ea" strokeOpacity="0.24" strokeWidth="1.5" />
+                  <ellipse cx="160" cy="160" rx="112" ry="78" fill="none" stroke="#f4f1ea" strokeOpacity="0.18" strokeWidth="1.2" />
+                  <ellipse cx="160" cy="160" rx="44" ry="112" fill="none" stroke="#f4f1ea" strokeOpacity="0.24" strokeWidth="1.5" />
+                  <ellipse cx="160" cy="160" rx="82" ry="112" fill="none" stroke="#f4f1ea" strokeOpacity="0.18" strokeWidth="1.2" />
+                  <line x1="48" y1="160" x2="272" y2="160" stroke="#f4f1ea" strokeOpacity="0.2" strokeWidth="1.2" />
+                  <circle cx="272" cy="160" r="11" fill="#ff4d1a" />
+                </g>
+              </svg>
+            </div>
+            <div className="space-y-1.5 relative z-10">
+              <h3 className="text-2xl sm:text-[1.7rem] font-bold tracking-tight text-[#f4f1ea]">
+                Immersion 3D &amp; Tracker
+              </h3>
+              <p className="text-sm text-[#f4f1ea]/70 leading-relaxed max-w-[34ch]">
+                Visualisasi progres WebGL yang ringan, stopwatch persisten lintas tab, dan sinkronisasi cloud otomatis.
+              </p>
+            </div>
+          </article>
+
+          {/* Kartu Tengah Atas (#ff4d1a) */}
+          <article
+            style={{ transitionDelay: '80ms' }}
+            className={`lg:col-span-4 rounded-3xl bg-[#ff4d1a] text-[#f4f1ea] min-h-[245px] p-7 flex flex-col justify-between overflow-hidden transition-[opacity,transform] duration-500 ease-out motion-reduce:transition-none ${
+              visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-8'
+            }`}
+          >
+            <div className="h-28 flex items-end gap-2.5 px-1" aria-hidden="true">
+              {BAR_HEIGHTS.map((h, i) => (
+                <div
+                  key={i}
+                  style={{
+                    height: `${h}%`,
+                    transform: visible ? 'scaleY(1)' : 'scaleY(0.1)',
+                    transitionDelay: `${160 + i * 55}ms`,
+                    opacity: 0.45 + i * 0.075,
+                  }}
+                  className="flex-1 rounded-lg bg-[#f4f1ea] origin-bottom transition-transform duration-500 ease-out motion-reduce:transition-none"
+                />
+              ))}
+            </div>
+            <div className="space-y-1 pt-5">
+              <h3 className="text-2xl font-bold tracking-tight text-[#f4f1ea]">
+                Statistik Bercerita
+              </h3>
+              <p className="text-sm text-[#f4f1ea]/85 leading-relaxed">
+                Jam baca, dengar, dan target JLPT yang mudah dipahami dalam sekali lihat.
+              </p>
+            </div>
+          </article>
+
+          {/* Kartu Kanan Atas (#c8ff2e) */}
+          <article
+            style={{ transitionDelay: '160ms' }}
+            className={`lg:col-span-3 rounded-3xl bg-[#c8ff2e] text-[#0e0f12] min-h-[245px] p-7 flex flex-col justify-between overflow-hidden transition-[opacity,transform] duration-500 ease-out motion-reduce:transition-none ${
+              visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-8'
+            }`}
+          >
+            <svg aria-hidden="true" viewBox="0 0 260 120" className="w-full h-28 overflow-visible">
+              <path
+                id="editorial-habit-curve"
+                d="M12,102 C95,102 108,20 248,20"
+                fill="none"
+                stroke="#0e0f12"
+                strokeWidth="4.5"
+                strokeLinecap="round"
+              />
+              {reducedMotion ? (
+                <circle cx="136" cy="58" r="11" fill="#ff4d1a" />
+              ) : (
+                <circle r="11" fill="#ff4d1a">
+                  <animateMotion
+                    dur="3.6s"
+                    repeatCount="indefinite"
+                    path="M12,102 C95,102 108,20 248,20"
+                  />
+                </circle>
+              )}
+            </svg>
+            <div className="space-y-1 pt-3">
+              <h3 className="text-2xl font-bold tracking-tight text-[#0e0f12]">
+                Ritme &amp; Habit
+              </h3>
+              <p className="text-sm text-[#0e0f12]/75 leading-relaxed">
+                Streak harian dan pace mingguan yang menjaga konsistensi.
+              </p>
+            </div>
+          </article>
+
+          {/* Kartu Bawah Lebar (#2b44ff) */}
+          <article
+            style={{ transitionDelay: '220ms' }}
+            className={`lg:col-span-7 rounded-3xl bg-[#2b44ff] text-[#f4f1ea] min-h-[245px] p-7 flex flex-col justify-between overflow-hidden transition-[opacity,transform] duration-500 ease-out motion-reduce:transition-none ${
+              visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-8'
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-center sm:justify-end gap-4 sm:gap-5 py-2">
+              {SHAPES.map((shape, idx) => {
+                const isCircle = morphed[idx];
+                return (
+                  <button
+                    key={shape.label}
+                    type="button"
+                    onClick={() => toggleShape(idx)}
+                    onMouseEnter={() => toggleShape(idx)}
+                    aria-label={`Ubah bentuk ${shape.label}`}
+                    style={{ backgroundColor: shape.color }}
+                    className={`w-16 h-16 sm:w-20 sm:h-20 cursor-pointer transition-transform duration-300 ease-out motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f4f1ea] ${
+                      isCircle ? 'rounded-full rotate-45 scale-95' : 'rounded-2xl rotate-0 scale-100'
+                    }`}
+                  />
+                );
+              })}
+            </div>
+            <div className="space-y-1 pt-4">
+              <h3 className="text-2xl font-bold tracking-tight text-[#f4f1ea]">
+                Review &amp; Interaksi
+              </h3>
+              <p className="text-sm text-[#f4f1ea]/80 leading-relaxed max-w-[44ch]">
+                Kartu kosakata FSRS, integrasi AnkiConnect, dan reader novel interaktif di satu tempat.
+              </p>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+  );
+}

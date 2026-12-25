@@ -177,6 +177,7 @@ export function ZenIslandHero({
   return (
     <>
       <section
+        id="tur-3d"
         ref={trackRef}
         aria-label="Tur Interaktif Philia Tracker"
         className="relative w-full h-[450vh]"
@@ -254,10 +255,10 @@ export function ZenIslandHero({
                   <span>{tagline}</span>
                 </div>
 
-                <h1 className="text-3xl sm:text-5xl lg:text-[3.25rem] font-extrabold tracking-tight leading-[1.08] text-[#F2F5FA]">
+                <h2 className="text-3xl sm:text-5xl lg:text-[3.25rem] font-extrabold tracking-tight leading-[1.08] text-[#F2F5FA]">
                   {heroLine1}{' '}
                   <span className="text-[#56CCF7]">{heroLine2}</span>
-                </h1>
+                </h2>
 
                 <p className="text-[#CDD5E1] text-sm sm:text-lg font-medium leading-relaxed max-w-md mx-auto lg:mx-0">
                   {heroDesc}

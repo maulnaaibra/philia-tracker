@@ -2,10 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
-  Award,
   BookOpen,
   Calculator,
-  Clock,
   Compass,
   Flame,
   Lock,
@@ -13,10 +11,8 @@ import {
   LogOut,
   Mail,
   Menu,
-  MonitorSmartphone,
   Phone,
   Settings,
-  Target,
   Trophy,
   User as UserIcon,
   Users,
@@ -52,6 +48,12 @@ import { useAuth } from '../context/AuthContext';
 import { PhiliaLogo } from '../components/PhiliaLogo';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { ZenIslandHero } from '../components/scene3d/ZenIslandHero';
+import { EditorialPreloader } from '../components/landing/EditorialPreloader';
+import { EditorialHero } from '../components/landing/EditorialHero';
+import { KineticMarquee } from '../components/landing/KineticMarquee';
+import { EditorialBento } from '../components/landing/EditorialBento';
+import { EditorialStats } from '../components/landing/EditorialStats';
+import { EditorialFooter } from '../components/landing/EditorialFooter';
 import { CATALOG_TOTAL } from '../lib/mediaCovers';
 import { useI18n } from '../lib/i18n';
 
@@ -342,18 +344,20 @@ export const LandingPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen overflow-x-clip app-bg-canvas text-slate-900 flex flex-col relative">
+    <div className="min-h-screen overflow-x-clip flex flex-col relative font-editorial-body bg-[#0e0f12] text-[#f4f1ea]">
+      <EditorialPreloader />
+
       <header
-        data-no-glass="true"
-        className="sticky top-0 z-30 bg-white/96 border-b border-slate-200/80 transition-colors pt-[env(safe-area-inset-top)]"
+        data-editorial-header="true"
+        className="editorial-cream sticky top-0 z-30 bg-[#f4f1ea]/96 border-b border-[#0e0f12]/10 pt-[env(safe-area-inset-top)]"
       >
-        <div className="max-w-6xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-4">
-          <div className="flex items-center gap-2 min-w-0 shrink-0">
+        <div className="max-w-7xl mx-auto px-4 sm:px-8 h-16 flex items-center justify-between gap-2 sm:gap-4">
+          <div className="flex items-center gap-2.5 min-w-0 shrink-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen((prev) => !prev)}
               aria-label="Menu Navigasi Beranda"
-              className="lg:hidden p-2 rounded-xl bg-slate-100 border border-slate-200 text-slate-700 hover:text-rose-600 transition cursor-pointer shrink-0"
+              className="lg:hidden p-2 rounded-full bg-[#0e0f12]/8 border border-[#0e0f12]/15 text-[#0e0f12] hover:bg-[#0e0f12]/15 transition-colors cursor-pointer shrink-0"
             >
               {mobileMenuOpen ? (
                 <X className="w-4 h-4" />
@@ -361,32 +365,26 @@ export const LandingPage: React.FC = () => {
                 <Menu className="w-4 h-4" />
               )}
             </button>
-            <PhiliaLogo className="w-8 h-8" />
-            <span className="hidden sm:inline font-extrabold text-sm sm:text-base tracking-tight text-slate-900 truncate">
-              Philia Tracker
+            <PhiliaLogo className="w-8 h-8" withShadow={false} />
+            <span className="font-display text-xl sm:text-2xl tracking-wide text-[#0e0f12] leading-none">
+              PHILIA<span className="text-[#ff4d1a]">°</span>
             </span>
           </div>
 
-          <nav className="hidden lg:flex items-center gap-6 text-sm font-semibold text-slate-600">
-            <a href="#preview" className="hover:text-rose-600 transition-colors">
-              {t('landing.navSummary')}
+          <nav className="hidden lg:flex items-center gap-7 text-[13px] font-semibold text-[#0e0f12]/75">
+            <a href="#tur-3d" className="hover:text-[#ff4d1a] transition-colors whitespace-nowrap">
+              Tur 3D
             </a>
-            <a
-              href="#kalkulator"
-              className="hover:text-rose-600 transition-colors"
-            >
-              {t('landing.navCalculator')}
-            </a>
-            <a href="#katalog" className="hover:text-rose-600 transition-colors">
-              {t('landing.navCatalog')}
-            </a>
-            <a href="#fitur" className="hover:text-rose-600 transition-colors">
+            <a href="#fitur" className="hover:text-[#ff4d1a] transition-colors whitespace-nowrap">
               {t('landing.navFeatures')}
             </a>
-            <a
-              href="#komunitas"
-              className="hover:text-rose-600 transition-colors"
-            >
+            <a href="#preview" className="hover:text-[#ff4d1a] transition-colors whitespace-nowrap">
+              {t('landing.navSummary')}
+            </a>
+            <a href="#kalkulator" className="hover:text-[#ff4d1a] transition-colors whitespace-nowrap">
+              {t('landing.navCalculator')}
+            </a>
+            <a href="#komunitas" className="hover:text-[#ff4d1a] transition-colors whitespace-nowrap">
               {t('landing.navLeaderboard')}
             </a>
           </nav>
@@ -396,18 +394,18 @@ export const LandingPage: React.FC = () => {
             <Link
               to="/settings"
               title="Pengaturan & Background"
-              className="p-2 sm:px-3.5 sm:py-2 rounded-xl bg-slate-100 hover:bg-rose-50 border border-slate-200 hover:border-rose-300 text-xs sm:text-sm font-bold text-slate-700 hover:text-rose-700 inline-flex items-center gap-1.5 transition"
+              aria-label="Pengaturan & Background"
+              className="p-2 rounded-full bg-[#0e0f12]/8 hover:bg-[#0e0f12]/15 border border-[#0e0f12]/12 text-[#0e0f12] inline-flex items-center justify-center transition-colors"
             >
-              <Settings className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-rose-600 shrink-0" />
-              <span className="hidden sm:inline">{t('landing.settings')}</span>
+              <Settings className="w-4 h-4 shrink-0" />
             </Link>
 
             <button
               type="button"
               onClick={handleOpenDashboard}
-              className="btn-crimson px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              className="rounded-full bg-[#0e0f12] hover:bg-[#23252d] text-[#f4f1ea] px-4 sm:px-5 py-2 text-xs sm:text-[13px] font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
             >
-              <span className="hidden sm:inline">{t('landing.dashboard')}</span>
+              <span className="hidden sm:inline">Ke Dashboard</span>
               <span className="sm:hidden">Dashboard</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
@@ -416,49 +414,49 @@ export const LandingPage: React.FC = () => {
 
         {/* Mobile Navigation Dropdown */}
         {mobileMenuOpen && (
-          <div className="lg:hidden border-t border-slate-200/80 px-4 py-3 space-y-2 bg-white/95 backdrop-blur-md">
-            <div className="grid grid-cols-2 gap-1.5 text-xs font-bold">
+          <div className="lg:hidden border-t border-[#0e0f12]/10 px-4 py-3 space-y-2 bg-[#f4f1ea]">
+            <div className="grid grid-cols-2 gap-1.5 text-xs font-bold text-[#0e0f12]">
+              <a
+                href="#tur-3d"
+                onClick={() => setMobileMenuOpen(false)}
+                className="px-3 py-2 rounded-xl bg-[#0e0f12]/6 hover:bg-[#0e0f12]/12"
+              >
+                Tur 3D
+              </a>
+              <a
+                href="#fitur"
+                onClick={() => setMobileMenuOpen(false)}
+                className="px-3 py-2 rounded-xl bg-[#0e0f12]/6 hover:bg-[#0e0f12]/12"
+              >
+                {t('landing.navFeatures')}
+              </a>
               <a
                 href="#preview"
                 onClick={() => setMobileMenuOpen(false)}
-                className="px-3 py-2 rounded-xl bg-slate-50 text-slate-700 hover:text-rose-600"
+                className="px-3 py-2 rounded-xl bg-[#0e0f12]/6 hover:bg-[#0e0f12]/12"
               >
                 {t('landing.navSummary')}
               </a>
               <a
                 href="#kalkulator"
                 onClick={() => setMobileMenuOpen(false)}
-                className="px-3 py-2 rounded-xl bg-slate-50 text-slate-700 hover:text-rose-600"
+                className="px-3 py-2 rounded-xl bg-[#0e0f12]/6 hover:bg-[#0e0f12]/12"
               >
                 {t('landing.navCalculator')}
               </a>
               <a
-                href="#katalog"
-                onClick={() => setMobileMenuOpen(false)}
-                className="px-3 py-2 rounded-xl bg-slate-50 text-slate-700 hover:text-rose-600"
-              >
-                {t('landing.navCatalog')}
-              </a>
-              <a
-                href="#fitur"
-                onClick={() => setMobileMenuOpen(false)}
-                className="px-3 py-2 rounded-xl bg-slate-50 text-slate-700 hover:text-rose-600"
-              >
-                {t('landing.navFeatures')}
-              </a>
-              <a
                 href="#komunitas"
                 onClick={() => setMobileMenuOpen(false)}
-                className="px-3 py-2 rounded-xl bg-slate-50 text-slate-700 hover:text-rose-600"
+                className="px-3 py-2 rounded-xl bg-[#0e0f12]/6 hover:bg-[#0e0f12]/12"
               >
                 {t('landing.navLeaderboard')}
               </a>
               <Link
                 to="/settings"
                 onClick={() => setMobileMenuOpen(false)}
-                className="px-3 py-2 rounded-xl bg-slate-50 text-slate-700 hover:text-rose-600 inline-flex items-center gap-1.5"
+                className="px-3 py-2 rounded-xl bg-[#0e0f12]/6 hover:bg-[#0e0f12]/12 inline-flex items-center gap-1.5"
               >
-                <Settings className="w-3.5 h-3.5 text-rose-600" />
+                <Settings className="w-3.5 h-3.5" />
                 <span>Pengaturan</span>
               </Link>
             </div>
@@ -469,7 +467,7 @@ export const LandingPage: React.FC = () => {
                 setIsSignUp(false);
                 setShowAuthModal(true);
               }}
-              className="w-full py-2.5 px-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-extrabold text-rose-700 flex items-center justify-center gap-1.5 cursor-pointer"
+              className="w-full py-2.5 px-3 rounded-full bg-[#2b44ff] text-xs font-bold text-[#f4f1ea] flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <LogIn className="w-3.5 h-3.5" />
               <span>
@@ -480,6 +478,21 @@ export const LandingPage: React.FC = () => {
         )}
       </header>
 
+      {/* 1. Editorial Hero (Warm Cream) */}
+      <EditorialHero
+        subtitle={t('landing.heroDesc')}
+        isCloudLoggedIn={isCloudLoggedIn}
+        onOpenDashboard={handleOpenDashboard}
+        onOpenAuth={() => {
+          setIsSignUp(false);
+          setShowAuthModal(true);
+        }}
+      />
+
+      {/* 2. Kinetic Marquee Diagonal (Electric Blue + Curved Wipe to #07111c) */}
+      <KineticMarquee />
+
+      {/* 3. Full-Screen Sticky Scrollytelling 3D Pulau Zen (UTUH) */}
       <ZenIslandHero
         tagline={t('landing.tagline')}
         heroLine1={t('landing.heroLine1')}
@@ -501,75 +514,83 @@ export const LandingPage: React.FC = () => {
         }}
       />
 
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 pt-16 pb-20 space-y-24 relative z-10">
+      {/* 4. Bento Grid Fitur (Warm Cream) */}
+      <EditorialBento />
+
+      {/* 5. Live Counter Statistik (#0e0f12) */}
+      <EditorialStats catalogTotal={CATALOG_TOTAL} />
+
+      {/* 6. Dark Showcase: Preview, Kalkulator JLPT, Katalog, Leaderboard */}
+      <main className="flex-1 w-full bg-[#0e0f12] text-[#f4f1ea] [color-scheme:dark] relative z-10 border-t border-white/10">
+        <div className="max-w-6xl w-full mx-auto px-4 sm:px-6 pt-16 pb-24 space-y-24">
         {/* Dashboard Preview */}
         <section id="preview" className="animate-fade-up delay-2">
-          <div className="rounded-2xl card-pro overflow-hidden shadow-2xl">
-            <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <span className="w-2.5 h-2.5 rounded-full bg-rose-500" />
-                <span className="w-2.5 h-2.5 rounded-full bg-amber-400" />
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" />
+          <div className="rounded-3xl bg-[#14171f] border border-white/10 overflow-hidden shadow-2xl">
+            <div className="px-4 py-3 bg-[#191d27] border-b border-white/10 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 shrink-0">
+                <span className="w-2.5 h-2.5 rounded-full bg-[#ff4d1a]" />
+                <span className="w-2.5 h-2.5 rounded-full bg-[#c8ff2e]" />
+                <span className="w-2.5 h-2.5 rounded-full bg-[#2b44ff]" />
               </div>
-              <div className="px-4 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-mono text-slate-500">
+              <div className="px-4 py-1 rounded-full bg-[#0e0f12] border border-white/10 text-[11px] font-mono text-slate-300 truncate">
                 philiatracker.my.id/dashboard
               </div>
               <button
                 type="button"
                 onClick={handleOpenDashboard}
-                className="text-[11px] font-bold text-rose-600 hover:underline cursor-pointer transition-colors"
+                className="text-[11px] font-bold text-sky-300 hover:text-sky-200 hover:underline cursor-pointer transition-colors shrink-0"
               >
                 Masuk Workspace →
               </button>
             </div>
 
-            <div className="p-5 sm:p-7 space-y-5 landing-surface-subtle">
+            <div className="p-5 sm:p-7 space-y-5 bg-[#10131a]">
               <div className="grid md:grid-cols-3 gap-4">
-                <div className="card-pro p-4 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                <div className="rounded-2xl bg-[#161a24] border border-white/10 p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                       Tahap Immersion
                     </span>
-                    <span className="text-xs font-mono text-rose-600">
+                    <span className="text-xs font-semibold tabular-nums text-sky-300">
                       34.3 / 150 Jam
                     </span>
                   </div>
-                  <div className="text-2xl font-extrabold text-slate-900">
+                  <div className="text-2xl font-bold text-[#f4f1ea]">
                     Tahap N5 · Dasar
                   </div>
-                  <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
-                    <div className="h-full w-1/4 bg-gradient-to-r from-rose-500 to-rose-600 rounded-full animate-bar" />
+                  <div className="h-2 rounded-full bg-white/10 overflow-hidden">
+                    <div className="h-full w-1/4 bg-gradient-to-r from-[#ff4d1a] to-amber-400 rounded-full animate-bar" />
                   </div>
-                  <div className="flex justify-between text-[11px] text-slate-500 font-mono">
+                  <div className="flex justify-between text-[11px] text-slate-400 tabular-nums">
                     <span>Listening 19.8 jam</span>
                     <span>Reading 14.5 jam</span>
                   </div>
                 </div>
 
-                <div className="card-pro p-4 flex flex-col justify-between">
-                  <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                <div className="rounded-2xl bg-[#161a24] border border-white/10 p-4 flex flex-col justify-between">
+                  <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                     <span>Streak Aktif</span>
-                    <Flame className="w-4 h-4 text-amber-500" />
+                    <Flame className="w-4 h-4 text-[#ff4d1a]" />
                   </div>
-                  <div className="text-2xl font-extrabold font-mono text-slate-900 my-2">
+                  <div className="text-2xl font-bold tabular-nums text-[#c8ff2e] my-2">
                     12 Hari
                   </div>
-                  <p className="text-xs font-medium text-slate-500">
+                  <p className="text-xs font-medium text-slate-400 tabular-nums">
                     Rekor terbaik 24 hari • 34.3 jam total
                   </p>
                 </div>
 
-                <div className="card-pro p-4 flex flex-col justify-between">
-                  <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                <div className="rounded-2xl bg-[#161a24] border border-white/10 p-4 flex flex-col justify-between">
+                  <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                     <span>Progres Bulan Ini</span>
-                    <span className="text-[11px] font-bold text-emerald-600">
+                    <span className="text-[11px] font-bold tabular-nums text-[#c8ff2e]">
                       ▲ +42%
                     </span>
                   </div>
-                  <div className="text-2xl font-extrabold font-mono text-slate-900 my-2">
+                  <div className="text-2xl font-bold tabular-nums text-[#f4f1ea] my-2">
                     28.4 Jam
                   </div>
-                  <p className="text-xs font-medium text-slate-500">
+                  <p className="text-xs font-medium text-slate-400 tabular-nums">
                     Listening 15.8j • Reading 11.4j • Rasio 2 : 3
                   </p>
                 </div>
@@ -598,7 +619,7 @@ export const LandingPage: React.FC = () => {
                 ].map((card) => (
                   <div
                     key={card.title}
-                    className="card-pro-interactive p-3 flex items-center gap-3 group"
+                    className="rounded-2xl bg-[#161a24] hover:bg-white/[0.08] border border-white/10 hover:border-sky-400/35 p-3 flex items-center gap-3 transition-colors group"
                   >
                     <MediaCover
                       title={card.title}
@@ -606,13 +627,13 @@ export const LandingPage: React.FC = () => {
                       className="w-11 h-14 rounded-lg"
                     />
                     <div className="min-w-0 flex-1">
-                      <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                         {card.label}
                       </div>
-                      <div className="text-sm font-bold text-slate-900 truncate">
+                      <div className="text-sm font-bold text-[#f4f1ea] truncate">
                         {card.title}
                       </div>
-                      <div className="text-[11px] font-mono text-slate-500">
+                      <div className="text-[11px] font-medium tabular-nums text-slate-400">
                         {card.stat}
                       </div>
                     </div>
@@ -628,24 +649,24 @@ export const LandingPage: React.FC = () => {
           <section id="kalkulator" className="space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
               <div className="space-y-1.5">
-                <div className="inline-flex items-center gap-1.5 text-xs font-bold text-rose-600 app-canvas-subtitle">
+                <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#ff4d1a]">
                   <Calculator className="w-3.5 h-3.5" />
                   SIMULASI RENCANA BELAJAR
                 </div>
-                <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 app-canvas-title">
+                <h2 className="text-2xl sm:text-3xl font-bold text-[#f4f1ea]">
                   {t('landing.sectionCalculator')}
                 </h2>
-                <p className="text-sm font-medium text-slate-600 app-canvas-subtitle">
+                <p className="text-sm font-medium text-slate-400">
                   Atur durasi immersion harian untuk menghitung perkiraan waktu
                   mencapai level JLPT tujuanmu.
                 </p>
               </div>
             </div>
 
-            <div className="card-pro p-6 sm:p-7 grid lg:grid-cols-12 gap-6 items-center">
+            <div className="rounded-3xl bg-[#14171f] border border-white/10 p-6 sm:p-7 grid lg:grid-cols-12 gap-6 items-center">
               <div className="lg:col-span-6 space-y-5">
                 <div className="space-y-2">
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-500">
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400">
                     1. Pilih Target Milestone JLPT
                   </label>
                   <div className="grid grid-cols-2 gap-2.5">
@@ -656,25 +677,25 @@ export const LandingPage: React.FC = () => {
                           key={item.code}
                           type="button"
                           onClick={() => setSelectedMilestoneCode(item.code)}
-                          className={`p-3 rounded-xl text-left border transition cursor-pointer ${
+                          className={`p-3 rounded-xl text-left border transition-colors cursor-pointer ${
                             active
-                              ? 'bg-rose-50 border-rose-300 shadow-xs'
-                              : 'bg-slate-50 border-slate-200 hover:border-slate-300'
+                              ? 'bg-sky-500/15 border-sky-400/35'
+                              : 'bg-white/[0.04] border-white/10 hover:bg-white/[0.09] hover:border-white/20'
                           }`}
                         >
-                          <div className="flex items-center justify-between">
+                          <div className="flex items-center justify-between gap-2">
                             <span
-                              className={`text-sm font-extrabold ${
-                                active ? 'text-rose-700' : 'text-slate-900'
+                              className={`text-sm font-bold ${
+                                active ? 'text-sky-300' : 'text-[#f4f1ea]'
                               }`}
                             >
                               JLPT {item.code}
                             </span>
-                            <span className="text-[11px] font-mono text-slate-500">
-                              {item.hours.toLocaleString()}j
+                            <span className="text-[11px] font-semibold tabular-nums text-slate-400">
+                              {item.hours.toLocaleString('id-ID')}j
                             </span>
                           </div>
-                          <div className="text-[11px] font-medium text-slate-500 mt-0.5 truncate">
+                          <div className="text-[11px] font-medium text-slate-400 mt-0.5 truncate">
                             {item.subtitle}
                           </div>
                         </button>
@@ -684,14 +705,14 @@ export const LandingPage: React.FC = () => {
                 </div>
 
                 <div className="space-y-2.5">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <label
                       htmlFor="calc-daily-slider"
-                      className="text-xs font-bold uppercase tracking-wider text-slate-500"
+                      className="text-xs font-semibold uppercase tracking-wider text-slate-400"
                     >
                       2. Komitmen Immersion Harian
                     </label>
-                    <span className="text-sm font-mono text-rose-600">
+                    <span className="text-sm font-semibold tabular-nums text-sky-300">
                       {calcMinutes} menit / hari ({(calcMinutes / 60).toFixed(1)}{' '}
                       jam)
                     </span>
@@ -705,7 +726,7 @@ export const LandingPage: React.FC = () => {
                     value={calcMinutes}
                     onChange={(e) => setCalcMinutes(Number(e.target.value))}
                     style={{
-                      background: `linear-gradient(to right, var(--app-accent-primary, #a78bfa) 0%, var(--app-accent-primary, #a78bfa) ${((calcMinutes - 30) / (240 - 30)) * 100}%, rgba(148, 163, 184, 0.28) ${((calcMinutes - 30) / (240 - 30)) * 100}%, rgba(148, 163, 184, 0.28) 100%)`,
+                      background: `linear-gradient(to right, #38bdf8 0%, #38bdf8 ${((calcMinutes - 30) / (240 - 30)) * 100}%, rgba(255, 255, 255, 0.16) ${((calcMinutes - 30) / (240 - 30)) * 100}%, rgba(255, 255, 255, 0.16) 100%)`,
                     }}
                     className="landing-calc-slider w-full cursor-pointer"
                   />
@@ -715,10 +736,10 @@ export const LandingPage: React.FC = () => {
                         key={preset}
                         type="button"
                         onClick={() => setCalcMinutes(preset)}
-                        className={`px-2.5 py-1 rounded-lg text-xs font-mono border transition cursor-pointer ${
+                        className={`px-3 py-1 rounded-full text-xs font-semibold tabular-nums border transition-colors cursor-pointer ${
                           calcMinutes === preset
-                            ? 'bg-rose-600 text-white border-rose-600'
-                            : 'bg-white text-slate-600 border-slate-200 hover:border-rose-300'
+                            ? 'bg-sky-500/20 text-sky-200 border-sky-400/45'
+                            : 'bg-white/[0.06] text-slate-300 border-white/10 hover:bg-white/[0.12]'
                         }`}
                       >
                         {preset}m
@@ -728,18 +749,18 @@ export const LandingPage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="lg:col-span-6 p-5 sm:p-6 rounded-2xl landing-accent-panel space-y-5">
+              <div className="lg:col-span-6 p-5 sm:p-6 rounded-2xl bg-[#10131a] border border-white/10 space-y-5">
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                       Estimasi Tercapai
                     </span>
-                    <div className="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-0.5">
+                    <div className="text-2xl sm:text-3xl font-bold text-[#f4f1ea] mt-0.5 tabular-nums">
                       {calculatorResult.etaLabel}
                     </div>
-                    <p className="text-xs font-medium text-slate-600 mt-1">
+                    <p className="text-xs font-medium text-slate-400 mt-1 tabular-nums">
                       Sekitar{' '}
-                      <strong className="font-mono text-rose-600">
+                      <strong className="font-bold tabular-nums text-[#c8ff2e]">
                         <AnimatedNumber value={calculatorResult.daysNeeded} />{' '}
                         hari
                       </strong>{' '}
@@ -747,11 +768,11 @@ export const LandingPage: React.FC = () => {
                       {calcMinutes} mnt/hari.
                     </p>
                   </div>
-                  <div className="px-3 py-1.5 rounded-xl bg-white border border-rose-200 text-right shrink-0">
-                    <div className="text-[10px] font-bold uppercase text-slate-500">
+                  <div className="px-3 py-1.5 rounded-xl bg-sky-500/15 border border-sky-400/35 text-right shrink-0">
+                    <div className="text-[10px] font-semibold uppercase text-slate-300">
                       Beban Mingguan
                     </div>
-                    <div className="text-sm font-mono text-rose-600">
+                    <div className="text-sm font-bold tabular-nums text-sky-300">
                       <AnimatedNumber
                         value={calculatorResult.weeklyHours}
                         decimals={1}
@@ -762,39 +783,39 @@ export const LandingPage: React.FC = () => {
                 </div>
 
                 <div className="grid grid-cols-3 gap-2.5">
-                  <div className="p-3 rounded-xl bg-white border border-slate-200">
-                    <div className="text-[11px] font-semibold text-slate-500">
+                  <div className="p-3 rounded-xl bg-white/[0.05] border border-white/10">
+                    <div className="text-[11px] font-medium text-slate-400">
                       Anime
                     </div>
-                    <div className="text-base font-extrabold font-mono text-slate-900 mt-0.5">
+                    <div className="text-base font-bold tabular-nums text-[#f4f1ea] mt-0.5">
                       ~
                       <AnimatedNumber value={calculatorResult.animeEpisodes} />
                     </div>
-                    <div className="text-[10px] font-medium text-slate-400">
+                    <div className="text-[10px] font-medium text-slate-500">
                       episode
                     </div>
                   </div>
-                  <div className="p-3 rounded-xl bg-white border border-slate-200">
-                    <div className="text-[11px] font-semibold text-slate-500">
+                  <div className="p-3 rounded-xl bg-white/[0.05] border border-white/10">
+                    <div className="text-[11px] font-medium text-slate-400">
                       Manga
                     </div>
-                    <div className="text-base font-extrabold font-mono text-slate-900 mt-0.5">
+                    <div className="text-base font-bold tabular-nums text-[#f4f1ea] mt-0.5">
                       ~
                       <AnimatedNumber value={calculatorResult.mangaVolumes} />
                     </div>
-                    <div className="text-[10px] font-medium text-slate-400">
+                    <div className="text-[10px] font-medium text-slate-500">
                       volume
                     </div>
                   </div>
-                  <div className="p-3 rounded-xl bg-white border border-slate-200">
-                    <div className="text-[11px] font-semibold text-slate-500">
+                  <div className="p-3 rounded-xl bg-white/[0.05] border border-white/10">
+                    <div className="text-[11px] font-medium text-slate-400">
                       Anki Mining
                     </div>
-                    <div className="text-base font-extrabold font-mono text-slate-900 mt-0.5">
+                    <div className="text-base font-bold tabular-nums text-[#f4f1ea] mt-0.5">
                       ~
                       <AnimatedNumber value={calculatorResult.estimatedCards} />
                     </div>
-                    <div className="text-[10px] font-medium text-slate-400">
+                    <div className="text-[10px] font-medium text-slate-500">
                       kartu kosakata
                     </div>
                   </div>
@@ -803,7 +824,7 @@ export const LandingPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={handleApplyCalculatorGoal}
-                  className="btn-crimson w-full py-3 rounded-xl text-sm font-bold flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-full py-3 rounded-full bg-[#2b44ff] hover:bg-[#2036d9] text-[#f4f1ea] text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
                 >
                   Terapkan Target {calcMinutes} mnt/hari ke Dashboard
                   <ArrowRight className="w-4 h-4" />
@@ -818,21 +839,21 @@ export const LandingPage: React.FC = () => {
           <section id="katalog" className="space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
               <div className="space-y-1.5">
-                <div className="inline-flex items-center gap-1.5 text-xs font-bold text-rose-600 app-canvas-subtitle">
+                <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#c8ff2e]">
                   <Compass className="w-3.5 h-3.5" />
                   PREVIEW KATALOG MEDIA
                 </div>
-                <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 app-canvas-title">
+                <h2 className="text-2xl sm:text-3xl font-bold text-[#f4f1ea]">
                   {t('landing.sectionCatalog', { count: CATALOG_TOTAL.toLocaleString('id-ID') })}
                 </h2>
-                <p className="text-sm font-medium text-slate-600 app-canvas-subtitle">
+                <p className="text-sm font-medium text-slate-400">
                   Berikut 6 contoh acak (berganti tiap 5 detik) dari Novel, Anime, Manga,
                   Visual Novel, Drama TV hingga Podcast. Masuk ke akun untuk
                   mencari, membaca dengan Philia, dan mencatat progres.
                 </p>
               </div>
-              <span className="self-start sm:self-auto px-3 py-1 rounded-full bg-white/95 border border-slate-200 text-[11px] font-bold text-slate-500 inline-flex items-center gap-1.5 shrink-0">
-                <Lock className="w-3 h-3 text-rose-600" />
+              <span className="self-start sm:self-auto px-3 py-1 rounded-full bg-white/[0.06] border border-white/10 text-[11px] font-semibold text-slate-300 inline-flex items-center gap-1.5 shrink-0">
+                <Lock className="w-3 h-3 text-sky-300" />
                 Hanya Tampilan Preview (6 acak)
               </span>
             </div>
@@ -843,7 +864,7 @@ export const LandingPage: React.FC = () => {
                   key={`${catalogCycle}-${item.id}`}
                   style={{ animationDelay: `${previewIndex * 55}ms` }}
                   aria-label={`Preview ${item.title}`}
-                  className="card-pro landing-preview-card p-4 flex items-start gap-3.5 select-none pointer-events-none cursor-default"
+                  className="rounded-2xl bg-[#14171f] border border-white/10 landing-preview-card p-4 flex items-start gap-3.5 select-none pointer-events-none cursor-default"
                 >
                   <MediaCover
                     title={item.title}
@@ -853,29 +874,29 @@ export const LandingPage: React.FC = () => {
                   />
                   <div className="min-w-0 flex-1 flex flex-col gap-1.5">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="px-2 py-0.5 rounded-md bg-rose-50 border border-rose-200 text-[10px] font-extrabold text-rose-700">
+                      <span className="px-2 py-0.5 rounded-md bg-sky-500/15 border border-sky-400/30 text-[10px] font-bold text-sky-300">
                         {item.section}
                       </span>
-                      <span className="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-[10px] font-bold text-slate-600">
+                      <span className="px-2 py-0.5 rounded-md bg-white/[0.06] border border-white/10 text-[10px] font-semibold text-slate-300">
                         {item.difficultyTier}
                       </span>
                     </div>
 
-                    <h3 className="text-sm font-extrabold text-slate-900 leading-snug line-clamp-2">
+                    <h3 className="text-sm font-bold text-[#f4f1ea] leading-snug line-clamp-2">
                       {item.title}
                     </h3>
 
                     {item.romajiTitle && (
-                      <p className="text-[11px] font-medium text-slate-500 truncate">
+                      <p className="text-[11px] font-medium text-slate-400 truncate">
                         {item.romajiTitle}
                       </p>
                     )}
 
-                    <p className="text-xs text-slate-600 leading-relaxed line-clamp-2">
+                    <p className="text-xs text-slate-400 leading-relaxed line-clamp-2">
                       {item.description}
                     </p>
 
-                    <div className="pt-1 flex items-center gap-1 text-[11px] font-semibold text-slate-400">
+                    <div className="pt-1 flex items-center gap-1 text-[11px] font-semibold text-slate-500">
                       <Lock className="w-3 h-3 shrink-0" />
                       <span>Tampilan preview</span>
                     </div>
@@ -884,12 +905,12 @@ export const LandingPage: React.FC = () => {
               ))}
             </div>
 
-            <div className="card-pro landing-accent-panel p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div className="rounded-2xl bg-[#14171f] border border-white/10 p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
               <div className="space-y-1">
-                <div className="text-sm font-extrabold text-slate-900">
+                <div className="text-sm font-bold text-[#f4f1ea] tabular-nums">
                   Ingin membuka seluruh {CATALOG_TOTAL.toLocaleString('id-ID')}+ katalog &amp; Reader Novel Philia?
                 </div>
-                <p className="text-xs font-medium text-slate-600">
+                <p className="text-xs font-medium text-slate-400">
                   Pencarian penuh, filter JLPT, simpan ke Daftar Saya, dan tombol
                   baca langsung tersedia eksklusif di dalam Dashboard setelah login.
                 </p>
@@ -897,7 +918,7 @@ export const LandingPage: React.FC = () => {
               <button
                 type="button"
                 onClick={handleOpenCatalog}
-                className="btn-crimson px-4 py-2.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                className="rounded-full bg-[#ff4d1a] hover:bg-[#e24112] text-[#f4f1ea] px-5 py-2.5 text-xs font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors"
               >
                 <span>
                   {isCloudLoggedIn
@@ -910,88 +931,33 @@ export const LandingPage: React.FC = () => {
           </section>
         </Reveal>
 
-        {/* Fitur */}
-        <Reveal>
-          <section id="fitur" className="space-y-8">
-            <div className="text-center space-y-2">
-              <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 app-canvas-title">
-                {t('landing.sectionFeatures')}
-              </h2>
-              <p className="text-sm font-medium text-slate-600 app-canvas-subtitle">
-                Pencatatan cepat tanpa gangguan, analitik akurat, dan
-                sinkronisasi langsung ke perangkat Anda.
-              </p>
-            </div>
-
-            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              {[
-                {
-                  icon: Clock,
-                  title: 'Riwayat Visual & Timer',
-                  desc: 'Stopwatch persisten lintas tab & HP, dilengkapi sampul media dan logo bintang Anki otomatis.',
-                },
-                {
-                  icon: MonitorSmartphone,
-                  title: 'Koneksi PC & AnkiConnect',
-                  desc: 'Agent Windows memantau MPV, VLC, Anki, dan browser secara otomatis di latar belakang.',
-                },
-                {
-                  icon: Target,
-                  title: 'Target & Analisis Pace',
-                  desc: 'Pantau perbandingan bulan ini vs bulan lalu serta kebutuhan menit harian agar target tercapai.',
-                },
-                {
-                  icon: Award,
-                  title: 'Milestone & Pencapaian',
-                  desc: 'Pantau tahap kemahiran N5–N1, heatmap tahunan, keseimbangan input, dan pencapaian belajar.',
-                },
-              ].map((item) => (
-                <div
-                  key={item.title}
-                  className="card-pro-interactive p-5 space-y-3"
-                >
-                  <div className="w-9 h-9 rounded-xl bg-rose-50 border border-rose-200 flex items-center justify-center text-rose-600">
-                    <item.icon className="w-4 h-4" />
-                  </div>
-                  <h3 className="font-extrabold text-slate-900 text-sm">
-                    {item.title}
-                  </h3>
-                  <p className="text-xs font-medium text-slate-600 leading-relaxed">
-                    {item.desc}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </section>
-        </Reveal>
-
         {/* Peringkat & Aktivitas Komunitas */}
         <Reveal>
           <section id="komunitas" className="space-y-6">
             <div className="space-y-1.5">
-              <div className="inline-flex items-center gap-1.5 text-xs font-bold text-rose-600 app-canvas-subtitle">
+              <div className="inline-flex items-center gap-1.5 text-xs font-bold text-sky-300">
                 <Users className="w-3.5 h-3.5" />
                 BELAJAR BERSAMA KOMUNITAS
               </div>
-              <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 app-canvas-title">
+              <h2 className="text-2xl sm:text-3xl font-bold text-[#f4f1ea]">
                 {t('landing.sectionCommunity')}
               </h2>
-              <p className="text-sm font-medium text-slate-600 app-canvas-subtitle">
+              <p className="text-sm font-medium text-slate-400">
                 Pantau progres konsistensi mingguan dan bergabunglah dengan
                 pelajar immersion lainnya.
               </p>
             </div>
 
             <div className="grid lg:grid-cols-12 gap-5">
-              <div className="lg:col-span-7 card-pro p-5 sm:p-6 space-y-4">
-                <div className="flex items-center justify-between">
+              <div className="lg:col-span-7 rounded-3xl bg-[#14171f] border border-white/10 p-5 sm:p-6 space-y-4">
+                <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <Trophy className="w-4 h-4 text-rose-600" />
-                    <h3 className="font-extrabold text-slate-900 text-sm">
+                    <Trophy className="w-4 h-4 text-[#c8ff2e]" />
+                    <h3 className="font-bold text-[#f4f1ea] text-sm">
                       {t('landing.topLearners')}
                     </h3>
                   </div>
-                  <span className="text-[11px] font-mono text-slate-500">
+                  <span className="text-[11px] font-medium text-slate-400">
                     Total Jam &amp; Streak
                   </span>
                 </div>
@@ -1001,76 +967,83 @@ export const LandingPage: React.FC = () => {
                     {[1, 2, 3].map((i) => (
                       <div
                         key={i}
-                        className="h-14 rounded-xl bg-slate-100/80 animate-pulse"
+                        className="h-14 rounded-xl bg-white/[0.06] animate-pulse"
                       />
                     ))}
                   </div>
                 ) : leaderboard.length === 0 ? (
-                  <div className="p-6 text-center text-xs text-slate-500 bg-slate-50 rounded-xl border border-slate-200/70">
+                  <div className="p-6 text-center text-xs text-slate-400 bg-white/[0.04] rounded-xl border border-white/10">
                     Belum ada pelajar publik tercatat. Daftar atau masuk untuk
                     menampilkan progresmu di peringkat komunitas.
                   </div>
                 ) : (
-                  <div className="divide-y divide-slate-100">
-                    {leaderboard.map((member, idx) => (
-                      <Link
-                        key={member.id}
-                        to={`/u/${encodeURIComponent(member.username || member.id)}`}
-                        className="py-3 px-2 -mx-2 rounded-xl hover:bg-rose-50/50 flex items-center justify-between gap-3 transition overflow-hidden"
-                      >
-                        <div className="flex items-center gap-3 min-w-0 flex-1">
-                          <span
-                            className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs font-mono shrink-0 ${
-                              idx === 0
-                                ? 'bg-gradient-to-br from-rose-500 to-rose-700 text-white'
-                                : idx <= 2
-                                  ? 'bg-rose-50 text-rose-700 border border-rose-200'
-                                  : 'bg-slate-100 text-slate-600'
-                            }`}
-                          >
-                            #{idx + 1}
-                          </span>
-                          <UserAvatar
-                            name={member.name}
-                            avatarUrl={member.avatarUrl}
-                            sizeClass="w-10 h-10"
-                          />
-                          <div className="min-w-0 flex-1">
-                            <div className="font-bold text-sm text-slate-900 truncate flex items-center gap-1.5">
-                              <span className="truncate max-w-[60%]">{member.name}</span>
-                              {member.stageCode && (
-                                <span className="px-1.5 py-0.2 rounded bg-rose-50 border border-rose-200 text-[10px] font-mono text-rose-700 shrink-0">
-                                  {member.stageCode}
-                                </span>
-                              )}
-                            </div>
-                            <div className="text-[11px] font-medium text-slate-500 truncate">
-                              @{member.username || 'learner'} • {member.rankTitle} •{' '}
-                              {member.favoriteMedia}
+                  <div className="space-y-1.5">
+                    {leaderboard.map((member, idx) => {
+                      const isCurrentUser = Boolean(user?.id && user.id === member.id);
+                      return (
+                        <Link
+                          key={member.id}
+                          to={`/u/${encodeURIComponent(member.username || member.id)}`}
+                          className={`py-3 px-3 rounded-xl border flex items-center justify-between gap-3 transition-colors overflow-hidden focus-visible:outline-none focus-visible:bg-sky-500/15 focus-visible:border-sky-400/35 ${
+                            isCurrentUser
+                              ? 'bg-sky-500/15 border-sky-400/35'
+                              : 'border-transparent hover:bg-sky-500/15 hover:border-sky-400/35'
+                          }`}
+                        >
+                          <div className="flex items-center gap-3 min-w-0 flex-1">
+                            <span
+                              className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold tabular-nums shrink-0 ${
+                                idx === 0
+                                  ? 'bg-[#ff4d1a] text-[#f4f1ea]'
+                                  : idx <= 2
+                                    ? 'bg-sky-500/20 text-sky-200 border border-sky-400/35'
+                                    : 'bg-white/[0.08] text-slate-300'
+                              }`}
+                            >
+                              #{idx + 1}
+                            </span>
+                            <UserAvatar
+                              name={member.name}
+                              avatarUrl={member.avatarUrl}
+                              sizeClass="w-10 h-10"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="font-semibold text-sm text-[#f4f1ea] truncate flex items-center gap-1.5">
+                                <span className="truncate max-w-[60%]">{member.name}</span>
+                                {member.stageCode && (
+                                  <span className="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-400/35 text-[10px] font-bold tabular-nums text-sky-300 shrink-0">
+                                    {member.stageCode}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-[11px] font-medium text-slate-400 truncate">
+                                @{member.username || 'learner'} • {member.rankTitle} •{' '}
+                                {member.favoriteMedia}
+                              </div>
                             </div>
                           </div>
-                        </div>
 
-                        <div className="text-right shrink-0 hidden sm:block">
-                          <div className="text-sm font-mono font-bold text-slate-900">
-                            {member.totalHours.toLocaleString('id-ID')} j
+                          <div className="text-right shrink-0 hidden sm:block">
+                            <div className="text-sm font-bold tabular-nums text-[#f4f1ea]">
+                              {member.totalHours.toLocaleString('id-ID')} j
+                            </div>
+                            <div className="text-[11px] font-semibold tabular-nums text-[#c8ff2e] inline-flex items-center gap-1">
+                              <Flame className="w-3 h-3 text-[#ff4d1a]" />
+                              {member.streak}h
+                            </div>
                           </div>
-                          <div className="text-[11px] font-mono text-rose-600 inline-flex items-center gap-1">
-                            <Flame className="w-3 h-3" />
-                            {member.streak}h
-                          </div>
-                        </div>
-                      </Link>
-                    ))}
+                        </Link>
+                      );
+                    })}
                   </div>
                 )}
               </div>
 
               <div className="lg:col-span-5 flex flex-col gap-4">
-                <div className="card-pro p-5 space-y-3.5 flex-1">
+                <div className="rounded-3xl bg-[#14171f] border border-white/10 p-5 space-y-3.5 flex-1">
                   <div className="flex items-center gap-2">
-                    <BookOpen className="w-4 h-4 text-rose-600" />
-                    <h3 className="font-extrabold text-slate-900 text-sm">
+                    <BookOpen className="w-4 h-4 text-sky-300" />
+                    <h3 className="font-bold text-[#f4f1ea] text-sm">
                       {t('landing.recentActivity')}
                     </h3>
                   </div>
@@ -1080,20 +1053,20 @@ export const LandingPage: React.FC = () => {
                       {[1, 2, 3].map((i) => (
                         <div
                           key={i}
-                          className="h-14 rounded-xl bg-slate-100/80 animate-pulse"
+                          className="h-14 rounded-xl bg-white/[0.06] animate-pulse"
                         />
                       ))}
                     </div>
                   ) : activityFeed.length === 0 ? (
-                    <div className="p-5 text-center text-xs text-slate-500 bg-slate-50 rounded-xl border border-slate-200/70">
+                    <div className="p-5 text-center text-xs text-slate-400 bg-white/[0.04] rounded-xl border border-white/10">
                       Belum ada catatan sesi terbaru dari komunitas.
                     </div>
                   ) : (
-                    <div className="space-y-3">
+                    <div className="space-y-2.5">
                       {activityFeed.map((item) => (
                         <div
                           key={item.id}
-                          className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center gap-3 group"
+                          className="p-2.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.09] border border-white/10 flex items-center gap-3 transition-colors"
                         >
                           <MediaCover
                             title={item.title}
@@ -1110,17 +1083,17 @@ export const LandingPage: React.FC = () => {
                                 textSizeClass="text-[8px]"
                                 ringClass=""
                               />
-                              <span className="text-[11px] font-bold text-slate-900 truncate">
+                              <span className="text-[11px] font-bold text-[#f4f1ea] truncate">
                                 {item.userName}
                               </span>
                             </div>
-                            <div className="text-xs font-medium text-slate-800 leading-snug">
+                            <div className="text-xs font-medium text-slate-300 leading-snug">
                               {item.action}{' '}
-                              <span className="font-bold text-rose-600">
+                              <span className="font-bold text-sky-300">
                                 {item.title}
                               </span>
                             </div>
-                            <div className="text-[11px] font-mono text-slate-500 mt-0.5">
+                            <div className="text-[11px] font-medium tabular-nums text-slate-400 mt-0.5">
                               +{item.minutes} mnt • {item.timeAgo}
                             </div>
                           </div>
@@ -1130,36 +1103,36 @@ export const LandingPage: React.FC = () => {
                   )}
                 </div>
 
-                <div className="card-pro landing-accent-panel p-5 space-y-3">
-                  <h3 className="font-extrabold text-slate-900 text-sm">
+                <div className="rounded-3xl bg-[#14171f] border border-white/10 p-5 space-y-3">
+                  <h3 className="font-bold text-[#f4f1ea] text-sm">
                     {t('landing.ctaQuestion')}
                   </h3>
-                  <p className="text-xs font-medium text-slate-600 leading-relaxed">
+                  <p className="text-xs font-medium text-slate-400 leading-relaxed">
                     Buat akun gratis dengan Google atau email untuk menyimpan
                     riwayat belajar, jam immersion, dan target harian di cloud.
                   </p>
                   <div className="flex flex-wrap items-center gap-2">
                     <Link
                       to="/login?mode=signup"
-                      className="btn-crimson px-5 py-2.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5"
+                      className="rounded-full bg-[#2b44ff] hover:bg-[#2036d9] text-[#f4f1ea] px-5 py-2.5 text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
                     >
-                      Gabung & Buat Akun Gratis
+                      Gabung &amp; Buat Akun Gratis
                       <ArrowRight className="w-3.5 h-3.5" />
                     </Link>
                     <Link
                       to="/login"
-                      className="px-4 py-2.5 rounded-xl bg-white border border-slate-200 hover:border-rose-300 text-xs font-bold text-slate-700 shrink-0"
+                      className="px-4 py-2.5 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-xs font-bold text-[#f4f1ea] shrink-0 transition-colors"
                     >
                       Masuk
                     </Link>
                   </div>
 
-                  <div className="pt-2.5 border-t border-slate-200/60">
+                  <div className="pt-2.5 border-t border-white/10">
                     <a
                       href="https://discord.gg/9ZbwNtxe"
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#5865F2] hover:underline"
+                      className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#8ea1ff] hover:underline"
                     >
                       <svg viewBox="0 0 24 24" className="w-3.5 h-3.5" aria-hidden="true">
                         <path
@@ -1175,37 +1148,11 @@ export const LandingPage: React.FC = () => {
             </div>
           </section>
         </Reveal>
+        </div>
       </main>
 
-      <footer className="border-t border-slate-200 bg-white/90 py-8 px-4 sm:px-6 relative z-10">
-        <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs font-semibold text-slate-500">
-          <div className="flex items-center gap-2">
-            <PhiliaLogo className="w-6 h-6" withShadow={false} />
-            <span className="font-extrabold text-slate-900">
-              Philia Tracker
-            </span>
-            <span>• philiatracker.my.id</span>
-          </div>
-          <div className="flex flex-wrap items-center gap-5">
-            <a href="#kalkulator" className="hover:text-rose-600 transition">
-              {t('landing.navCalculator')}
-            </a>
-            <a href="#katalog" className="hover:text-rose-600 transition">
-              {t('landing.navCatalog')}
-            </a>
-            <Link to="/login" className="hover:text-rose-600 transition">
-              Masuk / Daftar
-            </Link>
-            <button
-              type="button"
-              onClick={handleOpenDashboard}
-              className="hover:text-rose-600 transition cursor-pointer"
-            >
-              Dashboard
-            </button>
-          </div>
-        </div>
-      </footer>
+      {/* 7. Full-Bleed Orange CTA + Dark Footer */}
+      <EditorialFooter onOpenDashboard={handleOpenDashboard} />
 
       {showAuthModal && (
         <div
@@ -1243,7 +1190,7 @@ export const LandingPage: React.FC = () => {
                   <span className="font-bold text-emerald-800 block">
                     Akun Aktif Saat Ini
                   </span>
-                  <span className="font-mono text-emerald-700 truncate block">
+                  <span className="font-medium text-emerald-700 truncate block">
                     {user.email}
                   </span>
                 </div>

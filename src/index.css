@@ -114,6 +114,7 @@
   html {
     font-family: 'Plus Jakarta Sans', 'Noto Sans JP', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     font-weight: 500;
+    font-feature-settings: "zero" 0;
     accent-color: var(--app-accent-primary, #38bdf8);
     background-color: #f8fafc;
     color: #0f172a;
@@ -125,9 +126,37 @@
 
   body {
     font-weight: 500;
+    font-feature-settings: "zero" 0;
     color: #0f172a;
     overflow-x: clip;
     overscroll-behavior-x: none;
+  }
+
+  ::selection {
+    background: rgba(56, 189, 248, 0.30);
+    color: #ffffff;
+  }
+
+  html[data-theme="light"] ::selection {
+    background: rgba(56, 189, 248, 0.28);
+    color: #0f172a;
+  }
+
+  html[data-theme="dark"] ::selection {
+    background: rgba(56, 189, 248, 0.30);
+    color: #ffffff;
+  }
+
+  .editorial-cream ::selection,
+  .editorial-cream::selection {
+    background: #ff4d1a;
+    color: #f4f1ea;
+  }
+
+  .editorial-orange ::selection,
+  .editorial-orange::selection {
+    background: #0e0f12;
+    color: #f4f1ea;
   }
 
   button,
@@ -139,9 +168,27 @@
     letter-spacing: -0.02em;
   }
 
-  .font-mono {
-    font-family: 'Plus Jakarta Sans', 'Noto Sans JP', system-ui, sans-serif;
+  .tabular-nums {
     font-variant-numeric: tabular-nums;
+    font-feature-settings: "zero" 0;
+  }
+
+  .font-display {
+    font-family: 'Anton', 'Plus Jakarta Sans', sans-serif;
+    font-weight: 400;
+    letter-spacing: 0.01em;
+    font-feature-settings: "zero" 0;
+  }
+
+  .font-editorial-body {
+    font-family: 'Inter', 'Plus Jakarta Sans', 'Noto Sans JP', system-ui, sans-serif;
+    font-feature-settings: "zero" 0;
+  }
+
+  .font-mono {
+    font-family: 'Inter', 'Plus Jakarta Sans', 'Noto Sans JP', system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "zero" 0;
     font-weight: 600;
   }
 
@@ -657,6 +704,74 @@ html[data-theme="dark"] #root header[data-no-glass="true"] {
   -webkit-backdrop-filter: none !important;
 }
 
+/* Scoped overrides khusus header & footer editorial landing page */
+html[data-theme="light"] #root header[data-editorial-header="true"],
+html[data-theme="dark"] #root header[data-editorial-header="true"] {
+  background-color: rgba(244, 241, 234, 0.96) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-color: rgba(14, 15, 18, 0.1) !important;
+  color: #0e0f12 !important;
+}
+
+html[data-theme="light"] #root footer[data-editorial-footer="true"],
+html[data-theme="dark"] #root footer[data-editorial-footer="true"] {
+  background-color: #0e0f12 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-color: rgba(244, 241, 234, 0.12) !important;
+  color: #f4f1ea !important;
+}
+
+/* Editorial nova-motion keyframes (transform & opacity only, 60fps) */
+@keyframes editorial-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes editorial-spin-rev {
+  from { transform: rotate(360deg); }
+  to { transform: rotate(0deg); }
+}
+
+@keyframes editorial-float {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, -10px, 0); }
+}
+
+@keyframes editorial-marquee-left {
+  0% { transform: translate3d(0, 0, 0); }
+  100% { transform: translate3d(-50%, 0, 0); }
+}
+
+@keyframes editorial-marquee-right {
+  0% { transform: translate3d(-50%, 0, 0); }
+  100% { transform: translate3d(0, 0, 0); }
+}
+
+@keyframes editorial-pulse-ring {
+  0% { transform: scale(0.75); opacity: 0.48; }
+  100% { transform: scale(1.25); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .editorial-anim-spin,
+  .editorial-anim-spin-rev,
+  .editorial-anim-float,
+  .editorial-anim-marquee-l,
+  .editorial-anim-marquee-r,
+  .editorial-anim-pulse {
+    animation: none !important;
+  }
+}
+
+.editorial-anim-spin { animation: editorial-spin 22s linear infinite; }
+.editorial-anim-spin-rev { animation: editorial-spin-rev 28s linear infinite; }
+.editorial-anim-float { animation: editorial-float 4.6s ease-in-out infinite; }
+.editorial-anim-marquee-l { animation: editorial-marquee-left 28s linear infinite; }
+.editorial-anim-marquee-r { animation: editorial-marquee-right 32s linear infinite; }
+.editorial-anim-pulse { animation: editorial-pulse-ring 4.5s ease-out infinite; }
+
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
@@ -771,7 +886,8 @@ html[data-theme="dark"] :is(#root, [data-mobile-bottom-nav="true"], [data-mobile
   color: var(--app-ink-primary, #f3f7fc) !important;
 }
 
-html[data-theme="dark"] :is(#root, [data-mobile-bottom-nav="true"], [data-mobile-drawer="true"]) .hover\:bg-rose-50:hover {
+html[data-theme="dark"] :is(#root, [data-mobile-bottom-nav="true"], [data-mobile-drawer="true"]) .hover\:bg-rose-50:hover,
+html[data-theme="dark"] :is(#root, [data-mobile-bottom-nav="true"], [data-mobile-drawer="true"]) .hover\:bg-rose-50\/50:hover {
   background-color: var(--app-accent-soft, rgba(56, 189, 248, 0.16)) !important;
   color: var(--app-accent-light, #7dd3fc) !important;
 }
