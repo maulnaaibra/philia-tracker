@@ -4,11 +4,11 @@ import type { YouTubeSearchResult } from './youtubeTranscript';
 const YT_TOKEN_KEY = 'philia_yt_oauth_token_v1';
 const YT_TOKEN_EXP_KEY = 'philia_yt_oauth_exp_v1';
 const YT_RETURN_FLAG_KEY = 'philia_yt_oauth_return_watch_v1';
-// Public Google OAuth 2.0 Web Client ID (project top-virtue-518615-m7).
+// Public Google OAuth 2.0 Web Client ID (current Philia Tracker OAuth client).
 // Client IDs are public identifiers for Google Identity Services popups;
-// Client Secret stays strictly on Supabase Auth / server side.
+// Client Secret stays strictly on Cloudflare Auth Worker / Supabase server side.
 const DEFAULT_GOOGLE_YOUTUBE_CLIENT_ID =
-  '451394348597-u33jll734u066tgh4c29e6995qmn520o.apps.googleusercontent.com';
+  '994708573078-tsipi35q347ehvb0iodfqhi11eih0t1p.apps.googleusercontent.com';
 
 const YT_OAUTH_STATE_PREFIX = 'philia_yt_oauth';
 const YT_OAUTH_MSG_TYPE = 'philia_yt_oauth_token';
