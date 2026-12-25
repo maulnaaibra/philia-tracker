@@ -153,11 +153,19 @@ export const LandingPage: React.FC = () => {
   const catalogSectionRef = useRef<HTMLElement>(null);
   const activityCardRef = useRef<HTMLDivElement>(null);
   const leaderboardRowElsRef = useRef<Map<string, HTMLAnchorElement>>(new Map());
+  const previewCardElsRef = useRef<Map<string, HTMLDivElement>>(new Map());
+  const catalogSlotElsRef = useRef<Map<number, HTMLElement>>(new Map());
 
   const [calcRevealed, setCalcRevealed] = useState(false);
   const [catalogInView, setCatalogInView] = useState(false);
   const [revealedLeaderboardRows, setRevealedLeaderboardRows] = useState<
     Record<string, number>
+  >({});
+  const [revealedPreviewCards, setRevealedPreviewCards] = useState<
+    Record<string, number>
+  >({});
+  const [revealedCatalogSlots, setRevealedCatalogSlots] = useState<
+    Record<number, number>
   >({});
   const [activityRevealed, setActivityRevealed] = useState(false);
   const [calcRevision, setCalcRevision] = useState(0);
@@ -196,10 +204,73 @@ export const LandingPage: React.FC = () => {
       cleanups.push(() => catIo.disconnect());
     }
 
+    if (previewCardElsRef.current.size > 0) {
+      const pvIo = new IntersectionObserver(
+        (entries) => {
+          const visibleEntries = entries
+            .filter((entry) => entry.isIntersecting)
+            .sort(
+              (a, b) =>
+                Number(a.target.getAttribute('data-pv-idx') || 0) -
+                Number(b.target.getAttribute('data-pv-idx') || 0)
+            );
+          if (visibleEntries.length === 0) return;
+
+          const updates: Record<string, number> = {};
+          visibleEntries.forEach((entry, batchIdx) => {
+            const id = entry.target.getAttribute('data-pv-id');
+            if (id) updates[id] = batchIdx * 95;
+            pvIo.unobserve(entry.target);
+          });
+
+          if (Object.keys(updates).length > 0) {
+            setRevealedPreviewCards((prev) => ({ ...prev, ...updates }));
+          }
+        },
+        { threshold: 0.15, rootMargin: '0px 0px -8% 0px' }
+      );
+      previewCardElsRef.current.forEach((el) => pvIo.observe(el));
+      cleanups.push(() => pvIo.disconnect());
+    }
+
     return () => {
       for (const fn of cleanups) fn();
     };
   }, []);
+
+  useEffect(() => {
+    if (catalogPreview.length === 0) return;
+
+    const slotIo = new IntersectionObserver(
+      (entries) => {
+        const visibleEntries = entries
+          .filter((entry) => entry.isIntersecting)
+          .sort(
+            (a, b) =>
+              Number(a.target.getAttribute('data-cat-slot') || 0) -
+              Number(b.target.getAttribute('data-cat-slot') || 0)
+          );
+        if (visibleEntries.length === 0) return;
+
+        const updates: Record<number, number> = {};
+        visibleEntries.forEach((entry, batchIdx) => {
+          const rawSlot = entry.target.getAttribute('data-cat-slot');
+          if (rawSlot !== null) {
+            updates[Number(rawSlot)] = batchIdx * 75;
+          }
+          slotIo.unobserve(entry.target);
+        });
+
+        if (Object.keys(updates).length > 0) {
+          setRevealedCatalogSlots((prev) => ({ ...prev, ...updates }));
+        }
+      },
+      { threshold: 0.15, rootMargin: '0px 0px -8% 0px' }
+    );
+
+    catalogSlotElsRef.current.forEach((el) => slotIo.observe(el));
+    return () => slotIo.disconnect();
+  }, [catalogPreview.length]);
 
   useEffect(() => {
     if (loadedCatalog.length === 0) return;
@@ -648,7 +719,7 @@ export const LandingPage: React.FC = () => {
       <main className="flex-1 w-full bg-[#07111c] text-white [color-scheme:dark] relative z-10">
         <div className="max-w-6xl w-full mx-auto px-4 sm:px-6 pt-16 pb-24 space-y-24">
         {/* Dashboard Preview */}
-        <section id="preview" className="animate-fade-up delay-2">
+        <section id="preview">
           <div className="rounded-3xl bg-[#0e1c2e] border border-sky-400/15 overflow-hidden shadow-2xl">
             <div className="px-4 py-3 bg-[#0b1623] border-b border-sky-400/15 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 shrink-0">
@@ -670,54 +741,131 @@ export const LandingPage: React.FC = () => {
 
             <div className="p-5 sm:p-7 space-y-5 bg-[#0b1623]/60">
               <div className="grid md:grid-cols-3 gap-4">
-                <div className="rounded-2xl bg-[#0e1c2e] border border-sky-400/15 p-4 space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                      Tahap Immersion
-                    </span>
-                    <span className="text-xs font-semibold tabular-nums text-sky-300">
-                      34.3 / 150 Jam
-                    </span>
-                  </div>
-                  <div className="text-2xl font-bold text-white">
-                    Tahap N5 · Dasar
-                  </div>
-                  <div className="h-2 rounded-full bg-white/10 overflow-hidden">
-                    <div className="h-full w-1/4 bg-gradient-to-r from-sky-500 to-cyan-300 rounded-full animate-bar" />
-                  </div>
-                  <div className="flex justify-between text-[11px] text-slate-400 tabular-nums">
-                    <span>Listening 19.8 jam</span>
-                    <span>Reading 14.5 jam</span>
-                  </div>
-                </div>
+                {(() => {
+                  const stageDelay = revealedPreviewCards.stage;
+                  const stageShown = stageDelay !== undefined;
+                  const streakDelay = revealedPreviewCards.streak;
+                  const streakShown = streakDelay !== undefined;
+                  const monthlyDelay = revealedPreviewCards.monthly;
+                  const monthlyShown = monthlyDelay !== undefined;
+                  return (
+                    <>
+                      <div
+                        ref={(el) => {
+                          if (el) previewCardElsRef.current.set('stage', el);
+                          else previewCardElsRef.current.delete('stage');
+                        }}
+                        data-pv-id="stage"
+                        data-pv-idx={0}
+                        style={{ transitionDelay: stageShown ? `${stageDelay}ms` : '0ms' }}
+                        className={`rounded-2xl bg-[#0e1c2e] border border-sky-400/15 p-4 space-y-3 will-change-[transform,opacity] transition-[transform,opacity] duration-[460ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:opacity-100 motion-reduce:translate-y-0 motion-reduce:transition-none ${
+                          stageShown ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-[14px]'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                            Tahap Immersion
+                          </span>
+                          <span className="text-xs font-semibold tabular-nums text-sky-300">
+                            34.3 / 150 Jam
+                          </span>
+                        </div>
+                        <div className="text-2xl font-bold text-white">
+                          Tahap N5 · Dasar
+                        </div>
+                        <div className="h-2 rounded-full bg-white/10 overflow-hidden">
+                          <div
+                            style={{
+                              transitionDelay: stageShown ? `${stageDelay + 180}ms` : '0ms',
+                            }}
+                            className={`h-full w-1/4 bg-gradient-to-r from-sky-500 to-cyan-300 rounded-full origin-left will-change-transform transition-transform duration-[560ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:scale-x-100 motion-reduce:transition-none ${
+                              stageShown ? 'scale-x-100' : 'scale-x-0'
+                            }`}
+                          />
+                        </div>
+                        <div className="flex justify-between text-[11px] text-slate-400 tabular-nums">
+                          <span>Listening 19.8 jam</span>
+                          <span>Reading 14.5 jam</span>
+                        </div>
+                      </div>
 
-                <div className="rounded-2xl bg-[#0e1c2e] border border-sky-400/15 p-4 flex flex-col justify-between">
-                  <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                    <span>Streak Aktif</span>
-                    <Flame className="w-4 h-4 text-sky-400" />
-                  </div>
-                  <div className="text-2xl font-bold tabular-nums text-sky-400 my-2">
-                    12 Hari
-                  </div>
-                  <p className="text-xs font-medium text-slate-400 tabular-nums">
-                    Rekor terbaik 24 hari • 34.3 jam total
-                  </p>
-                </div>
+                      <div
+                        ref={(el) => {
+                          if (el) previewCardElsRef.current.set('streak', el);
+                          else previewCardElsRef.current.delete('streak');
+                        }}
+                        data-pv-id="streak"
+                        data-pv-idx={1}
+                        style={{ transitionDelay: streakShown ? `${streakDelay}ms` : '0ms' }}
+                        className={`rounded-2xl bg-[#0e1c2e] border border-sky-400/15 p-4 flex flex-col justify-between will-change-[transform,opacity] transition-[transform,opacity] duration-[460ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:opacity-100 motion-reduce:translate-x-0 motion-reduce:translate-y-0 motion-reduce:transition-none ${
+                          streakShown
+                            ? 'opacity-100 translate-x-0 translate-y-0'
+                            : 'opacity-0 -translate-x-2 translate-y-3'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                          <span>Streak Aktif</span>
+                          <Flame
+                            style={{
+                              transitionDelay: streakShown ? `${streakDelay + 140}ms` : '0ms',
+                            }}
+                            className={`w-4 h-4 text-sky-400 transition-[transform,opacity] duration-[420ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:opacity-100 motion-reduce:scale-100 motion-reduce:translate-y-0 motion-reduce:transition-none ${
+                              streakShown
+                                ? 'opacity-100 scale-100 translate-y-0'
+                                : 'opacity-0 scale-75 translate-y-1'
+                            }`}
+                          />
+                        </div>
+                        <div className="text-2xl font-bold tabular-nums text-sky-400 my-2">
+                          12 Hari
+                        </div>
+                        <p className="text-xs font-medium text-slate-400 tabular-nums">
+                          Rekor terbaik 24 hari • 34.3 jam total
+                        </p>
+                      </div>
 
-                <div className="rounded-2xl bg-[#0e1c2e] border border-sky-400/15 p-4 flex flex-col justify-between">
-                  <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                    <span>Progres Bulan Ini</span>
-                    <span className="text-[11px] font-bold tabular-nums text-sky-400">
-                      ▲ +42%
-                    </span>
-                  </div>
-                  <div className="text-2xl font-bold tabular-nums text-white my-2">
-                    28.4 Jam
-                  </div>
-                  <p className="text-xs font-medium text-slate-400 tabular-nums">
-                    Listening 15.8j • Reading 11.4j • Rasio 2 : 3
-                  </p>
-                </div>
+                      <div
+                        ref={(el) => {
+                          if (el) previewCardElsRef.current.set('monthly', el);
+                          else previewCardElsRef.current.delete('monthly');
+                        }}
+                        data-pv-id="monthly"
+                        data-pv-idx={2}
+                        style={{ transitionDelay: monthlyShown ? `${monthlyDelay}ms` : '0ms' }}
+                        className={`rounded-2xl bg-[#0e1c2e] border border-sky-400/15 p-4 flex flex-col justify-between will-change-[transform,opacity] transition-[transform,opacity] duration-[460ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:opacity-100 motion-reduce:translate-y-0 motion-reduce:transition-none ${
+                          monthlyShown ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-[14px]'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                          <span>Progres Bulan Ini</span>
+                          <span
+                            style={{
+                              transitionDelay: monthlyShown ? `${monthlyDelay + 190}ms` : '0ms',
+                            }}
+                            className={`text-[11px] font-bold tabular-nums text-sky-400 inline-block transition-[transform,opacity] duration-[360ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:opacity-100 motion-reduce:translate-y-0 motion-reduce:transition-none ${
+                              monthlyShown ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-1.5'
+                            }`}
+                          >
+                            ▲ +42%
+                          </span>
+                        </div>
+                        <div
+                          style={{
+                            transitionDelay: monthlyShown ? `${monthlyDelay + 130}ms` : '0ms',
+                          }}
+                          className={`text-2xl font-bold tabular-nums text-white my-2 transition-[transform,opacity] duration-[380ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:opacity-100 motion-reduce:translate-y-0 motion-reduce:transition-none ${
+                            monthlyShown ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-2'
+                          }`}
+                        >
+                          28.4 Jam
+                        </div>
+                        <p className="text-xs font-medium text-slate-400 tabular-nums">
+                          Listening 15.8j • Reading 11.4j • Rasio 2 : 3
+                        </p>
+                      </div>
+                    </>
+                  );
+                })()}
               </div>
 
               <div className="grid sm:grid-cols-3 gap-3">
@@ -740,29 +888,47 @@ export const LandingPage: React.FC = () => {
                     label: 'Anki / Study',
                     stat: '4.1 jam • +140 kartu',
                   },
-                ].map((card) => (
-                  <div
-                    key={card.title}
-                    className="rounded-2xl bg-[#0e1c2e] hover:bg-white/[0.08] border border-sky-400/15 hover:border-sky-400/35 p-3 flex items-center gap-3 transition-colors group"
-                  >
-                    <MediaCover
-                      title={card.title}
-                      category={card.category}
-                      className="w-11 h-14 rounded-lg"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                        {card.label}
+                ].map((card, cardIdx) => {
+                  const id = `media-${cardIdx}`;
+                  const delay = revealedPreviewCards[id];
+                  const shown = delay !== undefined;
+                  return (
+                    <div
+                      key={card.title}
+                      ref={(el) => {
+                        if (el) previewCardElsRef.current.set(id, el);
+                        else previewCardElsRef.current.delete(id);
+                      }}
+                      data-pv-id={id}
+                      data-pv-idx={3 + cardIdx}
+                      style={{ transitionDelay: shown ? `${delay}ms` : '0ms' }}
+                      className={`rounded-2xl bg-[#0e1c2e] hover:bg-white/[0.08] border border-sky-400/15 hover:border-sky-400/35 p-3 flex items-center gap-3 will-change-[transform,opacity] transition-[transform,opacity,background-color,border-color] duration-[460ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:opacity-100 motion-reduce:translate-y-0 motion-reduce:transition-none group ${
+                        shown ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'
+                      }`}
+                    >
+                      <div className="w-11 h-14 rounded-lg shrink-0 overflow-hidden">
+                        <div className="w-full h-full transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-[1.03] motion-reduce:transition-none">
+                          <MediaCover
+                            title={card.title}
+                            category={card.category}
+                            className="w-11 h-14 rounded-lg"
+                          />
+                        </div>
                       </div>
-                      <div className="text-sm font-bold text-white truncate">
-                        {card.title}
-                      </div>
-                      <div className="text-[11px] font-medium tabular-nums text-slate-400">
-                        {card.stat}
+                      <div className="min-w-0 flex-1">
+                        <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                          {card.label}
+                        </div>
+                        <div className="text-sm font-bold text-white truncate">
+                          {card.title}
+                        </div>
+                        <div className="text-[11px] font-medium tabular-nums text-slate-400">
+                          {card.stat}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           </div>
@@ -1055,56 +1221,84 @@ export const LandingPage: React.FC = () => {
             </span>
           </div>
 
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {catalogPreview.map((item, previewIndex) => (
-              <article
-                key={`${catalogCycle}-${item.id}`}
-                style={{
-                  animationDelay: catalogSwapping ? '0ms' : `${previewIndex * 45}ms`,
-                  transitionDelay: catalogSwapping ? `${previewIndex * 22}ms` : '0ms',
-                }}
-                aria-label={`Preview ${item.title}`}
-                className={`rounded-2xl bg-[#0e1c2e] border border-sky-400/15 p-4 flex items-start gap-3.5 select-none pointer-events-none cursor-default ${
-                  catalogSwapping ? 'landing-preview-card-out' : 'landing-preview-card'
-                }`}
-              >
-                <MediaCover
-                  title={item.title}
-                  category={item.category}
-                  coverImage={item.coverImage}
-                  className="w-20 h-28 rounded-xl shrink-0"
-                />
-                <div className="min-w-0 flex-1 flex flex-col gap-1.5">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="px-2 py-0.5 rounded-md bg-sky-500/15 border border-sky-400/30 text-[10px] font-bold text-sky-300">
-                      {item.section}
-                    </span>
-                    <span className="px-2 py-0.5 rounded-md bg-[#0b1623] border border-sky-400/15 text-[10px] font-semibold text-slate-300">
-                      {item.difficultyTier}
-                    </span>
-                  </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {catalogPreview.map((item, previewIndex) => {
+              const slotDelay = revealedCatalogSlots[previewIndex];
+              const slotRevealed = slotDelay !== undefined;
+              const isDeckSwap = catalogCycle > 0 || catalogSwapping;
+              return (
+                <article
+                  key={`${catalogCycle}-${item.id}`}
+                  ref={(el) => {
+                    if (el) catalogSlotElsRef.current.set(previewIndex, el);
+                    else catalogSlotElsRef.current.delete(previewIndex);
+                  }}
+                  data-cat-slot={previewIndex}
+                  style={
+                    isDeckSwap
+                      ? {
+                          animationDelay: catalogSwapping
+                            ? '0ms'
+                            : `${previewIndex * 45}ms`,
+                          transitionDelay: catalogSwapping
+                            ? `${previewIndex * 30}ms`
+                            : '0ms',
+                        }
+                      : {
+                          transitionDelay: slotRevealed ? `${slotDelay}ms` : '0ms',
+                        }
+                  }
+                  aria-label={`Preview ${item.title}`}
+                  className={`min-w-0 overflow-hidden rounded-2xl bg-[#0e1c2e] border border-sky-400/15 p-4 flex items-start gap-3.5 select-none pointer-events-none cursor-default will-change-[transform,opacity] ${
+                    catalogSwapping
+                      ? 'landing-preview-card-out'
+                      : isDeckSwap
+                        ? 'landing-preview-card'
+                        : `transition-[transform,opacity] duration-[460ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:opacity-100 motion-reduce:translate-x-0 motion-reduce:translate-y-0 motion-reduce:transition-none ${
+                            slotRevealed
+                              ? 'opacity-100 translate-x-0 translate-y-0'
+                              : 'opacity-0 -translate-x-[10px] translate-y-[10px]'
+                          }`
+                  }`}
+                >
+                  <MediaCover
+                    title={item.title}
+                    category={item.category}
+                    coverImage={item.coverImage}
+                    className="w-20 h-28 rounded-xl shrink-0"
+                  />
+                  <div className="min-w-0 flex-1 overflow-hidden flex flex-col gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="px-2 py-0.5 rounded-md bg-sky-500/15 border border-sky-400/30 text-[10px] font-bold text-sky-300">
+                        {item.section}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-md bg-[#0b1623] border border-sky-400/15 text-[10px] font-semibold text-slate-300">
+                        {item.difficultyTier}
+                      </span>
+                    </div>
 
-                  <h3 className="text-sm font-bold text-white leading-snug line-clamp-2">
-                    {item.title}
-                  </h3>
+                    <h3 className="text-sm font-bold text-white leading-snug line-clamp-2">
+                      {item.title}
+                    </h3>
 
-                  {item.romajiTitle && (
-                    <p className="text-[11px] font-medium text-slate-400 truncate">
-                      {item.romajiTitle}
+                    {item.romajiTitle && (
+                      <p className="text-[11px] font-medium text-slate-400 truncate">
+                        {item.romajiTitle}
+                      </p>
+                    )}
+
+                    <p className="text-xs text-slate-400 leading-relaxed line-clamp-2">
+                      {item.description}
                     </p>
-                  )}
 
-                  <p className="text-xs text-slate-400 leading-relaxed line-clamp-2">
-                    {item.description}
-                  </p>
-
-                  <div className="pt-1 flex items-center gap-1 text-[11px] font-semibold text-slate-500">
-                    <Lock className="w-3 h-3 shrink-0" />
-                    <span>Tampilan preview</span>
+                    <div className="pt-1 flex items-center gap-1 text-[11px] font-semibold text-slate-500">
+                      <Lock className="w-3 h-3 shrink-0" />
+                      <span>Tampilan preview</span>
+                    </div>
                   </div>
-                </div>
-              </article>
-            ))}
+                </article>
+              );
+            })}
           </div>
 
           <div className="rounded-2xl bg-[#0e1c2e] border border-sky-400/15 p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
