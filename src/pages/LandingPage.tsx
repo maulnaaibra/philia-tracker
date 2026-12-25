@@ -748,7 +748,10 @@ export const LandingPage: React.FC = () => {
                     step={15}
                     value={calcMinutes}
                     onChange={(e) => setCalcMinutes(Number(e.target.value))}
-                    className="w-full accent-rose-600 cursor-pointer"
+                    style={{
+                      background: `linear-gradient(to right, var(--app-accent-primary, #a78bfa) 0%, var(--app-accent-primary, #a78bfa) ${((calcMinutes - 30) / (240 - 30)) * 100}%, rgba(148, 163, 184, 0.28) ${((calcMinutes - 30) / (240 - 30)) * 100}%, rgba(148, 163, 184, 0.28) 100%)`,
+                    }}
+                    className="landing-calc-slider w-full cursor-pointer"
                   />
                   <div className="flex flex-wrap gap-1.5">
                     {[45, 90, 120, 180].map((preset) => (
