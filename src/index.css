@@ -838,6 +838,35 @@ html[data-theme="dark"] #root footer[data-editorial-footer="true"] {
   100% { transform: translate3d(240%, 0, 0) skewX(-18deg); opacity: 0; }
 }
 
+/* Signature Editorial Motion System — cubic-bezier(0.19, 1, 0.22, 1) */
+@keyframes editorial-calc-settle {
+  0% { transform: translate3d(0, 6px, 0); opacity: 0.72; }
+  100% { transform: translate3d(0, 0, 0); opacity: 1; }
+}
+
+@keyframes editorial-calc-sweep {
+  0% { transform: translate3d(-130%, 0, 0) skewX(-20deg); opacity: 0; }
+  28% { opacity: 0.34; }
+  100% { transform: translate3d(250%, 0, 0) skewX(-20deg); opacity: 0; }
+}
+
+@keyframes editorial-num-tick {
+  0% { transform: translate3d(0, 6px, 0); opacity: 0.65; }
+  100% { transform: translate3d(0, 0, 0); opacity: 1; }
+}
+
+.editorial-calc-settle {
+  animation: editorial-calc-settle 340ms cubic-bezier(0.19, 1, 0.22, 1) both;
+}
+
+.editorial-calc-sweep {
+  animation: editorial-calc-sweep 580ms cubic-bezier(0.19, 1, 0.22, 1) both;
+}
+
+.editorial-num-tick {
+  animation: editorial-num-tick 260ms cubic-bezier(0.19, 1, 0.22, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .editorial-anim-spin,
   .editorial-anim-spin-rev,
@@ -859,7 +888,11 @@ html[data-theme="dark"] #root footer[data-editorial-footer="true"] {
   .editorial-anim-footer-philia,
   .editorial-anim-footer-tracker,
   .editorial-anim-footer-tagline,
-  .editorial-anim-tracker-sheen {
+  .editorial-anim-tracker-sheen,
+  .editorial-calc-settle,
+  .editorial-calc-sweep,
+  .editorial-num-tick,
+  .landing-preview-card {
     animation: none !important;
   }
   .editorial-anim-stair-bar {
@@ -872,16 +905,22 @@ html[data-theme="dark"] #root footer[data-editorial-footer="true"] {
   .editorial-anim-cta-word,
   .editorial-anim-footer-philia,
   .editorial-anim-footer-tracker,
-  .editorial-anim-footer-tagline {
+  .editorial-anim-footer-tagline,
+  .editorial-calc-settle,
+  .editorial-num-tick,
+  .landing-preview-card,
+  .landing-preview-card-out {
     transform: none !important;
     clip-path: none !important;
     letter-spacing: inherit !important;
     opacity: 1 !important;
+    transition: none !important;
   }
   .editorial-anim-cta-shimmer,
   .editorial-anim-cta-btn-halo,
   .editorial-anim-optical-flare,
-  .editorial-anim-tracker-sheen {
+  .editorial-anim-tracker-sheen,
+  .editorial-calc-sweep {
     opacity: 0 !important;
   }
 }
@@ -2551,13 +2590,20 @@ html[data-theme="light"][data-custom-card="true"] :is(#root, [data-mobile-bottom
   }
 }
 
-/* Animasi kartu cuplikan katalog landing */
+/* Animasi deck-swap kartu cuplikan katalog landing (cubic-bezier(0.19, 1, 0.22, 1)) */
 .landing-preview-card {
-  animation: landing-preview-in 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: landing-preview-in 380ms cubic-bezier(0.19, 1, 0.22, 1) both;
+  will-change: transform, opacity;
+}
+.landing-preview-card-out {
+  animation: none !important;
+  transform: translate3d(-10px, 0, 0);
+  opacity: 0;
+  transition: transform 220ms cubic-bezier(0.19, 1, 0.22, 1), opacity 200ms ease-out;
 }
 @keyframes landing-preview-in {
-  0% { opacity: 0; transform: translateY(14px) scale(0.97); }
-  100% { opacity: 1; transform: translateY(0) scale(1); }
+  0% { opacity: 0; transform: translate3d(10px, 0, 0); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0); }
 }
 
 /* Cegah konten melebar keluar layar (mobile) */

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
@@ -42,7 +42,6 @@ import { AnimatedNumber } from '../components/AnimatedNumber';
 import { GoogleSignInButton } from '../components/GoogleSignInButton';
 import { DiscordSignInButton } from '../components/DiscordSignInButton';
 import { MediaCover } from '../components/MediaCover';
-import { Reveal } from '../components/Reveal';
 import { UserAvatar } from '../components/UserAvatar';
 import { useAuth } from '../context/AuthContext';
 import { PhiliaLogo } from '../components/PhiliaLogo';
@@ -113,6 +112,29 @@ function pickLandingPreview(
   return picked;
 }
 
+const CALC_PRESETS = [45, 90, 120, 180] as const;
+
+function TickValue({ value }: { value: string }) {
+  const spanRef = useRef<HTMLSpanElement>(null);
+  const prevRef = useRef(value);
+
+  useEffect(() => {
+    if (prevRef.current === value) return;
+    prevRef.current = value;
+    const el = spanRef.current;
+    if (!el) return;
+    el.classList.remove('editorial-num-tick');
+    void el.offsetWidth;
+    el.classList.add('editorial-num-tick');
+  }, [value]);
+
+  return (
+    <span ref={spanRef} className="inline-block">
+      {value}
+    </span>
+  );
+}
+
 export const LandingPage: React.FC = () => {
   const { t } = useI18n();
   const { user, signOut } = useAuth();
@@ -125,23 +147,98 @@ export const LandingPage: React.FC = () => {
   const { items: loadedCatalog } = useCatalog<CatalogPreviewItem>();
   const [catalogPreview, setCatalogPreview] = useState<CatalogPreviewItem[]>([]);
   const [catalogCycle, setCatalogCycle] = useState(0);
+  const [catalogSwapping, setCatalogSwapping] = useState(false);
+
+  const calcSectionRef = useRef<HTMLElement>(null);
+  const catalogSectionRef = useRef<HTMLElement>(null);
+  const leaderboardCardRef = useRef<HTMLDivElement>(null);
+  const activityCardRef = useRef<HTMLDivElement>(null);
+
+  const [calcRevealed, setCalcRevealed] = useState(false);
+  const [catalogInView, setCatalogInView] = useState(false);
+  const [leaderboardRevealed, setLeaderboardRevealed] = useState(false);
+  const [activityRevealed, setActivityRevealed] = useState(false);
+  const [calcRevision, setCalcRevision] = useState(0);
+
+  useEffect(() => {
+    const cleanups: Array<() => void> = [];
+
+    const observeOnce = (
+      el: Element | null,
+      onEnter: () => void,
+      threshold = 0.14
+    ) => {
+      if (!el) return;
+      const io = new IntersectionObserver(
+        ([entry]) => {
+          if (entry?.isIntersecting) {
+            onEnter();
+            io.disconnect();
+          }
+        },
+        { threshold }
+      );
+      io.observe(el);
+      cleanups.push(() => io.disconnect());
+    };
+
+    observeOnce(calcSectionRef.current, () => setCalcRevealed(true), 0.15);
+    observeOnce(leaderboardCardRef.current, () => setLeaderboardRevealed(true), 0.12);
+    observeOnce(activityCardRef.current, () => setActivityRevealed(true), 0.12);
+
+    if (catalogSectionRef.current) {
+      const catIo = new IntersectionObserver(
+        ([entry]) => setCatalogInView(Boolean(entry?.isIntersecting)),
+        { threshold: 0.1 }
+      );
+      catIo.observe(catalogSectionRef.current);
+      cleanups.push(() => catIo.disconnect());
+    }
+
+    return () => {
+      for (const fn of cleanups) fn();
+    };
+  }, []);
 
   useEffect(() => {
     if (loadedCatalog.length === 0) return;
     setCatalogPreview((prev) =>
       prev.length > 0 ? prev : pickLandingPreview(loadedCatalog)
     );
-    const rotate = window.setInterval(() => {
-      setCatalogPreview((prev) =>
-        pickLandingPreview(
-          loadedCatalog,
-          new Set(prev.map((item) => item.id))
-        )
-      );
-      setCatalogCycle((c) => c + 1);
-    }, 5000);
-    return () => window.clearInterval(rotate);
   }, [loadedCatalog]);
+
+  useEffect(() => {
+    if (loadedCatalog.length === 0 || !catalogInView) return;
+    const reduced = Boolean(
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    );
+    let swapTimer = 0;
+
+    const rotate = window.setInterval(() => {
+      if (reduced) {
+        setCatalogPreview((prev) =>
+          pickLandingPreview(loadedCatalog, new Set(prev.map((item) => item.id)))
+        );
+        setCatalogCycle((c) => c + 1);
+        return;
+      }
+
+      setCatalogSwapping(true);
+      swapTimer = window.setTimeout(() => {
+        setCatalogPreview((prev) =>
+          pickLandingPreview(loadedCatalog, new Set(prev.map((item) => item.id)))
+        );
+        setCatalogCycle((c) => c + 1);
+        setCatalogSwapping(false);
+      }, 220);
+    }, 5000);
+
+    return () => {
+      window.clearInterval(rotate);
+      if (swapTimer) window.clearTimeout(swapTimer);
+      setCatalogSwapping(false);
+    };
+  }, [loadedCatalog, catalogInView]);
   const [isSignUp, setIsSignUp] = useState(false);
   const [loginMethod, setLoginMethod] = useState<'email' | 'phone'>('email');
   const [fullName, setFullName] = useState('');
@@ -627,324 +724,502 @@ export const LandingPage: React.FC = () => {
         </section>
 
         {/* Kalkulator Target & Estimasi JLPT Interaktif */}
-        <Reveal>
-          <section id="kalkulator" className="space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-              <div className="space-y-1.5">
-                <div className="inline-flex items-center gap-1.5 text-xs font-bold text-sky-400">
-                  <Calculator className="w-3.5 h-3.5" />
-                  SIMULASI RENCANA BELAJAR
-                </div>
-                <h2 className="text-2xl sm:text-3xl font-bold text-white">
-                  {t('landing.sectionCalculator')}
-                </h2>
-                <p className="text-sm font-medium text-slate-400">
-                  Atur durasi immersion harian untuk menghitung perkiraan waktu
-                  mencapai level JLPT tujuanmu.
-                </p>
+        <section id="kalkulator" ref={calcSectionRef} className="space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+            <div className="space-y-1.5">
+              <div className="inline-flex items-center gap-1.5 text-xs font-bold text-sky-400">
+                <Calculator className="w-3.5 h-3.5" />
+                SIMULASI RENCANA BELAJAR
               </div>
+              <h2 className="text-2xl sm:text-3xl font-bold text-white">
+                {t('landing.sectionCalculator')}
+              </h2>
+              <p className="text-sm font-medium text-slate-400">
+                Atur durasi immersion harian untuk menghitung perkiraan waktu
+                mencapai level JLPT tujuanmu.
+              </p>
             </div>
+          </div>
 
-            <div className="rounded-3xl bg-[#0e1c2e] border border-sky-400/15 p-6 sm:p-7 grid lg:grid-cols-12 gap-6 items-center">
-              <div className="lg:col-span-6 space-y-5">
-                <div className="space-y-2">
-                  <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400">
-                    1. Pilih Target Milestone JLPT
-                  </label>
-                  <div className="grid grid-cols-2 gap-2.5">
-                    {JLPT_MILESTONES.map((item) => {
-                      const active = item.code === selectedMilestoneCode;
-                      return (
-                        <button
-                          key={item.code}
-                          type="button"
-                          onClick={() => setSelectedMilestoneCode(item.code)}
-                          className={`p-3 rounded-xl text-left border transition-colors cursor-pointer ${
-                            active
-                              ? 'bg-sky-500/15 border-sky-400/40'
-                              : 'bg-[#0b1623] border-sky-400/15 hover:bg-white/[0.08] hover:border-sky-400/30'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span
-                              className={`text-sm font-bold ${
-                                active ? 'text-sky-300' : 'text-white'
-                              }`}
-                            >
-                              JLPT {item.code}
-                            </span>
-                            <span className="text-[11px] font-semibold tabular-nums text-slate-400">
-                              {item.hours.toLocaleString('id-ID')}j
-                            </span>
-                          </div>
-                          <div className="text-[11px] font-medium text-slate-400 mt-0.5 truncate">
-                            {item.subtitle}
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <label
-                      htmlFor="calc-daily-slider"
-                      className="text-xs font-semibold uppercase tracking-wider text-slate-400"
-                    >
-                      2. Komitmen Immersion Harian
-                    </label>
-                    <span className="text-sm font-semibold tabular-nums text-sky-300">
-                      {calcMinutes} menit / hari ({(calcMinutes / 60).toFixed(1)}{' '}
-                      jam)
-                    </span>
-                  </div>
-                  <input
-                    id="calc-daily-slider"
-                    type="range"
-                    min={30}
-                    max={240}
-                    step={15}
-                    value={calcMinutes}
-                    onChange={(e) => setCalcMinutes(Number(e.target.value))}
-                    style={{
-                      background: `linear-gradient(to right, #38bdf8 0%, #38bdf8 ${((calcMinutes - 30) / (240 - 30)) * 100}%, rgba(255, 255, 255, 0.16) ${((calcMinutes - 30) / (240 - 30)) * 100}%, rgba(255, 255, 255, 0.16) 100%)`,
-                    }}
-                    className="landing-calc-slider w-full cursor-pointer"
-                  />
-                  <div className="flex flex-wrap gap-1.5">
-                    {[45, 90, 120, 180].map((preset) => (
-                      <button
-                        key={preset}
-                        type="button"
-                        onClick={() => setCalcMinutes(preset)}
-                        className={`px-3 py-1 rounded-full text-xs font-semibold tabular-nums border transition-colors cursor-pointer ${
-                          calcMinutes === preset
-                            ? 'bg-sky-500/20 text-sky-200 border-sky-400/45'
-                            : 'bg-[#0b1623] text-slate-300 border-sky-400/15 hover:bg-white/[0.1]'
-                        }`}
-                      >
-                        {preset}m
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              <div className="lg:col-span-6 p-5 sm:p-6 rounded-2xl bg-[#0b1623] border border-sky-400/15 space-y-5">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                      Estimasi Tercapai
-                    </span>
-                    <div className="text-2xl sm:text-3xl font-bold text-white mt-0.5 tabular-nums">
-                      {calculatorResult.etaLabel}
-                    </div>
-                    <p className="text-xs font-medium text-slate-400 mt-1 tabular-nums">
-                      Sekitar{' '}
-                      <strong className="font-bold tabular-nums text-sky-300">
-                        <AnimatedNumber value={calculatorResult.daysNeeded} />{' '}
-                        hari
-                      </strong>{' '}
-                      ({calculatorResult.monthsNeeded} bulan) dengan{' '}
-                      {calcMinutes} mnt/hari.
-                    </p>
-                  </div>
-                  <div className="px-3 py-1.5 rounded-xl bg-sky-500/15 border border-sky-400/35 text-right shrink-0">
-                    <div className="text-[10px] font-semibold uppercase text-slate-300">
-                      Beban Mingguan
-                    </div>
-                    <div className="text-sm font-bold tabular-nums text-sky-300">
-                      <AnimatedNumber
-                        value={calculatorResult.weeklyHours}
-                        decimals={1}
-                        suffix=" jam/mgg"
+          <div className="rounded-3xl bg-[#0e1c2e] border border-sky-400/15 p-6 sm:p-7 grid lg:grid-cols-12 gap-6 items-center">
+            <div className="lg:col-span-6 space-y-5">
+              <div className="space-y-2">
+                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400">
+                  1. Pilih Target Milestone JLPT
+                </label>
+                {(() => {
+                  const selectedIdx = Math.max(
+                    0,
+                    JLPT_MILESTONES.findIndex((m) => m.code === selectedMilestoneCode)
+                  );
+                  const col = selectedIdx % 2;
+                  const row = Math.floor(selectedIdx / 2);
+                  return (
+                    <div className="relative grid grid-cols-2 gap-2.5">
+                      {/* Gliding active rail indicator (#38bdf8, GPU transform-only) */}
+                      <div
+                        aria-hidden="true"
+                        style={{
+                          width: 'calc((100% - 0.625rem) / 2)',
+                          height: 'calc((100% - 0.625rem) / 2)',
+                          transform: `translate3d(calc(${col} * (100% + 0.625rem)), calc(${row} * (100% + 0.625rem)), 0)`,
+                        }}
+                        className="pointer-events-none absolute top-0 left-0 z-10 rounded-xl border-[1.5px] border-sky-400 bg-sky-500/12 shadow-[inset_0_1px_0_rgba(56,189,248,0.35)] transition-transform duration-[340ms] ease-[cubic-bezier(0.19,1,0.22,1)] motion-reduce:transition-none will-change-transform"
                       />
+                      {JLPT_MILESTONES.map((item, idx) => {
+                        const active = item.code === selectedMilestoneCode;
+                        return (
+                          <button
+                            key={item.code}
+                            type="button"
+                            onClick={() => {
+                              if (item.code !== selectedMilestoneCode) {
+                                setSelectedMilestoneCode(item.code);
+                                setCalcRevision((r) => r + 1);
+                              }
+                            }}
+                            style={{
+                              transitionDelay: calcRevealed ? `${idx * 40}ms` : '0ms',
+                            }}
+                            className={`relative z-20 p-3 rounded-xl text-left border transition-[transform,opacity,background-color,border-color] duration-[420ms] ease-[cubic-bezier(0.19,1,0.22,1)] motion-reduce:transition-none cursor-pointer ${
+                              calcRevealed
+                                ? 'opacity-100 translate-y-0'
+                                : 'opacity-0 translate-y-2.5'
+                            } ${
+                              active
+                                ? 'bg-transparent border-transparent'
+                                : 'bg-[#0b1623] border-sky-400/15 hover:bg-white/[0.06] hover:border-sky-400/30'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span
+                                className={`text-sm font-bold transition-colors duration-200 ${
+                                  active ? 'text-sky-300' : 'text-white'
+                                }`}
+                              >
+                                JLPT {item.code}
+                              </span>
+                              <span className="text-[11px] font-semibold tabular-nums text-slate-400">
+                                {item.hours.toLocaleString('id-ID')}j
+                              </span>
+                            </div>
+                            <div className="text-[11px] font-medium text-slate-400 mt-0.5 truncate">
+                              {item.subtitle}
+                            </div>
+                          </button>
+                        );
+                      })}
                     </div>
-                  </div>
-                </div>
+                  );
+                })()}
+              </div>
 
-                <div className="grid grid-cols-3 gap-2.5">
-                  <div className="p-3 rounded-xl bg-[#0e1c2e] border border-sky-400/15">
-                    <div className="text-[11px] font-medium text-slate-400">
-                      Anime
-                    </div>
-                    <div className="text-base font-bold tabular-nums text-white mt-0.5">
-                      ~
-                      <AnimatedNumber value={calculatorResult.animeEpisodes} />
-                    </div>
-                    <div className="text-[10px] font-medium text-slate-500">
-                      episode
-                    </div>
-                  </div>
-                  <div className="p-3 rounded-xl bg-[#0e1c2e] border border-sky-400/15">
-                    <div className="text-[11px] font-medium text-slate-400">
-                      Manga
-                    </div>
-                    <div className="text-base font-bold tabular-nums text-white mt-0.5">
-                      ~
-                      <AnimatedNumber value={calculatorResult.mangaVolumes} />
-                    </div>
-                    <div className="text-[10px] font-medium text-slate-500">
-                      volume
-                    </div>
-                  </div>
-                  <div className="p-3 rounded-xl bg-[#0e1c2e] border border-sky-400/15">
-                    <div className="text-[11px] font-medium text-slate-400">
-                      Anki Mining
-                    </div>
-                    <div className="text-base font-bold tabular-nums text-white mt-0.5">
-                      ~
-                      <AnimatedNumber value={calculatorResult.estimatedCards} />
-                    </div>
-                    <div className="text-[10px] font-medium text-slate-500">
-                      kartu kosakata
-                    </div>
-                  </div>
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="calc-daily-slider"
+                    className="text-xs font-semibold uppercase tracking-wider text-slate-400"
+                  >
+                    2. Komitmen Immersion Harian
+                  </label>
+                  <span className="text-sm font-semibold tabular-nums text-sky-300">
+                    {calcMinutes} menit / hari ({(calcMinutes / 60).toFixed(1)}{' '}
+                    jam)
+                  </span>
                 </div>
-
-                <button
-                  type="button"
-                  onClick={handleApplyCalculatorGoal}
-                  className="w-full py-3 rounded-full bg-sky-500 hover:bg-sky-400 text-[#06131f] text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
-                >
-                  Terapkan Target {calcMinutes} mnt/hari ke Dashboard
-                  <ArrowRight className="w-4 h-4" />
-                </button>
+                <input
+                  id="calc-daily-slider"
+                  type="range"
+                  min={30}
+                  max={240}
+                  step={15}
+                  value={calcMinutes}
+                  onChange={(e) => {
+                    const next = Number(e.target.value);
+                    setCalcMinutes(next);
+                    setCalcRevision((r) => r + 1);
+                  }}
+                  style={{
+                    background: `linear-gradient(to right, #38bdf8 0%, #38bdf8 ${((calcMinutes - 30) / (240 - 30)) * 100}%, rgba(255, 255, 255, 0.16) ${((calcMinutes - 30) / (240 - 30)) * 100}%, rgba(255, 255, 255, 0.16) 100%)`,
+                  }}
+                  className="landing-calc-slider w-full cursor-pointer"
+                />
+                {(() => {
+                  const presetIdx = CALC_PRESETS.indexOf(
+                    calcMinutes as (typeof CALC_PRESETS)[number]
+                  );
+                  return (
+                    <div className="relative inline-flex items-center gap-1.5">
+                      <span
+                        aria-hidden="true"
+                        style={{
+                          transform:
+                            presetIdx >= 0
+                              ? `translate3d(calc(${presetIdx} * (100% + 0.375rem)), 0, 0)`
+                              : 'translate3d(0, 0, 0)',
+                          opacity: presetIdx >= 0 ? 1 : 0,
+                        }}
+                        className="pointer-events-none absolute top-0 left-0 z-10 h-full w-14 rounded-full border border-sky-400 bg-sky-500/20 transition-[transform,opacity] duration-[300ms] ease-[cubic-bezier(0.19,1,0.22,1)] motion-reduce:transition-none will-change-transform"
+                      />
+                      {CALC_PRESETS.map((preset) => {
+                        const active = calcMinutes === preset;
+                        return (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() => {
+                              if (calcMinutes !== preset) {
+                                setCalcMinutes(preset);
+                                setCalcRevision((r) => r + 1);
+                              }
+                            }}
+                            className={`relative z-20 w-14 py-1 rounded-full text-xs font-semibold tabular-nums text-center border transition-colors cursor-pointer ${
+                              active
+                                ? 'bg-transparent text-sky-200 border-transparent'
+                                : 'bg-[#0b1623] text-slate-300 border-sky-400/15 hover:bg-white/[0.1]'
+                            }`}
+                          >
+                            {preset}m
+                          </button>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
               </div>
             </div>
-          </section>
-        </Reveal>
 
-        {/* Display-Only 6-Card Catalog Showcase */}
-        <Reveal>
-          <section id="katalog" className="space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-              <div className="space-y-1.5">
-                <div className="inline-flex items-center gap-1.5 text-xs font-bold text-sky-400">
-                  <Compass className="w-3.5 h-3.5" />
-                  PREVIEW KATALOG MEDIA
-                </div>
-                <h2 className="text-2xl sm:text-3xl font-bold text-white">
-                  {t('landing.sectionCatalog', { count: CATALOG_TOTAL.toLocaleString('id-ID') })}
-                </h2>
-                <p className="text-sm font-medium text-slate-400">
-                  Berikut 6 contoh acak (berganti tiap 5 detik) dari Novel, Anime, Manga,
-                  Visual Novel, Drama TV hingga Podcast. Masuk ke akun untuk
-                  mencari, membaca dengan Philia, dan mencatat progres.
-                </p>
-              </div>
-              <span className="self-start sm:self-auto px-3 py-1 rounded-full bg-[#0e1c2e] border border-sky-400/15 text-[11px] font-semibold text-slate-300 inline-flex items-center gap-1.5 shrink-0">
-                <Lock className="w-3 h-3 text-sky-400" />
-                Hanya Tampilan Preview (6 acak)
-              </span>
-            </div>
+            <div className="relative overflow-hidden lg:col-span-6 p-5 sm:p-6 rounded-2xl bg-[#0b1623] border border-sky-400/15 space-y-5">
+              {/* One-shot diagonal light-sweep when calculator values change */}
+              {calcRevision > 0 && (
+                <span
+                  key={`sweep-${calcRevision}`}
+                  aria-hidden="true"
+                  className="editorial-calc-sweep pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-[linear-gradient(90deg,transparent_0%,rgba(56,189,248,0.24)_50%,transparent_100%)] will-change-transform"
+                />
+              )}
 
-            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {catalogPreview.map((item, previewIndex) => (
-                <article
-                  key={`${catalogCycle}-${item.id}`}
-                  style={{ animationDelay: `${previewIndex * 55}ms` }}
-                  aria-label={`Preview ${item.title}`}
-                  className="rounded-2xl bg-[#0e1c2e] border border-sky-400/15 landing-preview-card p-4 flex items-start gap-3.5 select-none pointer-events-none cursor-default"
-                >
-                  <MediaCover
-                    title={item.title}
-                    category={item.category}
-                    coverImage={item.coverImage}
-                    className="w-20 h-28 rounded-xl shrink-0"
-                  />
-                  <div className="min-w-0 flex-1 flex flex-col gap-1.5">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="px-2 py-0.5 rounded-md bg-sky-500/15 border border-sky-400/30 text-[10px] font-bold text-sky-300">
-                        {item.section}
-                      </span>
-                      <span className="px-2 py-0.5 rounded-md bg-[#0b1623] border border-sky-400/15 text-[10px] font-semibold text-slate-300">
-                        {item.difficultyTier}
-                      </span>
-                    </div>
-
-                    <h3 className="text-sm font-bold text-white leading-snug line-clamp-2">
-                      {item.title}
-                    </h3>
-
-                    {item.romajiTitle && (
-                      <p className="text-[11px] font-medium text-slate-400 truncate">
-                        {item.romajiTitle}
-                      </p>
-                    )}
-
-                    <p className="text-xs text-slate-400 leading-relaxed line-clamp-2">
-                      {item.description}
-                    </p>
-
-                    <div className="pt-1 flex items-center gap-1 text-[11px] font-semibold text-slate-500">
-                      <Lock className="w-3 h-3 shrink-0" />
-                      <span>Tampilan preview</span>
-                    </div>
+              <div
+                key={calcRevision > 0 ? `settle-${calcRevision}` : 'settle-init'}
+                className={`relative z-10 flex items-start justify-between gap-3 ${
+                  calcRevision > 0 ? 'editorial-calc-settle' : ''
+                }`}
+              >
+                <div>
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    Estimasi Tercapai
+                  </span>
+                  <div className="text-2xl sm:text-3xl font-bold text-white mt-0.5 tabular-nums">
+                    {calculatorResult.etaLabel}
                   </div>
-                </article>
-              ))}
-            </div>
-
-            <div className="rounded-2xl bg-[#0e1c2e] border border-sky-400/15 p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-              <div className="space-y-1">
-                <div className="text-sm font-bold text-white tabular-nums">
-                  Ingin membuka seluruh {CATALOG_TOTAL.toLocaleString('id-ID')}+ katalog &amp; Reader Novel Philia?
+                  <p className="text-xs font-medium text-slate-400 mt-1 tabular-nums">
+                    Sekitar{' '}
+                    <strong className="font-bold tabular-nums text-sky-300">
+                      <AnimatedNumber value={calculatorResult.daysNeeded} />{' '}
+                      hari
+                    </strong>{' '}
+                    ({calculatorResult.monthsNeeded} bulan) dengan{' '}
+                    {calcMinutes} mnt/hari.
+                  </p>
                 </div>
-                <p className="text-xs font-medium text-slate-400">
-                  Pencarian penuh, filter JLPT, simpan ke Daftar Saya, dan tombol
-                  baca langsung tersedia eksklusif di dalam Dashboard setelah login.
-                </p>
+                <div className="px-3 py-1.5 rounded-xl bg-sky-500/15 border border-sky-400/35 text-right shrink-0">
+                  <div className="text-[10px] font-semibold uppercase text-slate-300">
+                    Beban Mingguan
+                  </div>
+                  <div className="text-sm font-bold tabular-nums text-sky-300">
+                    <AnimatedNumber
+                      value={calculatorResult.weeklyHours}
+                      decimals={1}
+                      suffix=" jam/mgg"
+                    />
+                  </div>
+                </div>
               </div>
+
+              <div className="relative z-10 grid grid-cols-3 gap-2.5">
+                <div className="p-3 rounded-xl bg-[#0e1c2e] border border-sky-400/15">
+                  <div className="text-[11px] font-medium text-slate-400">
+                    Anime
+                  </div>
+                  <div className="text-base font-bold tabular-nums text-white mt-0.5">
+                    ~
+                    <AnimatedNumber value={calculatorResult.animeEpisodes} />
+                  </div>
+                  <div className="text-[10px] font-medium text-slate-500">
+                    episode
+                  </div>
+                </div>
+                <div className="p-3 rounded-xl bg-[#0e1c2e] border border-sky-400/15">
+                  <div className="text-[11px] font-medium text-slate-400">
+                    Manga
+                  </div>
+                  <div className="text-base font-bold tabular-nums text-white mt-0.5">
+                    ~
+                    <AnimatedNumber value={calculatorResult.mangaVolumes} />
+                  </div>
+                  <div className="text-[10px] font-medium text-slate-500">
+                    volume
+                  </div>
+                </div>
+                <div className="p-3 rounded-xl bg-[#0e1c2e] border border-sky-400/15">
+                  <div className="text-[11px] font-medium text-slate-400">
+                    Anki Mining
+                  </div>
+                  <div className="text-base font-bold tabular-nums text-white mt-0.5">
+                    ~
+                    <AnimatedNumber value={calculatorResult.estimatedCards} />
+                  </div>
+                  <div className="text-[10px] font-medium text-slate-500">
+                    kartu kosakata
+                  </div>
+                </div>
+              </div>
+
               <button
                 type="button"
-                onClick={handleOpenCatalog}
-                className="rounded-full bg-sky-500 hover:bg-sky-400 text-[#06131f] px-5 py-2.5 text-xs font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors"
+                onClick={handleApplyCalculatorGoal}
+                className="relative z-10 w-full py-3 rounded-full bg-sky-500 hover:bg-sky-400 text-[#06131f] text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
               >
-                <span>
-                  {isCloudLoggedIn
-                    ? 'Buka Katalog di Dashboard'
-                    : 'Masuk untuk Buka Katalog Lengkap'}
-                </span>
+                Terapkan Target {calcMinutes} mnt/hari ke Dashboard
                 <ArrowRight className="w-4 h-4" />
               </button>
             </div>
-          </section>
-        </Reveal>
+          </div>
+        </section>
 
-        {/* Peringkat & Aktivitas Komunitas */}
-        <Reveal>
-          <section id="komunitas" className="space-y-6">
+        {/* Display-Only 6-Card Catalog Showcase (Rhythmic Deck Swap) */}
+        <section id="katalog" ref={catalogSectionRef} className="space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
             <div className="space-y-1.5">
               <div className="inline-flex items-center gap-1.5 text-xs font-bold text-sky-400">
-                <Users className="w-3.5 h-3.5" />
-                BELAJAR BERSAMA KOMUNITAS
+                <Compass className="w-3.5 h-3.5" />
+                PREVIEW KATALOG MEDIA
               </div>
               <h2 className="text-2xl sm:text-3xl font-bold text-white">
-                {t('landing.sectionCommunity')}
+                {t('landing.sectionCatalog', { count: CATALOG_TOTAL.toLocaleString('id-ID') })}
               </h2>
               <p className="text-sm font-medium text-slate-400">
-                Pantau progres konsistensi mingguan dan bergabunglah dengan
-                pelajar immersion lainnya.
+                Berikut 6 contoh acak (berganti tiap 5 detik) dari Novel, Anime, Manga,
+                Visual Novel, Drama TV hingga Podcast. Masuk ke akun untuk
+                mencari, membaca dengan Philia, dan mencatat progres.
               </p>
             </div>
+            <span className="self-start sm:self-auto px-3 py-1 rounded-full bg-[#0e1c2e] border border-sky-400/15 text-[11px] font-semibold text-slate-300 inline-flex items-center gap-1.5 shrink-0">
+              <Lock className="w-3 h-3 text-sky-400" />
+              Hanya Tampilan Preview (6 acak)
+            </span>
+          </div>
 
-            <div className="grid lg:grid-cols-12 gap-5">
-              <div className="lg:col-span-7 rounded-2xl bg-[#0e1c2e] border border-sky-400/20 overflow-hidden p-4 sm:p-6 space-y-4">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <Trophy className="w-4 h-4 text-sky-400 shrink-0" />
-                    <h3 className="font-bold text-white text-sm truncate">
-                      {t('landing.topLearners')}
-                    </h3>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {catalogPreview.map((item, previewIndex) => (
+              <article
+                key={`${catalogCycle}-${item.id}`}
+                style={{
+                  animationDelay: catalogSwapping ? '0ms' : `${previewIndex * 45}ms`,
+                  transitionDelay: catalogSwapping ? `${previewIndex * 22}ms` : '0ms',
+                }}
+                aria-label={`Preview ${item.title}`}
+                className={`rounded-2xl bg-[#0e1c2e] border border-sky-400/15 p-4 flex items-start gap-3.5 select-none pointer-events-none cursor-default ${
+                  catalogSwapping ? 'landing-preview-card-out' : 'landing-preview-card'
+                }`}
+              >
+                <MediaCover
+                  title={item.title}
+                  category={item.category}
+                  coverImage={item.coverImage}
+                  className="w-20 h-28 rounded-xl shrink-0"
+                />
+                <div className="min-w-0 flex-1 flex flex-col gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="px-2 py-0.5 rounded-md bg-sky-500/15 border border-sky-400/30 text-[10px] font-bold text-sky-300">
+                      {item.section}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-md bg-[#0b1623] border border-sky-400/15 text-[10px] font-semibold text-slate-300">
+                      {item.difficultyTier}
+                    </span>
                   </div>
-                  <span className="text-[11px] font-medium text-slate-400 shrink-0">
-                    Total Jam &amp; Streak
-                  </span>
+
+                  <h3 className="text-sm font-bold text-white leading-snug line-clamp-2">
+                    {item.title}
+                  </h3>
+
+                  {item.romajiTitle && (
+                    <p className="text-[11px] font-medium text-slate-400 truncate">
+                      {item.romajiTitle}
+                    </p>
+                  )}
+
+                  <p className="text-xs text-slate-400 leading-relaxed line-clamp-2">
+                    {item.description}
+                  </p>
+
+                  <div className="pt-1 flex items-center gap-1 text-[11px] font-semibold text-slate-500">
+                    <Lock className="w-3 h-3 shrink-0" />
+                    <span>Tampilan preview</span>
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+
+          <div className="rounded-2xl bg-[#0e1c2e] border border-sky-400/15 p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <div className="text-sm font-bold text-white tabular-nums">
+                Ingin membuka seluruh {CATALOG_TOTAL.toLocaleString('id-ID')}+ katalog &amp; Reader Novel Philia?
+              </div>
+              <p className="text-xs font-medium text-slate-400">
+                Pencarian penuh, filter JLPT, simpan ke Daftar Saya, dan tombol
+                baca langsung tersedia eksklusif di dalam Dashboard setelah login.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleOpenCatalog}
+              className="rounded-full bg-sky-500 hover:bg-sky-400 text-[#06131f] px-5 py-2.5 text-xs font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors"
+            >
+              <span>
+                {isCloudLoggedIn
+                  ? 'Buka Katalog di Dashboard'
+                  : 'Masuk untuk Buka Katalog Lengkap'}
+              </span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
+        </section>
+
+        {/* Peringkat & Aktivitas Komunitas */}
+        <section id="komunitas" className="space-y-6">
+          <div className="space-y-1.5">
+            <div className="inline-flex items-center gap-1.5 text-xs font-bold text-sky-400">
+              <Users className="w-3.5 h-3.5" />
+              BELAJAR BERSAMA KOMUNITAS
+            </div>
+            <h2 className="text-2xl sm:text-3xl font-bold text-white">
+              {t('landing.sectionCommunity')}
+            </h2>
+            <p className="text-sm font-medium text-slate-400">
+              Pantau progres konsistensi mingguan dan bergabunglah dengan
+              pelajar immersion lainnya.
+            </p>
+          </div>
+
+          <div className="grid lg:grid-cols-12 gap-5">
+            <div
+              ref={leaderboardCardRef}
+              className="lg:col-span-7 rounded-2xl bg-[#0e1c2e] border border-sky-400/20 overflow-hidden p-4 sm:p-6 space-y-4"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Trophy className="w-4 h-4 text-sky-400 shrink-0" />
+                  <h3 className="font-bold text-white text-sm truncate">
+                    {t('landing.topLearners')}
+                  </h3>
+                </div>
+                <span className="text-[11px] font-medium text-slate-400 shrink-0">
+                  Total Jam &amp; Streak
+                </span>
+              </div>
+
+              {loadingCommunity && leaderboard.length === 0 ? (
+                <div className="space-y-2.5">
+                  {[1, 2, 3].map((i) => (
+                    <div
+                      key={i}
+                      className="h-14 rounded-xl bg-white/[0.06] animate-pulse"
+                    />
+                  ))}
+                </div>
+              ) : leaderboard.length === 0 ? (
+                <div className="p-6 text-center text-xs text-slate-400 bg-[#0b1623] rounded-xl border border-sky-400/15">
+                  Belum ada pelajar publik tercatat. Daftar atau masuk untuk
+                  menampilkan progresmu di peringkat komunitas.
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {leaderboard.map((member, idx) => {
+                    const isCurrentUser = Boolean(user?.id && user.id === member.id);
+                    const isTopOne = idx === 0;
+                    return (
+                      <Link
+                        key={member.id}
+                        to={`/u/${encodeURIComponent(member.username || member.id)}`}
+                        style={{
+                          transitionDelay: leaderboardRevealed ? `${idx * 40}ms` : '0ms',
+                        }}
+                        className={`py-2.5 sm:py-3 px-3 rounded-xl border flex items-center justify-between gap-2.5 sm:gap-3 transition-[transform,opacity,background-color,border-color] duration-[420ms] ease-[cubic-bezier(0.19,1,0.22,1)] motion-reduce:transition-none overflow-hidden focus-visible:outline-none focus-visible:bg-sky-500/15 focus-visible:border-sky-400/35 ${
+                          leaderboardRevealed
+                            ? 'opacity-100 translate-x-0'
+                            : 'opacity-0 -translate-x-3'
+                        } ${
+                          isCurrentUser
+                            ? 'bg-sky-500/15 border-sky-400/40'
+                            : isTopOne
+                              ? 'bg-[#0b1929]/80 border-sky-400/35 shadow-[inset_0_1px_0_rgba(56,189,248,0.45),inset_2px_0_0_rgba(56,189,248,0.7)] hover:bg-sky-500/15 hover:border-sky-400/45'
+                              : 'bg-[#0b1929]/60 border-sky-400/15 hover:bg-sky-500/15 hover:border-sky-400/35'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1 overflow-hidden">
+                          <span
+                            className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold tabular-nums shrink-0 ${
+                              idx === 0
+                                ? 'bg-sky-400 text-[#07111c]'
+                                : idx <= 2
+                                  ? 'bg-sky-500/20 text-sky-200 border border-sky-400/35'
+                                  : 'bg-white/[0.08] text-slate-300'
+                            }`}
+                          >
+                            #{idx + 1}
+                          </span>
+                          <UserAvatar
+                            name={member.name}
+                            avatarUrl={member.avatarUrl}
+                            sizeClass="w-9 h-9 sm:w-10 sm:h-10 shrink-0"
+                          />
+                          <div className="min-w-0 flex-1 overflow-hidden">
+                            <div className="font-semibold text-sm text-white flex items-center gap-1.5 min-w-0">
+                              <span className="truncate">{member.name}</span>
+                              {member.stageCode && (
+                                <span className="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-400/35 text-[10px] font-bold tabular-nums text-sky-300 shrink-0">
+                                  {member.stageCode}
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[11px] font-medium text-slate-400 truncate">
+                              @{member.username || 'learner'} • {member.rankTitle} •{' '}
+                              {member.favoriteMedia}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="shrink-0 text-right pl-1">
+                          <div className="text-xs sm:text-sm font-bold tabular-nums text-white whitespace-nowrap">
+                            <TickValue value={`${member.totalHours.toLocaleString('id-ID')} j`} />
+                          </div>
+                          <div className="text-[11px] font-semibold tabular-nums text-sky-300 inline-flex items-center justify-end gap-1 whitespace-nowrap">
+                            <Flame className="w-3 h-3 text-sky-400 shrink-0" />
+                            <TickValue value={`${member.streak}h`} />
+                          </div>
+                        </div>
+                      </Link>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div className="lg:col-span-5 flex flex-col gap-4">
+              <div
+                ref={activityCardRef}
+                className="rounded-2xl bg-[#0e1c2e] border border-sky-400/20 overflow-hidden p-4 sm:p-5 space-y-3.5 flex-1"
+              >
+                <div className="flex items-center gap-2">
+                  <BookOpen className="w-4 h-4 text-sky-400 shrink-0" />
+                  <h3 className="font-bold text-white text-sm">
+                    {t('landing.recentActivity')}
+                  </h3>
                 </div>
 
-                {loadingCommunity && leaderboard.length === 0 ? (
+                {loadingCommunity && activityFeed.length === 0 ? (
                   <div className="space-y-2.5">
                     {[1, 2, 3].map((i) => (
                       <div
@@ -953,183 +1228,111 @@ export const LandingPage: React.FC = () => {
                       />
                     ))}
                   </div>
-                ) : leaderboard.length === 0 ? (
-                  <div className="p-6 text-center text-xs text-slate-400 bg-[#0b1623] rounded-xl border border-sky-400/15">
-                    Belum ada pelajar publik tercatat. Daftar atau masuk untuk
-                    menampilkan progresmu di peringkat komunitas.
+                ) : activityFeed.length === 0 ? (
+                  <div className="p-5 text-center text-xs text-slate-400 bg-[#0b1623] rounded-xl border border-sky-400/15">
+                    Belum ada catatan sesi terbaru dari komunitas.
                   </div>
                 ) : (
-                  <div className="space-y-2">
-                    {leaderboard.map((member, idx) => {
-                      const isCurrentUser = Boolean(user?.id && user.id === member.id);
-                      return (
-                        <Link
-                          key={member.id}
-                          to={`/u/${encodeURIComponent(member.username || member.id)}`}
-                          className={`py-2.5 sm:py-3 px-3 rounded-xl border flex items-center justify-between gap-2.5 sm:gap-3 transition-colors overflow-hidden focus-visible:outline-none focus-visible:bg-sky-500/15 focus-visible:border-sky-400/35 ${
-                            isCurrentUser
-                              ? 'bg-sky-500/15 border-sky-400/40'
-                              : 'bg-[#0b1929]/60 border-sky-400/15 hover:bg-sky-500/15 hover:border-sky-400/35'
-                          }`}
-                        >
-                          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1 overflow-hidden">
-                            <span
-                              className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold tabular-nums shrink-0 ${
-                                idx === 0
-                                  ? 'bg-sky-400 text-[#07111c]'
-                                  : idx <= 2
-                                    ? 'bg-sky-500/20 text-sky-200 border border-sky-400/35'
-                                    : 'bg-white/[0.08] text-slate-300'
-                              }`}
-                            >
-                              #{idx + 1}
-                            </span>
-                            <UserAvatar
-                              name={member.name}
-                              avatarUrl={member.avatarUrl}
-                              sizeClass="w-9 h-9 sm:w-10 sm:h-10 shrink-0"
+                  <div className="space-y-2.5">
+                    {activityFeed.map((item, idx) => (
+                      <div
+                        key={item.id}
+                        style={{
+                          transitionDelay: activityRevealed ? `${idx * 45}ms` : '0ms',
+                        }}
+                        className={`group p-2.5 rounded-xl bg-[#0b1623] hover:bg-white/[0.08] border border-sky-400/15 flex items-start gap-3 transition-[transform,opacity,background-color] duration-[420ms] ease-[cubic-bezier(0.19,1,0.22,1)] motion-reduce:transition-none overflow-hidden ${
+                          activityRevealed
+                            ? 'opacity-100 translate-y-0'
+                            : 'opacity-0 translate-y-3'
+                        }`}
+                      >
+                        <div className="relative w-11 h-12 rounded-lg shrink-0 overflow-hidden">
+                          <div className="w-full h-full transition-transform duration-300 ease-[cubic-bezier(0.19,1,0.22,1)] group-hover:scale-[1.03] motion-reduce:transition-none">
+                            <MediaCover
+                              title={item.title}
+                              category={item.category}
+                              source={item.sourceUrl ?? ''}
+                              className="w-11 h-12 rounded-lg shrink-0"
                             />
-                            <div className="min-w-0 flex-1 overflow-hidden">
-                              <div className="font-semibold text-sm text-white flex items-center gap-1.5 min-w-0">
-                                <span className="truncate">{member.name}</span>
-                                {member.stageCode && (
-                                  <span className="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-400/35 text-[10px] font-bold tabular-nums text-sky-300 shrink-0">
-                                    {member.stageCode}
-                                  </span>
-                                )}
-                              </div>
-                              <div className="text-[11px] font-medium text-slate-400 truncate">
-                                @{member.username || 'learner'} • {member.rankTitle} •{' '}
-                                {member.favoriteMedia}
-                              </div>
-                            </div>
                           </div>
-
-                          <div className="shrink-0 text-right pl-1">
-                            <div className="text-xs sm:text-sm font-bold tabular-nums text-white whitespace-nowrap">
-                              {member.totalHours.toLocaleString('id-ID')} j
-                            </div>
-                            <div className="text-[11px] font-semibold tabular-nums text-sky-300 inline-flex items-center justify-end gap-1 whitespace-nowrap">
-                              <Flame className="w-3 h-3 text-sky-400 shrink-0" />
-                              {member.streak}h
-                            </div>
+                          <span
+                            aria-hidden="true"
+                            className="pointer-events-none absolute -inset-y-2 left-0 w-1/2 -translate-x-[160%] skew-x-[-20deg] opacity-0 bg-gradient-to-r from-transparent via-white/40 to-transparent transition-[transform,opacity] duration-500 ease-[cubic-bezier(0.19,1,0.22,1)] group-hover:translate-x-[280%] group-hover:opacity-100 motion-reduce:hidden"
+                          />
+                        </div>
+                        <div className="min-w-0 flex-1 overflow-hidden">
+                          <div className="flex items-center gap-1.5 mb-0.5 min-w-0">
+                            <UserAvatar
+                              name={item.userName}
+                              avatarUrl={item.avatarUrl}
+                              sizeClass="w-4 h-4 shrink-0"
+                              textSizeClass="text-[8px]"
+                              ringClass=""
+                            />
+                            <span className="text-[11px] font-bold text-white truncate">
+                              {item.userName}
+                            </span>
                           </div>
-                        </Link>
-                      );
-                    })}
+                          <div className="text-xs font-medium text-slate-300 leading-snug line-clamp-2 break-words">
+                            {item.action}{' '}
+                            <span className="font-bold text-sky-300 break-words">
+                              {item.title}
+                            </span>
+                          </div>
+                          <div className="text-[11px] font-medium tabular-nums text-slate-400 mt-0.5 truncate">
+                            +{item.minutes} mnt • {item.timeAgo}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 )}
               </div>
 
-              <div className="lg:col-span-5 flex flex-col gap-4">
-                <div className="rounded-2xl bg-[#0e1c2e] border border-sky-400/20 overflow-hidden p-4 sm:p-5 space-y-3.5 flex-1">
-                  <div className="flex items-center gap-2">
-                    <BookOpen className="w-4 h-4 text-sky-400 shrink-0" />
-                    <h3 className="font-bold text-white text-sm">
-                      {t('landing.recentActivity')}
-                    </h3>
-                  </div>
-
-                  {loadingCommunity && activityFeed.length === 0 ? (
-                    <div className="space-y-2.5">
-                      {[1, 2, 3].map((i) => (
-                        <div
-                          key={i}
-                          className="h-14 rounded-xl bg-white/[0.06] animate-pulse"
-                        />
-                      ))}
-                    </div>
-                  ) : activityFeed.length === 0 ? (
-                    <div className="p-5 text-center text-xs text-slate-400 bg-[#0b1623] rounded-xl border border-sky-400/15">
-                      Belum ada catatan sesi terbaru dari komunitas.
-                    </div>
-                  ) : (
-                    <div className="space-y-2.5">
-                      {activityFeed.map((item) => (
-                        <div
-                          key={item.id}
-                          className="p-2.5 rounded-xl bg-[#0b1623] hover:bg-white/[0.08] border border-sky-400/15 flex items-start gap-3 transition-colors overflow-hidden"
-                        >
-                          <MediaCover
-                            title={item.title}
-                            category={item.category}
-                            source={item.sourceUrl ?? ''}
-                            className="w-11 h-12 rounded-lg shrink-0"
-                          />
-                          <div className="min-w-0 flex-1 overflow-hidden">
-                            <div className="flex items-center gap-1.5 mb-0.5 min-w-0">
-                              <UserAvatar
-                                name={item.userName}
-                                avatarUrl={item.avatarUrl}
-                                sizeClass="w-4 h-4 shrink-0"
-                                textSizeClass="text-[8px]"
-                                ringClass=""
-                              />
-                              <span className="text-[11px] font-bold text-white truncate">
-                                {item.userName}
-                              </span>
-                            </div>
-                            <div className="text-xs font-medium text-slate-300 leading-snug line-clamp-2 break-words">
-                              {item.action}{' '}
-                              <span className="font-bold text-sky-300 break-words">
-                                {item.title}
-                              </span>
-                            </div>
-                            <div className="text-[11px] font-medium tabular-nums text-slate-400 mt-0.5 truncate">
-                              +{item.minutes} mnt • {item.timeAgo}
-                            </div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
+              <div className="rounded-3xl bg-[#0e1c2e] border border-sky-400/15 p-5 space-y-3">
+                <h3 className="font-bold text-white text-sm">
+                  {t('landing.ctaQuestion')}
+                </h3>
+                <p className="text-xs font-medium text-slate-400 leading-relaxed">
+                  Buat akun gratis dengan Google atau email untuk menyimpan
+                  riwayat belajar, jam immersion, dan target harian di cloud.
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Link
+                    to="/login?mode=signup"
+                    className="rounded-full bg-sky-500 hover:bg-sky-400 text-[#06131f] px-5 py-2.5 text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
+                  >
+                    Gabung &amp; Buat Akun Gratis
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+                  <Link
+                    to="/login"
+                    className="px-4 py-2.5 rounded-full bg-[#0b1623] hover:bg-white/[0.1] border border-sky-400/20 text-xs font-bold text-white shrink-0 transition-colors"
+                  >
+                    Masuk
+                  </Link>
                 </div>
 
-                <div className="rounded-3xl bg-[#0e1c2e] border border-sky-400/15 p-5 space-y-3">
-                  <h3 className="font-bold text-white text-sm">
-                    {t('landing.ctaQuestion')}
-                  </h3>
-                  <p className="text-xs font-medium text-slate-400 leading-relaxed">
-                    Buat akun gratis dengan Google atau email untuk menyimpan
-                    riwayat belajar, jam immersion, dan target harian di cloud.
-                  </p>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Link
-                      to="/login?mode=signup"
-                      className="rounded-full bg-sky-500 hover:bg-sky-400 text-[#06131f] px-5 py-2.5 text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
-                    >
-                      Gabung &amp; Buat Akun Gratis
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </Link>
-                    <Link
-                      to="/login"
-                      className="px-4 py-2.5 rounded-full bg-[#0b1623] hover:bg-white/[0.1] border border-sky-400/20 text-xs font-bold text-white shrink-0 transition-colors"
-                    >
-                      Masuk
-                    </Link>
-                  </div>
-
-                  <div className="pt-2.5 border-t border-sky-400/15">
-                    <a
-                      href="https://discord.gg/9ZbwNtxe"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 text-[11px] font-bold text-sky-400 hover:text-sky-300 hover:underline"
-                    >
-                      <svg viewBox="0 0 24 24" className="w-3.5 h-3.5" aria-hidden="true">
-                        <path
-                          fill="currentColor"
-                          d="M20.317 4.369A19.79 19.79 0 0 0 15.432 3c-.21.375-.45.88-.63 1.283a18.27 18.27 0 0 0-5.601 0A12.8 12.8 0 0 0 8.57 3a19.74 19.74 0 0 0-4.886 1.369C.558 8.843-.25 13.2.154 17.492a19.9 19.9 0 0 0 6.019 3.045c.485-.66.918-1.362 1.29-2.1-.71-.267-1.388-.595-2.026-.983.17-.123.336-.252.496-.383 3.9 1.8 8.12 1.8 11.975 0 .162.132.328.26.497.383-.638.388-1.318.716-2.03.985.372.737.804 1.44 1.29 2.1a19.87 19.87 0 0 0 6.023-3.045c.474-4.984-.812-9.307-3.364-13.125ZM8.02 14.89c-1.18 0-2.15-1.085-2.15-2.42 0-1.334.95-2.42 2.15-2.42 1.21 0 2.17 1.095 2.15 2.42 0 1.335-.95 2.42-2.15 2.42Zm7.96 0c-1.18 0-2.15-1.085-2.15-2.42 0-1.334.95-2.42 2.15-2.42 1.21 0 2.17 1.095 2.15 2.42 0 1.335-.94 2.42-2.15 2.42Z"
-                        />
-                      </svg>
-                      {t('landing.discord')}
-                    </a>
-                  </div>
+                <div className="pt-2.5 border-t border-sky-400/15">
+                  <a
+                    href="https://discord.gg/9ZbwNtxe"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-[11px] font-bold text-sky-400 hover:text-sky-300 hover:underline"
+                  >
+                    <svg viewBox="0 0 24 24" className="w-3.5 h-3.5" aria-hidden="true">
+                      <path
+                        fill="currentColor"
+                        d="M20.317 4.369A19.79 19.79 0 0 0 15.432 3c-.21.375-.45.88-.63 1.283a18.27 18.27 0 0 0-5.601 0A12.8 12.8 0 0 0 8.57 3a19.74 19.74 0 0 0-4.886 1.369C.558 8.843-.25 13.2.154 17.492a19.9 19.9 0 0 0 6.019 3.045c.485-.66.918-1.362 1.29-2.1-.71-.267-1.388-.595-2.026-.983.17-.123.336-.252.496-.383 3.9 1.8 8.12 1.8 11.975 0 .162.132.328.26.497.383-.638.388-1.318.716-2.03.985.372.737.804 1.44 1.29 2.1a19.87 19.87 0 0 0 6.023-3.045c.474-4.984-.812-9.307-3.364-13.125ZM8.02 14.89c-1.18 0-2.15-1.085-2.15-2.42 0-1.334.95-2.42 2.15-2.42 1.21 0 2.17 1.095 2.15 2.42 0 1.335-.95 2.42-2.15 2.42Zm7.96 0c-1.18 0-2.15-1.085-2.15-2.42 0-1.334.95-2.42 2.15-2.42 1.21 0 2.17 1.095 2.15 2.42 0 1.335-.94 2.42-2.15 2.42Z"
+                      />
+                    </svg>
+                    {t('landing.discord')}
+                  </a>
                 </div>
               </div>
             </div>
-          </section>
-        </Reveal>
+          </div>
+        </section>
         </div>
       </main>
 
