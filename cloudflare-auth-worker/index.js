@@ -195,8 +195,17 @@ async function mintSupabaseLink(env, { email, fullName, avatarUrl, provider }) {
   return hashedToken;
 }
 
-function assertEnv(env, keys) {
-  return keys.every((k) => Boolean(String(env[k] || '').trim()));
+function missingEnvKeys(env, keys) {
+  return keys.filter((k) => !String(env[k] || '').trim());
+}
+
+function assertEnv(env, keys, context = '') {
+  const missing = missingEnvKeys(env, keys);
+  if (missing.length > 0) {
+    console.error(`[philia-auth] missing env (${context}):`, missing.join(', '));
+    return false;
+  }
+  return true;
 }
 
 export default {
@@ -218,7 +227,7 @@ export default {
 
     // ─── GOOGLE (+ optional YOUTUBE readonly scope) LOGIN ───
     if (url.pathname === '/google/login' || url.pathname === '/youtube/login') {
-      if (!assertEnv(env, ['GOOGLE_CLIENT_ID', 'STATE_SIGNING_SECRET'])) {
+      if (!assertEnv(env, ['GOOGLE_CLIENT_ID', 'STATE_SIGNING_SECRET'], 'google_login')) {
         return errorRedirect(appOrigin, 'server_not_configured');
       }
       const isYt = url.pathname === '/youtube/login';
@@ -260,7 +269,7 @@ export default {
           'STATE_SIGNING_SECRET',
           'SUPABASE_URL',
           'SUPABASE_SERVICE_ROLE_KEY',
-        ])
+        ], 'google_callback')
       ) {
         return errorRedirect(appOrigin, 'server_not_configured');
       }
@@ -331,7 +340,7 @@ export default {
 
     // ─── DISCORD LOGIN ───
     if (url.pathname === '/discord/login') {
-      if (!assertEnv(env, ['DISCORD_CLIENT_ID', 'STATE_SIGNING_SECRET'])) {
+      if (!assertEnv(env, ['DISCORD_CLIENT_ID', 'STATE_SIGNING_SECRET'], 'discord_login')) {
         return errorRedirect(appOrigin, 'server_not_configured');
       }
       const state = randomToken(32);
@@ -365,7 +374,7 @@ export default {
           'STATE_SIGNING_SECRET',
           'SUPABASE_URL',
           'SUPABASE_SERVICE_ROLE_KEY',
-        ])
+        ], 'discord_callback')
       ) {
         return errorRedirect(appOrigin, 'server_not_configured');
       }
