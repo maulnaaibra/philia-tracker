@@ -4627,7 +4627,7 @@ export const WatchLearnSection: React.FC = () => {
                 srcSet={`${import.meta.env.BASE_URL}images/video-immersion-hero-mobile.jpg?v=1`}
               />
               <img
-                src={`${import.meta.env.BASE_URL}images/video-immersion-hero.jpg?v=4`}
+                src={`${import.meta.env.BASE_URL}images/video-immersion-hero.jpg?v=5`}
                 alt="Philia Video Immersion Studio"
                 className="absolute inset-0 w-full h-full object-cover object-[50%_55%] sm:object-center"
               />
@@ -5238,7 +5238,7 @@ export const WatchLearnSection: React.FC = () => {
                     srcSet={`${import.meta.env.BASE_URL}images/video-immersion-hero-mobile.jpg?v=1`}
                   />
                   <img
-                    src={`${import.meta.env.BASE_URL}images/video-immersion-hero.jpg?v=4`}
+                    src={`${import.meta.env.BASE_URL}images/video-immersion-hero.jpg?v=5`}
                     alt="Cozy Japanese evening study immersion scene"
                     className="absolute inset-0 w-full h-full object-cover object-[50%_55%] sm:object-center scale-[1.01] transition-transform duration-700"
                   />
