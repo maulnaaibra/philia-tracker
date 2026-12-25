@@ -1732,6 +1732,8 @@ export interface BuiltinDictionarySpec {
   url: string;
   /** Jika ditentukan, versi lama dengan revisi berbeda akan diganti otomatis. */
   revision?: string;
+  /** Judul versi lama agar kamus lama ikut diganti (bukan diduplikasi). */
+  legacyTitles?: string[];
   /** Bahasa sumber utama kamus bawaan. */
   lang: 'ja' | 'en';
 }
@@ -1758,10 +1760,11 @@ export const BUILTIN_DICTIONARIES: BuiltinDictionarySpec[] = [
   },
   {
     id: 'en-idict-wty-plus',
-    title: 'EN-IDict WTY+ [2026-12-24]',
+    title: 'EN-IDict WTY+ [2026-12-25]',
     fileName: 'en-idict-wty-plus.zip',
     url: `${DICT_BASE_URL}dicts/en-idict-wty-plus.zip`,
-    revision: '2026.12.24.4',
+    revision: '2026.12.25.1',
+    legacyTitles: ['EN-IDict WTY+ [2026-12-24]'],
     lang: 'en',
   },
 ];
@@ -1987,14 +1990,18 @@ export function ensureBuiltinDictionaries(
   builtinEnsurePromise = (async () => {
     if (!opts?.force && isBuiltinCooldownActive()) return [];
     const installed = await listInstalledDictionaries();
-    const installedByTitle = new Map(
-      installed.map((d) => [d.title.trim().toLowerCase(), d])
-    );
+    const findInstalledForSpec = (spec: BuiltinDictionarySpec) => {
+      const names = new Set<string>([spec.title.trim().toLowerCase()]);
+      for (const legacy of spec.legacyTitles ?? []) {
+        names.add(legacy.trim().toLowerCase());
+      }
+      return installed.find((d) => names.has(d.title.trim().toLowerCase()));
+    };
     const seeded = new Set(loadSeededBuiltinIds());
     const pending: BuiltinDictionarySpec[] = [];
     for (const spec of BUILTIN_DICTIONARIES) {
       if (opts?.lang && spec.lang !== opts.lang) continue;
-      const existing = installedByTitle.get(spec.title.trim().toLowerCase());
+      const existing = findInstalledForSpec(spec);
       if (existing) {
         if (spec.revision && existing.revision !== spec.revision) {
           pending.push(spec);
@@ -2065,9 +2072,7 @@ export function ensureBuiltinDictionaries(
           buffer = await res.arrayBuffer();
         }
 
-        const existingToReplace = installedByTitle.get(
-          spec.title.trim().toLowerCase()
-        );
+        const existingToReplace = findInstalledForSpec(spec);
         if (
           existingToReplace &&
           spec.revision &&

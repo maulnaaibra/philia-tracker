@@ -870,7 +870,7 @@ export const WatchLearnSection: React.FC = () => {
     () =>
       installedDicts.find(
         (d) =>
-          d.title.trim().toLowerCase() === 'en-idict wty+ [2026-12-24]' ||
+          d.title.trim().toLowerCase() === 'en-idict wty+ [2026-12-25]' ||
           d.sourceLang === 'en' ||
           /\ben-idict\b/i.test(d.title)
       ) ?? null,
@@ -878,7 +878,7 @@ export const WatchLearnSection: React.FC = () => {
   );
   const isEnDictReady =
     Boolean(enDictInstalled) &&
-    enDictInstalled?.revision === '2026.12.24.4';
+    enDictInstalled?.revision === '2026.12.25.1';
 
   const isEnMode = prefs.lang === 'en';
   const activeDictInstalled = isEnMode ? enDictInstalled : jitendexInstalled;
@@ -889,7 +889,7 @@ export const WatchLearnSection: React.FC = () => {
     const targetLang: 'ja' | 'en' = prefs.lang === 'en' ? 'en' : 'ja';
     const label =
       targetLang === 'en'
-        ? 'EN-IDict WTY+ [2026-12-24]'
+        ? 'EN-IDict WTY+ [2026-12-25]'
         : 'Jitendex JP-ID 2026.12.21.0';
     setDictInstalling(true);
     setDictProgress({
@@ -3801,7 +3801,7 @@ export const WatchLearnSection: React.FC = () => {
     [prefs.pauseOnWordClick, isPlaying, pausePlayback, vocabMap, isJitendexReady]
   );
 
-  // English word lookup via built-in EN-IDict WTY+ [2026-12-24]
+  // English word lookup via built-in EN-IDict WTY+ [2026-12-25]
   const handleEnglishWordClick = useCallback(
     async (
       rawWord: string,
@@ -4516,7 +4516,7 @@ export const WatchLearnSection: React.FC = () => {
               }`}
               title={
                 isEnMode
-                  ? 'Status kamus EN-IDict WTY+ [2026-12-24] (Inggris→Indonesia)'
+                  ? 'Status kamus EN-IDict WTY+ [2026-12-25] (Inggris→Indonesia)'
                   : 'Status kamus Jitendex JP-ID 2026.12.21.0'
               }
             >
