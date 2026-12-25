@@ -29,6 +29,28 @@ const NOVEL_STORAGE_ROOT = path.resolve(
   process.env.NOVEL_STORAGE_ROOT || '/data/novel-library'
 );
 const MAX_NOVEL_FILE_BYTES = 12 * 1024 * 1024;
+const MAX_USER_STORAGE_BYTES = Math.max(
+  10 * 1024 * 1024,
+  Number(process.env.MAX_USER_STORAGE_BYTES || 500 * 1024 * 1024)
+); // 500 MB per user by default
+
+function getDirSizeBytes(dirPath) {
+  let total = 0;
+  try {
+    if (!fs.existsSync(dirPath)) return 0;
+    for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
+      const full = path.join(dirPath, entry.name);
+      if (entry.isDirectory()) {
+        total += getDirSizeBytes(full);
+      } else if (entry.isFile()) {
+        total += fs.statSync(full).size;
+      }
+    }
+  } catch {
+    // ignore unreadable entries
+  }
+  return total;
+}
 
 function safeNovelPath(userId, relPath) {
   if (!/^[0-9a-f-]{36}$/i.test(userId)) return null;
@@ -957,6 +979,20 @@ const server = http.createServer(async (req, res) => {
       try {
         const bodyStr = await readBody(req, MAX_NOVEL_FILE_BYTES);
         JSON.parse(bodyStr); // ensure valid JSON
+        const incomingBytes = Buffer.byteLength(bodyStr, 'utf8');
+        const prevBytes = fs.existsSync(safe.resolved)
+          ? fs.statSync(safe.resolved).size
+          : 0;
+        const usedBytes = getDirSizeBytes(safe.userRoot);
+        if (usedBytes - prevBytes + incomingBytes > MAX_USER_STORAGE_BYTES) {
+          sendJson(req, res, 413, {
+            ok: false,
+            error: `Kuota penyimpanan novel penuh (batas ${Math.round(
+              MAX_USER_STORAGE_BYTES / (1024 * 1024)
+            )} MB per akun).`,
+          });
+          return;
+        }
         fs.mkdirSync(path.dirname(safe.resolved), { recursive: true });
         fs.writeFileSync(safe.resolved, bodyStr, 'utf8');
         sendJson(req, res, 200, { ok: true, path: safe.cleanRel });

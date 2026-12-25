@@ -50,16 +50,20 @@ export function savePairedConfig(config: TrackerCloudConfig) {
 export async function ensureTrackerDevice(
   deviceName: string
 ): Promise<{ token: string; deviceId: string } | null> {
-  const { data: existing } = await supabase
-    .from('tracker_devices')
-    .select('id, token')
-    .eq('name', deviceName)
-    .order('created_at', { ascending: false })
-    .limit(1);
-
-  const row = existing?.[0] as { id: string; token: string } | undefined;
-  if (row?.token) {
-    return { token: row.token, deviceId: String(row.id) };
+  // Token asli tidak lagi disimpan plaintext di DB (hanya SHA-256 hash).
+  // Gunakan ulang token tersimpan lokal bila perangkat sudah pernah dipasangkan.
+  const paired = readPairedConfig();
+  if (paired?.token) {
+    const { data: existing } = await supabase
+      .from('tracker_devices')
+      .select('id')
+      .eq('name', deviceName)
+      .order('created_at', { ascending: false })
+      .limit(1);
+    const existingId = existing?.[0]?.id ? String(existing[0].id) : '';
+    if (existingId) {
+      return { token: paired.token, deviceId: existingId };
+    }
   }
 
   const { data, error } = await supabase.rpc('tracker_pair', {
