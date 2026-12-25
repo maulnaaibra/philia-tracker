@@ -4624,7 +4624,7 @@ export const WatchLearnSection: React.FC = () => {
             <picture>
               <source
                 media="(max-width: 639px)"
-                srcSet={`${import.meta.env.BASE_URL}images/video-immersion-hero-mobile.jpg?v=1`}
+                srcSet={`${import.meta.env.BASE_URL}images/video-immersion-hero-mobile.jpg?v=2`}
               />
               <img
                 src={`${import.meta.env.BASE_URL}images/video-immersion-hero.jpg?v=5`}
@@ -5235,7 +5235,7 @@ export const WatchLearnSection: React.FC = () => {
                 <picture>
                   <source
                     media="(max-width: 639px)"
-                    srcSet={`${import.meta.env.BASE_URL}images/video-immersion-hero-mobile.jpg?v=1`}
+                    srcSet={`${import.meta.env.BASE_URL}images/video-immersion-hero-mobile.jpg?v=2`}
                   />
                   <img
                     src={`${import.meta.env.BASE_URL}images/video-immersion-hero.jpg?v=5`}
