@@ -168,6 +168,60 @@ function checkCaptionRate(ip) {
   return true;
 }
 
+function cleanAndBuildWords(segItems, baseStartMs, cueEndMs, cueText) {
+  if (!Array.isArray(segItems) || segItems.length <= 1) return undefined;
+  const cueHasJp = /[\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FAF]/.test(cueText);
+
+  // Interpolate missing mid-sentence tOffsetMs (YouTube json3 omits tOffsetMs on some words).
+  const interpolated = segItems.map((s) => ({ ...s }));
+  for (let i = 0; i < interpolated.length; i += 1) {
+    if (i > 0 && !interpolated[i].hasOffset) {
+      const prevStart = interpolated[i - 1].startMs;
+      let nextIdx = i + 1;
+      while (nextIdx < interpolated.length && !interpolated[nextIdx].hasOffset) nextIdx += 1;
+      const nextStart = nextIdx < interpolated.length ? interpolated[nextIdx].startMs : cueEndMs;
+      const step = Math.max(40, (Math.max(prevStart + 40, nextStart) - prevStart) / (nextIdx - i + 1));
+      interpolated[i].startMs = Math.min(cueEndMs - 40, Math.round(prevStart + step));
+      interpolated[i].hasOffset = true;
+    }
+  }
+
+  const expanded = [];
+  for (let idx = 0; idx < interpolated.length; idx += 1) {
+    const w = interpolated[idx];
+    const nextStart = idx + 1 < interpolated.length ? interpolated[idx + 1].startMs : cueEndMs;
+    const wStart = Math.max(baseStartMs, Math.min(cueEndMs - 40, w.startMs));
+    const wEnd = Math.max(wStart + 60, Math.min(cueEndMs, nextStart));
+    const cleaned = String(w.text || '').replace(/^(?:>>|»)\s*/g, '').trim();
+    if (!cleaned) continue;
+    if (!cueHasJp && /\s+/.test(cleaned)) {
+      const parts = cleaned.split(/\s+/).filter(Boolean);
+      const weights = parts.map((p) => Math.max(1, p.replace(/[^A-Za-z0-9]/g, '').length));
+      const totalW = weights.reduce((a, b) => a + b, 0);
+      let curMs = wStart;
+      for (let pi = 0; pi < parts.length; pi += 1) {
+        const share = totalW > 0 ? ((wEnd - wStart) * weights[pi]) / totalW : (wEnd - wStart) / parts.length;
+        const nextMs = pi === parts.length - 1 ? wEnd : Math.round(curMs + share);
+        expanded.push({ text: parts[pi], startMs: Math.round(curMs), endMs: Math.max(Math.round(curMs) + 40, nextMs) });
+        curMs = nextMs;
+      }
+    } else {
+      expanded.push({ text: cleaned, startMs: wStart, endMs: wEnd });
+    }
+  }
+  if (expanded.length <= 1) return undefined;
+  const distinctStarts = new Set(expanded.map((w) => w.startMs));
+  if (distinctStarts.size <= 1) return undefined;
+  for (const w of expanded) {
+    if (w.endMs - w.startMs > 2200) {
+      const charLen = Math.max(1, w.text.length);
+      const cap = cueHasJp ? Math.min(2200, Math.max(950, charLen * 280)) : Math.min(2000, Math.max(850, charLen * 170));
+      w.endMs = Math.min(w.endMs, w.startMs + cap);
+    }
+  }
+  return expanded;
+}
+
 function parseJson3ToCues(videoId, json3) {
   const events = Array.isArray(json3?.events) ? json3.events : [];
   const cues = [];
@@ -183,13 +237,15 @@ function parseJson3ToCues(videoId, json3) {
     for (const seg of ev.segs) {
       const piece = String(seg?.utf8 || '').replace(/\r?\n/g, ' ');
       if (!piece) continue;
-      const offsetMs = Math.max(0, Math.round(Number(seg?.tOffsetMs || 0)));
+      const hasOffset = seg?.tOffsetMs !== undefined && seg?.tOffsetMs !== null;
+      const offsetMs = hasOffset ? Math.max(0, Math.round(Number(seg.tOffsetMs))) : 0;
       fullText += piece;
       const trimmedPiece = piece.trim();
       if (trimmedPiece) {
         segItems.push({
           text: trimmedPiece,
           startMs: baseStartMs + offsetMs,
+          hasOffset: hasOffset || segItems.length === 0,
         });
       }
     }
@@ -201,18 +257,7 @@ function parseJson3ToCues(videoId, json3) {
     seen.add(dedupeKey);
 
     const cueEndMs = baseStartMs + rawDurMs;
-    const words =
-      segItems.length > 1
-        ? segItems.map((w, idx) => {
-            const nextStart =
-              idx + 1 < segItems.length ? segItems[idx + 1].startMs : cueEndMs;
-            return {
-              text: w.text,
-              startMs: w.startMs,
-              endMs: Math.max(w.startMs + 80, nextStart),
-            };
-          })
-        : undefined;
+    const words = cleanAndBuildWords(segItems, baseStartMs, cueEndMs, text);
 
     cues.push({
       id: `yt-${videoId}-${cues.length}-${baseStartMs}`,
@@ -224,6 +269,18 @@ function parseJson3ToCues(videoId, json3) {
   }
 
   cues.sort((a, b) => a.startMs - b.startMs);
+  for (let i = 0; i < cues.length - 1; i += 1) {
+    const nextStart = cues[i + 1].startMs;
+    if (nextStart > cues[i].startMs) {
+      cues[i].durationMs = Math.min(cues[i].durationMs, Math.max(200, nextStart - cues[i].startMs));
+      if (Array.isArray(cues[i].words)) {
+        cues[i].words = cues[i].words
+          .filter((w) => w.startMs < nextStart)
+          .map((w) => ({ ...w, endMs: Math.min(nextStart, Math.max(w.startMs + 40, w.endMs)) }));
+        if (cues[i].words.length <= 1) delete cues[i].words;
+      }
+    }
+  }
   return cues;
 }
 

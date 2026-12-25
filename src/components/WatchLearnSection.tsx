@@ -798,6 +798,7 @@ export const WatchLearnSection: React.FC = () => {
     mediaSec: 0,
     wallMs: 0,
   });
+  const seekingUntilWallRef = useRef<number>(0);
 
   const updatePrefs = useCallback((patch: Partial<WatchLearnPrefs>) => {
     setPrefs((prev) => {
@@ -1014,6 +1015,7 @@ export const WatchLearnSection: React.FC = () => {
         mediaSec: safe,
         wallMs: performance.now(),
       };
+      seekingUntilWallRef.current = performance.now() + 900;
       currentTimeRef.current = safe;
       setCurrentTimeSec(safe);
       if (localVideoUrl && htmlVideoRef.current) {
@@ -1071,20 +1073,31 @@ export const WatchLearnSection: React.FC = () => {
             const playing = isPlayingRef.current;
             const nowWall = performance.now();
             lastYtTickWallRef.current = nowWall;
+            if (seekingUntilWallRef.current > 0) {
+              const targetSec = currentTimeRef.current;
+              if (
+                Math.abs(rawSec - targetSec) < 0.35 ||
+                nowWall >= seekingUntilWallRef.current
+              ) {
+                seekingUntilWallRef.current = 0;
+              } else {
+                return;
+              }
+            }
             const hasAnchor = syncAnchorRef.current.wallMs > 0;
             const estNow = hasAnchor
               ? syncAnchorRef.current.mediaSec +
                 ((nowWall - syncAnchorRef.current.wallMs) / 1000) * rate
               : rawSec;
             const drift = rawSec - estNow;
-            if (!playing || !hasAnchor || Math.abs(drift) > 0.65) {
+            if (!playing || !hasAnchor || Math.abs(drift) > 0.35) {
               syncAnchorRef.current = { mediaSec: rawSec, wallMs: nowWall };
               currentTimeRef.current = rawSec;
               setCurrentTimeSec(rawSec);
             } else {
-              // Soft phase-lock nudge: converges tightly to real <video> time
-              // without snapping backward/forward or skipping intermediate words.
-              const corrected = Math.max(0, estNow + drift * 0.25);
+              // Tighter phase-lock nudge so highlights track real <video> time
+              // within ~150ms without stepping backwards.
+              const corrected = Math.max(0, estNow + drift * 0.45);
               syncAnchorRef.current = { mediaSec: corrected, wallMs: nowWall };
             }
             const vid = activeVideoRef.current;
@@ -1231,6 +1244,7 @@ export const WatchLearnSection: React.FC = () => {
                 if (typeof t === 'number' && Number.isFinite(t) && t >= 0) {
                   const nowWall = performance.now();
                   lastYtTickWallRef.current = nowWall;
+                  if (e.data === 1) seekingUntilWallRef.current = 0;
                   syncAnchorRef.current = { mediaSec: t, wallMs: nowWall };
                   currentTimeRef.current = t;
                   setCurrentTimeSec(t);
@@ -1380,6 +1394,13 @@ export const WatchLearnSection: React.FC = () => {
         return;
       }
       const nowWall = performance.now();
+      if (seekingUntilWallRef.current > 0) {
+        if (nowWall < seekingUntilWallRef.current) {
+          syncAnchorRef.current.wallMs = nowWall;
+          return;
+        }
+        seekingUntilWallRef.current = 0;
+      }
       const elapsed = Math.max(0, (nowWall - syncAnchorRef.current.wallMs) / 1000);
       const t = Math.max(
         0,
@@ -1404,15 +1425,19 @@ export const WatchLearnSection: React.FC = () => {
         const wordNowMs = nowMs + wordHighlightOffsetRef.current;
         const ranges = cueWordRangesMapRef.current.get(curCue.id);
         if (ranges && ranges.length > 0) {
-          for (let i = ranges.length - 1; i >= 0; i -= 1) {
-            if (wordNowMs >= ranges[i].startMs) {
+          for (let i = 0; i < ranges.length; i += 1) {
+            if (wordNowMs >= ranges[i].startMs && wordNowMs < ranges[i].endMs) {
               wordIdx = i;
               break;
             }
           }
+          // Encode brief inter-word silence distinctly so capped trailing words turn off cleanly.
+          if (wordIdx === -1 && wordNowMs >= ranges[0].startMs) {
+            wordIdx = -2;
+          }
         } else {
-          // Smooth ~140ms step trigger for mora-weighted fallback on manual CC cues.
-          wordIdx = 10000 + Math.floor(Math.max(0, wordNowMs - curCue.startMs) / 140);
+          // Smooth ~110ms step trigger for mora/word-weighted fallback on manual CC cues.
+          wordIdx = 10000 + Math.floor(Math.max(0, wordNowMs - curCue.startMs) / 110);
         }
       }
 
@@ -1510,14 +1535,6 @@ export const WatchLearnSection: React.FC = () => {
       : null;
   activeCueIndexRef.current = activeCueIndex;
   activeCueRefObj.current = activeCue;
-
-  const hasWordTimings = useMemo(() => {
-    if (!activeVideo || activeVideo.cues.length === 0) return false;
-    const withWords = activeVideo.cues.filter(
-      (c) => Array.isArray(c.words) && c.words.length > 0
-    ).length;
-    return withWords / activeVideo.cues.length >= 0.2;
-  }, [activeVideo]);
 
   useEffect(() => {
     if (!activeVideo || !isPlaying) return;
@@ -1877,6 +1894,12 @@ export const WatchLearnSection: React.FC = () => {
     for (let ci = 0; ci < cues.length; ci += 1) {
       const cue = cues[ci];
       if (!cue.words || cue.words.length === 0) continue;
+      // Reject corrupt word arrays where every word shares the exact same startMs.
+      if (cue.words.length > 1) {
+        const distinctStarts = new Set<number>();
+        for (const w of cue.words) distinctStarts.add(Math.round(Number(w.startMs || 0)));
+        if (distinctStarts.size <= 1) continue;
+      }
       const nextCueStart =
         ci < cues.length - 1 ? cues[ci + 1].startMs : cue.startMs + cue.durationMs;
       const maxCueEnd = Math.max(
@@ -1885,6 +1908,38 @@ export const WatchLearnSection: React.FC = () => {
           ? Math.min(cue.startMs + cue.durationMs + 200, nextCueStart)
           : cue.startMs + cue.durationMs
       );
+      const cueHasJp = JP_SCRIPT_RE.test(cue.text);
+      // Expand multi-word Latin/English segments (e.g. ">> I am" -> "I", "am")
+      // so individual words highlight accurately instead of whole phrases.
+      const expandedWords: Array<{ text: string; startMs: number; endMs: number }> = [];
+      for (const rawW of cue.words) {
+        const rawText = String(rawW.text || '')
+          .replace(/^(?:>>|»)\s*/g, '')
+          .trim();
+        if (!rawText) continue;
+        const ws = Number(rawW.startMs || cue.startMs);
+        const we = Math.max(ws + 60, Number(rawW.endMs || ws + 120));
+        if (!cueHasJp && /\s+/.test(rawText)) {
+          const parts = rawText.split(/\s+/).filter(Boolean);
+          const weights = parts.map((p) => Math.max(1, p.replace(/[^A-Za-z0-9]/g, '').length));
+          const totalW = weights.reduce((a, b) => a + b, 0);
+          let curMs = ws;
+          for (let pi = 0; pi < parts.length; pi += 1) {
+            const share = totalW > 0 ? ((we - ws) * weights[pi]) / totalW : (we - ws) / parts.length;
+            const nextMs = pi === parts.length - 1 ? we : Math.round(curMs + share);
+            expandedWords.push({
+              text: parts[pi],
+              startMs: Math.round(curMs),
+              endMs: Math.max(Math.round(curMs) + 40, nextMs),
+            });
+            curMs = nextMs;
+          }
+        } else {
+          expandedWords.push({ text: rawText, startMs: ws, endMs: we });
+        }
+      }
+      if (expandedWords.length === 0) continue;
+
       let compactText = '';
       const compactToOrig: number[] = [];
       for (let i = 0; i < cue.text.length; i += 1) {
@@ -1902,11 +1957,12 @@ export const WatchLearnSection: React.FC = () => {
         rawEnd: number;
         isReset: boolean;
       }> = [];
-      for (const w of cue.words) {
+      for (const w of expandedWords) {
         const cleanW = w.text.replace(/\s+/g, '');
         if (!cleanW) continue;
         const idx = compactText.indexOf(cleanW, compactCursor);
-        if (idx >= 0) {
+        // Guard against leaked next-cue chars matching far ahead in the sentence.
+        if (idx >= 0 && idx - compactCursor <= 6) {
           const isReset =
             rawMatched.length > 0 && w.startMs < prevValidStart - 30;
           const clampedStart = Math.max(
@@ -2017,9 +2073,10 @@ export const WatchLearnSection: React.FC = () => {
         }
         i += 1;
       }
-      // Step 3: Merge ultra-short (< 110ms) micro-splits with their neighbor
-      // (found in 1,168 cached videos!) so word coloring never strobes/jumps,
-      // while preserving exact real startMs/endMs with ZERO cumulative drift.
+      // Step 3: Merge only near-zero (< 45ms) glitches capped at <= 280ms so fast
+      // Japanese words/particles highlight individually instead of 750ms blobs.
+      // Also cap overlong holds (e.g. rolling-caption last word lasting 3-6s) so
+      // silence clears the highlight cleanly instead of sticking on one word.
       const ranges: Array<{
         startChar: number;
         endChar: number;
@@ -2032,13 +2089,24 @@ export const WatchLearnSection: React.FC = () => {
         const curDur = cur.endMs - cur.startMs;
         if (
           prev &&
-          (prev.endMs - prev.startMs < 110 || curDur < 110) &&
-          cur.endMs - prev.startMs <= 750
+          (prev.endMs - prev.startMs < 45 || curDur < 45) &&
+          cur.endMs - prev.startMs <= 280
         ) {
           prev.endChar = Math.max(prev.endChar, cur.endChar);
           prev.endMs = Math.max(prev.endMs, cur.endMs);
         } else {
           ranges.push({ ...cur });
+        }
+      }
+      for (let i = 0; i < ranges.length; i += 1) {
+        const r = ranges[i];
+        const dur = r.endMs - r.startMs;
+        if (dur > 2200) {
+          const charLen = Math.max(1, r.endChar - r.startChar);
+          const maxHold = cueHasJp
+            ? Math.min(2200, Math.max(950, charLen * 280))
+            : Math.min(2000, Math.max(850, charLen * 170));
+          r.endMs = Math.min(r.endMs, r.startMs + maxHold);
         }
       }
       if (ranges.length > 0) map.set(cue.id, ranges);
@@ -3847,24 +3915,16 @@ export const WatchLearnSection: React.FC = () => {
       ? cueWordRangesMap.get(cue.id) ?? []
       : [];
 
-    // When real word timings exist, stay locked on the exact window or the most
-    // recently started word during brief pauses (never jump to linear fallback).
+    // When real word timings exist, stay locked on the exact window [startMs, endMs).
+    // If a trailing word was capped during silence, turn off cleanly instead of holding.
     let activeWordWindow: { startChar: number; endChar: number; startMs: number; endMs: number } | null = null;
     if (wordRanges.length > 0) {
       activeWordWindow =
         wordRanges.find((r) => nowMs >= r.startMs && nowMs < r.endMs) ?? null;
-      if (!activeWordWindow) {
-        for (let i = wordRanges.length - 1; i >= 0; i -= 1) {
-          if (nowMs >= wordRanges[i].startMs) {
-            activeWordWindow = wordRanges[i];
-            break;
-          }
-        }
-      }
     }
 
-    // Clamped cue end time (never drift past next cue) for smooth mora-weighted
-    // fallback on manual subtitles / songs without per-word timestamps.
+    // Clamped cue end time capped by natural speech pace so manual subtitles that
+    // linger on screen for 6-10s don't crawl slowly across silence.
     const nextCue =
       isCueActive && activeCueIndex >= 0 && activeVideo
         ? activeVideo.cues[activeCueIndex + 1]
@@ -3874,18 +3934,30 @@ export const WatchLearnSection: React.FC = () => {
       nextCue && nextCue.startMs > cue.startMs
         ? Math.min(rawCueEndMs, nextCue.startMs)
         : rawCueEndMs;
-    const clampedCueDurMs = Math.max(400, effectiveEndMs - cue.startMs);
-    const fallbackProgress =
-      enableWordFollow && wordRanges.length === 0
-        ? Math.max(0, Math.min(0.9999, (nowMs - cue.startMs) / clampedCueDurMs))
-        : -1;
-
-    // For English / Latin subtitles (no Japanese characters), split cleanly by
-    // whitespace so every word highlights accurately with speaker timestamps
-    // and punctuation stays attached naturally ("shave," not "shave ,").
     const hasJapaneseChars = /[\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FAF]/.test(
       cue.text
     );
+    const estSpeechMs = hasJapaneseChars
+      ? Math.max(
+          700,
+          cue.text.replace(/\s+/g, '').length * 190 +
+            (cue.text.match(/[、。？！…,.?!]/g)?.length ?? 0) * 260
+        )
+      : Math.max(
+          700,
+          cue.text.split(/\s+/).filter(Boolean).length * 320 +
+            (cue.text.match(/[,.?!;:]/g)?.length ?? 0) * 240
+        );
+    const clampedCueDurMs = Math.max(
+      400,
+      Math.min(effectiveEndMs - cue.startMs, Math.max(1200, estSpeechMs * 1.35))
+    );
+    const fallbackProgress =
+      enableWordFollow && wordRanges.length === 0
+        ? nowMs - cue.startMs > clampedCueDurMs
+          ? -1
+          : Math.max(0, Math.min(0.9999, (nowMs - cue.startMs) / clampedCueDurMs))
+        : -1;
     if (!hasJapaneseChars) {
       const words = cue.text.split(/\s+/).filter(Boolean);
       const enWeights = words.map(
@@ -5219,15 +5291,15 @@ export const WatchLearnSection: React.FC = () => {
                     <span className="text-slate-400 font-sans">
                       · {activeCueIndex + 1}/{activeVideo.cues.length}
                     </span>
-                    {hasWordTimings ? (
+                    {(activeCue && (cueWordRangesMap.get(activeCue.id)?.length ?? 0) > 0) ? (
                       <button
                         type="button"
                         onClick={() => setOptionsOpen(true)}
-                        title="Timestamp per kata aktif — klik untuk kalibrasi manual pewarnaan/baris jika terasa maju/mundur"
+                        title="Timestamp per kata aktif pada baris ini — klik untuk kalibrasi manual jika terasa maju/mundur"
                         className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 px-2.5 py-0.5 text-[10px] font-sans font-bold text-emerald-500 dark:text-emerald-300 whitespace-nowrap cursor-pointer transition"
                       >
                         <Sparkles className="w-2.5 h-2.5 shrink-0" />
-                        Sync Akurat
+                        Sync Kata
                         {wordHighlightOffsetMs !== 0 &&
                           ` (${wordHighlightOffsetMs > 0 ? '+' : ''}${wordHighlightOffsetMs}ms)`}
                       </button>
@@ -5236,11 +5308,11 @@ export const WatchLearnSection: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => setOptionsOpen(true)}
-                          title="Video ini belum punya timestamp per kata — klik untuk geser atau kalibrasi pewarnaan secara manual"
+                          title="Baris ini belum punya timestamp per kata — pewarnaan memakai estimasi kecepatan bicara. Klik untuk kalibrasi manual atau gunakan Sync AI."
                           className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 px-2 py-0.5 text-[10px] font-sans font-bold text-amber-500 dark:text-amber-300 whitespace-nowrap cursor-pointer transition"
                         >
                           <SlidersHorizontal className="w-2.5 h-2.5 shrink-0" />
-                          Sync Manual
+                          Estimasi Baris
                           {wordHighlightOffsetMs !== 0 &&
                             ` (${wordHighlightOffsetMs > 0 ? '+' : ''}${wordHighlightOffsetMs}ms)`}
                         </button>

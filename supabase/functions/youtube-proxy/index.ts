@@ -52,19 +52,23 @@ function sanitizeCachedCues(raw: RawCue[]): RawCue[] {
     if (!Number.isFinite(startMs) || !Number.isFinite(durationMs)) continue;
     const words = Array.isArray(c.words)
       ? c.words
-          .slice(0, 80)
+          .slice(0, 200)
           .map((w) => ({
-            text: String(w?.text || '').trim().slice(0, 80),
-            startMs: Math.max(0, Math.round(Number(w?.startMs || startMs))),
-            endMs: Math.max(0, Math.round(Number(w?.endMs || startMs + 100))),
+            text: String(w?.text || '').replace(/^(?:>>|»)\s*/g, '').trim().slice(0, 80),
+            startMs: Math.max(startMs, Math.round(Number(w?.startMs || startMs))),
+            endMs: Math.max(startMs, Math.round(Number(w?.endMs || startMs + 100))),
           }))
           .filter((w) => w.text.length > 0 && w.endMs >= w.startMs)
       : undefined;
+    const validWords =
+      words && words.length > 1 && new Set(words.map((w) => w.startMs)).size > 1
+        ? words
+        : undefined;
     out.push({
       startMs,
       durationMs,
       text,
-      ...(words && words.length > 0 ? { words } : {}),
+      ...(validWords ? { words: validWords } : {}),
     });
   }
   return normalizeCues(out);
@@ -129,8 +133,18 @@ function normalizeCues(list: RawCue[]): RawCue[] {
     if (nextStart > deduped[i].startMs) {
       deduped[i].durationMs = Math.min(
         deduped[i].durationMs,
-        Math.max(400, nextStart - deduped[i].startMs)
+        Math.max(200, nextStart - deduped[i].startMs)
       );
+      if (Array.isArray(deduped[i].words)) {
+        const filtered = deduped[i].words!
+          .filter((w) => w.startMs < nextStart)
+          .map((w) => ({ ...w, endMs: Math.min(nextStart, Math.max(w.startMs + 40, w.endMs)) }));
+        if (filtered.length > 1 && new Set(filtered.map((w) => w.startMs)).size > 1) {
+          deduped[i].words = filtered;
+        } else {
+          delete deduped[i].words;
+        }
+      }
     }
   }
   return deduped;
@@ -157,28 +171,46 @@ function parseCaptionBody(body: string): RawCue[] {
           500,
           Math.round(Number(ev.dDurationMs || 2500))
         );
-        const rawParts: Array<{ text: string; startMs: number }> = [];
+        const rawParts: Array<{ text: string; startMs: number; hasOffset: boolean }> = [];
         let fullText = '';
         for (const s of ev.segs) {
           const segText = String(s.utf8 || '').replace(/\n+/g, ' ');
           if (!segText) continue;
-          const offsetMs = Math.max(0, Math.round(Number(s.tOffsetMs || 0)));
+          const hasOffset = s.tOffsetMs !== undefined && s.tOffsetMs !== null;
+          const offsetMs = hasOffset ? Math.max(0, Math.round(Number(s.tOffsetMs))) : 0;
           const trimmedSeg = segText.trim();
           fullText += segText;
           if (!trimmedSeg) continue;
-          rawParts.push({ text: trimmedSeg, startMs: baseStartMs + offsetMs });
+          rawParts.push({
+            text: trimmedSeg.replace(/^(?:>>|»)\s*/g, '').trim(),
+            startMs: baseStartMs + offsetMs,
+            hasOffset: hasOffset || rawParts.length === 0,
+          });
         }
         const cleanedText = fullText.replace(/\s+/g, ' ').trim();
         if (!cleanedText) continue;
+        const cueEndMs = baseStartMs + baseDurMs;
+        for (let ri = 1; ri < rawParts.length; ri += 1) {
+          if (!rawParts[ri].hasOffset) {
+            const prevS = rawParts[ri - 1].startMs;
+            let nxt = ri + 1;
+            while (nxt < rawParts.length && !rawParts[nxt].hasOffset) nxt += 1;
+            const nxtS = nxt < rawParts.length ? rawParts[nxt].startMs : cueEndMs;
+            const step = Math.max(40, (Math.max(prevS + 40, nxtS) - prevS) / (nxt - ri + 1));
+            rawParts[ri].startMs = Math.min(cueEndMs - 40, Math.round(prevS + step));
+            rawParts[ri].hasOffset = true;
+          }
+        }
+        const validParts = rawParts.filter((p) => p.text.length > 0);
         const words: WordTiming[] | undefined =
-          rawParts.length > 1
-            ? rawParts.map((p, idx) => ({
+          validParts.length > 1 && new Set(validParts.map((p) => p.startMs)).size > 1
+            ? validParts.map((p, idx) => ({
                 text: p.text,
                 startMs: p.startMs,
                 endMs:
-                  idx < rawParts.length - 1
-                    ? Math.max(p.startMs + 80, rawParts[idx + 1].startMs)
-                    : Math.max(p.startMs + 200, baseStartMs + baseDurMs),
+                  idx < validParts.length - 1
+                    ? Math.max(p.startMs + 40, validParts[idx + 1].startMs)
+                    : Math.min(p.startMs + 2200, Math.max(p.startMs + 120, cueEndMs)),
               }))
             : undefined;
         cues.push({
