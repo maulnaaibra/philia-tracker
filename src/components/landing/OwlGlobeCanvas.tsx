@@ -10,10 +10,14 @@ function remapOwlColor(verts: readonly number[], originalHex: string): string {
     }
     case '#0b6e68':
       return '#0f2942';
-    case '#f6ecd2':
-      return '#e2e8f0';
-    case '#ffffff':
-      return '#ffffff';
+    case '#f6ecd2': {
+      const avgY = ((verts[1] ?? 0) + (verts[4] ?? 0) + (verts[7] ?? 0)) / 3;
+      return avgY < 0.05 ? '#64748b' : '#7c93ad';
+    }
+    case '#ffffff': {
+      const avgZ = ((verts[2] ?? 0) + (verts[5] ?? 0) + (verts[8] ?? 0)) / 3;
+      return avgZ > 1.1 ? '#b8cadb' : '#8da2b8';
+    }
     case '#17222b':
       return '#0b1623';
     case '#f59e2c':
@@ -21,6 +25,53 @@ function remapOwlColor(verts: readonly number[], originalHex: string): string {
     default:
       return originalHex;
   }
+}
+
+function createLatLonGlobeGeometry(
+  radius = 1.48,
+  latAnglesDeg = [-60, -30, 0, 30, 60],
+  lonCount = 6,
+  segments = 48
+): THREE.BufferGeometry {
+  const vertices: number[] = [];
+
+  // Latitude rings
+  for (const deg of latAnglesDeg) {
+    const phi = (deg * Math.PI) / 180;
+    const r = radius * Math.cos(phi);
+    const y = radius * Math.sin(phi);
+    for (let i = 0; i < segments; i += 1) {
+      const t0 = (i / segments) * Math.PI * 2;
+      const t1 = ((i + 1) / segments) * Math.PI * 2;
+      vertices.push(
+        r * Math.cos(t0), y, r * Math.sin(t0),
+        r * Math.cos(t1), y, r * Math.sin(t1)
+      );
+    }
+  }
+
+  // Full great-circle longitude rings (6 rings => 12 meridians)
+  for (let l = 0; l < lonCount; l += 1) {
+    const lon = (l / lonCount) * Math.PI;
+    const cosL = Math.cos(lon);
+    const sinL = Math.sin(lon);
+    for (let i = 0; i < segments; i += 1) {
+      const t0 = (i / segments) * Math.PI * 2;
+      const t1 = ((i + 1) / segments) * Math.PI * 2;
+      const r0 = radius * Math.cos(t0);
+      const y0 = radius * Math.sin(t0);
+      const r1 = radius * Math.cos(t1);
+      const y1 = radius * Math.sin(t1);
+      vertices.push(
+        r0 * cosL, y0, r0 * sinL,
+        r1 * cosL, y1, r1 * sinL
+      );
+    }
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  return geometry;
 }
 
 function getDprCap(): number {
@@ -41,7 +92,6 @@ function StaticWireframeSvg() {
       <ellipse cx="160" cy="160" rx="44" ry="112" fill="none" stroke="#38bdf8" strokeOpacity="0.26" strokeWidth="1.5" />
       <ellipse cx="160" cy="160" rx="82" ry="112" fill="none" stroke="#38bdf8" strokeOpacity="0.18" strokeWidth="1.2" />
       <line x1="48" y1="160" x2="272" y2="160" stroke="#38bdf8" strokeOpacity="0.2" strokeWidth="1.2" />
-      <circle cx="272" cy="160" r="8" fill="#38bdf8" />
     </svg>
   );
 }
@@ -92,12 +142,12 @@ export default function OwlGlobeCanvas() {
     const geometries: THREE.BufferGeometry[] = [];
     const materials: THREE.Material[] = [];
 
-    // Lighting: soft ambient + white-light-blue directional + subtle rim light
-    const ambient = new THREE.AmbientLight(0xdbeafe, 0.85);
-    const hemi = new THREE.HemisphereLight(0xe0f2fe, 0x0f2942, 0.7);
-    const keyLight = new THREE.DirectionalLight(0xe0f2fe, 1.15);
+    // Lighting: calm soft ambient + white-light-blue directional + subtle rim light
+    const ambient = new THREE.AmbientLight(0xcbd5e1, 0.58);
+    const hemi = new THREE.HemisphereLight(0xdbeafe, 0x0b1623, 0.5);
+    const keyLight = new THREE.DirectionalLight(0xe0f2fe, 0.85);
     keyLight.position.set(-3, 4, 5);
-    const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.45);
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.35);
     rimLight.position.set(3, -1, -4);
     scene.add(ambient, hemi, keyLight, rimLight);
 
@@ -134,41 +184,20 @@ export default function OwlGlobeCanvas() {
     owlGroup.scale.setScalar(0.54);
     scene.add(owlGroup);
 
-    // Rotating transparent wireframe globe + equatorial orbit dot
+    // Rotating clean latitude/longitude wireframe globe
     const globeGroup = new THREE.Group();
     globeGroup.rotation.z = 0.22;
     globeGroup.rotation.x = 0.14;
 
-    const globeRadius = 1.48;
-    const globeGeom = new THREE.SphereGeometry(globeRadius, 18, 12);
-    const globeMat = new THREE.MeshBasicMaterial({
+    const globeGeom = createLatLonGlobeGeometry(1.48);
+    const globeMat = new THREE.LineBasicMaterial({
       color: 0x38bdf8,
-      wireframe: true,
       transparent: true,
       opacity: 0.28,
     });
     geometries.push(globeGeom);
     materials.push(globeMat);
-    globeGroup.add(new THREE.Mesh(globeGeom, globeMat));
-
-    const orbitDotPivot = new THREE.Group();
-    const dotCoreGeom = new THREE.SphereGeometry(0.085, 12, 12);
-    const dotCoreMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
-    const dotHaloGeom = new THREE.SphereGeometry(0.15, 12, 12);
-    const dotHaloMat = new THREE.MeshBasicMaterial({
-      color: 0x7dd3fc,
-      transparent: true,
-      opacity: 0.3,
-    });
-    geometries.push(dotCoreGeom, dotHaloGeom);
-    materials.push(dotCoreMat, dotHaloMat);
-
-    const dotCore = new THREE.Mesh(dotCoreGeom, dotCoreMat);
-    dotCore.position.set(globeRadius, 0, 0);
-    const dotHalo = new THREE.Mesh(dotHaloGeom, dotHaloMat);
-    dotHalo.position.set(globeRadius, 0, 0);
-    orbitDotPivot.add(dotCore, dotHalo);
-    globeGroup.add(orbitDotPivot);
+    globeGroup.add(new THREE.LineSegments(globeGeom, globeMat));
 
     scene.add(globeGroup);
 
@@ -213,7 +242,6 @@ export default function OwlGlobeCanvas() {
       elapsed += dt;
 
       globeGroup.rotation.y += dt * 0.22;
-      orbitDotPivot.rotation.y += dt * 0.65;
       owlGroup.position.y = Math.sin(elapsed * 1.6) * 0.055;
       owlGroup.rotation.y = userYaw + Math.sin(elapsed * 0.85) * 0.22;
       owlGroup.rotation.x = userPitch;

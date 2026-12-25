@@ -73,21 +73,39 @@ export function EditorialHero({
             />
 
             {/* Outer concentric orbit ring */}
-            <div
-              aria-hidden="true"
-              className="pointer-events-none relative flex items-center justify-center w-64 h-64 sm:w-80 sm:h-80"
-            >
-              <div className="editorial-anim-spin absolute inset-0 rounded-full border border-sky-400/20">
+            <div className="relative flex items-center justify-center w-64 h-64 sm:w-80 sm:h-80">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none editorial-anim-spin absolute inset-0 rounded-full border border-sky-400/20"
+              >
                 <span className="absolute -top-1.5 left-1/2 -translate-x-1/2 w-3 h-3 rounded-full bg-sky-400 shadow-[0_0_12px_rgba(56,189,248,0.9)]" />
                 <span className="absolute -bottom-1 right-1/4 w-2 h-2 rounded-full bg-indigo-400/90" />
               </div>
 
-              <div className="editorial-anim-spin-rev absolute inset-6 sm:inset-7 rounded-full border border-sky-400/20">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none editorial-anim-spin-rev absolute inset-6 sm:inset-7 rounded-full border border-sky-400/20"
+              >
                 <span className="absolute top-1/2 -right-1 -translate-y-1/2 w-2.5 h-2.5 rounded-full bg-indigo-400 shadow-[0_0_10px_rgba(129,140,248,0.85)]" />
               </div>
 
-              {/* Central glowing orbital sphere */}
-              <div className="w-40 h-40 sm:w-52 sm:h-52 rounded-full bg-[radial-gradient(circle_at_32%_28%,#7dd3fc_0%,#38bdf8_24%,#0284c7_52%,#1e3a8a_78%,#0b1623_100%)] shadow-[0_0_60px_-10px_rgba(56,189,248,0.45)]" />
+              {/* Central glowing orbital sphere with animated Anki logo */}
+              <div className="group relative flex items-center justify-center w-40 h-40 sm:w-52 sm:h-52 rounded-full bg-[radial-gradient(circle_at_32%_28%,#7dd3fc_0%,#38bdf8_24%,#0284c7_52%,#1e3a8a_78%,#0b1623_100%)] shadow-[0_0_60px_-10px_rgba(56,189,248,0.45)]">
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-4 rounded-full bg-[radial-gradient(circle,rgba(125,211,252,0.45)_0%,rgba(56,189,248,0.12)_55%,transparent_75%)]"
+                />
+                <div className="editorial-anim-float relative z-10 flex items-center justify-center">
+                  <img
+                    src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/webp/anki.webp"
+                    alt="Logo Anki"
+                    loading="eager"
+                    decoding="async"
+                    draggable={false}
+                    className="w-16 h-16 sm:w-20 sm:h-20 lg:w-24 lg:h-24 object-contain drop-shadow-[0_0_16px_rgba(56,189,248,0.6)] transition-transform duration-300 ease-out group-hover:scale-105 hover:scale-105 motion-reduce:transition-none"
+                  />
+                </div>
+              </div>
             </div>
 
             {/* 3 floating pill badges */}
