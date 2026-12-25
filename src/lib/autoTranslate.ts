@@ -39,7 +39,7 @@ const SKIP = new Set([
 ]);
 
 const SKIP_SELECTOR =
-  '[data-no-autotranslate], [aria-busy="true"], [role="progressbar"], [contenteditable="true"]';
+  '[data-no-autotranslate], [data-reader-dict-popup], [aria-busy="true"], [role="progressbar"], [contenteditable="true"]';
 
 function isSkippedElement(el: Element | null): boolean {
   if (!el) return true;
@@ -58,11 +58,21 @@ function translatable(text: string) {
   return true;
 }
 
+async function fetchWithTimeout(url: string, timeoutMs = 4000): Promise<Response> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { signal: controller.signal });
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
 async function requestGoogle(text: string, lang: string) {
   const url =
     'https://translate.googleapis.com/translate_a/single?client=gtx' +
     `&sl=id&tl=${lang}&dt=t&q=${encodeURIComponent(text)}`;
-  const res = await fetch(url);
+  const res = await fetchWithTimeout(url, 4000);
   if (!res.ok) throw new Error(`google ${res.status}`);
   const data = (await res.json()) as unknown;
   const first = Array.isArray(data) ? (data[0] as unknown) : null;
@@ -79,7 +89,7 @@ async function requestMyMemory(text: string, lang: string) {
     'https://api.mymemory.translated.net/get?q=' +
     encodeURIComponent(text) +
     `&langpair=id|${encodeURIComponent(lang)}`;
-  const res = await fetch(url);
+  const res = await fetchWithTimeout(url, 4000);
   if (!res.ok) throw new Error(`mymemory ${res.status}`);
   const data = (await res.json()) as {
     responseData?: { translatedText?: string };
@@ -174,14 +184,9 @@ async function request(text: string, lang: string): Promise<string> {
   const now = Date.now();
 
   if (now > deeplBlockedUntil) {
-    let out = await scheduleDeepL(text, lang);
-    if (out === null) {
-      // sekali coba lagi; kegagalan biasanya cuma sesaat (cold start / jaringan)
-      await new Promise((resolve) => setTimeout(resolve, 700));
-      out = await scheduleDeepL(text, lang);
-    }
+    const out = await scheduleDeepL(text, lang);
     if (out !== null) return out;
-    if (out === null) deeplBlockedUntil = Date.now() + 15 * 1000;
+    deeplBlockedUntil = Date.now() + 60 * 1000;
   }
 
   if (now > googleBlockedUntil) {

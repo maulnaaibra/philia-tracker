@@ -617,6 +617,7 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
       ref={popupRef}
       data-testid="reader-dict-popup"
       data-reader-dict-popup="true"
+      data-no-autotranslate="true"
       data-tone={tone}
       data-has-watermark={hasWatermark ? 'true' : undefined}
       onClick={(e) => e.stopPropagation()}

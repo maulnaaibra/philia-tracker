@@ -7139,6 +7139,7 @@ export const WatchLearnSection: React.FC = () => {
           >
             <div
               onClick={(e) => e.stopPropagation()}
+              data-no-autotranslate="true"
               className={`w-full max-w-2xl max-h-[85vh] overflow-y-auto overscroll-contain scrollbar-thin rounded-2xl border shadow-2xl p-5 space-y-4 ${
                 isDarkMode
                   ? 'bg-slate-900 border-slate-700 text-slate-100'
