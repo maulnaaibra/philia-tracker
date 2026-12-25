@@ -211,9 +211,9 @@ export function ZenIslandHero({
                 >
                   <path
                     d="M 55,91.5 A 114,48 0 1,0 27,79.8 Q 24,99 14,114 Q 38,108 55,91.5 Z"
-                    fill="#f8fafc"
-                    stroke="#cbd5e1"
-                    strokeWidth="1.5"
+                    fill="#d1dce6"
+                    stroke="#0ea5e9"
+                    strokeWidth="2.5"
                     strokeLinejoin="round"
                     vectorEffect="non-scaling-stroke"
                   />
@@ -221,11 +221,11 @@ export function ZenIslandHero({
                 <div className="relative z-10 min-w-0">
                   <p
                     lang="ja"
-                    className="text-xs font-bold text-[#0284c7] leading-snug [font-family:'Noto_Sans_JP',sans-serif]"
+                    className="text-[13px] font-bold text-[#0f172a] leading-snug [font-family:'Noto_Sans_JP',sans-serif]"
                   >
                     {activeCallout.jp}
                   </p>
-                  <p className="text-[11px] font-medium text-[#0f172a] leading-snug mt-0.5">
+                  <p className="text-[11px] font-medium text-[#334155] leading-snug mt-0.5">
                     {activeCallout.text}
                   </p>
                 </div>
