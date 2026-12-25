@@ -4,76 +4,120 @@ interface EditorialStatsProps {
   catalogTotal: number;
 }
 
-const ANIMATION_MS = 700;
+const COUNT_UP_MS = 900;
+const HOLD_MS = 3000;
+const CYCLE_MS = COUNT_UP_MS + HOLD_MS;
 
 export function EditorialStats({ catalogTotal }: EditorialStatsProps) {
   const sectionRef = useRef<HTMLElement>(null);
-  const hasAnimatedRef = useRef(false);
   const targetRef = useRef(catalogTotal);
+  const lastRenderedRef = useRef<[number, number, number]>([0, 0, 0]);
 
   const [inView, setInView] = useState(false);
   const [counts, setCounts] = useState<[number, number, number]>(() => {
     const reduced =
       typeof window !== 'undefined' &&
       Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
-    return reduced ? [catalogTotal, 180, 60] : [0, 0, 0];
+    const initial: [number, number, number] = reduced
+      ? [catalogTotal, 180, 60]
+      : [0, 0, 0];
+    return initial;
   });
 
   useEffect(() => {
     targetRef.current = catalogTotal;
-    if (hasAnimatedRef.current) {
-      setCounts([catalogTotal, 180, 60]);
-    }
   }, [catalogTotal]);
 
   useEffect(() => {
     const el = sectionRef.current;
-    if (!el || hasAnimatedRef.current) return;
+    if (!el) return;
 
-    const reduced = Boolean(
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    );
+    const mq = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    let reducedMotion = Boolean(mq?.matches);
+    let isIntersecting = false;
     let raf = 0;
+    let cycleStart = 0;
+
+    const commitCounts = (a: number, b: number, c: number) => {
+      const prev = lastRenderedRef.current;
+      if (prev[0] === a && prev[1] === b && prev[2] === c) return;
+      lastRenderedRef.current = [a, b, c];
+      setCounts([a, b, c]);
+    };
+
+    const stopLoop = () => {
+      if (raf) {
+        window.cancelAnimationFrame(raf);
+        raf = 0;
+      }
+    };
+
+    const tick = (now: number) => {
+      if (!isIntersecting || reducedMotion) {
+        raf = 0;
+        return;
+      }
+
+      const elapsed = (now - cycleStart) % CYCLE_MS;
+      const mediaTarget = targetRef.current;
+
+      if (elapsed < COUNT_UP_MS) {
+        const t = elapsed / COUNT_UP_MS;
+        // easeOutCubic
+        const eased = 1 - Math.pow(1 - t, 3);
+        commitCounts(
+          Math.round(mediaTarget * eased),
+          Math.round(180 * eased),
+          Math.round(60 * eased)
+        );
+      } else {
+        // Hold smoothly at exact final targets for ~3s (0 React re-renders during hold)
+        commitCounts(mediaTarget, 180, 60);
+      }
+
+      raf = window.requestAnimationFrame(tick);
+    };
+
+    const startLoop = () => {
+      if (!isIntersecting || reducedMotion || raf) return;
+      cycleStart = performance.now();
+      raf = window.requestAnimationFrame(tick);
+    };
+
+    const onMotionChange = () => {
+      reducedMotion = Boolean(mq?.matches);
+      if (reducedMotion) {
+        stopLoop();
+        commitCounts(targetRef.current, 180, 60);
+      } else {
+        startLoop();
+      }
+    };
 
     const io = new IntersectionObserver(
       ([entry]) => {
-        if (!entry?.isIntersecting || hasAnimatedRef.current) return;
-        hasAnimatedRef.current = true;
-        setInView(true);
-        io.disconnect();
-
-        const mediaTarget = targetRef.current;
-        if (reduced) {
-          setCounts([mediaTarget, 180, 60]);
-          return;
-        }
-
-        const startAt = performance.now();
-        const tick = (now: number) => {
-          const t = Math.min((now - startAt) / ANIMATION_MS, 1);
-          // easeOutCubic
-          const eased = 1 - Math.pow(1 - t, 3);
-          if (t < 1) {
-            setCounts([
-              Math.round(mediaTarget * eased),
-              Math.round(180 * eased),
-              Math.round(60 * eased),
-            ]);
-            raf = window.requestAnimationFrame(tick);
+        isIntersecting = Boolean(entry?.isIntersecting);
+        if (isIntersecting) {
+          setInView(true);
+          if (reducedMotion) {
+            commitCounts(targetRef.current, 180, 60);
           } else {
-            // Kunci nilai akhir tepat tanpa pernah reset ke 0.
-            setCounts([mediaTarget, 180, 60]);
+            startLoop();
           }
-        };
-        raf = window.requestAnimationFrame(tick);
+        } else {
+          stopLoop();
+        }
       },
       { threshold: 0.2 }
     );
 
+    mq?.addEventListener?.('change', onMotionChange);
     io.observe(el);
+
     return () => {
+      stopLoop();
       io.disconnect();
-      if (raf) window.cancelAnimationFrame(raf);
+      mq?.removeEventListener?.('change', onMotionChange);
     };
   }, []);
 
