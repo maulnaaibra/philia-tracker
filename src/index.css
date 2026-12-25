@@ -742,14 +742,50 @@ html[data-theme="dark"] #root footer[data-editorial-footer="true"] {
   100% { transform: scale(1.25); opacity: 0; }
 }
 
+@keyframes editorial-bar-staircase {
+  0% { transform: scaleY(0.14); opacity: 0.25; }
+  28% { transform: scaleY(1); opacity: 1; }
+  60% { transform: scaleY(1); opacity: 1; }
+  84% { transform: scaleY(0.14); opacity: 0.25; }
+  100% { transform: scaleY(0.14); opacity: 0.25; }
+}
+
+@keyframes editorial-grid-glide {
+  0% { transform: translate3d(0, 0, 0); }
+  100% { transform: translate3d(0, 56px, 0); }
+}
+
+@keyframes editorial-cta-glow {
+  0%, 100% { opacity: 0.55; transform: scale(0.96); }
+  50% { opacity: 0.95; transform: scale(1.06); }
+}
+
+@keyframes editorial-cta-shimmer {
+  0%, 58% { transform: translate3d(-140%, 0, 0) skewX(-20deg); opacity: 0; }
+  68% { opacity: 0.45; }
+  88% { transform: translate3d(260%, 0, 0) skewX(-20deg); opacity: 0; }
+  100% { transform: translate3d(260%, 0, 0) skewX(-20deg); opacity: 0; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .editorial-anim-spin,
   .editorial-anim-spin-rev,
   .editorial-anim-float,
   .editorial-anim-marquee-l,
   .editorial-anim-marquee-r,
-  .editorial-anim-pulse {
+  .editorial-anim-pulse,
+  .editorial-anim-stair-bar,
+  .editorial-anim-grid-glide,
+  .editorial-anim-cta-glow,
+  .editorial-anim-cta-shimmer {
     animation: none !important;
+  }
+  .editorial-anim-stair-bar {
+    transform: scaleY(1) !important;
+    opacity: 0.9 !important;
+  }
+  .editorial-anim-cta-shimmer {
+    opacity: 0 !important;
   }
 }
 
@@ -759,6 +795,10 @@ html[data-theme="dark"] #root footer[data-editorial-footer="true"] {
 .editorial-anim-marquee-l { animation: editorial-marquee-left 28s linear infinite; }
 .editorial-anim-marquee-r { animation: editorial-marquee-right 32s linear infinite; }
 .editorial-anim-pulse { animation: editorial-pulse-ring 4.5s ease-out infinite; }
+.editorial-anim-stair-bar { animation: editorial-bar-staircase 3.6s cubic-bezier(0.22, 1, 0.36, 1) infinite both; }
+.editorial-anim-grid-glide { animation: editorial-grid-glide 3.2s linear infinite; }
+.editorial-anim-cta-glow { animation: editorial-cta-glow 6s ease-in-out infinite; }
+.editorial-anim-cta-shimmer { animation: editorial-cta-shimmer 4.2s ease-in-out infinite; }
 
 .no-scrollbar::-webkit-scrollbar {
   display: none;

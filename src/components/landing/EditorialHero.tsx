@@ -89,12 +89,8 @@ export function EditorialHero({
                 <span className="absolute top-1/2 -right-1 -translate-y-1/2 w-2.5 h-2.5 rounded-full bg-indigo-400 shadow-[0_0_10px_rgba(129,140,248,0.85)]" />
               </div>
 
-              {/* Central glowing orbital sphere with clean uncropped Anki logo */}
-              <div className="group relative flex items-center justify-center w-40 h-40 sm:w-52 sm:h-52 rounded-full bg-[radial-gradient(circle_at_32%_28%,#38bdf8_0%,#0369a1_36%,#0f2942_72%,#07111c_100%)] shadow-[0_0_56px_-10px_rgba(56,189,248,0.45)] ring-1 ring-sky-400/30">
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-4 rounded-full bg-[radial-gradient(circle,rgba(56,189,248,0.22)_0%,transparent_72%)]"
-                />
+              {/* Central dark glass orbital sphere with subtle translucent glow and Anki logo */}
+              <div className="group relative flex items-center justify-center w-40 h-40 sm:w-52 sm:h-52 rounded-full bg-[radial-gradient(circle_at_50%_45%,rgba(56,189,248,0.22)_0%,rgba(14,165,233,0.08)_46%,transparent_76%)] border border-sky-400/15 shadow-[inset_0_1px_0_rgba(125,211,252,0.12)]">
                 <div className="editorial-anim-float relative z-10 w-[60%] h-[60%] flex items-center justify-center">
                   <img
                     src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/webp/anki.webp"
@@ -102,7 +98,7 @@ export function EditorialHero({
                     loading="eager"
                     decoding="async"
                     draggable={false}
-                    className="w-full h-full object-contain rounded-2xl drop-shadow-[0_10px_25px_rgba(56,189,248,0.35)] transition-transform duration-300 ease-out group-hover:scale-105 hover:scale-105 motion-reduce:transition-none"
+                    className="w-full h-full object-contain rounded-2xl drop-shadow-[0_8px_18px_rgba(56,189,248,0.25)] transition-transform duration-300 ease-out group-hover:scale-105 hover:scale-105 motion-reduce:transition-none"
                   />
                 </div>
               </div>

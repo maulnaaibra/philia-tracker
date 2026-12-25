@@ -44,7 +44,7 @@ export function EditorialBento() {
   const sectionRef = useRef<HTMLElement>(null);
   const chartCardRef = useRef<HTMLElement>(null);
   const [visible, setVisible] = useState(false);
-  const [chartVisible, setChartVisible] = useState(false);
+  const [chartInView, setChartInView] = useState(false);
   const [morphed, setMorphed] = useState<boolean[]>([false, true, false, true]);
   const [reducedMotion, setReducedMotion] = useState(() =>
     typeof window !== 'undefined' &&
@@ -80,12 +80,9 @@ export function EditorialBento() {
     if (!el) return;
     const io = new IntersectionObserver(
       ([entry]) => {
-        if (entry?.isIntersecting) {
-          setChartVisible(true);
-          io.disconnect();
-        }
+        setChartInView(Boolean(entry?.isIntersecting));
       },
-      { threshold: 0.25 }
+      { threshold: 0.15 }
     );
     io.observe(el);
     return () => io.disconnect();
@@ -153,21 +150,17 @@ export function EditorialBento() {
             }`}
           >
             <div className="h-28 flex items-end gap-2.5 px-1" aria-hidden="true">
-              {BAR_HEIGHTS.map((h, i) => {
-                const shown = chartVisible || reducedMotion;
-                return (
-                  <div
-                    key={i}
-                    style={{
-                      height: `${h}%`,
-                      transform: shown ? 'scaleY(1)' : 'scaleY(0.05)',
-                      opacity: shown ? Math.min(0.55 + i * 0.075, 1) : 0,
-                      transitionDelay: reducedMotion ? '0ms' : `${i * 80}ms`,
-                    }}
-                    className="flex-1 rounded-lg bg-gradient-to-t from-sky-600 to-sky-300 origin-bottom will-change-transform transition-[transform,opacity] duration-[650ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
-                  />
-                );
-              })}
+              {BAR_HEIGHTS.map((h, i) => (
+                <div
+                  key={i}
+                  style={{
+                    height: `${h}%`,
+                    animationDelay: `${i * 110}ms`,
+                    animationPlayState: chartInView ? 'running' : 'paused',
+                  }}
+                  className="editorial-anim-stair-bar flex-1 rounded-lg bg-gradient-to-t from-sky-600 to-sky-300 origin-bottom will-change-transform"
+                />
+              ))}
             </div>
             <div className="space-y-1 pt-5">
               <h3 className="text-2xl font-bold tracking-tight text-white">
