@@ -89,6 +89,7 @@ import {
   parseSubtitleText,
   removeSavedSentence,
   removeWatchHistoryItem,
+  loadGroqApiKey,
   saveFavoriteChannels,
   saveGroqApiKey,
   saveWatchPrefs,
@@ -648,7 +649,7 @@ export const WatchLearnSection: React.FC = () => {
     top: number;
     left: number;
   } | null>(null);
-  const [groqApiKey] = useState<string>('');
+  const [groqApiKey, setGroqApiKey] = useState<string>(() => loadGroqApiKey());
   const initialFeedLoadedRef = useRef(false);
   const lastRandomQueryRef = useRef('');
   const cloudCatalogRef = useRef<Partial<Record<'ja' | 'en', YouTubeSearchResult[]>>>({});
@@ -2659,7 +2660,6 @@ export const WatchLearnSection: React.FC = () => {
   // stale local Groq key since Home Server handles AI sync securely.
   useEffect(() => {
     try {
-      saveGroqApiKey('');
       const lastVid = sessionStorage.getItem('philia_watch_active_vid_v1');
       if (lastVid && history.length > 0 && !activeVideo) {
         const match = history.find((v) => v.videoId === lastVid);
@@ -3479,6 +3479,7 @@ export const WatchLearnSection: React.FC = () => {
     setAiTranscribing(true);
     setErrorMsg(null);
     try {
+      let usedEngine = '';
       const cues = await transcribeYouTubeWithGroqViaCompanion(
         activeVideo.videoId,
         prefs.lang,
@@ -3487,6 +3488,9 @@ export const WatchLearnSection: React.FC = () => {
           title: activeVideo.title,
           author: activeVideo.author,
           durationSec: activeVideo.durationSec || videoDurationSec,
+        },
+        (eng) => {
+          usedEngine = eng;
         }
       );
       if (cues.length === 0) {
@@ -3501,8 +3505,14 @@ export const WatchLearnSection: React.FC = () => {
       setActiveVideo(next);
       setHistory(upsertWatchHistoryItem(next));
       setSideTab('transcript');
+      const engLabel =
+        usedEngine === 'groq-byok'
+          ? 'Groq Key Kamu'
+          : usedEngine === 'local-whisper'
+            ? 'Whisper Lokal (Tanpa Limit)'
+            : 'Groq Server';
       toast.success(
-        `Transkrip AI selesai (${cues.length} baris + timestamp per kata)!`
+        `Transkrip AI selesai via ${engLabel} (${cues.length} baris + timestamp per kata)!`
       );
     } catch (err) {
       const msg =
@@ -5853,6 +5863,52 @@ export const WatchLearnSection: React.FC = () => {
                     style={{ accentColor: prefs.activeHighlightColor || '#38bdf8' }}
                     className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 cursor-pointer"
                   />
+                {/* Optional BYOK Groq API key (stored only in this browser) */}
+                <div className="space-y-1.5 pt-2 border-t border-slate-200/70 dark:border-slate-800">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                      Key Groq Sendiri (Opsional · Unlimited Cepat)
+                    </span>
+                    <a
+                      href="https://console.groq.com/keys"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-[10px] font-semibold text-teal-500 hover:underline"
+                    >
+                      Ambil Gratis ↗
+                    </a>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="password"
+                      value={groqApiKey}
+                      onChange={(e) => {
+                        const v = e.target.value.trim();
+                        setGroqApiKey(v);
+                        saveGroqApiKey(v);
+                      }}
+                      placeholder="gsk_... (disimpan hanya di browser ini)"
+                      autoComplete="off"
+                      className="flex-1 min-w-0 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1.5 text-[11px] text-slate-800 dark:text-slate-100"
+                    />
+                    {groqApiKey && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setGroqApiKey('');
+                          saveGroqApiKey('');
+                          toast('Key Groq dihapus dari browser ini.');
+                        }}
+                        className="px-2 py-1.5 rounded-lg bg-slate-200 dark:bg-slate-800 text-[10.5px] font-semibold cursor-pointer"
+                      >
+                        Hapus
+                      </button>
+                    )}
+                  </div>
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-snug">
+                    Kosongkan jika ingin memakai Groq server (3/hari) → otomatis fallback ke Whisper lokal tanpa limit saat kuota penuh.
+                  </p>
+                </div>
                   <div className="flex flex-wrap items-center gap-1">
                     {[-500, -100, -50].map((d) => (
                       <button

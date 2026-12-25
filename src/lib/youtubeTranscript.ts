@@ -1859,21 +1859,29 @@ export async function transcribeYouTubeWithGroqViaCompanion(
   videoId: string,
   lang: 'ja' | 'en' = 'ja',
   groqApiKey?: string,
-  meta?: { title?: string; author?: string; durationSec?: number }
+  meta?: { title?: string; author?: string; durationSec?: number },
+  onEngine?: (engine: string) => void
 ): Promise<TranscriptCue[]> {
-  // 1) Public Home Server worker (works for ALL logged-in users on HP & PC!)
+  const userKey = (groqApiKey ?? loadGroqApiKey()).trim();
+  const validUserKey = userKey.startsWith('gsk_') && userKey.length >= 20 ? userKey : '';
+
+  // 1) Public Home Server worker (BYOK Groq -> Shared Groq -> Unlimited Local Whisper fallback!)
   if (AI_SYNC_WORKER_URL) {
     const { data: sess } = await supabase.auth.getSession();
     const token = sess.session?.access_token;
     if (!token) {
       throw new Error('Login akun Philia Tracker dulu untuk menggunakan Sync AI.');
     }
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    };
+    if (validUserKey) {
+      headers['x-groq-user-key'] = validUserKey;
+    }
     const res = await fetch(`${AI_SYNC_WORKER_URL}/youtube-ai-transcribe`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
+      headers,
       body: JSON.stringify({
         videoId,
         lang,
@@ -1881,15 +1889,18 @@ export async function transcribeYouTubeWithGroqViaCompanion(
         author: meta?.author,
         durationSec: meta?.durationSec,
       }),
+      signal: AbortSignal.timeout?.(600_000),
     });
     const data = (await res.json().catch(() => ({}))) as {
       ok?: boolean;
       error?: string;
+      engine?: string;
       cues?: TranscriptCue[];
     };
     if (!res.ok || !data.ok) {
       throw new Error(data.error || `Sync AI worker error (HTTP ${res.status}).`);
     }
+    if (data.engine && onEngine) onEngine(data.engine);
     return Array.isArray(data.cues) ? data.cues : [];
   }
 

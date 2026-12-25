@@ -24,6 +24,10 @@ const DAILY_LIMIT_PER_USER = Math.max(
   Number(process.env.DAILY_LIMIT_PER_USER || 3)
 );
 const MAX_VIDEO_SEC = Math.max(300, Number(process.env.MAX_VIDEO_SEC || 1800)); // 30 min default (matches Groq ASH)
+const LOCAL_WHISPER_SCRIPT = path.join('/app', 'whisper_local.py');
+const LOCAL_WHISPER_ENABLED =
+  process.env.ENABLE_LOCAL_WHISPER !== 'false' && fs.existsSync(LOCAL_WHISPER_SCRIPT);
+const LOCAL_WHISPER_MAX_SEC = Math.max(300, Number(process.env.LOCAL_WHISPER_MAX_SEC || 1200)); // 20 min CPU safety cap
 const MAX_UPLOAD_BYTES = 23 * 1024 * 1024;
 const NOVEL_STORAGE_ROOT = path.resolve(
   process.env.NOVEL_STORAGE_ROOT || '/data/novel-library'
@@ -90,7 +94,7 @@ function corsHeaders(req) {
   const allow = isAllowedOrigin(origin) ? origin : 'https://philiatracker.my.id';
   return {
     'Access-Control-Allow-Origin': allow,
-    'Access-Control-Allow-Headers': 'authorization, content-type, apikey',
+    'Access-Control-Allow-Headers': 'authorization, content-type, apikey, x-groq-user-key',
     'Access-Control-Allow-Methods': 'GET, PUT, POST, DELETE, OPTIONS',
     'Access-Control-Max-Age': '600',
     Vary: 'Origin',
@@ -639,7 +643,52 @@ async function saveToSupabaseCache(payload) {
   }
 }
 
-async function transcribeVideo(videoId, langPref) {
+async function runLocalWhisper(audioPath, langPref, videoId) {
+  const { stdout } = await runCmd(
+    'python3',
+    [LOCAL_WHISPER_SCRIPT, audioPath, langPref],
+    600_000
+  );
+  let parsed;
+  try {
+    parsed = JSON.parse(String(stdout || '').trim());
+  } catch {
+    throw new Error('Output Whisper lokal tidak valid.');
+  }
+  if (!parsed?.ok || !Array.isArray(parsed.segments)) {
+    throw new Error(String(parsed?.error || 'Whisper lokal gagal memproses audio.'));
+  }
+  const cues = [];
+  for (const seg of parsed.segments) {
+    const startMs = Math.max(0, Math.round(Number(seg.start || 0) * 1000));
+    const endMs = Math.max(startMs + 400, Math.round(Number(seg.end || 0) * 1000));
+    const text = String(seg.text || '').trim();
+    if (!text) continue;
+    const words = Array.isArray(seg.words)
+      ? seg.words
+          .map((w) => {
+            const ws = Math.max(startMs, Math.round(Number(w.start || 0) * 1000));
+            const we = Math.max(ws + 40, Math.round(Number(w.end || 0) * 1000));
+            return { text: String(w.word || '').trim(), startMs: ws, endMs: we };
+          })
+          .filter((w) => w.text.length > 0)
+      : [];
+    cues.push({
+      id: `ai-${videoId}-${cues.length}-${startMs}`,
+      startMs,
+      durationMs: Math.max(400, endMs - startMs),
+      text,
+      ...(words.length > 1 ? { words } : {}),
+    });
+  }
+  return { cues, durationSec: Math.round(Number(parsed.duration || 0)) };
+}
+
+async function transcribeVideo(
+  videoId,
+  langPref,
+  { userGroqKey = '', allowSharedGroq = true, allowLocalFallback = LOCAL_WHISPER_ENABLED } = {}
+) {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'philia-worker-'));
   try {
     const ytUrl = `https://www.youtube.com/watch?v=${videoId}`;
@@ -769,105 +818,148 @@ async function transcribeVideo(videoId, langPref) {
         .map((f) => path.join(tmpDir, f));
     }
 
+    const activeGroqKey = userGroqKey || (allowSharedGroq ? GROQ_API_KEY : '');
+    let usedEngine = userGroqKey ? 'groq-byok' : 'groq-whisper-worker';
     const cues = [];
     let offsetMs = 0;
 
-    for (const chunkFile of chunkPaths) {
-      const buf = fs.readFileSync(chunkFile);
-      const ext = path.extname(chunkFile).toLowerCase();
-      const mime =
-        ext === '.webm'
-          ? 'audio/webm'
-          : ext === '.mp3'
-            ? 'audio/mpeg'
-            : ext === '.opus'
-              ? 'audio/ogg'
-              : 'audio/mp4';
+    let needLocalWhisper = !activeGroqKey;
+    if (activeGroqKey) {
+      for (const chunkFile of chunkPaths) {
+        const buf = fs.readFileSync(chunkFile);
+        const ext = path.extname(chunkFile).toLowerCase();
+        const mime =
+          ext === '.webm'
+            ? 'audio/webm'
+            : ext === '.mp3'
+              ? 'audio/mpeg'
+              : ext === '.opus'
+                ? 'audio/ogg'
+                : 'audio/mp4';
 
-      const whisperModels = ['whisper-large-v3-turbo', 'whisper-large-v3'];
-      let groqJson = null;
-      let lastRateMsg = '';
-      for (const model of whisperModels) {
-        const form = new FormData();
-        form.append('file', new Blob([buf], { type: mime }), path.basename(chunkFile));
-        form.append('model', model);
-        form.append('response_format', 'verbose_json');
-        form.append('timestamp_granularities[]', 'segment');
-        form.append('timestamp_granularities[]', 'word');
-        if (langPref === 'ja' || langPref === 'en') {
-          form.append('language', langPref);
-        }
-
-        const groqRes = await fetch(
-          'https://api.groq.com/openai/v1/audio/transcriptions',
-          {
-            method: 'POST',
-            headers: { Authorization: `Bearer ${GROQ_API_KEY}` },
-            body: form,
+        const whisperModels = ['whisper-large-v3-turbo', 'whisper-large-v3'];
+        let groqJson = null;
+        let lastRateMsg = '';
+        for (const model of whisperModels) {
+          const form = new FormData();
+          form.append('file', new Blob([buf], { type: mime }), path.basename(chunkFile));
+          form.append('model', model);
+          form.append('response_format', 'verbose_json');
+          form.append('timestamp_granularities[]', 'segment');
+          form.append('timestamp_granularities[]', 'word');
+          if (langPref === 'ja' || langPref === 'en') {
+            form.append('language', langPref);
           }
-        );
-        if (groqRes.ok) {
-          groqJson = await groqRes.json();
+
+          const groqRes = await fetch(
+            'https://api.groq.com/openai/v1/audio/transcriptions',
+            {
+              method: 'POST',
+              headers: { Authorization: `Bearer ${activeGroqKey}` },
+              body: form,
+            }
+          );
+          if (groqRes.ok) {
+            groqJson = await groqRes.json();
+            break;
+          }
+          const detail = await groqRes.text();
+          if (groqRes.status === 429) {
+            lastRateMsg = detail;
+            continue; // Try fallback model with its own separate free-tier quota
+          }
+          if (groqRes.status === 401 || groqRes.status === 403) {
+            if (userGroqKey) {
+              const err = new Error('API key Groq kamu ditolak/tidak valid. Periksa kembali key gsk_... kamu.');
+              err.statusCode = 401;
+              throw err;
+            }
+            if (allowLocalFallback) {
+              needLocalWhisper = true;
+              break;
+            }
+          }
+          throw new Error(`Groq Whisper HTTP ${groqRes.status}: ${detail.slice(0, 180)}`);
+        }
+        if (needLocalWhisper) {
+          cues.length = 0;
           break;
         }
-        const detail = await groqRes.text();
-        if (groqRes.status === 429) {
-          lastRateMsg = detail;
-          continue; // Try fallback model with its own separate free-tier quota
+        if (!groqJson) {
+          if (allowLocalFallback && !userGroqKey) {
+            needLocalWhisper = true;
+            cues.length = 0;
+            break;
+          }
+          const waitMatch = lastRateMsg.match(/try again in\s+([0-9hms.\s]+)/i);
+          const waitHint = waitMatch
+            ? ` Coba lagi dalam ${waitMatch[1].trim()}`
+            : ' Coba lagi beberapa saat nanti';
+          const err = new Error(
+            `Kuota audio AI gratis per jam sedang penuh.${waitHint} atau tempel API key Groq sendiri.`
+          );
+          err.statusCode = 429;
+          throw err;
         }
-        throw new Error(`Groq Whisper HTTP ${groqRes.status}: ${detail.slice(0, 180)}`);
+        const allWords = Array.isArray(groqJson.words) ? groqJson.words : [];
+        const segments = Array.isArray(groqJson.segments) ? groqJson.segments : [];
+
+        for (const seg of segments) {
+          const sLocal = Math.max(0, Math.round(Number(seg.start || 0) * 1000));
+          const eLocal = Math.max(sLocal + 400, Math.round(Number(seg.end || 0) * 1000));
+          const text = String(seg.text || '').trim();
+          if (!text) continue;
+          const startMs = offsetMs + sLocal;
+          const endMs = offsetMs + eLocal;
+          const segWords = allWords
+            .filter((w) => {
+              const ws = Number(w.start || 0) * 1000;
+              return ws >= sLocal - 150 && ws <= eLocal + 150;
+            })
+            .map((w) => {
+              const wStart = Math.max(startMs, offsetMs + Math.round(Number(w.start || 0) * 1000));
+              const wEnd = Math.max(wStart + 80, offsetMs + Math.round(Number(w.end || 0) * 1000));
+              return { text: String(w.word || '').trim(), startMs: wStart, endMs: wEnd };
+            })
+            .filter((w) => w.text.length > 0);
+          cues.push({
+            id: `ai-${videoId}-${cues.length}-${startMs}`,
+            startMs,
+            durationMs: Math.max(400, endMs - startMs),
+            text,
+            ...(segWords.length > 0 ? { words: segWords } : {}),
+          });
+        }
+
+        const durSec = Number(groqJson.duration || 0);
+        offsetMs +=
+          durSec > 0
+            ? Math.round(durSec * 1000)
+            : segments.length > 0
+              ? Math.round(Number(segments[segments.length - 1].end || 0) * 1000)
+              : 0;
       }
-      if (!groqJson) {
-        const waitMatch = lastRateMsg.match(/try again in\s+([0-9hms.\s]+)/i);
-        const waitHint = waitMatch
-          ? ` Coba lagi dalam ${waitMatch[1].trim()}`
-          : ' Coba lagi beberapa saat nanti';
+    }
+
+    if (needLocalWhisper) {
+      if (!allowLocalFallback) {
+        const err = new Error('Kuota Groq habis dan Whisper lokal belum aktif.');
+        err.statusCode = 429;
+        throw err;
+      }
+      if (durationSec > LOCAL_WHISPER_MAX_SEC) {
         const err = new Error(
-          `Kuota audio AI gratis per jam (30 mnt/jam per model) sedang penuh.${waitHint} atau pilih video yang lebih pendek / sudah punya CC YouTube.`
+          `Video terlalu panjang untuk Whisper lokal (${Math.round(durationSec / 60)} mnt > batas ${Math.round(LOCAL_WHISPER_MAX_SEC / 60)} mnt). Tempel API key Groq gratis sendiri di Pengaturan.`
         );
         err.statusCode = 429;
         throw err;
       }
-      const allWords = Array.isArray(groqJson.words) ? groqJson.words : [];
-      const segments = Array.isArray(groqJson.segments) ? groqJson.segments : [];
-
-      for (const seg of segments) {
-        const sLocal = Math.max(0, Math.round(Number(seg.start || 0) * 1000));
-        const eLocal = Math.max(sLocal + 400, Math.round(Number(seg.end || 0) * 1000));
-        const text = String(seg.text || '').trim();
-        if (!text) continue;
-        const startMs = offsetMs + sLocal;
-        const endMs = offsetMs + eLocal;
-        const segWords = allWords
-          .filter((w) => {
-            const ws = Number(w.start || 0) * 1000;
-            return ws >= sLocal - 150 && ws <= eLocal + 150;
-          })
-          .map((w) => {
-            const wStart = Math.max(startMs, offsetMs + Math.round(Number(w.start || 0) * 1000));
-            const wEnd = Math.max(wStart + 80, offsetMs + Math.round(Number(w.end || 0) * 1000));
-            return { text: String(w.word || '').trim(), startMs: wStart, endMs: wEnd };
-          })
-          .filter((w) => w.text.length > 0);
-        cues.push({
-          id: `ai-${videoId}-${cues.length}-${startMs}`,
-          startMs,
-          durationMs: Math.max(400, endMs - startMs),
-          text,
-          ...(segWords.length > 0 ? { words: segWords } : {}),
-        });
-      }
-
-      const durSec = Number(groqJson.duration || 0);
-      offsetMs +=
-        durSec > 0
-          ? Math.round(durSec * 1000)
-          : segments.length > 0
-            ? Math.round(Number(segments[segments.length - 1].end || 0) * 1000)
-            : 0;
+      const localRes = await runLocalWhisper(audioPath, langPref, videoId);
+      cues.push(...localRes.cues);
+      usedEngine = 'local-whisper';
     }
 
-    return { videoId, title, author, durationSec, languageCode: langPref, cues };
+    return { videoId, title, author, durationSec, languageCode: langPref, engine: usedEngine, cues };
   } finally {
     try {
       fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -890,6 +982,8 @@ const server = http.createServer(async (req, res) => {
     sendJson(req, res, 200, {
       ok: true,
       groqConfigured: Boolean(GROQ_API_KEY),
+      localWhisper: LOCAL_WHISPER_ENABLED,
+      byokSupported: true,
       busy: activeJob,
       captionBusy: activeCaptionJobs,
       dailyLimitPerUser: DAILY_LIMIT_PER_USER,
@@ -1070,8 +1164,16 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method === 'POST' && reqPath === '/youtube-ai-transcribe') {
-    if (!GROQ_API_KEY) {
-      sendJson(req, res, 503, { ok: false, error: 'GROQ_API_KEY belum diset di Home Server.' });
+    const rawUserKey = String(req.headers['x-groq-user-key'] || '').trim();
+    const userGroqKey =
+      rawUserKey.startsWith('gsk_') && rawUserKey.length >= 20 && rawUserKey.length <= 200
+        ? rawUserKey
+        : '';
+    if (!userGroqKey && !GROQ_API_KEY && !LOCAL_WHISPER_ENABLED) {
+      sendJson(req, res, 503, {
+        ok: false,
+        error: 'GROQ_API_KEY belum diset dan Whisper lokal belum aktif.',
+      });
       return;
     }
     const user = await verifySupabaseUser(req);
@@ -1083,7 +1185,8 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     const quota = checkQuota(user.id);
-    if (!quota.ok) {
+    const allowSharedGroq = !userGroqKey && Boolean(GROQ_API_KEY) && quota.ok;
+    if (!userGroqKey && !allowSharedGroq && !LOCAL_WHISPER_ENABLED) {
       sendJson(req, res, 429, { ok: false, error: quota.error });
       return;
     }
@@ -1112,11 +1215,17 @@ const server = http.createServer(async (req, res) => {
 
     activeJob = true;
     try {
-      const result = await transcribeVideo(videoId, langPref);
+      const result = await transcribeVideo(videoId, langPref, {
+        userGroqKey,
+        allowSharedGroq,
+        allowLocalFallback: LOCAL_WHISPER_ENABLED,
+      });
       if (result.cues.length === 0) {
         throw new Error('AI tidak menghasilkan baris transkrip.');
       }
-      consumeQuota(quota.key, quota.entry);
+      if (result.engine === 'groq-whisper-worker') {
+        consumeQuota(quota.key, quota.entry);
+      }
       await saveToSupabaseCache({
         videoId: result.videoId,
         title: payload.title || result.title,
@@ -1128,7 +1237,6 @@ const server = http.createServer(async (req, res) => {
       });
       sendJson(req, res, 200, {
         ok: true,
-        engine: 'groq-whisper-worker',
         ...result,
       });
     } catch (err) {
