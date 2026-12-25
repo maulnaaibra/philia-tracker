@@ -52,6 +52,7 @@ import { UserAvatar } from '../components/UserAvatar';
 import { useAuth } from '../context/AuthContext';
 import { PhiliaLogo } from '../components/PhiliaLogo';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
+import { ZenIslandHero } from '../components/scene3d/ZenIslandHero';
 import { CATALOG_TOTAL } from '../lib/mediaCovers';
 import { useI18n } from '../lib/i18n';
 
@@ -487,62 +488,68 @@ export const LandingPage: React.FC = () => {
         )}
       </header>
 
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 pt-14 pb-20 space-y-24 relative z-10">
+      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 pt-10 sm:pt-14 pb-20 space-y-24 relative z-10">
         {/* Hero */}
-        <section className="text-center max-w-3xl mx-auto space-y-6 animate-fade-up">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/95 border border-rose-200 text-rose-700 text-xs font-bold shadow-xs">
-            <Sparkles className="w-3.5 h-3.5 text-rose-600" />
-            {t('landing.tagline')}
-          </div>
+        <section className="grid grid-cols-1 lg:grid-cols-12 items-center gap-8 lg:gap-10 animate-fade-up">
+          <div className="lg:col-span-5 min-w-0 text-center lg:text-left space-y-6">
+            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/95 border border-rose-200 text-rose-700 text-xs font-bold shadow-xs">
+              <Sparkles className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+              <span>{t('landing.tagline')}</span>
+            </div>
 
-          <h1 className="text-4xl sm:text-6xl font-extrabold tracking-tight leading-[1.08] text-slate-900 app-canvas-title">
-            {t('landing.heroLine1')}{' '}
-            <span className="app-canvas-accent">
-              {t('landing.heroLine2')}
-            </span>
-          </h1>
-
-          <p className="text-slate-600 app-canvas-subtitle text-base sm:text-lg font-medium leading-relaxed max-w-2xl mx-auto">
-            {t('landing.heroDesc')}
-          </p>
-
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2 animate-fade-up delay-1">
-            <button
-              type="button"
-              onClick={handleOpenDashboard}
-              className="btn-crimson w-full sm:w-auto px-6 py-3.5 rounded-xl font-bold text-sm flex items-center justify-center gap-2 cursor-pointer"
-            >
-              <span>{t('landing.cta')}</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setIsSignUp(false);
-                setShowAuthModal(true);
-              }}
-              className="w-full sm:w-auto px-6 py-3.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 font-bold text-sm inline-flex items-center justify-center gap-2 transition cursor-pointer shadow-xs"
-            >
-              <LogIn className="w-4 h-4 text-rose-600" />
-              <span>{isCloudLoggedIn ? 'Akun & Ganti Login' : t('landing.login')}</span>
-            </button>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-center gap-2 pt-3 text-xs font-semibold text-slate-600 animate-fade-up delay-2">
-            {[
-              t('landing.chipCatalog', { count: CATALOG_TOTAL.toLocaleString('id-ID') }),
-              t('landing.chipAnalytics'),
-              t('landing.chipTracker'),
-              t('landing.chipTheme'),
-            ].map((pill) => (
-              <span
-                key={pill}
-                className="px-3.5 py-1 rounded-full bg-white/95 border border-slate-200 shadow-2xs"
-              >
-                {pill}
+            <h1 className="text-4xl sm:text-5xl lg:text-[3.25rem] font-extrabold tracking-tight leading-[1.08] text-slate-900 app-canvas-title">
+              {t('landing.heroLine1')}{' '}
+              <span className="app-canvas-accent">
+                {t('landing.heroLine2')}
               </span>
-            ))}
+            </h1>
+
+            <p className="text-slate-600 app-canvas-subtitle text-base sm:text-lg font-medium leading-relaxed max-w-xl mx-auto lg:mx-0">
+              {t('landing.heroDesc')}
+            </p>
+
+            <div className="flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-3 pt-2 animate-fade-up delay-1">
+              <button
+                type="button"
+                onClick={handleOpenDashboard}
+                className="btn-crimson w-full sm:w-auto px-6 py-3.5 rounded-xl font-bold text-sm flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <span>{t('landing.cta')}</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setIsSignUp(false);
+                  setShowAuthModal(true);
+                }}
+                className="w-full sm:w-auto px-6 py-3.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 font-bold text-sm inline-flex items-center justify-center gap-2 transition cursor-pointer shadow-xs"
+              >
+                <LogIn className="w-4 h-4 text-rose-600" />
+                <span>{isCloudLoggedIn ? 'Akun & Ganti Login' : t('landing.login')}</span>
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-center lg:justify-start gap-2 pt-2 text-xs font-semibold text-slate-600 animate-fade-up delay-2">
+              {[
+                t('landing.chipCatalog', { count: CATALOG_TOTAL.toLocaleString('id-ID') }),
+                t('landing.chipAnalytics'),
+                t('landing.chipTracker'),
+                t('landing.chipTheme'),
+              ].map((pill) => (
+                <span
+                  key={pill}
+                  className="px-3.5 py-1 rounded-full bg-white/95 border border-slate-200 shadow-2xs"
+                >
+                  {pill}
+                </span>
+              ))}
+            </div>
+          </div>
+
+          <div className="lg:col-span-7 min-w-0 w-full animate-fade-up delay-1">
+            <ZenIslandHero />
           </div>
         </section>
 
