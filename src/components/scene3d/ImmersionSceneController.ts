@@ -1,32 +1,17 @@
 import * as THREE from 'three';
 
 /**
- * Engine Three.js untuk diorama "pulau zen" Philia Tracker.
- * Diport dari scene-reference (HTML + Three.js CDN) tanpa mengubah layout pulau,
- * stasiun, jalur, maupun karakter chibi. Tidak bergantung pada React: wrapper
- * cukup membuat instance, memanggil init(), lalu dispose() saat unmount.
+ * Engine Three.js untuk Full-Screen Sticky Scrollytelling "pulau zen" Philia Tracker.
+ * Mempertahankan seluruh desain pulau, gerbang torii, stasiun, jalur CatmullRomCurve3,
+ * dan karakter chibi (dengan kulit porselen cerah #FFF1E8).
+ * Tanpa auto-play default: gerak karakter & kamera murni mengikuti scroll (0..1)
+ * dengan damping 60fps serta mouse parallax tipis.
  */
-
-export type CameraPreset = 'front' | 'side' | 'back' | 'reset';
-
-export interface ScreenPoint {
-  x: number;
-  y: number;
-  visible: boolean;
-}
-
-export interface SceneProjection {
-  pins: ScreenPoint[];
-  hero: ScreenPoint;
-}
 
 export interface ImmersionSceneOptions {
   reducedMotion: boolean;
-  initialZone?: number;
-  autoPlay?: boolean;
+  initialProgress?: number;
   onZoneChange?: (index: number) => void;
-  onArrivalChange?: (arrived: boolean) => void;
-  onRender?: (projection: SceneProjection) => void;
   onContextLost?: () => void;
 }
 
@@ -50,34 +35,27 @@ interface CameraState {
   ph: number;
 }
 
-// Titik jalur (x, z); STOPS = indeks titik yang menjadi zona.
+// Titik jalur (x, z); STOPS = indeks titik yang menjadi zona (tidak diubah).
 const WAY: [number, number][] = [
   [0.3, 5.9], [0, 3.8], [-3.6, 3], [-4.6, 1.5], [-3.8, 2.7], [-1, 2.6],
   [1.8, 1.7], [0.8, -0.3], [-1.4, -1.6], [0.4, -1.2], [2.4, -2.2],
 ];
 const STOPS = [0, 3, 6, 8, 10];
-// t: target kamera, r: jarak, th/ph: sudut kamera per zona.
+// t: target kamera, r: jarak, th/ph: sudut kamera per zona (01..05).
 const STAGES: Stage[] = [
-  { t: [0, 1, 0], r: 27, th: 0.22, ph: 1.16 },
-  { t: [-3.2, 1.5, 0.8], r: 13, th: -0.42, ph: 1.13 },
-  { t: [3.2, 1.6, 0.8], r: 13, th: 0.42, ph: 1.13 },
-  { t: [-1.8, 1.9, -3], r: 13, th: -0.14, ph: 1 },
-  { t: [2.5, 1.9, -3], r: 13, th: 0.18, ph: 1.04 },
+  { t: [0, 1, 0], r: 24, th: 0.22, ph: 1.16 },
+  { t: [-3.2, 1.5, 0.8], r: 13.5, th: -0.42, ph: 1.13 },
+  { t: [3.2, 1.6, 0.8], r: 13.5, th: 0.42, ph: 1.13 },
+  { t: [-1.8, 1.9, -3], r: 13.5, th: -0.14, ph: 1.02 },
+  { t: [2.5, 1.9, -3], r: 13.5, th: 0.18, ph: 1.05 },
 ];
 export const ZONE_COUNT = STAGES.length;
 
-const PRESET_ANGLE: Record<Exclude<CameraPreset, 'reset'>, number> = {
-  front: 0,
-  side: Math.PI / 2,
-  back: Math.PI,
-};
-
-const PIN_HEIGHT = 2.4;
-const BUBBLE_HEIGHT = 2.85;
-const AUTO_WAIT_SECONDS = 3.5;
 const MAX_DPR = 1.5;
+const SCROLL_DAMPING = 0.08;
 
 const clamp = THREE.MathUtils.clamp;
+const lerp = THREE.MathUtils.lerp;
 
 export class ImmersionSceneController {
   private readonly container: HTMLElement;
@@ -96,14 +74,11 @@ export class ImmersionSceneController {
   private readonly anim: Array<(t: number) => void> = [];
   private readonly o = new THREE.Object3D();
   private readonly tv = new THREE.Vector3();
-  private readonly pv = new THREE.Vector3();
-  private readonly anchor = new THREE.Vector3();
+  private readonly stageTarget = new THREE.Vector3();
 
   private curve!: THREE.CatmullRomCurve3;
   private len = 1;
   private stops: number[] = [];
-  private pinAnchors: THREE.Vector3[] = [];
-  private projection: SceneProjection = { pins: [], hero: { x: 0, y: 0, visible: false } };
 
   private hero!: THREE.Group;
   private body!: THREE.Group;
@@ -114,35 +89,42 @@ export class ImmersionSceneController {
   private gem!: THREE.Mesh;
 
   private cur: CameraState | null = null;
-  private stage = 0;
-  private autoPlay: boolean;
   private visible = true;
   private dead = false;
   private raf = 0;
   private prev = 0;
   private time = 0;
-  private wait = 2;
   private slow = 0;
   private frames = 0;
   private dpr = 1;
   private zoom = 1;
-  private width = 1;
-  private height = 1;
-  private drag: [number, number] = [0, 0];
-  private view: number | null = null;
-  private scrollT = 0;
+
+  // Scroll scrollytelling state (0..1)
+  private targetProgress = 0;
+  private currentProgress = 0;
+  private activeZone = 0;
+
+  // Mouse parallax state (-1..1)
+  private ptrTargetX = 0;
+  private ptrTargetY = 0;
+  private ptrCurX = 0;
+  private ptrCurY = 0;
+
+  // Karakter walk state
   private d = 0;
   private phase = 0;
-  private face = 0;
-  private arrived = false;
+  private face = STAGES[0].th;
+  private walkBlend = 0;
   private seed = 11;
 
   constructor(container: HTMLElement, opts: ImmersionSceneOptions) {
     this.container = container;
     this.opts = opts;
     this.reduced = opts.reducedMotion;
-    this.autoPlay = (opts.autoPlay ?? true) && !opts.reducedMotion;
-    this.stage = clamp(Math.round(opts.initialZone ?? 0), 0, ZONE_COUNT - 1);
+    const initP = clamp(opts.initialProgress ?? 0, 0, 1);
+    this.targetProgress = initP;
+    this.currentProgress = initP;
+    this.activeZone = this.progressToZone(initP);
 
     const canvas = document.createElement('canvas');
     canvas.setAttribute('aria-label', 'Diorama 3D pulau belajar bahasa Jepang Philia Tracker');
@@ -153,8 +135,6 @@ export class ImmersionSceneController {
       width: '100%',
       height: '100%',
       display: 'block',
-      touchAction: 'pan-y',
-      cursor: 'grab',
     });
     this.canvas = canvas;
   }
@@ -181,7 +161,7 @@ export class ImmersionSceneController {
       { signal: this.abort.signal }
     );
 
-    // Pencahayaan: hemisphere terang agar karakter tetap bersih di suasana malam.
+    // Pencahayaan: hemisphere terang agar karakter tetap cerah & bersih di suasana malam.
     this.scene.add(new THREE.HemisphereLight('#EAF4FF', '#B8CBE0', 1.2));
     const sun = new THREE.DirectionalLight('#ffe9c7', 1.6);
     sun.position.set(6, 12, 9);
@@ -201,41 +181,28 @@ export class ImmersionSceneController {
     this.buildNature();
     this.buildPath();
     this.buildChibi();
-    this.bindInput();
 
-    const s = STAGES[this.stage];
-    this.cur = { t: new THREE.Vector3(...s.t), r: s.r, th: s.th, ph: s.ph };
+    const s = this.sampleStage(this.currentProgress);
+    this.cur = { t: s.t.clone(), r: s.r, th: s.th, ph: s.ph };
     this.resize();
+    this.opts.onZoneChange?.(this.activeZone);
   }
 
   /* ========== API publik ========== */
 
-  goToZone(index: number): void {
-    const i = clamp(Math.round(index), 0, ZONE_COUNT - 1);
-    this.stage = i;
-    this.wait = 0;
-    this.drag = [0, 0];
-    if (this.reduced && this.stops.length) this.d = this.stops[i];
-    this.wake();
-  }
-
-  setAutoPlay(enabled: boolean): void {
-    this.autoPlay = enabled;
-    this.wait = 0;
-    this.wake();
-  }
-
-  setCameraPreset(preset: CameraPreset): void {
-    this.view = preset === 'reset' ? null : PRESET_ANGLE[preset];
-    this.drag = [0, 0];
-    this.wake();
-  }
-
-  /** t = 0..1, progres scroll hero. Kamera mundur & naik sedikit saat digulir. */
+  /** t = 0..1 dari posisi scroll dalam track scrollytelling. */
   setScrollProgress(t: number): void {
     const v = clamp(Number.isFinite(t) ? t : 0, 0, 1);
-    if (Math.abs(v - this.scrollT) < 0.001) return;
-    this.scrollT = v;
+    if (Math.abs(v - this.targetProgress) < 0.0001) return;
+    this.targetProgress = v;
+    this.wake();
+  }
+
+  /** x, y ternormalisasi [-1..1] dari pointermove untuk mouse parallax tipis. */
+  setPointerOffset(x: number, y: number): void {
+    if (this.reduced) return;
+    this.ptrTargetX = clamp(Number.isFinite(x) ? x : 0, -1, 1);
+    this.ptrTargetY = clamp(Number.isFinite(y) ? y : 0, -1, 1);
     this.wake();
   }
 
@@ -254,13 +221,18 @@ export class ImmersionSceneController {
     const w = this.container.clientWidth;
     const h = this.container.clientHeight;
     if (!w || !h || !this.renderer) return;
-    this.width = w;
-    this.height = h;
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
+
+    // Offset frustum agar teks hero di kiri (desktop) atau atas (mobile) tidak menutupi pulau/karakter.
+    if (w >= 1024) {
+      this.camera.setViewOffset(w, h, -w * 0.17, 0, w, h);
+      this.zoom = Math.max(1, 1.12 / this.camera.aspect);
+    } else {
+      this.camera.setViewOffset(w, h, 0, -h * 0.17, w, h);
+      this.zoom = Math.max(1.05, 0.95 / this.camera.aspect);
+    }
     this.camera.updateProjectionMatrix();
-    // Mundurkan kamera di layar sempit agar pulau tetap utuh secara horizontal.
-    this.zoom = Math.max(1, 1.15 / this.camera.aspect);
     this.wake();
   }
 
@@ -290,6 +262,38 @@ export class ImmersionSceneController {
   }
 
   /* ========== helper geometry & material (dipakai bersama) ========== */
+
+  private progressToZone(progress: number): number {
+    return clamp(Math.round(progress * (ZONE_COUNT - 1)), 0, ZONE_COUNT - 1);
+  }
+
+  private progressToDistance(progress: number): number {
+    const seg = clamp(progress, 0, 1) * (ZONE_COUNT - 1);
+    const i = Math.min(Math.floor(seg), ZONE_COUNT - 2);
+    const f = seg - i;
+    return lerp(this.stops[i], this.stops[i + 1], f);
+  }
+
+  private sampleStage(progress: number): { t: THREE.Vector3; r: number; th: number; ph: number } {
+    const seg = clamp(progress, 0, 1) * (ZONE_COUNT - 1);
+    const i = Math.min(Math.floor(seg), ZONE_COUNT - 2);
+    const rawF = seg - i;
+    // Smoothstep halus antar zona agar kamera tenang saat berada dekat tiap titik zona.
+    const f = rawF * rawF * (3 - 2 * rawF);
+    const a = STAGES[i];
+    const b = STAGES[i + 1];
+    this.stageTarget.set(
+      lerp(a.t[0], b.t[0], f),
+      lerp(a.t[1], b.t[1], f),
+      lerp(a.t[2], b.t[2], f)
+    );
+    return {
+      t: this.stageTarget,
+      r: lerp(a.r, b.r, f),
+      th: lerp(a.th, b.th, f),
+      ph: lerp(a.ph, b.ph, f),
+    };
+  }
 
   private geo<G extends THREE.BufferGeometry>(key: string, make: () => G): G {
     let g = this.geos.get(key);
@@ -383,7 +387,12 @@ export class ImmersionSceneController {
     return this.mesh(this.unit('cyl'), this.mat(c), p, [r, h, r], parent);
   }
 
-  private inst(g: THREE.BufferGeometry, m: THREE.Material, list: InstanceSpec[]): THREE.InstancedMesh {
+  private inst(
+    g: THREE.BufferGeometry,
+    m: THREE.Material,
+    list: InstanceSpec[],
+    parent: THREE.Object3D = this.scene
+  ): THREE.InstancedMesh {
     const im = new THREE.InstancedMesh(g, m, list.length);
     const o = this.o;
     const col = new THREE.Color();
@@ -395,7 +404,7 @@ export class ImmersionSceneController {
       im.setMatrixAt(i, o.matrix);
       if (cl) im.setColorAt(i, col.set(cl));
     });
-    this.scene.add(im);
+    parent.add(im);
     return im;
   }
 
@@ -549,7 +558,7 @@ export class ImmersionSceneController {
     for (const x of [1.6, 4]) this.box(D, [x, 0.55, -3.9], [0.14, 1.1, 0.14]);
   }
 
-  /* ========== sakura & kelopak ========== */
+  /* ========== sakura & kelopak (tanpa mutasi needsUpdate di RAF loop) ========== */
 
   private buildNature(): void {
     const trunks: InstanceSpec[] = [];
@@ -564,33 +573,35 @@ export class ImmersionSceneController {
     }
     this.inst(this.unit('cyl'), this.mat('#4a3440'), trunks);
     this.inst(this.unit('ico'), this.mat('#ffffff'), bloom);
-    const P = Array.from({ length: 100 }, (): [number, number, number, number] => [
-      this.rnd() * 14 - 7,
-      this.rnd() * 6,
-      this.rnd() * 14 - 7,
-      this.rnd() * 6,
-    ]);
-    const petals = this.inst(
-      this.unit('dot'),
-      this.mat('#f0bdd5', true, { side: THREE.DoubleSide }),
-      P.map((p): InstanceSpec => [p[0], p[1], p[2], 0.07, 0.05, 0.07])
-    );
-    petals.frustumCulled = false;
+
+    // 4 lapis InstancedMesh kelopak yang digerakkan lewat transform Group (0 needsUpdate di loop).
+    const petalMat = this.mat('#f0bdd5', true, { side: THREE.DoubleSide });
+    const layers = [0, 1, 2, 3].map((layerIdx) => {
+      const g = new THREE.Group();
+      this.scene.add(g);
+      const specs = Array.from({ length: 26 }, (): InstanceSpec => [
+        this.rnd() * 14 - 7,
+        this.rnd() * 6,
+        this.rnd() * 14 - 7,
+        0.075,
+        0.055,
+        0.075,
+        this.rnd() * Math.PI * 2,
+      ]);
+      this.inst(this.unit('dot'), petalMat, specs, g);
+      return { g, phase: layerIdx * 1.57, speed: 0.32 + layerIdx * 0.05 };
+    });
+
     this.anim.push((t) => {
-      const o = this.o;
-      P.forEach(([x, y, z, f], i) => {
-        o.position.set(x + Math.sin(t + f) * 0.4, (((y - t * 0.4) % 6) + 6) % 6 + 0.1, z);
-        o.rotation.set(t + f, f, t * 0.6);
-        o.scale.setScalar(0.07);
-        o.updateMatrix();
-        petals.setMatrixAt(i, o.matrix);
+      layers.forEach(({ g, phase, speed }, i) => {
+        const drop = ((t * speed + i * 1.5) % 6);
+        g.position.set(Math.sin(t * 0.8 + phase) * 0.45, 3 - drop * 0.65, Math.cos(t * 0.6 + phase) * 0.35);
+        g.rotation.y = t * 0.08 * (i % 2 ? 1 : -1);
       });
-      // Upload buffer matriks instance (bukan flag material) agar kelopak bergerak.
-      petals.instanceMatrix.needsUpdate = true;
     });
   }
 
-  /* ========== jalur cahaya biru & anchor pin zona ========== */
+  /* ========== jalur cahaya biru ========== */
 
   private buildPath(): void {
     this.curve = new THREE.CatmullRomCurve3(
@@ -602,11 +613,6 @@ export class ImmersionSceneController {
     this.len = L[200];
     this.stops = STOPS.map((i) => L[(i * 200) / (WAY.length - 1)]);
     this.mesh(this.geo('line', () => new THREE.TubeGeometry(this.curve, 200, 0.035, 5)), this.mat('#38BDF8', true), [0, 0.08, 0]);
-    this.pinAnchors = this.stops.map((d) => this.curve.getPointAt(d / this.len).setY(PIN_HEIGHT));
-    this.projection = {
-      pins: this.pinAnchors.map(() => ({ x: 0, y: 0, visible: false })),
-      hero: { x: 0, y: 0, visible: false },
-    };
   }
 
   /* ========== karakter chibi + ransel ========== */
@@ -621,7 +627,7 @@ export class ImmersionSceneController {
     const YEL = '#E8B931';
     const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
-    // Kulit porselen cerah: emissive menjaga wajah/tangan tidak pernah kusam di malam hari.
+    // Kulit porselen cerah: emissive menjaga wajah/leher/tangan selalu bersih & terang.
     const skin = new THREE.MeshStandardMaterial({
       color: '#FFF1E8',
       emissive: '#FFE4D6',
@@ -655,6 +661,7 @@ export class ImmersionSceneController {
       rot?: Rot3
     ): THREE.Mesh => {
       const o = this.mesh(g, typeof m === 'string' ? std(m) : m, pos, sc, par);
+      o.castShadow = false;
       if (rot) o.rotation.set(...rot);
       return o;
     };
@@ -677,7 +684,7 @@ export class ImmersionSceneController {
     const RY = 0.49;
     const RZ = 0.45;
 
-    // Fill light lembut tanpa bayangan dari depan-bawah, ikut bergerak bersama karakter.
+    // Fill light lembut tanpa bayangan dari depan-bawah yang mengikuti karakter.
     const fill = new THREE.PointLight('#FFF6EE', 0.6, 3.2, 1.2);
     fill.position.set(0, 1.25, 1.1);
     root.add(fill);
@@ -703,7 +710,6 @@ export class ImmersionSceneController {
       };
       const eyes: Array<[number, number]> = [[150, -1], [362, 1]];
       for (const [x, d] of eyes) {
-        // Mata besar cokelat-amber keemasan + highlight putih tajam.
         E('#fff', x, 295, 40, 59);
         const q = g.createLinearGradient(0, 242, 0, 355);
         q.addColorStop(0, '#4d290c');
@@ -714,7 +720,6 @@ export class ImmersionSceneController {
         E('#ffd58a', x, 335, 20, 11);
         E('#fff', x - 13, 268, 13, 17);
         E('#fff', x + 15, 327, 6, 8);
-        // Bulu mata & alis lembut.
         path('#3b2317', 13, () => {
           g.moveTo(x - d * 40, 258);
           g.bezierCurveTo(x - d * 22, 225, x + d * 32, 222, x + d * 46, 268);
@@ -723,13 +728,11 @@ export class ImmersionSceneController {
           g.moveTo(x - 30, 207);
           g.quadraticCurveTo(x, 195, x + 30, 207);
         });
-        // Blush pipi pink lembut, cukup pekat agar terlihat di kulit cerah.
         const b = g.createRadialGradient(x + d * 26, 388, 2, x + d * 26, 388, 42);
         b.addColorStop(0, '#F6B0B0d9');
         b.addColorStop(0.55, '#F6B0B088');
         b.addColorStop(1, '#F6B0B000');
         E(b, x + d * 26, 388, 42, 26);
-        // Kacamata half-rim tipis.
         path('#1c1b22', 7, () => {
           g.moveTo(x + d * 62, 292);
           g.bezierCurveTo(x + d * 62, 360, x + d * 52, 374, x + d * 22, 375);
@@ -745,14 +748,10 @@ export class ImmersionSceneController {
         g.moveTo(196, 328);
         g.quadraticCurveTo(256, 308, 316, 328);
       });
-      // Mulut senyum kecil terbuka.
-      const mouth = () => {
-        g.beginPath();
-        g.moveTo(226, 400);
-        g.lineTo(286, 400);
-        g.bezierCurveTo(283, 458, 229, 458, 226, 400);
-      };
-      mouth();
+      g.beginPath();
+      g.moveTo(226, 400);
+      g.lineTo(286, 400);
+      g.bezierCurveTo(283, 458, 229, 458, 226, 400);
       g.fillStyle = '#e9777f';
       g.fill();
       g.save();
@@ -775,7 +774,7 @@ export class ImmersionSceneController {
       [RX * 1.006, RY * 1.006, RZ * 1.006]
     );
 
-    /* rambut: helai pipih melengkung mengikuti kepala */
+    /* rambut & baret putih tanpa pentil */
     const hm = std(HAIR, 0.72, THREE.DoubleSide);
     const strand = (a: number, t0: number, t1: number, w: number, drift = 0, lift = 1.05) =>
       add(
@@ -829,7 +828,7 @@ export class ImmersionSceneController {
     beret.rotation.set(-0.22, 0, -0.14);
     add(beret, latheG('beret', [[0.36, -0.09], [0.47, -0.07], [0.54, 0], [0.5, 0.08], [0.33, 0.16], [0, 0.19]]), std('#F4F5F8', 0.72, THREE.DoubleSide));
 
-    /* capelet ramping, kerah, trim, pita, kancing, teks */
+    /* capelet biru navy, list mint, kerah, pita kuning, kancing, teks 愛間 */
     add(body, latheG('cape', [[0.36, 0.86], [0.33, 0.95], [0.27, 1.1], [0.19, 1.2], [0.12, 1.25]]), std(NAVY, 0.72, THREE.DoubleSide));
     add(body, latheG('trim', [[0.366, 0.854], [0.348, 0.912]]), std(MINT, 0.72, THREE.DoubleSide));
     add(body, latheG('collar', [[0.218, 1.188], [0.172, 1.24], [0.108, 1.278]], 0.25, PI * 2 - 0.5), std(NAVY, 0.6, THREE.DoubleSide), [0, 0.008, 0]);
@@ -891,7 +890,7 @@ export class ImmersionSceneController {
     this.arms = [limbArm(-1), limbArm(1)];
     this.legs = [limbLeg(-1), limbLeg(1)];
 
-    /* ransel */
+    /* tas randoseru cokelat & gantungan bintang kuning */
     const rbox = (k: string, w: number, h: number, d: number, r: number) =>
       this.geo(k, () => {
         const s = new THREE.Shape();
@@ -949,96 +948,62 @@ export class ImmersionSceneController {
     ring.rotation.x = -PI / 2;
     this.gem = this.mesh(this.geo('gem', () => new THREE.OctahedronGeometry(0.14)), this.mat('#56CCF7', true), [0, 2.5, 0], [1, 1.3, 1], root);
 
-    this.d = this.stops[this.stage];
+    this.d = this.progressToDistance(this.currentProgress);
     this.phase = 0;
-    this.face = STAGES[this.stage].th;
-    this.walk(0);
+    this.face = STAGES[this.activeZone].th;
+    this.updateHero(0, 0);
   }
 
-  /* ========== gerak karakter di sepanjang kurva ========== */
+  /* ========== sinkronisasi karakter terhadap scroll ========== */
 
-  private walk(dt: number): boolean {
-    const left = this.stops[this.stage] - this.d;
-    if (this.reduced && !this.autoPlay) {
-      this.d += left;
-    } else {
-      const step = Math.sign(left) * Math.min(Math.abs(left), (Math.abs(left) > 14 ? 5 : 2.6) * dt);
-      this.d += step;
-      this.phase += Math.abs(step) * 5;
+  private updateHero(dt: number, scrollDiff: number): void {
+    const nextD = this.progressToDistance(this.currentProgress);
+    const stepD = nextD - this.d;
+    this.d = nextD;
+
+    const scrollSpeed = Math.abs(scrollDiff);
+    const targetBlend = this.reduced ? 0 : clamp(scrollSpeed * 28, 0, 1);
+    const blendRate = dt ? 1 - Math.exp(-dt * 12) : 1;
+    this.walkBlend += (targetBlend - this.walkBlend) * blendRate;
+    if (this.walkBlend < 0.005) this.walkBlend = 0;
+
+    if (!this.reduced) {
+      this.phase += Math.abs(stepD) * 5.2;
     }
-    const moving = Math.abs(this.stops[this.stage] - this.d) > 0.01;
+
     const u = clamp(this.d / this.len, 0, 1);
     const p = this.hero.position;
     this.curve.getPointAt(u, p);
-    // Arah hadap saat diam tidak bergantung kamera; saat jalan ikut tangen kurva.
-    let aim = STAGES[this.stage].th;
-    if (moving) {
-      const v = this.curve.getTangentAt(u, this.tv);
-      const dir = Math.sign(left);
-      aim = Math.atan2(v.x * dir, v.z * dir);
+
+    // Orientasi karakter mengikuti tangen jalur sesuai arah gerak maju/mundur.
+    let aim = STAGES[this.activeZone].th;
+    if (scrollSpeed > 0.0012 && Math.abs(stepD) > 0.0002) {
+      const tangent = this.curve.getTangentAt(u, this.tv);
+      const dir = Math.sign(scrollDiff);
+      aim = Math.atan2(tangent.x * dir, tangent.z * dir);
     }
     const turn = Math.atan2(Math.sin(aim - this.face), Math.cos(aim - this.face));
     this.face += turn * (this.reduced || !dt ? 1 : 1 - Math.exp(-dt * 9));
-    const sw = moving ? Math.sin(this.phase) * 0.6 : 0;
+
+    const w = this.walkBlend;
+    const idleW = 1 - w;
+    const sw = Math.sin(this.phase) * 0.62 * w;
     const t = this.time;
-    this.hero.rotation.set(moving ? 0.1 : 0, this.face, 0);
+
+    this.hero.rotation.set(0.1 * w, this.face, 0);
     this.legs[0].rotation.x = sw;
     this.legs[1].rotation.x = -sw;
-    this.arms[0].rotation.x = -sw * 0.8;
-    this.arms[1].rotation.x = sw * 0.8;
-    p.y = moving ? Math.abs(Math.sin(this.phase)) * 0.06 : 0;
-    this.body.scale.y = 1 + (moving ? 0 : Math.sin(t * 2) * 0.015);
-    this.head.rotation.x = moving ? 0 : Math.max(0, Math.sin(t * 1.3)) ** 4 * 0.14;
-    this.body.rotation.z = moving ? Math.sin(this.phase) * 0.045 : 0;
-    this.charm.rotation.z = Math.sin(moving ? this.phase * 0.9 : t * 1.6) * (moving ? 0.45 : 0.08);
+    this.arms[0].rotation.x = -sw * 0.82;
+    this.arms[1].rotation.x = sw * 0.82;
+    p.y = Math.abs(Math.sin(this.phase)) * 0.065 * w;
+
+    // Breathing halus saat diam, bobbing & sway saat berjalan.
+    this.body.scale.y = 1 + Math.sin(t * 2) * 0.015 * idleW;
+    this.head.rotation.x = Math.max(0, Math.sin(t * 1.3)) ** 4 * 0.14 * idleW;
+    this.body.rotation.z = Math.sin(this.phase) * 0.045 * w;
+    this.charm.rotation.z = Math.sin(this.phase * 0.9) * 0.45 * w + Math.sin(t * 1.6) * 0.08 * idleW;
     this.gem.rotation.y = t * 1.2;
     this.gem.position.y = 2.5 + Math.sin(t * 2) * 0.08;
-
-    const arrived = !moving;
-    if (arrived !== this.arrived) {
-      this.arrived = arrived;
-      this.opts.onArrivalChange?.(arrived);
-    }
-    return moving;
-  }
-
-  /* ========== input: drag orbit (horizontal bebas, vertikal dibatasi) ========== */
-
-  private bindInput(): void {
-    const c = this.canvas;
-    const o = { signal: this.abort.signal };
-    let last: [number, number] | null = null;
-    c.addEventListener(
-      'pointerdown',
-      (e) => {
-        last = [e.clientX, e.clientY];
-        c.style.cursor = 'grabbing';
-        try {
-          c.setPointerCapture(e.pointerId);
-        } catch {
-          // pointer sudah dilepas browser
-        }
-      },
-      o
-    );
-    c.addEventListener(
-      'pointermove',
-      (e) => {
-        if (!last) return;
-        this.drag[0] -= (e.clientX - last[0]) * 0.006;
-        if (e.pointerType !== 'touch') {
-          this.drag[1] = clamp(this.drag[1] - (e.clientY - last[1]) * 0.004, -0.4, 0.25);
-        }
-        last = [e.clientX, e.clientY];
-        this.wake();
-      },
-      o
-    );
-    const release = () => {
-      last = null;
-      c.style.cursor = 'grab';
-    };
-    for (const n of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) c.addEventListener(n, release, o);
   }
 
   /* ========== render loop ========== */
@@ -1050,13 +1015,6 @@ export class ImmersionSceneController {
     }
   }
 
-  private projectPoint(v: THREE.Vector3, out: ScreenPoint): void {
-    this.pv.copy(v).project(this.camera);
-    out.visible = this.pv.z < 1 && Math.abs(this.pv.x) <= 1.05 && Math.abs(this.pv.y) <= 1.05;
-    out.x = (this.pv.x * 0.5 + 0.5) * this.width;
-    out.y = (-this.pv.y * 0.5 + 0.5) * this.height;
-  }
-
   private frame(now: number): void {
     this.raf = 0;
     const renderer = this.renderer;
@@ -1066,8 +1024,22 @@ export class ImmersionSceneController {
     const dt = Math.min(raw, 0.05);
     this.prev = now;
 
-    const animate = !this.reduced || this.autoPlay;
-    if (animate) {
+    // Damping scroll progress (0.08 per frame 60fps, frame-rate independent)
+    const scrollDiff = this.targetProgress - this.currentProgress;
+    if (this.reduced) {
+      this.currentProgress = this.targetProgress;
+    } else {
+      const alpha = 1 - Math.pow(1 - SCROLL_DAMPING, dt * 60);
+      this.currentProgress += scrollDiff * alpha;
+    }
+
+    const nextZone = this.progressToZone(this.currentProgress);
+    if (nextZone !== this.activeZone) {
+      this.activeZone = nextZone;
+      this.opts.onZoneChange?.(nextZone);
+    }
+
+    if (!this.reduced) {
       this.time += dt;
       for (const f of this.anim) f(this.time);
       // Turunkan resolusi sekali bila perangkat tidak sanggup.
@@ -1079,52 +1051,42 @@ export class ImmersionSceneController {
           this.resize();
         }
       }
+      const pAlpha = 1 - Math.exp(-dt * 6);
+      this.ptrCurX += (this.ptrTargetX - this.ptrCurX) * pAlpha;
+      this.ptrCurY += (this.ptrTargetY - this.ptrCurY) * pAlpha;
     }
 
-    const s = STAGES[this.stage];
-    const k = animate ? 1 - Math.exp(-dt * 4) : 1;
-    const near = this.view !== null;
-    const scroll = this.scrollT;
-    const goal = {
-      r: (near ? 5.6 : s.r * (this.stage ? 0.85 : 0.82)) * this.zoom * (1 + scroll * 0.18),
-      th: (near ? this.face + (this.view ?? 0) : s.th) + this.drag[0],
-      ph: Math.max(0.5, (near ? 1.38 : s.ph) + this.drag[1] - scroll * 0.1),
-    };
-    goal.th = c.th + Math.atan2(Math.sin(goal.th - c.th), Math.cos(goal.th - c.th));
-    let err = 0;
-    c.r += (goal.r - c.r) * k;
-    c.th += (goal.th - c.th) * k;
-    c.ph += (goal.ph - c.ph) * k;
-    err += Math.abs(goal.r - c.r) + Math.abs(goal.th - c.th) + Math.abs(goal.ph - c.ph);
+    this.updateHero(dt, scrollDiff);
 
-    const moving = this.walk(dt);
-    if (this.autoPlay && !moving && (this.wait += dt) > AUTO_WAIT_SECONDS) {
-      this.wait = 0;
-      this.goToZone((this.stage + 1) % ZONE_COUNT);
-      this.opts.onZoneChange?.(this.stage);
-    }
+    const sampled = this.sampleStage(this.currentProgress);
+    const k = this.reduced ? 1 : 1 - Math.exp(-dt * 5);
+    const goalR = sampled.r * this.zoom;
+    const goalTh = sampled.th + this.ptrCurX * 0.14;
+    const goalPh = clamp(sampled.ph + this.ptrCurY * 0.07, 0.65, 1.38);
+
+    c.r += (goalR - c.r) * k;
+    c.th += Math.atan2(Math.sin(goalTh - c.th), Math.cos(goalTh - c.th)) * k;
+    c.ph += (goalPh - c.ph) * k;
 
     const h = this.hero.position;
-    const w = near ? 1 : moving ? 0.8 : this.stage ? 0.45 : 0.3;
-    this.tv.set(...s.t).multiplyScalar(1 - w);
-    if (near) this.tv.y = 0;
-    this.tv.x += h.x * w;
-    this.tv.y += 1.3 * w;
-    this.tv.z += h.z * w;
+    const followW = lerp(0.32, 0.55, clamp(this.currentProgress * 4, 0, 1));
+    this.tv.copy(sampled.t).multiplyScalar(1 - followW);
+    this.tv.x += h.x * followW;
+    this.tv.y += 1.3 * followW;
+    this.tv.z += h.z * followW;
     c.t.lerp(this.tv, k);
-    err += c.t.distanceTo(this.tv) + (moving ? 1 : 0);
 
     this.camera.position.setFromSphericalCoords(c.r, c.ph, c.th).add(c.t);
     this.camera.lookAt(c.t);
     renderer.render(this.scene, this.camera);
 
-    if (this.opts.onRender) {
-      this.pinAnchors.forEach((a, i) => this.projectPoint(a, this.projection.pins[i]));
-      this.anchor.set(h.x, BUBBLE_HEIGHT, h.z);
-      this.projectPoint(this.anchor, this.projection.hero);
-      this.opts.onRender(this.projection);
-    }
+    const settled =
+      Math.abs(this.targetProgress - this.currentProgress) < 0.0005 &&
+      Math.abs(goalR - c.r) + Math.abs(goalTh - c.th) + Math.abs(goalPh - c.ph) < 0.002 &&
+      c.t.distanceTo(this.tv) < 0.005;
 
-    if (this.visible && (animate || err > 0.005)) this.raf = requestAnimationFrame(this.loop);
+    if (this.visible && (!this.reduced || !settled)) {
+      this.raf = requestAnimationFrame(this.loop);
+    }
   }
 }
