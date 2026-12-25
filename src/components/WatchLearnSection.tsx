@@ -5865,17 +5865,17 @@ export const WatchLearnSection: React.FC = () => {
                   />
                 {/* Optional BYOK Groq API key (stored only in this browser) */}
                 <div className="space-y-1.5 pt-2 border-t border-slate-200/70 dark:border-slate-800">
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
                       Key Groq Sendiri (Opsional · Unlimited Cepat)
                     </span>
                     <a
                       href="https://console.groq.com/keys"
                       target="_blank"
-                      rel="noreferrer"
-                      className="text-[10px] font-semibold text-teal-500 hover:underline"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 rounded-md bg-orange-500/15 hover:bg-orange-500/25 border border-orange-500/35 px-2 py-0.5 text-[10px] font-bold text-orange-600 dark:text-orange-300 transition"
                     >
-                      Ambil Gratis ↗
+                      Buat API Key Groq ↗
                     </a>
                   </div>
                   <div className="flex items-center gap-1.5">
@@ -5891,6 +5891,30 @@ export const WatchLearnSection: React.FC = () => {
                       autoComplete="off"
                       className="flex-1 min-w-0 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1.5 text-[11px] text-slate-800 dark:text-slate-100"
                     />
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          const txt = (await navigator.clipboard.readText()).trim();
+                          if (!txt) {
+                            toast.error('Clipboard kosong. Salin key Groq dulu.');
+                            return;
+                          }
+                          if (!txt.startsWith('gsk_')) {
+                            toast.error('Key Groq harus diawali "gsk_".');
+                            return;
+                          }
+                          setGroqApiKey(txt);
+                          saveGroqApiKey(txt);
+                          toast.success('Key Groq berhasil ditempel & disimpan!');
+                        } catch {
+                          toast.error('Gagal membaca clipboard. Tempel manual ke kotak.');
+                        }
+                      }}
+                      className="px-2 py-1.5 rounded-lg bg-teal-500/15 hover:bg-teal-500/25 border border-teal-500/35 text-[10.5px] font-bold text-teal-600 dark:text-teal-300 cursor-pointer shrink-0"
+                    >
+                      Tempel
+                    </button>
                     {groqApiKey && (
                       <button
                         type="button"
@@ -5899,14 +5923,14 @@ export const WatchLearnSection: React.FC = () => {
                           saveGroqApiKey('');
                           toast('Key Groq dihapus dari browser ini.');
                         }}
-                        className="px-2 py-1.5 rounded-lg bg-slate-200 dark:bg-slate-800 text-[10.5px] font-semibold cursor-pointer"
+                        className="px-2 py-1.5 rounded-lg bg-slate-200 dark:bg-slate-800 text-[10.5px] font-semibold cursor-pointer shrink-0"
                       >
                         Hapus
                       </button>
                     )}
                   </div>
                   <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-snug">
-                    Kosongkan jika ingin memakai Groq server (3/hari) → otomatis fallback ke Whisper lokal tanpa limit saat kuota penuh.
+                    1) Klik <strong>Buat API Key Groq ↗</strong> → 2) Buat &amp; salin key <code>gsk_...</code> → 3) Klik <strong>Tempel</strong>. Kosongkan untuk pakai Groq server (3/hari) + fallback otomatis Whisper lokal tanpa limit.
                   </p>
                 </div>
                   <div className="flex flex-wrap items-center gap-1">
