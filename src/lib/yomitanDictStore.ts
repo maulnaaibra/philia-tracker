@@ -2,10 +2,16 @@ import { katakanaToHiragana } from './japaneseCoreLexicon';
 import { isSupabaseConfigured, supabase } from './supabase';
 
 export const DICT_DB_NAME = 'philia_yomitan_dict_db';
-const DICT_DB_VERSION = 1;
+const DICT_DB_VERSION = 2;
 const STORE_DICTS = 'dicts';
 const STORE_TERMS = 'terms';
+const STORE_TERMS_V2 = 'terms_v2';
 const STORE_META = 'meta';
+
+/** Format simpan baru: entri dikelompokkan per-bucket hash agar import 1 juta
+ * entri hanya menulis ribuan record besar (bukan 1 juta record kecil). */
+const V2_BUCKET_COUNT = 4096;
+const V2_FLUSH_ENTRIES = 60000;
 
 export const DICT_PREFS_KEY = 'philia_dict_prefs_v1';
 export const DICT_UPDATED_EVENT = 'philia:dict-updated';
@@ -104,6 +110,8 @@ export interface InstalledDictionary {
   supportsStructured?: boolean;
   /** Kode bahasa sumber dari index.json (mis. "en", "ja"). */
   sourceLang?: string;
+  /** 2 = entri disimpan di terms_v2 (bucket hash, import jauh lebih cepat). */
+  storageVersion?: 2;
   importedAt: number;
 }
 
@@ -162,6 +170,23 @@ interface MetaBucketRow {
   dictId: string;
   k: string;
   v: CompactMetaEntry[];
+}
+
+interface TermBucketV2Row {
+  dictId: string;
+  bucket: number;
+  seq: number;
+  /** JSON string dari Array<[key, CompactTermEntry[]]> — string jauh lebih cepat ditulis ke IndexedDB daripada objek bersarang. */
+  s: string;
+}
+
+function dictKeyBucket(key: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < key.length; i += 1) {
+    h ^= key.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0) % V2_BUCKET_COUNT;
 }
 
 export interface DictLookupEntry {
@@ -409,6 +434,11 @@ function openDictDb(): Promise<IDBDatabase> {
         s.createIndex('by_k', 'k', { unique: false });
         s.createIndex('by_dict', 'dictId', { unique: false });
       }
+      if (!db.objectStoreNames.contains(STORE_TERMS_V2)) {
+        db.createObjectStore(STORE_TERMS_V2, {
+          keyPath: ['dictId', 'bucket', 'seq'],
+        });
+      }
     };
     req.onsuccess = () => {
       const db = req.result;
@@ -511,6 +541,7 @@ async function deleteStoreEntriesByDict(
 export async function deleteInstalledDictionary(dictId: string): Promise<void> {
   const db = await openDictDb();
   await deleteStoreEntriesByDict(db, STORE_TERMS, dictId);
+  await deleteStoreEntriesByDict(db, STORE_TERMS_V2, dictId);
   await deleteStoreEntriesByDict(db, STORE_META, dictId);
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(STORE_DICTS, 'readwrite');
@@ -783,7 +814,9 @@ const DICT_TAG_CONTENT_TYPES = new Set([
 ]);
 
 function cleanDictDisplayText(value: string): string {
-  return value.replace(/[\u00a0\s]+/g, ' ').trim();
+  const trimmed = value.trim();
+  if (!/[\u00a0]| {2,}|[\t\n\r\f\v]/.test(trimmed)) return trimmed;
+  return trimmed.replace(/[\u00a0\s]+/g, ' ');
 }
 
 function clipDictDisplayText(value: string, max = 420): string {
@@ -893,7 +926,189 @@ function collectStructuredLinkTexts(content: unknown): string[] {
   return links;
 }
 
+/**
+ * Jalur cepat untuk kamus hasil rework EN-IDict WTY+ yang strukturnya seragam:
+ * satu structured-content berisi info-gloss + sense-group + forms.
+ * Mengembalikan null bila ada bentuk yang tidak dikenal agar parser umum dipakai.
+ */
+function parseGeneratedDisplay(rawGlossary: unknown): DictDisplayData | null {
+  if (!Array.isArray(rawGlossary) || rawGlossary.length === 0) return null;
+  const display: DictDisplayData = {
+    info: [],
+    senses: [],
+    notes: [],
+    examples: [],
+    xrefs: [],
+  };
+  let nodeCount = 0;
+
+  for (const item of rawGlossary) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return null;
+    const block = item as Record<string, unknown>;
+    if (block.type !== 'structured-content') return null;
+    const nodes = Array.isArray(block.content) ? block.content : [block.content];
+    if (!Array.isArray(nodes) || nodes.length === 0) return null;
+    for (const node of nodes) {
+      if (!node || typeof node !== 'object' || Array.isArray(node)) return null;
+      const n = node as Record<string, unknown>;
+      const data =
+        n.data && typeof n.data === 'object' && !Array.isArray(n.data)
+          ? (n.data as Record<string, unknown>)
+          : null;
+      const ct = typeof data?.content === 'string' ? data.content : '';
+      nodeCount += 1;
+
+      if (ct === 'info-gloss') {
+        const children = Array.isArray(n.content) ? n.content : [];
+        let label = 'Konsep';
+        let text = '';
+        for (const ch of children) {
+          if (!ch || typeof ch !== 'object' || Array.isArray(ch)) return null;
+          const c = ch as Record<string, unknown>;
+          const cd =
+            c.data && typeof c.data === 'object' && !Array.isArray(c.data)
+              ? (c.data as Record<string, unknown>)
+              : null;
+          const cct = typeof cd?.content === 'string' ? cd.content : '';
+          if (cct === 'info-gloss-label' && typeof c.content === 'string') {
+            label = clipDictDisplayText(c.content, 40) || 'Konsep';
+          } else if (cct === 'info-gloss-content' && typeof c.content === 'string') {
+            text = clipDictDisplayText(c.content, 440);
+          } else {
+            return null;
+          }
+        }
+        if (text && display.info.length < 3) display.info.push({ label, text });
+        continue;
+      }
+
+      if (ct === 'sense-group') {
+        const group = Array.isArray(n.content) ? n.content : [];
+        let posLabel = '';
+        let senseNode: Record<string, unknown> | null = null;
+        for (const gch of group) {
+          if (!gch || typeof gch !== 'object' || Array.isArray(gch)) return null;
+          const g = gch as Record<string, unknown>;
+          const gd =
+            g.data && typeof g.data === 'object' && !Array.isArray(g.data)
+              ? (g.data as Record<string, unknown>)
+              : null;
+          const gct = typeof gd?.content === 'string' ? gd.content : '';
+          if (gct === 'part-of-speech-info') {
+            if (typeof g.content !== 'string') return null;
+            posLabel = clipDictDisplayText(g.content, 42);
+          } else if (gct === 'sense') {
+            senseNode = g;
+          } else {
+            return null;
+          }
+        }
+        if (!senseNode) return null;
+        const sense: DictDisplaySense = {
+          tags: posLabel ? [posLabel] : [],
+          glosses: [],
+          notes: [],
+          examples: [],
+          xrefs: [],
+        };
+        display.senses.push(sense);
+        const senseChildren = Array.isArray(senseNode.content)
+          ? senseNode.content
+          : [senseNode.content];
+        for (const sch of senseChildren) {
+          if (!sch || typeof sch !== 'object' || Array.isArray(sch)) return null;
+          const s = sch as Record<string, unknown>;
+          const sd =
+            s.data && typeof s.data === 'object' && !Array.isArray(s.data)
+              ? (s.data as Record<string, unknown>)
+              : null;
+          const sct = typeof sd?.content === 'string' ? sd.content : '';
+          if (sct === 'glossary') {
+            const glNodes = Array.isArray(s.content) ? s.content : [s.content];
+            for (const gnode of glNodes) {
+              if (!gnode || typeof gnode !== 'object' || Array.isArray(gnode)) return null;
+              const gn = gnode as Record<string, unknown>;
+              if (String(gn.tag ?? '').toLowerCase() !== 'ul') return null;
+              const lis = Array.isArray(gn.content) ? gn.content : [gn.content];
+              for (const li of lis) {
+                if (!li || typeof li !== 'object' || Array.isArray(li)) return null;
+                const lin = li as Record<string, unknown>;
+                if (String(lin.tag ?? '').toLowerCase() !== 'li') return null;
+                if (typeof lin.content !== 'string') return null;
+                const t = clipDictDisplayText(lin.content, 280);
+                if (t && sense.glosses.length < 7) sense.glosses.push(t);
+              }
+            }
+            continue;
+          }
+          if (sct === 'sense-note') {
+            const children = Array.isArray(s.content) ? s.content : [];
+            let label = 'Catatan';
+            let text = '';
+            for (const ch of children) {
+              if (!ch || typeof ch !== 'object' || Array.isArray(ch)) return null;
+              const c = ch as Record<string, unknown>;
+              const cd =
+                c.data && typeof c.data === 'object' && !Array.isArray(c.data)
+                  ? (c.data as Record<string, unknown>)
+                  : null;
+              const cct = typeof cd?.content === 'string' ? cd.content : '';
+              if (cct === 'sense-note-label' && typeof c.content === 'string') {
+                label = clipDictDisplayText(c.content, 40) || 'Catatan';
+              } else if (cct === 'sense-note-content' && typeof c.content === 'string') {
+                text = clipDictDisplayText(c.content, 460);
+              } else {
+                return null;
+              }
+            }
+            if (text && sense.notes.length < 3) sense.notes.push({ label, text });
+            continue;
+          }
+          if (sct === 'example-sentence') {
+            const children = Array.isArray(s.content) ? s.content : [];
+            let a = '';
+            let b = '';
+            for (const ch of children) {
+              if (!ch || typeof ch !== 'object' || Array.isArray(ch)) return null;
+              const c = ch as Record<string, unknown>;
+              const cd =
+                c.data && typeof c.data === 'object' && !Array.isArray(c.data)
+                  ? (c.data as Record<string, unknown>)
+                  : null;
+              const cct = typeof cd?.content === 'string' ? cd.content : '';
+              if (cct === 'example-sentence-a' && typeof c.content === 'string') {
+                a = clipDictDisplayText(c.content, 240);
+              } else if (cct === 'example-sentence-b' && typeof c.content === 'string') {
+                b = clipDictDisplayText(c.content, 240);
+              } else {
+                return null;
+              }
+            }
+            if (a || b) {
+              const example: DictDisplayExample = { ja: a, ...(b ? { id: b } : {}) };
+              if (sense.examples.length < 2) sense.examples.push(example);
+            }
+            continue;
+          }
+          return null;
+        }
+        continue;
+      }
+
+      if (ct === 'forms') {
+        // forms tables tidak ditampilkan di popup.
+        continue;
+      }
+      return null;
+    }
+  }
+
+  return nodeCount > 0 ? display : null;
+}
+
 function parseStructuredDisplay(rawGlossary: unknown): DictDisplayData | null {
+  const fast = parseGeneratedDisplay(rawGlossary);
+  if (fast) return fast;
   if (!Array.isArray(rawGlossary)) return null;
   const display: DictDisplayData = {
     info: [],
@@ -1443,6 +1658,7 @@ async function importYomitanDictionaryBuffer(
       : '';
   const isEnglishDict = sourceLang === 'en' || /\ben-idict\b/i.test(title);
 
+
   const allEntries = reader.names;
   const termBanks = allEntries
     .filter((name) => /(^|\/)term_bank_\d+\.json$/i.test(name))
@@ -1485,8 +1701,44 @@ async function importYomitanDictionaryBuffer(
   let totalKeys = 0;
   const totalBanks = termBanks.length + metaBanks.length;
   let doneBanks = 0;
-  const termSeenKeys = new KeyBloomFilter();
   const metaSeenKeys = new KeyBloomFilter();
+
+  // Buffer entri per-bucket hash. Ditulis ke IndexedDB sebagai record besar
+  // (ribuan record, bukan jutaan) sehingga import kamus 1 juta entri jauh lebih cepat.
+  const pendingBuckets = new Map<number, Map<string, CompactTermEntry[]>>();
+  let pendingEntryCount = 0;
+  let flushSeq = 0;
+  const flushTermBuckets = async (): Promise<void> => {
+    if (pendingEntryCount === 0) return;
+    const seq = flushSeq++;
+    const rows: TermBucketV2Row[] = [];
+    for (const [bucket, keyMap] of pendingBuckets) {
+      const e: Array<[string, CompactTermEntry[]]> = [];
+      for (const [k, list] of keyMap) {
+        e.push([k, list.length > 24 ? list.slice(0, 24) : list]);
+      }
+      rows.push({ dictId, bucket, seq, s: JSON.stringify(e) });
+    }
+    pendingBuckets.clear();
+    pendingEntryCount = 0;
+    const ROW_CHUNK = 512;
+    for (let i = 0; i < rows.length; i += ROW_CHUNK) {
+      const chunk = rows.slice(i, i + ROW_CHUNK);
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(STORE_TERMS_V2, 'readwrite', {
+          durability: 'relaxed',
+        });
+        const store = tx.objectStore(STORE_TERMS_V2);
+        for (const row of chunk) store.put(row);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () =>
+          reject(tx.error ?? new Error('Gagal menyimpan data kamus.'));
+        tx.onabort = () =>
+          reject(tx.error ?? new Error('Gagal menyimpan data kamus.'));
+      });
+      await maybeYieldToUi(16);
+    }
+  };
 
   try {
     // Proses 1 bank per iterasi dengan C++ DecompressionStream + pemangkasan
@@ -1502,16 +1754,23 @@ async function importYomitanDictionaryBuffer(
         entriesSoFar: termCount + metaCount,
       });
 
-      const bankBuckets = new Map<string, CompactTermEntry[]>();
       const addTerm = (key: string, entry: CompactTermEntry) => {
         if (!key) return;
-        let bucket = bankBuckets.get(key);
-        if (!bucket) {
-          bucket = [];
-          bankBuckets.set(key, bucket);
+        const bucket = dictKeyBucket(key);
+        let keyMap = pendingBuckets.get(bucket);
+        if (!keyMap) {
+          keyMap = new Map();
+          pendingBuckets.set(bucket, keyMap);
         }
-        if (bucket.length < 24) {
-          bucket.push(entry);
+        let list = keyMap.get(key);
+        if (!list) {
+          list = [];
+          keyMap.set(key, list);
+          totalKeys += 1;
+        }
+        if (list.length < 24) {
+          list.push(entry);
+          pendingEntryCount += 1;
         }
       };
 
@@ -1561,13 +1820,12 @@ async function importYomitanDictionaryBuffer(
         }
       }
 
-      const entries = Array.from(bankBuckets.entries());
-      totalKeys += entries.length;
-      bankBuckets.clear();
-      await mergeBucketsIntoStore(db, STORE_TERMS, dictId, entries, 24, termSeenKeys);
-      entries.length = 0;
+      if (pendingEntryCount >= V2_FLUSH_ENTRIES) {
+        await flushTermBuckets();
+      }
       await yieldToUi(16);
     }
+    await flushTermBuckets();
 
     for (const bankName of metaBanks) {
       doneBanks += 1;
@@ -1650,6 +1908,7 @@ async function importYomitanDictionaryBuffer(
     // Bersihkan data setengah jadi supaya tidak menumpuk di IndexedDB.
     try {
       await deleteStoreEntriesByDict(db, STORE_TERMS, dictId);
+      await deleteStoreEntriesByDict(db, STORE_TERMS_V2, dictId);
       await deleteStoreEntriesByDict(db, STORE_META, dictId);
     } catch {
       // ignore cleanup failure
@@ -1688,6 +1947,7 @@ async function importYomitanDictionaryBuffer(
     kind,
     supportsStructured: termCount > 0,
     ...(sourceLang ? { sourceLang } : {}),
+    storageVersion: 2,
     importedAt: Date.now(),
   };
 
@@ -1700,6 +1960,7 @@ async function importYomitanDictionaryBuffer(
 
   if (replacingDict && replacingDict.id !== dictId) {
     await deleteStoreEntriesByDict(db, STORE_TERMS, replacingDict.id);
+    await deleteStoreEntriesByDict(db, STORE_TERMS_V2, replacingDict.id);
     await deleteStoreEntriesByDict(db, STORE_META, replacingDict.id);
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(STORE_DICTS, 'readwrite');
@@ -2564,6 +2825,92 @@ async function getBucketsByKeysBatch<T>(
   });
 }
 
+async function getV2BucketsByKeysBatch(
+  db: IDBDatabase,
+  dictIds: string[],
+  keys: string[]
+): Promise<Array<{ key: string; rows: TermBucketRow[] }>> {
+  const results = keys.map((key) => ({ key, rows: [] as TermBucketRow[] }));
+  if (keys.length === 0 || dictIds.length === 0) return results;
+
+  const keySet = new Set(keys);
+  const keyToIdx = new Map(keys.map((key, idx) => [key, idx]));
+  const buckets = Array.from(new Set(keys.map((key) => dictKeyBucket(key))));
+  const perKey = new Map<string, Map<string, CompactTermEntry[]>>();
+
+  await new Promise<void>((resolve) => {
+    try {
+      const tx = db.transaction(STORE_TERMS_V2, 'readonly');
+      const store = tx.objectStore(STORE_TERMS_V2);
+      let remaining = dictIds.length * buckets.length;
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        resolve();
+      };
+      const tick = () => {
+        remaining -= 1;
+        if (remaining <= 0) finish();
+      };
+      for (const dictId of dictIds) {
+        for (const bucket of buckets) {
+          const req = store.getAll(
+            IDBKeyRange.bound(
+              [dictId, bucket, 0],
+              [dictId, bucket, Number.MAX_SAFE_INTEGER]
+            )
+          );
+          req.onsuccess = () => {
+            const rows = (req.result as TermBucketV2Row[] | undefined) ?? [];
+            for (const row of rows) {
+              if (typeof row.s !== 'string') continue;
+              let parsed: Array<[string, CompactTermEntry[]]>;
+              try {
+                parsed = JSON.parse(row.s) as Array<[string, CompactTermEntry[]]>;
+              } catch {
+                continue;
+              }
+              for (const pair of parsed) {
+                const k = pair[0];
+                if (!keySet.has(k)) continue;
+                let byDict = perKey.get(k);
+                if (!byDict) {
+                  byDict = new Map();
+                  perKey.set(k, byDict);
+                }
+                let list = byDict.get(dictId);
+                if (!list) {
+                  list = [];
+                  byDict.set(dictId, list);
+                }
+                for (const entry of pair[1]) {
+                  if (list.length < 24) list.push(entry);
+                }
+              }
+            }
+            tick();
+          };
+          req.onerror = () => tick();
+        }
+      }
+      tx.onerror = () => finish();
+      tx.onabort = () => finish();
+    } catch {
+      resolve();
+    }
+  });
+
+  for (const [key, byDict] of perKey) {
+    const idx = keyToIdx.get(key);
+    if (idx === undefined) continue;
+    for (const [dictId, entries] of byDict) {
+      results[idx].rows.push({ dictId, k: key, v: entries });
+    }
+  }
+  return results;
+}
+
 export async function lookupWordInDictionaries(
   rawText: string,
   opts?: {
@@ -2653,11 +3000,26 @@ export async function lookupWordInDictionaries(
   }
 
   const uniqueKeys = Array.from(termToMatches.keys()).slice(0, 72);
-  const fetched = await getBucketsByKeysBatch<TermBucketRow>(
-    db,
-    STORE_TERMS,
-    uniqueKeys
+  const v2TermDictIds = enabledDicts
+    .filter((d) => d.termCount > 0 && d.storageVersion === 2)
+    .map((d) => d.id);
+  const hasV1TermDict = enabledDicts.some(
+    (d) => d.termCount > 0 && d.storageVersion !== 2
   );
+  const emptyRows = () =>
+    uniqueKeys.map((key) => ({ key, rows: [] as TermBucketRow[] }));
+  const [v1Fetched, v2Fetched] = await Promise.all([
+    hasV1TermDict
+      ? getBucketsByKeysBatch<TermBucketRow>(db, STORE_TERMS, uniqueKeys)
+      : Promise.resolve(emptyRows()),
+    v2TermDictIds.length > 0
+      ? getV2BucketsByKeysBatch(db, v2TermDictIds, uniqueKeys)
+      : Promise.resolve(emptyRows()),
+  ]);
+  const fetched = uniqueKeys.map((key, i) => ({
+    key,
+    rows: [...v1Fetched[i].rows, ...v2Fetched[i].rows],
+  }));
 
   const collected: DictLookupEntry[] = [];
   const seenEntryKey = new Set<string>();
