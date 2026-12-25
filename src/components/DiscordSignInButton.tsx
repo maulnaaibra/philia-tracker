@@ -56,7 +56,17 @@ export const DiscordSignInButton: React.FC<DiscordSignInButtonProps> = ({
   const [busy, setBusy] = useState(false);
   const [providerEnabled, setProviderEnabled] = useState<boolean | null>(null);
 
+  const customAuthDomain = (
+    import.meta.env.VITE_AUTH_CUSTOM_DOMAIN as string | undefined
+  )
+    ?.trim()
+    .replace(/\/+$/, '');
+
   useEffect(() => {
+    if (customAuthDomain) {
+      setProviderEnabled(true);
+      return;
+    }
     let active = true;
     void isDiscordProviderEnabled().then((enabled) => {
       if (active) setProviderEnabled(enabled);
@@ -64,7 +74,7 @@ export const DiscordSignInButton: React.FC<DiscordSignInButtonProps> = ({
     return () => {
       active = false;
     };
-  }, []);
+  }, [customAuthDomain]);
 
   if (providerEnabled === false) {
     // OAuth Discord belum aktif di Supabase: jangan tampilkan tombol login yang
@@ -91,6 +101,13 @@ export const DiscordSignInButton: React.FC<DiscordSignInButtonProps> = ({
 
     setBusy(true);
     try {
+      if (customAuthDomain) {
+        window.location.assign(
+          `${customAuthDomain}/discord/login?next=${encodeURIComponent('/dashboard')}`
+        );
+        return;
+      }
+
       const enabled = await isDiscordProviderEnabled();
       if (!enabled) {
         setProviderEnabled(false);

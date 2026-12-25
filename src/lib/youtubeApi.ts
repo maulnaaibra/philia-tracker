@@ -266,6 +266,17 @@ export async function startYouTubeOAuth(): Promise<void> {
   } catch {
     // ignore
   }
+  const customAuthDomain = (
+    import.meta.env.VITE_AUTH_CUSTOM_DOMAIN as string | undefined
+  )
+    ?.trim()
+    .replace(/\/+$/, '');
+  if (customAuthDomain) {
+    window.location.replace(
+      `${customAuthDomain}/youtube/login?next=${encodeURIComponent('/dashboard?tab=watch')}`
+    );
+    return;
+  }
   const redirectTo = `${window.location.origin}${import.meta.env.BASE_URL}dashboard?tab=watch`;
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: 'google',

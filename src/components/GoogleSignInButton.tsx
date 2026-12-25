@@ -61,6 +61,18 @@ export const GoogleSignInButton: React.FC<GoogleSignInButtonProps> = ({
         // ignore storage errors
       }
 
+      const customAuthDomain = (
+        import.meta.env.VITE_AUTH_CUSTOM_DOMAIN as string | undefined
+      )
+        ?.trim()
+        .replace(/\/+$/, '');
+      if (customAuthDomain) {
+        window.location.assign(
+          `${customAuthDomain}/google/login?next=${encodeURIComponent('/dashboard')}`
+        );
+        return;
+      }
+
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {

@@ -28,6 +28,7 @@ import {
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { GoogleSignInButton } from '../components/GoogleSignInButton';
 import { DiscordSignInButton } from '../components/DiscordSignInButton';
+import { saveStoredYouTubeToken } from '../lib/youtubeApi';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { useI18n } from '../lib/i18n';
 import { useAuth } from '../context/AuthContext';
@@ -71,6 +72,70 @@ export const AuthPage: React.FC = () => {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [callbackTimedOut, setCallbackTimedOut] = useState(false);
+  const [customBridgeBusy, setCustomBridgeBusy] = useState(() =>
+    typeof window !== 'undefined' &&
+    window.location.hash.includes('philia_token_hash=')
+  );
+
+  // Handshake dari Cloudflare Auth Worker (https://auth.philiatracker.my.id)
+  useEffect(() => {
+    if (!isCallbackRoute) return;
+    const rawHash = window.location.hash || '';
+    if (!rawHash.includes('philia_token_hash=')) return;
+    const params = new URLSearchParams(rawHash.replace(/^#/, ''));
+    const tokenHash = params.get('philia_token_hash') || '';
+    const nextRaw = params.get('philia_next') || '/dashboard';
+    const nextPath = /^\/(?:dashboard|settings)(?:\?[^#]*)?$/.test(nextRaw)
+      ? nextRaw
+      : '/dashboard';
+    const ytToken = params.get('yt_token') || '';
+    const ytExp = Number(params.get('yt_exp') || 3600);
+
+    // Segera hapus token dari URL bar & riwayat browser.
+    try {
+      window.history.replaceState(
+        null,
+        '',
+        window.location.pathname + window.location.search
+      );
+    } catch {
+      // ignore
+    }
+
+    if (ytToken) {
+      saveStoredYouTubeToken(ytToken, ytExp);
+    }
+
+    if (!tokenHash) {
+      setCustomBridgeBusy(false);
+      return;
+    }
+
+    let cancelled = false;
+    void supabase.auth
+      .verifyOtp({ token_hash: tokenHash, type: 'magiclink' })
+      .then(({ error }) => {
+        if (cancelled) return;
+        if (error) {
+          toast.error('Sesi login gagal diverifikasi. Silakan coba lagi.');
+          setCustomBridgeBusy(false);
+          navigate('/login', { replace: true });
+          return;
+        }
+        toast.success('Berhasil masuk!');
+        navigate(nextPath, { replace: true });
+      })
+      .catch(() => {
+        if (cancelled) return;
+        toast.error('Gagal menyelesaikan login. Silakan coba lagi.');
+        setCustomBridgeBusy(false);
+        navigate('/login', { replace: true });
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isCallbackRoute, navigate]);
 
   useEffect(() => {
     if (!isCallbackRoute) return;
@@ -108,7 +173,7 @@ export const AuthPage: React.FC = () => {
     if (!errorCode && !errorDescription) return;
 
     toast.error(
-      `Login Google gagal: ${errorDescription || errorCode}`.slice(0, 220)
+      `Login gagal: ${errorDescription || errorCode}`.slice(0, 220)
     );
 
     if (searchParams.has('error') || searchParams.has('error_description')) {
@@ -120,11 +185,11 @@ export const AuthPage: React.FC = () => {
     }
   }, [searchParams, setSearchParams]);
 
-  if (!loading && user && activeMode !== 'reset') {
+  if (!loading && user && activeMode !== 'reset' && !customBridgeBusy) {
     return <Navigate to={fromPath} replace />;
   }
 
-  if (isCallbackRoute && !callbackTimedOut) {
+  if (isCallbackRoute && (!callbackTimedOut || customBridgeBusy)) {
     return (
       <div className="min-h-screen app-bg-canvas flex items-center justify-center p-4">
         <div className="card-pro p-8 max-w-sm w-full text-center space-y-4 animate-scale-in">
