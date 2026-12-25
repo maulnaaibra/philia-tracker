@@ -12,6 +12,9 @@ routes = [
 APP_ORIGIN = "https://philiatracker.my.id"
 SUPABASE_URL = "https://zxdkyvxxtpnmitlcrhql.supabase.co"
 
+[observability]
+enabled = true
+
 # Pasang secret berikut lewat `npx wrangler secret put <NAMA>` atau Dashboard Cloudflare:
 #   SUPABASE_SERVICE_ROLE_KEY
 #   GOOGLE_CLIENT_ID
