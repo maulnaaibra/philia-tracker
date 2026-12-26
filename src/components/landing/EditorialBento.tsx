@@ -1,4 +1,5 @@
 import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import { ReviewInteractionCard } from './ReviewInteractionCard';
 
 const OwlGlobeCanvas = lazy(() => import('./OwlGlobeCanvas'));
 
@@ -33,19 +34,12 @@ class OwlErrorBoundary extends React.Component<{ children: React.ReactNode }, { 
 }
 
 const BAR_HEIGHTS = [26, 38, 50, 62, 74, 86, 98];
-const SHAPES = [
-  { label: 'Anki', color: '#38bdf8' },
-  { label: 'Baca', color: '#0ea5e9' },
-  { label: 'Dengar', color: '#818cf8' },
-  { label: 'Streak', color: '#7dd3fc' },
-];
 
 export function EditorialBento() {
   const sectionRef = useRef<HTMLElement>(null);
   const chartCardRef = useRef<HTMLElement>(null);
   const [visible, setVisible] = useState(false);
   const [chartInView, setChartInView] = useState(false);
-  const [morphed, setMorphed] = useState<boolean[]>([false, true, false, true]);
   const [reducedMotion, setReducedMotion] = useState(() =>
     typeof window !== 'undefined' &&
     Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
@@ -87,10 +81,6 @@ export function EditorialBento() {
     io.observe(el);
     return () => io.disconnect();
   }, []);
-
-  const toggleShape = (idx: number) => {
-    setMorphed((prev) => prev.map((val, i) => (i === idx ? !val : val)));
-  };
 
   return (
     <section
@@ -209,40 +199,8 @@ export function EditorialBento() {
             </div>
           </article>
 
-          {/* Kartu Bawah Lebar */}
-          <article
-            style={{ transitionDelay: '220ms' }}
-            className={`lg:col-span-7 rounded-3xl bg-[#0e1c2e] border border-sky-400/15 hover:border-sky-400/35 text-white min-h-[245px] p-7 flex flex-col justify-between overflow-hidden transition-[opacity,transform,border-color] duration-500 ease-out motion-reduce:transition-none ${
-              visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-8'
-            }`}
-          >
-            <div className="flex flex-wrap items-center justify-center sm:justify-end gap-4 sm:gap-5 py-2">
-              {SHAPES.map((shape, idx) => {
-                const isCircle = morphed[idx];
-                return (
-                  <button
-                    key={shape.label}
-                    type="button"
-                    onClick={() => toggleShape(idx)}
-                    onMouseEnter={() => toggleShape(idx)}
-                    aria-label={`Ubah bentuk ${shape.label}`}
-                    style={{ backgroundColor: shape.color }}
-                    className={`w-16 h-16 sm:w-20 sm:h-20 cursor-pointer transition-transform duration-300 ease-out motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300 ${
-                      isCircle ? 'rounded-full rotate-45 scale-95' : 'rounded-2xl rotate-0 scale-100'
-                    }`}
-                  />
-                );
-              })}
-            </div>
-            <div className="space-y-1 pt-4">
-              <h3 className="text-2xl font-bold tracking-tight text-white">
-                Review &amp; Interaksi
-              </h3>
-              <p className="text-sm text-slate-300 leading-relaxed max-w-[44ch]">
-                Kartu kosakata FSRS, integrasi AnkiConnect, dan reader novel interaktif di satu tempat.
-              </p>
-            </div>
-          </article>
+          {/* Kartu Bawah Lebar: FSRS Stack -> Sync Bridge -> Tango/Reader Stage */}
+          <ReviewInteractionCard visible={visible} />
         </div>
       </div>
     </section>

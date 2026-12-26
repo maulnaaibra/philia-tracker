@@ -907,6 +907,35 @@ html[data-theme="dark"] #root footer[data-editorial-footer="true"] {
   100% { transform: translate3d(0, 0, 0); opacity: 1; }
 }
 
+@keyframes editorial-bridge-pulse-x {
+  0% { transform: translate3d(0, 0, 0) scale(0.75); opacity: 0; }
+  18% { opacity: 1; }
+  82% { opacity: 1; }
+  100% { transform: translate3d(28px, 0, 0) scale(0.85); opacity: 0; }
+}
+
+@keyframes editorial-bridge-pulse-y {
+  0% { transform: translate3d(0, 0, 0) scale(0.75); opacity: 0; }
+  18% { opacity: 1; }
+  82% { opacity: 1; }
+  100% { transform: translate3d(0, 18px, 0) scale(0.85); opacity: 0; }
+}
+
+@keyframes editorial-wave-bar {
+  0%, 100% { transform: scaleY(0.28); opacity: 0.45; }
+  50% { transform: scaleY(1); opacity: 0.95; }
+}
+
+@keyframes editorial-review-word-in {
+  0% { transform: translate3d(10px, 0, 0); opacity: 0; }
+  100% { transform: translate3d(0, 0, 0); opacity: 1; }
+}
+
+@keyframes editorial-review-sentence-in {
+  0% { transform: translate3d(0, 6px, 0); opacity: 0; }
+  100% { transform: translate3d(0, 0, 0); opacity: 1; }
+}
+
 .editorial-calc-settle {
   animation: editorial-calc-settle 340ms cubic-bezier(0.19, 1, 0.22, 1) both;
 }
@@ -935,6 +964,11 @@ html[data-theme="dark"] #root footer[data-editorial-footer="true"] {
   .editorial-anim-orbit-enter,
   .editorial-anim-orbit-pulse,
   .editorial-anim-hero-enter,
+  .editorial-anim-bridge-x,
+  .editorial-anim-bridge-y,
+  .editorial-anim-wave-bar,
+  .editorial-review-word-in,
+  .editorial-review-sentence-in,
   .editorial-anim-anki-enter,
   .editorial-anim-anki-float,
   .editorial-anim-pill-tl,
@@ -961,9 +995,15 @@ html[data-theme="dark"] #root footer[data-editorial-footer="true"] {
     transform: scaleY(1) !important;
     opacity: 0.9 !important;
   }
+  .editorial-anim-wave-bar {
+    transform: scaleY(0.55) !important;
+    opacity: 0.7 !important;
+  }
   .editorial-anim-orbit-enter,
   .editorial-anim-orbit-pulse,
   .editorial-anim-hero-enter,
+  .editorial-review-word-in,
+  .editorial-review-sentence-in,
   .editorial-anim-anki-enter,
   .editorial-anim-pill-tl,
   .editorial-anim-pill-bl,
@@ -1004,12 +1044,17 @@ html[data-theme="dark"] #root footer[data-editorial-footer="true"] {
 .editorial-anim-pulse { animation: editorial-pulse-ring 4.5s ease-out infinite; }
 .editorial-anim-stair-bar { animation: editorial-bar-staircase 3.6s cubic-bezier(0.22, 1, 0.36, 1) infinite both; }
 .editorial-anim-grid-glide { animation: editorial-grid-glide 3.2s linear infinite; }
-.editorial-anim-cta-glow { animation: editorial-cta-glow 4.15s ease-in-out infinite; }
-.editorial-anim-cta-scanline { animation: editorial-cta-scanline 4.15s linear infinite; }
+.editorial-anim-cta-glow { animation: editorial-cta-glow 3.4s ease-in-out infinite; }
+.editorial-anim-cta-scanline { animation: editorial-cta-scanline 3.4s linear infinite; }
 .editorial-anim-cta-shimmer { animation: editorial-cta-shimmer 4.2s ease-in-out infinite; }
 .editorial-anim-cta-shimmer-once { animation: editorial-cta-shimmer-once 750ms cubic-bezier(0.16, 1, 0.3, 1) 700ms both; }
 .editorial-anim-orbit-enter { animation: editorial-orbit-enter 760ms cubic-bezier(0.16, 1, 0.3, 1) both; }
 .editorial-anim-hero-enter { animation: editorial-hero-enter 560ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+.editorial-anim-bridge-x { animation: editorial-bridge-pulse-x 1.6s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
+.editorial-anim-bridge-y { animation: editorial-bridge-pulse-y 1.6s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
+.editorial-anim-wave-bar { animation: editorial-wave-bar 1.25s ease-in-out infinite; }
+.editorial-review-word-in { animation: editorial-review-word-in 360ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+.editorial-review-sentence-in { animation: editorial-review-sentence-in 360ms cubic-bezier(0.16, 1, 0.3, 1) 130ms both; }
 .editorial-anim-orbit-pulse { animation: editorial-orbit-pulse 5s ease-in-out infinite; }
 .editorial-anim-anki-enter { animation: editorial-anki-enter 720ms cubic-bezier(0.16, 1, 0.3, 1) 140ms both; }
 .editorial-anim-anki-float { animation: editorial-anki-float 5s ease-in-out infinite; }
