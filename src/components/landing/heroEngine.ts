@@ -13,55 +13,21 @@ interface HeroThemePalette {
   bgGlowAlpha: number;
 }
 
-function parseColorToRgb(value: string, fallback: string): string {
-  const trimmed = value.trim();
-  if (!trimmed) return fallback;
-  if (trimmed.startsWith('#')) {
-    const hex = trimmed.slice(1);
-    const full =
-      hex.length === 3
-        ? hex
-            .split('')
-            .map((ch) => ch + ch)
-            .join('')
-        : hex;
-    if (full.length === 6 && /^[0-9a-f]{6}$/i.test(full)) {
-      const r = Number.parseInt(full.slice(0, 2), 16);
-      const g = Number.parseInt(full.slice(2, 4), 16);
-      const b = Number.parseInt(full.slice(4, 6), 16);
-      return `${r}, ${g}, ${b}`;
-    }
-  }
-  const rgbMatch = trimmed.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
-  if (rgbMatch) {
-    return `${rgbMatch[1]}, ${rgbMatch[2]}, ${rgbMatch[3]}`;
-  }
-  const parts = trimmed
-    .split(',')
-    .map((n) => n.trim())
-    .filter(Boolean);
-  if (parts.length === 3 && parts.every((n) => /^\d+$/.test(n))) {
-    return parts.join(', ');
-  }
-  return fallback;
-}
-
 function readHeroTheme(root: HTMLElement): HeroThemePalette {
   const cs = window.getComputedStyle(root);
-  const accent = cs.getPropertyValue('--ph-accent').trim() || '#38bdf8';
-  const accentRgb = parseColorToRgb(
-    cs.getPropertyValue('--ph-accent-rgb'),
-    '56, 189, 248'
-  );
-  const accentLight =
-    cs.getPropertyValue('--ph-accent-light').trim() || '#7dd3fc';
-  const accentLightRgb = parseColorToRgb(accentLight, '125, 211, 252');
   const parsedGlow = Number.parseFloat(
     cs.getPropertyValue('--ph-bg-glow-alpha').trim()
   );
-  const bgGlowAlpha = Number.isFinite(parsedGlow) ? parsedGlow : 0.22;
+  const bgGlowAlpha = Number.isFinite(parsedGlow) ? parsedGlow : 0.11;
 
-  return { accent, accentRgb, accentLight, accentLightRgb, bgGlowAlpha };
+  // Locked to Philia Tracker landing palette: pure Sky Blue + Cobalt/Deep Sky + soft white specular
+  return {
+    accent: '#38bdf8',
+    accentRgb: '56, 189, 248',
+    accentLight: '#e0f2fe',
+    accentLightRgb: '224, 242, 254',
+    bgGlowAlpha,
+  };
 }
 
 interface PillState {
@@ -115,9 +81,13 @@ export function initHero(
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
   let fit = 1;
+  let orbitResizeRaf = 0;
   const resize = new ResizeObserver(() => {
-    fit = Math.min(1.05, orbit.clientWidth / 690);
-    stage.style.transform = `scale(${fit})`;
+    cancelAnimationFrame(orbitResizeRaf);
+    orbitResizeRaf = requestAnimationFrame(() => {
+      fit = Math.min(1.05, orbit.clientWidth / 690);
+      stage.style.transform = `scale(${fit})`;
+    });
   });
   resize.observe(orbit);
 
@@ -469,21 +439,49 @@ export function initHero(
   let last: number | null = null;
   let visible = true;
 
-  const tick = (now: number) => {
-    if (last !== null && visible) time += Math.min(0.05, (now - last) / 1000);
-    last = now;
-    if (visible) draw(time);
-    frame = requestAnimationFrame(tick);
-  };
-  const watch = new IntersectionObserver(([e]) => {
-    visible = Boolean(e?.isIntersecting);
-  });
-  watch.observe(orbit);
-  if (reducedMotion) draw(6);
-  else frame = requestAnimationFrame(tick);
-
   const bg = initBackground(root, () => theme);
   const stopText = initText(root);
+
+  const tick = (now: number) => {
+    if (!visible) {
+      frame = 0;
+      return;
+    }
+    if (last !== null) time += Math.min(0.05, (now - last) / 1000);
+    last = now;
+    draw(time);
+    frame = requestAnimationFrame(tick);
+  };
+
+  const startLoop = () => {
+    if (reducedMotion || !visible || frame) return;
+    last = null;
+    frame = requestAnimationFrame(tick);
+  };
+
+  const stopLoop = () => {
+    if (frame) {
+      cancelAnimationFrame(frame);
+      frame = 0;
+    }
+    last = null;
+  };
+
+  const watch = new IntersectionObserver(
+    ([e]) => {
+      const nextVisible = Boolean(e?.isIntersecting);
+      if (nextVisible === visible) return;
+      visible = nextVisible;
+      bg.setVisible(visible);
+      if (visible) startLoop();
+      else stopLoop();
+    },
+    { threshold: 0.01 }
+  );
+  watch.observe(root);
+
+  if (reducedMotion) draw(6);
+  else startLoop();
 
   const refreshTheme = () => {
     theme = readHeroTheme(root);
@@ -515,7 +513,8 @@ export function initHero(
   return function dispose() {
     bg.dispose();
     stopText();
-    cancelAnimationFrame(frame);
+    stopLoop();
+    cancelAnimationFrame(orbitResizeRaf);
     resize.disconnect();
     watch.disconnect();
     themeObserver.disconnect();
@@ -531,7 +530,7 @@ export function initHero(
 function initBackground(
   root: HTMLElement,
   getTheme: () => HeroThemePalette
-): { redraw: () => void; dispose: () => void } {
+): { redraw: () => void; setVisible: (next: boolean) => void; dispose: () => void } {
   const cv = document.createElement('canvas');
   cv.className = 'ph-bg';
   cv.setAttribute('aria-hidden', 'true');
@@ -539,7 +538,7 @@ function initBackground(
   const g = cv.getContext('2d');
   if (!g) {
     cv.remove();
-    return { redraw: () => {}, dispose: () => {} };
+    return { redraw: () => {}, setVisible: () => {}, dispose: () => {} };
   }
 
   let w = 0;
@@ -547,20 +546,47 @@ function initBackground(
   let mx = 0;
   let sx = 0;
   let frame = 0;
+  let resizeRaf = 0;
   let lastNow = 0;
+  let visible = true;
+  let glowGrad: CanvasGradient | null = null;
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+  const rebuildGlow = () => {
+    if (!g || w <= 0 || h <= 0) {
+      glowGrad = null;
+      return;
+    }
+    const theme = getTheme();
+    const glow = g.createRadialGradient(
+      w * 0.14,
+      h * 0.78,
+      0,
+      w * 0.14,
+      h * 0.78,
+      w * 0.42
+    );
+    glow.addColorStop(0, `rgba(14, 165, 233, ${theme.bgGlowAlpha})`);
+    glow.addColorStop(0.52, 'rgba(2, 132, 199, 0.04)');
+    glow.addColorStop(1, 'rgba(7, 17, 28, 0)');
+    glowGrad = glow;
+  };
+
   const syncSize = () => {
-    const d = Math.min(window.devicePixelRatio || 1, 2);
+    const d = Math.min(window.devicePixelRatio || 1, 1.5);
     w = root.clientWidth;
     h = root.clientHeight;
     cv.width = Math.max(1, Math.round(w * d));
     cv.height = Math.max(1, Math.round(h * d));
     g.setTransform(d, 0, 0, d, 0, 0);
+    rebuildGlow();
     if (still && w > 0 && h > 0) paint(0);
   };
   syncSize();
-  const size = new ResizeObserver(syncSize);
+  const size = new ResizeObserver(() => {
+    cancelAnimationFrame(resizeRaf);
+    resizeRaf = requestAnimationFrame(syncSize);
+  });
   size.observe(root);
 
   const move = (e: PointerEvent) => {
@@ -585,18 +611,10 @@ function initBackground(
     g.clearRect(0, 0, w, h);
 
     if (w > 0 && h > 0) {
-      const glow = g.createRadialGradient(
-        w * 0.12,
-        h * 0.85,
-        0,
-        w * 0.12,
-        h * 0.85,
-        w * 0.45
-      );
-      glow.addColorStop(0, `rgba(${theme.accentRgb},${theme.bgGlowAlpha})`);
-      glow.addColorStop(1, `rgba(${theme.accentRgb},0)`);
-      g.fillStyle = glow;
-      g.fillRect(0, 0, w, h);
+      if (glowGrad) {
+        g.fillStyle = glowGrad;
+        g.fillRect(0, 0, w, h);
+      }
 
       g.textAlign = 'center';
       g.fillStyle = theme.accent;
@@ -621,21 +639,50 @@ function initBackground(
           if (x) g.lineTo(x, y);
           else g.moveTo(x, y);
         }
-        g.strokeStyle = `rgba(${theme.accentRgb},${(0.36 - k * 0.04).toFixed(3)})`;
-        g.lineWidth = 1.4;
+        const waveAlpha = (0.36 - k * 0.04).toFixed(3);
+        g.strokeStyle =
+          k === 0
+            ? `rgba(255, 255, 255, 0.28)`
+            : k % 2 === 1
+              ? `rgba(56, 189, 248, ${waveAlpha})`
+              : `rgba(14, 165, 233, ${waveAlpha})`;
+        g.lineWidth = k === 0 ? 1.5 : 1.35;
         g.stroke();
       }
     }
 
-    if (!still) frame = requestAnimationFrame(paint);
+    if (!still && visible) frame = requestAnimationFrame(paint);
+    else frame = 0;
   }
 
-  frame = requestAnimationFrame(paint);
+  const start = () => {
+    if (still || !visible || frame) return;
+    frame = requestAnimationFrame(paint);
+  };
+
+  const stop = () => {
+    if (frame) {
+      cancelAnimationFrame(frame);
+      frame = 0;
+    }
+  };
+
+  if (still) paint(0);
+  else start();
 
   return {
-    redraw: () => paint(still ? 0 : lastNow),
+    redraw: () => {
+      rebuildGlow();
+      paint(still ? 0 : lastNow);
+    },
+    setVisible: (next: boolean) => {
+      visible = next;
+      if (visible) start();
+      else stop();
+    },
     dispose: () => {
-      cancelAnimationFrame(frame);
+      stop();
+      cancelAnimationFrame(resizeRaf);
       size.disconnect();
       root.removeEventListener('pointermove', move);
       cv.remove();

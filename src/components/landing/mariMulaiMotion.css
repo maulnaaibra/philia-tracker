@@ -11,20 +11,22 @@
 }
 
 .mm {
-  --mm-bg: var(--app-bg-base, #07111c);
-  --mm-surface-deep: #091d30;
-  --mm-surface-mid: #0d2a44;
-  --mm-wipe-dark: #071422;
-  --mm-wipe-mid: #0f3250;
-  --mm-wipe-soft: #173f61;
-  --mm-accent: var(--app-accent-primary, #38bdf8);
-  --mm-accent-rgb: var(--app-accent-rgb, 56, 189, 248);
-  --mm-accent-soft: var(--app-accent-light, #7dd3fc);
-  --mm-accent-deep: #0b4a6e;
-  --mm-ink-text: var(--app-ink-primary, #e8f1fa);
-  --mm-btn-bg: var(--app-accent-primary, #38bdf8);
-  --mm-btn-hover: var(--app-accent-light, #7dd3fc);
-  --mm-btn-ink: var(--app-accent-contrast, #07111c);
+  --mm-bg: #07111c;
+  --mm-surface-deep: #050d17;
+  --mm-surface-mid: #081526;
+  --mm-wipe-dark: #050d17;
+  --mm-wipe-mid: #0a1b32;
+  --mm-wipe-soft: #0e2545;
+  --mm-accent: #38bdf8;
+  --mm-accent-rgb: 56, 189, 248;
+  --mm-accent-secondary-rgb: 14, 165, 233;
+  --mm-accent-cobalt-rgb: 2, 132, 199;
+  --mm-accent-soft: #7dd3fc;
+  --mm-accent-deep: #0a2240;
+  --mm-ink-text: #ffffff;
+  --mm-btn-bg: #38bdf8;
+  --mm-btn-hover: #7dd3fc;
+  --mm-btn-ink: #050d17;
 
   position: relative;
   width: 100%;
@@ -32,34 +34,45 @@
   overflow: hidden;
   background-color: var(--mm-bg);
   color: var(--mm-ink-text);
+  contain: layout style paint;
+  isolation: isolate;
 }
 
-html[data-theme='light'] .mm {
-  --mm-bg: var(--app-bg-base, #f0f6fc);
-  --mm-surface-deep: #dcebf8;
-  --mm-surface-mid: #c5dff5;
-  --mm-wipe-dark: #d7e7f6;
-  --mm-wipe-mid: #b3d5f2;
-  --mm-wipe-soft: #8fc2ed;
-  --mm-accent: var(--app-accent-primary, #0284c7);
-  --mm-accent-rgb: var(--app-accent-rgb, 2, 132, 199);
-  --mm-accent-soft: #38bdf8;
-  --mm-accent-deep: #bae6fd;
-  --mm-ink-text: var(--app-ink-primary, #0f172a);
-  --mm-btn-bg: var(--app-accent-primary, #0284c7);
-  --mm-btn-hover: #0369a1;
-  --mm-btn-ink: #ffffff;
+/* Soft edge fades so CTA blends seamlessly into #07111c sections above & below */
+.mm::before,
+.mm::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 56px;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.mm::before {
+  top: 0;
+  background: linear-gradient(to bottom, #07111c 0%, transparent 100%);
+}
+
+.mm::after {
+  bottom: 0;
+  background: linear-gradient(to top, #07111c 0%, transparent 100%);
 }
 
 .mm-canvas {
   display: block;
   width: 100%;
   height: 100%;
+  will-change: transform, opacity;
+  backface-visibility: hidden;
+  transform: translate3d(0, 0, 0);
 }
 
 .mm-cta {
   position: absolute;
   left: 50%;
+  z-index: 3;
   transform: translate3d(-50%, 0, 0) scale(0.2);
   white-space: nowrap;
   display: inline-flex;
@@ -81,10 +94,12 @@ html[data-theme='light'] .mm {
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
+  will-change: transform, opacity;
+  backface-visibility: hidden;
   transition:
     background-color 0.18s ease,
     box-shadow 0.2s ease;
-  box-shadow: 0 10px 28px rgba(var(--mm-accent-rgb), 0.22);
+  box-shadow: 0 10px 28px rgba(var(--mm-accent-secondary-rgb), 0.24);
 }
 
 .mm-cta.mm-on {

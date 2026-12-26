@@ -1,82 +1,32 @@
-// Kinetic typography motion graphic "MARI / MULAI GRATIS!" — adapted from motion-tenang-source.zip
-// Palette tuned to Dark Navy + calm Sky/Cyan theme variables (no blinding full-screen white/neon flashes).
+// Kinetic typography motion graphic "MARI / MULAI GRATIS!"
+// Optimized for 60fps startup (zero getImageData readbacks, single-pass render, cached gradients,
+// batched grid strokes, dpr <= 1.5, staggered startup, true offscreen rAF pause)
+// and locked to Philia Tracker deep-navy + pure sky-blue palette (#050d17–#071322, #38bdf8/#0ea5e9/#0284c7).
 
-const SHUTTER = 1 / 60; // 180-degree motion blur width at 30fps
 const DUR = 9; // loop duration (seconds)
-const BTN_AT = 4.85; // time when CTA button enters (seconds)
+const BTN_AT = 4.85; // CTA entrance timestamp (seconds)
+const STARTUP_DELAY_MS = 100; // let scroll settle before starting 60fps loop
 const HITS = [0.82, 2.86, 3.98, 4.55];
 
 const ANTON = '"Philia Motion Anton", Impact, sans-serif';
 const MONT = '"Philia Motion Mont", "Montserrat", "Plus Jakarta Sans", sans-serif';
 
-interface MotionTheme {
-  bg: string;
-  deep: string;
-  mid: string;
-  wipeDark: string;
-  wipeMid: string;
-  wipeSoft: string;
-  accent: string;
-  accentRgb: string;
-  accentSoft: string;
-  accentDeep: string;
-  inkText: string;
-  isLight: boolean;
-}
-
-function parseColorToRgb(value: string, fallback: string): string {
-  const trimmed = value.trim();
-  if (!trimmed) return fallback;
-  if (trimmed.startsWith('#')) {
-    const hex = trimmed.slice(1);
-    const full =
-      hex.length === 3
-        ? hex
-            .split('')
-            .map((ch) => ch + ch)
-            .join('')
-        : hex;
-    if (full.length === 6 && /^[0-9a-f]{6}$/i.test(full)) {
-      const r = Number.parseInt(full.slice(0, 2), 16);
-      const g = Number.parseInt(full.slice(2, 4), 16);
-      const b = Number.parseInt(full.slice(4, 6), 16);
-      return `${r}, ${g}, ${b}`;
-    }
-  }
-  const rgbMatch = trimmed.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
-  if (rgbMatch) {
-    return `${rgbMatch[1]}, ${rgbMatch[2]}, ${rgbMatch[3]}`;
-  }
-  const parts = trimmed
-    .split(',')
-    .map((n) => n.trim())
-    .filter(Boolean);
-  if (parts.length === 3 && parts.every((n) => /^\d+$/.test(n))) {
-    return parts.join(', ');
-  }
-  return fallback;
-}
-
-function readMotionTheme(root: HTMLElement): MotionTheme {
-  const cs = window.getComputedStyle(root);
-  const v = (name: string, fallback: string) => cs.getPropertyValue(name).trim() || fallback;
-  const isLight = document.documentElement.getAttribute('data-theme') === 'light';
-  const accent = v('--mm-accent', isLight ? '#0284c7' : '#38bdf8');
-  return {
-    bg: v('--mm-bg', isLight ? '#f0f6fc' : '#07111c'),
-    deep: v('--mm-surface-deep', isLight ? '#dcebf8' : '#091d30'),
-    mid: v('--mm-surface-mid', isLight ? '#c5dff5' : '#0d2a44'),
-    wipeDark: v('--mm-wipe-dark', isLight ? '#d7e7f6' : '#071422'),
-    wipeMid: v('--mm-wipe-mid', isLight ? '#b3d5f2' : '#0f3250'),
-    wipeSoft: v('--mm-wipe-soft', isLight ? '#8fc2ed' : '#173f61'),
-    accent,
-    accentRgb: parseColorToRgb(v('--mm-accent-rgb', ''), isLight ? '2, 132, 199' : '56, 189, 248'),
-    accentSoft: v('--mm-accent-soft', isLight ? '#38bdf8' : '#7dd3fc'),
-    accentDeep: v('--mm-accent-deep', isLight ? '#bae6fd' : '#0b4a6e'),
-    inkText: v('--mm-ink-text', isLight ? '#0f172a' : '#e8f1fa'),
-    isLight,
-  };
-}
+const THEME = {
+  bg: '#07111c',
+  deep: '#050d17',
+  mid: '#081526',
+  wipeDark: '#050d17',
+  wipeMid: '#0a1b32',
+  wipeSoft: '#0e2545',
+  accent: '#38bdf8',
+  accentRgb: '56, 189, 248',
+  secondaryRgb: '14, 165, 233',
+  cobaltRgb: '2, 132, 199',
+  accentSoft: '#7dd3fc',
+  accentDeep: '#0a2240',
+  inkText: '#ffffff',
+  softWhite: 'rgba(255, 255, 255, 0.7)',
+} as const;
 
 /* ---------- easing ---------- */
 const clamp = (v: number) => Math.min(1, Math.max(0, v));
@@ -113,12 +63,8 @@ export function initMariMulaiMotion(root: HTMLElement | null): () => void {
   if (!root) return () => {};
   const cv = root.querySelector<HTMLCanvasElement>('.mm-canvas');
   const cta = root.querySelector<HTMLButtonElement>('.mm-cta');
-  const out = cv?.getContext('2d') ?? null;
-  if (!cv || !cta || !out) return () => {};
-
-  const buf = document.createElement('canvas');
-  const g = buf.getContext('2d');
-  if (!g) return () => {};
+  const g = cv?.getContext('2d', { alpha: false }) ?? null;
+  if (!cv || !cta || !g) return () => {};
 
   let W = 0;
   let H = 0;
@@ -126,23 +72,23 @@ export function initMariMulaiMotion(root: HTMLElement | null): () => void {
   let dpr = 1;
   let NOW = 0;
   let FACE = ANTON;
-  let theme = readMotionTheme(root);
   let disposed = false;
   let visible = false;
   let frame = 0;
+  let resizeRaf = 0;
+  let startupTimer = 0;
   let start = 0;
   const still = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
 
-  // Offscreen radial glow stamp built once per theme refresh
+  // Cached per-size gradients & offscreen soft glow stamp
+  let backdropRadial: CanvasGradient | null = null;
+  let gridFade: CanvasGradient | null = null;
+
   const lamp = document.createElement('canvas');
   lamp.width = 128;
   lamp.height = 128;
   const lg = lamp.getContext('2d');
-
-  const rebuildLamp = () => {
-    if (!lg) return;
-    lg.clearRect(0, 0, 128, 128);
-    const alpha = theme.isLight ? 0.12 : 0.14;
+  if (lg) {
     (
       [
         [0.3, 0.3],
@@ -151,18 +97,15 @@ export function initMariMulaiMotion(root: HTMLElement | null): () => void {
       ] as const
     ).forEach(([x, y]) => {
       const gr = lg.createRadialGradient(x * 128, y * 128, 0, x * 128, y * 128, 60);
-      gr.addColorStop(0, `rgba(${theme.accentRgb},${alpha})`);
-      gr.addColorStop(1, `rgba(${theme.accentRgb},0)`);
+      gr.addColorStop(0, `rgba(${THEME.secondaryRgb}, 0.11)`);
+      gr.addColorStop(0.55, `rgba(${THEME.cobaltRgb}, 0.04)`);
+      gr.addColorStop(1, `rgba(${THEME.cobaltRgb}, 0)`);
       lg.fillStyle = gr;
       lg.fillRect(0, 0, 128, 128);
     });
-  };
-  rebuildLamp();
+  }
 
-  const rect = (x: number, y: number, w: number, h: number, c: string | CanvasGradient) => {
-    g.fillStyle = c;
-    g.fillRect(x, y, w, h);
-  };
+  const wordWidthCache = new Map<string, number>();
 
   const setFont = (s: number) => {
     g.font = `${s}px ${FACE}`;
@@ -170,10 +113,22 @@ export function initMariMulaiMotion(root: HTMLElement | null): () => void {
     g.textAlign = 'center';
   };
 
-  const fit = (txt: string, maxW: number, maxH: number) => {
+  const measureWordRatio = (word: string): number => {
+    const key = `${FACE}:${word}`;
+    const cached = wordWidthCache.get(key);
+    if (cached !== undefined) return cached;
     setFont(100);
-    const mw = g.measureText(txt).width || 1;
-    return Math.min((maxW / mw) * 100, maxH);
+    const ratio = (g.measureText(word).width || 1) / 100;
+    wordWidthCache.set(key, ratio);
+    return ratio;
+  };
+
+  const fit = (txt: string, maxW: number, maxH: number) =>
+    Math.min(maxW / measureWordRatio(txt), maxH);
+
+  const rect = (x: number, y: number, w: number, h: number, c: string | CanvasGradient) => {
+    g.fillStyle = c;
+    g.fillRect(x, y, w, h);
   };
 
   const drawText = (
@@ -186,9 +141,9 @@ export function initMariMulaiMotion(root: HTMLElement | null): () => void {
   ) => {
     g.save();
     g.translate(x, y);
-    g.rotate(rot);
-    g.transform(1, 0, skew, 1, 0, 0);
-    g.scale(sx, sy);
+    if (rot) g.rotate(rot);
+    if (skew) g.transform(1, 0, skew, 1, 0, 0);
+    if (sx !== 1 || sy !== 1) g.scale(sx, sy);
     setFont(size);
     if (stroke) {
       g.lineWidth = stroke;
@@ -213,61 +168,42 @@ export function initMariMulaiMotion(root: HTMLElement | null): () => void {
   const camera = (scale: number, rot: number, draw: () => void) => {
     g.save();
     g.translate(W / 2, H / 2);
-    g.rotate(rot);
-    g.scale(scale, scale);
+    if (rot) g.rotate(rot);
+    if (scale !== 1) g.scale(scale, scale);
     g.translate(-W / 2, -H / 2);
     draw();
     g.restore();
   };
 
-  const pointCache: Record<string, Array<[number, number]>> = {};
-  const points = (word: string) => {
-    if (pointCache[word]) return pointCache[word];
-    const c = document.createElement('canvas');
-    const x = c.getContext('2d');
-    if (!x) return (pointCache[word] = []);
-    x.font = `200px ${ANTON}`;
-    c.width = Math.max(40, Math.ceil(x.measureText(word).width) + 20);
-    c.height = 300;
-    x.font = `200px ${ANTON}`;
-    x.textAlign = 'center';
-    x.textBaseline = 'middle';
-    x.fillText(word, c.width / 2, 150);
-    const a = x.getImageData(0, 0, c.width, c.height).data;
-    const on = (i: number, k: number) => a[(k * c.width + i) * 4 + 3] > 128;
-    const pts: Array<[number, number]> = [];
-    for (let k = 4; k < 296; k += 4) {
-      for (let i = 4; i < c.width - 4; i += 4) {
-        if (on(i, k) && !(on(i - 4, k) && on(i + 4, k) && on(i, k - 4) && on(i, k + 4))) {
-          pts.push([(i - c.width / 2) / 200, (k - 150) / 200]);
-        }
-      }
-    }
-    return (pointCache[word] = pts);
-  };
-
+  // Analytical bounding-box dust emitter (replaces expensive getImageData() GPU readback)
   const dust = (
     word: string,
     count: number,
     pose: (tt: number) => { x: number; y: number; s: number } | null,
-    color: string,
     seed = 0
   ) => {
-    const pts = points(word);
-    if (pts.length === 0) return;
-    for (let i = 0; i < count * 0.08; i++) {
+    const aspect = measureWordRatio(word);
+    for (let i = 0; i < count; i++) {
       const n = i + seed;
-      const lag = rnd(n + 1) * 0.16;
+      const lag = rnd(n + 1) * 0.14;
       const P = pose(NOW - lag);
       if (!P) continue;
-      const [px, py] = pts[Math.floor(rnd(n + 2) * pts.length)];
-      const q = (NOW * (0.6 + rnd(n + 3) * 0.8) + rnd(n + 4)) % 1;
-      const ang = Math.atan2(py, px) + (rnd(n + 5) - 0.5) * 2.4;
-      const x = P.x + px * P.s + Math.cos(ang) * q * 6 * U;
-      const y = P.y + py * P.s + Math.sin(ang) * q * 6 * U;
-      const r = (0.18 + rnd(n + 6) * 0.3) * U * (1 - q * 0.6);
-      g.globalAlpha = (1 - q) * 0.6;
-      g.fillStyle = color;
+      // Place particle along word perimeter
+      const edge = i % 4;
+      const u = rnd(n + 2) - 0.5;
+      const halfW = 0.5 * aspect * P.s;
+      const halfH = 0.36 * P.s;
+      const ox = edge < 2 ? u * 2 * halfW : edge === 2 ? -halfW : halfW;
+      const oy = edge < 2 ? (edge === 0 ? -halfH : halfH) : u * 2 * halfH;
+
+      const q = (NOW * (0.65 + rnd(n + 3) * 0.75) + rnd(n + 4)) % 1;
+      const ang = Math.atan2(oy, ox) + (rnd(n + 5) - 0.5) * 1.4;
+      const x = P.x + ox + Math.cos(ang) * q * 5.2 * U;
+      const y = P.y + oy + Math.sin(ang) * q * 5.2 * U;
+      const r = (0.18 + rnd(n + 6) * 0.28) * U * (1 - q * 0.55);
+
+      g.globalAlpha = (1 - q) * 0.58;
+      g.fillStyle = i % 3 === 0 ? THEME.softWhite : THEME.accent;
       g.beginPath();
       g.arc(x, y, r, 0, Math.PI * 2);
       g.fill();
@@ -278,24 +214,34 @@ export function initMariMulaiMotion(root: HTMLElement | null): () => void {
   const glow = (t: number) => {
     g.drawImage(
       lamp,
-      -W * 0.15 + Math.sin(t * 0.7) * W * 0.12,
-      -H * 0.15 + Math.cos(t * 0.55) * H * 0.12,
+      -W * 0.15 + Math.sin(t * 0.7) * W * 0.1,
+      -H * 0.15 + Math.cos(t * 0.55) * H * 0.1,
       W * 1.3,
       H * 1.3
     );
   };
 
-  const bg = (c: string) => {
+  const bg = (c: string, oversized = false) => {
     const t = NOW;
-    rect(-W, -H, W * 3, H * 3, c);
+    if (oversized) {
+      rect(-W * 0.25, -H * 0.25, W * 1.5, H * 1.5, c);
+    } else {
+      rect(0, 0, W, H, c);
+    }
     glow(t);
     // Subtle drifting edge dots
     for (let i = 0; i < 10; i++) {
-      const hitBoost = HITS.reduce((acc, h) => acc + Math.max(0, 1 - Math.abs(t - h) * 5) * 0.08, 0);
+      const hitBoost = HITS.reduce(
+        (acc, h) => acc + Math.max(0, 1 - Math.abs(t - h) * 5) * 0.08,
+        0
+      );
       const x = (i % 2 ? 0.02 + rnd(i) * 0.08 : 0.9 + rnd(i) * 0.08) * W;
       const y = H - ((rnd(i + 99) * H + t * (6 + rnd(i + 7) * 16) * U) % H);
       const s = (0.28 + rnd(i + 3) * 0.42 + hitBoost) * U;
-      g.fillStyle = `rgba(${theme.accentRgb},${0.18 + rnd(i + 5) * 0.22})`;
+      g.fillStyle =
+        i % 3 === 0
+          ? `rgba(255, 255, 255, ${(0.22 + rnd(i + 5) * 0.2).toFixed(3)})`
+          : `rgba(${THEME.accentRgb}, ${(0.2 + rnd(i + 5) * 0.2).toFixed(3)})`;
       g.beginPath();
       g.arc(x, y, s / 2, 0, Math.PI * 2);
       g.fill();
@@ -309,35 +255,48 @@ export function initMariMulaiMotion(root: HTMLElement | null): () => void {
     g.strokeStyle = color;
     g.lineWidth = 1.9 * U * (1 - p);
     g.lineCap = 'round';
+    const r0 = lerp(18, 82, outExpo(p)) * U;
+    const r1 = lerp(34, 90, outExpo(p)) * U;
+    g.beginPath();
     for (let i = 0; i < 14; i++) {
-      g.rotate(Math.PI / 7);
-      g.beginPath();
-      g.moveTo(lerp(18, 82, outExpo(p)) * U, 0);
-      g.lineTo(lerp(34, 90, outExpo(p)) * U, 0);
-      g.stroke();
+      const a = (i * Math.PI) / 7;
+      const ca = Math.cos(a);
+      const sa = Math.sin(a);
+      g.moveTo(ca * r0, sa * r0);
+      g.lineTo(ca * r1, sa * r1);
     }
+    g.stroke();
     g.restore();
   };
 
   const rays = (t: number, alpha: number) => {
     const R = Math.hypot(W, H);
-    g.fillStyle = `rgba(${theme.accentRgb},${alpha})`;
-    for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * 6.283 + t * 0.25;
-      g.beginPath();
+    g.fillStyle = `rgba(${THEME.secondaryRgb}, ${alpha})`;
+    g.beginPath();
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2 + t * 0.24;
       g.moveTo(W / 2, H / 2);
-      g.arc(W / 2, H / 2, R, a, a + 0.17);
-      g.fill();
+      g.arc(W / 2, H / 2, R, a, a + 0.18);
+      g.closePath();
     }
+    g.fill();
   };
 
-  const ring2 = (x: number, y: number, r: number, width: number, alpha: number, dash: number, spin: number) => {
+  const ring2 = (
+    x: number,
+    y: number,
+    r: number,
+    width: number,
+    alpha: number,
+    dash: number,
+    spin: number
+  ) => {
     g.save();
     g.translate(x, y);
-    g.rotate(spin);
-    g.strokeStyle = `rgba(${theme.accentRgb},${alpha})`;
+    if (spin) g.rotate(spin);
+    g.strokeStyle = `rgba(${THEME.accentRgb}, ${alpha})`;
     g.lineWidth = width;
-    g.setLineDash(dash ? [dash, dash] : []);
+    if (dash) g.setLineDash([dash, dash]);
     g.beginPath();
     g.arc(0, 0, r, 0, Math.PI * 2);
     g.stroke();
@@ -346,12 +305,12 @@ export function initMariMulaiMotion(root: HTMLElement | null): () => void {
 
   const corners = (t: number, alpha = 0.2) => {
     const big = 30 * U;
-    ring2(0, 0, big, 4.6 * U, alpha * 0.5, 0, 0);
-    ring2(0, 0, big + 7 * U, 0.45 * U, alpha * 0.9, 2.5 * U, t * 0.3);
-    ring2(W, H, big, 4.6 * U, alpha * 0.5, 0, 0);
-    ring2(W, H, big + 7 * U, 0.45 * U, alpha * 0.9, 2.5 * U, -t * 0.3);
-    g.strokeStyle = `rgba(${theme.accentRgb},${alpha * 1.25})`;
-    g.lineWidth = 0.55 * U;
+    ring2(0, 0, big, 4.4 * U, alpha * 0.45, 0, 0);
+    ring2(0, 0, big + 7 * U, 0.45 * U, alpha * 0.85, 2.5 * U, t * 0.3);
+    ring2(W, H, big, 4.4 * U, alpha * 0.45, 0, 0);
+    ring2(W, H, big + 7 * U, 0.45 * U, alpha * 0.85, 2.5 * U, -t * 0.3);
+    g.strokeStyle = `rgba(${THEME.accentRgb}, ${alpha * 1.15})`;
+    g.lineWidth = 0.52 * U;
     (
       [
         [0.88, 0.12],
@@ -375,146 +334,148 @@ export function initMariMulaiMotion(root: HTMLElement | null): () => void {
 
   const ripples = (t: number) => {
     const R = Math.hypot(W, H) / 2;
-    for (let i = 0; i < 6; i++) {
-      const p = (i / 6 + t * 0.22) % 1;
-      ring2(W / 2, H / 2, p * R, (1 + p * 3.6) * U, 0.12 * (1 - p), 0, 0);
+    for (let i = 0; i < 5; i++) {
+      const p = (i / 5 + t * 0.22) % 1;
+      ring2(W / 2, H / 2, p * R, (1 + p * 3.4) * U, 0.11 * (1 - p), 0, 0);
     }
   };
 
   /* ---------- scenes ---------- */
   const intro = (t: number) => {
-    // 0.0 - 0.5: calm expanding concentric rings (no harsh white flash)
-    bg(theme.deep);
+    // 0.0 - 0.5: lightweight solid expanding rings (no 4x bg() redraws per frame)
+    rect(0, 0, W, H, THEME.deep);
     const R = Math.hypot(W, H) * 0.6;
     (
       [
-        [theme.wipeSoft, 0],
-        [theme.bg, 0.07],
-        [theme.mid, 0.14],
+        [THEME.wipeSoft, 0],
+        [THEME.bg, 0.07],
+        [THEME.mid, 0.14],
       ] as const
     ).forEach(([c, d]) => {
       const r = R * inOut(prog(t, d, 0.36));
       if (r <= 0) return;
-      g.save();
+      g.fillStyle = c;
       g.beginPath();
       g.arc(W / 2, H / 2, r, 0, Math.PI * 2);
-      g.clip();
-      bg(c);
-      g.restore();
+      g.fill();
     });
-    for (let i = 0; i < 36; i++) {
-      const a = rnd(i + 40) * 6.283;
-      const r = R * inOut(prog(t, rnd(i + 41) * 0.14, 0.36)) + (rnd(i + 42) - 0.3) * 14 * U;
-      g.fillStyle = i % 3 ? `rgba(${theme.accentRgb},0.55)` : theme.accent;
+    glow(t);
+    for (let i = 0; i < 24; i++) {
+      const a = rnd(i + 40) * Math.PI * 2;
+      const r = R * inOut(prog(t, rnd(i + 41) * 0.14, 0.36)) + (rnd(i + 42) - 0.3) * 12 * U;
+      g.fillStyle = i % 3 === 0 ? THEME.softWhite : `rgba(${THEME.accentRgb}, 0.58)`;
       g.beginPath();
-      g.arc(W / 2 + Math.cos(a) * r, H / 2 + Math.sin(a) * r, (0.28 + rnd(i + 43) * 0.72) * U, 0, Math.PI * 2);
+      g.arc(W / 2 + Math.cos(a) * r, H / 2 + Math.sin(a) * r, (0.28 + rnd(i + 43) * 0.65) * U, 0, Math.PI * 2);
       g.fill();
     }
   };
 
   const sceneMari = (t: number) => {
-    // 0.5 - 1.7: toned deep navy-slate background instead of bright sky blue
-    bg(theme.mid);
-    rays(t, theme.isLight ? 0.05 : 0.06);
-    corners(t, 0.22);
+    // 0.5 - 1.7: deep navy-cobalt background
+    bg(THEME.mid);
+    rays(t, 0.055);
+    corners(t, 0.2);
     const s = fit('MARI', W * 0.84, H * 0.5);
     camera(1 + (t - 0.5) * 0.07, 0, () => {
-      for (let k = 1; k <= 3; k++) {
+      for (let k = 1; k <= 2; k++) {
         const off = outExpo(prog(t, 0.72 + k * 0.05, 0.6)) * s * 0.98 * k;
-        drawText('MARI', W / 2, H / 2 - off, s, `rgba(${theme.accentRgb},0.48)`, { stroke: 0.36 * U });
-        drawText('MARI', W / 2, H / 2 + off, s, `rgba(${theme.accentRgb},0.48)`, { stroke: 0.36 * U });
+        drawText('MARI', W / 2, H / 2 - off, s, `rgba(${THEME.accentRgb}, 0.42)`, { stroke: 0.34 * U });
+        drawText('MARI', W / 2, H / 2 + off, s, `rgba(${THEME.accentRgb}, 0.42)`, { stroke: 0.34 * U });
       }
       rect(
         0,
         H / 2 - s * 0.6 * outExpo(prog(t, 0.6, 0.35)),
         W,
         s * 1.2 * outExpo(prog(t, 0.6, 0.35)),
-        theme.isLight ? 'rgba(2,132,199,0.12)' : 'rgba(7,17,28,0.45)'
+        'rgba(5, 13, 23, 0.48)'
       );
       dust(
         'MARI',
-        300,
+        18,
         (tt) =>
           tt < 0.55
             ? null
             : { x: W / 2, y: H / 2 + (1 - back(prog(tt, 0.55, 0.45))) * H * 0.6, s: s * (1 + (tt - 0.5) * 0.07) },
-        theme.accentSoft
+        10
       );
       letters('MARI', s).forEach(({ ch, x }, i) => {
         const p = prog(t, 0.48 + i * 0.065, 0.38);
         if (p <= 0) return;
         const e = back(p);
-        drawText(ch, W / 2 + x, H / 2 + (1 - e) * H * 0.75, s, theme.inkText, {
-          sy: 1 + (1 - p) * 0.9,
-          sx: 1 - (1 - p) * 0.35,
+        drawText(ch, W / 2 + x, H / 2 + (1 - e) * H * 0.75, s, THEME.inkText, {
+          sy: 1 + (1 - p) * 0.85,
+          sx: 1 - (1 - p) * 0.32,
         });
       });
     });
-    burst(W / 2, H / 2, prog(t, 0.82, 0.45), `rgba(${theme.accentRgb},0.75)`);
+    burst(W / 2, H / 2, prog(t, 0.82, 0.45), `rgba(${THEME.accentRgb}, 0.7)`);
   };
 
   const sceneMulai = (t: number) => {
-    // 1.7 - 2.6: deep band with crisp accent outline (no blinding full-width cyan block)
-    bg(theme.bg);
+    // 1.7 - 2.6: deep navy band with sky blue border
+    bg(THEME.bg, true);
     const s = fit('MULAI', W * 0.84, H * 0.45);
     camera(1.04, -0.06, () => {
-      const rows = 7;
-      const rh = H / 5;
+      const rows = 5;
+      const rh = H / 4;
+      setFont(rh * 0.8);
+      const gap = g.measureText('MULAI').width + 6 * U;
       for (let r = 0; r < rows; r++) {
         const dir = r % 2 ? 1 : -1;
-        setFont(rh * 0.82);
-        const gap = g.measureText('MULAI').width + 6 * U;
-        for (let k = -3; k <= 3; k++) {
-          drawText('MULAI', W / 2 + k * gap + dir * (t - 1.7) * W * 0.35, r * rh - rh / 2, rh * 0.82, `rgba(${theme.accentRgb},0.22)`, {
-            stroke: 0.28 * U,
-          });
+        for (let k = -2; k <= 2; k++) {
+          drawText(
+            'MULAI',
+            W / 2 + k * gap + dir * (t - 1.7) * W * 0.35,
+            r * rh - rh * 0.25,
+            rh * 0.8,
+            `rgba(${THEME.secondaryRgb}, 0.2)`,
+            { stroke: 0.26 * U }
+          );
         }
       }
       const p = outExpo(prog(t, 1.72, 0.5));
       const x = lerp(-W * 0.8, W / 2, p) + (t - 2.0) * 3 * U;
-      const bandW = lerp(0, W * 3, outExpo(prog(t, 1.68, 0.45)));
-      rect(-W, H / 2 - s * 0.66, bandW, s * 1.32, theme.accentDeep);
-      rect(-W, H / 2 - s * 0.66, bandW, Math.max(2, 0.32 * U), `rgba(${theme.accentRgb},0.6)`);
-      rect(-W, H / 2 + s * 0.66, bandW, Math.max(2, 0.32 * U), `rgba(${theme.accentRgb},0.6)`);
+      const bandW = lerp(0, W * 2.4, outExpo(prog(t, 1.68, 0.45)));
+      rect(-W * 0.6, H / 2 - s * 0.66, bandW, s * 1.32, THEME.accentDeep);
+      rect(-W * 0.6, H / 2 - s * 0.66, bandW, Math.max(2, 0.32 * U), `rgba(${THEME.accentRgb}, 0.62)`);
+      rect(-W * 0.6, H / 2 + s * 0.66, bandW, Math.max(2, 0.32 * U), `rgba(${THEME.accentRgb}, 0.62)`);
       dust(
         'MULAI',
-        300,
+        18,
         (tt) =>
           tt < 1.72
             ? null
             : { x: lerp(-W * 0.8, W / 2, outExpo(prog(tt, 1.72, 0.5))) + (tt - 2.0) * 3 * U, y: H / 2, s },
-        theme.accentSoft,
         700
       );
-      drawText('MULAI', x, H / 2, s, theme.inkText, { skew: -(1 - p) * 0.8, sx: 1 + (1 - p) * 0.6 });
+      drawText('MULAI', x, H / 2, s, THEME.inkText, { skew: -(1 - p) * 0.8, sx: 1 + (1 - p) * 0.6 });
     });
   };
 
   const sceneGratis = (t: number) => {
-    // 2.6 - 3.6: deep ocean navy + calm layered echoes
-    bg(theme.deep);
-    rays(-t, 0.045);
+    // 2.6 - 3.6: deep navy + calm layered blue echoes
+    bg(THEME.deep, true);
+    rays(-t, 0.04);
     ripples(t);
-    corners(t, 0.2);
+    corners(t, 0.18);
     const s = fit('GRATIS', W * 0.86, H * 0.45);
     const p = outExpo(prog(t, 2.6, 0.42));
     const shake = Math.sin(t * 90) * (1 - prog(t, 2.82, 0.3)) * prog(t, 2.8, 0.02) * 1.6 * U;
-    const stackCols = [theme.wipeSoft, theme.accentDeep, theme.bg, `rgba(${theme.accentRgb},0.5)`];
+    const stackCols = [THEME.wipeSoft, THEME.accentDeep, THEME.bg, `rgba(${THEME.cobaltRgb}, 0.52)`];
     camera(1 + (t - 2.6) * 0.06, lerp(-0.25, -0.03, p), () => {
       dust(
         'GRATIS',
-        340,
+        20,
         (tt) => (tt < 2.62 ? null : { x: W / 2, y: H / 2, s: s * lerp(7, 1, outExpo(prog(tt, 2.6, 0.42))) }),
-        theme.accentSoft,
         1400
       );
       for (let k = 4; k >= 1; k--) {
         const off = outExpo(prog(t, 2.86, 0.55)) * k * s * 0.14;
         drawText('GRATIS', W / 2 + off * 0.35, H / 2 + off, s, stackCols[k - 1]);
       }
-      drawText('GRATIS', W / 2 + shake, H / 2, s * lerp(7, 1, p), theme.inkText);
+      drawText('GRATIS', W / 2 + shake, H / 2, s * lerp(7, 1, p), THEME.inkText);
     });
-    burst(W / 2, H / 2, prog(t, 2.86, 0.5), `rgba(${theme.accentRgb},0.7)`);
+    burst(W / 2, H / 2, prog(t, 2.86, 0.5), `rgba(${THEME.accentRgb}, 0.65)`);
   };
 
   const getLayout = () => {
@@ -526,48 +487,66 @@ export function initMariMulaiMotion(root: HTMLElement | null): () => void {
     return { s1, s2, y1: y2 - (s1 + s2) * 0.5, y2 };
   };
 
-  const backdrop = (t: number) => {
-    rect(0, 0, W, H, theme.bg);
-    const gr = g.createRadialGradient(W / 2, H * 0.32, 0, W / 2, H * 0.42, Math.hypot(W, H) * 0.58);
-    gr.addColorStop(0, `rgba(${theme.accentRgb},${theme.isLight ? 0.12 : 0.13})`);
-    gr.addColorStop(1, `rgba(${theme.accentRgb},0)`);
-    rect(0, 0, W, H, gr);
+  const rebuildBackdropCaches = () => {
+    if (W <= 0 || H <= 0) {
+      backdropRadial = null;
+      gridFade = null;
+      return;
+    }
+    const gr = g.createRadialGradient(W / 2, H * 0.32, 0, W / 2, H * 0.42, Math.hypot(W, H) * 0.56);
+    gr.addColorStop(0, `rgba(${THEME.secondaryRgb}, 0.11)`);
+    gr.addColorStop(0.55, `rgba(${THEME.cobaltRgb}, 0.04)`);
+    gr.addColorStop(1, `rgba(${THEME.cobaltRgb}, 0)`);
+    backdropRadial = gr;
 
-    // Subtle animated perspective grid
+    const hy = H * 0.18;
+    const fade = g.createLinearGradient(0, hy, 0, H);
+    fade.addColorStop(0, `rgba(${THEME.accentRgb}, 0)`);
+    fade.addColorStop(0.6, `rgba(${THEME.secondaryRgb}, 0.2)`);
+    fade.addColorStop(1, `rgba(${THEME.cobaltRgb}, 0)`);
+    gridFade = fade;
+  };
+
+  const backdrop = (t: number) => {
+    rect(0, 0, W, H, THEME.bg);
+    if (backdropRadial) {
+      rect(0, 0, W, H, backdropRadial);
+    }
+
+    // Perspective grid (batched vertical lines = 1 stroke() call)
     const hy = H * 0.18;
     g.lineWidth = Math.max(1, 0.11 * U);
     for (let i = 0; i < 12; i++) {
       const z = (i + ((t * 0.25) % 1)) / 12;
       const y = hy + z ** 1.9 * (H - hy);
-      g.strokeStyle = `rgba(${theme.accentRgb},${z * 0.22})`;
+      g.strokeStyle = `rgba(${THEME.accentRgb}, ${(z * 0.2).toFixed(3)})`;
       g.beginPath();
       g.moveTo(0, y);
       g.lineTo(W, y);
       g.stroke();
     }
-    const fade = g.createLinearGradient(0, hy, 0, H);
-    fade.addColorStop(0, `rgba(${theme.accentRgb},0)`);
-    fade.addColorStop(0.6, `rgba(${theme.accentRgb},0.21)`);
-    fade.addColorStop(1, `rgba(${theme.accentRgb},0)`);
-    g.strokeStyle = fade;
-    for (let i = -13; i <= 13; i++) {
+    if (gridFade) {
+      g.strokeStyle = gridFade;
       g.beginPath();
-      g.moveTo(W / 2 + i * W * 0.022, hy);
-      g.lineTo(W / 2 + i * W * 0.13, H);
+      for (let i = -13; i <= 13; i++) {
+        g.moveTo(W / 2 + i * W * 0.022, hy);
+        g.lineTo(W / 2 + i * W * 0.13, H);
+      }
       g.stroke();
     }
 
-    // Soft twinkling stars
-    g.fillStyle = theme.accentSoft;
-    for (let i = 0; i < 36; i++) {
-      g.globalAlpha = 0.14 + 0.3 * Math.abs(Math.sin(t * 1.2 + i));
+    // Lightweight stars (alternating soft white & sky blue)
+    const starCount = W < 640 ? 18 : 28;
+    for (let i = 0; i < starCount; i++) {
+      g.globalAlpha = 0.16 + 0.34 * Math.abs(Math.sin(t * 1.2 + i));
+      g.fillStyle = i % 2 === 0 ? THEME.softWhite : THEME.accent;
       const s = (0.14 + rnd(i + 3) * 0.24) * U;
       g.fillRect(rnd(i + 1) * W, rnd(i + 2) * H, s, s);
     }
     g.globalAlpha = 1;
 
     // Floating faint Japanese kanji
-    g.fillStyle = `rgba(${theme.accentRgb},${theme.isLight ? 0.18 : 0.14})`;
+    g.fillStyle = `rgba(${THEME.accentRgb}, 0.14)`;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     KANJI_MARKS.forEach(([ch, x, y, size], i) => {
@@ -585,34 +564,33 @@ export function initMariMulaiMotion(root: HTMLElement | null): () => void {
         const p = prog(t, 3.66 + i * 0.07, 0.4);
         if (p <= 0) return;
         const e = outExpo(p);
-        drawText(ch, W / 2 + x * lerp(2.2, 1, e), y1, s1 * lerp(3.5, 1, e), theme.inkText, {
+        drawText(ch, W / 2 + x * lerp(2.2, 1, e), y1, s1 * lerp(3.5, 1, e), THEME.inkText, {
           rot: (1 - e) * (i % 2 ? 0.3 : -0.3),
         });
       });
       const p = outExpo(prog(t, 4.18, 0.55));
       if (t > 4.18) {
-        drawText('MULAI GRATIS!', lerp(-W * 0.8, W / 2, p), y2, s2, theme.accent, {
+        drawText('MULAI GRATIS!', lerp(-W * 0.8, W / 2, p), y2, s2, THEME.accent, {
           skew: -(1 - p) * 0.9,
           sx: 1 + (1 - p) * 0.8,
         });
       }
 
-      // Soft sheen sweep across second line (muted alpha so not glaring)
+      // Soft white sheen sweep across second line
       const q = prog(t, 5.2, 1.3);
       if (q > 0 && q < 1) {
-        setFont(s2);
         const x = lerp(-0.1 * W, 1.1 * W, inOut(q));
         const gr = g.createLinearGradient(x - 9 * U - W / 2, 0, x + 9 * U - W / 2, 0);
-        gr.addColorStop(0, `rgba(${theme.accentRgb},0)`);
-        gr.addColorStop(0.5, theme.isLight ? 'rgba(255,255,255,0.6)' : 'rgba(224,242,254,0.6)');
-        gr.addColorStop(1, `rgba(${theme.accentRgb},0)`);
+        gr.addColorStop(0, 'rgba(255, 255, 255, 0)');
+        gr.addColorStop(0.5, 'rgba(255, 255, 255, 0.55)');
+        gr.addColorStop(1, 'rgba(255, 255, 255, 0)');
         drawText('MULAI GRATIS!', W / 2, y2, s2, gr);
       }
     });
     FACE = ANTON;
   };
 
-  /* ---------- slanted wipe transitions (calm theme layers) ---------- */
+  /* ---------- slanted wipe transitions (calm deep-navy layers) ---------- */
   const wipe = (t: number, at: number, colors: readonly [string, string, string]) => {
     colors.forEach((c, i) => {
       const p = prog(t, at - 0.24 + i * 0.045, 0.48);
@@ -629,69 +607,86 @@ export function initMariMulaiMotion(root: HTMLElement | null): () => void {
     });
   };
 
-  const scene = (t: number) => {
+  // Single-pass direct render onto canvas (no double-pass offscreen buf copy)
+  const render = (t: number) => {
+    if (W <= 0 || H <= 0) return;
     NOW = t;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+
     if (t < 0.5) intro(t);
     else if (t < 1.7) sceneMari(t);
     else if (t < 2.6) sceneMulai(t);
     else if (t < 3.6) sceneGratis(t);
     else sceneFinal(t);
 
-    wipe(t, 1.7, [theme.accentDeep, theme.wipeSoft, theme.wipeDark]);
-    wipe(t, 3.6, [theme.wipeMid, theme.wipeDark, theme.wipeSoft]);
+    wipe(t, 1.7, [THEME.accentDeep, THEME.wipeSoft, THEME.wipeDark]);
+    wipe(t, 3.6, [THEME.wipeMid, THEME.wipeDark, THEME.wipeSoft]);
 
     const end = inOut(prog(t, DUR - 0.4, 0.4));
     if (end > 0) {
-      g.save();
-      g.beginPath();
-      g.rect(0, H * (1 - end), W, H * end);
-      g.clip();
-      bg(theme.deep);
-      g.restore();
+      rect(0, H * (1 - end), W, H * end, THEME.deep);
     }
-  };
-
-  const render = (t: number, samples = 2) => {
-    if (W <= 0 || H <= 0) return;
-    for (let i = 0; i < samples; i++) {
-      const ts = Math.max(0, t - (SHUTTER * i) / samples);
-      g.setTransform(1, 0, 0, 1, 0, 0);
-      scene(ts);
-      out.globalAlpha = 1 / (i + 1);
-      out.drawImage(buf, 0, 0);
-    }
-    out.globalAlpha = 1;
   };
 
   const syncSize = () => {
     const rw = root.clientWidth;
     const rh = root.clientHeight;
     if (rw <= 0 || rh <= 0) return;
-    dpr = Math.min(window.devicePixelRatio || 1, 1.25);
-    W = cv.width = buf.width = Math.max(1, Math.round(rw * dpr));
-    H = cv.height = buf.height = Math.max(1, Math.round(rh * dpr));
+    dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    W = cv.width = Math.max(1, Math.round(rw * dpr));
+    H = cv.height = Math.max(1, Math.round(rh * dpr));
     U = Math.min(W, H) / 100;
+    rebuildBackdropCaches();
     const { s2, y2 } = getLayout();
     const topPx = Math.min(rh - 72, Math.max(16, (y2 + s2 * 0.98) / dpr));
     cta.style.top = `${topPx}px`;
     if (still) {
-      render(7, 1);
+      render(7);
       cta.classList.add('mm-on');
+    } else if (!frame) {
+      render(0);
     }
   };
 
   syncSize();
-  const ro = new ResizeObserver(syncSize);
+  const ro = new ResizeObserver(() => {
+    window.cancelAnimationFrame(resizeRaf);
+    resizeRaf = window.requestAnimationFrame(syncSize);
+  });
   ro.observe(root);
 
   const loop = (now: number) => {
-    if (disposed) return;
-    if (visible && W > 0 && H > 0) {
-      const t = still ? 7 : Math.max(0, (now - start) / 1000) % DUR;
-      render(t, t < 4.8 ? 2 : 1);
+    if (disposed || !visible) {
+      frame = 0;
+      return;
+    }
+    if (W > 0 && H > 0) {
+      const t = Math.max(0, (now - start) / 1000) % DUR;
+      render(t);
       cta.classList.toggle('mm-on', t >= BTN_AT && t < DUR - 0.3);
     }
-    if (!still) frame = window.requestAnimationFrame(loop);
+    frame = window.requestAnimationFrame(loop);
+  };
+
+  const stopLoop = () => {
+    if (startupTimer) {
+      window.clearTimeout(startupTimer);
+      startupTimer = 0;
+    }
+    if (frame) {
+      window.cancelAnimationFrame(frame);
+      frame = 0;
+    }
+  };
+
+  const scheduleStart = () => {
+    if (still || disposed || !visible || frame || startupTimer) return;
+    startupTimer = window.setTimeout(() => {
+      startupTimer = 0;
+      if (disposed || !visible || frame) return;
+      start = performance.now();
+      frame = window.requestAnimationFrame(loop);
+    }, STARTUP_DELAY_MS);
   };
 
   const io = new IntersectionObserver(
@@ -699,41 +694,22 @@ export function initMariMulaiMotion(root: HTMLElement | null): () => void {
       const nowVisible = Boolean(entry?.isIntersecting);
       if (nowVisible && !visible) {
         visible = true;
-        // Start loop cleanly when entering view
-        start = performance.now() - (still ? 8000 : 0);
         if (still) {
-          render(7, 1);
+          render(7);
           cta.classList.add('mm-on');
+        } else {
+          scheduleStart();
         }
-      } else {
-        visible = nowVisible;
+      } else if (!nowVisible && visible) {
+        visible = false;
+        stopLoop();
       }
     },
     { threshold: 0.08 }
   );
   io.observe(root);
 
-  const refreshTheme = () => {
-    theme = readMotionTheme(root);
-    rebuildLamp();
-    if (still && W > 0 && H > 0) render(7, 1);
-  };
-  window.addEventListener('immersiontrack:appearance-changed', refreshTheme);
-  const mo = new MutationObserver(refreshTheme);
-  mo.observe(document.documentElement, {
-    attributes: true,
-    attributeFilter: [
-      'style',
-      'data-theme',
-      'data-bg-preset',
-      'data-custom-accent',
-      'data-custom-bg',
-      'data-custom-card',
-      'data-custom-text',
-    ],
-  });
-
-  // Load subsetted fonts then ensure crisp first paint / layout
+  // Preload subsetted fonts asynchronously without blocking initial frame
   Promise.all([
     document.fonts.load(`100px ${ANTON}`),
     document.fonts.load(`100px ${MONT}`),
@@ -741,27 +717,20 @@ export function initMariMulaiMotion(root: HTMLElement | null): () => void {
     .catch(() => {})
     .finally(() => {
       if (disposed) return;
+      wordWidthCache.clear();
       syncSize();
-      if (still) {
-        render(7, 1);
-        cta.classList.add('mm-on');
-      }
     });
 
-  start = performance.now() - (still ? 8000 : 0);
   if (still) {
-    render(7, 1);
+    render(7);
     cta.classList.add('mm-on');
-  } else {
-    frame = window.requestAnimationFrame(loop);
   }
 
   return function dispose() {
     disposed = true;
-    window.cancelAnimationFrame(frame);
+    stopLoop();
+    window.cancelAnimationFrame(resizeRaf);
     ro.disconnect();
     io.disconnect();
-    mo.disconnect();
-    window.removeEventListener('immersiontrack:appearance-changed', refreshTheme);
   };
 }
