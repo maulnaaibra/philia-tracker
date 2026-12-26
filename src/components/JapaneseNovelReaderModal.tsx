@@ -190,6 +190,7 @@ import {
   type ActiveDictLookup,
 } from './ReaderDictPopup';
 import {
+  DEFAULT_DICT_PREFS,
   DICT_UPDATED_EVENT,
   ensureBuiltinDictionaries,
   cleanupRetiredBuiltinDictionaries,
@@ -1383,6 +1384,7 @@ export const JapaneseNovelReaderModal: React.FC<
   const [installedDicts, setInstalledDicts] = useState<InstalledDictionary[]>([]);
   const [activeDictLookup, setActiveDictLookup] =
     useState<ActiveDictLookup | null>(null);
+  const [dictPreviewDismissed, setDictPreviewDismissed] = useState(false);
   const lastHoverLookupTextRef = useRef('');
   const hoverLookupTimerRef = useRef<number | null>(null);
   const dictLookupSeqRef = useRef(0);
@@ -6436,11 +6438,22 @@ export const JapaneseNovelReaderModal: React.FC<
   );
 
   useEffect(() => {
+    if (showSettings && settingsTab === 'dict') {
+      setDictPreviewDismissed(false);
+    }
+  }, [showSettings, settingsTab]);
+
+  useEffect(() => {
     if (!activeDictLookup) return;
     const onPointerDown = (e: PointerEvent) => {
       const t = e.target as HTMLElement | null;
       if (!t) return;
-      if (t.closest('[data-reader-dict-popup="true"]')) return;
+      if (
+        t.closest('[data-reader-dict-popup="true"]') ||
+        t.closest('[data-reader-settings-panel="true"]')
+      ) {
+        return;
+      }
       // Tandai klik yang dipakai buat menutup popup supaya click berikutnya
       // tidak langsung membuka lookup baru di kata yang sama/terdekat.
       dictPopupDismissClickRef.current = Date.now();
@@ -8908,6 +8921,7 @@ export const JapaneseNovelReaderModal: React.FC<
           />
           <div
             role="dialog"
+            data-reader-settings-panel="true"
             aria-label="Pengaturan Reader Novel"
             className={`fixed inset-x-0 bottom-0 z-[110] max-h-[78dvh] rounded-t-3xl border-t flex flex-col pb-[env(safe-area-inset-bottom)] shadow-2xl animate-scale-in sm:inset-auto sm:top-16 sm:right-5 sm:w-[23.5rem] sm:max-w-[calc(100vw-2.5rem)] sm:max-h-[calc(100dvh-5.5rem)] sm:rounded-2xl sm:border sm:pb-0 ${themeStyle.panel}`}
           >
@@ -10580,6 +10594,16 @@ export const JapaneseNovelReaderModal: React.FC<
               <button
                 type="button"
                 onClick={() => {
+                  if (settingsTab === 'dict') {
+                    const nextDict: DictPrefs = {
+                      ...DEFAULT_DICT_PREFS,
+                      popup: { ...DEFAULT_DICT_PREFS.popup },
+                    };
+                    setDictPrefs(nextDict);
+                    saveDictPrefs(nextDict);
+                    toast.success('Pengaturan kamus direset (kamus offline tetap tersimpan).');
+                    return;
+                  }
                   setBgUrlDraft('');
                   void deleteReaderBgVideoBlob();
                   updatePrefs(DEFAULT_READER_PREFS);
@@ -12367,53 +12391,147 @@ export const JapaneseNovelReaderModal: React.FC<
         </div>
       )}
 
-      {/* HACHIDORI / YOMITAN OFFLINE DICTIONARY LOOKUP POPUP */}
-      {activeDictLookup && (
-        <ReaderDictPopup
-          lookup={activeDictLookup}
-          panelClassName={themeStyle.panel}
-          subtleBtnClass={themeStyle.subtleBtn}
-          mutedTextClass={themeStyle.mutedText}
-          isDark={customPalette.isDark}
-          popupPrefs={dictPrefs.popup}
-          onUpdatePopupPrefs={(patch) => {
-            const next = {
-              ...dictPrefs,
-              popup: { ...dictPrefs.popup, ...patch },
-            };
-            setDictPrefs(next);
-            saveDictPrefs(next);
-          }}
-          onSetStatus={(lemma, st) => {
-            setWordVocabStatus(lemma, st);
-            setActiveDictLookup((prev) =>
-              prev ? { ...prev, selectedStatus: st } : null
-            );
-          }}
-          onSpeakWord={(text) => {
-            setAudioDockMounted(true);
-            setOneShotSpeakRequest({ id: Date.now(), text });
-          }}
-          onAskAi={(sentence) => {
-            aiTargetRangeRef.current = null;
-            setAiTutorTarget({
-              sentence,
-              contextParagraph: '',
-              token: Date.now(),
-            });
-          }}
-          onOpenDictSettings={() => {
-            dictPopupHoverOpenedRef.current = false;
-            setActiveDictLookup(null);
-            setSettingsTab('dict');
-            setShowSettings(true);
-          }}
-          onClose={() => {
-            dictPopupHoverOpenedRef.current = false;
-            setActiveDictLookup(null);
-          }}
-        />
-      )}
+      {/* HACHIDORI / YOMITAN OFFLINE DICTIONARY LOOKUP POPUP (LIVE PREVIEW WHEN TAB KAMUS OPEN) */}
+      {(() => {
+        const showLivePreview =
+          !activeDictLookup &&
+          showSettings &&
+          settingsTab === 'dict' &&
+          !dictPreviewDismissed;
+        const vwNow = typeof window !== 'undefined' ? window.innerWidth : 1280;
+        const previewLookup: ActiveDictLookup | null = showLivePreview
+          ? {
+              result: {
+                queryText: '凄い',
+                matchedText: '凄い',
+                candidates: ['凄い', 'すごい'],
+                elapsedMs: 12,
+                entries: [
+                  {
+                    expression: '凄い',
+                    reading: 'すごい',
+                    matchedSurface: '凄い',
+                    dictId: 'preview-jitendex',
+                    dictTitle: 'Jitendex JP-ID',
+                    dictPriority: 0,
+                    tags: ['adjektiva-i', 'JLPT N4'],
+                    rules: ['adj-i'],
+                    score: 100,
+                    glossary: [
+                      'hebat; luar biasa; mengagumkan',
+                      'sangat; luar biasa (intensifier)',
+                    ],
+                    pitches: [2],
+                    freqs: ['JLPT N4', 'Umum'],
+                    display: {
+                      info: [
+                        {
+                          label: 'Konsep',
+                          text: 'Menyatakan kesan kuat terhadap sesuatu yang luar biasa hebat, mengagumkan, atau ekstrem.',
+                        },
+                      ],
+                      senses: [
+                        {
+                          tags: ['adjektiva-i'],
+                          glosses: [
+                            'hebat; luar biasa; menakjubkan',
+                            'mengerikan; dahsyat',
+                          ],
+                          notes: [
+                            {
+                              label: 'Catatan',
+                              text: 'Sering ditulis dengan hiragana すごい dalam percakapan sehari-hari.',
+                            },
+                          ],
+                          examples: [
+                            {
+                              ja: 'この小説の展開は本当に凄い！',
+                              id: 'Alur cerita novel ini benar-benar luar biasa!',
+                            },
+                          ],
+                          xrefs: [],
+                        },
+                      ],
+                      notes: [],
+                      examples: [],
+                      xrefs: [],
+                    },
+                  },
+                ],
+              },
+              anchorRect:
+                vwNow >= 640
+                  ? {
+                      top: 86,
+                      left: Math.max(20, vwNow - 416 - 460),
+                      bottom: 92,
+                      width: 44,
+                    }
+                  : { top: 12, left: 12, bottom: 20, width: 44 },
+              selectedStatus: 'learning',
+            }
+          : null;
+        const effectiveLookup = activeDictLookup ?? previewLookup;
+        if (!effectiveLookup) return null;
+
+        return (
+          <ReaderDictPopup
+            lookup={effectiveLookup}
+            panelClassName={themeStyle.panel}
+            subtleBtnClass={themeStyle.subtleBtn}
+            mutedTextClass={themeStyle.mutedText}
+            isDark={customPalette.isDark}
+            popupPrefs={dictPrefs.popup}
+            autoAudio={dictPrefs.autoAudio}
+            isHoverOpened={dictPopupHoverOpenedRef.current}
+            isPreview={showLivePreview}
+            onUpdatePopupPrefs={(patch) => {
+              const next = {
+                ...dictPrefs,
+                popup: { ...dictPrefs.popup, ...patch },
+              };
+              setDictPrefs(next);
+              saveDictPrefs(next);
+            }}
+            onSetStatus={(lemma, st) => {
+              if (showLivePreview) {
+                toast(`Preview: status 「${lemma}」 → ${st}`);
+                return;
+              }
+              setWordVocabStatus(lemma, st);
+              setActiveDictLookup((prev) =>
+                prev ? { ...prev, selectedStatus: st } : null
+              );
+            }}
+            onSpeakWord={(text) => {
+              setAudioDockMounted(true);
+              setOneShotSpeakRequest({ id: Date.now(), text });
+            }}
+            onAskAi={(sentence) => {
+              aiTargetRangeRef.current = null;
+              setAiTutorTarget({
+                sentence,
+                contextParagraph: '',
+                token: Date.now(),
+              });
+            }}
+            onOpenDictSettings={() => {
+              dictPopupHoverOpenedRef.current = false;
+              setActiveDictLookup(null);
+              setSettingsTab('dict');
+              setShowSettings(true);
+            }}
+            onClose={() => {
+              if (showLivePreview) {
+                setDictPreviewDismissed(true);
+                return;
+              }
+              dictPopupHoverOpenedRef.current = false;
+              setActiveDictLookup(null);
+            }}
+          />
+        );
+      })()}
 
       {/* PER-NOVEL AUDIOBOOK & AI NARATOR DOCK */}
       {book && activeChapter && audioDockMounted && (

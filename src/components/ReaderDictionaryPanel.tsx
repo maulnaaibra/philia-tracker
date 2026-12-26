@@ -16,6 +16,7 @@ import toast from 'react-hot-toast';
 import {
   BUILTIN_DICTIONARIES,
   DEFAULT_DICT_POPUP_PREFS,
+  DEFAULT_DICT_PREFS,
   DICT_UPDATED_EVENT,
   deleteInstalledDictionary,
   cleanupRetiredBuiltinDictionaries,
@@ -268,9 +269,22 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
   const handleFiles = async (files: FileList | File[]) => {
     const arr = Array.from(files);
     if (arr.length === 0 || importing) return;
+    const validZips = arr.filter(
+      (f) =>
+        f.name.toLowerCase().endsWith('.zip') ||
+        f.type === 'application/zip' ||
+        f.type === 'application/x-zip-compressed'
+    );
+    if (validZips.length === 0) {
+      toast.error('Format tidak didukung. Pilih file kamus berformat .zip.');
+      return;
+    }
+    if (validZips.length < arr.length) {
+      toast('Sebagian file dilewati karena bukan arsip .zip.');
+    }
     setImporting(true);
     try {
-      for (const file of arr) {
+      for (const file of validZips) {
         setImportProgress({
           phase: 'reading',
           message: `Menyiapkan ${file.name}...`,
@@ -367,22 +381,34 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
     }
   };
 
+  const hasEnBuiltinInstalled = missingEnBuiltins.length === 0;
+  const hasJaBuiltinInstalled = missingJaBuiltins.length === 0;
+  const scalePercent = popupPrefs.scalePercent ?? 100;
+
   return (
     <div className="space-y-4" data-no-autotranslate="true">
-      {/* Intro Banner */}
-      <div className="p-3 rounded-xl bg-sky-500/10 border border-sky-400/25 space-y-1">
-        <div className={`text-[11.5px] font-extrabold inline-flex items-center gap-1.5 ${themeStyle.accentText}`}>
-          <BookOpen className="w-3.5 h-3.5 shrink-0" />
-          <span>Kamus Offline ala Hachidori / Yomitan</span>
+      {/* Compact Scannable Header */}
+      <div className="p-3 rounded-xl bg-sky-500/10 border border-sky-400/25 space-y-2">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div className={`text-xs font-extrabold inline-flex items-center gap-1.5 ${themeStyle.accentText}`}>
+            <BookOpen className="w-3.5 h-3.5 shrink-0" />
+            <span>Kamus Offline</span>
+          </div>
+          <div className="flex items-center gap-1 flex-wrap">
+            {hasJaBuiltinInstalled && (
+              <span className="px-2 py-0.5 rounded-full text-[9.5px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-400/30">
+                Jitendex JP-ID
+              </span>
+            )}
+            {hasEnBuiltinInstalled && (
+              <span className="px-2 py-0.5 rounded-full text-[9.5px] font-bold bg-sky-500/15 text-sky-300 border border-sky-400/30">
+                EN-IDict
+              </span>
+            )}
+          </div>
         </div>
-        <p className={`text-[11px] leading-relaxed ${themeStyle.mutedText}`}>
-          Kamus bawaan <strong>Jitendex JP-ID</strong>, <strong>JLPT</strong>,
-          dan <strong>EN-IDict WTY+</strong> (Inggris→Indonesia) bisa dipasang
-          sekali di awal — setelah itu tinggal pakai. Bisa juga upload{' '}
-          <strong>.zip</strong> kamus Yomitan lain (JMdict, kamus Jepang–Jepang,
-          Pitch Accent). Disimpan permanen di browser ini — cepat &amp; tanpa
-          kuota internet setelah terpasang. Pengaturan kamus &amp; tampilan popup
-          otomatis tersinkron ke akun.
+        <p className={`text-[11px] leading-snug ${themeStyle.mutedText}`}>
+          Upload .zip Yomitan/Hachidori atau pakai kamus bawaan. Perubahan tampil live.
         </p>
       </div>
 
@@ -400,7 +426,7 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
             void handleFiles(e.dataTransfer.files);
           }
         }}
-        className={`rounded-xl border border-dashed p-3.5 text-center space-y-2 transition ${
+        className={`rounded-xl border border-dashed p-3 text-center space-y-2 transition ${
           dragging
             ? 'border-sky-400 bg-sky-500/15'
             : 'border-current/20 bg-white/[0.03]'
@@ -433,7 +459,7 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
           <span>{importing ? 'Memproses Kamus...' : 'Upload Kamus (.zip)'}</span>
         </button>
         <div className={`text-[10.5px] ${themeStyle.mutedText}`}>
-          Jangan di-unzip — pilih langsung file <code>.zip</code> Yomitan/Hachidori.
+          Pilih file <code>.zip</code> langsung tanpa diekstrak.
         </div>
 
         {missingJaBuiltins.length > 0 && (
@@ -486,7 +512,7 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
       </div>
 
       {/* Lookup Mode Selector */}
-      <div className="space-y-1.5">
+      <div className="space-y-2">
         <span className={`block text-[11px] font-bold ${themeStyle.mutedText}`}>
           Cara Munculkan Popup Kamus
         </span>
@@ -516,10 +542,65 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
         </div>
         {(enabledTermCount === 0 || dictPrefs.lookupTrigger === 'off') && (
           <p className={`text-[10px] leading-snug ${themeStyle.mutedText}`}>
-            Kamus sedang nonaktif — klik kata tidak akan memunculkan popup.
-            Aktifkan kamus / pilih mode Klik kalau mau lookup lagi.
+            Lookup sedang nonaktif. Pilih mode di atas untuk mengaktifkan lagi.
           </p>
         )}
+      </div>
+
+      {/* Overall Popup Size Control */}
+      <div className="rounded-xl border border-current/12 bg-white/[0.03] p-3 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11.5px] font-extrabold">Ukuran Popup Kamus</span>
+          <div className="flex items-center gap-1">
+            {(
+              [
+                { label: 'Kecil', val: 85 },
+                { label: 'Normal', val: 100 },
+                { label: 'Besar', val: 120 },
+              ] as const
+            ).map((preset) => (
+              <button
+                key={preset.label}
+                type="button"
+                onClick={() => updatePopupPrefs({ scalePercent: preset.val })}
+                className={`px-2 py-0.5 rounded-md border text-[10px] font-bold transition cursor-pointer ${
+                  scalePercent === preset.val
+                    ? 'bg-sky-500 text-slate-950 border-sky-400'
+                    : themeStyle.subtleBtn
+                }`}
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <RangeSetting
+          label="Skala Keseluruhan"
+          value={scalePercent}
+          min={80}
+          max={130}
+          step={5}
+          suffix="%"
+          onChange={(nextScale) => updatePopupPrefs({ scalePercent: nextScale })}
+          mutedTextClass={themeStyle.mutedText}
+        />
+      </div>
+
+      {/* Auto-Audio Toggle */}
+      <div className="space-y-1.5">
+        <span className={`block text-[11px] font-bold ${themeStyle.mutedText}`}>
+          Audio Otomatis
+        </span>
+        <ToggleSetting
+          label="Putar Suara Otomatis"
+          desc="Otomatis putar pelafalan (kamus / TTS) saat lookup kata"
+          checked={Boolean(dictPrefs.autoAudio)}
+          onChange={(autoAudio) =>
+            onUpdateDictPrefs({ ...dictPrefs, autoAudio })
+          }
+          subtleBtnClass={themeStyle.subtleBtn}
+          mutedTextClass={themeStyle.mutedText}
+        />
       </div>
 
       {/* Popup Design Settings — diadaptasi dari halaman Design Hachidori */}
@@ -861,15 +942,21 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
 
             <div className="flex items-center justify-between gap-2 pt-1">
               <span className={`text-[10px] ${themeStyle.mutedText}`}>
-                Pengaturan disimpan otomatis di browser ini.
+                Tersimpan otomatis &amp; sinkron ke akun.
               </span>
               <button
                 type="button"
-                onClick={() => updatePopupPrefs({ ...DEFAULT_DICT_POPUP_PREFS })}
+                onClick={() => {
+                  onUpdateDictPrefs({
+                    ...DEFAULT_DICT_PREFS,
+                    popup: { ...DEFAULT_DICT_POPUP_PREFS },
+                  });
+                  toast.success('Pengaturan kamus direset (kamus offline tetap tersimpan).');
+                }}
                 className={`px-2.5 py-1 rounded-lg border text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer shrink-0 ${themeStyle.subtleBtn}`}
               >
                 <RotateCcw className="w-3 h-3" />
-                <span>Reset Tampilan</span>
+                <span>Reset Pengaturan</span>
               </button>
             </div>
           </div>

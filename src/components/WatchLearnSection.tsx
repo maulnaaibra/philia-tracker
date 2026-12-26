@@ -7743,6 +7743,7 @@ export const WatchLearnSection: React.FC = () => {
               mutedTextClass={isDarkMode ? 'text-slate-400' : 'text-slate-500'}
               isDark={isDarkMode}
               popupPrefs={dictPrefs.popup}
+              autoAudio={dictPrefs.autoAudio}
               onUpdatePopupPrefs={(patch) =>
                 handleUpdateDictPrefs({
                   ...dictPrefs,

@@ -37,6 +37,8 @@ export interface DictPopupPrefs {
   customLeftPct: number;
   /** Posisi vertikal kustom (% viewport, 0–100) saat positionMode === 'custom'. */
   customTopPct: number;
+  /** Skala ukuran keseluruhan popup (%), 80–130. */
+  scalePercent: number;
   /** Lebar popup (px), 260–760. */
   widthPx: number;
   /** Tinggi maksimum popup (px), 180–800. */
@@ -77,6 +79,7 @@ export const DEFAULT_DICT_POPUP_PREFS: DictPopupPrefs = {
   positionMode: 'auto',
   customLeftPct: 50,
   customTopPct: 14,
+  scalePercent: 100,
   widthPx: 440,
   heightPx: 520,
   textScalePercent: 100,
@@ -99,12 +102,14 @@ export const DEFAULT_DICT_POPUP_PREFS: DictPopupPrefs = {
 export interface DictPrefs {
   lookupTrigger: DictLookupTrigger;
   maxResults: number;
+  autoAudio: boolean;
   popup: DictPopupPrefs;
 }
 
 export const DEFAULT_DICT_PREFS: DictPrefs = {
   lookupTrigger: 'click',
   maxResults: 12,
+  autoAudio: false,
   popup: DEFAULT_DICT_POPUP_PREFS,
 };
 
@@ -295,6 +300,12 @@ function normalizeDictPrefs(input: unknown): DictPrefs {
       100,
       DEFAULT_DICT_POPUP_PREFS.customTopPct
     ),
+    scalePercent: clampInt(
+      rawPopup.scalePercent,
+      80,
+      130,
+      DEFAULT_DICT_POPUP_PREFS.scalePercent
+    ),
     widthPx: clampInt(rawPopup.widthPx, 260, 760, DEFAULT_DICT_POPUP_PREFS.widthPx),
     heightPx: clampInt(rawPopup.heightPx, 180, 800, DEFAULT_DICT_POPUP_PREFS.heightPx),
     textScalePercent: clampInt(
@@ -360,7 +371,8 @@ function normalizeDictPrefs(input: unknown): DictPrefs {
       DEFAULT_DICT_POPUP_PREFS.watermarkOpacityPercent
     ),
   };
-  return { lookupTrigger: trigger, maxResults, popup };
+  const autoAudio = bool(parsed.autoAudio, DEFAULT_DICT_PREFS.autoAudio);
+  return { lookupTrigger: trigger, maxResults, autoAudio, popup };
 }
 
 export function loadDictPrefs(): DictPrefs {

@@ -37,6 +37,9 @@ interface ReaderDictPopupProps {
   mutedTextClass: string;
   isDark?: boolean;
   popupPrefs?: DictPopupPrefs;
+  autoAudio?: boolean;
+  isHoverOpened?: boolean;
+  isPreview?: boolean;
   onUpdatePopupPrefs?: (patch: Partial<DictPopupPrefs>) => void;
   onSetStatus: (lemma: string, status: VocabStatus) => void;
   onSpeakWord: (text: string) => void;
@@ -496,6 +499,9 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
   mutedTextClass,
   isDark = true,
   popupPrefs = DEFAULT_DICT_POPUP_PREFS,
+  autoAudio = false,
+  isHoverOpened = false,
+  isPreview = false,
   onUpdatePopupPrefs,
   onSetStatus,
   onSpeakWord,
@@ -512,6 +518,11 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
     height: number;
   } | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const autoAudioTimerRef = useRef<number | null>(null);
+  const onSpeakWordRef = useRef(onSpeakWord);
+  useEffect(() => {
+    onSpeakWordRef.current = onSpeakWord;
+  }, [onSpeakWord]);
   const popupRef = useRef<HTMLDivElement | null>(null);
   const tone = popupPrefs.theme === 'auto' ? (isDark ? 'dark' : 'light') : popupPrefs.theme;
   const compactGlosses = popupPrefs.glossaryLayout === 'compact';
@@ -536,14 +547,16 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
       }
     };
     const onPointerDown = (e: PointerEvent) => {
+      if (isPreview) return;
       const el = popupRef.current;
       if (!el) return;
       const target = e.target as Node | null;
       if (target && !el.contains(target)) {
-        // Ignore clicks on another word button so handleWordClick swaps seamlessly
+        // Ignore clicks on another word button or inside the Reader Settings panel so live edits stay open
         if (
           target instanceof Element &&
-          target.closest('[data-dict-word-trigger="true"]')
+          (target.closest('[data-dict-word-trigger="true"]') ||
+            target.closest('[data-reader-settings-panel="true"]'))
         ) {
           return;
         }
@@ -556,10 +569,14 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
       window.removeEventListener('keydown', onKey, true);
       window.removeEventListener('pointerdown', onPointerDown, true);
     };
-  }, [onClose]);
+  }, [onClose, isPreview]);
 
   useEffect(() => {
     return () => {
+      if (autoAudioTimerRef.current !== null) {
+        window.clearTimeout(autoAudioTimerRef.current);
+        autoAudioTimerRef.current = null;
+      }
       if (audioRef.current) {
         audioRef.current.pause();
         audioRef.current = null;
@@ -570,11 +587,105 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
   const topEntry = lookup.result.entries[0];
   const primaryWord =
     topEntry?.expression || lookup.result.queryText;
+  const primaryReading = topEntry?.reading || primaryWord;
   const isPrimaryJapanese = hasJapanese(primaryWord);
   const externalLookupUrl = isPrimaryJapanese
     ? `https://jisho.org/search/${encodeURIComponent(primaryWord)}`
     : `https://en.wiktionary.org/wiki/${encodeURIComponent(primaryWord.toLowerCase())}`;
   const externalLookupLabel = isPrimaryJapanese ? 'Jisho' : 'Wiktionary';
+
+  // Auto-audio on lookup (debounced to prevent hover spam, cancels prior audio, silent on autoplay block)
+  useEffect(() => {
+    if (autoAudioTimerRef.current !== null) {
+      window.clearTimeout(autoAudioTimerRef.current);
+      autoAudioTimerRef.current = null;
+    }
+    if (!autoAudio || isPreview) return;
+    const wordText = (
+      topEntry?.expression ||
+      lookup.result.matchedText ||
+      lookup.result.queryText ||
+      ''
+    ).trim();
+    if (!wordText) return;
+
+    let cancelled = false;
+    const delayMs = isHoverOpened ? 220 : 60;
+
+    autoAudioTimerRef.current = window.setTimeout(() => {
+      autoAudioTimerRef.current = null;
+      if (cancelled) return;
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current = null;
+      }
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        try {
+          window.speechSynthesis.cancel();
+        } catch {
+          // ignore
+        }
+      }
+
+      if (!hasJapanese(wordText)) {
+        try {
+          onSpeakWordRef.current(wordText);
+        } catch {
+          // ignore autoplay/TTS block
+        }
+        return;
+      }
+
+      void (async () => {
+        try {
+          const url = await resolvePhiliaWordAudioUrl(wordText, primaryReading);
+          if (cancelled) return;
+          if (url) {
+            const audio = new Audio(url);
+            audioRef.current = audio;
+            audio.onended = () => {
+              if (audioRef.current === audio) audioRef.current = null;
+            };
+            await audio.play();
+            return;
+          }
+        } catch {
+          // Autoplay blocked or network error: fail quietly without breaking manual speaker button
+          if (cancelled) return;
+          return;
+        }
+        if (!cancelled) {
+          try {
+            onSpeakWordRef.current(wordText);
+          } catch {
+            // ignore
+          }
+        }
+      })();
+    }, delayMs);
+
+    return () => {
+      cancelled = true;
+      if (autoAudioTimerRef.current !== null) {
+        window.clearTimeout(autoAudioTimerRef.current);
+        autoAudioTimerRef.current = null;
+      }
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current = null;
+      }
+    };
+  }, [
+    autoAudio,
+    isPreview,
+    isHoverOpened,
+    topEntry?.expression,
+    primaryReading,
+    lookup.result.matchedText,
+    lookup.result.queryText,
+    lookup.anchorRect.left,
+    lookup.anchorRect.top,
+  ]);
 
   const handleSpeak = async () => {
     const wordText = topEntry?.expression || lookup.result.matchedText || lookup.result.queryText;
@@ -610,14 +721,20 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
   const vw = typeof window !== 'undefined' ? window.innerWidth : 1024;
   const vh = typeof window !== 'undefined' ? window.innerHeight : 768;
   const isMobile = vw < 640;
-  const effectiveWidthPref = resizeDims?.width ?? popupPrefs.widthPx;
-  const effectiveHeightPref = resizeDims?.height ?? popupPrefs.heightPx;
+  const scaleFactor = Math.max(
+    0.8,
+    Math.min(1.3, (popupPrefs.scalePercent ?? 100) / 100)
+  );
+  const effectiveWidthPref =
+    resizeDims?.width ?? Math.round(popupPrefs.widthPx * scaleFactor);
+  const effectiveHeightPref =
+    resizeDims?.height ?? Math.round(popupPrefs.heightPx * scaleFactor);
   const popWidth = Math.max(
-    260,
+    240,
     Math.min(effectiveWidthPref, vw - 16)
   );
   const popMaxHeight = Math.max(
-    180,
+    160,
     Math.min(
       effectiveHeightPref,
       isMobile ? Math.round(vh * 0.82) : vh - 80
@@ -655,6 +772,11 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
       8,
       Math.min(maxTop, Math.round((popupPrefs.customTopPct / 100) * vh))
     );
+  } else if (isPreview) {
+    computedLeft = isMobile
+      ? Math.max(8, Math.round((vw - popWidth) / 2))
+      : Math.max(16, vw - 416 - popWidth);
+    computedTop = isMobile ? 10 : 76;
   } else {
     const preferBelow =
       lookup.anchorRect.bottom < vh * 0.56 &&
@@ -755,7 +877,10 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
       setResizeDims(null);
-      persistPopupPatch({ widthPx: latestW, heightPx: latestH });
+      persistPopupPatch({
+        widthPx: Math.max(260, Math.min(760, Math.round(latestW / scaleFactor))),
+        heightPx: Math.max(180, Math.min(800, Math.round(latestH / scaleFactor))),
+      });
     };
 
     window.addEventListener('pointermove', onMove);
@@ -782,7 +907,8 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
           left,
           width: popWidth,
           maxHeight: popMaxHeight,
-          '--pd-fs': popupPrefs.textScalePercent / 100,
+          '--pd-fs': (popupPrefs.textScalePercent / 100) * scaleFactor,
+          '--pd-scale': scaleFactor,
           '--pd-word-scale': popupPrefs.wordScalePercent / 100,
           '--pd-bg-alpha': popupPrefs.opacityPercent / 100,
         } as React.CSSProperties
@@ -828,6 +954,11 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
             <span className="text-xs font-bold tracking-wide text-[var(--pd-accent)] truncate">
               {topEntry?.dictTitle || 'Kamus Lookup'}
             </span>
+            {isPreview && (
+              <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-sky-500/20 text-sky-300 border border-sky-400/35 shrink-0">
+                Preview Live
+              </span>
+            )}
           </div>
           <div className="philia-dict-head-meta">
             {lookup.result.entries.length > 0
