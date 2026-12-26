@@ -1,9 +1,11 @@
+import { useState, type FormEvent } from 'react';
 import { useLocation } from 'react-router-dom';
 import {
   AlertCircle,
   ChevronDown,
   ChevronUp,
   ExternalLink,
+  Link2,
   Loader2,
   Pause,
   Play,
@@ -11,10 +13,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import {
-  AUDIO_EMBED_TEST_FALLBACK,
-  isDashboardAudioRoute,
-} from '../config/audio';
+import { isDashboardAudioRoute } from '../config/audio';
 import { useAudio } from '../context/audioContextStore';
 
 const EQ_DELAYS = [0, 180, 340] as const;
@@ -30,28 +29,27 @@ export function FloatingAudioControl() {
     volume,
     isMuted,
     isIos,
-    usingTestFallback,
+    isCustomTrack,
     isExpanded,
     setExpanded,
     preloadApi,
     togglePlay,
     retry,
-    tryTestFallback,
-    resetTestFallback,
+    setCustomTrack,
+    clearCustomTrack,
     setVolume,
     toggleMute,
     registerPlayerHost,
   } = useAudio();
 
+  const [customLink, setCustomLink] = useState('');
+  const [linkError, setLinkError] = useState<string | null>(null);
+
   const onDashboardRoute = isDashboardAudioRoute(location.pathname);
   const effectiveVolume = isMuted ? 0 : volume;
   const eqRunning = isPlaying && !isMuted && effectiveVolume > 0;
-  const displayLabel = usingTestFallback
-    ? AUDIO_EMBED_TEST_FALLBACK.label
-    : activeTrack.label;
-  const displayUrl = usingTestFallback
-    ? AUDIO_EMBED_TEST_FALLBACK.url
-    : activeTrack.url;
+  const displayLabel = activeTrack.label;
+  const displayUrl = activeTrack.url;
   const isEmbedRestricted = errorCode === 101 || errorCode === 150;
 
   const statusText =
@@ -75,10 +73,27 @@ export function FloatingAudioControl() {
   const handleTogglePlay = () => {
     if (status === 'error') {
       setExpanded(true);
-      retry();
+      if (!isEmbedRestricted) retry();
       return;
     }
     togglePlay();
+  };
+
+  const handleSubmitCustomLink = (e: FormEvent) => {
+    e.preventDefault();
+    const result = setCustomTrack(customLink);
+    if (!result.ok) {
+      setLinkError(result.error ?? 'Link YouTube tidak valid');
+      return;
+    }
+    setLinkError(null);
+    setCustomLink('');
+  };
+
+  const handleClearCustomLink = () => {
+    clearCustomTrack();
+    setLinkError(null);
+    setCustomLink('');
   };
 
   return (
@@ -167,34 +182,67 @@ export function FloatingAudioControl() {
                 >
                   <span>Buka di YouTube</span>
                 </a>
-                {isEmbedRestricted && !usingTestFallback && (
-                  <button
-                    type="button"
-                    onClick={tryTestFallback}
-                    tabIndex={isExpanded ? undefined : -1}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/35 text-[9.5px] font-semibold text-amber-200 cursor-pointer"
-                  >
-                    Tes Embed
-                  </button>
+                {isEmbedRestricted && (
+                  <p className="text-[9.5px] leading-snug text-amber-200/90">
+                    Tempel link YouTube lain di kolom bawah.
+                  </p>
                 )}
               </div>
             </div>
           )}
         </div>
 
-        {usingTestFallback && (
-          <div className="flex items-center justify-between gap-2 text-[10px] text-amber-200/90 bg-amber-500/10 border border-amber-400/20 rounded-lg px-2 py-1">
-            <span className="truncate">Mode tes embed aktif</span>
-            <button
-              type="button"
-              onClick={resetTestFallback}
+        {/* Custom YouTube link fallback */}
+        <form onSubmit={handleSubmitCustomLink} className="space-y-1">
+          <div className="flex items-center gap-1.5">
+            <Link2
+              className="w-3 h-3 text-sky-300/80 shrink-0"
+              aria-hidden="true"
+            />
+            <input
+              type="text"
+              inputMode="url"
+              value={customLink}
+              onChange={(e) => {
+                setCustomLink(e.target.value);
+                if (linkError) setLinkError(null);
+              }}
               tabIndex={isExpanded ? undefined : -1}
-              className="font-semibold text-sky-300 hover:underline shrink-0 cursor-pointer"
+              placeholder={
+                isCustomTrack
+                  ? 'Ganti link YouTube...'
+                  : 'Tempel link YouTube di sini...'
+              }
+              aria-label="Link YouTube kustom"
+              className="flex-1 min-w-0 h-7 px-2 rounded-lg bg-[#07111c] border border-sky-400/20 text-[10px] text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-sky-400/60"
+            />
+            <button
+              type="submit"
+              tabIndex={isExpanded ? undefined : -1}
+              className="h-7 px-2.5 rounded-lg bg-sky-400/15 hover:bg-sky-400/25 border border-sky-400/35 text-[10px] font-semibold text-sky-200 shrink-0 cursor-pointer transition-colors"
             >
-              Kembali ke Track
+              Pakai
             </button>
           </div>
-        )}
+          {linkError && (
+            <p className="text-[9.5px] leading-snug text-amber-300">
+              {linkError}
+            </p>
+          )}
+          {isCustomTrack && (
+            <div className="flex items-center justify-between gap-2 text-[10px] text-sky-200/90 bg-sky-500/10 border border-sky-400/20 rounded-lg px-2 py-1">
+              <span className="truncate">Mode link kustom aktif</span>
+              <button
+                type="button"
+                onClick={handleClearCustomLink}
+                tabIndex={isExpanded ? undefined : -1}
+                className="font-semibold text-sky-300 hover:underline shrink-0 cursor-pointer"
+              >
+                Pakai Bawaan
+              </button>
+            </div>
+          )}
+        </form>
 
         {/* Smooth volume slider & mute control */}
         <div className="space-y-1">
@@ -328,8 +376,8 @@ export function FloatingAudioControl() {
                 ? errorCode !== null
                   ? `Err ${errorCode}`
                   : 'Error'
-                : usingTestFallback
-                  ? 'Tes'
+                : isCustomTrack
+                  ? 'Kustom'
                   : activeTrack.shortLabel}
           </span>
         </button>

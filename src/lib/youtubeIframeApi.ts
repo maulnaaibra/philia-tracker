@@ -9,6 +9,10 @@ export const YT_PLAYER_STATE = {
 
 export const YT_API_LOAD_TIMEOUT_MS = 6000;
 
+const YT_EMBED_ORIGIN = 'https://www.youtube.com';
+const YT_WIDGET_ID = 1;
+const YT_READY_FALLBACK_MS = 10000;
+
 export interface YTPlayer {
   playVideo: () => void;
   pauseVideo: () => void;
@@ -66,15 +70,6 @@ export interface YTNamespace {
   Player: new (element: HTMLElement | string, options: YTPlayerOptions) => YTPlayer;
 }
 
-type YTWindow = Window & {
-  YT?: YTNamespace;
-  onYouTubeIframeAPIReady?: () => void;
-};
-
-const YOUTUBE_IFRAME_API_SRC = 'https://www.youtube.com/iframe_api';
-
-let apiPromise: Promise<YTNamespace> | null = null;
-
 export function formatYouTubeError(code: number): string {
   switch (code) {
     case 2:
@@ -86,6 +81,8 @@ export function formatYouTubeError(code: number): string {
     case 101:
     case 150:
       return `Error ${code}: Embed dibatasi pemilik video`;
+    case 900:
+      return 'Embed YouTube gagal dimuat — cek koneksi atau buka lewat link YouTube';
     default:
       return `Error ${code}: Gagal memutar video YouTube`;
   }
@@ -99,105 +96,370 @@ export function isIosBrowser(): boolean {
   return navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
 }
 
+function buildDirectEmbedUrl(
+  videoId: string,
+  playerVars: YTPlayerVars | undefined,
+  startSeconds?: number
+): string {
+  const params = new URLSearchParams();
+  params.set('enablejsapi', '1');
+  params.set('autoplay', String(playerVars?.autoplay ? 1 : 0));
+  params.set('controls', String(playerVars?.controls === 0 ? 0 : 1));
+  params.set('rel', '0');
+  params.set('modestbranding', '1');
+  params.set('playsinline', '1');
+  if (playerVars?.loop) {
+    params.set('loop', '1');
+    // Selalu loop video yang sedang dimuat (bukan playlist lama dari
+    // playerVars) supaya pergantian lagu tidak memutar ulang video sebelumnya.
+    params.set('playlist', videoId);
+  }
+  if (playerVars?.origin) params.set('origin', playerVars.origin);
+  if (typeof startSeconds === 'number' && Number.isFinite(startSeconds) && startSeconds > 0) {
+    params.set('start', String(Math.floor(startSeconds)));
+  }
+  return `${YT_EMBED_ORIGIN}/embed/${encodeURIComponent(videoId)}?${params.toString()}`;
+}
+
 /**
- * Lazy-loads the official YouTube IFrame Player API once per browser session with timeout.
- * SSR-safe and React StrictMode-safe.
+ * Player YouTube tanpa script eksternal `youtube.com/iframe_api` (yang diblokir
+ * CSP `script-src 'self'` di produksi / ekstensi pemblokir). Kita pasang
+ * <iframe> embed langsung lalu kendalikan via postMessage — cara yang sama
+ * dengan fallback Watch & Learn.
  */
-export function loadYouTubeIframeApi(): Promise<YTNamespace> {
-  if (typeof window === 'undefined' || typeof document === 'undefined') {
-    return Promise.reject(
-      new Error('YouTube IFrame API memerlukan lingkungan browser.')
+class DirectYouTubePlayer implements YTPlayer {
+  private readonly iframe: HTMLIFrameElement;
+  private readonly options: YTPlayerOptions;
+  private destroyed = false;
+  private ready = false;
+  private state: number = YT_PLAYER_STATE.UNSTARTED;
+  private volume = 100;
+  private muted = false;
+  private pingTimers: number[] = [];
+  private readyFallbackTimer = 0;
+  private currentVideoId: string;
+
+  constructor(element: HTMLElement | string, options: YTPlayerOptions) {
+    const mountEl =
+      typeof element === 'string' ? document.getElementById(element) : element;
+    if (!mountEl) {
+      throw new Error('Elemen host YouTube player tidak ditemukan.');
+    }
+    this.options = options;
+    this.currentVideoId = options.videoId;
+
+    const iframe = document.createElement('iframe');
+    this.iframe = iframe;
+    iframe.title = 'YouTube player';
+    iframe.setAttribute(
+      'allow',
+      'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture'
     );
+    iframe.allowFullscreen = true;
+    iframe.style.border = '0';
+    iframe.style.width = '100%';
+    iframe.style.height = '100%';
+
+    iframe.addEventListener('load', this.handleIframeLoad);
+    window.addEventListener('message', this.handleWindowMessage);
+
+    iframe.src = buildDirectEmbedUrl(
+      options.videoId,
+      options.playerVars
+    );
+    mountEl.appendChild(iframe);
+
+    this.readyFallbackTimer = window.setTimeout(() => {
+      this.readyFallbackTimer = 0;
+      if (this.destroyed || this.ready) return;
+      this.options.events?.onError?.({
+        target: this,
+        data: 900,
+      });
+    }, YT_READY_FALLBACK_MS);
   }
 
-  const win = window as YTWindow;
-  if (win.YT?.Player) {
-    return Promise.resolve(win.YT);
-  }
-
-  if (apiPromise) {
-    return apiPromise;
-  }
-
-  apiPromise = new Promise<YTNamespace>((resolve, reject) => {
-    const prevReady = win.onYouTubeIframeAPIReady;
-    let settled = false;
-    let scriptEl: HTMLScriptElement | null = null;
-    let timeoutId = 0;
-
-    const cleanup = () => {
-      if (timeoutId) {
-        window.clearTimeout(timeoutId);
-        timeoutId = 0;
-      }
-    };
-
-    const finish = (yt: YTNamespace) => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      resolve(yt);
-    };
-
-    const fail = (err: Error) => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      if (scriptEl) {
-        scriptEl.remove();
-        scriptEl = null;
-      }
-      apiPromise = null;
-      reject(err);
-    };
-
-    timeoutId = window.setTimeout(() => {
-      fail(
-        new Error('Timeout: Script YouTube API terblokir atau jaringan lambat')
+  private postCommand(func: string, args: unknown[] = []): void {
+    if (this.destroyed) return;
+    try {
+      this.iframe.contentWindow?.postMessage(
+        JSON.stringify({
+          event: 'command',
+          func,
+          args,
+          id: YT_WIDGET_ID,
+          channel: 'widget',
+        }),
+        YT_EMBED_ORIGIN
       );
-    }, YT_API_LOAD_TIMEOUT_MS);
+    } catch {
+      // ignore cross-origin/teardown errors
+    }
+  }
 
-    win.onYouTubeIframeAPIReady = () => {
-      if (typeof prevReady === 'function') {
-        try {
-          prevReady();
-        } catch {
-          // ignore third-party callback errors
-        }
-      }
-      if (win.YT?.Player) {
-        finish(win.YT);
-      } else {
-        fail(new Error('YouTube IFrame API dimuat tanpa YT.Player.'));
-      }
-    };
+  private sendListenPing(): void {
+    if (this.destroyed) return;
+    try {
+      this.iframe.contentWindow?.postMessage(
+        JSON.stringify({
+          event: 'listening',
+          id: YT_WIDGET_ID,
+          channel: 'widget',
+        }),
+        YT_EMBED_ORIGIN
+      );
+      this.iframe.contentWindow?.postMessage(
+        JSON.stringify({
+          event: 'command',
+          func: 'addEventListener',
+          args: ['onStateChange'],
+          id: YT_WIDGET_ID,
+          channel: 'widget',
+        }),
+        YT_EMBED_ORIGIN
+      );
+      this.iframe.contentWindow?.postMessage(
+        JSON.stringify({
+          event: 'command',
+          func: 'addEventListener',
+          args: ['onError'],
+          id: YT_WIDGET_ID,
+          channel: 'widget',
+        }),
+        YT_EMBED_ORIGIN
+      );
+    } catch {
+      // ignore
+    }
+  }
 
-    const existingScript = document.querySelector<HTMLScriptElement>(
-      `script[src="${YOUTUBE_IFRAME_API_SRC}"]`
-    );
-    if (existingScript) {
-      scriptEl = existingScript;
-      if (win.YT?.Player) {
-        finish(win.YT);
+  private clearPingTimers(): void {
+    for (const timer of this.pingTimers) window.clearTimeout(timer);
+    this.pingTimers = [];
+  }
+
+  private handleIframeLoad = (): void => {
+    if (this.destroyed) return;
+    this.clearPingTimers();
+    this.sendListenPing();
+    for (const delay of [200, 600, 1200, 2400, 4000]) {
+      const timer = window.setTimeout(() => {
+        if (!this.destroyed && !this.ready) this.sendListenPing();
+      }, delay);
+      this.pingTimers.push(timer);
+    }
+  };
+
+  private markReady(): void {
+    if (this.ready || this.destroyed) return;
+    this.ready = true;
+    this.clearPingTimers();
+    if (this.readyFallbackTimer) {
+      window.clearTimeout(this.readyFallbackTimer);
+      this.readyFallbackTimer = 0;
+    }
+    this.options.events?.onReady?.({ target: this });
+  }
+
+  private handleWindowMessage = (event: MessageEvent): void => {
+    if (this.destroyed) return;
+    if (
+      !event.origin.includes('youtube.com') &&
+      !event.origin.includes('youtube-nocookie.com')
+    ) {
+      return;
+    }
+    // Abaikan pesan dari iframe lain (mis. video Watch & Learn / embed lain).
+    if (event.source && event.source !== this.iframe.contentWindow) return;
+    let data: Record<string, unknown> | null = null;
+    try {
+      const raw =
+        typeof event.data === 'string' ? JSON.parse(event.data) : event.data;
+      if (raw && typeof raw === 'object') data = raw as Record<string, unknown>;
+    } catch {
+      return;
+    }
+    if (!data) return;
+    const eventName = typeof data.event === 'string' ? data.event : '';
+
+    if (eventName === 'infoDelivery' || eventName === 'initialDelivery') {
+      const info =
+        data.info && typeof data.info === 'object'
+          ? (data.info as Record<string, unknown>)
+          : null;
+      this.markReady();
+      if (!info) return;
+      if (typeof info.volume === 'number' && Number.isFinite(info.volume)) {
+        this.volume = Math.round(info.volume);
+      }
+      if (typeof info.muted === 'boolean') this.muted = info.muted;
+      if (
+        typeof info.playerState === 'number' &&
+        info.playerState !== this.state
+      ) {
+        this.state = info.playerState;
+        this.options.events?.onStateChange?.({ target: this, data: this.state });
       }
       return;
     }
 
-    const script = document.createElement('script');
-    scriptEl = script;
-    script.src = YOUTUBE_IFRAME_API_SRC;
-    script.async = true;
-    script.onerror = () => {
-      fail(new Error('Script API terblokir atau gagal dimuat'));
-    };
-
-    const firstScript = document.getElementsByTagName('script')[0];
-    if (firstScript?.parentNode) {
-      firstScript.parentNode.insertBefore(script, firstScript);
-    } else {
-      document.head.appendChild(script);
+    if (eventName === 'onReady') {
+      this.markReady();
+      return;
     }
-  });
 
-  return apiPromise;
+    if (eventName === 'onStateChange') {
+      const info = data.info;
+      let nextState: number | null = null;
+      if (typeof info === 'number') nextState = info;
+      else if (info && typeof info === 'object') {
+        const ps = (info as Record<string, unknown>).playerState;
+        if (typeof ps === 'number') nextState = ps;
+      }
+      if (nextState !== null && nextState !== this.state) {
+        this.state = nextState;
+        this.options.events?.onStateChange?.({ target: this, data: this.state });
+      }
+      return;
+    }
+
+    if (eventName === 'onError') {
+      const info = data.info;
+      let code = 0;
+      if (typeof info === 'number') code = info;
+      else if (info && typeof info === 'object') {
+        const rec = info as Record<string, unknown>;
+        const n = Number(rec.data ?? rec.code ?? rec.playerError ?? NaN);
+        if (Number.isFinite(n)) code = n;
+      }
+      if (Number.isFinite(code) && code > 0) {
+        this.options.events?.onError?.({ target: this, data: code });
+      }
+    }
+  };
+
+  private reloadVideo(
+    videoId: string,
+    startSeconds: number | undefined,
+    autoplay: boolean
+  ): void {
+    if (this.destroyed || !videoId) return;
+    this.currentVideoId = videoId;
+    this.ready = false;
+    this.state = YT_PLAYER_STATE.UNSTARTED;
+    this.clearPingTimers();
+    if (this.readyFallbackTimer) {
+      window.clearTimeout(this.readyFallbackTimer);
+    }
+    this.readyFallbackTimer = window.setTimeout(() => {
+      this.readyFallbackTimer = 0;
+      if (this.destroyed || this.ready) return;
+      this.options.events?.onError?.({ target: this, data: 900 });
+    }, YT_READY_FALLBACK_MS);
+    this.iframe.src = buildDirectEmbedUrl(
+      videoId,
+      { ...this.options.playerVars, autoplay: autoplay ? 1 : 0 },
+      startSeconds
+    );
+  }
+
+  playVideo(): void {
+    this.postCommand('playVideo');
+  }
+
+  pauseVideo(): void {
+    this.postCommand('pauseVideo');
+  }
+
+  stopVideo(): void {
+    this.postCommand('stopVideo');
+  }
+
+  mute(): void {
+    this.muted = true;
+    this.postCommand('mute');
+  }
+
+  unMute(): void {
+    this.muted = false;
+    this.postCommand('unMute');
+  }
+
+  isMuted(): boolean {
+    return this.muted;
+  }
+
+  setVolume(volume: number): void {
+    const clamped = Math.min(100, Math.max(0, Math.round(volume)));
+    this.volume = clamped;
+    this.postCommand('setVolume', [clamped]);
+  }
+
+  getVolume(): number {
+    return this.volume;
+  }
+
+  getPlayerState(): number {
+    return this.state;
+  }
+
+  seekTo(seconds: number, allowSeekAhead = true): void {
+    this.postCommand('seekTo', [seconds, allowSeekAhead]);
+  }
+
+  loadVideoById(options: { videoId: string; startSeconds?: number }): void {
+    const nextId = options.videoId || this.currentVideoId;
+    if (nextId === this.currentVideoId && this.ready) {
+      if (typeof options.startSeconds === 'number') {
+        this.seekTo(options.startSeconds, true);
+      }
+      this.playVideo();
+      return;
+    }
+    this.reloadVideo(nextId, options.startSeconds, true);
+  }
+
+  cueVideoById(options: { videoId: string; startSeconds?: number }): void {
+    this.reloadVideo(
+      options.videoId || this.currentVideoId,
+      options.startSeconds,
+      false
+    );
+  }
+
+  destroy(): void {
+    if (this.destroyed) return;
+    this.destroyed = true;
+    this.clearPingTimers();
+    if (this.readyFallbackTimer) {
+      window.clearTimeout(this.readyFallbackTimer);
+      this.readyFallbackTimer = 0;
+    }
+    window.removeEventListener('message', this.handleWindowMessage);
+    this.iframe.removeEventListener('load', this.handleIframeLoad);
+    try {
+      this.iframe.src = 'about:blank';
+      this.iframe.remove();
+    } catch {
+      // ignore
+    }
+  }
+}
+
+const DIRECT_YOUTUBE_API: YTNamespace = {
+  Player: DirectYouTubePlayer,
+};
+
+/**
+ * Mengembalikan API player YouTube lokal (embed langsung via iframe + postMessage).
+ * Tidak lagi memuat script eksternal youtube.com/iframe_api, sehingga tidak
+ * terblokir CSP `script-src 'self'` maupun ekstensi pemblokir script.
+ */
+export function loadYouTubeIframeApi(): Promise<YTNamespace> {
+  if (typeof window === 'undefined' || typeof document === 'undefined') {
+    return Promise.reject(
+      new Error('YouTube player memerlukan lingkungan browser.')
+    );
+  }
+  return Promise.resolve(DIRECT_YOUTUBE_API);
 }

@@ -9,9 +9,15 @@ export type AudioPlaybackStatus =
   | 'blocked'
   | 'error';
 
+export interface SetCustomTrackResult {
+  ok: boolean;
+  error?: string;
+}
+
 export interface AudioContextValue {
   activeTrack: AudioTrackConfig;
   activeTrackKey: AudioTrackKey;
+  isCustomTrack: boolean;
   status: AudioPlaybackStatus;
   errorMessage: string | null;
   errorCode: number | null;
@@ -19,7 +25,6 @@ export interface AudioContextValue {
   volume: number;
   isMuted: boolean;
   isIos: boolean;
-  usingTestFallback: boolean;
   isExpanded: boolean;
   setExpanded: (expanded: boolean | ((prev: boolean) => boolean)) => void;
   preloadApi: () => void;
@@ -27,16 +32,14 @@ export interface AudioContextValue {
   pause: () => void;
   togglePlay: () => void;
   retry: () => void;
-  tryTestFallback: () => void;
-  resetTestFallback: () => void;
+  setCustomTrack: (input: string) => SetCustomTrackResult;
+  clearCustomTrack: () => void;
   setVolume: (nextVolume: number) => void;
   toggleMute: () => void;
   registerPlayerHost: (el: HTMLDivElement | null) => void;
 }
 
-export const AudioContext = createContext<AudioContextValue | undefined>(
-  undefined
-);
+export const AudioContext = createContext<AudioContextValue | null>(null);
 
 export function useAudio(): AudioContextValue {
   const ctx = useContext(AudioContext);

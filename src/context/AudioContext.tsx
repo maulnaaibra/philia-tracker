@@ -1,11 +1,16 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import {
-  AUDIO_EMBED_TEST_FALLBACK,
+  AUDIO_CUSTOM_TRACKS_STORAGE_KEY,
   AUDIO_SETTINGS_STORAGE_KEY,
   AUDIO_TRACKS,
   DEFAULT_AUDIO_VOLUME,
+  getCustomAudioTrack,
+  parseYouTubeVideoId,
   resolveAudioTrackKey,
+  type AudioTrackConfig,
+  type CustomAudioTrack,
+  type CustomAudioTrackMap,
 } from '../config/audio';
 import {
   formatYouTubeError,
@@ -19,6 +24,7 @@ import {
   AudioContext,
   type AudioContextValue,
   type AudioPlaybackStatus,
+  type SetCustomTrackResult,
 } from './audioContextStore';
 
 interface StoredAudioSettings {
@@ -65,6 +71,51 @@ function writeAudioSettings(settings: StoredAudioSettings): void {
   }
 }
 
+function readCustomTracks(): CustomAudioTrackMap {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(AUDIO_CUSTOM_TRACKS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== 'object') return {};
+    const result: CustomAudioTrackMap = {};
+    for (const key of Object.keys(AUDIO_TRACKS) as Array<
+      keyof typeof AUDIO_TRACKS
+    >) {
+      const rec = parsed[key];
+      if (!rec || typeof rec !== 'object') continue;
+      const videoId = parseYouTubeVideoId(
+        String((rec as Record<string, unknown>).videoId ?? '')
+      );
+      if (!videoId) continue;
+      result[key] = {
+        videoId,
+        url: `https://youtu.be/${videoId}`,
+        label:
+          typeof (rec as Record<string, unknown>).label === 'string' &&
+          String((rec as Record<string, unknown>).label).trim()
+            ? String((rec as Record<string, unknown>).label)
+            : `${AUDIO_TRACKS[key].label} · Kustom`,
+      };
+    }
+    return result;
+  } catch {
+    return {};
+  }
+}
+
+function writeCustomTracks(map: CustomAudioTrackMap): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(
+      AUDIO_CUSTOM_TRACKS_STORAGE_KEY,
+      JSON.stringify(map)
+    );
+  } catch {
+    // ignore storage quota / private mode errors
+  }
+}
+
 export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
@@ -75,23 +126,32 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
     location.pathname,
     Boolean(user)
   );
-  const activeTrack = AUDIO_TRACKS[activeTrackKey];
+  const baseTrack = AUDIO_TRACKS[activeTrackKey];
 
   const [initialSettings] = useState<StoredAudioSettings>(() =>
     readAudioSettings()
   );
+  const [customTracks, setCustomTracks] =
+    useState<CustomAudioTrackMap>(() => readCustomTracks());
+  const customTrack = getCustomAudioTrack(customTracks, activeTrackKey);
+  const isCustomTrack = Boolean(customTrack);
+  const activeTrack: AudioTrackConfig = customTrack
+    ? {
+        ...baseTrack,
+        videoId: customTrack.videoId,
+        url: customTrack.url,
+        label: customTrack.label,
+      }
+    : baseTrack;
+  const effectiveVideoId = activeTrack.videoId;
+
   const [volume, setVolumeState] = useState<number>(initialSettings.volume);
   const [isMuted, setIsMutedState] = useState<boolean>(initialSettings.muted);
   const [status, setStatus] = useState<AudioPlaybackStatus>('idle');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [errorCode, setErrorCode] = useState<number | null>(null);
-  const [usingTestFallback, setUsingTestFallback] = useState(false);
   const [isIos] = useState(() => isIosBrowser());
   const [isExpanded, setExpanded] = useState(false);
-
-  const effectiveVideoId = usingTestFallback
-    ? AUDIO_EMBED_TEST_FALLBACK.videoId
-    : activeTrack.videoId;
 
   const hostElRef = useRef<HTMLDivElement | null>(null);
   const playerRef = useRef<YTPlayer | null>(null);
@@ -152,7 +212,7 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
       } catch {
         // ignore player state error
       }
-    }, 1500);
+    }, 4000);
   }, [clearAutoplayTimer]);
 
   const applyPlayerAudioPrefs = useCallback((player: YTPlayer) => {
@@ -211,6 +271,7 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
           setErrorMessage(null);
           setErrorCode(null);
           if (autoPlayOnReady) {
+            setStatus('loading');
             player.loadVideoById({ videoId: targetVideoId });
             scheduleAutoplayCheck();
           } else {
@@ -384,7 +445,7 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
     };
   }, [ensurePlayer]);
 
-  // Switch track seamlessly on route/auth/fallback change using the single player instance
+  // Switch track seamlessly on route/auth/custom-link change using the single player instance
   useEffect(() => {
     if (!playerRef.current || !playerReadyRef.current) return;
     if (loadedVideoIdRef.current === effectiveVideoId) return;
@@ -392,13 +453,17 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
     const player = playerRef.current;
     loadedVideoIdRef.current = effectiveVideoId;
     applyPlayerAudioPrefs(player);
+    setErrorMessage(null);
+    setErrorCode(null);
 
     try {
       if (wantPlayRef.current) {
+        setStatus('loading');
         player.loadVideoById({ videoId: effectiveVideoId });
         scheduleAutoplayCheck();
       } else {
         player.cueVideoById({ videoId: effectiveVideoId });
+        setStatus('paused');
       }
     } catch {
       // onError callback handles playback errors cleanly
@@ -479,59 +544,96 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
     void ensurePlayer(true);
   }, [destroyPlayerInstance, ensurePlayer, persistCurrentSettings]);
 
-  const tryTestFallback = useCallback(() => {
-    setUsingTestFallback(true);
-    setErrorMessage(null);
-    setErrorCode(null);
-    videoIdRef.current = AUDIO_EMBED_TEST_FALLBACK.videoId;
-    wantPlayRef.current = true;
-    enabledRef.current = true;
-    persistCurrentSettings();
+  const loadEffectiveTrack = useCallback(
+    (targetVideoId: string) => {
+      setErrorMessage(null);
+      setErrorCode(null);
+      videoIdRef.current = targetVideoId;
 
-    if (playerRef.current && playerReadyRef.current) {
-      loadedVideoIdRef.current = AUDIO_EMBED_TEST_FALLBACK.videoId;
-      applyPlayerAudioPrefs(playerRef.current);
-      setStatus('loading');
-      try {
-        playerRef.current.loadVideoById({
-          videoId: AUDIO_EMBED_TEST_FALLBACK.videoId,
-        });
-      } catch {
-        destroyPlayerInstance();
-        void ensurePlayer(true);
+      const player = playerRef.current;
+      if (player && playerReadyRef.current) {
+        loadedVideoIdRef.current = targetVideoId;
+        applyPlayerAudioPrefs(player);
+        if (wantPlayRef.current) {
+          setStatus('loading');
+          try {
+            player.loadVideoById({ videoId: targetVideoId });
+          } catch {
+            destroyPlayerInstance();
+            void ensurePlayer(true);
+            return;
+          }
+          scheduleAutoplayCheck();
+        } else {
+          try {
+            player.cueVideoById({ videoId: targetVideoId });
+          } catch {
+            // ignore
+          }
+          setStatus('paused');
+        }
         return;
       }
-      scheduleAutoplayCheck();
-      return;
-    }
 
-    destroyPlayerInstance();
-    void ensurePlayer(true);
-  }, [
-    applyPlayerAudioPrefs,
-    destroyPlayerInstance,
-    ensurePlayer,
-    persistCurrentSettings,
-    scheduleAutoplayCheck,
-  ]);
-
-  const resetTestFallback = useCallback(() => {
-    setUsingTestFallback(false);
-    setErrorMessage(null);
-    setErrorCode(null);
-    videoIdRef.current = activeTrack.videoId;
-    if (playerRef.current && playerReadyRef.current) {
-      loadedVideoIdRef.current = activeTrack.videoId;
-      applyPlayerAudioPrefs(playerRef.current);
+      destroyPlayerInstance();
       if (wantPlayRef.current) {
-        setStatus('loading');
-        playerRef.current.loadVideoById({ videoId: activeTrack.videoId });
-        scheduleAutoplayCheck();
-      } else {
-        playerRef.current.cueVideoById({ videoId: activeTrack.videoId });
+        void ensurePlayer(true);
       }
-    }
-  }, [activeTrack.videoId, applyPlayerAudioPrefs, scheduleAutoplayCheck]);
+    },
+    [
+      applyPlayerAudioPrefs,
+      destroyPlayerInstance,
+      ensurePlayer,
+      scheduleAutoplayCheck,
+    ]
+  );
+
+  const setCustomTrack = useCallback(
+    (input: string): SetCustomTrackResult => {
+      const videoId = parseYouTubeVideoId(input);
+      if (!videoId) {
+        return {
+          ok: false,
+          error:
+            'Link YouTube tidak valid. Contoh: https://youtu.be/xxxxxxxxxxx',
+        };
+      }
+
+      const nextCustom: CustomAudioTrack = {
+        videoId,
+        url: `https://youtu.be/${videoId}`,
+        label: `${baseTrack.label} · Kustom`,
+      };
+      const nextMap: CustomAudioTrackMap = {
+        ...customTracks,
+        [activeTrackKey]: nextCustom,
+      };
+      setCustomTracks(nextMap);
+      writeCustomTracks(nextMap);
+
+      wantPlayRef.current = true;
+      enabledRef.current = true;
+      persistCurrentSettings();
+      loadEffectiveTrack(videoId);
+      return { ok: true };
+    },
+    [
+      activeTrackKey,
+      baseTrack.label,
+      customTracks,
+      loadEffectiveTrack,
+      persistCurrentSettings,
+    ]
+  );
+
+  const clearCustomTrack = useCallback(() => {
+    const nextMap: CustomAudioTrackMap = { ...customTracks };
+    delete nextMap[activeTrackKey];
+    setCustomTracks(nextMap);
+    writeCustomTracks(nextMap);
+
+    loadEffectiveTrack(baseTrack.videoId);
+  }, [activeTrackKey, baseTrack.videoId, customTracks, loadEffectiveTrack]);
 
   const setVolume = useCallback(
     (nextVolume: number) => {
@@ -601,6 +703,7 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
     () => ({
       activeTrack,
       activeTrackKey,
+      isCustomTrack,
       status,
       errorMessage,
       errorCode,
@@ -608,7 +711,6 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
       volume,
       isMuted,
       isIos,
-      usingTestFallback,
       isExpanded,
       setExpanded,
       preloadApi,
@@ -616,8 +718,8 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
       pause,
       togglePlay,
       retry,
-      tryTestFallback,
-      resetTestFallback,
+      setCustomTrack,
+      clearCustomTrack,
       setVolume,
       toggleMute,
       registerPlayerHost,
@@ -625,21 +727,21 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
     [
       activeTrack,
       activeTrackKey,
+      isCustomTrack,
       status,
       errorMessage,
       errorCode,
       volume,
       isMuted,
       isIos,
-      usingTestFallback,
       isExpanded,
       preloadApi,
       play,
       pause,
       togglePlay,
       retry,
-      tryTestFallback,
-      resetTestFallback,
+      setCustomTrack,
+      clearCustomTrack,
       setVolume,
       toggleMute,
       registerPlayerHost,
