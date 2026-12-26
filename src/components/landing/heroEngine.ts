@@ -3,34 +3,65 @@ import { PILLS } from './heroPills';
 const CYCLE = 11; // detik per putaran orbit
 const clamp = (v: number) => Math.min(1, Math.max(0, v));
 const prog = (t: number, start: number, dur: number) => clamp((t - start) / dur);
-const outExpo = (x: number) => (x === 1 ? 1 : 1 - 2 ** (-9 * x));
 const inOut = (x: number) => x * x * x * (x * (6 * x - 15) + 10);
 
 interface HeroThemePalette {
   accent: string;
   accentRgb: string;
   accentLight: string;
+  accentLightRgb: string;
   bgGlowAlpha: number;
+}
+
+function parseColorToRgb(value: string, fallback: string): string {
+  const trimmed = value.trim();
+  if (!trimmed) return fallback;
+  if (trimmed.startsWith('#')) {
+    const hex = trimmed.slice(1);
+    const full =
+      hex.length === 3
+        ? hex
+            .split('')
+            .map((ch) => ch + ch)
+            .join('')
+        : hex;
+    if (full.length === 6 && /^[0-9a-f]{6}$/i.test(full)) {
+      const r = Number.parseInt(full.slice(0, 2), 16);
+      const g = Number.parseInt(full.slice(2, 4), 16);
+      const b = Number.parseInt(full.slice(4, 6), 16);
+      return `${r}, ${g}, ${b}`;
+    }
+  }
+  const rgbMatch = trimmed.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+  if (rgbMatch) {
+    return `${rgbMatch[1]}, ${rgbMatch[2]}, ${rgbMatch[3]}`;
+  }
+  const parts = trimmed
+    .split(',')
+    .map((n) => n.trim())
+    .filter(Boolean);
+  if (parts.length === 3 && parts.every((n) => /^\d+$/.test(n))) {
+    return parts.join(', ');
+  }
+  return fallback;
 }
 
 function readHeroTheme(root: HTMLElement): HeroThemePalette {
   const cs = window.getComputedStyle(root);
   const accent = cs.getPropertyValue('--ph-accent').trim() || '#38bdf8';
-  const rawRgb = cs.getPropertyValue('--ph-accent-rgb').trim();
-  const rgbParts = rawRgb
-    .split(',')
-    .map((n) => n.trim())
-    .filter(Boolean);
-  const accentRgb =
-    rgbParts.length === 3 ? rgbParts.join(', ') : '56, 189, 248';
+  const accentRgb = parseColorToRgb(
+    cs.getPropertyValue('--ph-accent-rgb'),
+    '56, 189, 248'
+  );
   const accentLight =
     cs.getPropertyValue('--ph-accent-light').trim() || '#7dd3fc';
+  const accentLightRgb = parseColorToRgb(accentLight, '125, 211, 252');
   const parsedGlow = Number.parseFloat(
     cs.getPropertyValue('--ph-bg-glow-alpha').trim()
   );
   const bgGlowAlpha = Number.isFinite(parsedGlow) ? parsedGlow : 0.22;
 
-  return { accent, accentRgb, accentLight, bgGlowAlpha };
+  return { accent, accentRgb, accentLight, accentLightRgb, bgGlowAlpha };
 }
 
 interface PillState {
@@ -62,7 +93,7 @@ export function initHero(
     return () => {};
   }
 
-  // Ensure zero duplicate nodes on StrictMode remounts
+  // Ensure zero duplicate nodes on StrictMode remounts or language re-inits
   stage.querySelectorAll('.ph-pill').forEach((node) => node.remove());
   root.querySelectorAll('.ph-bg').forEach((node) => node.remove());
 
@@ -263,6 +294,53 @@ export function initHero(
     ctx.fill();
   }
 
+  // partikel tersedot, kilatan, gelombang kejut, dan percikan (pakai warna tema live)
+  function logoEffects(c: number) {
+    if (!ctx) return;
+    const ring = (r: number, w: number, a: number) => {
+      ctx.beginPath();
+      ctx.arc(380, 380, r, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(${theme.accentLightRgb},${a})`;
+      ctx.lineWidth = w;
+      ctx.stroke();
+    };
+    const ray = (angle: number, from: number, to: number, w: number, a: number) => {
+      ctx.beginPath();
+      ctx.moveTo(380 + from * Math.cos(angle), 380 + from * Math.sin(angle));
+      ctx.lineTo(380 + to * Math.cos(angle), 380 + to * Math.sin(angle));
+      ctx.strokeStyle = `rgba(${theme.accentLightRgb},${a})`;
+      ctx.lineWidth = w;
+      ctx.stroke();
+    };
+    const pull = prog(c, 0, 0.7);
+    if (pull > 0 && pull < 1) {
+      for (let i = 0; i < 36; i++) {
+        const r = 40 + (260 + (i % 5) * 30) * (1 - pull ** 2);
+        ray(i * 2.4, r, r + 60 * pull, 2, pull);
+      }
+    }
+    const boom = prog(c, 0.85, 1.1);
+    if (boom > 0 && boom < 1) {
+      const outR = 1 - (1 - boom) ** 3;
+      const fade = 1 - boom;
+      const flash = ctx.createRadialGradient(380, 380, 0, 380, 380, 220);
+      flash.addColorStop(0, `rgba(${theme.accentLightRgb},${0.8 * fade ** 3})`);
+      flash.addColorStop(1, `rgba(${theme.accentRgb},0)`);
+      ctx.fillStyle = flash;
+      ctx.fillRect(160, 160, 440, 440);
+      ring(70 + 300 * outR, 14 * fade, fade);
+      ring(60 + 210 * outR, 6 * fade, 0.7 * fade);
+      for (let i = 0; i < 28; i++) {
+        const far = 80 + (170 + (i % 4) * 45) * outR;
+        ray((i / 28) * Math.PI * 2, far, far + 55 * fade, 3 * fade, fade);
+      }
+    }
+  }
+
+  // getaran halus dari gerakan pengguna (nilai asli dari zip, jangan diperbesar)
+  let buzz = 0;
+  const prev = { x: 0, y: 0 };
+
   function draw(t: number) {
     if (!ctx || !stage || !logo) return;
     ctx.clearRect(0, 0, 760, 760);
@@ -289,43 +367,70 @@ export function initHero(
     wave(318, 13 * beat, 8, -1.8, 0.14, t);
     // riak yang memancar keluar
     for (let k = 0; k < 3; k++) {
-      const p = (t / 3 + k / 3) % 1;
-      wave(100 + p * 270, 4, 6, 2, 0.4 * (1 - p) * clamp(p * 6), t);
+      const rp = (t / 3 + k / 3) % 1;
+      wave(100 + rp * 270, 4, 6, 2, 0.4 * (1 - rp) * clamp(rp * 6), t);
     }
 
     const c = t % CYCLE;
     const leave = inOut(prog(c, 10.1, 0.8));
-    const enter = prog(c, 0, 1.2);
-    logo.style.opacity = String(clamp(enter * 2) * (1 - leave));
-    const scale =
-      (0.5 + 0.5 * outExpo(enter)) * (1 - 0.3 * leave) * (1 + 0.035 * beat);
-    logo.style.transform = `translate(-50%,-50%) scale(${scale})`;
+    logoEffects(c);
 
     // kamera 3D mengikuti input, dihaluskan
     cam.x += (aim.x - cam.x) * 0.07;
     cam.y += (aim.y - cam.y) * 0.07;
     cam.z += (aim.z - cam.z) * 0.09;
-    stage.style.transform = `scale(${fit}) perspective(1100px) scale(${cam.z}) rotateX(${-cam.y * 24}deg) rotateY(${cam.x * 30}deg)`;
-    logo.style.transform = `translate3d(-50%,-50%,90px) scale(${scale})`;
+    const jolt = (at: number, power: number) =>
+      c < at ? 0 : power * Math.exp(-6 * (c - at));
+    const tickShake =
+      c > 5.4 && c < 8.6 ? 1.2 * Math.exp(-14 * (t % GAP)) : 0;
+    const speed = Math.hypot(aim.x - prev.x, aim.y - prev.y);
+    prev.x = aim.x;
+    prev.y = aim.y;
+    // ambang kecil supaya noise sensor HP tidak bikin getar terus
+    buzz = Math.min(4, buzz * 0.86 + Math.max(0, speed - 0.012) * 10);
+    const shake = jolt(0.85, 8) + jolt(7.3, 10) + tickShake + buzz;
+    const dx = shake * Math.sin(t * 71);
+    const dy = shake * Math.cos(t * 93);
+    const dr = shake * 0.09 * Math.sin(t * 57);
+    // tarikan besar serentak: ditahan sambil bergetar, lalu dilepas
+    const charge = inOut(prog(c, 6.4, 0.9));
+    const snap =
+      c < 7.3
+        ? 0.46 * charge
+        : 0.46 * Math.exp(-4 * (c - 7.3)) * Math.cos(16 * (c - 7.3));
+    stage.style.transform = `translate(${dx}px,${dy}px) rotate(${dr}deg) scale(${fit}) perspective(1100px) scale(${cam.z}) rotateX(${-cam.y * 24}deg) rotateY(${cam.x * 30}deg)`;
+
+    // kemunculan logo: melesat dari kejauhan sambil berputar, mendarat gepeng, lalu membal
+    const fly = prog(c, 0.35, 0.85);
+    const e = 1 - (1 - fly) ** 4;
+    const hit = c - 0.85;
+    const squash = hit > 0 ? 0.24 * Math.exp(-5 * hit) * Math.sin(17 * hit) : 0;
+    const size = (0.1 + 0.9 * e) * (1 + 0.035 * beat) * (1 - 0.9 * leave);
+    logo.style.opacity = String(clamp(fly * 4) * (1 - leave));
+    logo.style.transform = `translate3d(-50%,-50%,90px) translateY(${(1 - e) * 90}px) rotateY(${(1 - e) * -720 + leave * 360}deg) rotateZ(${(1 - e) * -35}deg) scale(${size * (1 + squash)},${size * (1 - squash)})`;
 
     pills.forEach((pill, i) => {
       const { el, x, y } = pill;
-      const start = 0.9 + i * 0.28;
-      const p = spring(prog(c, start, 1.4) * 1.4); // melesat lalu membal
+      const start = 1.6 + i * 0.27; // tombol menunggu logo mendarat
+      const pVal = spring(prog(c, start, 1.4) * 1.4); // melesat lalu membal
       const q = prog(c, 8.8 + i * 0.07, 0.75);
       const back = q * q * (2.7 * q - 1.7); // ancang-ancang keluar, lalu tersedot
       // tarik bergiliran: ditarik ke logo, dilepas, bergetar
       const u = (t - i * GAP) % (pills.length * GAP);
       let pull = 0;
-      if (u >= 0 && u < 0.45) pull = 0.24 * inOut(u / 0.45);
+      if (u >= 0 && u < 0.45) pull = 0.34 * inOut(u / 0.45);
       else if (u >= 0.45 && u < 1.8) {
         pull =
-          0.24 *
+          0.34 *
           Math.exp(-4.5 * (u - 0.45)) *
           Math.cos(15 * (u - 0.45));
       }
       if (c < start + 1.4 || c > 8.6) pull = 0;
-      const k = p * (1 - back);
+      if (c >= 6.4 && c < 8.6) {
+        pull =
+          snap + (c < 7.3 ? 0.025 * charge * Math.sin(t * 60 + i) : 0);
+      }
+      const k = pVal * (1 - back);
       const swirl = (1 - Math.min(1, k)) * -0.9;
       let px = (x * Math.cos(swirl) - y * Math.sin(swirl)) * k * (1 - pull);
       let py =
@@ -340,14 +445,17 @@ export function initHero(
       }
       pill.mx = pill.mx * 0.85 + tx * 0.15;
       pill.my = pill.my * 0.85 + ty * 0.15;
-      px += pill.mx * k;
-      py += pill.my * k;
+      px += pill.mx * k + Math.sin(t * 63 + i * 2) * buzz * 0.3 * k;
+      py += pill.my * k + Math.cos(t * 79 + i * 3) * buzz * 0.3 * k;
       const alpha = clamp(k * 2.5);
       ctx.globalAlpha = alpha;
       tether(px, py, pull, t, i);
       ctx.globalAlpha = 1;
       // melar searah tarikan
-      const stretch = Math.max(-0.14, Math.min(0.2, pull * 0.7 + (p - 1) * 0.5));
+      const stretch = Math.max(
+        -0.22,
+        Math.min(0.32, pull * 0.7 + (pVal - 1) * 0.5)
+      );
       const angle = Math.atan2(py, px);
       el.style.opacity = String(alpha);
       const depth = (20 + (i % 3) * 30) * clamp(k); // kedalaman berbeda = parallax
@@ -375,6 +483,7 @@ export function initHero(
   else frame = requestAnimationFrame(tick);
 
   const bg = initBackground(root, () => theme);
+  const stopText = initText(root);
 
   const refreshTheme = () => {
     theme = readHeroTheme(root);
@@ -405,6 +514,7 @@ export function initHero(
 
   return function dispose() {
     bg.dispose();
+    stopText();
     cancelAnimationFrame(frame);
     resize.disconnect();
     watch.disconnect();
@@ -527,5 +637,81 @@ function initBackground(
       root.removeEventListener('pointermove', move);
       cv.remove();
     },
+  };
+}
+
+// teks kiri: muncul huruf demi huruf, tampil, hilang bersama, lalu ulang (loop 11 detik)
+function initText(root: HTMLElement): () => void {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return () => {};
+  const anims: Animation[] = [];
+  const restore: Array<() => void> = [];
+
+  const loop = (el: Element | null, at: number, from: string) => {
+    if (!el) return;
+    const s = (sec: number) => sec / CYCLE;
+    anims.push(
+      el.animate(
+        [
+          { offset: 0, opacity: 0, transform: from },
+          {
+            offset: s(at),
+            opacity: 0,
+            transform: from,
+            easing: 'cubic-bezier(.2,1.4,.4,1)',
+          },
+          { offset: s(at + 0.5), opacity: 1, transform: 'none' },
+          { offset: s(9.9), opacity: 1, transform: 'none', easing: 'ease-in' },
+          { offset: s(10.6), opacity: 0, transform: 'translateY(-0.6em)' },
+          { offset: 1, opacity: 0, transform: 'translateY(-0.6em)' },
+        ],
+        { duration: CYCLE * 1000, iterations: Infinity, fill: 'both' }
+      )
+    );
+  };
+
+  const letters = (el: Element | null, start: number, step: number) => {
+    if (!el) return;
+    const text = el.textContent || '';
+    restore.push(() => {
+      el.textContent = text;
+    });
+    const full = document.createElement('u');
+    full.className = 'ph-sr';
+    full.textContent = text;
+    el.textContent = '';
+    el.append(full);
+    let n = 0;
+    const isParagraph = el.tagName === 'P';
+    text.split(' ').forEach((word, w) => {
+      if (w) el.append(' ');
+      // Use inline <span> for long space-free paragraph tokens (e.g. Japanese) so text wraps cleanly
+      const box = document.createElement(
+        isParagraph && word.length > 16 ? 'span' : 'em'
+      );
+      box.setAttribute('aria-hidden', 'true');
+      for (const c of word) {
+        const ch = document.createElement('i');
+        ch.textContent = c;
+        box.append(ch);
+        loop(ch, start + n++ * step, 'translateY(0.7em) rotate(12deg) scale(.5)');
+      }
+      el.append(box);
+    });
+  };
+
+  const [line1, line2] = root.querySelectorAll('.ph h1 > span');
+  loop(root.querySelector('.ph-badge'), 0.1, 'translateX(-30px)');
+  letters(line1 ?? null, 0.4, 0.05);
+  letters(line2 ?? null, 1.7, 0.06);
+  letters(root.querySelector('.ph-text p'), 2.6, 0.012);
+  root
+    .querySelectorAll('.ph-btns a, .ph-btns button')
+    .forEach((btn, i) =>
+      loop(btn, 4 + i * 0.25, 'translateY(30px) scale(.6)')
+    );
+
+  return () => {
+    anims.forEach((x) => x.cancel());
+    restore.forEach((fn) => fn());
   };
 }

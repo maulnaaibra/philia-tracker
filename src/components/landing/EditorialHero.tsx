@@ -22,7 +22,7 @@ export function EditorialHero({
 
   useEffect(() => {
     return initHero(heroRef.current, heroAnkiUrl);
-  }, []);
+  }, [lang, isCloudLoggedIn]);
 
   return (
     <section
@@ -31,7 +31,7 @@ export function EditorialHero({
       aria-label="Philia Tracker Hero"
       className="ph"
     >
-      <div className="ph-text">
+      <div className="ph-text" key={`${lang}-${isCloudLoggedIn ? 'in' : 'out'}`}>
         <span className="ph-badge">{t('landing.tagline')}</span>
         <h1>
           <span>{t('landing.heroLine1')}</span>

@@ -157,7 +157,7 @@ html[data-theme='light'][data-bg-preset='warm-cream'] .ph {
   font-size: 15px;
   line-height: 1.2;
   transition:
-    transform 0.3s,
+    translate 0.3s,
     background-color 0.2s,
     border-color 0.2s;
 }
@@ -169,7 +169,7 @@ html[data-theme='light'][data-bg-preset='warm-cream'] .ph {
 }
 
 .ph-btns > :hover {
-  transform: translateY(-3px);
+  translate: 0 -3px;
 }
 
 @keyframes ph-in {
@@ -289,4 +289,25 @@ html[data-theme='light'][data-bg-preset='warm-cream'] .ph {
     animation: none !important;
     opacity: 1;
   }
+}
+
+/* animasi teks diatur initText di heroEngine.ts */
+.ph .ph-text > *,
+.ph h1 span {
+  animation: none;
+  opacity: 1;
+}
+
+.ph-text em,
+.ph-text i {
+  display: inline-block;
+  font-style: normal;
+}
+
+.ph-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
