@@ -35,7 +35,25 @@ class OwlErrorBoundary extends React.Component<{ children: React.ReactNode }, { 
 
 const BAR_HEIGHTS = [26, 38, 50, 62, 74, 86, 98];
 const HABIT_CURVE_PATH = 'M12,102 C95,102 108,20 248,20';
-const HABIT_CYCLE_MS = 2400;
+
+const SHARED_ICON_TIMING = {
+  durationMs: 1800,
+  holdMs: 800,
+  exitMs: 420,
+  pauseMs: 180,
+  barStaggerMs: 55,
+  easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+  exitEasing: 'cubic-bezier(0.7, 0, 0.84, 0)',
+} as const;
+
+const SHARED_TOTAL_MS =
+  SHARED_ICON_TIMING.durationMs +
+  SHARED_ICON_TIMING.holdMs +
+  SHARED_ICON_TIMING.exitMs +
+  SHARED_ICON_TIMING.pauseMs;
+const BAR_RISE_SPAN_MS =
+  SHARED_ICON_TIMING.durationMs -
+  (BAR_HEIGHTS.length - 1) * SHARED_ICON_TIMING.barStaggerMs;
 
 function solveHabitBezier(x1: number, y1: number, x2: number, y2: number, x: number): number {
   if (x <= 0) return 0;
@@ -66,13 +84,14 @@ function solveHabitBezier(x1: number, y1: number, x2: number, y2: number, x: num
   return sampleY(t);
 }
 
-// Fast mid-climb surge with crisp deceleration at the peak
-const habitSpeedGraph = (x: number) => solveHabitBezier(0.76, 0, 0.24, 1, x);
+const easeSharedIn = (x: number) => solveHabitBezier(0.22, 1, 0.36, 1, x);
+const easeSharedOut = (x: number) => solveHabitBezier(0.7, 0, 0.84, 0, x);
 
 export function EditorialBento() {
   const sectionRef = useRef<HTMLElement>(null);
   const chartCardRef = useRef<HTMLElement>(null);
   const habitCardRef = useRef<HTMLElement>(null);
+  const barElsRef = useRef<Array<HTMLDivElement | null>>([]);
   const habitPathRef = useRef<SVGPathElement>(null);
   const habitDotRef = useRef<SVGCircleElement>(null);
   const habitPulseRef = useRef<SVGCircleElement>(null);
@@ -134,7 +153,7 @@ export function EditorialBento() {
     return () => io.disconnect();
   }, []);
 
-  // 2.4s speed-graphed Ritme & Habit loop (stroke-dashoffset + dot + peak micro-pulse)
+  // Single unified rAF master clock syncing "Statistik Bercerita" (7 bars) and "Ritme & Habit" (curve + dot)
   useEffect(() => {
     const pathEl = habitPathRef.current;
     const dotEl = habitDotRef.current;
@@ -142,74 +161,139 @@ export function EditorialBento() {
     if (!pathEl || !dotEl || !pulseEl) return;
 
     const totalLen = pathEl.getTotalLength();
+    const endPt = pathEl.getPointAtLength(totalLen);
     pathEl.style.strokeDasharray = `${totalLen}`;
 
     const setStaticPeak = () => {
-      const endPt = pathEl.getPointAtLength(totalLen);
+      for (let i = 0; i < BAR_HEIGHTS.length; i += 1) {
+        const bar = barElsRef.current[i];
+        if (!bar) continue;
+        bar.style.transform = 'scaleY(1)';
+        bar.style.opacity = '1';
+      }
       pathEl.style.strokeDashoffset = '0';
       pathEl.style.opacity = '1';
-      dotEl.setAttribute('transform', `translate(${endPt.x.toFixed(2)}, ${endPt.y.toFixed(2)}) scale(1)`);
+      dotEl.setAttribute(
+        'transform',
+        `translate(${endPt.x.toFixed(2)}, ${endPt.y.toFixed(2)}) scale(1)`
+      );
       dotEl.style.opacity = '1';
-      pulseEl.setAttribute('transform', `translate(${endPt.x.toFixed(2)}, ${endPt.y.toFixed(2)}) scale(1)`);
+      pulseEl.setAttribute(
+        'transform',
+        `translate(${endPt.x.toFixed(2)}, ${endPt.y.toFixed(2)}) scale(1)`
+      );
       pulseEl.style.opacity = '0';
     };
 
-    if (!habitInView || reducedMotion) {
+    if ((!chartInView && !habitInView) || reducedMotion) {
       setStaticPeak();
       return;
     }
 
+    const holdEnd = SHARED_ICON_TIMING.durationMs + SHARED_ICON_TIMING.holdMs;
+    const exitEnd = holdEnd + SHARED_ICON_TIMING.exitMs;
     const startTime = performance.now();
     let rafId = 0;
 
     const tick = (now: number) => {
-      const elapsed = (now - startTime) % HABIT_CYCLE_MS;
+      const elapsed = (now - startTime) % SHARED_TOTAL_MS;
 
-      if (elapsed < 1560) {
-        // Climb phase with decisive cubic-bezier(0.76, 0, 0.24, 1) speed graph
-        const p = elapsed / 1560;
-        const e = habitSpeedGraph(p);
-        const pt = pathEl.getPointAtLength(e * totalLen);
-        pathEl.style.strokeDashoffset = String(totalLen * (1 - e));
+      if (elapsed < SHARED_ICON_TIMING.durationMs) {
+        // Phase 1 — In (0..1800ms) using SHARED_ICON_TIMING.easing
+        for (let i = 0; i < BAR_HEIGHTS.length; i += 1) {
+          const bar = barElsRef.current[i];
+          if (!bar) continue;
+          const localP = Math.min(
+            Math.max(
+              (elapsed - i * SHARED_ICON_TIMING.barStaggerMs) / BAR_RISE_SPAN_MS,
+              0
+            ),
+            1
+          );
+          const be = easeSharedIn(localP);
+          bar.style.transform = `scaleY(${be.toFixed(4)})`;
+          bar.style.opacity = be > 0.001 ? (0.3 + 0.7 * be).toFixed(3) : '0';
+        }
+
+        const p = elapsed / SHARED_ICON_TIMING.durationMs;
+        const he = easeSharedIn(p);
+        const pt = pathEl.getPointAtLength(he * totalLen);
+        pathEl.style.strokeDashoffset = String(totalLen * (1 - he));
         pathEl.style.opacity = '1';
-        const dotScale = 0.85 + 0.15 * Math.min(1, p * 3);
+        const dotScale = 0.8 + 0.2 * Math.min(1, p * 3);
         dotEl.setAttribute(
           'transform',
           `translate(${pt.x.toFixed(2)}, ${pt.y.toFixed(2)}) scale(${dotScale.toFixed(3)})`
         );
         dotEl.style.opacity = String(Math.min(1, p * 5));
         pulseEl.style.opacity = '0';
-      } else if (elapsed < 2040) {
-        // Peak micro-pulse phase
-        const p = (elapsed - 1560) / 480;
-        const endPt = pathEl.getPointAtLength(totalLen);
+      } else if (elapsed < holdEnd) {
+        // Phase 2 — Hold (1800..2600ms, holdMs = 800ms)
+        for (let i = 0; i < BAR_HEIGHTS.length; i += 1) {
+          const bar = barElsRef.current[i];
+          if (!bar) continue;
+          bar.style.transform = 'scaleY(1)';
+          bar.style.opacity = '1';
+        }
+
         pathEl.style.strokeDashoffset = '0';
         pathEl.style.opacity = '1';
-        const pop = 1 + Math.sin(p * Math.PI) * 0.24;
+        const holdElapsed = elapsed - SHARED_ICON_TIMING.durationMs;
+        if (holdElapsed < 480) {
+          const hp = holdElapsed / 480;
+          const pop = 1 + Math.sin(hp * Math.PI) * 0.22;
+          dotEl.setAttribute(
+            'transform',
+            `translate(${endPt.x.toFixed(2)}, ${endPt.y.toFixed(2)}) scale(${pop.toFixed(3)})`
+          );
+          dotEl.style.opacity = '1';
+          const pulseScale = 1 + hp * 1.4;
+          const pulseOp = (1 - hp) * 0.65;
+          pulseEl.setAttribute(
+            'transform',
+            `translate(${endPt.x.toFixed(2)}, ${endPt.y.toFixed(2)}) scale(${pulseScale.toFixed(3)})`
+          );
+          pulseEl.style.opacity = pulseOp.toFixed(3);
+        } else {
+          dotEl.setAttribute(
+            'transform',
+            `translate(${endPt.x.toFixed(2)}, ${endPt.y.toFixed(2)}) scale(1)`
+          );
+          dotEl.style.opacity = '1';
+          pulseEl.style.opacity = '0';
+        }
+      } else if (elapsed < exitEnd) {
+        // Phase 3 — Exit (2600..3020ms) using SHARED_ICON_TIMING.exitEasing
+        const p = (elapsed - holdEnd) / SHARED_ICON_TIMING.exitMs;
+        const oe = easeSharedOut(p);
+        const barScale = Math.max(0, 1 - oe).toFixed(4);
+        const barOp = Math.max(0, 1 - oe).toFixed(3);
+        for (let i = 0; i < BAR_HEIGHTS.length; i += 1) {
+          const bar = barElsRef.current[i];
+          if (!bar) continue;
+          bar.style.transform = `scaleY(${barScale})`;
+          bar.style.opacity = barOp;
+        }
+
+        pathEl.style.strokeDashoffset = String(-totalLen * oe);
+        pathEl.style.opacity = barOp;
         dotEl.setAttribute(
           'transform',
-          `translate(${endPt.x.toFixed(2)}, ${endPt.y.toFixed(2)}) scale(${pop.toFixed(3)})`
+          `translate(${endPt.x.toFixed(2)}, ${endPt.y.toFixed(2)}) scale(${(1 - 0.35 * oe).toFixed(3)})`
         );
-        dotEl.style.opacity = '1';
-        const pulseScale = 1 + p * 1.45;
-        const pulseOp = (1 - p) * 0.72;
-        pulseEl.setAttribute(
-          'transform',
-          `translate(${endPt.x.toFixed(2)}, ${endPt.y.toFixed(2)}) scale(${pulseScale.toFixed(3)})`
-        );
-        pulseEl.style.opacity = pulseOp.toFixed(3);
+        dotEl.style.opacity = Math.max(0, 1 - oe * 1.25).toFixed(3);
+        pulseEl.style.opacity = '0';
       } else {
-        // Fast clean sweep-out & reset
-        const p = (elapsed - 2040) / (HABIT_CYCLE_MS - 2040);
-        const e = p * p;
-        const endPt = pathEl.getPointAtLength(totalLen);
-        pathEl.style.strokeDashoffset = String(-totalLen * e);
-        pathEl.style.opacity = String(Math.max(0, 1 - e));
-        dotEl.setAttribute(
-          'transform',
-          `translate(${endPt.x.toFixed(2)}, ${endPt.y.toFixed(2)}) scale(${(1 - 0.35 * e).toFixed(3)})`
-        );
-        dotEl.style.opacity = String(Math.max(0, 1 - e * 1.3));
+        // Phase 4 — Pause (3020..3200ms)
+        for (let i = 0; i < BAR_HEIGHTS.length; i += 1) {
+          const bar = barElsRef.current[i];
+          if (!bar) continue;
+          bar.style.transform = 'scaleY(0)';
+          bar.style.opacity = '0';
+        }
+        pathEl.style.strokeDashoffset = String(totalLen);
+        pathEl.style.opacity = '0';
+        dotEl.style.opacity = '0';
         pulseEl.style.opacity = '0';
       }
 
@@ -221,7 +305,7 @@ export function EditorialBento() {
       window.cancelAnimationFrame(rafId);
       setStaticPeak();
     };
-  }, [habitInView, reducedMotion]);
+  }, [chartInView, habitInView, reducedMotion]);
 
   return (
     <section
@@ -284,12 +368,11 @@ export function EditorialBento() {
               {BAR_HEIGHTS.map((h, i) => (
                 <div
                   key={i}
-                  style={{
-                    height: `${h}%`,
-                    animationDelay: `${i * 110}ms`,
-                    animationPlayState: chartInView ? 'running' : 'paused',
+                  ref={(el) => {
+                    barElsRef.current[i] = el;
                   }}
-                  className="editorial-anim-stair-bar flex-1 rounded-lg bg-gradient-to-t from-sky-600 to-sky-300 origin-bottom will-change-transform"
+                  style={{ height: `${h}%` }}
+                  className="flex-1 rounded-lg bg-gradient-to-t from-sky-600 to-sky-300 origin-bottom will-change-[transform,opacity]"
                 />
               ))}
             </div>

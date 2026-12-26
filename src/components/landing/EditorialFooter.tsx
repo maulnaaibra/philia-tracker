@@ -3,12 +3,14 @@ import { ArrowRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 const CTA_TIMING = {
-  inMs: 620,
+  inMs: 550,
+  letterStaggerMs: 35,
   holdMs: 2400,
-  outMs: 280,
-  pauseMs: 260,
+  outMs: 260,
+  pauseMs: 220,
   scrambleTickMs: 36,
-  particleCount: 72,
+  desktopParticles: 108,
+  mobileParticles: 64,
 } as const;
 
 const CTA_TOTAL_MS =
@@ -18,9 +20,11 @@ const CTA_LINE_2 = ['M', 'U', 'L', 'A', 'I'] as const;
 const CTA_CHARS = [...CTA_LINE_1, ...CTA_LINE_2] as const;
 // Strictly A-Z uppercase (no digits 0-9, no kana) to avoid numbers or fallback glitches
 const CTA_SCRAMBLE_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-const CTA_LETTER_STAGGER = [0, 38, 76, 114, 152, 190, 228, 266, 304] as const;
-const CTA_LETTER_DIR_X = [-18, -6, 6, 18, -22, -11, 0, 11, 22] as const;
-const CTA_LETTER_SPAN_MS = CTA_TIMING.inMs - 304;
+const CTA_LETTER_SPAN_MS =
+  CTA_TIMING.inMs - (CTA_CHARS.length - 1) * CTA_TIMING.letterStaggerMs;
+const CTA_OUT_STAGGER_MS = 10;
+const CTA_OUT_SPAN_MS =
+  CTA_TIMING.outMs - (CTA_CHARS.length - 1) * CTA_OUT_STAGGER_MS;
 
 interface CtaParticle {
   x: number; // continuous normalized 0..1 position
@@ -31,14 +35,14 @@ interface CtaParticle {
   twinkleSpeed: number;
   wanderFreq: number;
   wanderAmp: number;
-  size: number;
+  size: number; // diameter in CSS px (1..2.5px)
   baseAlpha: number;
   isCyan: boolean;
 }
 
 function createCtaParticles(count: number): CtaParticle[] {
-  // Stratified 9x8 initial spread; particles drift independently with seamless edge wrap
-  const cols = 9;
+  // Uniform stratified initial spread across the full section with seamless edge wrap
+  const cols = Math.max(6, Math.round(Math.sqrt(count * 1.5)));
   const rows = Math.max(1, Math.ceil(count / cols));
   const list: CtaParticle[] = [];
 
@@ -60,9 +64,9 @@ function createCtaParticles(count: number): CtaParticle[] {
       twinkleSpeed: 0.9 + s3 * 1.4,
       wanderFreq: 0.45 + s1 * 0.75,
       wanderAmp: 0.002 + s3 * 0.004,
-      size: 1 + s3 * 1.5, // 1..2.5px
+      size: 1 + s3 * 1.5,
       baseAlpha: 0.24 + s2 * 0.46,
-      isCyan: i % 4 !== 0,
+      isCyan: i % 3 !== 0,
     });
   }
   return list;
@@ -117,14 +121,18 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
   const ctaSectionRef = useRef<HTMLElement>(null);
   const particleCanvasRef = useRef<HTMLCanvasElement>(null);
   const footerRef = useRef<HTMLElement>(null);
-  const line1Ref = useRef<HTMLSpanElement>(null);
-  const line2Ref = useRef<HTMLSpanElement>(null);
   const letterElsRef = useRef<Array<HTMLSpanElement | null>>([]);
 
   const [ctaInView, setCtaInView] = useState(false);
   const [ctaRevealed, setCtaRevealed] = useState(false);
+  const [isMobileCta, setIsMobileCta] = useState(false);
   const [footerInView, setFooterInView] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(() =>
+    typeof window !== 'undefined'
+      ? Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+      : false
+  );
+  const [footerHasEntered, setFooterHasEntered] = useState(() =>
     typeof window !== 'undefined'
       ? Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
       : false
@@ -133,7 +141,10 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
   useEffect(() => {
     const mq = window.matchMedia?.('(prefers-reduced-motion: reduce)');
     if (!mq) return;
-    const onChange = () => setReducedMotion(mq.matches);
+    const onChange = () => {
+      setReducedMotion(mq.matches);
+      if (mq.matches) setFooterHasEntered(true);
+    };
     mq.addEventListener?.('change', onChange);
     return () => mq.removeEventListener?.('change', onChange);
   }, []);
@@ -158,7 +169,9 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
     if (!el) return;
     const io = new IntersectionObserver(
       ([entry]) => {
-        setFooterInView(Boolean(entry?.isIntersecting));
+        const visible = Boolean(entry?.isIntersecting);
+        setFooterInView(visible);
+        if (visible) setFooterHasEntered(true);
       },
       { threshold: 0.1 }
     );
@@ -177,6 +190,7 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
       const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       canvas.width = Math.max(1, Math.round(rect.width * dpr));
       canvas.height = Math.max(1, Math.round(rect.height * dpr));
+      setIsMobileCta(rect.width < 640);
     };
 
     resize();
@@ -185,7 +199,7 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
     return () => ro.disconnect();
   }, []);
 
-  // Independent continuous ambient particle canvas (decoupled from MARI MULAI text loop)
+  // Independent continuous ambient particle canvas (108 desktop / 64 mobile, decoupled from text loop)
   useEffect(() => {
     const canvas = particleCanvasRef.current;
     const ctx = canvas?.getContext('2d') ?? null;
@@ -196,12 +210,15 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
       return;
     }
 
-    const particles = createCtaParticles(CTA_TIMING.particleCount);
+    const count = isMobileCta
+      ? CTA_TIMING.mobileParticles
+      : CTA_TIMING.desktopParticles;
+    const particles = createCtaParticles(count);
     let prevNow = performance.now();
     let rafId = 0;
 
     const edgeFade = (v: number) => {
-      const margin = 0.1;
+      const margin = 0.08;
       if (v < margin) return Math.max(0, v / margin);
       if (v > 1 - margin) return Math.max(0, (1 - v) / margin);
       return 1;
@@ -228,14 +245,16 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
         if (pt.y < -0.02) pt.y = 1.02;
         else if (pt.y > 1.02) pt.y = -0.02;
 
-        const fade = edgeFade(Math.min(1, Math.max(0, pt.x))) * edgeFade(Math.min(1, Math.max(0, pt.y)));
+        const fade =
+          edgeFade(Math.min(1, Math.max(0, pt.x))) *
+          edgeFade(Math.min(1, Math.max(0, pt.y)));
         const twinkle = 0.58 + 0.42 * Math.sin(sec * pt.twinkleSpeed + pt.twinklePhase);
         const alpha = pt.baseAlpha * twinkle * fade;
         if (alpha <= 0.01) continue;
 
         const px = pt.x * w;
         const py = pt.y * h;
-        const r = pt.size * 0.65 * dpr;
+        const r = pt.size * 0.5 * dpr;
 
         ctx.fillStyle = pt.isCyan
           ? `rgba(56, 189, 248, ${alpha.toFixed(3)})`
@@ -253,22 +272,11 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
       window.cancelAnimationFrame(rafId);
       ctx.clearRect(0, 0, canvas.width, canvas.height);
     };
-  }, [ctaInView, reducedMotion]);
+  }, [ctaInView, isMobileCta, reducedMotion]);
 
-  // Text-only rAF loop: Montserrat ExtraBold per-letter scale-in (0.35->1) + hold + A-Z scramble-out + pause
+  // Text-only rAF loop: masked slide-up per letter (550ms) + hold (2400ms) + fast per-letter A-Z scramble-out (260ms) + pause (220ms)
   useEffect(() => {
-    const line1 = line1Ref.current;
-    const line2 = line2Ref.current;
-
     const resetText = () => {
-      if (line1) {
-        line1.style.transform = 'scale3d(1, 1, 1) translate3d(0, 0, 0)';
-        line1.style.opacity = '1';
-      }
-      if (line2) {
-        line2.style.transform = 'scale3d(1, 1, 1) translate3d(0, 0, 0)';
-        line2.style.opacity = '1';
-      }
       for (let i = 0; i < CTA_CHARS.length; i += 1) {
         const span = letterElsRef.current[i];
         if (!span) continue;
@@ -297,28 +305,20 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
       if (elapsed < CTA_TIMING.inMs) {
         holdApplied = false;
         pauseApplied = false;
-        if (line1) {
-          line1.style.transform = 'scale3d(1, 1, 1) translate3d(0, 0, 0)';
-          line1.style.opacity = '1';
-        }
-        if (line2) {
-          line2.style.transform = 'scale3d(1, 1, 1) translate3d(0, 0, 0)';
-          line2.style.opacity = '1';
-        }
         for (let i = 0; i < CTA_CHARS.length; i += 1) {
           const span = letterElsRef.current[i];
           if (!span) continue;
           if (span.textContent !== CTA_CHARS[i]) span.textContent = CTA_CHARS[i];
           const localT = Math.min(
-            Math.max((elapsed - CTA_LETTER_STAGGER[i]) / CTA_LETTER_SPAN_MS, 0),
+            Math.max((elapsed - i * CTA_TIMING.letterStaggerMs) / CTA_LETTER_SPAN_MS, 0),
             1
           );
           const e = easeInGraph(localT);
-          const sc = 0.35 + 0.65 * e;
-          const tx = CTA_LETTER_DIR_X[i] * (1 - e);
-          const ty = 18 * (1 - e);
-          span.style.transform = `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0) scale(${sc.toFixed(4)})`;
-          span.style.opacity = String(Math.min(1, localT * 1.55));
+          const ty = 110 * (1 - e);
+          const sy = 1 + 0.12 * (1 - e);
+          const op = Math.min(1, localT * 1.8);
+          span.style.transform = `translate3d(0, ${ty.toFixed(2)}%, 0) scaleY(${sy.toFixed(4)})`;
+          span.style.opacity = op.toFixed(3);
         }
       } else if (elapsed < holdEnd) {
         if (!holdApplied) {
@@ -327,9 +327,6 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
         }
       } else if (elapsed < outEnd) {
         holdApplied = false;
-        const p = Math.min((elapsed - holdEnd) / CTA_TIMING.outMs, 1);
-        const e = easeOutGraph(p);
-
         if (now - lastScrambleAt >= CTA_TIMING.scrambleTickMs) {
           lastScrambleAt = now;
           for (let i = 0; i < CTA_CHARS.length; i += 1) {
@@ -340,27 +337,27 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
           }
         }
 
-        const sx = (1 + 0.24 * e).toFixed(4);
-        const sy = (1 + 0.12 * e).toFixed(4);
-        const ty = (-8 * e).toFixed(2);
-        const op = String(Math.max(0, 1 - e));
-        if (line1) {
-          line1.style.transform = `scale3d(${sx}, ${sy}, 1) translate3d(0, ${ty}%, 0)`;
-          line1.style.opacity = op;
-        }
-        if (line2) {
-          line2.style.transform = `scale3d(${sx}, ${sy}, 1) translate3d(0, ${ty}%, 0)`;
-          line2.style.opacity = op;
+        for (let i = 0; i < CTA_CHARS.length; i += 1) {
+          const span = letterElsRef.current[i];
+          if (!span) continue;
+          const localOut = Math.min(
+            Math.max((elapsed - holdEnd - i * CTA_OUT_STAGGER_MS) / CTA_OUT_SPAN_MS, 0),
+            1
+          );
+          const e = easeOutGraph(localOut);
+          const ty = -40 * e;
+          const sc = 1 - 0.08 * e;
+          const op = Math.max(0, 1 - e);
+          span.style.transform = `translate3d(0, ${ty.toFixed(2)}%, 0) scale(${sc.toFixed(4)})`;
+          span.style.opacity = op.toFixed(3);
         }
       } else if (!pauseApplied) {
         pauseApplied = true;
-        if (line1) line1.style.opacity = '0';
-        if (line2) line2.style.opacity = '0';
         for (let i = 0; i < CTA_CHARS.length; i += 1) {
           const span = letterElsRef.current[i];
           if (!span) continue;
           span.textContent = CTA_CHARS[i];
-          span.style.transform = `translate3d(${CTA_LETTER_DIR_X[i]}px, 18px, 0) scale(0.35)`;
+          span.style.transform = 'translate3d(0, 110%, 0) scaleY(1.12)';
           span.style.opacity = '0';
         }
       }
@@ -377,11 +374,11 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
   }, [ctaInView, reducedMotion]);
 
   const animState = ctaInView ? 'running' : 'paused';
-  const footerAnimState = footerInView ? 'running' : 'paused';
+  const wordmarkActive = footerHasEntered && !reducedMotion;
 
   return (
     <>
-      {/* Dark Navy Final CTA with full-section perspective grid & 72 reactive particles */}
+      {/* Clean Dark Navy Final CTA: pure perspective grid + dense ambient particles (no green/teal glow behind text) */}
       <section
         ref={ctaSectionRef}
         className="relative w-full bg-[#07111c] text-white py-20 sm:py-28 px-5 sm:px-8 overflow-hidden"
@@ -397,12 +394,12 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
           }}
           className="pointer-events-none absolute inset-0 overflow-hidden"
         >
-          {/* Full-section subtle horizontal + radial hairlines so no edges feel bare */}
+          {/* Subtle horizontal hairlines across full section */}
           <div
             style={{
               backgroundImage:
-                'linear-gradient(to bottom, rgba(56, 189, 248, 0.06) 1px, transparent 1px), radial-gradient(circle at 50% 50%, rgba(56, 189, 248, 0.08) 0%, transparent 72%)',
-              backgroundSize: '100% 64px, 100% 100%',
+                'linear-gradient(to bottom, rgba(56, 189, 248, 0.05) 1px, transparent 1px)',
+              backgroundSize: '100% 64px',
             }}
             className="absolute inset-0"
           />
@@ -444,38 +441,24 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
             />
           </div>
 
-          {/* Independent ambient 72-particle canvas (decoupled from text loop) */}
+          {/* Independent ambient particle canvas (108 desktop / 64 mobile) */}
           <canvas
             ref={particleCanvasRef}
             className="absolute inset-0 w-full h-full"
           />
         </div>
 
-        {/* Ambient pulse glow behind MULAI (synced with 3.56s loop) */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 flex items-center justify-center"
-        >
-          <div
-            style={{ animationPlayState: animState }}
-            className="editorial-anim-cta-glow w-[380px] sm:w-[600px] h-[230px] sm:h-[310px] translate-y-4 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(56,189,248,0.22)_0%,rgba(14,165,233,0.09)_48%,transparent_74%)] will-change-[transform,opacity]"
-          />
-        </div>
-
         <div className="relative z-10 max-w-5xl mx-auto text-center space-y-8 sm:space-y-10">
           <h2
             aria-label="MARI MULAI"
-            className="font-cta-montserrat uppercase leading-[1.02] tracking-[0.04em] text-[clamp(3.15rem,11.5vw,6.85rem)] select-none flex flex-col items-center gap-1.5 sm:gap-2"
+            className="font-cta-montserrat uppercase font-extrabold leading-[0.98] tracking-[-0.02em] text-[clamp(3.1rem,12vw,6.75rem)] select-none flex flex-col items-center gap-1 sm:gap-1.5"
           >
             <span aria-hidden="true" className="block">
-              <span
-                ref={line1Ref}
-                className="inline-flex justify-center gap-[0.04em] will-change-[transform,opacity]"
-              >
+              <span className="inline-flex justify-center">
                 {CTA_LINE_1.map((ch, i) => (
                   <span
                     key={`1-${i}`}
-                    className="inline-flex justify-center py-[0.04em]"
+                    className="inline-flex justify-center overflow-hidden py-[0.04em] px-[0.015em]"
                   >
                     <span className="relative inline-grid place-items-center">
                       <span aria-hidden="true" className="invisible select-none">
@@ -495,14 +478,11 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
               </span>
             </span>
             <span aria-hidden="true" className="block">
-              <span
-                ref={line2Ref}
-                className="inline-flex justify-center gap-[0.04em] will-change-[transform,opacity]"
-              >
+              <span className="inline-flex justify-center">
                 {CTA_LINE_2.map((ch, i) => (
                   <span
                     key={`2-${i}`}
-                    className="inline-flex justify-center py-[0.04em]"
+                    className="inline-flex justify-center overflow-hidden py-[0.04em] px-[0.015em]"
                   >
                     <span className="relative inline-grid place-items-center">
                       <span aria-hidden="true" className="invisible select-none">
@@ -561,26 +541,33 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
           <div className="space-y-3">
             <div className="inline-flex items-baseline justify-center gap-2.5 whitespace-nowrap font-extrabold tracking-tight leading-none text-[clamp(2.2rem,8.5vw,5.25rem)] select-none">
               <span
-                style={{ animationDelay: '0ms', animationPlayState: footerAnimState }}
-                className="editorial-anim-footer-philia inline-block text-white will-change-[transform,opacity]"
+                className={`${
+                  footerHasEntered ? 'editorial-wordmark-philia-in' : 'opacity-0'
+                } inline-block text-white will-change-[transform,opacity]`}
               >
                 Philia
               </span>
               <span
-                style={{ animationDelay: '200ms', animationPlayState: footerAnimState }}
-                className="editorial-anim-footer-tracker inline-block will-change-[clip-path,opacity]"
+                className={`${
+                  footerHasEntered ? 'editorial-wordmark-tracker-in' : 'opacity-0'
+                } inline-block will-change-[clip-path,opacity]`}
               >
-                <span
-                  style={{ animationPlayState: footerAnimState }}
-                  className="editorial-tracker-shimmer-text inline-block"
-                >
-                  Tracker
-                </span>
+                {wordmarkActive ? (
+                  <span
+                    style={{ animationPlayState: footerInView ? 'running' : 'paused' }}
+                    className="editorial-tracker-shimmer-text inline-block"
+                  >
+                    Tracker
+                  </span>
+                ) : (
+                  <span className="text-sky-400 inline-block">Tracker</span>
+                )}
               </span>
             </div>
             <p
-              style={{ animationPlayState: footerAnimState }}
-              className="editorial-anim-footer-tagline text-sm sm:text-base font-medium text-slate-400 will-change-[transform,opacity]"
+              className={`${
+                footerHasEntered ? 'editorial-wordmark-tagline-in' : 'opacity-0'
+              } text-sm sm:text-base font-medium text-slate-400 will-change-[transform,opacity]`}
             >
               ruang immersion bahasa Jepang — konsisten tiap hari
             </p>
