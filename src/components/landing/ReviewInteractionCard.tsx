@@ -6,13 +6,15 @@ export interface RubySegment {
   rt?: string;
 }
 
+export type ReviewJlptCode = 'N1' | 'N2' | 'N3' | 'N4' | 'N5';
+
 export interface ReviewVocabEntry {
   id: string;
   kanji: string;
   furigana: string;
   arti: string;
   level: string;
-  jlptCode: 'N4' | 'N3' | 'N2';
+  jlptCode: ReviewJlptCode;
   kalimatContoh: string;
   furiganaKalimat: string;
   rubySegments: RubySegment[];
@@ -20,109 +22,31 @@ export interface ReviewVocabEntry {
   actionOutcome: 'again' | 'good';
 }
 
+// Strict N1 -> N2 -> N3 -> N4 -> N5 order (2 full passes = 10 entries)
 const REVIEW_VOCAB_DECK: ReadonlyArray<ReviewVocabEntry> = [
   {
-    id: 'yakusoku',
-    kanji: '約束',
-    furigana: 'やくそく',
-    arti: 'janji',
-    level: 'N4 · Tango N4',
-    jlptCode: 'N4',
-    kalimatContoh: '友達と約束を守った。',
-    furiganaKalimat: 'ともだちとやくそくをまもった。',
+    id: 'aimai',
+    kanji: '曖昧',
+    furigana: 'あいまい',
+    arti: 'ambigu / tidak jelas',
+    level: 'N1 · Tango N1',
+    jlptCode: 'N1',
+    kalimatContoh: '彼の返事は少し曖昧だった。',
+    furiganaKalimat: 'かれのへんじはすこしあいまいだった。',
     rubySegments: [
-      { text: '友達', rt: 'ともだち' },
-      { text: 'と' },
-      { text: '約束', rt: 'やくそく' },
-      { text: 'を' },
-      { text: '守', rt: 'まも' },
-      { text: 'った。' },
-    ],
-    terjemahan: 'Menepati janji dengan teman.',
-    actionOutcome: 'good',
-  },
-  {
-    id: 'kioku',
-    kanji: '記憶',
-    furigana: 'きおく',
-    arti: 'ingatan',
-    level: 'N3 · Tango N3',
-    jlptCode: 'N3',
-    kalimatContoh: '子供の頃の記憶が蘇る。',
-    furiganaKalimat: 'こどものころのきおくがよみがえる。',
-    rubySegments: [
-      { text: '子供', rt: 'こども' },
+      { text: '彼', rt: 'かれ' },
       { text: 'の' },
-      { text: '頃', rt: 'ころ' },
-      { text: 'の' },
-      { text: '記憶', rt: 'きおく' },
-      { text: 'が' },
-      { text: '蘇', rt: 'よみがえ' },
-      { text: 'る。' },
+      { text: '返', rt: 'へん' },
+      { text: '事', rt: 'じ' },
+      { text: 'は' },
+      { text: '少', rt: 'すこ' },
+      { text: 'し' },
+      { text: '曖', rt: 'あい' },
+      { text: '昧', rt: 'まい' },
+      { text: 'だった。' },
     ],
-    terjemahan: 'Ingatan masa kecil kembali muncul.',
-    actionOutcome: 'good',
-  },
-  {
-    id: 'mousugu',
-    kanji: 'もうすぐ',
-    furigana: '',
-    arti: 'segera, sebentar lagi',
-    level: 'N4 · Tango N4',
-    jlptCode: 'N4',
-    kalimatContoh: 'もうすぐ春がやって来る。',
-    furiganaKalimat: 'もうすぐはるがやってくる。',
-    rubySegments: [
-      { text: 'もうすぐ' },
-      { text: '春', rt: 'はる' },
-      { text: 'がやって' },
-      { text: '来', rt: 'く' },
-      { text: 'る。' },
-    ],
-    terjemahan: 'Sebentar lagi musim semi akan tiba.',
+    terjemahan: 'Jawabannya terdengar sedikit ambigu.',
     actionOutcome: 'again',
-  },
-  {
-    id: 'hahaoya',
-    kanji: '母親',
-    furigana: 'ははおや',
-    arti: 'ibu',
-    level: 'N3 · Tango N3',
-    jlptCode: 'N3',
-    kalimatContoh: '母親の手料理が一番好きだ。',
-    furiganaKalimat: 'ははおやのてりょうりがいちばんすきだ。',
-    rubySegments: [
-      { text: '母親', rt: 'ははおや' },
-      { text: 'の' },
-      { text: '手料理', rt: 'てりょうり' },
-      { text: 'が' },
-      { text: '一番', rt: 'いちばん' },
-      { text: '好', rt: 'す' },
-      { text: 'きだ。' },
-    ],
-    terjemahan: 'Masakan buatan ibu yang paling disuka.',
-    actionOutcome: 'good',
-  },
-  {
-    id: 'shuukan',
-    kanji: '習慣',
-    furigana: 'しゅうかん',
-    arti: 'kebiasaan',
-    level: 'N3 · Tango N3',
-    jlptCode: 'N3',
-    kalimatContoh: '毎朝読む習慣を身につけた。',
-    furiganaKalimat: 'まいあさよむしゅうかんをみにつけた。',
-    rubySegments: [
-      { text: '毎朝', rt: 'まいあさ' },
-      { text: '読', rt: 'よ' },
-      { text: 'む' },
-      { text: '習慣', rt: 'しゅうかん' },
-      { text: 'を' },
-      { text: '身', rt: 'み' },
-      { text: 'につけた。' },
-    ],
-    terjemahan: 'Membiasakan diri membaca setiap pagi.',
-    actionOutcome: 'good',
   },
   {
     id: 'funiki',
@@ -141,12 +65,106 @@ const REVIEW_VOCAB_DECK: ReadonlyArray<ReviewVocabEntry> = [
       { text: 'ち' },
       { text: '着', rt: 'つ' },
       { text: 'いた' },
-      { text: '雰囲気', rt: 'ふんいき' },
+      { text: '雰囲', rt: 'ふんい' },
+      { text: '気', rt: 'き' },
       { text: 'が' },
       { text: '好', rt: 'す' },
       { text: 'き。' },
     ],
     terjemahan: 'Suka suasana tenang di kafe ini.',
+    actionOutcome: 'good',
+  },
+  {
+    id: 'shuukan',
+    kanji: '習慣',
+    furigana: 'しゅうかん',
+    arti: 'kebiasaan',
+    level: 'N3 · Tango N3',
+    jlptCode: 'N3',
+    kalimatContoh: '毎朝読む習慣を身につけた。',
+    furiganaKalimat: 'まいあさよむしゅうかんをみにつけた。',
+    rubySegments: [
+      { text: '毎', rt: 'まい' },
+      { text: '朝', rt: 'あさ' },
+      { text: '読', rt: 'よ' },
+      { text: 'む' },
+      { text: '習', rt: 'しゅう' },
+      { text: '慣', rt: 'かん' },
+      { text: 'を' },
+      { text: '身', rt: 'み' },
+      { text: 'につけた。' },
+    ],
+    terjemahan: 'Membiasakan diri membaca setiap pagi.',
+    actionOutcome: 'good',
+  },
+  {
+    id: 'yakusoku',
+    kanji: '約束',
+    furigana: 'やくそく',
+    arti: 'janji',
+    level: 'N4 · Tango N4',
+    jlptCode: 'N4',
+    kalimatContoh: '友達と約束を守った。',
+    furiganaKalimat: 'ともだちとやくそくをまもった。',
+    rubySegments: [
+      { text: '友', rt: 'とも' },
+      { text: '達', rt: 'だち' },
+      { text: 'と' },
+      { text: '約', rt: 'やく' },
+      { text: '束', rt: 'そく' },
+      { text: 'を' },
+      { text: '守', rt: 'まも' },
+      { text: 'った。' },
+    ],
+    terjemahan: 'Menepati janji dengan teman.',
+    actionOutcome: 'good',
+  },
+  {
+    id: 'sensei',
+    kanji: '先生',
+    furigana: 'せんせい',
+    arti: 'guru',
+    level: 'N5 · Tango N5',
+    jlptCode: 'N5',
+    kalimatContoh: '先生に日本語を教えてもらう。',
+    furiganaKalimat: 'せんせいににほんごをおしえてもらう。',
+    rubySegments: [
+      { text: '先', rt: 'せん' },
+      { text: '生', rt: 'せい' },
+      { text: 'に' },
+      { text: '日', rt: 'に' },
+      { text: '本', rt: 'ほん' },
+      { text: '語', rt: 'ご' },
+      { text: 'を' },
+      { text: '教', rt: 'おし' },
+      { text: 'えてもらう。' },
+    ],
+    terjemahan: 'Belajar bahasa Jepang bersama guru.',
+    actionOutcome: 'good',
+  },
+  {
+    id: 'kencho',
+    kanji: '顕著',
+    furigana: 'けんちょ',
+    arti: 'mencolok / nyata',
+    level: 'N1 · Tango N1',
+    jlptCode: 'N1',
+    kalimatContoh: '努力の成果が顕著に表れた。',
+    furiganaKalimat: 'どりょくのせいかがけんちょにあらわれた。',
+    rubySegments: [
+      { text: '努', rt: 'ど' },
+      { text: '力', rt: 'りょく' },
+      { text: 'の' },
+      { text: '成', rt: 'せい' },
+      { text: '果', rt: 'か' },
+      { text: 'が' },
+      { text: '顕', rt: 'けん' },
+      { text: '著', rt: 'ちょ' },
+      { text: 'に' },
+      { text: '表', rt: 'あらわ' },
+      { text: 'れた。' },
+    ],
+    terjemahan: 'Hasil kerja keras terlihat sangat nyata.',
     actionOutcome: 'again',
   },
   {
@@ -159,15 +177,41 @@ const REVIEW_VOCAB_DECK: ReadonlyArray<ReviewVocabEntry> = [
     kalimatContoh: '留学する大きな決断をした。',
     furiganaKalimat: 'りゅうがくするおおきなけつだんをした。',
     rubySegments: [
-      { text: '留学', rt: 'りゅうがく' },
+      { text: '留', rt: 'りゅう' },
+      { text: '学', rt: 'がく' },
       { text: 'する' },
       { text: '大', rt: 'おお' },
       { text: 'きな' },
-      { text: '決断', rt: 'けつだん' },
+      { text: '決', rt: 'けつ' },
+      { text: '断', rt: 'だん' },
       { text: 'をした。' },
     ],
     terjemahan: 'Mengambil keputusan besar untuk kuliah di luar negeri.',
     actionOutcome: 'good',
+  },
+  {
+    id: 'kioku',
+    kanji: '記憶',
+    furigana: 'きおく',
+    arti: 'ingatan',
+    level: 'N3 · Tango N3',
+    jlptCode: 'N3',
+    kalimatContoh: '子供の頃の記憶が蘇る。',
+    furiganaKalimat: 'こどものころのきおくがよみがえる。',
+    rubySegments: [
+      { text: '子', rt: 'こ' },
+      { text: '供', rt: 'ども' },
+      { text: 'の' },
+      { text: '頃', rt: 'ころ' },
+      { text: 'の' },
+      { text: '記', rt: 'き' },
+      { text: '憶', rt: 'おく' },
+      { text: 'が' },
+      { text: '蘇', rt: 'よみがえ' },
+      { text: 'る。' },
+    ],
+    terjemahan: 'Ingatan masa kecil kembali muncul.',
+    actionOutcome: 'again',
   },
   {
     id: 'tsuzukeru',
@@ -179,20 +223,52 @@ const REVIEW_VOCAB_DECK: ReadonlyArray<ReviewVocabEntry> = [
     kalimatContoh: '毎日少しずつ続けることが大切。',
     furiganaKalimat: 'まいにちすこしずつつづけることがたいせつ。',
     rubySegments: [
-      { text: '毎日', rt: 'まいにち' },
+      { text: '毎', rt: 'まい' },
+      { text: '日', rt: 'にち' },
       { text: '少', rt: 'すこ' },
       { text: 'しずつ' },
       { text: '続', rt: 'つづ' },
       { text: 'けることが' },
-      { text: '大切', rt: 'たいせつ' },
+      { text: '大', rt: 'たい' },
+      { text: '切', rt: 'せつ' },
       { text: '。' },
     ],
     terjemahan: 'Penting untuk terus melanjutkan sedikit demi sedikit.',
     actionOutcome: 'good',
   },
+  {
+    id: 'mainichi',
+    kanji: '毎日',
+    furigana: 'まいにち',
+    arti: 'setiap hari',
+    level: 'N5 · Tango N5',
+    jlptCode: 'N5',
+    kalimatContoh: '毎日アニメを見て勉強する。',
+    furiganaKalimat: 'まいにちあにめをみてべんきょうする。',
+    rubySegments: [
+      { text: '毎', rt: 'まい' },
+      { text: '日', rt: 'にち' },
+      { text: 'アニメを' },
+      { text: '見', rt: 'み' },
+      { text: 'て' },
+      { text: '勉', rt: 'べん' },
+      { text: '強', rt: 'きょう' },
+      { text: 'する。' },
+    ],
+    terjemahan: 'Belajar setiap hari dengan menonton anime.',
+    actionOutcome: 'good',
+  },
 ];
 
 const WAVE_BAR_DELAYS = [0, 140, 260, 90, 320, 190, 410] as const;
+
+// 5.4s per-card motion graphic timeline
+const PHASE_PRESS_MS = 3350; // 62%
+const PHASE_EXIT_MS = 4220; // 78%
+const PHASE_SWAP_MS = 5400; // 100%
+const MANUAL_PAUSE_MS = 9000; // Pause auto-loop ~9s after user clicks
+
+type CardMotionPhase = 'active' | 'pressing' | 'exiting';
 
 export interface ReviewInteractionCardProps {
   visible?: boolean;
@@ -212,14 +288,17 @@ export function ReviewInteractionCard({
   className = '',
 }: ReviewInteractionCardProps) {
   const cardRef = useRef<HTMLElement>(null);
-  const pressTimerRef = useRef(0);
-  const advanceTimerRef = useRef(0);
+  const manualActionTimerRef = useRef(0);
+  const manualPauseTimerRef = useRef(0);
 
   const [inView, setInView] = useState(false);
+  const [hasEntered, setHasEntered] = useState(false);
   const [internalIndex, setInternalIndex] = useState(0);
+  const [phase, setPhase] = useState<CardMotionPhase>('active');
   const [pressingAction, setPressingAction] = useState<'again' | 'good' | null>(
     null
   );
+  const [manualPaused, setManualPaused] = useState(false);
   const [systemReducedMotion, setSystemReducedMotion] = useState(() =>
     typeof window !== 'undefined'
       ? Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
@@ -238,7 +317,11 @@ export function ReviewInteractionCard({
     const el = cardRef.current;
     if (!el) return;
     const io = new IntersectionObserver(
-      ([entry]) => setInView(Boolean(entry?.isIntersecting)),
+      ([entry]) => {
+        const isVis = Boolean(entry?.isIntersecting);
+        setInView(isVis);
+        if (isVis) setHasEntered(true);
+      },
       { threshold: 0.15 }
     );
     io.observe(el);
@@ -249,68 +332,136 @@ export function ReviewInteractionCard({
   const effectiveReducedMotion = reducedMotionOverride ?? systemReducedMotion;
   const isControlledIndex = activeIndexOverride !== undefined;
   const activeIndex =
-    ((activeIndexOverride ?? internalIndex) % REVIEW_VOCAB_DECK.length +
+    (((activeIndexOverride ?? internalIndex) % REVIEW_VOCAB_DECK.length) +
       REVIEW_VOCAB_DECK.length) %
     REVIEW_VOCAB_DECK.length;
   const activeItem = REVIEW_VOCAB_DECK[activeIndex];
-  const activeMotion = inView && isPlaying && !effectiveReducedMotion;
+  const nextItem =
+    REVIEW_VOCAB_DECK[(activeIndex + 1) % REVIEW_VOCAB_DECK.length];
 
-  const clearActionTimers = useCallback(() => {
-    if (pressTimerRef.current) {
-      window.clearTimeout(pressTimerRef.current);
-      pressTimerRef.current = 0;
+  const activeMotion = inView && isPlaying && !effectiveReducedMotion;
+  const autoLoopRunning = activeMotion && !manualPaused && !isControlledIndex;
+
+  const clearManualTimers = useCallback(() => {
+    if (manualActionTimerRef.current) {
+      window.clearTimeout(manualActionTimerRef.current);
+      manualActionTimerRef.current = 0;
     }
-    if (advanceTimerRef.current) {
-      window.clearTimeout(advanceTimerRef.current);
-      advanceTimerRef.current = 0;
+    if (manualPauseTimerRef.current) {
+      window.clearTimeout(manualPauseTimerRef.current);
+      manualPauseTimerRef.current = 0;
     }
   }, []);
 
   useEffect(() => {
-    return () => clearActionTimers();
-  }, [clearActionTimers]);
+    return () => clearManualTimers();
+  }, [clearManualTimers]);
 
-  // Automatic FSRS review -> sync bridge -> Tango stage cycle (pauses offscreen)
+  const scheduleManualResume = useCallback(() => {
+    if (manualPauseTimerRef.current) {
+      window.clearTimeout(manualPauseTimerRef.current);
+    }
+    setManualPaused(true);
+    manualPauseTimerRef.current = window.setTimeout(() => {
+      manualPauseTimerRef.current = 0;
+      setManualPaused(false);
+    }, MANUAL_PAUSE_MS);
+  }, []);
+
+  // 5.4s continuous auto-loop: active -> simulated rating press + card toss -> exit -> swap
   useEffect(() => {
-    if (!activeMotion || isControlledIndex) return;
+    if (!autoLoopRunning) return;
 
-    const pressTimeout = window.setTimeout(() => {
+    const pressTimer = window.setTimeout(() => {
+      setPhase('pressing');
       setPressingAction(activeItem.actionOutcome);
-    }, 2900);
+    }, PHASE_PRESS_MS);
 
-    const nextTimeout = window.setTimeout(() => {
+    const exitTimer = window.setTimeout(() => {
+      setPhase('exiting');
+    }, PHASE_EXIT_MS);
+
+    const swapTimer = window.setTimeout(() => {
       setPressingAction(null);
+      setPhase('active');
       setInternalIndex((prev) => (prev + 1) % REVIEW_VOCAB_DECK.length);
-    }, 3400);
+    }, PHASE_SWAP_MS);
 
     return () => {
-      window.clearTimeout(pressTimeout);
-      window.clearTimeout(nextTimeout);
+      window.clearTimeout(pressTimer);
+      window.clearTimeout(exitTimer);
+      window.clearTimeout(swapTimer);
     };
-  }, [activeMotion, isControlledIndex, activeIndex, activeItem.actionOutcome]);
+  }, [autoLoopRunning, activeIndex, activeItem.actionOutcome]);
 
   const handleManualAction = (action: 'again' | 'good') => {
-    clearActionTimers();
-    setPressingAction(action);
-    pressTimerRef.current = window.setTimeout(() => {
+    if (manualActionTimerRef.current) {
+      window.clearTimeout(manualActionTimerRef.current);
+      manualActionTimerRef.current = 0;
+    }
+    scheduleManualResume();
+
+    if (effectiveReducedMotion) {
       setPressingAction(null);
-      pressTimerRef.current = 0;
+      setPhase('active');
       if (onStepNext) {
         onStepNext();
       } else {
         setInternalIndex((prev) => (prev + 1) % REVIEW_VOCAB_DECK.length);
       }
-    }, effectiveReducedMotion ? 0 : 240);
+      return;
+    }
+
+    setPressingAction(action);
+    setPhase('pressing');
+    manualActionTimerRef.current = window.setTimeout(() => {
+      setPhase('exiting');
+      manualActionTimerRef.current = window.setTimeout(() => {
+        manualActionTimerRef.current = 0;
+        setPressingAction(null);
+        setPhase('active');
+        if (onStepNext) {
+          onStepNext();
+        } else {
+          setInternalIndex((prev) => (prev + 1) % REVIEW_VOCAB_DECK.length);
+        }
+      }, 220);
+    }, 340);
   };
 
-  const frontTiltClass =
-    pressingAction === 'again'
-      ? '-rotate-[1.8deg] -translate-x-1'
-      : pressingAction === 'good'
-        ? 'rotate-[1.8deg] translate-x-1'
-        : 'rotate-0 translate-x-0';
+  const handleSelectDot = (targetIdx: number) => {
+    if (targetIdx === activeIndex) return;
+    if (manualActionTimerRef.current) {
+      window.clearTimeout(manualActionTimerRef.current);
+      manualActionTimerRef.current = 0;
+    }
+    scheduleManualResume();
+    setPressingAction(null);
+
+    if (effectiveReducedMotion) {
+      setPhase('active');
+      setInternalIndex(targetIdx);
+      return;
+    }
+
+    setPhase('exiting');
+    manualActionTimerRef.current = window.setTimeout(() => {
+      manualActionTimerRef.current = 0;
+      setPhase('active');
+      setInternalIndex(targetIdx);
+    }, 200);
+  };
+
+  const isTossing = phase === 'pressing' || phase === 'exiting';
+  const tossClass =
+    !effectiveReducedMotion && isTossing && pressingAction === 'good'
+      ? 'editorial-review-toss-good'
+      : !effectiveReducedMotion && isTossing && pressingAction === 'again'
+        ? 'editorial-review-toss-again'
+        : '';
 
   const animState = activeMotion ? 'running' : 'paused';
+  const stageRevealed = hasEntered || effectiveReducedMotion;
 
   return (
     <article
@@ -322,21 +473,40 @@ export function ReviewInteractionCard({
     >
       {/* Interactive 3-part stage: FSRS Stack -> Sync Bridge -> Tango/Reader Stage */}
       <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,0.88fr)_auto_minmax(0,1.32fr)] gap-3 sm:gap-2.5 items-center min-w-0">
-        {/* 1. Left: FSRS Card Stack (Again & Good) */}
-        <div className="relative pt-1 pb-2.5 min-w-0">
-          {/* Depth cards behind active card */}
+        {/* 1. Left: FSRS Card Stack (stagger 0ms) */}
+        <div
+          style={{ transitionDelay: '0ms' }}
+          className={`relative pt-1 pb-2.5 min-w-0 transition-[transform,opacity] duration-[520ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none will-change-[transform,opacity] ${
+            stageRevealed ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-3.5'
+          }`}
+        >
+          {/* Deepest backing silhouette */}
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-x-3 bottom-0 top-3 rounded-2xl bg-[#081320] border border-sky-400/12 scale-[0.94] translate-y-1.5"
           />
+          {/* Next-up card behind active card (rises smoothly during toss) */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-1.5 bottom-1 top-2 rounded-2xl bg-[#091525] border border-sky-400/18 scale-[0.97] translate-y-1"
-          />
+            className={`pointer-events-none absolute inset-x-1.5 bottom-1 top-2 rounded-2xl bg-[#091525] border border-sky-400/20 flex flex-col items-center justify-center transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none will-change-transform ${
+              isTossing ? 'scale-100 translate-y-0 opacity-95' : 'scale-[0.97] translate-y-1 opacity-75'
+            }`}
+          >
+            <span className="text-[10px] font-semibold text-sky-300/60">
+              FSRS · {nextItem.jlptCode}
+            </span>
+            <span
+              lang="ja"
+              className="text-base font-bold text-slate-300/75 mt-1 [font-family:'Noto_Sans_JP',sans-serif]"
+            >
+              {nextItem.kanji}
+            </span>
+          </div>
 
           {/* Active synced FSRS review card */}
           <div
-            className={`relative z-10 rounded-2xl bg-[#0b1623] border border-sky-400/25 p-3.5 space-y-3 transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none will-change-transform ${frontTiltClass}`}
+            key={`fsrs-${activeItem.id}`}
+            className={`relative z-10 rounded-2xl bg-[#0b1623] border border-sky-400/25 p-3.5 space-y-3 will-change-[transform,opacity] ${tossClass}`}
           >
             <div className="flex items-center justify-between gap-2 text-[10px] font-semibold">
               <span className="text-sky-300/90 uppercase tracking-wider truncate">
@@ -366,9 +536,9 @@ export function ReviewInteractionCard({
               <button
                 type="button"
                 onClick={() => handleManualAction('again')}
-                className={`py-1.5 px-2 rounded-lg border text-[11px] font-semibold transition-[transform,background-color,border-color] duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300 ${
+                className={`py-1.5 px-2 rounded-lg border text-[11px] font-semibold transition-[transform,background-color,border-color,box-shadow] duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300 ${
                   pressingAction === 'again'
-                    ? 'scale-[0.94] bg-amber-500/25 border-amber-400/55 text-amber-100'
+                    ? 'scale-[0.94] bg-amber-500/25 border-amber-400/70 text-amber-100 ring-2 ring-amber-400/45 shadow-[0_0_12px_rgba(251,191,36,0.28)]'
                     : 'bg-amber-500/12 border-amber-400/30 text-amber-200 hover:bg-amber-500/20 hover:border-amber-400/45'
                 }`}
               >
@@ -377,9 +547,9 @@ export function ReviewInteractionCard({
               <button
                 type="button"
                 onClick={() => handleManualAction('good')}
-                className={`py-1.5 px-2 rounded-lg border text-[11px] font-semibold transition-[transform,background-color,border-color] duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300 ${
+                className={`py-1.5 px-2 rounded-lg border text-[11px] font-semibold transition-[transform,background-color,border-color,box-shadow] duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300 ${
                   pressingAction === 'good'
-                    ? 'scale-[0.94] bg-sky-500/30 border-sky-400/65 text-white'
+                    ? 'scale-[0.94] bg-sky-500/30 border-sky-400/75 text-white ring-2 ring-sky-400/50 shadow-[0_0_12px_rgba(56,189,248,0.32)]'
                     : 'bg-sky-500/15 border-sky-400/35 text-sky-200 hover:bg-sky-500/25 hover:border-sky-400/55'
                 }`}
               >
@@ -389,10 +559,13 @@ export function ReviewInteractionCard({
           </div>
         </div>
 
-        {/* 2. Middle: Sync Bridge Connector */}
+        {/* 2. Middle: Sync Bridge Connector (stagger 80ms) */}
         <div
           aria-hidden="true"
-          className="hidden sm:flex items-center justify-center shrink-0"
+          style={{ transitionDelay: '80ms' }}
+          className={`hidden sm:flex items-center justify-center shrink-0 transition-[transform,opacity] duration-[520ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
+            stageRevealed ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-3.5'
+          }`}
         >
           <div className="relative w-9 h-px bg-gradient-to-r from-sky-400/20 via-sky-400/55 to-sky-400/20">
             <span
@@ -403,7 +576,10 @@ export function ReviewInteractionCard({
         </div>
         <div
           aria-hidden="true"
-          className="flex sm:hidden items-center justify-center"
+          style={{ transitionDelay: '80ms' }}
+          className={`flex sm:hidden items-center justify-center transition-[transform,opacity] duration-[520ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
+            stageRevealed ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-3.5'
+          }`}
         >
           <div className="relative h-6 w-px bg-gradient-to-b from-sky-400/20 via-sky-400/55 to-sky-400/20">
             <span
@@ -413,96 +589,121 @@ export function ReviewInteractionCard({
           </div>
         </div>
 
-        {/* 3. Right: Tango / Reader Stage */}
-        <div className="rounded-2xl bg-[#0b1623] border border-sky-400/20 p-3.5 sm:p-4 space-y-2.5 min-w-0 overflow-hidden">
-          {/* Header level pill + 8 uniform rotation dots */}
+        {/* 3. Right: Tango / Reader Stage (stagger 160ms) */}
+        <div
+          style={{ transitionDelay: '160ms' }}
+          className={`rounded-2xl bg-[#0b1623] border border-sky-400/20 p-3.5 sm:p-4 space-y-2.5 min-w-0 overflow-hidden transition-[transform,opacity] duration-[520ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none will-change-[transform,opacity] ${
+            stageRevealed ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-3.5'
+          }`}
+        >
+          {/* Header level pill + 10 clickable dot indicators */}
           <div className="flex items-center justify-between gap-2 min-w-0">
             <span className="inline-flex items-center gap-1 bg-sky-500/12 border border-sky-400/25 text-sky-300 text-[10px] font-semibold px-2.5 py-0.5 rounded-full whitespace-nowrap shrink-0">
               {activeItem.level}
             </span>
             <div
-              aria-hidden="true"
+              role="tablist"
+              aria-label="Pilih kosakata N1 sampai N5"
               className="flex items-center gap-1 shrink-0"
             >
-              {REVIEW_VOCAB_DECK.map((entry, idx) => (
+              {REVIEW_VOCAB_DECK.map((entry, idx) => {
+                const isActive = idx === activeIndex;
+                return (
+                  <button
+                    key={entry.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    aria-label={`${entry.jlptCode} ${entry.kanji}`}
+                    onClick={() => handleSelectDot(idx)}
+                    className="p-0.5 rounded-full cursor-pointer focus-visible:outline-2 focus-visible:outline-sky-300"
+                  >
+                    <span
+                      className={`block w-1.5 h-1.5 rounded-full transition-colors duration-200 ${
+                        isActive ? 'bg-sky-400' : 'bg-slate-600/60 hover:bg-slate-400'
+                      }`}
+                    />
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Animated stage content wrapper (exits smoothly on swap) */}
+          <div
+            className={`space-y-2.5 will-change-[transform,opacity] ${
+              !effectiveReducedMotion && phase === 'exiting'
+                ? 'editorial-review-stage-out'
+                : ''
+            }`}
+          >
+            {/* Center Furigana + Kanji/Kana + Short Meaning */}
+            <div
+              key={`word-${activeItem.id}`}
+              className={`min-h-[72px] flex flex-col items-center justify-center text-center will-change-[transform,opacity] ${
+                effectiveReducedMotion ? '' : 'editorial-review-word-in'
+              }`}
+            >
+              <span
+                lang="ja"
+                className="h-4 text-[11px] font-medium text-sky-300/90 leading-none [font-family:'Noto_Sans_JP',sans-serif]"
+              >
+                {activeItem.furigana}
+              </span>
+              <div
+                lang="ja"
+                className="text-2xl sm:text-[1.7rem] font-bold text-white leading-tight [font-family:'Noto_Sans_JP',sans-serif]"
+              >
+                {activeItem.kanji}
+              </div>
+              <div className="text-xs font-semibold text-sky-300 mt-0.5">
+                {activeItem.arti}
+              </div>
+            </div>
+
+            {/* Mini pulsing waveform */}
+            <div
+              aria-hidden="true"
+              className="flex items-center justify-center gap-1 h-4"
+            >
+              {WAVE_BAR_DELAYS.map((delay, idx) => (
                 <span
-                  key={entry.id}
-                  className={`w-1.5 h-1.5 rounded-full transition-colors duration-200 ${
-                    idx === activeIndex ? 'bg-sky-400' : 'bg-slate-600/60'
-                  }`}
+                  key={idx}
+                  style={{
+                    animationDelay: `${delay}ms`,
+                    animationPlayState: animState,
+                  }}
+                  className="editorial-anim-wave-bar w-[2.5px] h-full rounded-full bg-sky-400/75 origin-center will-change-[transform,opacity]"
                 />
               ))}
             </div>
-          </div>
 
-          {/* Center Furigana + Kanji/Kana + Short Meaning */}
-          <div
-            key={`word-${activeItem.id}`}
-            className={`min-h-[72px] flex flex-col items-center justify-center text-center will-change-[transform,opacity] ${
-              effectiveReducedMotion ? '' : 'editorial-review-word-in'
-            }`}
-          >
-            <span
-              lang="ja"
-              className="h-4 text-[11px] font-medium text-sky-300/90 leading-none [font-family:'Noto_Sans_JP',sans-serif]"
-            >
-              {activeItem.furigana}
-            </span>
+            {/* Example sentence box with tidy centered ruby furigana + Indonesian translation */}
             <div
-              lang="ja"
-              className="text-2xl sm:text-[1.7rem] font-bold text-white leading-tight [font-family:'Noto_Sans_JP',sans-serif]"
+              key={`sentence-${activeItem.id}`}
+              className={`rounded-xl bg-[#07111c]/90 border border-sky-400/15 px-3 py-2 min-h-[88px] flex flex-col justify-center will-change-[transform,opacity] ${
+                effectiveReducedMotion ? '' : 'editorial-review-sentence-in'
+              }`}
             >
-              {activeItem.kanji}
+              <p
+                lang="ja"
+                className="review-ruby text-[12px] text-slate-100 [font-family:'Noto_Sans_JP',sans-serif]"
+              >
+                {activeItem.rubySegments.map((seg, i) =>
+                  seg.rt ? (
+                    <ruby key={i}>
+                      {seg.text}
+                      <rt className="select-none">{seg.rt}</rt>
+                    </ruby>
+                  ) : (
+                    <span key={i}>{seg.text}</span>
+                  )
+                )}
+              </p>
+              <p className="text-[11px] font-medium text-slate-400 leading-snug mt-0.5 line-clamp-2">
+                {activeItem.terjemahan}
+              </p>
             </div>
-            <div className="text-xs font-semibold text-sky-300 mt-0.5">
-              {activeItem.arti}
-            </div>
-          </div>
-
-          {/* Mini pulsing waveform */}
-          <div
-            aria-hidden="true"
-            className="flex items-center justify-center gap-1 h-4"
-          >
-            {WAVE_BAR_DELAYS.map((delay, idx) => (
-              <span
-                key={idx}
-                style={{
-                  animationDelay: `${delay}ms`,
-                  animationPlayState: animState,
-                }}
-                className="editorial-anim-wave-bar w-[2.5px] h-full rounded-full bg-sky-400/75 origin-center will-change-[transform,opacity]"
-              />
-            ))}
-          </div>
-
-          {/* Example sentence box with thin ruby furigana + Indonesian translation */}
-          <div
-            key={`sentence-${activeItem.id}`}
-            className={`rounded-xl bg-[#07111c]/90 border border-sky-400/15 px-3 py-2.5 min-h-[86px] flex flex-col justify-center will-change-[transform,opacity] ${
-              effectiveReducedMotion ? '' : 'editorial-review-sentence-in'
-            }`}
-          >
-            <p
-              lang="ja"
-              className="text-[12px] leading-relaxed text-slate-100 [font-family:'Noto_Sans_JP',sans-serif]"
-            >
-              {activeItem.rubySegments.map((seg, i) =>
-                seg.rt ? (
-                  <ruby key={i} className="ruby-align-center">
-                    {seg.text}
-                    <rt className="text-[9px] font-normal text-sky-300/80 select-none">
-                      {seg.rt}
-                    </rt>
-                  </ruby>
-                ) : (
-                  <span key={i}>{seg.text}</span>
-                )
-              )}
-            </p>
-            <p className="text-[11px] font-medium text-slate-400 leading-snug mt-0.5 line-clamp-2">
-              {activeItem.terjemahan}
-            </p>
           </div>
         </div>
       </div>

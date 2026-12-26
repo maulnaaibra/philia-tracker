@@ -60,7 +60,7 @@ export function FloatingAudioControl() {
         className={`mb-2 w-[264px] max-w-[calc(100vw-2rem)] rounded-2xl bg-[#0b1623]/95 border border-sky-400/25 shadow-[inset_0_1px_0_rgba(125,211,252,0.12),0_16px_36px_rgba(2,10,20,0.65)] p-3 space-y-2.5 text-white transition-[opacity,transform] duration-200 ease-out motion-reduce:transition-none ${
           isExpanded
             ? 'opacity-100 translate-y-0 pointer-events-auto'
-            : 'opacity-0 translate-y-2 pointer-events-none absolute bottom-full right-0'
+            : 'opacity-0 pointer-events-none fixed -left-[9999px] top-0'
         }`}
       >
         <div className="flex items-center justify-between gap-2 min-w-0">
