@@ -134,6 +134,8 @@ const ID: Dict = {
   'landing.heroLine1': 'Ukur Konsistensi & Progres',
   'landing.heroLine2': 'Immersion Bahasamu',
   'landing.cta': 'Lanjutkan Progres Saya',
+  'landing.heroPrimaryCta': 'Mulai Tracking',
+  'landing.accountSwitch': 'Akun & Ganti Login',
   'landing.login': 'Login / Daftar',
 
   'landing.heroDesc':
@@ -303,6 +305,8 @@ const EN: Dict = {
   'landing.heroLine1': 'Measure Consistency & Progress',
   'landing.heroLine2': 'of Your Language Immersion',
   'landing.cta': 'Continue My Progress',
+  'landing.heroPrimaryCta': 'Start Tracking',
+  'landing.accountSwitch': 'Account & Switch Login',
   'landing.login': 'Log In / Sign Up',
 
   'landing.heroDesc':
@@ -472,6 +476,8 @@ const JA: Dict = {
   'landing.heroLine1': '継続性と進捗を測定する',
   'landing.heroLine2': 'あなたの言語イマージョン',
   'landing.cta': '学習を続ける',
+  'landing.heroPrimaryCta': '記録を始める',
+  'landing.accountSwitch': 'アカウント・ログイン切替',
   'landing.login': 'ログイン / 登録',
 
   'landing.heroDesc':

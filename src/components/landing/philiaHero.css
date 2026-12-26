@@ -1,0 +1,292 @@
+.ph {
+  --ph-bg: var(--app-bg-base, #07111c);
+  --ph-accent: var(--app-accent-primary, #38bdf8);
+  --ph-accent-rgb: var(--app-accent-rgb, 56, 189, 248);
+  --ph-accent-light: var(--app-accent-light, #7dd3fc);
+  --ph-accent-contrast: var(--app-accent-contrast, #06131f);
+  --ph-text: var(--app-ink-primary, #ffffff);
+  --ph-text-muted: var(--app-ink-secondary, #b9c8d6);
+  --ph-pill-bg: rgba(var(--app-card-rgb, 11, 27, 43), 0.93);
+  --ph-pill-border: rgba(var(--app-accent-rgb, 56, 189, 248), 0.28);
+  --ph-pill-shadow: rgba(0, 0, 0, 0.4);
+  --ph-btn-border: rgba(var(--app-border-rgb, 148, 179, 214), 0.32);
+  --ph-radial-alpha: 0.24;
+  --ph-bg-glow-alpha: 0.22;
+
+  position: relative;
+  box-sizing: border-box;
+  min-height: calc(100dvh - 4rem);
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  align-items: center;
+  gap: 24px;
+  padding: 40px 5vw;
+  background-color: var(--ph-bg);
+  background-image: radial-gradient(
+    circle at 74% 50%,
+    rgba(var(--ph-accent-rgb), var(--ph-radial-alpha)),
+    var(--ph-bg) 55%
+  );
+  color: var(--ph-text);
+  font-family: 'Plus Jakarta Sans', 'Noto Sans JP', system-ui, sans-serif;
+  font-weight: 500;
+  overflow: clip;
+}
+
+html[data-theme='light'] .ph {
+  --ph-bg: var(--app-bg-base, #f8fafc);
+  --ph-accent: var(--app-accent-primary, #0ea5e9);
+  --ph-accent-rgb: var(--app-accent-rgb, 14, 165, 233);
+  --ph-accent-light: var(--app-accent-grad-from, #38bdf8);
+  --ph-accent-contrast: var(--app-accent-contrast, #ffffff);
+  --ph-text: var(--app-ink-primary, #0f172a);
+  --ph-text-muted: var(--app-ink-secondary, #475569);
+  --ph-pill-bg: rgba(var(--app-card-rgb, 255, 255, 255), 0.93);
+  --ph-pill-border: rgba(var(--app-accent-rgb, 14, 165, 233), 0.3);
+  --ph-pill-shadow: rgba(15, 23, 42, 0.12);
+  --ph-btn-border: rgba(var(--app-border-rgb, 148, 163, 184), 0.45);
+  --ph-radial-alpha: 0.16;
+  --ph-bg-glow-alpha: 0.14;
+}
+
+html[data-theme='light'][data-bg-preset='sakura-mist'] .ph {
+  --ph-bg: var(--app-bg-base, #fff5f7);
+}
+
+html[data-theme='light'][data-bg-preset='sky-breeze'] .ph {
+  --ph-bg: var(--app-bg-base, #f0f9ff);
+}
+
+html[data-theme='light'][data-bg-preset='warm-cream'] .ph {
+  --ph-bg: var(--app-bg-base, #fffaf5);
+}
+
+.ph * {
+  box-sizing: border-box;
+}
+
+.ph-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.ph-text {
+  position: relative;
+  z-index: 2;
+  container-type: inline-size;
+  min-width: 0;
+}
+
+.ph-text > *,
+.ph h1 span {
+  opacity: 0;
+  animation: ph-in 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.ph-badge {
+  display: inline-block;
+  padding: 8px 16px;
+  border: 1px solid rgba(var(--ph-accent-rgb), 0.35);
+  background: rgba(var(--ph-accent-rgb), 0.08);
+  border-radius: 99px;
+  color: var(--ph-accent);
+  font-size: clamp(11px, 2.4cqw, 14px);
+  font-weight: 700;
+}
+
+.ph h1 {
+  margin: 22px 0;
+  font-weight: 800;
+  font-size: 7cqw;
+  line-height: 1.18;
+  letter-spacing: -0.035em;
+  opacity: 1 !important;
+  animation: none !important;
+}
+
+.ph h1 span {
+  display: block;
+  white-space: nowrap;
+  animation-delay: 0.2s;
+}
+
+.ph h1 span + span {
+  color: var(--ph-accent);
+  font-size: 1.22em;
+  animation-delay: 0.35s;
+}
+
+.ph[data-lang='en'] h1 span + span {
+  font-size: 0.92em;
+}
+
+.ph[data-lang='ja'] h1 span + span {
+  font-size: 1.02em;
+}
+
+.ph p {
+  max-width: 34em;
+  color: var(--ph-text-muted);
+  line-height: 1.7;
+  font-size: clamp(14px, 2.6cqw, 19px);
+  animation-delay: 0.55s;
+}
+
+.ph-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 28px;
+  animation-delay: 0.7s;
+}
+
+.ph-btns button,
+.ph-btns a {
+  padding: 16px 28px;
+  border-radius: 99px;
+  font-weight: 800;
+  text-decoration: none;
+  color: var(--ph-text);
+  background: transparent;
+  border: 1px solid var(--ph-btn-border);
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 15px;
+  line-height: 1.2;
+  transition:
+    transform 0.3s,
+    background-color 0.2s,
+    border-color 0.2s;
+}
+
+.ph-btns > :first-child {
+  background: var(--ph-accent);
+  border-color: var(--ph-accent);
+  color: var(--ph-accent-contrast);
+}
+
+.ph-btns > :hover {
+  transform: translateY(-3px);
+}
+
+@keyframes ph-in {
+  from {
+    opacity: 0;
+    transform: translateY(26px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.ph-orbit {
+  touch-action: pan-y;
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  max-width: 760px;
+  justify-self: center;
+  z-index: 1;
+}
+
+.ph-stage {
+  transform-style: preserve-3d;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 760px;
+  height: 760px;
+  margin: -380px;
+}
+
+.ph-stage canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.ph-logo,
+.ph-pill {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  will-change: transform, opacity;
+  opacity: 0;
+}
+
+.ph-logo {
+  width: 118px;
+  filter: drop-shadow(0 0 18px rgba(var(--ph-accent-rgb), 0.6));
+}
+
+.ph-logo img {
+  display: block;
+  width: 100%;
+}
+
+.ph-logo i {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+      115deg,
+      transparent 38%,
+      rgba(255, 255, 255, 0.8) 50%,
+      transparent 62%
+    )
+    no-repeat;
+  background-size: 300% 100%;
+  -webkit-mask: var(--logo) center / 100% 100%;
+  mask: var(--logo) center / 100% 100%;
+  animation: ph-shine 2.8s ease-in-out infinite;
+}
+
+@keyframes ph-shine {
+  0% {
+    background-position: 130% 0;
+  }
+  55%,
+  100% {
+    background-position: -30% 0;
+  }
+}
+
+.ph-pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 17px;
+  border-radius: 99px;
+  border: 1px solid var(--ph-pill-border);
+  background: var(--ph-pill-bg);
+  color: var(--ph-text);
+  font-size: 14px;
+  white-space: nowrap;
+  box-shadow: 0 8px 24px var(--ph-pill-shadow);
+}
+
+.ph-pill svg {
+  width: 16px;
+  height: 16px;
+  color: var(--ph-accent);
+  flex-shrink: 0;
+}
+
+@media (max-width: 900px) {
+  .ph {
+    grid-template-columns: 1fr;
+    min-height: auto;
+    padding: 32px 20px 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ph * {
+    animation: none !important;
+    opacity: 1;
+  }
+}
