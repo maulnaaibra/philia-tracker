@@ -43,22 +43,37 @@ export function EditorialHero({
       <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-8 grid lg:grid-cols-12 gap-8 lg:gap-10 items-center">
         {/* Left column */}
         <div className="lg:col-span-6 space-y-5 sm:space-y-6 text-center lg:text-left">
-          <div className="inline-flex items-center gap-2 whitespace-nowrap px-3 py-1.5 rounded-full bg-sky-500/10 border border-sky-400/25 text-sky-300 text-[11px] font-semibold">
+          <div
+            style={{ animationDelay: '0ms' }}
+            className="editorial-anim-hero-enter inline-flex items-center justify-center gap-2 max-w-full px-3 py-1.5 rounded-full bg-sky-500/10 border border-sky-400/25 text-sky-300 text-[10.5px] sm:text-[11px] font-semibold leading-tight will-change-[transform,opacity]"
+          >
             <Sparkles className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-            <span>Platform Immersion · JLPT N5–N1</span>
+            <span>Platform Pelacakan &amp; Analitik Immersion Bahasa</span>
           </div>
 
-          <h1 className="font-display uppercase leading-[0.94] tracking-[0.01em] text-[clamp(3rem,10vw,5.4rem)]">
-            <span className="block text-white">CATAT</span>
-            <span className="block text-sky-400">IMMERSION</span>
-            <span className="block text-white">LEBIH KONSISTEN.</span>
+          <h1
+            style={{ animationDelay: '90ms' }}
+            className="editorial-anim-hero-enter font-display leading-[0.98] tracking-[0.02em] text-[clamp(2.15rem,8.5vw,4.25rem)] lg:text-[clamp(2.9rem,4.5vw,4.65rem)] will-change-[transform,opacity]"
+          >
+            <span className="block text-white">Ukur Konsistensi &amp;</span>
+            <span className="block">
+              <span className="text-white">Progres</span>{' '}
+              <span className="text-sky-400">Immersion</span>
+            </span>
+            <span className="block text-sky-400">Bahasamu</span>
           </h1>
 
-          <p className="text-sm sm:text-base lg:text-lg text-slate-300 font-medium leading-relaxed max-w-md mx-auto lg:mx-0">
-            Pantau jam baca novel, sesi dengar anime &amp; podcast, ulasan Anki SRS, dan progres JLPT N5–N1 dalam satu ruang kerja ringan.
+          <p
+            style={{ animationDelay: '190ms' }}
+            className="editorial-anim-hero-enter text-sm sm:text-base lg:text-lg text-slate-300 font-medium leading-relaxed max-w-md mx-auto lg:mx-0 will-change-[transform,opacity]"
+          >
+            Catat setiap sesi menonton anime, membaca novel, manga, visual novel, podcast, hingga review Anki dalam satu dashboard modern.
           </p>
 
-          <div className="flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-3 pt-1">
+          <div
+            style={{ animationDelay: '280ms' }}
+            className="editorial-anim-hero-enter flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-3 pt-1 will-change-[transform,opacity]"
+          >
             <button
               type="button"
               onClick={onOpenDashboard}

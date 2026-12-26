@@ -14,8 +14,10 @@ export interface CuratedMediaItem {
   suggestedMinutes: number;
 }
 
+export type JlptMilestoneCode = 'N1' | 'N2' | 'N3' | 'N4' | 'N5';
+
 export interface JlptMilestoneTarget {
-  code: 'N4' | 'N3' | 'N2' | 'N1';
+  code: JlptMilestoneCode;
   label: string;
   subtitle: string;
   hours: number;
@@ -75,10 +77,11 @@ export interface CommunityFeedItem {
 }
 
 export const JLPT_MILESTONES: JlptMilestoneTarget[] = [
-  { code: 'N4', label: 'JLPT N4 · 400 Jam', subtitle: 'Dasar Sehari-hari', hours: 400 },
-  { code: 'N3', label: 'JLPT N3 · 950 Jam', subtitle: 'Percakapan & Manga Ringan', hours: 950 },
-  { code: 'N2', label: 'JLPT N2 · 1.600 Jam', subtitle: 'Lancar Anime & Novel', hours: 1600 },
   { code: 'N1', label: 'JLPT N1 · 2.600 Jam', subtitle: 'Pemahaman Native', hours: 2600 },
+  { code: 'N2', label: 'JLPT N2 · 1.600 Jam', subtitle: 'Lancar Anime & Novel', hours: 1600 },
+  { code: 'N3', label: 'JLPT N3 · 950 Jam', subtitle: 'Percakapan & Manga', hours: 950 },
+  { code: 'N4', label: 'JLPT N4 · 400 Jam', subtitle: 'Dasar Sehari-hari', hours: 400 },
+  { code: 'N5', label: 'JLPT N5 · 150 Jam', subtitle: 'Fondasi Awal', hours: 150 },
 ];
 
 export const CURATED_MEDIA_CATALOG: CuratedMediaItem[] = [

@@ -902,6 +902,11 @@ html[data-theme="dark"] #root footer[data-editorial-footer="true"] {
   100% { transform: translate3d(0, 0, 0); opacity: 1; }
 }
 
+@keyframes editorial-hero-enter {
+  0% { transform: translate3d(0, 14px, 0); opacity: 0; }
+  100% { transform: translate3d(0, 0, 0); opacity: 1; }
+}
+
 .editorial-calc-settle {
   animation: editorial-calc-settle 340ms cubic-bezier(0.19, 1, 0.22, 1) both;
 }
@@ -929,6 +934,7 @@ html[data-theme="dark"] #root footer[data-editorial-footer="true"] {
   .editorial-anim-cta-shimmer-once,
   .editorial-anim-orbit-enter,
   .editorial-anim-orbit-pulse,
+  .editorial-anim-hero-enter,
   .editorial-anim-anki-enter,
   .editorial-anim-anki-float,
   .editorial-anim-pill-tl,
@@ -957,6 +963,7 @@ html[data-theme="dark"] #root footer[data-editorial-footer="true"] {
   }
   .editorial-anim-orbit-enter,
   .editorial-anim-orbit-pulse,
+  .editorial-anim-hero-enter,
   .editorial-anim-anki-enter,
   .editorial-anim-pill-tl,
   .editorial-anim-pill-bl,
@@ -1002,6 +1009,7 @@ html[data-theme="dark"] #root footer[data-editorial-footer="true"] {
 .editorial-anim-cta-shimmer { animation: editorial-cta-shimmer 4.2s ease-in-out infinite; }
 .editorial-anim-cta-shimmer-once { animation: editorial-cta-shimmer-once 750ms cubic-bezier(0.16, 1, 0.3, 1) 700ms both; }
 .editorial-anim-orbit-enter { animation: editorial-orbit-enter 760ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+.editorial-anim-hero-enter { animation: editorial-hero-enter 560ms cubic-bezier(0.16, 1, 0.3, 1) both; }
 .editorial-anim-orbit-pulse { animation: editorial-orbit-pulse 5s ease-in-out infinite; }
 .editorial-anim-anki-enter { animation: editorial-anki-enter 720ms cubic-bezier(0.16, 1, 0.3, 1) 140ms both; }
 .editorial-anim-anki-float { animation: editorial-anki-float 5s ease-in-out infinite; }
