@@ -1,0 +1,130 @@
+@font-face {
+  font-family: 'Philia Motion Anton';
+  src: url('../../assets/fonts/motion-anton.woff2') format('woff2');
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Philia Motion Mont';
+  src: url('../../assets/fonts/motion-mont.woff2') format('woff2');
+  font-display: swap;
+}
+
+.mm {
+  --mm-bg: var(--app-bg-base, #07111c);
+  --mm-surface-deep: #091d30;
+  --mm-surface-mid: #0d2a44;
+  --mm-wipe-dark: #071422;
+  --mm-wipe-mid: #0f3250;
+  --mm-wipe-soft: #173f61;
+  --mm-accent: var(--app-accent-primary, #38bdf8);
+  --mm-accent-rgb: var(--app-accent-rgb, 56, 189, 248);
+  --mm-accent-soft: var(--app-accent-light, #7dd3fc);
+  --mm-accent-deep: #0b4a6e;
+  --mm-ink-text: var(--app-ink-primary, #e8f1fa);
+  --mm-btn-bg: var(--app-accent-primary, #38bdf8);
+  --mm-btn-hover: var(--app-accent-light, #7dd3fc);
+  --mm-btn-ink: var(--app-accent-contrast, #07111c);
+
+  position: relative;
+  width: 100%;
+  height: clamp(460px, 84vh, 840px);
+  overflow: hidden;
+  background-color: var(--mm-bg);
+  color: var(--mm-ink-text);
+}
+
+html[data-theme='light'] .mm {
+  --mm-bg: var(--app-bg-base, #f0f6fc);
+  --mm-surface-deep: #dcebf8;
+  --mm-surface-mid: #c5dff5;
+  --mm-wipe-dark: #d7e7f6;
+  --mm-wipe-mid: #b3d5f2;
+  --mm-wipe-soft: #8fc2ed;
+  --mm-accent: var(--app-accent-primary, #0284c7);
+  --mm-accent-rgb: var(--app-accent-rgb, 2, 132, 199);
+  --mm-accent-soft: #38bdf8;
+  --mm-accent-deep: #bae6fd;
+  --mm-ink-text: var(--app-ink-primary, #0f172a);
+  --mm-btn-bg: var(--app-accent-primary, #0284c7);
+  --mm-btn-hover: #0369a1;
+  --mm-btn-ink: #ffffff;
+}
+
+.mm-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.mm-cta {
+  position: absolute;
+  left: 50%;
+  transform: translate3d(-50%, 0, 0) scale(0.2);
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55em;
+  padding: 1.05em 2.35em;
+  border: 1px solid rgba(var(--mm-accent-rgb), 0.35);
+  border-radius: 9999px;
+  background-color: var(--mm-btn-bg);
+  color: var(--mm-btn-ink);
+  font-family: 'Philia Motion Mont', 'Plus Jakarta Sans', system-ui, sans-serif;
+  font-size: clamp(14px, 1.25vw, 20px);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  text-decoration: none;
+  cursor: pointer;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    background-color 0.18s ease,
+    box-shadow 0.2s ease;
+  box-shadow: 0 10px 28px rgba(var(--mm-accent-rgb), 0.22);
+}
+
+.mm-cta.mm-on {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translate3d(-50%, 0, 0) scale(1);
+  transition:
+    transform 0.55s cubic-bezier(0.34, 1.56, 0.5, 1),
+    opacity 0.22s ease,
+    background-color 0.18s ease,
+    box-shadow 0.2s ease;
+}
+
+.mm-cta:hover,
+.mm-cta:focus-visible {
+  background-color: var(--mm-btn-hover);
+  box-shadow: 0 12px 32px rgba(var(--mm-accent-rgb), 0.32);
+  outline: none;
+}
+
+.mm-cta:focus-visible {
+  outline: 2px solid var(--mm-accent-soft);
+  outline-offset: 4px;
+}
+
+@media (max-width: 640px) {
+  .mm {
+    height: clamp(420px, 68dvh, 580px);
+  }
+
+  .mm-cta {
+    padding: 0.95em 1.85em;
+    font-size: 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mm-cta,
+  .mm-cta.mm-on {
+    transition: none;
+  }
+}
