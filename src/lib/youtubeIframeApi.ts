@@ -7,6 +7,8 @@ export const YT_PLAYER_STATE = {
   CUED: 5,
 } as const;
 
+export const YT_API_LOAD_TIMEOUT_MS = 6000;
+
 export interface YTPlayer {
   playVideo: () => void;
   pauseVideo: () => void;
@@ -73,13 +75,39 @@ const YOUTUBE_IFRAME_API_SRC = 'https://www.youtube.com/iframe_api';
 
 let apiPromise: Promise<YTNamespace> | null = null;
 
+export function formatYouTubeError(code: number): string {
+  switch (code) {
+    case 2:
+      return 'Error 2: ID video YouTube tidak valid';
+    case 5:
+      return 'Error 5: Video gagal diputar di HTML5 player';
+    case 100:
+      return 'Error 100: Video tidak ditemukan atau privat';
+    case 101:
+    case 150:
+      return `Error ${code}: Embed dibatasi pemilik video`;
+    default:
+      return `Error ${code}: Gagal memutar video YouTube`;
+  }
+}
+
+export function isIosBrowser(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  if (/iPad|iPhone|iPod/.test(ua)) return true;
+  // iPadOS reports MacIntel with touch points
+  return navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
+}
+
 /**
- * Lazy-loads the official YouTube IFrame Player API once per browser session.
+ * Lazy-loads the official YouTube IFrame Player API once per browser session with timeout.
  * SSR-safe and React StrictMode-safe.
  */
 export function loadYouTubeIframeApi(): Promise<YTNamespace> {
   if (typeof window === 'undefined' || typeof document === 'undefined') {
-    return Promise.reject(new Error('YouTube IFrame API requires a browser environment.'));
+    return Promise.reject(
+      new Error('YouTube IFrame API memerlukan lingkungan browser.')
+    );
   }
 
   const win = window as YTWindow;
@@ -94,19 +122,40 @@ export function loadYouTubeIframeApi(): Promise<YTNamespace> {
   apiPromise = new Promise<YTNamespace>((resolve, reject) => {
     const prevReady = win.onYouTubeIframeAPIReady;
     let settled = false;
+    let scriptEl: HTMLScriptElement | null = null;
+    let timeoutId = 0;
+
+    const cleanup = () => {
+      if (timeoutId) {
+        window.clearTimeout(timeoutId);
+        timeoutId = 0;
+      }
+    };
 
     const finish = (yt: YTNamespace) => {
       if (settled) return;
       settled = true;
+      cleanup();
       resolve(yt);
     };
 
     const fail = (err: Error) => {
       if (settled) return;
       settled = true;
+      cleanup();
+      if (scriptEl) {
+        scriptEl.remove();
+        scriptEl = null;
+      }
       apiPromise = null;
       reject(err);
     };
+
+    timeoutId = window.setTimeout(() => {
+      fail(
+        new Error('Timeout: Script YouTube API terblokir atau jaringan lambat')
+      );
+    }, YT_API_LOAD_TIMEOUT_MS);
 
     win.onYouTubeIframeAPIReady = () => {
       if (typeof prevReady === 'function') {
@@ -119,7 +168,7 @@ export function loadYouTubeIframeApi(): Promise<YTNamespace> {
       if (win.YT?.Player) {
         finish(win.YT);
       } else {
-        fail(new Error('YouTube IFrame API loaded without YT.Player.'));
+        fail(new Error('YouTube IFrame API dimuat tanpa YT.Player.'));
       }
     };
 
@@ -127,6 +176,7 @@ export function loadYouTubeIframeApi(): Promise<YTNamespace> {
       `script[src="${YOUTUBE_IFRAME_API_SRC}"]`
     );
     if (existingScript) {
+      scriptEl = existingScript;
       if (win.YT?.Player) {
         finish(win.YT);
       }
@@ -134,11 +184,11 @@ export function loadYouTubeIframeApi(): Promise<YTNamespace> {
     }
 
     const script = document.createElement('script');
+    scriptEl = script;
     script.src = YOUTUBE_IFRAME_API_SRC;
     script.async = true;
     script.onerror = () => {
-      script.remove();
-      fail(new Error('Gagal memuat YouTube IFrame API.'));
+      fail(new Error('Script API terblokir atau gagal dimuat'));
     };
 
     const firstScript = document.getElementsByTagName('script')[0];

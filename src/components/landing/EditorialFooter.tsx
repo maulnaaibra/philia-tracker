@@ -23,20 +23,21 @@ const CTA_LETTER_DIR_X = [-18, -6, 6, 18, -22, -11, 0, 11, 22] as const;
 const CTA_LETTER_SPAN_MS = CTA_TIMING.inMs - 304;
 
 interface CtaParticle {
-  baseX: number; // normalized 0..1 across full section width
-  baseY: number; // normalized 0..1 across full section height
-  driftPhase: number;
-  driftSpeed: number;
+  x: number; // continuous normalized 0..1 position
+  y: number; // continuous normalized 0..1 position
+  vx: number; // normalized velocity/sec
+  vy: number;
+  twinklePhase: number;
+  twinkleSpeed: number;
+  wanderFreq: number;
+  wanderAmp: number;
   size: number;
-  isStreak: boolean;
-  baseLen: number;
   baseAlpha: number;
   isCyan: boolean;
-  outBoost: number;
 }
 
 function createCtaParticles(count: number): CtaParticle[] {
-  // Stratified 9x8 grid so all 72 particles cover the full section evenly without bare corners
+  // Stratified 9x8 initial spread; particles drift independently with seamless edge wrap
   const cols = 9;
   const rows = Math.max(1, Math.ceil(count / cols));
   const list: CtaParticle[] = [];
@@ -47,23 +48,21 @@ function createCtaParticles(count: number): CtaParticle[] {
     const s1 = ((i * 73 + 17) % 97) / 97;
     const s2 = ((i * 41 + 29) % 89) / 89;
     const s3 = ((i * 59 + 11) % 83) / 83;
-
-    const jitterX = (s1 - 0.5) * 0.72;
-    const jitterY = (s2 - 0.5) * 0.72;
-    const baseX = Math.min(0.98, Math.max(0.02, (col + 0.5 + jitterX) / cols));
-    const baseY = Math.min(0.97, Math.max(0.03, (row + 0.5 + jitterY) / rows));
+    const angle = s1 * Math.PI * 2;
+    const speed = 0.008 + s2 * 0.016;
 
     list.push({
-      baseX,
-      baseY,
-      driftPhase: s2 * Math.PI * 2,
-      driftSpeed: 0.65 + s1 * 0.95,
-      size: 1 + (i % 3),
-      isStreak: i % 3 === 0,
-      baseLen: 6 + (i % 4) * 2.5,
-      baseAlpha: 0.24 + s3 * 0.44,
+      x: Math.min(0.98, Math.max(0.02, (col + 0.5 + (s1 - 0.5) * 0.72) / cols)),
+      y: Math.min(0.97, Math.max(0.03, (row + 0.5 + (s2 - 0.5) * 0.72) / rows)),
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed * 0.75 - 0.004,
+      twinklePhase: s2 * Math.PI * 2,
+      twinkleSpeed: 0.9 + s3 * 1.4,
+      wanderFreq: 0.45 + s1 * 0.75,
+      wanderAmp: 0.002 + s3 * 0.004,
+      size: 1 + s3 * 1.5, // 1..2.5px
+      baseAlpha: 0.24 + s2 * 0.46,
       isCyan: i % 4 !== 0,
-      outBoost: 0.7 + s1 * 0.9,
     });
   }
   return list;
@@ -186,16 +185,80 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
     return () => ro.disconnect();
   }, []);
 
-  // Unified rAF loop: per-letter scale-in (0.35->1) + hold + A-Z scramble-out + pause + 72 particles
+  // Independent continuous ambient particle canvas (decoupled from MARI MULAI text loop)
+  useEffect(() => {
+    const canvas = particleCanvasRef.current;
+    const ctx = canvas?.getContext('2d') ?? null;
+    if (!canvas || !ctx) return;
+
+    if (!ctaInView || reducedMotion) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      return;
+    }
+
+    const particles = createCtaParticles(CTA_TIMING.particleCount);
+    let prevNow = performance.now();
+    let rafId = 0;
+
+    const edgeFade = (v: number) => {
+      const margin = 0.1;
+      if (v < margin) return Math.max(0, v / margin);
+      if (v > 1 - margin) return Math.max(0, (1 - v) / margin);
+      return 1;
+    };
+
+    const tick = (now: number) => {
+      const dt = Math.min((now - prevNow) / 1000, 0.05);
+      prevNow = now;
+      const sec = now * 0.001;
+
+      const w = canvas.width;
+      const h = canvas.height;
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      ctx.clearRect(0, 0, w, h);
+
+      for (let i = 0; i < particles.length; i += 1) {
+        const pt = particles[i];
+        pt.x += (pt.vx + Math.sin(sec * pt.wanderFreq + pt.twinklePhase) * pt.wanderAmp) * dt;
+        pt.y += (pt.vy + Math.cos(sec * pt.wanderFreq * 0.8 + pt.twinklePhase) * pt.wanderAmp) * dt;
+
+        // Seamless edge wrap (never resets/snaps on text scramble)
+        if (pt.x < -0.02) pt.x = 1.02;
+        else if (pt.x > 1.02) pt.x = -0.02;
+        if (pt.y < -0.02) pt.y = 1.02;
+        else if (pt.y > 1.02) pt.y = -0.02;
+
+        const fade = edgeFade(Math.min(1, Math.max(0, pt.x))) * edgeFade(Math.min(1, Math.max(0, pt.y)));
+        const twinkle = 0.58 + 0.42 * Math.sin(sec * pt.twinkleSpeed + pt.twinklePhase);
+        const alpha = pt.baseAlpha * twinkle * fade;
+        if (alpha <= 0.01) continue;
+
+        const px = pt.x * w;
+        const py = pt.y * h;
+        const r = pt.size * 0.65 * dpr;
+
+        ctx.fillStyle = pt.isCyan
+          ? `rgba(56, 189, 248, ${alpha.toFixed(3)})`
+          : `rgba(255, 255, 255, ${(alpha * 0.72).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(px, py, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+    };
+  }, [ctaInView, reducedMotion]);
+
+  // Text-only rAF loop: Montserrat ExtraBold per-letter scale-in (0.35->1) + hold + A-Z scramble-out + pause
   useEffect(() => {
     const line1 = line1Ref.current;
     const line2 = line2Ref.current;
-    const canvas = particleCanvasRef.current;
-    const ctx = canvas?.getContext('2d') ?? null;
-
-    const clearParticles = () => {
-      if (canvas && ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
-    };
 
     const resetText = () => {
       if (line1) {
@@ -217,11 +280,9 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
 
     if (!ctaInView || reducedMotion) {
       resetText();
-      clearParticles();
       return;
     }
 
-    const particles = createCtaParticles(CTA_TIMING.particleCount);
     const holdEnd = CTA_TIMING.inMs + CTA_TIMING.holdMs;
     const outEnd = holdEnd + CTA_TIMING.outMs;
     const startTime = performance.now();
@@ -229,76 +290,6 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
     let holdApplied = false;
     let pauseApplied = false;
     let lastScrambleAt = 0;
-
-    const drawParticles = (
-      elapsed: number,
-      phase: 'in' | 'hold' | 'out' | 'pause',
-      progress: number
-    ) => {
-      if (!canvas || !ctx) return;
-      const w = canvas.width;
-      const h = canvas.height;
-      const cx = w * 0.5;
-      const cy = h * 0.48;
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-      const sec = elapsed * 0.001;
-
-      ctx.clearRect(0, 0, w, h);
-
-      for (let i = 0; i < particles.length; i += 1) {
-        const pt = particles[i];
-        let x = pt.baseX * w;
-        let y = pt.baseY * h;
-        const dx = x - cx;
-        const dy = y - cy;
-        let alpha = pt.baseAlpha;
-        let streakScale = 1;
-
-        if (phase === 'in') {
-          const e = easeInGraph(progress);
-          // Subtle inward pull toward text center as letters pop in
-          x = cx + dx * (1.18 - 0.18 * e);
-          y = cy + dy * (1.14 - 0.14 * e) + (1 - e) * 14 * dpr;
-          alpha *= 0.25 + 0.75 * e;
-          streakScale = 1 + (1 - e) * 0.65;
-        } else if (phase === 'hold') {
-          x += Math.sin(sec * pt.driftSpeed + pt.driftPhase) * 11 * dpr;
-          y += Math.cos(sec * pt.driftSpeed * 0.85 + pt.driftPhase) * 8 * dpr;
-          alpha *= 0.76 + 0.24 * Math.sin(sec * 2.0 + pt.driftPhase);
-        } else if (phase === 'out') {
-          const e = easeOutGraph(progress);
-          const spread = 1 + e * pt.outBoost * 0.55;
-          x = cx + dx * spread + (dx >= 0 ? 1 : -1) * e * 34 * dpr * pt.outBoost;
-          y = cy + dy * spread - e * 26 * dpr * pt.outBoost;
-          alpha *= Math.max(0, 1 - e * 1.05);
-          streakScale = 1 + e * 2.6;
-        } else {
-          // Quiet ambient reset during pauseMs
-          alpha *= 0.18 * (1 - progress);
-        }
-
-        if (alpha <= 0.01) continue;
-
-        ctx.fillStyle = pt.isCyan
-          ? `rgba(56, 189, 248, ${alpha.toFixed(3)})`
-          : `rgba(255, 255, 255, ${(alpha * 0.72).toFixed(3)})`;
-
-        if (pt.isStreak) {
-          const len = pt.baseLen * dpr * streakScale;
-          const thickness = Math.max(1, pt.size * 0.52 * dpr);
-          ctx.save();
-          ctx.translate(x, y);
-          ctx.rotate(phase === 'out' ? Math.atan2(dy - 20, dx) : 0);
-          ctx.fillRect(-len * 0.5, -thickness * 0.5, len, thickness);
-          ctx.restore();
-        } else {
-          const r = pt.size * 0.62 * dpr;
-          ctx.beginPath();
-          ctx.arc(x, y, r, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-    };
 
     const tick = (now: number) => {
       const elapsed = (now - startTime) % CTA_TOTAL_MS;
@@ -329,13 +320,11 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
           span.style.transform = `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0) scale(${sc.toFixed(4)})`;
           span.style.opacity = String(Math.min(1, localT * 1.55));
         }
-        drawParticles(elapsed, 'in', elapsed / CTA_TIMING.inMs);
       } else if (elapsed < holdEnd) {
         if (!holdApplied) {
           resetText();
           holdApplied = true;
         }
-        drawParticles(elapsed, 'hold', (elapsed - CTA_TIMING.inMs) / CTA_TIMING.holdMs);
       } else if (elapsed < outEnd) {
         holdApplied = false;
         const p = Math.min((elapsed - holdEnd) / CTA_TIMING.outMs, 1);
@@ -363,21 +352,17 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
           line2.style.transform = `scale3d(${sx}, ${sy}, 1) translate3d(0, ${ty}%, 0)`;
           line2.style.opacity = op;
         }
-        drawParticles(elapsed, 'out', p);
-      } else {
-        if (!pauseApplied) {
-          pauseApplied = true;
-          if (line1) line1.style.opacity = '0';
-          if (line2) line2.style.opacity = '0';
-          for (let i = 0; i < CTA_CHARS.length; i += 1) {
-            const span = letterElsRef.current[i];
-            if (!span) continue;
-            span.textContent = CTA_CHARS[i];
-            span.style.transform = `translate3d(${CTA_LETTER_DIR_X[i]}px, 18px, 0) scale(0.35)`;
-            span.style.opacity = '0';
-          }
+      } else if (!pauseApplied) {
+        pauseApplied = true;
+        if (line1) line1.style.opacity = '0';
+        if (line2) line2.style.opacity = '0';
+        for (let i = 0; i < CTA_CHARS.length; i += 1) {
+          const span = letterElsRef.current[i];
+          if (!span) continue;
+          span.textContent = CTA_CHARS[i];
+          span.style.transform = `translate3d(${CTA_LETTER_DIR_X[i]}px, 18px, 0) scale(0.35)`;
+          span.style.opacity = '0';
         }
-        drawParticles(elapsed, 'pause', (elapsed - outEnd) / CTA_TIMING.pauseMs);
       }
 
       rafId = window.requestAnimationFrame(tick);
@@ -388,7 +373,6 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
     return () => {
       window.cancelAnimationFrame(rafId);
       resetText();
-      clearParticles();
     };
   }, [ctaInView, reducedMotion]);
 
@@ -402,61 +386,70 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
         ref={ctaSectionRef}
         className="relative w-full bg-[#07111c] text-white py-20 sm:py-28 px-5 sm:px-8 overflow-hidden"
       >
-        {/* Full-section subtle horizontal + radial hairlines so no edges feel bare */}
-        <div
-          aria-hidden="true"
-          style={{
-            backgroundImage:
-              'linear-gradient(to bottom, rgba(56, 189, 248, 0.06) 1px, transparent 1px), radial-gradient(circle at 50% 50%, rgba(56, 189, 248, 0.08) 0%, transparent 72%)',
-            backgroundSize: '100% 64px, 100% 100%',
-          }}
-          className="pointer-events-none absolute inset-0"
-        />
-
-        {/* Wide soft-masked 3D perspective grid + subtle scanline (covers full section) */}
+        {/* Seamless vertical edge fade wrapping grid + scanline + ambient particle canvas */}
         <div
           aria-hidden="true"
           style={{
             maskImage:
-              'radial-gradient(ellipse 98% 96% at 50% 50%, black 52%, rgba(0,0,0,0.42) 82%, transparent 100%)',
+              'linear-gradient(to bottom, transparent, black 18%, black 82%, transparent)',
             WebkitMaskImage:
-              'radial-gradient(ellipse 98% 96% at 50% 50%, black 52%, rgba(0,0,0,0.42) 82%, transparent 100%)',
+              'linear-gradient(to bottom, transparent, black 18%, black 82%, transparent)',
           }}
           className="pointer-events-none absolute inset-0 overflow-hidden"
         >
+          {/* Full-section subtle horizontal + radial hairlines so no edges feel bare */}
           <div
-            style={{ perspective: '420px' }}
-            className="absolute inset-0 flex items-center justify-center"
+            style={{
+              backgroundImage:
+                'linear-gradient(to bottom, rgba(56, 189, 248, 0.06) 1px, transparent 1px), radial-gradient(circle at 50% 50%, rgba(56, 189, 248, 0.08) 0%, transparent 72%)',
+              backgroundSize: '100% 64px, 100% 100%',
+            }}
+            className="absolute inset-0"
+          />
+
+          {/* Wide soft-masked 3D perspective grid + subtle scanline */}
+          <div
+            style={{
+              maskImage:
+                'radial-gradient(ellipse 98% 96% at 50% 50%, black 52%, rgba(0,0,0,0.42) 82%, transparent 100%)',
+              WebkitMaskImage:
+                'radial-gradient(ellipse 98% 96% at 50% 50%, black 52%, rgba(0,0,0,0.42) 82%, transparent 100%)',
+            }}
+            className="absolute inset-0 overflow-hidden"
           >
             <div
-              style={{ transform: 'rotateX(62deg) translateY(-10%)' }}
-              className="w-[210%] h-[240%] origin-center"
+              style={{ perspective: '420px' }}
+              className="absolute inset-0 flex items-center justify-center"
             >
               <div
-                style={{
-                  animationPlayState: animState,
-                  backgroundImage:
-                    'linear-gradient(to right, rgba(56, 189, 248, 0.16) 1px, transparent 1px), linear-gradient(to bottom, rgba(56, 189, 248, 0.16) 1px, transparent 1px)',
-                  backgroundSize: '56px 56px',
-                }}
-                className="editorial-anim-grid-glide w-full h-[calc(100%+56px)] -mt-[56px] will-change-transform"
-              />
+                style={{ transform: 'rotateX(62deg) translateY(-10%)' }}
+                className="w-[210%] h-[240%] origin-center"
+              >
+                <div
+                  style={{
+                    animationPlayState: animState,
+                    backgroundImage:
+                      'linear-gradient(to right, rgba(56, 189, 248, 0.16) 1px, transparent 1px), linear-gradient(to bottom, rgba(56, 189, 248, 0.16) 1px, transparent 1px)',
+                    backgroundSize: '56px 56px',
+                  }}
+                  className="editorial-anim-grid-glide w-full h-[calc(100%+56px)] -mt-[56px] will-change-transform"
+                />
+              </div>
             </div>
+
+            {/* Subtle horizontal scanline sweep */}
+            <div
+              style={{ animationPlayState: animState }}
+              className="editorial-anim-cta-scanline absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-sky-400/30 to-transparent will-change-[transform,opacity]"
+            />
           </div>
 
-          {/* Subtle horizontal scanline sweep */}
-          <div
-            style={{ animationPlayState: animState }}
-            className="editorial-anim-cta-scanline absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-sky-400/30 to-transparent will-change-[transform,opacity]"
+          {/* Independent ambient 72-particle canvas (decoupled from text loop) */}
+          <canvas
+            ref={particleCanvasRef}
+            className="absolute inset-0 w-full h-full"
           />
         </div>
-
-        {/* Full-section 72-particle canvas synced to MARI MULAI speed graph */}
-        <canvas
-          ref={particleCanvasRef}
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 w-full h-full"
-        />
 
         {/* Ambient pulse glow behind MULAI (synced with 3.56s loop) */}
         <div

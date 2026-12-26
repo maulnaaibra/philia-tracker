@@ -1,12 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import {
-  AUDIO_STORAGE_KEYS,
+  AUDIO_EMBED_TEST_FALLBACK,
+  AUDIO_SETTINGS_STORAGE_KEY,
   AUDIO_TRACKS,
   DEFAULT_AUDIO_VOLUME,
   resolveAudioTrackKey,
 } from '../config/audio';
 import {
+  formatYouTubeError,
+  isIosBrowser,
   loadYouTubeIframeApi,
   YT_PLAYER_STATE,
   type YTPlayer,
@@ -18,34 +21,45 @@ import {
   type AudioPlaybackStatus,
 } from './audioContextStore';
 
-function readStoredVolume(): number {
-  if (typeof window === 'undefined') return DEFAULT_AUDIO_VOLUME;
+interface StoredAudioSettings {
+  volume: number;
+  muted: boolean;
+  enabled: boolean;
+}
+
+const DEFAULT_SETTINGS: StoredAudioSettings = {
+  volume: DEFAULT_AUDIO_VOLUME,
+  muted: false,
+  enabled: false,
+};
+
+function readAudioSettings(): StoredAudioSettings {
+  if (typeof window === 'undefined') return DEFAULT_SETTINGS;
   try {
-    const raw = window.localStorage.getItem(AUDIO_STORAGE_KEYS.volume);
-    if (raw === null) return DEFAULT_AUDIO_VOLUME;
-    const parsed = Number(raw);
-    if (!Number.isFinite(parsed)) return DEFAULT_AUDIO_VOLUME;
-    return Math.min(100, Math.max(0, Math.round(parsed)));
+    const raw = window.localStorage.getItem(AUDIO_SETTINGS_STORAGE_KEY);
+    if (!raw) return DEFAULT_SETTINGS;
+    const parsed = JSON.parse(raw) as Partial<StoredAudioSettings>;
+    const rawVol = Number(parsed?.volume);
+    const volume = Number.isFinite(rawVol)
+      ? Math.min(100, Math.max(0, Math.round(rawVol)))
+      : DEFAULT_AUDIO_VOLUME;
+    return {
+      volume,
+      muted: Boolean(parsed?.muted),
+      enabled: Boolean(parsed?.enabled),
+    };
   } catch {
-    return DEFAULT_AUDIO_VOLUME;
+    return DEFAULT_SETTINGS;
   }
 }
 
-function readStoredBool(key: string, fallback: boolean): boolean {
-  if (typeof window === 'undefined') return fallback;
-  try {
-    const raw = window.localStorage.getItem(key);
-    if (raw === null) return fallback;
-    return raw === 'true';
-  } catch {
-    return fallback;
-  }
-}
-
-function writeStorage(key: string, value: string): void {
+function writeAudioSettings(settings: StoredAudioSettings): void {
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(key, value);
+    window.localStorage.setItem(
+      AUDIO_SETTINGS_STORAGE_KEY,
+      JSON.stringify(settings)
+    );
   } catch {
     // ignore storage quota / private mode errors
   }
@@ -63,22 +77,32 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
   );
   const activeTrack = AUDIO_TRACKS[activeTrackKey];
 
-  const [volume, setVolumeState] = useState<number>(() => readStoredVolume());
-  const [isMuted, setIsMutedState] = useState<boolean>(() =>
-    readStoredBool(AUDIO_STORAGE_KEYS.muted, false)
+  const [initialSettings] = useState<StoredAudioSettings>(() =>
+    readAudioSettings()
   );
+  const [volume, setVolumeState] = useState<number>(initialSettings.volume);
+  const [isMuted, setIsMutedState] = useState<boolean>(initialSettings.muted);
   const [status, setStatus] = useState<AudioPlaybackStatus>('idle');
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [errorCode, setErrorCode] = useState<number | null>(null);
+  const [usingTestFallback, setUsingTestFallback] = useState(false);
+  const [isIos] = useState(() => isIosBrowser());
   const [isExpanded, setExpanded] = useState(false);
+
+  const effectiveVideoId = usingTestFallback
+    ? AUDIO_EMBED_TEST_FALLBACK.videoId
+    : activeTrack.videoId;
 
   const hostElRef = useRef<HTMLDivElement | null>(null);
   const playerRef = useRef<YTPlayer | null>(null);
   const playerReadyRef = useRef(false);
   const initializingRef = useRef(false);
   const wantPlayRef = useRef(false);
+  const enabledRef = useRef(initialSettings.enabled);
   const loadedVideoIdRef = useRef<string | null>(null);
   const volumeRef = useRef(volume);
   const mutedRef = useRef(isMuted);
-  const activeTrackRef = useRef(activeTrack);
+  const videoIdRef = useRef(effectiveVideoId);
   const autoplayCheckTimerRef = useRef(0);
   const unmountedRef = useRef(false);
 
@@ -91,8 +115,16 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
   }, [isMuted]);
 
   useEffect(() => {
-    activeTrackRef.current = activeTrack;
-  }, [activeTrack]);
+    videoIdRef.current = effectiveVideoId;
+  }, [effectiveVideoId]);
+
+  const persistCurrentSettings = useCallback(() => {
+    writeAudioSettings({
+      volume: volumeRef.current,
+      muted: mutedRef.current,
+      enabled: enabledRef.current,
+    });
+  }, []);
 
   const clearAutoplayTimer = useCallback(() => {
     if (autoplayCheckTimerRef.current) {
@@ -125,7 +157,12 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const applyPlayerAudioPrefs = useCallback((player: YTPlayer) => {
     try {
+      // On iOS Safari, setVolume is ignored by OS policy; keep wrapped safely
       player.setVolume(volumeRef.current);
+    } catch {
+      // ignore iOS/browser restriction
+    }
+    try {
       if (mutedRef.current || volumeRef.current === 0) {
         player.mute();
       } else {
@@ -136,6 +173,29 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
     }
   }, []);
 
+  const destroyPlayerInstance = useCallback(() => {
+    clearAutoplayTimer();
+    playerReadyRef.current = false;
+    initializingRef.current = false;
+    loadedVideoIdRef.current = null;
+    const player = playerRef.current;
+    playerRef.current = null;
+    if (player) {
+      try {
+        player.stopVideo();
+        player.destroy();
+      } catch {
+        // ignore cleanup errors
+      }
+    }
+  }, [clearAutoplayTimer]);
+
+  const preloadApi = useCallback(() => {
+    void loadYouTubeIframeApi().catch(() => {
+      // errors are surfaced when user explicitly initiates playback
+    });
+  }, []);
+
   const ensurePlayer = useCallback(
     async (autoPlayOnReady: boolean) => {
       if (typeof window === 'undefined' || unmountedRef.current) return;
@@ -144,10 +204,12 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
 
       if (playerRef.current && playerReadyRef.current) {
         const player = playerRef.current;
-        const targetVideoId = activeTrackRef.current.videoId;
+        const targetVideoId = videoIdRef.current;
         applyPlayerAudioPrefs(player);
         if (loadedVideoIdRef.current !== targetVideoId) {
           loadedVideoIdRef.current = targetVideoId;
+          setErrorMessage(null);
+          setErrorCode(null);
           if (autoPlayOnReady) {
             player.loadVideoById({ videoId: targetVideoId });
             scheduleAutoplayCheck();
@@ -157,6 +219,8 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
           return;
         }
         if (autoPlayOnReady) {
+          setErrorMessage(null);
+          setErrorCode(null);
           player.playVideo();
           scheduleAutoplayCheck();
         }
@@ -165,6 +229,8 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
 
       if (initializingRef.current) return;
       initializingRef.current = true;
+      setErrorMessage(null);
+      setErrorCode(null);
       setStatus('loading');
 
       try {
@@ -174,12 +240,11 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
           return;
         }
 
-        // Clear any stale child before creating single YT.Player instance
         const mountNode = document.createElement('div');
         hostElRef.current.innerHTML = '';
         hostElRef.current.appendChild(mountNode);
 
-        const initialVideoId = activeTrackRef.current.videoId;
+        const initialVideoId = videoIdRef.current;
         loadedVideoIdRef.current = initialVideoId;
 
         const player = new yt.Player(mountNode, {
@@ -211,7 +276,7 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
               playerReadyRef.current = true;
               applyPlayerAudioPrefs(event.target);
 
-              const latestVideoId = activeTrackRef.current.videoId;
+              const latestVideoId = videoIdRef.current;
               if (loadedVideoIdRef.current !== latestVideoId) {
                 loadedVideoIdRef.current = latestVideoId;
                 if (wantPlayRef.current) {
@@ -237,7 +302,10 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
               if (nextState === YT_PLAYER_STATE.PLAYING) {
                 clearAutoplayTimer();
                 wantPlayRef.current = true;
-                writeStorage(AUDIO_STORAGE_KEYS.enabled, 'true');
+                enabledRef.current = true;
+                persistCurrentSettings();
+                setErrorMessage(null);
+                setErrorCode(null);
                 setStatus('playing');
               } else if (nextState === YT_PLAYER_STATE.BUFFERING) {
                 setStatus('loading');
@@ -258,35 +326,52 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
                 }
               }
             },
-            onError: () => {
+            onError: (event) => {
               initializingRef.current = false;
               clearAutoplayTimer();
               wantPlayRef.current = false;
+              const code = Number(event.data);
+              setErrorCode(Number.isFinite(code) ? code : null);
+              setErrorMessage(
+                Number.isFinite(code)
+                  ? formatYouTubeError(code)
+                  : 'Gagal memutar video YouTube'
+              );
               setStatus('error');
             },
           },
         });
 
         playerRef.current = player;
-      } catch {
+      } catch (err) {
         initializingRef.current = false;
         clearAutoplayTimer();
         wantPlayRef.current = false;
+        setErrorCode(null);
+        setErrorMessage(
+          err instanceof Error
+            ? err.message
+            : 'Script YouTube API terblokir atau gagal dimuat'
+        );
         setStatus('error');
       }
     },
-    [applyPlayerAudioPrefs, clearAutoplayTimer, scheduleAutoplayCheck]
+    [
+      applyPlayerAudioPrefs,
+      clearAutoplayTimer,
+      persistCurrentSettings,
+      scheduleAutoplayCheck,
+    ]
   );
 
   const registerPlayerHost = useCallback((el: HTMLDivElement | null) => {
     hostElRef.current = el;
   }, []);
 
-  // If user previously enabled BGM, lazily initialize once host is mounted
+  // Auto-init if user previously enabled playback
   useEffect(() => {
     unmountedRef.current = false;
-    const prevEnabled = readStoredBool(AUDIO_STORAGE_KEYS.enabled, false);
-    if (!prevEnabled) return;
+    if (!enabledRef.current) return;
 
     const timer = window.setTimeout(() => {
       if (unmountedRef.current || !hostElRef.current) return;
@@ -299,60 +384,53 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
     };
   }, [ensurePlayer]);
 
-  // Switch track seamlessly on route/auth change using the single player instance
+  // Switch track seamlessly on route/auth/fallback change using the single player instance
   useEffect(() => {
     if (!playerRef.current || !playerReadyRef.current) return;
-    if (loadedVideoIdRef.current === activeTrack.videoId) return;
+    if (loadedVideoIdRef.current === effectiveVideoId) return;
 
     const player = playerRef.current;
-    loadedVideoIdRef.current = activeTrack.videoId;
+    loadedVideoIdRef.current = effectiveVideoId;
     applyPlayerAudioPrefs(player);
 
     try {
       if (wantPlayRef.current) {
-        player.loadVideoById({ videoId: activeTrack.videoId });
+        player.loadVideoById({ videoId: effectiveVideoId });
         scheduleAutoplayCheck();
       } else {
-        player.cueVideoById({ videoId: activeTrack.videoId });
+        player.cueVideoById({ videoId: effectiveVideoId });
       }
     } catch {
       // onError callback handles playback errors cleanly
     }
-  }, [activeTrack.videoId, applyPlayerAudioPrefs, scheduleAutoplayCheck]);
+  }, [effectiveVideoId, applyPlayerAudioPrefs, scheduleAutoplayCheck]);
 
   // Cleanup single player instance cleanly on provider unmount
   useEffect(() => {
     unmountedRef.current = false;
     return () => {
       unmountedRef.current = true;
-      clearAutoplayTimer();
-      playerReadyRef.current = false;
-      initializingRef.current = false;
-      loadedVideoIdRef.current = null;
-      const player = playerRef.current;
-      playerRef.current = null;
-      if (player) {
-        try {
-          player.stopVideo();
-          player.destroy();
-        } catch {
-          // ignore cleanup errors
-        }
-      }
+      destroyPlayerInstance();
     };
-  }, [clearAutoplayTimer]);
+  }, [destroyPlayerInstance]);
 
   const play = useCallback(() => {
     wantPlayRef.current = true;
-    writeStorage(AUDIO_STORAGE_KEYS.enabled, 'true');
+    enabledRef.current = true;
+    persistCurrentSettings();
+    setErrorMessage(null);
+    setErrorCode(null);
+
+    if (isIos) {
+      setExpanded(true);
+    }
+
     if (playerRef.current && playerReadyRef.current) {
       applyPlayerAudioPrefs(playerRef.current);
-      if (loadedVideoIdRef.current !== activeTrackRef.current.videoId) {
-        loadedVideoIdRef.current = activeTrackRef.current.videoId;
+      if (loadedVideoIdRef.current !== videoIdRef.current) {
+        loadedVideoIdRef.current = videoIdRef.current;
         setStatus('loading');
-        playerRef.current.loadVideoById({
-          videoId: activeTrackRef.current.videoId,
-        });
+        playerRef.current.loadVideoById({ videoId: videoIdRef.current });
       } else {
         playerRef.current.playVideo();
       }
@@ -360,12 +438,19 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
       return;
     }
     void ensurePlayer(true);
-  }, [applyPlayerAudioPrefs, ensurePlayer, scheduleAutoplayCheck]);
+  }, [
+    applyPlayerAudioPrefs,
+    ensurePlayer,
+    isIos,
+    persistCurrentSettings,
+    scheduleAutoplayCheck,
+  ]);
 
   const pause = useCallback(() => {
     clearAutoplayTimer();
     wantPlayRef.current = false;
-    writeStorage(AUDIO_STORAGE_KEYS.enabled, 'false');
+    enabledRef.current = false;
+    persistCurrentSettings();
     if (playerRef.current && playerReadyRef.current) {
       try {
         playerRef.current.pauseVideo();
@@ -374,7 +459,7 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
       }
     }
     setStatus('paused');
-  }, [clearAutoplayTimer]);
+  }, [clearAutoplayTimer, persistCurrentSettings]);
 
   const togglePlay = useCallback(() => {
     if (status === 'playing' || status === 'loading') {
@@ -384,45 +469,114 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
     }
   }, [pause, play, status]);
 
-  const setVolume = useCallback((nextVolume: number) => {
-    const clamped = Math.min(100, Math.max(0, Math.round(nextVolume)));
-    volumeRef.current = clamped;
-    setVolumeState(clamped);
-    writeStorage(AUDIO_STORAGE_KEYS.volume, String(clamped));
+  const retry = useCallback(() => {
+    destroyPlayerInstance();
+    setErrorMessage(null);
+    setErrorCode(null);
+    wantPlayRef.current = true;
+    enabledRef.current = true;
+    persistCurrentSettings();
+    void ensurePlayer(true);
+  }, [destroyPlayerInstance, ensurePlayer, persistCurrentSettings]);
 
-    const shouldMute = clamped === 0;
-    if (mutedRef.current !== shouldMute) {
-      mutedRef.current = shouldMute;
-      setIsMutedState(shouldMute);
-      writeStorage(AUDIO_STORAGE_KEYS.muted, String(shouldMute));
+  const tryTestFallback = useCallback(() => {
+    setUsingTestFallback(true);
+    setErrorMessage(null);
+    setErrorCode(null);
+    videoIdRef.current = AUDIO_EMBED_TEST_FALLBACK.videoId;
+    wantPlayRef.current = true;
+    enabledRef.current = true;
+    persistCurrentSettings();
+
+    if (playerRef.current && playerReadyRef.current) {
+      loadedVideoIdRef.current = AUDIO_EMBED_TEST_FALLBACK.videoId;
+      applyPlayerAudioPrefs(playerRef.current);
+      setStatus('loading');
+      try {
+        playerRef.current.loadVideoById({
+          videoId: AUDIO_EMBED_TEST_FALLBACK.videoId,
+        });
+      } catch {
+        destroyPlayerInstance();
+        void ensurePlayer(true);
+        return;
+      }
+      scheduleAutoplayCheck();
+      return;
     }
 
-    const player = playerRef.current;
-    if (player && playerReadyRef.current) {
-      try {
-        player.setVolume(clamped);
-        if (shouldMute) {
-          player.mute();
-        } else {
-          player.unMute();
-        }
-      } catch {
-        // ignore
+    destroyPlayerInstance();
+    void ensurePlayer(true);
+  }, [
+    applyPlayerAudioPrefs,
+    destroyPlayerInstance,
+    ensurePlayer,
+    persistCurrentSettings,
+    scheduleAutoplayCheck,
+  ]);
+
+  const resetTestFallback = useCallback(() => {
+    setUsingTestFallback(false);
+    setErrorMessage(null);
+    setErrorCode(null);
+    videoIdRef.current = activeTrack.videoId;
+    if (playerRef.current && playerReadyRef.current) {
+      loadedVideoIdRef.current = activeTrack.videoId;
+      applyPlayerAudioPrefs(playerRef.current);
+      if (wantPlayRef.current) {
+        setStatus('loading');
+        playerRef.current.loadVideoById({ videoId: activeTrack.videoId });
+        scheduleAutoplayCheck();
+      } else {
+        playerRef.current.cueVideoById({ videoId: activeTrack.videoId });
       }
     }
-  }, []);
+  }, [activeTrack.videoId, applyPlayerAudioPrefs, scheduleAutoplayCheck]);
+
+  const setVolume = useCallback(
+    (nextVolume: number) => {
+      const clamped = Math.min(100, Math.max(0, Math.round(nextVolume)));
+      volumeRef.current = clamped;
+      setVolumeState(clamped);
+
+      const shouldMute = clamped === 0;
+      if (mutedRef.current !== shouldMute) {
+        mutedRef.current = shouldMute;
+        setIsMutedState(shouldMute);
+      }
+      persistCurrentSettings();
+
+      const player = playerRef.current;
+      if (player && playerReadyRef.current) {
+        try {
+          player.setVolume(clamped);
+        } catch {
+          // iOS Safari ignores programmatic setVolume safely
+        }
+        try {
+          if (shouldMute) {
+            player.mute();
+          } else {
+            player.unMute();
+          }
+        } catch {
+          // ignore
+        }
+      }
+    },
+    [persistCurrentSettings]
+  );
 
   const toggleMute = useCallback(() => {
     const nextMuted = !mutedRef.current;
     mutedRef.current = nextMuted;
     setIsMutedState(nextMuted);
-    writeStorage(AUDIO_STORAGE_KEYS.muted, String(nextMuted));
 
     if (!nextMuted && volumeRef.current === 0) {
       volumeRef.current = DEFAULT_AUDIO_VOLUME;
       setVolumeState(DEFAULT_AUDIO_VOLUME);
-      writeStorage(AUDIO_STORAGE_KEYS.volume, String(DEFAULT_AUDIO_VOLUME));
     }
+    persistCurrentSettings();
 
     const player = playerRef.current;
     if (player && playerReadyRef.current) {
@@ -430,28 +584,40 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
         if (nextMuted) {
           player.mute();
         } else {
-          player.setVolume(volumeRef.current);
+          try {
+            player.setVolume(volumeRef.current);
+          } catch {
+            // ignore iOS restriction
+          }
           player.unMute();
         }
       } catch {
         // ignore
       }
     }
-  }, []);
+  }, [persistCurrentSettings]);
 
   const value = useMemo<AudioContextValue>(
     () => ({
       activeTrack,
       activeTrackKey,
       status,
+      errorMessage,
+      errorCode,
       isPlaying: status === 'playing',
       volume,
       isMuted,
+      isIos,
+      usingTestFallback,
       isExpanded,
       setExpanded,
+      preloadApi,
       play,
       pause,
       togglePlay,
+      retry,
+      tryTestFallback,
+      resetTestFallback,
       setVolume,
       toggleMute,
       registerPlayerHost,
@@ -460,12 +626,20 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
       activeTrack,
       activeTrackKey,
       status,
+      errorMessage,
+      errorCode,
       volume,
       isMuted,
+      isIos,
+      usingTestFallback,
       isExpanded,
+      preloadApi,
       play,
       pause,
       togglePlay,
+      retry,
+      tryTestFallback,
+      resetTestFallback,
       setVolume,
       toggleMute,
       registerPlayerHost,

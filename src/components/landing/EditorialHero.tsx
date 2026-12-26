@@ -29,178 +29,44 @@ interface SidebarPillSpec {
   id: string;
   label: string;
   Icon: LucideIcon;
-  // Target offsets (px) relative to orb center
+  // Target offsets (px) relative to orb center on desktop
   dxDesktop: number;
   dyDesktop: number;
-  dxMobile: number;
-  dyMobile: number;
-  mobileBatch: 0 | 1;
   burstOrder: number;
   floatPhase: number;
+  floatSpeedX: number;
+  floatSpeedY: number;
 }
 
-// All 13 primary dashboard sidebar menus: full spread on desktop, clean 7/6 alternating batches on mobile (390px)
-const SIDEBAR_ORBIT_PILLS: ReadonlyArray<SidebarPillSpec> = [
-  {
-    id: 'wrapped',
-    label: 'Wrapped',
-    Icon: Sparkles,
-    dxDesktop: -6,
-    dyDesktop: -182,
-    dxMobile: 0,
-    dyMobile: -146,
-    mobileBatch: 0,
-    burstOrder: 0,
-    floatPhase: 0.2,
-  },
-  {
-    id: 'overview',
-    label: 'Overview',
-    Icon: LayoutDashboard,
-    dxDesktop: -142,
-    dyDesktop: -158,
-    dxMobile: -112,
-    dyMobile: -102,
-    mobileBatch: 0,
-    burstOrder: 3,
-    floatPhase: 1.1,
-  },
-  {
-    id: 'stats',
-    label: 'Stats',
-    Icon: BarChart3,
-    dxDesktop: 132,
-    dyDesktop: -154,
-    dxMobile: 114,
-    dyMobile: -98,
-    mobileBatch: 0,
-    burstOrder: 6,
-    floatPhase: 2.3,
-  },
-  {
-    id: 'goals',
-    label: 'Goals',
-    Icon: Target,
-    dxDesktop: 214,
-    dyDesktop: -88,
-    dxMobile: 122,
-    dyMobile: -12,
-    mobileBatch: 0,
-    burstOrder: 9,
-    floatPhase: 3.1,
-  },
-  {
-    id: 'library',
-    label: 'Library',
-    Icon: BookOpen,
-    dxDesktop: -214,
-    dyDesktop: -18,
-    dxMobile: -122,
-    dyMobile: 6,
-    mobileBatch: 0,
-    burstOrder: 2,
-    floatPhase: 4.0,
-  },
-  {
-    id: 'video-immersion',
-    label: 'Video Immersion',
-    Icon: PlayCircle,
-    dxDesktop: 196,
-    dyDesktop: 66,
-    dxMobile: -88,
-    dyMobile: 126,
-    mobileBatch: 0,
-    burstOrder: 7,
-    floatPhase: 5.2,
-  },
-  {
-    id: 'community',
-    label: 'Community',
-    Icon: Users,
-    dxDesktop: 152,
-    dyDesktop: 136,
-    dxMobile: 96,
-    dyMobile: 126,
-    mobileBatch: 0,
-    burstOrder: 11,
-    floatPhase: 0.8,
-  },
-  // Mobile batch 1 (6 pills)
-  {
-    id: 'profil',
-    label: 'Profil',
-    Icon: User,
-    dxDesktop: -206,
-    dyDesktop: -96,
-    dxMobile: -104,
-    dyMobile: -118,
-    mobileBatch: 1,
-    burstOrder: 1,
-    floatPhase: 1.9,
-  },
-  {
-    id: 'achievements',
-    label: 'Achievements',
-    Icon: Trophy,
-    dxDesktop: 210,
-    dyDesktop: -12,
-    dxMobile: 98,
-    dyMobile: -116,
-    mobileBatch: 1,
-    burstOrder: 4,
-    floatPhase: 2.8,
-  },
-  {
-    id: 'practice',
-    label: 'Practice',
-    Icon: Brain,
-    dxDesktop: -198,
-    dyDesktop: 62,
-    dxMobile: -120,
-    dyMobile: 8,
-    mobileBatch: 1,
-    burstOrder: 8,
-    floatPhase: 3.7,
-  },
-  {
-    id: 'katalog',
-    label: 'Katalog',
-    Icon: Compass,
-    dxDesktop: -134,
-    dyDesktop: 142,
-    dxMobile: 120,
-    dyMobile: 8,
-    mobileBatch: 1,
-    burstOrder: 5,
-    floatPhase: 4.6,
-  },
-  {
-    id: 'feed',
-    label: 'Feed',
-    Icon: Rss,
-    dxDesktop: -46,
-    dyDesktop: 184,
-    dxMobile: -96,
-    dyMobile: 124,
-    mobileBatch: 1,
-    burstOrder: 10,
-    floatPhase: 5.5,
-  },
-  {
-    id: 'activity',
-    label: 'Activity',
-    Icon: Activity,
-    dxDesktop: 54,
-    dyDesktop: 184,
-    dxMobile: 96,
-    dyMobile: 124,
-    mobileBatch: 1,
-    burstOrder: 12,
-    floatPhase: 1.4,
-  },
+// 6 non-overlapping hexagonal slots for mobile (390px); leaves bottom-right clear for audio pill
+const MOBILE_HEX_SLOTS: ReadonlyArray<{ dx: number; dy: number }> = [
+  { dx: -108, dy: -118 },
+  { dx: 108, dy: -118 },
+  { dx: -120, dy: -4 },
+  { dx: 120, dy: -4 },
+  { dx: -96, dy: 96 },
+  { dx: 96, dy: 96 },
 ];
 
-const HERO_CYCLE_MS = 6200;
+// All 13 primary dashboard sidebar menus: full spread on desktop, rotating 6-pill batches on mobile
+const SIDEBAR_ORBIT_PILLS: ReadonlyArray<SidebarPillSpec> = [
+  { id: 'wrapped', label: 'Wrapped', Icon: Sparkles, dxDesktop: -6, dyDesktop: -182, burstOrder: 0, floatPhase: 0.2, floatSpeedX: 0.92, floatSpeedY: 1.18 },
+  { id: 'overview', label: 'Overview', Icon: LayoutDashboard, dxDesktop: -142, dyDesktop: -158, burstOrder: 1, floatPhase: 1.1, floatSpeedX: 1.24, floatSpeedY: 0.96 },
+  { id: 'stats', label: 'Stats', Icon: BarChart3, dxDesktop: 132, dyDesktop: -154, burstOrder: 2, floatPhase: 2.3, floatSpeedX: 0.85, floatSpeedY: 1.32 },
+  { id: 'goals', label: 'Goals', Icon: Target, dxDesktop: 214, dyDesktop: -88, burstOrder: 3, floatPhase: 3.1, floatSpeedX: 1.16, floatSpeedY: 1.05 },
+  { id: 'library', label: 'Library', Icon: BookOpen, dxDesktop: -214, dyDesktop: -18, burstOrder: 4, floatPhase: 4.0, floatSpeedX: 1.04, floatSpeedY: 0.88 },
+  { id: 'video-immersion', label: 'Video Immersion', Icon: PlayCircle, dxDesktop: 196, dyDesktop: 66, burstOrder: 5, floatPhase: 5.2, floatSpeedX: 0.78, floatSpeedY: 1.22 },
+  { id: 'community', label: 'Community', Icon: Users, dxDesktop: 152, dyDesktop: 136, burstOrder: 6, floatPhase: 0.8, floatSpeedX: 1.34, floatSpeedY: 0.94 },
+  { id: 'profil', label: 'Profil', Icon: User, dxDesktop: -206, dyDesktop: -96, burstOrder: 7, floatPhase: 1.9, floatSpeedX: 0.96, floatSpeedY: 1.28 },
+  { id: 'achievements', label: 'Achievements', Icon: Trophy, dxDesktop: 210, dyDesktop: -12, burstOrder: 8, floatPhase: 2.8, floatSpeedX: 1.18, floatSpeedY: 0.84 },
+  { id: 'practice', label: 'Practice', Icon: Brain, dxDesktop: -198, dyDesktop: 62, burstOrder: 9, floatPhase: 3.7, floatSpeedX: 0.89, floatSpeedY: 1.14 },
+  { id: 'katalog', label: 'Katalog', Icon: Compass, dxDesktop: -134, dyDesktop: 142, burstOrder: 10, floatPhase: 4.6, floatSpeedX: 1.26, floatSpeedY: 1.02 },
+  { id: 'feed', label: 'Feed', Icon: Rss, dxDesktop: -46, dyDesktop: 184, burstOrder: 11, floatPhase: 5.5, floatSpeedX: 0.82, floatSpeedY: 1.36 },
+  { id: 'activity', label: 'Activity', Icon: Activity, dxDesktop: 54, dyDesktop: 184, burstOrder: 12, floatPhase: 1.4, floatSpeedX: 1.12, floatSpeedY: 0.91 },
+];
+
+const HERO_DESKTOP_CYCLE_MS = 7200;
+const HERO_MOBILE_CYCLE_MS = 5600;
 
 function solveHeroBezier(x1: number, y1: number, x2: number, y2: number, x: number): number {
   if (x <= 0) return 0;
@@ -231,8 +97,8 @@ function solveHeroBezier(x1: number, y1: number, x2: number, y2: number, x: numb
   return sampleY(t);
 }
 
-const easeHeroOut = (x: number) => solveHeroBezier(0.16, 1, 0.3, 1, x);
-const easeHeroIn = (x: number) => solveHeroBezier(0.7, 0, 0.84, 0, x);
+const easePillIn = (x: number) => solveHeroBezier(0.22, 1, 0.36, 1, x);
+const easePillOut = (x: number) => solveHeroBezier(0.4, 0, 0.8, 0.2, x);
 
 export function EditorialHero({
   isCloudLoggedIn,
@@ -269,32 +135,37 @@ export function EditorialHero({
     return () => io.disconnect();
   }, []);
 
-  // Unified 60fps rAF choreography: Gather -> Anki Pop-In & 13-Pill Burst -> Idle Float -> Gather-Out
+  // Unified 60fps sequential choreography: one-by-one reveal -> independent float -> one-by-one pull-back
   useEffect(() => {
     const stageEl = stageRef.current;
     const ankiEl = ankiWrapRef.current;
     if (!stageEl || !ankiEl) return;
 
     const getCompactMode = () => stageEl.clientWidth < 470;
+    const totalPills = SIDEBAR_ORBIT_PILLS.length;
 
     const applyStaticSpread = () => {
       const compact = getCompactMode();
       ankiEl.style.transform = 'translate3d(0, 0, 0) scale(1)';
       ankiEl.style.opacity = '1';
 
-      for (let i = 0; i < SIDEBAR_ORBIT_PILLS.length; i += 1) {
+      for (let i = 0; i < totalPills; i += 1) {
         const el = pillElsRef.current[i];
         if (!el) continue;
-        const spec = SIDEBAR_ORBIT_PILLS[i];
-        if (compact && spec.mobileBatch !== 0) {
-          el.style.transform = 'translate3d(-50%, -50%, 0) scale(0.25)';
-          el.style.opacity = '0';
-          continue;
+        if (compact) {
+          if (i >= MOBILE_HEX_SLOTS.length) {
+            el.style.transform = 'translate3d(-50%, -50%, 0) scale(0.35)';
+            el.style.opacity = '0';
+            continue;
+          }
+          const slot = MOBILE_HEX_SLOTS[i];
+          el.style.transform = `translate3d(calc(-50% + ${slot.dx}px), calc(-50% + ${slot.dy}px), 0) scale(1)`;
+          el.style.opacity = '1';
+        } else {
+          const spec = SIDEBAR_ORBIT_PILLS[i];
+          el.style.transform = `translate3d(calc(-50% + ${spec.dxDesktop}px), calc(-50% + ${spec.dyDesktop}px), 0) scale(1)`;
+          el.style.opacity = '1';
         }
-        const tx = compact ? spec.dxMobile : spec.dxDesktop;
-        const ty = compact ? spec.dyMobile : spec.dyDesktop;
-        el.style.transform = `translate3d(calc(-50% + ${tx}px), calc(-50% + ${ty}px), 0) scale(1)`;
-        el.style.opacity = '1';
       }
     };
 
@@ -310,84 +181,96 @@ export function EditorialHero({
 
     const tick = (now: number) => {
       const totalElapsed = now - startTime;
-      const cycleIndex = Math.floor(totalElapsed / HERO_CYCLE_MS);
-      const elapsed = totalElapsed % HERO_CYCLE_MS;
+      const sec = totalElapsed * 0.001;
       const compact = getCompactMode();
-      const activeMobileBatch: 0 | 1 = cycleIndex % 2 === 0 ? 0 : 1;
+      const cycleMs = compact ? HERO_MOBILE_CYCLE_MS : HERO_DESKTOP_CYCLE_MS;
+      const cycleIndex = Math.floor(totalElapsed / cycleMs);
+      const elapsed = totalElapsed % cycleMs;
 
-      // 1. Anki central emblem scale-in (0.2 -> 1.06 -> 1) -> gentle float -> gather shrink
-      if (elapsed < 220) {
-        ankiEl.style.transform = 'translate3d(0, 0, 0) scale(0.2)';
-        ankiEl.style.opacity = '0';
-      } else if (elapsed < 820) {
-        const p = (elapsed - 220) / 600;
-        const e = easeHeroOut(p);
-        const overshoot = Math.sin(p * Math.PI) * 0.08;
-        const sc = 0.2 + 0.8 * e + overshoot * (1 - p * 0.35);
+      // 1. Anki central emblem steady float with subtle scale-in at start of each cycle
+      if (elapsed < 560) {
+        const p = elapsed / 560;
+        const e = easePillIn(p);
+        const overshoot = Math.sin(p * Math.PI) * 0.06;
+        const sc = 0.72 + 0.28 * e + overshoot * (1 - p * 0.3);
         ankiEl.style.transform = `translate3d(0, 0, 0) scale(${sc.toFixed(4)})`;
-        ankiEl.style.opacity = String(Math.min(1, p * 2.4));
-      } else if (elapsed < 5280) {
-        const floatY = Math.sin(((elapsed - 820) / 1000) * 1.4) * 4;
+        ankiEl.style.opacity = String(Math.min(1, 0.25 + p * 1.4));
+      } else if (elapsed < cycleMs - 500) {
+        const floatY = Math.sin(sec * 1.3) * 4;
         ankiEl.style.transform = `translate3d(0, ${floatY.toFixed(2)}px, 0) scale(1)`;
         ankiEl.style.opacity = '1';
-      } else if (elapsed < 5900) {
-        const p = (elapsed - 5280) / 620;
-        const e = easeHeroIn(p);
-        const sc = 1 - 0.8 * e;
-        ankiEl.style.transform = `translate3d(0, 0, 0) scale(${sc.toFixed(4)})`;
-        ankiEl.style.opacity = String(Math.max(0, 1 - e * 1.08));
       } else {
-        ankiEl.style.transform = 'translate3d(0, 0, 0) scale(0.2)';
-        ankiEl.style.opacity = '0';
+        const p = (elapsed - (cycleMs - 500)) / 500;
+        const e = easePillOut(Math.min(1, p));
+        const sc = 1 - 0.22 * e;
+        ankiEl.style.transform = `translate3d(0, 0, 0) scale(${sc.toFixed(4)})`;
+        ankiEl.style.opacity = String(Math.max(0.25, 1 - e * 0.72));
       }
 
-      // 2. Sidebar menu pills choreography
-      const sec = elapsed * 0.001;
-      for (let i = 0; i < SIDEBAR_ORBIT_PILLS.length; i += 1) {
+      // 2. Sequential one-by-one pill reveal, independent float, and sequential pull-back
+      const mobileStartIdx = (cycleIndex * MOBILE_HEX_SLOTS.length) % totalPills;
+      const revealStagger = compact ? 155 : 145;
+      const revealDuration = 460;
+      const pullDuration = 340;
+      const pullStagger = 80;
+      const pullBase = compact ? 4250 : 5480;
+
+      for (let i = 0; i < totalPills; i += 1) {
         const el = pillElsRef.current[i];
         if (!el) continue;
         const spec = SIDEBAR_ORBIT_PILLS[i];
 
-        if (compact && spec.mobileBatch !== activeMobileBatch) {
-          el.style.transform = 'translate3d(-50%, -50%, 0) scale(0.25)';
-          el.style.opacity = '0';
-          continue;
+        let order = spec.burstOrder;
+        let tx = spec.dxDesktop;
+        let ty = spec.dyDesktop;
+
+        if (compact) {
+          // Find whether this pill belongs to the current 6-pill rotating mobile batch
+          const slotIdx = (i - mobileStartIdx + totalPills) % totalPills;
+          if (slotIdx >= MOBILE_HEX_SLOTS.length) {
+            el.style.transform = 'translate3d(-50%, -50%, 0) scale(0.35)';
+            el.style.opacity = '0';
+            continue;
+          }
+          order = slotIdx;
+          tx = MOBILE_HEX_SLOTS[slotIdx].dx;
+          ty = MOBILE_HEX_SLOTS[slotIdx].dy;
         }
 
-        const tx = compact ? spec.dxMobile : spec.dxDesktop;
-        const ty = compact ? spec.dyMobile : spec.dyDesktop;
-        const burstDelay = 300 + spec.burstOrder * 28;
-        const gatherDelay = 5160 + (12 - spec.burstOrder) * 14;
+        const revealStart = 200 + order * revealStagger;
+        const revealEnd = revealStart + revealDuration;
+        const pullStart = pullBase + order * pullStagger;
+        const pullEnd = pullStart + pullDuration;
 
-        if (elapsed < burstDelay) {
-          el.style.transform = 'translate3d(-50%, -50%, 0) scale(0.25)';
+        if (elapsed < revealStart) {
+          el.style.transform = 'translate3d(-50%, -50%, 0) scale(0.35)';
           el.style.opacity = '0';
-        } else if (elapsed < burstDelay + 520) {
-          // Staggered scatter burst outward from behind Anki
-          const p = (elapsed - burstDelay) / 520;
-          const e = easeHeroOut(p);
+        } else if (elapsed < revealEnd) {
+          // Smooth sequential glide from behind Anki (cubic-bezier(0.22, 1, 0.36, 1))
+          const p = (elapsed - revealStart) / revealDuration;
+          const e = easePillIn(p);
           const cx = tx * e;
           const cy = ty * e;
-          const sc = 0.25 + 0.75 * e;
+          const sc = 0.35 + 0.65 * e;
           el.style.transform = `translate3d(calc(-50% + ${cx.toFixed(1)}px), calc(-50% + ${cy.toFixed(1)}px), 0) scale(${sc.toFixed(4)})`;
-          el.style.opacity = String(Math.min(1, p * 2.1));
-        } else if (elapsed < gatherDelay) {
-          // Gentle idle float around orbit position
-          const fx = tx + Math.sin(sec * 1.15 + spec.floatPhase) * 3.5;
-          const fy = ty + Math.cos(sec * 1.35 + spec.floatPhase) * 4.5;
+          el.style.opacity = String(Math.min(1, p * 1.9));
+        } else if (elapsed < pullStart) {
+          // Independent idle float (distinct phase & speed per pill)
+          const fx = tx + Math.sin(sec * spec.floatSpeedX + spec.floatPhase) * 3.5;
+          const fy = ty + Math.cos(sec * spec.floatSpeedY + spec.floatPhase * 1.3) * 4.5;
           el.style.transform = `translate3d(calc(-50% + ${fx.toFixed(1)}px), calc(-50% + ${fy.toFixed(1)}px), 0) scale(1)`;
           el.style.opacity = '1';
-        } else if (elapsed < gatherDelay + 420) {
-          // Accelerating gather-out back to center (cubic-bezier(0.7, 0, 0.84, 0))
-          const p = (elapsed - gatherDelay) / 420;
-          const e = easeHeroIn(p);
+        } else if (elapsed < pullEnd) {
+          // Sequential pull-back to center (cubic-bezier(0.4, 0, 0.8, 0.2))
+          const p = (elapsed - pullStart) / pullDuration;
+          const e = easePillOut(p);
           const cx = tx * (1 - e);
           const cy = ty * (1 - e);
-          const sc = 1 - 0.78 * e;
+          const sc = 1 - 0.7 * e;
           el.style.transform = `translate3d(calc(-50% + ${cx.toFixed(1)}px), calc(-50% + ${cy.toFixed(1)}px), 0) scale(${sc.toFixed(4)})`;
-          el.style.opacity = String(Math.max(0, 1 - e * 1.12));
+          el.style.opacity = String(Math.max(0, 1 - e * 1.1));
         } else {
-          el.style.transform = 'translate3d(-50%, -50%, 0) scale(0.25)';
+          el.style.transform = 'translate3d(-50%, -50%, 0) scale(0.35)';
           el.style.opacity = '0';
         }
       }

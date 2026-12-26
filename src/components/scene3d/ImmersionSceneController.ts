@@ -1026,8 +1026,6 @@ export class ImmersionSceneController {
     this.mats.set('blobShadow', shadowMat);
     const shadow = this.mesh(this.geo('blobShadow', () => new THREE.CircleGeometry(0.42, 24)), shadowMat, [0, 0.055, 0], [1, 1, 1], root);
     shadow.rotation.x = -PI / 2;
-    const ring = this.mesh(this.geo('ring', () => new THREE.RingGeometry(0.62, 0.71, 48)), this.mat('#38BDF8', true, { side: THREE.DoubleSide }), [0, 0.07, 0], [1, 1, 1], root);
-    ring.rotation.x = -PI / 2;
     this.gem = this.mesh(this.geo('gem', () => new THREE.OctahedronGeometry(0.14)), this.mat('#56CCF7', true), [0, 2.5, 0], [1, 1.3, 1], root);
 
     this.d = this.progressToDistance(this.currentProgress);
