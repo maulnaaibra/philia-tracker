@@ -208,10 +208,10 @@ export function ReviewMotionGraphic({
         c.insertAdjacentHTML(
           'beforeend',
           `<svg style="left:850px;top:86px" width="290" height="150" viewBox="0 0 290 150" fill="none">` +
-            `<path data-mograph-cv="true" d="M8 24 C30 70 48 84 70 90 L70 28 C100 66 130 76 156 80 L156 32 C200 58 240 66 282 68" stroke="#5AC8FA" stroke-width="5" stroke-linecap="round" pathLength="1" stroke-dasharray="1"/>` +
-            `<circle cx="70" cy="28" r="8" fill="#F5C451"/>` +
-            `<circle cx="156" cy="32" r="8" fill="#F5C451"/>` +
-            `<text x="145" y="134" text-anchor="middle" fill="#8edcff" font-size="24" font-weight="700" font-family="Inter, sans-serif">FSRS · jadwal review</text>` +
+            `<path data-mograph-cv="true" d="M8 24 C30 70 48 84 70 90 L70 28 C100 66 130 76 156 80 L156 32 C200 58 240 66 282 68" stroke="#38bdf8" stroke-width="5" stroke-linecap="round" pathLength="1" stroke-dasharray="1"/>` +
+            `<circle cx="70" cy="28" r="8" fill="#e0f2fe" stroke="#38bdf8" stroke-width="3"/>` +
+            `<circle cx="156" cy="32" r="8" fill="#e0f2fe" stroke="#38bdf8" stroke-width="3"/>` +
+            `<text x="145" y="134" text-anchor="middle" fill="#bae6fd" font-size="24" font-weight="700" font-family="Inter, sans-serif">FSRS · jadwal review</text>` +
             `</svg>`
         );
         cv = c.querySelector<SVGPathElement>('[data-mograph-cv="true"]');
@@ -262,18 +262,18 @@ export function ReviewMotionGraphic({
     track.style.width = '520px';
     const fill = el(`${styles.a} ${styles.tr}`);
     fill.style.cssText =
-      'width:520px;background:linear-gradient(90deg,#2f8fc4,#5AC8FA);transform-origin:0 50%;box-shadow:0 0 14px #5AC8FA88';
+      'width:520px;background:linear-gradient(90deg,#0ea5e9,#38bdf8);transform-origin:0 50%;box-shadow:0 0 14px rgba(56,189,248,0.55)';
     const lvs = D.map((d) => el(`${styles.a} ${styles.lv}`, d[0]));
 
     const sync = el(
       `${styles.a} ${styles.center}`,
-      `<span style="display:inline-flex;align-items:center;gap:18px;font-size:42px;font-weight:700;letter-spacing:-.02em">Tersinkron ke AnkiConnect <span data-mograph-ck="true" style="display:inline-flex;width:54px;height:54px;border-radius:50%;background:#5AC8FA;color:#08111e;align-items:center;justify-content:center;font-size:34px">✓</span></span>`
+      `<span style="display:inline-flex;align-items:center;gap:18px;font-size:42px;font-weight:700;letter-spacing:-.02em">Tersinkron ke AnkiConnect <span data-mograph-ck="true" style="display:inline-flex;width:54px;height:54px;border-radius:50%;background:#38bdf8;color:#07111c;align-items:center;justify-content:center;font-size:34px">✓</span></span>`
     );
     const ckEl = sync.querySelector<HTMLElement>('[data-mograph-ck="true"]')!;
 
     const tag = el(
       `${styles.a} ${styles.center}`,
-      '<span style="font-size:58px;font-weight:800;letter-spacing:-.04em">N5 sampai N1, <span style="color:#5AC8FA">lengkap.</span></span>'
+      '<span style="font-size:58px;font-weight:800;letter-spacing:-.04em">N5 sampai N1, <span style="color:#38bdf8">lengkap.</span></span>'
     );
 
     const seek = (t: number) => {
@@ -355,8 +355,8 @@ export function ReviewMotionGraphic({
             : Math.sin(Math.PI * ex) * 7;
         ref.el.style.filter = n1 ? '' : `blur(${blur.toFixed(1)}px)`;
         if (n1) {
-          ref.el.style.borderColor = '#5AC8FA';
-          ref.el.style.boxShadow = `0 30px 70px #0009, 0 0 ${40 + 50 * out(p(t, a + 0.2, 0.8))}px #5AC8FA77`;
+          ref.el.style.borderColor = '#38bdf8';
+          ref.el.style.boxShadow = `0 30px 70px #0009, 0 0 ${40 + 50 * out(p(t, a + 0.2, 0.8))}px rgba(56,189,248,0.48)`;
         }
         setTransformState(
           ref.el,
@@ -390,8 +390,8 @@ export function ReviewMotionGraphic({
         rise(ref.gd, 0.55);
         ref.gd.style.transform += ` scale(${1 - 0.1 * pr})`;
         const lit = u > tap + 0.1;
-        ref.gd.style.background = lit ? '#5AC8FA' : '#123049';
-        ref.gd.style.color = lit ? '#08111e' : '#bfeaff';
+        ref.gd.style.background = lit ? '#38bdf8' : 'rgba(56, 189, 248, 0.14)';
+        ref.gd.style.color = lit ? '#07111c' : '#bae6fd';
         ref.gd.textContent = lit ? '✓ Good' : 'Good';
 
         ref.waves.forEach((w, j) => {
