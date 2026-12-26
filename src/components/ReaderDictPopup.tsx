@@ -40,6 +40,7 @@ interface ReaderDictPopupProps {
   autoAudio?: boolean;
   isHoverOpened?: boolean;
   isPreview?: boolean;
+  writingMode?: 'horizontal' | 'vertical';
   onUpdatePopupPrefs?: (patch: Partial<DictPopupPrefs>) => void;
   onSetStatus: (lemma: string, status: VocabStatus) => void;
   onSpeakWord: (text: string) => void;
@@ -502,6 +503,7 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
   autoAudio = false,
   isHoverOpened = false,
   isPreview = false,
+  writingMode = 'horizontal',
   onUpdatePopupPrefs,
   onSetStatus,
   onSpeakWord,
@@ -517,6 +519,7 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
     width: number;
     height: number;
   } | null>(null);
+  const [measuredHeight, setMeasuredHeight] = useState<number | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const autoAudioTimerRef = useRef<number | null>(null);
   const onSpeakWordRef = useRef(onSpeakWord);
@@ -582,6 +585,22 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
         audioRef.current = null;
       }
     };
+  }, []);
+
+  useEffect(() => {
+    const el = popupRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver((entries) => {
+      const h = entries[0]?.contentRect?.height;
+      if (typeof h === 'number' && h > 0) {
+        const rounded = Math.round(h);
+        setMeasuredHeight((prev) =>
+          prev === null || Math.abs(prev - rounded) > 2 ? rounded : prev
+        );
+      }
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
   }, []);
 
   const topEntry = lookup.result.entries[0];
@@ -747,6 +766,8 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
 
   let computedTop = minTop;
   let computedLeft = 8;
+  let finalWidth = popWidth;
+  let finalMaxHeight = popMaxHeight;
 
   if (dragPos) {
     computedLeft = Math.max(8, Math.min(maxLeft, dragPos.left));
@@ -778,23 +799,76 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
       : Math.max(16, vw - 416 - popWidth);
     computedTop = isMobile ? 10 : 76;
   } else {
-    const preferBelow =
-      lookup.anchorRect.bottom < vh * 0.56 &&
-      lookup.anchorRect.bottom + 140 < vh;
-    const rawTop = preferBelow
-      ? lookup.anchorRect.bottom + 10
-      : lookup.anchorRect.top - popMaxHeight - 10;
-    computedTop = Math.max(
-      minTop,
-      Math.min(vh - popMaxHeight - 12, rawTop)
-    );
-    computedLeft = Math.max(
-      8,
-      Math.min(
-        maxLeft,
-        lookup.anchorRect.left + lookup.anchorRect.width / 2 - popWidth / 2
-      )
-    );
+    // Hachidori-style Auto Track: Smart Flip & Clamp so active kanji is NEVER covered
+    const OFFSET = 12;
+    let safeRight = vw - 8;
+    if (!isMobile && typeof document !== 'undefined') {
+      const settingsPanel = document.querySelector<HTMLElement>(
+        '[data-reader-settings-panel="true"]'
+      );
+      if (settingsPanel) {
+        const sr = settingsPanel.getBoundingClientRect();
+        if (sr.width > 0 && sr.left > popWidth + 32) {
+          safeRight = Math.min(safeRight, sr.left - 12);
+        }
+      }
+    }
+
+    const actualH = Math.min(popMaxHeight, measuredHeight ?? popMaxHeight);
+
+    if (writingMode === 'vertical') {
+      const anchorRight = lookup.anchorRect.left + lookup.anchorRect.width;
+      const spaceLeft = lookup.anchorRect.left - OFFSET - 8;
+      const spaceRight = safeRight - anchorRight - OFFSET;
+      if (spaceLeft >= popWidth || spaceLeft >= spaceRight) {
+        if (spaceLeft < popWidth) {
+          finalWidth = Math.max(240, Math.floor(spaceLeft));
+        }
+        computedLeft = Math.max(8, lookup.anchorRect.left - finalWidth - OFFSET);
+      } else {
+        if (spaceRight < popWidth) {
+          finalWidth = Math.max(240, Math.floor(spaceRight));
+        }
+        computedLeft = Math.min(
+          Math.max(8, safeRight - finalWidth),
+          anchorRight + OFFSET
+        );
+      }
+      const centerY = (lookup.anchorRect.top + lookup.anchorRect.bottom) / 2;
+      computedTop = Math.max(
+        minTop,
+        Math.min(vh - actualH - 12, Math.round(centerY - actualH / 2))
+      );
+    } else {
+      const spaceBelow = vh - lookup.anchorRect.bottom - OFFSET - 12;
+      const spaceAbove = lookup.anchorRect.top - minTop - OFFSET;
+
+      if (spaceBelow >= actualH) {
+        computedTop = lookup.anchorRect.bottom + OFFSET;
+      } else if (spaceAbove >= actualH) {
+        computedTop = Math.max(minTop, lookup.anchorRect.top - actualH - OFFSET);
+      } else if (spaceBelow >= spaceAbove) {
+        finalMaxHeight = Math.max(160, Math.floor(spaceBelow));
+        computedTop = lookup.anchorRect.bottom + OFFSET;
+      } else {
+        finalMaxHeight = Math.max(160, Math.floor(spaceAbove));
+        computedTop = Math.max(
+          minTop,
+          lookup.anchorRect.top - Math.min(actualH, finalMaxHeight) - OFFSET
+        );
+      }
+
+      const maxSafeLeft = Math.max(8, safeRight - finalWidth);
+      computedLeft = Math.max(
+        8,
+        Math.min(
+          maxSafeLeft,
+          Math.round(
+            lookup.anchorRect.left + lookup.anchorRect.width / 2 - finalWidth / 2
+          )
+        )
+      );
+    }
   }
 
   const top = computedTop;
@@ -905,8 +979,8 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
         {
           top,
           left,
-          width: popWidth,
-          maxHeight: popMaxHeight,
+          width: finalWidth,
+          maxHeight: finalMaxHeight,
           '--pd-fs': (popupPrefs.textScalePercent / 100) * scaleFactor,
           '--pd-scale': scaleFactor,
           '--pd-word-scale': popupPrefs.wordScalePercent / 100,

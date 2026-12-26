@@ -3221,6 +3221,8 @@ export function extractLookupTextAtPoint(
 ): {
   text: string;
   anchorRect: { top: number; left: number; bottom: number; width: number };
+  getMatchedRange: (matchedLen: number) => Range | null;
+  getMatchedTokens: (matchedLen: number) => HTMLElement[];
 } | null {
   if (!rootEl || typeof document === 'undefined') return null;
 
@@ -3269,14 +3271,21 @@ export function extractLookupTextAtPoint(
     },
   });
 
+  const segments: Array<{ node: Text; start: number; end: number }> = [];
   let fullText = '';
   let startIdx = -1;
   let cur: Node | null;
   while ((cur = walker.nextNode())) {
+    const textNode = cur as Text;
+    const len = textNode.textContent?.length ?? 0;
+    const segStart = fullText.length;
     if (cur === node) {
-      startIdx = fullText.length + offset;
+      startIdx = segStart + offset;
     }
-    fullText += cur.textContent ?? '';
+    if (len > 0) {
+      segments.push({ node: textNode, start: segStart, end: segStart + len });
+      fullText += textNode.textContent ?? '';
+    }
   }
 
   if (startIdx < 0) return null;
@@ -3315,6 +3324,58 @@ export function extractLookupTextAtPoint(
     }
   }
 
+  const getMatchedRange = (matchedLen: number): Range | null => {
+    const spanLen = Math.max(1, matchedLen);
+    const targetStart = startIdx;
+    const targetEnd = Math.min(fullText.length, startIdx + spanLen);
+    let startNode: Text | null = null;
+    let startOff = 0;
+    let endNode: Text | null = null;
+    let endOff = 0;
+    for (const seg of segments) {
+      if (!startNode && seg.end > targetStart) {
+        startNode = seg.node;
+        startOff = Math.max(0, targetStart - seg.start);
+      }
+      if (seg.start < targetEnd && seg.end >= targetEnd) {
+        endNode = seg.node;
+        endOff = Math.min(seg.end - seg.start, targetEnd - seg.start);
+        break;
+      }
+      if (seg.end <= targetEnd) {
+        endNode = seg.node;
+        endOff = seg.end - seg.start;
+      }
+    }
+    if (!startNode || !endNode) return null;
+    try {
+      const r = document.createRange();
+      r.setStart(startNode, startOff);
+      r.setEnd(endNode, endOff);
+      return r;
+    } catch {
+      return null;
+    }
+  };
+
+  const getMatchedTokens = (matchedLen: number): HTMLElement[] => {
+    const spanLen = Math.max(1, matchedLen);
+    const targetStart = startIdx;
+    const targetEnd = Math.min(fullText.length, startIdx + spanLen);
+    const seen = new Set<HTMLElement>();
+    const tokens: HTMLElement[] = [];
+    for (const seg of segments) {
+      if (seg.end <= targetStart) continue;
+      if (seg.start >= targetEnd) break;
+      const tok = seg.node.parentElement?.closest('.jp-tok') as HTMLElement | null;
+      if (tok && !seen.has(tok)) {
+        seen.add(tok);
+        tokens.push(tok);
+      }
+    }
+    return tokens;
+  };
+
   return {
     text: slice,
     anchorRect: {
@@ -3323,5 +3384,7 @@ export function extractLookupTextAtPoint(
       bottom: rect.width || rect.height ? rect.bottom : clientY + 12,
       width: Math.max(16, rect.width || 24),
     },
+    getMatchedRange,
+    getMatchedTokens,
   };
 }

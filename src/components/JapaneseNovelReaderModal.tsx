@@ -1390,6 +1390,8 @@ export const JapaneseNovelReaderModal: React.FC<
   const dictLookupSeqRef = useRef(0);
   const dictPopupDismissClickRef = useRef(0);
   const dictPopupHoverOpenedRef = useRef(false);
+  const activeDictHighlightElsRef = useRef<HTMLElement[]>([]);
+  const activeDictHighlightRangeRef = useRef<Range | null>(null);
   const hoverPointerRef = useRef<{ x: number; y: number } | null>(null);
   const [vocabMap, setVocabMap] = useState<VocabDictionaryMap>(loadVocabStore);
   const [vocabVersion, setVocabVersion] = useState(0);
@@ -6383,6 +6385,22 @@ export const JapaneseNovelReaderModal: React.FC<
   );
 
   // Popup kamus Yomitan adalah satu-satunya popup lookup kata; popover
+  const clearDictWordHighlight = useCallback(() => {
+    for (const el of activeDictHighlightElsRef.current) {
+      el.classList.remove('jp-dict-active-word');
+    }
+    activeDictHighlightElsRef.current = [];
+    activeDictHighlightRangeRef.current = null;
+    try {
+      const cssHighlights = (
+        CSS as unknown as { highlights?: Map<string, unknown> }
+      ).highlights;
+      cssHighlights?.delete('philia-dict-active');
+    } catch {
+      // ignore if CSS Custom Highlight API unsupported
+    }
+  }, []);
+
   // Info & Status lama sudah dipensiunkan sepenuhnya.
   const runDictLookupAtPoint = useCallback(
     async (clientX: number, clientY: number, isHover = false) => {
@@ -6424,18 +6442,120 @@ export const JapaneseNovelReaderModal: React.FC<
           return false;
         }
       }
+      const matchedLen = Math.max(
+        1,
+        (res.matchedText || res.entries[0]?.matchedSurface || '').length
+      );
+      clearDictWordHighlight();
+      const matchedRange = extracted.getMatchedRange(matchedLen);
+      const matchedTokens = extracted.getMatchedTokens(matchedLen);
+      if (matchedTokens.length > 0) {
+        for (const tok of matchedTokens) {
+          tok.classList.add('jp-dict-active-word');
+        }
+        activeDictHighlightElsRef.current = matchedTokens;
+      } else if (matchedRange) {
+        try {
+          const wHighlight = (
+            window as unknown as { Highlight?: new (...ranges: Range[]) => unknown }
+          ).Highlight;
+          const cssHighlights = (
+            CSS as unknown as { highlights?: Map<string, unknown> }
+          ).highlights;
+          if (wHighlight && cssHighlights) {
+            cssHighlights.set('philia-dict-active', new wHighlight(matchedRange));
+          }
+        } catch {
+          // ignore if unsupported
+        }
+      }
+      activeDictHighlightRangeRef.current = matchedRange;
+
+      let resolvedAnchor = extracted.anchorRect;
+      const rangeRect = matchedRange?.getBoundingClientRect();
+      if (rangeRect && (rangeRect.width > 0 || rangeRect.height > 0)) {
+        resolvedAnchor = {
+          top: rangeRect.top,
+          left: rangeRect.left,
+          bottom: rangeRect.bottom,
+          width: Math.max(16, rangeRect.width),
+        };
+      }
+
       const topExpr = res.entries[0]?.expression;
       const existing = topExpr ? getWordVocabEntry(topExpr, topExpr) : undefined;
       dictPopupHoverOpenedRef.current = isHover;
       setActiveDictLookup({
         result: res,
-        anchorRect: extracted.anchorRect,
+        anchorRect: resolvedAnchor,
         selectedStatus: existing?.status,
       });
       return true;
     },
-    [hasEnabledTermDict, dictPrefs.maxResults]
+    [hasEnabledTermDict, dictPrefs.maxResults, clearDictWordHighlight]
   );
+
+  useEffect(() => {
+    if (!activeDictLookup) {
+      clearDictWordHighlight();
+    }
+  }, [activeDictLookup, clearDictWordHighlight]);
+
+  useEffect(() => {
+    return () => clearDictWordHighlight();
+  }, [clearDictWordHighlight]);
+
+  // Smoothly update Auto Track anchorRect when reader scrolls or window resizes
+  const hasActiveDictLookup = activeDictLookup !== null;
+  useEffect(() => {
+    if (!hasActiveDictLookup || dictPrefs.popup.positionMode !== 'auto') return;
+    let rafId = 0;
+
+    const updateAnchor = () => {
+      rafId = 0;
+      const rangeRect = activeDictHighlightRangeRef.current?.getBoundingClientRect();
+      const firstTokRect =
+        activeDictHighlightElsRef.current[0]?.getBoundingClientRect();
+      const rect =
+        rangeRect && (rangeRect.width > 0 || rangeRect.height > 0)
+          ? rangeRect
+          : firstTokRect && (firstTokRect.width > 0 || firstTokRect.height > 0)
+            ? firstTokRect
+            : null;
+      if (!rect) return;
+      setActiveDictLookup((prev) => {
+        if (!prev) return prev;
+        if (
+          Math.abs(prev.anchorRect.top - rect.top) < 1 &&
+          Math.abs(prev.anchorRect.left - rect.left) < 1 &&
+          Math.abs(prev.anchorRect.bottom - rect.bottom) < 1
+        ) {
+          return prev;
+        }
+        return {
+          ...prev,
+          anchorRect: {
+            top: rect.top,
+            left: rect.left,
+            bottom: rect.bottom,
+            width: Math.max(16, rect.width),
+          },
+        };
+      });
+    };
+
+    const schedule = () => {
+      if (!rafId) rafId = window.requestAnimationFrame(updateAnchor);
+    };
+
+    window.addEventListener('scroll', schedule, { capture: true, passive: true });
+    window.addEventListener('resize', schedule, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', schedule, true);
+      window.removeEventListener('resize', schedule);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [hasActiveDictLookup, dictPrefs.popup.positionMode]);
 
   useEffect(() => {
     if (showSettings && settingsTab === 'dict') {
@@ -12485,6 +12605,7 @@ export const JapaneseNovelReaderModal: React.FC<
             autoAudio={dictPrefs.autoAudio}
             isHoverOpened={dictPopupHoverOpenedRef.current}
             isPreview={showLivePreview}
+            writingMode={prefs.writingMode}
             onUpdatePopupPrefs={(patch) => {
               const next = {
                 ...dictPrefs,

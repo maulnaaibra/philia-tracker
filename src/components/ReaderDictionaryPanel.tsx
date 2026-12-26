@@ -690,17 +690,17 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
             </div>
 
             {/* Position mode selector */}
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold">Posisi Popup Kamus</span>
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <span className="text-[11px] font-bold">Posisi Popup Kamus</span>
                 <span className={`text-[10px] ${themeStyle.mutedText}`}>
-                  Bisa juga geser langsung dari header popup
+                  Bisa juga geser langsung dari header
                 </span>
               </div>
-              <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                 {(
                   [
-                    { id: 'auto', label: 'Otomatis' },
+                    { id: 'auto', label: 'Auto Track' },
                     { id: 'top-left', label: 'Kiri Atas' },
                     { id: 'top-right', label: 'Kanan Atas' },
                     { id: 'bottom-left', label: 'Kiri Bawah' },
@@ -712,9 +712,9 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
                     key={opt.id}
                     type="button"
                     onClick={() => updatePopupPrefs({ positionMode: opt.id })}
-                    className={`rounded-lg border px-2 py-1.5 text-[11px] font-semibold transition cursor-pointer ${
+                    className={`min-w-0 h-full px-3 py-2 rounded-lg border text-xs font-medium leading-tight whitespace-nowrap flex items-center justify-center text-center transition cursor-pointer ${
                       popupPrefs.positionMode === opt.id
-                        ? 'border-sky-400/70 bg-sky-500/20 text-sky-300'
+                        ? 'border-sky-400/70 bg-sky-500/20 text-sky-300 font-semibold'
                         : `${themeStyle.subtleBtn} border-transparent`
                     }`}
                   >
