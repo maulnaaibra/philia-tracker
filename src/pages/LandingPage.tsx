@@ -676,14 +676,14 @@ export const LandingPage: React.FC = () => {
         <div className="max-w-6xl w-full mx-auto px-4 sm:px-6 pt-16 pb-24 space-y-24">
         {/* Dashboard Preview */}
         <section id="preview">
-          <div className="rounded-3xl bg-[#0e1c2e] border border-sky-400/15 overflow-hidden shadow-2xl">
-            <div className="px-4 py-3 bg-[#0b1623] border-b border-sky-400/15 flex items-center justify-between gap-2">
+          <div className="w-full overflow-hidden">
+            <div className="px-0 py-3.5 border-b border-white/[0.08] flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 shrink-0">
                 <span className="w-2.5 h-2.5 rounded-full bg-sky-400/30" />
                 <span className="w-2.5 h-2.5 rounded-full bg-sky-400/60" />
                 <span className="w-2.5 h-2.5 rounded-full bg-sky-400" />
               </div>
-              <div className="px-4 py-1 rounded-full bg-[#07111c] border border-sky-400/15 text-[11px] font-medium text-slate-300 truncate">
+              <div className="px-4 py-1 rounded-full bg-white/[0.03] border border-white/10 text-[11px] font-medium text-slate-300 truncate">
                 philiatracker.my.id/dashboard
               </div>
               <button
@@ -695,8 +695,8 @@ export const LandingPage: React.FC = () => {
               </button>
             </div>
 
-            <div className="p-5 sm:p-7 space-y-5 bg-[#0b1623]/60">
-              <div className="grid md:grid-cols-3 gap-4">
+            <div className="pt-6 sm:pt-8 space-y-7">
+              <div className="grid md:grid-cols-3 md:divide-x md:divide-white/[0.08] pb-6 md:border-b md:border-white/[0.08]">
                 {(() => {
                   const stageDelay = revealedPreviewCards.stage;
                   const stageShown = stageDelay !== undefined;
@@ -714,7 +714,7 @@ export const LandingPage: React.FC = () => {
                         data-pv-id="stage"
                         data-pv-idx={0}
                         style={{ transitionDelay: stageShown ? `${stageDelay}ms` : '0ms' }}
-                        className={`rounded-2xl bg-[#0e1c2e] border border-sky-400/15 p-4 space-y-3 will-change-[transform,opacity] transition-[transform,opacity] duration-[460ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:opacity-100 motion-reduce:translate-y-0 motion-reduce:transition-none ${
+                        className={`py-4 md:py-1 md:px-6 first:md:pl-0 last:md:pr-0 border-b border-white/[0.07] md:border-b-0 space-y-3 will-change-[transform,opacity] transition-[transform,opacity] duration-[460ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:opacity-100 motion-reduce:translate-y-0 motion-reduce:transition-none ${
                           stageShown ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-[14px]'
                         }`}
                       >
@@ -753,7 +753,7 @@ export const LandingPage: React.FC = () => {
                         data-pv-id="streak"
                         data-pv-idx={1}
                         style={{ transitionDelay: streakShown ? `${streakDelay}ms` : '0ms' }}
-                        className={`rounded-2xl bg-[#0e1c2e] border border-sky-400/15 p-4 flex flex-col justify-between will-change-[transform,opacity] transition-[transform,opacity] duration-[460ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:opacity-100 motion-reduce:translate-x-0 motion-reduce:translate-y-0 motion-reduce:transition-none ${
+                        className={`py-4 md:py-1 md:px-6 first:md:pl-0 last:md:pr-0 border-b border-white/[0.07] md:border-b-0 flex flex-col justify-between will-change-[transform,opacity] transition-[transform,opacity] duration-[460ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:opacity-100 motion-reduce:translate-x-0 motion-reduce:translate-y-0 motion-reduce:transition-none ${
                           streakShown
                             ? 'opacity-100 translate-x-0 translate-y-0'
                             : 'opacity-0 -translate-x-2 translate-y-3'
@@ -788,7 +788,7 @@ export const LandingPage: React.FC = () => {
                         data-pv-id="monthly"
                         data-pv-idx={2}
                         style={{ transitionDelay: monthlyShown ? `${monthlyDelay}ms` : '0ms' }}
-                        className={`rounded-2xl bg-[#0e1c2e] border border-sky-400/15 p-4 flex flex-col justify-between will-change-[transform,opacity] transition-[transform,opacity] duration-[460ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:opacity-100 motion-reduce:translate-y-0 motion-reduce:transition-none ${
+                        className={`py-4 md:py-1 md:px-6 first:md:pl-0 last:md:pr-0 border-b border-white/[0.07] md:border-b-0 flex flex-col justify-between will-change-[transform,opacity] transition-[transform,opacity] duration-[460ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:opacity-100 motion-reduce:translate-y-0 motion-reduce:transition-none ${
                           monthlyShown ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-[14px]'
                         }`}
                       >
@@ -824,7 +824,7 @@ export const LandingPage: React.FC = () => {
                 })()}
               </div>
 
-              <div className="grid sm:grid-cols-3 gap-3">
+              <div className="grid sm:grid-cols-3 gap-x-6 gap-y-1">
                 {[
                   {
                     title: 'Sousou no Frieren',
@@ -858,7 +858,7 @@ export const LandingPage: React.FC = () => {
                       data-pv-id={id}
                       data-pv-idx={3 + cardIdx}
                       style={{ transitionDelay: shown ? `${delay}ms` : '0ms' }}
-                      className={`rounded-2xl bg-[#0e1c2e] hover:bg-white/[0.08] border border-sky-400/15 hover:border-sky-400/35 p-3 flex items-center gap-3 will-change-[transform,opacity] transition-[transform,opacity,background-color,border-color] duration-[460ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:opacity-100 motion-reduce:translate-y-0 motion-reduce:transition-none group ${
+                      className={`py-3.5 px-1.5 border-b border-white/[0.07] hover:bg-white/[0.03] flex items-center gap-3 will-change-[transform,opacity] transition-[transform,opacity,background-color] duration-[460ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:opacity-100 motion-reduce:translate-y-0 motion-reduce:transition-none group ${
                         shown ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'
                       }`}
                     >
@@ -913,13 +913,13 @@ export const LandingPage: React.FC = () => {
                 mencari, membaca dengan Philia, dan mencatat progres.
               </p>
             </div>
-            <span className="self-start sm:self-auto px-3 py-1 rounded-full bg-[#0e1c2e] border border-sky-400/15 text-[11px] font-semibold text-slate-300 inline-flex items-center gap-1.5 shrink-0">
+            <span className="self-start sm:self-auto px-3 py-1 rounded-full bg-white/[0.04] border border-white/10 text-[11px] font-semibold text-slate-300 inline-flex items-center gap-1.5 shrink-0">
               <Lock className="w-3 h-3 text-sky-400" />
               Hanya Tampilan Preview (6 acak)
             </span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-2">
             {catalogPreview.map((item, previewIndex) => {
               const slotDelay = revealedCatalogSlots[previewIndex];
               const slotRevealed = slotDelay !== undefined;
@@ -947,7 +947,7 @@ export const LandingPage: React.FC = () => {
                         }
                   }
                   aria-label={`Preview ${item.title}`}
-                  className={`min-w-0 overflow-hidden rounded-2xl bg-[#0e1c2e] border border-sky-400/15 p-4 flex items-start gap-3.5 select-none pointer-events-none cursor-default will-change-[transform,opacity] ${
+                  className={`min-w-0 overflow-hidden py-4 border-b border-white/[0.08] flex items-start gap-3.5 select-none pointer-events-none cursor-default will-change-[transform,opacity] ${
                     catalogSwapping
                       ? 'landing-preview-card-out'
                       : isDeckSwap
@@ -999,7 +999,7 @@ export const LandingPage: React.FC = () => {
             })}
           </div>
 
-          <div className="rounded-2xl bg-[#0e1c2e] border border-sky-400/15 p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div className="pt-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div className="space-y-1">
               <div className="text-sm font-bold text-white tabular-nums">
                 Ingin membuka seluruh {CATALOG_TOTAL.toLocaleString('id-ID')}+ katalog &amp; Reader Novel Philia?
@@ -1040,9 +1040,9 @@ export const LandingPage: React.FC = () => {
             </p>
           </div>
 
-          <div className="grid lg:grid-cols-12 gap-5">
-            <div className="lg:col-span-7 rounded-2xl bg-[#0e1c2e] border border-sky-400/20 overflow-hidden p-4 sm:p-6 space-y-4">
-              <div className="flex items-center justify-between gap-2">
+          <div className="grid lg:grid-cols-12 gap-10 lg:gap-12">
+            <div className="lg:col-span-7 min-w-0 space-y-3">
+              <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/[0.08]">
                 <div className="flex items-center gap-2 min-w-0">
                   <Trophy className="w-4 h-4 text-sky-400 shrink-0" />
                   <h3 className="font-bold text-white text-sm truncate">
@@ -1064,12 +1064,12 @@ export const LandingPage: React.FC = () => {
                   ))}
                 </div>
               ) : leaderboard.length === 0 ? (
-                <div className="p-6 text-center text-xs text-slate-400 bg-[#0b1623] rounded-xl border border-sky-400/15">
+                <div className="py-6 text-center text-xs text-slate-400 border-b border-white/[0.07]">
                   Belum ada pelajar publik tercatat. Daftar atau masuk untuk
                   menampilkan progresmu di peringkat komunitas.
                 </div>
               ) : (
-                <div className="space-y-2">
+                <div className="space-y-0">
                   {leaderboard.map((member, idx) => {
                     const isCurrentUser = Boolean(user?.id && user.id === member.id);
                     const isTopOne = idx === 0;
@@ -1091,16 +1091,16 @@ export const LandingPage: React.FC = () => {
                         style={{
                           transitionDelay: isRevealed ? `${rowDelay}ms` : '0ms',
                         }}
-                        className={`py-2.5 sm:py-3 px-3 rounded-xl border flex items-center justify-between gap-2.5 sm:gap-3 transition-[transform,opacity,background-color,border-color] duration-[340ms] ease-[cubic-bezier(0.19,1,0.22,1)] motion-reduce:opacity-100 motion-reduce:translate-x-0 motion-reduce:translate-y-0 motion-reduce:transition-none overflow-hidden focus-visible:outline-none focus-visible:bg-sky-500/15 focus-visible:border-sky-400/35 ${
+                        className={`py-3 px-2.5 border-b border-white/[0.07] flex items-center justify-between gap-2.5 sm:gap-3 transition-[transform,opacity,background-color] duration-[340ms] ease-[cubic-bezier(0.19,1,0.22,1)] motion-reduce:opacity-100 motion-reduce:translate-x-0 motion-reduce:translate-y-0 motion-reduce:transition-none overflow-hidden focus-visible:outline-none focus-visible:bg-sky-500/15 ${
                           isRevealed
                             ? 'opacity-100 translate-x-0 translate-y-0'
                             : 'opacity-0 -translate-x-[14px] translate-y-[6px]'
                         } ${
                           isCurrentUser
-                            ? 'bg-sky-500/15 border-sky-400/40'
+                            ? 'bg-sky-500/12 rounded-lg'
                             : isTopOne
-                              ? 'bg-[#0b1929]/80 border-sky-400/35 shadow-[inset_0_1px_0_rgba(56,189,248,0.45),inset_2px_0_0_rgba(56,189,248,0.7)] hover:bg-sky-500/15 hover:border-sky-400/45'
-                              : 'bg-[#0b1929]/60 border-sky-400/15 hover:bg-sky-500/15 hover:border-sky-400/35'
+                              ? 'bg-sky-500/[0.07] rounded-lg hover:bg-sky-500/12'
+                              : 'hover:bg-white/[0.04]'
                         }`}
                       >
                         <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1 overflow-hidden">
@@ -1152,12 +1152,12 @@ export const LandingPage: React.FC = () => {
               )}
             </div>
 
-            <div className="lg:col-span-5 flex flex-col gap-4">
+            <div className="lg:col-span-5 flex flex-col gap-6 min-w-0 lg:pl-7 lg:border-l lg:border-white/[0.08]">
               <div
                 ref={activityCardRef}
-                className="rounded-2xl bg-[#0e1c2e] border border-sky-400/20 overflow-hidden p-4 sm:p-5 space-y-3.5 flex-1"
+                className="space-y-3 flex-1 min-w-0"
               >
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 pb-3 border-b border-white/[0.08]">
                   <BookOpen className="w-4 h-4 text-sky-400 shrink-0" />
                   <h3 className="font-bold text-white text-sm">
                     {t('landing.recentActivity')}
@@ -1174,18 +1174,18 @@ export const LandingPage: React.FC = () => {
                     ))}
                   </div>
                 ) : activityFeed.length === 0 ? (
-                  <div className="p-5 text-center text-xs text-slate-400 bg-[#0b1623] rounded-xl border border-sky-400/15">
+                  <div className="py-5 text-center text-xs text-slate-400 border-b border-white/[0.07]">
                     Belum ada catatan sesi terbaru dari komunitas.
                   </div>
                 ) : (
-                  <div className="space-y-2.5">
+                  <div className="space-y-0">
                     {activityFeed.map((item, idx) => (
                       <div
                         key={item.id}
                         style={{
                           transitionDelay: activityRevealed ? `${idx * 45}ms` : '0ms',
                         }}
-                        className={`group p-2.5 rounded-xl bg-[#0b1623] hover:bg-white/[0.08] border border-sky-400/15 flex items-start gap-3 transition-[transform,opacity,background-color] duration-[420ms] ease-[cubic-bezier(0.19,1,0.22,1)] motion-reduce:transition-none overflow-hidden ${
+                        className={`group py-3.5 px-1 border-b border-white/[0.07] hover:bg-white/[0.03] flex items-start gap-3 transition-[transform,opacity,background-color] duration-[420ms] ease-[cubic-bezier(0.19,1,0.22,1)] motion-reduce:transition-none overflow-hidden ${
                           activityRevealed
                             ? 'opacity-100 translate-y-0'
                             : 'opacity-0 translate-y-3'
@@ -1234,7 +1234,7 @@ export const LandingPage: React.FC = () => {
                 )}
               </div>
 
-              <div className="rounded-3xl bg-[#0e1c2e] border border-sky-400/15 p-5 space-y-3">
+              <div className="pt-4 space-y-3.5">
                 <h3 className="font-bold text-white text-sm">
                   {t('landing.ctaQuestion')}
                 </h3>
@@ -1252,13 +1252,13 @@ export const LandingPage: React.FC = () => {
                   </Link>
                   <Link
                     to="/login"
-                    className="px-4 py-2.5 rounded-full bg-[#0b1623] hover:bg-white/[0.1] border border-sky-400/20 text-xs font-bold text-white shrink-0 transition-colors"
+                    className="px-4 py-2.5 rounded-full bg-white/[0.04] hover:bg-white/[0.1] border border-sky-400/25 text-xs font-bold text-white shrink-0 transition-colors"
                   >
                     Masuk
                   </Link>
                 </div>
 
-                <div className="pt-2.5 border-t border-sky-400/15">
+                <div className="pt-2.5 border-t border-white/[0.08]">
                   <a
                     href="https://discord.gg/9ZbwNtxe"
                     target="_blank"

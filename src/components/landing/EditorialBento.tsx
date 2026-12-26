@@ -328,11 +328,11 @@ export function EditorialBento() {
           </span>
         </div>
 
-        {/* Asymmetric 4-Card Bento Grid (Unified Dark Navy Philia Tracker) */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        {/* Asymmetric 4-Card Bento Grid (Open Layout on Main Background) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10">
           {/* Kartu Kiri Tinggi */}
           <article
-            className={`lg:col-span-5 lg:row-span-2 rounded-3xl bg-[#0e1c2e] border border-sky-400/15 hover:border-sky-400/35 text-white min-h-[360px] lg:min-h-[520px] p-7 sm:p-8 flex flex-col justify-between relative overflow-hidden transition-[opacity,transform,border-color] duration-500 ease-out motion-reduce:transition-none ${
+            className={`lg:col-span-5 lg:row-span-2 py-6 sm:py-8 lg:pr-8 border-b border-white/[0.08] lg:border-b-0 lg:border-r lg:border-white/[0.08] text-white min-h-[360px] lg:min-h-[520px] flex flex-col justify-between relative overflow-hidden transition-[opacity,transform] duration-500 ease-out motion-reduce:transition-none ${
               visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-8'
             }`}
           >
@@ -342,7 +342,7 @@ export function EditorialBento() {
                   <OwlGlobeCanvas />
                 </Suspense>
               </OwlErrorBoundary>
-              <span className="pointer-events-none absolute bottom-1.5 left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded-full bg-[#07111c]/60 border border-sky-400/15 text-[11px] font-medium text-slate-400/80 whitespace-nowrap">
+              <span className="pointer-events-none absolute bottom-1.5 left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded-full bg-[#07111c]/60 border border-white/10 text-[11px] font-medium text-slate-400/80 whitespace-nowrap">
                 Geser untuk memutar
               </span>
             </div>
@@ -360,7 +360,7 @@ export function EditorialBento() {
           <article
             ref={chartCardRef}
             style={{ transitionDelay: '80ms' }}
-            className={`lg:col-span-4 rounded-3xl bg-[#0e1c2e] border border-sky-400/15 hover:border-sky-400/35 text-white min-h-[245px] p-7 flex flex-col justify-between overflow-hidden transition-[opacity,transform,border-color] duration-500 ease-out motion-reduce:transition-none ${
+            className={`lg:col-span-4 py-6 sm:py-7 border-b border-white/[0.08] text-white min-h-[245px] flex flex-col justify-between overflow-hidden transition-[opacity,transform] duration-500 ease-out motion-reduce:transition-none ${
               visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-8'
             }`}
           >
@@ -390,7 +390,7 @@ export function EditorialBento() {
           <article
             ref={habitCardRef}
             style={{ transitionDelay: '160ms' }}
-            className={`lg:col-span-3 rounded-3xl bg-[#0e1c2e] border border-sky-400/15 hover:border-sky-400/35 text-white min-h-[245px] p-7 flex flex-col justify-between overflow-hidden transition-[opacity,transform,border-color] duration-500 ease-out motion-reduce:transition-none ${
+            className={`lg:col-span-3 py-6 sm:py-7 border-b border-white/[0.08] text-white min-h-[245px] flex flex-col justify-between overflow-hidden transition-[opacity,transform] duration-500 ease-out motion-reduce:transition-none ${
               visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-8'
             }`}
           >
