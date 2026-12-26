@@ -439,6 +439,111 @@ const VOCAB_BADGE: Record<VocabStatus, { label: string; className: string }> = {
   },
 };
 
+const relatedVideosCache = new Map<string, YouTubeSearchResult[]>();
+
+function extractEpisodeNumber(title: string): number | null {
+  const m =
+    title.match(/(?:#|＃)\s*(\d{1,4})\b/) ||
+    title.match(/\b(?:ep\.?|episode|part|vol\.?)\s*(\d{1,4})\b/i) ||
+    title.match(/第\s*(\d{1,4})\s*[話话集回]/);
+  if (!m) return null;
+  const n = Number(m[1]);
+  return Number.isFinite(n) ? n : null;
+}
+
+function buildRelatedVideoQuery(title: string, channelHint?: string): string {
+  const cleanTitle = title.trim();
+  const seriesMatch =
+    cleanTitle.match(/《([^》]{2,48})》/) ||
+    cleanTitle.match(/「([^」]{2,48})」/) ||
+    cleanTitle.match(/『([^』]{2,48})』/);
+  const bracketChannel = cleanTitle.match(/【([^】]{2,36})】/);
+  const channel = (channelHint || bracketChannel?.[1] || '').trim();
+
+  if (seriesMatch?.[1]) {
+    const series = seriesMatch[1].trim();
+    return channel && !series.toLowerCase().includes(channel.toLowerCase())
+      ? `${series} ${channel}`
+      : series;
+  }
+
+  const stripped = cleanTitle
+    .replace(/[(（][^()（）]{0,40}[)）]/g, ' ')
+    .replace(/\[[^\]]{0,32}\]/g, ' ')
+    .replace(/【[^】]{0,36}】/g, ' ')
+    .replace(/(?:#|＃)\s*\d{1,4}\b/g, ' ')
+    .replace(/\b(?:ep\.?|episode|part|vol\.?)\s*\d{1,4}\b/gi, ' ')
+    .replace(/第\s*\d{1,4}\s*[話话集回]/g, ' ')
+    .replace(/[|｜/／·•—–]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  const core = (stripped || cleanTitle).slice(0, 64).trim();
+  if (channel && !core.toLowerCase().includes(channel.toLowerCase())) {
+    return `${core} ${channel}`.slice(0, 80).trim();
+  }
+  return core;
+}
+
+function rankRelatedVideos(
+  items: YouTubeSearchResult[],
+  activeVideoId: string,
+  activeTitle: string,
+  channelHint?: string
+): YouTubeSearchResult[] {
+  const currentEp = extractEpisodeNumber(activeTitle);
+  const seriesMatch =
+    activeTitle.match(/《([^》]{2,48})》/) ||
+    activeTitle.match(/「([^」]{2,48})」/) ||
+    activeTitle.match(/『([^』]{2,48})』/);
+  const seriesKey = (seriesMatch?.[1] || '').trim().toLowerCase();
+  const bracketChannel = activeTitle.match(/【([^】]{2,36})】/);
+  const channelKey = (channelHint || bracketChannel?.[1] || '')
+    .trim()
+    .toLowerCase();
+
+  const seen = new Set<string>([activeVideoId]);
+  const deduped: YouTubeSearchResult[] = [];
+  for (const item of items) {
+    if (!item.videoId || seen.has(item.videoId)) continue;
+    seen.add(item.videoId);
+    deduped.push(item);
+  }
+
+  return deduped
+    .map((item, idx) => {
+      let score = 0;
+      const lowerTitle = (item.title || '').toLowerCase();
+      const lowerChannel = (item.channel || '').toLowerCase();
+
+      if (seriesKey && lowerTitle.includes(seriesKey)) {
+        score += 300;
+      }
+      if (
+        channelKey &&
+        (lowerChannel.includes(channelKey) || lowerTitle.includes(channelKey))
+      ) {
+        score += 180;
+      }
+      if (currentEp !== null) {
+        const ep = extractEpisodeNumber(item.title || '');
+        if (ep !== null) {
+          if (ep === currentEp + 1) score += 1000;
+          else if (ep > currentEp && ep <= currentEp + 6) {
+            score += 520 - (ep - currentEp) * 25;
+          } else if (ep === currentEp - 1) {
+            score += 220;
+          } else if (ep !== currentEp) {
+            score += 120;
+          }
+        }
+      }
+      return { item, score, idx };
+    })
+    .sort((a, b) => (b.score !== a.score ? b.score - a.score : a.idx - b.idx))
+    .map((x) => x.item);
+}
+
 const YouTubeIcon: React.FC<{ className?: string }> = ({
   className = 'w-4 h-3 shrink-0',
 }) => (
@@ -792,6 +897,8 @@ export const WatchLearnSection: React.FC = () => {
   const [ytApiFallback, setYtApiFallback] = useState(false);
   const [ytPlayerState, setYtPlayerState] = useState<number>(-1);
   const [dismissedPauseOverlay, setDismissedPauseOverlay] = useState(false);
+  const [relatedVideos, setRelatedVideos] = useState<YouTubeSearchResult[]>([]);
+  const [loadingRelatedVideos, setLoadingRelatedVideos] = useState(false);
   const htmlVideoRef = useRef<HTMLVideoElement | null>(null);
   const activeCueRef = useRef<HTMLDivElement | null>(null);
   const transcriptScrollRef = useRef<HTMLDivElement | null>(null);
@@ -1170,6 +1277,67 @@ export const WatchLearnSection: React.FC = () => {
     sendYtCommand('addEventListener', ['onStateChange']);
     sendYtCommand('setPlaybackRate', [prefs.playbackRate]);
   }, [sendYtCommand, prefs.playbackRate]);
+
+  // Fetch real related YouTube videos/episodes matching the active video (used in Pause/Ended overlay & Media tab)
+  useEffect(() => {
+    const videoId = activeVideo?.videoId;
+    const title = activeVideo?.title?.trim() || '';
+    if (
+      !isEmbeddableYouTube ||
+      !videoId ||
+      browseMode ||
+      !title ||
+      title === `YouTube (${videoId})`
+    ) {
+      setRelatedVideos([]);
+      setLoadingRelatedVideos(false);
+      return;
+    }
+
+    const cached = relatedVideosCache.get(videoId);
+    if (cached) {
+      setRelatedVideos(cached);
+      setLoadingRelatedVideos(false);
+      return;
+    }
+
+    let cancelled = false;
+    setLoadingRelatedVideos(true);
+    const activeSearchMeta = searchResults.find((v) => v.videoId === videoId);
+    const channelHint = activeSearchMeta?.channel || '';
+    const query = buildRelatedVideoQuery(title, channelHint);
+    const lang: 'ja' | 'en' = prefs.lang === 'en' ? 'en' : 'ja';
+
+    void searchYouTubeViaCompanion(query, lang)
+      .then((items) => {
+        if (cancelled) return;
+        const ranked = rankRelatedVideos(
+          items,
+          videoId,
+          title,
+          channelHint
+        ).slice(0, 12);
+        relatedVideosCache.set(videoId, ranked);
+        setRelatedVideos(ranked);
+      })
+      .catch(() => {
+        if (!cancelled) setRelatedVideos([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingRelatedVideos(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    isEmbeddableYouTube,
+    activeVideo?.videoId,
+    activeVideo?.title,
+    browseMode,
+    prefs.lang,
+    searchResults,
+  ]);
 
   // Mount the official YouTube IFrame Player API into a dedicated host <div>
   // (NOT onto a pre-existing React iframe with hardcoded widgetid=1, which
@@ -5257,8 +5425,6 @@ export const WatchLearnSection: React.FC = () => {
                 {/* In-app Pause/Ended overlay covering YouTube's native related/endscreen shelf so clicks stay inside Philia Tracker */}
                 {!dismissedPauseOverlay && (ytPlayerState === 2 || ytPlayerState === 0) && (() => {
                   const activeId = activeVideo.videoId;
-                  const activeSearchMeta = searchResults.find((v) => v.videoId === activeId);
-                  const activeChannel = (activeSearchMeta?.channel || '').trim().toLowerCase();
                   const seen = new Set<string>([activeId]);
                   const suggestions: Array<{
                     videoId: string;
@@ -5268,8 +5434,8 @@ export const WatchLearnSection: React.FC = () => {
                     thumbnailUrl: string;
                   }> = [];
 
-                  const pushSearchItem = (item: YouTubeSearchResult) => {
-                    if (!item.videoId || seen.has(item.videoId) || suggestions.length >= 6) return;
+                  const pushItem = (item: YouTubeSearchResult) => {
+                    if (!item.videoId || seen.has(item.videoId) || suggestions.length >= 8) return;
                     seen.add(item.videoId);
                     suggestions.push({
                       videoId: item.videoId,
@@ -5280,22 +5446,30 @@ export const WatchLearnSection: React.FC = () => {
                     });
                   };
 
-                  if (activeChannel) {
-                    searchResults
-                      .filter((v) => (v.channel || '').trim().toLowerCase() === activeChannel)
-                      .forEach(pushSearchItem);
-                  }
-                  searchResults.forEach(pushSearchItem);
-                  for (const h of history) {
-                    if (!h.videoId || seen.has(h.videoId) || suggestions.length >= 6) continue;
-                    seen.add(h.videoId);
-                    suggestions.push({
-                      videoId: h.videoId,
-                      title: h.title,
-                      channel: 'Riwayat tontonan',
-                      durationText: h.durationSec > 0 ? formatTimestamp(h.durationSec) : '',
-                      thumbnailUrl: h.thumbnailUrl || getYouTubeThumbnailUrl(h.videoId),
-                    });
+                  // 1) Prioritize real related episodes/videos fetched for the currently playing title
+                  relatedVideos.forEach(pushItem);
+
+                  // 2) Fallback to ranked searchResults / history only if related fetch returned empty
+                  if (suggestions.length === 0 && !loadingRelatedVideos) {
+                    const activeSearchMeta = searchResults.find((v) => v.videoId === activeId);
+                    const rankedLocal = rankRelatedVideos(
+                      searchResults,
+                      activeId,
+                      activeVideo.title || '',
+                      activeSearchMeta?.channel
+                    );
+                    rankedLocal.forEach(pushItem);
+                    for (const h of history) {
+                      if (!h.videoId || seen.has(h.videoId) || suggestions.length >= 6) continue;
+                      seen.add(h.videoId);
+                      suggestions.push({
+                        videoId: h.videoId,
+                        title: h.title,
+                        channel: 'Riwayat tontonan',
+                        durationText: h.durationSec > 0 ? formatTimestamp(h.durationSec) : '',
+                        thumbnailUrl: h.thumbnailUrl || getYouTubeThumbnailUrl(h.videoId),
+                      });
+                    }
                   }
 
                   const isEnded = ytPlayerState === 0;
@@ -5306,7 +5480,7 @@ export const WatchLearnSection: React.FC = () => {
                           {isEnded ? 'Video selesai' : 'Video dijeda'}
                         </span>
 
-                        {suggestions.length > 0 && (
+                        {(suggestions.length > 0 || loadingRelatedVideos) && (
                           <button
                             type="button"
                             onClick={() => {
@@ -5344,7 +5518,7 @@ export const WatchLearnSection: React.FC = () => {
                       {suggestions.length > 0 ? (
                         <div className="space-y-1 sm:space-y-1.5 min-w-0">
                           <div className="text-[10px] sm:text-[11px] font-semibold text-slate-300 px-0.5">
-                            Lanjut tonton di Philia Tracker
+                            Terkait dengan yang sedang ditonton
                           </div>
                           <div className="flex gap-2 sm:gap-2.5 overflow-x-auto pb-1 snap-x">
                             {suggestions.map((item) => (
@@ -5382,6 +5556,11 @@ export const WatchLearnSection: React.FC = () => {
                               </button>
                             ))}
                           </div>
+                        </div>
+                      ) : loadingRelatedVideos ? (
+                        <div className="flex items-center justify-center gap-2 text-xs text-slate-300 py-4">
+                          <Loader2 className="w-4 h-4 animate-spin text-sky-400" />
+                          <span>Memuat episode &amp; video terkait...</span>
                         </div>
                       ) : (
                         <div className="flex-1 flex items-center justify-center">
@@ -6537,6 +6716,70 @@ export const WatchLearnSection: React.FC = () => {
 
             {sideTab === 'media' && (
               <div className="space-y-4">
+                {/* Context-aware recommendations matching the currently playing video */}
+                {isEmbeddableYouTube && activeVideo && (
+                  <div className="space-y-2 pb-3 border-b border-slate-200 dark:border-slate-800">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                        Rekomendasi Terkait Video Ini
+                      </div>
+                      {relatedVideos.length > 0 && (
+                        <span className="text-[10px] font-semibold text-sky-500 dark:text-sky-400 tabular-nums">
+                          {relatedVideos.length} video
+                        </span>
+                      )}
+                    </div>
+
+                    {loadingRelatedVideos && (
+                      <div className="flex items-center gap-2 text-xs text-slate-500 py-3">
+                        <Loader2 className="w-4 h-4 animate-spin text-sky-400" />
+                        Mencari episode &amp; video terkait...
+                      </div>
+                    )}
+
+                    {!loadingRelatedVideos && relatedVideos.length > 0 && (
+                      <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+                        {relatedVideos.map((v) => (
+                          <button
+                            key={v.videoId}
+                            type="button"
+                            onClick={() => {
+                              setDismissedPauseOverlay(false);
+                              setUrlInput(
+                                `https://www.youtube.com/watch?v=${v.videoId}`
+                              );
+                              void handleLoadYouTube(v.videoId);
+                            }}
+                            className="w-full flex items-center gap-2.5 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-sky-400/60 bg-slate-50/50 dark:bg-slate-800/40 p-2 text-left transition cursor-pointer"
+                          >
+                            <div className="relative w-24 aspect-video rounded-lg overflow-hidden bg-slate-800 shrink-0">
+                              <img
+                                src={v.thumbnailUrl || getYouTubeThumbnailUrl(v.videoId)}
+                                alt=""
+                                loading="lazy"
+                                className="w-full h-full object-cover"
+                              />
+                              {v.durationText && (
+                                <span className="absolute bottom-1 right-1 rounded bg-black/80 px-1 py-0.5 text-[9px] font-semibold tabular-nums text-white">
+                                  {v.durationText}
+                                </span>
+                              )}
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="text-[11px] font-bold text-slate-900 dark:text-white line-clamp-2 leading-snug">
+                                {v.title}
+                              </div>
+                              <div className="text-[10px] text-slate-500 truncate mt-0.5">
+                                {[v.channel, v.viewsText, v.publishedText].filter(Boolean).join(' · ')}
+                              </div>
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 {/* Direct YouTube browse categories (no cookies needed!) */}
                 <div className="space-y-2">
                   <div className="text-xs font-bold text-slate-800 dark:text-slate-100">
