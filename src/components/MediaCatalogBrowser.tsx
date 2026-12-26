@@ -369,6 +369,7 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
       storageKey: `catalog:${selectedDetail.id}`,
       catalogItemId: selectedDetail.id,
       title: selectedDetail.title,
+      coverUrl: selectedDetail.coverImage,
       downloadUrl: 'https://epub.moe/',
       volumes: dest.volumes,
     });
@@ -488,6 +489,7 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
             storageKey: `catalog:${selectedDetail.id}`,
             catalogItemId: selectedDetail.id,
             title: selectedDetail.title,
+            coverUrl: selectedDetail.coverImage,
             downloadUrl: 'https://epub.moe/',
             volumes: dest.volumes,
           });
@@ -1048,6 +1050,7 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
                           storageKey: novelStorageKey,
                           catalogItemId: selectedDetail.id,
                           title: selectedDetail.title,
+                          coverUrl: selectedDetail.coverImage,
                           downloadUrl: downloadOrSecondaryLink,
                           volumes: dest.volumes,
                         })
@@ -1441,6 +1444,7 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
                               storageKey: volKey,
                               catalogItemId: selectedDetail.id,
                               title: vol.title,
+                              coverUrl: selectedDetail.coverImage,
                               downloadUrl: 'https://epub.moe/',
                             })
                           }

@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-label="Philia Reader">
+  <defs>
+    <radialGradient id="philiaBgGlow" cx="50%" cy="46%" r="58%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.28"/>
+      <stop offset="55%" stop-color="#0d233a" stop-opacity="0.96"/>
+      <stop offset="100%" stop-color="#07111c" stop-opacity="1"/>
+    </radialGradient>
+    <clipPath id="philiaRounded">
+      <rect x="0" y="0" width="1024" height="1024" rx="224" ry="224"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#philiaRounded)">
+    <!-- Solid dark navy rounded canvas -->
+    <rect x="0" y="0" width="1024" height="1024" fill="#07111c"/>
+    <rect x="0" y="0" width="1024" height="1024" fill="url(#philiaBgGlow)"/>
+
+    <!-- Bold clean accent border -->
+    <rect
+      x="28"
+      y="28"
+      width="968"
+      height="968"
+      rx="196"
+      ry="196"
+      fill="none"
+      stroke="#38bdf8"
+      stroke-opacity="0.34"
+      stroke-width="18"
+    />
+
+    <!-- Bold graphic offset backing for crisp contrast at small Discord icon sizes -->
+    <text
+      x="530"
+      y="742"
+      text-anchor="middle"
+      fill="#38bdf8"
+      fill-opacity="0.32"
+      font-family="'Noto Sans JP', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', 'Meiryo', sans-serif"
+      font-size="600"
+      font-weight="900"
+    >愛</text>
+
+    <!-- Primary bold white kanji emblem -->
+    <text
+      x="512"
+      y="724"
+      text-anchor="middle"
+      fill="#ffffff"
+      stroke="#07111c"
+      stroke-width="10"
+      paint-order="stroke fill"
+      font-family="'Noto Sans JP', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', 'Meiryo', sans-serif"
+      font-size="600"
+      font-weight="900"
+    >愛</text>
+  </g>
+</svg>

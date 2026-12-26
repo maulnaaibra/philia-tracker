@@ -1,0 +1,15 @@
+{
+  "name": "philia-reader-discord-bridge",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Bridge WebSocket lokal ringan untuk menampilkan status baca Philia Reader di Discord Rich Presence.",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "@xhayper/discord-rpc": "^1.2.3",
+    "dotenv": "^16.4.7",
+    "ws": "^8.18.0"
+  }
+}

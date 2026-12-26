@@ -235,11 +235,16 @@ import {
   type VocabDictionaryMap,
 } from '../lib/vocabTrackerStore';
 import { sanitizeBookHtml } from '../lib/sanitizeHtml';
+import {
+  DEFAULT_DISCORD_WS_URL,
+  useDiscordPresence,
+} from '../hooks/useDiscordPresence';
 
 export interface NovelReaderTarget {
   storageKey: string;
   catalogItemId?: string;
   title: string;
+  coverUrl?: string;
   downloadUrl?: string;
   volumes?: Array<{ md5: string; title: string }>;
   initialChapter?: number;
@@ -1519,6 +1524,35 @@ export const JapaneseNovelReaderModal: React.FC<
     }),
     []
   );
+  const [readerPausedForRpc, setReaderPausedForRpc] = useState(false);
+  useEffect(() => {
+    const sync = () => {
+      const snap = getLiveStatsSnapshot();
+      const paused = Boolean(snap.isSessionPaused || snap.isUserIdle);
+      setReaderPausedForRpc((prev) => (prev === paused ? prev : paused));
+    };
+    sync();
+    return subscribeLiveStats(sync);
+  }, [subscribeLiveStats, getLiveStatsSnapshot]);
+  const getSessionActiveSecForRpc = useCallback(
+    () => sessionActiveSecRef.current,
+    []
+  );
+  const discordPresence = useDiscordPresence({
+    active: Boolean(book) && !loadingBook,
+    bookTitle: book?.title || target.title,
+    isPaused: readerPausedForRpc,
+    getSessionActiveSec: getSessionActiveSecForRpc,
+    chapterIndex: book?.currentChapter,
+    totalChapters: book?.chapters.length,
+    coverUrl: target.coverUrl || book?.coverDataUrl || null,
+  });
+  const [discordWsDraft, setDiscordWsDraft] = useState(
+    () => discordPresence.config.wsUrl
+  );
+  useEffect(() => {
+    setDiscordWsDraft(discordPresence.config.wsUrl);
+  }, [discordPresence.config.wsUrl]);
   const [selectedSentence, setSelectedSentence] = useState('');
   const [selectedContextParagraph, setSelectedContextParagraph] = useState('');
   const selectionClearTimerRef = useRef<number | null>(null);
@@ -10011,6 +10045,108 @@ export const JapaneseNovelReaderModal: React.FC<
                         );
                       })}
                     </div>
+                  </div>
+
+                  {/* Discord Rich Presence (Philia Reader) */}
+                  <div className="pt-3 border-t border-current/10 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className={`text-[11px] font-bold ${themeStyle.mutedText}`}>
+                        Discord Rich Presence
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold border whitespace-nowrap ${
+                          discordPresence.status === 'disabled'
+                            ? 'bg-slate-500/10 text-slate-400 border-slate-500/25'
+                            : discordPresence.status === 'connected' &&
+                                discordPresence.discordConnected
+                              ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/35'
+                              : discordPresence.status === 'connected'
+                                ? 'bg-sky-500/15 text-sky-300 border-sky-400/35'
+                                : discordPresence.status === 'connecting'
+                                  ? 'bg-sky-500/10 text-sky-300 border-sky-400/25'
+                                  : 'bg-amber-500/15 text-amber-300 border-amber-400/35'
+                        }`}
+                      >
+                        {discordPresence.status === 'disabled'
+                          ? 'Nonaktif'
+                          : discordPresence.status === 'connected' &&
+                              discordPresence.discordConnected
+                            ? 'Terhubung'
+                            : discordPresence.status === 'connected'
+                              ? 'Bridge aktif · Menunggu Discord'
+                              : discordPresence.status === 'connecting'
+                                ? 'Menghubungkan...'
+                                : 'Bridge tidak aktif'}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-3 rounded-xl border border-current/10 bg-black/10 px-3 py-2">
+                      <div className="min-w-0">
+                        <span className="block text-xs font-bold leading-tight">
+                          Aktifkan Discord Rich Presence
+                        </span>
+                        <span className={`block text-[10px] leading-snug mt-0.5 ${themeStyle.mutedText}`}>
+                          Tampilkan status &ldquo;Philia Reader&rdquo; di Discord Desktop.
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={discordPresence.config.enabled}
+                        aria-label="Aktifkan Discord Rich Presence"
+                        onClick={() =>
+                          discordPresence.setEnabled(!discordPresence.config.enabled)
+                        }
+                        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition cursor-pointer ${
+                          discordPresence.config.enabled
+                            ? 'bg-sky-500 border-sky-400'
+                            : 'bg-slate-600/40 border-current/20'
+                        }`}
+                      >
+                        <span
+                          className={`inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${
+                            discordPresence.config.enabled
+                              ? 'translate-x-5.5'
+                              : 'translate-x-1'
+                          }`}
+                        />
+                      </button>
+                    </div>
+
+                    {discordPresence.config.enabled && (
+                      <div className="space-y-1.5">
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="text"
+                            value={discordWsDraft}
+                            onChange={(e) => setDiscordWsDraft(e.target.value)}
+                            onBlur={() => discordPresence.setWsUrl(discordWsDraft)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                discordPresence.setWsUrl(discordWsDraft);
+                                e.currentTarget.blur();
+                              }
+                            }}
+                            placeholder={DEFAULT_DISCORD_WS_URL}
+                            aria-label="Alamat WebSocket Discord Bridge"
+                            className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg text-[11px] font-mono bg-black/20 border border-current/15 focus:outline-none focus:border-sky-400"
+                          />
+                          {discordPresence.status === 'disconnected' && (
+                            <button
+                              type="button"
+                              onClick={discordPresence.reconnectNow}
+                              className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border shrink-0 cursor-pointer transition ${themeStyle.subtleBtn}`}
+                            >
+                              Coba Hubungkan
+                            </button>
+                          )}
+                        </div>
+                        <p className={`text-[10px] leading-snug ${themeStyle.mutedText}`}>
+                          Status &ldquo;Philia Reader&rdquo; tampil di Discord saat{' '}
+                          <span className="font-mono">discord-bridge/</span> aktif di PC.
+                        </p>
+                      </div>
+                    )}
                   </div>
                 </>
               )}
