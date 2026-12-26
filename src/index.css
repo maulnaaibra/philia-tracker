@@ -1004,8 +1004,8 @@ html[data-theme="dark"] #root footer[data-editorial-footer="true"] {
 .editorial-anim-pulse { animation: editorial-pulse-ring 4.5s ease-out infinite; }
 .editorial-anim-stair-bar { animation: editorial-bar-staircase 3.6s cubic-bezier(0.22, 1, 0.36, 1) infinite both; }
 .editorial-anim-grid-glide { animation: editorial-grid-glide 3.2s linear infinite; }
-.editorial-anim-cta-glow { animation: editorial-cta-glow 4.4s ease-in-out infinite; }
-.editorial-anim-cta-scanline { animation: editorial-cta-scanline 4.4s linear infinite; }
+.editorial-anim-cta-glow { animation: editorial-cta-glow 4.15s ease-in-out infinite; }
+.editorial-anim-cta-scanline { animation: editorial-cta-scanline 4.15s linear infinite; }
 .editorial-anim-cta-shimmer { animation: editorial-cta-shimmer 4.2s ease-in-out infinite; }
 .editorial-anim-cta-shimmer-once { animation: editorial-cta-shimmer-once 750ms cubic-bezier(0.16, 1, 0.3, 1) 700ms both; }
 .editorial-anim-orbit-enter { animation: editorial-orbit-enter 760ms cubic-bezier(0.16, 1, 0.3, 1) both; }
@@ -1017,7 +1017,7 @@ html[data-theme="dark"] #root footer[data-editorial-footer="true"] {
 .editorial-anim-pill-bl { animation: editorial-pill-from-bl 580ms cubic-bezier(0.16, 1, 0.3, 1) both; }
 .editorial-anim-pill-r { animation: editorial-pill-from-r 580ms cubic-bezier(0.16, 1, 0.3, 1) both; }
 .editorial-anim-anki-glow { animation: editorial-anki-glow 5s ease-in-out infinite; }
-.editorial-anim-optical-flare { animation: editorial-optical-flare 5s ease-in-out infinite; }
+.editorial-anim-optical-flare { animation: editorial-optical-flare 4.5s ease-in-out infinite; }
 .editorial-anim-cta-word { animation: editorial-cta-word 5.2s cubic-bezier(0.16, 1, 0.3, 1) infinite both; }
 .editorial-anim-cta-letter { animation: editorial-cta-letter 4.4s infinite both; }
 .editorial-anim-cta-exit { animation: editorial-cta-exit 4.4s infinite both; }

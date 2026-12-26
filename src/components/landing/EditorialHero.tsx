@@ -94,54 +94,163 @@ export function EditorialHero({
           </div>
         </div>
 
-        {/* Right column: Organic orbit stage */}
+        {/* Right column: Frameless multi-ring orbit stage */}
         <div className="lg:col-span-6">
           <div
             ref={stageRef}
-            className="relative rounded-3xl bg-[#0b1623] border border-sky-400/20 overflow-hidden min-h-[340px] sm:min-h-[380px] lg:min-h-[420px] flex items-center justify-center p-6"
+            className="relative min-h-[340px] sm:min-h-[390px] lg:min-h-[430px] flex items-center justify-center p-4 sm:p-6"
           >
-            {/* Subtle background radial glow */}
+            {/* Soft background radial aura */}
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_50%,rgba(56,189,248,0.14),rgba(14,165,233,0.06)_48%,transparent_72%)]"
+              className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_50%,rgba(56,189,248,0.13),rgba(14,165,233,0.04)_44%,transparent_70%)]"
             />
 
-            {/* Outer concentric orbit ring (staged motion graphic entrance + idle breathing pulse) */}
-            <div className="relative flex items-center justify-center w-64 h-64 sm:w-80 sm:h-80">
+            {/* Multi-ring concentric orbit arena (5 rings + particles, counter-rotating) */}
+            <div className="relative flex items-center justify-center w-72 h-72 sm:w-[340px] sm:h-[340px]">
+              {/* Ring 1 (outer, CW 34s, SVG dashed circle + 2 particles) */}
               <div
                 aria-hidden="true"
+                style={{ animationDelay: '0ms' }}
                 className="editorial-anim-orbit-enter pointer-events-none absolute inset-0 will-change-[transform,opacity]"
               >
                 <div
-                  style={{ animationPlayState: loopState }}
-                  className="editorial-anim-orbit-pulse absolute inset-0 will-change-[transform,opacity]"
+                  style={{ animationDuration: '34s', animationPlayState: loopState }}
+                  className="editorial-anim-spin absolute inset-0 will-change-transform"
                 >
-                  <div
-                    style={{ animationPlayState: loopState }}
-                    className="editorial-anim-spin absolute inset-0 rounded-full border border-sky-400/20"
-                  >
-                    <span className="absolute -top-1.5 left-1/2 -translate-x-1/2 w-3 h-3 rounded-full bg-sky-400 shadow-[0_0_12px_rgba(56,189,248,0.9)]" />
-                    <span className="absolute -bottom-1 right-1/4 w-2 h-2 rounded-full bg-sky-400/80 shadow-[0_0_8px_rgba(56,189,248,0.75)]" />
-                  </div>
-
-                  <div
-                    style={{ animationPlayState: loopState }}
-                    className="editorial-anim-spin-rev absolute inset-6 sm:inset-7 rounded-full border border-sky-400/20"
-                  >
-                    <span className="absolute top-1/2 -right-1 -translate-y-1/2 w-2.5 h-2.5 rounded-full bg-sky-400 shadow-[0_0_10px_rgba(56,189,248,0.85)]" />
-                  </div>
+                  <svg viewBox="0 0 340 340" className="w-full h-full">
+                    <circle
+                      cx="170"
+                      cy="170"
+                      r="168"
+                      fill="none"
+                      stroke="rgba(56,189,248,0.15)"
+                      strokeWidth="1"
+                      strokeDasharray="5 10"
+                    />
+                  </svg>
+                  <span className="absolute -top-1 left-1/2 -translate-x-1/2 w-2.5 h-2.5 rounded-full bg-sky-400 shadow-[0_0_12px_rgba(56,189,248,0.9)]" />
+                  <span className="absolute bottom-[13%] right-[13%] w-1.5 h-1.5 rounded-full bg-sky-300/90 shadow-[0_0_8px_rgba(56,189,248,0.8)]" />
                 </div>
               </div>
 
-              {/* Central dark glass orbital sphere with seamlessly blended Anki logo + optical flare */}
-              <div className="group relative flex items-center justify-center w-40 h-40 sm:w-52 sm:h-52 rounded-full overflow-hidden bg-[radial-gradient(circle_at_50%_45%,rgba(56,189,248,0.22)_0%,rgba(14,165,233,0.08)_46%,transparent_76%)] border border-sky-400/15 shadow-[inset_0_1px_0_rgba(125,211,252,0.12)]">
+              {/* Ring 2 (CCW 26s, solid thin border + 2 particles) */}
+              <div
+                aria-hidden="true"
+                style={{ animationDelay: '80ms' }}
+                className="editorial-anim-orbit-enter pointer-events-none absolute inset-4 sm:inset-5 will-change-[transform,opacity]"
+              >
+                <div
+                  style={{ animationDuration: '26s', animationPlayState: loopState }}
+                  className="editorial-anim-spin-rev absolute inset-0 rounded-full border border-sky-400/20 will-change-transform"
+                >
+                  <span className="absolute top-[14%] right-[13%] w-2 h-2 rounded-full bg-sky-400 shadow-[0_0_10px_rgba(56,189,248,0.85)]" />
+                  <span className="absolute bottom-[14%] left-[13%] w-1.5 h-1.5 rounded-full bg-sky-300/80 shadow-[0_0_8px_rgba(56,189,248,0.75)]" />
+                </div>
+              </div>
+
+              {/* Ring 3 (CW 20s, SVG base ring + brighter partial arc + 2 particles) */}
+              <div
+                aria-hidden="true"
+                style={{ animationDelay: '160ms' }}
+                className="editorial-anim-orbit-enter pointer-events-none absolute inset-10 sm:inset-12 will-change-[transform,opacity]"
+              >
+                <div
+                  style={{ animationDuration: '20s', animationPlayState: loopState }}
+                  className="editorial-anim-spin absolute inset-0 will-change-transform"
+                >
+                  <svg viewBox="0 0 260 260" className="w-full h-full">
+                    <circle
+                      cx="130"
+                      cy="130"
+                      r="128"
+                      fill="none"
+                      stroke="rgba(56,189,248,0.12)"
+                      strokeWidth="1"
+                    />
+                    <circle
+                      cx="130"
+                      cy="130"
+                      r="128"
+                      fill="none"
+                      stroke="rgba(56,189,248,0.32)"
+                      strokeWidth="1.5"
+                      strokeDasharray="110 680"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                  <span className="absolute top-1/2 -left-1 -translate-y-1/2 w-2 h-2 rounded-full bg-sky-400 shadow-[0_0_10px_rgba(56,189,248,0.9)]" />
+                  <span className="absolute -bottom-0.5 right-[28%] w-1.5 h-1.5 rounded-full bg-sky-300 shadow-[0_0_8px_rgba(56,189,248,0.8)]" />
+                </div>
+              </div>
+
+              {/* Ring 4 (CCW 16s, dashed thin border + 1 particle) */}
+              <div
+                aria-hidden="true"
+                style={{ animationDelay: '240ms' }}
+                className="editorial-anim-orbit-enter pointer-events-none absolute inset-[4.25rem] sm:inset-20 will-change-[transform,opacity]"
+              >
+                <div
+                  style={{ animationDuration: '16s', animationPlayState: loopState }}
+                  className="editorial-anim-spin-rev absolute inset-0 rounded-full border border-dashed border-sky-400/25 will-change-transform"
+                >
+                  <span className="absolute top-1/2 -right-1 -translate-y-1/2 w-2 h-2 rounded-full bg-sky-400 shadow-[0_0_10px_rgba(56,189,248,0.9)]" />
+                </div>
+              </div>
+
+              {/* Ring 5 (inner breathing pulse ring) */}
+              <div
+                aria-hidden="true"
+                style={{ animationDelay: '300ms' }}
+                className="editorial-anim-orbit-enter pointer-events-none absolute inset-[5.75rem] sm:inset-[6.75rem] will-change-[transform,opacity]"
+              >
+                <div
+                  style={{ animationPlayState: loopState }}
+                  className="editorial-anim-orbit-pulse absolute inset-0 rounded-full border border-sky-400/30 will-change-[transform,opacity]"
+                />
+              </div>
+
+              {/* Ambient floating micro-particles */}
+              <span
+                aria-hidden="true"
+                style={{ animationDelay: '0.2s', animationPlayState: loopState }}
+                className="editorial-anim-float pointer-events-none absolute top-[18%] left-[12%] w-1 h-1 rounded-full bg-sky-300/60 will-change-transform"
+              />
+              <span
+                aria-hidden="true"
+                style={{ animationDelay: '1.3s', animationPlayState: loopState }}
+                className="editorial-anim-float pointer-events-none absolute top-[26%] right-[6%] w-1.5 h-1.5 rounded-full bg-sky-400/50 will-change-transform"
+              />
+              <span
+                aria-hidden="true"
+                style={{ animationDelay: '2.1s', animationPlayState: loopState }}
+                className="editorial-anim-float pointer-events-none absolute bottom-[22%] left-[5%] w-1.5 h-1.5 rounded-full bg-sky-400/45 will-change-transform"
+              />
+              <span
+                aria-hidden="true"
+                style={{ animationDelay: '0.8s', animationPlayState: loopState }}
+                className="editorial-anim-float pointer-events-none absolute bottom-[12%] right-[22%] w-1 h-1 rounded-full bg-sky-300/60 will-change-transform"
+              />
+              <span
+                aria-hidden="true"
+                style={{ animationDelay: '2.7s', animationPlayState: loopState }}
+                className="editorial-anim-float pointer-events-none absolute top-[6%] right-[30%] w-1 h-1 rounded-full bg-sky-300/55 will-change-transform"
+              />
+              <span
+                aria-hidden="true"
+                style={{ animationDelay: '1.7s', animationPlayState: loopState }}
+                className="editorial-anim-float pointer-events-none absolute bottom-[8%] left-[32%] w-1 h-1 rounded-full bg-sky-400/55 will-change-transform"
+              />
+
+              {/* Borderless floating Anki emblem (no card/box background or border) */}
+              <div className="group relative flex items-center justify-center w-36 h-36 sm:w-44 sm:h-44 rounded-full overflow-hidden">
                 {/* Pulsing radial glow behind Anki stars */}
                 <div
                   aria-hidden="true"
                   style={{ animationPlayState: loopState }}
-                  className="editorial-anim-anki-glow pointer-events-none absolute inset-3 rounded-full bg-[radial-gradient(circle,rgba(56,189,248,0.32)_0%,rgba(14,165,233,0.10)_52%,transparent_76%)] will-change-[transform,opacity]"
+                  className="editorial-anim-anki-glow pointer-events-none absolute inset-2 rounded-full bg-[radial-gradient(circle,rgba(56,189,248,0.34)_0%,rgba(14,165,233,0.10)_50%,transparent_74%)] will-change-[transform,opacity]"
                 />
-                <div className="editorial-anim-anki-enter relative z-10 w-[70%] h-[70%] will-change-[transform,opacity]">
+                <div className="editorial-anim-anki-enter relative z-10 w-[76%] h-[76%] will-change-[transform,opacity]">
                   <div
                     style={{ animationPlayState: loopState }}
                     className="editorial-anim-anki-float relative w-full h-full flex items-center justify-center will-change-transform"
@@ -149,9 +258,9 @@ export function EditorialHero({
                     <div
                       style={{
                         maskImage:
-                          'radial-gradient(circle at 50% 50%, black 34%, rgba(0,0,0,0.65) 50%, transparent 70%)',
+                          'radial-gradient(circle at 50% 50%, black 24%, rgba(0,0,0,0.6) 40%, transparent 60%)',
                         WebkitMaskImage:
-                          'radial-gradient(circle at 50% 50%, black 34%, rgba(0,0,0,0.65) 50%, transparent 70%)',
+                          'radial-gradient(circle at 50% 50%, black 24%, rgba(0,0,0,0.6) 40%, transparent 60%)',
                       }}
                       className="w-full h-full flex items-center justify-center transition-transform duration-300 ease-out group-hover:scale-105 hover:scale-105 motion-reduce:transition-none"
                     >
@@ -161,12 +270,12 @@ export function EditorialHero({
                         loading="eager"
                         decoding="async"
                         draggable={false}
-                        className="w-full h-full object-contain mix-blend-screen contrast-[1.45] brightness-[0.82] saturate-[1.35]"
+                        className="w-full h-full object-contain mix-blend-screen contrast-[1.7] brightness-[0.76] saturate-[1.45]"
                       />
                     </div>
                   </div>
                 </div>
-                {/* Diagonal blue-white optical flare light streak sweeping across orb */}
+                {/* Diagonal blue-white optical flare light streak sweeping across emblem */}
                 <div
                   aria-hidden="true"
                   className="pointer-events-none absolute inset-0 overflow-hidden rounded-full z-20"
@@ -182,7 +291,7 @@ export function EditorialHero({
             {/* 3 floating pill badges (directional staggered entrance + gentle float) */}
             <div
               style={{ animationDelay: '260ms' }}
-              className="editorial-anim-pill-tl absolute top-3.5 left-3 sm:top-7 sm:left-6 will-change-[transform,opacity]"
+              className="editorial-anim-pill-tl absolute top-2 left-2 sm:top-6 sm:left-4 will-change-[transform,opacity]"
             >
               <div
                 style={{ animationDelay: '0s', animationPlayState: loopState }}
@@ -195,7 +304,7 @@ export function EditorialHero({
 
             <div
               style={{ animationDelay: '350ms' }}
-              className="editorial-anim-pill-bl absolute bottom-3.5 left-3 sm:bottom-7 sm:left-8 will-change-[transform,opacity]"
+              className="editorial-anim-pill-bl absolute bottom-2 left-2 sm:bottom-6 sm:left-6 will-change-[transform,opacity]"
             >
               <div
                 style={{ animationDelay: '2.4s', animationPlayState: loopState }}
@@ -208,7 +317,7 @@ export function EditorialHero({
 
             <div
               style={{ animationDelay: '440ms' }}
-              className="editorial-anim-pill-r absolute bottom-3.5 right-3 sm:top-1/2 sm:bottom-auto sm:right-6 will-change-[transform,opacity]"
+              className="editorial-anim-pill-r absolute bottom-2 right-2 sm:top-1/2 sm:bottom-auto sm:right-2 will-change-[transform,opacity]"
             >
               <div
                 style={{ animationDelay: '1.2s', animationPlayState: loopState }}

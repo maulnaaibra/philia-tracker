@@ -12,17 +12,10 @@ export interface JlptCalculatorSectionProps {
 }
 
 const CALC_PRESETS = [45, 75, 90, 120, 180] as const;
+const SLIDER_MIN = 30;
+const SLIDER_MAX = 240;
 
-const CALC_DEMO_STEPS: ReadonlyArray<{
-  code: JlptMilestoneCode;
-  minutes: (typeof CALC_PRESETS)[number];
-}> = [
-  { code: 'N1', minutes: 180 },
-  { code: 'N2', minutes: 120 },
-  { code: 'N3', minutes: 90 },
-  { code: 'N4', minutes: 75 },
-  { code: 'N5', minutes: 45 },
-];
+type DemoPhase = 'reset' | 'holdMin' | 'sweep' | 'holdMax';
 
 export function JlptCalculatorSection({
   title,
@@ -34,14 +27,14 @@ export function JlptCalculatorSection({
     new Map()
   );
   const demoStepRef = useRef(0);
-  const sliderValueRef = useRef(180);
+  const sliderValueRef = useRef(90);
   const sliderRafRef = useRef(0);
   const userInteractedRef = useRef(false);
 
   const [selectedMilestoneCode, setSelectedMilestoneCode] =
     useState<JlptMilestoneCode>('N1');
-  const [calcMinutes, setCalcMinutes] = useState(180);
-  const [sliderValue, setSliderValue] = useState(180);
+  const [calcMinutes, setCalcMinutes] = useState(90);
+  const [sliderValue, setSliderValue] = useState(90);
   const [calcRevision, setCalcRevision] = useState(0);
   const [calcRevealed, setCalcRevealed] = useState(false);
   const [calcInView, setCalcInView] = useState(false);
@@ -60,7 +53,7 @@ export function JlptCalculatorSection({
     ready: false,
   });
 
-  const stopAutoDemo = useCallback(() => {
+  const stopAutoDemo = useCallback((snapToStep = true) => {
     if (sliderRafRef.current) {
       window.cancelAnimationFrame(sliderRafRef.current);
       sliderRafRef.current = 0;
@@ -68,6 +61,15 @@ export function JlptCalculatorSection({
     if (!userInteractedRef.current) {
       userInteractedRef.current = true;
       setUserInteracted(true);
+      if (snapToStep) {
+        const snapped = Math.min(
+          SLIDER_MAX,
+          Math.max(SLIDER_MIN, Math.round(sliderValueRef.current / 15) * 15)
+        );
+        sliderValueRef.current = snapped;
+        setSliderValue(snapped);
+        setCalcMinutes(snapped);
+      }
     }
   }, []);
 
@@ -121,7 +123,7 @@ export function JlptCalculatorSection({
     };
   }, [selectedMilestoneCode]);
 
-  // Smooth auto-loop demo when visible and untouched (disabled on reduced motion)
+  // Continuous rAF state-machine auto-loop: sweeps slider 30 -> 240, then cycles N1 -> N5
   useEffect(() => {
     if (!calcInView || userInteracted || reducedMotion) {
       if (sliderRafRef.current) {
@@ -131,49 +133,64 @@ export function JlptCalculatorSection({
       return;
     }
 
-    const animateSliderTo = (target: number) => {
-      if (sliderRafRef.current) {
-        window.cancelAnimationFrame(sliderRafRef.current);
-        sliderRafRef.current = 0;
-      }
-      const from = sliderValueRef.current;
-      if (from === target) return;
-      const startTime = performance.now();
-      const duration = 620;
+    let phase: DemoPhase = 'reset';
+    let phaseStart = performance.now();
+    let resetFrom = sliderValueRef.current;
 
-      const step = (now: number) => {
-        if (userInteractedRef.current) {
-          sliderRafRef.current = 0;
-          return;
-        }
-        const elapsed = now - startTime;
+    const tick = (now: number) => {
+      if (userInteractedRef.current) {
+        sliderRafRef.current = 0;
+        return;
+      }
+
+      const elapsed = now - phaseStart;
+
+      if (phase === 'reset') {
+        const duration = 320;
         const p = Math.min(elapsed / duration, 1);
         const eased = 1 - (1 - p) ** 3;
-        const nextVal = p >= 1 ? target : from + (target - from) * eased;
+        const nextVal = p >= 1 ? SLIDER_MIN : resetFrom + (SLIDER_MIN - resetFrom) * eased;
         sliderValueRef.current = nextVal;
         setSliderValue(nextVal);
-        if (p < 1) {
-          sliderRafRef.current = window.requestAnimationFrame(step);
-        } else {
-          sliderRafRef.current = 0;
+        if (p >= 1) {
+          phase = 'holdMin';
+          phaseStart = now;
         }
-      };
+      } else if (phase === 'holdMin') {
+        if (elapsed >= 260) {
+          phase = 'sweep';
+          phaseStart = now;
+        }
+      } else if (phase === 'sweep') {
+        const duration = 2300;
+        const p = Math.min(elapsed / duration, 1);
+        const eased = p < 0.5 ? 4 * p * p * p : 1 - ((-2 * p + 2) ** 3) / 2;
+        const nextVal =
+          p >= 1 ? SLIDER_MAX : SLIDER_MIN + (SLIDER_MAX - SLIDER_MIN) * eased;
+        sliderValueRef.current = nextVal;
+        setSliderValue(nextVal);
+        if (p >= 1) {
+          phase = 'holdMax';
+          phaseStart = now;
+        }
+      } else if (phase === 'holdMax') {
+        if (elapsed >= 850) {
+          demoStepRef.current = (demoStepRef.current + 1) % JLPT_MILESTONES.length;
+          const nextMilestone = JLPT_MILESTONES[demoStepRef.current];
+          setSelectedMilestoneCode(nextMilestone.code);
+          setCalcRevision((r) => r + 1);
+          resetFrom = sliderValueRef.current;
+          phase = 'reset';
+          phaseStart = now;
+        }
+      }
 
-      sliderRafRef.current = window.requestAnimationFrame(step);
+      sliderRafRef.current = window.requestAnimationFrame(tick);
     };
 
-    const intervalId = window.setInterval(() => {
-      if (userInteractedRef.current) return;
-      demoStepRef.current = (demoStepRef.current + 1) % CALC_DEMO_STEPS.length;
-      const nextStep = CALC_DEMO_STEPS[demoStepRef.current];
-      setSelectedMilestoneCode(nextStep.code);
-      setCalcMinutes(nextStep.minutes);
-      setCalcRevision((r) => r + 1);
-      animateSliderTo(nextStep.minutes);
-    }, 2800);
+    sliderRafRef.current = window.requestAnimationFrame(tick);
 
     return () => {
-      window.clearInterval(intervalId);
       if (sliderRafRef.current) {
         window.cancelAnimationFrame(sliderRafRef.current);
         sliderRafRef.current = 0;
@@ -181,12 +198,17 @@ export function JlptCalculatorSection({
     };
   }, [calcInView, userInteracted, reducedMotion]);
 
+  const isDemoActive = calcInView && !userInteracted && !reducedMotion;
+  const effectiveMinutes = isDemoActive
+    ? Math.max(SLIDER_MIN, Math.round(sliderValue))
+    : calcMinutes;
+
   const calculatorResult = useMemo(() => {
     const target =
       JLPT_MILESTONES.find((m) => m.code === selectedMilestoneCode) ??
       JLPT_MILESTONES[0];
     const totalMinutesNeeded = target.hours * 60;
-    const daysNeeded = Math.max(1, Math.ceil(totalMinutesNeeded / calcMinutes));
+    const daysNeeded = Math.max(1, Math.ceil(totalMinutesNeeded / effectiveMinutes));
     const monthsNeeded = Number((daysNeeded / 30).toFixed(1));
     const targetDate = new Date(baseTimestamp + daysNeeded * 86_400_000);
     const etaLabel = new Intl.DateTimeFormat('id-ID', {
@@ -197,7 +219,7 @@ export function JlptCalculatorSection({
     const animeEpisodes = Math.round((target.hours * 0.45 * 60) / 24);
     const mangaVolumes = Math.round(target.hours * 0.35 * 1.4);
     const estimatedCards = Math.round(target.hours * 4.5);
-    const weeklyHours = Number(((calcMinutes * 7) / 60).toFixed(1));
+    const weeklyHours = Number(((effectiveMinutes * 7) / 60).toFixed(1));
 
     return {
       target,
@@ -209,14 +231,23 @@ export function JlptCalculatorSection({
       mangaVolumes,
       estimatedCards,
     };
-  }, [baseTimestamp, calcMinutes, selectedMilestoneCode]);
+  }, [baseTimestamp, effectiveMinutes, selectedMilestoneCode]);
 
-  const isDemoActive = calcInView && !userInteracted && !reducedMotion;
-  const displayMinutes = Math.round(sliderValue);
-  const sliderPct = ((sliderValue - 30) / (240 - 30)) * 100;
-  const presetIdx = CALC_PRESETS.indexOf(
-    calcMinutes as (typeof CALC_PRESETS)[number]
-  );
+  const displayMinutes = effectiveMinutes;
+  const sliderPct = ((sliderValue - SLIDER_MIN) / (SLIDER_MAX - SLIDER_MIN)) * 100;
+  let activePresetIdx = -1;
+  if (isDemoActive) {
+    for (let i = CALC_PRESETS.length - 1; i >= 0; i -= 1) {
+      if (effectiveMinutes >= CALC_PRESETS[i]) {
+        activePresetIdx = i;
+        break;
+      }
+    }
+  } else {
+    activePresetIdx = CALC_PRESETS.indexOf(
+      calcMinutes as (typeof CALC_PRESETS)[number]
+    );
+  }
 
   return (
     <section id="kalkulator" ref={sectionRef} className="space-y-6">
@@ -274,10 +305,11 @@ export function JlptCalculatorSection({
                   }}
                   type="button"
                   aria-pressed={active}
-                  onPointerDown={stopAutoDemo}
-                  onFocus={stopAutoDemo}
+                  onPointerDown={() => stopAutoDemo(true)}
+                  onTouchStart={() => stopAutoDemo(true)}
+                  onFocus={() => stopAutoDemo(true)}
                   onClick={() => {
-                    stopAutoDemo();
+                    stopAutoDemo(true);
                     if (item.code !== selectedMilestoneCode) {
                       setSelectedMilestoneCode(item.code);
                       setCalcRevision((r) => r + 1);
@@ -338,18 +370,30 @@ export function JlptCalculatorSection({
             <input
               id="calc-daily-slider"
               type="range"
-              min={30}
-              max={240}
+              min={SLIDER_MIN}
+              max={SLIDER_MAX}
               step={isDemoActive ? 1 : 15}
               value={sliderValue}
-              onPointerDown={stopAutoDemo}
-              onFocus={stopAutoDemo}
+              onPointerDown={() => stopAutoDemo(false)}
+              onTouchStart={() => stopAutoDemo(false)}
+              onFocus={() => stopAutoDemo(true)}
+              onInput={(e) => {
+                stopAutoDemo(false);
+                const raw = Number((e.target as HTMLInputElement).value);
+                const snapped = Math.min(
+                  SLIDER_MAX,
+                  Math.max(SLIDER_MIN, Math.round(raw / 15) * 15)
+                );
+                sliderValueRef.current = snapped;
+                setSliderValue(snapped);
+                setCalcMinutes(snapped);
+              }}
               onChange={(e) => {
-                stopAutoDemo();
+                stopAutoDemo(false);
                 const raw = Number(e.target.value);
                 const snapped = Math.min(
-                  240,
-                  Math.max(30, Math.round(raw / 15) * 15)
+                  SLIDER_MAX,
+                  Math.max(SLIDER_MIN, Math.round(raw / 15) * 15)
                 );
                 sliderValueRef.current = snapped;
                 setSliderValue(snapped);
@@ -368,24 +412,25 @@ export function JlptCalculatorSection({
                 style={{
                   width: 'calc((100% - 1.5rem) / 5)',
                   transform:
-                    presetIdx >= 0
-                      ? `translate3d(calc(${presetIdx} * (100% + 0.375rem)), 0, 0)`
+                    activePresetIdx >= 0
+                      ? `translate3d(calc(${activePresetIdx} * (100% + 0.375rem)), 0, 0)`
                       : 'translate3d(0, 0, 0)',
-                  opacity: presetIdx >= 0 ? 1 : 0,
+                  opacity: activePresetIdx >= 0 ? 1 : 0,
                 }}
                 className="pointer-events-none absolute top-0 left-0 z-10 h-full rounded-full border border-sky-400 bg-sky-500/20 transition-[transform,opacity] duration-[300ms] ease-[cubic-bezier(0.19,1,0.22,1)] motion-reduce:transition-none will-change-transform"
               />
-              {CALC_PRESETS.map((preset) => {
-                const active = calcMinutes === preset;
+              {CALC_PRESETS.map((preset, idx) => {
+                const active = activePresetIdx === idx;
                 return (
                   <button
                     key={preset}
                     type="button"
                     aria-pressed={active}
-                    onPointerDown={stopAutoDemo}
-                    onFocus={stopAutoDemo}
+                    onPointerDown={() => stopAutoDemo(false)}
+                    onTouchStart={() => stopAutoDemo(false)}
+                    onFocus={() => stopAutoDemo(false)}
                     onClick={() => {
-                      stopAutoDemo();
+                      stopAutoDemo(false);
                       sliderValueRef.current = preset;
                       setSliderValue(preset);
                       if (calcMinutes !== preset) {
@@ -432,10 +477,15 @@ export function JlptCalculatorSection({
                 <p className="text-xs font-medium text-slate-400 mt-1 tabular-nums">
                   Sekitar{' '}
                   <strong className="font-bold tabular-nums text-sky-300">
-                    <AnimatedNumber value={calculatorResult.daysNeeded} /> hari
+                    {isDemoActive ? (
+                      calculatorResult.daysNeeded.toLocaleString('id-ID')
+                    ) : (
+                      <AnimatedNumber value={calculatorResult.daysNeeded} />
+                    )}{' '}
+                    hari
                   </strong>{' '}
-                  ({calculatorResult.monthsNeeded} bulan) dengan {calcMinutes}{' '}
-                  mnt/hari.
+                  ({calculatorResult.monthsNeeded} bulan) dengan{' '}
+                  {effectiveMinutes} mnt/hari.
                 </p>
               </div>
               <div className="px-3 py-1.5 rounded-xl bg-sky-500/15 border border-sky-400/35 text-right shrink-0">
@@ -443,11 +493,15 @@ export function JlptCalculatorSection({
                   Beban Mingguan
                 </div>
                 <div className="text-sm font-bold tabular-nums text-sky-300">
-                  <AnimatedNumber
-                    value={calculatorResult.weeklyHours}
-                    decimals={1}
-                    suffix=" jam/mgg"
-                  />
+                  {isDemoActive ? (
+                    `${calculatorResult.weeklyHours.toFixed(1)} jam/mgg`
+                  ) : (
+                    <AnimatedNumber
+                      value={calculatorResult.weeklyHours}
+                      decimals={1}
+                      suffix=" jam/mgg"
+                    />
+                  )}
                 </div>
               </div>
             </div>
@@ -490,14 +544,15 @@ export function JlptCalculatorSection({
 
             <button
               type="button"
-              onPointerDown={stopAutoDemo}
+              onPointerDown={() => stopAutoDemo(true)}
+              onTouchStart={() => stopAutoDemo(true)}
               onClick={() => {
-                stopAutoDemo();
-                onApplyGoal(calcMinutes);
+                stopAutoDemo(true);
+                onApplyGoal(effectiveMinutes);
               }}
               className="relative z-10 w-full py-3 rounded-full bg-sky-500 hover:bg-sky-400 text-[#06131f] text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
             >
-              Terapkan Target {calcMinutes} mnt/hari ke Dashboard
+              Terapkan Target {effectiveMinutes} mnt/hari ke Dashboard
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>
