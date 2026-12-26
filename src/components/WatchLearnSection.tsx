@@ -790,6 +790,8 @@ export const WatchLearnSection: React.FC = () => {
   const ytPlayerStateRef = useRef<number>(-1);
   const lastYtTickWallRef = useRef<number>(0);
   const [ytApiFallback, setYtApiFallback] = useState(false);
+  const [ytPlayerState, setYtPlayerState] = useState<number>(-1);
+  const [dismissedPauseOverlay, setDismissedPauseOverlay] = useState(false);
   const htmlVideoRef = useRef<HTMLVideoElement | null>(null);
   const activeCueRef = useRef<HTMLDivElement | null>(null);
   const transcriptScrollRef = useRef<HTMLDivElement | null>(null);
@@ -1137,7 +1139,14 @@ export const WatchLearnSection: React.FC = () => {
               setVideoDurationSec(data.info.duration);
             }
             if (typeof data.info.playerState === 'number') {
+              const prevState = ytPlayerStateRef.current;
               ytPlayerStateRef.current = data.info.playerState;
+              if (data.info.playerState !== prevState) {
+                setYtPlayerState(data.info.playerState);
+                if (data.info.playerState === 1) {
+                  setDismissedPauseOverlay(false);
+                }
+              }
               const nowPlaying = data.info.playerState === 1;
               isPlayingRef.current = nowPlaying;
               setIsPlaying(nowPlaying);
@@ -1172,6 +1181,8 @@ export const WatchLearnSection: React.FC = () => {
     ytPlayerStateRef.current = -1;
     lastYtTickWallRef.current = 0;
     setYtApiFallback(false);
+    setYtPlayerState(-1);
+    setDismissedPauseOverlay(false);
     if (!isEmbeddableYouTube || !activeVideo?.videoId || browseMode) return;
 
     const videoId = activeVideo.videoId;
@@ -1261,7 +1272,14 @@ export const WatchLearnSection: React.FC = () => {
             },
             onStateChange: (e) => {
               if (cancelled) return;
+              const prevState = ytPlayerStateRef.current;
               ytPlayerStateRef.current = e.data;
+              if (e.data !== prevState) {
+                setYtPlayerState(e.data);
+                if (e.data === 1) {
+                  setDismissedPauseOverlay(false);
+                }
+              }
               const nowPlaying = e.data === 1;
               isPlayingRef.current = nowPlaying;
               setIsPlaying(nowPlaying);
@@ -1329,7 +1347,14 @@ export const WatchLearnSection: React.FC = () => {
       try {
         const state = p.getPlayerState?.();
         if (typeof state === 'number') {
+          const prevState = ytPlayerStateRef.current;
           ytPlayerStateRef.current = state;
+          if (state !== prevState) {
+            setYtPlayerState(state);
+            if (state === 1) {
+              setDismissedPauseOverlay(false);
+            }
+          }
           const playingNow = state === 1;
           if (playingNow !== isPlayingRef.current) {
             isPlayingRef.current = playingNow;
@@ -5206,7 +5231,7 @@ export const WatchLearnSection: React.FC = () => {
                 />
               </div>
             ) : isEmbeddableYouTube && activeVideo ? (
-              <div className="relative aspect-video w-full max-h-[52vh] mx-auto bg-slate-950">
+              <div className="relative aspect-video w-full max-h-[52vh] mx-auto bg-slate-950 overflow-hidden">
                 {ytApiFallback ? (
                   <iframe
                     key={activeVideo.videoId}
@@ -5228,6 +5253,164 @@ export const WatchLearnSection: React.FC = () => {
                     className="absolute inset-0 w-full h-full [&>iframe]:w-full [&>iframe]:h-full [&>iframe]:border-0"
                   />
                 )}
+
+                {/* In-app Pause/Ended overlay covering YouTube's native related/endscreen shelf so clicks stay inside Philia Tracker */}
+                {!dismissedPauseOverlay && (ytPlayerState === 2 || ytPlayerState === 0) && (() => {
+                  const activeId = activeVideo.videoId;
+                  const activeSearchMeta = searchResults.find((v) => v.videoId === activeId);
+                  const activeChannel = (activeSearchMeta?.channel || '').trim().toLowerCase();
+                  const seen = new Set<string>([activeId]);
+                  const suggestions: Array<{
+                    videoId: string;
+                    title: string;
+                    channel: string;
+                    durationText: string;
+                    thumbnailUrl: string;
+                  }> = [];
+
+                  const pushSearchItem = (item: YouTubeSearchResult) => {
+                    if (!item.videoId || seen.has(item.videoId) || suggestions.length >= 6) return;
+                    seen.add(item.videoId);
+                    suggestions.push({
+                      videoId: item.videoId,
+                      title: item.title,
+                      channel: item.channel,
+                      durationText: item.durationText,
+                      thumbnailUrl: item.thumbnailUrl || getYouTubeThumbnailUrl(item.videoId),
+                    });
+                  };
+
+                  if (activeChannel) {
+                    searchResults
+                      .filter((v) => (v.channel || '').trim().toLowerCase() === activeChannel)
+                      .forEach(pushSearchItem);
+                  }
+                  searchResults.forEach(pushSearchItem);
+                  for (const h of history) {
+                    if (!h.videoId || seen.has(h.videoId) || suggestions.length >= 6) continue;
+                    seen.add(h.videoId);
+                    suggestions.push({
+                      videoId: h.videoId,
+                      title: h.title,
+                      channel: 'Riwayat tontonan',
+                      durationText: h.durationSec > 0 ? formatTimestamp(h.durationSec) : '',
+                      thumbnailUrl: h.thumbnailUrl || getYouTubeThumbnailUrl(h.videoId),
+                    });
+                  }
+
+                  const isEnded = ytPlayerState === 0;
+                  return (
+                    <div className="absolute inset-0 z-20 flex flex-col justify-between gap-2 bg-slate-950/84 p-2.5 sm:p-4">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-900/90 border border-white/15 px-2.5 py-1 text-[10px] sm:text-[10.5px] font-semibold text-slate-200 shrink-0">
+                          {isEnded ? 'Video selesai' : 'Video dijeda'}
+                        </span>
+
+                        {suggestions.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDismissedPauseOverlay(false);
+                              if (isEnded) seekToSeconds(0, true);
+                              else resumePlayback();
+                            }}
+                            className="inline-flex items-center gap-1.5 rounded-full bg-sky-400 hover:bg-sky-300 text-slate-950 font-bold text-[11px] sm:text-xs px-3.5 sm:px-5 py-1.5 sm:py-2 shadow-lg transition cursor-pointer shrink-0"
+                          >
+                            {isEnded ? (
+                              <>
+                                <RotateCcw className="w-3.5 h-3.5" />
+                                <span>Putar Ulang</span>
+                              </>
+                            ) : (
+                              <>
+                                <Play className="w-3.5 h-3.5 fill-current" />
+                                <span>Lanjutkan</span>
+                              </>
+                            )}
+                          </button>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() => setDismissedPauseOverlay(true)}
+                          title="Tutup overlay untuk melihat frame & kontrol YouTube"
+                          aria-label="Tutup overlay"
+                          className="p-1.5 rounded-full bg-slate-900/90 border border-white/15 text-slate-300 hover:text-white hover:bg-slate-800 transition cursor-pointer shrink-0"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+
+                      {suggestions.length > 0 ? (
+                        <div className="space-y-1 sm:space-y-1.5 min-w-0">
+                          <div className="text-[10px] sm:text-[11px] font-semibold text-slate-300 px-0.5">
+                            Lanjut tonton di Philia Tracker
+                          </div>
+                          <div className="flex gap-2 sm:gap-2.5 overflow-x-auto pb-1 snap-x">
+                            {suggestions.map((item) => (
+                              <button
+                                key={item.videoId}
+                                type="button"
+                                onClick={() => {
+                                  setDismissedPauseOverlay(false);
+                                  setUrlInput(`https://www.youtube.com/watch?v=${item.videoId}`);
+                                  void handleLoadYouTube(item.videoId);
+                                }}
+                                className="group w-28 sm:w-44 shrink-0 snap-start rounded-xl bg-slate-900/92 border border-white/12 hover:border-sky-400/60 p-1 sm:p-1.5 text-left transition cursor-pointer"
+                              >
+                                <div className="relative aspect-video w-full rounded-lg overflow-hidden bg-slate-800">
+                                  <img
+                                    src={item.thumbnailUrl}
+                                    alt=""
+                                    loading="lazy"
+                                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
+                                  />
+                                  {item.durationText && (
+                                    <span className="absolute bottom-1 right-1 rounded bg-black/80 px-1 py-0.5 text-[8.5px] sm:text-[9px] font-semibold tabular-nums text-white">
+                                      {item.durationText}
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="mt-1 sm:mt-1.5 text-[9.5px] sm:text-[10.5px] font-semibold text-white line-clamp-1 sm:line-clamp-2 leading-snug">
+                                  {item.title}
+                                </div>
+                                {item.channel && (
+                                  <div className="hidden sm:block text-[9.5px] text-slate-400 truncate mt-0.5">
+                                    {item.channel}
+                                  </div>
+                                )}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="flex-1 flex items-center justify-center">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDismissedPauseOverlay(false);
+                              if (isEnded) seekToSeconds(0, true);
+                              else resumePlayback();
+                            }}
+                            className="inline-flex items-center gap-2 rounded-full bg-sky-400 hover:bg-sky-300 text-slate-950 font-bold text-xs sm:text-sm px-5 py-2.5 shadow-lg transition cursor-pointer"
+                          >
+                            {isEnded ? (
+                              <>
+                                <RotateCcw className="w-4 h-4" />
+                                <span>Putar Ulang</span>
+                              </>
+                            ) : (
+                              <>
+                                <Play className="w-4 h-4 fill-current" />
+                                <span>Lanjutkan</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
             ) : (
               /* Original Pinterest-inspired cozy Japanese dusk study hero stage */
