@@ -608,12 +608,47 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
               </div>
             </div>
 
+            {/* Position mode selector */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold">Posisi Popup Kamus</span>
+                <span className={`text-[10px] ${themeStyle.mutedText}`}>
+                  Bisa juga geser langsung dari header popup
+                </span>
+              </div>
+              <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
+                {(
+                  [
+                    { id: 'auto', label: 'Otomatis' },
+                    { id: 'top-left', label: 'Kiri Atas' },
+                    { id: 'top-right', label: 'Kanan Atas' },
+                    { id: 'bottom-left', label: 'Kiri Bawah' },
+                    { id: 'bottom-right', label: 'Kanan Bawah' },
+                    { id: 'custom', label: 'Bebas' },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => updatePopupPrefs({ positionMode: opt.id })}
+                    className={`rounded-lg border px-2 py-1.5 text-[11px] font-semibold transition cursor-pointer ${
+                      popupPrefs.positionMode === opt.id
+                        ? 'border-sky-400/70 bg-sky-500/20 text-sky-300'
+                        : `${themeStyle.subtleBtn} border-transparent`
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             {/* Size, scale, opacity */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-2.5">
               <RangeSetting
                 label="Lebar Popup"
                 value={popupPrefs.widthPx}
-                min={320}
+                min={260}
                 max={760}
                 step={10}
                 suffix="px"
@@ -623,7 +658,7 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
               <RangeSetting
                 label="Tinggi Maksimum"
                 value={popupPrefs.heightPx}
-                min={240}
+                min={180}
                 max={800}
                 step={10}
                 suffix="px"

@@ -1,8 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   BookOpen,
+  GripHorizontal,
   Loader2,
   Search,
+  SlidersHorizontal,
   Sparkles,
   Volume2,
   X,
@@ -16,7 +18,11 @@ import type {
   DictLookupResult,
   DictPopupPrefs,
 } from '../lib/yomitanDictStore';
-import { DEFAULT_DICT_POPUP_PREFS } from '../lib/yomitanDictStore';
+import {
+  DEFAULT_DICT_POPUP_PREFS,
+  loadDictPrefs,
+  saveDictPrefs,
+} from '../lib/yomitanDictStore';
 
 export interface ActiveDictLookup {
   result: DictLookupResult;
@@ -31,6 +37,7 @@ interface ReaderDictPopupProps {
   mutedTextClass: string;
   isDark?: boolean;
   popupPrefs?: DictPopupPrefs;
+  onUpdatePopupPrefs?: (patch: Partial<DictPopupPrefs>) => void;
   onSetStatus: (lemma: string, status: VocabStatus) => void;
   onSpeakWord: (text: string) => void;
   onAskAi?: (sentence: string) => void;
@@ -489,6 +496,7 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
   mutedTextClass,
   isDark = true,
   popupPrefs = DEFAULT_DICT_POPUP_PREFS,
+  onUpdatePopupPrefs,
   onSetStatus,
   onSpeakWord,
   onAskAi,
@@ -496,10 +504,29 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
   onClose,
 }) => {
   const [audioLoading, setAudioLoading] = useState(false);
+  const [dragPos, setDragPos] = useState<{ left: number; top: number } | null>(
+    null
+  );
+  const [resizeDims, setResizeDims] = useState<{
+    width: number;
+    height: number;
+  } | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const popupRef = useRef<HTMLDivElement | null>(null);
   const tone = popupPrefs.theme === 'auto' ? (isDark ? 'dark' : 'light') : popupPrefs.theme;
   const compactGlosses = popupPrefs.glossaryLayout === 'compact';
+
+  const persistPopupPatch = (patch: Partial<DictPopupPrefs>) => {
+    if (onUpdatePopupPrefs) {
+      onUpdatePopupPrefs(patch);
+      return;
+    }
+    const current = loadDictPrefs();
+    saveDictPrefs({
+      ...current,
+      popup: { ...current.popup, ...patch },
+    });
+  };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -583,31 +610,158 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
   const vw = typeof window !== 'undefined' ? window.innerWidth : 1024;
   const vh = typeof window !== 'undefined' ? window.innerHeight : 768;
   const isMobile = vw < 640;
-  const popWidth = isMobile
-    ? vw - 16
-    : Math.max(300, Math.min(popupPrefs.widthPx, vw - 20));
+  const effectiveWidthPref = resizeDims?.width ?? popupPrefs.widthPx;
+  const effectiveHeightPref = resizeDims?.height ?? popupPrefs.heightPx;
+  const popWidth = Math.max(
+    260,
+    Math.min(effectiveWidthPref, vw - 16)
+  );
   const popMaxHeight = Math.max(
-    220,
+    180,
     Math.min(
-      popupPrefs.heightPx,
-      isMobile ? Math.round(vh * 0.78) : vh - 88
+      effectiveHeightPref,
+      isMobile ? Math.round(vh * 0.82) : vh - 80
     )
   );
-  const preferBelow =
-    lookup.anchorRect.bottom < vh * 0.56 &&
-    lookup.anchorRect.bottom + 140 < vh;
-  const rawTop = preferBelow
-    ? lookup.anchorRect.bottom + 10
-    : lookup.anchorRect.top - popMaxHeight - 10;
+
   const minTop = isMobile ? 10 : 72;
-  const top = Math.max(minTop, Math.min(vh - popMaxHeight - 12, rawTop));
-  const left = Math.max(
-    8,
-    Math.min(
-      vw - popWidth - 8,
-      lookup.anchorRect.left + lookup.anchorRect.width / 2 - popWidth / 2
-    )
-  );
+  const maxLeft = Math.max(8, vw - popWidth - 8);
+  const maxTop = Math.max(minTop, vh - Math.min(popMaxHeight, 220) - 12);
+
+  let computedTop = minTop;
+  let computedLeft = 8;
+
+  if (dragPos) {
+    computedLeft = Math.max(8, Math.min(maxLeft, dragPos.left));
+    computedTop = Math.max(8, Math.min(vh - 72, dragPos.top));
+  } else if (popupPrefs.positionMode === 'top-left') {
+    computedLeft = 12;
+    computedTop = minTop;
+  } else if (popupPrefs.positionMode === 'top-right') {
+    computedLeft = Math.max(8, vw - popWidth - 12);
+    computedTop = minTop;
+  } else if (popupPrefs.positionMode === 'bottom-left') {
+    computedLeft = 12;
+    computedTop = Math.max(minTop, vh - popMaxHeight - 16);
+  } else if (popupPrefs.positionMode === 'bottom-right') {
+    computedLeft = Math.max(8, vw - popWidth - 12);
+    computedTop = Math.max(minTop, vh - popMaxHeight - 16);
+  } else if (popupPrefs.positionMode === 'custom') {
+    computedLeft = Math.max(
+      8,
+      Math.min(maxLeft, Math.round((popupPrefs.customLeftPct / 100) * vw))
+    );
+    computedTop = Math.max(
+      8,
+      Math.min(maxTop, Math.round((popupPrefs.customTopPct / 100) * vh))
+    );
+  } else {
+    const preferBelow =
+      lookup.anchorRect.bottom < vh * 0.56 &&
+      lookup.anchorRect.bottom + 140 < vh;
+    const rawTop = preferBelow
+      ? lookup.anchorRect.bottom + 10
+      : lookup.anchorRect.top - popMaxHeight - 10;
+    computedTop = Math.max(
+      minTop,
+      Math.min(vh - popMaxHeight - 12, rawTop)
+    );
+    computedLeft = Math.max(
+      8,
+      Math.min(
+        maxLeft,
+        lookup.anchorRect.left + lookup.anchorRect.width / 2 - popWidth / 2
+      )
+    );
+  }
+
+  const top = computedTop;
+  const left = computedLeft;
+
+  const handleHeaderPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    if ((e.target as Element | null)?.closest('button, a, input, select')) return;
+    e.preventDefault();
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const startLeft = left;
+    const startTop = top;
+    let moved = false;
+    let latestLeft = startLeft;
+    let latestTop = startTop;
+
+    const onMove = (ev: PointerEvent) => {
+      const dx = ev.clientX - startX;
+      const dy = ev.clientY - startY;
+      if (!moved && Math.abs(dx) < 3 && Math.abs(dy) < 3) return;
+      moved = true;
+      latestLeft = Math.max(8, Math.min(vw - popWidth - 8, startLeft + dx));
+      latestTop = Math.max(8, Math.min(vh - 72, startTop + dy));
+      setDragPos({ left: latestLeft, top: latestTop });
+    };
+
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      if (moved) {
+        const leftPct = Math.max(
+          0,
+          Math.min(100, Math.round((latestLeft / Math.max(1, vw)) * 100))
+        );
+        const topPct = Math.max(
+          0,
+          Math.min(100, Math.round((latestTop / Math.max(1, vh)) * 100))
+        );
+        setDragPos(null);
+        persistPopupPatch({
+          positionMode: 'custom',
+          customLeftPct: leftPct,
+          customTopPct: topPct,
+        });
+      }
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+  };
+
+  const handleResizePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    e.preventDefault();
+    e.stopPropagation();
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const startW = popWidth;
+    const startH = popupRef.current?.getBoundingClientRect().height || popMaxHeight;
+    let latestW = Math.round(startW);
+    let latestH = Math.round(startH);
+
+    const onMove = (ev: PointerEvent) => {
+      latestW = Math.max(
+        260,
+        Math.min(Math.min(760, vw - 16), Math.round(startW + (ev.clientX - startX)))
+      );
+      latestH = Math.max(
+        180,
+        Math.min(Math.min(800, vh - 40), Math.round(startH + (ev.clientY - startY)))
+      );
+      setResizeDims({ width: latestW, height: latestH });
+    };
+
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      setResizeDims(null);
+      persistPopupPatch({ widthPx: latestW, heightPx: latestH });
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+  };
 
   const watermarkSrc = popupPrefs.watermarkUrl.trim();
   const hasWatermark = popupPrefs.watermarkEnabled && watermarkSrc !== '';
@@ -661,10 +815,15 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
           }}
         />
       )}
-      {/* Compact single-line header (never duplicate headword/reading/summary above entry card) */}
-      <div className="philia-dict-head shrink-0">
+      {/* Compact single-line draggable header */}
+      <div
+        onPointerDown={handleHeaderPointerDown}
+        title="Geser header untuk memindahkan posisi kamus"
+        className="philia-dict-head shrink-0 cursor-grab active:cursor-grabbing select-none touch-none"
+      >
         <div className="philia-dict-head-main">
           <div className="philia-dict-head-title items-center">
+            <GripHorizontal className="w-3.5 h-3.5 opacity-55 shrink-0" />
             <BookOpen className="philia-dict-head-icon !mt-0" />
             <span className="text-xs font-bold tracking-wide text-[var(--pd-accent)] truncate">
               {topEntry?.dictTitle || 'Kamus Lookup'}
@@ -678,6 +837,18 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
         </div>
 
         <div className="philia-dict-head-actions">
+          <button
+            type="button"
+            onClick={() => {
+              onOpenDictSettings();
+              onClose();
+            }}
+            title="Atur ukuran & posisi popup kamus"
+            aria-label="Atur ukuran & posisi popup kamus"
+            className="philia-dict-icon-btn"
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+          </button>
           <button
             type="button"
             disabled={audioLoading}
@@ -874,6 +1045,18 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
           </a>
         </div>
       )}
+
+      {/* Bottom-right resize handle (drag to resize width & height) */}
+      <div
+        onPointerDown={handleResizePointerDown}
+        title="Tarik sudut ini untuk ubah ukuran popup kamus"
+        aria-label="Ubah ukuran popup kamus"
+        className="absolute bottom-0 right-0 w-4 h-4 cursor-nwse-resize touch-none z-20 flex items-end justify-end p-0.5 opacity-45 hover:opacity-100 transition-opacity"
+      >
+        <svg viewBox="0 0 10 10" className="w-2.5 h-2.5 text-sky-400" aria-hidden="true">
+          <path d="M9 1L1 9M9 5L5 9" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+        </svg>
+      </div>
     </div>
   );
 };

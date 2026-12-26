@@ -896,6 +896,7 @@ export const WatchLearnSection: React.FC = () => {
   const lastYtTickWallRef = useRef<number>(0);
   const [ytApiFallback, setYtApiFallback] = useState(false);
   const [ytPlayerState, setYtPlayerState] = useState<number>(-1);
+  const [pauseDelayElapsed, setPauseDelayElapsed] = useState(false);
   const [dismissedPauseOverlay, setDismissedPauseOverlay] = useState(false);
   const [relatedVideos, setRelatedVideos] = useState<YouTubeSearchResult[]>([]);
   const [loadingRelatedVideos, setLoadingRelatedVideos] = useState(false);
@@ -1278,6 +1279,22 @@ export const WatchLearnSection: React.FC = () => {
     sendYtCommand('setPlaybackRate', [prefs.playbackRate]);
   }, [sendYtCommand, prefs.playbackRate]);
 
+  // Show Pause/Ended overlay immediately when video ends (0), or after 5s of pause (2)
+  useEffect(() => {
+    if (ytPlayerState === 0) {
+      setPauseDelayElapsed(true);
+      return;
+    }
+    if (ytPlayerState === 2) {
+      setPauseDelayElapsed(false);
+      const timer = window.setTimeout(() => {
+        setPauseDelayElapsed(true);
+      }, 5000);
+      return () => window.clearTimeout(timer);
+    }
+    setPauseDelayElapsed(false);
+  }, [ytPlayerState, activeVideo?.videoId]);
+
   // Fetch real related YouTube videos/episodes matching the active video (used in Pause/Ended overlay & Media tab)
   useEffect(() => {
     const videoId = activeVideo?.videoId;
@@ -1295,7 +1312,7 @@ export const WatchLearnSection: React.FC = () => {
     }
 
     const cached = relatedVideosCache.get(videoId);
-    if (cached) {
+    if (cached && cached.length > 0) {
       setRelatedVideos(cached);
       setLoadingRelatedVideos(false);
       return;
@@ -1305,27 +1322,47 @@ export const WatchLearnSection: React.FC = () => {
     setLoadingRelatedVideos(true);
     const activeSearchMeta = searchResults.find((v) => v.videoId === videoId);
     const channelHint = activeSearchMeta?.channel || '';
-    const query = buildRelatedVideoQuery(title, channelHint);
-    const lang: 'ja' | 'en' = prefs.lang === 'en' ? 'en' : 'ja';
+    const primaryQuery = buildRelatedVideoQuery(title, channelHint);
+    const fallbackQuery = buildRelatedVideoQuery(title, '');
+    const primaryLang: 'ja' | 'en' = prefs.lang === 'en' ? 'en' : 'ja';
 
-    void searchYouTubeViaCompanion(query, lang)
-      .then((items) => {
-        if (cancelled) return;
-        const ranked = rankRelatedVideos(
-          items,
-          videoId,
-          title,
-          channelHint
-        ).slice(0, 12);
+    const fetchRelated = async () => {
+      let items: YouTubeSearchResult[] = [];
+      try {
+        items = await searchYouTubeViaCompanion(primaryQuery, primaryLang);
+      } catch {
+        items = [];
+      }
+      if (items.length === 0 && fallbackQuery && fallbackQuery !== primaryQuery) {
+        try {
+          items = await searchYouTubeViaCompanion(fallbackQuery, primaryLang);
+        } catch {
+          items = [];
+        }
+      }
+      if (items.length === 0 && primaryLang === 'ja') {
+        try {
+          items = await searchYouTubeViaCompanion(primaryQuery, 'en');
+        } catch {
+          items = [];
+        }
+      }
+      if (cancelled) return;
+      const ranked = rankRelatedVideos(
+        items,
+        videoId,
+        title,
+        channelHint
+      ).slice(0, 12);
+      if (ranked.length > 0) {
         relatedVideosCache.set(videoId, ranked);
-        setRelatedVideos(ranked);
-      })
-      .catch(() => {
-        if (!cancelled) setRelatedVideos([]);
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingRelatedVideos(false);
-      });
+      }
+      setRelatedVideos(ranked);
+    };
+
+    void fetchRelated().finally(() => {
+      if (!cancelled) setLoadingRelatedVideos(false);
+    });
 
     return () => {
       cancelled = true;
@@ -5422,8 +5459,9 @@ export const WatchLearnSection: React.FC = () => {
                   />
                 )}
 
-                {/* In-app Pause/Ended overlay covering YouTube's native related/endscreen shelf so clicks stay inside Philia Tracker */}
-                {!dismissedPauseOverlay && (ytPlayerState === 2 || ytPlayerState === 0) && (() => {
+                {/* In-app Pause (after 5s) / Ended (instant) overlay — click empty area to close */}
+                {!dismissedPauseOverlay &&
+                  (ytPlayerState === 0 || (ytPlayerState === 2 && pauseDelayElapsed)) && (() => {
                   const activeId = activeVideo.videoId;
                   const seen = new Set<string>([activeId]);
                   const suggestions: Array<{
@@ -5446,44 +5484,54 @@ export const WatchLearnSection: React.FC = () => {
                     });
                   };
 
-                  // 1) Prioritize real related episodes/videos fetched for the currently playing title
+                  // 1) Real related episodes/videos fetched for the currently playing title
                   relatedVideos.forEach(pushItem);
 
-                  // 2) Fallback to ranked searchResults / history only if related fetch returned empty
+                  // 2) Fallback ONLY to same-series / same-channel local matches (never unrelated random videos)
                   if (suggestions.length === 0 && !loadingRelatedVideos) {
+                    const activeTitle = activeVideo.title || '';
+                    const seriesMatch =
+                      activeTitle.match(/《([^》]{2,48})》/) ||
+                      activeTitle.match(/「([^」]{2,48})」/) ||
+                      activeTitle.match(/『([^』]{2,48})』/);
+                    const seriesKey = (seriesMatch?.[1] || '').trim().toLowerCase();
                     const activeSearchMeta = searchResults.find((v) => v.videoId === activeId);
-                    const rankedLocal = rankRelatedVideos(
-                      searchResults,
+                    const channelKey = (activeSearchMeta?.channel || '').trim().toLowerCase();
+                    const matchedLocal = searchResults.filter((v) => {
+                      const lt = (v.title || '').toLowerCase();
+                      const lc = (v.channel || '').toLowerCase();
+                      return (
+                        (seriesKey && lt.includes(seriesKey)) ||
+                        (channelKey && lc === channelKey)
+                      );
+                    });
+                    rankRelatedVideos(
+                      matchedLocal,
                       activeId,
-                      activeVideo.title || '',
+                      activeTitle,
                       activeSearchMeta?.channel
-                    );
-                    rankedLocal.forEach(pushItem);
-                    for (const h of history) {
-                      if (!h.videoId || seen.has(h.videoId) || suggestions.length >= 6) continue;
-                      seen.add(h.videoId);
-                      suggestions.push({
-                        videoId: h.videoId,
-                        title: h.title,
-                        channel: 'Riwayat tontonan',
-                        durationText: h.durationSec > 0 ? formatTimestamp(h.durationSec) : '',
-                        thumbnailUrl: h.thumbnailUrl || getYouTubeThumbnailUrl(h.videoId),
-                      });
-                    }
+                    ).forEach(pushItem);
                   }
 
                   const isEnded = ytPlayerState === 0;
                   return (
-                    <div className="absolute inset-0 z-20 flex flex-col justify-between gap-2 bg-slate-950/84 p-2.5 sm:p-4">
+                    <div
+                      onClick={() => setDismissedPauseOverlay(true)}
+                      className="absolute inset-0 z-20 flex flex-col justify-between gap-2 bg-slate-950/84 p-2.5 sm:p-4 cursor-pointer"
+                    >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-900/90 border border-white/15 px-2.5 py-1 text-[10px] sm:text-[10.5px] font-semibold text-slate-200 shrink-0">
+                        <span
+                          onClick={(e) => e.stopPropagation()}
+                          className="inline-flex items-center gap-1.5 rounded-full bg-slate-900/90 border border-white/15 px-2.5 py-1 text-[10px] sm:text-[10.5px] font-semibold text-slate-200 shrink-0 cursor-default"
+                        >
                           {isEnded ? 'Video selesai' : 'Video dijeda'}
                         </span>
 
                         {(suggestions.length > 0 || loadingRelatedVideos) && (
                           <button
                             type="button"
-                            onClick={() => {
+                            onClick={(e) => {
+                              e.stopPropagation();
                               setDismissedPauseOverlay(false);
                               if (isEnded) seekToSeconds(0, true);
                               else resumePlayback();
@@ -5506,7 +5554,10 @@ export const WatchLearnSection: React.FC = () => {
 
                         <button
                           type="button"
-                          onClick={() => setDismissedPauseOverlay(true)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setDismissedPauseOverlay(true);
+                          }}
                           title="Tutup overlay untuk melihat frame & kontrol YouTube"
                           aria-label="Tutup overlay"
                           className="p-1.5 rounded-full bg-slate-900/90 border border-white/15 text-slate-300 hover:text-white hover:bg-slate-800 transition cursor-pointer shrink-0"
@@ -5516,7 +5567,10 @@ export const WatchLearnSection: React.FC = () => {
                       </div>
 
                       {suggestions.length > 0 ? (
-                        <div className="space-y-1 sm:space-y-1.5 min-w-0">
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          className="space-y-1 sm:space-y-1.5 min-w-0 cursor-default"
+                        >
                           <div className="text-[10px] sm:text-[11px] font-semibold text-slate-300 px-0.5">
                             Terkait dengan yang sedang ditonton
                           </div>
@@ -5525,7 +5579,8 @@ export const WatchLearnSection: React.FC = () => {
                               <button
                                 key={item.videoId}
                                 type="button"
-                                onClick={() => {
+                                onClick={(e) => {
+                                  e.stopPropagation();
                                   setDismissedPauseOverlay(false);
                                   setUrlInput(`https://www.youtube.com/watch?v=${item.videoId}`);
                                   void handleLoadYouTube(item.videoId);
@@ -5566,7 +5621,8 @@ export const WatchLearnSection: React.FC = () => {
                         <div className="flex-1 flex items-center justify-center">
                           <button
                             type="button"
-                            onClick={() => {
+                            onClick={(e) => {
+                              e.stopPropagation();
                               setDismissedPauseOverlay(false);
                               if (isEnded) seekToSeconds(0, true);
                               else resumePlayback();
@@ -7687,6 +7743,12 @@ export const WatchLearnSection: React.FC = () => {
               mutedTextClass={isDarkMode ? 'text-slate-400' : 'text-slate-500'}
               isDark={isDarkMode}
               popupPrefs={dictPrefs.popup}
+              onUpdatePopupPrefs={(patch) =>
+                handleUpdateDictPrefs({
+                  ...dictPrefs,
+                  popup: { ...dictPrefs.popup, ...patch },
+                })
+              }
               onSetStatus={handleSetVocabStatus}
               onSpeakWord={(w) => {
                 if (/[\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FAF]/.test(w)) {

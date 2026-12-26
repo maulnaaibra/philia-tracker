@@ -12376,6 +12376,14 @@ export const JapaneseNovelReaderModal: React.FC<
           mutedTextClass={themeStyle.mutedText}
           isDark={customPalette.isDark}
           popupPrefs={dictPrefs.popup}
+          onUpdatePopupPrefs={(patch) => {
+            const next = {
+              ...dictPrefs,
+              popup: { ...dictPrefs.popup, ...patch },
+            };
+            setDictPrefs(next);
+            saveDictPrefs(next);
+          }}
           onSetStatus={(lemma, st) => {
             setWordVocabStatus(lemma, st);
             setActiveDictLookup((prev) =>

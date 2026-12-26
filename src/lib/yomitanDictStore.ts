@@ -19,14 +19,27 @@ export const DICT_UPDATED_EVENT = 'philia:dict-updated';
 export type DictLookupTrigger = 'click' | 'shift-hover' | 'hover' | 'off';
 export type DictPopupTheme = 'auto' | 'dark' | 'light';
 export type DictGlossaryLayout = 'default' | 'compact';
+export type DictPopupPositionMode =
+  | 'auto'
+  | 'top-left'
+  | 'top-right'
+  | 'bottom-left'
+  | 'bottom-right'
+  | 'custom';
 
 /** Tampilan popup kamus — diadaptasi dari halaman Design ekstensi Hachidori. */
 export interface DictPopupPrefs {
   /** auto = ikut tema reader, atau paksa gelap/terang. */
   theme: DictPopupTheme;
-  /** Lebar popup di desktop (px), 320–760. */
+  /** Posisi popup kamus: otomatis dekat kata, pojok tetap, atau bebas geser. */
+  positionMode: DictPopupPositionMode;
+  /** Posisi horizontal kustom (% viewport, 0–100) saat positionMode === 'custom'. */
+  customLeftPct: number;
+  /** Posisi vertikal kustom (% viewport, 0–100) saat positionMode === 'custom'. */
+  customTopPct: number;
+  /** Lebar popup (px), 260–760. */
   widthPx: number;
-  /** Tinggi maksimum popup (px), 240–800. */
+  /** Tinggi maksimum popup (px), 180–800. */
   heightPx: number;
   /** Skala ukuran teks (%), 85–150. */
   textScalePercent: number;
@@ -61,6 +74,9 @@ export interface DictPopupPrefs {
 
 export const DEFAULT_DICT_POPUP_PREFS: DictPopupPrefs = {
   theme: 'auto',
+  positionMode: 'auto',
+  customLeftPct: 50,
+  customTopPct: 14,
   widthPx: 440,
   heightPx: 520,
   textScalePercent: 100,
@@ -249,13 +265,38 @@ function normalizeDictPrefs(input: unknown): DictPrefs {
       : fallback;
   const bool = (value: unknown, fallback: boolean) =>
     typeof value === 'boolean' ? value : fallback;
+  const validPositionModes: DictPopupPositionMode[] = [
+    'auto',
+    'top-left',
+    'top-right',
+    'bottom-left',
+    'bottom-right',
+    'custom',
+  ];
   const popup: DictPopupPrefs = {
     theme:
       rawPopup.theme === 'dark' || rawPopup.theme === 'light' || rawPopup.theme === 'auto'
         ? rawPopup.theme
         : DEFAULT_DICT_POPUP_PREFS.theme,
-    widthPx: clampInt(rawPopup.widthPx, 320, 760, DEFAULT_DICT_POPUP_PREFS.widthPx),
-    heightPx: clampInt(rawPopup.heightPx, 240, 800, DEFAULT_DICT_POPUP_PREFS.heightPx),
+    positionMode:
+      typeof rawPopup.positionMode === 'string' &&
+      validPositionModes.includes(rawPopup.positionMode as DictPopupPositionMode)
+        ? (rawPopup.positionMode as DictPopupPositionMode)
+        : DEFAULT_DICT_POPUP_PREFS.positionMode,
+    customLeftPct: clampInt(
+      rawPopup.customLeftPct,
+      0,
+      100,
+      DEFAULT_DICT_POPUP_PREFS.customLeftPct
+    ),
+    customTopPct: clampInt(
+      rawPopup.customTopPct,
+      0,
+      100,
+      DEFAULT_DICT_POPUP_PREFS.customTopPct
+    ),
+    widthPx: clampInt(rawPopup.widthPx, 260, 760, DEFAULT_DICT_POPUP_PREFS.widthPx),
+    heightPx: clampInt(rawPopup.heightPx, 180, 800, DEFAULT_DICT_POPUP_PREFS.heightPx),
     textScalePercent: clampInt(
       rawPopup.textScalePercent,
       85,
