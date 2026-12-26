@@ -9,15 +9,23 @@ interface EditorialFooterProps {
 }
 
 export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
+  const regionRef = useRef<HTMLDivElement>(null);
   const motionRef = useRef<HTMLElement>(null);
+  const wordmarkRef = useRef<HTMLDivElement>(null);
+  const taglineRef = useRef<HTMLParagraphElement>(null);
+  const sheenRef = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
-    return initMariMulaiMotion(motionRef.current);
+    return initMariMulaiMotion(motionRef.current, regionRef.current, {
+      wordmark: wordmarkRef.current,
+      tagline: taglineRef.current,
+      sheen: sheenRef.current,
+    });
   }, []);
 
   return (
-    <div className="w-full">
-      {/* Kinetic Motion Graphic Final CTA (adapted from motion-tenang-source.zip, calm theme palette) */}
+    <div ref={regionRef} className="w-full">
+      {/* Kinetic Motion Graphic Final CTA (starts immediately on MARI, synced with Footer loop) */}
       <section
         ref={motionRef}
         aria-label="Mari Mulai Gratis"
@@ -38,18 +46,34 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
         </button>
       </section>
 
-      {/* Dark Navy Footer */}
+      {/* Dark Navy Footer synced to the same master loop */}
       <footer
         data-editorial-footer="true"
         className="w-full overflow-hidden bg-[#07111c] text-white border-t border-sky-400/10 pt-16 sm:pt-20 pb-12 px-5 sm:px-8"
       >
         <div className="max-w-7xl mx-auto text-center space-y-7">
           <div className="space-y-3">
-            <div className="inline-flex items-baseline justify-center gap-2.5 whitespace-nowrap font-extrabold tracking-tight leading-none text-[clamp(2.2rem,8.5vw,5.25rem)] select-none">
+            <div
+              ref={wordmarkRef}
+              className="mm-footer-wordmark inline-flex items-baseline justify-center gap-2.5 whitespace-nowrap font-extrabold tracking-tight leading-none text-[clamp(2.2rem,8.5vw,5.25rem)] select-none"
+            >
               <span className="text-white inline-block">Philia</span>
-              <span className="text-[#38bdf8] inline-block">Tracker</span>
+              <span className="relative inline-block">
+                <span className="text-[#38bdf8] inline-block">Tracker</span>
+                <span
+                  ref={sheenRef}
+                  aria-hidden="true"
+                  style={{ opacity: 0 }}
+                  className="mm-tracker-sheen pointer-events-none select-none absolute inset-0"
+                >
+                  Tracker
+                </span>
+              </span>
             </div>
-            <p className="text-slate-400 text-sm sm:text-base font-medium">
+            <p
+              ref={taglineRef}
+              className="mm-footer-tagline text-slate-400 text-sm sm:text-base font-medium"
+            >
               ruang immersion bahasa Jepang — konsisten tiap hari
             </p>
           </div>

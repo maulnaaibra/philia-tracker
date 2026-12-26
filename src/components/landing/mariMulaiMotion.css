@@ -137,9 +137,36 @@
   }
 }
 
+.mm-footer-wordmark,
+.mm-footer-tagline {
+  will-change: transform, opacity;
+  backface-visibility: hidden;
+}
+
+.mm-tracker-sheen {
+  background-image: linear-gradient(
+    110deg,
+    transparent 30%,
+    rgba(255, 255, 255, 0.45) 50%,
+    transparent 70%
+  );
+  background-size: 260% 100%;
+  background-repeat: no-repeat;
+  background-position: 100% 50%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  will-change: background-position, opacity;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .mm-cta,
   .mm-cta.mm-on {
     transition: none;
+  }
+
+  .mm-tracker-sheen {
+    display: none;
   }
 }

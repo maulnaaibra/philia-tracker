@@ -1,12 +1,19 @@
-// Kinetic typography motion graphic "MARI / MULAI GRATIS!"
-// Optimized for 60fps startup (zero getImageData readbacks, single-pass render, cached gradients,
-// batched grid strokes, dpr <= 1.5, staggered startup, true offscreen rAF pause)
-// and locked to Philia Tracker deep-navy + pure sky-blue palette (#050d17–#071322, #38bdf8/#0ea5e9/#0284c7).
+// Kinetic typography motion graphic "MARI / MULAI GRATIS!" synced with Footer "Philia Tracker"
+// Single master requestAnimationFrame loop (zero intro dot burst, zero blank startup delay,
+// zero getImageData readbacks, single-pass render, cached gradients, dpr <= 1.5, true offscreen pause)
+// locked to Philia Tracker deep-navy + pure sky-blue palette.
 
-const DUR = 9; // loop duration (seconds)
-const BTN_AT = 4.85; // CTA entrance timestamp (seconds)
-const STARTUP_DELAY_MS = 100; // let scroll settle before starting 60fps loop
-const HITS = [0.82, 2.86, 3.98, 4.55];
+const DUR = 8.5; // total master loop duration (seconds)
+const BTN_AT = 4.25; // CTA button entrance timestamp (seconds)
+const HITS = [0.34, 2.36, 3.48, 4.05];
+
+// Master timeline markers shared between CTA "MARI / MULAI GRATIS!" and Footer "Philia Tracker"
+const FOOTER_IN_END = 0.65; // 650ms IN
+const FOOTER_OUT_START = 7.9; // OUT starts in sync with CTA closing wipe (360ms)
+const FOOTER_OUT_END = 8.26; // 7.90 + 0.36
+const SHEEN_START = 4.7; // synced with CTA "MULAI GRATIS!" soft white sheen
+const SHEEN_DUR = 0.85;
+const SHEEN_END = SHEEN_START + SHEEN_DUR;
 
 const ANTON = '"Philia Motion Anton", Impact, sans-serif';
 const MONT = '"Philia Motion Mont", "Montserrat", "Plus Jakarta Sans", sans-serif';
@@ -28,6 +35,12 @@ const THEME = {
   softWhite: 'rgba(255, 255, 255, 0.7)',
 } as const;
 
+export interface SyncedFooterElements {
+  wordmark: HTMLElement | null;
+  tagline: HTMLElement | null;
+  sheen: HTMLElement | null;
+}
+
 /* ---------- easing ---------- */
 const clamp = (v: number) => Math.min(1, Math.max(0, v));
 const prog = (t: number, a: number, d: number) => clamp((t - a) / d);
@@ -39,6 +52,47 @@ const rnd = (n: number) => {
   const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
   return x - Math.floor(x);
 };
+
+function solveCubicBezier(
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  x: number
+): number {
+  if (x <= 0) return 0;
+  if (x >= 1) return 1;
+
+  const sampleX = (t: number) =>
+    ((1 - 3 * x2 + 3 * x1) * t + (3 * x2 - 6 * x1)) * t * t + 3 * x1 * t;
+  const sampleDerivX = (t: number) =>
+    (3 * (1 - 3 * x2 + 3 * x1) * t + 2 * (3 * x2 - 6 * x1)) * t + 3 * x1;
+  const sampleY = (t: number) =>
+    ((1 - 3 * y2 + 3 * y1) * t + (3 * y2 - 6 * y1)) * t * t + 3 * y1 * t;
+
+  let lo = 0;
+  let hi = 1;
+  let t = x;
+
+  for (let i = 0; i < 8; i += 1) {
+    const err = sampleX(t) - x;
+    if (Math.abs(err) < 1e-5) return sampleY(t);
+    if (err < 0) lo = t;
+    else hi = t;
+    const dx = sampleDerivX(t);
+    if (Math.abs(dx) < 1e-6) {
+      t = (lo + hi) * 0.5;
+    } else {
+      const next = t - err / dx;
+      t = next > lo && next < hi ? next : (lo + hi) * 0.5;
+    }
+  }
+
+  return sampleY(t);
+}
+
+const easeInGraph = (x: number) => solveCubicBezier(0.16, 1, 0.3, 1, x);
+const easeOutGraph = (x: number) => solveCubicBezier(0.7, 0, 0.84, 0, x);
 
 interface TextStyle {
   sx?: number;
@@ -59,12 +113,20 @@ const KANJI_MARKS: ReadonlyArray<readonly [string, number, number, number]> = [
   ['夢', 0.865, 0.72, 5.8],
 ];
 
-export function initMariMulaiMotion(root: HTMLElement | null): () => void {
-  if (!root) return () => {};
-  const cv = root.querySelector<HTMLCanvasElement>('.mm-canvas');
-  const cta = root.querySelector<HTMLButtonElement>('.mm-cta');
+export function initMariMulaiMotion(
+  sectionRoot: HTMLElement | null,
+  observeRoot: HTMLElement | null = sectionRoot,
+  footerEls?: SyncedFooterElements
+): () => void {
+  if (!sectionRoot) return () => {};
+  const cv = sectionRoot.querySelector<HTMLCanvasElement>('.mm-canvas');
+  const cta = sectionRoot.querySelector<HTMLButtonElement>('.mm-cta');
   const g = cv?.getContext('2d', { alpha: false }) ?? null;
   if (!cv || !cta || !g) return () => {};
+
+  const wordmarkEl = footerEls?.wordmark ?? null;
+  const taglineEl = footerEls?.tagline ?? null;
+  const sheenEl = footerEls?.sheen ?? null;
 
   let W = 0;
   let H = 0;
@@ -76,8 +138,8 @@ export function initMariMulaiMotion(root: HTMLElement | null): () => void {
   let visible = false;
   let frame = 0;
   let resizeRaf = 0;
-  let startupTimer = 0;
   let start = 0;
+  let lastFooterPhase: 'in' | 'hold' | 'out' | 'pause' | null = null;
   const still = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
 
   // Cached per-size gradients & offscreen soft glow stamp
@@ -175,7 +237,7 @@ export function initMariMulaiMotion(root: HTMLElement | null): () => void {
     g.restore();
   };
 
-  // Analytical bounding-box dust emitter (replaces expensive getImageData() GPU readback)
+  // Analytical bounding-box dust emitter (zero getImageData() readback)
   const dust = (
     word: string,
     count: number,
@@ -188,7 +250,6 @@ export function initMariMulaiMotion(root: HTMLElement | null): () => void {
       const lag = rnd(n + 1) * 0.14;
       const P = pose(NOW - lag);
       if (!P) continue;
-      // Place particle along word perimeter
       const edge = i % 4;
       const u = rnd(n + 2) - 0.5;
       const halfW = 0.5 * aspect * P.s;
@@ -229,7 +290,6 @@ export function initMariMulaiMotion(root: HTMLElement | null): () => void {
       rect(0, 0, W, H, c);
     }
     glow(t);
-    // Subtle drifting edge dots
     for (let i = 0; i < 10; i++) {
       const hitBoost = HITS.reduce(
         (acc, h) => acc + Math.max(0, 1 - Math.abs(t - h) * 5) * 0.08,
@@ -340,79 +400,52 @@ export function initMariMulaiMotion(root: HTMLElement | null): () => void {
     }
   };
 
-  /* ---------- scenes ---------- */
-  const intro = (t: number) => {
-    // 0.0 - 0.5: lightweight solid expanding rings (no 4x bg() redraws per frame)
-    rect(0, 0, W, H, THEME.deep);
-    const R = Math.hypot(W, H) * 0.6;
-    (
-      [
-        [THEME.wipeSoft, 0],
-        [THEME.bg, 0.07],
-        [THEME.mid, 0.14],
-      ] as const
-    ).forEach(([c, d]) => {
-      const r = R * inOut(prog(t, d, 0.36));
-      if (r <= 0) return;
-      g.fillStyle = c;
-      g.beginPath();
-      g.arc(W / 2, H / 2, r, 0, Math.PI * 2);
-      g.fill();
-    });
-    glow(t);
-    for (let i = 0; i < 24; i++) {
-      const a = rnd(i + 40) * Math.PI * 2;
-      const r = R * inOut(prog(t, rnd(i + 41) * 0.14, 0.36)) + (rnd(i + 42) - 0.3) * 12 * U;
-      g.fillStyle = i % 3 === 0 ? THEME.softWhite : `rgba(${THEME.accentRgb}, 0.58)`;
-      g.beginPath();
-      g.arc(W / 2 + Math.cos(a) * r, H / 2 + Math.sin(a) * r, (0.28 + rnd(i + 43) * 0.65) * U, 0, Math.PI * 2);
-      g.fill();
-    }
-  };
-
+  /* ---------- scenes (starts immediately on MARI at t = 0.00s, NO dot-burst intro) ---------- */
   const sceneMari = (t: number) => {
-    // 0.5 - 1.7: deep navy-cobalt background
+    // 0.00 - 1.20: MARI enters right from frame 1
     bg(THEME.mid);
     rays(t, 0.055);
     corners(t, 0.2);
     const s = fit('MARI', W * 0.84, H * 0.5);
-    camera(1 + (t - 0.5) * 0.07, 0, () => {
+    camera(1 + t * 0.07, 0, () => {
       for (let k = 1; k <= 2; k++) {
-        const off = outExpo(prog(t, 0.72 + k * 0.05, 0.6)) * s * 0.98 * k;
+        const off = outExpo(prog(t, 0.22 + k * 0.05, 0.55)) * s * 0.98 * k;
         drawText('MARI', W / 2, H / 2 - off, s, `rgba(${THEME.accentRgb}, 0.42)`, { stroke: 0.34 * U });
         drawText('MARI', W / 2, H / 2 + off, s, `rgba(${THEME.accentRgb}, 0.42)`, { stroke: 0.34 * U });
       }
       rect(
         0,
-        H / 2 - s * 0.6 * outExpo(prog(t, 0.6, 0.35)),
+        H / 2 - s * 0.6 * outExpo(prog(t, 0.05, 0.35)),
         W,
-        s * 1.2 * outExpo(prog(t, 0.6, 0.35)),
+        s * 1.2 * outExpo(prog(t, 0.05, 0.35)),
         'rgba(5, 13, 23, 0.48)'
       );
       dust(
         'MARI',
         18,
         (tt) =>
-          tt < 0.55
+          tt < 0.05
             ? null
-            : { x: W / 2, y: H / 2 + (1 - back(prog(tt, 0.55, 0.45))) * H * 0.6, s: s * (1 + (tt - 0.5) * 0.07) },
+            : { x: W / 2, y: H / 2 + (1 - back(prog(tt, 0.05, 0.42))) * H * 0.55, s: s * (1 + tt * 0.07) },
         10
       );
       letters('MARI', s).forEach(({ ch, x }, i) => {
-        const p = prog(t, 0.48 + i * 0.065, 0.38);
-        if (p <= 0) return;
-        const e = back(p);
-        drawText(ch, W / 2 + x, H / 2 + (1 - e) * H * 0.75, s, THEME.inkText, {
-          sy: 1 + (1 - p) * 0.85,
-          sx: 1 - (1 - p) * 0.32,
+        const p = prog(t, i * 0.055, 0.38);
+        if (p <= 0 && i > 0) return;
+        // Start first letter immediately visible on frame 1 so there is zero blank frame
+        const pv = Math.max(i === 0 ? 0.14 : 0, p);
+        const e = back(pv);
+        drawText(ch, W / 2 + x, H / 2 + (1 - e) * H * 0.68, s, THEME.inkText, {
+          sy: 1 + (1 - pv) * 0.72,
+          sx: 1 - (1 - pv) * 0.28,
         });
       });
     });
-    burst(W / 2, H / 2, prog(t, 0.82, 0.45), `rgba(${THEME.accentRgb}, 0.7)`);
+    burst(W / 2, H / 2, prog(t, 0.34, 0.45), `rgba(${THEME.accentRgb}, 0.7)`);
   };
 
   const sceneMulai = (t: number) => {
-    // 1.7 - 2.6: deep navy band with sky blue border
+    // 1.20 - 2.10: deep navy band with sky blue border
     bg(THEME.bg, true);
     const s = fit('MULAI', W * 0.84, H * 0.45);
     camera(1.04, -0.06, () => {
@@ -425,7 +458,7 @@ export function initMariMulaiMotion(root: HTMLElement | null): () => void {
         for (let k = -2; k <= 2; k++) {
           drawText(
             'MULAI',
-            W / 2 + k * gap + dir * (t - 1.7) * W * 0.35,
+            W / 2 + k * gap + dir * (t - 1.2) * W * 0.35,
             r * rh - rh * 0.25,
             rh * 0.8,
             `rgba(${THEME.secondaryRgb}, 0.2)`,
@@ -433,9 +466,9 @@ export function initMariMulaiMotion(root: HTMLElement | null): () => void {
           );
         }
       }
-      const p = outExpo(prog(t, 1.72, 0.5));
-      const x = lerp(-W * 0.8, W / 2, p) + (t - 2.0) * 3 * U;
-      const bandW = lerp(0, W * 2.4, outExpo(prog(t, 1.68, 0.45)));
+      const p = outExpo(prog(t, 1.22, 0.5));
+      const x = lerp(-W * 0.8, W / 2, p) + (t - 1.5) * 3 * U;
+      const bandW = lerp(0, W * 2.4, outExpo(prog(t, 1.18, 0.45)));
       rect(-W * 0.6, H / 2 - s * 0.66, bandW, s * 1.32, THEME.accentDeep);
       rect(-W * 0.6, H / 2 - s * 0.66, bandW, Math.max(2, 0.32 * U), `rgba(${THEME.accentRgb}, 0.62)`);
       rect(-W * 0.6, H / 2 + s * 0.66, bandW, Math.max(2, 0.32 * U), `rgba(${THEME.accentRgb}, 0.62)`);
@@ -443,9 +476,9 @@ export function initMariMulaiMotion(root: HTMLElement | null): () => void {
         'MULAI',
         18,
         (tt) =>
-          tt < 1.72
+          tt < 1.22
             ? null
-            : { x: lerp(-W * 0.8, W / 2, outExpo(prog(tt, 1.72, 0.5))) + (tt - 2.0) * 3 * U, y: H / 2, s },
+            : { x: lerp(-W * 0.8, W / 2, outExpo(prog(tt, 1.22, 0.5))) + (tt - 1.5) * 3 * U, y: H / 2, s },
         700
       );
       drawText('MULAI', x, H / 2, s, THEME.inkText, { skew: -(1 - p) * 0.8, sx: 1 + (1 - p) * 0.6 });
@@ -453,29 +486,29 @@ export function initMariMulaiMotion(root: HTMLElement | null): () => void {
   };
 
   const sceneGratis = (t: number) => {
-    // 2.6 - 3.6: deep navy + calm layered blue echoes
+    // 2.10 - 3.10: deep navy + calm layered blue echoes
     bg(THEME.deep, true);
     rays(-t, 0.04);
     ripples(t);
     corners(t, 0.18);
     const s = fit('GRATIS', W * 0.86, H * 0.45);
-    const p = outExpo(prog(t, 2.6, 0.42));
-    const shake = Math.sin(t * 90) * (1 - prog(t, 2.82, 0.3)) * prog(t, 2.8, 0.02) * 1.6 * U;
+    const p = outExpo(prog(t, 2.1, 0.42));
+    const shake = Math.sin(t * 90) * (1 - prog(t, 2.32, 0.3)) * prog(t, 2.3, 0.02) * 1.6 * U;
     const stackCols = [THEME.wipeSoft, THEME.accentDeep, THEME.bg, `rgba(${THEME.cobaltRgb}, 0.52)`];
-    camera(1 + (t - 2.6) * 0.06, lerp(-0.25, -0.03, p), () => {
+    camera(1 + (t - 2.1) * 0.06, lerp(-0.25, -0.03, p), () => {
       dust(
         'GRATIS',
         20,
-        (tt) => (tt < 2.62 ? null : { x: W / 2, y: H / 2, s: s * lerp(7, 1, outExpo(prog(tt, 2.6, 0.42))) }),
+        (tt) => (tt < 2.12 ? null : { x: W / 2, y: H / 2, s: s * lerp(7, 1, outExpo(prog(tt, 2.1, 0.42))) }),
         1400
       );
       for (let k = 4; k >= 1; k--) {
-        const off = outExpo(prog(t, 2.86, 0.55)) * k * s * 0.14;
+        const off = outExpo(prog(t, 2.36, 0.55)) * k * s * 0.14;
         drawText('GRATIS', W / 2 + off * 0.35, H / 2 + off, s, stackCols[k - 1]);
       }
       drawText('GRATIS', W / 2 + shake, H / 2, s * lerp(7, 1, p), THEME.inkText);
     });
-    burst(W / 2, H / 2, prog(t, 2.86, 0.5), `rgba(${THEME.accentRgb}, 0.65)`);
+    burst(W / 2, H / 2, prog(t, 2.36, 0.5), `rgba(${THEME.accentRgb}, 0.65)`);
   };
 
   const getLayout = () => {
@@ -513,7 +546,6 @@ export function initMariMulaiMotion(root: HTMLElement | null): () => void {
       rect(0, 0, W, H, backdropRadial);
     }
 
-    // Perspective grid (batched vertical lines = 1 stroke() call)
     const hy = H * 0.18;
     g.lineWidth = Math.max(1, 0.11 * U);
     for (let i = 0; i < 12; i++) {
@@ -535,7 +567,6 @@ export function initMariMulaiMotion(root: HTMLElement | null): () => void {
       g.stroke();
     }
 
-    // Lightweight stars (alternating soft white & sky blue)
     const starCount = W < 640 ? 18 : 28;
     for (let i = 0; i < starCount; i++) {
       g.globalAlpha = 0.16 + 0.34 * Math.abs(Math.sin(t * 1.2 + i));
@@ -545,7 +576,6 @@ export function initMariMulaiMotion(root: HTMLElement | null): () => void {
     }
     g.globalAlpha = 1;
 
-    // Floating faint Japanese kanji
     g.fillStyle = `rgba(${THEME.accentRgb}, 0.14)`;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
@@ -559,25 +589,25 @@ export function initMariMulaiMotion(root: HTMLElement | null): () => void {
     backdrop(t);
     const { s1, s2, y1, y2 } = getLayout();
     FACE = MONT;
-    camera(lerp(1.12, 1, outExpo(prog(t, 3.6, 1.3))), 0, () => {
+    camera(lerp(1.12, 1, outExpo(prog(t, 3.1, 1.25))), 0, () => {
       letters('MARI', s1).forEach(({ ch, x }, i) => {
-        const p = prog(t, 3.66 + i * 0.07, 0.4);
+        const p = prog(t, 3.14 + i * 0.07, 0.4);
         if (p <= 0) return;
         const e = outExpo(p);
         drawText(ch, W / 2 + x * lerp(2.2, 1, e), y1, s1 * lerp(3.5, 1, e), THEME.inkText, {
           rot: (1 - e) * (i % 2 ? 0.3 : -0.3),
         });
       });
-      const p = outExpo(prog(t, 4.18, 0.55));
-      if (t > 4.18) {
+      const p = outExpo(prog(t, 3.66, 0.55));
+      if (t > 3.66) {
         drawText('MULAI GRATIS!', lerp(-W * 0.8, W / 2, p), y2, s2, THEME.accent, {
           skew: -(1 - p) * 0.9,
           sx: 1 + (1 - p) * 0.8,
         });
       }
 
-      // Soft white sheen sweep across second line
-      const q = prog(t, 5.2, 1.3);
+      // Soft white sheen sweep across second line (synced with Footer "Tracker" sheen)
+      const q = prog(t, SHEEN_START, 1.15);
       if (q > 0 && q < 1) {
         const x = lerp(-0.1 * W, 1.1 * W, inOut(q));
         const gr = g.createLinearGradient(x - 9 * U - W / 2, 0, x + 9 * U - W / 2, 0);
@@ -590,7 +620,7 @@ export function initMariMulaiMotion(root: HTMLElement | null): () => void {
     FACE = ANTON;
   };
 
-  /* ---------- slanted wipe transitions (calm deep-navy layers) ---------- */
+  /* ---------- slanted wipe transitions ---------- */
   const wipe = (t: number, at: number, colors: readonly [string, string, string]) => {
     colors.forEach((c, i) => {
       const p = prog(t, at - 0.24 + i * 0.045, 0.48);
@@ -607,30 +637,125 @@ export function initMariMulaiMotion(root: HTMLElement | null): () => void {
     });
   };
 
-  // Single-pass direct render onto canvas (no double-pass offscreen buf copy)
+  const resetFooterStatic = () => {
+    lastFooterPhase = null;
+    if (wordmarkEl) {
+      wordmarkEl.style.transform = 'translate3d(0, 0, 0) scale(1)';
+      wordmarkEl.style.opacity = '1';
+    }
+    if (taglineEl) {
+      taglineEl.style.transform = 'translate3d(0, 0, 0)';
+      taglineEl.style.opacity = '1';
+    }
+    if (sheenEl) {
+      sheenEl.style.opacity = '0';
+    }
+  };
+
+  // Drive Footer "Philia Tracker" from the exact same master clock t (pure transform + opacity)
+  const updateFooter = (t: number) => {
+    if (!wordmarkEl && !taglineEl && !sheenEl) return;
+
+    if (t < FOOTER_IN_END) {
+      lastFooterPhase = 'in';
+      const e = easeInGraph(t / FOOTER_IN_END);
+      if (wordmarkEl) {
+        const sc = 0.88 + 0.12 * e;
+        const ty = 12 * (1 - e);
+        wordmarkEl.style.transform = `translate3d(0, ${ty.toFixed(2)}px, 0) scale(${sc.toFixed(4)})`;
+        wordmarkEl.style.opacity = Math.min(1, e * 1.12).toFixed(3);
+      }
+      if (taglineEl) {
+        const eTag = easeInGraph(prog(t, 0.09, FOOTER_IN_END - 0.09));
+        taglineEl.style.transform = `translate3d(0, ${(10 * (1 - eTag)).toFixed(2)}px, 0)`;
+        taglineEl.style.opacity = eTag.toFixed(3);
+      }
+      if (sheenEl) sheenEl.style.opacity = '0';
+      return;
+    }
+
+    if (t < FOOTER_OUT_START) {
+      if (lastFooterPhase !== 'hold') {
+        lastFooterPhase = 'hold';
+        if (wordmarkEl) {
+          wordmarkEl.style.transform = 'translate3d(0, 0, 0) scale(1)';
+          wordmarkEl.style.opacity = '1';
+        }
+        if (taglineEl) {
+          taglineEl.style.transform = 'translate3d(0, 0, 0)';
+          taglineEl.style.opacity = '1';
+        }
+      }
+      if (sheenEl) {
+        if (t >= SHEEN_START && t <= SHEEN_END) {
+          const s = (t - SHEEN_START) / SHEEN_DUR;
+          sheenEl.style.backgroundPosition = `${((1 - s) * 100).toFixed(2)}% 50%`;
+          sheenEl.style.opacity = Math.sin(s * Math.PI).toFixed(3);
+        } else if (sheenEl.style.opacity !== '0') {
+          sheenEl.style.opacity = '0';
+        }
+      }
+      return;
+    }
+
+    if (t < FOOTER_OUT_END) {
+      lastFooterPhase = 'out';
+      const e = easeOutGraph((t - FOOTER_OUT_START) / (FOOTER_OUT_END - FOOTER_OUT_START));
+      const op = Math.max(0, 1 - e).toFixed(3);
+      if (wordmarkEl) {
+        const sc = 1 + 0.15 * e;
+        wordmarkEl.style.transform = `translate3d(0, 0, 0) scale(${sc.toFixed(4)})`;
+        wordmarkEl.style.opacity = op;
+      }
+      if (taglineEl) {
+        taglineEl.style.transform = `translate3d(0, ${(6 * e).toFixed(2)}px, 0)`;
+        taglineEl.style.opacity = op;
+      }
+      if (sheenEl) sheenEl.style.opacity = '0';
+      return;
+    }
+
+    // PAUSE phase (8.26s - 8.50s)
+    if (lastFooterPhase !== 'pause') {
+      lastFooterPhase = 'pause';
+      if (wordmarkEl) {
+        wordmarkEl.style.transform = 'translate3d(0, 12px, 0) scale(0.88)';
+        wordmarkEl.style.opacity = '0';
+      }
+      if (taglineEl) {
+        taglineEl.style.transform = 'translate3d(0, 10px, 0)';
+        taglineEl.style.opacity = '0';
+      }
+      if (sheenEl) sheenEl.style.opacity = '0';
+    }
+  };
+
+  // Single-pass direct render onto canvas (zero blank intro frame)
   const render = (t: number) => {
     if (W <= 0 || H <= 0) return;
     NOW = t;
     g.setTransform(1, 0, 0, 1, 0, 0);
 
-    if (t < 0.5) intro(t);
-    else if (t < 1.7) sceneMari(t);
-    else if (t < 2.6) sceneMulai(t);
-    else if (t < 3.6) sceneGratis(t);
+    if (t < 1.2) sceneMari(t);
+    else if (t < 2.1) sceneMulai(t);
+    else if (t < 3.1) sceneGratis(t);
     else sceneFinal(t);
 
-    wipe(t, 1.7, [THEME.accentDeep, THEME.wipeSoft, THEME.wipeDark]);
-    wipe(t, 3.6, [THEME.wipeMid, THEME.wipeDark, THEME.wipeSoft]);
+    wipe(t, 1.2, [THEME.accentDeep, THEME.wipeSoft, THEME.wipeDark]);
+    wipe(t, 3.1, [THEME.wipeMid, THEME.wipeDark, THEME.wipeSoft]);
 
-    const end = inOut(prog(t, DUR - 0.4, 0.4));
-    if (end > 0) {
-      rect(0, H * (1 - end), W, H * end, THEME.deep);
+    // Synced exit wipe during FOOTER_OUT_START..FOOTER_OUT_END, brief navy hold before looping to MARI
+    if (t >= FOOTER_OUT_START) {
+      const end = inOut(prog(t, FOOTER_OUT_START, FOOTER_OUT_END - FOOTER_OUT_START));
+      if (end > 0) {
+        rect(0, H * (1 - end), W, H * end, THEME.deep);
+      }
     }
   };
 
   const syncSize = () => {
-    const rw = root.clientWidth;
-    const rh = root.clientHeight;
+    const rw = sectionRoot.clientWidth;
+    const rh = sectionRoot.clientHeight;
     if (rw <= 0 || rh <= 0) return;
     dpr = Math.min(window.devicePixelRatio || 1, 1.5);
     W = cv.width = Math.max(1, Math.round(rw * dpr));
@@ -641,10 +766,11 @@ export function initMariMulaiMotion(root: HTMLElement | null): () => void {
     const topPx = Math.min(rh - 72, Math.max(16, (y2 + s2 * 0.98) / dpr));
     cta.style.top = `${topPx}px`;
     if (still) {
-      render(7);
+      render(5.6);
       cta.classList.add('mm-on');
+      resetFooterStatic();
     } else if (!frame) {
-      render(0);
+      render(0.45);
     }
   };
 
@@ -653,7 +779,7 @@ export function initMariMulaiMotion(root: HTMLElement | null): () => void {
     window.cancelAnimationFrame(resizeRaf);
     resizeRaf = window.requestAnimationFrame(syncSize);
   });
-  ro.observe(root);
+  ro.observe(sectionRoot);
 
   const loop = (now: number) => {
     if (disposed || !visible) {
@@ -663,30 +789,26 @@ export function initMariMulaiMotion(root: HTMLElement | null): () => void {
     if (W > 0 && H > 0) {
       const t = Math.max(0, (now - start) / 1000) % DUR;
       render(t);
-      cta.classList.toggle('mm-on', t >= BTN_AT && t < DUR - 0.3);
+      cta.classList.toggle('mm-on', t >= BTN_AT && t < FOOTER_OUT_START);
+      updateFooter(t);
     }
     frame = window.requestAnimationFrame(loop);
   };
 
   const stopLoop = () => {
-    if (startupTimer) {
-      window.clearTimeout(startupTimer);
-      startupTimer = 0;
-    }
     if (frame) {
       window.cancelAnimationFrame(frame);
       frame = 0;
     }
   };
 
-  const scheduleStart = () => {
-    if (still || disposed || !visible || frame || startupTimer) return;
-    startupTimer = window.setTimeout(() => {
-      startupTimer = 0;
-      if (disposed || !visible || frame) return;
-      start = performance.now();
-      frame = window.requestAnimationFrame(loop);
-    }, STARTUP_DELAY_MS);
+  const startLoop = () => {
+    if (still || disposed || !visible || frame) return;
+    start = performance.now();
+    render(0);
+    updateFooter(0);
+    cta.classList.remove('mm-on');
+    frame = window.requestAnimationFrame(loop);
   };
 
   const io = new IntersectionObserver(
@@ -695,21 +817,21 @@ export function initMariMulaiMotion(root: HTMLElement | null): () => void {
       if (nowVisible && !visible) {
         visible = true;
         if (still) {
-          render(7);
+          render(5.6);
           cta.classList.add('mm-on');
+          resetFooterStatic();
         } else {
-          scheduleStart();
+          startLoop();
         }
       } else if (!nowVisible && visible) {
         visible = false;
         stopLoop();
       }
     },
-    { threshold: 0.08 }
+    { threshold: 0.04 }
   );
-  io.observe(root);
+  io.observe(observeRoot ?? sectionRoot);
 
-  // Preload subsetted fonts asynchronously without blocking initial frame
   Promise.all([
     document.fonts.load(`100px ${ANTON}`),
     document.fonts.load(`100px ${MONT}`),
@@ -722,8 +844,9 @@ export function initMariMulaiMotion(root: HTMLElement | null): () => void {
     });
 
   if (still) {
-    render(7);
+    render(5.6);
     cta.classList.add('mm-on');
+    resetFooterStatic();
   }
 
   return function dispose() {
@@ -732,5 +855,6 @@ export function initMariMulaiMotion(root: HTMLElement | null): () => void {
     window.cancelAnimationFrame(resizeRaf);
     ro.disconnect();
     io.disconnect();
+    resetFooterStatic();
   };
 }
