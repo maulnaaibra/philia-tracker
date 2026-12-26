@@ -575,14 +575,14 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
               </span>
               <span
                 style={{ animationDelay: '200ms', animationPlayState: footerAnimState }}
-                className="editorial-anim-footer-tracker relative inline-block text-sky-400 will-change-[clip-path,opacity]"
+                className="editorial-anim-footer-tracker inline-block will-change-[clip-path,opacity]"
               >
-                <span>Tracker</span>
                 <span
-                  aria-hidden="true"
                   style={{ animationPlayState: footerAnimState }}
-                  className="editorial-anim-tracker-sheen pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-white/55 to-transparent mix-blend-overlay will-change-transform"
-                />
+                  className="editorial-tracker-shimmer-text inline-block"
+                >
+                  Tracker
+                </span>
               </span>
             </div>
             <p

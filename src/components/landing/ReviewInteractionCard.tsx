@@ -262,10 +262,10 @@ const REVIEW_VOCAB_DECK: ReadonlyArray<ReviewVocabEntry> = [
 
 const WAVE_BAR_DELAYS = [0, 140, 260, 90, 320, 190, 410] as const;
 
-// 5.4s per-card motion graphic timeline
-const PHASE_PRESS_MS = 3350; // 62%
-const PHASE_EXIT_MS = 4220; // 78%
-const PHASE_SWAP_MS = 5400; // 100%
+// Tight 3.6s per-card motion graphic timeline (zero dead gap)
+const PHASE_PRESS_MS = 2380; // ~66%
+const PHASE_EXIT_MS = 3040; // ~84%
+const PHASE_SWAP_MS = 3600; // 100%
 const MANUAL_PAUSE_MS = 9000; // Pause auto-loop ~9s after user clicks
 
 type CardMotionPhase = 'active' | 'pressing' | 'exiting';
@@ -525,8 +525,9 @@ export function ReviewInteractionCard({
                 {activeItem.furigana}
               </span>
               <span
+                key={`fsrs-kanji-${activeItem.id}`}
                 lang="ja"
-                className="text-xl font-bold text-white leading-tight mt-0.5 [font-family:'Noto_Sans_JP',sans-serif]"
+                className="editorial-kanji-carve text-xl font-bold text-white leading-tight mt-0.5 [font-family:'Noto_Sans_JP',sans-serif] will-change-[clip-path,transform,opacity]"
               >
                 {activeItem.kanji}
               </span>
@@ -652,7 +653,7 @@ export function ReviewInteractionCard({
               </span>
               <div
                 lang="ja"
-                className="text-2xl sm:text-[1.7rem] font-bold text-white leading-tight [font-family:'Noto_Sans_JP',sans-serif]"
+                className="editorial-kanji-carve text-2xl sm:text-[1.7rem] font-bold text-white leading-tight [font-family:'Noto_Sans_JP',sans-serif] will-change-[clip-path,transform,opacity]"
               >
                 {activeItem.kanji}
               </div>
