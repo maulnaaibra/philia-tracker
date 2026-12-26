@@ -2,8 +2,10 @@ import { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { AuthProvider } from './context/AuthContext';
+import { AudioProvider } from './context/AudioContext';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { AppErrorBoundary } from './components/AppErrorBoundary';
+import { FloatingAudioControl } from './components/FloatingAudioControl';
 
 const LandingPage = lazy(() =>
   import('./pages/LandingPage').then((m) => ({ default: m.LandingPage }))
@@ -41,7 +43,8 @@ export function App() {
   return (
     <AuthProvider>
       <BrowserRouter basename={import.meta.env.BASE_URL}>
-        <Toaster
+        <AudioProvider>
+          <Toaster
           position="bottom-right"
           toastOptions={{
             style: {
@@ -93,6 +96,8 @@ export function App() {
             </Routes>
           </Suspense>
         </AppErrorBoundary>
+        <FloatingAudioControl />
+        </AudioProvider>
       </BrowserRouter>
     </AuthProvider>
   );

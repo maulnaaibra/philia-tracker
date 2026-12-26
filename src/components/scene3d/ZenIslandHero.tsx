@@ -1,7 +1,6 @@
-import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowRight, Volume2, VolumeX } from 'lucide-react';
+import React, { Suspense, lazy, useCallback, useRef, useState } from 'react';
+import { ArrowRight } from 'lucide-react';
 import { SceneFallback } from './SceneFallback';
-import { ZenAmbientAudio } from './zenAmbientAudio';
 
 // Chunk Three.js dimuat terpisah agar konten hero tetap tampil cepat.
 const ZenIslandScene = lazy(() => import('./ZenIslandScene'));
@@ -83,84 +82,20 @@ export function ZenIslandHero({
 }: ZenIslandHeroProps) {
   const trackRef = useRef<HTMLElement>(null);
   const calloutElRef = useRef<HTMLDivElement>(null);
-  const audioRef = useRef<ZenAmbientAudio | null>(null);
-  const userMutedRef = useRef(false);
 
   const [zone, setZone] = useState(0);
   const [calloutZone, setCalloutZone] = useState<number | null>(0);
   const [lastCalloutZone, setLastCalloutZone] = useState(0);
-  const [isAudioPlaying, setIsAudioPlaying] = useState(false);
 
   const handleCalloutChange = useCallback((next: number | null) => {
     setCalloutZone(next);
     if (next !== null) setLastCalloutZone(next);
   }, []);
 
-  // Autoplay-safe: coba putar saat mount; bila diblokir browser, putar saat interaksi pertama.
-  useEffect(() => {
-    let active = true;
-    const audio = new ZenAmbientAudio();
-    audioRef.current = audio;
-
-    const cleanupUnlock = () => {
-      window.removeEventListener('pointerdown', unlock);
-      window.removeEventListener('keydown', unlock);
-      window.removeEventListener('touchstart', unlock);
-    };
-
-    const unlock = (e: Event) => {
-      if (e.target instanceof Element && e.target.closest('[data-zen-audio-toggle="true"]')) {
-        return;
-      }
-      cleanupUnlock();
-      if (!active || userMutedRef.current) return;
-      void audio.play().then((ok) => {
-        if (active && ok) setIsAudioPlaying(true);
-      });
-    };
-
-    void audio.play().then((ok) => {
-      if (!active) return;
-      if (ok) {
-        setIsAudioPlaying(true);
-      } else if (!userMutedRef.current) {
-        window.addEventListener('pointerdown', unlock, { passive: true, once: true });
-        window.addEventListener('keydown', unlock, { passive: true, once: true });
-        window.addEventListener('touchstart', unlock, { passive: true, once: true });
-      }
-    });
-
-    return () => {
-      active = false;
-      cleanupUnlock();
-      audio.dispose();
-      audioRef.current = null;
-    };
-  }, []);
-
-  const toggleAudio = (e: React.MouseEvent<HTMLButtonElement>) => {
-    // Mencegah event click ini dianggap interaksi unlock ulang.
-    e.stopPropagation();
-    if (!audioRef.current) {
-      audioRef.current = new ZenAmbientAudio();
-    }
-    if (isAudioPlaying) {
-      userMutedRef.current = true;
-      audioRef.current.stop();
-      setIsAudioPlaying(false);
-    } else {
-      userMutedRef.current = false;
-      void audioRef.current.play().then((ok) => {
-        setIsAudioPlaying(ok);
-      });
-    }
-  };
-
   const activeCallout = ZONE_CALLOUTS[lastCalloutZone] ?? ZONE_CALLOUTS[0];
 
   return (
-    <>
-      <section
+    <section
         id="tur-3d"
         ref={trackRef}
         aria-label="Tur Interaktif Philia Tracker"
@@ -322,23 +257,5 @@ export function ZenIslandHero({
           </div>
         </div>
       </section>
-
-      {/* Toggle suara ambient Zen minimalis (tanpa backdrop-filter blur) */}
-      <button
-        type="button"
-        data-zen-audio-toggle="true"
-        onClick={toggleAudio}
-        aria-pressed={isAudioPlaying}
-        aria-label={isAudioPlaying ? 'Matikan musik ambient Zen' : 'Putar musik ambient Zen'}
-        title={isAudioPlaying ? 'Matikan musik ambient' : 'Putar musik ambient Zen'}
-        className="fixed bottom-5 right-5 z-20 pointer-events-auto w-10 h-10 rounded-full bg-[#0b1929]/90 hover:bg-[#132944] border border-sky-400/25 text-sky-200 shadow-lg flex items-center justify-center transition-colors duration-150 ease-out cursor-pointer focus-visible:outline-2 focus-visible:outline-[#56CCF7]"
-      >
-        {isAudioPlaying ? (
-          <Volume2 aria-hidden="true" className="w-4 h-4 text-sky-300" />
-        ) : (
-          <VolumeX aria-hidden="true" className="w-4 h-4 text-slate-300" />
-        )}
-      </button>
-    </>
   );
 }
