@@ -4,6 +4,9 @@ import { Link } from 'react-router-dom';
 import { initMariMulaiMotion } from './mariMulaiMotion';
 import './mariMulaiMotion.css';
 
+const FOOTER_WORD_1 = [...'Philia'];
+const FOOTER_WORD_2 = [...'Tracker'];
+
 interface EditorialFooterProps {
   onOpenDashboard: () => void;
 }
@@ -13,13 +16,11 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
   const motionRef = useRef<HTMLElement>(null);
   const wordmarkRef = useRef<HTMLDivElement>(null);
   const taglineRef = useRef<HTMLParagraphElement>(null);
-  const sheenRef = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
     return initMariMulaiMotion(motionRef.current, regionRef.current, {
       wordmark: wordmarkRef.current,
       tagline: taglineRef.current,
-      sheen: sheenRef.current,
     });
   }, []);
 
@@ -46,28 +47,37 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
         </button>
       </section>
 
-      {/* Dark Navy Footer synced to the same master loop */}
+      {/* Dark Navy Footer synced to the same master loop (per-character stagger, GPU transform+opacity) */}
       <footer
         data-editorial-footer="true"
-        className="w-full overflow-hidden bg-[#07111c] text-white border-t border-sky-400/10 pt-16 sm:pt-20 pb-12 px-5 sm:px-8"
+        className="w-full overflow-x-clip bg-[#07111c] text-white border-t border-sky-400/10 pt-16 sm:pt-20 pb-12 px-5 sm:px-8"
       >
         <div className="max-w-7xl mx-auto text-center space-y-7">
           <div className="space-y-3">
             <div
               ref={wordmarkRef}
-              className="mm-footer-wordmark inline-flex items-baseline justify-center gap-2.5 whitespace-nowrap font-extrabold tracking-tight leading-none text-[clamp(2.2rem,8.5vw,5.25rem)] select-none"
+              aria-label="Philia Tracker"
+              className="inline-flex items-baseline justify-center gap-2.5 sm:gap-3.5 whitespace-nowrap font-extrabold tracking-tight leading-none text-[clamp(2.2rem,8.5vw,5.25rem)] select-none py-3 overflow-visible"
             >
-              <span className="text-white inline-block">Philia</span>
-              <span className="relative inline-block">
-                <span className="text-[#38bdf8] inline-block">Tracker</span>
-                <span
-                  ref={sheenRef}
-                  aria-hidden="true"
-                  style={{ opacity: 0 }}
-                  className="mm-tracker-sheen pointer-events-none select-none absolute inset-0"
-                >
-                  Tracker
-                </span>
+              <span aria-hidden="true" className="inline-flex text-white">
+                {FOOTER_WORD_1.map((ch, idx) => (
+                  <span
+                    key={`p-${idx}`}
+                    className="mm-footer-char inline-block"
+                  >
+                    {ch}
+                  </span>
+                ))}
+              </span>
+              <span aria-hidden="true" className="inline-flex text-[#38bdf8]">
+                {FOOTER_WORD_2.map((ch, idx) => (
+                  <span
+                    key={`t-${idx}`}
+                    className="mm-footer-char inline-block"
+                  >
+                    {ch}
+                  </span>
+                ))}
               </span>
             </div>
             <p

@@ -8,12 +8,14 @@ const BTN_AT = 4.25; // CTA button entrance timestamp (seconds)
 const HITS = [0.34, 2.36, 3.48, 4.05];
 
 // Master timeline markers shared between CTA "MARI / MULAI GRATIS!" and Footer "Philia Tracker"
-const FOOTER_IN_END = 0.65; // 650ms IN
-const FOOTER_OUT_START = 7.9; // OUT starts in sync with CTA closing wipe (360ms)
-const FOOTER_OUT_END = 8.26; // 7.90 + 0.36
-const SHEEN_START = 4.7; // synced with CTA "MULAI GRATIS!" soft white sheen
-const SHEEN_DUR = 0.85;
-const SHEEN_END = SHEEN_START + SHEEN_DUR;
+const CHAR_IN_STAGGER = 0.045; // 45ms per character (P -> r)
+const CHAR_IN_DUR = 0.45; // 450ms per character
+const FOOTER_IN_END = 1.25; // tagline settles cleanly after last char (~0.99s)
+const FOOTER_OUT_START = 7.7; // staggered exit starts before 8.26s CTA closing wipe ends
+const CHAR_OUT_STAGGER = 0.02; // 20ms per character
+const CHAR_OUT_DUR = 0.32; // 320ms per character (last finishes at 8.26s)
+const FOOTER_OUT_END = 8.26;
+const SHEEN_START = 4.7; // CTA "MULAI GRATIS!" soft white sheen
 
 const ANTON = '"Philia Motion Anton", Impact, sans-serif';
 const MONT = '"Philia Motion Mont", "Montserrat", "Plus Jakarta Sans", sans-serif';
@@ -38,7 +40,6 @@ const THEME = {
 export interface SyncedFooterElements {
   wordmark: HTMLElement | null;
   tagline: HTMLElement | null;
-  sheen: HTMLElement | null;
 }
 
 /* ---------- easing ---------- */
@@ -126,7 +127,9 @@ export function initMariMulaiMotion(
 
   const wordmarkEl = footerEls?.wordmark ?? null;
   const taglineEl = footerEls?.tagline ?? null;
-  const sheenEl = footerEls?.sheen ?? null;
+  const charEls = wordmarkEl
+    ? Array.from(wordmarkEl.querySelectorAll<HTMLElement>('.mm-footer-char'))
+    : [];
 
   let W = 0;
   let H = 0;
@@ -639,60 +642,57 @@ export function initMariMulaiMotion(
 
   const resetFooterStatic = () => {
     lastFooterPhase = null;
-    if (wordmarkEl) {
-      wordmarkEl.style.transform = 'translate3d(0, 0, 0) scale(1)';
-      wordmarkEl.style.opacity = '1';
+    for (let i = 0; i < charEls.length; i += 1) {
+      const ch = charEls[i];
+      ch.style.transform = 'translate3d(0, 0, 0) scale(1)';
+      ch.style.opacity = '1';
     }
     if (taglineEl) {
       taglineEl.style.transform = 'translate3d(0, 0, 0)';
       taglineEl.style.opacity = '1';
     }
-    if (sheenEl) {
-      sheenEl.style.opacity = '0';
-    }
   };
 
-  // Drive Footer "Philia Tracker" from the exact same master clock t (pure transform + opacity)
+  // Drive Footer "Philia Tracker" per character from the exact same master clock t
+  // Pure GPU transform + opacity (zero filter: blur)
   const updateFooter = (t: number) => {
-    if (!wordmarkEl && !taglineEl && !sheenEl) return;
+    if (charEls.length === 0 && !taglineEl) return;
 
     if (t < FOOTER_IN_END) {
       lastFooterPhase = 'in';
-      const e = easeInGraph(t / FOOTER_IN_END);
-      if (wordmarkEl) {
-        const sc = 0.88 + 0.12 * e;
-        const ty = 12 * (1 - e);
-        wordmarkEl.style.transform = `translate3d(0, ${ty.toFixed(2)}px, 0) scale(${sc.toFixed(4)})`;
-        wordmarkEl.style.opacity = Math.min(1, e * 1.12).toFixed(3);
+      for (let i = 0; i < charEls.length; i += 1) {
+        const ch = charEls[i];
+        const p = prog(t, i * CHAR_IN_STAGGER, CHAR_IN_DUR);
+        if (p <= 0) {
+          ch.style.transform = 'translate3d(0, 18px, 0) scale(0.92)';
+          ch.style.opacity = '0';
+        } else {
+          const e = easeInGraph(p);
+          const ty = 18 * (1 - e);
+          const sc = 0.92 + 0.08 * e;
+          ch.style.transform = `translate3d(0, ${ty.toFixed(2)}px, 0) scale(${sc.toFixed(4)})`;
+          ch.style.opacity = Math.min(1, e * 1.15).toFixed(3);
+        }
       }
       if (taglineEl) {
-        const eTag = easeInGraph(prog(t, 0.09, FOOTER_IN_END - 0.09));
-        taglineEl.style.transform = `translate3d(0, ${(10 * (1 - eTag)).toFixed(2)}px, 0)`;
+        const eTag = easeInGraph(prog(t, 0.85, 0.4));
+        taglineEl.style.transform = `translate3d(0, ${(8 * (1 - eTag)).toFixed(2)}px, 0)`;
         taglineEl.style.opacity = eTag.toFixed(3);
       }
-      if (sheenEl) sheenEl.style.opacity = '0';
       return;
     }
 
     if (t < FOOTER_OUT_START) {
       if (lastFooterPhase !== 'hold') {
         lastFooterPhase = 'hold';
-        if (wordmarkEl) {
-          wordmarkEl.style.transform = 'translate3d(0, 0, 0) scale(1)';
-          wordmarkEl.style.opacity = '1';
+        for (let i = 0; i < charEls.length; i += 1) {
+          const ch = charEls[i];
+          ch.style.transform = 'translate3d(0, 0, 0) scale(1)';
+          ch.style.opacity = '1';
         }
         if (taglineEl) {
           taglineEl.style.transform = 'translate3d(0, 0, 0)';
           taglineEl.style.opacity = '1';
-        }
-      }
-      if (sheenEl) {
-        if (t >= SHEEN_START && t <= SHEEN_END) {
-          const s = (t - SHEEN_START) / SHEEN_DUR;
-          sheenEl.style.backgroundPosition = `${((1 - s) * 100).toFixed(2)}% 50%`;
-          sheenEl.style.opacity = Math.sin(s * Math.PI).toFixed(3);
-        } else if (sheenEl.style.opacity !== '0') {
-          sheenEl.style.opacity = '0';
         }
       }
       return;
@@ -700,33 +700,35 @@ export function initMariMulaiMotion(
 
     if (t < FOOTER_OUT_END) {
       lastFooterPhase = 'out';
-      const e = easeOutGraph((t - FOOTER_OUT_START) / (FOOTER_OUT_END - FOOTER_OUT_START));
-      const op = Math.max(0, 1 - e).toFixed(3);
-      if (wordmarkEl) {
-        const sc = 1 + 0.15 * e;
-        wordmarkEl.style.transform = `translate3d(0, 0, 0) scale(${sc.toFixed(4)})`;
-        wordmarkEl.style.opacity = op;
+      for (let i = 0; i < charEls.length; i += 1) {
+        const ch = charEls[i];
+        const p = prog(t, FOOTER_OUT_START + i * CHAR_OUT_STAGGER, CHAR_OUT_DUR);
+        const e = easeOutGraph(p);
+        const ty = -10 * e;
+        const sc = 1 - 0.04 * e;
+        ch.style.transform = `translate3d(0, ${ty.toFixed(2)}px, 0) scale(${sc.toFixed(4)})`;
+        ch.style.opacity = Math.max(0, 1 - e).toFixed(3);
       }
       if (taglineEl) {
-        taglineEl.style.transform = `translate3d(0, ${(6 * e).toFixed(2)}px, 0)`;
-        taglineEl.style.opacity = op;
+        const eTag = easeOutGraph(prog(t, FOOTER_OUT_START, 0.34));
+        taglineEl.style.transform = `translate3d(0, ${(-6 * eTag).toFixed(2)}px, 0)`;
+        taglineEl.style.opacity = Math.max(0, 1 - eTag).toFixed(3);
       }
-      if (sheenEl) sheenEl.style.opacity = '0';
       return;
     }
 
     // PAUSE phase (8.26s - 8.50s)
     if (lastFooterPhase !== 'pause') {
       lastFooterPhase = 'pause';
-      if (wordmarkEl) {
-        wordmarkEl.style.transform = 'translate3d(0, 12px, 0) scale(0.88)';
-        wordmarkEl.style.opacity = '0';
+      for (let i = 0; i < charEls.length; i += 1) {
+        const ch = charEls[i];
+        ch.style.transform = 'translate3d(0, 18px, 0) scale(0.92)';
+        ch.style.opacity = '0';
       }
       if (taglineEl) {
-        taglineEl.style.transform = 'translate3d(0, 10px, 0)';
+        taglineEl.style.transform = 'translate3d(0, 8px, 0)';
         taglineEl.style.opacity = '0';
       }
-      if (sheenEl) sheenEl.style.opacity = '0';
     }
   };
 
