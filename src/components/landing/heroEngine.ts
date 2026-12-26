@@ -550,15 +550,17 @@ function initBackground(
   let lastNow = 0;
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  const size = new ResizeObserver(() => {
+  const syncSize = () => {
     const d = Math.min(window.devicePixelRatio || 1, 2);
     w = root.clientWidth;
     h = root.clientHeight;
     cv.width = Math.max(1, Math.round(w * d));
     cv.height = Math.max(1, Math.round(h * d));
     g.setTransform(d, 0, 0, d, 0, 0);
-    if (still) paint(0);
-  });
+    if (still && w > 0 && h > 0) paint(0);
+  };
+  syncSize();
+  const size = new ResizeObserver(syncSize);
   size.observe(root);
 
   const move = (e: PointerEvent) => {
@@ -581,47 +583,48 @@ function initBackground(
     const t = now / 1000;
     sx += (mx - sx) * 0.05;
     g.clearRect(0, 0, w, h);
-    if (w <= 0 || h <= 0) return;
 
-    const glow = g.createRadialGradient(
-      w * 0.12,
-      h * 0.85,
-      0,
-      w * 0.12,
-      h * 0.85,
-      w * 0.45
-    );
-    glow.addColorStop(0, `rgba(${theme.accentRgb},${theme.bgGlowAlpha})`);
-    glow.addColorStop(1, `rgba(${theme.accentRgb},0)`);
-    g.fillStyle = glow;
-    g.fillRect(0, 0, w, h);
+    if (w > 0 && h > 0) {
+      const glow = g.createRadialGradient(
+        w * 0.12,
+        h * 0.85,
+        0,
+        w * 0.12,
+        h * 0.85,
+        w * 0.45
+      );
+      glow.addColorStop(0, `rgba(${theme.accentRgb},${theme.bgGlowAlpha})`);
+      glow.addColorStop(1, `rgba(${theme.accentRgb},0)`);
+      g.fillStyle = glow;
+      g.fillRect(0, 0, w, h);
 
-    g.textAlign = 'center';
-    g.fillStyle = theme.accent;
-    for (const m of marks) {
-      const y = (((m.y - t * 0.012 * m.z) % 1) + 1) % 1;
-      g.globalAlpha = 0.13 * m.z * Math.sin(y * Math.PI);
-      g.font = `${18 + 30 * m.z}px sans-serif`;
-      g.fillText(m.c, m.x * w + sx * 60 * m.z, y * h);
-    }
-    g.globalAlpha = 1;
-
-    for (let k = 0; k < 7; k++) {
-      g.beginPath();
-      for (let x = 0; x <= w + 8; x += 8) {
-        const env = Math.sin((x / w) * Math.PI);
-        const y =
-          h * 0.86 +
-          k * 11 +
-          env *
-            (28 * Math.sin(x * 0.008 + t * 1.1 + k * 0.5) +
-              10 * Math.sin(x * 0.023 - t * 1.8 + k));
-        if (x) g.lineTo(x, y);
-        else g.moveTo(x, y);
+      g.textAlign = 'center';
+      g.fillStyle = theme.accent;
+      for (const m of marks) {
+        const y = (((m.y - t * 0.012 * m.z) % 1) + 1) % 1;
+        g.globalAlpha = 0.2 * m.z * Math.sin(y * Math.PI);
+        g.font = `${18 + 30 * m.z}px 'Noto Sans JP', 'Plus Jakarta Sans', sans-serif`;
+        g.fillText(m.c, m.x * w + sx * 60 * m.z, y * h);
       }
-      g.strokeStyle = `rgba(${theme.accentRgb},${0.24 - k * 0.027})`;
-      g.lineWidth = 1.2;
-      g.stroke();
+      g.globalAlpha = 1;
+
+      for (let k = 0; k < 7; k++) {
+        g.beginPath();
+        for (let x = 0; x <= w + 8; x += 8) {
+          const env = Math.sin((x / w) * Math.PI);
+          const y =
+            h * 0.86 +
+            k * 11 +
+            env *
+              (28 * Math.sin(x * 0.008 + t * 1.1 + k * 0.5) +
+                10 * Math.sin(x * 0.023 - t * 1.8 + k));
+          if (x) g.lineTo(x, y);
+          else g.moveTo(x, y);
+        }
+        g.strokeStyle = `rgba(${theme.accentRgb},${(0.36 - k * 0.04).toFixed(3)})`;
+        g.lineWidth = 1.4;
+        g.stroke();
+      }
     }
 
     if (!still) frame = requestAnimationFrame(paint);
