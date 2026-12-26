@@ -33,9 +33,8 @@ interface SidebarPillSpec {
   dxDesktop: number;
   dyDesktop: number;
   burstOrder: number;
-  floatPhase: number;
-  floatSpeedX: number;
-  floatSpeedY: number;
+  floatDuration: number;
+  floatDelay: number;
 }
 
 // 6 non-overlapping hexagonal slots for mobile (390px); leaves bottom-right clear for audio pill
@@ -50,55 +49,27 @@ const MOBILE_HEX_SLOTS: ReadonlyArray<{ dx: number; dy: number }> = [
 
 // All 13 primary dashboard sidebar menus: full spread on desktop, rotating 6-pill batches on mobile
 const SIDEBAR_ORBIT_PILLS: ReadonlyArray<SidebarPillSpec> = [
-  { id: 'wrapped', label: 'Wrapped', Icon: Sparkles, dxDesktop: -6, dyDesktop: -182, burstOrder: 0, floatPhase: 0.2, floatSpeedX: 0.92, floatSpeedY: 1.18 },
-  { id: 'overview', label: 'Overview', Icon: LayoutDashboard, dxDesktop: -142, dyDesktop: -158, burstOrder: 1, floatPhase: 1.1, floatSpeedX: 1.24, floatSpeedY: 0.96 },
-  { id: 'stats', label: 'Stats', Icon: BarChart3, dxDesktop: 132, dyDesktop: -154, burstOrder: 2, floatPhase: 2.3, floatSpeedX: 0.85, floatSpeedY: 1.32 },
-  { id: 'goals', label: 'Goals', Icon: Target, dxDesktop: 214, dyDesktop: -88, burstOrder: 3, floatPhase: 3.1, floatSpeedX: 1.16, floatSpeedY: 1.05 },
-  { id: 'library', label: 'Library', Icon: BookOpen, dxDesktop: -214, dyDesktop: -18, burstOrder: 4, floatPhase: 4.0, floatSpeedX: 1.04, floatSpeedY: 0.88 },
-  { id: 'video-immersion', label: 'Video Immersion', Icon: PlayCircle, dxDesktop: 196, dyDesktop: 66, burstOrder: 5, floatPhase: 5.2, floatSpeedX: 0.78, floatSpeedY: 1.22 },
-  { id: 'community', label: 'Community', Icon: Users, dxDesktop: 152, dyDesktop: 136, burstOrder: 6, floatPhase: 0.8, floatSpeedX: 1.34, floatSpeedY: 0.94 },
-  { id: 'profil', label: 'Profil', Icon: User, dxDesktop: -206, dyDesktop: -96, burstOrder: 7, floatPhase: 1.9, floatSpeedX: 0.96, floatSpeedY: 1.28 },
-  { id: 'achievements', label: 'Achievements', Icon: Trophy, dxDesktop: 210, dyDesktop: -12, burstOrder: 8, floatPhase: 2.8, floatSpeedX: 1.18, floatSpeedY: 0.84 },
-  { id: 'practice', label: 'Practice', Icon: Brain, dxDesktop: -198, dyDesktop: 62, burstOrder: 9, floatPhase: 3.7, floatSpeedX: 0.89, floatSpeedY: 1.14 },
-  { id: 'katalog', label: 'Katalog', Icon: Compass, dxDesktop: -134, dyDesktop: 142, burstOrder: 10, floatPhase: 4.6, floatSpeedX: 1.26, floatSpeedY: 1.02 },
-  { id: 'feed', label: 'Feed', Icon: Rss, dxDesktop: -46, dyDesktop: 184, burstOrder: 11, floatPhase: 5.5, floatSpeedX: 0.82, floatSpeedY: 1.36 },
-  { id: 'activity', label: 'Activity', Icon: Activity, dxDesktop: 54, dyDesktop: 184, burstOrder: 12, floatPhase: 1.4, floatSpeedX: 1.12, floatSpeedY: 0.91 },
+  { id: 'wrapped', label: 'Wrapped', Icon: Sparkles, dxDesktop: -6, dyDesktop: -182, burstOrder: 0, floatDuration: 4.8, floatDelay: -0.4 },
+  { id: 'overview', label: 'Overview', Icon: LayoutDashboard, dxDesktop: -142, dyDesktop: -158, burstOrder: 1, floatDuration: 5.5, floatDelay: -1.7 },
+  { id: 'stats', label: 'Stats', Icon: BarChart3, dxDesktop: 132, dyDesktop: -154, burstOrder: 2, floatDuration: 4.4, floatDelay: -2.9 },
+  { id: 'goals', label: 'Goals', Icon: Target, dxDesktop: 214, dyDesktop: -88, burstOrder: 3, floatDuration: 5.9, floatDelay: -0.9 },
+  { id: 'library', label: 'Library', Icon: BookOpen, dxDesktop: -214, dyDesktop: -18, burstOrder: 4, floatDuration: 6.2, floatDelay: -3.5 },
+  { id: 'video-immersion', label: 'Video Immersion', Icon: PlayCircle, dxDesktop: 196, dyDesktop: 66, burstOrder: 5, floatDuration: 4.6, floatDelay: -2.1 },
+  { id: 'community', label: 'Community', Icon: Users, dxDesktop: 152, dyDesktop: 136, burstOrder: 6, floatDuration: 5.7, floatDelay: -4.2 },
+  { id: 'profil', label: 'Profil', Icon: User, dxDesktop: -206, dyDesktop: -96, burstOrder: 7, floatDuration: 4.2, floatDelay: -1.2 },
+  { id: 'achievements', label: 'Achievements', Icon: Trophy, dxDesktop: 210, dyDesktop: -12, burstOrder: 8, floatDuration: 6.5, floatDelay: -3.1 },
+  { id: 'practice', label: 'Practice', Icon: Brain, dxDesktop: -198, dyDesktop: 62, burstOrder: 9, floatDuration: 5.1, floatDelay: -4.8 },
+  { id: 'katalog', label: 'Katalog', Icon: Compass, dxDesktop: -134, dyDesktop: 142, burstOrder: 10, floatDuration: 5.4, floatDelay: -0.6 },
+  { id: 'feed', label: 'Feed', Icon: Rss, dxDesktop: -46, dyDesktop: 184, burstOrder: 11, floatDuration: 4.9, floatDelay: -2.6 },
+  { id: 'activity', label: 'Activity', Icon: Activity, dxDesktop: 54, dyDesktop: 184, burstOrder: 12, floatDuration: 6.0, floatDelay: -3.9 },
 ];
 
-const HERO_DESKTOP_CYCLE_MS = 7200;
-const HERO_MOBILE_CYCLE_MS = 5600;
+const clampGlideOffset = (val: number) => Math.max(-26, Math.min(26, Math.round(val)));
 
-function solveHeroBezier(x1: number, y1: number, x2: number, y2: number, x: number): number {
-  if (x <= 0) return 0;
-  if (x >= 1) return 1;
-  const sampleX = (t: number) =>
-    ((1 - 3 * x2 + 3 * x1) * t + (3 * x2 - 6 * x1)) * t * t + 3 * x1 * t;
-  const sampleDerivX = (t: number) =>
-    (3 * (1 - 3 * x2 + 3 * x1) * t + 2 * (3 * x2 - 6 * x1)) * t + 3 * x1;
-  const sampleY = (t: number) =>
-    ((1 - 3 * y2 + 3 * y1) * t + (3 * y2 - 6 * y1)) * t * t + 3 * y1 * t;
+type MobilePillPhase = 'entering' | 'shown' | 'exiting';
 
-  let lo = 0;
-  let hi = 1;
-  let t = x;
-  for (let i = 0; i < 7; i += 1) {
-    const err = sampleX(t) - x;
-    if (Math.abs(err) < 1e-4) return sampleY(t);
-    if (err < 0) lo = t;
-    else hi = t;
-    const dx = sampleDerivX(t);
-    if (Math.abs(dx) < 1e-6) {
-      t = (lo + hi) * 0.5;
-    } else {
-      const next = t - err / dx;
-      t = next > lo && next < hi ? next : (lo + hi) * 0.5;
-    }
-  }
-  return sampleY(t);
-}
-
-const easePillIn = (x: number) => solveHeroBezier(0.22, 1, 0.36, 1, x);
-const easePillOut = (x: number) => solveHeroBezier(0.4, 0, 0.8, 0.2, x);
+const MOBILE_EXIT_START_MS = 4400;
+const MOBILE_SWAP_MS = 5450; // exit finishes at 4400 + 5*70 + 420 = 5170ms (+280ms safety buffer)
 
 export function EditorialHero({
   isCloudLoggedIn,
@@ -107,10 +78,16 @@ export function EditorialHero({
   onOpenAuth,
 }: EditorialHeroProps) {
   const stageRef = useRef<HTMLDivElement>(null);
-  const ankiWrapRef = useRef<HTMLDivElement>(null);
-  const pillElsRef = useRef<Array<HTMLDivElement | null>>([]);
   const [stageInView, setStageInView] = useState(true);
+  const [isCompact, setIsCompact] = useState(false);
+  const [mobileBatchIdx, setMobileBatchIdx] = useState(0);
+  const [mobilePhase, setMobilePhase] = useState<MobilePillPhase>('entering');
   const [reducedMotion, setReducedMotion] = useState(() =>
+    typeof window !== 'undefined'
+      ? Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+      : false
+  );
+  const [stageHasEntered, setStageHasEntered] = useState(() =>
     typeof window !== 'undefined'
       ? Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
       : false
@@ -119,7 +96,10 @@ export function EditorialHero({
   useEffect(() => {
     const mq = window.matchMedia?.('(prefers-reduced-motion: reduce)');
     if (!mq) return;
-    const onChange = () => setReducedMotion(mq.matches);
+    const onChange = () => {
+      setReducedMotion(mq.matches);
+      if (mq.matches) setStageHasEntered(true);
+    };
     mq.addEventListener?.('change', onChange);
     return () => mq.removeEventListener?.('change', onChange);
   }, []);
@@ -127,165 +107,60 @@ export function EditorialHero({
   useEffect(() => {
     const el = stageRef.current;
     if (!el) return;
+
+    const updateCompact = () => {
+      setIsCompact(el.clientWidth < 470);
+    };
+    updateCompact();
+
+    const ro = new ResizeObserver(updateCompact);
+    ro.observe(el);
+
     const io = new IntersectionObserver(
-      ([entry]) => setStageInView(Boolean(entry?.isIntersecting)),
+      ([entry]) => {
+        const visible = Boolean(entry?.isIntersecting);
+        setStageInView(visible);
+        if (visible) setStageHasEntered(true);
+      },
       { threshold: 0.1 }
     );
     io.observe(el);
-    return () => io.disconnect();
+
+    return () => {
+      ro.disconnect();
+      io.disconnect();
+    };
   }, []);
 
-  // Unified 60fps sequential choreography: one-by-one reveal -> independent float -> one-by-one pull-back
+  // Mobile 6-slot rotating batch choreography (strict CSS transition + independent idle float)
   useEffect(() => {
-    const stageEl = stageRef.current;
-    const ankiEl = ankiWrapRef.current;
-    if (!stageEl || !ankiEl) return;
+    if (!isCompact || !stageInView || reducedMotion) return;
 
-    const getCompactMode = () => stageEl.clientWidth < 470;
-    const totalPills = SIDEBAR_ORBIT_PILLS.length;
+    const rafId = window.requestAnimationFrame(() => {
+      setMobilePhase('shown');
+    });
 
-    const applyStaticSpread = () => {
-      const compact = getCompactMode();
-      ankiEl.style.transform = 'translate3d(0, 0, 0) scale(1)';
-      ankiEl.style.opacity = '1';
+    const exitTimer = window.setTimeout(() => {
+      setMobilePhase('exiting');
+    }, MOBILE_EXIT_START_MS);
 
-      for (let i = 0; i < totalPills; i += 1) {
-        const el = pillElsRef.current[i];
-        if (!el) continue;
-        if (compact) {
-          if (i >= MOBILE_HEX_SLOTS.length) {
-            el.style.transform = 'translate3d(-50%, -50%, 0) scale(0.35)';
-            el.style.opacity = '0';
-            continue;
-          }
-          const slot = MOBILE_HEX_SLOTS[i];
-          el.style.transform = `translate3d(calc(-50% + ${slot.dx}px), calc(-50% + ${slot.dy}px), 0) scale(1)`;
-          el.style.opacity = '1';
-        } else {
-          const spec = SIDEBAR_ORBIT_PILLS[i];
-          el.style.transform = `translate3d(calc(-50% + ${spec.dxDesktop}px), calc(-50% + ${spec.dyDesktop}px), 0) scale(1)`;
-          el.style.opacity = '1';
-        }
-      }
-    };
+    const swapTimer = window.setTimeout(() => {
+      setMobilePhase('entering');
+      setMobileBatchIdx((prev) => prev + 1);
+    }, MOBILE_SWAP_MS);
 
-    if (!stageInView || reducedMotion) {
-      applyStaticSpread();
-      const ro = new ResizeObserver(applyStaticSpread);
-      ro.observe(stageEl);
-      return () => ro.disconnect();
-    }
-
-    const startTime = performance.now();
-    let rafId = 0;
-
-    const tick = (now: number) => {
-      const totalElapsed = now - startTime;
-      const sec = totalElapsed * 0.001;
-      const compact = getCompactMode();
-      const cycleMs = compact ? HERO_MOBILE_CYCLE_MS : HERO_DESKTOP_CYCLE_MS;
-      const cycleIndex = Math.floor(totalElapsed / cycleMs);
-      const elapsed = totalElapsed % cycleMs;
-
-      // 1. Anki central emblem steady float with subtle scale-in at start of each cycle
-      if (elapsed < 560) {
-        const p = elapsed / 560;
-        const e = easePillIn(p);
-        const overshoot = Math.sin(p * Math.PI) * 0.06;
-        const sc = 0.72 + 0.28 * e + overshoot * (1 - p * 0.3);
-        ankiEl.style.transform = `translate3d(0, 0, 0) scale(${sc.toFixed(4)})`;
-        ankiEl.style.opacity = String(Math.min(1, 0.25 + p * 1.4));
-      } else if (elapsed < cycleMs - 500) {
-        const floatY = Math.sin(sec * 1.3) * 4;
-        ankiEl.style.transform = `translate3d(0, ${floatY.toFixed(2)}px, 0) scale(1)`;
-        ankiEl.style.opacity = '1';
-      } else {
-        const p = (elapsed - (cycleMs - 500)) / 500;
-        const e = easePillOut(Math.min(1, p));
-        const sc = 1 - 0.22 * e;
-        ankiEl.style.transform = `translate3d(0, 0, 0) scale(${sc.toFixed(4)})`;
-        ankiEl.style.opacity = String(Math.max(0.25, 1 - e * 0.72));
-      }
-
-      // 2. Sequential one-by-one pill reveal, independent float, and sequential pull-back
-      const mobileStartIdx = (cycleIndex * MOBILE_HEX_SLOTS.length) % totalPills;
-      const revealStagger = compact ? 155 : 145;
-      const revealDuration = 460;
-      const pullDuration = 340;
-      const pullStagger = 80;
-      const pullBase = compact ? 4250 : 5480;
-
-      for (let i = 0; i < totalPills; i += 1) {
-        const el = pillElsRef.current[i];
-        if (!el) continue;
-        const spec = SIDEBAR_ORBIT_PILLS[i];
-
-        let order = spec.burstOrder;
-        let tx = spec.dxDesktop;
-        let ty = spec.dyDesktop;
-
-        if (compact) {
-          // Find whether this pill belongs to the current 6-pill rotating mobile batch
-          const slotIdx = (i - mobileStartIdx + totalPills) % totalPills;
-          if (slotIdx >= MOBILE_HEX_SLOTS.length) {
-            el.style.transform = 'translate3d(-50%, -50%, 0) scale(0.35)';
-            el.style.opacity = '0';
-            continue;
-          }
-          order = slotIdx;
-          tx = MOBILE_HEX_SLOTS[slotIdx].dx;
-          ty = MOBILE_HEX_SLOTS[slotIdx].dy;
-        }
-
-        const revealStart = 200 + order * revealStagger;
-        const revealEnd = revealStart + revealDuration;
-        const pullStart = pullBase + order * pullStagger;
-        const pullEnd = pullStart + pullDuration;
-
-        if (elapsed < revealStart) {
-          el.style.transform = 'translate3d(-50%, -50%, 0) scale(0.35)';
-          el.style.opacity = '0';
-        } else if (elapsed < revealEnd) {
-          // Smooth sequential glide from behind Anki (cubic-bezier(0.22, 1, 0.36, 1))
-          const p = (elapsed - revealStart) / revealDuration;
-          const e = easePillIn(p);
-          const cx = tx * e;
-          const cy = ty * e;
-          const sc = 0.35 + 0.65 * e;
-          el.style.transform = `translate3d(calc(-50% + ${cx.toFixed(1)}px), calc(-50% + ${cy.toFixed(1)}px), 0) scale(${sc.toFixed(4)})`;
-          el.style.opacity = String(Math.min(1, p * 1.9));
-        } else if (elapsed < pullStart) {
-          // Independent idle float (distinct phase & speed per pill)
-          const fx = tx + Math.sin(sec * spec.floatSpeedX + spec.floatPhase) * 3.5;
-          const fy = ty + Math.cos(sec * spec.floatSpeedY + spec.floatPhase * 1.3) * 4.5;
-          el.style.transform = `translate3d(calc(-50% + ${fx.toFixed(1)}px), calc(-50% + ${fy.toFixed(1)}px), 0) scale(1)`;
-          el.style.opacity = '1';
-        } else if (elapsed < pullEnd) {
-          // Sequential pull-back to center (cubic-bezier(0.4, 0, 0.8, 0.2))
-          const p = (elapsed - pullStart) / pullDuration;
-          const e = easePillOut(p);
-          const cx = tx * (1 - e);
-          const cy = ty * (1 - e);
-          const sc = 1 - 0.7 * e;
-          el.style.transform = `translate3d(calc(-50% + ${cx.toFixed(1)}px), calc(-50% + ${cy.toFixed(1)}px), 0) scale(${sc.toFixed(4)})`;
-          el.style.opacity = String(Math.max(0, 1 - e * 1.1));
-        } else {
-          el.style.transform = 'translate3d(-50%, -50%, 0) scale(0.35)';
-          el.style.opacity = '0';
-        }
-      }
-
-      rafId = window.requestAnimationFrame(tick);
-    };
-
-    rafId = window.requestAnimationFrame(tick);
     return () => {
       window.cancelAnimationFrame(rafId);
-      applyStaticSpread();
+      window.clearTimeout(exitTimer);
+      window.clearTimeout(swapTimer);
     };
-  }, [stageInView, reducedMotion]);
+  }, [isCompact, stageInView, reducedMotion, mobileBatchIdx]);
 
   const loopState = stageInView && !reducedMotion ? 'running' : 'paused';
+  const totalPills = SIDEBAR_ORBIT_PILLS.length;
+  const mobileStartIdx = (mobileBatchIdx * MOBILE_HEX_SLOTS.length) % totalPills;
+  const desktopPillsShown = stageHasEntered || reducedMotion;
+  const mobileStaticShown = !stageInView || reducedMotion;
 
   return (
     <section
@@ -352,88 +227,159 @@ export function EditorialHero({
           </div>
         </div>
 
-        {/* Right column: Frameless multi-ring orbit + 13 sidebar menu burst pills */}
+        {/* Right column: 7-ring concentric orbit + calm Anki emblem + 2-layer smooth floating pills */}
         <div className="lg:col-span-6">
           <div
             ref={stageRef}
             className="relative min-h-[360px] sm:min-h-[430px] lg:min-h-[450px] flex items-center justify-center p-4 sm:p-6"
           >
-            {/* Soft background radial aura */}
+            {/* Wide soft background radial aura */}
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_50%,rgba(56,189,248,0.13),rgba(14,165,233,0.04)_44%,transparent_70%)]"
+              className="pointer-events-none absolute -inset-12 sm:-inset-20 bg-[radial-gradient(circle_at_50%_50%,rgba(56,189,248,0.16)_0%,rgba(14,165,233,0.06)_38%,rgba(14,165,233,0.02)_60%,transparent_76%)]"
             />
 
-            {/* Multi-ring concentric orbit arena (5 rings + particles, counter-rotating) */}
-            <div className="relative flex items-center justify-center w-64 h-64 sm:w-[340px] sm:h-[340px]">
-              {/* Ring 1 (outer, CW 34s, SVG dashed circle + 2 particles) */}
+            {/* 7 large concentric orbital rings (inner -> outer staggered reveal, slow CW/CCW spin) */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 flex items-center justify-center"
+            >
+              {/* Ring 7 (outermost, CW 90s, wide dashed halo + faint cyan arc) */}
               <div
-                aria-hidden="true"
-                style={{ animationDelay: '0ms' }}
-                className="editorial-anim-orbit-enter pointer-events-none absolute inset-0 will-change-[transform,opacity]"
+                data-orbit-ring="7"
+                style={{ animationDelay: '450ms' }}
+                className={`${
+                  stageHasEntered ? 'editorial-ring-reveal' : 'opacity-0'
+                } absolute w-[488px] h-[488px] sm:w-[604px] sm:h-[604px] will-change-[transform,opacity]`}
               >
                 <div
-                  style={{ animationDuration: '34s', animationPlayState: loopState }}
+                  style={{ animationDuration: '90s', animationPlayState: loopState }}
                   className="editorial-anim-spin absolute inset-0 will-change-transform"
                 >
-                  <svg viewBox="0 0 340 340" className="w-full h-full">
+                  <svg viewBox="0 0 604 604" className="w-full h-full">
                     <circle
-                      cx="170"
-                      cy="170"
-                      r="168"
+                      cx="302"
+                      cy="302"
+                      r="300"
                       fill="none"
-                      stroke="rgba(56,189,248,0.15)"
+                      stroke="rgba(56,189,248,0.10)"
                       strokeWidth="1"
-                      strokeDasharray="5 10"
+                      strokeDasharray="4 14"
+                    />
+                    <circle
+                      cx="302"
+                      cy="302"
+                      r="300"
+                      fill="none"
+                      stroke="rgba(56,189,248,0.20)"
+                      strokeWidth="1.25"
+                      strokeDasharray="130 1760"
+                      strokeLinecap="round"
                     />
                   </svg>
-                  <span className="absolute -top-1 left-1/2 -translate-x-1/2 w-2.5 h-2.5 rounded-full bg-sky-400 shadow-[0_0_12px_rgba(56,189,248,0.9)]" />
-                  <span className="absolute bottom-[13%] right-[13%] w-1.5 h-1.5 rounded-full bg-sky-300/90 shadow-[0_0_8px_rgba(56,189,248,0.8)]" />
                 </div>
               </div>
 
-              {/* Ring 2 (CCW 26s, solid thin border + 2 particles) */}
+              {/* Ring 6 (CCW 82s, ultra-thin solid + 1 satellite) */}
               <div
-                aria-hidden="true"
-                style={{ animationDelay: '80ms' }}
-                className="editorial-anim-orbit-enter pointer-events-none absolute inset-4 sm:inset-5 will-change-[transform,opacity]"
+                data-orbit-ring="6"
+                style={{ animationDelay: '375ms' }}
+                className={`${
+                  stageHasEntered ? 'editorial-ring-reveal' : 'opacity-0'
+                } absolute w-[430px] h-[430px] sm:w-[534px] sm:h-[534px] will-change-[transform,opacity]`}
               >
                 <div
-                  style={{ animationDuration: '26s', animationPlayState: loopState }}
-                  className="editorial-anim-spin-rev absolute inset-0 rounded-full border border-sky-400/20 will-change-transform"
+                  style={{ animationDuration: '82s', animationPlayState: loopState }}
+                  className="editorial-anim-spin-rev absolute inset-0 rounded-full border border-sky-400/10 will-change-transform"
+                >
+                  <span className="absolute top-[14.6%] left-[14.6%] -translate-x-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-sky-300/75 shadow-[0_0_8px_rgba(56,189,248,0.65)]" />
+                </div>
+              </div>
+
+              {/* Ring 5 (CW 74s, SVG dashed + cyan arc + 2 satellites) */}
+              <div
+                data-orbit-ring="5"
+                style={{ animationDelay: '300ms' }}
+                className={`${
+                  stageHasEntered ? 'editorial-ring-reveal' : 'opacity-0'
+                } absolute w-[372px] h-[372px] sm:w-[464px] sm:h-[464px] will-change-[transform,opacity]`}
+              >
+                <div
+                  style={{ animationDuration: '74s', animationPlayState: loopState }}
+                  className="editorial-anim-spin absolute inset-0 will-change-transform"
+                >
+                  <svg viewBox="0 0 464 464" className="w-full h-full">
+                    <circle
+                      cx="232"
+                      cy="232"
+                      r="230"
+                      fill="none"
+                      stroke="rgba(56,189,248,0.14)"
+                      strokeWidth="1"
+                      strokeDasharray="6 12"
+                    />
+                    <circle
+                      cx="232"
+                      cy="232"
+                      r="230"
+                      fill="none"
+                      stroke="rgba(56,189,248,0.26)"
+                      strokeWidth="1.5"
+                      strokeDasharray="115 1330"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                  <span className="absolute -top-1 left-1/2 -translate-x-1/2 w-2 h-2 rounded-full bg-sky-400/90 shadow-[0_0_10px_rgba(56,189,248,0.8)]" />
+                  <span className="absolute bottom-[13%] right-[13%] w-1.5 h-1.5 rounded-full bg-sky-300/85 shadow-[0_0_8px_rgba(56,189,248,0.75)]" />
+                </div>
+              </div>
+
+              {/* Ring 4 (CCW 64s, solid thin border + 2 satellites) */}
+              <div
+                data-orbit-ring="4"
+                style={{ animationDelay: '225ms' }}
+                className={`${
+                  stageHasEntered ? 'editorial-ring-reveal' : 'opacity-0'
+                } absolute w-[314px] h-[314px] sm:w-[396px] sm:h-[396px] will-change-[transform,opacity]`}
+              >
+                <div
+                  style={{ animationDuration: '64s', animationPlayState: loopState }}
+                  className="editorial-anim-spin-rev absolute inset-0 rounded-full border border-sky-400/15 will-change-transform"
                 >
                   <span className="absolute top-[14%] right-[13%] w-2 h-2 rounded-full bg-sky-400 shadow-[0_0_10px_rgba(56,189,248,0.85)]" />
                   <span className="absolute bottom-[14%] left-[13%] w-1.5 h-1.5 rounded-full bg-sky-300/80 shadow-[0_0_8px_rgba(56,189,248,0.75)]" />
                 </div>
               </div>
 
-              {/* Ring 3 (CW 20s, SVG base ring + brighter partial arc + 2 particles) */}
+              {/* Ring 3 (CW 56s, SVG base ring + glowing cyan partial arc + 2 satellites) */}
               <div
-                aria-hidden="true"
-                style={{ animationDelay: '160ms' }}
-                className="editorial-anim-orbit-enter pointer-events-none absolute inset-9 sm:inset-12 will-change-[transform,opacity]"
+                data-orbit-ring="3"
+                style={{ animationDelay: '150ms' }}
+                className={`${
+                  stageHasEntered ? 'editorial-ring-reveal' : 'opacity-0'
+                } absolute w-[258px] h-[258px] sm:w-[328px] sm:h-[328px] will-change-[transform,opacity]`}
               >
                 <div
-                  style={{ animationDuration: '20s', animationPlayState: loopState }}
+                  style={{ animationDuration: '56s', animationPlayState: loopState }}
                   className="editorial-anim-spin absolute inset-0 will-change-transform"
                 >
-                  <svg viewBox="0 0 260 260" className="w-full h-full">
+                  <svg viewBox="0 0 328 328" className="w-full h-full">
                     <circle
-                      cx="130"
-                      cy="130"
-                      r="128"
+                      cx="164"
+                      cy="164"
+                      r="162"
                       fill="none"
                       stroke="rgba(56,189,248,0.12)"
                       strokeWidth="1"
                     />
                     <circle
-                      cx="130"
-                      cy="130"
-                      r="128"
+                      cx="164"
+                      cy="164"
+                      r="162"
                       fill="none"
-                      stroke="rgba(56,189,248,0.32)"
+                      stroke="rgba(56,189,248,0.34)"
                       strokeWidth="1.5"
-                      strokeDasharray="110 680"
+                      strokeDasharray="124 900"
                       strokeLinecap="round"
                     />
                   </svg>
@@ -442,137 +388,173 @@ export function EditorialHero({
                 </div>
               </div>
 
-              {/* Ring 4 (CCW 16s, dashed thin border + 1 particle) */}
+              {/* Ring 2 (CCW 48s, dashed thin border + 1 satellite) */}
               <div
-                aria-hidden="true"
-                style={{ animationDelay: '240ms' }}
-                className="editorial-anim-orbit-enter pointer-events-none absolute inset-[3.75rem] sm:inset-20 will-change-[transform,opacity]"
+                data-orbit-ring="2"
+                style={{ animationDelay: '75ms' }}
+                className={`${
+                  stageHasEntered ? 'editorial-ring-reveal' : 'opacity-0'
+                } absolute w-[204px] h-[204px] sm:w-[262px] sm:h-[262px] will-change-[transform,opacity]`}
               >
                 <div
-                  style={{ animationDuration: '16s', animationPlayState: loopState }}
-                  className="editorial-anim-spin-rev absolute inset-0 rounded-full border border-dashed border-sky-400/25 will-change-transform"
+                  style={{ animationDuration: '48s', animationPlayState: loopState }}
+                  className="editorial-anim-spin-rev absolute inset-0 rounded-full border border-dashed border-sky-400/20 will-change-transform"
                 >
                   <span className="absolute top-1/2 -right-1 -translate-y-1/2 w-2 h-2 rounded-full bg-sky-400 shadow-[0_0_10px_rgba(56,189,248,0.9)]" />
                 </div>
               </div>
 
-              {/* Ring 5 (inner breathing pulse ring) */}
+              {/* Ring 1 (innermost breathing glow ring) */}
               <div
-                aria-hidden="true"
-                style={{ animationDelay: '300ms' }}
-                className="editorial-anim-orbit-enter pointer-events-none absolute inset-[5.25rem] sm:inset-[6.75rem] will-change-[transform,opacity]"
+                data-orbit-ring="1"
+                style={{ animationDelay: '0ms' }}
+                className={`${
+                  stageHasEntered ? 'editorial-ring-reveal' : 'opacity-0'
+                } absolute w-[152px] h-[152px] sm:w-[196px] sm:h-[196px] will-change-[transform,opacity]`}
               >
                 <div
                   style={{ animationPlayState: loopState }}
-                  className="editorial-anim-orbit-pulse absolute inset-0 rounded-full border border-sky-400/30 will-change-[transform,opacity]"
+                  className="editorial-anki-inner-breath absolute inset-0 rounded-full border border-sky-400/30 shadow-[0_0_24px_rgba(56,189,248,0.14)] will-change-[transform,opacity]"
                 />
-              </div>
-
-              {/* Ambient floating micro-particles */}
-              <span
-                aria-hidden="true"
-                style={{ animationDelay: '0.2s', animationPlayState: loopState }}
-                className="editorial-anim-float pointer-events-none absolute top-[18%] left-[12%] w-1 h-1 rounded-full bg-sky-300/60 will-change-transform"
-              />
-              <span
-                aria-hidden="true"
-                style={{ animationDelay: '1.3s', animationPlayState: loopState }}
-                className="editorial-anim-float pointer-events-none absolute top-[26%] right-[6%] w-1.5 h-1.5 rounded-full bg-sky-400/50 will-change-transform"
-              />
-              <span
-                aria-hidden="true"
-                style={{ animationDelay: '2.1s', animationPlayState: loopState }}
-                className="editorial-anim-float pointer-events-none absolute bottom-[22%] left-[5%] w-1.5 h-1.5 rounded-full bg-sky-400/45 will-change-transform"
-              />
-              <span
-                aria-hidden="true"
-                style={{ animationDelay: '0.8s', animationPlayState: loopState }}
-                className="editorial-anim-float pointer-events-none absolute bottom-[12%] right-[22%] w-1 h-1 rounded-full bg-sky-300/60 will-change-transform"
-              />
-              <span
-                aria-hidden="true"
-                style={{ animationDelay: '2.7s', animationPlayState: loopState }}
-                className="editorial-anim-float pointer-events-none absolute top-[6%] right-[30%] w-1 h-1 rounded-full bg-sky-300/55 will-change-transform"
-              />
-              <span
-                aria-hidden="true"
-                style={{ animationDelay: '1.7s', animationPlayState: loopState }}
-                className="editorial-anim-float pointer-events-none absolute bottom-[8%] left-[32%] w-1 h-1 rounded-full bg-sky-400/55 will-change-transform"
-              />
-
-              {/* Borderless floating Anki emblem (rAF scale-in 0.2 -> 1.06 -> 1) */}
-              <div
-                ref={ankiWrapRef}
-                className="group relative z-20 flex items-center justify-center w-32 h-32 sm:w-44 sm:h-44 rounded-full overflow-hidden will-change-[transform,opacity]"
-              >
-                {/* Pulsing radial glow behind Anki stars */}
-                <div
-                  aria-hidden="true"
-                  style={{ animationPlayState: loopState }}
-                  className="editorial-anim-anki-glow pointer-events-none absolute inset-2 rounded-full bg-[radial-gradient(circle,rgba(56,189,248,0.34)_0%,rgba(14,165,233,0.10)_50%,transparent_74%)] will-change-[transform,opacity]"
-                />
-                <div className="relative z-10 w-[76%] h-[76%]">
-                  <div
-                    style={{
-                      maskImage:
-                        'radial-gradient(circle at 50% 50%, black 24%, rgba(0,0,0,0.6) 40%, transparent 60%)',
-                      WebkitMaskImage:
-                        'radial-gradient(circle at 50% 50%, black 24%, rgba(0,0,0,0.6) 40%, transparent 60%)',
-                    }}
-                    className="w-full h-full flex items-center justify-center transition-transform duration-300 ease-out group-hover:scale-105 hover:scale-105 motion-reduce:transition-none"
-                  >
-                    <img
-                      src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/webp/anki.webp"
-                      alt="Logo Anki"
-                      loading="eager"
-                      decoding="async"
-                      draggable={false}
-                      className="w-full h-full object-contain mix-blend-screen contrast-[1.7] brightness-[0.76] saturate-[1.45]"
-                    />
-                  </div>
-                </div>
-                {/* Diagonal blue-white optical flare light streak sweeping across emblem */}
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 overflow-hidden rounded-full z-20"
-                >
-                  <span
-                    style={{ animationPlayState: loopState }}
-                    className="editorial-anim-optical-flare absolute -inset-y-8 left-0 w-1/3 bg-[linear-gradient(90deg,transparent_0%,rgba(56,189,248,0.22)_30%,rgba(255,255,255,0.58)_50%,rgba(56,189,248,0.22)_70%,transparent_100%)] will-change-[transform,opacity]"
-                  />
-                </div>
               </div>
             </div>
 
-            {/* 13 Dashboard Sidebar Menu Floating Pills (burst out from center behind Anki) */}
+            {/* Calm borderless circular Anki emblem center */}
+            <div
+              style={{ animationDelay: '120ms' }}
+              className={`${
+                stageHasEntered ? 'editorial-anki-calm-enter' : 'opacity-0'
+              } group relative z-20 flex items-center justify-center w-32 h-32 sm:w-44 sm:h-44 rounded-full overflow-hidden will-change-[transform,opacity]`}
+            >
+              {/* Pulsing radial glow behind Anki stars */}
+              <div
+                aria-hidden="true"
+                style={{ animationPlayState: loopState }}
+                className="editorial-anim-anki-glow pointer-events-none absolute inset-2 rounded-full bg-[radial-gradient(circle,rgba(56,189,248,0.34)_0%,rgba(14,165,233,0.10)_50%,transparent_74%)] will-change-[transform,opacity]"
+              />
+              <div className="relative z-10 w-[76%] h-[76%] rounded-full overflow-hidden">
+                <div
+                  style={{
+                    maskImage:
+                      'radial-gradient(circle at 50% 50%, black 24%, rgba(0,0,0,0.6) 40%, transparent 60%)',
+                    WebkitMaskImage:
+                      'radial-gradient(circle at 50% 50%, black 24%, rgba(0,0,0,0.6) 40%, transparent 60%)',
+                  }}
+                  className="w-full h-full flex items-center justify-center transition-transform duration-300 ease-out group-hover:scale-105 hover:scale-105 motion-reduce:transition-none"
+                >
+                  <img
+                    src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/webp/anki.webp"
+                    alt="Logo Anki"
+                    loading="eager"
+                    decoding="async"
+                    draggable={false}
+                    className="w-full h-full object-contain mix-blend-screen contrast-[1.7] brightness-[0.76] saturate-[1.45]"
+                  />
+                </div>
+              </div>
+              {/* Diagonal blue-white optical flare light streak sweeping across emblem */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 overflow-hidden rounded-full z-20"
+              >
+                <span
+                  style={{ animationPlayState: loopState }}
+                  className="editorial-anim-optical-flare absolute -inset-y-8 left-0 w-1/3 bg-[linear-gradient(90deg,transparent_0%,rgba(56,189,248,0.22)_30%,rgba(255,255,255,0.58)_50%,rgba(56,189,248,0.22)_70%,transparent_100%)] will-change-[transform,opacity]"
+                />
+              </div>
+            </div>
+
+            {/* 2-layer floating pills: .pill-orbit-slot (static orbit + enter/exit) / .pill-float-body (independent idle float) */}
             <div
               aria-label="Fitur menu Philia Tracker"
               className="pointer-events-none absolute inset-0 z-10"
             >
-              {SIDEBAR_ORBIT_PILLS.map((pill, idx) => {
-                const Icon = pill.Icon;
-                return (
-                  <div
-                    key={pill.id}
-                    ref={(el) => {
-                      pillElsRef.current[idx] = el;
-                    }}
-                    data-hero-pill={pill.id}
-                    style={{
-                      left: '50%',
-                      top: '50%',
-                      transform: 'translate3d(-50%, -50%, 0) scale(0.25)',
-                      opacity: 0,
-                    }}
-                    className="absolute will-change-[transform,opacity]"
-                  >
-                    <div className="bg-[#0b1929]/92 border border-sky-400/28 text-slate-100 text-[10px] sm:text-[11px] font-semibold px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-full shadow-[0_8px_20px_rgba(2,10,20,0.45)] inline-flex items-center gap-1.5 whitespace-nowrap">
-                      <Icon className="w-3 h-3 text-sky-400 shrink-0" aria-hidden="true" />
-                      <span>{pill.label}</span>
-                    </div>
-                  </div>
-                );
-              })}
+              {isCompact
+                ? MOBILE_HEX_SLOTS.map((slot, slotIdx) => {
+                    const pill = SIDEBAR_ORBIT_PILLS[(mobileStartIdx + slotIdx) % totalPills];
+                    const Icon = pill.Icon;
+                    const inwardX = clampGlideOffset(-slot.dx * 0.16);
+                    const inwardY = clampGlideOffset(-slot.dy * 0.16);
+                    const isShown = mobileStaticShown || mobilePhase === 'shown';
+                    const transitionCss = mobileStaticShown
+                      ? 'none'
+                      : mobilePhase === 'exiting'
+                        ? 'transform 420ms cubic-bezier(0.4, 0, 0.8, 0.2), opacity 340ms ease-in'
+                        : 'transform 580ms cubic-bezier(0.22, 1, 0.36, 1), opacity 420ms ease-out';
+                    const delayMs = mobileStaticShown
+                      ? 0
+                      : mobilePhase === 'exiting'
+                        ? slotIdx * 70
+                        : 180 + slotIdx * 125;
+
+                    return (
+                      <div
+                        key={`mobile-${mobileBatchIdx}-${slotIdx}-${pill.id}`}
+                        data-hero-pill={pill.id}
+                        style={{
+                          left: `calc(50% + ${slot.dx}px)`,
+                          top: `calc(50% + ${slot.dy}px)`,
+                          transform: isShown
+                            ? 'translate3d(0, 0, 0) scale(1)'
+                            : `translate3d(${inwardX}px, ${inwardY}px, 0) scale(0.68)`,
+                          opacity: isShown ? 1 : 0,
+                          transition: transitionCss,
+                          transitionDelay: `${delayMs}ms`,
+                        }}
+                        className="pill-orbit-slot absolute -translate-x-1/2 -translate-y-1/2 will-change-[transform,opacity]"
+                      >
+                        <div
+                          style={{
+                            animationDuration: `${pill.floatDuration}s`,
+                            animationDelay: `${pill.floatDelay}s`,
+                            animationPlayState: loopState,
+                          }}
+                          className="pill-float-body bg-[#0b1929]/92 border border-sky-400/28 text-slate-100 text-[10px] sm:text-[11px] font-semibold px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-full shadow-[0_8px_20px_rgba(2,10,20,0.45)] inline-flex items-center gap-1.5 whitespace-nowrap will-change-transform"
+                        >
+                          <Icon className="w-3 h-3 text-sky-400 shrink-0" aria-hidden="true" />
+                          <span>{pill.label}</span>
+                        </div>
+                      </div>
+                    );
+                  })
+                : SIDEBAR_ORBIT_PILLS.map((pill) => {
+                    const Icon = pill.Icon;
+                    const inwardX = clampGlideOffset(-pill.dxDesktop * 0.16);
+                    const inwardY = clampGlideOffset(-pill.dyDesktop * 0.16);
+                    const delayMs = reducedMotion ? 0 : 240 + pill.burstOrder * 115;
+
+                    return (
+                      <div
+                        key={pill.id}
+                        data-hero-pill={pill.id}
+                        style={{
+                          left: `calc(50% + ${pill.dxDesktop}px)`,
+                          top: `calc(50% + ${pill.dyDesktop}px)`,
+                          transform: desktopPillsShown
+                            ? 'translate3d(0, 0, 0) scale(1)'
+                            : `translate3d(${inwardX}px, ${inwardY}px, 0) scale(0.68)`,
+                          opacity: desktopPillsShown ? 1 : 0,
+                          transition: reducedMotion
+                            ? 'none'
+                            : 'transform 580ms cubic-bezier(0.22, 1, 0.36, 1), opacity 420ms ease-out',
+                          transitionDelay: `${delayMs}ms`,
+                        }}
+                        className="pill-orbit-slot absolute -translate-x-1/2 -translate-y-1/2 will-change-[transform,opacity]"
+                      >
+                        <div
+                          style={{
+                            animationDuration: `${pill.floatDuration}s`,
+                            animationDelay: `${pill.floatDelay}s`,
+                            animationPlayState: loopState,
+                          }}
+                          className="pill-float-body bg-[#0b1929]/92 border border-sky-400/28 text-slate-100 text-[10px] sm:text-[11px] font-semibold px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-full shadow-[0_8px_20px_rgba(2,10,20,0.45)] inline-flex items-center gap-1.5 whitespace-nowrap will-change-transform"
+                        >
+                          <Icon className="w-3 h-3 text-sky-400 shrink-0" aria-hidden="true" />
+                          <span>{pill.label}</span>
+                        </div>
+                      </div>
+                    );
+                  })}
             </div>
           </div>
         </div>

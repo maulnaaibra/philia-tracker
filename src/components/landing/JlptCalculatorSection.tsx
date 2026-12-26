@@ -267,10 +267,10 @@ export function JlptCalculatorSection({
         </div>
       </div>
 
-      <div className="rounded-3xl bg-[#0e1c2e] border border-sky-400/15 p-5 sm:p-7 space-y-6">
+      <div className="min-w-0 overflow-hidden rounded-3xl bg-[#0e1c2e] border border-sky-400/15 p-5 sm:p-7 space-y-6">
         {/* 1. Milestone selector: N1 -> N5 */}
         <div className="space-y-2.5">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
             <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400">
               1. Pilih Target Milestone JLPT
             </label>
@@ -356,8 +356,8 @@ export function JlptCalculatorSection({
 
         {/* 2. Daily commitment controls + Result panel */}
         <div className="grid lg:grid-cols-12 gap-6 items-center">
-          <div className="lg:col-span-5 space-y-4">
-            <div className="flex items-center justify-between gap-2">
+          <div className="lg:col-span-5 space-y-4 min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
               <label
                 htmlFor="calc-daily-slider"
                 className="text-xs font-semibold uppercase tracking-wider text-slate-400"
@@ -409,19 +409,7 @@ export function JlptCalculatorSection({
               className="landing-calc-slider w-full cursor-pointer"
             />
 
-            <div className="relative grid grid-cols-5 gap-1.5 w-full">
-              <span
-                aria-hidden="true"
-                style={{
-                  width: 'calc((100% - 1.5rem) / 5)',
-                  transform:
-                    activePresetIdx >= 0
-                      ? `translate3d(calc(${activePresetIdx} * (100% + 0.375rem)), 0, 0)`
-                      : 'translate3d(0, 0, 0)',
-                  opacity: activePresetIdx >= 0 ? 1 : 0,
-                }}
-                className="pointer-events-none absolute top-0 left-0 z-10 h-full rounded-full border border-sky-400 bg-sky-500/20 transition-[transform,opacity] duration-[300ms] ease-[cubic-bezier(0.19,1,0.22,1)] motion-reduce:transition-none will-change-transform"
-              />
+            <div className="grid grid-cols-5 gap-1.5 w-full min-w-0">
               {CALC_PRESETS.map((preset, idx) => {
                 const active = activePresetIdx === idx;
                 return (
@@ -441,10 +429,10 @@ export function JlptCalculatorSection({
                         setCalcRevision((r) => r + 1);
                       }
                     }}
-                    className={`relative z-20 min-w-0 py-1.5 rounded-full text-xs font-semibold tabular-nums text-center border transition-colors cursor-pointer ${
+                    className={`min-w-0 py-1.5 rounded-full text-xs font-semibold tabular-nums text-center border transition-[background-color,border-color,color] duration-200 cursor-pointer ${
                       active
-                        ? 'bg-transparent text-sky-200 border-transparent'
-                        : 'bg-[#0b1623] text-slate-300 border-sky-400/15 hover:bg-white/[0.1]'
+                        ? 'bg-sky-500/20 text-sky-200 border-sky-400'
+                        : 'bg-[#0b1623] text-slate-300 border-sky-400/15 hover:bg-white/[0.1] hover:border-sky-400/35'
                     }`}
                   >
                     {preset}m
@@ -454,7 +442,7 @@ export function JlptCalculatorSection({
             </div>
           </div>
 
-          <div className="relative overflow-hidden lg:col-span-7 p-5 sm:p-6 rounded-2xl bg-[#0b1623] border border-sky-400/15 space-y-5">
+          <div className="relative min-w-0 overflow-hidden lg:col-span-7 p-5 sm:p-6 rounded-2xl bg-[#0b1623] border border-sky-400/15 space-y-5">
             {/* One-shot diagonal light-sweep when calculator values change */}
             {calcRevision > 0 && (
               <span
@@ -470,8 +458,10 @@ export function JlptCalculatorSection({
                   Estimasi Tercapai
                 </span>
                 <div
-                  key={calculatorResult.etaLabel}
-                  className="editorial-eta-swap whitespace-nowrap text-[clamp(1.35rem,6vw,1.875rem)] leading-tight font-bold text-white mt-0.5 tabular-nums min-h-[1.9rem] sm:min-h-[2.25rem] flex items-center will-change-[transform,opacity]"
+                  key={milestoneRevision > 0 ? `eta-${milestoneRevision}` : 'eta-init'}
+                  className={`${
+                    milestoneRevision > 0 ? 'editorial-eta-swap' : ''
+                  } whitespace-nowrap text-[clamp(1.35rem,6vw,1.875rem)] leading-tight font-bold text-white mt-0.5 tabular-nums min-h-[1.9rem] sm:min-h-[2.25rem] flex items-center will-change-[transform,opacity]`}
                 >
                   {calculatorResult.etaLabel}
                 </div>
@@ -501,7 +491,7 @@ export function JlptCalculatorSection({
                   bulan) dengan {effectiveMinutes} mnt/hari.
                 </p>
               </div>
-              <div className="self-start sm:self-auto px-3 py-1.5 rounded-xl bg-sky-500/15 border border-sky-400/35 text-left sm:text-right shrink-0">
+              <div className="self-start sm:self-auto px-3 py-1.5 rounded-xl bg-sky-500/15 border border-sky-400/35 text-left sm:text-right shrink-0 min-w-0 max-w-full overflow-hidden">
                 <div className="text-[10px] font-semibold uppercase text-slate-300">
                   Beban Mingguan
                 </div>
@@ -522,15 +512,15 @@ export function JlptCalculatorSection({
 
             <div
               key={milestoneRevision > 0 ? `stats-${milestoneRevision}` : 'stats-init'}
-              className={`relative z-10 grid grid-cols-3 gap-2.5 ${
+              className={`relative z-10 grid grid-cols-3 gap-2 sm:gap-2.5 ${
                 milestoneRevision > 0 ? 'editorial-milestone-swap' : ''
               }`}
             >
-              <div className="p-3 rounded-xl bg-[#0e1c2e] border border-sky-400/15 min-w-0">
-                <div className="text-[11px] font-medium text-slate-400">
+              <div className="p-2.5 sm:p-3 rounded-xl bg-[#0e1c2e] border border-sky-400/15 min-w-0">
+                <div className="text-[10.5px] sm:text-[11px] font-medium text-slate-400 leading-tight">
                   Anime
                 </div>
-                <div className="text-base font-bold tabular-nums text-white mt-0.5">
+                <div className="text-[13.5px] sm:text-base font-bold tabular-nums text-white mt-0.5 whitespace-nowrap">
                   ~
                   <AnimatedNumber
                     value={calculatorResult.animeEpisodes}
@@ -541,11 +531,11 @@ export function JlptCalculatorSection({
                   episode
                 </div>
               </div>
-              <div className="p-3 rounded-xl bg-[#0e1c2e] border border-sky-400/15 min-w-0">
-                <div className="text-[11px] font-medium text-slate-400">
+              <div className="p-2.5 sm:p-3 rounded-xl bg-[#0e1c2e] border border-sky-400/15 min-w-0">
+                <div className="text-[10.5px] sm:text-[11px] font-medium text-slate-400 leading-tight">
                   Manga
                 </div>
-                <div className="text-base font-bold tabular-nums text-white mt-0.5">
+                <div className="text-[13.5px] sm:text-base font-bold tabular-nums text-white mt-0.5 whitespace-nowrap">
                   ~
                   <AnimatedNumber
                     value={calculatorResult.mangaVolumes}
@@ -556,11 +546,11 @@ export function JlptCalculatorSection({
                   volume
                 </div>
               </div>
-              <div className="p-3 rounded-xl bg-[#0e1c2e] border border-sky-400/15 min-w-0">
-                <div className="text-[11px] font-medium text-slate-400">
+              <div className="p-2.5 sm:p-3 rounded-xl bg-[#0e1c2e] border border-sky-400/15 min-w-0">
+                <div className="text-[10.5px] sm:text-[11px] font-medium text-slate-400 leading-tight">
                   Anki Mining
                 </div>
-                <div className="text-base font-bold tabular-nums text-white mt-0.5">
+                <div className="text-[13.5px] sm:text-base font-bold tabular-nums text-white mt-0.5 whitespace-nowrap">
                   ~
                   <AnimatedNumber
                     value={calculatorResult.estimatedCards}

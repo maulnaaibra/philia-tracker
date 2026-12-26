@@ -262,13 +262,10 @@ const REVIEW_VOCAB_DECK: ReadonlyArray<ReviewVocabEntry> = [
 
 const WAVE_BAR_DELAYS = [0, 140, 260, 90, 320, 190, 410] as const;
 
-// Tight 3.6s per-card motion graphic timeline (zero dead gap)
-const PHASE_PRESS_MS = 2380; // ~66%
-const PHASE_EXIT_MS = 3040; // ~84%
-const PHASE_SWAP_MS = 3600; // 100%
+// Tight ~3.4s per-card motion graphic timeline (crisp press -> lightweight swap)
+const PHASE_PRESS_MS = 3120;
+const PHASE_SWAP_MS = 3260;
 const MANUAL_PAUSE_MS = 9000; // Pause auto-loop ~9s after user clicks
-
-type CardMotionPhase = 'active' | 'pressing' | 'exiting';
 
 export interface ReviewInteractionCardProps {
   visible?: boolean;
@@ -294,7 +291,6 @@ export function ReviewInteractionCard({
   const [inView, setInView] = useState(false);
   const [hasEntered, setHasEntered] = useState(false);
   const [internalIndex, setInternalIndex] = useState(0);
-  const [phase, setPhase] = useState<CardMotionPhase>('active');
   const [pressingAction, setPressingAction] = useState<'again' | 'good' | null>(
     null
   );
@@ -368,28 +364,21 @@ export function ReviewInteractionCard({
     }, MANUAL_PAUSE_MS);
   }, []);
 
-  // 5.4s continuous auto-loop: active -> simulated rating press + card toss -> exit -> swap
+  // ~3.4s crisp auto-loop: active -> 120ms-140ms press feedback -> instant lightweight swap
   useEffect(() => {
     if (!autoLoopRunning) return;
 
     const pressTimer = window.setTimeout(() => {
-      setPhase('pressing');
       setPressingAction(activeItem.actionOutcome);
     }, PHASE_PRESS_MS);
 
-    const exitTimer = window.setTimeout(() => {
-      setPhase('exiting');
-    }, PHASE_EXIT_MS);
-
     const swapTimer = window.setTimeout(() => {
       setPressingAction(null);
-      setPhase('active');
       setInternalIndex((prev) => (prev + 1) % REVIEW_VOCAB_DECK.length);
     }, PHASE_SWAP_MS);
 
     return () => {
       window.clearTimeout(pressTimer);
-      window.clearTimeout(exitTimer);
       window.clearTimeout(swapTimer);
     };
   }, [autoLoopRunning, activeIndex, activeItem.actionOutcome]);
@@ -403,7 +392,6 @@ export function ReviewInteractionCard({
 
     if (effectiveReducedMotion) {
       setPressingAction(null);
-      setPhase('active');
       if (onStepNext) {
         onStepNext();
       } else {
@@ -413,20 +401,15 @@ export function ReviewInteractionCard({
     }
 
     setPressingAction(action);
-    setPhase('pressing');
     manualActionTimerRef.current = window.setTimeout(() => {
-      setPhase('exiting');
-      manualActionTimerRef.current = window.setTimeout(() => {
-        manualActionTimerRef.current = 0;
-        setPressingAction(null);
-        setPhase('active');
-        if (onStepNext) {
-          onStepNext();
-        } else {
-          setInternalIndex((prev) => (prev + 1) % REVIEW_VOCAB_DECK.length);
-        }
-      }, 220);
-    }, 340);
+      manualActionTimerRef.current = 0;
+      setPressingAction(null);
+      if (onStepNext) {
+        onStepNext();
+      } else {
+        setInternalIndex((prev) => (prev + 1) % REVIEW_VOCAB_DECK.length);
+      }
+    }, 120);
   };
 
   const handleSelectDot = (targetIdx: number) => {
@@ -437,28 +420,8 @@ export function ReviewInteractionCard({
     }
     scheduleManualResume();
     setPressingAction(null);
-
-    if (effectiveReducedMotion) {
-      setPhase('active');
-      setInternalIndex(targetIdx);
-      return;
-    }
-
-    setPhase('exiting');
-    manualActionTimerRef.current = window.setTimeout(() => {
-      manualActionTimerRef.current = 0;
-      setPhase('active');
-      setInternalIndex(targetIdx);
-    }, 200);
+    setInternalIndex(targetIdx);
   };
-
-  const isTossing = phase === 'pressing' || phase === 'exiting';
-  const tossClass =
-    !effectiveReducedMotion && isTossing && pressingAction === 'good'
-      ? 'editorial-review-toss-good'
-      : !effectiveReducedMotion && isTossing && pressingAction === 'again'
-        ? 'editorial-review-toss-again'
-        : '';
 
   const animState = activeMotion ? 'running' : 'paused';
   const stageRevealed = hasEntered || effectiveReducedMotion;
@@ -485,12 +448,10 @@ export function ReviewInteractionCard({
             aria-hidden="true"
             className="pointer-events-none absolute inset-x-3 bottom-0 top-3 rounded-2xl bg-[#081320] border border-sky-400/12 scale-[0.94] translate-y-1.5"
           />
-          {/* Next-up card behind active card (rises smoothly during toss) */}
+          {/* Next-up card behind active card (clean static stack) */}
           <div
             aria-hidden="true"
-            className={`pointer-events-none absolute inset-x-1.5 bottom-1 top-2 rounded-2xl bg-[#091525] border border-sky-400/20 flex flex-col items-center justify-center transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none will-change-transform ${
-              isTossing ? 'scale-100 translate-y-0 opacity-95' : 'scale-[0.97] translate-y-1 opacity-75'
-            }`}
+            className="pointer-events-none absolute inset-x-1.5 bottom-1 top-2 rounded-2xl bg-[#091525] border border-sky-400/20 flex flex-col items-center justify-center scale-[0.97] translate-y-1 opacity-75"
           >
             <span className="text-[10px] font-semibold text-sky-300/60">
               FSRS · {nextItem.jlptCode}
@@ -503,43 +464,46 @@ export function ReviewInteractionCard({
             </span>
           </div>
 
-          {/* Active synced FSRS review card */}
-          <div
-            key={`fsrs-${activeItem.id}`}
-            className={`relative z-10 rounded-2xl bg-[#0b1623] border border-sky-400/25 p-3.5 space-y-3 will-change-[transform,opacity] ${tossClass}`}
-          >
-            <div className="flex items-center justify-between gap-2 text-[10px] font-semibold">
-              <span className="text-sky-300/90 uppercase tracking-wider truncate">
-                FSRS · {activeItem.jlptCode}
-              </span>
-              <span className="text-slate-400 tabular-nums shrink-0">
-                {activeIndex + 1}/{REVIEW_VOCAB_DECK.length}
-              </span>
-            </div>
+          {/* Active synced FSRS review card (stable frame, lightweight body swap) */}
+          <div className="relative z-10 rounded-2xl bg-[#0b1623] border border-sky-400/25 p-3.5 space-y-3 overflow-hidden">
+            <div
+              key={`fsrs-body-${activeItem.id}`}
+              className={`space-y-3 will-change-[transform,opacity] ${
+                effectiveReducedMotion ? '' : 'editorial-fsrs-swap'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2 text-[10px] font-semibold">
+                <span className="text-sky-300/90 uppercase tracking-wider truncate">
+                  FSRS · {activeItem.jlptCode}
+                </span>
+                <span className="text-slate-400 tabular-nums shrink-0">
+                  {activeIndex + 1}/{REVIEW_VOCAB_DECK.length}
+                </span>
+              </div>
 
-            <div className="min-h-[54px] flex flex-col items-center justify-center text-center">
-              <span
-                lang="ja"
-                className="h-3.5 text-[10px] font-medium text-sky-300/80 leading-none [font-family:'Noto_Sans_JP',sans-serif]"
-              >
-                {activeItem.furigana}
-              </span>
-              <span
-                key={`fsrs-kanji-${activeItem.id}`}
-                lang="ja"
-                className="editorial-kanji-carve text-xl font-bold text-white leading-tight mt-0.5 [font-family:'Noto_Sans_JP',sans-serif] will-change-[clip-path,transform,opacity]"
-              >
-                {activeItem.kanji}
-              </span>
+              <div className="min-h-[54px] flex flex-col items-center justify-center text-center">
+                <span
+                  lang="ja"
+                  className="h-3.5 text-[10px] font-medium text-sky-300/80 leading-none [font-family:'Noto_Sans_JP',sans-serif]"
+                >
+                  {activeItem.furigana}
+                </span>
+                <span
+                  lang="ja"
+                  className="text-xl font-bold text-white leading-tight mt-0.5 [font-family:'Noto_Sans_JP',sans-serif]"
+                >
+                  {activeItem.kanji}
+                </span>
+              </div>
             </div>
 
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={() => handleManualAction('again')}
-                className={`py-1.5 px-2 rounded-lg border text-[11px] font-semibold transition-[transform,background-color,border-color,box-shadow] duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300 ${
+                className={`py-1.5 px-2 rounded-lg border text-[11px] font-semibold transition-[transform,background-color,border-color,box-shadow] duration-100 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300 ${
                   pressingAction === 'again'
-                    ? 'scale-[0.94] bg-amber-500/25 border-amber-400/70 text-amber-100 ring-2 ring-amber-400/45 shadow-[0_0_12px_rgba(251,191,36,0.28)]'
+                    ? 'scale-[0.94] bg-amber-500/25 border-amber-400/70 text-amber-100 ring-2 ring-amber-400/45 shadow-[0_0_10px_rgba(251,191,36,0.22)]'
                     : 'bg-amber-500/12 border-amber-400/30 text-amber-200 hover:bg-amber-500/20 hover:border-amber-400/45'
                 }`}
               >
@@ -548,9 +512,9 @@ export function ReviewInteractionCard({
               <button
                 type="button"
                 onClick={() => handleManualAction('good')}
-                className={`py-1.5 px-2 rounded-lg border text-[11px] font-semibold transition-[transform,background-color,border-color,box-shadow] duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300 ${
+                className={`py-1.5 px-2 rounded-lg border text-[11px] font-semibold transition-[transform,background-color,border-color,box-shadow] duration-100 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300 ${
                   pressingAction === 'good'
-                    ? 'scale-[0.94] bg-sky-500/30 border-sky-400/75 text-white ring-2 ring-sky-400/50 shadow-[0_0_12px_rgba(56,189,248,0.32)]'
+                    ? 'scale-[0.94] bg-sky-500/30 border-sky-400/75 text-white ring-2 ring-sky-400/50 shadow-[0_0_10px_rgba(56,189,248,0.26)]'
                     : 'bg-sky-500/15 border-sky-400/35 text-sky-200 hover:bg-sky-500/25 hover:border-sky-400/55'
                 }`}
               >
@@ -560,7 +524,7 @@ export function ReviewInteractionCard({
           </div>
         </div>
 
-        {/* 2. Middle: Sync Bridge Connector (stagger 80ms) */}
+        {/* 2. Middle: Sync Bridge Connector (stagger 80ms, re-keyed pulse per swap) */}
         <div
           aria-hidden="true"
           style={{ transitionDelay: '80ms' }}
@@ -570,6 +534,7 @@ export function ReviewInteractionCard({
         >
           <div className="relative w-9 h-px bg-gradient-to-r from-sky-400/20 via-sky-400/55 to-sky-400/20">
             <span
+              key={`bridge-x-${activeItem.id}`}
               style={{ animationPlayState: animState }}
               className="editorial-anim-bridge-x absolute left-0 top-1/2 -translate-y-1/2 w-2 h-2 rounded-full bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.85)] will-change-[transform,opacity]"
             />
@@ -584,22 +549,28 @@ export function ReviewInteractionCard({
         >
           <div className="relative h-6 w-px bg-gradient-to-b from-sky-400/20 via-sky-400/55 to-sky-400/20">
             <span
+              key={`bridge-y-${activeItem.id}`}
               style={{ animationPlayState: animState }}
               className="editorial-anim-bridge-y absolute top-0 left-1/2 -translate-x-1/2 w-2 h-2 rounded-full bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.85)] will-change-[transform,opacity]"
             />
           </div>
         </div>
 
-        {/* 3. Right: Tango / Reader Stage (stagger 160ms) */}
+        {/* 3. Right: Tango / Reader Stage (6-step staggered micro-reveal) */}
         <div
           style={{ transitionDelay: '160ms' }}
           className={`rounded-2xl bg-[#0b1623] border border-sky-400/20 p-3.5 sm:p-4 space-y-2.5 min-w-0 overflow-hidden transition-[transform,opacity] duration-[520ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none will-change-[transform,opacity] ${
             stageRevealed ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-3.5'
           }`}
         >
-          {/* Header level pill + 10 clickable dot indicators */}
+          {/* Step 1 (0ms): Level badge + 10 clickable dot indicators */}
           <div className="flex items-center justify-between gap-2 min-w-0">
-            <span className="inline-flex items-center gap-1 bg-sky-500/12 border border-sky-400/25 text-sky-300 text-[10px] font-semibold px-2.5 py-0.5 rounded-full whitespace-nowrap shrink-0">
+            <span
+              key={`badge-${activeItem.id}`}
+              className={`inline-flex items-center gap-1 bg-sky-500/12 border border-sky-400/25 text-sky-300 text-[10px] font-semibold px-2.5 py-0.5 rounded-full whitespace-nowrap shrink-0 will-change-[transform,opacity] ${
+                effectiveReducedMotion ? '' : 'editorial-review-badge-in'
+              }`}
+            >
               {activeItem.level}
             </span>
             <div
@@ -630,56 +601,62 @@ export function ReviewInteractionCard({
             </div>
           </div>
 
-          {/* Animated stage content wrapper (exits smoothly on swap) */}
-          <div
-            className={`space-y-2.5 will-change-[transform,opacity] ${
-              !effectiveReducedMotion && phase === 'exiting'
-                ? 'editorial-review-stage-out'
-                : ''
-            }`}
-          >
-            {/* Center Furigana + Kanji/Kana + Short Meaning */}
-            <div
-              key={`word-${activeItem.id}`}
-              className={`min-h-[72px] flex flex-col items-center justify-center text-center will-change-[transform,opacity] ${
-                effectiveReducedMotion ? '' : 'editorial-review-word-in'
-              }`}
-            >
+          <div className="space-y-2.5">
+            {/* Steps 2-4: Furigana (60ms) -> Kanji sharp clip-path (100ms) -> Arti (180ms) */}
+            <div className="min-h-[72px] flex flex-col items-center justify-center text-center">
               <span
+                key={`furi-${activeItem.id}`}
                 lang="ja"
-                className="h-4 text-[11px] font-medium text-sky-300/90 leading-none [font-family:'Noto_Sans_JP',sans-serif]"
+                className={`h-4 text-[11px] font-medium text-sky-300/90 leading-none [font-family:'Noto_Sans_JP',sans-serif] will-change-[transform,opacity] ${
+                  effectiveReducedMotion ? '' : 'editorial-review-furi-in'
+                }`}
               >
                 {activeItem.furigana}
               </span>
               <div
+                key={`kanji-${activeItem.id}`}
                 lang="ja"
-                className="editorial-kanji-carve text-2xl sm:text-[1.7rem] font-bold text-white leading-tight [font-family:'Noto_Sans_JP',sans-serif] will-change-[clip-path,transform,opacity]"
+                className={`text-2xl sm:text-[1.7rem] font-bold text-white leading-tight [font-family:'Noto_Sans_JP',sans-serif] will-change-[clip-path,opacity] ${
+                  effectiveReducedMotion ? '' : 'editorial-kanji-carve'
+                }`}
               >
                 {activeItem.kanji}
               </div>
-              <div className="text-xs font-semibold text-sky-300 mt-0.5">
+              <div
+                key={`arti-${activeItem.id}`}
+                className={`text-xs font-semibold text-sky-300 mt-0.5 will-change-[transform,opacity] ${
+                  effectiveReducedMotion ? '' : 'editorial-review-arti-in'
+                }`}
+              >
                 {activeItem.arti}
               </div>
             </div>
 
-            {/* Mini pulsing waveform */}
+            {/* Step 5 (240ms + 25ms*i): 7 waveform bars light up left-to-right (outer reveal, inner pulse) */}
             <div
               aria-hidden="true"
               className="flex items-center justify-center gap-1 h-4"
             >
               {WAVE_BAR_DELAYS.map((delay, idx) => (
                 <span
-                  key={idx}
-                  style={{
-                    animationDelay: `${delay}ms`,
-                    animationPlayState: animState,
-                  }}
-                  className="editorial-anim-wave-bar w-[2.5px] h-full rounded-full bg-sky-400/75 origin-center will-change-[transform,opacity]"
-                />
+                  key={`wave-${activeItem.id}-${idx}`}
+                  style={{ animationDelay: `${240 + idx * 25}ms` }}
+                  className={`inline-flex items-center h-full origin-center will-change-[transform,opacity] ${
+                    effectiveReducedMotion ? '' : 'editorial-review-wave-in'
+                  }`}
+                >
+                  <span
+                    style={{
+                      animationDelay: `${delay}ms`,
+                      animationPlayState: animState,
+                    }}
+                    className="editorial-anim-wave-bar w-[2.5px] h-full rounded-full bg-sky-400/75 origin-center will-change-[transform,opacity]"
+                  />
+                </span>
               ))}
             </div>
 
-            {/* Example sentence box with tidy centered ruby furigana + Indonesian translation */}
+            {/* Step 6 (300ms): Example sentence box with tidy centered ruby furigana + Indonesian translation */}
             <div
               key={`sentence-${activeItem.id}`}
               className={`rounded-xl bg-[#07111c]/90 border border-sky-400/15 px-3 py-2 min-h-[88px] flex flex-col justify-center will-change-[transform,opacity] ${
