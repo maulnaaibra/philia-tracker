@@ -11,10 +11,10 @@ const HITS = [0.34, 2.36, 3.48, 4.05];
 const CHAR_IN_STAGGER = 0.045; // 45ms per character (P -> r)
 const CHAR_IN_DUR = 0.45; // 450ms per character
 const FOOTER_IN_END = 1.25; // tagline settles cleanly after last char (~0.99s)
-const FOOTER_OUT_START = 7.7; // staggered exit starts before 8.26s CTA closing wipe ends
-const CHAR_OUT_STAGGER = 0.02; // 20ms per character
-const CHAR_OUT_DUR = 0.32; // 320ms per character (last finishes at 8.26s)
-const FOOTER_OUT_END = 8.26;
+const FOOTER_OUT_START = 8.0; // quick staggered exit right before cycle restart
+const CHAR_OUT_STAGGER = 0.015; // 15ms per character
+const CHAR_OUT_DUR = 0.22; // 220ms per character (last finishes at 8.40s)
+const FOOTER_OUT_END = 8.4; // max 100ms pause (<= 120ms) before next cycle at 8.50s
 const SHEEN_START = 4.7; // CTA "MULAI GRATIS!" soft white sheen
 
 const ANTON = '"Philia Motion Anton", Impact, sans-serif';
@@ -103,17 +103,6 @@ interface TextStyle {
   stroke?: number;
 }
 
-const KANJI_MARKS: ReadonlyArray<readonly [string, number, number, number]> = [
-  ['語', 0.067, 0.14, 5.8],
-  ['聞', 0.052, 0.38, 4.1],
-  ['字', 0.069, 0.56, 5.9],
-  ['本', 0.074, 0.72, 6.8],
-  ['読', 0.87, 0.18, 6.3],
-  ['漢', 0.926, 0.36, 6.5],
-  ['学', 0.952, 0.56, 5.8],
-  ['夢', 0.865, 0.72, 5.8],
-];
-
 export function initMariMulaiMotion(
   sectionRoot: HTMLElement | null,
   observeRoot: HTMLElement | null = sectionRoot,
@@ -122,7 +111,8 @@ export function initMariMulaiMotion(
   if (!sectionRoot) return () => {};
   const cv = sectionRoot.querySelector<HTMLCanvasElement>('.mm-canvas');
   const cta = sectionRoot.querySelector<HTMLButtonElement>('.mm-cta');
-  const g = cv?.getContext('2d', { alpha: false }) ?? null;
+  // Alpha-enabled so the CSS .mm-kanji-layer (z-0) breathes naturally behind the perspective grid & CTA text
+  const g = cv?.getContext('2d') ?? null;
   if (!cv || !cta || !g) return () => {};
 
   const wordmarkEl = footerEls?.wordmark ?? null;
@@ -544,7 +534,8 @@ export function initMariMulaiMotion(
   };
 
   const backdrop = (t: number) => {
-    rect(0, 0, W, H, THEME.bg);
+    // Transparent clear so CSS .mm-kanji-layer floats independently behind perspective grid & CTA text
+    g.clearRect(0, 0, W, H);
     if (backdropRadial) {
       rect(0, 0, W, H, backdropRadial);
     }
@@ -578,14 +569,6 @@ export function initMariMulaiMotion(
       g.fillRect(rnd(i + 1) * W, rnd(i + 2) * H, s, s);
     }
     g.globalAlpha = 1;
-
-    g.fillStyle = `rgba(${THEME.accentRgb}, 0.14)`;
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    KANJI_MARKS.forEach(([ch, x, y, size], i) => {
-      g.font = `700 ${size * U}px "Noto Sans JP", "Yu Gothic", "Hiragino Sans", sans-serif`;
-      g.fillText(ch, x * W, y * H + Math.sin(t * 0.8 + i) * 1.2 * U);
-    });
   };
 
   const sceneFinal = (t: number) => {
@@ -662,7 +645,9 @@ export function initMariMulaiMotion(
       lastFooterPhase = 'in';
       for (let i = 0; i < charEls.length; i += 1) {
         const ch = charEls[i];
-        const p = prog(t, i * CHAR_IN_STAGGER, CHAR_IN_DUR);
+        const rawP = prog(t, i * CHAR_IN_STAGGER, CHAR_IN_DUR);
+        // Ensure first letter P is immediately visible on frame 1 (never blank)
+        const p = i === 0 ? Math.max(0.18, rawP) : rawP;
         if (p <= 0) {
           ch.style.transform = 'translate3d(0, 18px, 0) scale(0.92)';
           ch.style.opacity = '0';
@@ -802,6 +787,8 @@ export function initMariMulaiMotion(
       window.cancelAnimationFrame(frame);
       frame = 0;
     }
+    // Always restore visible static wordmark when paused/offscreen so footer never gets stuck at opacity: 0
+    resetFooterStatic();
   };
 
   const startLoop = () => {
@@ -818,6 +805,7 @@ export function initMariMulaiMotion(
       const nowVisible = Boolean(entry?.isIntersecting);
       if (nowVisible && !visible) {
         visible = true;
+        sectionRoot.classList.remove('mm-paused');
         if (still) {
           render(5.6);
           cta.classList.add('mm-on');
@@ -827,12 +815,16 @@ export function initMariMulaiMotion(
         }
       } else if (!nowVisible && visible) {
         visible = false;
+        sectionRoot.classList.add('mm-paused');
         stopLoop();
       }
     },
     { threshold: 0.04 }
   );
   io.observe(observeRoot ?? sectionRoot);
+
+  // Initialize footer visible immediately so it never flashes blank on initial scroll
+  resetFooterStatic();
 
   Promise.all([
     document.fonts.load(`100px ${ANTON}`),
@@ -846,6 +838,7 @@ export function initMariMulaiMotion(
     });
 
   if (still) {
+    sectionRoot.classList.add('mm-paused');
     render(5.6);
     cta.classList.add('mm-on');
     resetFooterStatic();

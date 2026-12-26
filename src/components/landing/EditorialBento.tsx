@@ -329,10 +329,10 @@ export function EditorialBento() {
         </div>
 
         {/* Asymmetric 4-Card Bento Grid (Open Layout on Main Background) */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12">
           {/* Kartu Kiri Tinggi */}
           <article
-            className={`lg:col-span-5 lg:row-span-2 py-6 sm:py-8 lg:pr-8 border-b border-white/[0.08] lg:border-b-0 lg:border-r lg:border-white/[0.08] text-white min-h-[360px] lg:min-h-[520px] flex flex-col justify-between relative overflow-hidden transition-[opacity,transform] duration-500 ease-out motion-reduce:transition-none ${
+            className={`lg:col-span-5 lg:row-span-2 py-6 sm:py-8 text-white min-h-[360px] lg:min-h-[520px] flex flex-col justify-between relative overflow-hidden transition-[opacity,transform] duration-500 ease-out motion-reduce:transition-none ${
               visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-8'
             }`}
           >
@@ -360,7 +360,7 @@ export function EditorialBento() {
           <article
             ref={chartCardRef}
             style={{ transitionDelay: '80ms' }}
-            className={`lg:col-span-4 py-6 sm:py-7 border-b border-white/[0.08] text-white min-h-[245px] flex flex-col justify-between overflow-hidden transition-[opacity,transform] duration-500 ease-out motion-reduce:transition-none ${
+            className={`lg:col-span-4 py-6 sm:py-7 text-white min-h-[245px] flex flex-col justify-between overflow-hidden transition-[opacity,transform] duration-500 ease-out motion-reduce:transition-none ${
               visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-8'
             }`}
           >
@@ -390,7 +390,7 @@ export function EditorialBento() {
           <article
             ref={habitCardRef}
             style={{ transitionDelay: '160ms' }}
-            className={`lg:col-span-3 py-6 sm:py-7 border-b border-white/[0.08] text-white min-h-[245px] flex flex-col justify-between overflow-hidden transition-[opacity,transform] duration-500 ease-out motion-reduce:transition-none ${
+            className={`lg:col-span-3 py-6 sm:py-7 text-white min-h-[245px] flex flex-col justify-between overflow-hidden transition-[opacity,transform] duration-500 ease-out motion-reduce:transition-none ${
               visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-8'
             }`}
           >

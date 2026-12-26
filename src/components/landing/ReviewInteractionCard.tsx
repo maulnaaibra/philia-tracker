@@ -18,7 +18,7 @@ export function ReviewInteractionCard({
   return (
     <article
       style={{ transitionDelay: '220ms' }}
-      className={`lg:col-span-7 py-6 sm:py-7 border-b border-white/[0.08] lg:border-b-0 text-white min-h-[245px] flex flex-col justify-between gap-5 overflow-hidden transition-[opacity,transform] duration-500 ease-out motion-reduce:transition-none ${
+      className={`lg:col-span-7 py-6 sm:py-7 text-white min-h-[245px] flex flex-col justify-between gap-5 overflow-hidden transition-[opacity,transform] duration-500 ease-out motion-reduce:transition-none ${
         visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-8'
       } ${className}`}
     >

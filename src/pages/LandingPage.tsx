@@ -677,7 +677,7 @@ export const LandingPage: React.FC = () => {
         {/* Dashboard Preview */}
         <section id="preview">
           <div className="w-full overflow-hidden">
-            <div className="px-0 py-3.5 border-b border-white/[0.08] flex items-center justify-between gap-2">
+            <div className="px-0 py-3.5 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 shrink-0">
                 <span className="w-2.5 h-2.5 rounded-full bg-sky-400/30" />
                 <span className="w-2.5 h-2.5 rounded-full bg-sky-400/60" />
@@ -696,7 +696,7 @@ export const LandingPage: React.FC = () => {
             </div>
 
             <div className="pt-6 sm:pt-8 space-y-7">
-              <div className="grid md:grid-cols-3 md:divide-x md:divide-white/[0.08] pb-6 md:border-b md:border-white/[0.08]">
+              <div className="grid md:grid-cols-3 gap-6 sm:gap-8 pb-4">
                 {(() => {
                   const stageDelay = revealedPreviewCards.stage;
                   const stageShown = stageDelay !== undefined;
@@ -714,7 +714,7 @@ export const LandingPage: React.FC = () => {
                         data-pv-id="stage"
                         data-pv-idx={0}
                         style={{ transitionDelay: stageShown ? `${stageDelay}ms` : '0ms' }}
-                        className={`py-4 md:py-1 md:px-6 first:md:pl-0 last:md:pr-0 border-b border-white/[0.07] md:border-b-0 space-y-3 will-change-[transform,opacity] transition-[transform,opacity] duration-[460ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:opacity-100 motion-reduce:translate-y-0 motion-reduce:transition-none ${
+                        className={`py-2 md:py-1 space-y-3 will-change-[transform,opacity] transition-[transform,opacity] duration-[460ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:opacity-100 motion-reduce:translate-y-0 motion-reduce:transition-none ${
                           stageShown ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-[14px]'
                         }`}
                       >
@@ -753,7 +753,7 @@ export const LandingPage: React.FC = () => {
                         data-pv-id="streak"
                         data-pv-idx={1}
                         style={{ transitionDelay: streakShown ? `${streakDelay}ms` : '0ms' }}
-                        className={`py-4 md:py-1 md:px-6 first:md:pl-0 last:md:pr-0 border-b border-white/[0.07] md:border-b-0 flex flex-col justify-between will-change-[transform,opacity] transition-[transform,opacity] duration-[460ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:opacity-100 motion-reduce:translate-x-0 motion-reduce:translate-y-0 motion-reduce:transition-none ${
+                        className={`py-2 md:py-1 flex flex-col justify-between will-change-[transform,opacity] transition-[transform,opacity] duration-[460ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:opacity-100 motion-reduce:translate-x-0 motion-reduce:translate-y-0 motion-reduce:transition-none ${
                           streakShown
                             ? 'opacity-100 translate-x-0 translate-y-0'
                             : 'opacity-0 -translate-x-2 translate-y-3'
@@ -788,7 +788,7 @@ export const LandingPage: React.FC = () => {
                         data-pv-id="monthly"
                         data-pv-idx={2}
                         style={{ transitionDelay: monthlyShown ? `${monthlyDelay}ms` : '0ms' }}
-                        className={`py-4 md:py-1 md:px-6 first:md:pl-0 last:md:pr-0 border-b border-white/[0.07] md:border-b-0 flex flex-col justify-between will-change-[transform,opacity] transition-[transform,opacity] duration-[460ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:opacity-100 motion-reduce:translate-y-0 motion-reduce:transition-none ${
+                        className={`py-2 md:py-1 flex flex-col justify-between will-change-[transform,opacity] transition-[transform,opacity] duration-[460ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:opacity-100 motion-reduce:translate-y-0 motion-reduce:transition-none ${
                           monthlyShown ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-[14px]'
                         }`}
                       >
@@ -824,7 +824,7 @@ export const LandingPage: React.FC = () => {
                 })()}
               </div>
 
-              <div className="grid sm:grid-cols-3 gap-x-6 gap-y-1">
+              <div className="grid sm:grid-cols-3 gap-x-6 gap-y-4">
                 {[
                   {
                     title: 'Sousou no Frieren',
@@ -858,7 +858,7 @@ export const LandingPage: React.FC = () => {
                       data-pv-id={id}
                       data-pv-idx={3 + cardIdx}
                       style={{ transitionDelay: shown ? `${delay}ms` : '0ms' }}
-                      className={`py-3.5 px-1.5 border-b border-white/[0.07] hover:bg-white/[0.03] flex items-center gap-3 will-change-[transform,opacity] transition-[transform,opacity,background-color] duration-[460ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:opacity-100 motion-reduce:translate-y-0 motion-reduce:transition-none group ${
+                      className={`py-2.5 px-1.5 rounded-lg hover:bg-white/[0.03] flex items-center gap-3 will-change-[transform,opacity] transition-[transform,opacity,background-color] duration-[460ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:opacity-100 motion-reduce:translate-y-0 motion-reduce:transition-none group ${
                         shown ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'
                       }`}
                     >
@@ -919,7 +919,7 @@ export const LandingPage: React.FC = () => {
             </span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-5">
             {catalogPreview.map((item, previewIndex) => {
               const slotDelay = revealedCatalogSlots[previewIndex];
               const slotRevealed = slotDelay !== undefined;
@@ -947,7 +947,7 @@ export const LandingPage: React.FC = () => {
                         }
                   }
                   aria-label={`Preview ${item.title}`}
-                  className={`min-w-0 overflow-hidden py-4 border-b border-white/[0.08] flex items-start gap-3.5 select-none pointer-events-none cursor-default will-change-[transform,opacity] ${
+                  className={`min-w-0 overflow-hidden py-2 flex items-start gap-3.5 select-none pointer-events-none cursor-default will-change-[transform,opacity] ${
                     catalogSwapping
                       ? 'landing-preview-card-out'
                       : isDeckSwap
@@ -1042,7 +1042,7 @@ export const LandingPage: React.FC = () => {
 
           <div className="grid lg:grid-cols-12 gap-10 lg:gap-12">
             <div className="lg:col-span-7 min-w-0 space-y-3">
-              <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/[0.08]">
+              <div className="flex items-center justify-between gap-2 pb-2">
                 <div className="flex items-center gap-2 min-w-0">
                   <Trophy className="w-4 h-4 text-sky-400 shrink-0" />
                   <h3 className="font-bold text-white text-sm truncate">
@@ -1064,12 +1064,12 @@ export const LandingPage: React.FC = () => {
                   ))}
                 </div>
               ) : leaderboard.length === 0 ? (
-                <div className="py-6 text-center text-xs text-slate-400 border-b border-white/[0.07]">
+                <div className="py-6 text-center text-xs text-slate-400">
                   Belum ada pelajar publik tercatat. Daftar atau masuk untuk
                   menampilkan progresmu di peringkat komunitas.
                 </div>
               ) : (
-                <div className="space-y-0">
+                <div className="space-y-1">
                   {leaderboard.map((member, idx) => {
                     const isCurrentUser = Boolean(user?.id && user.id === member.id);
                     const isTopOne = idx === 0;
@@ -1091,7 +1091,7 @@ export const LandingPage: React.FC = () => {
                         style={{
                           transitionDelay: isRevealed ? `${rowDelay}ms` : '0ms',
                         }}
-                        className={`py-3 px-2.5 border-b border-white/[0.07] flex items-center justify-between gap-2.5 sm:gap-3 transition-[transform,opacity,background-color] duration-[340ms] ease-[cubic-bezier(0.19,1,0.22,1)] motion-reduce:opacity-100 motion-reduce:translate-x-0 motion-reduce:translate-y-0 motion-reduce:transition-none overflow-hidden focus-visible:outline-none focus-visible:bg-sky-500/15 ${
+                        className={`py-2.5 px-2.5 rounded-lg flex items-center justify-between gap-2.5 sm:gap-3 transition-[transform,opacity,background-color] duration-[340ms] ease-[cubic-bezier(0.19,1,0.22,1)] motion-reduce:opacity-100 motion-reduce:translate-x-0 motion-reduce:translate-y-0 motion-reduce:transition-none overflow-hidden focus-visible:outline-none focus-visible:bg-sky-500/15 ${
                           isRevealed
                             ? 'opacity-100 translate-x-0 translate-y-0'
                             : 'opacity-0 -translate-x-[14px] translate-y-[6px]'
@@ -1152,12 +1152,12 @@ export const LandingPage: React.FC = () => {
               )}
             </div>
 
-            <div className="lg:col-span-5 flex flex-col gap-6 min-w-0 lg:pl-7 lg:border-l lg:border-white/[0.08]">
+            <div className="lg:col-span-5 flex flex-col gap-6 min-w-0 lg:pl-6">
               <div
                 ref={activityCardRef}
                 className="space-y-3 flex-1 min-w-0"
               >
-                <div className="flex items-center gap-2 pb-3 border-b border-white/[0.08]">
+                <div className="flex items-center gap-2 pb-2">
                   <BookOpen className="w-4 h-4 text-sky-400 shrink-0" />
                   <h3 className="font-bold text-white text-sm">
                     {t('landing.recentActivity')}
@@ -1174,18 +1174,18 @@ export const LandingPage: React.FC = () => {
                     ))}
                   </div>
                 ) : activityFeed.length === 0 ? (
-                  <div className="py-5 text-center text-xs text-slate-400 border-b border-white/[0.07]">
+                  <div className="py-5 text-center text-xs text-slate-400">
                     Belum ada catatan sesi terbaru dari komunitas.
                   </div>
                 ) : (
-                  <div className="space-y-0">
+                  <div className="space-y-1.5">
                     {activityFeed.map((item, idx) => (
                       <div
                         key={item.id}
                         style={{
                           transitionDelay: activityRevealed ? `${idx * 45}ms` : '0ms',
                         }}
-                        className={`group py-3.5 px-1 border-b border-white/[0.07] hover:bg-white/[0.03] flex items-start gap-3 transition-[transform,opacity,background-color] duration-[420ms] ease-[cubic-bezier(0.19,1,0.22,1)] motion-reduce:transition-none overflow-hidden ${
+                        className={`group py-2.5 px-1 rounded-lg hover:bg-white/[0.03] flex items-start gap-3 transition-[transform,opacity,background-color] duration-[420ms] ease-[cubic-bezier(0.19,1,0.22,1)] motion-reduce:transition-none overflow-hidden ${
                           activityRevealed
                             ? 'opacity-100 translate-y-0'
                             : 'opacity-0 translate-y-3'
@@ -1258,7 +1258,7 @@ export const LandingPage: React.FC = () => {
                   </Link>
                 </div>
 
-                <div className="pt-2.5 border-t border-white/[0.08]">
+                <div className="pt-2">
                   <a
                     href="https://discord.gg/9ZbwNtxe"
                     target="_blank"

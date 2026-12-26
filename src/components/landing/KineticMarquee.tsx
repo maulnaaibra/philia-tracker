@@ -21,7 +21,7 @@ export function KineticMarquee() {
   return (
     <section
       aria-hidden="true"
-      className="relative w-full bg-[#0b1623] border-y border-sky-400/15 py-6 sm:py-8 overflow-x-clip select-none"
+      className="relative w-full bg-[#07111c] py-8 sm:py-10 overflow-x-clip select-none"
     >
       <div className="space-y-1.5 sm:space-y-2">
         {ROWS.map((row, idx) => (

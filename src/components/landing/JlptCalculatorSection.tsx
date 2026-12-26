@@ -267,7 +267,7 @@ export function JlptCalculatorSection({
         </div>
       </div>
 
-      <div className="min-w-0 pt-6 border-t border-white/[0.08] space-y-8">
+      <div className="min-w-0 pt-2 space-y-8">
         {/* 1. Milestone selector: N1 -> N5 */}
         <div className="space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
@@ -330,7 +330,7 @@ export function JlptCalculatorSection({
                   } ${
                     active
                       ? 'bg-transparent border-transparent'
-                      : 'bg-transparent border-transparent border-b border-b-white/[0.08] hover:bg-white/[0.03] hover:border-b-sky-400/40'
+                      : 'bg-transparent border-transparent hover:bg-white/[0.04]'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2 min-w-0">
@@ -442,7 +442,7 @@ export function JlptCalculatorSection({
             </div>
           </div>
 
-          <div className="relative min-w-0 overflow-hidden lg:col-span-7 pt-6 lg:pt-0 lg:pl-8 border-t border-white/[0.08] lg:border-t-0 lg:border-l lg:border-white/[0.08] space-y-6">
+          <div className="relative min-w-0 overflow-hidden lg:col-span-7 pt-4 lg:pt-0 lg:pl-6 space-y-6">
             {/* One-shot diagonal light-sweep when calculator values change */}
             {calcRevision > 0 && (
               <span
@@ -512,11 +512,11 @@ export function JlptCalculatorSection({
 
             <div
               key={milestoneRevision > 0 ? `stats-${milestoneRevision}` : 'stats-init'}
-              className={`relative z-10 grid grid-cols-3 divide-x divide-white/10 py-3.5 border-y border-white/[0.08] ${
+              className={`relative z-10 grid grid-cols-3 gap-4 sm:gap-6 py-2 ${
                 milestoneRevision > 0 ? 'editorial-milestone-swap' : ''
               }`}
             >
-              <div className="px-2.5 sm:px-4 first:pl-0 last:pr-0 min-w-0">
+              <div className="min-w-0">
                 <div className="text-[10.5px] sm:text-[11px] font-medium text-slate-400 leading-tight">
                   Anime
                 </div>
@@ -531,7 +531,7 @@ export function JlptCalculatorSection({
                   episode
                 </div>
               </div>
-              <div className="px-2.5 sm:px-4 first:pl-0 last:pr-0 min-w-0">
+              <div className="min-w-0">
                 <div className="text-[10.5px] sm:text-[11px] font-medium text-slate-400 leading-tight">
                   Manga
                 </div>
@@ -546,7 +546,7 @@ export function JlptCalculatorSection({
                   volume
                 </div>
               </div>
-              <div className="px-2.5 sm:px-4 first:pl-0 last:pr-0 min-w-0">
+              <div className="min-w-0">
                 <div className="text-[10.5px] sm:text-[11px] font-medium text-slate-400 leading-tight">
                   Anki Mining
                 </div>

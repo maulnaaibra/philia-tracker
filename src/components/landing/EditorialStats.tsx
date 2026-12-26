@@ -142,7 +142,7 @@ export function EditorialStats({ catalogTotal }: EditorialStatsProps) {
   return (
     <section
       ref={sectionRef}
-      className="relative w-full bg-[#0b1623] text-white border-y border-sky-400/15 py-20 sm:py-24 overflow-x-clip overflow-y-hidden"
+      className="relative w-full bg-[#07111c] text-white py-16 sm:py-20 overflow-x-clip overflow-y-hidden"
     >
       {/* Subtle orbital rings background */}
       <div
@@ -153,7 +153,7 @@ export function EditorialStats({ catalogTotal }: EditorialStatsProps) {
           <div
             key={i}
             style={{ animationDelay: `${i * 1.1}s` }}
-            className="editorial-anim-pulse absolute inset-0 rounded-full border border-sky-400/20"
+            className="editorial-anim-pulse absolute inset-0 rounded-full shadow-[inset_0_0_0_1px_rgba(56,189,248,0.14)]"
           />
         ))}
       </div>
@@ -163,7 +163,7 @@ export function EditorialStats({ catalogTotal }: EditorialStatsProps) {
           Dirancang ringan untuk kebiasaan immersion jangka panjang.
         </p>
 
-        <div className="divide-y divide-sky-400/15 border-t border-b border-sky-400/15">
+        <div className="space-y-2 sm:space-y-4">
           {items.map((stat, idx) => (
             <div
               key={stat.label}

@@ -30,7 +30,7 @@
 
   position: relative;
   width: 100%;
-  height: clamp(460px, 84vh, 840px);
+  height: clamp(420px, 76vh, 740px);
   overflow: hidden;
   background-color: var(--mm-bg);
   color: var(--mm-ink-text);
@@ -45,9 +45,9 @@
   position: absolute;
   left: 0;
   right: 0;
-  height: 56px;
+  height: 48px;
   pointer-events: none;
-  z-index: 2;
+  z-index: 15;
 }
 
 .mm::before {
@@ -60,7 +60,51 @@
   background: linear-gradient(to top, #07111c 0%, transparent 100%);
 }
 
+/* Ambient floating kanji layer (z-0, pure GPU transform + opacity, no blur) */
+.mm-kanji-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+
+.mm-kanji {
+  position: absolute;
+  font-family: 'Noto Sans JP', 'Yu Gothic', 'Hiragino Sans', sans-serif;
+  font-weight: 700;
+  line-height: 1;
+  color: rgba(56, 189, 248, 0.9);
+  pointer-events: none;
+  user-select: none;
+  will-change: transform, opacity;
+  backface-visibility: hidden;
+  transform: translate3d(0, 0, 0) rotate(0deg);
+  opacity: var(--k-op-min, 0.12);
+  animation: mm-kanji-float var(--k-dur, 8s) ease-in-out var(--k-delay, 0s) infinite;
+}
+
+.mm.mm-paused .mm-kanji {
+  animation-play-state: paused;
+}
+
+@keyframes mm-kanji-float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+    opacity: var(--k-op-min, 0.12);
+  }
+  50% {
+    transform: translate3d(var(--k-dx, 6px), var(--k-dy, -16px), 0)
+      rotate(var(--k-rot, 3deg));
+    opacity: var(--k-op-max, 0.26);
+  }
+}
+
 .mm-canvas {
+  position: relative;
+  z-index: 10;
   display: block;
   width: 100%;
   height: 100%;
@@ -72,7 +116,7 @@
 .mm-cta {
   position: absolute;
   left: 50%;
-  z-index: 3;
+  z-index: 20;
   transform: translate3d(-50%, 0, 0) scale(0.2);
   white-space: nowrap;
   display: inline-flex;
@@ -128,7 +172,7 @@
 
 @media (max-width: 640px) {
   .mm {
-    height: clamp(420px, 68dvh, 580px);
+    height: clamp(390px, 64dvh, 540px);
   }
 
   .mm-cta {
@@ -147,6 +191,12 @@
   .mm-cta,
   .mm-cta.mm-on {
     transition: none;
+  }
+
+  .mm-kanji {
+    animation: none;
+    transform: none;
+    opacity: var(--k-op-min, 0.14);
   }
 
   .mm-footer-char,
