@@ -3,26 +3,28 @@ import { ArrowRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 const CTA_TIMING = {
-  inMs: 520,
-  holdMs: 2600,
+  inMs: 620,
+  holdMs: 2400,
   outMs: 280,
+  pauseMs: 260,
   scrambleTickMs: 36,
-  particleCount: 38,
+  particleCount: 72,
 } as const;
 
-const CTA_TOTAL_MS = CTA_TIMING.inMs + CTA_TIMING.holdMs + CTA_TIMING.outMs;
+const CTA_TOTAL_MS =
+  CTA_TIMING.inMs + CTA_TIMING.holdMs + CTA_TIMING.outMs + CTA_TIMING.pauseMs;
 const CTA_LINE_1 = ['M', 'A', 'R', 'I'] as const;
 const CTA_LINE_2 = ['M', 'U', 'L', 'A', 'I'] as const;
 const CTA_CHARS = [...CTA_LINE_1, ...CTA_LINE_2] as const;
-// ASCII/Latin uppercase only to prevent fallback-font glitches during scramble
-const CTA_SCRAMBLE_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/#';
-const CTA_LETTER_STAGGER = [0, 26, 52, 78, 85, 111, 137, 163, 189] as const;
-const CTA_LETTER_SPAN_MS = CTA_TIMING.inMs - 210;
+// Strictly A-Z uppercase (no digits 0-9, no kana) to avoid numbers or fallback glitches
+const CTA_SCRAMBLE_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+const CTA_LETTER_STAGGER = [0, 38, 76, 114, 152, 190, 228, 266, 304] as const;
+const CTA_LETTER_DIR_X = [-18, -6, 6, 18, -22, -11, 0, 11, 22] as const;
+const CTA_LETTER_SPAN_MS = CTA_TIMING.inMs - 304;
 
 interface CtaParticle {
-  angle: number;
-  baseDistX: number;
-  baseDistY: number;
+  baseX: number; // normalized 0..1 across full section width
+  baseY: number; // normalized 0..1 across full section height
   driftPhase: number;
   driftSpeed: number;
   size: number;
@@ -34,24 +36,34 @@ interface CtaParticle {
 }
 
 function createCtaParticles(count: number): CtaParticle[] {
+  // Stratified 9x8 grid so all 72 particles cover the full section evenly without bare corners
+  const cols = 9;
+  const rows = Math.max(1, Math.ceil(count / cols));
   const list: CtaParticle[] = [];
+
   for (let i = 0; i < count; i += 1) {
-    // Deterministic distribution so particles fill the field evenly without clustering
+    const col = i % cols;
+    const row = Math.floor(i / cols);
     const s1 = ((i * 73 + 17) % 97) / 97;
     const s2 = ((i * 41 + 29) % 89) / 89;
     const s3 = ((i * 59 + 11) % 83) / 83;
+
+    const jitterX = (s1 - 0.5) * 0.72;
+    const jitterY = (s2 - 0.5) * 0.72;
+    const baseX = Math.min(0.98, Math.max(0.02, (col + 0.5 + jitterX) / cols));
+    const baseY = Math.min(0.97, Math.max(0.03, (row + 0.5 + jitterY) / rows));
+
     list.push({
-      angle: s1 * Math.PI * 2,
-      baseDistX: 0.14 + s2 * 0.36,
-      baseDistY: 0.12 + s3 * 0.36,
+      baseX,
+      baseY,
       driftPhase: s2 * Math.PI * 2,
-      driftSpeed: 0.7 + s1 * 0.9,
+      driftSpeed: 0.65 + s1 * 0.95,
       size: 1 + (i % 3),
       isStreak: i % 3 === 0,
       baseLen: 6 + (i % 4) * 2.5,
-      baseAlpha: 0.28 + s3 * 0.44,
-      isCyan: i % 5 !== 0,
-      outBoost: 0.65 + s1 * 0.95,
+      baseAlpha: 0.24 + s3 * 0.44,
+      isCyan: i % 4 !== 0,
+      outBoost: 0.7 + s1 * 0.9,
     });
   }
   return list;
@@ -174,7 +186,7 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
     return () => ro.disconnect();
   }, []);
 
-  // Single rAF loop synchronizing MARI MULAI speed graph + ASCII scramble-out + 38 particles
+  // Unified rAF loop: per-letter scale-in (0.35->1) + hold + A-Z scramble-out + pause + 72 particles
   useEffect(() => {
     const line1 = line1Ref.current;
     const line2 = line2Ref.current;
@@ -198,7 +210,7 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
         const span = letterElsRef.current[i];
         if (!span) continue;
         span.textContent = CTA_CHARS[i];
-        span.style.transform = 'translate3d(0, 0, 0) scaleX(1)';
+        span.style.transform = 'translate3d(0, 0, 0) scale(1)';
         span.style.opacity = '1';
       }
     };
@@ -211,14 +223,16 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
 
     const particles = createCtaParticles(CTA_TIMING.particleCount);
     const holdEnd = CTA_TIMING.inMs + CTA_TIMING.holdMs;
+    const outEnd = holdEnd + CTA_TIMING.outMs;
     const startTime = performance.now();
     let rafId = 0;
     let holdApplied = false;
+    let pauseApplied = false;
     let lastScrambleAt = 0;
 
     const drawParticles = (
       elapsed: number,
-      phase: 'in' | 'hold' | 'out',
+      phase: 'in' | 'hold' | 'out' | 'pause',
       progress: number
     ) => {
       if (!canvas || !ctx) return;
@@ -233,36 +247,36 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
 
       for (let i = 0; i < particles.length; i += 1) {
         const pt = particles[i];
-        const cosA = Math.cos(pt.angle);
-        const sinA = Math.sin(pt.angle);
-
-        let rx = cosA * pt.baseDistX * w;
-        let ry = sinA * pt.baseDistY * h;
+        let x = pt.baseX * w;
+        let y = pt.baseY * h;
+        const dx = x - cx;
+        const dy = y - cy;
         let alpha = pt.baseAlpha;
         let streakScale = 1;
 
         if (phase === 'in') {
           const e = easeInGraph(progress);
-          const pull = 1 + (1 - e) * 0.42;
-          rx *= pull;
-          ry *= pull;
+          // Subtle inward pull toward text center as letters pop in
+          x = cx + dx * (1.18 - 0.18 * e);
+          y = cy + dy * (1.14 - 0.14 * e) + (1 - e) * 14 * dpr;
           alpha *= 0.25 + 0.75 * e;
-          streakScale = 1 + (1 - e) * 0.8;
+          streakScale = 1 + (1 - e) * 0.65;
         } else if (phase === 'hold') {
-          rx += Math.sin(sec * pt.driftSpeed + pt.driftPhase) * 10 * dpr;
-          ry += Math.cos(sec * pt.driftSpeed * 0.8 + pt.driftPhase) * 7 * dpr;
-          alpha *= 0.78 + 0.22 * Math.sin(sec * 2.1 + pt.driftPhase);
-        } else {
+          x += Math.sin(sec * pt.driftSpeed + pt.driftPhase) * 11 * dpr;
+          y += Math.cos(sec * pt.driftSpeed * 0.85 + pt.driftPhase) * 8 * dpr;
+          alpha *= 0.76 + 0.24 * Math.sin(sec * 2.0 + pt.driftPhase);
+        } else if (phase === 'out') {
           const e = easeOutGraph(progress);
-          const spread = 1 + e * pt.outBoost * 1.15;
-          rx = rx * spread + (cosA >= 0 ? 1 : -1) * e * 38 * dpr * pt.outBoost;
-          ry = ry * spread - e * 24 * dpr * pt.outBoost;
+          const spread = 1 + e * pt.outBoost * 0.55;
+          x = cx + dx * spread + (dx >= 0 ? 1 : -1) * e * 34 * dpr * pt.outBoost;
+          y = cy + dy * spread - e * 26 * dpr * pt.outBoost;
           alpha *= Math.max(0, 1 - e * 1.05);
-          streakScale = 1 + e * 2.4;
+          streakScale = 1 + e * 2.6;
+        } else {
+          // Quiet ambient reset during pauseMs
+          alpha *= 0.18 * (1 - progress);
         }
 
-        const x = cx + rx;
-        const y = cy + ry;
         if (alpha <= 0.01) continue;
 
         ctx.fillStyle = pt.isCyan
@@ -271,14 +285,14 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
 
         if (pt.isStreak) {
           const len = pt.baseLen * dpr * streakScale;
-          const thickness = Math.max(1, pt.size * 0.55 * dpr);
+          const thickness = Math.max(1, pt.size * 0.52 * dpr);
           ctx.save();
           ctx.translate(x, y);
-          ctx.rotate(phase === 'out' ? Math.atan2(ry, rx) : pt.angle * 0.15);
+          ctx.rotate(phase === 'out' ? Math.atan2(dy - 20, dx) : 0);
           ctx.fillRect(-len * 0.5, -thickness * 0.5, len, thickness);
           ctx.restore();
         } else {
-          const r = pt.size * 0.65 * dpr;
+          const r = pt.size * 0.62 * dpr;
           ctx.beginPath();
           ctx.arc(x, y, r, 0, Math.PI * 2);
           ctx.fill();
@@ -291,6 +305,7 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
 
       if (elapsed < CTA_TIMING.inMs) {
         holdApplied = false;
+        pauseApplied = false;
         if (line1) {
           line1.style.transform = 'scale3d(1, 1, 1) translate3d(0, 0, 0)';
           line1.style.opacity = '1';
@@ -308,10 +323,11 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
             1
           );
           const e = easeInGraph(localT);
-          const y = (1 - e) * 110;
-          const sx = 1 + 0.08 * (1 - e);
-          span.style.transform = `translate3d(0, ${y.toFixed(2)}%, 0) scaleX(${sx.toFixed(4)})`;
-          span.style.opacity = String(Math.min(1, localT * 1.45));
+          const sc = 0.35 + 0.65 * e;
+          const tx = CTA_LETTER_DIR_X[i] * (1 - e);
+          const ty = 18 * (1 - e);
+          span.style.transform = `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0) scale(${sc.toFixed(4)})`;
+          span.style.opacity = String(Math.min(1, localT * 1.55));
         }
         drawParticles(elapsed, 'in', elapsed / CTA_TIMING.inMs);
       } else if (elapsed < holdEnd) {
@@ -320,7 +336,7 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
           holdApplied = true;
         }
         drawParticles(elapsed, 'hold', (elapsed - CTA_TIMING.inMs) / CTA_TIMING.holdMs);
-      } else {
+      } else if (elapsed < outEnd) {
         holdApplied = false;
         const p = Math.min((elapsed - holdEnd) / CTA_TIMING.outMs, 1);
         const e = easeOutGraph(p);
@@ -348,6 +364,20 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
           line2.style.opacity = op;
         }
         drawParticles(elapsed, 'out', p);
+      } else {
+        if (!pauseApplied) {
+          pauseApplied = true;
+          if (line1) line1.style.opacity = '0';
+          if (line2) line2.style.opacity = '0';
+          for (let i = 0; i < CTA_CHARS.length; i += 1) {
+            const span = letterElsRef.current[i];
+            if (!span) continue;
+            span.textContent = CTA_CHARS[i];
+            span.style.transform = `translate3d(${CTA_LETTER_DIR_X[i]}px, 18px, 0) scale(0.35)`;
+            span.style.opacity = '0';
+          }
+        }
+        drawParticles(elapsed, 'pause', (elapsed - outEnd) / CTA_TIMING.pauseMs);
       }
 
       rafId = window.requestAnimationFrame(tick);
@@ -367,17 +397,30 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
 
   return (
     <>
-      {/* Dark Navy Final CTA with 3D perspective CSS grid & reactive particles */}
+      {/* Dark Navy Final CTA with full-section perspective grid & 72 reactive particles */}
       <section
         ref={ctaSectionRef}
         className="relative w-full bg-[#07111c] text-white py-20 sm:py-28 px-5 sm:px-8 overflow-hidden"
       >
-        {/* Masked 3D perspective grid + subtle scanline (CSS-only, zero WebGL overhead) */}
+        {/* Full-section subtle horizontal + radial hairlines so no edges feel bare */}
         <div
           aria-hidden="true"
           style={{
-            maskImage: 'radial-gradient(ellipse 74% 68% at 50% 52%, black 28%, transparent 80%)',
-            WebkitMaskImage: 'radial-gradient(ellipse 74% 68% at 50% 52%, black 28%, transparent 80%)',
+            backgroundImage:
+              'linear-gradient(to bottom, rgba(56, 189, 248, 0.06) 1px, transparent 1px), radial-gradient(circle at 50% 50%, rgba(56, 189, 248, 0.08) 0%, transparent 72%)',
+            backgroundSize: '100% 64px, 100% 100%',
+          }}
+          className="pointer-events-none absolute inset-0"
+        />
+
+        {/* Wide soft-masked 3D perspective grid + subtle scanline (covers full section) */}
+        <div
+          aria-hidden="true"
+          style={{
+            maskImage:
+              'radial-gradient(ellipse 98% 96% at 50% 50%, black 52%, rgba(0,0,0,0.42) 82%, transparent 100%)',
+            WebkitMaskImage:
+              'radial-gradient(ellipse 98% 96% at 50% 50%, black 52%, rgba(0,0,0,0.42) 82%, transparent 100%)',
           }}
           className="pointer-events-none absolute inset-0 overflow-hidden"
         >
@@ -387,13 +430,13 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
           >
             <div
               style={{ transform: 'rotateX(62deg) translateY(-10%)' }}
-              className="w-[170%] h-[210%] origin-center"
+              className="w-[210%] h-[240%] origin-center"
             >
               <div
                 style={{
                   animationPlayState: animState,
                   backgroundImage:
-                    'linear-gradient(to right, rgba(56, 189, 248, 0.17) 1px, transparent 1px), linear-gradient(to bottom, rgba(56, 189, 248, 0.17) 1px, transparent 1px)',
+                    'linear-gradient(to right, rgba(56, 189, 248, 0.16) 1px, transparent 1px), linear-gradient(to bottom, rgba(56, 189, 248, 0.16) 1px, transparent 1px)',
                   backgroundSize: '56px 56px',
                 }}
                 className="editorial-anim-grid-glide w-full h-[calc(100%+56px)] -mt-[56px] will-change-transform"
@@ -408,28 +451,28 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
           />
         </div>
 
-        {/* Reactive 38-particle canvas synced to MARI MULAI speed graph */}
+        {/* Full-section 72-particle canvas synced to MARI MULAI speed graph */}
         <canvas
           ref={particleCanvasRef}
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 w-full h-full"
         />
 
-        {/* Ambient pulse glow behind MULAI (synced with 3.4s loop) */}
+        {/* Ambient pulse glow behind MULAI (synced with 3.56s loop) */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 flex items-center justify-center"
         >
           <div
             style={{ animationPlayState: animState }}
-            className="editorial-anim-cta-glow w-[360px] sm:w-[560px] h-[220px] sm:h-[300px] translate-y-4 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(56,189,248,0.22)_0%,rgba(14,165,233,0.09)_46%,transparent_72%)] will-change-[transform,opacity]"
+            className="editorial-anim-cta-glow w-[380px] sm:w-[600px] h-[230px] sm:h-[310px] translate-y-4 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(56,189,248,0.22)_0%,rgba(14,165,233,0.09)_48%,transparent_74%)] will-change-[transform,opacity]"
           />
         </div>
 
         <div className="relative z-10 max-w-5xl mx-auto text-center space-y-8 sm:space-y-10">
           <h2
             aria-label="MARI MULAI"
-            className="font-display uppercase leading-[0.98] tracking-[0.04em] text-[clamp(3.8rem,13.5vw,8.5rem)] select-none flex flex-col items-center gap-1.5 sm:gap-2"
+            className="font-cta-montserrat uppercase leading-[1.02] tracking-[0.04em] text-[clamp(3.15rem,11.5vw,6.85rem)] select-none flex flex-col items-center gap-1.5 sm:gap-2"
           >
             <span aria-hidden="true" className="block">
               <span
@@ -439,7 +482,7 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
                 {CTA_LINE_1.map((ch, i) => (
                   <span
                     key={`1-${i}`}
-                    className="overflow-hidden inline-flex justify-center py-[0.04em]"
+                    className="inline-flex justify-center py-[0.04em]"
                   >
                     <span className="relative inline-grid place-items-center">
                       <span aria-hidden="true" className="invisible select-none">
@@ -466,7 +509,7 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
                 {CTA_LINE_2.map((ch, i) => (
                   <span
                     key={`2-${i}`}
-                    className="overflow-hidden inline-flex justify-center py-[0.04em]"
+                    className="inline-flex justify-center py-[0.04em]"
                   >
                     <span className="relative inline-grid place-items-center">
                       <span aria-hidden="true" className="invisible select-none">
