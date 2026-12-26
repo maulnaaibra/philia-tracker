@@ -8,6 +8,14 @@ interface EditorialFooterProps {
 
 const CTA_LINE_1 = ['M', 'A', 'R', 'I'] as const;
 const CTA_LINE_2 = ['M', 'U', 'L', 'A', 'I'] as const;
+const CTA_DUST_DOTS = [
+  { top: '22%', left: '16%', size: 'w-1 h-1', delay: '0s', opacity: 'bg-sky-300/45' },
+  { top: '34%', right: '18%', size: 'w-1.5 h-1.5', delay: '1.1s', opacity: 'bg-sky-400/35' },
+  { top: '62%', left: '12%', size: 'w-1.5 h-1.5', delay: '2.2s', opacity: 'bg-sky-400/30' },
+  { top: '68%', right: '14%', size: 'w-1 h-1', delay: '0.6s', opacity: 'bg-sky-200/45' },
+  { top: '26%', left: '72%', size: 'w-1 h-1', delay: '1.8s', opacity: 'bg-sky-300/40' },
+  { top: '76%', left: '34%', size: 'w-1 h-1', delay: '2.8s', opacity: 'bg-sky-300/35' },
+] as const;
 
 export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
   const ctaSectionRef = useRef<HTMLElement>(null);
@@ -54,12 +62,12 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
         ref={ctaSectionRef}
         className="relative w-full bg-[#07111c] text-white py-20 sm:py-28 px-5 sm:px-8 overflow-hidden"
       >
-        {/* Masked 3D perspective grid (CSS-only, zero WebGL overhead) */}
+        {/* Masked 3D perspective grid + subtle scanline (CSS-only, zero WebGL overhead) */}
         <div
           aria-hidden="true"
           style={{
-            maskImage: 'radial-gradient(ellipse 68% 62% at 50% 52%, black 22%, transparent 76%)',
-            WebkitMaskImage: 'radial-gradient(ellipse 68% 62% at 50% 52%, black 22%, transparent 76%)',
+            maskImage: 'radial-gradient(ellipse 74% 68% at 50% 52%, black 28%, transparent 80%)',
+            WebkitMaskImage: 'radial-gradient(ellipse 74% 68% at 50% 52%, black 28%, transparent 80%)',
           }}
           className="pointer-events-none absolute inset-0 overflow-hidden"
         >
@@ -75,35 +83,56 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
                 style={{
                   animationPlayState: animState,
                   backgroundImage:
-                    'linear-gradient(to right, rgba(56, 189, 248, 0.12) 1px, transparent 1px), linear-gradient(to bottom, rgba(56, 189, 248, 0.12) 1px, transparent 1px)',
+                    'linear-gradient(to right, rgba(56, 189, 248, 0.17) 1px, transparent 1px), linear-gradient(to bottom, rgba(56, 189, 248, 0.17) 1px, transparent 1px)',
                   backgroundSize: '56px 56px',
                 }}
                 className="editorial-anim-grid-glide w-full h-[calc(100%+56px)] -mt-[56px] will-change-transform"
               />
             </div>
           </div>
+
+          {/* Subtle horizontal scanline sweep */}
+          <div
+            style={{ animationPlayState: animState }}
+            className="editorial-anim-cta-scanline absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-sky-400/30 to-transparent will-change-[transform,opacity]"
+          />
+
+          {/* Subtle floating dust particles */}
+          {CTA_DUST_DOTS.map((dot, idx) => (
+            <span
+              key={idx}
+              style={{
+                top: dot.top,
+                left: 'left' in dot ? dot.left : undefined,
+                right: 'right' in dot ? dot.right : undefined,
+                animationDelay: dot.delay,
+                animationPlayState: animState,
+              }}
+              className={`editorial-anim-float absolute rounded-full ${dot.size} ${dot.opacity} will-change-transform`}
+            />
+          ))}
         </div>
 
-        {/* Ambient pulse glow behind MULAI. */}
+        {/* Ambient pulse glow behind MULAI (synced with 4.4s loop) */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 flex items-center justify-center"
         >
           <div
             style={{ animationPlayState: animState }}
-            className="editorial-anim-cta-glow w-[320px] sm:w-[460px] h-[190px] sm:h-[250px] rounded-full bg-[radial-gradient(ellipse_at_center,rgba(56,189,248,0.18)_0%,rgba(14,165,233,0.06)_48%,transparent_72%)] will-change-transform"
+            className="editorial-anim-cta-glow w-[360px] sm:w-[560px] h-[220px] sm:h-[300px] translate-y-4 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(56,189,248,0.22)_0%,rgba(14,165,233,0.09)_46%,transparent_72%)] will-change-[transform,opacity]"
           />
         </div>
 
         <div className="relative z-10 max-w-5xl mx-auto text-center space-y-8 sm:space-y-10">
           <h2
             aria-label="MARI MULAI"
-            className="font-cta-display font-bold tracking-tight leading-[0.96] text-[clamp(3.3rem,11.5vw,7.4rem)] select-none"
+            className="font-display uppercase leading-[1.08] tracking-[0.055em] text-[clamp(3.6rem,12.5vw,8rem)] select-none flex flex-col items-center gap-1.5 sm:gap-2"
           >
             <span aria-hidden="true" className="block">
               <span
                 style={{ animationPlayState: animState }}
-                className="editorial-anim-cta-exit inline-flex justify-center will-change-[transform,opacity]"
+                className="editorial-anim-cta-exit inline-flex justify-center gap-[0.055em] will-change-[transform,opacity]"
               >
                 {CTA_LINE_1.map((ch, i) => (
                   <span key={`1-${i}`} className="overflow-hidden inline-flex py-[0.04em]">
@@ -123,7 +152,7 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
             <span aria-hidden="true" className="block">
               <span
                 style={{ animationPlayState: animState }}
-                className="editorial-anim-cta-exit inline-flex justify-center will-change-[transform,opacity]"
+                className="editorial-anim-cta-exit inline-flex justify-center gap-[0.055em] will-change-[transform,opacity]"
               >
                 {CTA_LINE_2.map((ch, i) => (
                   <span key={`2-${i}`} className="overflow-hidden inline-flex py-[0.04em]">
