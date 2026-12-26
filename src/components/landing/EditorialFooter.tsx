@@ -3,14 +3,23 @@ import { ArrowRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 const CTA_TIMING = {
-  inMs: 550,
-  letterStaggerMs: 35,
-  holdMs: 2400,
-  outMs: 260,
+  inMs: 600,
+  letterStaggerMs: 45,
+  holdMs: 2200,
+  outMs: 300,
   pauseMs: 220,
   scrambleTickMs: 36,
   desktopParticles: 108,
   mobileParticles: 64,
+} as const;
+
+type WordmarkPhase = 'in' | 'shimmer' | 'out' | 'reset';
+
+const WORDMARK_TIMING = {
+  inAndSolidHoldMs: 1150, // 0..600ms entrance + 550ms pure solid #38bdf8 hold
+  shimmerHoldMs: 1450,    // 750ms shimmer sweep + 700ms back in solid #38bdf8
+  outMs: 520,             // smooth exit
+  resetMs: 260,           // brief clean reset before repeat
 } as const;
 
 const CTA_TOTAL_MS =
@@ -127,12 +136,9 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
   const [ctaRevealed, setCtaRevealed] = useState(false);
   const [isMobileCta, setIsMobileCta] = useState(false);
   const [footerInView, setFooterInView] = useState(false);
+  const [wordmarkPhase, setWordmarkPhase] = useState<WordmarkPhase>('in');
+  const [wordmarkCycle, setWordmarkCycle] = useState(0);
   const [reducedMotion, setReducedMotion] = useState(() =>
-    typeof window !== 'undefined'
-      ? Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
-      : false
-  );
-  const [footerHasEntered, setFooterHasEntered] = useState(() =>
     typeof window !== 'undefined'
       ? Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
       : false
@@ -141,10 +147,7 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
   useEffect(() => {
     const mq = window.matchMedia?.('(prefers-reduced-motion: reduce)');
     if (!mq) return;
-    const onChange = () => {
-      setReducedMotion(mq.matches);
-      if (mq.matches) setFooterHasEntered(true);
-    };
+    const onChange = () => setReducedMotion(mq.matches);
     mq.addEventListener?.('change', onChange);
     return () => mq.removeEventListener?.('change', onChange);
   }, []);
@@ -169,15 +172,42 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
     if (!el) return;
     const io = new IntersectionObserver(
       ([entry]) => {
-        const visible = Boolean(entry?.isIntersecting);
-        setFooterInView(visible);
-        if (visible) setFooterHasEntered(true);
+        setFooterInView(Boolean(entry?.isIntersecting));
       },
       { threshold: 0.1 }
     );
     io.observe(el);
     return () => io.disconnect();
   }, []);
+
+  // Continuous Footer Wordmark loop: In (solid blue) -> Shimmer sweep -> Out -> Reset -> Repeat
+  useEffect(() => {
+    if (!footerInView || reducedMotion) return;
+
+    const t1 = window.setTimeout(() => {
+      setWordmarkPhase('shimmer');
+    }, WORDMARK_TIMING.inAndSolidHoldMs);
+
+    const t2 = window.setTimeout(() => {
+      setWordmarkPhase('out');
+    }, WORDMARK_TIMING.inAndSolidHoldMs + WORDMARK_TIMING.shimmerHoldMs);
+
+    const t3 = window.setTimeout(() => {
+      setWordmarkPhase('reset');
+    }, WORDMARK_TIMING.inAndSolidHoldMs + WORDMARK_TIMING.shimmerHoldMs + WORDMARK_TIMING.outMs);
+
+    const t4 = window.setTimeout(() => {
+      setWordmarkPhase('in');
+      setWordmarkCycle((c) => c + 1);
+    }, WORDMARK_TIMING.inAndSolidHoldMs + WORDMARK_TIMING.shimmerHoldMs + WORDMARK_TIMING.outMs + WORDMARK_TIMING.resetMs);
+
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+      window.clearTimeout(t3);
+      window.clearTimeout(t4);
+    };
+  }, [footerInView, reducedMotion, wordmarkCycle]);
 
   // Keep particle canvas sized cleanly via ResizeObserver (dpr capped at 1.5)
   useEffect(() => {
@@ -274,7 +304,7 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
     };
   }, [ctaInView, isMobileCta, reducedMotion]);
 
-  // Text-only rAF loop: masked slide-up per letter (550ms) + hold (2400ms) + fast per-letter A-Z scramble-out (260ms) + pause (220ms)
+  // Text-only rAF loop: per-letter zoom-in (600ms) + hold (2200ms) + zoom-out & stretch A-Z scramble (300ms) + pause (220ms)
   useEffect(() => {
     const resetText = () => {
       for (let i = 0; i < CTA_CHARS.length; i += 1) {
@@ -314,10 +344,11 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
             1
           );
           const e = easeInGraph(localT);
-          const ty = 110 * (1 - e);
-          const sy = 1 + 0.12 * (1 - e);
-          const op = Math.min(1, localT * 1.8);
-          span.style.transform = `translate3d(0, ${ty.toFixed(2)}%, 0) scaleY(${sy.toFixed(4)})`;
+          const overshoot = Math.sin(localT * Math.PI) * 0.06 * (1 - localT * 0.25);
+          const sc = 0.25 + 0.75 * e + overshoot;
+          const ty = 16 * (1 - e);
+          const op = Math.min(1, localT * 2.1);
+          span.style.transform = `translate3d(0, ${ty.toFixed(2)}px, 0) scale(${sc.toFixed(4)})`;
           span.style.opacity = op.toFixed(3);
         }
       } else if (elapsed < holdEnd) {
@@ -345,10 +376,11 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
             1
           );
           const e = easeOutGraph(localOut);
-          const ty = -40 * e;
-          const sc = 1 - 0.08 * e;
+          const sx = 1 + 0.26 * e;
+          const sy = 1 + 0.18 * e;
+          const ty = -10 * e;
           const op = Math.max(0, 1 - e);
-          span.style.transform = `translate3d(0, ${ty.toFixed(2)}%, 0) scale(${sc.toFixed(4)})`;
+          span.style.transform = `translate3d(0, ${ty.toFixed(2)}px, 0) scale3d(${sx.toFixed(4)}, ${sy.toFixed(4)}, 1)`;
           span.style.opacity = op.toFixed(3);
         }
       } else if (!pauseApplied) {
@@ -357,7 +389,7 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
           const span = letterElsRef.current[i];
           if (!span) continue;
           span.textContent = CTA_CHARS[i];
-          span.style.transform = 'translate3d(0, 110%, 0) scaleY(1.12)';
+          span.style.transform = 'translate3d(0, 16px, 0) scale(0.25)';
           span.style.opacity = '0';
         }
       }
@@ -374,7 +406,42 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
   }, [ctaInView, reducedMotion]);
 
   const animState = ctaInView ? 'running' : 'paused';
-  const wordmarkActive = footerHasEntered && !reducedMotion;
+  const wordmarkLoopActive = footerInView && !reducedMotion;
+
+  const philiaClass = !wordmarkLoopActive
+    ? 'text-white opacity-100'
+    : wordmarkPhase === 'in'
+      ? 'editorial-wordmark-philia-in text-white'
+      : wordmarkPhase === 'shimmer'
+        ? 'text-white opacity-100'
+        : wordmarkPhase === 'out'
+          ? 'editorial-wordmark-philia-out text-white'
+          : 'text-white opacity-0';
+
+  const trackerWrapClass = !wordmarkLoopActive
+    ? 'opacity-100'
+    : wordmarkPhase === 'in'
+      ? 'editorial-wordmark-tracker-in'
+      : wordmarkPhase === 'shimmer'
+        ? 'opacity-100'
+        : wordmarkPhase === 'out'
+          ? 'editorial-wordmark-tracker-out'
+          : 'opacity-0';
+
+  const trackerInnerClass =
+    wordmarkLoopActive && wordmarkPhase === 'shimmer'
+      ? 'editorial-tracker-shimmer-once inline-block'
+      : 'text-sky-400 inline-block';
+
+  const taglineClass = !wordmarkLoopActive
+    ? 'text-slate-400 opacity-100'
+    : wordmarkPhase === 'in'
+      ? 'editorial-wordmark-tagline-in text-slate-400'
+      : wordmarkPhase === 'shimmer'
+        ? 'text-slate-400 opacity-100'
+        : wordmarkPhase === 'out'
+          ? 'editorial-wordmark-tagline-out text-slate-400'
+          : 'text-slate-400 opacity-0';
 
   return (
     <>
@@ -458,7 +525,7 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
                 {CTA_LINE_1.map((ch, i) => (
                   <span
                     key={`1-${i}`}
-                    className="inline-flex justify-center overflow-hidden py-[0.04em] px-[0.015em]"
+                    className="inline-flex justify-center py-[0.04em] px-[0.015em]"
                   >
                     <span className="relative inline-grid place-items-center">
                       <span aria-hidden="true" className="invisible select-none">
@@ -482,7 +549,7 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
                 {CTA_LINE_2.map((ch, i) => (
                   <span
                     key={`2-${i}`}
-                    className="inline-flex justify-center overflow-hidden py-[0.04em] px-[0.015em]"
+                    className="inline-flex justify-center py-[0.04em] px-[0.015em]"
                   >
                     <span className="relative inline-grid place-items-center">
                       <span aria-hidden="true" className="invisible select-none">
@@ -538,36 +605,26 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
         className="w-full bg-[#07111c] text-white border-t border-sky-400/10 pt-16 sm:pt-20 pb-12 px-5 sm:px-8"
       >
         <div className="max-w-7xl mx-auto text-center space-y-7">
-          <div className="space-y-3">
+          <div
+            key={wordmarkLoopActive ? `wm-${wordmarkCycle}` : 'wm-static'}
+            className="space-y-3"
+          >
             <div className="inline-flex items-baseline justify-center gap-2.5 whitespace-nowrap font-extrabold tracking-tight leading-none text-[clamp(2.2rem,8.5vw,5.25rem)] select-none">
               <span
-                className={`${
-                  footerHasEntered ? 'editorial-wordmark-philia-in' : 'opacity-0'
-                } inline-block text-white will-change-[transform,opacity]`}
+                className={`${philiaClass} inline-block will-change-[transform,opacity]`}
               >
                 Philia
               </span>
               <span
-                className={`${
-                  footerHasEntered ? 'editorial-wordmark-tracker-in' : 'opacity-0'
-                } inline-block will-change-[clip-path,opacity]`}
+                className={`${trackerWrapClass} inline-block will-change-[transform,clip-path,opacity]`}
               >
-                {wordmarkActive ? (
-                  <span
-                    style={{ animationPlayState: footerInView ? 'running' : 'paused' }}
-                    className="editorial-tracker-shimmer-text inline-block"
-                  >
-                    Tracker
-                  </span>
-                ) : (
-                  <span className="text-sky-400 inline-block">Tracker</span>
-                )}
+                <span className={trackerInnerClass}>
+                  Tracker
+                </span>
               </span>
             </div>
             <p
-              className={`${
-                footerHasEntered ? 'editorial-wordmark-tagline-in' : 'opacity-0'
-              } text-sm sm:text-base font-medium text-slate-400 will-change-[transform,opacity]`}
+              className={`${taglineClass} text-sm sm:text-base font-medium will-change-[transform,opacity]`}
             >
               ruang immersion bahasa Jepang — konsisten tiap hari
             </p>

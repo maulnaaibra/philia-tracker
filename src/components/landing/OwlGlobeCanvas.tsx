@@ -96,6 +96,8 @@ function StaticWireframeSvg() {
   );
 }
 
+const BASE_CAMERA_Z = 5.65;
+
 export default function OwlGlobeCanvas() {
   const containerRef = useRef<HTMLDivElement>(null);
   const [webglFailed, setWebglFailed] = useState(false);
@@ -135,7 +137,7 @@ export default function OwlGlobeCanvas() {
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 50);
-    camera.position.set(0, 0, 4.9);
+    camera.position.set(0, 0, BASE_CAMERA_Z);
     camera.lookAt(0, 0, 0);
 
     // Track disposable resources
@@ -185,7 +187,7 @@ export default function OwlGlobeCanvas() {
       owlGroup.add(new THREE.Mesh(geom, mat));
     }
 
-    owlGroup.scale.setScalar(0.54);
+    owlGroup.scale.setScalar(0.5);
     rootGroup.add(owlGroup);
 
     // Clean latitude/longitude wireframe globe attached to the same parent group
@@ -193,7 +195,7 @@ export default function OwlGlobeCanvas() {
     globeGroup.rotation.z = 0.22;
     globeGroup.rotation.x = 0.14;
 
-    const globeGeom = createLatLonGlobeGeometry(1.48);
+    const globeGeom = createLatLonGlobeGeometry(1.34);
     const globeMat = new THREE.LineBasicMaterial({
       color: 0x38bdf8,
       transparent: true,
@@ -251,7 +253,7 @@ export default function OwlGlobeCanvas() {
       }
       rootGroup.rotation.y = userYaw + autoYaw;
       rootGroup.rotation.x = userPitch;
-      rootGroup.position.y = Math.sin(elapsed * 1.5) * 0.055;
+      rootGroup.position.y = Math.sin(elapsed * 1.5) * 0.045;
 
       renderOnce();
       rafId = window.requestAnimationFrame(tick);
@@ -270,6 +272,7 @@ export default function OwlGlobeCanvas() {
       renderer.setPixelRatio(getDprCap());
       renderer.setSize(w, h, false);
       camera.aspect = w / h;
+      camera.position.z = BASE_CAMERA_Z / Math.min(1, camera.aspect);
       camera.updateProjectionMatrix();
       renderOnce();
     };

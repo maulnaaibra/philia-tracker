@@ -64,7 +64,7 @@ const SIDEBAR_ORBIT_PILLS: ReadonlyArray<SidebarPillSpec> = [
   { id: 'activity', label: 'Activity', Icon: Activity, dxDesktop: 54, dyDesktop: 184, burstOrder: 12, floatDuration: 6.0, floatDelay: -3.9 },
 ];
 
-const clampGlideOffset = (val: number) => Math.max(-26, Math.min(26, Math.round(val)));
+const clampGlideOffset = (val: number) => Math.max(-38, Math.min(38, Math.round(val)));
 
 type MobilePillPhase = 'entering' | 'shown' | 'exiting';
 
@@ -132,12 +132,15 @@ export function EditorialHero({
     };
   }, []);
 
-  // Mobile 6-slot rotating batch choreography (strict CSS transition + independent idle float)
+  // Mobile 6-slot rotating batch choreography (double-rAF guarantees transition plays from frame 0)
   useEffect(() => {
     if (!isCompact || !stageInView || reducedMotion) return;
 
-    const rafId = window.requestAnimationFrame(() => {
-      setMobilePhase('shown');
+    let raf2 = 0;
+    const raf1 = window.requestAnimationFrame(() => {
+      raf2 = window.requestAnimationFrame(() => {
+        setMobilePhase('shown');
+      });
     });
 
     const exitTimer = window.setTimeout(() => {
@@ -150,7 +153,8 @@ export function EditorialHero({
     }, MOBILE_SWAP_MS);
 
     return () => {
-      window.cancelAnimationFrame(rafId);
+      window.cancelAnimationFrame(raf1);
+      if (raf2) window.cancelAnimationFrame(raf2);
       window.clearTimeout(exitTimer);
       window.clearTimeout(swapTimer);
     };
@@ -159,18 +163,17 @@ export function EditorialHero({
   const loopState = stageInView && !reducedMotion ? 'running' : 'paused';
   const totalPills = SIDEBAR_ORBIT_PILLS.length;
   const mobileStartIdx = (mobileBatchIdx * MOBILE_HEX_SLOTS.length) % totalPills;
-  const desktopPillsShown = stageHasEntered || reducedMotion;
   const mobileStaticShown = !stageInView || reducedMotion;
 
   return (
     <section
       aria-label="Philia Tracker Hero"
-      className="relative w-full bg-[#07111c] text-white overflow-x-clip pt-10 sm:pt-14 lg:pt-16 pb-14 sm:pb-20"
+      className="relative w-full bg-[#07111c] text-white overflow-clip pt-10 sm:pt-14 lg:pt-16 pb-14 sm:pb-20"
     >
-      {/* Ambient radial glow */}
+      {/* Ambient radial glow (pure Dark Navy + Sky/Cyan #38bdf8, zero green/teal) */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_75%_40%,rgba(56,189,248,0.12),rgba(14,165,233,0.06)_45%,transparent_72%)]"
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_72%_46%,rgba(56,189,248,0.10),transparent_62%)]"
       />
 
       <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-8 grid lg:grid-cols-12 gap-8 lg:gap-10 items-center">
@@ -227,105 +230,164 @@ export function EditorialHero({
           </div>
         </div>
 
-        {/* Right column: 7-ring concentric orbit + calm Anki emblem + 2-layer smooth floating pills */}
+        {/* Right column: 9 expanded concentric rings + sequential Anki + 2-layer sequential pills */}
         <div className="lg:col-span-6">
           <div
             ref={stageRef}
             className="relative min-h-[360px] sm:min-h-[430px] lg:min-h-[450px] flex items-center justify-center p-4 sm:p-6"
           >
-            {/* Wide soft background radial aura */}
+            {/* Wide soft background radial aura (strictly #38bdf8, zero green/teal) */}
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute -inset-12 sm:-inset-20 bg-[radial-gradient(circle_at_50%_50%,rgba(56,189,248,0.16)_0%,rgba(14,165,233,0.06)_38%,rgba(14,165,233,0.02)_60%,transparent_76%)]"
+              className="pointer-events-none absolute -inset-16 sm:-inset-28 bg-[radial-gradient(circle_at_50%_50%,rgba(56,189,248,0.13)_0%,rgba(56,189,248,0.04)_44%,transparent_72%)]"
             />
 
-            {/* 7 large concentric orbital rings (inner -> outer staggered reveal, slow CW/CCW spin) */}
+            {/* 9 expanded concentric orbital rings reaching near left hero text with soft radial mask */}
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 flex items-center justify-center"
+              style={{
+                maskImage:
+                  'radial-gradient(circle at 50% 50%, black 46%, rgba(0,0,0,0.48) 74%, transparent 98%)',
+                WebkitMaskImage:
+                  'radial-gradient(circle at 50% 50%, black 46%, rgba(0,0,0,0.48) 74%, transparent 98%)',
+              }}
+              className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[590px] h-[590px] sm:w-[880px] sm:h-[880px] flex items-center justify-center"
             >
-              {/* Ring 7 (outermost, CW 90s, wide dashed halo + faint cyan arc) */}
+              {/* Ring 9 (outermost, CW 104s, ultra-wide dashed halo + faint arc) */}
               <div
-                data-orbit-ring="7"
-                style={{ animationDelay: '450ms' }}
+                data-orbit-ring="9"
+                style={{ animationDelay: '480ms' }}
                 className={`${
                   stageHasEntered ? 'editorial-ring-reveal' : 'opacity-0'
-                } absolute w-[488px] h-[488px] sm:w-[604px] sm:h-[604px] will-change-[transform,opacity]`}
+                } absolute w-[580px] h-[580px] sm:w-[856px] sm:h-[856px] will-change-[transform,opacity]`}
               >
                 <div
-                  style={{ animationDuration: '90s', animationPlayState: loopState }}
+                  style={{ animationDuration: '104s', animationPlayState: loopState }}
                   className="editorial-anim-spin absolute inset-0 will-change-transform"
                 >
-                  <svg viewBox="0 0 604 604" className="w-full h-full">
+                  <svg viewBox="0 0 856 856" className="w-full h-full">
                     <circle
-                      cx="302"
-                      cy="302"
-                      r="300"
+                      cx="428"
+                      cy="428"
+                      r="426"
                       fill="none"
                       stroke="rgba(56,189,248,0.10)"
                       strokeWidth="1"
-                      strokeDasharray="4 14"
+                      strokeDasharray="4 16"
                     />
                     <circle
-                      cx="302"
-                      cy="302"
-                      r="300"
+                      cx="428"
+                      cy="428"
+                      r="426"
                       fill="none"
                       stroke="rgba(56,189,248,0.20)"
                       strokeWidth="1.25"
-                      strokeDasharray="130 1760"
+                      strokeDasharray="160 2520"
                       strokeLinecap="round"
                     />
                   </svg>
                 </div>
               </div>
 
-              {/* Ring 6 (CCW 82s, ultra-thin solid + 1 satellite) */}
+              {/* Ring 8 (CCW 96s, ultra-thin solid + 1 soft white micro-dot) */}
               <div
-                data-orbit-ring="6"
-                style={{ animationDelay: '375ms' }}
+                data-orbit-ring="8"
+                style={{ animationDelay: '420ms' }}
                 className={`${
                   stageHasEntered ? 'editorial-ring-reveal' : 'opacity-0'
-                } absolute w-[430px] h-[430px] sm:w-[534px] sm:h-[534px] will-change-[transform,opacity]`}
+                } absolute w-[524px] h-[524px] sm:w-[760px] sm:h-[760px] will-change-[transform,opacity]`}
               >
                 <div
-                  style={{ animationDuration: '82s', animationPlayState: loopState }}
+                  style={{ animationDuration: '96s', animationPlayState: loopState }}
                   className="editorial-anim-spin-rev absolute inset-0 rounded-full border border-sky-400/10 will-change-transform"
+                >
+                  <span className="absolute top-1/2 -left-0.5 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-white/70" />
+                </div>
+              </div>
+
+              {/* Ring 7 (CW 88s, wide dashed SVG + faint cyan arc + 1 satellite) */}
+              <div
+                data-orbit-ring="7"
+                style={{ animationDelay: '360ms' }}
+                className={`${
+                  stageHasEntered ? 'editorial-ring-reveal' : 'opacity-0'
+                } absolute w-[468px] h-[468px] sm:w-[668px] sm:h-[668px] will-change-[transform,opacity]`}
+              >
+                <div
+                  style={{ animationDuration: '88s', animationPlayState: loopState }}
+                  className="editorial-anim-spin absolute inset-0 will-change-transform"
+                >
+                  <svg viewBox="0 0 668 668" className="w-full h-full">
+                    <circle
+                      cx="334"
+                      cy="334"
+                      r="332"
+                      fill="none"
+                      stroke="rgba(56,189,248,0.11)"
+                      strokeWidth="1"
+                      strokeDasharray="5 14"
+                    />
+                    <circle
+                      cx="334"
+                      cy="334"
+                      r="332"
+                      fill="none"
+                      stroke="rgba(56,189,248,0.22)"
+                      strokeWidth="1.25"
+                      strokeDasharray="135 1960"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                  <span className="absolute bottom-[14.6%] right-[14.6%] translate-x-1/2 translate-y-1/2 w-1.5 h-1.5 rounded-full bg-sky-300/80 shadow-[0_0_8px_rgba(56,189,248,0.7)]" />
+                </div>
+              </div>
+
+              {/* Ring 6 (CCW 80s, solid thin border + 1 satellite) */}
+              <div
+                data-orbit-ring="6"
+                style={{ animationDelay: '300ms' }}
+                className={`${
+                  stageHasEntered ? 'editorial-ring-reveal' : 'opacity-0'
+                } absolute w-[412px] h-[412px] sm:w-[582px] sm:h-[582px] will-change-[transform,opacity]`}
+              >
+                <div
+                  style={{ animationDuration: '80s', animationPlayState: loopState }}
+                  className="editorial-anim-spin-rev absolute inset-0 rounded-full border border-sky-400/12 will-change-transform"
                 >
                   <span className="absolute top-[14.6%] left-[14.6%] -translate-x-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-sky-300/75 shadow-[0_0_8px_rgba(56,189,248,0.65)]" />
                 </div>
               </div>
 
-              {/* Ring 5 (CW 74s, SVG dashed + cyan arc + 2 satellites) */}
+              {/* Ring 5 (CW 72s, SVG dashed + cyan arc + 2 satellites) */}
               <div
                 data-orbit-ring="5"
-                style={{ animationDelay: '300ms' }}
+                style={{ animationDelay: '240ms' }}
                 className={`${
                   stageHasEntered ? 'editorial-ring-reveal' : 'opacity-0'
-                } absolute w-[372px] h-[372px] sm:w-[464px] sm:h-[464px] will-change-[transform,opacity]`}
+                } absolute w-[358px] h-[358px] sm:w-[498px] sm:h-[498px] will-change-[transform,opacity]`}
               >
                 <div
-                  style={{ animationDuration: '74s', animationPlayState: loopState }}
+                  style={{ animationDuration: '72s', animationPlayState: loopState }}
                   className="editorial-anim-spin absolute inset-0 will-change-transform"
                 >
-                  <svg viewBox="0 0 464 464" className="w-full h-full">
+                  <svg viewBox="0 0 498 498" className="w-full h-full">
                     <circle
-                      cx="232"
-                      cy="232"
-                      r="230"
+                      cx="249"
+                      cy="249"
+                      r="247"
                       fill="none"
                       stroke="rgba(56,189,248,0.14)"
                       strokeWidth="1"
                       strokeDasharray="6 12"
                     />
                     <circle
-                      cx="232"
-                      cy="232"
-                      r="230"
+                      cx="249"
+                      cy="249"
+                      r="247"
                       fill="none"
-                      stroke="rgba(56,189,248,0.26)"
+                      stroke="rgba(56,189,248,0.28)"
                       strokeWidth="1.5"
-                      strokeDasharray="115 1330"
+                      strokeDasharray="120 1440"
                       strokeLinecap="round"
                     />
                   </svg>
@@ -337,49 +399,49 @@ export function EditorialHero({
               {/* Ring 4 (CCW 64s, solid thin border + 2 satellites) */}
               <div
                 data-orbit-ring="4"
-                style={{ animationDelay: '225ms' }}
+                style={{ animationDelay: '180ms' }}
                 className={`${
                   stageHasEntered ? 'editorial-ring-reveal' : 'opacity-0'
-                } absolute w-[314px] h-[314px] sm:w-[396px] sm:h-[396px] will-change-[transform,opacity]`}
+                } absolute w-[304px] h-[304px] sm:w-[418px] sm:h-[418px] will-change-[transform,opacity]`}
               >
                 <div
                   style={{ animationDuration: '64s', animationPlayState: loopState }}
                   className="editorial-anim-spin-rev absolute inset-0 rounded-full border border-sky-400/15 will-change-transform"
                 >
                   <span className="absolute top-[14%] right-[13%] w-2 h-2 rounded-full bg-sky-400 shadow-[0_0_10px_rgba(56,189,248,0.85)]" />
-                  <span className="absolute bottom-[14%] left-[13%] w-1.5 h-1.5 rounded-full bg-sky-300/80 shadow-[0_0_8px_rgba(56,189,248,0.75)]" />
+                  <span className="absolute bottom-[14%] left-[13%] w-1.5 h-1.5 rounded-full bg-white/75" />
                 </div>
               </div>
 
               {/* Ring 3 (CW 56s, SVG base ring + glowing cyan partial arc + 2 satellites) */}
               <div
                 data-orbit-ring="3"
-                style={{ animationDelay: '150ms' }}
+                style={{ animationDelay: '120ms' }}
                 className={`${
                   stageHasEntered ? 'editorial-ring-reveal' : 'opacity-0'
-                } absolute w-[258px] h-[258px] sm:w-[328px] sm:h-[328px] will-change-[transform,opacity]`}
+                } absolute w-[252px] h-[252px] sm:w-[340px] sm:h-[340px] will-change-[transform,opacity]`}
               >
                 <div
                   style={{ animationDuration: '56s', animationPlayState: loopState }}
                   className="editorial-anim-spin absolute inset-0 will-change-transform"
                 >
-                  <svg viewBox="0 0 328 328" className="w-full h-full">
+                  <svg viewBox="0 0 340 340" className="w-full h-full">
                     <circle
-                      cx="164"
-                      cy="164"
-                      r="162"
+                      cx="170"
+                      cy="170"
+                      r="168"
                       fill="none"
                       stroke="rgba(56,189,248,0.12)"
                       strokeWidth="1"
                     />
                     <circle
-                      cx="164"
-                      cy="164"
-                      r="162"
+                      cx="170"
+                      cy="170"
+                      r="168"
                       fill="none"
                       stroke="rgba(56,189,248,0.34)"
                       strokeWidth="1.5"
-                      strokeDasharray="124 900"
+                      strokeDasharray="128 940"
                       strokeLinecap="round"
                     />
                   </svg>
@@ -391,10 +453,10 @@ export function EditorialHero({
               {/* Ring 2 (CCW 48s, dashed thin border + 1 satellite) */}
               <div
                 data-orbit-ring="2"
-                style={{ animationDelay: '75ms' }}
+                style={{ animationDelay: '60ms' }}
                 className={`${
                   stageHasEntered ? 'editorial-ring-reveal' : 'opacity-0'
-                } absolute w-[204px] h-[204px] sm:w-[262px] sm:h-[262px] will-change-[transform,opacity]`}
+                } absolute w-[200px] h-[200px] sm:w-[266px] sm:h-[266px] will-change-[transform,opacity]`}
               >
                 <div
                   style={{ animationDuration: '48s', animationPlayState: loopState }}
@@ -410,7 +472,7 @@ export function EditorialHero({
                 style={{ animationDelay: '0ms' }}
                 className={`${
                   stageHasEntered ? 'editorial-ring-reveal' : 'opacity-0'
-                } absolute w-[152px] h-[152px] sm:w-[196px] sm:h-[196px] will-change-[transform,opacity]`}
+                } absolute w-[150px] h-[150px] sm:w-[196px] sm:h-[196px] will-change-[transform,opacity]`}
               >
                 <div
                   style={{ animationPlayState: loopState }}
@@ -419,18 +481,18 @@ export function EditorialHero({
               </div>
             </div>
 
-            {/* Calm borderless circular Anki emblem center */}
+            {/* Calm borderless circular Anki emblem center (zooms in cleanly after rings) */}
             <div
-              style={{ animationDelay: '120ms' }}
+              style={{ animationDelay: '220ms' }}
               className={`${
                 stageHasEntered ? 'editorial-anki-calm-enter' : 'opacity-0'
               } group relative z-20 flex items-center justify-center w-32 h-32 sm:w-44 sm:h-44 rounded-full overflow-hidden will-change-[transform,opacity]`}
             >
-              {/* Pulsing radial glow behind Anki stars */}
+              {/* Pulsing radial glow behind Anki stars (pure #38bdf8, zero teal/green) */}
               <div
                 aria-hidden="true"
                 style={{ animationPlayState: loopState }}
-                className="editorial-anim-anki-glow pointer-events-none absolute inset-2 rounded-full bg-[radial-gradient(circle,rgba(56,189,248,0.34)_0%,rgba(14,165,233,0.10)_50%,transparent_74%)] will-change-[transform,opacity]"
+                className="editorial-anim-anki-glow pointer-events-none absolute inset-2 rounded-full bg-[radial-gradient(circle,rgba(56,189,248,0.32)_0%,rgba(56,189,248,0.10)_50%,transparent_74%)] will-change-[transform,opacity]"
               />
               <div className="relative z-10 w-[76%] h-[76%] rounded-full overflow-hidden">
                 <div
@@ -485,7 +547,7 @@ export function EditorialHero({
                       ? 0
                       : mobilePhase === 'exiting'
                         ? slotIdx * 70
-                        : 180 + slotIdx * 125;
+                        : 180 + slotIdx * 140;
 
                     return (
                       <div
@@ -496,7 +558,7 @@ export function EditorialHero({
                           top: `calc(50% + ${slot.dy}px)`,
                           transform: isShown
                             ? 'translate3d(0, 0, 0) scale(1)'
-                            : `translate3d(${inwardX}px, ${inwardY}px, 0) scale(0.68)`,
+                            : `translate3d(${inwardX}px, ${inwardY}px, 0) scale(0.6)`,
                           opacity: isShown ? 1 : 0,
                           transition: transitionCss,
                           transitionDelay: `${delayMs}ms`,
@@ -519,27 +581,26 @@ export function EditorialHero({
                   })
                 : SIDEBAR_ORBIT_PILLS.map((pill) => {
                     const Icon = pill.Icon;
-                    const inwardX = clampGlideOffset(-pill.dxDesktop * 0.16);
-                    const inwardY = clampGlideOffset(-pill.dyDesktop * 0.16);
-                    const delayMs = reducedMotion ? 0 : 240 + pill.burstOrder * 115;
+                    const inwardX = clampGlideOffset(-pill.dxDesktop * 0.24);
+                    const inwardY = clampGlideOffset(-pill.dyDesktop * 0.24);
+                    const delayMs = reducedMotion ? 0 : 520 + pill.burstOrder * 145;
 
                     return (
                       <div
                         key={pill.id}
                         data-hero-pill={pill.id}
-                        style={{
-                          left: `calc(50% + ${pill.dxDesktop}px)`,
-                          top: `calc(50% + ${pill.dyDesktop}px)`,
-                          transform: desktopPillsShown
-                            ? 'translate3d(0, 0, 0) scale(1)'
-                            : `translate3d(${inwardX}px, ${inwardY}px, 0) scale(0.68)`,
-                          opacity: desktopPillsShown ? 1 : 0,
-                          transition: reducedMotion
-                            ? 'none'
-                            : 'transform 580ms cubic-bezier(0.22, 1, 0.36, 1), opacity 420ms ease-out',
-                          transitionDelay: `${delayMs}ms`,
-                        }}
-                        className="pill-orbit-slot absolute -translate-x-1/2 -translate-y-1/2 will-change-[transform,opacity]"
+                        style={
+                          {
+                            left: `calc(50% + ${pill.dxDesktop}px)`,
+                            top: `calc(50% + ${pill.dyDesktop}px)`,
+                            '--glide-x': `${inwardX}px`,
+                            '--glide-y': `${inwardY}px`,
+                            animationDelay: `${delayMs}ms`,
+                          } as React.CSSProperties
+                        }
+                        className={`pill-orbit-slot absolute -translate-x-1/2 -translate-y-1/2 will-change-[transform,opacity] ${
+                          stageHasEntered ? 'editorial-pill-slot-enter' : 'opacity-0'
+                        }`}
                       >
                         <div
                           style={{

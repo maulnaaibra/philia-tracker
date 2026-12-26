@@ -336,7 +336,7 @@ export function EditorialBento() {
               visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-8'
             }`}
           >
-            <div className="relative flex-1 flex items-center justify-center w-full h-64 sm:h-72 lg:h-80 min-h-[256px]">
+            <div className="relative flex-1 flex items-center justify-center w-full h-64 sm:h-72 lg:h-[360px] min-h-[260px]">
               <OwlErrorBoundary>
                 <Suspense fallback={<StaticWireframeFallback />}>
                   <OwlGlobeCanvas />

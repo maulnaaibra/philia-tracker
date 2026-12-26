@@ -262,10 +262,13 @@ const REVIEW_VOCAB_DECK: ReadonlyArray<ReviewVocabEntry> = [
 
 const WAVE_BAR_DELAYS = [0, 140, 260, 90, 320, 190, 410] as const;
 
-// Tight ~3.4s per-card motion graphic timeline (crisp press -> lightweight swap)
-const PHASE_PRESS_MS = 3120;
-const PHASE_SWAP_MS = 3260;
-const MANUAL_PAUSE_MS = 9000; // Pause auto-loop ~9s after user clicks
+// ~4.0s auto-loop timeline: entrance/active -> simulated press -> lightweight exit up -> swap
+const PHASE_PRESS_MS = 3350;
+const PHASE_EXIT_MS = 3600;
+const PHASE_SWAP_MS = 3980;
+const MANUAL_PAUSE_MS = 8000; // Pause auto-loop ~8s after user interaction
+
+type CardMotionPhase = 'active' | 'exiting';
 
 export interface ReviewInteractionCardProps {
   visible?: boolean;
@@ -285,12 +288,14 @@ export function ReviewInteractionCard({
   className = '',
 }: ReviewInteractionCardProps) {
   const cardRef = useRef<HTMLElement>(null);
-  const manualActionTimerRef = useRef(0);
+  const manualPressTimerRef = useRef(0);
+  const manualExitTimerRef = useRef(0);
   const manualPauseTimerRef = useRef(0);
 
   const [inView, setInView] = useState(false);
   const [hasEntered, setHasEntered] = useState(false);
   const [internalIndex, setInternalIndex] = useState(0);
+  const [phase, setPhase] = useState<CardMotionPhase>('active');
   const [pressingAction, setPressingAction] = useState<'again' | 'good' | null>(
     null
   );
@@ -339,13 +344,28 @@ export function ReviewInteractionCard({
   const autoLoopRunning = activeMotion && !manualPaused && !isControlledIndex;
 
   const clearManualTimers = useCallback(() => {
-    if (manualActionTimerRef.current) {
-      window.clearTimeout(manualActionTimerRef.current);
-      manualActionTimerRef.current = 0;
+    if (manualPressTimerRef.current) {
+      window.clearTimeout(manualPressTimerRef.current);
+      manualPressTimerRef.current = 0;
+    }
+    if (manualExitTimerRef.current) {
+      window.clearTimeout(manualExitTimerRef.current);
+      manualExitTimerRef.current = 0;
     }
     if (manualPauseTimerRef.current) {
       window.clearTimeout(manualPauseTimerRef.current);
       manualPauseTimerRef.current = 0;
+    }
+  }, []);
+
+  const clearPendingStepTimers = useCallback(() => {
+    if (manualPressTimerRef.current) {
+      window.clearTimeout(manualPressTimerRef.current);
+      manualPressTimerRef.current = 0;
+    }
+    if (manualExitTimerRef.current) {
+      window.clearTimeout(manualExitTimerRef.current);
+      manualExitTimerRef.current = 0;
     }
   }, []);
 
@@ -364,7 +384,7 @@ export function ReviewInteractionCard({
     }, MANUAL_PAUSE_MS);
   }, []);
 
-  // ~3.4s crisp auto-loop: active -> 120ms-140ms press feedback -> instant lightweight swap
+  // ~4.0s continuous auto-loop: active -> simulated rating press -> lightweight exit -> swap
   useEffect(() => {
     if (!autoLoopRunning) return;
 
@@ -372,26 +392,30 @@ export function ReviewInteractionCard({
       setPressingAction(activeItem.actionOutcome);
     }, PHASE_PRESS_MS);
 
+    const exitTimer = window.setTimeout(() => {
+      setPhase('exiting');
+    }, PHASE_EXIT_MS);
+
     const swapTimer = window.setTimeout(() => {
       setPressingAction(null);
+      setPhase('active');
       setInternalIndex((prev) => (prev + 1) % REVIEW_VOCAB_DECK.length);
     }, PHASE_SWAP_MS);
 
     return () => {
       window.clearTimeout(pressTimer);
+      window.clearTimeout(exitTimer);
       window.clearTimeout(swapTimer);
     };
   }, [autoLoopRunning, activeIndex, activeItem.actionOutcome]);
 
   const handleManualAction = (action: 'again' | 'good') => {
-    if (manualActionTimerRef.current) {
-      window.clearTimeout(manualActionTimerRef.current);
-      manualActionTimerRef.current = 0;
-    }
+    clearPendingStepTimers();
     scheduleManualResume();
 
     if (effectiveReducedMotion) {
       setPressingAction(null);
+      setPhase('active');
       if (onStepNext) {
         onStepNext();
       } else {
@@ -401,26 +425,40 @@ export function ReviewInteractionCard({
     }
 
     setPressingAction(action);
-    manualActionTimerRef.current = window.setTimeout(() => {
-      manualActionTimerRef.current = 0;
-      setPressingAction(null);
-      if (onStepNext) {
-        onStepNext();
-      } else {
-        setInternalIndex((prev) => (prev + 1) % REVIEW_VOCAB_DECK.length);
-      }
-    }, 120);
+    manualPressTimerRef.current = window.setTimeout(() => {
+      manualPressTimerRef.current = 0;
+      setPhase('exiting');
+      manualExitTimerRef.current = window.setTimeout(() => {
+        manualExitTimerRef.current = 0;
+        setPressingAction(null);
+        setPhase('active');
+        if (onStepNext) {
+          onStepNext();
+        } else {
+          setInternalIndex((prev) => (prev + 1) % REVIEW_VOCAB_DECK.length);
+        }
+      }, 260);
+    }, 140);
   };
 
   const handleSelectDot = (targetIdx: number) => {
     if (targetIdx === activeIndex) return;
-    if (manualActionTimerRef.current) {
-      window.clearTimeout(manualActionTimerRef.current);
-      manualActionTimerRef.current = 0;
-    }
+    clearPendingStepTimers();
     scheduleManualResume();
     setPressingAction(null);
-    setInternalIndex(targetIdx);
+
+    if (effectiveReducedMotion) {
+      setPhase('active');
+      setInternalIndex(targetIdx);
+      return;
+    }
+
+    setPhase('exiting');
+    manualExitTimerRef.current = window.setTimeout(() => {
+      manualExitTimerRef.current = 0;
+      setPhase('active');
+      setInternalIndex(targetIdx);
+    }, 220);
   };
 
   const animState = activeMotion ? 'running' : 'paused';
@@ -439,8 +477,10 @@ export function ReviewInteractionCard({
         {/* 1. Left: FSRS Card Stack (stagger 0ms) */}
         <div
           style={{ transitionDelay: '0ms' }}
-          className={`relative pt-1 pb-2.5 min-w-0 transition-[transform,opacity] duration-[520ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none will-change-[transform,opacity] ${
-            stageRevealed ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-3.5'
+          className={`relative pt-1 pb-2.5 min-w-0 transition-[transform,opacity] duration-[450ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none will-change-[transform,opacity] ${
+            stageRevealed
+              ? 'opacity-100 translate-y-0 scale-100'
+              : 'opacity-0 translate-y-3.5 scale-[0.97]'
           }`}
         >
           {/* Deepest backing silhouette */}
@@ -464,12 +504,16 @@ export function ReviewInteractionCard({
             </span>
           </div>
 
-          {/* Active synced FSRS review card (stable frame, lightweight body swap) */}
+          {/* Active synced FSRS review card (stable frame, lightweight enter/exit swap) */}
           <div className="relative z-10 rounded-2xl bg-[#0b1623] border border-sky-400/25 p-3.5 space-y-3 overflow-hidden">
             <div
               key={`fsrs-body-${activeItem.id}`}
               className={`space-y-3 will-change-[transform,opacity] ${
-                effectiveReducedMotion ? '' : 'editorial-fsrs-swap'
+                effectiveReducedMotion
+                  ? ''
+                  : phase === 'exiting'
+                    ? 'editorial-review-exit-up'
+                    : 'editorial-fsrs-swap'
               }`}
             >
               <div className="flex items-center justify-between gap-2 text-[10px] font-semibold">
@@ -528,8 +572,10 @@ export function ReviewInteractionCard({
         <div
           aria-hidden="true"
           style={{ transitionDelay: '80ms' }}
-          className={`hidden sm:flex items-center justify-center shrink-0 transition-[transform,opacity] duration-[520ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
-            stageRevealed ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-3.5'
+          className={`hidden sm:flex items-center justify-center shrink-0 transition-[transform,opacity] duration-[450ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
+            stageRevealed
+              ? 'opacity-100 translate-y-0 scale-100'
+              : 'opacity-0 translate-y-3.5 scale-[0.97]'
           }`}
         >
           <div className="relative w-9 h-px bg-gradient-to-r from-sky-400/20 via-sky-400/55 to-sky-400/20">
@@ -543,8 +589,10 @@ export function ReviewInteractionCard({
         <div
           aria-hidden="true"
           style={{ transitionDelay: '80ms' }}
-          className={`flex sm:hidden items-center justify-center transition-[transform,opacity] duration-[520ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
-            stageRevealed ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-3.5'
+          className={`flex sm:hidden items-center justify-center transition-[transform,opacity] duration-[450ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
+            stageRevealed
+              ? 'opacity-100 translate-y-0 scale-100'
+              : 'opacity-0 translate-y-3.5 scale-[0.97]'
           }`}
         >
           <div className="relative h-6 w-px bg-gradient-to-b from-sky-400/20 via-sky-400/55 to-sky-400/20">
@@ -559,8 +607,10 @@ export function ReviewInteractionCard({
         {/* 3. Right: Tango / Reader Stage (6-step staggered micro-reveal) */}
         <div
           style={{ transitionDelay: '160ms' }}
-          className={`rounded-2xl bg-[#0b1623] border border-sky-400/20 p-3.5 sm:p-4 space-y-2.5 min-w-0 overflow-hidden transition-[transform,opacity] duration-[520ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none will-change-[transform,opacity] ${
-            stageRevealed ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-3.5'
+          className={`rounded-2xl bg-[#0b1623] border border-sky-400/20 p-3.5 sm:p-4 space-y-2.5 min-w-0 overflow-hidden transition-[transform,opacity] duration-[450ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none will-change-[transform,opacity] ${
+            stageRevealed
+              ? 'opacity-100 translate-y-0 scale-100'
+              : 'opacity-0 translate-y-3.5 scale-[0.97]'
           }`}
         >
           {/* Step 1 (0ms): Level badge + 10 clickable dot indicators */}
@@ -601,7 +651,13 @@ export function ReviewInteractionCard({
             </div>
           </div>
 
-          <div className="space-y-2.5">
+          <div
+            className={`space-y-2.5 will-change-[transform,opacity] ${
+              !effectiveReducedMotion && phase === 'exiting'
+                ? 'editorial-review-exit-up'
+                : ''
+            }`}
+          >
             {/* Steps 2-4: Furigana (60ms) -> Kanji sharp clip-path (100ms) -> Arti (180ms) */}
             <div className="min-h-[72px] flex flex-col items-center justify-center text-center">
               <span
