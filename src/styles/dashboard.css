@@ -7,16 +7,17 @@
 
 [data-app-surface="dashboard"],
 [data-app-surface="dashboard-portal"] {
-  /* Palette (light default) */
-  --db-bg: #f7f8fa;
+  /* Palette (pure neutral zinc — light default) */
+  --db-bg: #fafafa;
   --db-surface: #ffffff;
-  --db-surface-subtle: #f0f3f7;
-  --db-border: #e2e7ee;
-  --db-ink: #111827;
-  --db-ink-muted: #556275;
-  --db-accent: var(--app-accent-primary, #0284c7);
-  --db-accent-contrast: var(--app-accent-contrast, #ffffff);
-  --db-status-ok: #059669;
+  --db-surface-subtle: #f4f4f5;
+  --db-border: #e4e4e7;
+  --db-ink: #09090b;
+  --db-ink-muted: #52525b;
+  --db-ink-faint: #a1a1aa;
+  --db-accent: var(--app-accent-primary, #18181b);
+  --db-accent-contrast: var(--app-accent-contrast, #fafafa);
+  --db-status-ok: #16a34a;
   --db-danger: #dc2626;
 
   /* Typography (2 existing font families) */
@@ -39,9 +40,9 @@
   --db-space-6: 24px;
   --db-space-8: 32px;
 
-  /* Exact 2 radius values */
+  /* Exact 2 business radius values */
   --db-radius-sm: 6px;
-  --db-radius-md: 10px;
+  --db-radius-md: 8px;
 
   font-family: var(--db-font-body);
   font-variant-numeric: tabular-nums;
@@ -51,21 +52,27 @@
 
 html[data-theme="dark"] [data-app-surface="dashboard"],
 html[data-theme="dark"] [data-app-surface="dashboard-portal"] {
-  --db-bg: #0b1017;
-  --db-surface: #111822;
-  --db-surface-subtle: #17202e;
-  --db-border: rgba(226, 232, 240, 0.10);
-  --db-ink: #eef2f6;
-  --db-ink-muted: #8b98a9;
-  --db-accent: var(--app-accent-primary, #38bdf8);
-  --db-accent-contrast: var(--app-accent-contrast, #06131f);
-  --db-status-ok: #34d399;
+  --db-bg: #09090b;
+  --db-surface: #111113;
+  --db-surface-subtle: #18181b;
+  --db-border: rgba(255, 255, 255, 0.08);
+  --db-ink: #fafafa;
+  --db-ink-muted: #a1a1aa;
+  --db-ink-faint: #71717a;
+  --db-accent: var(--app-accent-primary, #fafafa);
+  --db-accent-contrast: var(--app-accent-contrast, #09090b);
+  --db-status-ok: #4ade80;
   --db-danger: #f87171;
 }
 
-/* Honor flat canvas on default presets; let custom wallpapers breathe */
+/* Eliminate legacy navy gradient strictly inside dashboard (respects custom wallpaper) */
 html:not([data-bg-preset="custom"]) [data-app-surface="dashboard"].philia-dashboard-shell {
   background-color: var(--db-bg);
+}
+
+html:not([data-bg-preset="custom"]) [data-app-surface="dashboard"].philia-dashboard-shell.app-bg-canvas::before {
+  background: var(--db-bg) !important;
+  background-image: none !important;
 }
 
 /* Header: flat 56px rail overriding legacy glass rules strictly inside dashboard */
@@ -855,4 +862,113 @@ html[data-theme="dark"] [data-app-surface="dashboard"] .db-status-dot[data-tone=
 /* Range input clean styling */
 [data-app-surface="dashboard"] .db-range {
   accent-color: var(--db-accent);
+}
+
+/* ============================================================================
+   SAAS NEUTRAL PRIMITIVES (Linear / Stripe / Vercel / Raycast)
+   ============================================================================ */
+
+[data-app-surface="dashboard"] .db-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--db-radius-sm);
+  border: 1px solid var(--db-border);
+  background-color: var(--db-surface-subtle);
+  color: var(--db-ink);
+  font-family: var(--db-font-body);
+  font-size: var(--db-text-xs);
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background-color 120ms ease, border-color 120ms ease, opacity 120ms ease;
+}
+
+[data-app-surface="dashboard"] .db-btn-secondary:hover:not(:disabled) {
+  background-color: color-mix(in oklab, var(--db-ink) 8%, var(--db-surface-subtle));
+  border-color: color-mix(in oklab, var(--db-ink) 18%, var(--db-border));
+}
+
+[data-app-surface="dashboard"] .db-btn-secondary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+[data-app-surface="dashboard"] .db-segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--db-radius-sm);
+  border: 1px solid var(--db-border);
+  background-color: var(--db-surface-subtle);
+}
+
+[data-app-surface="dashboard"] .db-segmented-item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--db-ink-muted);
+  font-family: var(--db-font-body);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+[data-app-surface="dashboard"] .db-segmented-item:hover {
+  color: var(--db-ink);
+}
+
+[data-app-surface="dashboard"] .db-segmented-item[data-active="true"] {
+  background-color: var(--db-surface);
+  border-color: var(--db-border);
+  color: var(--db-ink);
+  font-weight: 600;
+}
+
+[data-app-surface="dashboard"] .db-faint {
+  font-size: var(--db-text-xs);
+  line-height: 1.45;
+  color: var(--db-ink-faint);
+}
+
+[data-app-surface="dashboard"] .db-delta-pos {
+  color: var(--db-status-ok);
+  font-size: var(--db-text-xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-app-surface="dashboard"] .db-delta-neg {
+  color: var(--db-danger);
+  font-size: var(--db-text-xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Scoped neutralizer for any secondary tab still using .card-pro inside dashboard.
+   Leaves global .card-pro in src/index.css & LandingPage.tsx 100% untouched. */
+html[data-theme="light"] [data-app-surface="dashboard"] .card-pro,
+html[data-theme="dark"] [data-app-surface="dashboard"] .card-pro,
+html[data-theme="light"] [data-app-surface="dashboard"] .card-pro-interactive,
+html[data-theme="dark"] [data-app-surface="dashboard"] .card-pro-interactive {
+  background-color: var(--db-surface) !important;
+  border: 1px solid var(--db-border) !important;
+  border-radius: var(--db-radius-md) !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }

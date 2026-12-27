@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Activity,
   BookOpen,
-  CheckCircle2,
   ChevronDown,
   ChevronUp,
   Download,
@@ -10,8 +9,6 @@ import {
   RefreshCw,
   Smartphone,
   Sparkles,
-  Wifi,
-  WifiOff,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { AppIcon } from './AppIcon';
@@ -366,79 +363,92 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
   };
 
   return (
-    <div className="space-y-6">
-      <div className="card-pro p-5 space-y-4">
-        <div className="flex items-start justify-between gap-3 flex-wrap">
-          <div className="flex items-start gap-3">
-            <div className="p-2.5 rounded-xl bg-sky-50 border border-sky-200 text-sky-600">
-              <Sparkles className="w-5 h-5" />
+    <div className="db-page">
+      <div>
+        <h2 className="db-page-title">Perangkat &amp; Integrasi</h2>
+        <p className="db-muted mt-1">
+          Ekstensi browser, sinkronisasi AnkiConnect, dan pelacakan di perangkat mobile.
+        </p>
+      </div>
+
+      {/* Section 1: Ekstensi Browser */}
+      <section className="db-section space-y-4">
+        <div className="flex items-start justify-between gap-4 flex-wrap">
+          <div className="space-y-1.5 max-w-2xl">
+            <div className="flex items-center gap-2 flex-wrap">
+              <Sparkles className="w-4 h-4 shrink-0" strokeWidth={1.5} style={{ color: 'var(--db-ink-muted)' }} />
+              <h3 className="db-section-title">Ekstensi Browser (Philia v2.0)</h3>
+              <span className="inline-flex items-center gap-1.5 db-muted">
+                <span
+                  className="db-status-dot"
+                  data-tone={
+                    extState?.ok
+                      ? (extState.version || '').startsWith('2.')
+                        ? undefined
+                        : 'warn'
+                      : undefined
+                  }
+                  style={
+                    !extState?.ok
+                      ? { backgroundColor: 'var(--db-ink-faint)' }
+                      : undefined
+                  }
+                />
+                <span>
+                  {extState?.ok
+                    ? (extState.version || '').startsWith('2.')
+                      ? `Terhubung · v${extState.version}`
+                      : `Versi lama (${extState.version || 'v1.x'})`
+                    : 'Belum terdeteksi'}
+                </span>
+              </span>
+              {(extState?.pendingCount ?? 0) > 0 && (
+                <span className="db-muted">
+                  · {extState?.pendingCount} sesi menunggu sinkron
+                </span>
+              )}
             </div>
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="font-semibold text-slate-900">
-                  Ekstensi Browser (Philia v2.0)
-                </h3>
-                {extState?.ok ? (
-                  (extState.version || '').startsWith('2.') ? (
-                    <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                      <CheckCircle2 className="w-3 h-3" />
-                      Terhubung • v{extState.version}
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
-                      <RefreshCw className="w-3 h-3" />
-                      Versi Lama ({extState.version || 'v1.x'}) — Update ZIP
-                    </span>
-                  )
-                ) : (
-                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
-                    <WifiOff className="w-3 h-3" />
-                    Belum Terpasang / Tidak Terdeteksi
-                  </span>
-                )}
-                {(extState?.pendingCount ?? 0) > 0 && (
-                  <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200">
-                    {extState?.pendingCount} sesi siap disinkronkan
-                  </span>
-                )}
-              </div>
-              <p className="text-xs text-slate-500 mt-1">
-                Deteksi otomatis menonton video browser (termasuk pemutar anime{' '}
-                <span className="font-mono">iframe</span>), hitung karakter &amp;
-                kata manga/novel Jepang secara live (MangaDex, Mokuro, Syosetu,
-                Kakuyomu, Ttsu), tracking sesi review Anki opsional, serta
-                jembatan AnkiConnect langsung di browser.
-              </p>
-            </div>
+            <p className="db-muted leading-relaxed">
+              Deteksi otomatis menonton video browser (termasuk iframe), hitung
+              karakter &amp; kata manga/novel Jepang (MangaDex, Mokuro, Syosetu,
+              Kakuyomu, Ttsu), tracking sesi Anki opsional, serta jembatan
+              AnkiConnect tanpa konfigurasi CORS manual.
+            </p>
           </div>
 
           <a
             href={`${import.meta.env.BASE_URL}downloads/Philia-Browser-Extension.zip`}
             download="Philia-Browser-Extension.zip"
-            className="btn-crimson px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 shrink-0"
+            className="db-btn-secondary shrink-0"
           >
-            <Download className="w-3.5 h-3.5" />
-            Unduh Ekstensi v2.0
+            <Download className="w-3.5 h-3.5" strokeWidth={1.5} />
+            Unduh ekstensi v2.0
           </a>
         </div>
 
         {extState?.ok && extState.liveSession && (
-          <div className="p-3 rounded-xl bg-sky-50/70 border border-sky-200 flex items-center justify-between gap-3 flex-wrap">
+          <div
+            className="p-3 rounded-[6px] flex items-center justify-between gap-3 flex-wrap"
+            style={{
+              backgroundColor: 'var(--db-surface-subtle)',
+              border: '1px solid var(--db-border)',
+            }}
+          >
             <div className="flex items-center gap-2.5 min-w-0">
               <AppIcon
                 processName={extState.liveSession.browser || 'browser'}
                 title={extState.liveSession.site || extState.liveSession.title}
                 sizeClass="w-8 h-8"
-                roundedClass="rounded-lg"
+                roundedClass="rounded-[6px]"
               />
               <div className="min-w-0">
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <span className="inline-flex w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                  <span className="text-xs font-bold text-slate-900 truncate max-w-[260px]">
+                <div className="flex items-center gap-1.5 flex-wrap text-xs">
+                  <span className="db-status-dot" />
+                  <span className="font-semibold truncate max-w-[260px]" style={{ color: 'var(--db-ink)' }}>
                     {extState.liveSession.title}
                   </span>
-                  <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-white text-sky-700 border border-sky-200">
-                    {extState.liveSession.mode === 'anki'
+                  <span className="db-muted">
+                    · {extState.liveSession.mode === 'anki'
                       ? 'Review Anki'
                       : extState.liveSession.mode === 'reading'
                         ? 'Membaca'
@@ -447,38 +457,20 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
                           : 'Menonton'}
                   </span>
                 </div>
-                <div className="text-[11px] text-slate-600 flex items-center gap-2 flex-wrap mt-0.5 tabular-nums">
-                  <span>
-                    Durasi:{' '}
-                    {Math.floor((extState.liveSession.activeSeconds || 0) / 60)}:
-                    {String((extState.liveSession.activeSeconds || 0) % 60).padStart(
-                      2,
-                      '0'
-                    )}
-                  </span>
-                  {(extState.liveSession.chars ?? 0) > 0 && (
-                    <span>
-                      • {(extState.liveSession.chars ?? 0).toLocaleString('id-ID')} kar
-                    </span>
-                  )}
-                  {(extState.liveSession.words ?? 0) > 0 && (
-                    <span>
-                      • ~{(extState.liveSession.words ?? 0).toLocaleString('id-ID')}{' '}
-                      kata
-                    </span>
-                  )}
-                  {(extState.liveSession.pages ?? 0) > 0 && (
-                    <span>• {extState.liveSession.pages} hal</span>
-                  )}
+                <div className="db-muted tabular-nums mt-0.5">
+                  Durasi {Math.floor((extState.liveSession.activeSeconds || 0) / 60)}:
+                  {String((extState.liveSession.activeSeconds || 0) % 60).padStart(2, '0')}
+                  {(extState.liveSession.chars ?? 0) > 0 &&
+                    ` · ${(extState.liveSession.chars ?? 0).toLocaleString('id-ID')} kar`}
+                  {(extState.liveSession.words ?? 0) > 0 &&
+                    ` · ~${(extState.liveSession.words ?? 0).toLocaleString('id-ID')} kata`}
+                  {(extState.liveSession.pages ?? 0) > 0 &&
+                    ` · ${extState.liveSession.pages} hal`}
                 </div>
               </div>
             </div>
-            <span className="text-[11px] font-semibold text-sky-700 inline-flex items-center gap-1">
-              {extState.liveSession.mode === 'reading' ? (
-                <BookOpen className="w-3.5 h-3.5" />
-              ) : (
-                <Activity className="w-3.5 h-3.5" />
-              )}
+            <span className="db-muted inline-flex items-center gap-1">
+              <Activity className="w-3.5 h-3.5" strokeWidth={1.5} />
               Sedang direkam live
             </span>
           </div>
@@ -487,85 +479,55 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
         <button
           type="button"
           onClick={() => setShowExtensionGuide((v) => !v)}
-          className="text-[11px] font-bold text-rose-600 hover:text-rose-700 inline-flex items-center gap-1 cursor-pointer"
+          className="db-btn-text"
         >
           {showExtensionGuide ? (
             <ChevronUp className="w-3.5 h-3.5" />
           ) : (
             <ChevronDown className="w-3.5 h-3.5" />
           )}
-          {showExtensionGuide ? 'Sembunyikan' : 'Cara pasang ekstensi (sekali saja)'}
+          {showExtensionGuide ? 'Sembunyikan panduan' : 'Cara pasang ekstensi'}
         </button>
 
         {showExtensionGuide && (
-          <div className="space-y-2.5">
-            <a
-              href={`${import.meta.env.BASE_URL}downloads/Philia-Browser-Extension.zip`}
-              download="Philia-Browser-Extension.zip"
-              className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-rose-600 text-white text-xs font-bold inline-flex items-center gap-1.5"
-            >
-              <Download className="w-3.5 h-3.5" />
-              Unduh Ekstensi v2.0
-            </a>
-            <ol className="list-decimal pl-4 space-y-1 text-xs text-slate-600">
-              <li>Ekstrak ZIP-nya di folder permanen.</li>
+          <div className="db-panel space-y-2.5 text-xs">
+            <ol className="list-decimal pl-4 space-y-1.5 db-muted leading-relaxed">
+              <li>Ekstrak ZIP ekstensi di folder permanen.</li>
               <li>
-                Buka <span className="font-mono">chrome://extensions</span>{' '}
-                (atau <span className="font-mono">edge://extensions</span> /{' '}
-                <span className="font-mono">brave://extensions</span>).
+                Buka <code className="text-[11px]">chrome://extensions</code>{' '}
+                (atau Edge/Brave extensions).
               </li>
               <li>
-                Aktifkan <b>Developer mode</b> → <b>Load unpacked</b> → pilih
-                folder hasil ekstrak (berisi{' '}
-                <span className="font-mono">manifest.json</span>).
+                Aktifkan <strong style={{ color: 'var(--db-ink)' }}>Developer mode</strong> →{' '}
+                <strong style={{ color: 'var(--db-ink)' }}>Load unpacked</strong> → pilih folder hasil ekstrak.
               </li>
               <li>
-                Buka situs anime, YouTube, Netflix, MangaDex, Mokuro, atau
-                Syosetu — badge hijau di pojok layar akan menghitung menit dan
-                karakter/kata otomatis (termasuk pause otomatis saat idle dan
-                jembatan AnkiConnect). Untuk aplikasi desktop native seperti
-                MPV/VLC, catat sesi secara manual lewat tombol{' '}
-                <b>+ Catat Sesi</b>.
+                Buka situs anime, YouTube, Netflix, MangaDex, Mokuro, atau Syosetu — durasi dan karakter dihitung otomatis beserta jembatan AnkiConnect.
               </li>
             </ol>
-            <p className="text-[11px] text-slate-400">
-              Data sesi disimpan lokal di ekstensi dan dikirim langsung ke tab
-              Philia Tracker.
-            </p>
           </div>
         )}
-      </div>
+      </section>
 
       <PhoneTrackerCard />
 
-      <div className="grid lg:grid-cols-2 gap-6">
-        <div className="card-pro p-5 space-y-4">
-          <div className="flex items-start gap-3">
-            <div
-              className={`p-2.5 rounded-xl border ${
-                ankiCheck?.connected
-                  ? 'bg-rose-50 border-rose-200 text-rose-600'
-                  : 'bg-slate-100 border-slate-200 text-slate-600'
-              }`}
-            >
-              <BookOpen className="w-5 h-5" />
+      {/* Section 2: Integrasi AnkiConnect & HP */}
+      <div className="grid lg:grid-cols-2 gap-8">
+        <section className="db-section space-y-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 flex-wrap">
+              <BookOpen className="w-4 h-4 shrink-0" strokeWidth={1.5} style={{ color: 'var(--db-ink-muted)' }} />
+              <h3 className="db-section-title">Integrasi AnkiConnect</h3>
+              {ankiCheck?.connected && (
+                <span className="inline-flex items-center gap-1.5 db-muted tabular-nums">
+                  <span className="db-status-dot" />
+                  <span>v{ankiCheck.version}</span>
+                </span>
+              )}
             </div>
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="font-semibold text-slate-900">
-                  Integrasi AnkiConnect
-                </h3>
-                {ankiCheck?.connected && (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[11px] font-semibold text-emerald-700">
-                    <CheckCircle2 className="w-3 h-3" />v{ankiCheck.version}
-                  </span>
-                )}
-              </div>
-              <p className="text-xs text-slate-500 mt-1">
-                Tarik jumlah review & kartu baru yang ditambang hari ini
-                langsung dari Anki PC.
-              </p>
-            </div>
+            <p className="db-muted">
+              Tarik jumlah review &amp; kartu baru hari ini langsung dari Anki PC.
+            </p>
           </div>
 
           <div className="flex gap-2">
@@ -574,247 +536,198 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
               value={ankiSettings.url}
               onChange={(e) => updateAnkiSetting({ url: e.target.value })}
               aria-label="URL AnkiConnect"
-              className="flex-1 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-mono text-slate-800 focus:outline-none focus:border-rose-500 focus:bg-white"
+              className="db-input flex-1 min-w-0"
             />
             <button
               type="button"
               disabled={checkingAnki}
               onClick={() => void handleTestAnki(false)}
-              className="btn-crimson px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+              className="db-btn-secondary shrink-0"
             >
               <RefreshCw
                 className={`w-3.5 h-3.5 ${checkingAnki ? 'animate-spin' : ''}`}
+                strokeWidth={1.5}
               />
-              Test Koneksi
+              Test koneksi
             </button>
           </div>
 
           {ankiUrlIsPlainHttp && (
-            <p className="text-[10px] text-amber-700 leading-relaxed">
-              URL <span className="font-mono">http://</span> ke perangkat lain
-              akan diblokir browser (mixed content). Pakai endpoint{' '}
-              <span className="font-mono">https://</span> — misalnya Tailscale
-              Serve (<span className="font-mono">tailscale serve</span>) di PC
-              yang menjalankan Anki.
+            <p className="db-muted leading-relaxed">
+              URL http:// ke perangkat lain akan diblokir browser (mixed content). Gunakan endpoint https:// (mis. Tailscale Serve).
             </p>
           )}
 
           {ankiBrowserIsMobile && ankiUrlIsLoopback && (
-            <p className="text-[10px] text-emerald-700 leading-relaxed">
-              Mode HP: <span className="font-mono">127.0.0.1</span> dipakai untuk
-              AnkiConnect yang berjalan di HP ini sendiri (mis. Kioku / AnkiDroid).
+            <p className="db-muted leading-relaxed">
+              Mode HP: 127.0.0.1 dipakai untuk AnkiConnect di HP ini sendiri (mis. Kioku / AnkiDroid).
             </p>
           )}
 
           {ankiNeedsLocalNetworkPermission && (
-            <div className="rounded-xl bg-white border border-slate-300 p-3 text-[11px] text-slate-800 space-y-2 shadow-sm">
-              <div className="font-bold text-slate-900">
+            <div className="db-panel space-y-2 text-xs">
+              <div className="font-semibold" style={{ color: 'var(--db-ink)' }}>
                 Browser memblokir akses ke jaringan lokal
               </div>
-              <p className="leading-relaxed text-slate-700">
-                Chrome 141+ minta izin dulu sebelum web publik boleh menghubungi{' '}
-                <span className="font-mono">127.0.0.1</span>. Anki-nya sendiri
-                tidak bermasalah.
+              <p className="db-muted leading-relaxed">
+                Chrome 141+ meminta izin sebelum web publik menghubungi 127.0.0.1.
               </p>
-              <ol className="list-decimal pl-4 space-y-1 text-slate-700">
-                <li>
-                  Klik ikon{' '}
-                  <span className="font-mono font-bold">&#9432;</span> /{' '}
-                  <span className="font-mono font-bold">&#128274;</span> di kiri
-                  address bar (sebelah URL).
-                </li>
-                <li>
-                  Pilih <b>Izinkan / Allow</b> pada &ldquo;jaringan lokal&rdquo;.
-                </li>
-                <li>
-                  Klik <b>Test Koneksi</b> lagi.
-                </li>
+              <ol className="list-decimal pl-4 space-y-1 db-muted">
+                <li>Klik ikon info/kunci di kiri address bar.</li>
+                <li>Pilih Izinkan / Allow pada &ldquo;Jaringan lokal&rdquo;.</li>
+                <li>Klik Test koneksi lagi.</li>
               </ol>
-              <p className="text-[10px] leading-relaxed text-slate-600">
-                Belum muncul? Buka{' '}
-                <span className="font-mono">
-                  chrome://settings/content/localNetworkAccess
-                </span>{' '}
-                &rarr; Add &rarr; masukkan{' '}
-                <span className="font-mono">{location.origin}</span> &rarr; Allow.
-              </p>
               <button
                 type="button"
                 disabled={checkingAnki}
                 onClick={() => void handleTestAnki(false)}
-                className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold inline-flex items-center gap-1.5 disabled:opacity-60 cursor-pointer"
+                className="db-btn-secondary"
               >
                 {checkingAnki ? (
-                  <Loader2 className="w-3 h-3 animate-spin" />
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
                 ) : (
-                  <RefreshCw className="w-3 h-3" />
+                  <RefreshCw className="w-3.5 h-3.5" />
                 )}
-                Coba Lagi
+                Coba lagi
               </button>
             </div>
           )}
 
           {ankiCheck?.errorKind === 'wrong-host' && (
-            <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-[11px] text-amber-900 space-y-2">
-              <div className="font-bold">
+            <div className="db-panel space-y-1.5 text-xs">
+              <div className="font-semibold" style={{ color: 'var(--db-ink)' }}>
                 Alamat AnkiConnect tidak bisa dipakai di HP
               </div>
-              <p className="leading-relaxed">
-                <span className="font-mono">127.0.0.1</span> di HP berarti HP itu
-                sendiri. Ganti URL di atas dengan alamat PC/server yang
-                menjalankan Anki, dan pastikan pakai{' '}
-                <span className="font-mono">https://</span>.
-              </p>
-              <p className="text-[10px] leading-relaxed">
-                Contoh di PC: <span className="font-mono">tailscale serve --bg
-                --https=8443 http://127.0.0.1:8765</span> lalu isi{' '}
-                <span className="font-mono">
-                  https://nama-pc.tailxxxx.ts.net:8443
-                </span>
-                . HP cukup terhubung ke Tailscale yang sama.
+              <p className="db-muted leading-relaxed">
+                127.0.0.1 di HP merujuk ke perangkat HP sendiri. Ganti URL dengan alamat HTTPS PC/server yang menjalankan Anki.
               </p>
             </div>
           )}
 
           {ankiShowGenericGuide && (
-            <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-[11px] text-amber-900 space-y-2">
-              <div className="font-bold">Belum terhubung ke Anki</div>
-              <p className="leading-relaxed">
-                Cukup 3 langkah, tanpa edit config manual. Izin web Philia
-                dipasang otomatis oleh file setup.
-              </p>
-              <ol className="list-decimal pl-4 space-y-1">
-                <li>
-                  Pastikan <b>Anki terbuka</b> dan add-on <b>AnkiConnect</b>{' '}
-                  (kode <span className="font-mono font-bold">2055492159</span>)
-                  sudah terpasang.
-                </li>
-                <li>
-                  Unduh file setup, lalu di Anki:{' '}
-                  <b>Tools &rarr; Add-ons &rarr; Install from file…</b> pilih
-                  file itu.
-                </li>
-                <li>
-                  <b>Restart Anki</b>, lalu tekan <b>Test Koneksi</b> di atas.
-                </li>
+            <div className="db-panel space-y-2.5 text-xs">
+              <div className="font-semibold" style={{ color: 'var(--db-ink)' }}>
+                Belum terhubung ke Anki
+              </div>
+              <ol className="list-decimal pl-4 space-y-1 db-muted">
+                <li>Pastikan Anki terbuka dan add-on AnkiConnect (kode 2055492159) terpasang.</li>
+                <li>Unduh file setup di bawah lalu pasang lewat Tools → Add-ons → Install from file…</li>
+                <li>Restart Anki lalu tekan Test koneksi.</li>
               </ol>
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2 pt-0.5">
                 <a
                   href={`${import.meta.env.BASE_URL}downloads/Philia-AnkiSetup.ankiaddon`}
                   download
-                  className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold inline-flex items-center gap-1.5"
+                  className="db-btn-secondary"
                 >
-                  <Download className="w-3 h-3" />
-                  Unduh Setup Anki (.ankiaddon)
+                  <Download className="w-3.5 h-3.5" />
+                  Unduh setup (.ankiaddon)
                 </a>
                 <button
                   type="button"
                   disabled={requestingAnkiPerm}
                   onClick={() => void handleRequestAnkiPermission()}
-                  className="px-3 py-1.5 rounded-lg bg-white border border-amber-300 hover:bg-amber-100 text-amber-800 text-[11px] font-bold inline-flex items-center gap-1.5 disabled:opacity-60 cursor-pointer"
+                  className="db-btn-secondary"
                 >
                   {requestingAnkiPerm ? (
-                    <Loader2 className="w-3 h-3 animate-spin" />
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
                   ) : (
-                    <RefreshCw className="w-3 h-3" />
+                    <RefreshCw className="w-3.5 h-3.5" />
                   )}
-                  Minta Izin (1 klik)
+                  Minta izin (1 klik)
                 </button>
                 <a
                   href={`${import.meta.env.BASE_URL}downloads/Setup-AnkiConnect.bat`}
                   download
-                  className="text-[10px] font-semibold text-amber-700 underline underline-offset-2 hover:text-amber-900"
+                  className="db-btn-text"
                 >
                   Alternatif Windows (.bat)
                 </a>
               </div>
-              <p className="text-[10px] text-amber-800/90 leading-relaxed">
-                Catatan: kalau add-on lain memakai port <b>8765</b>, AnkiConnect
-                tidak bisa jalan. Tutup aplikasi itu atau ganti port-nya.
-              </p>
               {ankiCheck?.error && (
-                <details className="text-[10px] text-amber-800">
-                  <summary className="cursor-pointer font-semibold">
-                    Detail error
-                  </summary>
-                  <div className="font-mono break-words mt-1">
-                    {ankiCheck.error}
-                  </div>
+                <details className="db-faint">
+                  <summary className="cursor-pointer">Detail error</summary>
+                  <div className="break-words mt-1">{ankiCheck.error}</div>
                 </details>
               )}
             </div>
           )}
 
           {ankiCheck?.connected && (
-            <div className="space-y-3.5 pt-1">
-              {/* Deck Scope Controls */}
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2.5">
+            <div className="space-y-5 pt-2">
+              {/* Scrollable checklist table for Filter deck Anki (zero green pills) */}
+              <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                    Filter Deck Anki ({(ankiSettings.selectedDecks ?? []).length === 0 ? 'Semua Deck' : `${ankiSettings.selectedDecks.length} Terpilih`})
+                  <span className="db-label">
+                    Filter deck Anki (
+                    {(ankiSettings.selectedDecks ?? []).length === 0
+                      ? 'Semua deck'
+                      : `${ankiSettings.selectedDecks.length} terpilih`}
+                    )
                   </span>
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-3">
                     <button
                       type="button"
                       onClick={handleSelectJapaneseDecks}
-                      className="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-600 border border-rose-200 text-[11px] font-bold text-rose-700 hover:text-white transition cursor-pointer"
+                      className="db-btn-text"
                     >
-                      Pilih Deck Jepang
+                      Pilih deck Jepang
                     </button>
                     <button
                       type="button"
                       onClick={handleSelectAllDecks}
-                      className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold transition cursor-pointer ${
-                        (ankiSettings.selectedDecks ?? []).length === 0
-                          ? 'bg-slate-900 border-slate-900 text-white'
-                          : 'bg-white border-slate-200 text-slate-600 hover:text-slate-900'
-                      }`}
+                      className="db-btn-text"
+                      style={{
+                        color:
+                          (ankiSettings.selectedDecks ?? []).length === 0
+                            ? 'var(--db-ink)'
+                            : undefined,
+                      }}
                     >
                       Semua
                     </button>
                   </div>
                 </div>
 
-                <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto pr-1">
+                <div className="db-ledger-list max-h-48 overflow-y-auto pr-1">
                   {topLevelDecks.map((deck) => {
-                    const selected = (ankiSettings.selectedDecks ?? []).includes(
-                      deck
-                    );
+                    const selected = (ankiSettings.selectedDecks ?? []).includes(deck);
                     const todayInfo = ankiSummaryByDeck.get(deck);
                     return (
-                      <button
-                        key={deck}
-                        type="button"
-                        onClick={() => handleToggleDeckSelection(deck)}
-                        className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1.5 transition cursor-pointer ${
-                          selected
-                            ? 'bg-rose-600 border-rose-600 text-white shadow-2xs'
-                            : todayInfo
-                              ? 'bg-emerald-50/70 border-emerald-200 text-slate-800 hover:border-rose-300'
-                              : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
-                        }`}
-                      >
-                        <span className="truncate max-w-44">{deck}</span>
-                        {todayInfo && (
-                          <span
-                            className={`text-[10px] font-mono ${
-                              selected ? 'text-white/90' : 'text-emerald-700'
-                            }`}
-                          >
-                            ({todayInfo.reviews} • {todayInfo.minutes}m)
+                      <div key={deck} className="db-ledger-item">
+                        <label className="db-ledger-row cursor-pointer py-2 !mx-0 !px-1">
+                          <span className="inline-flex items-center gap-2.5 min-w-0 flex-1">
+                            <input
+                              type="checkbox"
+                              checked={selected}
+                              onChange={() => handleToggleDeckSelection(deck)}
+                              className="w-3.5 h-3.5 shrink-0 db-range"
+                            />
+                            <span
+                              className="text-xs truncate"
+                              style={{
+                                color: selected ? 'var(--db-ink)' : 'var(--db-ink-muted)',
+                                fontWeight: selected ? 600 : 400,
+                              }}
+                            >
+                              {deck}
+                            </span>
                           </span>
-                        )}
-                      </button>
+                          <span className="db-faint tabular-nums shrink-0">
+                            {todayInfo
+                              ? `${todayInfo.reviews} rev · ${todayInfo.minutes}m`
+                              : '—'}
+                          </span>
+                        </label>
+                      </div>
                     );
                   })}
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-2.5">
-                <div>
-                  <label className="block text-[11px] text-slate-500 mb-1">
-                    Rollover Jam Hari Baru
-                  </label>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="db-label block">Rollover jam hari baru</label>
                   <select
                     value={String(ankiSettings.rolloverHour)}
                     onChange={(e) => {
@@ -823,10 +736,10 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
                         rolloverHour: v === 'auto' ? 'auto' : Number(v),
                       });
                     }}
-                    className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-rose-500"
+                    className="db-select w-full"
                   >
                     <option value="auto">
-                      Auto (Terdeteksi{' '}
+                      Auto (
                       {ankiStats
                         ? `${String(ankiStats.detectedRolloverHour).padStart(2, '0')}:00`
                         : 'Anki'}
@@ -840,10 +753,8 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
                   </select>
                 </div>
 
-                <div>
-                  <label className="block text-[11px] text-slate-500 mb-1">
-                    Fallback Detik / Review
-                  </label>
+                <div className="space-y-1">
+                  <label className="db-label block">Fallback detik / review</label>
                   <input
                     type="number"
                     min={3}
@@ -854,13 +765,13 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
                         secondsPerReview: Number(e.target.value),
                       })
                     }
-                    className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-mono text-slate-900 focus:outline-none focus:border-rose-500"
+                    className="db-input w-full tabular-nums"
                   />
                 </div>
               </div>
 
-              <div className="flex flex-col gap-1.5 text-xs text-slate-700">
-                <label className="inline-flex items-center gap-2 cursor-pointer">
+              <div className="space-y-2 text-xs">
+                <label className="inline-flex items-start gap-2 cursor-pointer db-muted">
                   <input
                     type="checkbox"
                     checked={ankiSettings.includeIntroducedCards}
@@ -869,88 +780,75 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
                         includeIntroducedCards: e.target.checked,
                       })
                     }
-                    className="accent-sky-400 w-3.5 h-3.5 rounded"
+                    className="w-3.5 h-3.5 mt-0.5 shrink-0 db-range"
                   />
                   <span>
-                    Hitung kartu baru yang dipelajari hari ini (
-                    <code className="font-mono text-[11px]">introduced:1</code>
-                    ) + catatan dibuat (
-                    <code className="font-mono text-[11px]">added:1</code>)
+                    Hitung kartu baru yang dipelajari hari ini (introduced:1) + catatan dibuat (added:1)
                   </span>
                 </label>
-                <label className="inline-flex items-center gap-2 cursor-pointer">
+                <label className="inline-flex items-start gap-2 cursor-pointer db-muted">
                   <input
                     type="checkbox"
                     checked={ankiSettings.autoSync}
                     onChange={(e) =>
                       updateAnkiSetting({ autoSync: e.target.checked })
                     }
-                    className="accent-sky-400 w-3.5 h-3.5 rounded"
+                    className="w-3.5 h-3.5 mt-0.5 shrink-0 db-range"
                   />
                   <span>
-                    Auto-Sync statistik Anki otomatis setiap 5 menit (anti-duplikat)
+                    Auto-sync statistik Anki setiap 5 menit (anti-duplikat)
                   </span>
                 </label>
               </div>
 
               {ankiStats && (
-                <div className="space-y-2.5">
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-center">
-                    <div>
-                      <div className="text-[10px] font-semibold uppercase text-slate-500">
-                        Review
-                      </div>
-                      <div className="text-base font-extrabold font-mono text-slate-900">
+                <div className="space-y-3">
+                  <div className="db-stat-strip db-stat-strip-cols-4">
+                    <div className="db-stat-cell space-y-0.5">
+                      <div className="db-label">Review</div>
+                      <div className="db-metric-md">
                         {ankiStats.reviewsToday.toLocaleString('id-ID')}
                       </div>
-                      <div className="text-[10px] text-slate-400 font-mono">
+                      <div className="db-faint tabular-nums">
                         {ankiStats.uniqueCardsReviewedToday} unik
                       </div>
                     </div>
-                    <div>
-                      <div className="text-[10px] font-semibold uppercase text-slate-500">
-                        Durasi
-                      </div>
-                      <div className="text-base font-extrabold font-mono text-emerald-600">
+                    <div className="db-stat-cell space-y-0.5">
+                      <div className="db-label">Durasi</div>
+                      <div className="db-metric-md">
                         {ankiStats.actualMinutes}m
                       </div>
-                      <div className="text-[10px] text-slate-400 font-mono">
-                        {ankiStats.usedExactTimer ? 'Revlog Asli' : 'Estimasi'}
+                      <div className="db-faint">
+                        {ankiStats.usedExactTimer ? 'Revlog asli' : 'Estimasi'}
                       </div>
                     </div>
-                    <div>
-                      <div className="text-[10px] font-semibold uppercase text-slate-500">
-                        Ditambang
-                      </div>
-                      <div className="text-base font-extrabold font-mono text-rose-600">
+                    <div className="db-stat-cell space-y-0.5">
+                      <div className="db-label">Ditambang</div>
+                      <div className="db-metric-md">
                         +{ankiStats.notesAddedToday}
                       </div>
-                      <div className="text-[10px] text-slate-400 font-mono">
-                        added:1
-                      </div>
+                      <div className="db-faint">added:1</div>
                     </div>
-                    <div>
-                      <div className="text-[10px] font-semibold uppercase text-slate-500">
-                        Dipelajari
-                      </div>
-                      <div className="text-base font-extrabold font-mono text-sky-600">
+                    <div className="db-stat-cell space-y-0.5">
+                      <div className="db-label">Dipelajari</div>
+                      <div className="db-metric-md">
                         +{ankiStats.cardsIntroducedToday}
                       </div>
-                      <div className="text-[10px] text-slate-400 font-mono">
+                      <div className="db-faint tabular-nums">
                         Log: +{ankiStats.newCardsToday}
                       </div>
                     </div>
                   </div>
 
                   {ankiStats.allDecksSummary.length > 0 && (
-                    <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1.5">
-                      <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                        <span>Aktivitas Deck Hari Ini</span>
-                        <span className="font-mono">
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between db-label tabular-nums">
+                        <span>Aktivitas deck hari ini</span>
+                        <span>
                           Rollover {String(ankiStats.detectedRolloverHour).padStart(2, '0')}:00
                         </span>
                       </div>
-                      <div className="space-y-1 max-h-28 overflow-y-auto pr-1">
+                      <div className="db-ledger-list max-h-28 overflow-y-auto pr-1">
                         {ankiStats.allDecksSummary.map((row) => {
                           const included =
                             (ankiSettings.selectedDecks ?? []).length === 0 ||
@@ -958,15 +856,15 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
                           return (
                             <div
                               key={row.deck}
-                              className={`flex items-center justify-between text-[11px] font-mono ${
-                                included
-                                  ? 'text-slate-800 font-semibold'
-                                  : 'text-slate-400 line-through'
-                              }`}
+                              className="db-ledger-item py-1.5 flex items-center justify-between text-xs tabular-nums"
+                              style={{
+                                color: included ? 'var(--db-ink)' : 'var(--db-ink-faint)',
+                                textDecoration: included ? 'none' : 'line-through',
+                              }}
                             >
                               <span className="truncate pr-2">{row.deck}</span>
-                              <span className="shrink-0">
-                                {row.reviews} rev • {row.minutes}m
+                              <span className="shrink-0 db-muted">
+                                {row.reviews} rev · {row.minutes}m
                               </span>
                             </div>
                           );
@@ -981,21 +879,27 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
                 type="button"
                 disabled={syncingAnki}
                 onClick={handleSyncAnki}
-                className="btn-crimson w-full py-2.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                className="db-btn-secondary w-full"
               >
-                <Sparkles className="w-4 h-4" />
+                <RefreshCw
+                  className={`w-3.5 h-3.5 ${syncingAnki ? 'animate-spin' : ''}`}
+                  strokeWidth={1.5}
+                />
                 {syncingAnki
                   ? 'Menyinkronkan...'
-                  : 'Sinkronkan Statistik Anki Hari Ini'}
+                  : 'Sinkronkan statistik Anki hari ini'}
               </button>
             </div>
           )}
 
-          <div className="border-t border-slate-100 pt-3">
+          <div
+            className="pt-3"
+            style={{ borderTop: '1px solid var(--db-border)' }}
+          >
             <button
               type="button"
               onClick={() => setShowAnkiGuide(!showAnkiGuide)}
-              className="text-xs font-semibold text-slate-600 hover:text-slate-900 flex items-center gap-1.5 cursor-pointer"
+              className="db-btn-text"
             >
               Cara menghubungkan Anki (panduan lengkap)
               {showAnkiGuide ? (
@@ -1006,188 +910,121 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
             </button>
 
             {showAnkiGuide && (
-              <div className="mt-2.5 space-y-2.5">
+              <div className="mt-3 space-y-2.5 text-xs">
                 {(() => {
                   const guide = detectBrowserGuide();
                   return (
                     <>
-                      <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                        <span className="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 font-bold text-slate-700">
-                          Browser terdeteksi: {guide.name}
-                        </span>
+                      <div className="db-muted">
+                        Browser terdeteksi:{' '}
+                        <strong style={{ color: 'var(--db-ink)' }}>
+                          {guide.name}
+                        </strong>
                         {guide.settingsUrl && (
-                          <span className="font-mono text-[10px] text-slate-500 break-all">
-                            {guide.settingsUrl}
-                          </span>
+                          <span className="ml-2 break-all">{guide.settingsUrl}</span>
                         )}
                       </div>
 
-                      <ol className="space-y-2 text-xs text-slate-600">
-                        <li className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                          <div className="font-bold text-slate-900">
-                            1. Pasang AnkiConnect di Anki
-                          </div>
-                          <p className="mt-0.5 leading-relaxed">
-                            Buka <b>Anki → Tools → Add-ons → Get Add-ons…</b>,
-                            masukkan kode{' '}
-                            <span className="font-mono font-bold">2055492159</span>,
-                            lalu restart Anki. Pastikan Anki tetap terbuka saat
-                            belajar.
-                          </p>
+                      <ol className="list-decimal pl-4 space-y-2 db-muted leading-relaxed">
+                        <li>
+                          <strong style={{ color: 'var(--db-ink)' }}>
+                            Pasang AnkiConnect di Anki
+                          </strong>{' '}
+                          (kode 2055492159) lalu restart Anki.
                         </li>
-
-                        <li className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                          <div className="font-bold text-slate-900">
-                            2. Izinkan web Philia di AnkiConnect
-                          </div>
-                          <p className="mt-0.5 leading-relaxed">
-                            Unduh <b>Setup Anki (.ankiaddon)</b> di kartu ini,
-                            lalu di Anki:{' '}
-                            <b>Tools → Add-ons → Install from file…</b> pilih
-                            file itu → restart Anki. Origin web ini terpasang
-                            otomatis.
-                          </p>
-                          <details className="mt-1.5">
-                            <summary className="cursor-pointer text-[11px] font-bold text-slate-500">
-                              Manual (kalau mau)
-                            </summary>
-                            <p className="mt-1 text-[11px]">
-                              <b>Tools → Add-ons → Anki-Connect → Config</b>,
-                              tambahkan:
-                            </p>
-                            <pre className="mt-1 p-2 rounded-lg bg-white border border-slate-200 overflow-x-auto text-[10px] font-mono text-slate-700">{`"webCorsOriginList": [
-  "http://localhost",
-  "https://philiatracker.my.id"
-]`}</pre>
-                          </details>
+                        <li>
+                          <strong style={{ color: 'var(--db-ink)' }}>
+                            Izinkan web Philia
+                          </strong>{' '}
+                          dengan memasang Setup Anki (.ankiaddon) lalu restart Anki.
                         </li>
-
-                        <li className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                          <div className="font-bold text-slate-900">
-                            3. Izinkan akses jaringan lokal ({guide.name})
-                          </div>
-                          <p className="mt-0.5 leading-relaxed">
-                            Chrome/Edge 141+ memblokir web publik memanggil{' '}
-                            <span className="font-mono">127.0.0.1</span> sampai
-                            kamu memberi izin. Ini wajib sekali per situs.
-                          </p>
-                          <ul className="mt-1 list-disc pl-4 space-y-0.5 text-[11px]">
-                            {guide.steps.map((step) => (
-                              <li key={step}>{step}</li>
-                            ))}
-                            <li>
-                              Origin web ini:{' '}
-                              <span className="font-mono">{location.origin}</span>
-                            </li>
-                          </ul>
+                        <li>
+                          <strong style={{ color: 'var(--db-ink)' }}>
+                            Izinkan jaringan lokal ({guide.name})
+                          </strong>{' '}
+                          sekali untuk origin <code>{location.origin}</code>.
                         </li>
-
-                        <li className="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
-                          <div className="font-bold text-emerald-900">
-                            4. Tes koneksi
-                          </div>
-                          <p className="mt-0.5 leading-relaxed text-emerald-800">
-                            Tekan <b>Test Koneksi</b> di atas. Kalau hijau,
-                            statistik Anki (review & kartu hari ini) langsung
-                            masuk ke profil dan leaderboard.
-                          </p>
+                        <li>
+                          <strong style={{ color: 'var(--db-ink)' }}>
+                            Tes koneksi
+                          </strong>{' '}
+                          — jika terhubung, statistik Anki masuk ke profil dan leaderboard.
                         </li>
                       </ol>
-
-                      <p className="text-[10px] text-slate-500 leading-relaxed">
-                        Pakai <b>APK Android</b> atau <b>aplikasi desktop</b>?
-                        Aturan izin jaringan lokal tidak berlaku — AnkiConnect
-                        langsung bisa. Panduan ini untuk pengguna web browser.
-                      </p>
                     </>
                   );
                 })()}
               </div>
             )}
           </div>
-        </div>
+        </section>
 
-        <div className="card-pro p-5 space-y-4">
-          <div className="flex items-start gap-3">
-            <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-600">
-              <Smartphone className="w-5 h-5" />
+        <section className="db-section space-y-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 flex-wrap">
+              <Smartphone className="w-4 h-4 shrink-0" strokeWidth={1.5} style={{ color: 'var(--db-ink-muted)' }} />
+              <h3 className="db-section-title">HP (Android / iOS) &amp; Background Timer</h3>
+              <span className="inline-flex items-center gap-1.5 db-muted">
+                <span className="db-status-dot" />
+                <span>Background-Safe</span>
+              </span>
             </div>
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="font-semibold text-slate-900">
-                  HP (Android / iOS) & Background Timer
-                </h3>
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[11px] font-semibold text-emerald-700">
-                  <Wifi className="w-3 h-3" />
-                  Background-Safe
-                </span>
-              </div>
-              <p className="text-xs text-slate-500 mt-1">
-                Stopwatch di tab Overview memakai timestamp perangkat sehingga
-                waktu tetap akurat walau HP dikunci atau tab ditutup.
-              </p>
-            </div>
+            <p className="db-muted leading-relaxed">
+              Stopwatch di tab Overview memakai timestamp perangkat sehingga
+              waktu tetap akurat walau HP dikunci atau tab ditutup.
+            </p>
           </div>
 
-          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2 text-xs text-slate-600">
-            <div className="font-semibold text-slate-900">
-              Panduan tracking di HP
-            </div>
-            <ol className="list-decimal pl-4 space-y-1.5">
+          <div className="space-y-2 text-xs">
+            <div className="db-label">Panduan tracking di HP</div>
+            <ol className="list-decimal pl-4 space-y-1.5 db-muted leading-relaxed">
               <li>
-                Buka <strong className="text-rose-700">philiatracker.my.id</strong>{' '}
-                di browser HP, login dengan akun yang sama seperti di PC.
+                Buka <strong style={{ color: 'var(--db-ink)' }}>philiatracker.my.id</strong> di browser HP dan login dengan akun yang sama.
               </li>
               <li>
-                Saat mulai membaca/menonton: buka tab <strong>Overview</strong>{' '}
-                → tekan <strong>Mulai</strong> pada timer. Saat selesai tekan{' '}
-                <strong>Selesai</strong>. Waktu tetap akurat walau layar
-                dikunci atau pindah aplikasi.
+                Di tab <strong style={{ color: 'var(--db-ink)' }}>Overview</strong>, tekan Mulai timer saat belajar dan Selesai saat sudah beres.
               </li>
               <li>
-                Lupa menyalakan timer? Catat belakangan lewat{' '}
-                <strong>Catat Sesi</strong> (judul, menit, tanggal).
+                Lupa menyalakan timer? Catat manual lewat tombol Catat Sesi di header.
               </li>
               <li>
-                Aplikasi di HP (AnkiDroid, manhwa, anime) <strong>tidak bisa</strong>{' '}
-                dideteksi otomatis — itu batasan Android. Deteksi otomatis hanya
-                di PC (Ekstensi Browser).
+                Deteksi otomatis aplikasi native HP tidak didukung oleh Android — otomatis hanya tersedia lewat ekstensi browser PC.
               </li>
               <li>
-                Data dari HP dan PC masuk ke akun yang sama, jadi statistik &
-                streak tetap menyatu.
+                Semua data HP dan PC tersinkron ke akun yang sama.
               </li>
             </ol>
           </div>
 
-          <a
-            href="https://github.com/maulnaaibra/philia-tracker/releases/latest/download/PhiliaTracker-0.1.0.apk"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="w-full py-2.5 rounded-xl bg-white border border-slate-200 hover:border-rose-300 text-xs font-bold text-slate-700 inline-flex items-center justify-center gap-2"
-          >
-            <Download className="w-4 h-4" />
-            Unduh APK Android (opsional)
-          </a>
-
-          {installPrompt ? (
-            <button
-              type="button"
-              onClick={handleInstallPwa}
-              className="btn-crimson w-full py-2.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer"
+          <div className="flex flex-col sm:flex-row gap-2 pt-1">
+            <a
+              href="https://github.com/maulnaaibra/philia-tracker/releases/latest/download/PhiliaTracker-0.1.0.apk"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="db-btn-secondary flex-1"
             >
-              <Download className="w-4 h-4" />
-              Install sebagai Aplikasi (PWA)
-            </button>
-          ) : (
-            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 text-xs text-slate-600 leading-relaxed">
-              <strong className="text-slate-900">Tips Install di HP:</strong> Di
-              Chrome Android ketuk menu <strong>⋮ → Install app</strong>, atau
-              di Safari iOS ketuk <strong>Share → Add to Home Screen</strong>{' '}
-              agar Philia Tracker tampil full-screen seperti aplikasi native.
-            </div>
+              <Download className="w-3.5 h-3.5" strokeWidth={1.5} />
+              Unduh APK Android (opsional)
+            </a>
+
+            {installPrompt && (
+              <button
+                type="button"
+                onClick={handleInstallPwa}
+                className="db-btn-secondary flex-1"
+              >
+                <Download className="w-3.5 h-3.5" strokeWidth={1.5} />
+                Install sebagai PWA
+              </button>
+            )}
+          </div>
+
+          {!installPrompt && (
+            <p className="db-faint leading-relaxed">
+              Tips install: di Chrome Android ketuk ⋮ → Install app, atau di Safari iOS ketuk Share → Add to Home Screen.
+            </p>
           )}
-        </div>
+        </section>
       </div>
     </div>
   );

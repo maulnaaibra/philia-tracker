@@ -21,7 +21,6 @@ import {
   Share2,
   Sparkles,
   Trash2,
-  Trophy,
   Upload,
   Users,
   X,
@@ -2487,51 +2486,58 @@ export const ProfileDashboardSection: React.FC<
           )}
         </div>
 
-        <div
-          className={`${
-            embedded ? '' : 'lg:col-span-5'
-          } card-pro p-5 space-y-4`}
+        <section
+          className={`${embedded ? '' : 'lg:col-span-5'} db-section space-y-3`}
         >
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Trophy className="w-4 h-4 text-rose-600" />
-              <h3 className="font-extrabold text-slate-900 text-sm">
-                {t('profile.badges')}
-              </h3>
-            </div>
-            <span className="text-xs font-mono text-slate-500">
-              {unlockedBadges.length} Badge
+          <div className="flex items-baseline justify-between gap-2">
+            <h3 className="db-section-title">{t('profile.badges')}</h3>
+            <span className="db-muted tabular-nums">
+              {unlockedBadges.length} badge
             </span>
           </div>
 
           {unlockedBadges.length === 0 ? (
-            <div className="p-8 text-center text-xs text-slate-400 bg-slate-50 rounded-xl border border-slate-200/70">
-              {t('profile.noBadges')}
+            <div className="db-ledger-list py-8 text-center">
+              <p className="db-muted">{t('profile.noBadges')}</p>
             </div>
           ) : (
-            <div className="space-y-2.5">
-              {unlockedBadges.map((badge) => (
-                <div
-                  key={badge.id}
-                  className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex items-start justify-between gap-3"
-                >
-                  <div className="space-y-0.5">
-                    <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                      {badge.title}
+            <div className="db-ledger-list">
+              {unlockedBadges.map((badge) => {
+                const tierLabel = badge.rarity
+                  ? badge.rarity.charAt(0).toUpperCase() +
+                    badge.rarity.slice(1).toLowerCase()
+                  : '';
+                return (
+                  <div key={badge.id} className="db-ledger-item">
+                    <div className="db-ledger-row items-start">
+                      <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                        <CheckCircle2
+                          className="w-4 h-4 shrink-0 mt-0.5"
+                          strokeWidth={1.5}
+                          style={{ color: 'var(--db-status-ok)' }}
+                        />
+                        <div className="min-w-0 space-y-0.5">
+                          <div
+                            className="text-xs sm:text-sm font-semibold"
+                            style={{ color: 'var(--db-ink)' }}
+                          >
+                            {badge.title}
+                          </div>
+                          <p className="db-muted leading-snug">
+                            {badge.description}
+                          </p>
+                        </div>
+                      </div>
+                      <span className="db-faint shrink-0 pt-0.5">
+                        {tierLabel}
+                      </span>
                     </div>
-                    <p className="text-[11px] text-slate-500">
-                      {badge.description}
-                    </p>
                   </div>
-                  <span className="px-2 py-0.5 rounded-full bg-rose-50 border border-rose-200 text-[10px] font-bold uppercase text-rose-700 shrink-0">
-                    {badge.rarity}
-                  </span>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
-        </div>
+        </section>
       </div>
 
       {/* Annual Activity Heatmap if full logs available */}

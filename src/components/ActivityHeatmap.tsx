@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import type { ImmersionLog } from '../types';
-import { getLocalDateString } from '../utils/stats';
-import { ACTIVE_DAY_MIN_MINUTES } from '../utils/stats';
+import { ACTIVE_DAY_MIN_MINUTES, getLocalDateString } from '../utils/stats';
 
 interface ActivityHeatmapProps {
   logs: ImmersionLog[];
@@ -13,6 +12,21 @@ interface DayCell {
   minutes: number;
   sessions: number;
   monthLabel: string | null;
+}
+
+function getIntensityStyle(mins: number, dailyGoal: number): React.CSSProperties {
+  if (mins === 0) {
+    return {
+      backgroundColor: 'var(--db-surface-subtle)',
+      border: '1px solid var(--db-border)',
+    };
+  }
+  const ratio = mins / Math.max(1, dailyGoal);
+  const pct = ratio < 0.35 ? 24 : ratio < 0.7 ? 48 : ratio < 1 ? 74 : 100;
+  return {
+    backgroundColor: `color-mix(in oklab, var(--db-accent) ${pct}%, var(--db-surface-subtle))`,
+    border: '1px solid transparent',
+  };
 }
 
 export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = ({
@@ -92,40 +106,34 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = ({
     };
   }, [logs]);
 
-  const getIntensityClass = (mins: number) => {
-    if (mins === 0) return 'bg-slate-100 hover:bg-slate-200';
-    const ratio = mins / Math.max(1, dailyGoal);
-    if (ratio < 0.35) return 'bg-rose-100 border border-rose-200';
-    if (ratio < 0.7) return 'bg-rose-300 border border-rose-400';
-    if (ratio < 1) return 'bg-rose-500 border border-rose-600';
-    return 'bg-rose-700 border border-rose-800 shadow-xs';
-  };
-
   return (
-    <div className="card-pro p-5">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+    <section className="db-section space-y-4">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
         <div>
-          <h3 className="font-semibold text-slate-900">Aktivitas Tahunan</h3>
-          <p className="text-xs text-slate-500 mt-0.5">
-            {activeDays} hari aktif • {totalHours.toFixed(1)} jam dalam 364 hari
-            terakhir
+          <h3 className="db-section-title">Aktivitas tahunan</h3>
+          <p className="db-muted mt-0.5 tabular-nums">
+            {activeDays} hari aktif · {totalHours.toFixed(1).replace('.', ',')} jam dalam 364 hari terakhir
           </p>
         </div>
 
         <div className="flex items-center gap-3 flex-wrap">
           {selectedDay && (
-            <span className="text-xs px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 text-slate-700 font-mono">
-              {selectedDay.dateStr}: {selectedDay.minutes}m ({selectedDay.sessions}{' '}
-              sesi)
+            <span className="db-muted tabular-nums">
+              <strong style={{ color: 'var(--db-ink)' }}>
+                {selectedDay.dateStr}
+              </strong>
+              : {selectedDay.minutes} mnt · {selectedDay.sessions} sesi
             </span>
           )}
-          <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
+          <div className="flex items-center gap-1 text-[11px]" style={{ color: 'var(--db-ink-faint)' }}>
             <span>Kurang</span>
-            <span className="w-3 h-3 rounded-[3px] bg-slate-100 border border-slate-200" />
-            <span className="w-3 h-3 rounded-[3px] bg-rose-100 border border-rose-200" />
-            <span className="w-3 h-3 rounded-[3px] bg-rose-300" />
-            <span className="w-3 h-3 rounded-[3px] bg-rose-500" />
-            <span className="w-3 h-3 rounded-[3px] bg-rose-700" />
+            {[0, 0.2, 0.5, 0.8, 1.2].map((r, i) => (
+              <span
+                key={i}
+                className="w-3 h-3 rounded-[2px]"
+                style={getIntensityStyle(r * 60, 60)}
+              />
+            ))}
             <span>Target</span>
           </div>
         </div>
@@ -133,7 +141,7 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = ({
 
       <div className="overflow-x-auto pb-1">
         <div className="inline-flex flex-col gap-1 min-w-max">
-          <div className="flex gap-1 pl-7 text-[10px] text-slate-500 h-4">
+          <div className="flex gap-1 pl-7 text-[10px] h-4" style={{ color: 'var(--db-ink-faint)' }}>
             {weekMonthLabels.map((label, idx) => (
               <div key={idx} className="w-3.5 shrink-0 whitespace-nowrap">
                 {label ?? ''}
@@ -142,14 +150,14 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = ({
           </div>
 
           <div className="flex gap-2">
-            <div className="grid grid-rows-7 gap-1 text-[10px] text-slate-400 pr-1">
-              <span className="h-3.5 leading-[14px]"></span>
+            <div className="grid grid-rows-7 gap-1 text-[10px] pr-1" style={{ color: 'var(--db-ink-faint)' }}>
+              <span className="h-3.5 leading-[14px]" />
               <span className="h-3.5 leading-[14px]">Sen</span>
-              <span className="h-3.5 leading-[14px]"></span>
+              <span className="h-3.5 leading-[14px]" />
               <span className="h-3.5 leading-[14px]">Rab</span>
-              <span className="h-3.5 leading-[14px]"></span>
+              <span className="h-3.5 leading-[14px]" />
               <span className="h-3.5 leading-[14px]">Jum</span>
-              <span className="h-3.5 leading-[14px]"></span>
+              <span className="h-3.5 leading-[14px]" />
             </div>
 
             <div className="flex gap-1">
@@ -162,9 +170,8 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = ({
                       onClick={() => setSelectedDay(day)}
                       onMouseEnter={() => setSelectedDay(day)}
                       title={`${day.dateStr}: ${day.minutes} menit (${day.sessions} sesi)`}
-                      className={`w-3.5 h-3.5 rounded-[3px] transition-all cursor-pointer ${getIntensityClass(
-                        day.minutes
-                      )}`}
+                      style={getIntensityStyle(day.minutes, dailyGoal)}
+                      className="w-3.5 h-3.5 rounded-[2px] cursor-pointer hover:opacity-80 transition-opacity"
                     />
                   ))}
                 </div>
@@ -173,6 +180,6 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = ({
           </div>
         </div>
       </div>
-    </div>
+    </section>
   );
 };

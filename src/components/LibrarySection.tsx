@@ -26,7 +26,6 @@ import {
   FileUp,
   FolderInput,
   Gauge,
-  History,
   LayoutGrid,
   Library,
   List,
@@ -2326,41 +2325,29 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
             data-testid="library-reading-history"
             className="pt-2 space-y-3"
           >
-            <div className="flex items-center justify-between gap-2 px-0.5">
-              <div className="flex items-center gap-2">
-                <History className="w-4 h-4 text-sky-400 shrink-0" />
-                <h3 className="text-sm font-extrabold text-slate-900 app-canvas-title">
-                  Riwayat Terakhir Baca
-                </h3>
-                <span className="px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-400 text-[10px] font-mono font-bold">
-                  {recentReadBooks.length}
+            <div className="flex items-baseline justify-between gap-2">
+              <div className="flex items-baseline gap-2">
+                <h3 className="db-section-title">Riwayat terakhir baca</h3>
+                <span className="db-muted tabular-nums">
+                  {recentReadBooks.length} novel
                 </span>
               </div>
               {recentReadingLogs.length > 0 && (
                 <button
                   type="button"
                   onClick={() => setSubTab('stats')}
-                  className="text-[11px] font-bold text-sky-400 hover:underline cursor-pointer shrink-0"
+                  className="db-btn-text shrink-0"
                 >
-                  Lihat Statistik →
+                  Lihat statistik →
                 </button>
               )}
             </div>
 
-            <div
-              className={`grid gap-3.5 ${
-                recentReadBooks.length > 0 && recentReadingLogs.length > 0
-                  ? 'grid-cols-1 lg:grid-cols-2'
-                  : 'grid-cols-1'
-              }`}
-            >
+            <div className="grid gap-8 grid-cols-1 lg:grid-cols-2">
               {recentReadBooks.length > 0 && (
-                <div className="card-pro p-3.5 space-y-2.5">
-                  <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
-                    <BookOpen className="w-3.5 h-3.5 text-sky-400" />
-                    <span>Novel Terakhir Dibuka</span>
-                  </div>
-                  <div className="divide-y divide-current/8">
+                <div className="space-y-2.5">
+                  <div className="db-label">Novel terakhir dibuka</div>
+                  <div className="db-ledger-list">
                     {recentReadBooks.map((sb) => {
                       const pct = computeBookProgressPct(sb);
                       const completed = isNovelBookCompleted(sb);
@@ -2368,89 +2355,74 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                         bookTrailMap.get(sb.storageKey) ??
                         resolveBookReadingTrail(sb, allReadingLogs);
                       const allDates = trail.allDateKeys;
-                      const displayedDates =
-                        allDates.length <= 5
-                          ? allDates
-                          : [allDates[0], ...allDates.slice(-4)];
-                      const hiddenCount = Math.max(
-                        0,
-                        allDates.length - displayedDates.length
-                      );
                       return (
-                        <button
-                          key={`hist-${sb.storageKey}`}
-                          type="button"
-                          onClick={() => handleOpenBook(sb)}
-                          className="w-full py-2.5 first:pt-1 last:pb-1 flex items-start gap-3 text-left group cursor-pointer hover:bg-sky-500/5 rounded-xl px-1.5 -mx-1.5 transition"
-                        >
-                          <div className="w-9 h-12 rounded-lg overflow-hidden border border-white/10 shrink-0 bg-slate-900/50 mt-0.5">
-                            {sb.coverDataUrl ? (
-                              <img
-                                src={sb.coverDataUrl}
-                                alt={sb.title}
-                                className="w-full h-full object-cover"
-                              />
-                            ) : (
-                              <MediaCover
-                                title={sb.title}
-                                category="light_novel"
-                                className="w-full h-full"
-                              />
-                            )}
-                          </div>
-                          <div className="min-w-0 flex-1 space-y-1">
-                            <div className="flex items-start justify-between gap-2">
-                              <div className="text-xs font-bold truncate text-slate-900 group-hover:text-sky-400 transition-colors">
-                                {sb.title}
+                        <div key={`hist-${sb.storageKey}`} className="db-ledger-item">
+                          <button
+                            type="button"
+                            onClick={() => handleOpenBook(sb)}
+                            className="db-ledger-row w-full text-left cursor-pointer items-start"
+                          >
+                            <div className="flex items-start gap-3 min-w-0 flex-1">
+                              <div
+                                className="w-9 h-12 rounded-[6px] overflow-hidden shrink-0 mt-0.5"
+                                style={{
+                                  backgroundColor: 'var(--db-surface-subtle)',
+                                  border: '1px solid var(--db-border)',
+                                }}
+                              >
+                                {sb.coverDataUrl ? (
+                                  <img
+                                    src={sb.coverDataUrl}
+                                    alt={sb.title}
+                                    className="w-full h-full object-cover"
+                                  />
+                                ) : (
+                                  <MediaCover
+                                    title={sb.title}
+                                    category="light_novel"
+                                    className="w-full h-full"
+                                  />
+                                )}
                               </div>
+                              <div className="min-w-0 flex-1 space-y-0.5">
+                                <div
+                                  className="text-xs sm:text-sm font-semibold truncate"
+                                  style={{ color: 'var(--db-ink)' }}
+                                >
+                                  {sb.title}
+                                </div>
+                                <div className="db-muted truncate">
+                                  {formatCheckpointParts(sb)}
+                                </div>
+                                <div className="db-faint tabular-nums flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                                  <span>Mulai {formatShortDateId(trail.firstDateKey)}</span>
+                                  <span>·</span>
+                                  <span>{allDates.length} hari baca</span>
+                                  {trail.totalLogMinutes > 0 && (
+                                    <>
+                                      <span>·</span>
+                                      <span>{formatMinutesCompactId(trail.totalLogMinutes)}</span>
+                                    </>
+                                  )}
+                                  <span>·</span>
+                                  <span>Terakhir {formatRelativeTimeId(sb.updatedAt)}</span>
+                                </div>
+                              </div>
+                            </div>
+                            <div className="shrink-0 text-right tabular-nums pt-0.5">
                               {completed ? (
-                                <span className="px-1.5 py-0.5 rounded-md bg-emerald-500/20 text-emerald-400 border border-emerald-400/35 text-[10px] font-mono font-extrabold inline-flex items-center gap-1 leading-none shrink-0">
-                                  <Check className="w-2.5 h-2.5 stroke-[3]" />
+                                <span className="inline-flex items-center gap-1.5 text-xs" style={{ color: 'var(--db-ink)' }}>
+                                  <span className="db-status-dot" />
                                   <span>Tamat</span>
                                 </span>
                               ) : (
-                                <span className="px-1.5 py-0.5 rounded-md bg-sky-500/15 text-sky-400 text-[10px] font-mono font-extrabold leading-none shrink-0">
+                                <span className="text-xs font-semibold" style={{ color: 'var(--db-ink)' }}>
                                   {pct}%
                                 </span>
                               )}
                             </div>
-                            <div className="text-[10px] text-slate-500 truncate">
-                              {formatCheckpointParts(sb)}
-                            </div>
-                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-slate-500">
-                              <span className="inline-flex items-center gap-1 font-medium">
-                                <Calendar className="w-2.5 h-2.5 text-sky-400 shrink-0" />
-                                <span>
-                                  Mulai baca: {formatShortDateId(trail.firstDateKey)}
-                                </span>
-                              </span>
-                              <span className="opacity-50">→</span>
-                              <span className="font-mono">
-                                Terakhir: {formatRelativeTimeId(sb.updatedAt)}
-                              </span>
-                              <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 text-[9px] font-mono font-bold leading-none">
-                                {allDates.length} hari baca
-                                {trail.totalLogMinutes > 0
-                                  ? ` • ${formatMinutesCompactId(trail.totalLogMinutes)}`
-                                  : ''}
-                              </span>
-                            </div>
-                            <div className="flex flex-wrap items-center gap-1 pt-0.5">
-                              {displayedDates.map((dk, di) => (
-                                <React.Fragment key={`${sb.storageKey}-${dk}`}>
-                                  {di === 1 && hiddenCount > 0 && (
-                                    <span className="px-1.5 py-0.5 rounded-md bg-current/8 text-[9px] font-mono opacity-70 leading-none">
-                                      +{hiddenCount}
-                                    </span>
-                                  )}
-                                  <span className="px-1.5 py-0.5 rounded-md bg-sky-500/10 border border-sky-400/20 text-[9px] font-mono text-sky-300 leading-none">
-                                    {formatCompactDayMonthId(dk)}
-                                  </span>
-                                </React.Fragment>
-                              ))}
-                            </div>
-                          </div>
-                        </button>
+                          </button>
+                        </div>
                       );
                     })}
                   </div>
@@ -2458,34 +2430,37 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
               )}
 
               {recentReadingLogs.length > 0 && (
-                <div className="card-pro p-3.5 space-y-2.5">
-                  <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
-                    <Clock className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>Sesi Baca Tercatat</span>
-                  </div>
-                  <div className="divide-y divide-current/8">
+                <div className="space-y-2.5">
+                  <div className="db-label">Sesi baca tercatat</div>
+                  <div className="db-ledger-list">
                     {recentReadingLogs.map((log) => (
-                      <div
-                        key={`rlog-${log.id}`}
-                        className="py-2 first:pt-0.5 last:pb-0.5 flex items-center justify-between gap-3 px-1"
-                      >
-                        <div className="min-w-0 flex-1 space-y-0.5">
-                          <div className="text-xs font-bold truncate text-slate-900">
-                            {log.title}
+                      <div key={`rlog-${log.id}`} className="db-ledger-item">
+                        <div className="db-ledger-row items-center py-2.5">
+                          <div className="min-w-0 flex-1 space-y-0.5">
+                            <div
+                              className="text-xs sm:text-sm font-semibold truncate"
+                              style={{ color: 'var(--db-ink)' }}
+                            >
+                              {log.title}
+                            </div>
+                            <div className="db-faint tabular-nums">
+                              {log.logged_date}
+                            </div>
                           </div>
-                          <div className="text-[10px] font-mono text-slate-500">
-                            {log.logged_date}
-                          </div>
-                        </div>
-                        <div className="flex flex-col items-end gap-0.5 shrink-0">
-                          <span className="px-1.5 py-0.5 rounded-md bg-emerald-500/15 text-emerald-400 text-[10px] font-mono font-extrabold leading-none">
-                            {Math.round(log.duration_minutes || 0)} mnt
-                          </span>
-                          {(log.characters_read ?? 0) > 0 && (
-                            <span className="text-[10px] font-mono text-slate-500">
-                              {Number(log.characters_read).toLocaleString('id-ID')} huruf
+                          <div className="shrink-0 text-right tabular-nums text-xs">
+                            <span
+                              className="font-semibold"
+                              style={{ color: 'var(--db-ink)' }}
+                            >
+                              {Math.round(log.duration_minutes || 0)} mnt
                             </span>
-                          )}
+                            {(log.characters_read ?? 0) > 0 && (
+                              <span className="db-muted">
+                                {' · '}
+                                {Number(log.characters_read).toLocaleString('id-ID')} huruf
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </div>
                     ))}

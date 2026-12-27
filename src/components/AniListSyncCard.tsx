@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Link2, RefreshCw, Sparkles } from 'lucide-react';
+import { Link2, RefreshCw } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { supabase } from '../lib/supabase';
 import {
@@ -134,21 +134,16 @@ export const AniListSyncCard: React.FC<AniListSyncCardProps> = ({
   const connected = Boolean(username);
 
   return (
-    <div className="card-pro p-4 space-y-3">
-      <div className="flex items-center justify-between gap-3 flex-wrap">
-        <div className="flex items-center gap-2">
-          <Sparkles className="w-4 h-4 text-sky-600" />
-          <h3 className="font-extrabold text-slate-900 text-sm">
-            Auto-Log AniList
-          </h3>
+    <section className="db-section space-y-3">
+      <div className="flex items-baseline justify-between gap-3 flex-wrap">
+        <div className="flex items-baseline gap-2 flex-wrap">
+          <h3 className="db-section-title">Auto-Log AniList</h3>
           {connected && (
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200">
-              @{username}
-            </span>
+            <span className="db-muted">· @{username}</span>
           )}
         </div>
-        <span className="text-[11px] text-slate-500">
-          Episode yang kamu tandai di AniList otomatis jadi log
+        <span className="db-muted">
+          Episode yang ditandai di AniList otomatis tercatat
         </span>
       </div>
 
@@ -157,45 +152,49 @@ export const AniListSyncCard: React.FC<AniListSyncCardProps> = ({
           value={username}
           onChange={(e) => setUsername(e.target.value)}
           placeholder="Username AniList (mis. ibrauhuy)"
-          className="flex-1 min-w-0 px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-sky-500 focus:bg-white"
+          className="db-input flex-1 min-w-0"
         />
         <button
           type="button"
           disabled={busy || !username.trim()}
           onClick={() => void runSync(username)}
-          className="px-3.5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 disabled:opacity-60 cursor-pointer"
+          className="db-btn-secondary shrink-0"
         >
           {busy ? (
             <RefreshCw className="w-3.5 h-3.5 animate-spin" />
           ) : (
             <Link2 className="w-3.5 h-3.5" />
           )}
-          {connected ? 'Sync Sekarang' : 'Hubungkan'}
+          <span>{connected ? 'Sync sekarang' : 'Hubungkan'}</span>
         </button>
       </div>
 
-      <div className="text-[11px] text-slate-500 flex flex-wrap items-center gap-x-3 gap-y-1">
+      <div className="db-muted tabular-nums flex flex-wrap items-center gap-x-2 gap-y-1">
         <span>
           {entries.length > 0
             ? `${entries.length} anime terbaca`
             : 'Belum ada data'}
         </span>
         {createdCount > 0 && (
-          <span className="text-emerald-600 font-semibold">
-            +{createdCount} log episode
-          </span>
+          <>
+            <span>·</span>
+            <span className="db-delta-pos">+{createdCount} log episode</span>
+          </>
         )}
         {lastSync && (
-          <span className="font-mono">
-            sync terakhir{' '}
-            {new Date(lastSync).toLocaleTimeString('id-ID', {
-              hour: '2-digit',
-              minute: '2-digit',
-            })}
-          </span>
+          <>
+            <span>·</span>
+            <span>
+              Sync terakhir{' '}
+              {new Date(lastSync).toLocaleTimeString('id-ID', {
+                hour: '2-digit',
+                minute: '2-digit',
+              })}
+            </span>
+          </>
         )}
-        <span>auto tiap 5 menit</span>
+        <span>· auto tiap 5 menit</span>
       </div>
-    </div>
+    </section>
   );
 };

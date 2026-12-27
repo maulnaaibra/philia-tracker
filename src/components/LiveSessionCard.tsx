@@ -6,12 +6,10 @@ import {
   Play,
   Plus,
   Save,
-  Sparkles,
   Square,
   Timer,
   Trash2,
   Type,
-  Zap,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { AppIcon } from './AppIcon';
@@ -552,38 +550,36 @@ export const LiveSessionCard: React.FC<LiveSessionCardProps> = ({
     });
 
     return (
-      <div className="card-pro p-5 space-y-3 border-rose-200/90">
+      <section className="db-panel space-y-3.5">
         <div className="flex items-start justify-between gap-3 flex-wrap">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
+          <div className="min-w-0 space-y-1">
+            <div className="flex items-center gap-2 flex-wrap db-muted tabular-nums">
               <span
-                className={`w-2.5 h-2.5 rounded-full ${
-                  session.paused ? 'bg-amber-500' : 'bg-rose-500 animate-pulse'
-                }`}
+                className="db-status-dot"
+                data-tone={session.paused ? 'warn' : 'accent'}
               />
-              <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-700">
-                {session.paused ? 'Sesi Dijeda' : 'Sesi Sedang Berjalan'}
+              <span style={{ color: 'var(--db-ink)', fontWeight: 600 }}>
+                {session.paused ? 'Sesi dijeda' : 'Sesi sedang berjalan'}
               </span>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200">
-                {CATEGORY_META[session.category]?.label ?? session.category}
-              </span>
+              <span>· {CATEGORY_META[session.category]?.label ?? session.category}</span>
               {session.episode > 0 && (
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
-                  {CHAPTER_CATEGORIES.has(String(session.category))
+                <span>
+                  · {CHAPTER_CATEGORIES.has(String(session.category))
                     ? 'Chapter'
                     : 'Episode'}{' '}
                   {session.episode}
                 </span>
               )}
-              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
-                +{previewXp} EXP
-              </span>
+              <span>· +{previewXp} EXP</span>
             </div>
-            <div className="text-sm font-bold text-slate-900 mt-1 truncate">
+            <div
+              className="text-sm font-semibold truncate"
+              style={{ color: 'var(--db-ink)' }}
+            >
               {session.title}
             </div>
 
-            <div className="mt-1.5">
+            <div className="pt-0.5">
               <TagSelector
                 compact
                 selected={session.tags ?? []}
@@ -594,39 +590,34 @@ export const LiveSessionCard: React.FC<LiveSessionCardProps> = ({
           </div>
 
           <div className="text-right">
-            <div
-              className={`text-3xl sm:text-4xl font-mono font-extrabold tabular-nums tracking-tight ${
-                session.paused ? 'text-amber-600' : 'text-rose-600'
-              }`}
-            >
+            <div className="db-metric-lg tabular-nums">
               {formatClock(elapsedSec)}
             </div>
-            <div className="text-[11px] text-slate-500 font-mono">
-              {minutes} menit tercatat otomatis
+            <div className="db-muted tabular-nums">
+              {minutes} menit tercatat
             </div>
           </div>
         </div>
 
         {isReading && (
-          <div className="p-3 rounded-xl bg-sky-50/70 border border-sky-200/80 space-y-2">
-            <div className="flex items-center justify-between gap-2 flex-wrap text-xs">
-              <div className="flex items-center gap-3 flex-wrap font-mono">
-                <span className="inline-flex items-center gap-1 font-bold text-sky-900">
-                  <Type className="w-3.5 h-3.5 text-sky-600" />
+          <div
+            className="pt-3 space-y-2.5"
+            style={{ borderTop: '1px solid var(--db-border)' }}
+          >
+            <div className="flex items-center justify-between gap-2 flex-wrap text-xs tabular-nums">
+              <div className="flex items-center gap-2 flex-wrap db-muted">
+                <span className="inline-flex items-center gap-1" style={{ color: 'var(--db-ink)', fontWeight: 600 }}>
+                  <Type className="w-3.5 h-3.5" style={{ color: 'var(--db-ink-muted)' }} />
                   {chars.toLocaleString('id-ID')} kar
                 </span>
-                <span className="text-slate-700">
-                  ~{words.toLocaleString('id-ID')} kata
-                </span>
+                <span>· ~{words.toLocaleString('id-ID')} kata</span>
                 {charsPerHour > 0 && (
-                  <span className="text-rose-600 font-bold">
-                    {charsPerHour.toLocaleString('id-ID')} kar/jam
-                  </span>
+                  <span>· {charsPerHour.toLocaleString('id-ID')} kar/jam</span>
                 )}
               </div>
 
               <div className="flex items-center gap-1.5">
-                <span className="text-[11px] font-bold text-slate-600">Hal:</span>
+                <span className="db-muted">Hal:</span>
                 <button
                   type="button"
                   onClick={() =>
@@ -634,11 +625,15 @@ export const LiveSessionCard: React.FC<LiveSessionCardProps> = ({
                       p ? { ...p, pagesRead: Math.max(0, (p.pagesRead ?? 0) - 1) } : p
                     )
                   }
-                  className="w-6 h-6 rounded-md bg-white border border-slate-200 flex items-center justify-center text-slate-700 cursor-pointer"
+                  className="db-icon-btn w-6 h-6"
+                  style={{ border: '1px solid var(--db-border)' }}
                 >
                   <Minus className="w-3 h-3" />
                 </button>
-                <span className="font-mono font-bold text-xs min-w-[2ch] text-center">
+                <span
+                  className="text-xs font-semibold min-w-[2ch] text-center tabular-nums"
+                  style={{ color: 'var(--db-ink)' }}
+                >
                   {pages}
                 </span>
                 <button
@@ -648,7 +643,8 @@ export const LiveSessionCard: React.FC<LiveSessionCardProps> = ({
                       p ? { ...p, pagesRead: (p.pagesRead ?? 0) + 1 } : p
                     )
                   }
-                  className="w-6 h-6 rounded-md bg-white border border-slate-200 flex items-center justify-center text-slate-700 cursor-pointer"
+                  className="db-icon-btn w-6 h-6"
+                  style={{ border: '1px solid var(--db-border)' }}
                 >
                   <Plus className="w-3 h-3" />
                 </button>
@@ -659,25 +655,18 @@ export const LiveSessionCard: React.FC<LiveSessionCardProps> = ({
               <input
                 value={snippetDraft}
                 onChange={(e) => setSnippetDraft(e.target.value)}
-                placeholder="Tempel teks Jepang / balon manga di sini untuk hitung karakter + kata..."
-                className="flex-1 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-japanese focus:outline-none focus:border-rose-500"
+                placeholder="Tempel teks Jepang / balon manga untuk hitung karakter..."
+                className="db-input flex-1 min-w-0 font-japanese"
               />
-              <button
-                type="submit"
-                className="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-[11px] font-bold cursor-pointer shrink-0"
-              >
+              <button type="submit" className="db-btn-secondary shrink-0">
                 + Hitung
               </button>
             </form>
           </div>
         )}
 
-        <div className="flex items-center gap-2 flex-wrap">
-          <button
-            type="button"
-            onClick={togglePause}
-            className="px-3 py-2 rounded-xl bg-white border border-slate-200 hover:border-amber-300 text-xs font-bold text-slate-800 inline-flex items-center gap-1.5 cursor-pointer"
-          >
+        <div className="flex items-center gap-2 flex-wrap pt-1">
+          <button type="button" onClick={togglePause} className="db-btn-secondary">
             {session.paused ? (
               <>
                 <Play className="w-3.5 h-3.5" /> Lanjutkan
@@ -693,85 +682,90 @@ export const LiveSessionCard: React.FC<LiveSessionCardProps> = ({
             type="button"
             disabled={busy}
             onClick={() => void finishSession()}
-            className="btn-crimson px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+            className="db-btn-secondary"
           >
-            <Square className="w-3.5 h-3.5" /> Selesai &amp; Simpan
+            <Square className="w-3.5 h-3.5" /> Selesai &amp; simpan
           </button>
 
           <button
             type="button"
             disabled={busy}
             onClick={() => void cancelSession()}
-            className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-red-50 hover:text-red-600 text-xs font-bold text-slate-600 inline-flex items-center gap-1.5 cursor-pointer"
+            className="db-btn-text px-2"
           >
             <Trash2 className="w-3.5 h-3.5" /> Batalkan
           </button>
 
-          <span className="text-[11px] text-slate-500 ml-auto">
-            Disimpan ke log setiap 1 menit
+          <span className="db-faint ml-auto">
+            Disimpan otomatis tiap 1 menit
           </span>
         </div>
-      </div>
+      </section>
     );
   }
 
   return (
-    <div className="card-pro p-5 space-y-3.5">
-      {/* Live Auto-Detected Browser / PC Tracking Banner */}
+    <section className="db-panel space-y-4">
+      {/* Live Auto-Detected Browser / PC Tracking Strip */}
       {autoStrip && (
         <div
           data-testid="live-autodetect-strip"
-          className="p-3.5 rounded-xl bg-emerald-50/85 border border-emerald-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          className="p-3 rounded-[6px] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          style={{
+            backgroundColor: 'var(--db-surface-subtle)',
+            border: '1px solid var(--db-border)',
+          }}
         >
           <div className="flex items-center gap-3 min-w-0">
             <AppIcon
               processName={autoStrip.processName}
               title={autoStrip.siteLabel || autoStrip.title}
-              sizeClass="w-10 h-10"
-              roundedClass="rounded-xl"
+              sizeClass="w-8 h-8"
+              roundedClass="rounded-[6px]"
             />
             <div className="min-w-0">
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800">
+              <div className="flex items-center gap-1.5 flex-wrap db-muted">
+                <span className="db-status-dot" />
+                <span style={{ color: 'var(--db-ink)', fontWeight: 600 }}>
                   {autoStrip.badgeLabel}
                 </span>
-                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-white/80 border border-emerald-200 text-emerald-700">
-                  {CATEGORY_META[autoStrip.category as ImmersionCategory]?.shortLabel ??
+                <span>
+                  · {CATEGORY_META[autoStrip.category as ImmersionCategory]?.shortLabel ??
                     autoStrip.category}
                 </span>
-                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-900 text-white">
-                  {autoStrip.siteLabel}
-                </span>
+                <span>· {autoStrip.siteLabel}</span>
               </div>
-              <div className="text-sm font-extrabold text-slate-900 truncate mt-0.5">
+              <div
+                className="text-sm font-semibold truncate mt-0.5"
+                style={{ color: 'var(--db-ink)' }}
+              >
                 {autoStrip.title}
               </div>
               {(autoStrip.chars > 0 || autoStrip.words > 0 || autoStrip.pages > 0) && (
-                <div className="text-[11px] font-mono text-sky-800 font-semibold mt-0.5">
+                <div className="db-muted tabular-nums mt-0.5">
                   {autoStrip.chars > 0 &&
                     `${autoStrip.chars.toLocaleString('id-ID')} kar`}
-                  {autoStrip.chars > 0 && autoStrip.words > 0 && ' • '}
+                  {autoStrip.chars > 0 && autoStrip.words > 0 && ' · '}
                   {autoStrip.words > 0 &&
                     `${autoStrip.words.toLocaleString('id-ID')} kata`}
-                  {autoStrip.pages > 0 && ` • Hal ${autoStrip.pages}`}
+                  {autoStrip.pages > 0 && ` · Hal ${autoStrip.pages}`}
                 </div>
               )}
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0 self-end sm:self-center">
-            <span className="text-xl font-mono font-extrabold text-emerald-700 tabular-nums">
+          <div className="flex items-center gap-3 shrink-0 self-end sm:self-center">
+            <span className="db-metric-md tabular-nums">
               {formatClock(autoStrip.seconds)}
             </span>
             <button
               type="button"
               disabled={autoBusy}
               onClick={() => void handleFlushAutoLive()}
-              className="btn-crimson px-3 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-60"
+              className="db-btn-secondary"
             >
               <Save className="w-3.5 h-3.5" />
-              Simpan ke Log
+              Simpan ke log
             </button>
           </div>
         </div>
@@ -779,9 +773,9 @@ export const LiveSessionCard: React.FC<LiveSessionCardProps> = ({
 
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-2">
-          <Timer className="w-4 h-4 text-rose-600" />
-          <h3 className="font-extrabold text-slate-900 text-sm">
-            Mulai Live Session (Timer &amp; Deteksi Otomatis)
+          <Timer className="w-4 h-4" strokeWidth={1.5} style={{ color: 'var(--db-ink-muted)' }} />
+          <h3 className="text-sm font-semibold" style={{ color: 'var(--db-ink)' }}>
+            Live session
           </h3>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
@@ -789,36 +783,34 @@ export const LiveSessionCard: React.FC<LiveSessionCardProps> = ({
             <button
               type="button"
               onClick={onOpenTexthooker}
-              className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-rose-50 border border-slate-200 hover:border-rose-300 text-[11px] font-bold text-slate-700 hover:text-rose-700 inline-flex items-center gap-1 cursor-pointer"
+              className="db-btn-text"
             >
-              <BookOpen className="w-3 h-3" />
-              Texthooker / OCR Live
+              <BookOpen className="w-3.5 h-3.5" strokeWidth={1.5} />
+              Texthooker / OCR
             </button>
           )}
           {!autoStrip && onOpenDevices && (
             <button
               type="button"
               onClick={onOpenDevices}
-              className="text-[11px] text-slate-500 hover:text-rose-600 inline-flex items-center gap-1 cursor-pointer"
+              className="db-btn-text"
             >
-              <Sparkles className="w-3 h-3 text-amber-500" />
-              Pasang Ekstensi untuk Auto-Track
+              Pasang ekstensi auto-track
             </button>
           )}
           {autoStrip && (
-            <span className="text-[11px] text-slate-500 inline-flex items-center gap-1">
-              <Zap className="w-3 h-3 text-amber-500" />
+            <span className="db-muted">
               Menit, kata &amp; episode dihitung otomatis
             </span>
           )}
         </div>
       </div>
 
-      <div className="flex items-start gap-2.5">
+      <div className="flex items-start gap-3">
         <MediaCover
           title={draftTitle || 'Katalog'}
           category={draftCategory}
-          className="w-14 h-20 rounded-xl shrink-0 border border-slate-200"
+          className="w-12 h-16 rounded-[6px] shrink-0"
         />
         <div className="flex-1 min-w-0 space-y-2">
           <input
@@ -826,7 +818,7 @@ export const LiveSessionCard: React.FC<LiveSessionCardProps> = ({
             value={draftTitle}
             onChange={(e) => handleTitleChange(e.target.value)}
             placeholder="Judul media..."
-            className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-rose-500 focus:bg-white text-ellipsis"
+            className="db-input w-full text-ellipsis"
           />
           <datalist id="philia-live-title-suggestions">
             {titleSuggestions.map((item) => (
@@ -834,7 +826,7 @@ export const LiveSessionCard: React.FC<LiveSessionCardProps> = ({
             ))}
           </datalist>
 
-          <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
+          <div className="flex flex-wrap items-center gap-1">
             {ALL_LOG_CATEGORIES.map((cat) => {
               const meta = CATEGORY_META[cat];
               const active = draftCategory === cat;
@@ -842,18 +834,15 @@ export const LiveSessionCard: React.FC<LiveSessionCardProps> = ({
                 <button
                   key={cat}
                   type="button"
+                  data-active={active ? 'true' : 'false'}
                   onClick={() => setDraftCategory(cat)}
-                  className={`px-2 py-1.5 rounded-xl text-[11px] font-semibold border flex items-center gap-1.5 transition cursor-pointer text-left ${
-                    active
-                      ? 'bg-rose-50 border-rose-500 text-rose-700 font-bold'
-                      : 'bg-slate-50 border-slate-200 text-slate-600 hover:border-slate-300'
-                  }`}
+                  className="db-filter-btn"
                 >
                   <span
                     className="w-1.5 h-1.5 rounded-full shrink-0"
-                    style={{ backgroundColor: meta?.color ?? '#94a3b8' }}
+                    style={{ backgroundColor: meta?.color ?? '#71717a' }}
                   />
-                  <span className="truncate">{meta?.shortLabel ?? cat}</span>
+                  <span>{meta?.shortLabel ?? cat}</span>
                 </button>
               );
             })}
@@ -861,11 +850,9 @@ export const LiveSessionCard: React.FC<LiveSessionCardProps> = ({
         </div>
       </div>
 
-      <div className="flex items-end gap-2 flex-wrap">
+      <div className="flex items-end gap-3 flex-wrap">
         <div>
-          <div className="text-[11px] font-bold text-slate-600 mb-1">
-            {unitLabel}
-          </div>
+          <label className="db-label block mb-1">{unitLabel}</label>
           <input
             type="number"
             min={0}
@@ -884,12 +871,12 @@ export const LiveSessionCard: React.FC<LiveSessionCardProps> = ({
             }}
             placeholder={unitLabel}
             title={`${unitLabel} otomatis dari riwayat`}
-            className="w-24 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm font-mono text-slate-900 focus:outline-none focus:border-rose-500 focus:bg-white disabled:opacity-50"
+            className="db-input w-24 tabular-nums disabled:opacity-50"
           />
         </div>
 
         {episodeAllowed && (
-          <span className="text-[11px] text-slate-400 pb-2.5">
+          <span className="db-faint pb-2">
             otomatis {autoEpisode} dari riwayat
           </span>
         )}
@@ -897,14 +884,14 @@ export const LiveSessionCard: React.FC<LiveSessionCardProps> = ({
         <button
           type="button"
           onClick={startSession}
-          className="btn-crimson ml-auto px-4 py-2.5 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+          className="db-btn-secondary ml-auto"
         >
-          <Play className="w-3.5 h-3.5 fill-white" /> Mulai
+          <Play className="w-3.5 h-3.5" /> Mulai timer
         </button>
       </div>
 
-      <div>
-        <div className="text-[11px] font-bold text-slate-600 mb-1">Tag Sesi</div>
+      <div className="space-y-1.5">
+        <div className="db-label">Tag sesi</div>
         <TagSelector
           compact
           selected={draftTags}
@@ -913,17 +900,16 @@ export const LiveSessionCard: React.FC<LiveSessionCardProps> = ({
         />
       </div>
 
-      <p className="text-[11px] text-slate-500">
-        Tekan <strong>Mulai</strong> saat mulai menonton/membaca, atau biarkan
-        Ekstensi Browser v2.0 mendeteksi otomatis (video +
-        karakter &amp; kata manga).
+      <p className="db-faint">
+        Tekan Mulai timer saat belajar, atau biarkan ekstensi browser v2.0 mendeteksi otomatis.
         {episodeAllowed && draftTitle.trim() && (
           <>
             {' '}
-            {unitLabel} terdeteksi: <strong>{autoEpisode}</strong>
+            {unitLabel} terdeteksi:{' '}
+            <strong style={{ color: 'var(--db-ink)' }}>{autoEpisode}</strong>
           </>
         )}
       </p>
-    </div>
+    </section>
   );
 };

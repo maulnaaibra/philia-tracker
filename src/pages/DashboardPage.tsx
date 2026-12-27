@@ -2,14 +2,11 @@ import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useStat
 import { createPortal } from 'react-dom';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
-  Award,
   BookOpen,
   ChevronDown,
   Clapperboard,
-  Clock,
   Compass,
   ExternalLink,
-  Flame,
   Home,
   LayoutDashboard,
   Library,
@@ -24,11 +21,8 @@ import {
   Search,
   Settings,
   Sun,
-  Sparkles,
-  Target,
   Trophy,
   User,
-  Users,
   X,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -1890,16 +1884,16 @@ export const DashboardPage: React.FC = () => {
 
   const renderDeltaBadge = (pct: number | null) => {
     if (pct === null) {
-      return <span className="text-[11px] text-slate-400">Baru bulan ini</span>;
+      return <span className="db-faint">Baru bulan ini</span>;
     }
     const positive = pct >= 0;
     return (
-      <span
-        className={`inline-flex items-center gap-1 text-[11px] font-semibold ${
-          positive ? 'text-emerald-600' : 'text-red-600'
-        }`}
-      >
-        {positive ? '▲' : '▼'} {Math.abs(pct)}% vs bulan lalu
+      <span className={positive ? 'db-delta-pos' : 'db-delta-neg'}>
+        {positive ? '+' : '−'}
+        {Math.abs(pct)}%{' '}
+        <span className="font-normal" style={{ color: 'var(--db-ink-muted)' }}>
+          vs bulan lalu
+        </span>
       </span>
     );
   };
@@ -2246,13 +2240,12 @@ export const DashboardPage: React.FC = () => {
             ))}
           </div>
         ) : activeTab === 'overview' ? (
-          <div key="tab-overview" className="space-y-6 animate-tab-in">
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 animate-fade-up">
+          <div key="tab-overview" className="db-page animate-tab-in">
+            {/* Clean page header (no duplicate primary button — + Catat Sesi lives in header) */}
+            <section className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
               <div>
-                <p className="text-[11px] uppercase tracking-wider font-bold text-slate-500 app-canvas-subtitle">
-                  {t('dashboard.summary')}
-                </p>
-                <h2 className="text-2xl font-extrabold text-slate-900 app-canvas-title mt-0.5">
+                <div className="db-label">{t('dashboard.summary')}</div>
+                <h2 className="db-page-title mt-0.5">
                   {profile?.full_name || user?.email || 'Learner'}
                 </h2>
               </div>
@@ -2260,442 +2253,316 @@ export const DashboardPage: React.FC = () => {
               <div className="flex items-center gap-2 flex-wrap">
                 <button
                   type="button"
-                  onClick={() => openNewLogModal()}
-                  className="btn-crimson px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  Catat Sesi
-                </button>
-                <button
-                  type="button"
                   onClick={() => setActiveTab('library')}
-                  className="px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:border-rose-300 text-xs font-bold text-slate-800 inline-flex items-center gap-1.5 transition cursor-pointer shadow-2xs"
+                  className="db-btn-secondary"
                 >
-                  <Library className="w-3.5 h-3.5 text-rose-600" />
-                  Library Saya
+                  <Library className="w-3.5 h-3.5" strokeWidth={1.5} />
+                  Library
                 </button>
                 <button
                   type="button"
                   onClick={() => setActiveTab('catalog')}
-                  className="px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:border-rose-300 text-xs font-bold text-slate-800 inline-flex items-center gap-1.5 transition cursor-pointer shadow-2xs"
+                  className="db-btn-secondary"
                 >
-                  <Compass className="w-3.5 h-3.5 text-rose-600" />
-                  Jelajahi Katalog
+                  <Compass className="w-3.5 h-3.5" strokeWidth={1.5} />
+                  Katalog
                 </button>
                 <button
                   type="button"
                   onClick={() => setActiveTab('devices')}
-                  className="px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:border-rose-300 text-xs font-bold text-slate-800 inline-flex items-center gap-1.5 transition cursor-pointer shadow-2xs"
+                  className="db-btn-secondary"
                 >
-                  <MonitorSmartphone
-                    className={`w-3.5 h-3.5 ${
-                      companionConnected ? 'text-emerald-600' : 'text-rose-600'
-                    }`}
+                  <span
+                    className="db-status-dot"
+                    style={
+                      !companionConnected
+                        ? { backgroundColor: 'var(--db-ink-faint)' }
+                        : undefined
+                    }
                   />
-                  {companionConnected ? 'PC Terhubung' : 'Hubungkan Perangkat'}
+                  {companionConnected ? 'PC terhubung' : 'Perangkat'}
                 </button>
               </div>
-            </div>
+            </section>
 
-            <div
+            {/* Flat Wrapped strip (zero glow, zero gradient box) */}
+            <section
               data-testid="overview-wrapped-banner"
-              className="card-pro rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-fade-up relative overflow-hidden"
+              className="py-3 px-4 rounded-[6px] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              style={{
+                backgroundColor: 'var(--db-surface)',
+                border: '1px solid var(--db-border)',
+              }}
             >
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 opacity-70"
-                style={{
-                  background:
-                    'radial-gradient(circle at 12% 20%, var(--app-accent-soft, rgba(56, 189, 248, 0.16)), transparent 55%)',
-                }}
-              />
-              <div className="relative z-10 flex items-center gap-3 min-w-0">
-                <span
-                  style={{
-                    backgroundImage:
-                      'linear-gradient(135deg, var(--app-accent-grad-from, #56ccf7), var(--app-accent-grad-to, #1d6ce0))',
-                    color: 'var(--app-accent-contrast, #06131f)',
-                  }}
-                  className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 shadow-sm"
+              <div className="min-w-0">
+                <div
+                  className="text-xs sm:text-sm font-semibold truncate"
+                  style={{ color: 'var(--db-ink)' }}
                 >
-                  <Sparkles className="w-5 h-5" />
-                </span>
-                <div className="min-w-0">
-                  <div className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white truncate">
-                    Philia Wrapped {new Date().getFullYear()} Siap Dibuka
-                  </div>
-                  <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                    Kilas balik immersion &amp; soundtrack dari riwayat dengarmu.
-                  </div>
+                  Philia Wrapped {new Date().getFullYear()} siap dibuka
+                </div>
+                <div className="db-muted truncate">
+                  Kilas balik immersion &amp; soundtrack dari riwayat dengarmu.
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setActiveTab('wrapped')}
-                style={{
-                  backgroundColor: 'var(--app-accent-primary, #38bdf8)',
-                  color: 'var(--app-accent-contrast, #06131f)',
-                }}
-                className="relative z-10 px-4 py-2 rounded-xl font-extrabold text-xs shrink-0 hover:brightness-110 transition cursor-pointer"
+                className="db-btn-secondary shrink-0 self-start sm:self-center"
               >
                 Buka Wrapped
               </button>
-            </div>
+            </section>
 
-            <div className="animate-fade-up delay-1">
-              <LiveSessionCard
-                logs={logs}
-                userId={user?.id ?? ''}
-                onSaved={() => setLogsVersion((v) => v + 1)}
-                extensionLive={
-                  extensionState?.ok ? extensionState.liveSession : null
-                }
-                companionStatus={null}
-                onFlushExtension={handleFlushExtension}
-                onOpenTexthooker={() => setActiveTab('texthooker')}
-                onOpenDevices={() => setActiveTab('devices')}
-                resumeRequest={resumeRequest}
-              />
-            </div>
+            {/* Live Session */}
+            <LiveSessionCard
+              logs={logs}
+              userId={user?.id ?? ''}
+              onSaved={() => setLogsVersion((v) => v + 1)}
+              extensionLive={
+                extensionState?.ok ? extensionState.liveSession : null
+              }
+              companionStatus={null}
+              onFlushExtension={handleFlushExtension}
+              onOpenTexthooker={() => setActiveTab('texthooker')}
+              onOpenDevices={() => setActiveTab('devices')}
+              resumeRequest={resumeRequest}
+            />
 
-            <div className="card-pro p-4 flex flex-col sm:flex-row sm:items-center gap-3 animate-fade-up delay-1">
-              <div className="flex items-center gap-2.5">
+            {/* Flat EXP progress row (zero gradient L{level} box) */}
+            <section className="flex flex-col sm:flex-row sm:items-center gap-3 pb-1">
+              <div className="flex items-baseline gap-2 shrink-0 flex-wrap">
                 <span
-                  className="w-11 h-11 rounded-xl text-white flex items-center justify-center text-sm font-extrabold shrink-0"
-                  style={{
-                    background:
-                      'linear-gradient(135deg, var(--app-accent-grad-from, #f43f5e), var(--app-accent-grad-to, #be123c))',
-                  }}
+                  className="text-sm font-semibold tabular-nums"
+                  style={{ color: 'var(--db-ink)' }}
                 >
-                  L{levelInfo.level}
+                  Level {levelInfo.level}
                 </span>
-                <div>
-                  <div className="text-xs font-extrabold text-slate-900 flex items-center gap-1.5">
-                    {displayXpInfo.title}
-                    {developerAccount && (
-                      <span className="px-1.5 py-0.5 rounded bg-slate-900 text-white text-[9px] font-mono font-bold">
-                        DEV
-                      </span>
-                    )}
-                  </div>
-                  <div className="text-[10px] font-mono text-slate-500">
-                    {levelInfo.xp.toLocaleString('id-ID')} EXP • Level{' '}
-                    {levelInfo.level}
-                  </div>
-                </div>
+                <span className="db-muted">{displayXpInfo.title}</span>
+                {developerAccount && <span className="db-faint">· DEV</span>}
+                <span className="db-faint tabular-nums">
+                  · {levelInfo.xp.toLocaleString('id-ID')} EXP
+                </span>
               </div>
-              <div className="flex-1 min-w-0">
-                <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
+              <div className="flex-1 min-w-0 flex items-center gap-3">
+                <div className="db-progress-track flex-1" style={{ height: '4px' }}>
                   <div
-                    className="h-full rounded-full transition-all"
-                    style={{
-                      width: `${levelInfo.progressPct}%`,
-                      background:
-                        'linear-gradient(90deg, var(--app-accent-grad-from, #f43f5e), var(--app-accent-grad-to, #be123c))',
-                    }}
+                    className="db-progress-fill"
+                    style={{ width: `${levelInfo.progressPct}%` }}
                   />
                 </div>
-                <div className="text-[10px] font-mono text-slate-400 mt-1">
+                <span className="db-faint tabular-nums shrink-0">
                   {levelInfo.level >= 100
-                    ? 'Level maksimal — Legend'
-                    : `${levelInfo.currentLevelXp}/${levelInfo.nextLevelXp} EXP menuju Level ${levelInfo.level + 1}`}
-                </div>
+                    ? 'Maks'
+                    : `${levelInfo.currentLevelXp}/${levelInfo.nextLevelXp}`}
+                </span>
               </div>
               <button
                 type="button"
                 disabled={unclaimedLogs.length === 0}
                 onClick={() => setClaimModalOpen(true)}
-                className="btn-crimson px-3.5 py-2 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 shrink-0 disabled:opacity-50 cursor-pointer"
+                className="db-btn-secondary shrink-0 self-start sm:self-center"
               >
-                <Sparkles className="w-3.5 h-3.5" />
                 {unclaimedLogs.length > 0
                   ? `Klaim EXP (${unclaimedLogs.length})`
-                  : 'EXP sudah diklaim'}
+                  : 'EXP diklaim'}
               </button>
-            </div>
+            </section>
 
-            <div className="grid lg:grid-cols-3 gap-4 animate-fade-up delay-1">
-              <div className="card-pro p-5 space-y-3.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                    Level Bahasa
-                  </span>
-                  <span className="inline-flex items-center gap-1 text-xs font-mono text-rose-600">
-                    <Award className="w-3.5 h-3.5" />
-                    {stats.totalHours.toFixed(1)} jam
-                  </span>
-                </div>
-
-                <div>
-                  <div className="flex items-baseline justify-between mb-1.5 gap-2">
-                    <span className="text-lg sm:text-xl font-extrabold text-slate-900">
-                      {stats.stage.label}
-                    </span>
-                    <span className="text-xs font-mono text-slate-500 shrink-0">
-                      {stats.totalHours.toFixed(1)} / {stats.stage.nextTargetHours}j
-                    </span>
-                  </div>
-                  <div className="h-2 rounded-full bg-rose-100 overflow-hidden">
-                    <div
-                      className="h-full bg-gradient-to-r from-rose-600 to-rose-400 rounded-full animate-bar"
-                      style={{ width: `${stats.stage.progressPct}%` }}
-                    />
-                  </div>
-                </div>
-
-                {/* 1-Click JLPT Stage Selector */}
-                <div className="flex items-center gap-1 flex-wrap">
-                  {getLanguageLevels(ownExtProfile.target_language).map(
-                    ({ code: lvl }) => {
-                      const activeLvl =
-                        ownExtProfile.jlpt_level &&
-                        ownExtProfile.jlpt_level !== 'auto'
-                          ? ownExtProfile.jlpt_level
-                          : stats.stage.code;
-                      const selected = activeLvl === lvl;
-                      return (
-                        <button
-                          key={lvl}
-                          type="button"
-                          onClick={() => void handleQuickChangeJlptLevel(lvl)}
-                          className={`px-2 py-0.5 rounded-md text-[10px] font-mono font-bold border transition cursor-pointer ${
-                            selected
-                              ? 'bg-rose-600 border-rose-600 text-white shadow-2xs'
-                              : 'bg-slate-50 border-slate-200 text-slate-600 hover:border-rose-300 hover:text-rose-600'
-                          }`}
-                        >
-                          {lvl}
-                        </button>
-                      );
-                    }
-                  )}
-                </div>
-
-                {/* Clean 3-Track Immersion Distribution */}
-                <div className="pt-2 border-t border-slate-100 space-y-2">
-                  <div className="flex items-center justify-between text-[11px]">
-                    <span className="font-bold uppercase tracking-wider text-slate-500">
-                      Distribusi Input
-                    </span>
-                    <span className="font-mono font-semibold text-slate-600">
-                      L/R: {stats.balance.inputListeningPct}% /{' '}
-                      {stats.balance.inputReadingPct}%
-                    </span>
-                  </div>
-
-                  <div className="h-2 rounded-full bg-slate-200 overflow-hidden flex">
-                    {stats.balance.listeningPct > 0 && (
-                      <div
-                        className="h-full bg-sky-400 transition-all duration-500"
-                        style={{ width: `${stats.balance.listeningPct}%` }}
-                        title={`Listening ${stats.balance.listeningPct}%`}
-                      />
-                    )}
-                    {stats.balance.readingPct > 0 && (
-                      <div
-                        className="h-full bg-indigo-400 transition-all duration-500"
-                        style={{ width: `${stats.balance.readingPct}%` }}
-                        title={`Reading ${stats.balance.readingPct}%`}
-                      />
-                    )}
-                    {stats.balance.studyPct > 0 && (
-                      <div
-                        className="h-full bg-emerald-400 transition-all duration-500"
-                        style={{ width: `${stats.balance.studyPct}%` }}
-                        title={`Anki / Study ${stats.balance.studyPct}%`}
-                      />
-                    )}
-                  </div>
-
-                  <div className="grid grid-cols-3 gap-1.5">
-                    <div className="p-2 rounded-lg bg-slate-50 border border-slate-200/80">
-                      <div className="flex items-center gap-1 text-[10px] font-semibold text-slate-500">
-                        <span className="w-1.5 h-1.5 rounded-full bg-sky-400 shrink-0" />
-                        <span className="truncate">Listening</span>
-                      </div>
-                      <div className="mt-0.5 flex items-baseline justify-between gap-1 font-mono">
-                        <span className="text-xs font-bold text-slate-900">
-                          {formatCompactHours(stats.balance.listeningMin)}
-                        </span>
-                        <span className="text-[10px] text-slate-500">
-                          {stats.balance.listeningPct}%
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="p-2 rounded-lg bg-slate-50 border border-slate-200/80">
-                      <div className="flex items-center gap-1 text-[10px] font-semibold text-slate-500">
-                        <span className="w-1.5 h-1.5 rounded-full bg-indigo-400 shrink-0" />
-                        <span className="truncate">Reading</span>
-                      </div>
-                      <div className="mt-0.5 flex items-baseline justify-between gap-1 font-mono">
-                        <span className="text-xs font-bold text-slate-900">
-                          {formatCompactHours(stats.balance.readingMin)}
-                        </span>
-                        <span className="text-[10px] text-slate-500">
-                          {stats.balance.readingPct}%
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="p-2 rounded-lg bg-slate-50 border border-slate-200/80">
-                      <div className="flex items-center gap-1 text-[10px] font-semibold text-slate-500">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
-                        <span className="truncate">Anki/Study</span>
-                      </div>
-                      <div className="mt-0.5 flex items-baseline justify-between gap-1 font-mono">
-                        <span className="text-xs font-bold text-slate-900">
-                          {formatCompactHours(stats.balance.studyMin)}
-                        </span>
-                        <span className="text-[10px] text-slate-500">
-                          {stats.balance.studyPct}%
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div className="card-pro p-5 flex flex-col justify-between gap-4">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                    {t('dashboard.streakAccum')}
-                  </span>
-                  <Flame className="w-4 h-4 text-rose-600" />
-                </div>
-
-                <div className="flex items-baseline gap-3">
-                  <span className="text-3xl font-extrabold font-mono text-slate-900 tabular-nums">
-                    {stats.streak} Hari
-                  </span>
-                  <span className="text-xs font-semibold text-slate-500">
-                    {t('dashboard.bestStreak', { days: stats.longestStreak })}
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2 pt-3 border-t border-slate-100 text-xs font-medium">
-                  <div className="flex items-center gap-1.5 text-slate-900">
-                    <Clock className="w-3.5 h-3.5 text-rose-600" />
-                    <span className="font-mono">
-                      {stats.totalHours.toFixed(1)}j
-                    </span>
-                    <span className="text-slate-500">total</span>
-                  </div>
-                  <div className="flex items-center gap-1.5 text-slate-900">
-                    <BookOpen className="w-3.5 h-3.5 text-slate-500" />
-                    <span className="font-mono">
-                      {stats.totalCards}
-                    </span>
-                    <span className="text-slate-500">kartu</span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="card-pro p-5 flex flex-col justify-between gap-4">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                    {t('dashboard.targetToday')}
-                  </span>
-                  <Target className="w-4 h-4 text-rose-600" />
-                </div>
-
-                <div>
-                  <div className="flex items-baseline justify-between mb-2">
-                    <span className="text-2xl font-extrabold font-mono text-slate-900 tabular-nums">
+            {/* Unified Stripe/Linear KPI Strip + Distribusi Input */}
+            <section className="space-y-4">
+              <div className="db-stat-strip db-stat-strip-cols-3">
+                <div className="db-stat-cell space-y-2">
+                  <div className="db-label">{t('dashboard.targetToday')}</div>
+                  <div className="flex items-baseline justify-between gap-2 flex-wrap">
+                    <div className="db-metric-lg">
                       {stats.todayMinutes}{' '}
-                      <span className="text-sm font-semibold text-slate-500">
+                      <span
+                        className="text-sm font-normal"
+                        style={{ color: 'var(--db-ink-muted)' }}
+                      >
                         / {stats.dailyGoal} mnt
                       </span>
-                    </span>
-                    <span className="text-xs font-mono text-rose-600">
+                    </div>
+                    <span className="db-muted tabular-nums">
                       {stats.dailyProgress}%
                     </span>
                   </div>
-                  <div className="h-2 rounded-full bg-rose-100 overflow-hidden">
+                  <div className="db-progress-track" style={{ height: '4px' }}>
                     <div
-                      className="h-full bg-gradient-to-r from-rose-600 to-rose-400 rounded-full animate-bar"
+                      className="db-progress-fill"
                       style={{ width: `${stats.dailyProgress}%` }}
                     />
                   </div>
+                  <div className="db-muted tabular-nums">
+                    Milestone {stats.milestone.nextMilestone}j ·{' '}
+                    {Math.round(stats.milestone.progress)}%
+                  </div>
                 </div>
 
-                <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-medium text-slate-500">
-                  <span>Milestone {stats.milestone.nextMilestone}j</span>
-                  <span className="font-mono text-slate-900">
-                    {Math.round(stats.milestone.progress)}%
+                <div className="db-stat-cell space-y-2">
+                  <div className="db-label">{t('dashboard.streakAccum')}</div>
+                  <div className="db-metric-lg">
+                    {stats.streak}{' '}
+                    <span
+                      className="text-sm font-normal"
+                      style={{ color: 'var(--db-ink-muted)' }}
+                    >
+                      hari
+                    </span>
+                  </div>
+                  <div className="db-muted tabular-nums">
+                    {t('dashboard.bestStreak', { days: stats.longestStreak })} ·{' '}
+                    {stats.totalHours.toFixed(1)} jam · {stats.totalCards} kartu
+                  </div>
+                </div>
+
+                <div className="db-stat-cell space-y-2.5">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="db-label">Level bahasa</span>
+                    <span className="db-muted tabular-nums">
+                      {stats.totalHours.toFixed(1)} / {stats.stage.nextTargetHours}j
+                    </span>
+                  </div>
+                  <div className="db-metric-md">{stats.stage.label}</div>
+                  <div className="db-progress-track" style={{ height: '4px' }}>
+                    <div
+                      className="db-progress-fill"
+                      style={{ width: `${stats.stage.progressPct}%` }}
+                    />
+                  </div>
+                  <div className="db-segmented flex-wrap">
+                    {getLanguageLevels(ownExtProfile.target_language).map(
+                      ({ code: lvl }) => {
+                        const activeLvl =
+                          ownExtProfile.jlpt_level &&
+                          ownExtProfile.jlpt_level !== 'auto'
+                            ? ownExtProfile.jlpt_level
+                            : stats.stage.code;
+                        const selected = activeLvl === lvl;
+                        return (
+                          <button
+                            key={lvl}
+                            type="button"
+                            data-active={selected ? 'true' : 'false'}
+                            onClick={() => void handleQuickChangeJlptLevel(lvl)}
+                            className="db-segmented-item tabular-nums"
+                          >
+                            {lvl}
+                          </button>
+                        );
+                      }
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Clean 1-line Distribusi Input bar (zero sub-cards) */}
+              <div className="space-y-2">
+                <div className="db-progress-track flex" style={{ height: '4px' }}>
+                  {stats.balance.listeningPct > 0 && (
+                    <div
+                      className="h-full"
+                      style={{
+                        width: `${stats.balance.listeningPct}%`,
+                        backgroundColor: 'var(--db-accent)',
+                      }}
+                    />
+                  )}
+                  {stats.balance.readingPct > 0 && (
+                    <div
+                      className="h-full"
+                      style={{
+                        width: `${stats.balance.readingPct}%`,
+                        backgroundColor: '#71717a',
+                      }}
+                    />
+                  )}
+                  {stats.balance.studyPct > 0 && (
+                    <div
+                      className="h-full"
+                      style={{
+                        width: `${stats.balance.studyPct}%`,
+                        backgroundColor: '#a1a1aa',
+                      }}
+                    />
+                  )}
+                </div>
+                <div className="db-muted tabular-nums flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                  <span>
+                    Listening {formatCompactHours(stats.balance.listeningMin)} ({stats.balance.listeningPct}%)
+                  </span>
+                  <span>·</span>
+                  <span>
+                    Reading {formatCompactHours(stats.balance.readingMin)} ({stats.balance.readingPct}%)
+                  </span>
+                  <span>·</span>
+                  <span>
+                    Anki/Study {formatCompactHours(stats.balance.studyMin)} ({stats.balance.studyPct}%)
+                  </span>
+                  <span>·</span>
+                  <span>
+                    Rasio L/R {stats.balance.inputListeningPct}% / {stats.balance.inputReadingPct}%
                   </span>
                 </div>
               </div>
-            </div>
+            </section>
 
-            <div className="card-pro p-5 space-y-4 animate-fade-up delay-2">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                  Ringkasan Bulan Ini
-                </span>
-                <span className="text-xs text-slate-500 font-mono">
-                  Rasio Input Listening : Reading ={' '}
-                  <strong className="text-slate-900">
+            {/* Ringkasan bulan ini — flat 3-col strip */}
+            <section className="db-section space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1">
+                <h3 className="db-section-title">Ringkasan bulan ini</h3>
+                <span className="db-muted tabular-nums">
+                  Rasio input L : R ={' '}
+                  <strong style={{ color: 'var(--db-ink)' }}>
                     {stats.balance.ratioLabel}
                   </strong>
                 </span>
               </div>
 
-              <div className="grid sm:grid-cols-3 gap-4">
-                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1.5">
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                    Reading
-                  </div>
-                  <div className="text-2xl font-bold font-mono text-slate-900 tabular-nums">
+              <div className="db-stat-strip db-stat-strip-cols-3">
+                <div className="db-stat-cell space-y-1">
+                  <div className="db-label">Reading</div>
+                  <div className="db-metric-md">
                     {(stats.monthly.thisMonth.readingMin / 60).toFixed(1)} jam
                   </div>
                   <div>{renderDeltaBadge(stats.monthly.deltas.readingPct)}</div>
                 </div>
 
-                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1.5">
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                    Listening
-                  </div>
-                  <div className="text-2xl font-bold font-mono text-slate-900 tabular-nums">
+                <div className="db-stat-cell space-y-1">
+                  <div className="db-label">Listening</div>
+                  <div className="db-metric-md">
                     {(stats.monthly.thisMonth.listeningMin / 60).toFixed(1)} jam
                   </div>
-                  <div>
-                    {renderDeltaBadge(stats.monthly.deltas.listeningPct)}
-                  </div>
+                  <div>{renderDeltaBadge(stats.monthly.deltas.listeningPct)}</div>
                 </div>
 
-                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1.5">
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                    {t('dashboard.totalMonth')}
-                  </div>
-                  <div className="text-2xl font-bold font-mono text-slate-900 tabular-nums">
+                <div className="db-stat-cell space-y-1">
+                  <div className="db-label">{t('dashboard.totalMonth')}</div>
+                  <div className="db-metric-md">
                     {(stats.monthly.thisMonth.totalMin / 60).toFixed(1)} jam
                   </div>
                   <div>{renderDeltaBadge(stats.monthly.deltas.totalPct)}</div>
                 </div>
               </div>
-            </div>
+            </section>
 
-            <div className="animate-fade-up delay-3">
-              <AniListSyncCard
-                logs={logs}
-                userId={user?.id ?? ''}
-                onSaved={() => setLogsVersion((v) => v + 1)}
-              />
-            </div>
+            <AniListSyncCard
+              logs={logs}
+              userId={user?.id ?? ''}
+              onSaved={() => setLogsVersion((v) => v + 1)}
+            />
 
             {stats.recentMedia.length > 0 && (
-              <div className="space-y-3 animate-fade-up delay-4">
+              <section className="db-section space-y-3">
                 <div>
-                  <h3 className="font-extrabold text-slate-900 app-canvas-title">
-                    Media yang Sedang Diikuti
-                  </h3>
-                  <p className="text-xs font-medium text-slate-500 app-canvas-subtitle">
+                  <h3 className="db-section-title">Media yang sedang diikuti</h3>
+                  <p className="db-muted mt-0.5">
                     Pilih media terakhir untuk langsung mencatat sesi lanjutan.
                   </p>
                 </div>
 
-                <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                <div className="db-ledger-list">
                   {stats.recentMedia.map((media) => {
                     const meta = getCategoryMeta(media.category);
                     const mediaDest =
@@ -2708,78 +2575,69 @@ export const DashboardPage: React.FC = () => {
                     return (
                       <div
                         key={`${media.title}-${media.category}`}
-                        className="card-pro-interactive p-3.5 text-left flex items-center gap-3.5 group"
+                        className="db-ledger-item"
                       >
-                        <MediaCover
-                          title={media.title}
-                          category={media.category}
-                          className="w-14 h-20 rounded-xl"
-                        />
-
-                        <div className="min-w-0 flex-1 space-y-1">
-                          <div className="flex items-center gap-1.5">
-                            <span
-                              className="w-1.5 h-1.5 rounded-full shrink-0"
-                              style={{ backgroundColor: meta.color }}
+                        <div className="db-ledger-row flex-wrap sm:flex-nowrap">
+                          <div className="flex items-center gap-3 min-w-0 flex-1">
+                            <MediaCover
+                              title={media.title}
+                              category={media.category}
+                              className="w-9 h-12 rounded-[6px] shrink-0"
                             />
-                            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                              {meta.shortLabel}
-                            </span>
-                            <span className="text-[10px] text-slate-400 font-mono">
-                              • {media.sessions} sesi
-                            </span>
+                            <div className="min-w-0 flex-1 space-y-0.5">
+                              <div
+                                className="text-sm font-semibold truncate"
+                                style={{ color: 'var(--db-ink)' }}
+                              >
+                                {media.title}
+                              </div>
+                              <div className="db-muted tabular-nums truncate">
+                                {meta.shortLabel} · {(media.totalMinutes / 60).toFixed(1)} jam · {media.sessions} sesi
+                                {media.totalCards > 0
+                                  ? ` · +${media.totalCards} kartu`
+                                  : ''}
+                              </div>
+                            </div>
                           </div>
-                          <div className="font-bold text-sm text-slate-900 truncate">
-                            {media.title}
-                          </div>
-                          <div className="text-xs font-mono text-slate-500">
-                            {(media.totalMinutes / 60).toFixed(1)} jam •{' '}
-                            {media.sessions} sesi
-                            {media.totalCards > 0
-                              ? ` • +${media.totalCards} kartu`
-                              : ''}
-                          </div>
-                        </div>
 
-                        <div className="flex flex-col items-end gap-1.5 shrink-0">
-                          {mediaDest && (
+                          <div className="flex items-center gap-2 shrink-0 pl-12 sm:pl-0">
+                            {mediaDest && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setInitialCatalogTitle(media.title);
+                                  setActiveTab('catalog');
+                                }}
+                                title="Buka detail & timeline"
+                                className="db-btn-text"
+                              >
+                                <ExternalLink className="w-3.5 h-3.5" strokeWidth={1.5} />
+                                Timeline
+                              </button>
+                            )}
                             <button
                               type="button"
-                              onClick={() => {
-                                setInitialCatalogTitle(media.title);
-                                setActiveTab('catalog');
-                              }}
-                              title="Buka tampilan detail & timeline"
-                              className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-rose-600 text-slate-700 hover:text-white text-[11px] font-bold inline-flex items-center gap-1 transition cursor-pointer"
+                              onClick={() =>
+                                openNewLogModal({
+                                  title: media.title,
+                                  category: media.category,
+                                  duration: 30,
+                                })
+                              }
+                              className="db-btn-secondary"
                             >
-                              <ExternalLink className="w-3 h-3" />
-                              Timeline
+                              + Log
                             </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() =>
-                              openNewLogModal({
-                                title: media.title,
-                                category: media.category,
-                                duration: 30,
-                              })
-                            }
-                            className="px-2.5 py-1 rounded-lg bg-rose-50 border border-rose-200 hover:bg-rose-600 hover:border-rose-600 hover:text-white text-xs font-bold text-rose-700 transition cursor-pointer"
-                          >
-                            + Log
-                          </button>
+                          </div>
                         </div>
                       </div>
                     );
                   })}
                 </div>
-              </div>
+              </section>
             )}
 
-            <div className="animate-fade-up delay-5">
-              <ActivityHeatmap logs={logs} dailyGoal={stats.dailyGoal} />
-            </div>
+            <ActivityHeatmap logs={logs} dailyGoal={stats.dailyGoal} />
 
             <ActivityLogList
               logs={logs}
@@ -3250,93 +3108,83 @@ export const DashboardPage: React.FC = () => {
             {leaderboardView === 'combined' && <AstraLiveLeaderboard />}
           </div>
         ) : activeTab === 'community' ? (
-          <div key="tab-community" className="space-y-4 animate-tab-in">
-            <div className="card-pro p-4 sm:p-5 flex items-center justify-between gap-3 flex-wrap">
-              <div className="flex items-center gap-2.5">
-                <div className="w-10 h-10 rounded-xl bg-rose-50 border border-rose-200 flex items-center justify-center">
-                  <Users className="w-5 h-5 text-rose-600" />
-                </div>
-                <div>
-                  <h2 className="text-base sm:text-lg font-extrabold text-slate-900">
-                    Log Komunitas
-                  </h2>
-                  <p className="text-xs text-slate-500">
-                    Sesi immersion terbaru dari semua pelajar Philia.
-                  </p>
-                </div>
+          <div key="tab-community" className="db-page animate-tab-in">
+            <section className="flex items-baseline justify-between gap-3 flex-wrap">
+              <div>
+                <h2 className="db-page-title">Log komunitas</h2>
+                <p className="db-muted mt-0.5">
+                  Sesi immersion terbaru dari semua pelajar Philia.
+                </p>
               </div>
-              <span className="text-[11px] font-mono text-slate-500">
+              <span className="db-muted tabular-nums">
                 {communityFeed.length} sesi
               </span>
-            </div>
+            </section>
 
             {communityFeed.length === 0 ? (
-              <div className="card-pro p-8 text-center text-xs text-slate-500 border border-dashed border-slate-200">
-                Belum ada sesi komunitas. Catat sesi pertamamu di Overview —
-                nanti muncul di sini.
+              <div className="db-ledger-list py-10 text-center">
+                <p className="db-muted">
+                  Belum ada sesi komunitas. Catat sesi pertamamu di Overview — nanti muncul di sini.
+                </p>
               </div>
             ) : (
-              <div className="card-pro p-5 space-y-4">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <BookOpen className="w-4 h-4 text-rose-600" />
-                    <h3 className="font-extrabold text-sm text-slate-900">
-                      {t('leaderboard.feed')}
-                    </h3>
-                  </div>
-                </div>
-                <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              <section className="space-y-2">
+                <div className="db-ledger-list">
                   {communityFeed.map((item) => (
-                    <div
-                      key={item.id}
-                      className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 flex flex-wrap items-center gap-3"
-                    >
-                      <MediaCover
-                        title={item.title}
-                        category={item.category}
-                        source={
-                          ownLogNotesById.get(item.id) ||
-                          ownLogSourceById.get(item.id)
-                        }
-                        className="w-11 h-12 rounded-lg"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5 mb-0.5">
-                          <UserAvatar
-                            name={item.userName}
-                            avatarUrl={item.avatarUrl}
-                            sizeClass="w-5 h-5"
-                            textSizeClass="text-[9px]"
+                    <div key={item.id} className="db-ledger-item">
+                      <div className="db-ledger-row flex-col items-stretch gap-2.5 py-3.5">
+                        <div className="flex items-start gap-3 min-w-0">
+                          <MediaCover
+                            title={item.title}
+                            category={item.category}
+                            source={
+                              ownLogNotesById.get(item.id) ||
+                              ownLogSourceById.get(item.id)
+                            }
+                            className="w-9 h-12 rounded-[6px] shrink-0"
                           />
-                          <span className="text-xs font-bold text-slate-900 truncate">
-                            {item.userName}
-                          </span>
-                          {item.username && (
-                            <span className="text-[10px] font-mono text-slate-400 truncate">
-                              @{item.username}
-                            </span>
-                          )}
+                          <div className="min-w-0 flex-1 space-y-0.5">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <UserAvatar
+                                name={item.userName}
+                                avatarUrl={item.avatarUrl}
+                                sizeClass="w-5 h-5"
+                                textSizeClass="text-[9px]"
+                              />
+                              <span
+                                className="text-xs font-semibold truncate"
+                                style={{ color: 'var(--db-ink)' }}
+                              >
+                                {item.userName}
+                              </span>
+                              {item.username && (
+                                <span className="db-faint truncate">
+                                  · @{item.username}
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-xs sm:text-sm leading-snug" style={{ color: 'var(--db-ink-muted)' }}>
+                              {item.action}{' '}
+                              <span className="font-semibold" style={{ color: 'var(--db-ink)' }}>
+                                {item.title}
+                              </span>
+                            </div>
+                            <div className="db-faint tabular-nums">
+                              +{item.minutes} mnt · {item.timeAgo}
+                            </div>
+                          </div>
                         </div>
-                        <div className="text-xs text-slate-700 leading-snug line-clamp-2">
-                          {item.action}{' '}
-                          <span className="font-bold text-rose-600">
-                            {item.title}
-                          </span>
+                        <div className="pl-12">
+                          <FeedEngagement
+                            logId={item.id}
+                            currentUserId={user?.id}
+                          />
                         </div>
-                        <div className="text-[10px] font-mono text-slate-500 mt-0.5">
-                          +{item.minutes} mnt • {item.timeAgo}
-                        </div>
-                      </div>
-                      <div className="w-full">
-                        <FeedEngagement
-                          logId={item.id}
-                          currentUserId={user?.id}
-                        />
                       </div>
                     </div>
                   ))}
                 </div>
-              </div>
+              </section>
             )}
           </div>
         ) : activeTab === 'feed' ? (

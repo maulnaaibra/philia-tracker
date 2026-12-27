@@ -661,7 +661,7 @@ const MemoTranscriptRow = React.memo<MemoTranscriptRowProps>(
     cue,
     isActive,
     showTranslation,
-    highlightColor,
+    highlightColor: _highlightColor,
     activeContent,
     rowRef,
     onSeek,
@@ -672,20 +672,22 @@ const MemoTranscriptRow = React.memo<MemoTranscriptRowProps>(
       style={
         isActive
           ? {
-              backgroundColor: `${highlightColor}14`,
-              boxShadow: `inset 0 0 0 1px ${highlightColor}66`,
+              backgroundColor: 'var(--db-surface-subtle)',
+              borderLeft: '2px solid var(--db-accent)',
+              paddingLeft: '10px',
             }
           : undefined
       }
-      className={`py-2.5 px-2 -mx-2 rounded-xl transition-colors ${
-        isActive ? '' : 'hover:bg-slate-100/70 dark:hover:bg-slate-800/50'
+      className={`py-2.5 px-2 -mx-2 rounded-[6px] transition-colors ${
+        isActive ? '' : 'hover:bg-black/[0.03] dark:hover:bg-white/[0.04]'
       }`}
     >
-      <div className="flex items-start gap-2">
+      <div className="flex items-start gap-2.5">
         <button
           type="button"
           onClick={() => onSeek(cue.startMs / 1000)}
-          className="shrink-0 mt-0.5 text-[10px] font-mono font-semibold text-teal-600 dark:text-teal-400 hover:underline w-9 text-left cursor-pointer"
+          style={{ color: isActive ? 'var(--db-ink)' : 'var(--db-ink-faint)' }}
+          className="shrink-0 mt-0.5 text-[11px] tabular-nums font-medium hover:underline w-10 text-left cursor-pointer"
         >
           {formatTimestamp(cue.startMs / 1000)}
         </button>
@@ -4447,72 +4449,60 @@ export const WatchLearnSection: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      {/* Philia Original Top Studio Bar */}
+      {/* Clean Flat Studio Top Bar */}
       <div
-        className={`card-pro rounded-2xl p-3.5 sm:p-4 flex flex-col gap-3 ${
+        className={`pb-4 flex flex-col gap-3 ${
           !browseMode && cleanMode && !aiExplainOpenCueId
             ? 'max-w-4xl mx-auto w-full'
             : ''
         }`}
+        style={{ borderBottom: '1px solid var(--db-border)' }}
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
+          <div className="flex items-center gap-2.5 min-w-0">
             {!browseMode && (
               <button
                 type="button"
                 onClick={() => setBrowseMode(true)}
-                className="inline-flex items-center gap-1 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-teal-500/15 hover:text-teal-600 dark:hover:text-teal-300 border border-slate-200 dark:border-slate-700 px-2.5 py-2 text-xs font-bold cursor-pointer transition"
+                className="db-btn-secondary shrink-0"
                 title="Kembali ke Beranda YouTube"
               >
-                <ChevronLeft className="w-4 h-4" />
+                <ChevronLeft className="w-3.5 h-3.5" strokeWidth={1.5} />
                 <span className="hidden sm:inline">Beranda</span>
               </button>
             )}
-            <div
-              style={{
-                backgroundImage:
-                  'linear-gradient(135deg, var(--app-accent-grad-from, #56ccf7), var(--app-accent-grad-to, #1d6ce0))',
-                color: 'var(--app-accent-contrast, #06131f)',
-              }}
-              className="w-10 h-10 rounded-xl flex items-center justify-center shadow-sm shrink-0"
-            >
-              <Clapperboard className="w-5 h-5" />
-            </div>
+            <Clapperboard
+              className="w-4 h-4 shrink-0"
+              strokeWidth={1.5}
+              style={{ color: 'var(--db-ink-muted)' }}
+            />
             <div className="min-w-0">
-              <h1 className="text-base sm:text-lg font-extrabold tracking-tight text-slate-900 dark:text-white leading-tight">
+              <h1
+                className="text-base sm:text-lg font-bold tracking-tight leading-tight"
+                style={{ color: 'var(--db-ink)' }}
+              >
                 Video Immersion
               </h1>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate max-w-[320px]">
+              <p className="db-muted truncate max-w-[320px]">
                 {activeVideo
                   ? activeVideo.title
                   : isEnMode
-                    ? 'Philia Studio · Transkrip & lookup EN-IDict ID'
-                    : 'Philia Studio · Transkrip & lookup Jitendex JP-ID'}
+                    ? 'Transkrip & lookup EN-IDict ID'
+                    : 'Transkrip & lookup Jitendex JP-ID'}
               </p>
             </div>
           </div>
 
-          {/* Right utility pills */}
+          {/* Right utility controls */}
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <div className="inline-flex rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 p-0.5">
+            <div className="db-segmented">
               {LANG_CHOICES.map((c) => (
                 <button
                   key={c.id}
                   type="button"
+                  data-active={prefs.lang === c.id ? 'true' : 'false'}
                   onClick={() => handleSwitchLanguage(c.id)}
-                  style={
-                    prefs.lang === c.id
-                      ? {
-                          backgroundColor: 'var(--app-accent-primary, #38bdf8)',
-                          color: 'var(--app-accent-contrast, #06131f)',
-                        }
-                      : undefined
-                  }
-                  className={`px-2 py-1 rounded-md text-[11px] font-bold cursor-pointer transition ${
-                    prefs.lang === c.id
-                      ? ''
-                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white'
-                  }`}
+                  className="db-segmented-item"
                 >
                   {c.label}
                 </button>
@@ -4533,19 +4523,7 @@ export const WatchLearnSection: React.FC = () => {
                   void handleConnectYouTube();
                 }
               }}
-              style={
-                ytToken
-                  ? {
-                      backgroundColor: 'var(--app-accent-soft, rgba(56,189,248,0.16))',
-                      borderColor: 'var(--app-accent-border, rgba(56,189,248,0.35))',
-                    }
-                  : undefined
-              }
-              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-bold border cursor-pointer transition ${
-                ytToken
-                  ? 'text-slate-900 dark:text-white hover:brightness-110'
-                  : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 hover:border-slate-400 dark:hover:border-slate-500'
-              }`}
+              className="db-btn-secondary"
               title={
                 ytToken
                   ? 'Klik untuk memutuskan koneksi YouTube'
@@ -4555,25 +4533,19 @@ export const WatchLearnSection: React.FC = () => {
               {ytBusy ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
               ) : (
-                <YouTubeIcon className="w-4 h-3 shrink-0" />
+                <YouTubeIcon className="w-3.5 h-2.5 shrink-0" />
               )}
               <span className="hidden sm:inline">
-                {ytToken ? 'YT Terhubung' : 'Login YouTube'}
+                {ytToken ? 'YT terhubung' : 'Login YouTube'}
               </span>
-              {ytToken && (
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
-              )}
+              {ytToken && <span className="db-status-dot" />}
             </button>
 
             <button
               type="button"
               disabled={dictInstalling || isActiveDictReady}
               onClick={() => void handleInstallActiveDict()}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-bold border transition ${
-                isActiveDictReady
-                  ? 'bg-slate-100 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 cursor-default'
-                  : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 hover:border-amber-400/60 cursor-pointer'
-              }`}
+              className="db-btn-secondary"
               title={
                 isEnMode
                   ? 'Status kamus EN-IDict WTY+ [2026-12-25] (Inggris→Indonesia)'
@@ -4581,9 +4553,8 @@ export const WatchLearnSection: React.FC = () => {
               }
             >
               <span
-                className={`w-1.5 h-1.5 rounded-full ${
-                  isActiveDictReady ? 'bg-emerald-500' : 'bg-amber-500'
-                }`}
+                className="db-status-dot"
+                data-tone={isActiveDictReady ? undefined : 'warn'}
               />
               {dictInstalling
                 ? `Pasang ${dictProgress?.pct ?? 1}%`
@@ -4594,10 +4565,10 @@ export const WatchLearnSection: React.FC = () => {
                   : activeDictInstalled
                     ? isEnMode
                       ? 'Update EN-IDict'
-                      : 'Update Kamus'
+                      : 'Update kamus'
                     : isEnMode
                       ? 'Pasang EN-IDict'
-                      : 'Pasang Kamus'}
+                      : 'Pasang kamus'}
             </button>
 
             <button
@@ -4606,47 +4577,48 @@ export const WatchLearnSection: React.FC = () => {
                 setDictSettingsTab('dict');
                 setDictSettingsOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-bold border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:border-teal-500/50 cursor-pointer"
+              className="db-btn-secondary"
               title="Pengaturan tampilan kamus lookup"
             >
-              <SlidersHorizontal className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Atur Kamus</span>
+              <SlidersHorizontal className="w-3.5 h-3.5" strokeWidth={1.5} />
+              <span className="hidden sm:inline">Atur kamus</span>
             </button>
           </div>
         </div>
 
-        {/* Full-width Smart YouTube Search / URL bar */}
+        {/* Full-width Search / URL bar */}
         <form
           onSubmit={(e) => {
             e.preventDefault();
             handleSmartSubmit();
           }}
-          className="w-full flex items-center gap-1.5 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 pl-3 pr-1.5 py-1.5 min-w-0"
+          className="w-full flex items-center gap-2 min-w-0"
         >
-          <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-          <input
-            type="text"
-            value={urlInput}
-            onChange={(e) => setUrlInput(e.target.value)}
-            placeholder="Cari video atau tempel link YouTube..."
-            className="min-w-0 flex-1 bg-transparent text-xs sm:text-sm text-slate-900 dark:text-white placeholder:text-slate-400 placeholder:text-ellipsis outline-none text-ellipsis"
-          />
-          <button
-            type="button"
-            onClick={handlePasteClipboard}
-            className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-slate-700 cursor-pointer shrink-0"
-            title="Tempel link"
-          >
-            <ClipboardPaste className="w-3.5 h-3.5" />
-          </button>
+          <div className="relative flex-1 min-w-0">
+            <Search
+              className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+              style={{ color: 'var(--db-ink-muted)' }}
+            />
+            <input
+              type="text"
+              value={urlInput}
+              onChange={(e) => setUrlInput(e.target.value)}
+              placeholder="Cari video atau tempel link YouTube..."
+              className="db-input w-full !pl-9 !pr-9 text-ellipsis"
+            />
+            <button
+              type="button"
+              onClick={handlePasteClipboard}
+              className="db-icon-btn w-7 h-7 absolute right-1 top-1/2 -translate-y-1/2"
+              title="Tempel link"
+            >
+              <ClipboardPaste className="w-3.5 h-3.5" strokeWidth={1.5} />
+            </button>
+          </div>
           <button
             type="submit"
             disabled={loading || searching}
-            style={{
-              backgroundColor: 'var(--app-accent-primary, #38bdf8)',
-              color: 'var(--app-accent-contrast, #06131f)',
-            }}
-            className="inline-flex items-center gap-1.5 rounded-lg hover:brightness-110 disabled:opacity-60 text-xs font-extrabold px-4 py-1.5 cursor-pointer transition shrink-0"
+            className="db-btn-secondary shrink-0 px-4"
           >
             {loading || searching ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -5528,43 +5500,47 @@ export const WatchLearnSection: React.FC = () => {
             )}
           </div>
 
-          {/* Caption Dock */}
-          <div className="card-pro rounded-2xl p-4 sm:p-5 space-y-3 relative">
+          {/* Caption Dock (flat, zero bordered box-in-box) */}
+          <div className="pt-3 space-y-3 relative">
             {activeVideo && activeCue ? (
               <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2 text-[11px]">
-                  <span
-                    style={{ color: 'var(--app-accent-primary, #38bdf8)' }}
-                    className="inline-flex items-center gap-1.5 font-mono font-semibold"
-                  >
-                    {formatTimestamp(activeCue.startMs / 1000)}
-                    <span className="text-slate-400 font-sans">
+                <div className="flex items-center justify-between gap-2 text-xs flex-wrap">
+                  <span className="inline-flex items-center gap-2 db-muted tabular-nums">
+                    <span style={{ color: 'var(--db-ink)', fontWeight: 600 }}>
+                      {formatTimestamp(activeCue.startMs / 1000)}
+                    </span>
+                    <span>
                       · {activeCueIndex + 1}/{activeVideo.cues.length}
                     </span>
+                    <span>·</span>
                     {(activeCue && (cueWordRangesMap.get(activeCue.id)?.length ?? 0) > 0) ? (
                       <button
                         type="button"
                         onClick={() => setOptionsOpen(true)}
-                        title="Timestamp per kata aktif pada baris ini — klik untuk kalibrasi manual jika terasa maju/mundur"
-                        className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 px-2.5 py-0.5 text-[10px] font-sans font-bold text-emerald-500 dark:text-emerald-300 whitespace-nowrap cursor-pointer transition"
+                        title="Timestamp per kata aktif — klik untuk kalibrasi manual"
+                        className="db-btn-text inline-flex items-center gap-1.5 !p-0"
                       >
-                        <Sparkles className="w-2.5 h-2.5 shrink-0" />
-                        Sync Kata
-                        {wordHighlightOffsetMs !== 0 &&
-                          ` (${wordHighlightOffsetMs > 0 ? '+' : ''}${wordHighlightOffsetMs}ms)`}
+                        <span className="db-status-dot" />
+                        <span>
+                          Sync kata
+                          {wordHighlightOffsetMs !== 0 &&
+                            ` (${wordHighlightOffsetMs > 0 ? '+' : ''}${wordHighlightOffsetMs}ms)`}
+                        </span>
                       </button>
                     ) : (
-                      <span className="inline-flex items-center gap-1">
+                      <span className="inline-flex items-center gap-2">
                         <button
                           type="button"
                           onClick={() => setOptionsOpen(true)}
-                          title="Baris ini belum punya timestamp per kata — pewarnaan memakai estimasi kecepatan bicara. Klik untuk kalibrasi manual atau gunakan Sync AI."
-                          className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 px-2 py-0.5 text-[10px] font-sans font-bold text-amber-500 dark:text-amber-300 whitespace-nowrap cursor-pointer transition"
+                          title="Pewarnaan memakai estimasi kecepatan bicara — klik untuk kalibrasi"
+                          className="db-btn-text inline-flex items-center gap-1.5 !p-0"
                         >
-                          <SlidersHorizontal className="w-2.5 h-2.5 shrink-0" />
-                          Estimasi Baris
-                          {wordHighlightOffsetMs !== 0 &&
-                            ` (${wordHighlightOffsetMs > 0 ? '+' : ''}${wordHighlightOffsetMs}ms)`}
+                          <span className="db-status-dot" data-tone="warn" />
+                          <span>
+                            Estimasi baris
+                            {wordHighlightOffsetMs !== 0 &&
+                              ` (${wordHighlightOffsetMs > 0 ? '+' : ''}${wordHighlightOffsetMs}ms)`}
+                          </span>
                         </button>
                         {!activeVideo.videoId.startsWith('local-') &&
                           (Boolean(AI_SYNC_WORKER_URL) ||
@@ -5573,64 +5549,54 @@ export const WatchLearnSection: React.FC = () => {
                               type="button"
                               disabled={aiTranscribing}
                               onClick={() => void handleAiTranscribe()}
-                              title="Sinkronkan timestamp per kata memakai Groq Whisper lokal"
-                              className="inline-flex items-center gap-1 rounded-full bg-violet-500/15 hover:bg-violet-500/25 border border-violet-500/40 px-2 py-0.5 text-[10px] font-sans font-bold text-violet-600 dark:text-violet-300 disabled:opacity-60 cursor-pointer transition"
+                              title="Sinkronkan timestamp per kata memakai Groq Whisper"
+                              className="db-btn-text !p-0"
+                              style={{ color: 'var(--db-ink)' }}
                             >
                               {aiTranscribing ? (
-                                <Loader2 className="w-2.5 h-2.5 animate-spin" />
-                              ) : (
-                                <Sparkles className="w-2.5 h-2.5" />
-                              )}
-                              {aiTranscribing ? 'Menyinkronkan...' : 'Sync AI'}
+                                <Loader2 className="w-3 h-3 animate-spin" />
+                              ) : null}
+                              {aiTranscribing ? 'Menyinkronkan...' : '· Sync AI'}
                             </button>
                           )}
                       </span>
                     )}
                   </span>
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1">
                     <button
                       type="button"
                       disabled={aiExplainBusy}
                       onClick={() => void handleExplainActiveCue()}
-                      title="Terjemahan natural & penjelasan tata bahasa via AI Philia (aman di server Supabase)"
-                      style={{
-                        backgroundColor:
-                          'var(--app-accent-soft, rgba(56, 189, 248, 0.14))',
-                        borderColor:
-                          'var(--app-accent-border, rgba(56, 189, 248, 0.42))',
-                        color: 'var(--app-accent-primary, #38bdf8)',
-                      }}
-                      className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-bold border transition hover:brightness-110 cursor-pointer disabled:opacity-60"
+                      title="Terjemahan natural & penjelasan tata bahasa via AI Philia"
+                      className="db-btn-secondary"
                     >
                       {aiExplainBusy && aiExplainOpenCueId === activeCue.id ? (
                         <Loader2 className="w-3 h-3 animate-spin" />
                       ) : (
-                        <Sparkles className="w-3 h-3" />
+                        <Sparkles className="w-3 h-3" strokeWidth={1.5} />
                       )}
                       Jelaskan AI
                     </button>
                     <button
                       type="button"
                       onClick={() => void speakJapanese(activeCue.text)}
-                      className="p-1.5 rounded-lg text-slate-400 hover:text-teal-500 hover:bg-teal-500/10 cursor-pointer"
+                      className="db-icon-btn w-8 h-8"
                       title="Dengar kalimat"
                     >
-                      <Volume2 className="w-3.5 h-3.5" />
+                      <Volume2 className="w-3.5 h-3.5" strokeWidth={1.5} />
                     </button>
                     <button
                       type="button"
                       onClick={handleToggleSentence}
-                      className={`p-1.5 rounded-lg cursor-pointer ${
-                        isSentenceSaved
-                          ? 'text-teal-500 bg-teal-500/10'
-                          : 'text-slate-400 hover:text-teal-500 hover:bg-teal-500/10'
-                      }`}
+                      className="db-icon-btn w-8 h-8"
+                      style={isSentenceSaved ? { color: 'var(--db-ink)' } : undefined}
                       title="Simpan kalimat"
                     >
                       <Bookmark
                         className={`w-3.5 h-3.5 ${
                           isSentenceSaved ? 'fill-current' : ''
                         }`}
+                        strokeWidth={1.5}
                       />
                     </button>
                   </div>
@@ -5657,33 +5623,43 @@ export const WatchLearnSection: React.FC = () => {
                 )}
 
                 {aiExplainOpenCueId && !cleanMode && (
-                  <div className="rounded-xl border border-teal-500/30 bg-teal-500/5 dark:bg-teal-500/10 p-3 text-xs text-slate-700 dark:text-slate-200 space-y-1.5">
+                  <div className="db-panel space-y-2 text-xs">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1 font-bold text-teal-600 dark:text-teal-300 text-[11px]">
-                        <Sparkles className="w-3 h-3" />
+                      <span
+                        className="inline-flex items-center gap-1.5 font-semibold text-xs"
+                        style={{ color: 'var(--db-ink)' }}
+                      >
+                        <Sparkles className="w-3.5 h-3.5" strokeWidth={1.5} style={{ color: 'var(--db-ink-muted)' }} />
                         Penjelasan AI Philia
                       </span>
                       <button
                         type="button"
                         onClick={() => setAiExplainOpenCueId(null)}
-                        className="p-0.5 rounded text-slate-400 hover:text-slate-600 dark:hover:text-white cursor-pointer"
+                        className="db-icon-btn w-6 h-6"
                         aria-label="Tutup penjelasan AI"
                       >
                         <X className="w-3.5 h-3.5" />
                       </button>
                     </div>
                     {aiExplainQuote && (
-                      <p className="text-[11px] font-medium text-teal-700 dark:text-teal-200 bg-teal-500/10 rounded-lg px-2 py-1 border-l-2 border-teal-500">
+                      <p
+                        className="text-xs px-2.5 py-1.5 rounded-[4px]"
+                        style={{
+                          backgroundColor: 'var(--db-surface-subtle)',
+                          borderLeft: '2px solid var(--db-accent)',
+                          color: 'var(--db-ink)',
+                        }}
+                      >
                         &ldquo;{aiExplainQuote}&rdquo;
                       </p>
                     )}
                     {aiExplainBusy && !aiExplainMap[aiExplainOpenCueId] ? (
-                      <div className="flex items-center gap-2 text-slate-500 dark:text-slate-400">
+                      <div className="flex items-center gap-2 db-muted">
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
                         Menganalisis teks terpilih...
                       </div>
                     ) : (
-                      <div className="space-y-0.5 leading-relaxed">
+                      <div className="space-y-0.5 leading-relaxed" style={{ color: 'var(--db-ink-muted)' }}>
                         {renderFormattedAiText(aiExplainMap[aiExplainOpenCueId] || '')}
                       </div>
                     )}
@@ -5875,147 +5851,134 @@ export const WatchLearnSection: React.FC = () => {
               </button>
             </div>
 
-            {/* Original Philia Quick-Toggle Strip (centered, theme-matched squircles) */}
-            <div className="flex flex-wrap items-center justify-center gap-1.5 pt-1">
-              {(
-                [
-                  ...(prefs.lang !== 'en' && activeVideo?.languageCode !== 'en'
-                    ? ([['showFurigana', 'Furigana']] as Array<
-                        [keyof WatchLearnPrefs, string]
-                      >)
-                    : []),
-                  ['showTranslation', 'Sub Indo'],
-                  ['highlightActiveReading', 'Warnai Aktif'],
-                  ['pausePerSentence', 'Jeda / Baris'],
-                  ...(cleanMode && !optionsOpen
-                    ? []
-                    : ([
-                        ['repeatForever', 'Loop'],
-                        ...(prefs.lang !== 'en' && activeVideo?.languageCode !== 'en'
-                          ? ([['colorizeWords', 'Jenis Kata']] as Array<
-                              [keyof WatchLearnPrefs, string]
-                            >)
-                          : []),
-                        ['pauseOnWordClick', 'Jeda Klik'],
-                        ['autoScroll', 'Auto-scroll'],
-                        ['largeText', 'Teks Besar'],
-                      ] as Array<[keyof WatchLearnPrefs, string]>)),
-                ] as Array<[keyof WatchLearnPrefs, string]>
-              ).map(([key, label]) => {
-                const active = Boolean(prefs[key]);
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => {
-                      const nextVal = !active;
-                      if (key === 'showTranslation' && nextVal) {
-                        // Allow auto-batch translator to retry if previous run failed (e.g. mobile network)
-                        autoTransKeyRef.current = '';
-                      }
-                      updatePrefs({
-                        [key]: nextVal,
-                      } as Partial<WatchLearnPrefs>);
-                    }}
-                    style={
-                      active
-                        ? {
-                            backgroundColor:
-                              'var(--app-accent-soft, rgba(56, 189, 248, 0.16))',
-                            borderColor:
-                              'var(--app-accent-border, rgba(56, 189, 248, 0.45))',
-                            color: 'var(--app-accent-primary, #38bdf8)',
-                          }
-                        : undefined
-                    }
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition cursor-pointer ${
-                      active
-                        ? ''
-                        : 'bg-slate-100/80 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700/80 text-slate-600 dark:text-slate-300 hover:border-slate-400 dark:hover:border-slate-500'
-                    }`}
-                  >
-                    {key === 'highlightActiveReading' && (
-                      <span
-                        className="w-2 h-2 rounded-full shrink-0"
-                        style={{ backgroundColor: prefs.activeHighlightColor }}
-                      />
-                    )}
-                    {label}
-                  </button>
-                );
-              })}
-              <button
-                type="button"
-                onClick={toggleCleanMode}
-                style={
-                  cleanMode
-                    ? {
-                        backgroundColor:
-                          'var(--app-accent-soft, rgba(56, 189, 248, 0.16))',
-                        borderColor:
-                          'var(--app-accent-border, rgba(56, 189, 248, 0.45))',
-                        color: 'var(--app-accent-primary, #38bdf8)',
-                      }
-                    : undefined
-                }
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold cursor-pointer transition ${
-                  cleanMode
-                    ? ''
-                    : 'bg-slate-100/80 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700/80 text-slate-600 dark:text-slate-300 hover:border-slate-400 dark:hover:border-slate-500'
-                }`}
-                title={
-                  cleanMode
-                    ? 'Tampilkan kembali panel Transkrip, Media & Kosakata'
-                    : 'Sembunyikan panel kanan untuk nonton lebih fokus & lega'
-                }
-              >
-                {cleanMode ? 'Tampilkan Panel' : 'Mode Fokus'}
-              </button>
-              {isEmbeddableYouTube && activeVideo && (!cleanMode || optionsOpen) && (
-                <a
-                  href={`https://www.youtube.com/watch?v=${activeVideo.videoId}${
-                    Math.floor(currentTimeSec) > 0
-                      ? `&t=${Math.floor(currentTimeSec)}s`
-                      : ''
-                  }`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={() => pausePlayback()}
-                  title="Buka di YouTube pada detik ini (agar tercatat di History & algoritma YouTube)"
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-100/80 dark:bg-slate-800/70 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700/80 text-[11px] font-bold text-slate-700 dark:text-slate-200 cursor-pointer transition"
+            {/* Single Compact Flat Control Toolbar */}
+            <div
+              className="flex flex-wrap items-center justify-between gap-2 pt-2.5"
+              style={{ borderTop: '1px solid var(--db-border)' }}
+            >
+              <div className="flex flex-wrap items-center gap-1">
+                {(
+                  [
+                    ...(prefs.lang !== 'en' && activeVideo?.languageCode !== 'en'
+                      ? ([['showFurigana', 'Furigana']] as Array<
+                          [keyof WatchLearnPrefs, string]
+                        >)
+                      : []),
+                    ['showTranslation', 'Sub Indo'],
+                    ['highlightActiveReading', 'Warnai Aktif'],
+                    ['pausePerSentence', 'Jeda / Baris'],
+                  ] as Array<[keyof WatchLearnPrefs, string]>
+                ).map(([key, label]) => {
+                  const active = Boolean(prefs[key]);
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      data-active={active ? 'true' : 'false'}
+                      onClick={() => {
+                        const nextVal = !active;
+                        if (key === 'showTranslation' && nextVal) {
+                          autoTransKeyRef.current = '';
+                        }
+                        updatePrefs({
+                          [key]: nextVal,
+                        } as Partial<WatchLearnPrefs>);
+                      }}
+                      className="db-filter-btn"
+                    >
+                      {key === 'highlightActiveReading' && (
+                        <span
+                          className="w-1.5 h-1.5 rounded-full shrink-0"
+                          style={{ backgroundColor: prefs.activeHighlightColor }}
+                        />
+                      )}
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  data-active={cleanMode ? 'true' : 'false'}
+                  onClick={toggleCleanMode}
+                  className="db-filter-btn"
+                  title={
+                    cleanMode
+                      ? 'Tampilkan panel kanan'
+                      : 'Sembunyikan panel kanan'
+                  }
                 >
-                  <YouTubeIcon className="w-3.5 h-2.5 shrink-0" />
-                  <span className="hidden sm:inline">YouTube</span>
-                </a>
-              )}
-              <button
-                type="button"
-                onClick={() => setOptionsOpen((v) => !v)}
-                style={
-                  optionsOpen
-                    ? {
-                        backgroundColor:
-                          'var(--app-accent-soft, rgba(56, 189, 248, 0.16))',
-                        borderColor:
-                          'var(--app-accent-border, rgba(56, 189, 248, 0.45))',
-                        color: 'var(--app-accent-primary, #38bdf8)',
-                      }
-                    : undefined
-                }
-                className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold cursor-pointer transition ${
-                  optionsOpen
-                    ? ''
-                    : 'bg-slate-100/80 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700/80 text-slate-600 dark:text-slate-300 hover:border-slate-400 dark:hover:border-slate-500'
-                }`}
-                title="Atur warna highlight, geser timing & Sync AI"
-              >
-                <SlidersHorizontal className="w-3.5 h-3.5" />
-                <span>Atur</span>
-              </button>
+                  {cleanMode ? 'Tampilkan panel' : 'Fokus'}
+                </button>
+                <button
+                  type="button"
+                  data-active={optionsOpen ? 'true' : 'false'}
+                  onClick={() => setOptionsOpen((v) => !v)}
+                  className="db-filter-btn"
+                  title="Pengaturan lanjutan, timing & Sync AI"
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5" strokeWidth={1.5} />
+                  <span>Pengaturan</span>
+                </button>
+              </div>
             </div>
 
             {optionsOpen && (
-              <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 p-3 space-y-3 text-xs">
+              <div className="db-panel space-y-3 text-xs">
+                {/* Secondary playback toggles moved inside Pengaturan */}
+                <div
+                  className="flex flex-wrap items-center gap-1 pb-2.5"
+                  style={{ borderBottom: '1px solid var(--db-border)' }}
+                >
+                  {(
+                    [
+                      ['repeatForever', 'Loop'],
+                      ...(prefs.lang !== 'en' && activeVideo?.languageCode !== 'en'
+                        ? ([['colorizeWords', 'Jenis Kata']] as Array<
+                            [keyof WatchLearnPrefs, string]
+                          >)
+                        : []),
+                      ['pauseOnWordClick', 'Jeda Klik'],
+                      ['autoScroll', 'Auto-scroll'],
+                      ['largeText', 'Teks Besar'],
+                    ] as Array<[keyof WatchLearnPrefs, string]>
+                  ).map(([key, label]) => {
+                    const active = Boolean(prefs[key]);
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        data-active={active ? 'true' : 'false'}
+                        onClick={() =>
+                          updatePrefs({
+                            [key]: !active,
+                          } as Partial<WatchLearnPrefs>)
+                        }
+                        className="db-filter-btn"
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+                  {isEmbeddableYouTube && activeVideo && (
+                    <a
+                      href={`https://www.youtube.com/watch?v=${activeVideo.videoId}${
+                        Math.floor(currentTimeSec) > 0
+                          ? `&t=${Math.floor(currentTimeSec)}s`
+                          : ''
+                      }`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => pausePlayback()}
+                      className="db-btn-text ml-auto"
+                    >
+                      <YouTubeIcon className="w-3.5 h-2.5 shrink-0" />
+                      <span>Buka di YouTube</span>
+                    </a>
+                  )}
+                </div>
                 {/* Color picker for active reading highlight */}
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
@@ -6113,7 +6076,7 @@ export const WatchLearnSection: React.FC = () => {
                       href="https://console.groq.com/keys"
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 rounded-md bg-orange-500/15 hover:bg-orange-500/25 border border-orange-500/35 px-2 py-0.5 text-[10px] font-bold text-orange-600 dark:text-orange-300 transition"
+                      className="db-btn-text"
                     >
                       Buat API Key Groq ↗
                     </a>
@@ -6151,7 +6114,7 @@ export const WatchLearnSection: React.FC = () => {
                           toast.error('Gagal membaca clipboard. Tempel manual ke kotak.');
                         }
                       }}
-                      className="px-2 py-1.5 rounded-lg bg-teal-500/15 hover:bg-teal-500/25 border border-teal-500/35 text-[10.5px] font-bold text-teal-600 dark:text-teal-300 cursor-pointer shrink-0"
+                      className="db-btn-secondary shrink-0"
                     >
                       Tempel
                     </button>
@@ -6267,16 +6230,15 @@ export const WatchLearnSection: React.FC = () => {
 
                 {/* AI Word-Sync trigger (uses secure Home Server worker — no API key needed in browser) */}
                 {activeVideo && !activeVideo.videoId.startsWith('local-') && (
-                  <div className="pt-2 border-t border-slate-200/70 dark:border-slate-800 space-y-1.5">
+                  <div
+                    className="pt-2.5 space-y-1.5"
+                    style={{ borderTop: '1px solid var(--db-border)' }}
+                  >
                     <button
                       type="button"
                       disabled={aiTranscribing}
                       onClick={() => void handleAiTranscribe()}
-                      style={{
-                        backgroundColor: 'var(--app-accent-primary, #38bdf8)',
-                        color: 'var(--app-accent-contrast, #06131f)',
-                      }}
-                      className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg hover:brightness-110 disabled:opacity-50 text-[11px] font-extrabold px-3 py-2 cursor-pointer transition"
+                      className="db-btn-secondary w-full"
                     >
                       {aiTranscribing ? (
                         <>
@@ -6285,13 +6247,13 @@ export const WatchLearnSection: React.FC = () => {
                         </>
                       ) : (
                         <>
-                          <Sparkles className="w-3.5 h-3.5" />
-                          Sinkronkan Kata Video Ini (AI)
+                          <Sparkles className="w-3.5 h-3.5" strokeWidth={1.5} />
+                          Sinkronkan kata video ini (AI)
                         </>
                       )}
                     </button>
-                    <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-snug">
-                      Diproses lewat server Philia (tanpa API key di browser). Hasil otomatis disimpan ke cache cloud untuk semua pengguna.
+                    <p className="db-faint leading-snug">
+                      Diproses lewat server Philia tanpa API key di browser. Hasil tersimpan di cache cloud.
                     </p>
                   </div>
                 )}
@@ -6316,11 +6278,17 @@ export const WatchLearnSection: React.FC = () => {
           </div>
         </div>
 
-        {/* RIGHT: Study Dock (hidden in Mode Fokus for clean watching) */}
+        {/* RIGHT: Study Dock (clean hairline panel + underline tabs) */}
         {!cleanMode && (
         <div className="lg:col-span-5 relative min-h-[300px] lg:min-h-[560px]">
-          <aside className="card-pro rounded-2xl overflow-hidden flex flex-col h-[50vh] min-h-[300px] max-h-[460px] lg:h-auto lg:min-h-0 lg:max-h-none lg:absolute lg:inset-0">
-          <div className="grid grid-cols-4 border-b border-slate-200 dark:border-slate-800 p-1.5 gap-1 bg-slate-50/70 dark:bg-slate-900/60">
+          <aside
+            className="flex flex-col overflow-hidden h-[50vh] min-h-[300px] max-h-[460px] lg:h-auto lg:min-h-0 lg:max-h-none lg:absolute lg:inset-0 rounded-[8px]"
+            style={{
+              backgroundColor: 'var(--db-surface)',
+              border: '1px solid var(--db-border)',
+            }}
+          >
+          <div className="db-tabs px-3 pt-1 shrink-0">
             {(
               [
                 {
@@ -6336,24 +6304,13 @@ export const WatchLearnSection: React.FC = () => {
               <button
                 key={t.id}
                 type="button"
+                data-active={sideTab === t.id ? 'true' : 'false'}
                 onClick={() => setSideTab(t.id)}
-                className={`py-2 px-1 rounded-xl text-[11px] font-bold transition flex items-center justify-center gap-1 cursor-pointer truncate ${
-                  sideTab === t.id
-                    ? 'bg-teal-600 text-white shadow-sm'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                }`}
+                className="db-tab"
               >
                 <span>{t.label}</span>
                 {typeof t.count === 'number' && t.count > 0 && (
-                  <span
-                    className={`text-[10px] font-mono px-1 rounded ${
-                      sideTab === t.id
-                        ? 'bg-white/20 text-white'
-                        : 'bg-teal-500/15 text-teal-600 dark:text-teal-400'
-                    }`}
-                  >
-                    {t.count}
-                  </span>
+                  <span className="db-faint tabular-nums">{t.count}</span>
                 )}
               </button>
             ))}
@@ -6379,7 +6336,7 @@ export const WatchLearnSection: React.FC = () => {
                           type="button"
                           disabled={aiTranscribing}
                           onClick={() => void handleAiTranscribe()}
-                          className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-teal-600 hover:bg-teal-500 disabled:opacity-60 text-white text-xs font-bold px-4 py-2 cursor-pointer"
+                          className="db-btn-secondary w-full"
                         >
                           {aiTranscribing ? (
                             <>
@@ -6388,8 +6345,8 @@ export const WatchLearnSection: React.FC = () => {
                             </>
                           ) : (
                             <>
-                              <Sparkles className="w-3.5 h-3.5" />
-                              Buat Transkrip AI (Gratis)
+                              <Sparkles className="w-3.5 h-3.5" strokeWidth={1.5} />
+                              Buat transkrip AI (gratis)
                             </>
                           )}
                         </button>
@@ -6422,7 +6379,7 @@ export const WatchLearnSection: React.FC = () => {
                           batchTranslating || missingTranslationCount === 0
                         }
                         onClick={() => void handleBatchTranslateAll()}
-                        className="inline-flex items-center gap-1 rounded-xl bg-teal-600 hover:bg-teal-500 disabled:opacity-50 text-white px-2.5 py-1.5 text-[11px] font-bold shrink-0 cursor-pointer"
+                        className="db-btn-secondary shrink-0"
                         title="Terjemahkan semua baris transkrip ke Bahasa Indonesia"
                       >
                         {batchTranslating ? (
@@ -6432,7 +6389,7 @@ export const WatchLearnSection: React.FC = () => {
                           </>
                         ) : (
                           <>
-                            <Sparkles className="w-3 h-3" />
+                            <Sparkles className="w-3 h-3" strokeWidth={1.5} />
                             {missingTranslationCount === 0
                               ? 'ID ✓'
                               : 'Sub Indo'}
@@ -6464,21 +6421,27 @@ export const WatchLearnSection: React.FC = () => {
                     )}
 
                     {/* Compact vocab mastery bar */}
-                    <div className="rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/60 p-2.5 space-y-1.5">
-                      <div className="flex justify-between text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                    <div className="space-y-1.5 pb-1">
+                      <div className="flex justify-between db-muted tabular-nums">
                         <span>{vocabStats.total} kata unik</span>
-                        <span className="text-emerald-600 dark:text-emerald-400">
+                        <span style={{ color: 'var(--db-ink)', fontWeight: 600 }}>
                           {vocabStats.knownPct}% hafal
                         </span>
                       </div>
-                      <div className="h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden flex">
+                      <div className="db-progress-track flex" style={{ height: '4px' }}>
                         <div
-                          className="h-full bg-emerald-500"
-                          style={{ width: `${vocabStats.knownPct}%` }}
+                          className="h-full"
+                          style={{
+                            width: `${vocabStats.knownPct}%`,
+                            backgroundColor: 'var(--db-accent)',
+                          }}
                         />
                         <div
-                          className="h-full bg-teal-400"
-                          style={{ width: `${vocabStats.learningPct}%` }}
+                          className="h-full"
+                          style={{
+                            width: `${vocabStats.learningPct}%`,
+                            backgroundColor: 'var(--db-ink-faint)',
+                          }}
                         />
                       </div>
                     </div>
@@ -6513,7 +6476,7 @@ export const WatchLearnSection: React.FC = () => {
                                 const target = filteredCues[Math.max(0, startIdx - 1)];
                                 if (target) seekToSeconds(target.startMs / 1000, isPlaying);
                               }}
-                              className="w-full py-2 text-[11px] font-semibold text-teal-600 dark:text-teal-400 hover:bg-teal-500/10 rounded-lg cursor-pointer"
+                              className="w-full py-2 text-xs db-btn-text justify-center"
                             >
                               ↑ {startIdx} baris sebelumnya (loncat ke atas)
                             </button>
