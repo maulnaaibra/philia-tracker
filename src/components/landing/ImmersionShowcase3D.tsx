@@ -366,37 +366,68 @@ function paintImageToCanvas(slot: TextureSlot, img: HTMLImageElement): boolean {
   }
 }
 
-function drawCardTexture(slot: TextureSlot, d: CardDatum): void {
+function isAnilistHost(url: string): boolean {
+  try {
+    return new URL(url).hostname.toLowerCase().endsWith('anilist.co');
+  } catch {
+    return false;
+  }
+}
+
+function drawCardTexture(
+  slot: TextureSlot,
+  d: CardDatum,
+  onDone?: (loaded: boolean, url: string) => void
+): void {
   const token = ++slot.token;
   paintPlaceholderCover(slot.ctx, d);
   slot.texture.needsUpdate = true;
 
   const rawUrl = (d.coverImage || '').trim();
-  if (!rawUrl || !/^https?:\/\//i.test(rawUrl)) return;
-
-  const proxiedUrl = toProxiedCoverUrl(rawUrl);
+  if (!rawUrl || !/^https?:\/\//i.test(rawUrl)) {
+    onDone?.(false, rawUrl);
+    return;
+  }
 
   const loadWithCors = (url: string, onFail?: () => void) => {
     const img = new Image();
     img.crossOrigin = 'anonymous';
     img.decoding = 'async';
-    img.referrerPolicy = 'no-referrer';
     img.onload = () => {
       if (slot.token !== token) return;
       const ok = paintImageToCanvas(slot, img);
-      if (!ok && onFail) onFail();
+      if (ok) {
+        onDone?.(true, url);
+      } else if (onFail) {
+        onFail();
+      } else {
+        console.warn('[ImmersionShowcase3D] Canvas draw failed for cover:', url);
+        onDone?.(false, url);
+      }
     };
     img.onerror = () => {
       if (slot.token !== token) return;
-      if (onFail) onFail();
+      if (onFail) {
+        onFail();
+      } else {
+        console.warn('[ImmersionShowcase3D] Failed to load cover:', url);
+        onDone?.(false, url);
+      }
     };
     img.src = url;
   };
 
-  // Try CORS-safe wsrv.nl WebP proxy first, then fall back to raw URL
-  loadWithCors(proxiedUrl, () => {
+  // s4.anilist.co natively supports Access-Control-Allow-Origin directly (and wsrv.nl blocks it).
+  // Load direct with crossOrigin='anonymous' first; only fall back to wsrv.nl for non-AniList hosts.
+  if (isAnilistHost(rawUrl)) {
     loadWithCors(rawUrl);
-  });
+  } else {
+    const proxiedUrl = toProxiedCoverUrl(rawUrl);
+    loadWithCors(rawUrl, () => {
+      if (proxiedUrl) loadWithCors(proxiedUrl);
+      else onDone?.(false, rawUrl);
+    });
+  }
 }
 
 const makePose = (
@@ -496,9 +527,21 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
     cardsDataRef.current = showcaseCards;
     const slots = textureSlotsRef.current;
     if (slots.length === 16) {
+      let finished = 0;
+      let loadedOk = 0;
+      const total = showcaseCards.length;
       showcaseCards.forEach((d, i) => {
         const slot = slots[i];
-        if (slot) drawCardTexture(slot, d);
+        if (!slot) return;
+        drawCardTexture(slot, d, (ok) => {
+          finished += 1;
+          if (ok) loadedOk += 1;
+          if (finished === total) {
+            console.info(
+              `[ImmersionShowcase3D] Loaded real catalog cover textures: ${loadedOk}/${total}`
+            );
+          }
+        });
       });
     }
     const meshes = meshDataRef.current;
@@ -603,7 +646,9 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
     window.addEventListener('resize', resize, { passive: true });
     resize();
 
-    // Build 16 procedural/CORS-safe CanvasTextures
+    // Build 16 direct CORS CanvasTextures (with diagnostic count log)
+    let initFinished = 0;
+    let initLoadedOk = 0;
     const textureSlots: TextureSlot[] = Array.from({ length: 16 }, (_, i) => {
       const canvas = document.createElement('canvas');
       canvas.width = CARD_W;
@@ -613,7 +658,15 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
       texture.anisotropy = 4;
       texture.colorSpace = THREE.SRGBColorSpace;
       const slot: TextureSlot = { canvas, ctx, texture, token: 0 };
-      drawCardTexture(slot, cardsDataRef.current[i] ?? FALLBACK_CARDS[i]);
+      drawCardTexture(slot, cardsDataRef.current[i] ?? FALLBACK_CARDS[i], (ok) => {
+        initFinished += 1;
+        if (ok) initLoadedOk += 1;
+        if (initFinished === 16) {
+          console.info(
+            `[ImmersionShowcase3D] Loaded real catalog cover textures: ${initLoadedOk}/16`
+          );
+        }
+      });
       return slot;
     });
     textureSlotsRef.current = textureSlots;
@@ -1180,21 +1233,23 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
               >
                 {item.coverImage && (
                   <img
-                    src={toProxiedCoverUrl(item.coverImage)}
+                    src={item.coverImage}
                     alt={item.title}
                     loading="lazy"
                     decoding="async"
-                    referrerPolicy="no-referrer"
                     className="im-slot-img"
                     onError={(e) => {
                       const img = e.currentTarget;
                       if (
                         img.dataset.fallbackApplied !== '1' &&
                         item.coverImage &&
-                        img.src !== item.coverImage
+                        !isAnilistHost(item.coverImage)
                       ) {
-                        img.dataset.fallbackApplied = '1';
-                        img.src = item.coverImage;
+                        const proxied = toProxiedCoverUrl(item.coverImage);
+                        if (proxied && img.src !== proxied) {
+                          img.dataset.fallbackApplied = '1';
+                          img.src = proxied;
+                        }
                       }
                     }}
                   />
