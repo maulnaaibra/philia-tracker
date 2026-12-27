@@ -791,12 +791,14 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
     const ringTxt = ringSection?.querySelector<HTMLElement>('.im-txt.im-rv') ?? null;
     const rvEls = Array.from(block.querySelectorAll<HTMLElement>('.im-rv'));
     const revealedSet = new Set<HTMLElement>();
+    let ringSettleTimer = 0;
 
     const syncAllReveals = () => {
       if (reduce) {
         rvEls.forEach((el) => {
           revealedSet.add(el);
           el.classList.add('on');
+          if (el === ringTxt) el.classList.add('settled');
         });
         return;
       }
@@ -807,7 +809,9 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
           if (sr.bottom < -80 || sr.top > vh + 80) {
             if (revealedSet.has(el)) {
               revealedSet.delete(el);
-              el.classList.remove('on');
+              window.clearTimeout(ringSettleTimer);
+              ringSettleTimer = 0;
+              el.classList.remove('on', 'settled');
             }
             continue;
           }
@@ -820,7 +824,13 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
             tr.bottom >= 40
           ) {
             revealedSet.add(el);
+            el.classList.remove('settled');
             el.classList.add('on');
+            window.clearTimeout(ringSettleTimer);
+            ringSettleTimer = window.setTimeout(() => {
+              el.classList.add('settled');
+              ringSettleTimer = 0;
+            }, 1250);
           }
         } else {
           const rect = el.getBoundingClientRect();
@@ -860,7 +870,11 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
 
     let renderer: THREE.WebGLRenderer;
     try {
-      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      renderer = new THREE.WebGLRenderer({
+        antialias: window.innerWidth >= 760,
+        alpha: true,
+        powerPreference: 'high-performance',
+      });
     } catch {
       setWebglFallback(true);
       say('Browser ini tidak mendukung 3D (WebGL).');
@@ -874,6 +888,7 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
         btn.classList.add('on');
       });
       return () => {
+        window.clearTimeout(ringSettleTimer);
         rvIo.disconnect();
         window.removeEventListener('scroll', syncAllReveals);
         window.removeEventListener('resize', syncAllReveals);
@@ -881,7 +896,6 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
     }
 
     renderer.sortObjects = true;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.domElement.className = 'im-gl-canvas';
     renderer.domElement.setAttribute('aria-hidden', 'true');
     stage.appendChild(renderer.domElement);
@@ -894,6 +908,43 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
     let H = window.innerHeight;
     let D = H / 2 / Math.tan((FOV * Math.PI) / 360);
 
+    // Cached layout metrics (eliminates ALL getBoundingClientRect calls inside rAF)
+    let scrollY = window.scrollY;
+    let blockTopDoc = 0;
+    let blockHeight = 0;
+    let gridOffsetInBlock = 0;
+    let storyOffsets: number[] = [0, H * 1.2, H * 2.4, H * 3.6, H * 5.8];
+    const slotMetrics: Array<{ cx: number; topInBlock: number; w: number; h: number }> =
+      Array.from({ length: SLOTS }, () => ({ cx: 0, topInBlock: 0, w: 0, h: 0 }));
+
+    const measureLayout = () => {
+      scrollY = window.scrollY;
+      const br = block.getBoundingClientRect();
+      blockTopDoc = br.top + scrollY;
+      blockHeight = br.height;
+
+      const gridEl = gridRef.current;
+      gridOffsetInBlock = gridEl
+        ? gridEl.getBoundingClientRect().top - br.top
+        : blockHeight;
+
+      storyOffsets = storyRefs.current.map((el, idx) =>
+        el ? el.getBoundingClientRect().top - br.top : idx * H * 1.2
+      );
+
+      for (let i = 0; i < SLOTS; i += 1) {
+        const slotEl = slotSpanRefs.current[i];
+        if (!slotEl) continue;
+        const r = slotEl.getBoundingClientRect();
+        slotMetrics[i] = {
+          cx: r.left + r.width * 0.5,
+          topInBlock: r.top - br.top,
+          w: r.width,
+          h: r.height,
+        };
+      }
+    };
+
     const resize = (force = false) => {
       const nextW = window.innerWidth;
       const nextH = window.innerHeight;
@@ -904,6 +955,7 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
       W = nextW;
       H = nextH;
       D = H / 2 / Math.tan((FOV * Math.PI) / 360);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, W < 760 ? 1.5 : 2));
       renderer.setSize(W, H, false);
       cam.aspect = W / Math.max(1, H);
       cam.position.z = D;
@@ -912,6 +964,7 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
         scene.fog.near = D + 1600;
         scene.fog.far = D + 7500;
       }
+      measureLayout();
     };
     const onResize = () => resize(false);
     const onOrientationChange = () => resize(true);
@@ -957,7 +1010,7 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
         depthWrite: true,
         side: THREE.FrontSide,
       });
-      mat.customProgramCacheKey = () => 'im-3d-bend-dof-v3';
+      mat.customProgramCacheKey = () => 'im-3d-bend-lod-v4';
       mat.onBeforeCompile = (shader) => {
         shader.uniforms.uBend = bend;
         shader.uniforms.uDim = dimU;
@@ -974,17 +1027,9 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
           shader.fragmentShader.replace(
             '#include <map_fragment>',
             `#ifdef USE_MAP
-              vec4 sampledDiffuseColor = texture2D( map, vMapUv );
-              if ( uSoft > 0.01 ) {
-                vec2 o = vec2( 0.0055, 0.0040 ) * uSoft;
-                sampledDiffuseColor = (
-                  sampledDiffuseColor * 2.0 +
-                  texture2D( map, clamp( vMapUv + vec2(  o.x,  o.y ), 0.002, 0.998 ) ) +
-                  texture2D( map, clamp( vMapUv + vec2( -o.x,  o.y ), 0.002, 0.998 ) ) +
-                  texture2D( map, clamp( vMapUv + vec2(  o.x, -o.y ), 0.002, 0.998 ) ) +
-                  texture2D( map, clamp( vMapUv + vec2( -o.x, -o.y ), 0.002, 0.998 ) )
-                ) / 6.0;
-              }
+              vec4 sampledDiffuseColor = uSoft > 0.02
+                ? texture2D( map, vMapUv, uSoft * 2.6 )
+                : texture2D( map, vMapUv );
               if ( uDim > 0.001 ) {
                 sampledDiffuseColor.rgb = mix( sampledDiffuseColor.rgb, vec3( 0.027, 0.067, 0.110 ), uDim );
               }
@@ -1266,31 +1311,63 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
       );
     };
 
-    const into = () => Math.max(0, -block.getBoundingClientRect().top);
+    const onScroll = () => {
+      scrollY = window.scrollY;
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+
+    let layoutMeasureRaf = 0;
+    const scheduleMeasure = () => {
+      if (layoutMeasureRaf) return;
+      layoutMeasureRaf = window.requestAnimationFrame(() => {
+        layoutMeasureRaf = 0;
+        measureLayout();
+      });
+    };
+    const layoutRo =
+      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(scheduleMeasure) : null;
+    layoutRo?.observe(block);
+
+    const into = () => Math.max(0, -(blockTopDoc - scrollY));
     let s = into();
     let sv = 0;
     let started: number | null = null;
     let last = performance.now();
     let idleOff = false;
+    let inViewport = false;
+    let lastClipTop = -1;
+    let lastClipBottom = -1;
     let rafId = 0;
 
+    const stopLoop = () => {
+      if (rafId) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+
     const frame = (now: number) => {
+      if (!inViewport || document.hidden) {
+        rafId = 0;
+        return;
+      }
       rafId = window.requestAnimationFrame(frame);
       const dt = Math.min((now - last) / 1000, 0.04);
       last = now;
 
-      const br = block.getBoundingClientRect();
-      const off = br.bottom <= 0 || br.top >= H;
+      const brTop = blockTopDoc - scrollY;
+      const brBottom = brTop + blockHeight;
+      const off = brBottom <= 0 || brTop >= H;
 
       if (off) {
         stage.style.visibility = 'hidden';
-        if (br.top > H) started = null;
+        if (brTop > H) started = null;
         idleOff = true;
         return;
       }
 
       if (idleOff) {
-        s = into();
+        s = Math.max(0, -brTop);
         sv = 0;
         idleOff = false;
         stage.style.visibility = '';
@@ -1300,17 +1377,24 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
       if (ringHorizontalLock) {
         sv = 0;
       } else {
-        sv += ((into() - s) * 55 - sv * 12) * dt;
+        sv += ((Math.max(0, -brTop) - s) * 55 - sv * 12) * dt;
         s += sv * dt;
       }
       if (reduce) {
-        s = into();
+        s = Math.max(0, -brTop);
         sv = 0;
       }
 
-      stage.style.clipPath = `inset(${Math.max(0, br.top)}px 0 ${Math.max(0, H - br.bottom)}px 0)`;
-      if (br.top < H * 0.28 && started === null) started = now;
-      else if (br.top > H) started = null;
+      const clipTop = Math.round(Math.max(0, brTop));
+      const clipBottom = Math.round(Math.max(0, H - brBottom));
+      if (clipTop !== lastClipTop || clipBottom !== lastClipBottom) {
+        lastClipTop = clipTop;
+        lastClipBottom = clipBottom;
+        stage.style.clipPath = `inset(${clipTop}px 0 ${clipBottom}px 0)`;
+      }
+
+      if (brTop < H * 0.28 && started === null) started = now;
+      else if (brTop > H) started = null;
 
       if (!reduce && downX === null) {
         autoOrbit += dt * 0.22;
@@ -1321,10 +1405,7 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
       sx += ((reduce ? 0 : px) - sx) * 0.05;
       sy += ((reduce ? 0 : py) - sy) * 0.05;
 
-      const gridEl = gridRef.current;
-      const gridRect = gridEl?.getBoundingClientRect();
-      const gridTop = gridRect ? gridRect.top : H * 2;
-      const gridOffsetInBlock = gridRect ? gridRect.top - br.top : 0;
+      const gridTop = brTop + gridOffsetInBlock;
       const land = clamp01((H * 1.15 - gridTop) / (H * 0.85));
       const small = W < 760;
       const size = small ? W * 0.3 : Math.min(W * 0.13, H * 0.24);
@@ -1334,12 +1415,13 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
       const look = 1 - land;
       cam.position.set(sx * W * 0.09 * look, -sy * H * 0.09 * look, D);
       cam.lookAt(-sx * W * 0.1 * look, sy * H * 0.1 * look, -1800);
-      cam.fov = FOV + (reduce ? 0 : Math.min(14, Math.abs(sv) / 260) * look);
-      cam.updateProjectionMatrix();
+      const nextFov = FOV + (reduce ? 0 : Math.min(14, Math.abs(sv) / 260) * look);
+      if (Math.abs(nextFov - cam.fov) > 0.01) {
+        cam.fov = nextFov;
+        cam.updateProjectionMatrix();
+      }
 
-      const o = storyRefs.current.map((el, idx) =>
-        el ? el.getBoundingClientRect().top - br.top : idx * H * 1.2
-      );
+      const o = storyOffsets;
       const ringSpan = Math.max(H * 1.2, o[4] - o[3]);
       const top = [o[0], o[1], o[2], o[3], o[3] + ringSpan * 0.72, o[4]];
       let k = 0;
@@ -1392,8 +1474,11 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
           const a = ((i % RING_COUNT) / RING_COUNT) * Math.PI * 2 + ringTurn;
           const depth = (Math.cos(a) + 1) * 0.5;
           const focus = smooth(depth);
-          cardDimUniforms[i].value = ringWeight * (1 - focus) * 0.54;
-          cardSoftUniforms[i].value = ringWeight * Math.pow(1 - depth, 1.35) * 1.15;
+          cardDimUniforms[i].value = ringWeight * (1 - focus) * 0.56;
+          // 1-tap hardware mipmap LOD blur strictly on back cards behind the focus arc
+          const backBlur =
+            depth < 0.62 ? Math.pow((0.62 - depth) / 0.62, 1.35) : 0;
+          cardSoftUniforms[i].value = ringWeight * backBlur;
         } else {
           cardDimUniforms[i].value = 0;
           cardSoftUniforms[i].value = 0;
@@ -1425,14 +1510,13 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
 
         if (i < SLOTS) {
           const u = smooth(reduce ? 1 : clamp01((land - i * 0.045) / 0.62));
-          const slotEl = slotSpanRefs.current[i];
-          if (u > 0 && slotEl) {
-            const r = slotEl.getBoundingClientRect();
-            x = lerp(x, r.left + r.width / 2 - W / 2, u);
-            y = lerp(y, H / 2 - (r.top + r.height / 2), u);
+          const sm = slotMetrics[i];
+          if (u > 0 && sm && sm.w > 0) {
+            x = lerp(x, sm.cx - W * 0.5, u);
+            y = lerp(y, H * 0.5 - (brTop + sm.topInBlock + sm.h * 0.5), u);
             z = lerp(z, 0, u) + Math.sin(u * Math.PI) * 180;
             qa.slerp(qb.identity(), u);
-            sc = lerp(sc, r.width, u);
+            sc = lerp(sc, sm.w, u);
             // Smoothly hand off from 3D mesh to crisp HTML <img> inside .im-slot
             op = u > 0.86 ? lerp(1, 0, clamp01((u - 0.86) / 0.14)) : lerp(op, 1, u);
           }
@@ -1460,11 +1544,48 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
       renderer.render(scene, cam);
     };
 
-    rafId = window.requestAnimationFrame(frame);
+    const startLoop = () => {
+      if (rafId || !inViewport || document.hidden) return;
+      measureLayout();
+      last = performance.now();
+      idleOff = false;
+      stage.style.visibility = '';
+      rafId = window.requestAnimationFrame(frame);
+    };
+
+    const stageIo = new IntersectionObserver(
+      ([entry]) => {
+        inViewport = Boolean(entry?.isIntersecting);
+        if (inViewport) {
+          startLoop();
+        } else {
+          stopLoop();
+          stage.style.visibility = 'hidden';
+          idleOff = true;
+        }
+      },
+      { rootMargin: '240px 0px 240px 0px' }
+    );
+    stageIo.observe(block);
+
+    const onVisibility = () => {
+      if (document.hidden) {
+        stopLoop();
+      } else if (inViewport) {
+        startLoop();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
 
     return () => {
-      window.cancelAnimationFrame(rafId);
+      stopLoop();
+      window.cancelAnimationFrame(layoutMeasureRaf);
+      window.clearTimeout(ringSettleTimer);
+      stageIo.disconnect();
+      layoutRo?.disconnect();
       rvIo.disconnect();
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('scroll', onScroll);
       window.removeEventListener('scroll', syncAllReveals);
       window.removeEventListener('resize', syncAllReveals);
       window.removeEventListener('resize', onResize);
