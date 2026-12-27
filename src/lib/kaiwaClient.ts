@@ -1,7 +1,7 @@
 import { READER_AI_RELAY_URL } from './audiobookEngine';
 import { supabase } from './supabase';
 
-export type KaiwaJlptLevel = 'N5' | 'N4' | 'N3' | 'N2' | 'N1';
+export type KaiwaLanguage = 'jp' | 'en';
 export type KaiwaMood = 'happy' | 'curious' | 'excited' | 'thinking' | 'shy' | 'calm';
 export type KaiwaScenarioId = 'free' | 'cafe' | 'konbini' | 'anime' | 'intro' | 'interview';
 export type KaiwaProviderMode = 'relay' | 'openrouter' | 'groq' | 'openai' | 'gemini';
@@ -27,8 +27,11 @@ export interface KaiwaScenario {
   id: KaiwaScenarioId;
   label: string;
   jpLabel: string;
-  context: string;
-  starters: readonly string[];
+  enLabel: string;
+  jpContext: string;
+  enContext: string;
+  jpStarters: readonly string[];
+  enStarters: readonly string[];
 }
 
 export interface KaiwaProviderPreset {
@@ -40,50 +43,66 @@ export interface KaiwaProviderPreset {
   hint: string;
 }
 
-export const KAIWA_LEVELS: readonly KaiwaJlptLevel[] = ['N5', 'N4', 'N3', 'N2', 'N1'];
-
 export const KAIWA_SCENARIOS: ReadonlyArray<KaiwaScenario> = [
   {
     id: 'free',
     label: 'Ngobrol Bebas',
     jpLabel: 'フリートーク',
-    context: 'Ngobrol santai sehari-hari seperti teman belajar bahasa Jepang yang hangat dan suportif.',
-    starters: ['こんにちは！今日は何してる？', '最近、どんな日本語を勉強してる？', '日本の食べ物で一番好きなのは何？'],
+    enLabel: 'Free Talk',
+    jpContext: 'Ngobrol santai sehari-hari seperti teman Jepang yang hangat dan suportif.',
+    enContext: 'Casual everyday chat like a warm, friendly native English speaking buddy.',
+    jpStarters: ['こんにちは！今日は何してる？', '最近どんなアニメ見てる？', '好きな食べ物は何？'],
+    enStarters: ['Hey! How is your day going?', 'What have you been watching lately?', 'What is your favorite food?'],
   },
   {
     id: 'cafe',
     label: 'Pesan Kafe',
     jpLabel: 'カフェ',
-    context: 'Roleplay di kafe Tokyo. Kamu adalah barista ramah yang menerima pesanan minuman & kue.',
-    starters: ['すみません、注文いいですか？', 'おすすめの飲み物はありますか？', 'ホットコーヒーを一つお願いします。'],
+    enLabel: 'Cafe Order',
+    jpContext: 'Roleplay di kafe Tokyo. Kamu barista ramah yang menerima pesanan minuman dan kue.',
+    enContext: 'Roleplay at a cozy coffee shop. You are a friendly barista taking drink and pastry orders.',
+    jpStarters: ['すみません、注文いいですか？', 'おすすめの飲み物はありますか？', 'ホットコーヒーを一つお願いします。'],
+    enStarters: ['Hi, could I order a drink?', 'What do you recommend here?', 'One iced latte, please.'],
   },
   {
     id: 'konbini',
-    label: 'Belanja Konbini',
-    jpLabel: 'コンビニ',
-    context: 'Roleplay kasir minimarket Jepang (konbini). Tanyakan hangat/tidak, kantong plastik, pembayaran.',
-    starters: ['これ、温めてもらえますか？', '袋は大丈夫です。', 'カードで払います。'],
+    label: 'Belanja',
+    jpLabel: '買い物・コンビニ',
+    enLabel: 'Shopping',
+    jpContext: 'Roleplay kasir minimarket Jepang (konbini). Tanyakan hangat/tidak, kantong, dan pembayaran.',
+    enContext: 'Roleplay as a helpful store clerk assisting with items, bags, and checkout.',
+    jpStarters: ['これ、温めてもらえますか？', '袋は大丈夫です。', 'カードで払います。'],
+    enStarters: ['Excuse me, where can I find snacks?', 'Do you have this in a medium size?', 'Can I pay by card?'],
   },
   {
     id: 'anime',
-    label: 'Bahasa Anime',
-    jpLabel: 'アニメ話',
-    context: 'Bahas anime, manga, atau light novel favorit dengan antusias dan kosakata santai.',
-    starters: ['最近見たおすすめのアニメある？', 'フリーレンってすごくいいよね！', '好きなキャラクターは誰？'],
+    label: 'Bahasa Anime / Casual',
+    jpLabel: 'アニメ・タメ口',
+    enLabel: 'Casual / Anime',
+    jpContext: 'Bahas anime, manga, atau game favorit dengan gaya bicara santai dan antusias.',
+    enContext: 'Chat casually about favorite anime, manga, movies, or games using natural everyday English.',
+    jpStarters: ['最近見たおすすめのアニメある？', 'フリーレンってすごくいいよね！', '好きなキャラクターは誰？'],
+    enStarters: ['Any good anime recommendations lately?', 'Frieren is so good, right?', 'Who is your favorite character?'],
   },
   {
     id: 'intro',
     label: 'Perkenalan',
     jpLabel: '自己紹介',
-    context: 'Latihan jikoshoukai saat pertama bertemu teman Jepang baru. Tanyakan hobi, asal, dan tujuan belajar.',
-    starters: ['はじめまして！インドネシアから来ました。', '趣味はアニメを見ることです。', 'よろしくお願いします！'],
+    enLabel: 'Introduction',
+    jpContext: 'Latihan perkenalan pertama dengan teman Jepang baru. Tanyakan hobi, asal, dan kesukaan.',
+    enContext: 'First-time introduction with a new friend. Ask about hobbies, hometown, and interests.',
+    jpStarters: ['はじめまして！インドネシアから来ました。', '趣味はアニメを見ることです。', 'よろしくお願いします！'],
+    enStarters: ['Nice to meet you! I am from Indonesia.', 'My hobby is watching anime.', 'What do you do for fun?'],
   },
   {
     id: 'interview',
     label: 'Wawancara',
     jpLabel: '面接練習',
-    context: 'Latihan wawancara kerja/magang Jepang menggunakan keigo yang sopan namun tetap ramah.',
-    starters: ['失礼いたします。よろしくお願いします。', '日本語を勉強して一年になります。', '長所は毎日コツコツ続けられることです。'],
+    enLabel: 'Interview',
+    jpContext: 'Latihan wawancara kerja/magang Jepang menggunakan bahasa sopan (keigo) namun ramah.',
+    enContext: 'Practice a polite, realistic job or internship interview in clear professional English.',
+    jpStarters: ['失礼いたします。よろしくお願いします。', '日本語を勉強して一年になります。', '長所は毎日コツコツ続けられることです。'],
+    enStarters: ['Thank you for having me today.', 'I am excited about this role.', 'My strength is staying consistent every day.'],
   },
 ];
 
@@ -129,9 +148,26 @@ export const KAIWA_PROVIDER_PRESETS: ReadonlyArray<KaiwaProviderPreset> = [
 ];
 
 const BYOK_STORAGE_KEY = 'philia_kaiwa_byok_v1';
+const LANG_STORAGE_KEY = 'philia_kaiwa_lang_v1';
 const HISTORY_PREFIX = 'philia_kaiwa_history_v1_';
 const MAX_HISTORY_TURNS = 40;
 const VALID_MOODS = new Set<KaiwaMood>(['happy', 'curious', 'excited', 'thinking', 'shy', 'calm']);
+
+export function loadKaiwaLanguage(): KaiwaLanguage {
+  try {
+    return localStorage.getItem(LANG_STORAGE_KEY) === 'en' ? 'en' : 'jp';
+  } catch {
+    return 'jp';
+  }
+}
+
+export function saveKaiwaLanguage(lang: KaiwaLanguage): void {
+  try {
+    localStorage.setItem(LANG_STORAGE_KEY, lang);
+  } catch {
+    // ignore storage errors
+  }
+}
 
 export function getProviderPreset(provider: KaiwaProviderMode): KaiwaProviderPreset {
   return KAIWA_PROVIDER_PRESETS.find((p) => p.id === provider) ?? KAIWA_PROVIDER_PRESETS[0];
@@ -167,10 +203,14 @@ export function saveKaiwaByokConfig(config: KaiwaByokConfig): void {
   }
 }
 
-export function loadKaiwaHistory(userId: string): KaiwaTurn[] {
-  const key = `${HISTORY_PREFIX}${userId || 'guest'}`;
+export function loadKaiwaHistory(userId: string, lang: KaiwaLanguage = 'jp'): KaiwaTurn[] {
+  const key = `${HISTORY_PREFIX}${userId || 'guest'}_${lang}`;
+  const legacyKey = `${HISTORY_PREFIX}${userId || 'guest'}`;
   try {
-    const raw = localStorage.getItem(key);
+    let raw = localStorage.getItem(key);
+    if (!raw && lang === 'jp') {
+      raw = localStorage.getItem(legacyKey);
+    }
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
@@ -182,8 +222,8 @@ export function loadKaiwaHistory(userId: string): KaiwaTurn[] {
   }
 }
 
-export function saveKaiwaHistory(userId: string, turns: KaiwaTurn[]): void {
-  const key = `${HISTORY_PREFIX}${userId || 'guest'}`;
+export function saveKaiwaHistory(userId: string, lang: KaiwaLanguage, turns: KaiwaTurn[]): void {
+  const key = `${HISTORY_PREFIX}${userId || 'guest'}_${lang}`;
   try {
     localStorage.setItem(key, JSON.stringify(turns.slice(-MAX_HISTORY_TURNS)));
   } catch {
@@ -191,43 +231,51 @@ export function saveKaiwaHistory(userId: string, turns: KaiwaTurn[]): void {
   }
 }
 
-export function clearKaiwaHistory(userId: string): void {
-  const key = `${HISTORY_PREFIX}${userId || 'guest'}`;
+export function clearKaiwaHistory(userId: string, lang: KaiwaLanguage): void {
+  const key = `${HISTORY_PREFIX}${userId || 'guest'}_${lang}`;
   try {
     localStorage.removeItem(key);
+    if (lang === 'jp') {
+      localStorage.removeItem(`${HISTORY_PREFIX}${userId || 'guest'}`);
+    }
   } catch {
     // ignore storage errors
   }
 }
 
 function buildKaiwaSystemPrompt(
-  level: KaiwaJlptLevel,
+  language: KaiwaLanguage,
   scenario: KaiwaScenario,
-  includeTip: boolean
+  includeTip: boolean,
+  fastCallMode: boolean
 ): string {
-  const levelGuide: Record<KaiwaJlptLevel, string> = {
-    N5: 'JLPT N5: kosakata sangat dasar, kalimat pendek & sopan (です/ます), tata bahasa sederhana.',
-    N4: 'JLPT N4: kalimat sederhana sehari-hari, sopan/semi-santai, boleh bentuk て・たい・と思う.',
-    N3: 'JLPT N3: bahasa Jepang natural sehari-hari, campur bentuk sopan atau kasual sesuai skenario.',
-    N2: 'JLPT N2: percakapan lancar dan ekspresif, idiom umum diperbolehkan.',
-    N1: 'JLPT N1: bahasa Jepang alami tingkat penutur asli, nuansa halus & kosakata kaya.',
-  };
+  const isEn = language === 'en';
+  const scenarioLabel = isEn ? scenario.enLabel : scenario.jpLabel;
+  const scenarioContext = isEn ? scenario.enContext : scenario.jpContext;
 
   return [
-    'Kamu adalah Philia (フィリア), teman ngobrol bahasa Jepang yang hangat, ekspresif, dan suportif.',
-    `Skenario: ${scenario.label} (${scenario.jpLabel}) — ${scenario.context}`,
-    `Level target pengguna: ${levelGuide[level]}`,
+    isEn
+      ? 'Kamu adalah Philia, teman ngobrol Bahasa Inggris yang natural, hangat, dan suportif.'
+      : 'Kamu adalah Philia (フィリア), teman ngobrol Bahasa Jepang yang natural, hangat, dan suportif.',
+    `Skenario: ${scenario.label} (${scenarioLabel}) — ${scenarioContext}`,
+    fastCallMode
+      ? 'Mode telepon suara AKTIF: balas ekstra singkat & responsif seperti percakapan lisan langsung (1–2 kalimat pendek saja, jangan bertele-tele).'
+      : 'Gaya bicara: balas ringkas & natural (1–2 kalimat pendek seperti ngobrol sungguhan, bukan paragraf panjang).',
     'Aturan balasan:',
-    '1. Kembalikan HANYA SATU objek JSON valid murni saja. Dilarang menulis markdown code fence (```), teks tambahan, catatan, atau objek JSON kedua sebelum maupun sesudah JSON tersebut.',
-    '2. Kolom JSON wajib:',
-    '   - "jp": 1–3 kalimat percakapan bahasa Jepang alami yang diucapkan langsung (cocok dibacakan TTS, jangan pakai emoji di sini).',
-    '   - "reading": bacaan hiragana lengkap dari kolom "jp" (gunakan spasi antar frasa agar mudah dibaca).',
-    '   - "id": terjemahan bahasa Indonesia yang natural untuk kolom "jp".',
+    '1. Kembalikan HANYA SATU objek JSON valid murni (tanpa markdown code fence ```, tanpa teks di luar JSON).',
+    '2. Letakkan kolom "reply" PALING PERTAMA dengan urutan berikut:',
+    isEn
+      ? '   - "reply": 1–2 kalimat Bahasa Inggris alami untuk langsung diucapkan TTS (tanpa emoji).'
+      : '   - "reply": 1–2 kalimat Bahasa Jepang alami untuk langsung diucapkan TTS (tanpa emoji).',
     '   - "mood": salah satu dari "happy", "curious", "excited", "thinking", "shy", "calm".',
+    isEn
+      ? '   - "reading": "" (kosongkan untuk Bahasa Inggris).'
+      : '   - "reading": bacaan hiragana singkat dari "reply".',
+    '   - "id": terjemahan singkat Bahasa Indonesia.',
     includeTip
-      ? '   - "tip": 1 tips singkat dalam bahasa Indonesia (maksimal 18 kata) — koreksi halus jika ada kesalahan pengguna, atau 1 kosakata menarik dari jawabanmu.'
+      ? '   - "tip": 1 koreksi halus atau kosakata menarik singkat dalam Bahasa Indonesia (maks 14 kata).'
       : '   - "tip": "" (kosongkan).',
-    '3. Akhiri jawaban dengan pertanyaan lanjutan yang ringan supaya percakapan mengalir terus.',
+    '3. Tutup "reply" dengan pertanyaan ringan agar percakapan terus mengalir.',
   ].join('\n');
 }
 
@@ -442,11 +490,13 @@ export function parseKaiwaReply(raw: string): ParsedKaiwaJson {
     try {
       const obj = JSON.parse(firstObj) as Record<string, unknown>;
       const jpRaw =
-        typeof obj.jp === 'string'
-          ? obj.jp
-          : typeof obj.japanese === 'string'
-            ? obj.japanese
-            : '';
+        typeof obj.reply === 'string'
+          ? obj.reply
+          : typeof obj.jp === 'string'
+            ? obj.jp
+            : typeof obj.japanese === 'string'
+              ? obj.japanese
+              : '';
       const jp = jpRaw.trim();
       if (jp) {
         const moodRaw = typeof obj.mood === 'string' ? obj.mood.trim().toLowerCase() : 'calm';
@@ -506,17 +556,26 @@ async function readErrorText(res: Response): Promise<string> {
 export interface SendKaiwaTurnParams {
   history: KaiwaTurn[];
   userText: string;
-  level: KaiwaJlptLevel;
+  language: KaiwaLanguage;
   scenarioId: KaiwaScenarioId;
   includeTip: boolean;
+  fastCallMode?: boolean;
   byok: KaiwaByokConfig;
   signal?: AbortSignal;
 }
 
 export async function sendKaiwaTurn(params: SendKaiwaTurnParams): Promise<KaiwaTurn> {
   const scenario = KAIWA_SCENARIOS.find((s) => s.id === params.scenarioId) ?? KAIWA_SCENARIOS[0];
-  const systemPrompt = buildKaiwaSystemPrompt(params.level, scenario, params.includeTip);
-  const recent = params.history.slice(-12).map((t) => ({
+  const fastCallMode = Boolean(params.fastCallMode);
+  const systemPrompt = buildKaiwaSystemPrompt(
+    params.language,
+    scenario,
+    params.includeTip,
+    fastCallMode
+  );
+  const maxHistory = fastCallMode ? 8 : 10;
+  const maxTokens = fastCallMode ? 340 : 520;
+  const recent = params.history.slice(-maxHistory).map((t) => ({
     role: t.role,
     content: t.jp,
   }));
@@ -558,7 +617,7 @@ export async function sendKaiwaTurn(params: SendKaiwaTurnParams): Promise<KaiwaT
           contents,
           generationConfig: {
             temperature: 0.7,
-            maxOutputTokens: 800,
+            maxOutputTokens: maxTokens,
             responseMimeType: 'application/json',
           },
         }),
@@ -615,7 +674,7 @@ export async function sendKaiwaTurn(params: SendKaiwaTurnParams): Promise<KaiwaT
         model: chosenModel,
         messages,
         temperature: 0.7,
-        max_tokens: 900,
+        max_tokens: maxTokens,
         ...(isRelay ? { reasoning_effort: 'none' } : {}),
       }),
     });

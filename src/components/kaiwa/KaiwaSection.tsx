@@ -6,6 +6,7 @@ import {
   MicOff,
   Phone,
   PhoneOff,
+  PlugZap,
   RefreshCw,
   Send,
   Settings2,
@@ -19,21 +20,31 @@ import { listJapaneseBrowserVoices } from '../../lib/audiobookEngine';
 import {
   clearKaiwaHistory,
   getProviderPreset,
-  KAIWA_LEVELS,
   KAIWA_PROVIDER_PRESETS,
   KAIWA_SCENARIOS,
   loadKaiwaByokConfig,
   loadKaiwaHistory,
+  loadKaiwaLanguage,
   saveKaiwaByokConfig,
   saveKaiwaHistory,
+  saveKaiwaLanguage,
   sendKaiwaTurn,
   type KaiwaByokConfig,
-  type KaiwaJlptLevel,
+  type KaiwaLanguage,
   type KaiwaMood,
   type KaiwaProviderMode,
   type KaiwaScenarioId,
   type KaiwaTurn,
 } from '../../lib/kaiwaClient';
+import {
+  DEFAULT_VOICEVOX_URL,
+  fetchVoicevoxSpeakers,
+  loadVoicevoxConfig,
+  saveVoicevoxConfig,
+  synthesizeVoicevoxWav,
+  type KaiwaTtsEngine,
+  type VoicevoxConfig,
+} from '../../services/voicevox';
 import { PhiliaAvatarCanvas, type KaiwaVisualState } from './PhiliaAvatarCanvas';
 
 interface BrowserSpeechRecognitionAlternative {
@@ -73,24 +84,98 @@ function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 }
 
+function listEnglishBrowserVoices(): SpeechSynthesisVoice[] {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return [];
+  return window.speechSynthesis
+    .getVoices()
+    .filter((v) => /^en([-_]|$)/i.test(v.lang));
+}
+
+const SILENCE_AUTO_SEND_MS = 750;
+
+interface KaiwaChatBubbleProps {
+  turn: KaiwaTurn;
+  language: KaiwaLanguage;
+  showReading: boolean;
+  showTranslation: boolean;
+  showTip: boolean;
+  onSpeak: (text: string) => void;
+}
+
+const KaiwaChatBubble = React.memo<KaiwaChatBubbleProps>(
+  ({ turn, language, showReading, showTranslation, showTip, onSpeak }) => {
+    const isUser = turn.role === 'user';
+    return (
+      <div className={`flex flex-col ${isUser ? 'items-end' : 'items-start'}`}>
+        <div
+          className={`max-w-[90%] sm:max-w-[82%] rounded-2xl px-3.5 py-2.5 space-y-1 ${
+            isUser
+              ? 'bg-sky-500 text-[#06131f] font-semibold'
+              : 'bg-slate-100/80 dark:bg-white/[0.06] text-slate-900 dark:text-slate-100 border border-slate-200/60 dark:border-white/10'
+          }`}
+        >
+          <div className="flex items-start justify-between gap-2">
+            <p className="text-sm sm:text-[15px] leading-relaxed font-semibold">
+              {turn.jp}
+            </p>
+            {!isUser && (
+              <button
+                type="button"
+                onClick={() => onSpeak(turn.jp)}
+                aria-label="Putar ulang suara"
+                className="p-1 rounded-lg hover:bg-sky-500/20 text-sky-600 dark:text-sky-400 shrink-0 cursor-pointer"
+              >
+                <Volume2 className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+          {!isUser && language === 'jp' && showReading && turn.reading && (
+            <p className="text-[11px] text-sky-700 dark:text-sky-300 leading-snug">
+              {turn.reading}
+            </p>
+          )}
+          {!isUser && showTranslation && turn.idText && (
+            <p className="text-xs text-slate-500 dark:text-slate-300/85 leading-snug pt-0.5">
+              {turn.idText}
+            </p>
+          )}
+          {!isUser && showTip && turn.tip && (
+            <p className="text-[11px] text-slate-600 dark:text-slate-300 pt-1.5 border-t border-slate-200/40 dark:border-white/10">
+              💡 {turn.tip}
+            </p>
+          )}
+        </div>
+      </div>
+    );
+  }
+);
+KaiwaChatBubble.displayName = 'KaiwaChatBubble';
+
 interface KaiwaSectionProps {
   userId: string;
 }
 
 export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
-  const [turns, setTurns] = useState<KaiwaTurn[]>(() => loadKaiwaHistory(userId));
-  const [level, setLevel] = useState<KaiwaJlptLevel>('N4');
+  const [language, setLanguage] = useState<KaiwaLanguage>(loadKaiwaLanguage);
+  const [turns, setTurns] = useState<KaiwaTurn[]>(() =>
+    loadKaiwaHistory(userId, loadKaiwaLanguage())
+  );
   const [scenarioId, setScenarioId] = useState<KaiwaScenarioId>('free');
   const [showReading, setShowReading] = useState(true);
   const [showTranslation, setShowTranslation] = useState(true);
   const [showTip, setShowTip] = useState(true);
   const [autoSpeak, setAutoSpeak] = useState(true);
-  const [speechRate, setSpeechRate] = useState(0.95);
+  const [speechRate, setSpeechRate] = useState(1.0);
   const [selectedVoiceUri, setSelectedVoiceUri] = useState('');
-  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const [jpVoices, setJpVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const [enVoices, setEnVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [showSettings, setShowSettings] = useState(false);
 
-  const [byok, setByok] = useState<KaiwaByokConfig>(() => loadKaiwaByokConfig());
+  const [byok, setByok] = useState<KaiwaByokConfig>(loadKaiwaByokConfig);
+  const [voicevox, setVoicevox] = useState<VoicevoxConfig>(loadVoicevoxConfig);
+  const [vvLoading, setVvLoading] = useState(false);
+  const [vvError, setVvError] = useState('');
+
   const [inputText, setInputText] = useState('');
   const [interimText, setInterimText] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
@@ -102,10 +187,16 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
   const [energy, setEnergy] = useState(0);
 
   const callActiveRef = useRef(false);
+  const languageRef = useRef<KaiwaLanguage>(language);
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
+  const silenceTimerRef = useRef<number | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const ttsAbortRef = useRef<AbortController | null>(null);
+  const audioElRef = useRef<HTMLAudioElement | null>(null);
+  const audioUrlRef = useRef<string | null>(null);
   const mouthTimerRef = useRef<number>(0);
-  const scrollEndRef = useRef<HTMLDivElement>(null);
+  const vvWarnedAtRef = useRef(0);
+  const chatListRef = useRef<HTMLDivElement>(null);
   const turnsRef = useRef<KaiwaTurn[]>(turns);
 
   useEffect(() => {
@@ -113,17 +204,25 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
   }, [turns]);
 
   useEffect(() => {
-    setTurns(loadKaiwaHistory(userId));
-  }, [userId]);
+    languageRef.current = language;
+    saveKaiwaLanguage(language);
+  }, [language]);
 
   useEffect(() => {
-    saveKaiwaHistory(userId, turns);
-    scrollEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  }, [userId, turns]);
+    saveKaiwaHistory(userId, language, turns);
+    const list = chatListRef.current;
+    if (list) {
+      list.scrollTo({ top: list.scrollHeight, behavior: 'smooth' });
+    }
+  }, [userId, language, turns]);
 
   useEffect(() => {
     saveKaiwaByokConfig(byok);
   }, [byok]);
+
+  useEffect(() => {
+    saveVoicevoxConfig(voicevox);
+  }, [voicevox]);
 
   useEffect(() => {
     callActiveRef.current = callActive;
@@ -135,13 +234,20 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
     [scenarioId]
   );
   const activePreset = useMemo(() => getProviderPreset(byok.provider), [byok.provider]);
+  const activeVoices = language === 'en' ? enVoices : jpVoices;
+  const activeStarters =
+    language === 'en' ? activeScenario.enStarters : activeScenario.jpStarters;
+  const activeScenarioSub =
+    language === 'en' ? activeScenario.enLabel : activeScenario.jpLabel;
 
-  // Load browser Japanese TTS voices
+  // Warm up browser TTS voices immediately on mount so first reply speaks with zero lag
   useEffect(() => {
     const refresh = () => {
-      const list = listJapaneseBrowserVoices();
-      setVoices(list);
-      setSelectedVoiceUri((prev) => prev || list[0]?.voiceURI || '');
+      if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+      const ja = listJapaneseBrowserVoices();
+      const en = listEnglishBrowserVoices();
+      setJpVoices(ja);
+      setEnVoices(en);
     };
     refresh();
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -153,6 +259,18 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
     return undefined;
   }, []);
 
+  // Keep selectedVoiceUri synced to active language's voice list
+  useEffect(() => {
+    const list = language === 'en' ? enVoices : jpVoices;
+    if (list.length === 0) {
+      setSelectedVoiceUri('');
+      return;
+    }
+    if (!list.some((v) => v.voiceURI === selectedVoiceUri)) {
+      setSelectedVoiceUri(list[0].voiceURI);
+    }
+  }, [language, jpVoices, enVoices, selectedVoiceUri]);
+
   const stopMouthMeter = useCallback(() => {
     if (mouthTimerRef.current) {
       window.clearInterval(mouthTimerRef.current);
@@ -163,12 +281,34 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
 
   const stopSpeaking = useCallback(() => {
     stopMouthMeter();
+    if (ttsAbortRef.current) {
+      ttsAbortRef.current.abort();
+      ttsAbortRef.current = null;
+    }
+    if (audioElRef.current) {
+      audioElRef.current.onended = null;
+      audioElRef.current.onerror = null;
+      audioElRef.current.pause();
+      audioElRef.current = null;
+    }
+    if (audioUrlRef.current) {
+      URL.revokeObjectURL(audioUrlRef.current);
+      audioUrlRef.current = null;
+    }
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel();
     }
   }, [stopMouthMeter]);
 
+  const clearSilenceTimer = useCallback(() => {
+    if (silenceTimerRef.current !== null) {
+      window.clearTimeout(silenceTimerRef.current);
+      silenceTimerRef.current = null;
+    }
+  }, []);
+
   const stopListening = useCallback(() => {
+    clearSilenceTimer();
     const rec = recognitionRef.current;
     if (rec) {
       recognitionRef.current = null;
@@ -182,28 +322,25 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
       }
     }
     setInterimText('');
-  }, []);
+  }, [clearSilenceTimer]);
 
   const startListeningRef = useRef<() => void>(() => {});
 
-  const speakJapanese = useCallback(
-    (text: string, onDone?: () => void) => {
+  const speakWithBrowser = useCallback(
+    (text: string, lang: KaiwaLanguage, onDone?: () => void) => {
       if (typeof window === 'undefined' || !('speechSynthesis' in window) || !text.trim()) {
+        setVisualState(callActiveRef.current ? 'listening' : 'idle');
         onDone?.();
         return;
       }
-      stopSpeaking();
       const utter = new SpeechSynthesisUtterance(text);
-      utter.lang = 'ja-JP';
+      utter.lang = lang === 'en' ? 'en-US' : 'ja-JP';
       utter.rate = speechRate;
-      const chosen =
-        voices.find((v) => v.voiceURI === selectedVoiceUri) ??
-        voices[0] ??
-        null;
+      const list = lang === 'en' ? enVoices : jpVoices;
+      const chosen = list.find((v) => v.voiceURI === selectedVoiceUri) ?? list[0] ?? null;
       if (chosen) utter.voice = chosen;
 
       setVisualState('speaking');
-      // Smooth cadence meter while Web Speech API plays
       mouthTimerRef.current = window.setInterval(() => {
         setEnergy(0.25 + Math.random() * 0.7);
       }, 95);
@@ -223,7 +360,79 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
       };
       window.speechSynthesis.speak(utter);
     },
-    [speechRate, voices, selectedVoiceUri, stopSpeaking, stopMouthMeter]
+    [speechRate, enVoices, jpVoices, selectedVoiceUri, stopMouthMeter]
+  );
+
+  const speakUtterance = useCallback(
+    (text: string, onDone?: () => void) => {
+      const clean = text.trim();
+      if (!clean) {
+        onDone?.();
+        return;
+      }
+      stopSpeaking();
+      const lang = languageRef.current;
+
+      if (lang === 'jp' && voicevox.engine === 'voicevox') {
+        const controller = new AbortController();
+        ttsAbortRef.current = controller;
+        setVisualState('speaking');
+        mouthTimerRef.current = window.setInterval(() => {
+          setEnergy(0.2 + Math.random() * 0.45);
+        }, 120);
+
+        void synthesizeVoicevoxWav(clean, {
+          baseUrl: voicevox.url,
+          speakerId: voicevox.speakerId,
+          speedScale: voicevox.speedScale,
+          signal: controller.signal,
+        })
+          .then((blob) => {
+            if (controller.signal.aborted) return;
+            const url = URL.createObjectURL(blob);
+            const audio = new Audio(url);
+            audioUrlRef.current = url;
+            audioElRef.current = audio;
+
+            stopMouthMeter();
+            mouthTimerRef.current = window.setInterval(() => {
+              setEnergy(0.28 + Math.random() * 0.7);
+            }, 90);
+
+            audio.onended = () => {
+              stopSpeaking();
+              setVisualState(callActiveRef.current ? 'listening' : 'idle');
+              onDone?.();
+            };
+            audio.onerror = () => {
+              stopSpeaking();
+              speakWithBrowser(clean, 'jp', onDone);
+            };
+            void audio.play().catch(() => {
+              if (controller.signal.aborted) return;
+              stopSpeaking();
+              speakWithBrowser(clean, 'jp', onDone);
+            });
+          })
+          .catch((err) => {
+            if ((err as Error)?.name === 'AbortError' || controller.signal.aborted) return;
+            stopSpeaking();
+            const now = Date.now();
+            if (now - vvWarnedAtRef.current > 12000) {
+              vvWarnedAtRef.current = now;
+              toast('VOICEVOX tidak terjangkau — memakai suara browser sementara.', {
+                icon: '⚠️',
+                duration: 3500,
+              });
+            }
+            speakWithBrowser(clean, 'jp', onDone);
+          });
+        return;
+      }
+
+      speakWithBrowser(clean, lang, onDone);
+    },
+    [stopSpeaking, stopMouthMeter, voicevox, speakWithBrowser]
   );
 
   const handleSendText = useCallback(
@@ -270,9 +479,10 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
         const replyTurn = await sendKaiwaTurn({
           history: historyForApi,
           userText: text,
-          level,
+          language: languageRef.current,
           scenarioId,
           includeTip: showTip,
+          fastCallMode: callActiveRef.current,
           byok,
           signal: controller.signal,
         });
@@ -282,7 +492,7 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
         setMood(replyTurn.mood ?? 'happy');
 
         if (autoSpeak) {
-          speakJapanese(replyTurn.jp, () => {
+          speakUtterance(replyTurn.jp, () => {
             if (callActiveRef.current) {
               startListeningRef.current();
             }
@@ -310,7 +520,7 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
         }
       }
     },
-    [level, scenarioId, showTip, byok, autoSpeak, speakJapanese, stopListening, stopSpeaking]
+    [scenarioId, showTip, byok, autoSpeak, speakUtterance, stopListening, stopSpeaking]
   );
 
   const startListening = useCallback(() => {
@@ -324,13 +534,33 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
     setErrorMsg('');
 
     const rec = new Ctor();
-    rec.lang = 'ja-JP';
-    rec.continuous = false;
+    rec.lang = languageRef.current === 'en' ? 'en-US' : 'ja-JP';
+    rec.continuous = true;
     rec.interimResults = true;
     recognitionRef.current = rec;
     setVisualState('listening');
 
     let finalTranscript = '';
+    let latestTranscript = '';
+    let dispatched = false;
+
+    const flushAndSend = () => {
+      if (dispatched) return;
+      const utterance = latestTranscript.trim();
+      if (!utterance) return;
+      dispatched = true;
+      clearSilenceTimer();
+      recognitionRef.current = null;
+      rec.onresult = null;
+      rec.onerror = null;
+      rec.onend = null;
+      try {
+        rec.stop();
+      } catch {
+        // ignore stop errors
+      }
+      void handleSendText(utterance);
+    };
 
     rec.onresult = (ev) => {
       let interim = '';
@@ -343,12 +573,22 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
           interim += part;
         }
       }
-      setInterimText((finalTranscript + interim).trim());
+      latestTranscript = (finalTranscript + interim).trim();
+      setInterimText(latestTranscript);
+
+      if (latestTranscript) {
+        clearSilenceTimer();
+        silenceTimerRef.current = window.setTimeout(
+          flushAndSend,
+          SILENCE_AUTO_SEND_MS
+        );
+      }
     };
 
     rec.onerror = (ev) => {
       if (ev.error === 'aborted') return;
       if (ev.error === 'not-allowed') {
+        clearSilenceTimer();
         setErrorMsg('Izin mikrofon ditolak. Aktifkan izin mikrofon di browser lalu coba lagi.');
         setCallActive(false);
         callActiveRef.current = false;
@@ -358,17 +598,19 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
     };
 
     rec.onend = () => {
+      clearSilenceTimer();
       recognitionRef.current = null;
-      const utterance = finalTranscript.trim();
+      if (dispatched) return;
+      const utterance = latestTranscript.trim();
       if (utterance) {
+        dispatched = true;
         void handleSendText(utterance);
       } else if (callActiveRef.current) {
-        // Silently re-arm microphone in call mode if no speech was captured
         window.setTimeout(() => {
           if (callActiveRef.current && !recognitionRef.current) {
             startListeningRef.current();
           }
-        }, 250);
+        }, 200);
       } else {
         setVisualState('idle');
       }
@@ -379,7 +621,7 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
     } catch {
       setVisualState('idle');
     }
-  }, [stopSpeaking, stopListening, handleSendText]);
+  }, [stopSpeaking, stopListening, clearSilenceTimer, handleSendText]);
 
   useEffect(() => {
     startListeningRef.current = startListening;
@@ -394,6 +636,21 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
       stopSpeaking();
     };
   }, [stopListening, stopSpeaking]);
+
+  const handleLanguageChange = (nextLang: KaiwaLanguage) => {
+    if (nextLang === language) return;
+    abortRef.current?.abort();
+    stopListening();
+    stopSpeaking();
+    setCallActive(false);
+    callActiveRef.current = false;
+    setErrorMsg('');
+    setLastFailedText('');
+    setVisualState('idle');
+    setMood('happy');
+    setLanguage(nextLang);
+    setTurns(loadKaiwaHistory(userId, nextLang));
+  };
 
   const toggleCall = () => {
     if (callActive) {
@@ -431,7 +688,7 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
     setCallActive(false);
     callActiveRef.current = false;
     setTurns([]);
-    clearKaiwaHistory(userId);
+    clearKaiwaHistory(userId, language);
     setVisualState('idle');
     setMood('happy');
     setErrorMsg('');
@@ -448,51 +705,94 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
     }));
   };
 
+  const handleLoadVoicevoxSpeakers = async () => {
+    setVvLoading(true);
+    setVvError('');
+    try {
+      const styles = await fetchVoicevoxSpeakers(voicevox.url);
+      const nextSpeaker = styles.some((s) => s.id === voicevox.speakerId)
+        ? voicevox.speakerId
+        : styles[0].id;
+      setVoicevox((prev) => ({
+        ...prev,
+        speakerId: nextSpeaker,
+        cachedStyles: styles,
+      }));
+      toast.success(`${styles.length} karakter/style VOICEVOX dimuat!`);
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'Gagal terhubung ke VOICEVOX lokal.';
+      setVvError(msg);
+    } finally {
+      setVvLoading(false);
+    }
+  };
+
+  const handleSpeakBubble = useCallback(
+    (text: string) => {
+      speakUtterance(text);
+    },
+    [speakUtterance]
+  );
+
   const statusText =
     visualState === 'listening'
-      ? 'Mendengarkan...'
+      ? language === 'en'
+        ? 'Mendengarkan (en-US)...'
+        : 'Mendengarkan (ja-JP)...'
       : visualState === 'thinking'
-        ? 'Philia sedang berpikir...'
+        ? 'Berpikir...'
         : visualState === 'speaking'
-          ? 'Philia sedang berbicara...'
+          ? language === 'jp' && voicevox.engine === 'voicevox'
+            ? 'Berbicara (VOICEVOX)...'
+            : 'Philia berbicara...'
           : 'Siap mengobrol';
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3 pb-16 sm:pb-14">
       {/* Header */}
-      <div className="card-pro p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="space-y-1 min-w-0">
+      <div className="card-pro p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="space-y-0.5 min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 flex items-center gap-2">
+            <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
               <Mic className="w-5 h-5 text-sky-600 dark:text-sky-400 shrink-0" />
-              Kaiwa AI — Latihan Ngobrol Jepang
+              Kaiwa AI — Latihan Percakapan
             </h2>
             <span className="px-2 py-0.5 rounded-full bg-sky-500/15 border border-sky-400/30 text-[10px] font-bold text-sky-700 dark:text-sky-300 whitespace-nowrap">
               {byok.provider === 'relay' ? 'Philia AI Gratis' : activePreset.label}
             </span>
           </div>
-          <p className="text-xs font-medium text-slate-500">
-            Ngobrol langsung dengan suara browser (ja-JP), tanpa model lokal &amp; aman multi-user.
+          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+            {language === 'jp'
+              ? `Mode Jepang (ja-JP) · TTS ${voicevox.engine === 'voicevox' ? 'VOICEVOX Lokal' : 'Browser'}`
+              : 'Mode Inggris (en-US) · TTS Browser'}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          {/* JLPT Level Pills */}
+          {/* JP / EN Language Toggle */}
           <div className="inline-flex items-center p-1 rounded-xl bg-slate-100 dark:bg-white/[0.06] border border-slate-200 dark:border-white/15">
-            {KAIWA_LEVELS.map((lv) => {
-              const active = level === lv;
+            {(
+              [
+                { id: 'jp', label: '日本語 (JP)' },
+                { id: 'en', label: 'English (EN)' },
+              ] as const
+            ).map((opt) => {
+              const active = language === opt.id;
               return (
                 <button
-                  key={lv}
+                  key={opt.id}
                   type="button"
-                  onClick={() => setLevel(lv)}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                  onClick={() => handleLanguageChange(opt.id)}
+                  className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition cursor-pointer whitespace-nowrap ${
                     active
                       ? 'bg-sky-500 text-[#06131f]'
                       : 'text-slate-700 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
-                  {lv}
+                  {opt.label}
                 </button>
               );
             })}
@@ -517,53 +817,196 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
       {showSettings && (
         <div className="card-pro p-4 sm:p-5 grid md:grid-cols-2 gap-5 animate-fade-in">
           <div className="space-y-3">
-            <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
+            <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               Suara &amp; Tampilan
             </h3>
 
-            <div className="space-y-1">
-              <label className="text-xs font-bold text-slate-700" htmlFor="kaiwa-voice">
-                Suara Jepang (TTS Browser)
-              </label>
-              <select
-                id="kaiwa-voice"
-                value={selectedVoiceUri}
-                onChange={(e) => setSelectedVoiceUri(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-900"
-              >
-                {voices.length === 0 ? (
-                  <option value="">Suara default ja-JP browser</option>
-                ) : (
-                  voices.map((v) => (
-                    <option key={v.voiceURI} value={v.voiceURI}>
-                      {v.name} ({v.lang})
-                    </option>
-                  ))
-                )}
-              </select>
-            </div>
-
-            <div className="space-y-1">
-              <div className="flex items-center justify-between text-xs font-bold text-slate-700">
-                <label htmlFor="kaiwa-rate">Kecepatan Bicara</label>
-                <span className="tabular-nums text-sky-600 dark:text-sky-400">{speechRate.toFixed(2)}x</span>
+            {/* TTS Engine Toggle (JP supports Browser & VOICEVOX) */}
+            {language === 'jp' && (
+              <div className="space-y-1.5">
+                <span className="block text-xs font-bold text-slate-700 dark:text-slate-200">
+                  Mesin Suara (TTS)
+                </span>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {(
+                    [
+                      { id: 'browser', label: 'Browser (Cepat)' },
+                      { id: 'voicevox', label: 'VOICEVOX (Lokal PC)' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() =>
+                        setVoicevox((prev) => ({
+                          ...prev,
+                          engine: opt.id as KaiwaTtsEngine,
+                        }))
+                      }
+                      className={`py-2 px-2.5 rounded-xl border text-[11px] font-bold transition cursor-pointer ${
+                        voicevox.engine === opt.id
+                          ? 'bg-sky-500/20 border-sky-400/50 text-sky-700 dark:text-sky-300'
+                          : 'bg-slate-100 dark:bg-white/[0.06] border-slate-200 dark:border-white/15 text-slate-700 dark:text-slate-200'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
               </div>
-              <input
-                id="kaiwa-rate"
-                type="range"
-                min={0.75}
-                max={1.25}
-                step={0.05}
-                value={speechRate}
-                onChange={(e) => setSpeechRate(Number(e.target.value))}
-                className="w-full accent-sky-400 cursor-pointer"
-              />
-            </div>
+            )}
+
+            {/* VOICEVOX Settings */}
+            {language === 'jp' && voicevox.engine === 'voicevox' ? (
+              <div className="space-y-2.5 p-3 rounded-xl border border-sky-400/25 bg-sky-500/5">
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={voicevox.url}
+                    onChange={(e) =>
+                      setVoicevox((prev) => ({ ...prev, url: e.target.value }))
+                    }
+                    placeholder={DEFAULT_VOICEVOX_URL}
+                    aria-label="URL Endpoint VOICEVOX"
+                    className="flex-1 min-w-0 px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-white/[0.06] border border-slate-200 dark:border-white/15 text-[11px] font-mono text-slate-900 dark:text-white"
+                  />
+                  <button
+                    type="button"
+                    disabled={vvLoading}
+                    onClick={() => void handleLoadVoicevoxSpeakers()}
+                    className="px-3 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 disabled:opacity-60 text-[#06131f] text-[11px] font-extrabold inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                  >
+                    {vvLoading ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <PlugZap className="w-3.5 h-3.5" />
+                    )}
+                    <span>Tes &amp; Muat Suara</span>
+                  </button>
+                </div>
+
+                {vvError && (
+                  <div className="p-2 rounded-lg border border-red-400/35 bg-red-500/10 text-[10.5px] text-red-600 dark:text-red-300 leading-snug">
+                    {vvError}
+                  </div>
+                )}
+
+                <div className="space-y-1">
+                  <label
+                    className="text-[11px] font-bold text-slate-700 dark:text-slate-200"
+                    htmlFor="kaiwa-vv-speaker"
+                  >
+                    Karakter / Style VOICEVOX
+                  </label>
+                  <select
+                    id="kaiwa-vv-speaker"
+                    value={voicevox.speakerId}
+                    onChange={(e) =>
+                      setVoicevox((prev) => ({
+                        ...prev,
+                        speakerId: Number(e.target.value),
+                      }))
+                    }
+                    className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#0d1828] border border-slate-200 dark:border-white/15 text-xs font-semibold text-slate-900 dark:text-white"
+                  >
+                    {voicevox.cachedStyles.length === 0 ? (
+                      <option value={voicevox.speakerId}>
+                        ID {voicevox.speakerId} (klik Tes &amp; Muat Suara)
+                      </option>
+                    ) : (
+                      voicevox.cachedStyles.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.label}
+                        </option>
+                      ))
+                    )}
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                    <label htmlFor="kaiwa-vv-speed">Kecepatan (speedScale)</label>
+                    <span className="tabular-nums text-sky-600 dark:text-sky-400">
+                      {voicevox.speedScale.toFixed(2)}x
+                    </span>
+                  </div>
+                  <input
+                    id="kaiwa-vv-speed"
+                    type="range"
+                    min={0.75}
+                    max={1.4}
+                    step={0.05}
+                    value={voicevox.speedScale}
+                    onChange={(e) =>
+                      setVoicevox((prev) => ({
+                        ...prev,
+                        speedScale: Number(e.target.value),
+                      }))
+                    }
+                    className="w-full accent-sky-400 cursor-pointer"
+                  />
+                </div>
+              </div>
+            ) : (
+              <>
+                <div className="space-y-1">
+                  <label
+                    className="text-xs font-bold text-slate-700 dark:text-slate-200"
+                    htmlFor="kaiwa-voice"
+                  >
+                    {language === 'en'
+                      ? 'Suara Inggris (TTS Browser)'
+                      : 'Suara Jepang (TTS Browser)'}
+                  </label>
+                  <select
+                    id="kaiwa-voice"
+                    value={selectedVoiceUri}
+                    onChange={(e) => setSelectedVoiceUri(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#0d1828] border border-slate-200 dark:border-white/15 text-xs font-semibold text-slate-900 dark:text-white"
+                  >
+                    {activeVoices.length === 0 ? (
+                      <option value="">
+                        {language === 'en'
+                          ? 'Suara default en-US browser'
+                          : 'Suara default ja-JP browser'}
+                      </option>
+                    ) : (
+                      activeVoices.map((v) => (
+                        <option key={v.voiceURI} value={v.voiceURI}>
+                          {v.name} ({v.lang})
+                        </option>
+                      ))
+                    )}
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-xs font-bold text-slate-700 dark:text-slate-200">
+                    <label htmlFor="kaiwa-rate">Kecepatan Bicara</label>
+                    <span className="tabular-nums text-sky-600 dark:text-sky-400">
+                      {speechRate.toFixed(2)}x
+                    </span>
+                  </div>
+                  <input
+                    id="kaiwa-rate"
+                    type="range"
+                    min={0.75}
+                    max={1.3}
+                    step={0.05}
+                    value={speechRate}
+                    onChange={(e) => setSpeechRate(Number(e.target.value))}
+                    className="w-full accent-sky-400 cursor-pointer"
+                  />
+                </div>
+              </>
+            )}
 
             <div className="flex flex-wrap gap-2 pt-1">
               {[
                 { label: 'Auto-Bicara', checked: autoSpeak, toggle: () => setAutoSpeak((v) => !v) },
-                { label: 'Hiragana', checked: showReading, toggle: () => setShowReading((v) => !v) },
+                ...(language === 'jp'
+                  ? [{ label: 'Hiragana', checked: showReading, toggle: () => setShowReading((v) => !v) }]
+                  : []),
                 { label: 'Terjemahan ID', checked: showTranslation, toggle: () => setShowTranslation((v) => !v) },
                 { label: 'Tips Bahasa', checked: showTip, toggle: () => setShowTip((v) => !v) },
               ].map((opt) => (
@@ -574,7 +1017,7 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
                   className={`px-3 py-1.5 rounded-full text-[11px] font-bold border transition cursor-pointer ${
                     opt.checked
                       ? 'bg-sky-500/20 border-sky-400/50 text-sky-700 dark:text-sky-300'
-                      : 'bg-slate-100 border-slate-200 text-slate-500'
+                      : 'bg-slate-100 dark:bg-white/[0.06] border-slate-200 dark:border-white/15 text-slate-500 dark:text-slate-300'
                   }`}
                 >
                   {opt.label}
@@ -584,19 +1027,22 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
           </div>
 
           <div className="space-y-3">
-            <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
+            <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               Provider Otak AI (Relay / BYOK)
             </h3>
 
             <div className="space-y-1">
-              <label className="text-xs font-bold text-slate-700" htmlFor="kaiwa-provider">
+              <label
+                className="text-xs font-bold text-slate-700 dark:text-slate-200"
+                htmlFor="kaiwa-provider"
+              >
                 Pilih Provider
               </label>
               <select
                 id="kaiwa-provider"
                 value={byok.provider}
                 onChange={(e) => handleProviderChange(e.target.value as KaiwaProviderMode)}
-                className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-900"
+                className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#0d1828] border border-slate-200 dark:border-white/15 text-xs font-semibold text-slate-900 dark:text-white"
               >
                 {KAIWA_PROVIDER_PRESETS.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -604,13 +1050,18 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
                   </option>
                 ))}
               </select>
-              <p className="text-[11px] text-slate-500 leading-relaxed">{activePreset.hint}</p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                {activePreset.hint}
+              </p>
             </div>
 
             {byok.provider !== 'relay' && (
               <div className="grid sm:grid-cols-2 gap-2.5">
                 <div className="space-y-1">
-                  <label className="text-xs font-bold text-slate-700" htmlFor="kaiwa-apikey">
+                  <label
+                    className="text-xs font-bold text-slate-700 dark:text-slate-200"
+                    htmlFor="kaiwa-apikey"
+                  >
                     API Key (Lokal Browser)
                   </label>
                   <input
@@ -620,11 +1071,14 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
                     onChange={(e) => setByok((prev) => ({ ...prev, apiKey: e.target.value }))}
                     placeholder="Isi key pribadi kamu..."
                     autoComplete="off"
-                    className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-900"
+                    className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-white/[0.06] border border-slate-200 dark:border-white/15 text-xs font-semibold text-slate-900 dark:text-white"
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs font-bold text-slate-700" htmlFor="kaiwa-model">
+                  <label
+                    className="text-xs font-bold text-slate-700 dark:text-slate-200"
+                    htmlFor="kaiwa-model"
+                  >
                     Model
                   </label>
                   <input
@@ -633,7 +1087,7 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
                     value={byok.model}
                     onChange={(e) => setByok((prev) => ({ ...prev, model: e.target.value }))}
                     placeholder={activePreset.defaultModel}
-                    className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-900"
+                    className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-white/[0.06] border border-slate-200 dark:border-white/15 text-xs font-semibold text-slate-900 dark:text-white"
                   />
                 </div>
               </div>
@@ -643,11 +1097,11 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
       )}
 
       {!sttSupported && (
-        <div className="card-pro p-3 flex items-start gap-2.5 text-xs text-slate-600">
+        <div className="card-pro p-3 flex items-start gap-2.5 text-xs text-slate-600 dark:text-slate-300">
           <AlertCircle className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
           <span>
             Browser ini tidak mendukung <strong>Web SpeechRecognition</strong>. Kamu tetap bisa
-            mengetik balasan Jepang dan mendengarkan suara Philia — gunakan <strong>Chrome / Edge</strong> untuk mode telepon suara penuh.
+            mengetik balasan dan mendengarkan suara Philia — gunakan <strong>Chrome / Edge</strong> untuk mode telepon suara penuh.
           </span>
         </div>
       )}
@@ -672,81 +1126,83 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
         </div>
       )}
 
-      {/* Main 2-column Kaiwa Studio */}
-      <div className="grid lg:grid-cols-12 gap-4 items-start">
+      {/* Main 2-column Viewport-Fit Kaiwa Studio */}
+      <div className="grid lg:grid-cols-12 gap-4 items-stretch lg:h-[calc(100vh-140px)] lg:max-h-[720px] min-h-[520px]">
         {/* Left: Avatar & Call Controls */}
-        <div className="lg:col-span-5 card-pro p-4 sm:p-5 space-y-4">
-          <PhiliaAvatarCanvas mood={mood} state={visualState} energy={energy} />
+        <div className="lg:col-span-5 card-pro p-4 flex flex-col justify-between gap-3 lg:h-full lg:overflow-y-auto min-h-0">
+          <div className="space-y-3">
+            <PhiliaAvatarCanvas mood={mood} state={visualState} energy={energy} />
 
-          <div className="flex items-center justify-center">
-            <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-500/12 border border-sky-400/25 text-xs font-bold text-sky-700 dark:text-sky-300">
-              {visualState === 'thinking' ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : visualState === 'listening' ? (
-                <Mic className="w-3.5 h-3.5" />
-              ) : visualState === 'speaking' ? (
-                <Volume2 className="w-3.5 h-3.5" />
-              ) : (
-                <Sparkles className="w-3.5 h-3.5" />
-              )}
-              {statusText}
-            </span>
-          </div>
-
-          {interimText && (
-            <div className="px-3 py-2 rounded-xl bg-sky-500/10 border border-sky-400/25 text-xs font-semibold text-sky-700 dark:text-sky-200 text-center">
-              “{interimText}”
+            <div className="flex items-center justify-center">
+              <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-500/12 border border-sky-400/25 text-xs font-bold text-sky-700 dark:text-sky-300">
+                {visualState === 'thinking' ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : visualState === 'listening' ? (
+                  <Mic className="w-3.5 h-3.5" />
+                ) : visualState === 'speaking' ? (
+                  <Volume2 className="w-3.5 h-3.5" />
+                ) : (
+                  <Sparkles className="w-3.5 h-3.5" />
+                )}
+                {statusText}
+              </span>
             </div>
-          )}
 
-          {/* Call & Interrupt Buttons */}
-          <div className="flex flex-wrap items-center justify-center gap-2">
-            <button
-              type="button"
-              onClick={toggleCall}
-              className={`px-5 py-2.5 rounded-full text-xs sm:text-sm font-extrabold inline-flex items-center gap-2 cursor-pointer transition ${
-                callActive
-                  ? 'bg-rose-500 hover:bg-rose-400 text-white'
-                  : 'bg-sky-400 hover:bg-sky-300 text-[#06131f]'
-              }`}
-            >
-              {callActive ? (
-                <>
-                  <PhoneOff className="w-4 h-4" />
-                  <span>通話終了 / Selesai</span>
-                </>
-              ) : (
-                <>
-                  <Phone className="w-4 h-4" />
-                  <span>電話する / Mulai Ngobrol</span>
-                </>
-              )}
-            </button>
+            {interimText && (
+              <div className="px-3 py-2 rounded-xl bg-sky-500/10 border border-sky-400/25 text-xs font-semibold text-sky-700 dark:text-sky-200 text-center">
+                “{interimText}”
+              </div>
+            )}
 
-            {(visualState === 'speaking' || visualState === 'thinking') && (
+            {/* Call & Interrupt Buttons */}
+            <div className="flex flex-wrap items-center justify-center gap-2">
               <button
                 type="button"
-                onClick={handleInterrupt}
-                className="px-3.5 py-2.5 rounded-full bg-slate-100 hover:bg-slate-200 border border-slate-200 text-xs font-bold text-slate-800 inline-flex items-center gap-1.5 cursor-pointer"
+                onClick={toggleCall}
+                className={`px-5 py-2.5 rounded-full text-xs sm:text-sm font-extrabold inline-flex items-center gap-2 cursor-pointer transition ${
+                  callActive
+                    ? 'bg-red-500 hover:bg-red-400 text-white'
+                    : 'bg-sky-400 hover:bg-sky-300 text-[#06131f]'
+                }`}
               >
-                {visualState === 'speaking' ? (
+                {callActive ? (
                   <>
-                    <Square className="w-3.5 h-3.5" />
-                    <span>Potong</span>
+                    <PhoneOff className="w-4 h-4" />
+                    <span>{language === 'en' ? 'End Call' : '通話終了 / Selesai'}</span>
                   </>
                 ) : (
                   <>
-                    <MicOff className="w-3.5 h-3.5" />
-                    <span>Batal</span>
+                    <Phone className="w-4 h-4" />
+                    <span>{language === 'en' ? 'Start Voice Call' : '電話する / Mulai Ngobrol'}</span>
                   </>
                 )}
               </button>
-            )}
+
+              {(visualState === 'speaking' || visualState === 'thinking') && (
+                <button
+                  type="button"
+                  onClick={handleInterrupt}
+                  className="px-3.5 py-2.5 rounded-full bg-slate-100 hover:bg-slate-200 dark:bg-white/[0.08] dark:hover:bg-white/[0.15] border border-slate-200 dark:border-white/15 text-xs font-bold text-slate-800 dark:text-slate-100 inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  {visualState === 'speaking' ? (
+                    <>
+                      <Square className="w-3.5 h-3.5" />
+                      <span>Potong</span>
+                    </>
+                  ) : (
+                    <>
+                      <MicOff className="w-3.5 h-3.5" />
+                      <span>Batal</span>
+                    </>
+                  )}
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Scenario Selector */}
-          <div className="space-y-2 pt-2 border-t border-slate-200/20">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+          <div className="space-y-2 pt-2 border-t border-slate-200/20 dark:border-white/10 shrink-0">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               Skenario Obrolan
             </div>
             <div className="flex flex-wrap gap-1.5">
@@ -771,25 +1227,25 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
           </div>
         </div>
 
-        {/* Right: Transcript & Chat Input */}
-        <div className="lg:col-span-7 card-pro p-4 sm:p-5 flex flex-col min-h-[460px] max-h-[680px]">
-          <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-200/20">
+        {/* Right: Viewport-Fit Chat Panel (internal scroll only) */}
+        <div className="lg:col-span-7 card-pro p-4 sm:p-5 flex flex-col min-h-[460px] max-h-[70vh] lg:max-h-none lg:min-h-0 lg:h-full overflow-hidden">
+          <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-200/20 dark:border-white/10 shrink-0">
             <div className="min-w-0">
-              <div className="text-sm font-extrabold text-slate-900 truncate">
+              <div className="text-sm font-extrabold text-slate-900 dark:text-white truncate">
                 {activeScenario.label}{' '}
                 <span className="text-sky-600 dark:text-sky-400 font-semibold text-xs">
-                  {activeScenario.jpLabel}
+                  {activeScenarioSub}
                 </span>
               </div>
-              <div className="text-[11px] text-slate-500 truncate">
-                Level {level} • {turns.length} pesan tersimpan lokal
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                {language === 'en' ? 'English' : '日本語'} • {turns.length} pesan tersimpan lokal
               </div>
             </div>
             {turns.length > 0 && (
               <button
                 type="button"
                 onClick={handleClear}
-                className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-rose-500/15 text-[11px] font-bold text-slate-600 hover:text-rose-400 inline-flex items-center gap-1 cursor-pointer shrink-0"
+                className="px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-white/[0.07] hover:bg-red-500/15 text-[11px] font-bold text-slate-600 dark:text-slate-200 hover:text-red-400 inline-flex items-center gap-1 cursor-pointer shrink-0"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 <span>Hapus</span>
@@ -797,14 +1253,19 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
             )}
           </div>
 
-          <div className="flex-1 overflow-y-auto py-4 space-y-3 pr-1">
+          <div
+            ref={chatListRef}
+            className="flex-1 min-h-0 overflow-y-auto py-3 space-y-2.5 pr-1"
+          >
             {turns.length === 0 ? (
               <div className="py-8 text-center space-y-4">
-                <p className="text-xs sm:text-sm font-medium text-slate-500 max-w-md mx-auto">
-                  Tekan <strong>電話する / Mulai Ngobrol</strong> atau pilih kalimat pembuka di bawah untuk mulai berlatih bersama Philia.
+                <p className="text-xs sm:text-sm font-medium text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+                  {language === 'en'
+                    ? 'Press Start Voice Call or pick a starter phrase below to practice English with Philia.'
+                    : 'Tekan 電話する / Mulai Ngobrol atau pilih kalimat pembuka di bawah untuk mulai berlatih bersama Philia.'}
                 </p>
                 <div className="flex flex-wrap justify-center gap-2">
-                  {activeScenario.starters.map((phrase) => (
+                  {activeStarters.map((phrase) => (
                     <button
                       key={phrase}
                       type="button"
@@ -817,56 +1278,18 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
                 </div>
               </div>
             ) : (
-              turns.map((turn) => {
-                const isUser = turn.role === 'user';
-                return (
-                  <div
-                    key={turn.id}
-                    className={`flex flex-col ${isUser ? 'items-end' : 'items-start'}`}
-                  >
-                    <div
-                      className={`max-w-[90%] sm:max-w-[82%] rounded-2xl px-3.5 py-2.5 space-y-1 ${
-                        isUser
-                          ? 'bg-sky-500 text-[#06131f] font-semibold'
-                          : 'bg-slate-100/80 text-slate-900 border border-slate-200/60'
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <p className="text-sm sm:text-[15px] leading-relaxed font-semibold">
-                          {turn.jp}
-                        </p>
-                        {!isUser && (
-                          <button
-                            type="button"
-                            onClick={() => speakJapanese(turn.jp)}
-                            aria-label="Putar ulang suara"
-                            className="p-1 rounded-lg hover:bg-sky-500/20 text-sky-600 dark:text-sky-400 shrink-0 cursor-pointer"
-                          >
-                            <Volume2 className="w-4 h-4" />
-                          </button>
-                        )}
-                      </div>
-                      {!isUser && showReading && turn.reading && (
-                        <p className="text-[11px] text-sky-700 dark:text-sky-300 leading-snug">
-                          {turn.reading}
-                        </p>
-                      )}
-                      {!isUser && showTranslation && turn.idText && (
-                        <p className="text-xs text-slate-500 leading-snug pt-0.5">
-                          {turn.idText}
-                        </p>
-                      )}
-                      {!isUser && showTip && turn.tip && (
-                        <p className="text-[11px] text-slate-600 pt-1.5 border-t border-slate-200/40">
-                          💡 {turn.tip}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                );
-              })
+              turns.map((turn) => (
+                <KaiwaChatBubble
+                  key={turn.id}
+                  turn={turn}
+                  language={language}
+                  showReading={showReading}
+                  showTranslation={showTranslation}
+                  showTip={showTip}
+                  onSpeak={handleSpeakBubble}
+                />
+              ))
             )}
-            <div ref={scrollEndRef} />
           </div>
 
           {/* Text Input Fallback */}
@@ -875,14 +1298,18 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
               e.preventDefault();
               void handleSendText(inputText);
             }}
-            className="pt-3 border-t border-slate-200/20 flex items-center gap-2"
+            className="pt-3 border-t border-slate-200/20 dark:border-white/10 flex items-center gap-2 shrink-0"
           >
             <input
               type="text"
               value={inputText}
               onChange={(e) => setInputText(e.target.value)}
-              placeholder="Ketik balasan Jepang (atau pakai mikrofon)..."
-              className="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-sky-400"
+              placeholder={
+                language === 'en'
+                  ? 'Type your English reply (or use the mic)...'
+                  : 'Ketik balasan Jepang (atau pakai mikrofon)...'
+              }
+              className="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-white/[0.06] border border-slate-200 dark:border-white/15 text-xs sm:text-sm font-medium text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-sky-400"
             />
             <button
               type="submit"
@@ -890,7 +1317,9 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
               className="px-4 py-2.5 rounded-xl bg-sky-400 hover:bg-sky-300 disabled:opacity-50 text-[#06131f] text-xs font-extrabold inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition"
             >
               <Send className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Kirim</span>
+              <span className="hidden sm:inline">
+                {language === 'en' ? 'Send' : 'Kirim'}
+              </span>
             </button>
           </form>
         </div>
