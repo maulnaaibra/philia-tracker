@@ -814,10 +814,10 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
           if (revealedSet.has(el)) continue;
           const tr = el.getBoundingClientRect();
           if (
-            sr.top <= vh * 0.72 &&
-            sr.bottom >= vh * 0.25 &&
-            tr.top <= vh * 0.82 &&
-            tr.bottom >= 80
+            sr.top <= vh * 0.45 &&
+            sr.bottom >= vh * 0.28 &&
+            tr.top <= vh * 0.78 &&
+            tr.bottom >= 40
           ) {
             revealedSet.add(el);
             el.classList.add('on');
@@ -1226,16 +1226,16 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
       const a = ((i % RING_COUNT) / RING_COUNT) * Math.PI * 2 + turn;
       const depth = (Math.cos(a) + 1) * 0.5;
       const focus = smooth(depth);
-      const depthScale = lerp(0.76, 1.15, focus);
+      const depthScale = lerp(0.74, 1.14, focus);
       return makePose(
         Math.sin(a) * R,
-        -Math.cos(a) * H * (small ? 0.11 : 0.13) - H * (small ? 0.09 : 0.08),
+        -Math.cos(a) * H * (small ? 0.08 : 0.095) - H * (small ? 0.16 : 0.165),
         Math.cos(a) * R - R,
         0,
         a,
         -0.06,
-        size * (small ? 0.86 : 1.06) * depthScale,
-        i < RING_COUNT ? lerp(0.58, 1, focus) : 0
+        size * (small ? 0.82 : 1.02) * depthScale,
+        i < RING_COUNT ? lerp(0.56, 1, focus) : 0
       );
     };
 

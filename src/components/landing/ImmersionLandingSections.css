@@ -77,9 +77,9 @@
   height: 100svh;
   width: 100%;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
-  padding-bottom: clamp(96px, 16vh, 170px);
+  padding-top: clamp(92px, 12vh, 145px);
   perspective: 1100px;
   pointer-events: none;
   z-index: 2;
@@ -87,7 +87,7 @@
 
 @media (max-width: 768px) {
   .im-showcase-block .im-ring-sticky {
-    padding-bottom: clamp(120px, 22svh, 200px);
+    padding-top: calc(env(safe-area-inset-top, 0px) + clamp(86px, 11svh, 126px));
   }
 }
 
@@ -98,21 +98,19 @@
 }
 
 .im-showcase-block .im-ring .im-txt {
-  opacity: 0;
-  transform: translate3d(0, 26px, -80px) scale(0.9);
+  opacity: 1;
+  transform: translate3d(0, 14px, -45px) scale(0.96);
   text-shadow:
     0 4px 24px rgba(7, 17, 28, 0.78),
     0 0 40px rgba(7, 17, 28, 0.45);
-  will-change: transform, opacity;
+  will-change: transform;
   transition: none;
 }
 
 .im-showcase-block .im-ring .im-txt.on {
   opacity: 1;
   transform: translate3d(0, 0, 0) scale(1);
-  transition:
-    opacity 0.72s cubic-bezier(0.16, 1, 0.3, 1),
-    transform 0.85s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform 0.78s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .im-showcase-block .im-txt {
@@ -198,8 +196,18 @@
   transition: none;
 }
 
+.im-showcase-block .im-ring .im-txt .im-ch {
+  transform: translate3d(0, 28px, 0) rotateX(-24deg) scale(0.92);
+  transform-origin: 50% 80%;
+}
+
 .im-showcase-block .im-ring .im-txt.on .im-ch {
-  transition-delay: calc(var(--i, 0) * 24ms);
+  opacity: 1;
+  transform: translate3d(0, 0, 0) rotateX(0deg) scale(1);
+  transition:
+    opacity 0.56s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.66s cubic-bezier(0.16, 1, 0.3, 1);
+  transition-delay: calc(var(--i, 0) * 38ms);
 }
 
 .im-showcase-block .im-rv > p {
@@ -925,10 +933,11 @@
   -webkit-user-select: none;
   -webkit-user-drag: none;
   cursor: grab;
+  will-change: transform, opacity;
   transition:
-    transform 0.55s cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 0.4s ease,
-    border-color 0.35s ease;
+    transform 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.32s ease,
+    border-color 0.25s ease;
 }
 
 .im-community-band .im-act > *,

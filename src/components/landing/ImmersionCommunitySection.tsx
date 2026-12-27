@@ -172,7 +172,7 @@ export const ImmersionCommunitySection: React.FC<ImmersionCommunitySectionProps>
         const len = feedLenRef.current;
         if (len <= 1) return;
         setDeckIndex((prev) => (prev + 1) % len);
-      }, 1800);
+      }, 2600);
     },
     [reduced]
   );
@@ -261,7 +261,7 @@ export const ImmersionCommunitySection: React.FC<ImmersionCommunitySectionProps>
     }
   }, [activityFeed.length, deckIndex]);
 
-  // Single stable 1.8s auto-advance timer (never reset by unrelated re-renders)
+  // Single stable 2.6s auto-advance timer (never reset by unrelated re-renders)
   useEffect(() => {
     restartCarouselTimer();
     return () => window.clearInterval(timerRef.current);
@@ -543,15 +543,6 @@ export const ImmersionCommunitySection: React.FC<ImmersionCommunitySectionProps>
               onMouseDown={(e) => {
                 if (e.button === 0) e.preventDefault();
               }}
-              onPointerEnter={(e) => {
-                if (e.pointerType === 'mouse') hoverRef.current = true;
-              }}
-              onPointerLeave={(e) => {
-                if (e.pointerType === 'mouse') {
-                  hoverRef.current = false;
-                  restartCarouselTimer();
-                }
-              }}
               onPointerDown={handleDeckPointerDown}
             >
               {activityFeed.map((item, i) => {
@@ -579,6 +570,15 @@ export const ImmersionCommunitySection: React.FC<ImmersionCommunitySectionProps>
                     key={item.id}
                     draggable={false}
                     onDragStart={(e) => e.preventDefault()}
+                    onPointerEnter={(e) => {
+                      if (e.pointerType === 'mouse') hoverRef.current = true;
+                    }}
+                    onPointerLeave={(e) => {
+                      if (e.pointerType === 'mouse') {
+                        hoverRef.current = false;
+                        restartCarouselTimer();
+                      }
+                    }}
                     onClick={() => {
                       if (suppressClickRef.current || dragDistanceRef.current >= 8) return;
                       if (!isCur) {
