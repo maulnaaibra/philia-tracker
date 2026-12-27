@@ -14,6 +14,14 @@ applyAppearanceToDocument(loadAppearanceSettings());
 // Cek versi terbaru: kalau deploy baru sudah ada, muat ulang otomatis
 // supaya HP / tab lama tidak nyangkut di bundle lama.
 if (typeof window !== 'undefined') {
+  // Bersihkan sisa penyimpanan lokal fitur Rich Presence lama secara otomatis
+  try {
+    window.localStorage.removeItem('philia_discord_gateway_rpc_v1');
+    window.localStorage.removeItem('philia_discord_rpc_v1');
+  } catch {
+    // ignore storage access errors
+  }
+
   const currentSrc =
     document
       .querySelector('script[type="module"][src*="/assets/index-"]')

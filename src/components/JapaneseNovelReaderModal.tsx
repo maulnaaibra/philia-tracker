@@ -247,7 +247,6 @@ import {
   type VocabDictionaryMap,
 } from '../lib/vocabTrackerStore';
 import { sanitizeBookHtml } from '../lib/sanitizeHtml';
-import { useDiscordPresence } from '../hooks/useDiscordPresence';
 
 export interface NovelReaderTarget {
   storageKey: string;
@@ -1548,29 +1547,6 @@ export const JapaneseNovelReaderModal: React.FC<
     }),
     []
   );
-  const [readerPausedForRpc, setReaderPausedForRpc] = useState(false);
-  useEffect(() => {
-    const sync = () => {
-      const snap = getLiveStatsSnapshot();
-      const paused = Boolean(snap.isSessionPaused || snap.isUserIdle);
-      setReaderPausedForRpc((prev) => (prev === paused ? prev : paused));
-    };
-    sync();
-    return subscribeLiveStats(sync);
-  }, [subscribeLiveStats, getLiveStatsSnapshot]);
-  const getSessionActiveSecForRpc = useCallback(
-    () => sessionActiveSecRef.current,
-    []
-  );
-  const discordPresence = useDiscordPresence({
-    active: Boolean(book) && !loadingBook,
-    bookTitle: book?.title || target.title,
-    isPaused: readerPausedForRpc,
-    getSessionActiveSec: getSessionActiveSecForRpc,
-    chapterIndex: book?.currentChapter,
-    totalChapters: book?.chapters.length,
-    coverUrl: target.coverUrl || book?.coverDataUrl || null,
-  });
   const [selectedSentence, setSelectedSentence] = useState('');
   const [selectedContextParagraph, setSelectedContextParagraph] = useState('');
   const selectionClearTimerRef = useRef<number | null>(null);
@@ -3601,7 +3577,6 @@ export const JapaneseNovelReaderModal: React.FC<
   }, [notifyLiveStats, flushPendingPrefsAndZoom]);
 
   const handleCloseReader = useCallback(async () => {
-    discordPresence.clearNow();
     flushTrackerRef.current('final');
     flushPendingPrefsAndZoom();
     if (progressTimerRef.current) {
@@ -3622,7 +3597,6 @@ export const JapaneseNovelReaderModal: React.FC<
     }
     onClose();
   }, [
-    discordPresence.clearNow,
     flushPendingPrefsAndZoom,
     persistCurrentProgress,
     onBookLibraryChanged,
@@ -10590,101 +10564,6 @@ export const JapaneseNovelReaderModal: React.FC<
                         );
                       })}
                     </div>
-                  </div>
-
-                  {/* Discord Rich Presence (Philia Reader) */}
-                  <div className="pt-3 border-t border-current/10 space-y-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className={`text-[11px] font-bold ${themeStyle.mutedText}`}>
-                        Discord Rich Presence
-                      </span>
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold border whitespace-nowrap ${
-                          discordPresence.status === 'disabled'
-                            ? 'bg-slate-500/10 text-slate-400 border-slate-500/25'
-                            : discordPresence.status === 'connected'
-                              ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/35'
-                              : discordPresence.status === 'connecting'
-                                ? 'bg-sky-500/10 text-sky-300 border-sky-400/25'
-                                : discordPresence.status === 'invalid_token'
-                                  ? 'bg-rose-500/15 text-rose-300 border-rose-400/35'
-                                  : 'bg-amber-500/15 text-amber-300 border-amber-400/35'
-                        }`}
-                      >
-                        {discordPresence.status === 'disabled'
-                          ? 'Nonaktif'
-                          : discordPresence.status === 'connected'
-                            ? `Terhubung${discordPresence.username ? ` · ${discordPresence.username}` : ''}`
-                            : discordPresence.status === 'connecting'
-                              ? 'Menghubungkan...'
-                              : discordPresence.status === 'invalid_token'
-                                ? 'Token tidak valid'
-                                : !discordPresence.hasToken
-                                  ? 'Belum ada token'
-                                  : 'Terputus'}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center justify-between gap-3 rounded-xl border border-current/10 bg-black/10 px-3 py-2">
-                      <div className="min-w-0">
-                        <span className="block text-xs font-bold leading-tight">
-                          Aktifkan Discord Rich Presence
-                        </span>
-                        <span className={`block text-[10px] leading-snug mt-0.5 ${themeStyle.mutedText}`}>
-                          Koneksi langsung ke Discord Gateway tanpa bridge lokal.
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={discordPresence.config.enabled}
-                        aria-label="Aktifkan Discord Rich Presence"
-                        onClick={() =>
-                          discordPresence.setEnabled(!discordPresence.config.enabled)
-                        }
-                        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition cursor-pointer ${
-                          discordPresence.config.enabled
-                            ? 'bg-sky-500 border-sky-400'
-                            : 'bg-slate-600/40 border-current/20'
-                        }`}
-                      >
-                        <span
-                          className={`inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${
-                            discordPresence.config.enabled
-                              ? 'translate-x-5.5'
-                              : 'translate-x-1'
-                          }`}
-                        />
-                      </button>
-                    </div>
-
-                    {discordPresence.config.enabled && (
-                      <div className="flex items-center justify-between gap-2">
-                        <p className={`text-[10px] leading-snug ${themeStyle.mutedText}`}>
-                          {!discordPresence.hasToken ? (
-                            <>
-                              Isi Discord User Token di{' '}
-                              <span className="font-mono">/settings → Discord Rich Presence</span>.
-                            </>
-                          ) : discordPresence.errorMessage ? (
-                            discordPresence.errorMessage
-                          ) : (
-                            'Otomatis update saat buka buku, ganti bab, jeda, atau tutup Reader.'
-                          )}
-                        </p>
-                        {discordPresence.hasToken &&
-                          (discordPresence.status === 'disconnected' ||
-                            discordPresence.status === 'invalid_token') && (
-                            <button
-                              type="button"
-                              onClick={discordPresence.reconnectNow}
-                              className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border shrink-0 cursor-pointer transition ${themeStyle.subtleBtn}`}
-                            >
-                              Hubungkan Ulang
-                            </button>
-                          )}
-                      </div>
-                    )}
                   </div>
                 </>
               )}

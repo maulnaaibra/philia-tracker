@@ -44,8 +44,6 @@ jobs:
         run: npm run build
         env:
           VITE_AUTH_CUSTOM_DOMAIN: ${{ vars.VITE_AUTH_CUSTOM_DOMAIN }}
-          VITE_DISCORD_APP_ID: ${{ vars.VITE_DISCORD_APP_ID }}
-          VITE_DISCORD_LOGO_ASSET_ID: ${{ vars.VITE_DISCORD_LOGO_ASSET_ID }}
 
       - name: SPA fallback for deep links
         run: cp dist/index.html dist/404.html
