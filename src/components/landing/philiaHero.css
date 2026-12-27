@@ -83,10 +83,11 @@
 
 .ph h1 {
   margin: 22px 0;
-  font-weight: 800;
-  font-size: 7cqw;
-  line-height: 1.18;
-  letter-spacing: -0.035em;
+  font-family: 'Cormorant Garamond', 'Noto Serif JP', Georgia, serif;
+  font-weight: 600;
+  font-size: clamp(25px, 7.6cqw, 80px);
+  line-height: 1.06;
+  letter-spacing: -0.02em;
   opacity: 1 !important;
   animation: none !important;
 }
@@ -99,16 +100,18 @@
 
 .ph h1 span + span {
   color: var(--ph-accent);
-  font-size: 1.22em;
+  font-size: 1.14em;
+  font-style: italic;
+  font-weight: 500;
   animation-delay: 0.35s;
 }
 
 .ph[data-lang='en'] h1 span + span {
-  font-size: 0.92em;
+  font-size: 0.96em;
 }
 
 .ph[data-lang='ja'] h1 span + span {
-  font-size: 1.02em;
+  font-size: 0.98em;
 }
 
 .ph p {
@@ -286,6 +289,11 @@
 .ph-text i {
   display: inline-block;
   font-style: normal;
+}
+
+.ph h1 span + span em,
+.ph h1 span + span i {
+  font-style: italic;
 }
 
 .ph-sr {

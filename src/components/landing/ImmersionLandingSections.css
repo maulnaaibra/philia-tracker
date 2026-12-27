@@ -15,7 +15,8 @@
   --im-mute: #cbd5e1;
   --im-acc: #38bdf8;
   --im-line: #1c2c40;
-  --im-display: 'Plus Jakarta Sans', 'Noto Sans JP', system-ui, sans-serif;
+  --im-serif: 'Cormorant Garamond', 'Noto Serif JP', Georgia, serif;
+  --im-sans: 'Plus Jakarta Sans', 'Inter', 'Noto Sans JP', system-ui, sans-serif;
 
   position: relative;
   z-index: 1;
@@ -23,7 +24,7 @@
   background: #07111c;
   color: var(--im-ink);
   color-scheme: dark;
-  font-family: var(--im-display);
+  font-family: var(--im-sans);
   overflow-x: clip;
   touch-action: pan-y pinch-zoom;
 }
@@ -74,7 +75,7 @@
   position: relative;
   z-index: 2;
   max-width: 680px;
-  text-shadow: 0 2px 18px rgba(7, 17, 28, 0.72);
+  text-shadow: 0 1px 10px rgba(7, 17, 28, 0.42);
 }
 
 .im-showcase-block .im-txt p {
@@ -93,44 +94,46 @@
 
 .im-showcase-block h1,
 .im-showcase-block h2 {
-  font-family: var(--im-display);
-  font-weight: 800;
-  letter-spacing: -0.035em;
-  line-height: 1.1;
+  font-family: var(--im-serif);
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 1.04;
   color: var(--im-ink);
   margin: 0;
 }
 
 .im-showcase-block h1 {
-  font-size: clamp(36px, 5.8vw, 76px);
+  font-size: clamp(42px, 6.4vw, 88px);
 }
 
 .im-showcase-block h2 {
-  font-size: clamp(32px, 4.6vw, 60px);
+  font-size: clamp(34px, 5vw, 68px);
 }
 
 .im-showcase-block em {
-  font-style: normal;
+  font-style: italic;
+  font-weight: 500;
   color: var(--im-acc);
 }
 
 .im-showcase-block .im-word h1 {
-  font-style: normal;
-  font-weight: 800;
-  letter-spacing: -0.04em;
-  font-size: clamp(46px, 10vw, 136px);
-  line-height: 1.04;
+  font-family: var(--im-serif);
+  font-style: italic;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  font-size: clamp(54px, 11.5vw, 152px);
+  line-height: 1;
 }
 
-/* Clean Hero-matched upward reveal (no murky blur) */
+/* Clean upward reveal (no murky blur) */
 .im-showcase-block .im-rv > h1,
 .im-showcase-block .im-rv > h2,
 .im-showcase-block .im-rv > p {
   opacity: 0;
-  transform: translate3d(0, 26px, 0);
+  transform: translate3d(0, 20px, 0);
   transition:
-    opacity 0.78s cubic-bezier(0.16, 1, 0.3, 1),
-    transform 0.78s cubic-bezier(0.16, 1, 0.3, 1);
+    opacity 0.72s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.72s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .im-showcase-block .im-rv > p {
@@ -277,11 +280,11 @@
 }
 
 .im-showcase-block .im-cat-cta-title {
-  font-family: var(--im-display);
-  font-size: clamp(20px, 2.5vw, 26px);
-  font-weight: 800;
-  letter-spacing: -0.03em;
-  line-height: 1.2;
+  font-family: var(--im-serif);
+  font-size: clamp(24px, 3vw, 32px);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
   color: var(--im-ink);
   font-variant-numeric: tabular-nums;
 }
@@ -446,7 +449,8 @@
   --k-mute: #cbd5e1;
   --k-blue: #38bdf8;
   --k-ink: #ffffff;
-  --im-display: 'Plus Jakarta Sans', 'Noto Sans JP', system-ui, sans-serif;
+  --im-serif: 'Cormorant Garamond', 'Noto Serif JP', Georgia, serif;
+  --im-sans: 'Plus Jakarta Sans', 'Inter', 'Noto Sans JP', system-ui, sans-serif;
 
   position: relative;
   z-index: 2;
@@ -455,7 +459,7 @@
   background: var(--k-bg);
   color: var(--k-ink);
   color-scheme: dark;
-  font-family: var(--im-display);
+  font-family: var(--im-sans);
   overflow: clip;
 }
 
@@ -484,6 +488,8 @@
   overflow: hidden;
   pointer-events: none;
   z-index: 0;
+  mask-image: linear-gradient(to bottom, transparent 0%, black 22%, black 85%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, black 22%, black 85%, transparent 100%);
 }
 
 .im-community-band .im-k-bg > * {
@@ -499,9 +505,9 @@
 }
 
 .im-community-band .im-aura.a {
-  --c: rgba(56, 189, 248, 0.14);
-  left: -30vmax;
-  top: -28vmax;
+  --c: rgba(56, 189, 248, 0.12);
+  left: -22vmax;
+  top: 10vh;
 }
 
 @keyframes imDrift {
@@ -540,8 +546,8 @@
 
 .im-community-band .im-kana {
   bottom: -10vh;
-  font-family: var(--im-display);
-  font-weight: 700;
+  font-family: var(--im-serif);
+  font-weight: 500;
   color: #bfe8ff;
   animation: imRise linear infinite;
 }
@@ -571,16 +577,17 @@
 }
 
 .im-community-band .im-h2 {
-  font-family: var(--im-display);
-  font-weight: 800;
-  letter-spacing: -0.035em;
-  line-height: 1.1;
-  font-size: clamp(32px, 4.6vw, 60px);
+  font-family: var(--im-serif);
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 1.04;
+  font-size: clamp(36px, 5vw, 68px);
   color: var(--k-ink);
 }
 
 .im-community-band .im-h2 em {
-  font-style: normal;
+  font-style: italic;
+  font-weight: 500;
   color: var(--k-blue);
 }
 
@@ -693,11 +700,11 @@
 }
 
 .im-community-band .im-hours {
-  font-family: var(--im-display);
-  font-weight: 800;
-  letter-spacing: -0.03em;
-  font-size: clamp(22px, 3.2vw, 38px);
-  line-height: 1.05;
+  font-family: var(--im-serif);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-size: clamp(26px, 3.6vw, 44px);
+  line-height: 1.02;
   color: var(--k-blue);
   margin-top: 12px;
   font-variant-numeric: tabular-nums;

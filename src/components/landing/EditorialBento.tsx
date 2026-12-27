@@ -320,8 +320,8 @@ export function EditorialBento() {
             visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-6'
           }`}
         >
-          <h2 className="font-display uppercase leading-[0.96] text-[clamp(2.6rem,6.5vw,4.8rem)] text-white">
-            APA YANG KAMU DAPAT
+          <h2 className="[font-family:'Cormorant_Garamond','Noto_Serif_JP',Georgia,serif] font-semibold tracking-[-0.02em] leading-[1.04] text-[clamp(2.4rem,5.4vw,4.25rem)] text-white">
+            Apa yang <em className="italic font-medium text-sky-400">kamu dapat.</em>
           </h2>
           <span className="text-sm sm:text-base font-semibold text-sky-400/80 tabular-nums shrink-0">
             (04 fitur inti)

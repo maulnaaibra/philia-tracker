@@ -222,8 +222,8 @@ export function ZenIslandHero({
                   入口
                 </p>
 
-                <h2 className="text-[26px] sm:text-4xl lg:text-5xl leading-[1.18] lg:leading-[1.1] font-bold tracking-tight text-white text-balance mt-1">
-                  Jelajahi Pulau Zen
+                <h2 className="[font-family:'Cormorant_Garamond','Noto_Serif_JP',Georgia,serif] text-[34px] sm:text-5xl lg:text-[3.5rem] leading-[1.08] font-semibold tracking-[-0.02em] text-white text-balance mt-1">
+                  Jelajahi <em className="italic font-medium text-sky-400">Pulau Zen</em>
                 </h2>
 
                 <p className="text-[13.5px] sm:text-base lg:text-lg leading-relaxed text-slate-300/90 max-w-[30ch] sm:max-w-md mx-auto lg:mx-0 mt-2.5">
@@ -257,7 +257,7 @@ export function ZenIslandHero({
                       {item.jp}
                     </p>
 
-                    <h2 className="text-[26px] sm:text-4xl lg:text-5xl leading-[1.18] lg:leading-[1.1] font-bold tracking-tight text-white text-balance mt-1">
+                    <h2 className="[font-family:'Cormorant_Garamond','Noto_Serif_JP',Georgia,serif] text-[34px] sm:text-5xl lg:text-[3.5rem] leading-[1.08] font-semibold tracking-[-0.02em] text-white text-balance mt-1">
                       {item.title}
                     </h2>
 

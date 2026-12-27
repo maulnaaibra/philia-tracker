@@ -259,7 +259,9 @@ export function JlptCalculatorSection({
             <Calculator className="w-3.5 h-3.5" />
             SIMULASI RENCANA BELAJAR
           </div>
-          <h2 className="text-2xl sm:text-3xl font-bold text-white">{title}</h2>
+          <h2 className="[font-family:'Cormorant_Garamond','Noto_Serif_JP',Georgia,serif] text-3xl sm:text-5xl font-semibold tracking-[-0.02em] leading-[1.08] text-white">
+            {title}
+          </h2>
           <p className="text-sm font-medium text-slate-400">
             Atur durasi immersion harian untuk menghitung perkiraan waktu
             mencapai level JLPT tujuanmu.
