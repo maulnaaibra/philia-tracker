@@ -9,21 +9,21 @@
    TARGET 1: 3D THREE.JS SCROLL SHOWCASE (#katalog / ImmersionShowcase3D)
    ---------------------------------------------------------------------------- */
 .im-showcase-block {
-  --im-bg: #08111b;
+  --im-bg: #07111c;
   --im-surface: #0e1b2a;
-  --im-ink: #f2f6fa;
-  --im-mute: #8fa3bb;
+  --im-ink: #ffffff;
+  --im-mute: #cbd5e1;
   --im-acc: #38bdf8;
   --im-line: #1c2c40;
-  --im-serif: "Cormorant Garamond", Georgia, serif;
+  --im-display: 'Plus Jakarta Sans', 'Noto Sans JP', system-ui, sans-serif;
 
   position: relative;
   z-index: 1;
   width: 100%;
-  background: linear-gradient(to bottom, #07111c 0%, #08111b 120px, #08111b 100%);
+  background: #07111c;
   color: var(--im-ink);
   color-scheme: dark;
-  font-family: Inter, system-ui, "Noto Sans JP", sans-serif;
+  font-family: var(--im-display);
   overflow-x: clip;
   touch-action: pan-y pinch-zoom;
 }
@@ -42,23 +42,6 @@
   top: 0;
   width: 100%;
   height: 100%;
-  pointer-events: none;
-}
-
-.im-showcase-block .im-glow {
-  position: fixed;
-  left: 50%;
-  top: 50%;
-  width: 70vmin;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  transform: translate(-50%, -50%);
-  background: radial-gradient(
-    circle,
-    rgba(56, 189, 248, 0.22),
-    rgba(56, 189, 248, 0.08) 50%,
-    transparent 70%
-  );
   pointer-events: none;
 }
 
@@ -90,20 +73,18 @@
 .im-showcase-block .im-txt {
   position: relative;
   z-index: 2;
-  max-width: 560px;
-  text-shadow:
-    0 0 20px var(--im-bg),
-    0 0 10px var(--im-bg),
-    0 0 4px var(--im-bg);
+  max-width: 680px;
+  text-shadow: 0 2px 18px rgba(7, 17, 28, 0.72);
 }
 
 .im-showcase-block .im-txt p {
   color: var(--im-mute);
+  font-weight: 500;
   margin-top: 18px;
   margin-inline: auto;
-  max-width: 36ch;
-  line-height: 1.6;
-  font-size: clamp(14px, 1.4vw, 16px);
+  max-width: 38ch;
+  line-height: 1.7;
+  font-size: clamp(14px, 1.5vw, 18px);
 }
 
 .im-showcase-block .im-side .im-txt p {
@@ -112,47 +93,55 @@
 
 .im-showcase-block h1,
 .im-showcase-block h2 {
-  font-family: var(--im-serif);
-  font-weight: 500;
-  letter-spacing: -0.03em;
-  line-height: 0.98;
+  font-family: var(--im-display);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1.1;
   color: var(--im-ink);
   margin: 0;
 }
 
 .im-showcase-block h1 {
-  font-size: clamp(42px, 7vw, 104px);
+  font-size: clamp(36px, 5.8vw, 76px);
 }
 
 .im-showcase-block h2 {
-  font-size: clamp(36px, 5vw, 72px);
+  font-size: clamp(32px, 4.6vw, 60px);
 }
 
 .im-showcase-block em {
-  font-style: italic;
+  font-style: normal;
   color: var(--im-acc);
 }
 
 .im-showcase-block .im-word h1 {
-  font-style: italic;
-  font-size: clamp(48px, 12vw, 192px);
-  line-height: 1.02;
+  font-style: normal;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  font-size: clamp(46px, 10vw, 136px);
+  line-height: 1.04;
 }
 
-.im-showcase-block .im-rv {
+/* Clean Hero-matched upward reveal (no murky blur) */
+.im-showcase-block .im-rv > h1,
+.im-showcase-block .im-rv > h2,
+.im-showcase-block .im-rv > p {
   opacity: 0;
-  translate: 0 60px;
-  filter: blur(8px);
+  transform: translate3d(0, 26px, 0);
   transition:
-    opacity 0.9s ease,
-    translate 1.1s cubic-bezier(0.16, 1, 0.3, 1),
-    filter 0.9s ease;
+    opacity 0.78s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.78s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.im-showcase-block .im-rv.on {
+.im-showcase-block .im-rv > p {
+  transition-delay: 0.14s;
+}
+
+.im-showcase-block .im-rv.on > h1,
+.im-showcase-block .im-rv.on > h2,
+.im-showcase-block .im-rv.on > p {
   opacity: 1;
-  translate: 0 0;
-  filter: none;
+  transform: translate3d(0, 0, 0);
 }
 
 @media (max-width: 760px) {
@@ -288,11 +277,11 @@
 }
 
 .im-showcase-block .im-cat-cta-title {
-  font-family: var(--im-serif);
-  font-size: clamp(22px, 2.8vw, 30px);
-  font-weight: 500;
-  letter-spacing: -0.02em;
-  line-height: 1.15;
+  font-family: var(--im-display);
+  font-size: clamp(20px, 2.5vw, 26px);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
   color: var(--im-ink);
   font-variant-numeric: tabular-nums;
 }
@@ -451,22 +440,22 @@
    TARGET 2: DEEP OCEAN NIGHT COMMUNITY BAND (#komunitas)
    ---------------------------------------------------------------------------- */
 .im-community-band {
-  --k-bg: #08111b;
+  --k-bg: #07111c;
   --k-surface: #0e1b2a;
   --k-line: #1c2c40;
-  --k-mute: #8fa3bb;
+  --k-mute: #cbd5e1;
   --k-blue: #38bdf8;
-  --k-ink: #f2f6fa;
-  --im-serif: "Cormorant Garamond", Georgia, serif;
+  --k-ink: #ffffff;
+  --im-display: 'Plus Jakarta Sans', 'Noto Sans JP', system-ui, sans-serif;
 
   position: relative;
   z-index: 2;
-  margin-top: -40px;
+  margin-top: 0;
   width: 100%;
   background: var(--k-bg);
   color: var(--k-ink);
   color-scheme: dark;
-  border-radius: 40px 40px 0 0;
+  font-family: var(--im-display);
   overflow: clip;
 }
 
@@ -551,7 +540,8 @@
 
 .im-community-band .im-kana {
   bottom: -10vh;
-  font-family: var(--im-serif);
+  font-family: var(--im-display);
+  font-weight: 700;
   color: #bfe8ff;
   animation: imRise linear infinite;
 }
@@ -581,16 +571,16 @@
 }
 
 .im-community-band .im-h2 {
-  font-family: var(--im-serif);
-  font-weight: 500;
-  letter-spacing: -0.03em;
-  line-height: 0.98;
-  font-size: clamp(36px, 5vw, 68px);
+  font-family: var(--im-display);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1.1;
+  font-size: clamp(32px, 4.6vw, 60px);
   color: var(--k-ink);
 }
 
 .im-community-band .im-h2 em {
-  font-style: italic;
+  font-style: normal;
   color: var(--k-blue);
 }
 
@@ -703,10 +693,11 @@
 }
 
 .im-community-band .im-hours {
-  font-family: var(--im-serif);
-  font-weight: 500;
-  font-size: clamp(24px, 3.6vw, 44px);
-  line-height: 1;
+  font-family: var(--im-display);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  font-size: clamp(22px, 3.2vw, 38px);
+  line-height: 1.05;
   color: var(--k-blue);
   margin-top: 12px;
   font-variant-numeric: tabular-nums;
@@ -1025,11 +1016,13 @@
     animation: none !important;
     transition: none !important;
   }
-  .im-showcase-block .im-rv,
+  .im-showcase-block .im-rv > h1,
+  .im-showcase-block .im-rv > h2,
+  .im-showcase-block .im-rv > p,
   .im-showcase-block .im-cap {
     opacity: 1 !important;
+    transform: none !important;
     translate: 0 0 !important;
-    filter: none !important;
   }
   .im-community-band .im-champ,
   .im-community-band .im-row {

@@ -237,8 +237,17 @@ function hashHue(str: string): number {
   return Math.abs(h) % 360;
 }
 
-function selectShowcaseCards(catalog: ShowcaseCatalogItem[]): CardDatum[] {
-  // Strictly pick SFW items with valid HTTP(S) coverImage so 100% of cards display real photos
+const POOL_TARGET = 72;
+const LOAD_TIMEOUT_MS = 8000;
+const MAX_SLOT_RETRIES = 4;
+
+interface ShowcasePool {
+  active: CardDatum[];
+  reserve: CardDatum[];
+}
+
+function selectShowcasePool(catalog: ShowcaseCatalogItem[]): ShowcasePool {
+  // Strictly pick SFW items with valid unique HTTP(S) coverImage URLs
   const withCover = catalog.filter(
     (item) =>
       !item.isNsfw &&
@@ -246,7 +255,14 @@ function selectShowcaseCards(catalog: ShowcaseCatalogItem[]): CardDatum[] {
       typeof item.coverImage === 'string' &&
       /^https?:\/\//i.test(item.coverImage.trim())
   );
-  if (withCover.length === 0) return FALLBACK_CARDS;
+  if (withCover.length === 0) {
+    // Pad fallback to 32 items until catalog JSON chunk finishes loading
+    const active: CardDatum[] = Array.from({ length: CARD_COUNT }, (_, i) => ({
+      ...FALLBACK_CARDS[i % FALLBACK_CARDS.length],
+      id: i < FALLBACK_CARDS.length ? FALLBACK_CARDS[i].id : `fb-dup-${i}`,
+    }));
+    return { active, reserve: [] };
+  }
 
   const bySection = new Map<string, ShowcaseCatalogItem[]>();
   for (const item of withCover) {
@@ -262,22 +278,25 @@ function selectShowcaseCards(catalog: ShowcaseCatalogItem[]): CardDatum[] {
 
   const picked: ShowcaseCatalogItem[] = [];
   const usedIds = new Set<string>();
+  const usedUrls = new Set<string>();
   const sectionOrder = [
     ...PREFERRED_SECTIONS,
     ...[...bySection.keys()].filter((k) => !PREFERRED_SECTIONS.includes(k)),
   ];
 
-  // Round-robin across Anime, Manga, Movies, Novels for visual variety
+  // Round-robin across Anime, Manga, Movies, Novels for maximum diversity & zero duplicate covers
   let round = 0;
-  while (picked.length < 16 && round < 16) {
+  while (picked.length < POOL_TARGET && round < 80) {
     let addedInRound = false;
     for (const sec of sectionOrder) {
-      if (picked.length >= 16) break;
+      if (picked.length >= POOL_TARGET) break;
       const list = bySection.get(sec);
       if (!list || round >= list.length) continue;
       const candidate = list[round];
-      if (!candidate || usedIds.has(candidate.id)) continue;
+      const url = candidate?.coverImage?.trim() || '';
+      if (!candidate || !url || usedIds.has(candidate.id) || usedUrls.has(url)) continue;
       usedIds.add(candidate.id);
+      usedUrls.add(url);
       picked.push(candidate);
       addedInRound = true;
     }
@@ -297,36 +316,27 @@ function selectShowcaseCards(catalog: ShowcaseCatalogItem[]): CardDatum[] {
     coverImage: item.coverImage?.trim(),
   }));
 
-  while (mapped.length < 16) {
-    mapped.push(FALLBACK_CARDS[mapped.length]);
+  // Ensure active always has CARD_COUNT entries
+  while (mapped.length < CARD_COUNT) {
+    const fb = FALLBACK_CARDS[mapped.length % FALLBACK_CARDS.length];
+    mapped.push({ ...fb, id: `fb-pad-${mapped.length}` });
   }
-  return mapped;
+
+  return {
+    active: mapped.slice(0, CARD_COUNT),
+    reserve: mapped.slice(CARD_COUNT),
+  };
 }
 
-function paintPlaceholderCover(ctx: CanvasRenderingContext2D, d: CardDatum): void {
+function paintPlaceholderCover(ctx: CanvasRenderingContext2D): void {
   ctx.save();
   ctx.globalAlpha = 1;
   ctx.shadowBlur = 0;
-
-  const gr = ctx.createLinearGradient(0, 0, 0, CARD_H);
-  gr.addColorStop(0, '#132438');
-  gr.addColorStop(1, '#08111b');
-  ctx.fillStyle = gr;
+  ctx.fillStyle = '#0b1623';
   ctx.fillRect(0, 0, CARD_W, CARD_H);
-
-  ctx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.14)';
   ctx.lineWidth = 2;
   ctx.strokeRect(1, 1, CARD_W - 2, CARD_H - 2);
-
-  ctx.fillStyle = '#38bdf8';
-  ctx.textAlign = 'left';
-  ctx.font = '700 20px Inter, sans-serif';
-  ctx.fillText(d.section.toUpperCase().slice(0, 20), 24, 42);
-
-  ctx.fillStyle = '#f2f6fa';
-  ctx.font = '700 30px "Noto Sans JP", Inter, sans-serif';
-  const title = d.title.trim().slice(0, 32);
-  ctx.fillText(title, 24, CARD_H - 36, CARD_W - 48);
   ctx.restore();
 }
 
@@ -374,60 +384,91 @@ function isAnilistHost(url: string): boolean {
   }
 }
 
-function drawCardTexture(
+function loadVerifiedCardTexture(
   slot: TextureSlot,
-  d: CardDatum,
-  onDone?: (loaded: boolean, url: string) => void
+  initialCard: CardDatum,
+  takeReserve: () => CardDatum | null,
+  onSwap: (nextCard: CardDatum) => void,
+  onDone?: (loaded: boolean, url: string) => void,
+  retriesLeft = MAX_SLOT_RETRIES
 ): void {
   const token = ++slot.token;
-  paintPlaceholderCover(slot.ctx, d);
+  paintPlaceholderCover(slot.ctx);
   slot.texture.needsUpdate = true;
 
-  const rawUrl = (d.coverImage || '').trim();
-  if (!rawUrl || !/^https?:\/\//i.test(rawUrl)) {
-    onDone?.(false, rawUrl);
-    return;
-  }
+  const attemptCard = (card: CardDatum, remaining: number) => {
+    const rawUrl = (card.coverImage || '').trim();
+    const failOrReplace = () => {
+      if (slot.token !== token) return;
+      if (remaining > 0) {
+        const replacement = takeReserve();
+        if (replacement) {
+          onSwap(replacement);
+          attemptCard(replacement, remaining - 1);
+          return;
+        }
+      }
+      console.warn('[ImmersionShowcase3D] Cover unavailable after retries:', card.title, rawUrl);
+      onDone?.(false, rawUrl);
+    };
 
-  const loadWithCors = (url: string, onFail?: () => void) => {
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.decoding = 'async';
-    img.onload = () => {
-      if (slot.token !== token) return;
-      const ok = paintImageToCanvas(slot, img);
-      if (ok) {
-        onDone?.(true, url);
-      } else if (onFail) {
+    if (!rawUrl || !/^https?:\/\//i.test(rawUrl)) {
+      failOrReplace();
+      return;
+    }
+
+    const loadWithCors = (url: string, onFail: () => void) => {
+      let settled = false;
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.decoding = 'async';
+
+      const timer = window.setTimeout(() => {
+        if (settled || slot.token !== token) return;
+        settled = true;
+        img.src = '';
         onFail();
-      } else {
-        console.warn('[ImmersionShowcase3D] Canvas draw failed for cover:', url);
-        onDone?.(false, url);
-      }
-    };
-    img.onerror = () => {
-      if (slot.token !== token) return;
-      if (onFail) {
+      }, LOAD_TIMEOUT_MS);
+
+      img.onload = () => {
+        if (settled || slot.token !== token) return;
+        settled = true;
+        window.clearTimeout(timer);
+        if (img.naturalWidth <= 0 || img.naturalHeight <= 0) {
+          onFail();
+          return;
+        }
+        const ok = paintImageToCanvas(slot, img);
+        if (ok) {
+          onDone?.(true, url);
+        } else {
+          onFail();
+        }
+      };
+
+      img.onerror = () => {
+        if (settled || slot.token !== token) return;
+        settled = true;
+        window.clearTimeout(timer);
         onFail();
-      } else {
-        console.warn('[ImmersionShowcase3D] Failed to load cover:', url);
-        onDone?.(false, url);
-      }
+      };
+
+      img.src = url;
     };
-    img.src = url;
+
+    // s4.anilist.co natively supports Access-Control-Allow-Origin directly (wsrv.nl blocks it).
+    if (isAnilistHost(rawUrl)) {
+      loadWithCors(rawUrl, failOrReplace);
+    } else {
+      const proxiedUrl = toProxiedCoverUrl(rawUrl);
+      loadWithCors(rawUrl, () => {
+        if (proxiedUrl) loadWithCors(proxiedUrl, failOrReplace);
+        else failOrReplace();
+      });
+    }
   };
 
-  // s4.anilist.co natively supports Access-Control-Allow-Origin directly (and wsrv.nl blocks it).
-  // Load direct with crossOrigin='anonymous' first; only fall back to wsrv.nl for non-AniList hosts.
-  if (isAnilistHost(rawUrl)) {
-    loadWithCors(rawUrl);
-  } else {
-    const proxiedUrl = toProxiedCoverUrl(rawUrl);
-    loadWithCors(rawUrl, () => {
-      if (proxiedUrl) loadWithCors(proxiedUrl);
-      else onDone?.(false, rawUrl);
-    });
-  }
+  attemptCard(initialCard, retriesLeft);
 }
 
 const makePose = (
@@ -447,12 +488,13 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
   isCloudLoggedIn,
   onOpenCatalog,
 }) => {
-  const showcaseCards = useMemo(() => selectShowcaseCards(catalog), [catalog]);
-  const gridItems = useMemo(() => showcaseCards.slice(0, SLOTS), [showcaseCards]);
+  const showcasePool = useMemo(() => selectShowcasePool(catalog), [catalog]);
+  const [gridItems, setGridItems] = useState<CardDatum[]>(() =>
+    showcasePool.active.slice(0, SLOTS)
+  );
 
   const blockRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
-  const glowRef = useRef<HTMLDivElement>(null);
   const catalogSectionRef = useRef<HTMLElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
   const storyRefs = useRef<Array<HTMLElement | null>>([]);
@@ -463,10 +505,16 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
   const lastFocusRef = useRef<HTMLElement | null>(null);
   const toastTimerRef = useRef<number>(0);
 
-  const cardsDataRef = useRef<CardDatum[]>(showcaseCards);
+  const cardsDataRef = useRef<CardDatum[]>(showcasePool.active);
+  const reserveQueueRef = useRef<CardDatum[]>(showcasePool.reserve);
   const textureSlotsRef = useRef<TextureSlot[]>([]);
   const meshDataRef = useRef<THREE.Mesh[]>([]);
   const infoOpenRef = useRef<boolean>(false);
+
+  const takeReserveCard = (): CardDatum | null => {
+    const next = reserveQueueRef.current.shift() ?? null;
+    return next;
+  };
 
   const [activeInfo, setActiveInfo] = useState<CardDatum | null>(null);
   const [statusMsg, setStatusMsg] = useState<string>('');
@@ -522,35 +570,49 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
     };
   }, []);
 
-  // Refresh textures in-place whenever real catalog items load
+  // Refresh all 32 unique textures & reserve queue whenever real catalog items load
   useEffect(() => {
-    cardsDataRef.current = showcaseCards;
+    cardsDataRef.current = [...showcasePool.active];
+    reserveQueueRef.current = [...showcasePool.reserve];
+    setGridItems(showcasePool.active.slice(0, SLOTS));
+
     const slots = textureSlotsRef.current;
-    if (slots.length === 16) {
+    const meshes = meshDataRef.current;
+    if (slots.length === CARD_COUNT) {
       let finished = 0;
       let loadedOk = 0;
-      const total = showcaseCards.length;
-      showcaseCards.forEach((d, i) => {
+      showcasePool.active.forEach((d, i) => {
         const slot = slots[i];
         if (!slot) return;
-        drawCardTexture(slot, d, (ok) => {
-          finished += 1;
-          if (ok) loadedOk += 1;
-          if (finished === total) {
-            console.info(
-              `[ImmersionShowcase3D] Loaded real catalog cover textures: ${loadedOk}/${total}`
-            );
+        if (meshes[i]) meshes[i].userData.d = d;
+        loadVerifiedCardTexture(
+          slot,
+          d,
+          takeReserveCard,
+          (nextCard) => {
+            cardsDataRef.current[i] = nextCard;
+            if (meshes[i]) meshes[i].userData.d = nextCard;
+            if (i < SLOTS) {
+              setGridItems((prev) => {
+                const copy = [...prev];
+                copy[i] = nextCard;
+                return copy;
+              });
+            }
+          },
+          (ok) => {
+            finished += 1;
+            if (ok) loadedOk += 1;
+            if (finished === CARD_COUNT) {
+              console.info(
+                `[ImmersionShowcase3D] Verified real catalog cover textures: ${loadedOk}/${CARD_COUNT}`
+              );
+            }
           }
-        });
+        );
       });
     }
-    const meshes = meshDataRef.current;
-    if (meshes.length === CARD_COUNT) {
-      meshes.forEach((m, i) => {
-        m.userData.d = showcaseCards[i % showcaseCards.length];
-      });
-    }
-  }, [showcaseCards]);
+  }, [showcasePool]);
 
   // Gyro button only on coarse-pointer touch screens
   useEffect(() => {
@@ -578,8 +640,7 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
   useEffect(() => {
     const block = blockRef.current;
     const stage = stageRef.current;
-    const glow = glowRef.current;
-    if (!block || !stage || !glow) return;
+    if (!block || !stage) return;
 
     const reduce = Boolean(
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
@@ -623,7 +684,7 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
     stage.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.fog = new THREE.Fog(0x08111b, 1, 2);
+    scene.fog = new THREE.Fog(0x07111c, 1, 2);
 
     const cam = new THREE.PerspectiveCamera(FOV, 1, 1, 20000);
     let W = window.innerWidth;
@@ -646,10 +707,10 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
     window.addEventListener('resize', resize, { passive: true });
     resize();
 
-    // Build 16 direct CORS CanvasTextures (with diagnostic count log)
+    // Build 32 UNIQUE direct-CORS CanvasTextures with automatic reserve fail-swap
     let initFinished = 0;
     let initLoadedOk = 0;
-    const textureSlots: TextureSlot[] = Array.from({ length: 16 }, (_, i) => {
+    const textureSlots: TextureSlot[] = Array.from({ length: CARD_COUNT }, () => {
       const canvas = document.createElement('canvas');
       canvas.width = CARD_W;
       canvas.height = CARD_H;
@@ -658,15 +719,6 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
       texture.anisotropy = 4;
       texture.colorSpace = THREE.SRGBColorSpace;
       const slot: TextureSlot = { canvas, ctx, texture, token: 0 };
-      drawCardTexture(slot, cardsDataRef.current[i] ?? FALLBACK_CARDS[i], (ok) => {
-        initFinished += 1;
-        if (ok) initLoadedOk += 1;
-        if (initFinished === 16) {
-          console.info(
-            `[ImmersionShowcase3D] Loaded real catalog cover textures: ${initLoadedOk}/16`
-          );
-        }
-      });
       return slot;
     });
     textureSlotsRef.current = textureSlots;
@@ -677,7 +729,7 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
 
     const cards: THREE.Mesh[] = Array.from({ length: CARD_COUNT }, (_, i) => {
       const mat = new THREE.MeshBasicMaterial({
-        map: textureSlots[i % textureSlots.length].texture,
+        map: textureSlots[i].texture,
         transparent: true,
         side: THREE.DoubleSide,
       });
@@ -706,11 +758,42 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
       };
       cardMaterials.push(mat);
       const mesh = new THREE.Mesh(geo, mat);
-      mesh.userData.d = cardsDataRef.current[i % cardsDataRef.current.length];
+      const cardData = cardsDataRef.current[i] ?? FALLBACK_CARDS[i % FALLBACK_CARDS.length];
+      mesh.userData.d = cardData;
       scene.add(mesh);
       return mesh;
     });
     meshDataRef.current = cards;
+
+    // Kick off initial verified cover loads for all 32 unique slots
+    textureSlots.forEach((slot, i) => {
+      const cardData = cardsDataRef.current[i] ?? FALLBACK_CARDS[i % FALLBACK_CARDS.length];
+      loadVerifiedCardTexture(
+        slot,
+        cardData,
+        takeReserveCard,
+        (nextCard) => {
+          cardsDataRef.current[i] = nextCard;
+          if (cards[i]) cards[i].userData.d = nextCard;
+          if (i < SLOTS) {
+            setGridItems((prev) => {
+              const copy = [...prev];
+              copy[i] = nextCard;
+              return copy;
+            });
+          }
+        },
+        (ok) => {
+          initFinished += 1;
+          if (ok) initLoadedOk += 1;
+          if (initFinished === CARD_COUNT) {
+            console.info(
+              `[ImmersionShowcase3D] Verified real catalog cover textures: ${initLoadedOk}/${CARD_COUNT}`
+            );
+          }
+        }
+      );
+    });
 
     // 240 floating vermilion dust particles
     const pg = new THREE.BufferGeometry();
@@ -997,9 +1080,6 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
       cam.fov = FOV + (reduce ? 0 : Math.min(14, Math.abs(sv) / 260) * look);
       cam.updateProjectionMatrix();
 
-      glow.style.opacity = String(look);
-      glow.style.transform = `translate(calc(-50% + ${(-sx * 70).toFixed(1)}px), calc(-50% + ${(-sy * 70).toFixed(1)}px)) scale(${(1 + Math.min(0.5, Math.abs(sv) / 5000)).toFixed(3)})`;
-
       const o = storyRefs.current.map((el, idx) =>
         el ? el.getBoundingClientRect().top - br.top : idx * H * 1.2
       );
@@ -1117,10 +1197,8 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
 
   return (
     <div id="katalog" ref={blockRef} className="im-showcase-block">
-      {/* Fixed WebGL stage clipped precisely to #katalog */}
-      <div ref={stageRef} className="im-stage" aria-hidden="true">
-        <div ref={glowRef} className="im-glow" />
-      </div>
+      {/* Fixed WebGL stage clipped precisely to #katalog (no clipped radial glow blob) */}
+      <div ref={stageRef} className="im-stage" aria-hidden="true" />
 
       {/* 1. Logo explosion */}
       <section
@@ -1238,18 +1316,17 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
                     loading="lazy"
                     decoding="async"
                     className="im-slot-img"
-                    onError={(e) => {
-                      const img = e.currentTarget;
-                      if (
-                        img.dataset.fallbackApplied !== '1' &&
-                        item.coverImage &&
-                        !isAnilistHost(item.coverImage)
-                      ) {
-                        const proxied = toProxiedCoverUrl(item.coverImage);
-                        if (proxied && img.src !== proxied) {
-                          img.dataset.fallbackApplied = '1';
-                          img.src = proxied;
-                        }
+                    onError={() => {
+                      const replacement = takeReserveCard();
+                      if (replacement) {
+                        cardsDataRef.current[i] = replacement;
+                        const mesh = meshDataRef.current[i];
+                        if (mesh) mesh.userData.d = replacement;
+                        setGridItems((prev) => {
+                          const copy = [...prev];
+                          copy[i] = replacement;
+                          return copy;
+                        });
                       }
                     }}
                   />
