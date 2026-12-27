@@ -16,6 +16,10 @@ export interface BridgeResponse {
   error?: string;
 }
 
+export interface AnkiBridgeResponse extends BridgeResponse {
+  data?: unknown;
+}
+
 export interface ExtensionLiveSession {
   tabId?: number;
   title: string;
@@ -91,13 +95,21 @@ function isLoopbackUrl(url: string): boolean {
   return /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|$)/i.test(url);
 }
 
+function hasExtensionAnkiMarker(): boolean {
+  if (typeof document === 'undefined') return false;
+  return document.documentElement?.getAttribute('data-philia-ext-anki') === 'true';
+}
+
 function ensureListener(): void {
   if (listening || typeof window === 'undefined') return;
   listening = true;
   window.addEventListener('message', (event: MessageEvent) => {
     if (event.source !== window) return;
     const data = event.data as Record<string, unknown> | null;
-    if (!data || data.source !== EXT_SOURCE) return;
+    if (!data) return;
+    const isExtMsg = data.source === EXT_SOURCE;
+    const isAnkiResp = data.type === 'PHILIA_ANKI_RESPONSE';
+    if (!isExtMsg && !isAnkiResp) return;
     if (typeof data.version === 'string' && data.version) {
       extensionVersion = data.version;
     }
@@ -143,6 +155,12 @@ function sendRaw(
 
 /** Cek apakah ekstensi Philia terpasang (di-cache sebentar). */
 export async function hasPhiliaExtension(force = false): Promise<boolean> {
+  if (hasExtensionAnkiMarker()) {
+    available = true;
+    const v = document.documentElement?.getAttribute('data-philia-ext-version');
+    if (v) extensionVersion = v;
+    return true;
+  }
   if (available === true && !force) return true;
   if (available === false && !force && Date.now() - lastCheck < 30_000) {
     return false;
@@ -265,6 +283,75 @@ export async function bridgeFetch(
 }
 
 /**
+ * Kirim request AnkiConnect langsung lewat jembatan ekstensi Philia v2.5+
+ * (PHILIA_ANKI_REQUEST / PHILIA_ANKI_RESPONSE), sehingga bebas CORS tanpa
+ * perlu memasang .ankiaddon atau mengedit webCorsOriginList.
+ */
+export async function requestAnkiViaExtension(
+  req: {
+    url: string;
+    action: string;
+    params?: Record<string, unknown>;
+    version?: number;
+    apiKey?: string;
+  },
+  timeoutMs = 10000
+): Promise<AnkiBridgeResponse | null> {
+  if (!isLoopbackUrl(req.url)) return null;
+  if (!(await hasPhiliaExtension())) return null;
+
+  const safeTimeout = Math.min(20000, Math.max(1500, timeoutMs));
+  if (hasExtensionAnkiMarker()) {
+    ensureListener();
+    const id =
+      typeof crypto !== 'undefined' && 'randomUUID' in crypto
+        ? crypto.randomUUID()
+        : `anki-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+
+    const res = await new Promise<Record<string, unknown> | null>((resolve) => {
+      const timer = setTimeout(() => {
+        waiters.delete(id);
+        resolve(null);
+      }, safeTimeout + 1500);
+
+      waiters.set(id, {
+        resolve: (value) => {
+          clearTimeout(timer);
+          resolve(value);
+        },
+      });
+
+      window.postMessage(
+        {
+          type: 'PHILIA_ANKI_REQUEST',
+          id,
+          ankiAction: req.action,
+          params: req.params ?? {},
+          version: req.version ?? 6,
+          url: req.url,
+          apiKey: req.apiKey,
+          timeoutMs: safeTimeout,
+        },
+        window.location.origin
+      );
+    });
+    if (res) {
+      return res as unknown as AnkiBridgeResponse;
+    }
+  }
+
+  return bridgeAnkiConnect(
+    {
+      url: req.url,
+      action: req.action,
+      params: req.params,
+      apiKey: req.apiKey,
+    },
+    safeTimeout
+  );
+}
+
+/**
  * Forward an AnkiConnect action through the Philia extension service worker
  * so web pages never need manual webCorsOriginList configuration.
  */
@@ -276,11 +363,49 @@ export async function bridgeAnkiConnect(
     apiKey?: string;
   },
   timeoutMs = 7500
-): Promise<BridgeResponse | null> {
+): Promise<AnkiBridgeResponse | null> {
   if (!isLoopbackUrl(req.url)) return null;
   if (!(await hasPhiliaExtension())) return null;
 
   const safeTimeout = Math.min(18000, Math.max(1500, timeoutMs));
+  if (hasExtensionAnkiMarker()) {
+    ensureListener();
+    const id =
+      typeof crypto !== 'undefined' && 'randomUUID' in crypto
+        ? crypto.randomUUID()
+        : `anki-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    const directRes = await new Promise<Record<string, unknown> | null>(
+      (resolve) => {
+        const timer = setTimeout(() => {
+          waiters.delete(id);
+          resolve(null);
+        }, safeTimeout + 1500);
+        waiters.set(id, {
+          resolve: (value) => {
+            clearTimeout(timer);
+            resolve(value);
+          },
+        });
+        window.postMessage(
+          {
+            type: 'PHILIA_ANKI_REQUEST',
+            id,
+            ankiAction: req.action,
+            params: req.params ?? {},
+            version: 6,
+            url: req.url,
+            apiKey: req.apiKey,
+            timeoutMs: safeTimeout,
+          },
+          window.location.origin
+        );
+      }
+    );
+    if (directRes) {
+      return directRes as unknown as AnkiBridgeResponse;
+    }
+  }
+
   const res = await sendRaw(
     {
       kind: 'ankiconnect',
@@ -293,7 +418,7 @@ export async function bridgeAnkiConnect(
     safeTimeout + 1500
   );
   if (res) {
-    return res as unknown as BridgeResponse;
+    return res as unknown as AnkiBridgeResponse;
   }
 
   // Fallback for older extension versions (<=2.1.0) that only handle kind: 'http'

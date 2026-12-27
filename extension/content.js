@@ -7,7 +7,7 @@
  * 4) Top frame (halaman Philia): jembatan postMessage <-> service worker.
  */
 
-const EXT_VERSION = '2.4.0';
+const EXT_VERSION = '2.5.0';
 
 function detectBrowserName() {
   const ua = navigator.userAgent || '';
@@ -110,6 +110,13 @@ function detectBrowserName() {
     const WEB_SOURCE = 'philia-tracker-web';
     const EXT_SOURCE = 'philia-extension';
 
+    try {
+      document.documentElement.setAttribute('data-philia-ext-anki', 'true');
+      document.documentElement.setAttribute('data-philia-ext-version', EXT_VERSION);
+    } catch {
+      // ignore DOM attribute errors
+    }
+
     function reply(payload) {
       window.postMessage({ source: EXT_SOURCE, ...payload }, location.origin);
     }
@@ -117,6 +124,58 @@ function detectBrowserName() {
     window.addEventListener('message', (event) => {
       if (event.source !== window) return;
       const data = event.data;
+      if (data && data.type === 'PHILIA_ANKI_REQUEST' && data.id) {
+        try {
+          chrome.runtime.sendMessage(
+            {
+              action: 'ankiConnectRequest',
+              ankiAction: data.ankiAction || data.action,
+              params: data.params && typeof data.params === 'object' ? data.params : {},
+              version: Number(data.version) || 6,
+              url: data.url || 'http://127.0.0.1:8765',
+              apiKey: data.apiKey,
+              timeoutMs: data.timeoutMs,
+            },
+            (res) => {
+              if (chrome.runtime.lastError) {
+                window.postMessage(
+                  {
+                    type: 'PHILIA_ANKI_RESPONSE',
+                    id: data.id,
+                    ok: false,
+                    error: chrome.runtime.lastError.message,
+                  },
+                  location.origin
+                );
+                return;
+              }
+              window.postMessage(
+                {
+                  type: 'PHILIA_ANKI_RESPONSE',
+                  id: data.id,
+                  ...(res || {
+                    ok: false,
+                    error: 'Tidak ada respons dari ekstensi Philia',
+                  }),
+                },
+                location.origin
+              );
+            }
+          );
+        } catch (err) {
+          window.postMessage(
+            {
+              type: 'PHILIA_ANKI_RESPONSE',
+              id: data.id,
+              ok: false,
+              error: String(err),
+            },
+            location.origin
+          );
+        }
+        return;
+      }
+
       if (!data || data.source !== WEB_SOURCE) return;
 
       if (data.kind === 'ping') {

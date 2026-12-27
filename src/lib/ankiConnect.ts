@@ -1,4 +1,4 @@
-import { bridgeFetch, hasPhiliaExtension } from './localBridge';
+import { hasPhiliaExtension, requestAnkiViaExtension } from './localBridge';
 
 export const DEFAULT_ANKI_URL = 'http://127.0.0.1:8765';
 const ANKI_SETTINGS_KEY = 'immersiontrack_anki_settings_v1';
@@ -110,28 +110,6 @@ async function postJson<T>(
     ...(extraHeaders ?? {}),
   };
 
-  // Untuk URL loopback (127.0.0.1 / localhost), prioritaskan jembatan Ekstensi Philia
-  // agar bebas hambatan CORS / Local Network Access di Chrome 141+.
-  if (isLoopbackAnkiUrl(url) && (await hasPhiliaExtension())) {
-    const bridged = await bridgeFetch(
-      url,
-      { method: 'POST', headers, body },
-      timeoutMs + 3000
-    );
-    if (bridged && bridged.ok) {
-      if (bridged.status && bridged.status >= 400) {
-        const error = new Error(`HTTP ${bridged.status}`) as Error & {
-          status?: number;
-        };
-        error.status = bridged.status;
-        throw error;
-      }
-      if (bridged.text) {
-        return JSON.parse(bridged.text) as T;
-      }
-    }
-  }
-
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -149,29 +127,6 @@ async function postJson<T>(
       throw error;
     }
     return (await res.json()) as T;
-  } catch (directErr) {
-    // Fallback via ekstensi Philia bila fetch langsung diblokir browser.
-    const bridged = await bridgeFetch(
-      url,
-      { method: 'POST', headers, body },
-      timeoutMs + 3000
-    );
-    if (!bridged) throw directErr;
-    if (!bridged.ok) {
-      throw new Error(bridged.error || 'Gagal menghubungi AnkiConnect');
-    }
-    if (bridged.status && bridged.status >= 400) {
-      const error = new Error(`HTTP ${bridged.status}`) as Error & {
-        status?: number;
-      };
-      error.status = bridged.status;
-      throw error;
-    }
-    try {
-      return JSON.parse(bridged.text ?? '') as T;
-    } catch {
-      throw directErr;
-    }
   } finally {
     clearTimeout(timer);
   }
@@ -182,7 +137,7 @@ export async function invokeAnki<T>(
   params: Record<string, unknown>,
   ankiUrl: string,
   companionUrl?: string
-): Promise<{ result: T; viaProxy: boolean }> {
+): Promise<{ result: T; viaProxy: boolean; viaExtension: boolean }> {
   const cleanAnkiUrl = ankiUrl.trim().replace(/\/+$/, '') || DEFAULT_ANKI_URL;
   const payload = JSON.stringify({ action, version: 6, params });
 
@@ -193,12 +148,48 @@ export async function invokeAnki<T>(
     hosts.push(cleanAnkiUrl.replace('localhost', '127.0.0.1'));
   }
 
+  let extErr: unknown = null;
+  // Prioritas 1: lewat jembatan Ekstensi Philia (bypass CORS tanpa .ankiaddon)
+  if (isLoopbackAnkiUrl(cleanAnkiUrl) && (await hasPhiliaExtension())) {
+    for (const host of hosts) {
+      try {
+        const res = await requestAnkiViaExtension(
+          { url: host, action, params, version: 6 },
+          10000
+        );
+        if (!res) continue;
+        if (res.status && res.status >= 400) {
+          const error = new Error(
+            res.error || `HTTP ${res.status}`
+          ) as Error & { status?: number };
+          error.status = res.status;
+          throw error;
+        }
+        if (!res.ok) {
+          throw new Error(res.error || 'Gagal menghubungi AnkiConnect via Ekstensi');
+        }
+        const envelope = (
+          res.data !== undefined && res.data !== null
+            ? res.data
+            : JSON.parse(res.text ?? '')
+        ) as AnkiConnectResponse<T>;
+        if (envelope.error) throw new Error(envelope.error);
+        return { result: envelope.result, viaProxy: false, viaExtension: true };
+      } catch (err) {
+        if (!extErr) extErr = err;
+        const status = (err as { status?: number })?.status;
+        if (status) throw err;
+      }
+    }
+  }
+
+  // Prioritas 2: fallback fetch langsung ke AnkiConnect
   let directErr: unknown = null;
   for (const host of hosts) {
     try {
       const direct = await postJson<AnkiConnectResponse<T>>(host, payload);
       if (direct.error) throw new Error(direct.error);
-      return { result: direct.result, viaProxy: false };
+      return { result: direct.result, viaProxy: false, viaExtension: false };
     } catch (err) {
       if (!directErr) directErr = err;
       const status = (err as { status?: number })?.status;
@@ -208,7 +199,7 @@ export async function invokeAnki<T>(
   }
 
   if (!companionUrl) {
-    throw directErr ?? new Error('Tidak bisa menghubungi AnkiConnect');
+    throw extErr ?? directErr ?? new Error('Tidak bisa menghubungi AnkiConnect');
   }
   const proxyBase = companionUrl.trim().replace(/\/+$/, '');
   const proxied = await postJson<AnkiConnectResponse<T>>(
@@ -217,7 +208,7 @@ export async function invokeAnki<T>(
     { 'X-Anki-Url': cleanAnkiUrl }
   );
   if (proxied.error) throw new Error(proxied.error);
-  return { result: proxied.result, viaProxy: true };
+  return { result: proxied.result, viaProxy: true, viaExtension: false };
 }
 
 /**
@@ -277,6 +268,8 @@ export interface AnkiConnectionCheck {
   connected: boolean;
   version?: number;
   viaProxy?: boolean;
+  viaExtension?: boolean;
+  extensionDetected?: boolean;
   decks?: string[];
   error?: string;
   errorKind?: AnkiErrorKind;
@@ -320,6 +313,9 @@ export async function checkAnkiConnection(
   companionUrl?: string
 ): Promise<AnkiConnectionCheck> {
   const startedAt = Date.now();
+  const extDetected = isLoopbackAnkiUrl(ankiUrl)
+    ? await hasPhiliaExtension()
+    : false;
   try {
     const ver = await invokeAnki<number>('version', {}, ankiUrl, companionUrl);
     const decksRes = await invokeAnki<string[]>(
@@ -332,6 +328,8 @@ export async function checkAnkiConnection(
       connected: true,
       version: ver.result,
       viaProxy: ver.viaProxy,
+      viaExtension: ver.viaExtension,
+      extensionDetected: extDetected,
       decks: decksRes.result ?? [],
     };
   } catch (err: unknown) {
@@ -355,8 +353,9 @@ export async function checkAnkiConnection(
 
     if (status === 403) {
       kind = 'cors';
-      hint =
-        'Origin web ini ditolak AnkiConnect. Jalankan file "Unduh Setup Anki (.ankiaddon)" di kartu ini, install lewat Tools → Add-ons → Install from file, lalu restart Anki.';
+      hint = extDetected
+        ? 'Origin ditolak oleh AnkiConnect. Pastikan Ekstensi Philia sudah diperbarui ke v2.5.0 dan di-reload di chrome://extensions (atau pasang .ankiaddon sebagai alternatif).'
+        : 'Origin web ini ditolak AnkiConnect. Pasang Ekstensi Philia v2.5 untuk bypass CORS otomatis tanpa edit Anki, atau gunakan file setup (.ankiaddon) sebagai alternatif.';
     } else if (status === 401) {
       kind = 'apikey';
       hint =
@@ -371,20 +370,25 @@ export async function checkAnkiConnection(
         'Port 8765 dipakai aplikasi lain (bukan AnkiConnect) — biasanya server python/lainnya. Tutup aplikasi itu, lalu restart Anki.';
     } else if (
       loopback &&
+      !extDetected &&
       permissionState !== 'granted' &&
       (aborted || elapsedMs > 3000 || /failed to fetch/i.test(raw))
     ) {
       kind = 'permission';
       hint =
-        'Browser memblokir akses ke jaringan lokal (Chrome 141+). Klik ikon di kiri address bar lalu pilih "Izinkan", atau buka chrome://settings/content/localNetworkAccess dan tambahkan origin web ini.';
+        'Browser memblokir akses ke jaringan lokal (Chrome 141+). Pasang Ekstensi Philia v2.5 atau klik ikon di kiri address bar lalu pilih "Izinkan" pada jaringan lokal.';
     } else if (httpsPage && /^http:\/\//i.test(ankiUrl) && !loopback) {
       kind = 'insecure-remote';
       hint =
         'Halaman HTTPS tidak boleh memanggil AnkiConnect lewat http:// ke perangkat lain (mixed content). Pakai endpoint https:// (mis. Tailscale Serve / reverse proxy), atau akses web lewat http://localhost saat develop.';
+    } else if (extDetected && !companionUrl) {
+      kind = 'closed';
+      hint =
+        'Ekstensi Philia aktif, tetapi Anki Desktop belum merespons. Pastikan Anki terbuka dan add-on AnkiConnect (2055492159) terpasang (tidak perlu setup .ankiaddon).';
     } else if (!companionUrl) {
       kind = 'closed';
       hint =
-        'Tidak bisa menghubungi AnkiConnect. Pastikan Anki terbuka, add-on AnkiConnect (2055492159) aktif, dan file setup Anki sudah dipasang.';
+        'Tidak bisa menghubungi AnkiConnect. Pastikan Anki terbuka dan add-on AnkiConnect (2055492159) aktif. Pasang Ekstensi Philia v2.5 agar langsung terhubung tanpa setup .ankiaddon.';
     } else {
       kind = 'closed';
       hint = `Gagal via Agent juga. Anki mungkin tertutup atau add-on AnkiConnect belum aktif. (${raw})`;
@@ -395,6 +399,7 @@ export async function checkAnkiConnection(
       error: hint,
       errorKind: kind,
       permissionState,
+      extensionDetected: extDetected,
     };
   }
 }

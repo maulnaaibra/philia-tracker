@@ -10,18 +10,149 @@
 const ANKI_CONNECT_URL = 'http://127.0.0.1:8765';
 const LOCAL_URL_RE = /^http:\/\/(127\.0\.0\.1|localhost):8765(\/|$)/i;
 const FETCH_TIMEOUT_MS = 8000;
-const EXT_VERSION = '2.4.0';
+const EXT_VERSION = '2.5.0';
 const MAX_MEDIA_BYTES = 16 * 1024 * 1024;
 const ALLOWED_ANKI_ACTIONS = new Set([
   'version',
   'deckNames',
+  'deckNamesAndIds',
   'modelNames',
   'modelFieldNames',
   'canAddNotes',
   'storeMediaFile',
   'addNote',
+  'multi',
+  'getNumCardsReviewedToday',
+  'getNumCardsReviewedByDay',
+  'findNotes',
+  'findCards',
+  'cardReviews',
+  'notesInfo',
+  'cardsInfo',
+  'getReviewsOfCards',
+  'requestPermission',
 ]);
 const TAB_STALE_MS = 35000;
+
+function ensureAnkiOriginStripRules() {
+  try {
+    if (
+      !chrome.declarativeNetRequest ||
+      typeof chrome.declarativeNetRequest.updateDynamicRules !== 'function'
+    ) {
+      return;
+    }
+    const rules = [
+      { id: 8765, urlFilter: '|http://127.0.0.1:8765' },
+      { id: 8766, urlFilter: '|http://localhost:8765' },
+    ].map(({ id, urlFilter }) => ({
+      id,
+      priority: 1,
+      action: {
+        type: 'modifyHeaders',
+        requestHeaders: [{ header: 'origin', operation: 'remove' }],
+      },
+      condition: {
+        urlFilter,
+        resourceTypes: ['xmlhttprequest', 'other'],
+      },
+    }));
+    chrome.declarativeNetRequest
+      .updateDynamicRules({ removeRuleIds: [8765, 8766], addRules: rules })
+      .catch(() => {});
+  } catch {
+    // ignore if DNR API is unavailable
+  }
+}
+
+ensureAnkiOriginStripRules();
+try {
+  if (chrome.runtime && chrome.runtime.onInstalled) {
+    chrome.runtime.onInstalled.addListener(() => ensureAnkiOriginStripRules());
+  }
+  if (chrome.runtime && chrome.runtime.onStartup) {
+    chrome.runtime.onStartup.addListener(() => ensureAnkiOriginStripRules());
+  }
+} catch {
+  // ignore runtime hook errors
+}
+
+function isAllowedAnkiAction(action, params) {
+  if (!ALLOWED_ANKI_ACTIONS.has(action)) return false;
+  if (action === 'multi') {
+    const nested = params && Array.isArray(params.actions) ? params.actions : null;
+    if (!nested) return false;
+    for (const item of nested) {
+      const subAction = item && typeof item.action === 'string' ? item.action : '';
+      if (!subAction || subAction === 'multi' || !ALLOWED_ANKI_ACTIONS.has(subAction)) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+async function handleAnkiConnectRequest(message) {
+  const ankiAction = String(
+    message.ankiAction ||
+      (message.type === 'philia-ankiconnect-request' ? message.action : '') ||
+      ''
+  ).trim();
+  const safeParams =
+    message.params && typeof message.params === 'object' ? message.params : {};
+  if (!isAllowedAnkiAction(ankiAction, safeParams)) {
+    return { ok: false, error: `Action AnkiConnect tidak diizinkan: ${ankiAction}` };
+  }
+  const rawUrl = String(message.url || ANKI_CONNECT_URL).trim().replace(/\/+$/, '');
+  if (!LOCAL_URL_RE.test(rawUrl)) {
+    return { ok: false, error: 'URL AnkiConnect lokal tidak diizinkan' };
+  }
+  const payload = {
+    action: ankiAction,
+    version: Number(message.version) || 6,
+    params: safeParams,
+  };
+  if (typeof message.apiKey === 'string' && message.apiKey.trim()) {
+    payload.key = message.apiKey.trim();
+  }
+  const res = await localRequest(
+    rawUrl,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    message.timeoutMs
+  );
+  if (!res || !res.ok) {
+    return {
+      ok: false,
+      status: res && res.status,
+      error:
+        (res && res.error) ||
+        'Gagal menghubungi AnkiConnect di http://127.0.0.1:8765',
+    };
+  }
+  if (res.status && res.status >= 400) {
+    return {
+      ok: false,
+      status: res.status,
+      text: res.text,
+      error: `HTTP ${res.status} dari AnkiConnect`,
+    };
+  }
+  try {
+    const data = res.text ? JSON.parse(res.text) : null;
+    return { ok: true, status: res.status, data, text: res.text };
+  } catch {
+    return {
+      ok: false,
+      status: res.status,
+      text: res.text,
+      error: 'Respons AnkiConnect bukan JSON valid',
+    };
+  }
+}
 
 try {
   chrome.storage.local.remove(['philia_discord_gateway_token_v1']).catch(() => {});
@@ -1149,34 +1280,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
-  if (message.type === 'philia-ankiconnect-request') {
-    const action = String(message.action || '');
-    if (!ALLOWED_ANKI_ACTIONS.has(action)) {
-      sendResponse({ ok: false, error: `Action AnkiConnect tidak diizinkan: ${action}` });
-      return false;
-    }
-    const rawUrl = String(message.url || 'http://127.0.0.1:8765').trim().replace(/\/+$/, '');
-    if (!LOCAL_URL_RE.test(rawUrl)) {
-      sendResponse({ ok: false, error: 'URL AnkiConnect lokal tidak diizinkan' });
-      return false;
-    }
-    const payload = {
-      action,
-      version: 6,
-      params: message.params && typeof message.params === 'object' ? message.params : {},
-    };
-    if (typeof message.apiKey === 'string' && message.apiKey.trim()) {
-      payload.key = message.apiKey.trim();
-    }
-    localRequest(
-      rawUrl,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      },
-      message.timeoutMs
-    ).then(sendResponse);
+  if (
+    message.action === 'ankiConnectRequest' ||
+    message.type === 'philia-ankiconnect-request'
+  ) {
+    handleAnkiConnectRequest(message).then(sendResponse);
     return true;
   }
 

@@ -204,15 +204,21 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
           );
           setAnkiStats(stats);
           if (!silent) {
-            toast.success(`AnkiConnect v${check.version} terhubung!`, {
-              id: 'anki-status',
-            });
+            toast.success(
+              check.viaExtension
+                ? `Terhubung ke Anki via Ekstensi Philia (v${check.version})!`
+                : `AnkiConnect v${check.version} terhubung!`,
+              { id: 'anki-status' }
+            );
           }
         } catch {
           if (!silent) {
-            toast.success(`AnkiConnect v${check.version} terhubung!`, {
-              id: 'anki-status',
-            });
+            toast.success(
+              check.viaExtension
+                ? `Terhubung ke Anki via Ekstensi Philia (v${check.version})!`
+                : `AnkiConnect v${check.version} terhubung!`,
+              { id: 'anki-status' }
+            );
           }
         }
       } else {
@@ -377,7 +383,7 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
           <div className="space-y-1.5 max-w-2xl">
             <div className="flex items-center gap-2 flex-wrap">
               <Sparkles className="w-4 h-4 shrink-0" strokeWidth={1.5} style={{ color: 'var(--db-ink-muted)' }} />
-              <h3 className="db-section-title">Ekstensi Browser (Philia v2.0)</h3>
+              <h3 className="db-section-title">Ekstensi Browser (Philia v2.5)</h3>
               <span className="inline-flex items-center gap-1.5 db-muted">
                 <span
                   className="db-status-dot"
@@ -422,7 +428,7 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
             className="db-btn-secondary shrink-0"
           >
             <Download className="w-3.5 h-3.5" strokeWidth={1.5} />
-            Unduh ekstensi v2.0
+            Unduh ekstensi v2.5
           </a>
         </div>
 
@@ -521,7 +527,11 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
               {ankiCheck?.connected && (
                 <span className="inline-flex items-center gap-1.5 db-muted tabular-nums">
                   <span className="db-status-dot" />
-                  <span>v{ankiCheck.version}</span>
+                  <span>
+                    {ankiCheck.viaExtension
+                      ? `Terhubung ke Anki via Ekstensi Philia · v${ankiCheck.version}`
+                      : `Terhubung · v${ankiCheck.version}`}
+                  </span>
                 </span>
               )}
             </div>
@@ -609,11 +619,23 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
               <div className="font-semibold" style={{ color: 'var(--db-ink)' }}>
                 Belum terhubung ke Anki
               </div>
-              <ol className="list-decimal pl-4 space-y-1 db-muted">
-                <li>Pastikan Anki terbuka dan add-on AnkiConnect (kode 2055492159) terpasang.</li>
-                <li>Unduh file setup di bawah lalu pasang lewat Tools → Add-ons → Install from file…</li>
-                <li>Restart Anki lalu tekan Test koneksi.</li>
-              </ol>
+              {extState?.ok || ankiCheck?.extensionDetected ? (
+                <ol className="list-decimal pl-4 space-y-1 db-muted">
+                  <li>
+                    Ekstensi Philia sudah aktif — kamu <strong style={{ color: 'var(--db-ink)' }}>tidak perlu</strong> memasang file <code className="font-mono">.ankiaddon</code> atau mengedit <code className="font-mono">webCorsOriginList</code>.
+                  </li>
+                  <li>Pastikan Anki Desktop terbuka dan add-on AnkiConnect (kode 2055492159) terpasang.</li>
+                  <li>Tekan Test koneksi.</li>
+                </ol>
+              ) : (
+                <ol className="list-decimal pl-4 space-y-1 db-muted">
+                  <li>Pastikan Anki terbuka dan add-on AnkiConnect (kode 2055492159) terpasang.</li>
+                  <li>
+                    Rekomendasi: pasang <strong style={{ color: 'var(--db-ink)' }}>Ekstensi Philia v2.5</strong> di kartu atas agar langsung terhubung tanpa edit Anki atau setup <code className="font-mono">.ankiaddon</code>.
+                  </li>
+                  <li>Tekan Test koneksi.</li>
+                </ol>
+              )}
               <div className="flex flex-wrap items-center gap-2 pt-0.5">
                 <a
                   href={`${import.meta.env.BASE_URL}downloads/Philia-AnkiSetup.ankiaddon`}
@@ -621,7 +643,7 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
                   className="db-btn-secondary"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  Unduh setup (.ankiaddon)
+                  Alternatif tanpa ekstensi (.ankiaddon)
                 </a>
                 <button
                   type="button"
@@ -934,9 +956,12 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
                         </li>
                         <li>
                           <strong style={{ color: 'var(--db-ink)' }}>
-                            Izinkan web Philia
+                            Hubungkan tanpa konfigurasi CORS
                           </strong>{' '}
-                          dengan memasang Setup Anki (.ankiaddon) lalu restart Anki.
+                          dengan memasang Ekstensi Philia v2.5 (langsung terhubung ke{' '}
+                          <code className="font-mono">127.0.0.1:8765</code>). Alternatif jika
+                          tanpa ekstensi: pasang file <code className="font-mono">.ankiaddon</code>{' '}
+                          lalu restart Anki.
                         </li>
                         <li>
                           <strong style={{ color: 'var(--db-ink)' }}>
