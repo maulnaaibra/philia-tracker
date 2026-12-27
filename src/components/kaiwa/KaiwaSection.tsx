@@ -18,7 +18,6 @@ import {
 import toast from 'react-hot-toast';
 import { listJapaneseBrowserVoices } from '../../lib/audiobookEngine';
 import {
-  canUseWhisperAutoDetect,
   clearKaiwaHistory,
   getMicSilenceMs,
   getProviderPreset,
@@ -29,6 +28,7 @@ import {
   loadKaiwaHistory,
   loadKaiwaLanguage,
   loadKaiwaUiPrefs,
+  resolveWhisperCredentials,
   saveKaiwaByokConfig,
   saveKaiwaHistory,
   saveKaiwaLanguage,
@@ -38,7 +38,6 @@ import {
   transcribeKaiwaAudioWithWhisper,
   type KaiwaByokConfig,
   type KaiwaLanguage,
-  type KaiwaMicLangMode,
   type KaiwaMicSilencePreset,
   type KaiwaMood,
   type KaiwaProviderMode,
@@ -98,15 +97,6 @@ function listEnglishBrowserVoices(): SpeechSynthesisVoice[] {
   return window.speechSynthesis
     .getVoices()
     .filter((v) => /^en([-_]|$)/i.test(v.lang));
-}
-
-function resolveSpeechLang(lang: KaiwaLanguage, micMode: KaiwaMicLangMode): string {
-  if (micMode === 'id') return 'id-ID';
-  return lang === 'en' ? 'en-US' : 'ja-JP';
-}
-
-function resolveTranscriptSep(lang: KaiwaLanguage, micMode: KaiwaMicLangMode): string {
-  return micMode === 'id' || lang === 'en' ? ' ' : '';
 }
 
 const SAMPLE_VOICE_JP = 'こんにちは！今日も一緒に日本語を話しましょう。';
@@ -189,9 +179,6 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
   const [micSilencePreset, setMicSilencePreset] = useState<KaiwaMicSilencePreset>(
     initialPrefs.micSilencePreset
   );
-  const [micLangMode, setMicLangMode] = useState<KaiwaMicLangMode>(
-    initialPrefs.micLangMode
-  );
   const [selectedVoiceUri, setSelectedVoiceUri] = useState('');
   const [jpVoices, setJpVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [enVoices, setEnVoices] = useState<SpeechSynthesisVoice[]>([]);
@@ -220,8 +207,8 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
   const callActiveRef = useRef(false);
   const languageRef = useRef<KaiwaLanguage>(language);
   const micSilenceMsRef = useRef<number>(getMicSilenceMs(initialPrefs.micSilencePreset));
-  const micLangModeRef = useRef<KaiwaMicLangMode>(initialPrefs.micLangMode);
   const byokRef = useRef<KaiwaByokConfig>(byok);
+  const toastCooldownRef = useRef<Map<string, number>>(new Map());
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
@@ -251,6 +238,21 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
   const chatListRef = useRef<HTMLDivElement>(null);
   const turnsRef = useRef<KaiwaTurn[]>(turns);
 
+  const showDedupToast = useCallback(
+    (id: string, message: string, kind: 'error' | 'info' = 'info', cooldownMs = 8000) => {
+      const now = Date.now();
+      const prev = toastCooldownRef.current.get(id) ?? 0;
+      if (now - prev < cooldownMs) return;
+      toastCooldownRef.current.set(id, now);
+      if (kind === 'error') {
+        toast.error(message, { id, duration: 4000 });
+      } else {
+        toast(message, { id, icon: 'ℹ️', duration: 4000 });
+      }
+    },
+    []
+  );
+
   useEffect(() => {
     turnsRef.current = turns;
   }, [turns]);
@@ -266,7 +268,6 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
 
   useEffect(() => {
     micSilenceMsRef.current = getMicSilenceMs(micSilencePreset);
-    micLangModeRef.current = micLangMode;
     saveKaiwaUiPrefs({
       showReading,
       showTranslation,
@@ -274,9 +275,8 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
       autoSpeak,
       speechRate,
       micSilencePreset,
-      micLangMode,
     });
-  }, [showReading, showTranslation, showTip, autoSpeak, speechRate, micSilencePreset, micLangMode]);
+  }, [showReading, showTranslation, showTip, autoSpeak, speechRate, micSilencePreset]);
 
   useEffect(() => {
     saveKaiwaHistory(userId, language, turns);
@@ -299,13 +299,14 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
   }, [callActive]);
 
   const sttSupported = useMemo(() => Boolean(getSpeechRecognitionCtor()), []);
+  const whisperCreds = useMemo(() => resolveWhisperCredentials(byok), [byok]);
   const whisperReady = useMemo(
     () =>
-      canUseWhisperAutoDetect(byok) &&
+      Boolean(whisperCreds) &&
       typeof window !== 'undefined' &&
       typeof MediaRecorder !== 'undefined' &&
       Boolean(navigator.mediaDevices?.getUserMedia),
-    [byok]
+    [whisperCreds]
   );
   const activeScenario = useMemo(
     () => KAIWA_SCENARIOS.find((s) => s.id === scenarioId) ?? KAIWA_SCENARIOS[0],
@@ -645,6 +646,7 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
                 if (now - vvWarnedAtRef.current > 12000) {
                   vvWarnedAtRef.current = now;
                   toast('VOICEVOX tidak terjangkau — memakai suara browser sementara.', {
+                    id: 'kaiwa-vv-fallback',
                     icon: '⚠️',
                     duration: 3500,
                   });
@@ -972,8 +974,8 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
   }, [stopWhisperRecording]);
 
   const startWhisperRecording = useCallback(async () => {
-    const currentByok = byokRef.current;
-    if (!canUseWhisperAutoDetect(currentByok) || typeof MediaRecorder === 'undefined') {
+    const creds = resolveWhisperCredentials(byokRef.current);
+    if (!creds || typeof MediaRecorder === 'undefined') {
       return false;
     }
     try {
@@ -1136,35 +1138,36 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
       stopSpeaking();
       clearSttRestartTimer();
 
-      // Use Whisper API Auto-Detect when selected & OpenAI/Groq API key is configured
-      if (micLangModeRef.current === 'auto') {
-        if (canUseWhisperAutoDetect(byokRef.current) && typeof MediaRecorder !== 'undefined') {
-          if (recognitionRef.current) {
-            const old = recognitionRef.current;
-            recognitionRef.current = null;
-            old.onresult = null;
-            old.onerror = null;
-            old.onend = null;
-            try {
-              old.abort();
-            } catch {
-              // ignore
-            }
+      // Mode otomatis tunggal: selalu prioritaskan Whisper API (Auto-Detect campuran bahasa)
+      // bila key OpenAI atau Groq tersedia di Kaiwa BYOK / Pengaturan AI.
+      if (resolveWhisperCredentials(byokRef.current) && typeof MediaRecorder !== 'undefined') {
+        if (recognitionRef.current) {
+          const old = recognitionRef.current;
+          recognitionRef.current = null;
+          old.onresult = null;
+          old.onerror = null;
+          old.onend = null;
+          try {
+            old.abort();
+          } catch {
+            // ignore
           }
-          clearSilenceTimer();
-          setInterimText('');
-          void startWhisperRecording();
-          return;
         }
-        // Automatic fallback to browser SpeechRecognition if no OpenAI/Groq key
+        clearSilenceTimer();
+        setInterimText('');
+        void startWhisperRecording();
+        return;
       }
 
+      // Fallback hening ke SpeechRecognition browser tanpa spam toast
       stopWhisperRecording(false);
 
       const Ctor = getSpeechRecognitionCtor();
       if (!Ctor) {
-        toast.error(
-          'Browser ini belum mendukung SpeechRecognition. Gunakan Chrome/Edge atau input ketik.'
+        showDedupToast(
+          'kaiwa-stt-unsupported',
+          'Browser ini belum mendukung SpeechRecognition. Gunakan Chrome/Edge atau input ketik.',
+          'error'
         );
         return;
       }
@@ -1191,9 +1194,8 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
         setErrorMsg('');
       }
 
-      const activeMicMode = micLangModeRef.current === 'id' ? 'id' : 'target';
       const rec = new Ctor();
-      rec.lang = resolveSpeechLang(languageRef.current, activeMicMode);
+      rec.lang = languageRef.current === 'en' ? 'en-US' : 'ja-JP';
       rec.continuous = true;
       rec.interimResults = true;
       recognitionRef.current = rec;
@@ -1201,7 +1203,7 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
       setVisualState('listening');
 
       const joinTranscript = (a: string, b: string) => {
-        const sep = resolveTranscriptSep(languageRef.current, activeMicMode);
+        const sep = languageRef.current === 'en' ? ' ' : '';
         return [a.trim(), b.trim()].filter(Boolean).join(sep).trim();
       };
 
@@ -1295,27 +1297,8 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
       flushMicAndSend,
       startWhisperRecording,
       stopWhisperRecording,
+      showDedupToast,
     ]
-  );
-
-  const handleMicLangChange = useCallback(
-    (nextMode: KaiwaMicLangMode) => {
-      if (nextMode === 'auto' && !whisperReady) {
-        toast(
-          'Auto-Detect (Whisper) memerlukan API Key OpenAI atau Groq di Pengaturan AI. Menggunakan mikrofon browser.',
-          { icon: 'ℹ️', duration: 4000 }
-        );
-        return;
-      }
-      const prevMode = micLangModeRef.current;
-      micLangModeRef.current = nextMode;
-      setMicLangMode(nextMode);
-      if (callActiveRef.current && visualState === 'listening') {
-        const switchingWhisper = prevMode === 'auto' || nextMode === 'auto';
-        startListeningRef.current(!switchingWhisper);
-      }
-    },
-    [whisperReady, visualState]
   );
 
   useEffect(() => {
@@ -1366,8 +1349,12 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
       setVisualState('idle');
       return;
     }
-    if (!sttSupported) {
-      toast.error('Mikrofon otomatis butuh Chrome/Edge. Kamu tetap bisa ngobrol lewat ketik.');
+    if (!sttSupported && !whisperReady) {
+      showDedupToast(
+        'kaiwa-mic-unsupported',
+        'Mikrofon otomatis butuh Chrome/Edge atau API Key OpenAI/Groq. Kamu tetap bisa ngobrol lewat ketik.',
+        'error'
+      );
       return;
     }
     setCallActive(true);
@@ -1380,7 +1367,7 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
     abortRef.current?.abort();
     isSendingRef.current = false;
     stopSpeaking();
-    if (callActiveRef.current && sttSupported) {
+    if (callActiveRef.current && (sttSupported || whisperReady)) {
       startListening(false);
     } else {
       setVisualState('idle');
@@ -1408,11 +1395,20 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
 
   const handleProviderChange = (nextProvider: KaiwaProviderMode) => {
     const preset = getProviderPreset(nextProvider);
-    setByok((prev) => ({
-      ...prev,
-      provider: nextProvider,
-      model: preset.defaultModel,
-    }));
+    setByok((prev) => {
+      const nextKeys = { ...(prev.keys ?? {}) };
+      if (prev.provider !== 'relay' && prev.apiKey.trim()) {
+        nextKeys[prev.provider] = prev.apiKey.trim();
+      }
+      const restoredKey =
+        nextProvider === 'relay' ? '' : (nextKeys[nextProvider] ?? '');
+      return {
+        provider: nextProvider,
+        apiKey: restoredKey,
+        model: preset.defaultModel,
+        keys: nextKeys,
+      };
+    });
   };
 
   const handleLoadVoicevoxSpeakers = async () => {
@@ -1448,13 +1444,11 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
   );
 
   const activeMicLabel =
-    whisperRecording || (micLangMode === 'auto' && whisperReady)
-      ? 'Auto Whisper'
-      : micLangMode === 'id'
-        ? 'ID'
-        : language === 'en'
-          ? 'en-US'
-          : 'ja-JP';
+    whisperRecording || whisperReady
+      ? `Auto · ${whisperCreds?.provider === 'groq' ? 'Groq Whisper' : 'Whisper'}`
+      : language === 'en'
+        ? 'en-US'
+        : 'ja-JP';
 
   const statusText = whisperTranscribing
     ? 'Mentranskripsi (Whisper)...'
@@ -1880,7 +1874,17 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
                     id="kaiwa-apikey"
                     type="password"
                     value={byok.apiKey}
-                    onChange={(e) => setByok((prev) => ({ ...prev, apiKey: e.target.value }))}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setByok((prev) => {
+                        const nextKeys = { ...(prev.keys ?? {}) };
+                        if (prev.provider !== 'relay') {
+                          if (val.trim()) nextKeys[prev.provider] = val.trim();
+                          else delete nextKeys[prev.provider];
+                        }
+                        return { ...prev, apiKey: val, keys: nextKeys };
+                      });
+                    }}
                     placeholder="Isi key pribadi kamu..."
                     autoComplete="off"
                     className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-white/[0.06] border border-slate-200 dark:border-white/15 text-xs font-semibold text-slate-900 dark:text-white"
@@ -1925,7 +1929,7 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
           <div className="space-y-3">
             <PhiliaAvatarCanvas mood={mood} state={visualState} energy={energy} />
 
-            <div className="flex items-center justify-center">
+            <div className="flex flex-col items-center gap-1">
               <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-500/12 border border-sky-400/25 text-xs font-bold text-sky-700 dark:text-sky-300">
                 {visualState === 'thinking' ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1937,6 +1941,11 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
                   <Sparkles className="w-3.5 h-3.5" />
                 )}
                 {statusText}
+              </span>
+              <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400 text-center">
+                {whisperReady
+                  ? `Mic Auto-Detect aktif (${whisperCreds?.provider === 'groq' ? 'Groq' : 'OpenAI'} Whisper)`
+                  : 'Mic Browser aktif · Tambah key OpenAI/Groq di Pengaturan untuk auto-detect campuran'}
               </span>
             </div>
 
@@ -2012,46 +2021,6 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
                   )}
                 </button>
               )}
-            </div>
-
-            {/* Quick Bahasa Mic Selector */}
-            <div className="flex flex-wrap items-center justify-center gap-1.5 pt-0.5">
-              <span className="text-[10.5px] font-bold text-slate-500 dark:text-slate-400 mr-0.5">
-                Bahasa Mic:
-              </span>
-              {(
-                [
-                  { id: 'target', label: language === 'en' ? 'EN' : 'JP', title: language === 'en' ? 'Input suara Bahasa Inggris (en-US)' : 'Input suara Bahasa Jepang (ja-JP)' },
-                  { id: 'id', label: 'ID', title: 'Input suara Bahasa Indonesia (id-ID)' },
-                  {
-                    id: 'auto',
-                    label: 'Auto (Whisper)',
-                    title: whisperReady
-                      ? 'Deteksi otomatis campuran bahasa via Whisper API'
-                      : 'Butuh API Key OpenAI atau Groq di Pengaturan AI',
-                  },
-                ] as ReadonlyArray<{ id: KaiwaMicLangMode; label: string; title: string }>
-              ).map((opt) => {
-                const isSelected = micLangMode === opt.id;
-                const isMutedAuto = opt.id === 'auto' && !whisperReady;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    title={opt.title}
-                    onClick={() => handleMicLangChange(opt.id)}
-                    className={`px-2.5 py-1 rounded-full text-[10.5px] font-bold border transition cursor-pointer ${
-                      isSelected
-                        ? 'bg-sky-500/20 border-sky-400/50 text-sky-700 dark:text-sky-300'
-                        : isMutedAuto
-                          ? 'bg-slate-100/50 dark:bg-white/[0.03] border-slate-200/70 dark:border-white/10 text-slate-400 dark:text-slate-500 hover:border-sky-400/30'
-                          : 'bg-slate-100/80 dark:bg-white/[0.06] border-slate-200 dark:border-white/15 text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-white/[0.12]'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
             </div>
           </div>
 

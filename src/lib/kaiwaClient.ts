@@ -6,7 +6,6 @@ export type KaiwaMood = 'happy' | 'curious' | 'excited' | 'thinking' | 'shy' | '
 export type KaiwaScenarioId = 'free' | 'cafe' | 'konbini' | 'anime' | 'intro' | 'interview';
 export type KaiwaProviderMode = 'relay' | 'openrouter' | 'groq' | 'openai' | 'gemini';
 export type KaiwaMicSilencePreset = 'fast' | 'normal' | 'relaxed' | 'manual';
-export type KaiwaMicLangMode = 'target' | 'id' | 'auto';
 
 export interface KaiwaMicSilenceOption {
   id: KaiwaMicSilencePreset;
@@ -29,7 +28,6 @@ export interface KaiwaUiPrefs {
   autoSpeak: boolean;
   speechRate: number;
   micSilencePreset: KaiwaMicSilencePreset;
-  micLangMode: KaiwaMicLangMode;
 }
 
 export interface KaiwaTurn {
@@ -48,6 +46,13 @@ export interface KaiwaByokConfig {
   provider: KaiwaProviderMode;
   apiKey: string;
   model: string;
+  keys?: Partial<Record<KaiwaProviderMode, string>>;
+}
+
+export interface KaiwaWhisperCredentials {
+  provider: 'openai' | 'groq';
+  apiKey: string;
+  source: 'kaiwa' | 'saved' | 'ai-settings';
 }
 
 export interface KaiwaScenario {
@@ -189,7 +194,6 @@ const DEFAULT_UI_PREFS: KaiwaUiPrefs = {
   autoSpeak: true,
   speechRate: 1.0,
   micSilencePreset: 'normal',
-  micLangMode: 'target',
 };
 
 export function getMicSilenceMs(preset: KaiwaMicSilencePreset): number {
@@ -206,10 +210,6 @@ export function loadKaiwaUiPrefs(): KaiwaUiPrefs {
     )
       ? (parsed.micSilencePreset as KaiwaMicSilencePreset)
       : 'normal';
-    const micLangMode: KaiwaMicLangMode =
-      parsed.micLangMode === 'id' || parsed.micLangMode === 'auto' || parsed.micLangMode === 'target'
-        ? parsed.micLangMode
-        : 'target';
     const speechRate =
       typeof parsed.speechRate === 'number' &&
       Number.isFinite(parsed.speechRate) &&
@@ -224,7 +224,6 @@ export function loadKaiwaUiPrefs(): KaiwaUiPrefs {
       autoSpeak: typeof parsed.autoSpeak === 'boolean' ? parsed.autoSpeak : true,
       speechRate,
       micSilencePreset,
-      micLangMode,
     };
   } catch {
     return { ...DEFAULT_UI_PREFS };
@@ -262,28 +261,61 @@ export function getProviderPreset(provider: KaiwaProviderMode): KaiwaProviderPre
 export function loadKaiwaByokConfig(): KaiwaByokConfig {
   try {
     const raw = localStorage.getItem(BYOK_STORAGE_KEY);
-    if (!raw) return { provider: 'relay', apiKey: '', model: 'deepseek-v4.1-flash' };
+    if (!raw) return { provider: 'relay', apiKey: '', model: 'deepseek-v4.1-flash', keys: {} };
     const parsed = JSON.parse(raw) as Partial<KaiwaByokConfig>;
     const provider: KaiwaProviderMode = KAIWA_PROVIDER_PRESETS.some((p) => p.id === parsed.provider)
       ? (parsed.provider as KaiwaProviderMode)
       : 'relay';
     const preset = getProviderPreset(provider);
+    const savedKeys: Partial<Record<KaiwaProviderMode, string>> = {};
+    if (parsed.keys && typeof parsed.keys === 'object') {
+      for (const p of KAIWA_PROVIDER_PRESETS) {
+        const val = parsed.keys[p.id];
+        if (typeof val === 'string' && val.trim()) {
+          savedKeys[p.id] = val.trim();
+        }
+      }
+    }
+    const activeKey = typeof parsed.apiKey === 'string' ? parsed.apiKey.trim() : '';
+    if (activeKey && provider !== 'relay') {
+      savedKeys[provider] = activeKey;
+    }
     return {
       provider,
-      apiKey: typeof parsed.apiKey === 'string' ? parsed.apiKey : '',
+      apiKey: activeKey || savedKeys[provider] || '',
       model:
         typeof parsed.model === 'string' && parsed.model.trim()
           ? parsed.model.trim()
           : preset.defaultModel,
+      keys: savedKeys,
     };
   } catch {
-    return { provider: 'relay', apiKey: '', model: 'deepseek-v4.1-flash' };
+    return { provider: 'relay', apiKey: '', model: 'deepseek-v4.1-flash', keys: {} };
   }
 }
 
 export function saveKaiwaByokConfig(config: KaiwaByokConfig): void {
   try {
-    localStorage.setItem(BYOK_STORAGE_KEY, JSON.stringify(config));
+    const mergedKeys: Partial<Record<KaiwaProviderMode, string>> = {
+      ...(config.keys ?? {}),
+    };
+    const trimmedKey = config.apiKey.trim();
+    if (config.provider !== 'relay') {
+      if (trimmedKey) {
+        mergedKeys[config.provider] = trimmedKey;
+      } else {
+        delete mergedKeys[config.provider];
+      }
+    }
+    localStorage.setItem(
+      BYOK_STORAGE_KEY,
+      JSON.stringify({
+        provider: config.provider,
+        apiKey: config.apiKey,
+        model: config.model,
+        keys: mergedKeys,
+      })
+    );
   } catch {
     // ignore storage quota errors
   }
@@ -329,8 +361,84 @@ export function clearKaiwaHistory(userId: string, lang: KaiwaLanguage): void {
   }
 }
 
-export function canUseWhisperAutoDetect(byok: KaiwaByokConfig): boolean {
-  return (byok.provider === 'openai' || byok.provider === 'groq') && byok.apiKey.trim().length > 0;
+const AI_TTS_SETTINGS_STORAGE_KEY = 'immersiontrack_ai_tts_settings_v1';
+
+function detectWhisperProviderFromKey(
+  key: string,
+  baseUrl = ''
+): 'openai' | 'groq' | null {
+  const k = key.trim();
+  if (!k) return null;
+  const lowerUrl = baseUrl.trim().toLowerCase();
+  if (lowerUrl.includes('api.groq.com') || /^gsk_/i.test(k)) {
+    return 'groq';
+  }
+  if (
+    lowerUrl.includes('api.openai.com') ||
+    (/^sk-/i.test(k) && !/^sk-or-/i.test(k) && !/^oc_sk_/i.test(k))
+  ) {
+    return 'openai';
+  }
+  return null;
+}
+
+/**
+ * Mencari kredensial Whisper (OpenAI atau Groq) dari semua sumber lokal yang valid:
+ * 1) State `byok` Kaiwa saat ini (termasuk bila key tersimpan di `byok.keys`),
+ * 2) `localStorage` `philia_kaiwa_byok_v1`,
+ * 3) `localStorage` `immersiontrack_ai_tts_settings_v1` (pengaturan AI Reader/Audiobook).
+ */
+export function resolveWhisperCredentials(
+  byok?: KaiwaByokConfig
+): KaiwaWhisperCredentials | null {
+  if (byok) {
+    const activeKey = byok.apiKey.trim();
+    if ((byok.provider === 'openai' || byok.provider === 'groq') && activeKey) {
+      return { provider: byok.provider, apiKey: activeKey, source: 'kaiwa' };
+    }
+    const guessedActive = detectWhisperProviderFromKey(activeKey);
+    if (guessedActive && activeKey) {
+      return { provider: guessedActive, apiKey: activeKey, source: 'kaiwa' };
+    }
+    const groqSaved = byok.keys?.groq?.trim();
+    if (groqSaved) return { provider: 'groq', apiKey: groqSaved, source: 'saved' };
+    const openaiSaved = byok.keys?.openai?.trim();
+    if (openaiSaved) return { provider: 'openai', apiKey: openaiSaved, source: 'saved' };
+  }
+
+  try {
+    const stored = loadKaiwaByokConfig();
+    if ((stored.provider === 'openai' || stored.provider === 'groq') && stored.apiKey.trim()) {
+      return { provider: stored.provider, apiKey: stored.apiKey.trim(), source: 'saved' };
+    }
+    const groqStored = stored.keys?.groq?.trim();
+    if (groqStored) return { provider: 'groq', apiKey: groqStored, source: 'saved' };
+    const openaiStored = stored.keys?.openai?.trim();
+    if (openaiStored) return { provider: 'openai', apiKey: openaiStored, source: 'saved' };
+  } catch {
+    // ignore storage errors
+  }
+
+  try {
+    const raw = localStorage.getItem(AI_TTS_SETTINGS_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as { openaiApiKey?: string; openaiBaseUrl?: string };
+      const key = typeof parsed.openaiApiKey === 'string' ? parsed.openaiApiKey.trim() : '';
+      const baseUrl = typeof parsed.openaiBaseUrl === 'string' ? parsed.openaiBaseUrl : '';
+      const detected = detectWhisperProviderFromKey(key, baseUrl);
+      if (detected && key) {
+        return { provider: detected, apiKey: key, source: 'ai-settings' };
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+
+  return null;
+}
+
+export function canUseWhisperAutoDetect(byok?: KaiwaByokConfig): boolean {
+  return Boolean(resolveWhisperCredentials(byok));
 }
 
 export async function transcribeKaiwaAudioWithWhisper(
@@ -338,15 +446,14 @@ export async function transcribeKaiwaAudioWithWhisper(
   byok: KaiwaByokConfig,
   signal?: AbortSignal
 ): Promise<string> {
-  const key = byok.apiKey.trim();
-  const isGroq = byok.provider === 'groq';
-  const isOpenAi = byok.provider === 'openai';
-  if ((!isGroq && !isOpenAi) || !key) {
+  const creds = resolveWhisperCredentials(byok);
+  if (!creds) {
     throw new KaiwaApiError(
       'Auto-Detect (Whisper) memerlukan API Key OpenAI atau Groq di Pengaturan AI.'
     );
   }
 
+  const isGroq = creds.provider === 'groq';
   const endpoint = isGroq
     ? 'https://api.groq.com/openai/v1/audio/transcriptions'
     : 'https://api.openai.com/v1/audio/transcriptions';
@@ -377,7 +484,7 @@ export async function transcribeKaiwaAudioWithWhisper(
         method: 'POST',
         signal: linked.controller.signal,
         headers: {
-          Authorization: `Bearer ${key}`,
+          Authorization: `Bearer ${creds.apiKey}`,
         },
         body: formData,
       });
@@ -390,13 +497,13 @@ export async function transcribeKaiwaAudioWithWhisper(
       }
       if ((fetchErr as Error)?.name === 'AbortError') throw fetchErr;
       const msg = fetchErr instanceof Error ? fetchErr.message : String(fetchErr);
-      console.error('[Kaiwa Whisper Error]', { provider: byok.provider, error: fetchErr });
+      console.error('[Kaiwa Whisper Error]', { provider: creds.provider, error: fetchErr });
       throw new KaiwaApiError(`${label}: Gagal terhubung ke layanan transkripsi (${msg}).`);
     }
 
     if (!res.ok) {
       const detail = await readErrorText(res);
-      console.error('[Kaiwa Whisper Error]', { provider: byok.provider, status: res.status, detail });
+      console.error('[Kaiwa Whisper Error]', { provider: creds.provider, status: res.status, detail });
       throw new KaiwaApiError(
         `${label} Error ${res.status}: ${detail || 'Transkripsi audio ditolak.'}`,
         res.status
@@ -430,7 +537,7 @@ export function buildKaiwaSystemPrompt(
       'Kamu adalah Philia, teman ngobrol Bahasa Inggris yang natural, hangat, dan suportif.',
       `Skenario: ${scenario.label} (${scenarioLabel}) — ${scenarioContext}`,
       'Aturan input bahasa user:',
-      '- User boleh mengetik atau berbicara dalam Bahasa Indonesia, Bahasa Inggris, maupun campuran keduanya.',
+      '- User boleh mengetik atau berbicara dalam Bahasa Indonesia, Bahasa Inggris, maupun campuran keduanya (termasuk bila transkripsi suara agak kurang rapi).',
       '- Pahami maksud user secara penuh (termasuk jika user bertanya "gimana cara bilang X dalam bahasa Inggris?" atau bercerita pakai Bahasa Indonesia).',
       '- WAJIB tetap membalas field "reply" dalam Bahasa Inggris yang natural (jangan membalas "reply" dalam Bahasa Indonesia).',
       fastCallMode
@@ -450,7 +557,7 @@ export function buildKaiwaSystemPrompt(
     'Kamu adalah Philia (フィリア), teman ngobrol Bahasa Jepang yang natural, hangat, dan suportif.',
     `Skenario: ${scenario.label} (${scenarioLabel}) — ${scenarioContext}`,
     'Aturan input bahasa user:',
-    '- User boleh mengetik atau berbicara dalam Bahasa Indonesia, Bahasa Jepang, maupun campuran keduanya.',
+    '- User boleh mengetik atau berbicara dalam Bahasa Indonesia, Bahasa Jepang, maupun campuran keduanya (termasuk bila transkripsi suara agak kurang rapi atau bercampur katakana).',
     '- Pahami maksud user secara penuh (termasuk jika user bertanya "bahasa Jepangnya X apa?" atau curhat/bercerita pakai Bahasa Indonesia).',
     '- WAJIB tetap membalas field "reply" dalam Bahasa Jepang yang natural (jangan membalas "reply" dalam Bahasa Indonesia).',
     fastCallMode
