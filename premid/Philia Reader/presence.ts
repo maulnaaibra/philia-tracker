@@ -14,8 +14,7 @@ declare global {
   }
 }
 
-const DEFAULT_LOGO =
-  'https://cdn.discordapp.com/app-assets/1577000048607105204/1586750966890234121.png';
+const DEFAULT_LOGO = 'https://philiatracker.my.id/philia-reader-logo.png';
 
 const presence = new Presence({
   clientId: '1577000048607105204',
