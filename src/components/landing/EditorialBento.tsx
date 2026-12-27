@@ -323,9 +323,6 @@ export function EditorialBento() {
           <h2 className="[font-family:'Cormorant_Garamond','Noto_Serif_JP',Georgia,serif] font-semibold tracking-[-0.02em] leading-[1.04] text-[clamp(2.4rem,5.4vw,4.25rem)] text-white">
             Apa yang <em className="italic font-medium text-sky-400">kamu dapat.</em>
           </h2>
-          <span className="text-sm sm:text-base font-semibold text-sky-400/80 tabular-nums shrink-0">
-            (04 fitur inti)
-          </span>
         </div>
 
         {/* Asymmetric 4-Card Bento Grid (Open Layout on Main Background) */}
@@ -342,9 +339,6 @@ export function EditorialBento() {
                   <OwlGlobeCanvas />
                 </Suspense>
               </OwlErrorBoundary>
-              <span className="pointer-events-none absolute bottom-1.5 left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded-full bg-[#07111c]/60 border border-white/10 text-[11px] font-medium text-slate-400/80 whitespace-nowrap">
-                Geser untuk memutar
-              </span>
             </div>
             <div className="space-y-1.5 relative z-10">
               <h3 className="text-2xl sm:text-[1.7rem] font-bold tracking-tight text-white">

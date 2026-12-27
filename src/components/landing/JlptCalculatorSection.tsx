@@ -277,8 +277,9 @@ export function JlptCalculatorSection({
               1. Pilih Target Milestone JLPT
             </label>
             {isDemoActive && (
-              <span className="text-[10px] font-semibold text-sky-300/80 bg-sky-500/10 border border-sky-400/20 px-2 py-0.5 rounded-full whitespace-nowrap">
-                Demo otomatis
+              <span className="inline-flex items-center gap-2 text-[11px] font-semibold tracking-[0.14em] uppercase text-[#38bdf8]/80 whitespace-nowrap">
+                <span aria-hidden="true" className="w-4 h-[1px] bg-[#38bdf8]/60 shrink-0" />
+                <span>Demo otomatis</span>
               </span>
             )}
           </div>

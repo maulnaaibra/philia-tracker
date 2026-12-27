@@ -102,7 +102,11 @@ export const ImmersionCommunitySection: React.FC<ImmersionCommunitySectionProps>
   const podiumRef = useRef<HTMLDivElement>(null);
   const rowRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const deckWrapperRef = useRef<HTMLDivElement>(null);
-  const pointerStartXRef = useRef<number | null>(null);
+  const dragActiveRef = useRef(false);
+  const dragStartXRef = useRef(0);
+  const dragPointerIdRef = useRef<number | null>(null);
+  const dragDistanceRef = useRef(0);
+  const suppressClickRef = useRef(false);
 
   const reduced = useMemo(
     () =>
@@ -115,6 +119,7 @@ export const ImmersionCommunitySection: React.FC<ImmersionCommunitySectionProps>
   const [rowsGo, setRowsGo] = useState<Record<string, boolean>>({});
   const [deckIndex, setDeckIndex] = useState(0);
   const [playing, setPlaying] = useState(!reduced);
+  const [isDraggingDeck, setIsDraggingDeck] = useState(false);
   const [isMobileDeck, setIsMobileDeck] = useState(
     typeof window !== 'undefined' ? window.innerWidth < 600 : false
   );
@@ -138,7 +143,7 @@ export const ImmersionCommunitySection: React.FC<ImmersionCommunitySectionProps>
       window.clearInterval(timerRef.current);
       if (reduced || !playingRef.current || feedLenRef.current <= 1) return;
       timerRef.current = window.setInterval(() => {
-        if (document.hidden || !visibleRef.current || hoverRef.current) return;
+        if (document.hidden || !visibleRef.current || hoverRef.current || dragActiveRef.current) return;
         const len = feedLenRef.current;
         if (len <= 1) return;
         setDeckIndex((prev) => (prev + 1) % len);
@@ -220,6 +225,69 @@ export const ImmersionCommunitySection: React.FC<ImmersionCommunitySectionProps>
     if (activityFeed.length === 0) return;
     setDeckIndex((prev) => (prev + delta + activityFeed.length) % activityFeed.length);
     restartCarouselTimer();
+  };
+
+  // Global window pointer listeners so mouse drag works smoothly even outside .im-deck
+  // without breaking side-card click events (no setPointerCapture retargeting).
+  useEffect(() => {
+    const onPointerMove = (e: PointerEvent) => {
+      if (!dragActiveRef.current || e.pointerId !== dragPointerIdRef.current) return;
+      const dist = Math.abs(e.clientX - dragStartXRef.current);
+      if (dist > dragDistanceRef.current) {
+        dragDistanceRef.current = dist;
+      }
+    };
+
+    const onPointerEnd = (e: PointerEvent) => {
+      if (!dragActiveRef.current || e.pointerId !== dragPointerIdRef.current) return;
+      const dx = e.clientX - dragStartXRef.current;
+      const moved = Math.max(dragDistanceRef.current, Math.abs(dx));
+
+      dragActiveRef.current = false;
+      dragPointerIdRef.current = null;
+      setIsDraggingDeck(false);
+
+      if (e.type === 'pointerup' && Math.abs(dx) >= 35) {
+        const len = feedLenRef.current;
+        if (len > 0) {
+          suppressClickRef.current = true;
+          const delta = dx < 0 ? 1 : -1;
+          setDeckIndex((prev) => (prev + delta + len) % len);
+          restartCarouselTimer();
+          window.setTimeout(() => {
+            suppressClickRef.current = false;
+          }, 0);
+        }
+      } else if (moved >= 8) {
+        suppressClickRef.current = true;
+        restartCarouselTimer();
+        window.setTimeout(() => {
+          suppressClickRef.current = false;
+        }, 0);
+      }
+    };
+
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
+    window.addEventListener('pointerup', onPointerEnd);
+    window.addEventListener('pointercancel', onPointerEnd);
+    return () => {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerEnd);
+      window.removeEventListener('pointercancel', onPointerEnd);
+    };
+  }, [restartCarouselTimer]);
+
+  const handleDeckPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (e.pointerType === 'mouse') {
+      e.preventDefault();
+    }
+    dragActiveRef.current = true;
+    dragPointerIdRef.current = e.pointerId;
+    dragStartXRef.current = e.clientX;
+    dragDistanceRef.current = 0;
+    suppressClickRef.current = false;
+    setIsDraggingDeck(true);
   };
 
   const podiumOrder = [1, 0, 2].filter((i) => Boolean(leaderboard[i]));
@@ -417,7 +485,9 @@ export const ImmersionCommunitySection: React.FC<ImmersionCommunitySectionProps>
         ) : (
           <>
             <div
-              className="im-deck"
+              className={`im-deck ${isDraggingDeck ? 'dragging' : ''}`}
+              draggable={false}
+              onDragStart={(e) => e.preventDefault()}
               onPointerEnter={(e) => {
                 if (e.pointerType === 'mouse') hoverRef.current = true;
               }}
@@ -427,20 +497,7 @@ export const ImmersionCommunitySection: React.FC<ImmersionCommunitySectionProps>
                   restartCarouselTimer();
                 }
               }}
-              onPointerDown={(e) => {
-                pointerStartXRef.current = e.clientX;
-              }}
-              onPointerUp={(e) => {
-                if (pointerStartXRef.current === null) return;
-                const dx = e.clientX - pointerStartXRef.current;
-                pointerStartXRef.current = null;
-                if (Math.abs(dx) > 40) {
-                  stepDeck(dx < 0 ? 1 : -1);
-                }
-              }}
-              onPointerCancel={() => {
-                pointerStartXRef.current = null;
-              }}
+              onPointerDown={handleDeckPointerDown}
             >
               {activityFeed.map((item, i) => {
                 const n = activityFeed.length;
@@ -459,7 +516,10 @@ export const ImmersionCommunitySection: React.FC<ImmersionCommunitySectionProps>
                 return (
                   <article
                     key={item.id}
+                    draggable={false}
+                    onDragStart={(e) => e.preventDefault()}
                     onClick={() => {
+                      if (suppressClickRef.current || dragDistanceRef.current >= 8) return;
                       if (!isCur) {
                         setDeckIndex(i);
                         restartCarouselTimer();

@@ -176,9 +176,9 @@ export function ZenIslandHero({
                 >
                   <path
                     d="M 55,91.5 A 114,48 0 1,0 27,79.8 Q 24,99 14,114 Q 38,108 55,91.5 Z"
-                    fill="#d1dce6"
-                    stroke="#0ea5e9"
-                    strokeWidth="2.5"
+                    fill="#FFFFFF"
+                    stroke="#38BDF8"
+                    strokeWidth="2"
                     strokeLinejoin="round"
                     vectorEffect="non-scaling-stroke"
                   />
@@ -190,7 +190,7 @@ export function ZenIslandHero({
                   >
                     {activeCallout.jp}
                   </p>
-                  <p className="text-[11px] font-medium text-[#334155] leading-snug mt-0.5">
+                  <p className="text-[11px] font-medium text-[#1E293B] leading-snug mt-0.5">
                     {activeCallout.text}
                   </p>
                 </div>
@@ -201,7 +201,7 @@ export function ZenIslandHero({
           {/* Overlay konten hero & cerita tiap zona (mobile diberi jarak aman di bawah navbar) */}
           <div className="pointer-events-none relative z-10 h-full max-w-6xl mx-auto px-4 sm:px-6 pt-[calc(max(8rem,15vh)+env(safe-area-inset-top,0px))] md:pt-24 lg:pt-20 pb-10 flex flex-col justify-start lg:justify-center">
             <div className="relative w-full max-w-xl lg:max-w-lg min-h-[260px] sm:min-h-[300px]">
-              {/* Zona 01: Langkah pembuka tur interaktif Pulau Zen (tanpa duplikasi Hero) */}
+              {/* Zona 01: Langkah pembuka tur interaktif Pulau Philia (tanpa duplikasi Hero) */}
               <div
                 aria-hidden={zone !== 0}
                 inert={zone !== 0 ? true : undefined}
@@ -211,8 +211,9 @@ export function ZenIslandHero({
                     : 'opacity-0 translate-y-4 pointer-events-none absolute inset-x-0 top-0'
                 }`}
               >
-                <span className="inline-block text-[11px] font-semibold tracking-widest uppercase text-sky-300 bg-sky-500/15 border border-sky-400/25 px-3 py-1 rounded-full tabular-nums">
-                  01 · TUR INTERAKTIF
+                <span className="inline-flex items-center justify-center lg:justify-start gap-2.5 text-[11px] sm:text-xs font-semibold tracking-[0.18em] uppercase text-[#38bdf8] tabular-nums">
+                  <span aria-hidden="true" className="w-5 h-[1px] bg-[#38bdf8]/70 shrink-0" />
+                  <span>01 · TUR INTERAKTIF</span>
                 </span>
 
                 <p
@@ -223,7 +224,7 @@ export function ZenIslandHero({
                 </p>
 
                 <h2 className="[font-family:'Cormorant_Garamond','Noto_Serif_JP',Georgia,serif] text-[34px] sm:text-5xl lg:text-[3.5rem] leading-[1.08] font-semibold tracking-[-0.02em] text-white text-balance mt-1">
-                  Jelajahi <em className="italic font-medium text-sky-400">Pulau Zen</em>
+                  Jelajahi <em className="italic font-medium text-sky-400">Pulau Philia</em>
                 </h2>
 
                 <p className="text-[13.5px] sm:text-base lg:text-lg leading-relaxed text-slate-300/90 max-w-[30ch] sm:max-w-md mx-auto lg:mx-0 mt-2.5">
@@ -246,8 +247,9 @@ export function ZenIslandHero({
                         : 'opacity-0 translate-y-4 pointer-events-none absolute inset-x-0 top-0'
                     }`}
                   >
-                    <span className="inline-block text-[11px] font-semibold tracking-widest uppercase text-sky-300 bg-sky-500/15 border border-sky-400/25 px-3 py-1 rounded-full tabular-nums">
-                      {item.badge}
+                    <span className="inline-flex items-center justify-center lg:justify-start gap-2.5 text-[11px] sm:text-xs font-semibold tracking-[0.18em] uppercase text-[#38bdf8] tabular-nums">
+                      <span aria-hidden="true" className="w-5 h-[1px] bg-[#38bdf8]/70 shrink-0" />
+                      <span>{item.badge}</span>
                     </span>
 
                     <p

@@ -71,14 +71,26 @@
 }
 
 .ph-badge {
-  display: inline-block;
-  padding: 8px 16px;
-  border: 1px solid rgba(var(--ph-accent-rgb), 0.35);
-  background: rgba(var(--ph-accent-rgb), 0.08);
-  border-radius: 99px;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  border-radius: 0;
   color: var(--ph-accent);
-  font-size: clamp(11px, 2.4cqw, 14px);
-  font-weight: 700;
+  font-size: clamp(11px, 2cqw, 12.5px);
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.ph-badge::before {
+  content: "";
+  width: 20px;
+  height: 1px;
+  background: rgba(var(--ph-accent-rgb), 0.7);
+  flex-shrink: 0;
 }
 
 .ph h1 {

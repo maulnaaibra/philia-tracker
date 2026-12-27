@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 /**
- * Engine Three.js untuk Full-Screen Sticky Scrollytelling "pulau zen" Philia Tracker.
+ * Engine Three.js untuk Full-Screen Sticky Scrollytelling "Pulau Philia" Philia Tracker.
  * Mempertahankan seluruh desain pulau, gerbang torii, stasiun, jalur CatmullRomCurve3,
  * dan karakter chibi (dengan kulit porselen cerah #FFF1E8).
  * Tanpa auto-play default: gerak karakter & kamera murni mengikuti scroll (0..1)

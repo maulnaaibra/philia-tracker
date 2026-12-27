@@ -3,7 +3,7 @@ interface SceneFallbackProps {
 }
 
 /**
- * Tampilan statis (tanpa WebGL) untuk diorama pulau zen: dipakai saat chunk 3D
+ * Tampilan statis (tanpa WebGL) untuk diorama Pulau Philia: dipakai saat chunk 3D
  * masih dimuat, atau saat WebGL tidak tersedia / konteks GPU hilang.
  */
 export function SceneFallback({ variant }: SceneFallbackProps) {

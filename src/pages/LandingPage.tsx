@@ -401,7 +401,7 @@ export const LandingPage: React.FC = () => {
         )}
       </header>
 
-      {/* 1 & 2. Kanvas Utuh Deep Navy: Hero + Full-Screen Sticky Scrollytelling 3D Pulau Zen */}
+      {/* 1 & 2. Kanvas Utuh Deep Navy: Hero + Full-Screen Sticky Scrollytelling 3D Pulau Philia */}
       <div className="relative w-full bg-[#07111c]">
         <EditorialHero
           isCloudLoggedIn={isCloudLoggedIn}
