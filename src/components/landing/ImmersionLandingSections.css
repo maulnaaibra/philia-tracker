@@ -65,19 +65,54 @@
 .im-showcase-block .im-story.im-ring {
   min-height: 220vh;
   min-height: 220svh;
-  align-items: flex-start;
-  padding-top: calc(env(safe-area-inset-top, 0px) + 24px);
+  align-items: stretch;
+  justify-content: center;
+  padding: 0 20px;
 }
 
-.im-showcase-block .im-ring .im-txt {
+.im-showcase-block .im-ring-sticky {
   position: sticky;
-  top: clamp(92px, 11vh, 130px);
+  top: 0;
+  height: 100vh;
+  height: 100svh;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-bottom: clamp(96px, 16vh, 170px);
+  perspective: 1100px;
+  pointer-events: none;
+  z-index: 2;
 }
 
 @media (max-width: 768px) {
-  .im-showcase-block .im-ring .im-txt {
-    top: calc(env(safe-area-inset-top, 0px) + 88px);
+  .im-showcase-block .im-ring-sticky {
+    padding-bottom: clamp(120px, 22svh, 200px);
   }
+}
+
+.im-showcase-block .im-ring-float {
+  transform-style: preserve-3d;
+  will-change: transform;
+  pointer-events: none;
+}
+
+.im-showcase-block .im-ring .im-txt {
+  opacity: 0;
+  transform: translate3d(0, 26px, -80px) scale(0.9);
+  text-shadow:
+    0 4px 24px rgba(7, 17, 28, 0.78),
+    0 0 40px rgba(7, 17, 28, 0.45);
+  will-change: transform, opacity;
+  transition: none;
+}
+
+.im-showcase-block .im-ring .im-txt.on {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+  transition:
+    opacity 0.72s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.85s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .im-showcase-block .im-txt {
@@ -180,6 +215,12 @@
   transform: translate3d(0, 0, 0);
 }
 
+.im-showcase-block .im-story.im-side .im-txt {
+  text-shadow:
+    0 2px 18px rgba(7, 17, 28, 0.82),
+    0 0 32px rgba(7, 17, 28, 0.56);
+}
+
 @media (max-width: 768px) {
   .im-showcase-block .im-story.im-side {
     align-items: flex-end;
@@ -189,14 +230,14 @@
   .im-showcase-block .im-story.im-side .im-txt::before {
     content: "";
     position: absolute;
-    inset: -34px -26px;
+    inset: -96px -72px;
     z-index: -1;
     pointer-events: none;
     background: radial-gradient(
-      ellipse at 42% 52%,
-      rgba(7, 17, 28, 0.88) 0%,
-      rgba(7, 17, 28, 0.62) 52%,
-      rgba(7, 17, 28, 0) 80%
+      closest-side at 50% 54%,
+      rgba(7, 17, 28, 0.36) 0%,
+      rgba(7, 17, 28, 0.14) 55%,
+      rgba(7, 17, 28, 0) 100%
     );
   }
 }
@@ -1099,7 +1140,9 @@
   .im-showcase-block .im-rv > p,
   .im-showcase-block .im-ch,
   .im-community-band .im-ch,
-  .im-showcase-block .im-cap {
+  .im-showcase-block .im-cap,
+  .im-showcase-block .im-ring .im-txt,
+  .im-showcase-block .im-ring-float {
     opacity: 1 !important;
     transform: none !important;
     translate: 0 0 !important;

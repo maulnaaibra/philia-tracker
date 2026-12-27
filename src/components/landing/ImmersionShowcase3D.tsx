@@ -645,6 +645,7 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
   const catalogSectionRef = useRef<HTMLElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
   const storyRefs = useRef<Array<HTMLElement | null>>([]);
+  const ringFloatRef = useRef<HTMLDivElement>(null);
   const itemBtnRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const slotSpanRefs = useRef<Array<HTMLSpanElement | null>>([]);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
@@ -821,8 +822,10 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
           if (revealedSet.has(el)) continue;
           const tr = el.getBoundingClientRect();
           if (
-            (sr.top <= vh * 0.65 && tr.top <= vh * 0.65 && tr.bottom >= 120) ||
-            (sr.bottom >= vh * 0.25 && tr.bottom >= 120 && tr.top <= vh * 0.65)
+            sr.top <= vh * 0.72 &&
+            sr.bottom >= vh * 0.25 &&
+            tr.top <= vh * 0.82 &&
+            tr.bottom >= 80
           ) {
             revealedSet.add(el);
             el.classList.add('on');
@@ -947,23 +950,57 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
     const bend = { value: 0 };
     const geo = createDoubleSidedCardGeometry(1, CARD_H / CARD_W, 14, 18);
     const cardMaterials: THREE.MeshBasicMaterial[] = [];
+    const cardDimUniforms: Array<{ value: number }> = [];
+    const cardSoftUniforms: Array<{ value: number }> = [];
 
     const cards: THREE.Mesh[] = Array.from({ length: CARD_COUNT }, (_, i) => {
+      const dimU = { value: 0 };
+      const softU = { value: 0 };
+      cardDimUniforms.push(dimU);
+      cardSoftUniforms.push(softU);
+
       const mat = new THREE.MeshBasicMaterial({
         map: textureSlots[i].texture,
         transparent: true,
         depthWrite: true,
         side: THREE.FrontSide,
       });
-      mat.customProgramCacheKey = () => 'im-3d-bend-v2';
+      mat.customProgramCacheKey = () => 'im-3d-bend-dof-v3';
       mat.onBeforeCompile = (shader) => {
         shader.uniforms.uBend = bend;
+        shader.uniforms.uDim = dimU;
+        shader.uniforms.uSoft = softU;
         shader.vertexShader =
           'uniform float uBend;\n' +
           shader.vertexShader.replace(
             '#include <begin_vertex>',
             `#include <begin_vertex>
             transformed.z += (position.y * position.y * 0.55 + position.x * position.x * 0.35 - 0.2) * uBend;`
+          );
+        shader.fragmentShader =
+          'uniform float uDim;\nuniform float uSoft;\n' +
+          shader.fragmentShader.replace(
+            '#include <map_fragment>',
+            `#ifdef USE_MAP
+              vec4 sampledDiffuseColor = texture2D( map, vMapUv );
+              if ( uSoft > 0.01 ) {
+                vec2 o = vec2( 0.0055, 0.0040 ) * uSoft;
+                sampledDiffuseColor = (
+                  sampledDiffuseColor * 2.0 +
+                  texture2D( map, clamp( vMapUv + vec2(  o.x,  o.y ), 0.002, 0.998 ) ) +
+                  texture2D( map, clamp( vMapUv + vec2( -o.x,  o.y ), 0.002, 0.998 ) ) +
+                  texture2D( map, clamp( vMapUv + vec2(  o.x, -o.y ), 0.002, 0.998 ) ) +
+                  texture2D( map, clamp( vMapUv + vec2( -o.x, -o.y ), 0.002, 0.998 ) )
+                ) / 6.0;
+              }
+              if ( uDim > 0.001 ) {
+                sampledDiffuseColor.rgb = mix( sampledDiffuseColor.rgb, vec3( 0.027, 0.067, 0.110 ), uDim );
+              }
+              #ifdef DECODE_VIDEO_TEXTURE
+                sampledDiffuseColor = sRGBTransferEOTF( sampledDiffuseColor );
+              #endif
+              diffuseColor *= sampledDiffuseColor;
+            #endif`
           );
       };
       cardMaterials.push(mat);
@@ -1031,6 +1068,7 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
     let downX: number | null = null;
     let spin = 0;
     let vel = 0;
+    let autoOrbit = 0;
     let gyroBase: { g: number; b: number } | null = null;
     let gyroSeen = false;
     let currentSceneK = 0;
@@ -1089,7 +1127,8 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
         py = (e.clientY / Math.max(1, H)) * 2 - 1;
       }
       if (downX !== null) {
-        vel += (e.clientX - downX) * 0.00012;
+        vel += ((e.clientX - downX) / Math.max(320, W)) * 0.16;
+        vel = Math.max(-0.18, Math.min(0.18, vel));
         downX = e.clientX;
       }
     };
@@ -1230,15 +1269,18 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
     const ring = (i: number, size: number, turn: number, small: boolean): Pose => {
       const R = small ? W * 0.62 : Math.min(W * 0.37, 760);
       const a = ((i % RING_COUNT) / RING_COUNT) * Math.PI * 2 + turn;
+      const depth = (Math.cos(a) + 1) * 0.5;
+      const focus = smooth(depth);
+      const depthScale = lerp(0.76, 1.15, focus);
       return makePose(
         Math.sin(a) * R,
-        -Math.cos(a) * H * (small ? 0.11 : 0.13) - H * (small ? 0.08 : 0.07),
+        -Math.cos(a) * H * (small ? 0.11 : 0.13) - H * (small ? 0.09 : 0.08),
         Math.cos(a) * R - R,
         0,
         a,
         -0.06,
-        size * (small ? 0.88 : 1.1),
-        i < RING_COUNT ? 1 : 0
+        size * (small ? 0.86 : 1.06) * depthScale,
+        i < RING_COUNT ? lerp(0.58, 1, focus) : 0
       );
     };
 
@@ -1321,8 +1363,12 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
       if (br.top < H * 0.28 && started === null) started = now;
       else if (br.top > H) started = null;
 
-      spin += vel;
-      vel *= 0.93;
+      if (!reduce && downX === null) {
+        autoOrbit += dt * 0.22;
+      }
+      spin += vel * (dt * 60);
+      vel *= Math.pow(0.92, dt * 60);
+      if (Math.abs(vel) < 0.00005) vel = 0;
       sx += ((reduce ? 0 : px) - sx) * 0.05;
       sy += ((reduce ? 0 : py) - sy) * 0.05;
 
@@ -1363,10 +1409,46 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
       dust.position.y = (s * 0.25) % 300;
       dustMat.opacity = 0.5 * look;
 
+      const ringTurn =
+        ((s - o[3]) / Math.max(1, H)) * 2.1 + spin * 3 + autoOrbit + sx * 0.22;
+      const ringWeight =
+        k === 3
+          ? 1
+          : k === 2
+            ? smooth(clamp01(f / 0.8))
+            : k === 4
+              ? 1 - smooth(clamp01(f / 0.8))
+              : 0;
+
+      const rf = ringFloatRef.current;
+      if (rf) {
+        if (reduce) {
+          rf.style.transform = '';
+        } else if (k >= 2 && k <= 4) {
+          const floatY = Math.sin(now * 0.0013) * 6;
+          const spinLean = Math.max(-1, Math.min(1, vel * 18));
+          const tx = sx * (small ? 14 : 26) + spinLean * (small ? 12 : 18);
+          const ty = sy * (small ? 10 : 18) + floatY;
+          const rx = -sy * (small ? 7 : 9);
+          const ry = sx * (small ? 9 : 12) + spinLean * 9;
+          const sc3d = 1 + Math.sin(now * 0.0013) * 0.012;
+          rf.style.transform = `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) scale(${sc3d.toFixed(4)})`;
+        }
+      }
+
       for (let i = 0; i < CARD_COUNT; i += 1) {
         const c = cards[i];
-        const turn = (s - o[3]) / Math.max(1, H) * 2.4 + spin * 3;
-        const R = ring(i, size, turn, small);
+        const R = ring(i, size, ringTurn, small);
+        if (i < RING_COUNT && ringWeight > 0.001) {
+          const a = ((i % RING_COUNT) / RING_COUNT) * Math.PI * 2 + ringTurn;
+          const depth = (Math.cos(a) + 1) * 0.5;
+          const focus = smooth(depth);
+          cardDimUniforms[i].value = ringWeight * (1 - focus) * 0.54;
+          cardSoftUniforms[i].value = ringWeight * Math.pow(1 - depth, 1.35) * 1.15;
+        } else {
+          cardDimUniforms[i].value = 0;
+          cardSoftUniforms[i].value = 0;
+        }
         const P: Pose[] = [
           logo(i, tau, size),
           collage(i, size, now),
@@ -1421,7 +1503,7 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
         c.scale.setScalar(sc);
         const mat = cardMaterials[i];
         mat.opacity = op;
-        mat.depthWrite = op >= 0.98;
+        mat.depthWrite = op >= 0.92;
         c.visible = op > 0.01;
         c.renderOrder = Math.round(z) * 64 + i;
       }
@@ -1538,21 +1620,25 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
         </div>
       </section>
 
-      {/* 4. Interactive tilted 14-card ring (sticky title) */}
+      {/* 4. Interactive tilted 14-card ring (3D floating title) */}
       <section
         className="im-story im-ring"
         ref={(el) => {
           storyRefs.current[3] = el;
         }}
       >
-        <div className="im-txt im-rv">
-          <h2 aria-label="Putar, temukan.">
-            {renderSplitLines([
-              { text: 'Putar,' },
-              { br: true },
-              { text: 'temukan.', em: true },
-            ])}
-          </h2>
+        <div className="im-ring-sticky">
+          <div ref={ringFloatRef} className="im-ring-float">
+            <div className="im-txt im-rv">
+              <h2 aria-label="Putar, temukan.">
+                {renderSplitLines([
+                  { text: 'Putar,' },
+                  { br: true },
+                  { text: 'temukan.', em: true },
+                ])}
+              </h2>
+            </div>
+          </div>
         </div>
       </section>
 
