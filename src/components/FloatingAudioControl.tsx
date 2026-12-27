@@ -1,4 +1,12 @@
-import { useState, type FormEvent } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
 import { useLocation } from 'react-router-dom';
 import {
   AlertCircle,
@@ -17,6 +25,31 @@ import { isDashboardAudioRoute } from '../config/audio';
 import { useAudio } from '../context/audioContextStore';
 
 const EQ_DELAYS = [0, 180, 340] as const;
+
+const FLOAT_POS_STORAGE_KEY = 'philia_audio_float_pos_v1';
+const FLOAT_EDGE_MARGIN = 8;
+const DRAG_THRESHOLD_PX = 5;
+
+type FloatPos = { right: number; bottom: number };
+
+function readFloatPos(): FloatPos | null {
+  try {
+    const raw = window.localStorage.getItem(FLOAT_POS_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<FloatPos>;
+    if (
+      typeof parsed.right !== 'number' ||
+      typeof parsed.bottom !== 'number' ||
+      !Number.isFinite(parsed.right) ||
+      !Number.isFinite(parsed.bottom)
+    ) {
+      return null;
+    }
+    return { right: parsed.right, bottom: parsed.bottom };
+  } catch {
+    return null;
+  }
+}
 
 export function FloatingAudioControl() {
   const location = useLocation();
@@ -44,8 +77,161 @@ export function FloatingAudioControl() {
 
   const [customLink, setCustomLink] = useState('');
   const [linkError, setLinkError] = useState<string | null>(null);
+  const [floatPos, setFloatPos] = useState<FloatPos | null>(() =>
+    readFloatPos()
+  );
+  const floatRootRef = useRef<HTMLDivElement | null>(null);
+  const suppressClickRef = useRef(false);
+  const dragRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    baseRight: number;
+    baseBottom: number;
+    width: number;
+    height: number;
+    moved: boolean;
+  } | null>(null);
 
   const onDashboardRoute = isDashboardAudioRoute(location.pathname);
+
+  // Simpan posisi hasil geser ke localStorage.
+  useEffect(() => {
+    try {
+      if (floatPos) {
+        window.localStorage.setItem(
+          FLOAT_POS_STORAGE_KEY,
+          JSON.stringify(floatPos)
+        );
+      }
+    } catch {
+      // ignore storage errors (private mode / quota)
+    }
+  }, [floatPos]);
+
+  // Jaga widget tetap di dalam layar saat ukuran viewport berubah atau panel
+  // dibuka (panel tumbuh ke atas, jadi tepi atasnya bisa keluar layar).
+  useLayoutEffect(() => {
+    const el = floatRootRef.current;
+    if (!el) return;
+    const clamp = () => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return;
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const maxRight = Math.max(
+        FLOAT_EDGE_MARGIN,
+        vw - rect.width - FLOAT_EDGE_MARGIN
+      );
+      const maxBottom = Math.max(
+        FLOAT_EDGE_MARGIN,
+        vh - rect.height - FLOAT_EDGE_MARGIN
+      );
+      const currentRight = vw - rect.right;
+      const currentBottom = vh - rect.bottom;
+      const nextRight = Math.min(
+        Math.max(currentRight, FLOAT_EDGE_MARGIN),
+        maxRight
+      );
+      const nextBottom = Math.min(
+        Math.max(currentBottom, FLOAT_EDGE_MARGIN),
+        maxBottom
+      );
+      if (
+        Math.abs(nextRight - currentRight) > 0.5 ||
+        Math.abs(nextBottom - currentBottom) > 0.5
+      ) {
+        setFloatPos({
+          right: Math.round(nextRight),
+          bottom: Math.round(nextBottom),
+        });
+      }
+    };
+    clamp();
+    window.addEventListener('resize', clamp);
+    return () => window.removeEventListener('resize', clamp);
+  }, [isExpanded, onDashboardRoute, floatPos]);
+
+  const handlePillPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const el = floatRootRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    dragRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      baseRight: window.innerWidth - rect.right,
+      baseBottom: window.innerHeight - rect.bottom,
+      width: rect.width,
+      height: rect.height,
+      moved: false,
+    };
+  };
+
+  const handlePillPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    const dx = e.clientX - drag.startX;
+    const dy = e.clientY - drag.startY;
+    if (!drag.moved) {
+      if (Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return;
+      drag.moved = true;
+      // Capture baru diambil setelah benar-benar drag, supaya tap/klik tombol
+      // di dalam pill tetap mendarat ke tombol aslinya.
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // ignore
+      }
+    }
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const maxRight = Math.max(
+      FLOAT_EDGE_MARGIN,
+      vw - drag.width - FLOAT_EDGE_MARGIN
+    );
+    const maxBottom = Math.max(
+      FLOAT_EDGE_MARGIN,
+      vh - drag.height - FLOAT_EDGE_MARGIN
+    );
+    const nextRight = Math.min(
+      Math.max(drag.baseRight - dx, FLOAT_EDGE_MARGIN),
+      maxRight
+    );
+    const nextBottom = Math.min(
+      Math.max(drag.baseBottom - dy, FLOAT_EDGE_MARGIN),
+      maxBottom
+    );
+    setFloatPos({
+      right: Math.round(nextRight),
+      bottom: Math.round(nextBottom),
+    });
+  };
+
+  const handlePillPointerEnd = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    dragRef.current = null;
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+    if (drag.moved) {
+      suppressClickRef.current = true;
+      window.setTimeout(() => {
+        suppressClickRef.current = false;
+      }, 0);
+    }
+  };
+
+  const handlePillClickCapture = (e: ReactMouseEvent<HTMLDivElement>) => {
+    if (!suppressClickRef.current) return;
+    suppressClickRef.current = false;
+    e.preventDefault();
+    e.stopPropagation();
+  };
   const effectiveVolume = isMuted ? 0 : volume;
   const eqRunning = isPlaying && !isMuted && effectiveVolume > 0;
   const displayLabel = activeTrack.label;
@@ -98,9 +284,15 @@ export function FloatingAudioControl() {
 
   return (
     <div
+      ref={floatRootRef}
       data-floating-audio-control="true"
       onPointerEnter={preloadApi}
       onFocus={preloadApi}
+      style={
+        floatPos
+          ? { right: `${floatPos.right}px`, bottom: `${floatPos.bottom}px` }
+          : undefined
+      }
       className={`fixed right-4 sm:right-5 z-30 flex flex-col items-end pointer-events-none ${
         onDashboardRoute
           ? 'bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] lg:bottom-5'
@@ -288,8 +480,15 @@ export function FloatingAudioControl() {
         </div>
       </div>
 
-      {/* Compact dark-glass floating pill */}
-      <div className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full bg-[#0b1623]/95 border border-sky-400/25 shadow-[inset_0_1px_0_rgba(125,211,252,0.12),0_12px_28px_rgba(2,10,20,0.55)] px-2 py-1.5 text-white">
+      {/* Compact dark-glass floating pill (bisa digeser, posisi tersimpan) */}
+      <div
+        onPointerDown={handlePillPointerDown}
+        onPointerMove={handlePillPointerMove}
+        onPointerUp={handlePillPointerEnd}
+        onPointerCancel={handlePillPointerEnd}
+        onClickCapture={handlePillClickCapture}
+        className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full bg-[#0b1623]/95 border border-sky-400/25 shadow-[inset_0_1px_0_rgba(125,211,252,0.12),0_12px_28px_rgba(2,10,20,0.55)] px-2 py-1.5 text-white select-none touch-none cursor-grab active:cursor-grabbing"
+      >
         <button
           type="button"
           onClick={handleTogglePlay}

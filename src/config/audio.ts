@@ -30,8 +30,8 @@ export const AUDIO_TRACKS: Record<AudioTrackKey, AudioTrackConfig> = {
   },
   dashboard: {
     key: 'dashboard',
-    videoId: 'sAcj8me7wGI',
-    url: 'https://youtu.be/sAcj8me7wGI',
+    videoId: '47RK0qI2DiI',
+    url: 'https://youtu.be/47RK0qI2DiI',
     label: 'Backsound Dashboard',
     shortLabel: 'Dashboard',
   },
