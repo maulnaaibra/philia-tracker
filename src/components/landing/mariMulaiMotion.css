@@ -12,52 +12,30 @@
 
 .mm {
   --mm-bg: #07111c;
-  --mm-surface-deep: #050d17;
-  --mm-surface-mid: #081526;
-  --mm-wipe-dark: #050d17;
-  --mm-wipe-mid: #0a1b32;
-  --mm-wipe-soft: #0e2545;
+  --mm-surface-deep: #07111c;
+  --mm-surface-mid: #07111c;
+  --mm-wipe-dark: #07111c;
+  --mm-wipe-mid: #0a192b;
+  --mm-wipe-soft: #0d223a;
   --mm-accent: #38bdf8;
   --mm-accent-rgb: 56, 189, 248;
-  --mm-accent-secondary-rgb: 14, 165, 233;
-  --mm-accent-cobalt-rgb: 2, 132, 199;
+  --mm-accent-secondary-rgb: 56, 189, 248;
+  --mm-accent-cobalt-rgb: 56, 189, 248;
   --mm-accent-soft: #7dd3fc;
   --mm-accent-deep: #0a2240;
   --mm-ink-text: #ffffff;
   --mm-btn-bg: #38bdf8;
   --mm-btn-hover: #7dd3fc;
-  --mm-btn-ink: #050d17;
+  --mm-btn-ink: #07111c;
 
   position: relative;
   width: 100%;
   height: clamp(420px, 76vh, 740px);
   overflow: hidden;
-  background-color: var(--mm-bg);
+  background-color: transparent;
   color: var(--mm-ink-text);
   contain: layout style paint;
   isolation: isolate;
-}
-
-/* Soft edge fades so CTA blends seamlessly into #07111c sections above & below */
-.mm::before,
-.mm::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  height: 48px;
-  pointer-events: none;
-  z-index: 15;
-}
-
-.mm::before {
-  top: 0;
-  background: linear-gradient(to bottom, #07111c 0%, transparent 100%);
-}
-
-.mm::after {
-  bottom: 0;
-  background: linear-gradient(to top, #07111c 0%, transparent 100%);
 }
 
 /* Ambient floating kanji layer (z-0, pure GPU transform + opacity, no blur) */
@@ -68,6 +46,20 @@
   overflow: hidden;
   pointer-events: none;
   user-select: none;
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    black 18%,
+    black 78%,
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    black 18%,
+    black 78%,
+    transparent 100%
+  );
 }
 
 .mm-kanji {
@@ -75,13 +67,13 @@
   font-family: 'Noto Sans JP', 'Yu Gothic', 'Hiragino Sans', sans-serif;
   font-weight: 700;
   line-height: 1;
-  color: rgba(56, 189, 248, 0.9);
+  color: rgb(56, 189, 248);
   pointer-events: none;
   user-select: none;
   will-change: transform, opacity;
   backface-visibility: hidden;
   transform: translate3d(0, 0, 0) rotate(0deg);
-  opacity: var(--k-op-min, 0.12);
+  opacity: var(--k-op-min, 0.16);
   animation: mm-kanji-float var(--k-dur, 8s) ease-in-out var(--k-delay, 0s) infinite;
 }
 
@@ -111,6 +103,20 @@
   will-change: transform, opacity;
   backface-visibility: hidden;
   transform: translate3d(0, 0, 0);
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    black 18%,
+    black 78%,
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    black 18%,
+    black 78%,
+    transparent 100%
+  );
 }
 
 .mm-cta {
@@ -196,7 +202,7 @@
   .mm-kanji {
     animation: none;
     transform: none;
-    opacity: var(--k-op-min, 0.14);
+    opacity: var(--k-op-min, 0.16);
   }
 
   .mm-footer-char,

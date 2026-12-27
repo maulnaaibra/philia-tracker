@@ -22,15 +22,15 @@ const MONT = '"Philia Motion Mont", "Montserrat", "Plus Jakarta Sans", sans-seri
 
 const THEME = {
   bg: '#07111c',
-  deep: '#050d17',
-  mid: '#081526',
-  wipeDark: '#050d17',
-  wipeMid: '#0a1b32',
-  wipeSoft: '#0e2545',
+  deep: '#07111c',
+  mid: '#07111c',
+  wipeDark: '#07111c',
+  wipeMid: '#0a192b',
+  wipeSoft: '#0d223a',
   accent: '#38bdf8',
   accentRgb: '56, 189, 248',
-  secondaryRgb: '14, 165, 233',
-  cobaltRgb: '2, 132, 199',
+  secondaryRgb: '56, 189, 248',
+  cobaltRgb: '56, 189, 248',
   accentSoft: '#7dd3fc',
   accentDeep: '#0a2240',
   inkText: '#ffffff',
@@ -152,9 +152,9 @@ export function initMariMulaiMotion(
       ] as const
     ).forEach(([x, y]) => {
       const gr = lg.createRadialGradient(x * 128, y * 128, 0, x * 128, y * 128, 60);
-      gr.addColorStop(0, `rgba(${THEME.secondaryRgb}, 0.11)`);
-      gr.addColorStop(0.55, `rgba(${THEME.cobaltRgb}, 0.04)`);
-      gr.addColorStop(1, `rgba(${THEME.cobaltRgb}, 0)`);
+      gr.addColorStop(0, `rgba(${THEME.accentRgb}, 0.08)`);
+      gr.addColorStop(0.55, `rgba(${THEME.accentRgb}, 0.03)`);
+      gr.addColorStop(1, `rgba(${THEME.accentRgb}, 0)`);
       lg.fillStyle = gr;
       lg.fillRect(0, 0, 128, 128);
     });
@@ -275,13 +275,10 @@ export function initMariMulaiMotion(
     );
   };
 
-  const bg = (c: string, oversized = false) => {
+  const bg = (_c: string, _oversized = false) => {
     const t = NOW;
-    if (oversized) {
-      rect(-W * 0.25, -H * 0.25, W * 1.5, H * 1.5, c);
-    } else {
-      rect(0, 0, W, H, c);
-    }
+    // Keep canvas transparent so CTA shares exact #07111c page background without seam
+    g.clearRect(0, 0, W, H);
     glow(t);
     for (let i = 0; i < 10; i++) {
       const hitBoost = HITS.reduce(
@@ -520,16 +517,16 @@ export function initMariMulaiMotion(
       return;
     }
     const gr = g.createRadialGradient(W / 2, H * 0.32, 0, W / 2, H * 0.42, Math.hypot(W, H) * 0.56);
-    gr.addColorStop(0, `rgba(${THEME.secondaryRgb}, 0.11)`);
-    gr.addColorStop(0.55, `rgba(${THEME.cobaltRgb}, 0.04)`);
-    gr.addColorStop(1, `rgba(${THEME.cobaltRgb}, 0)`);
+    gr.addColorStop(0, `rgba(${THEME.accentRgb}, 0.10)`);
+    gr.addColorStop(0.55, `rgba(${THEME.accentRgb}, 0.03)`);
+    gr.addColorStop(1, `rgba(${THEME.accentRgb}, 0)`);
     backdropRadial = gr;
 
     const hy = H * 0.18;
     const fade = g.createLinearGradient(0, hy, 0, H);
     fade.addColorStop(0, `rgba(${THEME.accentRgb}, 0)`);
-    fade.addColorStop(0.6, `rgba(${THEME.secondaryRgb}, 0.2)`);
-    fade.addColorStop(1, `rgba(${THEME.cobaltRgb}, 0)`);
+    fade.addColorStop(0.6, `rgba(${THEME.accentRgb}, 0.12)`);
+    fade.addColorStop(1, `rgba(${THEME.accentRgb}, 0)`);
     gridFade = fade;
   };
 
@@ -545,7 +542,7 @@ export function initMariMulaiMotion(
     for (let i = 0; i < 12; i++) {
       const z = (i + ((t * 0.25) % 1)) / 12;
       const y = hy + z ** 1.9 * (H - hy);
-      g.strokeStyle = `rgba(${THEME.accentRgb}, ${(z * 0.2).toFixed(3)})`;
+      g.strokeStyle = `rgba(${THEME.accentRgb}, ${(z * 0.13).toFixed(3)})`;
       g.beginPath();
       g.moveTo(0, y);
       g.lineTo(W, y);
@@ -735,7 +732,7 @@ export function initMariMulaiMotion(
     if (t >= FOOTER_OUT_START) {
       const end = inOut(prog(t, FOOTER_OUT_START, FOOTER_OUT_END - FOOTER_OUT_START));
       if (end > 0) {
-        rect(0, H * (1 - end), W, H * end, THEME.deep);
+        rect(0, H * (1 - end), W, H * end, THEME.bg);
       }
     }
   };

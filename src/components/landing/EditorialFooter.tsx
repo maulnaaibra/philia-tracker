@@ -23,14 +23,14 @@ interface AmbientKanjiSpec {
 
 // 8 independent ambient-floating kanji behind "MARI MULAI GRATIS!" (GPU transform + opacity only)
 const AMBIENT_KANJI: ReadonlyArray<AmbientKanjiSpec> = [
-  { char: '語', left: '6%', top: '14%', size: 'clamp(2.2rem,4.6vw,4.4rem)', dx: '6px', dy: '-18px', rot: '-3.5deg', dur: '7.4s', delay: '-1.2s', opMin: 0.14, opMax: 0.28 },
-  { char: '聞', left: '4%', top: '42%', size: 'clamp(1.7rem,3.4vw,3.2rem)', dx: '-7px', dy: '14px', rot: '2.8deg', dur: '9.2s', delay: '-4.6s', opMin: 0.11, opMax: 0.24 },
-  { char: '字', left: '7%', top: '64%', size: 'clamp(2.1rem,4.8vw,4.5rem)', dx: '9px', dy: '-12px', rot: '4deg', dur: '8.3s', delay: '-2.7s', opMin: 0.12, opMax: 0.26 },
-  { char: '本', left: '11%', top: '80%', size: 'clamp(2.5rem,5.4vw,5.1rem)', dx: '-5px', dy: '-20px', rot: '-2.4deg', dur: '10.6s', delay: '-6.3s', opMin: 0.10, opMax: 0.22 },
-  { char: '読', left: '84%', top: '16%', size: 'clamp(2.3rem,5vw,4.8rem)', dx: '-8px', dy: '16px', rot: '3.2deg', dur: '8.8s', delay: '-3.4s', opMin: 0.13, opMax: 0.27 },
-  { char: '漢', left: '90%', top: '38%', size: 'clamp(2.4rem,5.2vw,4.9rem)', dx: '5px', dy: '-22px', rot: '-4deg', dur: '6.8s', delay: '-0.9s', opMin: 0.12, opMax: 0.25 },
-  { char: '学', left: '91%', top: '60%', size: 'clamp(2rem,4.4vw,4.2rem)', dx: '-10px', dy: '-14px', rot: '2.5deg', dur: '9.8s', delay: '-5.2s', opMin: 0.11, opMax: 0.24 },
-  { char: '夢', left: '82%', top: '78%', size: 'clamp(2.2rem,4.6vw,4.4rem)', dx: '7px', dy: '12px', rot: '-3deg', dur: '7.9s', delay: '-7.1s', opMin: 0.12, opMax: 0.26 },
+  { char: '語', left: '6%', top: '14%', size: 'clamp(2.2rem,4.6vw,4.4rem)', dx: '6px', dy: '-18px', rot: '-3.5deg', dur: '7.4s', delay: '-1.2s', opMin: 0.16, opMax: 0.28 },
+  { char: '聞', left: '4%', top: '42%', size: 'clamp(1.7rem,3.4vw,3.2rem)', dx: '-7px', dy: '14px', rot: '2.8deg', dur: '9.2s', delay: '-4.6s', opMin: 0.16, opMax: 0.25 },
+  { char: '字', left: '7%', top: '64%', size: 'clamp(2.1rem,4.8vw,4.5rem)', dx: '9px', dy: '-12px', rot: '4deg', dur: '8.3s', delay: '-2.7s', opMin: 0.16, opMax: 0.27 },
+  { char: '本', left: '11%', top: '80%', size: 'clamp(2.5rem,5.4vw,5.1rem)', dx: '-5px', dy: '-20px', rot: '-2.4deg', dur: '10.6s', delay: '-6.3s', opMin: 0.16, opMax: 0.24 },
+  { char: '読', left: '84%', top: '16%', size: 'clamp(2.3rem,5vw,4.8rem)', dx: '-8px', dy: '16px', rot: '3.2deg', dur: '8.8s', delay: '-3.4s', opMin: 0.16, opMax: 0.28 },
+  { char: '漢', left: '90%', top: '38%', size: 'clamp(2.4rem,5.2vw,4.9rem)', dx: '5px', dy: '-22px', rot: '-4deg', dur: '6.8s', delay: '-0.9s', opMin: 0.16, opMax: 0.26 },
+  { char: '学', left: '91%', top: '60%', size: 'clamp(2rem,4.4vw,4.2rem)', dx: '-10px', dy: '-14px', rot: '2.5deg', dur: '9.8s', delay: '-5.2s', opMin: 0.16, opMax: 0.25 },
+  { char: '夢', left: '82%', top: '78%', size: 'clamp(2.2rem,4.6vw,4.4rem)', dx: '7px', dy: '12px', rot: '-3deg', dur: '7.9s', delay: '-7.1s', opMin: 0.16, opMax: 0.27 },
 ];
 
 interface EditorialFooterProps {
@@ -56,7 +56,7 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
       <section
         ref={motionRef}
         aria-label="Mari Mulai Gratis"
-        className="mm mm-paused"
+        className="mm mm-paused bg-transparent"
       >
         <div aria-hidden="true" className="mm-kanji-layer">
           {AMBIENT_KANJI.map((k) => (
