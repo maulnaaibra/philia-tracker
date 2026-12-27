@@ -23,6 +23,7 @@ import {
   detectCurrentBrowserBadgeId,
 } from '../lib/mediaLogos';
 import { supabase } from '../lib/supabase';
+import { notifyDiscordSession } from '../lib/discordNotify';
 import { getLocalDateString } from '../utils/stats';
 import { logXp } from '../utils/xp';
 import {
@@ -306,6 +307,16 @@ export const LiveSessionCard: React.FC<LiveSessionCardProps> = ({
       }
 
       if (final || !target.logId) onSaved();
+      if (final && safe > 0) {
+        void notifyDiscordSession({
+          title: target.title,
+          category: target.category,
+          duration_minutes: safe,
+          characters_read: chars > 0 ? chars : null,
+          notes,
+          logged_date: target.loggedDate,
+        });
+      }
     },
     [onSaved, userId]
   );

@@ -32,6 +32,7 @@ import {
   toggleDarkThemeMode,
 } from '../lib/appearance';
 import { supabase } from '../lib/supabase';
+import { notifyDiscordSession } from '../lib/discordNotify';
 import { sanitizeLogTags } from '../lib/tags';
 import {
   fetchCloudPendingSessions,
@@ -1644,14 +1645,23 @@ export const DashboardPage: React.FC = () => {
       }
       setLogs((prev) => [data as ImmersionLog, ...prev]);
       toast.success('Sesi immersion berhasil dicatat!');
+      const savedLog = data as ImmersionLog;
+      void notifyDiscordSession({
+        title: savedLog.title,
+        category: savedLog.category,
+        duration_minutes: savedLog.duration_minutes,
+        cards_mined: savedLog.cards_mined,
+        characters_read: savedLog.characters_read,
+        notes: savedLog.notes,
+        logged_date: savedLog.logged_date,
+      });
       if (logForFeedRef.current) {
         logForFeedRef.current = false;
-        const saved = data as ImmersionLog;
         setFeedSession({
-          logId: saved.id,
-          title: saved.title,
-          category: saved.category,
-          minutes: saved.duration_minutes,
+          logId: savedLog.id,
+          title: savedLog.title,
+          category: savedLog.category,
+          minutes: savedLog.duration_minutes,
         });
       }
     }
