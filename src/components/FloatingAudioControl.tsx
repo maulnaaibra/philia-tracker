@@ -20,11 +20,20 @@ import {
   Pause,
   Play,
   RefreshCw,
+  Search,
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { isDashboardAudioRoute } from '../config/audio';
+import {
+  isDashboardAudioRoute,
+  parseYouTubeVideoId,
+} from '../config/audio';
 import { useAudio } from '../context/audioContextStore';
+import {
+  CURATED_VIDEOS_BY_LANG,
+  searchYouTubeViaCompanion,
+  type YouTubeSearchResult,
+} from '../lib/youtubeTranscript';
 
 const EQ_DELAYS = [0, 180, 340] as const;
 
@@ -89,6 +98,11 @@ export function FloatingAudioControl() {
 
   const [customLink, setCustomLink] = useState('');
   const [linkError, setLinkError] = useState<string | null>(null);
+  const [isSearching, setIsSearching] = useState(false);
+  const [searchResults, setSearchResults] = useState<YouTubeSearchResult[]>(
+    []
+  );
+  const searchReqRef = useRef(0);
   const [floatPos, setFloatPos] = useState<FloatPos | null>(() =>
     readStoredPos(FLOAT_POS_STORAGE_KEY)
   );
@@ -474,18 +488,94 @@ export function FloatingAudioControl() {
     togglePlay();
   };
 
-  const handleSubmitCustomLink = (e: FormEvent) => {
+  const isDirectLinkInput = Boolean(parseYouTubeVideoId(customLink));
+
+  const handleSubmitCustomLink = async (e: FormEvent) => {
     e.preventDefault();
-    const result = setCustomTrack(customLink);
+    const raw = customLink.trim();
+    if (!raw) {
+      setLinkError('Tempel link YouTube atau ketik judul untuk mencari.');
+      return;
+    }
+
+    // 1) Link / video ID langsung
+    if (parseYouTubeVideoId(raw)) {
+      const result = setCustomTrack(raw);
+      if (!result.ok) {
+        setLinkError(result.error ?? 'Link YouTube tidak valid');
+        return;
+      }
+      searchReqRef.current += 1;
+      setIsSearching(false);
+      setSearchResults([]);
+      setLinkError(null);
+      setCustomLink('');
+      return;
+    }
+
+    // 2) Mirip URL tapi tidak valid -> jangan cari judul
+    if (
+      /^(https?:\/\/|www\.)/i.test(raw) ||
+      /youtu\.?be/i.test(raw)
+    ) {
+      setLinkError('Link YouTube tidak valid. Contoh: https://youtu.be/xxxxxxxxxxx');
+      return;
+    }
+
+    // 3) Cari judul langsung lewat youtube-proxy
+    const reqId = ++searchReqRef.current;
+    setIsSearching(true);
+    setLinkError(null);
+    setSearchResults([]);
+    const lang: 'ja' | 'en' = /[\u3040-\u30ff\u3400-\u9fff]/.test(raw)
+      ? 'ja'
+      : 'en';
+    try {
+      const results = await searchYouTubeViaCompanion(raw, lang);
+      if (reqId !== searchReqRef.current) return;
+      const top = results.slice(0, 6);
+      if (top.length === 0) {
+        setLinkError('Video tidak ditemukan. Coba kata kunci lain.');
+      } else {
+        setSearchResults(top);
+      }
+    } catch {
+      if (reqId !== searchReqRef.current) return;
+      const needle = raw.toLowerCase();
+      const fallback = CURATED_VIDEOS_BY_LANG[lang].filter(
+        (item) =>
+          item.title.toLowerCase().includes(needle) ||
+          item.channel.toLowerCase().includes(needle)
+      );
+      if (fallback.length > 0) {
+        setSearchResults(fallback.slice(0, 6));
+      } else {
+        setLinkError(
+          'Pencarian YouTube gagal. Coba lagi atau tempel link langsung.'
+        );
+      }
+    } finally {
+      if (reqId === searchReqRef.current) setIsSearching(false);
+    }
+  };
+
+  const handlePickSearchResult = (item: YouTubeSearchResult) => {
+    const result = setCustomTrack(item.videoId, { label: item.title });
     if (!result.ok) {
       setLinkError(result.error ?? 'Link YouTube tidak valid');
       return;
     }
+    searchReqRef.current += 1;
+    setIsSearching(false);
+    setSearchResults([]);
     setLinkError(null);
     setCustomLink('');
   };
 
   const handleClearCustomLink = () => {
+    searchReqRef.current += 1;
+    setIsSearching(false);
+    setSearchResults([]);
     clearCustomTrack();
     setLinkError(null);
     setCustomLink('');
@@ -636,7 +726,7 @@ export function FloatingAudioControl() {
                 </a>
                 {isEmbedRestricted && (
                   <p className="text-[9.5px] leading-snug text-amber-200/90">
-                    Tempel link YouTube lain di kolom bawah.
+                    Tempel link atau cari judul lain di kolom bawah.
                   </p>
                 )}
               </div>
@@ -644,42 +734,89 @@ export function FloatingAudioControl() {
           )}
         </div>
 
-        {/* Custom YouTube link fallback */}
+        {/* Custom YouTube link / title search */}
         <form onSubmit={handleSubmitCustomLink} className="space-y-1">
           <div className="flex items-center gap-1.5">
-            <Link2
-              className="w-3 h-3 text-sky-300/80 shrink-0"
-              aria-hidden="true"
-            />
+            {isDirectLinkInput ? (
+              <Link2
+                className="w-3 h-3 text-sky-300/80 shrink-0"
+                aria-hidden="true"
+              />
+            ) : (
+              <Search
+                className="w-3 h-3 text-sky-300/80 shrink-0"
+                aria-hidden="true"
+              />
+            )}
             <input
-              type="text"
-              inputMode="url"
+              type="search"
+              inputMode="search"
               value={customLink}
               onChange={(e) => {
                 setCustomLink(e.target.value);
                 if (linkError) setLinkError(null);
+                if (searchResults.length > 0) {
+                  searchReqRef.current += 1;
+                  setIsSearching(false);
+                  setSearchResults([]);
+                }
               }}
               tabIndex={isExpanded ? undefined : -1}
               placeholder={
                 isCustomTrack
-                  ? 'Ganti link YouTube...'
-                  : 'Tempel link YouTube di sini...'
+                  ? 'Ganti link atau cari judul...'
+                  : 'Tempel link / cari judul YouTube...'
               }
-              aria-label="Link YouTube kustom"
+              aria-label="Link atau judul YouTube"
               className="flex-1 min-w-0 h-7 px-2 rounded-lg bg-[#07111c] border border-sky-400/20 text-[10px] text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-sky-400/60"
             />
             <button
               type="submit"
+              disabled={isSearching}
               tabIndex={isExpanded ? undefined : -1}
-              className="h-7 px-2.5 rounded-lg bg-sky-400/15 hover:bg-sky-400/25 border border-sky-400/35 text-[10px] font-semibold text-sky-200 shrink-0 cursor-pointer transition-colors"
+              className="h-7 px-2.5 rounded-lg bg-sky-400/15 hover:bg-sky-400/25 disabled:opacity-60 border border-sky-400/35 text-[10px] font-semibold text-sky-200 shrink-0 cursor-pointer transition-colors inline-flex items-center gap-1"
             >
-              Pakai
+              {isSearching && (
+                <Loader2 className="w-2.5 h-2.5 animate-spin" aria-hidden="true" />
+              )}
+              <span>
+                {isSearching ? 'Mencari' : isDirectLinkInput ? 'Pakai' : 'Cari'}
+              </span>
             </button>
           </div>
           {linkError && (
             <p className="text-[9.5px] leading-snug text-amber-300">
               {linkError}
             </p>
+          )}
+          {searchResults.length > 0 && (
+            <div className="max-h-44 overflow-y-auto rounded-lg border border-sky-400/20 bg-[#07111c] divide-y divide-sky-400/10">
+              {searchResults.map((item) => (
+                <button
+                  key={item.videoId}
+                  type="button"
+                  onClick={() => handlePickSearchResult(item)}
+                  tabIndex={isExpanded ? undefined : -1}
+                  className="flex w-full items-center gap-2 px-2 py-1.5 text-left hover:bg-sky-500/15 cursor-pointer transition-colors"
+                >
+                  <img
+                    src={item.thumbnailUrl}
+                    alt=""
+                    loading="lazy"
+                    className="w-14 h-8 rounded object-cover shrink-0 bg-black/40"
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[10px] font-semibold text-slate-100">
+                      {item.title}
+                    </span>
+                    <span className="block truncate text-[9px] text-sky-300/80">
+                      {item.channel}
+                      {item.durationText ? ` · ${item.durationText}` : ''}
+                    </span>
+                  </span>
+                </button>
+              ))}
+            </div>
           )}
           {isCustomTrack && (
             <div className="flex items-center justify-between gap-2 text-[10px] text-sky-200/90 bg-sky-500/10 border border-sky-400/20 rounded-lg px-2 py-1">

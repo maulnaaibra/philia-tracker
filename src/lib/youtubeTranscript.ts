@@ -1808,7 +1808,7 @@ export async function searchYouTubePageViaCompanion(
     ...(sort && sort !== 'relevance' ? { sort } : {}),
     ...(continuation ? { continuation } : {}),
   });
-  if (cloud?.ok && Array.isArray(cloud.items) && cloud.items.length > 0) {
+  if (cloud?.ok && Array.isArray(cloud.items)) {
     return {
       items: cloud.items,
       continuation: cloud.continuation || null,

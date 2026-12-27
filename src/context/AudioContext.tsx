@@ -589,7 +589,7 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
   );
 
   const setCustomTrack = useCallback(
-    (input: string): SetCustomTrackResult => {
+    (input: string, options?: { label?: string }): SetCustomTrackResult => {
       const videoId = parseYouTubeVideoId(input);
       if (!videoId) {
         return {
@@ -599,10 +599,11 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
         };
       }
 
+      const pickedLabel = (options?.label || '').trim().slice(0, 80);
       const nextCustom: CustomAudioTrack = {
         videoId,
         url: `https://youtu.be/${videoId}`,
-        label: `${baseTrack.label} · Kustom`,
+        label: pickedLabel || `${baseTrack.label} · Kustom`,
       };
       const nextMap: CustomAudioTrackMap = {
         ...customTracks,

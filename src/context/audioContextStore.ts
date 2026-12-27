@@ -32,7 +32,10 @@ export interface AudioContextValue {
   pause: () => void;
   togglePlay: () => void;
   retry: () => void;
-  setCustomTrack: (input: string) => SetCustomTrackResult;
+  setCustomTrack: (
+    input: string,
+    options?: { label?: string }
+  ) => SetCustomTrackResult;
   clearCustomTrack: () => void;
   setVolume: (nextVolume: number) => void;
   toggleMute: () => void;
