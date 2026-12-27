@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   BookOpen,
   GripHorizontal,
@@ -28,6 +29,37 @@ export interface ActiveDictLookup {
   result: DictLookupResult;
   anchorRect: { top: number; left: number; bottom: number; width: number };
   selectedStatus?: VocabStatus;
+  lookupKey?: string;
+}
+
+// Module-level singleton coordinator so only ONE dictionary lookup popup
+// can ever be mounted/visible in the DOM at a time.
+let activePopupId: string | null = null;
+let popupHostEl: HTMLDivElement | null = null;
+const popupCloseCallbacks = new Map<string, () => void>();
+const popupListeners = new Set<() => void>();
+
+function notifyPopupListeners(): void {
+  popupListeners.forEach((fn) => fn());
+}
+
+function getSingletonPopupHost(): HTMLElement | null {
+  if (typeof document === 'undefined') return null;
+  if (popupHostEl && document.body.contains(popupHostEl)) {
+    return popupHostEl;
+  }
+  const existing = document.getElementById(
+    'philia-dict-popup-root'
+  ) as HTMLDivElement | null;
+  if (existing) {
+    popupHostEl = existing;
+    return existing;
+  }
+  const host = document.createElement('div');
+  host.id = 'philia-dict-popup-root';
+  document.body.appendChild(host);
+  popupHostEl = host;
+  return host;
 }
 
 interface ReaderDictPopupProps {
@@ -511,6 +543,8 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
   onOpenDictSettings,
   onClose,
 }) => {
+  const instanceId = useId();
+  const [isActiveSingleton, setIsActiveSingleton] = useState(true);
   const [audioLoading, setAudioLoading] = useState(false);
   const [dragPos, setDragPos] = useState<{ left: number; top: number } | null>(
     null
@@ -519,16 +553,59 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
     width: number;
     height: number;
   } | null>(null);
-  const [measuredHeight, setMeasuredHeight] = useState<number | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const autoAudioTimerRef = useRef<number | null>(null);
+  const activeGestureCleanupRef = useRef<(() => void) | null>(null);
+  const lockedPlacementRef = useRef<{
+    key: string;
+    top: number;
+    left: number;
+    width: number;
+    maxHeight: number;
+  } | null>(null);
   const onSpeakWordRef = useRef(onSpeakWord);
+  const onCloseRef = useRef(onClose);
   useEffect(() => {
     onSpeakWordRef.current = onSpeakWord;
   }, [onSpeakWord]);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
   const popupRef = useRef<HTMLDivElement | null>(null);
   const tone = popupPrefs.theme === 'auto' ? (isDark ? 'dark' : 'light') : popupPrefs.theme;
   const compactGlosses = popupPrefs.glossaryLayout === 'compact';
+
+  // Claim singleton ownership on mount and clean up safely (StrictMode-safe).
+  useLayoutEffect(() => {
+    const syncListener = () => {
+      setIsActiveSingleton(activePopupId === instanceId || activePopupId === null);
+    };
+    popupListeners.add(syncListener);
+    popupCloseCallbacks.set(instanceId, () => onCloseRef.current());
+
+    const prevId = activePopupId;
+    activePopupId = instanceId;
+    if (prevId && prevId !== instanceId) {
+      const prevClose = popupCloseCallbacks.get(prevId);
+      if (prevClose) {
+        try {
+          prevClose();
+        } catch {
+          // ignore stale close callback errors
+        }
+      }
+    }
+    notifyPopupListeners();
+
+    return () => {
+      popupListeners.delete(syncListener);
+      popupCloseCallbacks.delete(instanceId);
+      if (activePopupId === instanceId) {
+        activePopupId = null;
+        notifyPopupListeners();
+      }
+    };
+  }, [instanceId]);
 
   const persistPopupPatch = (patch: Partial<DictPopupPrefs>) => {
     if (onUpdatePopupPrefs) {
@@ -543,10 +620,11 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
   };
 
   useEffect(() => {
+    if (!isActiveSingleton) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
-        onClose();
+        onCloseRef.current();
       }
     };
     const onPointerDown = (e: PointerEvent) => {
@@ -563,7 +641,7 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
         ) {
           return;
         }
-        onClose();
+        onCloseRef.current();
       }
     };
     window.addEventListener('keydown', onKey, true);
@@ -572,10 +650,14 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
       window.removeEventListener('keydown', onKey, true);
       window.removeEventListener('pointerdown', onPointerDown, true);
     };
-  }, [onClose, isPreview]);
+  }, [isActiveSingleton, isPreview]);
 
   useEffect(() => {
     return () => {
+      if (activeGestureCleanupRef.current) {
+        activeGestureCleanupRef.current();
+        activeGestureCleanupRef.current = null;
+      }
       if (autoAudioTimerRef.current !== null) {
         window.clearTimeout(autoAudioTimerRef.current);
         autoAudioTimerRef.current = null;
@@ -587,26 +669,13 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
     };
   }, []);
 
-  useEffect(() => {
-    const el = popupRef.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver((entries) => {
-      const h = entries[0]?.contentRect?.height;
-      if (typeof h === 'number' && h > 0) {
-        const rounded = Math.round(h);
-        setMeasuredHeight((prev) =>
-          prev === null || Math.abs(prev - rounded) > 2 ? rounded : prev
-        );
-      }
-    });
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-
   const topEntry = lookup.result.entries[0];
   const primaryWord =
     topEntry?.expression || lookup.result.queryText;
   const primaryReading = topEntry?.reading || primaryWord;
+  const effectiveLookupKey =
+    lookup.lookupKey ||
+    `${primaryWord}:${Math.round(lookup.anchorRect.left)}:${Math.round(lookup.anchorRect.top)}`;
   const isPrimaryJapanese = hasJapanese(primaryWord);
   const externalLookupUrl = isPrimaryJapanese
     ? `https://jisho.org/search/${encodeURIComponent(primaryWord)}`
@@ -702,8 +771,7 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
     primaryReading,
     lookup.result.matchedText,
     lookup.result.queryText,
-    lookup.anchorRect.left,
-    lookup.anchorRect.top,
+    effectiveLookupKey,
   ]);
 
   const handleSpeak = async () => {
@@ -769,6 +837,8 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
   let finalWidth = popWidth;
   let finalMaxHeight = popMaxHeight;
 
+  const placementKey = `${effectiveLookupKey}|${popupPrefs.positionMode}|${popupPrefs.widthPx}|${popupPrefs.heightPx}|${popupPrefs.scalePercent}|${popupPrefs.customLeftPct}|${popupPrefs.customTopPct}|${writingMode}|${isPreview ? 1 : 0}|${vw}x${vh}`;
+
   if (dragPos) {
     computedLeft = Math.max(8, Math.min(maxLeft, dragPos.left));
     computedTop = Math.max(8, Math.min(vh - 72, dragPos.top));
@@ -798,6 +868,16 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
       ? Math.max(8, Math.round((vw - popWidth) / 2))
       : Math.max(16, vw - 416 - popWidth);
     computedTop = isMobile ? 10 : 76;
+  } else if (
+    !resizeDims &&
+    lockedPlacementRef.current &&
+    lockedPlacementRef.current.key === placementKey
+  ) {
+    // Keep Auto Track placement locked for the same word so minor hover/layout shifts never jump or flip.
+    computedTop = lockedPlacementRef.current.top;
+    computedLeft = lockedPlacementRef.current.left;
+    finalWidth = lockedPlacementRef.current.width;
+    finalMaxHeight = lockedPlacementRef.current.maxHeight;
   } else {
     // Hachidori-style Auto Track: Smart Flip & Clamp so active kanji is NEVER covered
     const OFFSET = 12;
@@ -814,7 +894,7 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
       }
     }
 
-    const actualH = Math.min(popMaxHeight, measuredHeight ?? popMaxHeight);
+    const actualH = popMaxHeight;
 
     if (writingMode === 'vertical') {
       const anchorRight = lookup.anchorRect.left + lookup.anchorRect.width;
@@ -869,6 +949,16 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
         )
       );
     }
+
+    if (!resizeDims) {
+      lockedPlacementRef.current = {
+        key: placementKey,
+        top: computedTop,
+        left: computedLeft,
+        width: finalWidth,
+        maxHeight: finalMaxHeight,
+      };
+    }
   }
 
   const top = computedTop;
@@ -896,10 +986,17 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
       setDragPos({ left: latestLeft, top: latestTop });
     };
 
-    const onUp = () => {
+    const cleanup = () => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
+      if (activeGestureCleanupRef.current === cleanup) {
+        activeGestureCleanupRef.current = null;
+      }
+    };
+
+    const onUp = () => {
+      cleanup();
       if (moved) {
         const leftPct = Math.max(
           0,
@@ -918,6 +1015,8 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
       }
     };
 
+    activeGestureCleanupRef.current?.();
+    activeGestureCleanupRef.current = cleanup;
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onUp);
@@ -946,10 +1045,17 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
       setResizeDims({ width: latestW, height: latestH });
     };
 
-    const onUp = () => {
+    const cleanup = () => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
+      if (activeGestureCleanupRef.current === cleanup) {
+        activeGestureCleanupRef.current = null;
+      }
+    };
+
+    const onUp = () => {
+      cleanup();
       setResizeDims(null);
       persistPopupPatch({
         widthPx: Math.max(260, Math.min(760, Math.round(latestW / scaleFactor))),
@@ -957,15 +1063,27 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
       });
     };
 
+    activeGestureCleanupRef.current?.();
+    activeGestureCleanupRef.current = cleanup;
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onUp);
   };
 
+  if (!isActiveSingleton) return null;
+  const portalHost = getSingletonPopupHost();
+  if (!portalHost) return null;
+
   const watermarkSrc = popupPrefs.watermarkUrl.trim();
   const hasWatermark = popupPrefs.watermarkEnabled && watermarkSrc !== '';
+  const bgAlpha =
+    tone === 'dark'
+      ? popupPrefs.opacityPercent >= 85
+        ? Math.max(0.92, Math.min(0.95, (popupPrefs.opacityPercent / 100) * 0.95))
+        : popupPrefs.opacityPercent / 100
+      : popupPrefs.opacityPercent / 100;
 
-  return (
+  return createPortal(
     <div
       ref={popupRef}
       data-testid="reader-dict-popup"
@@ -984,10 +1102,10 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
           '--pd-fs': (popupPrefs.textScalePercent / 100) * scaleFactor,
           '--pd-scale': scaleFactor,
           '--pd-word-scale': popupPrefs.wordScalePercent / 100,
-          '--pd-bg-alpha': popupPrefs.opacityPercent / 100,
+          '--pd-bg-alpha': bgAlpha,
         } as React.CSSProperties
       }
-      className={`philia-dict-popup fixed z-[260] flex flex-col overflow-hidden animate-scale-in ${panelClassName}`}
+      className={`philia-dict-popup fixed z-[260] flex flex-col overflow-hidden ${panelClassName}`}
     >
       {(() => {
         const safeCss = sanitizeCustomCss(popupPrefs.customCss);
@@ -1262,6 +1380,7 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
           <path d="M9 1L1 9M9 5L5 9" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
         </svg>
       </div>
-    </div>
+    </div>,
+    portalHost
   );
 };

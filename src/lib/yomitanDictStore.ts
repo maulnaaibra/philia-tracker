@@ -3220,6 +3220,8 @@ export function extractLookupTextAtPoint(
   strict = false
 ): {
   text: string;
+  startOffset: number;
+  blockEl: HTMLElement;
   anchorRect: { top: number; left: number; bottom: number; width: number };
   getMatchedRange: (matchedLen: number) => Range | null;
   getMatchedTokens: (matchedLen: number) => HTMLElement[];
@@ -3378,6 +3380,8 @@ export function extractLookupTextAtPoint(
 
   return {
     text: slice,
+    startOffset: startIdx,
+    blockEl: blockEl as HTMLElement,
     anchorRect: {
       top: rect.width || rect.height ? rect.top : clientY - 12,
       left: rect.width || rect.height ? rect.left : clientX - 8,
