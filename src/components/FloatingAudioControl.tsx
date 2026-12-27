@@ -13,8 +13,10 @@ import {
   ChevronDown,
   ChevronUp,
   ExternalLink,
+  EyeOff,
   Link2,
   Loader2,
+  Music2,
   Pause,
   Play,
   RefreshCw,
@@ -27,8 +29,17 @@ import { useAudio } from '../context/audioContextStore';
 const EQ_DELAYS = [0, 180, 340] as const;
 
 const FLOAT_POS_STORAGE_KEY = 'philia_audio_float_pos_v1';
+const FLOAT_HIDDEN_STORAGE_KEY = 'philia_audio_float_hidden_v1';
 const FLOAT_EDGE_MARGIN = 8;
 const DRAG_THRESHOLD_PX = 5;
+
+function readFloatHidden(): boolean {
+  try {
+    return window.localStorage.getItem(FLOAT_HIDDEN_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
 
 type FloatPos = { right: number; bottom: number };
 
@@ -80,6 +91,9 @@ export function FloatingAudioControl() {
   const [floatPos, setFloatPos] = useState<FloatPos | null>(() =>
     readFloatPos()
   );
+  const [floatHidden, setFloatHidden] = useState<boolean>(() =>
+    readFloatHidden()
+  );
   const floatRootRef = useRef<HTMLDivElement | null>(null);
   const suppressClickRef = useRef(false);
   const dragRef = useRef<{
@@ -109,11 +123,23 @@ export function FloatingAudioControl() {
     }
   }, [floatPos]);
 
+  // Simpan status sembunyi/tampil widget.
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        FLOAT_HIDDEN_STORAGE_KEY,
+        floatHidden ? '1' : '0'
+      );
+    } catch {
+      // ignore storage errors
+    }
+  }, [floatHidden]);
+
   // Jaga widget tetap di dalam layar saat ukuran viewport berubah atau panel
   // dibuka (panel tumbuh ke atas, jadi tepi atasnya bisa keluar layar).
   useLayoutEffect(() => {
     const el = floatRootRef.current;
-    if (!el) return;
+    if (!el || floatHidden) return;
     const clamp = () => {
       const rect = el.getBoundingClientRect();
       if (rect.width === 0 || rect.height === 0) return;
@@ -150,7 +176,12 @@ export function FloatingAudioControl() {
     clamp();
     window.addEventListener('resize', clamp);
     return () => window.removeEventListener('resize', clamp);
-  }, [isExpanded, onDashboardRoute, floatPos]);
+  }, [isExpanded, onDashboardRoute, floatPos, floatHidden]);
+
+  const handleHideControl = () => {
+    setExpanded(false);
+    setFloatHidden(true);
+  };
 
   const handlePillPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
@@ -283,22 +314,42 @@ export function FloatingAudioControl() {
   };
 
   return (
-    <div
-      ref={floatRootRef}
-      data-floating-audio-control="true"
-      onPointerEnter={preloadApi}
-      onFocus={preloadApi}
-      style={
-        floatPos
-          ? { right: `${floatPos.right}px`, bottom: `${floatPos.bottom}px` }
-          : undefined
-      }
-      className={`fixed right-4 sm:right-5 z-30 flex flex-col items-end pointer-events-none ${
-        onDashboardRoute
-          ? 'bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] lg:bottom-5'
-          : 'bottom-4 sm:bottom-5'
-      }`}
-    >
+    <>
+      {floatHidden && (
+        <button
+          type="button"
+          onClick={() => setFloatHidden(false)}
+          aria-label="Tampilkan backsound"
+          title="Tampilkan backsound"
+          className="fixed right-0 top-1/2 -translate-y-1/2 z-30 h-14 w-5 rounded-l-full bg-[#0b1623]/85 hover:bg-[#0b1623] border border-r-0 border-sky-400/30 text-sky-300 shadow-[0_8px_24px_rgba(2,10,20,0.55)] flex items-center justify-center cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300"
+        >
+          <Music2 className="w-3 h-3 -translate-x-[1px]" aria-hidden="true" />
+        </button>
+      )}
+      <div
+        ref={floatRootRef}
+        data-floating-audio-control="true"
+        data-floating-audio-hidden={floatHidden ? 'true' : 'false'}
+        aria-hidden={floatHidden || undefined}
+        onPointerEnter={preloadApi}
+        onFocus={preloadApi}
+        style={
+          floatHidden
+            ? { left: '-9999px', top: 0 }
+            : floatPos
+              ? { right: `${floatPos.right}px`, bottom: `${floatPos.bottom}px` }
+              : undefined
+        }
+        className={
+          floatHidden
+            ? 'fixed z-30 flex flex-col items-end pointer-events-none opacity-0'
+            : `fixed right-4 sm:right-5 z-30 flex flex-col items-end pointer-events-none ${
+                onDashboardRoute
+                  ? 'bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] lg:bottom-5'
+                  : 'bottom-4 sm:bottom-5'
+              }`
+        }
+      >
       {/* Keep single YouTube iframe mounted offscreen when collapsed (never display: none) */}
       <div
         aria-hidden={!isExpanded}
@@ -321,16 +372,28 @@ export function FloatingAudioControl() {
               {statusText}
             </div>
           </div>
-          <a
-            href={displayUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            tabIndex={isExpanded ? undefined : -1}
-            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#07111c] hover:bg-sky-500/15 border border-sky-400/20 text-[10px] font-semibold text-sky-300 shrink-0 transition-colors"
-          >
-            <span>YouTube</span>
-            <ExternalLink className="w-2.5 h-2.5" aria-hidden="true" />
-          </a>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <a
+              href={displayUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              tabIndex={isExpanded ? undefined : -1}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#07111c] hover:bg-sky-500/15 border border-sky-400/20 text-[10px] font-semibold text-sky-300 shrink-0 transition-colors"
+            >
+              <span>YouTube</span>
+              <ExternalLink className="w-2.5 h-2.5" aria-hidden="true" />
+            </a>
+            <button
+              type="button"
+              onClick={handleHideControl}
+              tabIndex={isExpanded ? undefined : -1}
+              aria-label="Sembunyikan backsound"
+              title="Sembunyikan backsound"
+              className="w-6 h-6 rounded-lg bg-[#07111c] hover:bg-sky-500/15 border border-sky-400/20 text-sky-300 flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+            >
+              <EyeOff className="w-3 h-3" aria-hidden="true" />
+            </button>
+          </div>
         </div>
 
         {/* Valid 16:9 YouTube IFrame host (keeps controls & attribution accessible) */}
@@ -598,6 +661,16 @@ export function FloatingAudioControl() {
 
         <button
           type="button"
+          onClick={handleHideControl}
+          aria-label="Sembunyikan backsound"
+          title="Sembunyikan backsound"
+          className="w-7 h-7 rounded-full hover:bg-sky-500/15 text-slate-300 hover:text-sky-200 flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+        >
+          <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
+        </button>
+
+        <button
+          type="button"
           onClick={handleToggleExpand}
           aria-expanded={isExpanded}
           aria-label={isExpanded ? 'Tutup kontrol volume' : 'Buka kontrol volume & player'}
@@ -611,6 +684,7 @@ export function FloatingAudioControl() {
           )}
         </button>
       </div>
-    </div>
+      </div>
+    </>
   );
 }
