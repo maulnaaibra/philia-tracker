@@ -32,11 +32,11 @@ export type DictPopupPositionMode =
 export interface DictPopupPrefs {
   /** auto = ikut tema reader, atau paksa gelap/terang. */
   theme: DictPopupTheme;
-  /** Posisi popup kamus: otomatis dekat kata, pojok tetap, atau bebas geser. */
+  /** Posisi popup kamus: otomatis dekat kata, pojok tetap, atau bebas pilih pojok. */
   positionMode: DictPopupPositionMode;
-  /** Posisi horizontal kustom (% viewport, 0–100) saat positionMode === 'custom'. */
+  /** Pilihan pojok untuk mode custom (0 = kiri/atas, 100 = kanan/bawah). */
   customLeftPct: number;
-  /** Posisi vertikal kustom (% viewport, 0–100) saat positionMode === 'custom'. */
+  /** Pilihan pojok untuk mode custom (0 = kiri/atas, 100 = kanan/bawah). */
   customTopPct: number;
   /** Skala ukuran kotak popup (%), 50–140. */
   scalePercent: number;
@@ -84,8 +84,8 @@ export interface DictPopupPrefs {
 export const DEFAULT_DICT_POPUP_PREFS: DictPopupPrefs = {
   theme: 'auto',
   positionMode: 'auto',
-  customLeftPct: 50,
-  customTopPct: 14,
+  customLeftPct: 0,
+  customTopPct: 0,
   scalePercent: 100,
   widthPx: 400,
   heightPx: 380,

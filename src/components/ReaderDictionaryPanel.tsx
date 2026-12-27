@@ -986,7 +986,7 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <span className="text-[11px] font-bold">Posisi Popup Kamus</span>
                 <span className={`text-[10px] ${themeStyle.mutedText}`}>
-                  Bisa juga geser langsung dari header
+                  Geser header popup untuk pindah pojok
                 </span>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
@@ -1014,6 +1014,10 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
                   </button>
                 ))}
               </div>
+              <p className={`text-[10px] leading-snug ${themeStyle.mutedText}`}>
+                Mode Bebas tetap menempel di salah satu dari 4 pojok, tidak
+                melayang di tengah layar.
+              </p>
             </div>
 
             {/* Size, scale, opacity */}

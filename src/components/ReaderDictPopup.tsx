@@ -1118,8 +1118,6 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
   } = resolveDictPopupDimensions(popupPrefs, vw, vh, resizeDims);
 
   const minTop = isMobile ? EDGE : 72;
-  const maxLeft = Math.max(EDGE, vw - popWidth - EDGE);
-  const maxTop = Math.max(minTop, vh - Math.min(popMaxHeight, 220) - EDGE);
 
   let computedTop = minTop;
   let computedLeft = EDGE;
@@ -1144,14 +1142,14 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
     computedLeft = vw - popWidth - EDGE;
     computedTop = vh - popMaxHeight - EDGE;
   } else if (popupPrefs.positionMode === 'custom') {
-    computedLeft = Math.max(
-      EDGE,
-      Math.min(maxLeft, Math.round((popupPrefs.customLeftPct / 100) * vw))
-    );
-    computedTop = Math.max(
-      EDGE,
-      Math.min(maxTop, Math.round((popupPrefs.customTopPct / 100) * vh))
-    );
+    // Mode "Bebas" hanya memilih salah satu dari 4 pojok, bukan posisi
+    // ngambang di tengah layar.
+    const snapRight = popupPrefs.customLeftPct > 50;
+    const snapBottom = popupPrefs.customTopPct > 50;
+    computedLeft = snapRight ? vw - popWidth - EDGE : EDGE;
+    computedTop = snapBottom
+      ? Math.max(minTop, vh - popMaxHeight - EDGE)
+      : minTop;
   } else if (isPreview) {
     computedLeft = isMobile
       ? Math.round((vw - popWidth) / 2)
@@ -1297,19 +1295,18 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
     const onUp = () => {
       cleanup();
       if (moved) {
-        const leftPct = Math.max(
-          0,
-          Math.min(100, Math.round((latestLeft / Math.max(1, vw)) * 100))
-        );
-        const topPct = Math.max(
-          0,
-          Math.min(100, Math.round((latestTop / Math.max(1, vh)) * 100))
-        );
+        // Snap ke pojok terdekat (4 pojok) supaya popup tidak ngambang di tengah.
+        const popupHeight =
+          popupRef.current?.getBoundingClientRect().height || popMaxHeight;
+        const centerX = latestLeft + popWidth / 2;
+        const centerY = latestTop + popupHeight / 2;
+        const snapRight = centerX > vw / 2;
+        const snapBottom = centerY > vh / 2;
         setDragPos(null);
         persistPopupPatch({
           positionMode: 'custom',
-          customLeftPct: leftPct,
-          customTopPct: topPct,
+          customLeftPct: snapRight ? 100 : 0,
+          customTopPct: snapBottom ? 100 : 0,
         });
       }
     };
