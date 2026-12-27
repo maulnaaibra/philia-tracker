@@ -3,35 +3,30 @@ import { createPortal } from 'react-dom';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   Award,
-  BarChart3,
   BookOpen,
+  ChevronDown,
   Clapperboard,
   Clock,
-  Cloud,
   Compass,
   ExternalLink,
   Flame,
-  GraduationCap,
-  History,
-  Keyboard,
   Home,
-  Images,
   LayoutDashboard,
   Library,
   Link2,
   LogOut,
   Menu,
-  Mic,
   MonitorSmartphone,
   Moon,
+  Palette,
   Plus,
   RefreshCw,
+  Search,
   Settings,
   Sun,
   Sparkles,
   Target,
   Trophy,
-  MessageSquare,
   User,
   Users,
   X,
@@ -120,7 +115,8 @@ import {
   loadAnkiSettings,
 } from '../lib/ankiConnect';
 import { MediaCover } from '../components/MediaCover';
-import { WallpaperNavbarButton } from '../components/WallpaperCustomizerPopover';
+import { WallpaperCustomizerDialog } from '../components/WallpaperCustomizerPopover';
+import '../styles/dashboard.css';
 import { useAuth } from '../context/AuthContext';
 import {
   getCategoryMeta,
@@ -220,7 +216,6 @@ const MediaCatalogBrowser = lazy(() =>
 import { pullCloudLibraryState, scheduleCloudLibraryPush, startLibraryCloudAutoSync } from '../lib/libraryCloudSync';
 import { syncNovelsWithCloud } from '../lib/novelCloudSync';
 import { PhiliaLogo } from '../components/PhiliaLogo';
-import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { CATALOG_TOTAL } from '../lib/mediaCovers';
 import { levelFromXp, logXp, isDeveloper } from '../utils/xp';
 import { fetchXpClaims } from '../lib/xpClaims';
@@ -229,8 +224,9 @@ const ExpClaimModal = lazy(() =>
     default: m.ExpClaimModal,
   }))
 );
-import { useI18n } from '../lib/i18n';
+import { LANGUAGES, useI18n, type Language } from '../lib/i18n';
 import {
+  DASHBOARD_NAV_GROUPS,
   LeftSidebarNavigation,
   ShortcutsHubModal,
 } from '../components/ShortcutsHubModal';
@@ -311,7 +307,7 @@ function isSameSnapshot<T>(prev: T, next: T): boolean {
 
 export const DashboardPage: React.FC = () => {
   const { user, profile, refreshProfile, signOut } = useAuth();
-  const { t } = useI18n();
+  const { t, lang, setLang } = useI18n();
   const [searchParams, setSearchParams] = useSearchParams();
   const urlTabParam = searchParams.get('tab');
 
@@ -531,6 +527,10 @@ export const DashboardPage: React.FC = () => {
 
   const [modalOpen, setModalOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [wallpaperDialogOpen, setWallpaperDialogOpen] = useState(false);
+  const profileTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const profileMenuRef = useRef<HTMLDivElement | null>(null);
   const [feedSession, setFeedSession] = useState<{
     logId: string;
     title: string;
@@ -553,6 +553,32 @@ export const DashboardPage: React.FC = () => {
       setIsDarkTheme(next.darkMode);
     });
   }, []);
+
+  useEffect(() => {
+    if (!profileMenuOpen) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (
+        profileMenuRef.current?.contains(target) ||
+        profileTriggerRef.current?.contains(target)
+      ) {
+        return;
+      }
+      setProfileMenuOpen(false);
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setProfileMenuOpen(false);
+        profileTriggerRef.current?.focus();
+      }
+    };
+    window.addEventListener('mousedown', handlePointerDown);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('mousedown', handlePointerDown);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [profileMenuOpen]);
 
   // Notifikasi & badge pesan masuk
   useEffect(() => {
@@ -1928,36 +1954,6 @@ export const DashboardPage: React.FC = () => {
     }
   };
 
-  const navTabs: Array<{
-    id: DashboardTab;
-    label: string;
-    icon: React.ComponentType<{ className?: string }>;
-    dot?: boolean;
-  }> = [
-    { id: 'wrapped', label: 'Wrapped', icon: Sparkles, dot: true },
-    { id: 'profile', label: t('nav.profile'), icon: User },
-    { id: 'overview', label: t('nav.overview'), icon: LayoutDashboard },
-    { id: 'stats', label: t('nav.stats'), icon: BarChart3 },
-    { id: 'goals', label: t('nav.goals'), icon: Target },
-    { id: 'achievements', label: t('nav.achievements'), icon: Award },
-    { id: 'feed', label: 'Feed', icon: Images },
-    { id: 'exercise', label: 'Practice', icon: GraduationCap },
-    { id: 'kaiwa', label: 'Kaiwa AI', icon: Mic },
-    { id: 'library', label: t('nav.library'), icon: Library },
-    { id: 'catalog', label: t('nav.catalog'), icon: Compass },
-    { id: 'watch', label: 'Video Immersion', icon: Clapperboard },
-    { id: 'community', label: 'Community', icon: Users },
-    { id: 'activity', label: t('nav.activity'), icon: History },
-    { id: 'leaderboard', label: t('nav.leaderboard'), icon: Trophy },
-    { id: 'texthooker', label: 'Texthooker', icon: Keyboard },
-    { id: 'messages', label: 'Messages', icon: MessageSquare },
-    {
-      id: 'devices',
-      label: 'Devices',
-      icon: MonitorSmartphone,
-    },
-  ];
-
   const moreMobileTabs = new Set<DashboardTab>([
     'wrapped',
     'community',
@@ -1969,6 +1965,8 @@ export const DashboardPage: React.FC = () => {
     'goals',
     'achievements',
     'activity',
+    'leaderboard',
+    'messages',
     'devices',
     'texthooker',
   ]);
@@ -1980,150 +1978,253 @@ export const DashboardPage: React.FC = () => {
 
   return (
     <ProfilePreviewProvider>
-    <div data-dashboard-shell="true" className="min-h-screen app-bg-canvas text-slate-900">
-      <header className="sticky top-0 z-30 pt-[env(safe-area-inset-top)] bg-white/90 backdrop-blur-md border-b border-slate-200/80 shadow-2xs">
-        <div className="px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
-          <div className="flex items-center gap-2 min-w-0">
+    <div
+      data-dashboard-shell="true"
+      data-app-surface="dashboard"
+      className="philia-dashboard-shell min-h-screen app-bg-canvas"
+    >
+      <header className="db-header sticky top-0 z-30 pt-[env(safe-area-inset-top)]">
+        <div className="px-3 sm:px-6 h-14 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
               onClick={() => setMobileNavOpen(true)}
               aria-label="Buka menu navigasi"
-              className="lg:hidden p-2 rounded-xl bg-slate-100 hover:bg-rose-50 border border-slate-200 text-slate-700 hover:text-rose-600 transition cursor-pointer shrink-0"
+              className="lg:hidden db-icon-btn shrink-0"
             >
               <Menu className="w-4 h-4" />
             </button>
 
-            <Link to="/" className="flex items-center gap-2 sm:gap-3 min-w-0 overflow-hidden group">
-              <PhiliaLogo className="w-8 h-8" />
-              <div className="min-w-0 overflow-hidden">
-                <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-                  <h1 className="font-extrabold text-sm sm:text-base leading-tight text-slate-900 group-hover:text-rose-600 transition-colors truncate">
-                    Philia Tracker
-                  </h1>
-                  <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full bg-rose-50 border border-rose-200 text-[10px] font-mono text-rose-700 shrink-0">
-                    {stats.stage.code}
-                  </span>
-                </div>
-                <p className="text-[10px] sm:text-[11px] font-semibold text-slate-500 truncate">
-                  {profile?.target_language ?? 'Japanese'} •{' '}
-                  {stats.stage.label}
-                </p>
+            <Link to="/" className="flex items-center gap-2.5 min-w-0 overflow-hidden">
+              <PhiliaLogo className="w-7 h-7 shrink-0" />
+              <div className="flex items-baseline gap-2 min-w-0">
+                <h1 className="db-brand-title truncate">Philia Tracker</h1>
+                <span className="hidden sm:inline db-brand-meta shrink-0">
+                  · {profile?.target_language ?? 'Japanese'} {stats.stage.code}
+                </span>
               </div>
             </Link>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            <LanguageSwitcher compact className="hidden sm:inline-block" />
-
-            <button
-              type="button"
-              onClick={handleToggleDarkGlassTheme}
-              title={
-                isDarkTheme
-                  ? 'Ganti ke Tema Terang (Glass)'
-                  : 'Ganti ke Tema Gelap (Blur Transparan)'
-              }
-              className="inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-rose-50 border border-slate-200 hover:border-rose-300 text-[11px] font-bold text-slate-700 hover:text-rose-700 transition cursor-pointer"
-            >
-              {isDarkTheme ? (
-                <>
-                  <Moon className="w-3.5 h-3.5 text-rose-400" />
-                  <span className="hidden xl:inline">{t('header.darkTheme')}</span>
-                </>
-              ) : (
-                <>
-                  <Sun className="w-3.5 h-3.5 text-amber-500" />
-                  <span className="hidden xl:inline">{t('header.lightTheme')}</span>
-                </>
-              )}
-            </button>
-
-            <div className="hidden xl:block">
-              <WallpaperNavbarButton />
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('leaderboard')}
-              title="Buka Leaderboard & Peringkat Komunitas (0)"
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold transition cursor-pointer ${
-                activeTab === 'leaderboard'
-                  ? 'bg-rose-600 border-rose-600 text-white shadow-xs'
-                  : 'bg-slate-100 hover:bg-rose-50 border-slate-200 hover:border-rose-300 text-slate-700 hover:text-rose-700'
-              }`}
-            >
-              <Trophy
-                className={`w-3.5 h-3.5 ${
-                  activeTab === 'leaderboard' ? 'text-white' : 'text-rose-600'
-                }`}
-              />
-              <span className="hidden lg:inline">{t('header.leaderboard')}</span>
-              <span
-                className={`px-1.5 py-0.2 rounded-full font-mono text-[10px] ${
-                  activeTab === 'leaderboard'
-                    ? 'bg-white/20 text-white'
-                    : 'bg-white border border-slate-200 text-rose-700'
-                }`}
-              >
-                #{myLeaderboardRank}
-              </span>
-            </button>
-
-            <span
-              title="Data tersinkron dengan akun cloud Supabase"
-              className="hidden lg:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-700"
-            >
-              <Cloud className="w-3.5 h-3.5" />
-              {t('header.cloudSynced')}
-            </span>
-
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => openNewLogModal()}
-              className="btn-crimson px-3 sm:px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-1 cursor-pointer"
+              className="db-btn-primary"
             >
-              <Plus className="w-4 h-4" />
+              <Plus className="w-4 h-4 shrink-0" />
               <span className="hidden sm:inline">{t('header.logSession')}</span>
               <span className="sm:hidden">{t('header.logShort')}</span>
             </button>
 
-            <Link
-              to="/settings"
-              title="Pengaturan & Background"
-              className="hidden sm:inline-flex p-2 rounded-xl bg-white border border-slate-200 hover:border-rose-300 text-slate-600 hover:text-rose-600 transition"
-            >
-              <Settings className="w-4 h-4" />
-            </Link>
-
             <button
+              ref={profileTriggerRef}
               type="button"
-              onClick={() => {
-                setInspectedMemberId(null);
-                setActiveTab('profile');
-              }}
-              title="Buka & Edit Profil Publik Saya"
-              className="hidden sm:flex items-center gap-2 pl-2 border-l border-slate-200 cursor-pointer group"
+              onClick={() => setProfileMenuOpen((prev) => !prev)}
+              aria-expanded={profileMenuOpen}
+              aria-haspopup="menu"
+              aria-label="Menu profil dan pengaturan"
+              className="db-profile-trigger shrink-0"
             >
               <UserAvatar
                 name={ownExtProfile.full_name}
                 avatarUrl={ownExtProfile.avatar_url}
                 frame={ownExtProfile.avatar_frame}
-                sizeClass="w-8 h-8"
-                ringClass="border border-slate-200 group-hover:border-rose-500 transition"
+                sizeClass="w-7 h-7"
+                ringClass="border border-slate-300/60 dark:border-white/15"
               />
-            </button>
-
-            <button
-              type="button"
-              onClick={signOut}
-              title="Keluar"
-              className="hidden sm:inline-flex p-2 rounded-xl bg-white border border-slate-200 hover:bg-rose-50 hover:text-rose-600 hover:border-rose-300 text-slate-600 transition cursor-pointer"
-            >
-              <LogOut className="w-4 h-4" />
+              <ChevronDown
+                className={`w-3.5 h-3.5 transition-transform duration-150 ${
+                  profileMenuOpen ? 'rotate-180' : ''
+                }`}
+              />
             </button>
           </div>
         </div>
       </header>
+
+      {profileMenuOpen &&
+        createPortal(
+          <>
+            <div
+              className="fixed inset-0 z-[65]"
+              onClick={() => setProfileMenuOpen(false)}
+              aria-hidden="true"
+            />
+            <div
+              ref={profileMenuRef}
+              role="menu"
+              aria-label="Menu profil"
+              data-app-surface="dashboard-portal"
+              className="db-profile-menu fixed top-[calc(3.75rem+env(safe-area-inset-top))] right-3 sm:right-6 z-[70] w-[min(18.5rem,calc(100vw-1.5rem))] max-h-[calc(100dvh-4.75rem)] overflow-y-auto p-1.5"
+            >
+              <div className="px-2.5 py-2 space-y-2">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <UserAvatar
+                    name={ownExtProfile.full_name}
+                    avatarUrl={ownExtProfile.avatar_url}
+                    frame={ownExtProfile.avatar_frame}
+                    sizeClass="w-9 h-9"
+                    textSizeClass="text-xs"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div
+                      className="text-[13px] font-semibold truncate"
+                      style={{ color: 'var(--db-ink)' }}
+                    >
+                      {ownExtProfile.full_name}
+                    </div>
+                    <div
+                      className="text-[12px] truncate"
+                      style={{ color: 'var(--db-ink-muted)' }}
+                    >
+                      {profile?.target_language ?? 'Japanese'} · {stats.stage.label}
+                    </div>
+                  </div>
+                </div>
+
+                <div
+                  className="flex items-center justify-between gap-2 text-[12px]"
+                  style={{ color: 'var(--db-ink-muted)' }}
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="db-status-dot" />
+                    <span>{t('header.cloudSynced')}</span>
+                  </span>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setProfileMenuOpen(false);
+                      setActiveTab('leaderboard');
+                    }}
+                    className="inline-flex items-center gap-1 font-semibold hover:underline cursor-pointer"
+                    style={{ color: 'var(--db-ink)' }}
+                  >
+                    <Trophy className="w-3 h-3" style={{ color: 'var(--db-accent)' }} />
+                    <span>#{myLeaderboardRank}</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="db-nav-divider my-1" />
+
+              <div className="space-y-0.5">
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setProfileMenuOpen(false);
+                    setInspectedMemberId(null);
+                    setActiveTab('profile');
+                  }}
+                  className="db-menu-row"
+                >
+                  <span className="inline-flex items-center gap-2.5">
+                    <User className="w-4 h-4" style={{ color: 'var(--db-ink-muted)' }} />
+                    <span>Profil Saya</span>
+                  </span>
+                </button>
+                <Link
+                  to="/settings"
+                  role="menuitem"
+                  onClick={() => setProfileMenuOpen(false)}
+                  className="db-menu-row"
+                >
+                  <span className="inline-flex items-center gap-2.5">
+                    <Settings className="w-4 h-4" style={{ color: 'var(--db-ink-muted)' }} />
+                    <span>Pengaturan</span>
+                  </span>
+                </Link>
+              </div>
+
+              <div className="db-nav-divider my-1" />
+
+              <div className="space-y-0.5">
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => handleToggleDarkGlassTheme()}
+                  className="db-menu-row"
+                >
+                  <span className="inline-flex items-center gap-2.5">
+                    {isDarkTheme ? (
+                      <Moon className="w-4 h-4" style={{ color: 'var(--db-ink-muted)' }} />
+                    ) : (
+                      <Sun className="w-4 h-4" style={{ color: 'var(--db-ink-muted)' }} />
+                    )}
+                    <span>
+                      {isDarkTheme ? t('header.darkTheme') : t('header.lightTheme')}
+                    </span>
+                  </span>
+                  <span className="text-[12px]" style={{ color: 'var(--db-ink-muted)' }}>
+                    Ubah
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setProfileMenuOpen(false);
+                    setWallpaperDialogOpen(true);
+                  }}
+                  className="db-menu-row"
+                >
+                  <span className="inline-flex items-center gap-2.5">
+                    <Palette className="w-4 h-4" style={{ color: 'var(--db-ink-muted)' }} />
+                    <span>Tema &amp; Wallpaper</span>
+                  </span>
+                </button>
+
+                <div className="px-2.5 py-1.5 flex items-center justify-between gap-2">
+                  <span
+                    className="text-[13px] font-medium"
+                    style={{ color: 'var(--db-ink)' }}
+                  >
+                    Bahasa
+                  </span>
+                  <div className="inline-flex items-center gap-0.5" role="group" aria-label="Bahasa">
+                    {LANGUAGES.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        aria-pressed={lang === item.id}
+                        onClick={() => setLang(item.id as Language)}
+                        className="db-lang-btn"
+                      >
+                        {item.short}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="db-nav-divider my-1" />
+
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setProfileMenuOpen(false);
+                  void signOut();
+                }}
+                className="db-menu-row db-menu-row-danger"
+              >
+                <span className="inline-flex items-center gap-2.5">
+                  <LogOut className="w-4 h-4" />
+                  <span>Keluar</span>
+                </span>
+              </button>
+            </div>
+          </>,
+          document.body
+        )}
+
+      <WallpaperCustomizerDialog
+        open={wallpaperDialogOpen}
+        onClose={() => setWallpaperDialogOpen(false)}
+      />
 
       <div className="flex items-start">
         <LeftSidebarNavigation
@@ -3535,14 +3636,15 @@ export const DashboardPage: React.FC = () => {
       {createPortal(
         <nav
           data-mobile-bottom-nav="true"
+          data-app-surface="dashboard-portal"
           aria-label="Navigasi Cepat HP"
-          className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-lg border-t border-slate-200/85 pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_24px_-8px_rgba(15,23,42,0.12)]"
+          className="db-mobile-bottom-nav lg:hidden fixed bottom-0 inset-x-0 z-40 pb-[env(safe-area-inset-bottom)]"
         >
-          <div className="grid grid-cols-5 h-16 px-1">
+          <div className="grid grid-cols-5 h-14 px-1">
             {(
               [
                 { id: 'overview', label: t('nav.overview'), icon: LayoutDashboard },
-                { id: 'watch', label: 'Video Immersion', icon: Clapperboard },
+                { id: 'watch', label: 'Video', icon: Clapperboard },
                 { id: 'library', label: t('nav.library'), icon: Library },
                 { id: 'catalog', label: t('nav.catalog'), icon: Compass },
               ] as const
@@ -3552,57 +3654,34 @@ export const DashboardPage: React.FC = () => {
                 <button
                   key={item.id}
                   type="button"
+                  data-active={active ? 'true' : 'false'}
                   onClick={() => {
                     setActiveTab(item.id);
                     setMobileNavOpen(false);
                   }}
-                  className={`flex flex-col items-center justify-center gap-1 rounded-xl text-[10px] font-bold transition cursor-pointer ${
-                    active
-                      ? 'text-rose-600'
-                      : 'text-slate-500 hover:text-slate-900'
-                  }`}
+                  className="db-mobile-tab"
                 >
-                  <div
-                    className={`px-3 py-1 rounded-full transition ${
-                      active ? 'bg-rose-500/15' : ''
-                    }`}
-                  >
-                    <item.icon className="w-4 h-4" />
-                  </div>
-                  <span
-                    className={
-                      item.id === 'watch'
-                        ? 'whitespace-nowrap text-[9px] tracking-tight'
-                        : undefined
-                    }
-                  >
-                    {item.label}
-                  </span>
+                  <item.icon className="w-4 h-4" />
+                  <span className="truncate max-w-full px-0.5">{item.label}</span>
                 </button>
               );
             })}
 
             <button
               type="button"
+              data-active={mobileNavOpen || isMoreTabActive ? 'true' : 'false'}
               onClick={() => setMobileNavOpen((prev) => !prev)}
-              className={`relative flex flex-col items-center justify-center gap-1 rounded-xl text-[10px] font-bold transition cursor-pointer ${
-                mobileNavOpen || isMoreTabActive
-                  ? 'text-rose-600'
-                  : 'text-slate-500 hover:text-slate-900'
-              }`}
+              className="db-mobile-tab"
             >
-              <div
-                className={`relative px-3 py-1 rounded-full transition ${
-                  mobileNavOpen || isMoreTabActive ? 'bg-rose-500/15' : ''
-                }`}
-              >
+              <span className="relative inline-flex">
                 <Menu className="w-4 h-4" />
                 {unreadMessages > 0 && (
-                  <span className="absolute top-0 right-1 min-w-4 h-4 px-1 rounded-full bg-rose-600 text-white text-[9px] font-bold flex items-center justify-center">
-                    {unreadMessages > 9 ? '9+' : unreadMessages}
-                  </span>
+                  <span
+                    className="absolute -top-1 -right-1.5 w-2 h-2 rounded-full"
+                    style={{ backgroundColor: 'var(--db-accent)' }}
+                  />
                 )}
-              </div>
+              </span>
               <span>Menu</span>
             </button>
           </div>
@@ -3615,16 +3694,20 @@ export const DashboardPage: React.FC = () => {
         createPortal(
           <div className="lg:hidden fixed inset-0 z-[80] flex">
             <div
-              className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs animate-fade-in"
+              className="fixed inset-0 bg-slate-950/55 animate-fade-in"
               onClick={() => setMobileNavOpen(false)}
             />
             <div
               data-mobile-drawer="true"
-              className="relative z-10 w-72 max-w-[84vw] h-[100dvh] bg-white border-r border-slate-200 flex flex-col justify-between shadow-2xl pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]"
+              data-app-surface="dashboard-portal"
+              className="db-mobile-drawer relative z-10 w-[280px] max-w-[85vw] h-[100dvh] flex flex-col justify-between pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]"
             >
               <div className="flex flex-col min-h-0 flex-1">
                 {/* User Header */}
-                <div className="p-4 border-b border-slate-200/80 flex items-center justify-between gap-2">
+                <div
+                  className="px-4 py-3 flex items-center justify-between gap-2"
+                  style={{ borderBottom: '1px solid var(--db-border)' }}
+                >
                   <button
                     type="button"
                     onClick={() => {
@@ -3638,19 +3721,25 @@ export const DashboardPage: React.FC = () => {
                       name={ownExtProfile.full_name}
                       avatarUrl={ownExtProfile.avatar_url}
                       frame={ownExtProfile.avatar_frame}
-                      sizeClass="w-10 h-10"
-                      textSizeClass="text-sm"
+                      sizeClass="w-9 h-9"
+                      textSizeClass="text-xs"
                     />
                     <div className="min-w-0">
-                      <div className="text-sm font-extrabold text-slate-900 truncate">
+                      <div
+                        className="text-[13px] font-semibold truncate"
+                        style={{ color: 'var(--db-ink)' }}
+                      >
                         {ownExtProfile.full_name}
                       </div>
-                      <div className="flex items-center gap-1.5 text-[11px] font-mono text-rose-600">
+                      <div
+                        className="flex items-center gap-1.5 text-[12px]"
+                        style={{ color: 'var(--db-ink-muted)' }}
+                      >
                         <span>{stats.stage.code}</span>
-                        <span className="text-slate-400">•</span>
-                        <span className="text-emerald-600 inline-flex items-center gap-1">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                          Cloud
+                        <span>·</span>
+                        <span className="inline-flex items-center gap-1">
+                          <span className="db-status-dot" />
+                          <span>Cloud</span>
                         </span>
                       </div>
                     </div>
@@ -3660,87 +3749,103 @@ export const DashboardPage: React.FC = () => {
                     type="button"
                     onClick={() => setMobileNavOpen(false)}
                     aria-label="Tutup menu"
-                    className="p-2 rounded-xl bg-slate-100 text-slate-600 hover:text-slate-900 cursor-pointer shrink-0"
+                    className="db-icon-btn shrink-0"
                   >
                     <X className="w-4 h-4" />
                   </button>
                 </div>
 
-                {/* All 8 Navigation Tabs */}
-                <div className="p-3 space-y-1 overflow-y-auto flex-1">
-                  <div className="px-2 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
-                    Semua Menu Dashboard
-                  </div>
-                  {navTabs.map((tab) => {
-                    const active = activeTab === tab.id;
-                    return (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        onClick={() => {
-                          setActiveTab(tab.id);
-                          setMobileNavOpen(false);
-                        }}
-                        className={`w-full py-2.5 px-3 rounded-xl text-xs font-bold flex items-center justify-between gap-2.5 transition cursor-pointer ${
-                          active
-                            ? 'bg-gradient-to-r from-rose-600 to-rose-500 text-white shadow-xs'
-                            : 'text-slate-700 hover:bg-slate-100'
-                        }`}
-                      >
-                        <span className="inline-flex items-center gap-2.5">
-                          <tab.icon className="w-4 h-4 shrink-0" />
-                          <span>{tab.label}</span>
-                          {tab.id === 'messages' && unreadMessages > 0 && (
-                            <span
-                              className={`min-w-5 h-5 px-1 rounded-full text-[10px] font-bold flex items-center justify-center ${
-                                active
-                                  ? 'bg-white text-rose-600'
-                                  : 'bg-rose-600 text-white'
-                              }`}
+                {/* 4 Ordered Groups (matches Desktop Sidebar) */}
+                <div className="px-2.5 py-3 overflow-y-auto flex-1 space-y-4">
+                  {DASHBOARD_NAV_GROUPS.map((group) => (
+                    <div key={group.id}>
+                      <div className="db-nav-group-label">{group.label}</div>
+                      <div className="space-y-0.5">
+                        {group.items.map((item) => {
+                          const active = activeTab === item.id;
+                          return (
+                            <button
+                              key={item.id}
+                              type="button"
+                              data-active={active ? 'true' : 'false'}
+                              aria-current={active ? 'page' : undefined}
+                              onClick={() => {
+                                setActiveTab(item.id);
+                                setMobileNavOpen(false);
+                              }}
+                              className="db-nav-item"
                             >
-                              {unreadMessages > 99 ? '99+' : unreadMessages}
-                            </span>
-                          )}
-                        </span>
-                        {tab.dot && (
-                          <span
-                            className={`w-2 h-2 rounded-full animate-pulse ${
-                              active ? 'bg-white' : 'bg-emerald-500'
-                            }`}
-                          />
-                        )}
-                      </button>
-                    );
-                  })}
+                              <span className="inline-flex items-center gap-2.5 min-w-0">
+                                <item.icon className="w-4 h-4 shrink-0" />
+                                <span className="truncate">{item.label}</span>
+                              </span>
+                              {item.id === 'messages' && unreadMessages > 0 && (
+                                <span className="db-nav-badge shrink-0">
+                                  {unreadMessages > 99 ? '99+' : unreadMessages}
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
                 </div>
               </div>
 
-              {/* Drawer Footer Links */}
-              <div className="p-3 border-t border-slate-200/80 space-y-1.5">
+              {/* Drawer Footer Utilities */}
+              <div
+                className="px-2.5 py-2.5 space-y-0.5 shrink-0"
+                style={{ borderTop: '1px solid var(--db-border)' }}
+              >
+                <button
+                  type="button"
+                  data-active={activeTab === 'devices' ? 'true' : 'false'}
+                  onClick={() => {
+                    setActiveTab('devices');
+                    setMobileNavOpen(false);
+                  }}
+                  className="db-nav-item"
+                >
+                  <span className="inline-flex items-center gap-2.5">
+                    <MonitorSmartphone className="w-4 h-4 shrink-0" />
+                    <span>Devices</span>
+                  </span>
+                  {companionConnected && <span className="db-status-dot" />}
+                </button>
                 <button
                   type="button"
                   onClick={() => {
                     setMobileNavOpen(false);
                     setGuideOpen(true);
                   }}
-                  className="w-full py-2 px-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-700 flex items-center gap-2 cursor-pointer"
+                  className="db-nav-item"
                 >
-                  <BookOpen className="w-4 h-4" />
-                  <span>Panduan Web</span>
+                  <span className="inline-flex items-center gap-2.5">
+                    <BookOpen className="w-4 h-4 shrink-0" />
+                    <span>Panduan Web</span>
+                  </span>
                 </button>
-                <Link
-                  to="/settings"
-                  onClick={() => setMobileNavOpen(false)}
-                  className="w-full py-2 px-3 rounded-xl bg-slate-100 text-xs font-bold text-slate-700 flex items-center gap-2"
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileNavOpen(false);
+                    setShortcutsModalOpen(true);
+                  }}
+                  className="db-nav-item"
                 >
-                  <Settings className="w-4 h-4 text-rose-600" />
-                  <span>Pengaturan &amp; Background</span>
-                </Link>
-                <div className="grid grid-cols-2 gap-1.5 pt-1">
+                  <span className="inline-flex items-center gap-2.5">
+                    <Search className="w-4 h-4 shrink-0" />
+                    <span>Cari cepat</span>
+                  </span>
+                  <span className="db-kbd">Ctrl K</span>
+                </button>
+                <div className="db-nav-divider my-1.5" />
+                <div className="flex items-center gap-1">
                   <Link
                     to="/"
                     onClick={() => setMobileNavOpen(false)}
-                    className="py-2 px-3 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 flex items-center justify-center gap-1.5"
+                    className="db-nav-item flex-1 !justify-center"
                   >
                     <Home className="w-3.5 h-3.5" />
                     <span>Beranda</span>
@@ -3751,7 +3856,8 @@ export const DashboardPage: React.FC = () => {
                       setMobileNavOpen(false);
                       void signOut();
                     }}
-                    className="py-2 px-3 rounded-xl bg-white border border-slate-200 text-xs font-bold text-rose-600 flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="db-nav-item flex-1 !justify-center"
+                    style={{ color: 'var(--db-danger)' }}
                   >
                     <LogOut className="w-3.5 h-3.5" />
                     <span>Keluar</span>

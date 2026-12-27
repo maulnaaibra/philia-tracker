@@ -767,8 +767,14 @@ export const AppearanceControlsContent: React.FC<
   );
 };
 
-export const WallpaperNavbarButton: React.FC = () => {
-  const [open, setOpen] = useState(false);
+export interface WallpaperCustomizerDialogProps {
+  open: boolean;
+  onClose: () => void;
+}
+
+export const WallpaperCustomizerDialog: React.FC<
+  WallpaperCustomizerDialogProps
+> = ({ open, onClose }) => {
   const [appearance, setAppearance] = useState<AppearanceSettings>(
     loadAppearanceSettings
   );
@@ -781,12 +787,81 @@ export const WallpaperNavbarButton: React.FC = () => {
     if (!open) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setOpen(false);
+        onClose();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [open]);
+  }, [open, onClose]);
+
+  if (!open || typeof document === 'undefined') return null;
+
+  return createPortal(
+    <>
+      <div
+        className="fixed inset-0 z-[110]"
+        onClick={onClose}
+        aria-hidden="true"
+      />
+      <div
+        role="dialog"
+        aria-label="Pengaturan Tema Warna dan Wallpaper"
+        data-app-surface="dashboard-portal"
+        className="fixed top-[calc(3.75rem+env(safe-area-inset-top))] right-3 sm:right-6 z-[120] w-[min(25rem,calc(100vw-1.5rem))] max-h-[calc(100dvh-5rem)] overflow-y-auto rounded-2xl p-4 shadow-2xl appearance-popover-panel animate-scale-in space-y-3"
+      >
+        <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200/80">
+          <div className="min-w-0">
+            <h3 className="text-xs sm:text-sm font-extrabold text-slate-900 truncate">
+              Tema Warna &amp; Wallpaper
+            </h3>
+            <p className="text-[11px] text-slate-500">
+              Pilih palet, warna bebas, atau wallpaper secara langsung
+            </p>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => toggleDarkThemeMode()}
+              title={
+                appearance.darkMode
+                  ? 'Ganti ke Mode Terang'
+                  : 'Ganti ke Mode Gelap'
+              }
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 hover:bg-rose-50 border border-slate-200 text-[11px] font-bold text-slate-700 cursor-pointer"
+            >
+              {appearance.darkMode ? (
+                <>
+                  <Moon className="w-3 h-3 text-rose-400" />
+                  <span>Gelap</span>
+                </>
+              ) : (
+                <>
+                  <Sun className="w-3 h-3 text-amber-500" />
+                  <span>Terang</span>
+                </>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Tutup panel wallpaper"
+              className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-900 transition cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+
+        <AppearanceControlsContent compact />
+      </div>
+    </>,
+    document.body
+  );
+};
+
+export const WallpaperNavbarButton: React.FC = () => {
+  const [open, setOpen] = useState(false);
 
   return (
     <div className="relative">
@@ -805,69 +880,7 @@ export const WallpaperNavbarButton: React.FC = () => {
         <span className="hidden sm:inline">Tema &amp; BG</span>
       </button>
 
-      {open &&
-        typeof document !== 'undefined' &&
-        createPortal(
-        <>
-          <div
-            className="fixed inset-0 z-[90]"
-            onClick={() => setOpen(false)}
-            aria-hidden="true"
-          />
-          <div
-            role="dialog"
-            aria-label="Pengaturan Tema Warna dan Wallpaper"
-            className="fixed top-[calc(3.75rem+env(safe-area-inset-top))] right-3 sm:right-6 z-[100] w-[min(25rem,calc(100vw-1.5rem))] max-h-[calc(100dvh-5rem)] overflow-y-auto rounded-2xl p-4 shadow-2xl appearance-popover-panel animate-scale-in space-y-3"
-          >
-            <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200/80">
-              <div className="min-w-0">
-                <h3 className="text-xs sm:text-sm font-extrabold text-slate-900 truncate">
-                  Tema Warna &amp; Wallpaper
-                </h3>
-                <p className="text-[11px] text-slate-500">
-                  Pilih palet, warna bebas, atau wallpaper secara langsung
-                </p>
-              </div>
-
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => toggleDarkThemeMode()}
-                  title={
-                    appearance.darkMode
-                      ? 'Ganti ke Mode Terang'
-                      : 'Ganti ke Mode Gelap'
-                  }
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 hover:bg-rose-50 border border-slate-200 text-[11px] font-bold text-slate-700 cursor-pointer"
-                >
-                  {appearance.darkMode ? (
-                    <>
-                      <Moon className="w-3 h-3 text-rose-400" />
-                      <span>Gelap</span>
-                    </>
-                  ) : (
-                    <>
-                      <Sun className="w-3 h-3 text-amber-500" />
-                      <span>Terang</span>
-                    </>
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setOpen(false)}
-                  aria-label="Tutup panel wallpaper"
-                  className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-900 transition cursor-pointer"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-
-            <AppearanceControlsContent compact />
-          </div>
-        </>,
-        document.body
-      )}
+      <WallpaperCustomizerDialog open={open} onClose={() => setOpen(false)} />
     </div>
   );
 };

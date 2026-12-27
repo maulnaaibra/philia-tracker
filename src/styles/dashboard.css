@@ -1,0 +1,428 @@
+/* ============================================================================
+   PHILIA TRACKER — DASHBOARD DESIGN TOKENS & SHELL (TAHAP 1: SHIORI LEDGER)
+   Strictly scoped to [data-app-surface="dashboard"] and
+   [data-app-surface="dashboard-portal"] so the public Landing Page (/) is
+   100% untouched and zero rules leak outward.
+   ============================================================================ */
+
+[data-app-surface="dashboard"],
+[data-app-surface="dashboard-portal"] {
+  /* Palette (light default) */
+  --db-bg: #f7f8fa;
+  --db-surface: #ffffff;
+  --db-surface-subtle: #f0f3f7;
+  --db-border: #e2e7ee;
+  --db-ink: #111827;
+  --db-ink-muted: #556275;
+  --db-accent: var(--app-accent-primary, #0284c7);
+  --db-accent-contrast: var(--app-accent-contrast, #ffffff);
+  --db-status-ok: #059669;
+  --db-danger: #dc2626;
+
+  /* Typography (2 existing font families) */
+  --db-font-display: 'Plus Jakarta Sans', 'Noto Sans JP', system-ui, -apple-system, sans-serif;
+  --db-font-body: 'Inter', 'Noto Sans JP', system-ui, -apple-system, sans-serif;
+
+  /* Type scale */
+  --db-text-xs: 12px;
+  --db-text-sm: 13px;
+  --db-text-base: 14px;
+  --db-text-lg: 18px;
+  --db-text-xl: 24px;
+  --db-text-metric: 32px;
+
+  /* Spacing scale (4px grid) */
+  --db-space-1: 4px;
+  --db-space-2: 8px;
+  --db-space-3: 12px;
+  --db-space-4: 16px;
+  --db-space-6: 24px;
+  --db-space-8: 32px;
+
+  /* Exact 2 radius values */
+  --db-radius-sm: 6px;
+  --db-radius-md: 10px;
+
+  font-family: var(--db-font-body);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "zero" 0;
+  color: var(--db-ink);
+}
+
+html[data-theme="dark"] [data-app-surface="dashboard"],
+html[data-theme="dark"] [data-app-surface="dashboard-portal"] {
+  --db-bg: #0b1017;
+  --db-surface: #111822;
+  --db-surface-subtle: #17202e;
+  --db-border: rgba(226, 232, 240, 0.10);
+  --db-ink: #eef2f6;
+  --db-ink-muted: #8b98a9;
+  --db-accent: var(--app-accent-primary, #38bdf8);
+  --db-accent-contrast: var(--app-accent-contrast, #06131f);
+  --db-status-ok: #34d399;
+  --db-danger: #f87171;
+}
+
+/* Honor flat canvas on default presets; let custom wallpapers breathe */
+html:not([data-bg-preset="custom"]) [data-app-surface="dashboard"].philia-dashboard-shell {
+  background-color: var(--db-bg);
+}
+
+/* Header: flat 56px rail overriding legacy glass rules strictly inside dashboard */
+html[data-theme="light"] #root [data-app-surface="dashboard"] .db-header,
+html[data-theme="dark"] #root [data-app-surface="dashboard"] .db-header {
+  background-color: var(--db-surface) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-bottom: 1px solid var(--db-border) !important;
+  box-shadow: none !important;
+  color: var(--db-ink);
+}
+
+html[data-bg-preset="custom"][data-theme="light"] #root [data-app-surface="dashboard"] .db-header,
+html[data-bg-preset="custom"][data-theme="dark"] #root [data-app-surface="dashboard"] .db-header {
+  background-color: color-mix(in oklab, var(--db-surface) 90%, transparent) !important;
+}
+
+/* Sidebar: flat left rail with hairline divider */
+html[data-theme="light"] #root [data-app-surface="dashboard"] .db-sidebar,
+html[data-theme="dark"] #root [data-app-surface="dashboard"] .db-sidebar {
+  background-color: var(--db-surface) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-right: 1px solid var(--db-border) !important;
+  box-shadow: none !important;
+  color: var(--db-ink);
+}
+
+html[data-bg-preset="custom"][data-theme="light"] #root [data-app-surface="dashboard"] .db-sidebar,
+html[data-bg-preset="custom"][data-theme="dark"] #root [data-app-surface="dashboard"] .db-sidebar {
+  background-color: color-mix(in oklab, var(--db-surface) 90%, transparent) !important;
+}
+
+/* Brand title inside header */
+[data-app-surface="dashboard"] .db-brand-title {
+  font-family: var(--db-font-display);
+  font-size: var(--db-text-base);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--db-ink);
+}
+
+[data-app-surface="dashboard"] .db-brand-meta {
+  font-size: var(--db-text-xs);
+  font-weight: 500;
+  color: var(--db-ink-muted);
+}
+
+/* Single primary CTA per screen (Catat Sesi) */
+[data-app-surface="dashboard"] .db-btn-primary,
+[data-app-surface="dashboard-portal"] .db-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: var(--db-radius-sm);
+  background-color: var(--db-accent);
+  color: var(--db-accent-contrast);
+  font-family: var(--db-font-body);
+  font-size: var(--db-text-sm);
+  font-weight: 600;
+  line-height: 1;
+  border: none;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: filter 140ms ease, transform 100ms ease;
+}
+
+[data-app-surface="dashboard"] .db-btn-primary:hover,
+[data-app-surface="dashboard-portal"] .db-btn-primary:hover {
+  filter: brightness(1.06);
+}
+
+[data-app-surface="dashboard"] .db-btn-primary:active,
+[data-app-surface="dashboard-portal"] .db-btn-primary:active {
+  transform: translateY(0.5px);
+}
+
+/* Flat quiet icon buttons & profile trigger */
+[data-app-surface="dashboard"] .db-icon-btn,
+[data-app-surface="dashboard-portal"] .db-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--db-radius-sm);
+  background: transparent;
+  color: var(--db-ink-muted);
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+[data-app-surface="dashboard"] .db-icon-btn:hover,
+[data-app-surface="dashboard-portal"] .db-icon-btn:hover {
+  background-color: var(--db-surface-subtle);
+  color: var(--db-ink);
+}
+
+[data-app-surface="dashboard"] .db-profile-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 2px 6px 2px 2px;
+  border-radius: var(--db-radius-sm);
+  background: transparent;
+  color: var(--db-ink-muted);
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+[data-app-surface="dashboard"] .db-profile-trigger:hover,
+[data-app-surface="dashboard"] .db-profile-trigger[aria-expanded="true"] {
+  background-color: var(--db-surface-subtle);
+  border-color: var(--db-border);
+  color: var(--db-ink);
+}
+
+/* Sidebar 4-group layout & Shiori active marker */
+[data-app-surface="dashboard"] .db-nav-group-label,
+[data-app-surface="dashboard-portal"] .db-nav-group-label {
+  padding: 0 10px;
+  margin-bottom: 4px;
+  font-size: var(--db-text-xs);
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--db-ink-muted);
+}
+
+[data-app-surface="dashboard"] .db-nav-divider,
+[data-app-surface="dashboard-portal"] .db-nav-divider {
+  height: 1px;
+  background-color: var(--db-border);
+}
+
+[data-app-surface="dashboard"] .db-nav-item,
+[data-app-surface="dashboard-portal"] .db-nav-item {
+  position: relative;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: var(--db-radius-sm);
+  background: transparent;
+  border: none;
+  color: var(--db-ink-muted);
+  font-size: var(--db-text-sm);
+  font-weight: 500;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+[data-app-surface="dashboard"] .db-nav-item:hover,
+[data-app-surface="dashboard-portal"] .db-nav-item:hover {
+  background-color: var(--db-surface-subtle);
+  color: var(--db-ink);
+}
+
+[data-app-surface="dashboard"] .db-nav-item[data-active="true"],
+[data-app-surface="dashboard-portal"] .db-nav-item[data-active="true"] {
+  background-color: var(--db-surface-subtle);
+  color: var(--db-ink);
+  font-weight: 600;
+}
+
+/* Shiori bookmark marker (2px vertical bar on active item) */
+[data-app-surface="dashboard"] .db-nav-item[data-active="true"]::before,
+[data-app-surface="dashboard-portal"] .db-nav-item[data-active="true"]::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 6px;
+  bottom: 6px;
+  width: 2px;
+  border-radius: 1px;
+  background-color: var(--db-accent);
+}
+
+[data-app-surface="dashboard"] .db-nav-item[data-active="true"] svg,
+[data-app-surface="dashboard-portal"] .db-nav-item[data-active="true"] svg {
+  color: var(--db-accent);
+}
+
+[data-app-surface="dashboard"] .db-nav-badge,
+[data-app-surface="dashboard-portal"] .db-nav-badge {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--db-radius-sm);
+  background-color: color-mix(in oklab, var(--db-accent) 14%, transparent);
+  color: var(--db-ink);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+[data-app-surface="dashboard"] .db-status-dot,
+[data-app-surface="dashboard-portal"] .db-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background-color: var(--db-status-ok);
+  flex-shrink: 0;
+}
+
+[data-app-surface="dashboard"] .db-kbd,
+[data-app-surface="dashboard-portal"] .db-kbd {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid var(--db-border);
+  background-color: transparent;
+  color: var(--db-ink-muted);
+  font-family: var(--db-font-body);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+/* Profile Menu Popover */
+[data-app-surface="dashboard-portal"].db-profile-menu {
+  background-color: var(--db-surface);
+  border: 1px solid var(--db-border);
+  border-radius: var(--db-radius-md);
+  color: var(--db-ink);
+  box-shadow: 0 12px 32px -10px rgba(0, 0, 0, 0.22);
+}
+
+[data-app-surface="dashboard-portal"] .db-menu-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--db-radius-sm);
+  background: transparent;
+  border: none;
+  color: var(--db-ink);
+  font-size: var(--db-text-sm);
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background-color 120ms ease;
+}
+
+[data-app-surface="dashboard-portal"] .db-menu-row:hover {
+  background-color: var(--db-surface-subtle);
+}
+
+[data-app-surface="dashboard-portal"] .db-menu-row-danger {
+  color: var(--db-danger);
+}
+
+[data-app-surface="dashboard-portal"] .db-menu-row-danger:hover {
+  background-color: color-mix(in oklab, var(--db-danger) 10%, transparent);
+}
+
+[data-app-surface="dashboard-portal"] .db-lang-btn {
+  padding: 4px 8px;
+  border-radius: var(--db-radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--db-ink-muted);
+  font-size: var(--db-text-xs);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+[data-app-surface="dashboard-portal"] .db-lang-btn:hover {
+  color: var(--db-ink);
+  background-color: var(--db-surface-subtle);
+}
+
+[data-app-surface="dashboard-portal"] .db-lang-btn[aria-pressed="true"] {
+  background-color: var(--db-surface-subtle);
+  border-color: var(--db-border);
+  color: var(--db-ink);
+}
+
+/* Mobile bottom bar & drawer overriding legacy glass rules */
+html[data-theme="light"] [data-app-surface="dashboard-portal"].db-mobile-bottom-nav,
+html[data-theme="dark"] [data-app-surface="dashboard-portal"].db-mobile-bottom-nav {
+  background-color: var(--db-surface) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-top: 1px solid var(--db-border) !important;
+  box-shadow: none !important;
+  color: var(--db-ink);
+}
+
+html[data-theme="light"] [data-app-surface="dashboard-portal"].db-mobile-drawer,
+html[data-theme="dark"] [data-app-surface="dashboard-portal"].db-mobile-drawer {
+  background-color: var(--db-surface) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-right: 1px solid var(--db-border) !important;
+  box-shadow: 0 12px 36px -8px rgba(0, 0, 0, 0.28) !important;
+  color: var(--db-ink);
+}
+
+[data-app-surface="dashboard-portal"] .db-mobile-tab {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  color: var(--db-ink-muted);
+  font-size: 10.5px;
+  font-weight: 500;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  transition: color 120ms ease;
+}
+
+[data-app-surface="dashboard-portal"] .db-mobile-tab[data-active="true"] {
+  color: var(--db-ink);
+  font-weight: 600;
+}
+
+[data-app-surface="dashboard-portal"] .db-mobile-tab[data-active="true"]::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 24%;
+  right: 24%;
+  height: 2px;
+  background-color: var(--db-accent);
+  border-radius: 1px;
+}
+
+[data-app-surface="dashboard-portal"] .db-mobile-tab[data-active="true"] svg {
+  color: var(--db-accent);
+}
+
+/* Visible keyboard focus across all dashboard shell controls */
+[data-app-surface="dashboard"] :is(button, a, select, input):focus-visible,
+[data-app-surface="dashboard-portal"] :is(button, a, select, input):focus-visible {
+  outline: 2px solid var(--db-accent);
+  outline-offset: 2px;
+}

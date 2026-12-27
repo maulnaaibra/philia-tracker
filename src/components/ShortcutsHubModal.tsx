@@ -300,6 +300,62 @@ export const KEYBOARD_SHORTCUT_GUIDE: Array<{
   },
 ];
 
+export interface DashboardNavGroupItem {
+  id: SidebarDashboardTab;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+}
+
+export interface DashboardNavGroup {
+  id: 'progres' | 'belajar' | 'koleksi' | 'komunitas';
+  label: string;
+  items: DashboardNavGroupItem[];
+}
+
+export const DASHBOARD_NAV_GROUPS: DashboardNavGroup[] = [
+  {
+    id: 'progres',
+    label: 'Progres',
+    items: [
+      { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+      { id: 'stats', label: 'Stats', icon: BarChart3 },
+      { id: 'goals', label: 'Goals', icon: Target },
+      { id: 'achievements', label: 'Achievements', icon: Award },
+      { id: 'activity', label: 'Activity', icon: History },
+      { id: 'wrapped', label: 'Wrapped', icon: Sparkles },
+      { id: 'profile', label: 'Profil', icon: User },
+    ],
+  },
+  {
+    id: 'belajar',
+    label: 'Belajar',
+    items: [
+      { id: 'exercise', label: 'Practice', icon: GraduationCap },
+      { id: 'kaiwa', label: 'Kaiwa AI', icon: Mic },
+      { id: 'watch', label: 'Video Immersion', icon: Clapperboard },
+      { id: 'texthooker', label: 'Texthooker', icon: Keyboard },
+    ],
+  },
+  {
+    id: 'koleksi',
+    label: 'Koleksi',
+    items: [
+      { id: 'library', label: 'Library', icon: Library },
+      { id: 'catalog', label: 'Katalog', icon: Compass },
+    ],
+  },
+  {
+    id: 'komunitas',
+    label: 'Komunitas',
+    items: [
+      { id: 'feed', label: 'Feed', icon: Images },
+      { id: 'community', label: 'Community', icon: Globe },
+      { id: 'leaderboard', label: 'Leaderboard', icon: Trophy },
+      { id: 'messages', label: 'Messages', icon: MessageSquare },
+    ],
+  },
+];
+
 interface LeftSidebarNavigationProps {
   activeTab: SidebarDashboardTab;
   onSelectTab: (tab: SidebarDashboardTab) => void;
@@ -313,65 +369,31 @@ interface LeftSidebarNavigationProps {
 export const LeftSidebarNavigation: React.FC<LeftSidebarNavigationProps> = ({
   activeTab,
   onSelectTab,
+  companionConnected,
   unreadMessages = 0,
+  onOpenCommandPalette,
   onOpenGuide,
 }) => {
   const [collapsed, setCollapsed] = useState(false);
 
-  const navItems: Array<{
-    id: SidebarDashboardTab;
-    label: string;
-    icon: React.ComponentType<{ className?: string }>;
-    dot?: boolean;
-  }> = [
-    { id: 'wrapped', label: 'Wrapped', icon: Sparkles, dot: true },
-    { id: 'profile', label: 'Profil', icon: User },
-    {
-      id: 'overview',
-      label: 'Overview',
-      icon: LayoutDashboard,
-    },
-    { id: 'stats', label: 'Stats', icon: BarChart3 },
-    { id: 'goals', label: 'Goals', icon: Target },
-    { id: 'achievements', label: 'Achievements', icon: Award },
-    { id: 'feed', label: 'Feed', icon: Images },
-    { id: 'exercise', label: 'Practice', icon: GraduationCap },
-    { id: 'kaiwa', label: 'Kaiwa AI', icon: Mic },
-    { id: 'library', label: 'Library', icon: Library },
-    { id: 'catalog', label: 'Katalog', icon: Compass },
-    { id: 'watch', label: 'Video Immersion', icon: Clapperboard },
-    { id: 'community', label: 'Community', icon: Globe },
-    { id: 'activity', label: 'Activity', icon: History },
-    { id: 'leaderboard', label: 'Leaderboard', icon: Trophy },
-    { id: 'texthooker', label: 'Texthooker', icon: Keyboard },
-    { id: 'messages', label: 'Messages', icon: MessageSquare },
-    {
-      id: 'devices',
-      label: 'Devices',
-      icon: MonitorSmartphone,
-    },
-  ];
-
   return (
     <aside
       aria-label="Navigasi dashboard"
-      className={`hidden lg:flex flex-col shrink-0 sticky top-16 h-[calc(100vh-4rem)] bg-white/95 backdrop-blur-md border-r border-slate-200/85 transition-all duration-300 select-none ${
-        collapsed ? 'w-16' : 'w-56'
+      className={`db-sidebar hidden lg:flex flex-col shrink-0 sticky top-14 h-[calc(100vh-3.5rem)] transition-[width] duration-200 select-none ${
+        collapsed ? 'w-14' : 'w-[224px]'
       }`}
     >
-      <div className="p-3 flex items-center justify-between border-b border-slate-100">
-        {!collapsed && (
-          <span className="px-2 text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
-            Navigasi
-          </span>
-        )}
+      <div
+        className={`px-2.5 pt-2.5 pb-1.5 flex items-center ${
+          collapsed ? 'justify-center' : 'justify-end'
+        }`}
+      >
         <button
           type="button"
           onClick={() => setCollapsed((prev) => !prev)}
+          aria-label={collapsed ? 'Perluas sidebar' : 'Kecilkan sidebar'}
           title={collapsed ? 'Perluas Sidebar' : 'Kecilkan Sidebar'}
-          className={`p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900 transition cursor-pointer ${
-            collapsed ? 'w-full flex justify-center' : ''
-          }`}
+          className="db-icon-btn w-7 h-7"
         >
           {collapsed ? (
             <ChevronRight className="w-4 h-4" />
@@ -381,63 +403,102 @@ export const LeftSidebarNavigation: React.FC<LeftSidebarNavigationProps> = ({
         </button>
       </div>
 
-      <nav className="p-2.5 space-y-1 overflow-y-auto flex-1 min-h-0 scrollbar-thin">
-        {navItems.map((item) => {
-          const active = activeTab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => onSelectTab(item.id)}
-              title={item.label}
-              className={`relative w-full py-2.5 px-3 rounded-xl text-xs font-bold flex items-center justify-between gap-2.5 transition-all cursor-pointer ${
-                active
-                  ? 'bg-gradient-to-r from-rose-600 to-rose-500 text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/90'
-              } ${collapsed ? 'justify-center px-0' : ''}`}
-            >
-              <span className="inline-flex items-center gap-2.5 min-w-0">
-                <item.icon className="w-4 h-4 shrink-0" />
-                {!collapsed && <span className="truncate">{item.label}</span>}
-              </span>
-              {!collapsed && item.dot && (
-                <span
-                  className={`w-2 h-2 rounded-full animate-pulse shrink-0 ${
-                    active ? 'bg-white' : 'bg-emerald-500'
-                  }`}
-                />
-              )}
-              {item.id === 'messages' && unreadMessages > 0 && !collapsed && (
-                <span
-                  className={`shrink-0 min-w-5 h-5 px-1 rounded-full text-[10px] font-bold flex items-center justify-center ${
-                    active ? 'bg-white text-rose-600' : 'bg-rose-600 text-white'
-                  }`}
-                >
-                  {unreadMessages > 99 ? '99+' : unreadMessages}
-                </span>
-              )}
-              {item.id === 'messages' && unreadMessages > 0 && collapsed && (
-                <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-rose-500 ring-2 ring-white" />
-              )}
-            </button>
-          );
-        })}
-        {onOpenGuide && (
-          <div className="pt-2 mt-1 border-t border-slate-100">
-            <button
-              type="button"
-              onClick={onOpenGuide}
-              title="Panduan Web"
-              className={`w-full py-2.5 px-3 rounded-xl text-xs font-bold flex items-center gap-2.5 transition cursor-pointer text-slate-600 hover:text-rose-700 hover:bg-rose-50 ${
-                collapsed ? 'justify-center px-0' : ''
-              }`}
-            >
-              <BookOpen className="w-4 h-4 shrink-0" />
-              {!collapsed && <span>Panduan Web</span>}
-            </button>
+      <nav className="px-2.5 pb-3 overflow-y-auto flex-1 min-h-0 scrollbar-thin space-y-4">
+        {DASHBOARD_NAV_GROUPS.map((group, groupIndex) => (
+          <div key={group.id}>
+            {collapsed && groupIndex > 0 && (
+              <div className="db-nav-divider mb-3 mx-1.5" />
+            )}
+            {!collapsed && (
+              <div className="db-nav-group-label">{group.label}</div>
+            )}
+            <div className="space-y-0.5">
+              {group.items.map((item) => {
+                const active = activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    data-active={active ? 'true' : 'false'}
+                    aria-current={active ? 'page' : undefined}
+                    onClick={() => onSelectTab(item.id)}
+                    title={item.label}
+                    className={`db-nav-item ${
+                      collapsed ? '!justify-center !px-0' : ''
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-2.5 min-w-0">
+                      <item.icon className="w-4 h-4 shrink-0" />
+                      {!collapsed && <span className="truncate">{item.label}</span>}
+                    </span>
+                    {item.id === 'messages' && unreadMessages > 0 && !collapsed && (
+                      <span className="db-nav-badge shrink-0">
+                        {unreadMessages > 99 ? '99+' : unreadMessages}
+                      </span>
+                    )}
+                    {item.id === 'messages' && unreadMessages > 0 && collapsed && (
+                      <span
+                        className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full"
+                        style={{ backgroundColor: 'var(--db-accent)' }}
+                      />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        )}
+        ))}
       </nav>
+
+      <div className="px-2.5 py-2.5 space-y-0.5 shrink-0">
+        <div className="db-nav-divider mb-2" />
+        <button
+          type="button"
+          data-active={activeTab === 'devices' ? 'true' : 'false'}
+          aria-current={activeTab === 'devices' ? 'page' : undefined}
+          onClick={() => onSelectTab('devices')}
+          title="Devices"
+          className={`db-nav-item ${collapsed ? '!justify-center !px-0' : ''}`}
+        >
+          <span className="inline-flex items-center gap-2.5 min-w-0">
+            <MonitorSmartphone className="w-4 h-4 shrink-0" />
+            {!collapsed && <span className="truncate">Devices</span>}
+          </span>
+          {companionConnected && !collapsed && (
+            <span className="db-status-dot" title="Perangkat terhubung" />
+          )}
+          {companionConnected && collapsed && (
+            <span className="db-status-dot absolute top-1.5 right-1.5" />
+          )}
+        </button>
+
+        {onOpenGuide && (
+          <button
+            type="button"
+            onClick={onOpenGuide}
+            title="Panduan Web"
+            className={`db-nav-item ${collapsed ? '!justify-center !px-0' : ''}`}
+          >
+            <span className="inline-flex items-center gap-2.5 min-w-0">
+              <BookOpen className="w-4 h-4 shrink-0" />
+              {!collapsed && <span className="truncate">Panduan Web</span>}
+            </span>
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={onOpenCommandPalette}
+          title="Cari cepat & pintasan (Ctrl K)"
+          className={`db-nav-item ${collapsed ? '!justify-center !px-0' : ''}`}
+        >
+          <span className="inline-flex items-center gap-2.5 min-w-0">
+            <Search className="w-4 h-4 shrink-0" />
+            {!collapsed && <span className="truncate">Cari cepat</span>}
+          </span>
+          {!collapsed && <span className="db-kbd">Ctrl K</span>}
+        </button>
+      </div>
     </aside>
   );
 };
