@@ -278,6 +278,43 @@ function detectBrowserName() {
         return;
       }
 
+      if (data.kind === 'discord-external-asset' && data.id) {
+        try {
+          chrome.runtime.sendMessage(
+            {
+              type: 'philia-discord-external-asset',
+              appId: data.appId,
+              url: data.url,
+              token: data.token,
+            },
+            (res) => {
+              if (chrome.runtime.lastError) {
+                reply({
+                  kind: 'discord-external-asset-response',
+                  id: data.id,
+                  ok: false,
+                  externalAsset: null,
+                });
+                return;
+              }
+              reply({
+                kind: 'discord-external-asset-response',
+                id: data.id,
+                ...(res || { ok: false, externalAsset: null }),
+              });
+            }
+          );
+        } catch {
+          reply({
+            kind: 'discord-external-asset-response',
+            id: data.id,
+            ok: false,
+            externalAsset: null,
+          });
+        }
+        return;
+      }
+
       if (data.kind !== 'http' || !data.id) return;
 
       try {

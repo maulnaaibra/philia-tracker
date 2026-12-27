@@ -1122,5 +1122,110 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
+  if (message.type === 'philia-discord-external-asset') {
+    handleDiscordExternalAsset(message).then(sendResponse);
+    return true;
+  }
+
+  if (message.type === 'philia-discord-token-get') {
+    void (async () => {
+      try {
+        const res = await chrome.storage.local.get(['philia_discord_gateway_token_v1']);
+        sendResponse({
+          ok: true,
+          token: typeof res.philia_discord_gateway_token_v1 === 'string'
+            ? res.philia_discord_gateway_token_v1
+            : '',
+        });
+      } catch {
+        sendResponse({ ok: false, token: '' });
+      }
+    })();
+    return true;
+  }
+
+  if (message.type === 'philia-discord-token-set') {
+    void (async () => {
+      try {
+        const token = typeof message.token === 'string' ? message.token.trim() : '';
+        await chrome.storage.local.set({ philia_discord_gateway_token_v1: token });
+        sendResponse({ ok: true });
+      } catch {
+        sendResponse({ ok: false });
+      }
+    })();
+    return true;
+  }
+
+  if (message.type === 'philia-discord-token-clear') {
+    void (async () => {
+      try {
+        await chrome.storage.local.remove(['philia_discord_gateway_token_v1']);
+        sendResponse({ ok: true });
+      } catch {
+        sendResponse({ ok: false });
+      }
+    })();
+    return true;
+  }
+
   return false;
 });
+
+const discordExternalAssetCache = new Map();
+const DISCORD_APP_ID_RE = /^\d{15,22}$/;
+const DISCORD_HTTPS_URL_RE = /^https:\/\/\S+$/i;
+
+async function handleDiscordExternalAsset(message) {
+  const appId = String(message.appId || '').trim();
+  const url = String(message.url || '').trim();
+  const token = String(message.token || '').trim();
+  if (!DISCORD_APP_ID_RE.test(appId) || !DISCORD_HTTPS_URL_RE.test(url) || !token) {
+    return { ok: false, externalAsset: null };
+  }
+
+  const cacheKey = `${appId}|${url}`;
+  if (discordExternalAssetCache.has(cacheKey)) {
+    const cached = discordExternalAssetCache.get(cacheKey);
+    return { ok: Boolean(cached), externalAsset: cached || null };
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 6000);
+  try {
+    const res = await fetch(
+      `https://discord.com/api/v9/applications/${appId}/external-assets`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: token,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ urls: [url] }),
+        signal: controller.signal,
+      }
+    );
+    if (!res.ok) {
+      return { ok: false, externalAsset: null };
+    }
+    const list = await res.json();
+    const rawPath =
+      Array.isArray(list) && list[0] && typeof list[0].external_asset_path === 'string'
+        ? list[0].external_asset_path.trim()
+        : '';
+    if (!rawPath) {
+      return { ok: false, externalAsset: null };
+    }
+    const normalized = rawPath.startsWith('mp:') ? rawPath : `mp:${rawPath}`;
+    discordExternalAssetCache.set(cacheKey, normalized);
+    if (discordExternalAssetCache.size > 200) {
+      const oldest = discordExternalAssetCache.keys().next().value;
+      if (oldest !== undefined) discordExternalAssetCache.delete(oldest);
+    }
+    return { ok: true, externalAsset: normalized };
+  } catch {
+    return { ok: false, externalAsset: null };
+  } finally {
+    clearTimeout(timer);
+  }
+}

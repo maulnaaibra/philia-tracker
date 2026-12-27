@@ -247,10 +247,7 @@ import {
   type VocabDictionaryMap,
 } from '../lib/vocabTrackerStore';
 import { sanitizeBookHtml } from '../lib/sanitizeHtml';
-import {
-  DEFAULT_DISCORD_BRIDGE_URL,
-  useDiscordPresence,
-} from '../hooks/useDiscordPresence';
+import { useDiscordPresence } from '../hooks/useDiscordPresence';
 
 export interface NovelReaderTarget {
   storageKey: string;
@@ -1574,12 +1571,6 @@ export const JapaneseNovelReaderModal: React.FC<
     totalChapters: book?.chapters.length,
     coverUrl: target.coverUrl || book?.coverDataUrl || null,
   });
-  const [discordWsDraft, setDiscordWsDraft] = useState(
-    () => discordPresence.config.bridgeUrl
-  );
-  useEffect(() => {
-    setDiscordWsDraft(discordPresence.config.bridgeUrl);
-  }, [discordPresence.config.bridgeUrl]);
   const [selectedSentence, setSelectedSentence] = useState('');
   const [selectedContextParagraph, setSelectedContextParagraph] = useState('');
   const selectionClearTimerRef = useRef<number | null>(null);
@@ -10611,26 +10602,26 @@ export const JapaneseNovelReaderModal: React.FC<
                         className={`px-2 py-0.5 rounded-full text-[10px] font-bold border whitespace-nowrap ${
                           discordPresence.status === 'disabled'
                             ? 'bg-slate-500/10 text-slate-400 border-slate-500/25'
-                            : discordPresence.status === 'connected' &&
-                                discordPresence.discordConnected
+                            : discordPresence.status === 'connected'
                               ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/35'
-                              : discordPresence.status === 'connected'
-                                ? 'bg-sky-500/15 text-sky-300 border-sky-400/35'
-                                : discordPresence.status === 'connecting'
-                                  ? 'bg-sky-500/10 text-sky-300 border-sky-400/25'
+                              : discordPresence.status === 'connecting'
+                                ? 'bg-sky-500/10 text-sky-300 border-sky-400/25'
+                                : discordPresence.status === 'invalid_token'
+                                  ? 'bg-rose-500/15 text-rose-300 border-rose-400/35'
                                   : 'bg-amber-500/15 text-amber-300 border-amber-400/35'
                         }`}
                       >
                         {discordPresence.status === 'disabled'
                           ? 'Nonaktif'
-                          : discordPresence.status === 'connected' &&
-                              discordPresence.discordConnected
-                            ? 'Terhubung'
-                            : discordPresence.status === 'connected'
-                              ? 'Bridge aktif · Menunggu Discord'
-                              : discordPresence.status === 'connecting'
-                                ? 'Menghubungkan...'
-                                : 'Bridge tidak aktif'}
+                          : discordPresence.status === 'connected'
+                            ? `Terhubung${discordPresence.username ? ` · ${discordPresence.username}` : ''}`
+                            : discordPresence.status === 'connecting'
+                              ? 'Menghubungkan...'
+                              : discordPresence.status === 'invalid_token'
+                                ? 'Token tidak valid'
+                                : !discordPresence.hasToken
+                                  ? 'Belum ada token'
+                                  : 'Terputus'}
                       </span>
                     </div>
 
@@ -10640,7 +10631,7 @@ export const JapaneseNovelReaderModal: React.FC<
                           Aktifkan Discord Rich Presence
                         </span>
                         <span className={`block text-[10px] leading-snug mt-0.5 ${themeStyle.mutedText}`}>
-                          Tampilkan status &ldquo;Philia Reader&rdquo; di Discord Desktop.
+                          Koneksi langsung ke Discord Gateway tanpa bridge lokal.
                         </span>
                       </div>
                       <button
@@ -10668,38 +10659,30 @@ export const JapaneseNovelReaderModal: React.FC<
                     </div>
 
                     {discordPresence.config.enabled && (
-                      <div className="space-y-1.5">
-                        <div className="flex items-center gap-1.5">
-                          <input
-                            type="text"
-                            value={discordWsDraft}
-                            onChange={(e) => setDiscordWsDraft(e.target.value)}
-                            onBlur={() => discordPresence.setBridgeUrl(discordWsDraft)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') {
-                                discordPresence.setBridgeUrl(discordWsDraft);
-                                e.currentTarget.blur();
-                              }
-                            }}
-                            placeholder={DEFAULT_DISCORD_BRIDGE_URL}
-                            aria-label="Alamat HTTP Discord Bridge"
-                            className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg text-[11px] font-mono bg-black/20 border border-current/15 focus:outline-none focus:border-sky-400"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => {
-                              discordPresence.setBridgeUrl(discordWsDraft);
-                              discordPresence.reconnectNow();
-                            }}
-                            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border shrink-0 cursor-pointer transition ${themeStyle.subtleBtn}`}
-                          >
-                            Cek
-                          </button>
-                        </div>
+                      <div className="flex items-center justify-between gap-2">
                         <p className={`text-[10px] leading-snug ${themeStyle.mutedText}`}>
-                          Status &ldquo;Philia Reader&rdquo; tampil di Discord saat{' '}
-                          <span className="font-mono">discord-bridge/start-bridge.bat</span> aktif di PC.
+                          {!discordPresence.hasToken ? (
+                            <>
+                              Isi Discord User Token di{' '}
+                              <span className="font-mono">/settings → Discord Rich Presence</span>.
+                            </>
+                          ) : discordPresence.errorMessage ? (
+                            discordPresence.errorMessage
+                          ) : (
+                            'Otomatis update saat buka buku, ganti bab, jeda, atau tutup Reader.'
+                          )}
                         </p>
+                        {discordPresence.hasToken &&
+                          (discordPresence.status === 'disconnected' ||
+                            discordPresence.status === 'invalid_token') && (
+                            <button
+                              type="button"
+                              onClick={discordPresence.reconnectNow}
+                              className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border shrink-0 cursor-pointer transition ${themeStyle.subtleBtn}`}
+                            >
+                              Hubungkan Ulang
+                            </button>
+                          )}
                       </div>
                     )}
                   </div>

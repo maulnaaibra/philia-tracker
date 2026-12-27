@@ -1,6 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Download, Loader2, Send, Upload } from 'lucide-react';
+import { ArrowLeft, Download, Eye, EyeOff, Loader2, Send, Trash2, Upload } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { AppearanceControlsContent } from '../components/WallpaperCustomizerPopover';
 import { supabase } from '../lib/supabase';
@@ -11,13 +11,12 @@ import {
   type DiscordNotifyResult,
 } from '../lib/discordNotify';
 import {
-  DEFAULT_DISCORD_BRIDGE_URL,
-  checkDiscordBridgeHealth,
-  loadDiscordRpcConfig,
-  normalizeDiscordBridgeUrl,
-  saveDiscordRpcConfig,
-  type DiscordBridgeHealth,
-} from '../lib/discordRpcClient';
+  DISCORD_APP_ID,
+  clearDiscordGatewayToken,
+  loadDiscordGatewayConfig,
+  saveDiscordGatewayConfig,
+  testDiscordGatewayToken,
+} from '../lib/discordGatewayRpc';
 import {
   exportWorkspaceJson,
   loadDemoLogs,
@@ -49,48 +48,74 @@ export const SettingsPage: React.FC = () => {
   const [testingDiscord, setTestingDiscord] = useState(false);
   const [discordTestResult, setDiscordTestResult] =
     useState<DiscordNotifyResult | null>(null);
-  const [rpcConfig, setRpcConfig] = useState(() => loadDiscordRpcConfig());
-  const [rpcUrlDraft, setRpcUrlDraft] = useState(() => loadDiscordRpcConfig().bridgeUrl);
-  const [checkingRpc, setCheckingRpc] = useState(false);
-  const [rpcHealth, setRpcHealth] = useState<DiscordBridgeHealth | null>(null);
-
-  useEffect(() => {
-    if (!rpcConfig.enabled) return;
-    let active = true;
-    void checkDiscordBridgeHealth(rpcConfig.bridgeUrl).then((res) => {
-      if (active) setRpcHealth(res);
-    });
-    return () => {
-      active = false;
-    };
-  }, [rpcConfig.enabled, rpcConfig.bridgeUrl]);
+  const [rpcConfig, setRpcConfig] = useState(() => loadDiscordGatewayConfig());
+  const [rpcTokenDraft, setRpcTokenDraft] = useState(
+    () => loadDiscordGatewayConfig().token
+  );
+  const [showDiscordToken, setShowDiscordToken] = useState(false);
+  const [testingRpc, setTestingRpc] = useState(false);
+  const [rpcStatus, setRpcStatus] = useState<{
+    tone: 'idle' | 'ok' | 'danger';
+    text: string;
+  } | null>(null);
 
   const handleToggleRpc = (nextEnabled: boolean) => {
-    const normalized = normalizeDiscordBridgeUrl(rpcUrlDraft);
-    const next = { enabled: nextEnabled, bridgeUrl: normalized };
+    const cleanToken = rpcTokenDraft.trim();
+    const next = { enabled: nextEnabled, token: cleanToken };
     setRpcConfig(next);
-    setRpcUrlDraft(normalized);
-    saveDiscordRpcConfig(next);
+    setRpcTokenDraft(cleanToken);
+    saveDiscordGatewayConfig(next);
     if (!nextEnabled) {
-      setRpcHealth(null);
+      setRpcStatus(null);
     }
   };
 
-  const handleSaveRpcUrl = (raw: string) => {
-    const normalized = normalizeDiscordBridgeUrl(raw);
-    const next = { enabled: rpcConfig.enabled, bridgeUrl: normalized };
-    setRpcUrlDraft(normalized);
+  const handleSaveRpcToken = (raw: string) => {
+    const cleanToken = raw.trim();
+    const next = { enabled: rpcConfig.enabled, token: cleanToken };
+    setRpcTokenDraft(cleanToken);
     setRpcConfig(next);
-    saveDiscordRpcConfig(next);
-    return normalized;
+    saveDiscordGatewayConfig(next);
+    return cleanToken;
   };
 
-  const handleCheckRpcBridge = async () => {
-    const url = handleSaveRpcUrl(rpcUrlDraft);
-    setCheckingRpc(true);
-    const health = await checkDiscordBridgeHealth(url);
-    setRpcHealth(health);
-    setCheckingRpc(false);
+  const handleTestRpcGateway = async () => {
+    const token = handleSaveRpcToken(rpcTokenDraft);
+    if (!token) {
+      setRpcStatus({
+        tone: 'danger',
+        text: 'Masukkan Discord User Token terlebih dahulu.',
+      });
+      return;
+    }
+    setTestingRpc(true);
+    setRpcStatus(null);
+    const result = await testDiscordGatewayToken(token);
+    setTestingRpc(false);
+    if (result.ok) {
+      setRpcStatus({
+        tone: 'ok',
+        text: `Terhubung sebagai ${result.username || 'pengguna Discord'}`,
+      });
+    } else if (result.invalidToken) {
+      setRpcStatus({
+        tone: 'danger',
+        text: 'Token tidak valid / kedaluwarsa',
+      });
+    } else {
+      setRpcStatus({
+        tone: 'danger',
+        text: result.error || 'Terputus dari Discord Gateway',
+      });
+    }
+  };
+
+  const handleClearRpcToken = () => {
+    clearDiscordGatewayToken();
+    setRpcConfig({ enabled: false, token: '' });
+    setRpcTokenDraft('');
+    setShowDiscordToken(false);
+    setRpcStatus(null);
   };
 
   const handleToggleDiscordAutoSend = (next: boolean) => {
@@ -480,15 +505,14 @@ export const SettingsPage: React.FC = () => {
           </section>
         )}
 
-        {/* 5b. Discord Rich Presence (Lokal) */}
+        {/* 5b. Discord Rich Presence (Philia Reader) */}
         <section className="db-settings-section space-y-4">
           <div className="space-y-1">
-            <h2 className="db-section-title">Discord Rich Presence (Lokal)</h2>
+            <h2 className="db-section-title">Discord Rich Presence (Philia Reader)</h2>
             <p className="db-muted leading-relaxed">
-              Tampilkan aktivitas membaca live <strong style={{ color: 'var(--db-ink)' }}>Philia Reader</strong>{' '}
-              (judul novel, cover buku, status Reading/Paused, dan timer) di profil Discord Desktop
-              melalui bridge lokal{' '}
-              <code className="font-mono text-[11px]">discord-bridge/</code>.
+              Tampilkan status membaca live <strong style={{ color: 'var(--db-ink)' }}>Philia Reader</strong>{' '}
+              (judul novel, bab, status Reading/Paused, dan timer) langsung lewat koneksi{' '}
+              Discord Gateway WebSocket — tanpa perlu install Node.js atau bridge lokal.
             </p>
           </div>
 
@@ -515,31 +539,67 @@ export const SettingsPage: React.FC = () => {
             </span>
           </button>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            <input
-              type="text"
-              value={rpcUrlDraft}
-              onChange={(e) => setRpcUrlDraft(e.target.value)}
-              onBlur={() => handleSaveRpcUrl(rpcUrlDraft)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  handleSaveRpcUrl(rpcUrlDraft);
-                  e.currentTarget.blur();
-                }
-              }}
-              placeholder={DEFAULT_DISCORD_BRIDGE_URL}
-              aria-label="URL Discord RPC Bridge"
-              className="db-input flex-1 min-w-[210px] font-mono text-xs"
-            />
-            <button
-              type="button"
-              disabled={checkingRpc}
-              onClick={() => void handleCheckRpcBridge()}
-              className="db-btn-secondary shrink-0"
+          <div className="space-y-2.5">
+            <label
+              htmlFor="discord-gateway-token"
+              className="block text-xs font-medium"
+              style={{ color: 'var(--db-ink-muted)' }}
             >
-              {checkingRpc && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-              <span>{checkingRpc ? 'Mengecek…' : 'Cek'}</span>
-            </button>
+              Discord User Token
+            </label>
+            <div className="flex items-center gap-2">
+              <input
+                id="discord-gateway-token"
+                type={showDiscordToken ? 'text' : 'password'}
+                value={rpcTokenDraft}
+                autoComplete="off"
+                spellCheck={false}
+                onChange={(e) => setRpcTokenDraft(e.target.value)}
+                onBlur={() => handleSaveRpcToken(rpcTokenDraft)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    handleSaveRpcToken(rpcTokenDraft);
+                    e.currentTarget.blur();
+                  }
+                }}
+                placeholder="Tempel Discord User Token"
+                className="db-input flex-1 min-w-0 font-mono text-xs"
+              />
+              <button
+                type="button"
+                aria-label={showDiscordToken ? 'Sembunyikan token' : 'Tampilkan token'}
+                onClick={() => setShowDiscordToken((prev) => !prev)}
+                className="db-btn-outline shrink-0 px-2.5"
+              >
+                {showDiscordToken ? (
+                  <EyeOff className="w-3.5 h-3.5" />
+                ) : (
+                  <Eye className="w-3.5 h-3.5" />
+                )}
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={testingRpc}
+                onClick={() => void handleTestRpcGateway()}
+                className="db-btn-secondary shrink-0"
+              >
+                {testingRpc && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>{testingRpc ? 'Menguji…' : 'Tes Koneksi'}</span>
+              </button>
+              {rpcTokenDraft.trim() && (
+                <button
+                  type="button"
+                  onClick={handleClearRpcToken}
+                  className="db-btn-outline shrink-0"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Hapus Token</span>
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="flex items-center gap-2 text-xs" style={{ color: 'var(--db-ink-muted)' }}>
@@ -547,29 +607,42 @@ export const SettingsPage: React.FC = () => {
               aria-hidden="true"
               className="w-2 h-2 rounded-full shrink-0"
               style={{
-                backgroundColor: !rpcConfig.enabled && !rpcHealth
-                  ? 'var(--db-border-strong, #64748b)'
-                  : rpcHealth?.reachable && rpcHealth.discordConnected
+                backgroundColor:
+                  rpcStatus?.tone === 'ok'
                     ? '#10b981'
-                    : rpcHealth?.reachable
-                      ? '#38bdf8'
-                      : '#f59e0b',
+                    : rpcStatus?.tone === 'danger'
+                      ? '#f43f5e'
+                      : rpcConfig.enabled && rpcConfig.token
+                        ? '#38bdf8'
+                        : 'var(--db-border-strong, #64748b)',
               }}
             />
             <span>
-              {!rpcConfig.enabled && !rpcHealth
-                ? 'Nonaktif'
-                : checkingRpc
-                  ? 'Mengecek koneksi bridge lokal…'
-                  : rpcHealth?.reachable && rpcHealth.discordConnected
-                    ? `Terhubung ke Discord${rpcHealth.discordUser ? ` (${rpcHealth.discordUser})` : ''}`
-                    : rpcHealth?.reachable
-                      ? 'Bridge aktif · Menunggu Discord Desktop'
-                      : rpcHealth
-                        ? 'Bridge tidak aktif — jalankan discord-bridge/start-bridge.bat'
-                        : 'Siap digunakan saat bridge aktif'}
+              {testingRpc
+                ? 'Menghubungkan ke Discord Gateway…'
+                : rpcStatus
+                  ? rpcStatus.text
+                  : !rpcConfig.enabled
+                    ? 'Nonaktif'
+                    : rpcConfig.token
+                      ? 'Token tersimpan · aktif saat membaca di Library'
+                      : 'Belum ada token tersimpan'}
             </span>
           </div>
+
+          <p className="text-[11px] leading-relaxed" style={{ color: 'var(--db-ink-muted)' }}>
+            Token hanya disimpan 100% lokal di <code className="font-mono">localStorage</code>{' '}
+            browser ini — tidak pernah dikirim ke server Philia/Supabase maupun dicatat di
+            console. Fitur ini bersifat eksperimental &amp; opt-in karena menggunakan koneksi
+            langsung ke Discord Gateway WebSocket.
+            {!DISCORD_APP_ID && (
+              <>
+                {' '}
+                (Catatan build: <code className="font-mono">VITE_DISCORD_APP_ID</code> belum
+                diatur pada build ini.)
+              </>
+            )}
+          </p>
         </section>
 
         {/* 6. Akun terhubung */}
