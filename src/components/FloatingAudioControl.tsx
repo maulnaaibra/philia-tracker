@@ -98,6 +98,7 @@ export function FloatingAudioControl() {
   const [floatHidden, setFloatHidden] = useState<boolean>(() =>
     readFloatHidden()
   );
+  const [readerOpen, setReaderOpen] = useState(false);
   const floatRootRef = useRef<HTMLDivElement | null>(null);
   const restoreTabRef = useRef<HTMLButtonElement | null>(null);
   const suppressClickRef = useRef(false);
@@ -124,6 +125,22 @@ export function FloatingAudioControl() {
   } | null>(null);
 
   const onDashboardRoute = isDashboardAudioRoute(location.pathname);
+
+  // Deteksi modal reader (fullscreen) yang di-portal langsung ke body supaya
+  // kontrol backsound bisa naik di atasnya dan tidak nabrak tombol Prev/Lanjut.
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const check = () => {
+      const open = Boolean(
+        document.querySelector('[data-novel-reader="true"]')
+      );
+      setReaderOpen((prev) => (prev === open ? prev : open));
+    };
+    check();
+    const observer = new MutationObserver(check);
+    observer.observe(document.body, { childList: true });
+    return () => observer.disconnect();
+  }, []);
 
   // Simpan posisi hasil geser ke localStorage.
   useEffect(() => {
@@ -206,7 +223,7 @@ export function FloatingAudioControl() {
     clamp();
     window.addEventListener('resize', clamp);
     return () => window.removeEventListener('resize', clamp);
-  }, [isExpanded, onDashboardRoute, floatPos, floatHidden]);
+  }, [isExpanded, onDashboardRoute, readerOpen, floatPos, floatHidden]);
 
   const handleHideControl = () => {
     setExpanded(false);
@@ -492,7 +509,7 @@ export function FloatingAudioControl() {
           }
           aria-label="Tampilkan backsound"
           title="Tampilkan backsound (bisa digeser)"
-          className={`fixed z-30 h-14 w-5 bg-[#0b1623]/85 hover:bg-[#0b1623] border border-sky-400/30 text-sky-300 shadow-[0_8px_24px_rgba(2,10,20,0.55)] flex items-center justify-center select-none touch-none cursor-grab active:cursor-grabbing transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300 ${
+          className={`fixed z-[240] h-14 w-5 bg-[#0b1623]/85 hover:bg-[#0b1623] border border-sky-400/30 text-sky-300 shadow-[0_8px_24px_rgba(2,10,20,0.55)] flex items-center justify-center select-none touch-none cursor-grab active:cursor-grabbing transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300 ${
             restorePos
               ? 'rounded-full'
               : 'right-0 top-1/2 -translate-y-1/2 rounded-l-full border-r-0'
@@ -520,11 +537,13 @@ export function FloatingAudioControl() {
         }
         className={
           floatHidden
-            ? 'fixed z-30 flex flex-col items-end pointer-events-none opacity-0'
-            : `fixed right-4 sm:right-5 z-30 flex flex-col items-end pointer-events-none ${
-                onDashboardRoute
-                  ? 'bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] lg:bottom-5'
-                  : 'bottom-4 sm:bottom-5'
+            ? 'fixed z-[240] flex flex-col items-end pointer-events-none opacity-0'
+            : `fixed right-4 sm:right-5 z-[240] flex flex-col items-end pointer-events-none ${
+                readerOpen
+                  ? 'bottom-[calc(5rem+env(safe-area-inset-bottom,0px))]'
+                  : onDashboardRoute
+                    ? 'bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] lg:bottom-5'
+                    : 'bottom-4 sm:bottom-5'
               }`
         }
       >
