@@ -7,7 +7,7 @@
  * 4) Top frame (halaman Philia): jembatan postMessage <-> service worker.
  */
 
-const EXT_VERSION = '2.1.0';
+const EXT_VERSION = '2.2.0';
 
 function detectBrowserName() {
   const ua = navigator.userAgent || '';
@@ -199,6 +199,45 @@ function detectBrowserName() {
         return;
       }
 
+      if (data.kind === 'ankiconnect' && data.id) {
+        try {
+          chrome.runtime.sendMessage(
+            {
+              type: 'philia-ankiconnect-request',
+              url: data.url,
+              action: data.action,
+              params: data.params,
+              apiKey: data.apiKey,
+              timeoutMs: data.timeoutMs,
+            },
+            (res) => {
+              if (chrome.runtime.lastError) {
+                reply({
+                  kind: 'ankiconnect-response',
+                  id: data.id,
+                  ok: false,
+                  error: chrome.runtime.lastError.message,
+                });
+                return;
+              }
+              reply({
+                kind: 'ankiconnect-response',
+                id: data.id,
+                ...(res || { ok: false, error: 'Tidak ada respons' }),
+              });
+            }
+          );
+        } catch (err) {
+          reply({
+            kind: 'ankiconnect-response',
+            id: data.id,
+            ok: false,
+            error: String(err),
+          });
+        }
+        return;
+      }
+
       if (data.kind !== 'http' || !data.id) return;
 
       try {
@@ -209,6 +248,7 @@ function detectBrowserName() {
             method: data.method,
             headers: data.headers,
             body: data.body,
+            timeoutMs: data.timeoutMs,
           },
           (res) => {
             if (chrome.runtime.lastError) {

@@ -7,9 +7,18 @@
  */
 
 const AGENT_URL = 'http://127.0.0.1:41937/media-state';
-const LOCAL_URL_RE = /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//i;
-const FETCH_TIMEOUT_MS = 12000;
-const EXT_VERSION = '2.1.0';
+const LOCAL_URL_RE = /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|$)/i;
+const FETCH_TIMEOUT_MS = 8000;
+const EXT_VERSION = '2.2.0';
+const ALLOWED_ANKI_ACTIONS = new Set([
+  'version',
+  'deckNames',
+  'modelNames',
+  'modelFieldNames',
+  'canAddNotes',
+  'storeMediaFile',
+  'addNote',
+]);
 const TAB_STALE_MS = 35000;
 
 const DEFAULT_SETTINGS = {
@@ -76,16 +85,20 @@ async function persistLiveAndPending() {
   }
 }
 
-async function localRequest(url, options) {
+async function localRequest(url, options, timeoutMs = FETCH_TIMEOUT_MS) {
   if (!LOCAL_URL_RE.test(url)) {
     return { ok: false, error: 'URL lokal tidak diizinkan' };
   }
+  const safeTimeout = Math.min(8000, Math.max(1500, Number(timeoutMs) || FETCH_TIMEOUT_MS));
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), safeTimeout);
   try {
     const res = await fetch(url, { ...options, signal: controller.signal });
     return { ok: true, status: res.status, text: await res.text() };
   } catch (err) {
+    if (err && err.name === 'AbortError') {
+      return { ok: false, error: 'Timeout menghubungi layanan lokal' };
+    }
     return { ok: false, error: String((err && err.message) || err) };
   } finally {
     clearTimeout(timer);
@@ -799,6 +812,37 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
+  if (message.type === 'philia-ankiconnect-request') {
+    const action = String(message.action || '');
+    if (!ALLOWED_ANKI_ACTIONS.has(action)) {
+      sendResponse({ ok: false, error: `Action AnkiConnect tidak diizinkan: ${action}` });
+      return false;
+    }
+    const rawUrl = String(message.url || 'http://127.0.0.1:8765').trim().replace(/\/+$/, '');
+    if (!LOCAL_URL_RE.test(rawUrl)) {
+      sendResponse({ ok: false, error: 'URL AnkiConnect lokal tidak diizinkan' });
+      return false;
+    }
+    const payload = {
+      action,
+      version: 6,
+      params: message.params && typeof message.params === 'object' ? message.params : {},
+    };
+    if (typeof message.apiKey === 'string' && message.apiKey.trim()) {
+      payload.key = message.apiKey.trim();
+    }
+    localRequest(
+      rawUrl,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      },
+      message.timeoutMs
+    ).then(sendResponse);
+    return true;
+  }
+
   if (message.type === 'philia-local-request') {
     const method = String(message.method || 'GET').toUpperCase();
     const headers =
@@ -809,7 +853,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (typeof message.body === 'string' && method !== 'GET' && method !== 'HEAD') {
       options.body = message.body;
     }
-    localRequest(String(message.url || ''), options).then(sendResponse);
+    localRequest(String(message.url || ''), options, message.timeoutMs).then(sendResponse);
     return true;
   }
 

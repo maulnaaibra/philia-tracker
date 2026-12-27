@@ -88,7 +88,7 @@ let extensionVersion: string | null = null;
 let lastCheck = 0;
 
 function isLoopbackUrl(url: string): boolean {
-  return /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//i.test(url);
+  return /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|$)/i.test(url);
 }
 
 function ensureListener(): void {
@@ -257,8 +257,61 @@ export async function bridgeFetch(
       method: init?.method || 'GET',
       headers,
       body,
+      timeoutMs,
     },
     timeoutMs
   );
   return (res as BridgeResponse | null) ?? null;
+}
+
+/**
+ * Forward an AnkiConnect action through the Philia extension service worker
+ * so web pages never need manual webCorsOriginList configuration.
+ */
+export async function bridgeAnkiConnect(
+  req: {
+    url: string;
+    action: string;
+    params?: Record<string, unknown>;
+    apiKey?: string;
+  },
+  timeoutMs = 7500
+): Promise<BridgeResponse | null> {
+  if (!isLoopbackUrl(req.url)) return null;
+  if (!(await hasPhiliaExtension())) return null;
+
+  const safeTimeout = Math.min(8000, Math.max(1500, timeoutMs));
+  const res = await sendRaw(
+    {
+      kind: 'ankiconnect',
+      url: req.url,
+      action: req.action,
+      params: req.params ?? {},
+      apiKey: req.apiKey,
+      timeoutMs: safeTimeout,
+    },
+    safeTimeout + 1000
+  );
+  if (res) {
+    return res as unknown as BridgeResponse;
+  }
+
+  // Fallback for older extension versions (<=2.1.0) that only handle kind: 'http'
+  const payload: Record<string, unknown> = {
+    action: req.action,
+    version: 6,
+    params: req.params ?? {},
+  };
+  if (req.apiKey?.trim()) {
+    payload.key = req.apiKey.trim();
+  }
+  return bridgeFetch(
+    req.url,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    safeTimeout
+  );
 }

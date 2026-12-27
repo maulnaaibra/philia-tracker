@@ -10,15 +10,18 @@ import {
   Trash2,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { hasPhiliaExtension } from '../lib/localBridge';
 import {
   ANKI_FIELD_TOKENS,
   AnkiConnectError,
   DEFAULT_ANKI_CONNECT_URL,
   autoMapAnkiFields,
   deckNames,
+  getLastAnkiTransport,
   modelFieldNames,
   modelNames,
   version as getAnkiVersion,
+  type AnkiConnectionTransport,
   type AnkiMiningConfig,
 } from '../services/ankiConnect';
 
@@ -49,6 +52,7 @@ export const ReaderAnkiPanel: React.FC<ReaderAnkiPanelProps> = ({
     kind: 'ok' | 'err';
     text: string;
     hint?: string;
+    code?: string;
   } | null>(() =>
     config.lastConnectedVersion
       ? {
@@ -57,7 +61,21 @@ export const ReaderAnkiPanel: React.FC<ReaderAnkiPanelProps> = ({
         }
       : null
   );
-  const [showCorsGuide, setShowCorsGuide] = useState(false);
+  const [extensionDetected, setExtensionDetected] = useState(false);
+  const [transport, setTransport] = useState<AnkiConnectionTransport | null>(
+    getLastAnkiTransport
+  );
+  const [showAdvanced, setShowAdvanced] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    void hasPhiliaExtension().then((ok) => {
+      if (alive) setExtensionDetected(ok);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const currentOrigin =
     typeof window !== 'undefined'
@@ -145,9 +163,11 @@ export const ReaderAnkiPanel: React.FC<ReaderAnkiPanelProps> = ({
         lastConnectedVersion: ver,
       });
 
+      const nextTransport = getLastAnkiTransport();
+      setTransport(nextTransport);
       setStatusMsg({
         kind: 'ok',
-        text: `Terhubung · AnkiConnect v${ver} (${fetchedDecks.length} deck, ${fetchedModels.length} Note Type)`,
+        text: `Terhubung via ${nextTransport === 'extension' ? 'Extension Bridge' : 'Direct'} · AnkiConnect v${ver} (${fetchedDecks.length} deck, ${fetchedModels.length} Note Type)`,
       });
       toast.success(`AnkiConnect v${ver} terhubung!`);
     } catch (err) {
@@ -159,10 +179,8 @@ export const ReaderAnkiPanel: React.FC<ReaderAnkiPanelProps> = ({
             ? err.message
             : 'Gagal terhubung ke AnkiConnect.',
         hint: acErr?.hint,
+        code: acErr?.code,
       });
-      if (acErr?.code === 'CORS') {
-        setShowCorsGuide(true);
-      }
     } finally {
       setTesting(false);
     }
@@ -278,34 +296,44 @@ export const ReaderAnkiPanel: React.FC<ReaderAnkiPanelProps> = ({
         </button>
       </div>
 
-      {/* Endpoint & API Key */}
+      {/* Endpoint & Tes Koneksi (simple default view) */}
       <div className="space-y-2.5">
-        <label className="block space-y-1">
-          <span className={`block text-[11px] font-bold ${themeStyle.mutedText}`}>
-            URL AnkiConnect
-          </span>
+        <div className="space-y-1">
+          <div className="flex items-center justify-between gap-2">
+            <label
+              htmlFor="reader-anki-url"
+              className={`text-[11px] font-bold ${themeStyle.mutedText}`}
+            >
+              URL AnkiConnect
+            </label>
+            <span
+              className={`px-1.5 py-0.5 rounded-full text-[9.5px] font-bold border ${
+                transport === 'extension' || extensionDetected
+                  ? 'border-emerald-400/35 bg-emerald-500/12 text-emerald-300'
+                  : 'border-current/15 bg-black/20 text-slate-400'
+              }`}
+            >
+              {transport === 'extension'
+                ? 'Extension Bridge'
+                : transport === 'direct'
+                  ? 'Direct'
+                  : extensionDetected
+                    ? 'Extension Bridge Siap'
+                    : 'Direct'}
+            </span>
+          </div>
           <input
+            id="reader-anki-url"
             type="text"
             value={config.url}
             onChange={(e) => update({ url: e.target.value })}
             placeholder={DEFAULT_ANKI_CONNECT_URL}
             className="w-full rounded-xl border border-current/15 bg-black/15 px-3 py-2 text-xs font-mono focus:outline-none focus:border-sky-400"
           />
-        </label>
-
-        <label className="block space-y-1">
-          <span className={`block text-[11px] font-bold ${themeStyle.mutedText}`}>
-            API Key (Opsional)
-          </span>
-          <input
-            type="password"
-            value={config.apiKey}
-            onChange={(e) => update({ apiKey: e.target.value })}
-            placeholder="Kosongkan jika tidak memakai apiKey"
-            autoComplete="off"
-            className="w-full rounded-xl border border-current/15 bg-black/15 px-3 py-2 text-xs focus:outline-none focus:border-sky-400"
-          />
-        </label>
+          <p className={`text-[10px] leading-snug ${themeStyle.mutedText}`}>
+            Biarkan API Key kosong kecuali Anda memasang password di AnkiConnect.
+          </p>
+        </div>
 
         <button
           type="button"
@@ -342,6 +370,31 @@ export const ReaderAnkiPanel: React.FC<ReaderAnkiPanelProps> = ({
             </div>
           </div>
         )}
+
+        {/* Show webCorsOriginList helper ONLY if extension bridge is missing AND test failed due to CORS/offline */}
+        {!extensionDetected &&
+          statusMsg?.kind === 'err' &&
+          (statusMsg.code === 'CORS' || statusMsg.code === 'OFFLINE') && (
+            <div className="p-2.5 rounded-xl border border-amber-400/30 bg-amber-500/10 space-y-2 text-[10.5px]">
+              <p className="text-amber-200 leading-snug">
+                Extension Bridge tidak terdeteksi. Pasang/reload ekstensi <strong>Philia</strong> agar tanpa setting CORS manual — atau tambahkan origin ini ke <code>webCorsOriginList</code> AnkiConnect:
+              </p>
+              <pre className="p-2 rounded-lg bg-black/40 border border-current/10 text-[10px] font-mono overflow-x-auto leading-relaxed">
+                {corsSnippet}
+              </pre>
+              <button
+                type="button"
+                onClick={() => {
+                  void navigator.clipboard?.writeText(corsSnippet);
+                  toast.success('Config AnkiConnect disalin!');
+                }}
+                className={`px-2.5 py-1 rounded-lg border text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer ${themeStyle.subtleBtn}`}
+              >
+                <Copy className="w-3 h-3" />
+                <span>Salin Config JSON</span>
+              </button>
+            </div>
+          )}
       </div>
 
       {/* Deck & Note Type */}
@@ -543,41 +596,55 @@ export const ReaderAnkiPanel: React.FC<ReaderAnkiPanelProps> = ({
         )}
       </div>
 
-      {/* CORS Setup Guide */}
+      {/* Advanced Options Accordion (closed by default) */}
       <div className="pt-2 border-t border-current/10">
         <button
           type="button"
-          onClick={() => setShowCorsGuide((v) => !v)}
+          onClick={() => setShowAdvanced((v) => !v)}
           className="w-full flex items-center justify-between text-[11px] font-bold py-1 cursor-pointer opacity-80 hover:opacity-100"
         >
-          <span>Petunjuk webCorsOriginList (AnkiConnect)</span>
+          <span>Opsi Lanjutan</span>
           <ChevronDown
             className={`w-3.5 h-3.5 transition-transform ${
-              showCorsGuide ? 'rotate-180' : ''
+              showAdvanced ? 'rotate-180' : ''
             }`}
           />
         </button>
-        {showCorsGuide && (
-          <div className="mt-2 p-2.5 rounded-xl border border-current/15 bg-black/25 space-y-2 text-[10.5px]">
-            <p className={themeStyle.mutedText}>
-              Di Anki Desktop: <strong>Tools → Add-ons → AnkiConnect → Config</strong>,
-              lalu pastikan origin berikut ada di <code>webCorsOriginList</code>,
-              kemudian restart Anki.
-            </p>
-            <pre className="p-2 rounded-lg bg-black/40 border border-current/10 text-[10px] font-mono overflow-x-auto leading-relaxed">
-              {corsSnippet}
-            </pre>
-            <button
-              type="button"
-              onClick={() => {
-                void navigator.clipboard?.writeText(corsSnippet);
-                toast.success('Config AnkiConnect disalin!');
-              }}
-              className={`px-2.5 py-1 rounded-lg border text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer ${themeStyle.subtleBtn}`}
-            >
-              <Copy className="w-3 h-3" />
-              <span>Salin Config JSON</span>
-            </button>
+        {showAdvanced && (
+          <div className="mt-2 p-2.5 rounded-xl border border-current/15 bg-black/20 space-y-3 text-[10.5px]">
+            <label className="block space-y-1">
+              <span className={`block text-[11px] font-bold ${themeStyle.mutedText}`}>
+                API Key (Opsional)
+              </span>
+              <input
+                type="password"
+                value={config.apiKey}
+                onChange={(e) => update({ apiKey: e.target.value })}
+                placeholder="Kosongkan kecuali memasang password di AnkiConnect"
+                autoComplete="off"
+                className="w-full rounded-lg border border-current/15 bg-black/25 px-2.5 py-1.5 text-xs focus:outline-none focus:border-sky-400"
+              />
+            </label>
+
+            <div className="space-y-1.5">
+              <span className={`block font-bold ${themeStyle.mutedText}`}>
+                Referensi webCorsOriginList (hanya jika tanpa Extension Bridge)
+              </span>
+              <pre className="p-2 rounded-lg bg-black/40 border border-current/10 text-[10px] font-mono overflow-x-auto leading-relaxed">
+                {corsSnippet}
+              </pre>
+              <button
+                type="button"
+                onClick={() => {
+                  void navigator.clipboard?.writeText(corsSnippet);
+                  toast.success('Config AnkiConnect disalin!');
+                }}
+                className={`px-2.5 py-1 rounded-lg border text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer ${themeStyle.subtleBtn}`}
+              >
+                <Copy className="w-3 h-3" />
+                <span>Salin Config JSON</span>
+              </button>
+            </div>
           </div>
         )}
       </div>

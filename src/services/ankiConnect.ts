@@ -1,4 +1,4 @@
-import { bridgeFetch } from '../lib/localBridge';
+import { bridgeAnkiConnect, hasPhiliaExtension } from '../lib/localBridge';
 import { resolvePhiliaWordAudioUrl } from '../lib/philiaAudio';
 import type { DictLookupEntry } from '../lib/yomitanDictStore';
 
@@ -8,7 +8,16 @@ export const ANKI_MINING_CONFIG_EVENT = 'philia:anki-mining-config';
 
 const MAX_PICTURE_BYTES = 12 * 1024 * 1024;
 const MAX_AUDIO_BYTES = 8 * 1024 * 1024;
+const MIN_AUDIO_BYTES = 128;
 const KANJI_RE = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/;
+
+export type AnkiConnectionTransport = 'extension' | 'direct';
+
+let lastAnkiTransport: AnkiConnectionTransport | null = null;
+
+export function getLastAnkiTransport(): AnkiConnectionTransport | null {
+  return lastAnkiTransport;
+}
 
 export type AnkiConnectErrorCode =
   | 'OFFLINE'
@@ -233,92 +242,110 @@ function classifyAnkiError(err: unknown, url: string): AnkiConnectError {
   );
 }
 
+function isLoopbackAnkiUrl(url: string): boolean {
+  return /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|$)/i.test(url);
+}
+
 async function invokeAnkiConnect<T>(
   action: string,
   params: Record<string, unknown> = {},
   options: AnkiConnectClientOptions = {}
 ): Promise<T> {
   const url = normalizeUrl(options.url);
-  const timeoutMs = options.timeoutMs ?? 8000;
+  const timeoutMs = Math.min(8000, Math.max(1500, options.timeoutMs ?? 7000));
   const apiKey = options.apiKey?.trim();
-  const payloadObj: Record<string, unknown> = {
-    action,
-    version: 6,
-    params,
-  };
-  if (apiKey) {
-    payloadObj.key = apiKey;
-  }
-  const body = JSON.stringify(payloadObj);
-  const headers = { 'Content-Type': 'application/json' };
 
-  const controller = new AbortController();
-  let timedOut = false;
-  const onExternalAbort = () => controller.abort();
-  if (options.signal) {
-    if (options.signal.aborted) {
-      throw new DOMException('Aborted', 'AbortError');
-    }
-    options.signal.addEventListener('abort', onExternalAbort, { once: true });
+  if (options.signal?.aborted) {
+    throw new DOMException('Aborted', 'AbortError');
   }
-  const timer = globalThis.setTimeout(() => {
-    timedOut = true;
-    controller.abort();
-  }, timeoutMs);
 
   let rawText: string | null = null;
-  let directErr: unknown = null;
+  let transportErr: unknown = null;
 
-  try {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers,
-      body,
-      signal: controller.signal,
-    });
-    if (!res.ok) {
-      const httpErr = new Error(`HTTP ${res.status}`) as Error & { status?: number };
-      httpErr.status = res.status;
-      throw httpErr;
-    }
-    rawText = await res.text();
-  } catch (err) {
-    directErr = err;
-    // If caller explicitly aborted (not timeout), propagate abort right away
-    if (options.signal?.aborted && !timedOut) {
-      throw err;
-    }
-    // Try Philia extension bridge when browser blocks loopback (Local Network Access)
-    if (!timedOut) {
-      try {
-        const bridged = await bridgeFetch(
-          url,
-          { method: 'POST', headers, body },
-          timeoutMs + 2500
-        );
-        if (bridged && bridged.ok) {
-          if (bridged.status && bridged.status >= 400) {
-            const bErr = new Error(`HTTP ${bridged.status}`) as Error & {
-              status?: number;
-            };
-            bErr.status = bridged.status;
-            throw bErr;
-          }
-          rawText = bridged.text ?? '';
+  // Priority 1: Always route loopback AnkiConnect through Philia Extension Bridge
+  // when installed so users never need manual webCorsOriginList setup.
+  if (isLoopbackAnkiUrl(url) && (await hasPhiliaExtension())) {
+    const bridged = await bridgeAnkiConnect(
+      { url, action, params, apiKey },
+      timeoutMs
+    );
+    if (bridged) {
+      if (bridged.ok) {
+        if (bridged.status && bridged.status >= 400) {
+          const bErr = new Error(`HTTP ${bridged.status}`) as Error & {
+            status?: number;
+          };
+          bErr.status = bridged.status;
+          throw classifyAnkiError(bErr, url);
         }
-      } catch (bridgeErr) {
-        directErr = bridgeErr;
+        lastAnkiTransport = 'extension';
+        rawText = bridged.text ?? '';
+      } else {
+        transportErr = new Error(bridged.error || 'Gagal menghubungi AnkiConnect via Extension Bridge');
+        if (/abort|timeout/i.test(String(bridged.error || ''))) {
+          throw new AnkiConnectError(
+            'Koneksi ke AnkiConnect melewati batas waktu (timeout).',
+            'TIMEOUT',
+            'Pastikan Anki Desktop sedang terbuka dan tidak sedang hang/modal dialog.'
+          );
+        }
       }
     }
-  } finally {
-    globalThis.clearTimeout(timer);
+  }
+
+  // Priority 2 (Fallback): Direct browser fetch only if Extension Bridge is unavailable
+  if (rawText === null && transportErr === null) {
+    const payloadObj: Record<string, unknown> = {
+      action,
+      version: 6,
+      params,
+    };
+    if (apiKey) {
+      payloadObj.key = apiKey;
+    }
+    const body = JSON.stringify(payloadObj);
+    const headers = { 'Content-Type': 'application/json' };
+
+    const controller = new AbortController();
+    let timedOut = false;
+    const onExternalAbort = () => controller.abort();
     if (options.signal) {
-      options.signal.removeEventListener('abort', onExternalAbort);
+      options.signal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+    const timer = globalThis.setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, timeoutMs);
+
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers,
+        body,
+        signal: controller.signal,
+      });
+      if (!res.ok) {
+        const httpErr = new Error(`HTTP ${res.status}`) as Error & { status?: number };
+        httpErr.status = res.status;
+        throw httpErr;
+      }
+      lastAnkiTransport = 'direct';
+      rawText = await res.text();
+    } catch (err) {
+      if (options.signal?.aborted && !timedOut) {
+        throw err;
+      }
+      transportErr = err;
+    } finally {
+      globalThis.clearTimeout(timer);
+      if (options.signal) {
+        options.signal.removeEventListener('abort', onExternalAbort);
+      }
     }
   }
 
   if (rawText === null) {
-    throw classifyAnkiError(directErr, url);
+    throw classifyAnkiError(transportErr, url);
   }
 
   let parsed: AnkiRpcEnvelope<T>;
@@ -381,7 +408,7 @@ export async function storeMediaFile(
   }
   return invokeAnkiConnect<string>('storeMediaFile', payload, {
     ...options,
-    timeoutMs: options?.timeoutMs ?? 20000,
+    timeoutMs: Math.min(8000, options?.timeoutMs ?? 7500),
   });
 }
 
@@ -511,47 +538,114 @@ export function buildAnkiFurigana(expression: string, reading?: string): string 
   return `${prefix}${exprCore}[${readCore}]${suffix}`;
 }
 
-export function formatGlossaryHtml(entry: DictLookupEntry): string {
-  if (entry.display) {
-    const parts: string[] = [];
+const GLOSSARY_TAG_SYNONYMS: Record<string, string> = {
+  'adj-i': 'adjektiva-i',
+  'adjektiva-i': 'adjektiva-i',
+  'adj-na': 'adjektiva-na',
+  'adjektiva-na': 'adjektiva-na',
+  n: 'nomina',
+  nomina: 'nomina',
+  v1: 'verba',
+  v5: 'verba',
+  vk: 'verba',
+  vs: 'verba',
+  verba: 'verba',
+  adv: 'adverbia',
+  adverbia: 'adverbia',
+  prt: 'partikel',
+  partikel: 'partikel',
+};
 
+function dedupeLabelList(labels: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of labels) {
+    const clean = raw.trim();
+    if (!clean) continue;
+    const norm = clean.toLowerCase().replace(/\s+/g, ' ');
+    const key = GLOSSARY_TAG_SYNONYMS[norm] ?? norm;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(clean);
+  }
+  return out;
+}
+
+/**
+ * Pure vertical, single-column HTML serializer for Anki {glossary} field.
+ * Zero flex/grid/Tailwind classes so Note Types can never collapse entries side-by-side.
+ */
+export function formatGlossaryHtml(entry: DictLookupEntry): string {
+  const blocks: string[] = [];
+
+  if (entry.display) {
     for (const info of entry.display.info) {
       const label = info.label ? `<b>${escapeHtml(info.label)}:</b> ` : '';
-      parts.push(`<div>${label}${escapeHtml(info.text)}</div>`);
+      blocks.push(
+        `<div class="philia-concept" style="display:block; margin-bottom:8px;">${label}${escapeHtml(info.text)}</div>`
+      );
     }
 
+    const items: string[] = [];
     for (const sense of entry.display.senses) {
-      const senseChunks: string[] = [];
-      if (sense.tags.length > 0) {
-        senseChunks.push(
-          `<div><i>(${sense.tags.map(escapeHtml).join(', ')})</i></div>`
-        );
-      }
-      if (sense.glosses.length > 0) {
-        senseChunks.push(
-          `<ul>${sense.glosses.map((g) => `<li>${escapeHtml(g)}</li>`).join('')}</ul>`
-        );
+      const uniqueTags = dedupeLabelList(sense.tags);
+      const tagPrefix =
+        uniqueTags.length > 0
+          ? `<i>(${uniqueTags.map(escapeHtml).join(', ')})</i> `
+          : '';
+      const glossText = sense.glosses.map(escapeHtml).join('; ');
+      const subBlocks: string[] = [];
+
+      if (tagPrefix || glossText) {
+        subBlocks.push(`<div style="display:block;">${tagPrefix}${glossText}</div>`);
       }
       for (const note of sense.notes) {
         const label = note.label ? `<b>${escapeHtml(note.label)}:</b> ` : '';
-        senseChunks.push(`<div><small>${label}${escapeHtml(note.text)}</small></div>`);
+        subBlocks.push(
+          `<div style="display:block; font-size:0.9em; opacity:0.82; margin-top:2px;">${label}${escapeHtml(note.text)}</div>`
+        );
       }
       for (const ex of sense.examples) {
-        const tr = ex.id ? ` — ${escapeHtml(ex.id)}` : '';
-        senseChunks.push(`<div><small>${escapeHtml(ex.ja)}${tr}</small></div>`);
+        const tr = ex.id ? `<div style="display:block; opacity:0.8;">${escapeHtml(ex.id)}</div>` : '';
+        subBlocks.push(
+          `<div style="display:block; font-size:0.9em; margin-top:3px; padding-left:8px; border-left:2px solid rgba(128,128,128,0.4);">${escapeHtml(ex.ja)}${tr}</div>`
+        );
       }
-      if (senseChunks.length > 0) {
-        parts.push(`<div>${senseChunks.join('')}</div>`);
+      if (subBlocks.length > 0) {
+        items.push(`<li style="display:list-item; margin-bottom:6px;">${subBlocks.join('')}</li>`);
       }
     }
 
-    if (parts.length > 0) {
-      return parts.join('\n');
+    if (items.length > 0) {
+      blocks.push(
+        `<ol style="display:block; margin:0; padding-left:20px; list-style-position:outside;">${items.join('')}</ol>`
+      );
     }
+
+    for (const note of entry.display.notes) {
+      const label = note.label ? `<b>${escapeHtml(note.label)}:</b> ` : '';
+      blocks.push(
+        `<div style="display:block; font-size:0.9em; opacity:0.82; margin-top:6px;">${label}${escapeHtml(note.text)}</div>`
+      );
+    }
+
+    for (const ex of entry.display.examples) {
+      const tr = ex.id ? `<div style="display:block; opacity:0.8;">${escapeHtml(ex.id)}</div>` : '';
+      blocks.push(
+        `<div style="display:block; font-size:0.9em; margin-top:4px; padding-left:8px; border-left:2px solid rgba(128,128,128,0.4);">${escapeHtml(ex.ja)}${tr}</div>`
+      );
+    }
+  } else if (entry.glossary.length > 0) {
+    const items = entry.glossary
+      .map((g) => `<li style="display:list-item; margin-bottom:6px;">${escapeHtml(g)}</li>`)
+      .join('');
+    blocks.push(
+      `<ol style="display:block; margin:0; padding-left:20px; list-style-position:outside;">${items}</ol>`
+    );
   }
 
-  if (entry.glossary.length === 0) return '';
-  return `<ul>${entry.glossary.map((g) => `<li>${escapeHtml(g)}</li>`).join('')}</ul>`;
+  if (blocks.length === 0) return '';
+  return `<div style="display:block; text-align:left; line-height:1.55;">${blocks.join('\n')}</div>`;
 }
 
 export function formatSentenceBoldHtml(sentence: string, targetWord: string): string {
@@ -738,9 +832,32 @@ function blobToBase64(blob: Blob): Promise<string> {
   });
 }
 
+async function fetchWithTimeout(
+  url: string,
+  timeoutMs: number,
+  externalSignal?: AbortSignal
+): Promise<Response> {
+  const controller = new AbortController();
+  const onAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) controller.abort();
+    else externalSignal.addEventListener('abort', onAbort, { once: true });
+  }
+  const timer = globalThis.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { signal: controller.signal });
+  } finally {
+    globalThis.clearTimeout(timer);
+    if (externalSignal) {
+      externalSignal.removeEventListener('abort', onAbort);
+    }
+  }
+}
+
 /**
  * Uploads an image or animated GIF directly to Anki media collection.
  * NEVER routes through <canvas> so .gif animations stay intact.
+ * Emits <img> ONLY after storeMediaFile succeeds cleanly.
  */
 export async function uploadPictureToAnki(
   pictureSrc: string,
@@ -756,86 +873,102 @@ export async function uploadPictureToAnki(
       const mime = dataUriMatch[1];
       const base64 = dataUriMatch[2].replace(/\s+/g, '');
       const estimatedBytes = Math.floor((base64.length * 3) / 4);
-      if (estimatedBytes > MAX_PICTURE_BYTES) {
-        return { tag: '', warning: 'Gambar terlalu besar (>12 MB), dilewati.' };
+      if (estimatedBytes <= 0 || estimatedBytes > MAX_PICTURE_BYTES) {
+        return { tag: '', warning: 'Gambar tidak valid atau terlalu besar (>12 MB), dilewati.' };
       }
       const ext = detectImageExt(mime, '');
       const filename = makeMediaFilename('philia', ext);
-      await storeMediaFile({ filename, data: base64 }, options);
-      return { tag: `<img src="${filename}">`, filename };
+      const stored = await storeMediaFile({ filename, data: base64 }, { ...options, timeoutMs: 7500 });
+      if (typeof stored !== 'string' || !stored.trim()) {
+        return { tag: '', warning: 'Gagal menyimpan gambar ke Anki, dilewati.' };
+      }
+      return { tag: `<img src="${stored}">`, filename: stored };
     }
 
-    // Try browser fetch -> raw Blob -> base64 (preserves animated GIFs)
-    try {
-      const res = await fetch(src);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const blob = await res.blob();
-      if (blob.size > MAX_PICTURE_BYTES) {
-        return { tag: '', warning: 'Gambar terlalu besar (>12 MB), dilewati.' };
-      }
-      const ext = detectImageExt(blob.type, src);
-      const filename = makeMediaFilename('philia', ext);
-      const base64 = await blobToBase64(blob);
-      await storeMediaFile({ filename, data: base64 }, options);
-      return { tag: `<img src="${filename}">`, filename };
-    } catch {
-      // Fallback: let Anki Desktop fetch remote http(s) URL directly (bypasses browser CORS)
-      if (/^https?:\/\//i.test(src)) {
-        const ext = detectImageExt('', src);
-        const filename = makeMediaFilename('philia', ext);
-        await storeMediaFile({ filename, url: src }, options);
-        return { tag: `<img src="${filename}">`, filename };
-      }
-      return {
-        tag: '',
-        warning: 'Gambar gagal diunduh dari halaman, kartu tetap disimpan tanpa gambar.',
-      };
+    // Fetch raw Blob with strict 5s timeout (preserves animated GIF bytes)
+    const res = await fetchWithTimeout(src, 5000, options?.signal);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const blob = await res.blob();
+    if (
+      blob.size <= 0 ||
+      blob.size > MAX_PICTURE_BYTES ||
+      /^(text\/|application\/json|application\/xml)/i.test(blob.type)
+    ) {
+      return { tag: '', warning: 'Gambar tidak valid atau terlalu besar (>12 MB), dilewati.' };
     }
+    const ext = detectImageExt(blob.type, src);
+    const filename = makeMediaFilename('philia', ext);
+    const base64 = await blobToBase64(blob);
+    const stored = await storeMediaFile({ filename, data: base64 }, { ...options, timeoutMs: 7500 });
+    if (typeof stored !== 'string' || !stored.trim()) {
+      return { tag: '', warning: 'Gagal menyimpan gambar/GIF ke Anki, dilewati.' };
+    }
+    return { tag: `<img src="${stored}">`, filename: stored };
   } catch {
     return {
       tag: '',
-      warning: 'Gagal mengunggah gambar/GIF ke Anki, kartu tetap disimpan.',
+      warning: 'Gambar/GIF gagal diunduh atau disimpan, kartu tetap disimpan tanpa gambar.',
     };
   }
 }
 
+/**
+ * Strictly validates audio bytes (>128 B, non-HTML/JSON) and ONLY emits
+ * [sound:...] AFTER storeMediaFile confirms success — zero dead/gray play buttons.
+ */
 export async function uploadAudioToAnki(
   expression: string,
   reading: string | undefined,
   options?: AnkiConnectClientOptions
 ): Promise<AnkiMediaUploadResult> {
+  const lookupController = new AbortController();
+  const lookupTimer = globalThis.setTimeout(() => lookupController.abort(), 4500);
+  let audioUrl: string | null = null;
   try {
-    const audioUrl = await resolvePhiliaWordAudioUrl(expression, reading, options?.signal);
-    if (!audioUrl) {
-      return { tag: '', warning: 'Audio pelafalan tidak tersedia untuk kata ini.' };
-    }
+    audioUrl = await resolvePhiliaWordAudioUrl(
+      expression,
+      reading,
+      lookupController.signal
+    );
+  } catch {
+    audioUrl = null;
+  } finally {
+    globalThis.clearTimeout(lookupTimer);
+  }
 
-    try {
-      const res = await fetch(audioUrl, { signal: options?.signal });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const blob = await res.blob();
-      if (blob.size === 0) {
-        return { tag: '', warning: 'File audio kosong, dilewati.' };
-      }
-      if (blob.size > MAX_AUDIO_BYTES) {
-        return { tag: '', warning: 'File audio terlalu besar (>8 MB), dilewati.' };
-      }
-      const ext = detectAudioExt(blob.type, audioUrl);
-      const filename = makeMediaFilename('philia', ext);
-      const base64 = await blobToBase64(blob);
-      await storeMediaFile({ filename, data: base64 }, options);
-      return { tag: `[sound:${filename}]`, filename };
-    } catch {
-      // Fallback: let Anki Desktop fetch the audio URL directly
-      const ext = detectAudioExt('', audioUrl);
-      const filename = makeMediaFilename('philia', ext);
-      await storeMediaFile({ filename, url: audioUrl }, options);
-      return { tag: `[sound:${filename}]`, filename };
+  if (!audioUrl) {
+    return { tag: '', warning: 'Audio pelafalan tidak tersedia, field audio dikosongkan.' };
+  }
+
+  try {
+    const res = await fetchWithTimeout(audioUrl, 5000, options?.signal);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const blob = await res.blob();
+    if (
+      blob.size < MIN_AUDIO_BYTES ||
+      blob.size > MAX_AUDIO_BYTES ||
+      /^(text\/|application\/json|application\/xml)/i.test(blob.type)
+    ) {
+      return { tag: '', warning: 'File audio tidak valid/kosong, field audio dikosongkan.' };
     }
+    const ext = detectAudioExt(blob.type, audioUrl);
+    const filename = makeMediaFilename('philia', ext);
+    const base64 = await blobToBase64(blob);
+    if (!base64) {
+      return { tag: '', warning: 'Gagal memproses data audio, field audio dikosongkan.' };
+    }
+    const stored = await storeMediaFile(
+      { filename, data: base64 },
+      { ...options, timeoutMs: 7500 }
+    );
+    if (typeof stored !== 'string' || !stored.trim()) {
+      return { tag: '', warning: 'Gagal menyimpan audio ke Anki, field audio dikosongkan.' };
+    }
+    return { tag: `[sound:${stored}]`, filename: stored };
   } catch {
     return {
       tag: '',
-      warning: 'Gagal mengunggah audio ke Anki, kartu tetap disimpan tanpa audio.',
+      warning: 'Audio gagal diunduh/disimpan ke Anki, field audio dikosongkan.',
     };
   }
 }
@@ -872,7 +1005,7 @@ export async function checkCanAddAnkiNote(
       {
         url: config.url,
         apiKey: config.apiKey,
-        timeoutMs: 2500,
+        timeoutMs: 4000,
         signal,
       }
     );
@@ -896,7 +1029,7 @@ export async function mineEntryToAnki(
   const clientOpts: AnkiConnectClientOptions = {
     url: config.url,
     apiKey: config.apiKey,
-    timeoutMs: 12000,
+    timeoutMs: 7500,
   };
 
   const mappedValues = Object.values(config.fieldMappings);

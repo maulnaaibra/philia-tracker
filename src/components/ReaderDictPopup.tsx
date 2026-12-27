@@ -646,6 +646,7 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
   const onSpeakWordRef = useRef(onSpeakWord);
   const onCloseRef = useRef(onClose);
   const handleMineToAnkiRef = useRef<() => void>(() => {});
+  const ankiAddingRef = useRef(false);
   useEffect(() => {
     onSpeakWordRef.current = onSpeakWord;
   }, [onSpeakWord]);
@@ -854,16 +855,30 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
       onOpenAnkiSettings?.();
       return;
     }
-    if (ankiState === 'adding') return;
+    if (ankiAddingRef.current || ankiState === 'adding') return;
     if (ankiState === 'duplicate' && !ankiConfig.allowDuplicate) {
       toast('Kartu sudah ada di deck.', { icon: 'ℹ️' });
       return;
     }
 
+    ankiAddingRef.current = true;
+    let settled = false;
     setAnkiStatusMap((prev) => ({
       ...prev,
       [effectiveLookupKey]: { state: 'adding' },
     }));
+
+    const timeoutGuard = window.setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      ankiAddingRef.current = false;
+      const msg = 'Koneksi ke AnkiConnect timeout (8 detik). Pastikan Anki Desktop terbuka.';
+      setAnkiStatusMap((prev) => ({
+        ...prev,
+        [effectiveLookupKey]: { state: 'error', error: msg },
+      }));
+      toast.error(msg, { duration: 4000 });
+    }, 8000);
 
     try {
       const result = await mineEntryToAnki(ankiConfig, {
@@ -873,17 +888,21 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
         sourceTitle: lookup.sourceTitle,
         pictureSrc: lookup.pictureSrc,
       });
+      if (settled) return;
+      settled = true;
       setAnkiStatusMap((prev) => ({
         ...prev,
         [effectiveLookupKey]: { state: 'added' },
       }));
-      toast.success(`Ditambahkan ke Anki: 「${primaryWord}」`, {
+      toast.success('Ditambahkan ke Anki', {
         duration: 2400,
       });
       if (result.warnings.length > 0) {
         toast(result.warnings[0], { icon: '⚠️', duration: 3500 });
       }
     } catch (err) {
+      if (settled) return;
+      settled = true;
       const msg =
         err instanceof Error ? err.message : 'Gagal menambahkan kartu ke Anki.';
       setAnkiStatusMap((prev) => ({
@@ -891,6 +910,16 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
         [effectiveLookupKey]: { state: 'error', error: msg },
       }));
       toast.error(msg, { duration: 4000 });
+    } finally {
+      window.clearTimeout(timeoutGuard);
+      ankiAddingRef.current = false;
+      setAnkiStatusMap((prev) => {
+        if (prev[effectiveLookupKey]?.state !== 'adding') return prev;
+        return {
+          ...prev,
+          [effectiveLookupKey]: { state: 'ready' },
+        };
+      });
     }
   }, [
     topEntry,
