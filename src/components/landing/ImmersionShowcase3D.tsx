@@ -666,8 +666,6 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
 
   const [activeInfo, setActiveInfo] = useState<CardDatum | null>(null);
   const [statusMsg, setStatusMsg] = useState<string>('');
-  const [gyroVisible, setGyroVisible] = useState<boolean>(false);
-  const [gyroOnScreen, setGyroOnScreen] = useState<boolean>(false);
   const [webglFallback, setWebglFallback] = useState<boolean>(false);
   const [catalogVisible, setCatalogVisible] = useState<boolean>(false);
 
@@ -761,12 +759,6 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
       });
     }
   }, [showcasePool]);
-
-  // Gyro button only on coarse-pointer touch screens
-  useEffect(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) return;
-    setGyroVisible(window.matchMedia('(pointer: coarse)').matches);
-  }, []);
 
   // Guarantee #im-catalog HTML grid always becomes visible on scroll (even if WebGL is slow)
   useEffect(() => {
@@ -1069,8 +1061,6 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
     let spin = 0;
     let vel = 0;
     let autoOrbit = 0;
-    let gyroBase: { g: number; b: number } | null = null;
-    let gyroSeen = false;
     let currentSceneK = 0;
     let touchStartX = 0;
     let touchStartY = 0;
@@ -1160,41 +1150,6 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
         closeInfo();
       }
     };
-
-    const onTilt = (e: DeviceOrientationEvent) => {
-      if (e.gamma == null || e.beta == null) return;
-      if (!gyroBase) gyroBase = { g: e.gamma, b: e.beta };
-      gyroSeen = true;
-      px = Math.max(-1, Math.min(1, (e.gamma - gyroBase.g) / 25));
-      py = Math.max(-1, Math.min(1, (e.beta - gyroBase.b) / 25));
-    };
-
-    // Expose gyro activation handler via DOM node property
-    const gyroActivator = async () => {
-      try {
-        const Ori = window.DeviceOrientationEvent as unknown as {
-          requestPermission?: () => Promise<'granted' | 'denied'>;
-        };
-        if (!Ori) throw new Error('unavailable');
-        if (Ori.requestPermission) {
-          const perm = await Ori.requestPermission();
-          if (perm !== 'granted') throw new Error('denied');
-        }
-        gyroBase = null;
-        window.addEventListener('deviceorientation', onTilt);
-        window.setTimeout(() => {
-          say(
-            gyroSeen
-              ? 'Gerak HP aktif, coba miringkan.'
-              : 'Sensor tidak terbaca di sini. Geser layar saja.'
-          );
-        }, 900);
-      } catch {
-        say('Sensor gerak diblokir atau tidak tersedia. Geser layar saja.');
-      }
-    };
-    (block as HTMLDivElement & { __activateGyro?: () => Promise<void> }).__activateGyro =
-      gyroActivator;
 
     window.addEventListener('pointermove', onPointerMove, { passive: true });
     window.addEventListener('pointerdown', onPointerDown, { passive: true });
@@ -1317,7 +1272,6 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
     let started: number | null = null;
     let last = performance.now();
     let idleOff = false;
-    let lastGyroShown = false;
     let rafId = 0;
 
     const frame = (now: number) => {
@@ -1327,11 +1281,6 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
 
       const br = block.getBoundingClientRect();
       const off = br.bottom <= 0 || br.top >= H;
-
-      if (lastGyroShown !== !off) {
-        lastGyroShown = !off;
-        setGyroOnScreen(!off);
-      }
 
       if (off) {
         stage.style.visibility = 'hidden';
@@ -1381,7 +1330,7 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
       const size = small ? W * 0.3 : Math.min(W * 0.13, H * 0.24);
       const s0 = gridOffsetInBlock - H * 1.15;
 
-      // Camera parallax following mouse / gyro
+      // Camera parallax following pointer
       const look = 1 - land;
       cam.position.set(sx * W * 0.09 * look, -sy * H * 0.09 * look, D);
       cam.lookAt(-sx * W * 0.1 * look, sy * H * 0.1 * look, -1800);
@@ -1529,8 +1478,6 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
       window.removeEventListener('pointerup', onPointerUp);
       window.removeEventListener('pointercancel', onPointerUp);
       window.removeEventListener('click', onClick);
-      window.removeEventListener('deviceorientation', onTilt);
-      delete (block as HTMLDivElement & { __activateGyro?: () => Promise<void> }).__activateGyro;
 
       geo.dispose();
       pg.dispose();
@@ -1546,12 +1493,6 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
       renderer.domElement.remove();
     };
   }, []);
-
-  const handleGyroClick = () => {
-    const fn = (blockRef.current as (HTMLDivElement & { __activateGyro?: () => Promise<void> }) | null)
-      ?.__activateGyro;
-    if (fn) void fn();
-  };
 
   const portalRoot = typeof document !== 'undefined' ? document.body : null;
 
@@ -1757,17 +1698,6 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
             >
               {statusMsg}
             </div>
-
-            {gyroVisible && (
-              <button
-                type="button"
-                className="im-btn im-gyro-btn"
-                style={{ visibility: gyroOnScreen ? 'visible' : 'hidden' }}
-                onClick={handleGyroClick}
-              >
-                Aktifkan gerak HP
-              </button>
-            )}
 
             <aside
               id="im-info"

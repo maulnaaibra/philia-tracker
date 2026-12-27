@@ -38,10 +38,6 @@ interface PillState {
   my: number;
 }
 
-interface DeviceOrientationEventWithPermission {
-  requestPermission?: () => Promise<'granted' | 'denied'>;
-}
-
 export function initHero(
   root: HTMLElement | null,
   logoUrl: string
@@ -189,40 +185,6 @@ export function initHero(
     },
     { signal: events.signal }
   );
-
-  // miringkan HP (giroskop)
-  let base: { b: number; g: number } | null = null;
-  const tilt = (e: DeviceOrientationEvent) => {
-    if (e.beta === null || e.gamma === null) return;
-    base = base || { b: e.beta, g: e.gamma };
-    aim.x = limit((e.gamma - base.g) / 25, -1, 1);
-    aim.y = limit((e.beta - base.b) / 25, -1, 1);
-  };
-  const DO = window.DeviceOrientationEvent as
-    | (typeof DeviceOrientationEvent & DeviceOrientationEventWithPermission)
-    | undefined;
-  if (DO && typeof DO.requestPermission === 'function') {
-    // iPhone: izin sensor harus diminta lewat ketukan
-    orbit.addEventListener(
-      'click',
-      () => {
-        DO.requestPermission?.()
-          .then((r) => {
-            if (r === 'granted') {
-              window.addEventListener('deviceorientation', tilt, {
-                signal: events.signal,
-              });
-            }
-          })
-          .catch(() => {});
-      },
-      { once: true, signal: events.signal }
-    );
-  } else {
-    window.addEventListener('deviceorientation', tilt, {
-      signal: events.signal,
-    });
-  }
 
   const spring = (x: number) =>
     x <= 0 ? 0 : x >= 1.4 ? 1 : 1 - Math.exp(-5.2 * x) * Math.cos(10 * x);

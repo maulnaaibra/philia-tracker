@@ -1,7 +1,7 @@
 /* ============================================================================
    PHILIA TRACKER — IMMERSION REFERENCE LANDING SECTIONS
    Strictly scoped to .im-showcase-block (#katalog), portaled .im-info-dialog /
-   .im-gyro-btn / .im-toast-msg, and .im-community-band (#komunitas).
+   .im-toast-msg, and .im-community-band (#komunitas).
    Zero global selector leaks; Dashboard (/dashboard) untouched.
    ============================================================================ */
 
@@ -435,14 +435,6 @@
 }
 
 /* Portaled overlays (positioned cleanly outside clip-path & above cards) */
-.im-gyro-btn {
-  position: fixed;
-  left: 14px;
-  bottom: 16px;
-  z-index: 44;
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
-}
-
 .im-toast-msg {
   position: fixed;
   left: 50%;
