@@ -204,6 +204,9 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const activationKey = dictPrefs.activationKey ?? DEFAULT_DICT_PREFS.activationKey;
+  const scanMiddleMouse = dictPrefs.scanMiddleMouse ?? DEFAULT_DICT_PREFS.scanMiddleMouse;
+  const scanResolution = dictPrefs.scanResolution ?? DEFAULT_DICT_PREFS.scanResolution;
+  const selectMatchedText = dictPrefs.selectMatchedText ?? DEFAULT_DICT_PREFS.selectMatchedText;
   const keepPopupOpen = dictPrefs.keepPopupOpen ?? DEFAULT_DICT_PREFS.keepPopupOpen;
   const scanLength = dictPrefs.scanLength ?? DEFAULT_DICT_PREFS.scanLength;
   const isCustomCapturedKey =
@@ -604,8 +607,7 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
                   onUpdateDictPrefs({
                     ...dictPrefs,
                     lookupTrigger: 'shift-hover',
-                    activationKey:
-                      activationKey === 'none' ? 'Shift' : activationKey,
+                    activationKey: 'Shift',
                   });
                 } else {
                   onUpdateDictPrefs({ ...dictPrefs, lookupTrigger: opt.id });
@@ -631,14 +633,14 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
           ))}
         </div>
 
-        {/* Activation Key Dropdown + Press to set */}
-        <div className="rounded-xl border border-current/12 bg-white/[0.03] p-2.5 space-y-2">
+        {/* Yomitan-style Scanning Options */}
+        <div className="rounded-xl border border-current/12 bg-white/[0.03] p-2.5 space-y-2.5">
           <div className="space-y-1">
             <label
               htmlFor="reader-dict-activation-key"
               className={`block text-[10.5px] font-bold ${themeStyle.mutedText}`}
             >
-              Activation Key / Tombol Aktivasi
+              Scan modifier key (Tombol Modifier / Aktivasi)
             </label>
             <div className="flex items-center gap-1.5">
               <select
@@ -661,10 +663,10 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
                 className="flex-1 min-w-0 rounded-lg border border-current/15 bg-black/25 px-2.5 py-1.5 text-[11px] font-semibold focus:outline-none focus:border-sky-400"
               >
                 <option value="none" className="bg-slate-900 text-slate-100">
-                  No key (hover otomatis)
+                  No key (selalu scan saat hover)
                 </option>
-                <optgroup label="Mouse buttons" className="bg-slate-900 text-slate-100">
-                  {DICT_ACTIVATION_MOUSE_OPTIONS.map((opt) => (
+                <optgroup label="Keys" className="bg-slate-900 text-slate-100">
+                  {DICT_ACTIVATION_KEY_OPTIONS.map((opt) => (
                     <option
                       key={opt.value}
                       value={opt.value}
@@ -674,8 +676,8 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
                     </option>
                   ))}
                 </optgroup>
-                <optgroup label="Keys" className="bg-slate-900 text-slate-100">
-                  {DICT_ACTIVATION_KEY_OPTIONS.map((opt) => (
+                <optgroup label="Mouse buttons" className="bg-slate-900 text-slate-100">
+                  {DICT_ACTIVATION_MOUSE_OPTIONS.map((opt) => (
                     <option
                       key={opt.value}
                       value={opt.value}
@@ -715,6 +717,61 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
           </div>
 
           <ToggleSetting
+            label="Scan using middle mouse button"
+            desc="Tahan tombol tengah mouse (scroll wheel) sambil menggerakkan kursor untuk scan kata."
+            checked={scanMiddleMouse}
+            onChange={(nextVal) =>
+              onUpdateDictPrefs({ ...dictPrefs, scanMiddleMouse: nextVal })
+            }
+            subtleBtnClass={themeStyle.subtleBtn}
+            mutedTextClass={themeStyle.mutedText}
+          />
+
+          <div className="flex items-center justify-between gap-2 pt-0.5">
+            <label
+              htmlFor="reader-dict-scan-resolution"
+              className="text-[11px] font-bold"
+            >
+              Scan resolution
+              <span className={`block text-[10px] font-normal ${themeStyle.mutedText}`}>
+                {scanResolution === 'word'
+                  ? 'Mulai scan dari batas kata'
+                  : 'Mulai scan tepat dari karakter di bawah kursor'}
+              </span>
+            </label>
+            <select
+              id="reader-dict-scan-resolution"
+              value={scanResolution}
+              onChange={(e) =>
+                onUpdateDictPrefs({
+                  ...dictPrefs,
+                  scanResolution:
+                    e.target.value === 'character' ? 'character' : 'word',
+                })
+              }
+              className="rounded-lg border border-current/15 bg-black/25 px-2.5 py-1 text-[11px] font-semibold focus:outline-none focus:border-sky-400"
+            >
+              <option value="word" className="bg-slate-900 text-slate-100">
+                Word
+              </option>
+              <option value="character" className="bg-slate-900 text-slate-100">
+                Character
+              </option>
+            </select>
+          </div>
+
+          <ToggleSetting
+            label="Select matched text"
+            desc="Sorot & seleksi otomatis kata/frasa Jepang yang cocok di teks reader saat popup muncul."
+            checked={selectMatchedText}
+            onChange={(nextVal) =>
+              onUpdateDictPrefs({ ...dictPrefs, selectMatchedText: nextVal })
+            }
+            subtleBtnClass={themeStyle.subtleBtn}
+            mutedTextClass={themeStyle.mutedText}
+          />
+
+          <ToggleSetting
             label="Keep popup open after releasing key/button"
             desc="Popup tetap terbuka setelah tombol dilepas hingga klik di luar / Esc"
             checked={keepPopupOpen}
@@ -732,7 +789,7 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
             >
               Scan length
               <span className={`block text-[10px] font-normal ${themeStyle.mutedText}`}>
-                Maks karakter ke depan saat lookup
+                Maks karakter Jepang ke depan saat lookup
               </span>
             </label>
             <input

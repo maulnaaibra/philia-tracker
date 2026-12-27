@@ -100,6 +100,7 @@ export const DEFAULT_DICT_POPUP_PREFS: DictPopupPrefs = {
 };
 
 export type DictActivationKey = string;
+export type DictScanResolution = 'word' | 'character';
 
 export const DICT_POPUP_SIZE_PRESETS = [
   { id: 'small', label: 'Kecil', scalePercent: 85 },
@@ -111,8 +112,8 @@ export const DICT_ACTIVATION_MOUSE_OPTIONS: ReadonlyArray<{
   value: DictActivationKey;
   label: string;
 }> = [
-  { value: 'mouse-2', label: 'Right mouse button' },
   { value: 'mouse-1', label: 'Middle mouse button' },
+  { value: 'mouse-2', label: 'Right mouse button' },
   { value: 'mouse-3', label: 'Back mouse button (mouse 4)' },
   { value: 'mouse-4', label: 'Forward mouse button (mouse 5)' },
 ];
@@ -124,12 +125,21 @@ export const DICT_ACTIVATION_KEY_OPTIONS: ReadonlyArray<{
   { value: 'Shift', label: 'Shift' },
   { value: 'Control', label: 'Control' },
   { value: 'Alt', label: 'Alt' },
-  { value: 'Meta', label: 'Meta' },
+  { value: 'Meta', label: 'Meta / Windows' },
   { value: 'Space', label: 'Space' },
   { value: 'Enter', label: 'Enter' },
   { value: 'Escape', label: 'Escape' },
   { value: 'Backspace', label: 'Backspace' },
   { value: 'Delete', label: 'Delete' },
+];
+
+export const DICT_SCAN_RESOLUTION_OPTIONS: ReadonlyArray<{
+  value: DictScanResolution;
+  label: string;
+  desc: string;
+}> = [
+  { value: 'word', label: 'Word', desc: 'Mulai scan dari batas kata' },
+  { value: 'character', label: 'Character', desc: 'Mulai scan tepat dari karakter di bawah kursor' },
 ];
 
 export function formatActivationKeyLabel(key: string): string {
@@ -176,6 +186,9 @@ export function resolveDictPopupDimensions(
 export interface DictPrefs {
   lookupTrigger: DictLookupTrigger;
   activationKey: DictActivationKey;
+  scanMiddleMouse: boolean;
+  scanResolution: DictScanResolution;
+  selectMatchedText: boolean;
   keepPopupOpen: boolean;
   scanLength: number;
   maxResults: number;
@@ -186,6 +199,9 @@ export interface DictPrefs {
 export const DEFAULT_DICT_PREFS: DictPrefs = {
   lookupTrigger: 'click',
   activationKey: 'Shift',
+  scanMiddleMouse: true,
+  scanResolution: 'word',
+  selectMatchedText: true,
   keepPopupOpen: true,
   scanLength: 16,
   maxResults: 12,
@@ -347,6 +363,18 @@ function normalizeDictPrefs(input: unknown): DictPrefs {
       : trigger === 'hover'
         ? 'none'
         : DEFAULT_DICT_PREFS.activationKey;
+  const scanMiddleMouse =
+    typeof parsed.scanMiddleMouse === 'boolean'
+      ? parsed.scanMiddleMouse
+      : DEFAULT_DICT_PREFS.scanMiddleMouse;
+  const scanResolution: DictScanResolution =
+    parsed.scanResolution === 'character' || parsed.scanResolution === 'word'
+      ? parsed.scanResolution
+      : DEFAULT_DICT_PREFS.scanResolution;
+  const selectMatchedText =
+    typeof parsed.selectMatchedText === 'boolean'
+      ? parsed.selectMatchedText
+      : DEFAULT_DICT_PREFS.selectMatchedText;
   const keepPopupOpen =
     typeof parsed.keepPopupOpen === 'boolean'
       ? parsed.keepPopupOpen
@@ -469,6 +497,9 @@ function normalizeDictPrefs(input: unknown): DictPrefs {
   return {
     lookupTrigger: trigger,
     activationKey,
+    scanMiddleMouse,
+    scanResolution,
+    selectMatchedText,
     keepPopupOpen,
     scanLength,
     maxResults,
@@ -3356,7 +3387,8 @@ export function extractLookupTextAtPoint(
   clientY: number,
   rootEl: HTMLElement | null,
   strict = false,
-  scanLength = 16
+  scanLength = 16,
+  scanResolution: DictScanResolution = 'word'
 ): {
   text: string;
   sentence: string;
@@ -3442,6 +3474,31 @@ export function extractLookupTextAtPoint(
     ch = fullText[startIdx] ?? '';
   }
   if (!JP_CHAR_RE.test(ch)) return null;
+
+  // Word resolution: snap to token / Japanese word boundary so scanning anywhere inside a word starts cleanly.
+  if (scanResolution === 'word') {
+    const tokEl = parentEl?.closest('.jp-tok');
+    if (tokEl && blockEl.contains(tokEl)) {
+      const firstSeg = segments.find((seg) => tokEl.contains(seg.node));
+      if (firstSeg && JP_CHAR_RE.test(fullText[firstSeg.start] ?? '')) {
+        startIdx = firstSeg.start;
+      }
+    } else if (typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function') {
+      try {
+        const segmenter = new Intl.Segmenter('ja', { granularity: 'word' });
+        for (const s of segmenter.segment(fullText)) {
+          if (s.index <= startIdx && startIdx < s.index + s.segment.length) {
+            if (JP_CHAR_RE.test(fullText[s.index] ?? '')) {
+              startIdx = s.index;
+            }
+            break;
+          }
+        }
+      } catch {
+        // Fallback silently to character start
+      }
+    }
+  }
 
   const safeScanLen = Math.min(40, Math.max(4, Math.round(scanLength || 16)));
   const slice = fullText.slice(startIdx, startIdx + safeScanLen);

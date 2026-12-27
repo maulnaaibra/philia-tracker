@@ -1416,6 +1416,7 @@ export const JapaneseNovelReaderModal: React.FC<
   const dictPopupHoverOpenedRef = useRef(false);
   const activeDictHighlightElsRef = useRef<HTMLElement[]>([]);
   const activeDictHighlightRangeRef = useRef<Range | null>(null);
+  const dictOwnedSelectionRef = useRef(false);
   const hoverPointerRef = useRef<{ x: number; y: number } | null>(null);
   const pressedKeysRef = useRef<Set<string>>(new Set());
   const pressedMouseBtnsRef = useRef<Set<number>>(new Set());
@@ -6454,6 +6455,14 @@ export const JapaneseNovelReaderModal: React.FC<
     } catch {
       // ignore if CSS Custom Highlight API unsupported
     }
+    if (dictOwnedSelectionRef.current) {
+      dictOwnedSelectionRef.current = false;
+      try {
+        window.getSelection()?.removeAllRanges();
+      } catch {
+        // ignore selection clear errors
+      }
+    }
   }, []);
 
   const getBlockId = useCallback((el: HTMLElement): number => {
@@ -6592,7 +6601,8 @@ export const JapaneseNovelReaderModal: React.FC<
         clientY,
         articleEl,
         !isHover,
-        dictPrefs.scanLength
+        dictPrefs.scanLength,
+        dictPrefs.scanResolution ?? 'word'
       );
       if (!extracted) {
         return false;
@@ -6641,24 +6651,39 @@ export const JapaneseNovelReaderModal: React.FC<
       clearDictWordHighlight();
       const matchedRange = extracted.getMatchedRange(matchedLen);
       const matchedTokens = extracted.getMatchedTokens(matchedLen);
-      if (matchedTokens.length > 0) {
-        for (const tok of matchedTokens) {
-          tok.classList.add('jp-dict-active-word');
-        }
-        activeDictHighlightElsRef.current = matchedTokens;
-      } else if (matchedRange) {
-        try {
-          const wHighlight = (
-            window as unknown as { Highlight?: new (...ranges: Range[]) => unknown }
-          ).Highlight;
-          const cssHighlights = (
-            CSS as unknown as { highlights?: Map<string, unknown> }
-          ).highlights;
-          if (wHighlight && cssHighlights) {
-            cssHighlights.set('philia-dict-active', new wHighlight(matchedRange));
+      const shouldSelectMatched = dictPrefs.selectMatchedText !== false;
+      if (shouldSelectMatched) {
+        if (matchedTokens.length > 0) {
+          for (const tok of matchedTokens) {
+            tok.classList.add('jp-dict-active-word');
           }
-        } catch {
-          // ignore if unsupported
+          activeDictHighlightElsRef.current = matchedTokens;
+        } else if (matchedRange) {
+          try {
+            const wHighlight = (
+              window as unknown as { Highlight?: new (...ranges: Range[]) => unknown }
+            ).Highlight;
+            const cssHighlights = (
+              CSS as unknown as { highlights?: Map<string, unknown> }
+            ).highlights;
+            if (wHighlight && cssHighlights) {
+              cssHighlights.set('philia-dict-active', new wHighlight(matchedRange));
+            }
+          } catch {
+            // ignore if unsupported
+          }
+        }
+        if (matchedRange) {
+          try {
+            const sel = window.getSelection();
+            if (sel) {
+              sel.removeAllRanges();
+              sel.addRange(matchedRange.cloneRange());
+              dictOwnedSelectionRef.current = true;
+            }
+          } catch {
+            // ignore selection errors
+          }
         }
       }
       activeDictHighlightRangeRef.current = matchedRange;
@@ -6699,6 +6724,8 @@ export const JapaneseNovelReaderModal: React.FC<
       hasEnabledTermDict,
       dictPrefs.maxResults,
       dictPrefs.scanLength,
+      dictPrefs.scanResolution,
+      dictPrefs.selectMatchedText,
       clearDictWordHighlight,
       getBlockId,
       isPointInActiveHighlight,
@@ -6792,7 +6819,8 @@ export const JapaneseNovelReaderModal: React.FC<
     }
     if (
       dictPrefs.lookupTrigger !== 'hover' &&
-      dictPrefs.lookupTrigger !== 'shift-hover'
+      dictPrefs.lookupTrigger !== 'shift-hover' &&
+      !dictPrefs.scanMiddleMouse
     ) {
       return;
     }
@@ -6885,16 +6913,21 @@ export const JapaneseNovelReaderModal: React.FC<
     activeDictLookup,
     dictPrefs.lookupTrigger,
     dictPrefs.activationKey,
+    dictPrefs.scanMiddleMouse,
     dictPrefs.keepPopupOpen,
     closeDictLookup,
     isPointInActiveHighlight,
   ]);
 
   useEffect(() => {
+    const modifierScanEnabled =
+      dictPrefs.lookupTrigger === 'shift-hover' ||
+      dictPrefs.lookupTrigger === 'hover';
+    const middleScanEnabled = Boolean(dictPrefs.scanMiddleMouse);
     if (
       !hasEnabledTermDict ||
-      (dictPrefs.lookupTrigger !== 'shift-hover' &&
-        dictPrefs.lookupTrigger !== 'hover')
+      dictPrefs.lookupTrigger === 'off' ||
+      (!modifierScanEnabled && !middleScanEnabled)
     ) {
       return;
     }
@@ -6905,11 +6938,16 @@ export const JapaneseNovelReaderModal: React.FC<
     const isMouseActivation = activationKey.startsWith('mouse-');
     const targetMouseBtn = isMouseActivation ? Number(activationKey.slice(6)) : -1;
     const isNoKeyMode =
-      dictPrefs.lookupTrigger === 'hover' || activationKey === 'none';
+      modifierScanEnabled &&
+      (dictPrefs.lookupTrigger === 'hover' || activationKey === 'none');
 
     const normalizeKey = (k: string) => (k === ' ' ? 'Space' : k);
 
-    const isActivationHeld = (ev?: MouseEvent): boolean => {
+    const isMiddleHeld = (ev?: MouseEvent): boolean =>
+      pressedMouseBtnsRef.current.has(1) || Boolean(ev && (ev.buttons & 4) !== 0);
+
+    const isModifierHeld = (ev?: MouseEvent): boolean => {
+      if (!modifierScanEnabled) return false;
       if (isNoKeyMode) return true;
       if (isMouseActivation) {
         if (pressedMouseBtnsRef.current.has(targetMouseBtn)) return true;
@@ -6931,6 +6969,9 @@ export const JapaneseNovelReaderModal: React.FC<
       return false;
     };
 
+    const isActivationHeld = (ev?: MouseEvent): boolean =>
+      (middleScanEnabled && isMiddleHeld(ev)) || isModifierHeld(ev);
+
     const isPointerInsidePopup = (x: number, y: number): boolean => {
       const el = document.elementFromPoint(x, y) as HTMLElement | null;
       return Boolean(el?.closest('[data-reader-dict-popup="true"]'));
@@ -6943,7 +6984,9 @@ export const JapaneseNovelReaderModal: React.FC<
     const onKeyDown = (e: KeyboardEvent) => {
       const k = normalizeKey(e.key);
       pressedKeysRef.current.add(k);
-      if (isNoKeyMode || isMouseActivation || k !== activationKey) return;
+      if (!modifierScanEnabled || isNoKeyMode || isMouseActivation || k !== activationKey) {
+        return;
+      }
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       const latest = hoverPointerRef.current;
@@ -6962,7 +7005,14 @@ export const JapaneseNovelReaderModal: React.FC<
     const onKeyUp = (e: KeyboardEvent) => {
       const k = normalizeKey(e.key);
       pressedKeysRef.current.delete(k);
-      if (!isNoKeyMode && !isMouseActivation && k === activationKey && !dictPrefs.keepPopupOpen) {
+      if (
+        modifierScanEnabled &&
+        !isNoKeyMode &&
+        !isMouseActivation &&
+        k === activationKey &&
+        !dictPrefs.keepPopupOpen &&
+        !isActivationHeld()
+      ) {
         const latest = hoverPointerRef.current;
         if (activeDictLookupRef.current && (!latest || !isPointerInsidePopup(latest.x, latest.y))) {
           closeDictLookup(false);
@@ -6972,7 +7022,10 @@ export const JapaneseNovelReaderModal: React.FC<
 
     const onMouseDown = (e: MouseEvent) => {
       pressedMouseBtnsRef.current.add(e.button);
-      if (!isMouseActivation || e.button !== targetMouseBtn) return;
+      const isScanMouseBtn =
+        (middleScanEnabled && e.button === 1) ||
+        (modifierScanEnabled && isMouseActivation && e.button === targetMouseBtn);
+      if (!isScanMouseBtn) return;
       const t = e.target as HTMLElement | null;
       if (
         !t ||
@@ -6989,7 +7042,10 @@ export const JapaneseNovelReaderModal: React.FC<
 
     const onMouseUp = (e: MouseEvent) => {
       pressedMouseBtnsRef.current.delete(e.button);
-      if (isMouseActivation && e.button === targetMouseBtn && !dictPrefs.keepPopupOpen) {
+      const wasScanMouseBtn =
+        (middleScanEnabled && e.button === 1) ||
+        (modifierScanEnabled && isMouseActivation && e.button === targetMouseBtn);
+      if (wasScanMouseBtn && !dictPrefs.keepPopupOpen && !isActivationHeld()) {
         if (activeDictLookupRef.current && !isPointerInsidePopup(e.clientX, e.clientY)) {
           closeDictLookup(false);
         }
@@ -6997,17 +7053,21 @@ export const JapaneseNovelReaderModal: React.FC<
     };
 
     const onPreventMouseDefault = (e: MouseEvent) => {
-      if (!isMouseActivation) return;
       const t = e.target as HTMLElement | null;
       if (!t || t.closest('[data-reader-dict-popup="true"], input, textarea')) return;
       if (!articleRef.current?.contains(t)) return;
-      if (e.type === 'contextmenu' && targetMouseBtn === 2) {
-        e.preventDefault();
-      } else if (
-        e.type === 'auxclick' &&
-        (e.button === targetMouseBtn || targetMouseBtn === 1 || targetMouseBtn === 3 || targetMouseBtn === 4)
+      if (
+        e.type === 'contextmenu' &&
+        modifierScanEnabled &&
+        isMouseActivation &&
+        targetMouseBtn === 2
       ) {
-        if (e.button === targetMouseBtn) {
+        e.preventDefault();
+      } else if (e.type === 'auxclick') {
+        const shouldBlockAux =
+          (middleScanEnabled && e.button === 1) ||
+          (modifierScanEnabled && isMouseActivation && e.button === targetMouseBtn);
+        if (shouldBlockAux) {
           e.preventDefault();
           e.stopPropagation();
         }
@@ -7105,6 +7165,7 @@ export const JapaneseNovelReaderModal: React.FC<
     hasEnabledTermDict,
     dictPrefs.lookupTrigger,
     dictPrefs.activationKey,
+    dictPrefs.scanMiddleMouse,
     dictPrefs.keepPopupOpen,
     runDictLookupAtPoint,
     isPointInActiveHighlight,
@@ -7473,7 +7534,8 @@ export const JapaneseNovelReaderModal: React.FC<
             e.clientY,
             articleRef.current,
             true,
-            dictPrefs.scanLength
+            dictPrefs.scanLength,
+            dictPrefs.scanResolution ?? 'word'
           )
         ) {
           void runDictLookupAtPoint(e.clientX, e.clientY, false);
