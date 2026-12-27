@@ -60,10 +60,6 @@ import {
   pullCloudLibraryState,
   scheduleCloudLibraryPush,
 } from '../lib/libraryCloudSync';
-import {
-  loadCompanionSettings,
-  notifyCompanionMediaLaunch,
-} from '../lib/companionClient';
 import { resolveCoverUrl, toRomajiTitle } from '../lib/mediaCovers';
 import {
   JapaneseNovelReaderModal,
@@ -671,11 +667,9 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
   const handleExternalLaunch = (
     title: string,
     siteName: string,
-    category: PrimaryMediaCategory = 'anime',
-    url?: string
+    _category: PrimaryMediaCategory = 'anime',
+    _url?: string
   ) => {
-    const companion = loadCompanionSettings();
-    void notifyCompanionMediaLaunch(companion.url, { title, category, url });
     void copyTextToClipboard(stripRomajiParenthetical(title));
     toast.success(`Membuka ${siteName} • Tracking 「${title}」 dimulai!`);
   };

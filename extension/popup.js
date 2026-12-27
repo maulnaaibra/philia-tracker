@@ -18,6 +18,7 @@ function renderState(res) {
   const pendingEl = document.getElementById('pendingNote');
   const optVideo = document.getElementById('optVideo');
   const optReading = document.getElementById('optReading');
+  const optAnkiReview = document.getElementById('optAnkiReview');
   const optBettermelonSync = document.getElementById('optBettermelonSync');
   const optHud = document.getElementById('optHud');
 
@@ -26,13 +27,19 @@ function renderState(res) {
   if (res.settings) {
     optVideo.checked = res.settings.autoVideo !== false;
     optReading.checked = res.settings.autoReading !== false;
+    if (optAnkiReview) optAnkiReview.checked = res.settings.autoAnkiReview !== false;
     optBettermelonSync.checked = res.settings.autoSyncBettermelon !== false;
     optHud.checked = res.settings.showHud !== false;
   }
 
   const sess = res.liveSession;
   if (sess && sess.active) {
-    badge.textContent = sess.playing ? 'Playing' : 'Reading Live';
+    badge.textContent =
+      sess.mode === 'anki'
+        ? 'Anki Live'
+        : sess.playing
+          ? 'Playing'
+          : 'Reading Live';
     titleEl.textContent = sess.title || 'Sesi Aktif';
     metaEl.textContent = `${sess.site || sess.category} • ${sess.browser || 'browser'}`;
     timerEl.textContent = formatSec(sess.activeSeconds || 0);
@@ -43,7 +50,7 @@ function renderState(res) {
     statsEl.textContent = parts.join(' • ');
     btnFlush.disabled = false;
   } else {
-    badge.textContent = res.agentOnline ? 'Agent PC OK' : 'Siap';
+    badge.textContent = 'Siap';
     titleEl.textContent = 'Menunggu aktivitas anime/manga';
     metaEl.textContent =
       'Putar video atau baca manga/novel, atau klik Track Tab Ini.';
@@ -139,6 +146,7 @@ document.addEventListener('DOMContentLoaded', () => {
         settings: {
           autoVideo: document.getElementById('optVideo').checked,
           autoReading: document.getElementById('optReading').checked,
+          autoAnkiReview: document.getElementById('optAnkiReview').checked,
           autoSyncBettermelon: document.getElementById('optBettermelonSync').checked,
           showHud: document.getElementById('optHud').checked,
         },
@@ -149,6 +157,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   document.getElementById('optVideo').addEventListener('change', saveSettings);
   document.getElementById('optReading').addEventListener('change', saveSettings);
+  document.getElementById('optAnkiReview').addEventListener('change', saveSettings);
   document.getElementById('optBettermelonSync').addEventListener('change', saveSettings);
   document.getElementById('optHud').addEventListener('change', saveSettings);
 });

@@ -1,15 +1,17 @@
-/* Philia Tracker v2.1 - Background Service Worker
+/* Philia Tracker v2.3 - Background Service Worker
  * 1) Menggabungkan state video (termasuk iframe) + bacaan manga/novel per tab.
- * 2) Menyimpan sesi live & pending logs di chrome.storage.local (jalan walau tanpa agent PC).
- * 3) Antrean tanda episode selesai dari Bettermelon untuk disinkronkan ke timeline Philia.
- * 4) Meneruskan state tab pemenang ke agent PC (127.0.0.1:41937) bila aktif.
- * 5) Jembatan request ke localhost (AnkiConnect / agent) untuk Chrome 141+.
+ * 2) Deteksi idle otomatis (chrome.idle) agar waktu tidak tercatat saat AFK/layar terkunci.
+ * 3) Tracking sesi review Anki opsional lewat AnkiConnect (127.0.0.1:8765) dengan backoff hening.
+ * 4) Menyimpan sesi live & pending logs di chrome.storage.local dan mengirim ke tab Philia.
+ * 5) Antrean tanda episode selesai dari Bettermelon untuk disinkronkan ke timeline Philia.
+ * 6) Jembatan request AnkiConnect langsung untuk Chrome 141+.
  */
 
-const AGENT_URL = 'http://127.0.0.1:41937/media-state';
-const LOCAL_URL_RE = /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|$)/i;
+const ANKI_CONNECT_URL = 'http://127.0.0.1:8765';
+const LOCAL_URL_RE = /^http:\/\/(127\.0\.0\.1|localhost):8765(\/|$)/i;
 const FETCH_TIMEOUT_MS = 8000;
-const EXT_VERSION = '2.2.0';
+const EXT_VERSION = '2.3.0';
+const IDLE_THRESHOLD_SEC = 120;
 const ALLOWED_ANKI_ACTIONS = new Set([
   'version',
   'deckNames',
@@ -26,6 +28,7 @@ const DEFAULT_SETTINGS = {
   autoReading: true,
   showHud: true,
   autoSyncBettermelon: true,
+  autoAnkiReview: true,
 };
 
 const tabStates = new Map();
@@ -33,9 +36,46 @@ let settings = { ...DEFAULT_SETTINGS };
 let liveSession = null;
 let pendingLogs = [];
 let pendingEpisodeMarks = [];
-let agentOnline = false;
-let agentLastOkAt = 0;
+let userIdleState = 'active';
+let ankiNextPollAt = 0;
+let ankiBackoffMs = 15000;
+let ankiActiveSnapshot = null;
+let ankiActiveSnapshotAt = 0;
 let storageLoaded = false;
+
+try {
+  if (chrome.idle && typeof chrome.idle.setDetectionInterval === 'function') {
+    chrome.idle.setDetectionInterval(IDLE_THRESHOLD_SEC);
+  }
+  if (chrome.idle && chrome.idle.onStateChanged) {
+    chrome.idle.onStateChanged.addListener((state) => {
+      userIdleState = state || 'active';
+    });
+  }
+} catch {
+  // ignore idle listener setup errors
+}
+
+function queryIdleState() {
+  return new Promise((resolve) => {
+    try {
+      if (!chrome.idle || typeof chrome.idle.queryState !== 'function') {
+        resolve(userIdleState || 'active');
+        return;
+      }
+      chrome.idle.queryState(IDLE_THRESHOLD_SEC, (state) => {
+        if (chrome.runtime && chrome.runtime.lastError) {
+          resolve(userIdleState || 'active');
+          return;
+        }
+        userIdleState = state || 'active';
+        resolve(userIdleState);
+      });
+    } catch {
+      resolve(userIdleState || 'active');
+    }
+  });
+}
 
 function getTodayDateString() {
   const d = new Date();
@@ -368,82 +408,112 @@ function commitLiveSessionDelta(force) {
   }
 
   const mins = Math.max(1, Math.round(uncheckpointedSec / 60));
-  const shouldStoreStandalone = force || !agentOnline || liveSession.mode === 'reading';
-  let created = null;
-  if (shouldStoreStandalone) {
-    created = enqueueExtensionPendingLog({
-      title: liveSession.title,
-      category: liveSession.category,
-      durationMinutes: mins,
-      chars: liveSession.chars || 0,
-      words: liveSession.words || 0,
-      pages: liveSession.pages || 0,
-      browser: liveSession.browser || 'chrome',
-      site: liveSession.site || '',
-      url: liveSession.url || '',
-      thumbnailUrl: liveSession.thumbnailUrl || '',
-    });
-  }
+  const created = enqueueExtensionPendingLog({
+    title: liveSession.title,
+    category: liveSession.category,
+    durationMinutes: mins,
+    chars: liveSession.chars || 0,
+    words: liveSession.words || 0,
+    pages: liveSession.pages || 0,
+    browser: liveSession.browser || 'chrome',
+    site: liveSession.site || '',
+    url: liveSession.url || '',
+    thumbnailUrl: liveSession.thumbnailUrl || '',
+  });
   liveSession.checkpointedSeconds = liveSession.activeSeconds;
   return created;
 }
 
-async function syncAgentMediaState(winningSnap) {
-  const payload = winningSnap
-    ? {
-        tabId: winningSnap.tabId,
-        playing: winningSnap.playing,
-        active: winningSnap.active,
-        mode: winningSnap.mode,
-        title: formatSessionTitle(winningSnap),
-        rawTitle: winningSnap.title,
-        url: winningSnap.url,
-        thumbnailUrl: winningSnap.thumbnailUrl || '',
-        site: winningSnap.site,
-        browser: winningSnap.browser,
-        category: winningSnap.category,
-        chars: liveSession ? liveSession.chars : winningSnap.chars,
-        words: liveSession ? liveSession.words : winningSnap.words,
-        pages: liveSession ? liveSession.pages : winningSnap.pages,
-        episode: winningSnap.episode,
-        chapter: winningSnap.chapter,
-        activeSeconds: liveSession ? liveSession.activeSeconds : 0,
-        time: winningSnap.currentTime,
-        duration: winningSnap.duration,
-        ts: Date.now(),
-      }
-    : {
-        playing: false,
-        active: false,
-        mode: 'idle',
-        title: '',
-        url: '',
-        ts: Date.now(),
-      };
+async function pollAnkiReviewSnapshot(now) {
+  if (settings.autoAnkiReview === false || userIdleState !== 'active') {
+    ankiActiveSnapshot = null;
+    ankiActiveSnapshotAt = 0;
+    return null;
+  }
 
-  const res = await localRequest(AGENT_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
-  if (res.ok) {
-    agentOnline = true;
-    agentLastOkAt = Date.now();
-  } else if (Date.now() - agentLastOkAt > 20000) {
-    agentOnline = false;
+  if (now < ankiNextPollAt) {
+    if (ankiActiveSnapshot && now - ankiActiveSnapshotAt <= 20000) {
+      return { ...ankiActiveSnapshot, updatedAt: now };
+    }
+    return null;
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 2500);
+  try {
+    const res = await fetch(ANKI_CONNECT_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'guiCurrentCard', version: 6 }),
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      throw new Error('anki-http-error');
+    }
+    const json = await res.json();
+    ankiBackoffMs = 15000;
+    ankiNextPollAt = now + 15000;
+    const card = json && !json.error ? json.result : null;
+    if (card && typeof card === 'object') {
+      const topDeck = String(card.deckName || 'Review').split('::')[0].trim() || 'Review';
+      ankiActiveSnapshot = {
+        tabId: -1,
+        url: '',
+        thumbnailUrl: '',
+        title: `Anki: ${topDeck}`,
+        browser: 'anki',
+        site: 'anki',
+        category: 'study',
+        mode: 'anki',
+        playing: false,
+        active: true,
+        chars: 0,
+        words: 0,
+        pages: 0,
+        episode: null,
+        chapter: null,
+        updatedAt: now,
+      };
+      ankiActiveSnapshotAt = now;
+      return ankiActiveSnapshot;
+    }
+    ankiActiveSnapshot = null;
+    ankiActiveSnapshotAt = 0;
+    return null;
+  } catch {
+    // Anki Desktop tertutup / AnkiConnect offline — backoff hening tanpa spam log
+    ankiBackoffMs = Math.min(60000, ankiBackoffMs * 2);
+    ankiNextPollAt = now + ankiBackoffMs;
+    ankiActiveSnapshot = null;
+    ankiActiveSnapshotAt = 0;
+    return null;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
 async function runTicker() {
   await ensureStorageLoaded();
   const now = Date.now();
+  const idleState = await queryIdleState();
   for (const rec of tabStates.values()) {
     checkBettermelonProgress(rec, now);
   }
-  const winner = await selectWinningTabSnapshot();
+
+  let winner = await selectWinningTabSnapshot();
+  if (winner) {
+    if (idleState === 'locked') {
+      winner = null;
+    } else if (idleState === 'idle' && !(winner.mode === 'video' && winner.playing)) {
+      winner = null;
+    }
+  } else if (idleState === 'active') {
+    winner = await pollAnkiReviewSnapshot(now);
+  }
 
   if (winner) {
-    const formattedTitle = formatSessionTitle(winner);
+    const formattedTitle =
+      winner.mode === 'anki' ? winner.title : formatSessionTitle(winner);
     const sameSession =
       liveSession &&
       liveSession.tabId === winner.tabId &&
@@ -507,14 +577,14 @@ async function runTicker() {
     liveSession.active = false;
     liveSession.playing = false;
     const staleMs = now - (liveSession.updatedAt || liveSession.lastTickAt || now);
-    if (staleMs > 120000) {
+    const staleLimit = idleState === 'active' ? 120000 : 60000;
+    if (staleMs > staleLimit) {
       commitLiveSessionDelta(true);
       liveSession = null;
     }
   }
 
   await persistLiveAndPending();
-  await syncAgentMediaState(winner);
 }
 
 setInterval(() => {
@@ -640,7 +710,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         pendingCount: pendingLogs.length,
         pendingEpisodeCount: pendingEpisodeMarks.length,
         settings,
-        agentOnline,
       });
     })();
     return true;
@@ -798,17 +867,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       await persistLiveAndPending();
       sendResponse({ ok: true, settings });
     })();
-    return true;
-  }
-
-  if (message.type === 'philia-media-state') {
-    localRequest(AGENT_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(message.payload || {}),
-    })
-      .then((res) => sendResponse({ ok: res.ok }))
-      .catch(() => sendResponse({ ok: false }));
     return true;
   }
 

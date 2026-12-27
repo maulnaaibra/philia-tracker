@@ -1,4 +1,4 @@
-import { bridgeFetch } from './localBridge';
+import { bridgeFetch, hasPhiliaExtension } from './localBridge';
 
 export const DEFAULT_ANKI_URL = 'http://127.0.0.1:8765';
 const ANKI_SETTINGS_KEY = 'immersiontrack_anki_settings_v1';
@@ -109,6 +109,29 @@ async function postJson<T>(
     'Content-Type': 'application/json',
     ...(extraHeaders ?? {}),
   };
+
+  // Untuk URL loopback (127.0.0.1 / localhost), prioritaskan jembatan Ekstensi Philia
+  // agar bebas hambatan CORS / Local Network Access di Chrome 141+.
+  if (isLoopbackAnkiUrl(url) && (await hasPhiliaExtension())) {
+    const bridged = await bridgeFetch(
+      url,
+      { method: 'POST', headers, body },
+      timeoutMs + 3000
+    );
+    if (bridged && bridged.ok) {
+      if (bridged.status && bridged.status >= 400) {
+        const error = new Error(`HTTP ${bridged.status}`) as Error & {
+          status?: number;
+        };
+        error.status = bridged.status;
+        throw error;
+      }
+      if (bridged.text) {
+        return JSON.parse(bridged.text) as T;
+      }
+    }
+  }
+
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -127,8 +150,7 @@ async function postJson<T>(
     }
     return (await res.json()) as T;
   } catch (directErr) {
-    // Browser bisa memblokir akses ke 127.0.0.1 (Local Network Access).
-    // Ekstensi Philia punya izin host, jadi dipakai sebagai jalur cadangan.
+    // Fallback via ekstensi Philia bila fetch langsung diblokir browser.
     const bridged = await bridgeFetch(
       url,
       { method: 'POST', headers, body },

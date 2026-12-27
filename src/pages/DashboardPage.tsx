@@ -42,14 +42,11 @@ import {
   subscribeAppearanceChanges,
   toggleDarkThemeMode,
 } from '../lib/appearance';
-import { supabase, SUPABASE_ANON_KEY, SUPABASE_URL } from '../lib/supabase';
+import { supabase } from '../lib/supabase';
 import { sanitizeLogTags } from '../lib/tags';
 import {
-  ensureTrackerDevice,
   fetchCloudPendingSessions,
   markCloudSessionImported,
-  pushCloudConfigToAgent,
-  savePairedConfig,
   type CloudTrackerSession,
 } from '../lib/trackerCloud';
 import { getCatalogMediaDestinations } from '../lib/mediaLinks';
@@ -96,21 +93,8 @@ import {
 } from '../lib/demoData';
 import { UserAvatar } from '../components/UserAvatar';
 import {
-  ackCompanionSessions,
-  claimCompanionSessions,
-  fetchCompanionStatus,
-  flushCompanionSession,
-  loadCompanionSettings,
-  releaseCompanionClaim,
-  saveCompanionSettings,
-  type CompanionSettings,
-  type CompanionStatus,
-  type PendingTrackedSession,
-} from '../lib/companionClient';
-import {
   ackExtensionEpisodes,
   ackExtensionLogs,
-  bridgeFetch,
   claimExtensionEpisodes,
   claimExtensionLogs,
   flushExtensionLiveSession,
@@ -156,7 +140,6 @@ import {
   getLanguageLevels,
   type JlptLevelSetting,
 } from '../utils/stats';
-import { LiveStopwatch } from '../components/LiveStopwatch';
 import { LiveSessionCard } from '../components/LiveSessionCard';
 const PhiliaWrappedSection = lazy(() =>
   import('../components/PhiliaWrappedSection').then((m) => ({
@@ -401,14 +384,6 @@ export const DashboardPage: React.FC = () => {
   const [ankiLeaderboard, setAnkiLeaderboard] = useState<
     AnkiLeaderboardEntry[]
   >([]);
-  const [ankiLive, setAnkiLive] = useState<{
-    ok: boolean;
-    available: boolean;
-    active: boolean;
-    reviewsToday: number;
-    activeMinutes: number;
-    lastAnswerAt: string | null;
-  } | null>(null);
   const [loadingLeaderboard, setLoadingLeaderboard] = useState(true);
   const [leaderboardView, setLeaderboardView] = useState<
     'immersion' | 'astra' | 'combined' | 'reading' | 'anki'
@@ -539,22 +514,13 @@ export const DashboardPage: React.FC = () => {
     };
   }, [inspectedMemberId, user?.id, communityMembers]);
 
-  const [companionSettings, setCompanionSettings] = useState<CompanionSettings>(
-    loadCompanionSettings
-  );
-  const [companionStatus, setCompanionStatus] = useState<CompanionStatus | null>(
-    null
-  );
-  const [companionChecking, setCompanionChecking] = useState(false);
   const [extensionState, setExtensionState] =
     useState<ExtensionLiveState | null>(null);
-  const importedPendingIdsRef = useRef<Set<string>>(new Set());
   const importedExtIdsRef = useRef<Set<string>>(new Set());
   const importedEpisodeMarkIdsRef = useRef<Set<string>>(new Set());
   const isSyncingExtensionRef = useRef(false);
   const isSyncingEpisodesRef = useRef(false);
   const logsLoadedRef = useRef(false);
-  const isPollingCompanionRef = useRef(false);
   const ankiSyncInFlightRef = useRef(false);
 
   const [resumeRequest, setResumeRequest] = useState<{
@@ -915,304 +881,8 @@ export const DashboardPage: React.FC = () => {
       );
   }, [user, syncPhiliaReaderOutbox]);
 
-  const importPendingSessions = useCallback(
-    async (
-      sessions: PendingTrackedSession[],
-      notify = false,
-      claimId?: string | null
-    ) => {
-      if (!user || sessions.length === 0) {
-        if (claimId) {
-          void releaseCompanionClaim(companionSettings.url, claimId).catch(() => {});
-        }
-        return;
-      }
-
-      const JUNK_TITLE =
-        /^(profiles?|anki\s*-?\s*profiles?|anki\s*settings|settings|preferences)$/i;
-
-      const freshSessions = sessions.filter(
-        (s) =>
-          !importedPendingIdsRef.current.has(s.id) &&
-          !JUNK_TITLE.test((s.title || '').trim()) &&
-          (s.duration_minutes ?? 0) >= 1
-      );
-      if (freshSessions.length === 0) {
-        if (claimId) {
-          void releaseCompanionClaim(companionSettings.url, claimId).catch(() => {});
-        }
-        return;
-      }
-
-      freshSessions.forEach((s) => importedPendingIdsRef.current.add(s.id));
-
-      const ackedIds: string[] = [];
-      let anyInsertedOrUpdated = false;
-
-      for (const s of freshSessions) {
-        const isAnkiAutoTrack =
-          s.category === 'study' && s.title.toLowerCase().includes('anki');
-        const hasTodayAnkiConnectSync = logsRef.current.some(
-          (l) =>
-            l.logged_date === s.logged_date &&
-            l.category === 'study' &&
-            (l.notes ?? '').startsWith('AnkiConnect sync')
-        );
-
-        // If today's Anki is already synced accurately via AnkiConnect, ack & skip auto-tracked Anki chunks
-        if (isAnkiAutoTrack && hasTodayAnkiConnectSync) {
-          ackedIds.push(s.id);
-          continue;
-        }
-
-        const safeDuration = Math.min(
-          60,
-          Math.max(1, Math.round(Number(s.duration_minutes || 0)))
-        );
-
-        const existingAutoLog = logsRef.current.find(
-          (l) =>
-            l.logged_date === s.logged_date &&
-            l.category === s.category &&
-            l.title === s.title &&
-            (l.notes ?? '').startsWith('Auto-tracked')
-        );
-
-        if (existingAutoLog) {
-          const nextDuration = existingAutoLog.duration_minutes + safeDuration;
-          const addedChars = Math.max(
-            0,
-            Math.round(Number(s.characters_read ?? 0))
-          );
-          const updatePayload: {
-            duration_minutes: number;
-            characters_read?: number;
-          } = { duration_minutes: nextDuration };
-          if (addedChars > 0) {
-            updatePayload.characters_read =
-              (existingAutoLog.characters_read ?? 0) + addedChars;
-          }
-
-          let { data, error } = await supabase
-            .from('immersion_logs')
-            .update(updatePayload)
-            .eq('id', existingAutoLog.id)
-            .select()
-            .single();
-
-          if (error && error.message.toLowerCase().includes('characters_read')) {
-            const retry = await supabase
-              .from('immersion_logs')
-              .update({ duration_minutes: nextDuration })
-              .eq('id', existingAutoLog.id)
-              .select()
-              .single();
-            data = retry.data;
-            error = retry.error;
-          }
-
-          if (error) {
-            importedPendingIdsRef.current.delete(s.id);
-            continue;
-          }
-          ackedIds.push(s.id);
-          if (data) {
-            const updatedRow = data as ImmersionLog;
-            logsRef.current = logsRef.current.map((l) =>
-              l.id === updatedRow.id ? updatedRow : l
-            );
-            setLogs((prev) =>
-              prev.map((l) => (l.id === updatedRow.id ? updatedRow : l))
-            );
-            anyInsertedOrUpdated = true;
-          }
-        } else {
-          const addedChars = Math.max(
-            0,
-            Math.round(Number(s.characters_read ?? 0))
-          );
-          const baseInsert = {
-            user_id: user.id,
-            title: s.title,
-            category: s.category,
-            duration_minutes: safeDuration,
-            cards_mined: s.cards_mined,
-            notes: s.notes,
-            logged_date: s.logged_date,
-          };
-          const fullInsert: typeof baseInsert & { characters_read?: number } =
-            addedChars > 0
-              ? { ...baseInsert, characters_read: addedChars }
-              : baseInsert;
-
-          let { data, error } = await supabase
-            .from('immersion_logs')
-            .insert([fullInsert])
-            .select()
-            .single();
-
-          if (error && error.message.toLowerCase().includes('characters_read')) {
-            const retry = await supabase
-              .from('immersion_logs')
-              .insert(baseInsert)
-              .select()
-              .single();
-            data = retry.data;
-            error = retry.error;
-          }
-
-          if (error) {
-            importedPendingIdsRef.current.delete(s.id);
-            continue;
-          }
-          ackedIds.push(s.id);
-          if (data) {
-            const insertedRow = data as ImmersionLog;
-            logsRef.current = [insertedRow, ...logsRef.current];
-            setLogs((prev) => [insertedRow, ...prev]);
-            anyInsertedOrUpdated = true;
-          }
-        }
-      }
-
-      if (ackedIds.length > 0) {
-        try {
-          await ackCompanionSessions(
-            companionSettings.url,
-            ackedIds,
-            claimId
-          );
-        } catch {
-          // ignore ack failure
-        }
-      } else if (claimId) {
-        try {
-          await releaseCompanionClaim(companionSettings.url, claimId);
-        } catch {
-          // ignore release failure
-        }
-      }
-
-      if (!anyInsertedOrUpdated) return;
-
-      if (notify) {
-        if (freshSessions.length === 1) {
-          toast.success(
-            `Auto-logged dari PC: ${freshSessions[0].title} (+${freshSessions[0].duration_minutes}m)`
-          );
-        } else {
-          toast.success(
-            `${freshSessions.length} sesi dari PC berhasil disinkronkan!`
-          );
-        }
-      }
-    },
-    [user, companionSettings.url]
-  );
-
-  const companionOnlineRef = useRef(false);
-  const activeTabRef = useRef<DashboardTab>(activeTab);
-  activeTabRef.current = activeTab;
-
-  // Live stats Anki langsung dari AnkiConnect via agent (poll 5 detik).
-  useEffect(() => {
-    if (activeTab !== 'leaderboard' || leaderboardView !== 'anki') return;
-    if (!companionStatus?.ok) return;
-    const base = companionSettings.url.trim().replace(/\/+$/, '');
-    if (!base) return;
-    let alive = true;
-    const load = async () => {
-      try {
-        let json: {
-          ok: boolean;
-          available: boolean;
-          active: boolean;
-          reviewsToday: number;
-          activeMinutes: number;
-          lastAnswerAt: string | null;
-        } | null = null;
-
-        try {
-          const res = await fetch(`${base}/anki-live`, { cache: 'no-store' });
-          if (res.ok) {
-            json = (await res.json()) as typeof json;
-          }
-        } catch {
-          // fallback via extension bridge for Chrome local network restrictions
-        }
-
-        if (!json) {
-          const bridged = await bridgeFetch(`${base}/anki-live`, undefined, 4000);
-          if (bridged?.ok && bridged.text) {
-            json = JSON.parse(bridged.text) as typeof json;
-          }
-        }
-
-        if (alive && json) {
-          setAnkiLive((prev) => (isSameSnapshot(prev, json) ? prev : json));
-        }
-      } catch {
-        // agent offline
-      }
-    };
-    void load();
-    const timer = window.setInterval(() => {
-      if (
-        document.visibilityState === 'hidden' ||
-        document.documentElement.dataset.readerOpen === 'true'
-      ) {
-        return;
-      }
-      void load();
-    }, 5000);
-    return () => {
-      alive = false;
-      window.clearInterval(timer);
-    };
-  }, [activeTab, leaderboardView, companionStatus?.ok, companionSettings.url]);
-
-  const pollCompanion = useCallback(async () => {
-    if (isPollingCompanionRef.current) return;
-    isPollingCompanionRef.current = true;
-    try {
-      const status = await fetchCompanionStatus(companionSettings.url);
-      companionOnlineRef.current = Boolean(status?.ok);
-      setCompanionStatus((prev) =>
-        isSameSnapshot(prev, status) ? prev : status
-      );
-      if (
-        status?.ok &&
-        companionSettings.autoSync &&
-        logsLoadedRef.current &&
-        status.pendingCount > 0
-      ) {
-        const claimed = await claimCompanionSessions(companionSettings.url);
-        if (claimed && claimed.ok && claimed.sessions.length > 0) {
-          await importPendingSessions(
-            claimed.sessions,
-            false,
-            claimed.claimId
-          );
-        } else if (claimed === null && status.pending.length > 0) {
-          // Legacy v2.0 fallback when /claim is unavailable
-          await importPendingSessions(status.pending, false, null);
-        }
-        const updated = await fetchCompanionStatus(companionSettings.url);
-        if (updated) {
-          companionOnlineRef.current = Boolean(updated.ok);
-          setCompanionStatus((prev) =>
-            isSameSnapshot(prev, updated) ? prev : updated
-          );
-        }
-      }
-    } finally {
-      isPollingCompanionRef.current = false;
-    }
-  }, [companionSettings.url, companionSettings.autoSync, importPendingSessions]);
-
-  // === Sinkron sesi dari PC lewat Supabase (jalan di HP juga) ===
+  // === Sinkron sesi cloud lewat Supabase (jalan di HP juga) ===
   const importedCloudIdsRef = useRef<Set<string>>(new Set());
-  const cloudPairedRef = useRef(false);
 
   const importCloudSessions = useCallback(
     async (rows: CloudTrackerSession[]) => {
@@ -1307,39 +977,7 @@ export const DashboardPage: React.FC = () => {
     [user]
   );
 
-  // Pasangkan agent PC ke cloud sekali, lalu agent kirim sesi langsung ke Supabase.
-  useEffect(() => {
-    if (!user || !companionStatus?.ok) return;
-    if (cloudPairedRef.current) return;
-    cloudPairedRef.current = true;
-    void (async () => {
-      try {
-        const deviceName = companionStatus.deviceName || 'PC';
-        const device = await ensureTrackerDevice(deviceName);
-        if (!device) {
-          cloudPairedRef.current = false;
-          return;
-        }
-        const config = {
-          url: SUPABASE_URL,
-          anonKey: SUPABASE_ANON_KEY,
-          token: device.token,
-        };
-        const ok = await pushCloudConfigToAgent(companionSettings.url, config);
-        if (ok) savePairedConfig(config);
-        else cloudPairedRef.current = false;
-      } catch {
-        cloudPairedRef.current = false;
-      }
-    })();
-  }, [
-    user,
-    companionStatus?.ok,
-    companionStatus?.deviceName,
-    companionSettings.url,
-  ]);
-
-  // Tarik sesi pending dari Supabase (tetap jalan walau agent di PC lain).
+  // Tarik sesi pending dari Supabase.
   useEffect(() => {
     if (!user) return;
     let alive = true;
@@ -1364,53 +1002,6 @@ export const DashboardPage: React.FC = () => {
       window.clearInterval(timer);
     };
   }, [user, importCloudSessions]);
-
-
-  useEffect(() => {
-    if (!user) return;
-    let active = true;
-    let timerId: ReturnType<typeof setTimeout> | null = null;
-
-    const getPollIntervalMs = () => {
-      if (companionOnlineRef.current) return 2500;
-      return activeTabRef.current === 'devices'
-        ? 4000
-        : activeTabRef.current === 'leaderboard'
-          ? 5000
-          : 8000;
-    };
-
-    const scheduleNext = () => {
-      if (!active) return;
-      timerId = setTimeout(async () => {
-        if (!active) return;
-        const hidden =
-          typeof document !== 'undefined' &&
-          document.visibilityState !== 'visible';
-        if (!hidden) {
-          await pollCompanion();
-        }
-        scheduleNext();
-      }, getPollIntervalMs());
-    };
-
-    void pollCompanion().finally(() => {
-      scheduleNext();
-    });
-
-    const onVisibilityChange = () => {
-      if (document.visibilityState === 'visible') {
-        void pollCompanion();
-      }
-    };
-    document.addEventListener('visibilitychange', onVisibilityChange);
-
-    return () => {
-      active = false;
-      if (timerId !== null) clearTimeout(timerId);
-      document.removeEventListener('visibilitychange', onVisibilityChange);
-    };
-  }, [user, pollCompanion]);
 
   // === Sinkronisasi langsung Ekstensi Browser v2.0 (standalone video/manga/reading) ===
   const syncExtensionLogs = useCallback(async () => {
@@ -1683,11 +1274,6 @@ export const DashboardPage: React.FC = () => {
     }
   }, [syncExtensionLogs]);
 
-  const handleFlushCompanion = useCallback(async () => {
-    await flushCompanionSession(companionSettings.url);
-    await pollCompanion();
-  }, [companionSettings.url, pollCompanion]);
-
   const handleResumeSession = useCallback((log: ImmersionLog) => {
     setResumeRequest({
       title: log.title,
@@ -1796,23 +1382,6 @@ export const DashboardPage: React.FC = () => {
 
     return () => clearTimeout(timer);
   }, [user, searchParams, setSearchParams, refreshProfile, activeTab]);
-
-  const handleManualRefreshCompanion = async () => {
-    setCompanionChecking(true);
-    try {
-      await pollCompanion();
-    } finally {
-      setCompanionChecking(false);
-    }
-  };
-
-  const updateCompanionSettings = (patch: Partial<CompanionSettings>) => {
-    setCompanionSettings((prev) => {
-      const next = { ...prev, ...patch };
-      saveCompanionSettings(next);
-      return next;
-    });
-  };
 
   const openNewLogModal = (opts?: {
     duration?: number;
@@ -2201,12 +1770,10 @@ export const DashboardPage: React.FC = () => {
 
       ankiSyncInFlightRef.current = true;
       try {
-        const proxyUrl = companionStatus?.ok ? companionSettings.url : undefined;
         const ankiStats = await fetchAnkiTodayStats(
           settings.url,
           settings,
-          settings.secondsPerReview,
-          proxyUrl
+          settings.secondsPerReview
         );
         if (ankiStats.reviewsToday > 0 || ankiStats.newCardsToday > 0) {
           await handleSyncAnkiToday({
@@ -2243,7 +1810,7 @@ export const DashboardPage: React.FC = () => {
       clearInterval(timer);
       window.removeEventListener('Philia Tracker:anki-settings', onSettingsChanged);
     };
-  }, [user, companionStatus?.ok, companionSettings.url, handleSyncAnkiToday]);
+  }, [user, handleSyncAnkiToday]);
 
   const handleDeleteLog = async (id: string) => {
     const { error } = await supabase
@@ -2293,7 +1860,7 @@ export const DashboardPage: React.FC = () => {
     toast.success('Target dihapus');
   };
 
-  const companionConnected = Boolean(companionStatus?.ok);
+  const companionConnected = Boolean(extensionState?.ok);
 
   const renderDeltaBadge = (pct: number | null) => {
     if (pct === null) {
@@ -2682,9 +2249,8 @@ export const DashboardPage: React.FC = () => {
                 extensionLive={
                   extensionState?.ok ? extensionState.liveSession : null
                 }
-                companionStatus={companionStatus}
+                companionStatus={null}
                 onFlushExtension={handleFlushExtension}
-                onFlushCompanion={handleFlushCompanion}
                 onOpenTexthooker={() => setActiveTab('texthooker')}
                 onOpenDevices={() => setActiveTab('devices')}
                 resumeRequest={resumeRequest}
@@ -3017,18 +2583,6 @@ export const DashboardPage: React.FC = () => {
               />
             </div>
 
-            <div className="animate-fade-up delay-3">
-              <LiveStopwatch
-                companionUrl={companionSettings.url}
-                companionStatus={companionStatus}
-                onRefreshCompanion={handleManualRefreshCompanion}
-                onImportPending={(items, notify) =>
-                  importPendingSessions(items, notify ?? true)
-                }
-                onOpenDevicesTab={() => setActiveTab('devices')}
-              />
-            </div>
-
             {stats.recentMedia.length > 0 && (
               <div className="space-y-3 animate-fade-up delay-4">
                 <div>
@@ -3340,50 +2894,10 @@ export const DashboardPage: React.FC = () => {
                   </span>
                 </div>
 
-                {ankiLive && (
-                  <div
-                    className={`rounded-xl border p-3 flex items-center gap-3 flex-wrap ${
-                      ankiLive.active
-                        ? 'bg-emerald-50 border-emerald-200'
-                        : 'bg-slate-50 border-slate-200'
-                    }`}
-                  >
-                    <span className="relative flex w-2.5 h-2.5">
-                      {ankiLive.active && (
-                        <span className="absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75 animate-ping" />
-                      )}
-                      <span
-                        className={`relative inline-flex rounded-full w-2.5 h-2.5 ${
-                          ankiLive.active ? 'bg-emerald-600' : 'bg-slate-400'
-                        }`}
-                      />
-                    </span>
-                    <span className="text-xs font-extrabold text-slate-900">
-                      Live Anki (kamu)
-                    </span>
-                    <span className="text-xs text-slate-700">
-                      {ankiLive.reviewsToday.toLocaleString('id-ID')} review hari
-                      ini
-                    </span>
-                    <span className="text-xs text-slate-500">
-                      · {ankiLive.activeMinutes} menit aktif
-                    </span>
-                    <span
-                      className={`ml-auto text-[10px] font-bold px-2 py-0.5 rounded ${
-                        ankiLive.active
-                          ? 'bg-emerald-600 text-white'
-                          : 'bg-slate-200 text-slate-600'
-                      }`}
-                    >
-                      {ankiLive.active ? 'sedang review' : 'idle'}
-                    </span>
-                  </div>
-                )}
-
                 {ankiLeaderboard.length === 0 ? (
                   <div className="p-6 text-center text-xs text-slate-500 bg-slate-50 rounded-xl border border-slate-200/70">
                     Belum ada data Anki. Catat sesi Study dengan kartu atau
-                    biarkan agent merekam Anki.
+                    aktifkan sinkronisasi AnkiConnect.
                   </div>
                 ) : (
                   <div className="space-y-2">
@@ -3932,19 +3446,7 @@ export const DashboardPage: React.FC = () => {
           </div>
         ) : activeTab === 'devices' ? (
           <div key="tab-devices" className="animate-tab-in">
-            <DevicesSection
-              companionUrl={companionSettings.url}
-              onChangeCompanionUrl={(url) => updateCompanionSettings({ url })}
-              companionAutoSync={companionSettings.autoSync}
-              onToggleCompanionAutoSync={(autoSync) =>
-                updateCompanionSettings({ autoSync })
-              }
-              companionStatus={companionStatus}
-              companionChecking={companionChecking}
-              onRefreshCompanion={handleManualRefreshCompanion}
-              onImportPending={(items) => importPendingSessions(items, false)}
-              onSyncAnkiToday={handleSyncAnkiToday}
-            />
+            <DevicesSection onSyncAnkiToday={handleSyncAnkiToday} />
           </div>
         ) : (
           <div key="tab-activity" className="animate-tab-in">

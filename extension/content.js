@@ -7,7 +7,7 @@
  * 4) Top frame (halaman Philia): jembatan postMessage <-> service worker.
  */
 
-const EXT_VERSION = '2.2.0';
+const EXT_VERSION = '2.3.0';
 
 function detectBrowserName() {
   const ua = navigator.userAgent || '';

@@ -915,7 +915,7 @@ export const LiveSessionCard: React.FC<LiveSessionCardProps> = ({
 
       <p className="text-[11px] text-slate-500">
         Tekan <strong>Mulai</strong> saat mulai menonton/membaca, atau biarkan
-        Ekstensi Browser v2.0 &amp; Agent PC mendeteksi otomatis (video +
+        Ekstensi Browser v2.0 mendeteksi otomatis (video +
         karakter &amp; kata manga).
         {episodeAllowed && draftTitle.trim() && (
           <>
