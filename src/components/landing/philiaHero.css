@@ -52,6 +52,8 @@
   will-change: transform, opacity;
   backface-visibility: hidden;
   contain: layout style paint;
+  mask-image: linear-gradient(to bottom, black 0%, black 82%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, black 0%, black 82%, transparent 100%);
 }
 
 .ph-text {

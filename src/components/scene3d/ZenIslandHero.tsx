@@ -101,18 +101,48 @@ export function ZenIslandHero({
         aria-label="Tur Interaktif Philia Tracker"
         className="relative w-full h-[450vh]"
       >
-        <div className="sticky top-0 h-screen w-full overflow-hidden bg-[radial-gradient(circle_at_60%_55%,#14284a,#07111c_68%)]">
-          {/* Layer WebGL full-bleed opaque tanpa bingkai kartu */}
-          <SceneErrorBoundary>
-            <Suspense fallback={<SceneFallback variant="loading" />}>
-              <ZenIslandScene
-                trackRef={trackRef}
-                calloutElRef={calloutElRef}
-                onZoneChange={setZone}
-                onCalloutChange={handleCalloutChange}
-              />
-            </Suspense>
-          </SceneErrorBoundary>
+        <div className="sticky top-0 h-screen w-full overflow-hidden bg-[#07111c]">
+          {/* Ambient glow Sky Blue tipis di tengah pulau — memudar habis sebelum tepi atas/bawah */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-0"
+            style={{
+              background:
+                'radial-gradient(circle at 60% 55%, rgba(56, 189, 248, 0.10) 0%, rgba(14, 165, 233, 0.04) 36%, transparent 66%)',
+            }}
+          />
+
+          {/* Layer WebGL transparan dengan fade vertikal halus agar menyatu mulus ke Hero & section bawah */}
+          <div
+            className="absolute inset-0 z-0"
+            style={{
+              maskImage:
+                'linear-gradient(to bottom, transparent 0%, black 15%, black 85%, transparent 100%)',
+              WebkitMaskImage:
+                'linear-gradient(to bottom, transparent 0%, black 15%, black 85%, transparent 100%)',
+            }}
+          >
+            <SceneErrorBoundary>
+              <Suspense fallback={<SceneFallback variant="loading" />}>
+                <ZenIslandScene
+                  trackRef={trackRef}
+                  calloutElRef={calloutElRef}
+                  onZoneChange={setZone}
+                  onCalloutChange={handleCalloutChange}
+                />
+              </Suspense>
+            </SceneErrorBoundary>
+          </div>
+
+          {/* Edge-blend tipis atas & bawah agar transisi Hero ↔ Tur 3D ↔ Marquee tanpa garis potong */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-0 h-24 z-[6] bg-gradient-to-b from-[#07111c] to-transparent"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-24 z-[6] bg-gradient-to-t from-[#07111c] to-transparent"
+          />
 
           {/* Gradien tipis untuk keterbacaan teks (tanpa backdrop-filter blur) */}
           <div

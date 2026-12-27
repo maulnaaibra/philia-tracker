@@ -645,22 +645,23 @@ export const LandingPage: React.FC = () => {
         )}
       </header>
 
-      {/* 1. Modern Dark Navy Editorial Hero */}
-      <EditorialHero
-        isCloudLoggedIn={isCloudLoggedIn}
-        loginLabel={t('landing.login')}
-        onOpenDashboard={handleOpenDashboard}
-        onOpenAuth={() => {
-          setIsSignUp(false);
-          setShowAuthModal(true);
-        }}
-      />
+      {/* 1 & 2. Kanvas Utuh Deep Navy: Hero + Full-Screen Sticky Scrollytelling 3D Pulau Zen */}
+      <div className="relative w-full bg-[#07111c]">
+        <EditorialHero
+          isCloudLoggedIn={isCloudLoggedIn}
+          loginLabel={t('landing.login')}
+          onOpenDashboard={handleOpenDashboard}
+          onOpenAuth={() => {
+            setIsSignUp(false);
+            setShowAuthModal(true);
+          }}
+        />
 
-      {/* 2. Full-Screen Sticky Scrollytelling 3D Pulau Zen */}
-      <ZenIslandHero
-        ctaLabel={t('landing.cta')}
-        onOpenDashboard={handleOpenDashboard}
-      />
+        <ZenIslandHero
+          ctaLabel={t('landing.cta')}
+          onOpenDashboard={handleOpenDashboard}
+        />
+      </div>
 
       {/* 2. Subtle Dark Navy Kinetic Marquee */}
       <KineticMarquee />

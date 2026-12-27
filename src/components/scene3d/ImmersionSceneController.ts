@@ -168,24 +168,19 @@ export class ImmersionSceneController {
     const renderer = new THREE.WebGLRenderer({
       canvas: this.canvas,
       antialias: true,
-      alpha: false,
+      alpha: true,
       stencil: false,
       powerPreference: 'high-performance',
     });
     renderer.shadowMap.enabled = false;
+    renderer.setClearColor(0x000000, 0);
     this.renderer = renderer;
     const initW = this.container.clientWidth || window.innerWidth || 1280;
     this.dpr = Math.min(window.devicePixelRatio || 1, initW >= 1024 ? 1.25 : 2);
     renderer.setPixelRatio(this.dpr);
 
-    // Bake latar radial gradient ke CanvasTexture agar swapchain opaque (cepat di Windows DWM).
-    this.scene.background = this.tex(256, 256, (g, w, h) => {
-      const grad = g.createRadialGradient(w * 0.6, h * 0.55, 8, w * 0.6, h * 0.55, 190);
-      grad.addColorStop(0, '#14284a');
-      grad.addColorStop(1, '#07111c');
-      g.fillStyle = grad;
-      g.fillRect(0, 0, w, h);
-    });
+    // Biarkan latar transparan agar bintang & pulau menyatu mulus di atas kanvas Deep Navy halaman.
+    this.scene.background = null;
 
     this.canvas.addEventListener(
       'webglcontextlost',
