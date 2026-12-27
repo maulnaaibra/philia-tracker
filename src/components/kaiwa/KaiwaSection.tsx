@@ -6,6 +6,7 @@ import {
   MicOff,
   Phone,
   PhoneOff,
+  RefreshCw,
   Send,
   Settings2,
   Sparkles,
@@ -93,6 +94,7 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
   const [inputText, setInputText] = useState('');
   const [interimText, setInterimText] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+  const [lastFailedText, setLastFailedText] = useState('');
 
   const [callActive, setCallActive] = useState(false);
   const [visualState, setVisualState] = useState<KaiwaVisualState>('idle');
@@ -225,24 +227,38 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
   );
 
   const handleSendText = useCallback(
-    async (rawText: string) => {
+    async (rawText: string, options?: { skipAppendUser?: boolean }) => {
       const text = rawText.trim();
       if (!text) return;
 
       setErrorMsg('');
+      setLastFailedText('');
       stopListening();
       stopSpeaking();
       abortRef.current?.abort();
 
-      const userTurn: KaiwaTurn = {
-        id: `usr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        role: 'user',
-        jp: text,
-        createdAt: Date.now(),
-      };
-      const nextHistory = [...turnsRef.current, userTurn];
-      setTurns(nextHistory);
-      setInputText('');
+      const skipAppendUser = Boolean(options?.skipAppendUser);
+      const currentTurns = turnsRef.current;
+      let historyForApi: KaiwaTurn[];
+
+      if (skipAppendUser) {
+        const lastTurn = currentTurns[currentTurns.length - 1];
+        historyForApi =
+          lastTurn && lastTurn.role === 'user' && lastTurn.jp === text
+            ? currentTurns.slice(0, -1)
+            : currentTurns;
+      } else {
+        historyForApi = currentTurns;
+        const userTurn: KaiwaTurn = {
+          id: `usr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          role: 'user',
+          jp: text,
+          createdAt: Date.now(),
+        };
+        setTurns((prev) => [...prev, userTurn]);
+        setInputText('');
+      }
+
       setInterimText('');
       setVisualState('thinking');
       setMood('thinking');
@@ -252,7 +268,7 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
 
       try {
         const replyTurn = await sendKaiwaTurn({
-          history: turnsRef.current,
+          history: historyForApi,
           userText: text,
           level,
           scenarioId,
@@ -279,9 +295,13 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
         }
       } catch (err) {
         if ((err as Error)?.name === 'AbortError') return;
-        const message =
+        const rawMessage =
           err instanceof Error ? err.message : 'Gagal terhubung ke AI.';
-        setErrorMsg(message);
+        const safeMessage = /Unexpected|JSON/i.test(rawMessage)
+          ? 'Respons AI sempat terpotong atau tidak sesuai format. Silakan klik Coba Lagi.'
+          : rawMessage;
+        setLastFailedText(text);
+        setErrorMsg(safeMessage);
         setVisualState('idle');
         setMood('calm');
         if (callActiveRef.current) {
@@ -415,6 +435,7 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
     setVisualState('idle');
     setMood('happy');
     setErrorMsg('');
+    setLastFailedText('');
     toast.success('Riwayat obrolan dibersihkan.');
   };
 
@@ -457,7 +478,7 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           {/* JLPT Level Pills */}
-          <div className="inline-flex items-center p-1 rounded-xl bg-slate-100 border border-slate-200">
+          <div className="inline-flex items-center p-1 rounded-xl bg-slate-100 dark:bg-white/[0.06] border border-slate-200 dark:border-white/15">
             {KAIWA_LEVELS.map((lv) => {
               const active = level === lv;
               return (
@@ -468,7 +489,7 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
                   className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
                     active
                       ? 'bg-sky-500 text-[#06131f]'
-                      : 'text-slate-600 hover:text-slate-900'
+                      : 'text-slate-700 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
                   {lv}
@@ -483,7 +504,7 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
             className={`px-3 py-2 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition ${
               showSettings
                 ? 'bg-sky-500/15 border-sky-400/40 text-sky-700 dark:text-sky-300'
-                : 'bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200'
+                : 'bg-slate-100 dark:bg-white/[0.07] border-slate-200 dark:border-white/15 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-white/[0.14]'
             }`}
           >
             <Settings2 className="w-3.5 h-3.5" />
@@ -632,9 +653,22 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
       )}
 
       {errorMsg && (
-        <div className="card-pro p-3 border border-rose-400/40 flex items-start gap-2.5 text-xs text-rose-400">
-          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-          <span className="flex-1">{errorMsg}</span>
+        <div className="card-pro p-3 border border-red-400/40 bg-red-500/10 flex flex-wrap items-center justify-between gap-2.5 text-xs text-red-600 dark:text-red-300">
+          <div className="flex items-start gap-2.5 flex-1 min-w-[200px]">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <span className="flex-1 leading-relaxed">{errorMsg}</span>
+          </div>
+          {lastFailedText && (
+            <button
+              type="button"
+              disabled={visualState === 'thinking'}
+              onClick={() => void handleSendText(lastFailedText, { skipAppendUser: true })}
+              className="px-3 py-1.5 rounded-lg border border-red-400/40 bg-red-500/15 hover:bg-red-500/25 disabled:opacity-50 text-xs font-bold text-red-700 dark:text-red-200 inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>Coba Lagi</span>
+            </button>
+          )}
         </div>
       )}
 
@@ -726,7 +760,7 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
                     className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition cursor-pointer ${
                       active
                         ? 'bg-sky-500/20 border-sky-400/50 text-sky-700 dark:text-sky-300'
-                        : 'bg-slate-100/70 border-slate-200/70 text-slate-600 hover:text-slate-900'
+                        : 'bg-slate-100/80 dark:bg-white/[0.07] border-slate-200 dark:border-white/15 text-slate-700 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/80 dark:hover:bg-white/[0.14]'
                     }`}
                   >
                     {sc.label}

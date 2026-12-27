@@ -218,7 +218,7 @@ function buildKaiwaSystemPrompt(
     `Skenario: ${scenario.label} (${scenario.jpLabel}) — ${scenario.context}`,
     `Level target pengguna: ${levelGuide[level]}`,
     'Aturan balasan:',
-    '1. Jawab HANYA dalam format JSON valid (tanpa markdown code fence, tanpa teks lain di luar JSON).',
+    '1. Kembalikan HANYA SATU objek JSON valid murni saja. Dilarang menulis markdown code fence (```), teks tambahan, catatan, atau objek JSON kedua sebelum maupun sesudah JSON tersebut.',
     '2. Kolom JSON wajib:',
     '   - "jp": 1–3 kalimat percakapan bahasa Jepang alami yang diucapkan langsung (cocok dibacakan TTS, jangan pakai emoji di sini).',
     '   - "reading": bacaan hiragana lengkap dari kolom "jp" (gunakan spasi antar frasa agar mudah dibaca).',
@@ -231,7 +231,7 @@ function buildKaiwaSystemPrompt(
   ].join('\n');
 }
 
-interface ParsedKaiwaJson {
+export interface ParsedKaiwaJson {
   jp: string;
   reading?: string;
   idText?: string;
@@ -239,45 +239,235 @@ interface ParsedKaiwaJson {
   mood: KaiwaMood;
 }
 
-function parseKaiwaReply(raw: string): ParsedKaiwaJson {
-  const cleaned = raw
+function stripOuterCodeFences(raw: string): string {
+  return raw
     .trim()
     .replace(/^```(?:json)?\s*/i, '')
     .replace(/\s*```$/i, '')
     .trim();
+}
 
-  const tryParse = (str: string): ParsedKaiwaJson | null => {
-    try {
-      const obj = JSON.parse(str) as Record<string, unknown>;
-      const jp = typeof obj.jp === 'string' ? obj.jp.trim() : '';
-      if (!jp) return null;
-      const moodRaw = typeof obj.mood === 'string' ? obj.mood.trim().toLowerCase() : 'calm';
-      const mood: KaiwaMood = VALID_MOODS.has(moodRaw as KaiwaMood)
-        ? (moodRaw as KaiwaMood)
-        : 'calm';
-      return {
-        jp,
-        reading: typeof obj.reading === 'string' ? obj.reading.trim() : undefined,
-        idText: typeof obj.id === 'string' ? obj.id.trim() : undefined,
-        tip: typeof obj.tip === 'string' && obj.tip.trim() ? obj.tip.trim() : undefined,
-        mood,
-      };
-    } catch {
-      return null;
+export function extractFirstJsonObject(raw: string): string | null {
+  const cleaned = stripOuterCodeFences(raw);
+  const start = cleaned.indexOf('{');
+  if (start < 0) return null;
+
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+
+  for (let i = start; i < cleaned.length; i += 1) {
+    const ch = cleaned[i];
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === '\\') {
+        escaped = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      continue;
     }
-  };
-
-  const direct = tryParse(cleaned);
-  if (direct) return direct;
-
-  const firstBrace = cleaned.indexOf('{');
-  const lastBrace = cleaned.lastIndexOf('}');
-  if (firstBrace >= 0 && lastBrace > firstBrace) {
-    const sliced = tryParse(cleaned.slice(firstBrace, lastBrace + 1));
-    if (sliced) return sliced;
+    if (ch === '"') {
+      inString = true;
+    } else if (ch === '{') {
+      depth += 1;
+    } else if (ch === '}') {
+      depth -= 1;
+      if (depth === 0) {
+        return cleaned.slice(start, i + 1);
+      }
+    }
   }
 
-  return { jp: cleaned, mood: 'calm' };
+  return null;
+}
+
+export function extractAllTopLevelJsonObjects(raw: string): string[] {
+  const cleaned = stripOuterCodeFences(raw);
+  const objects: string[] = [];
+  let i = 0;
+
+  while (i < cleaned.length) {
+    const start = cleaned.indexOf('{', i);
+    if (start < 0) break;
+
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+    let end = -1;
+
+    for (let j = start; j < cleaned.length; j += 1) {
+      const ch = cleaned[j];
+      if (inString) {
+        if (escaped) {
+          escaped = false;
+        } else if (ch === '\\') {
+          escaped = true;
+        } else if (ch === '"') {
+          inString = false;
+        }
+        continue;
+      }
+      if (ch === '"') {
+        inString = true;
+      } else if (ch === '{') {
+        depth += 1;
+      } else if (ch === '}') {
+        depth -= 1;
+        if (depth === 0) {
+          end = j;
+          break;
+        }
+      }
+    }
+
+    if (end < 0) break;
+    objects.push(cleaned.slice(start, end + 1));
+    i = end + 1;
+  }
+
+  return objects;
+}
+
+function extractMessageContentText(content: unknown): string {
+  if (typeof content === 'string') return content;
+  if (Array.isArray(content)) {
+    return content
+      .map((part) => {
+        if (typeof part === 'string') return part;
+        if (part && typeof part === 'object' && typeof (part as { text?: unknown }).text === 'string') {
+          return (part as { text: string }).text;
+        }
+        return '';
+      })
+      .join('');
+  }
+  return '';
+}
+
+export function extractOpenAiEnvelopeContent(rawBody: string): string {
+  const trimmed = rawBody.trim();
+  if (!trimmed) return '';
+
+  // 1. Handle SSE streaming responses line-by-line
+  if (/^data:\s*/m.test(trimmed)) {
+    const lines = trimmed.split(/\r?\n/);
+    let sseContent = '';
+    let sseError = '';
+
+    for (const line of lines) {
+      const t = line.trim();
+      if (!t.startsWith('data:')) continue;
+      const payload = t.slice(5).trim();
+      if (!payload || payload === '[DONE]') continue;
+
+      const jsonStr = extractFirstJsonObject(payload);
+      if (!jsonStr) continue;
+      try {
+        const obj = JSON.parse(jsonStr) as {
+          error?: { message?: string };
+          choices?: Array<{
+            delta?: { content?: unknown };
+            message?: { content?: unknown };
+          }>;
+        };
+        if (obj.error?.message && !sseError) {
+          sseError = obj.error.message;
+        }
+        const deltaText = extractMessageContentText(obj.choices?.[0]?.delta?.content);
+        const messageText = extractMessageContentText(obj.choices?.[0]?.message?.content);
+        sseContent += deltaText || messageText;
+      } catch {
+        // Ignore malformed/partial SSE frame
+      }
+    }
+
+    if (sseContent.trim()) return sseContent;
+    if (sseError) throw new KaiwaApiError(sseError);
+  }
+
+  // 2. Handle single or concatenated top-level JSON envelopes (e.g. {...}{...} at byte 884)
+  const objects = extractAllTopLevelJsonObjects(trimmed);
+  if (objects.length > 0) {
+    let deltaAccum = '';
+    let apiErrorMsg = '';
+
+    for (const jsonStr of objects) {
+      try {
+        const obj = JSON.parse(jsonStr) as {
+          error?: { message?: string };
+          choices?: Array<{
+            delta?: { content?: unknown };
+            message?: { content?: unknown };
+          }>;
+        };
+        if (obj.error?.message && !apiErrorMsg) {
+          apiErrorMsg = obj.error.message;
+        }
+        const fullMsg = extractMessageContentText(obj.choices?.[0]?.message?.content);
+        if (fullMsg.trim()) {
+          return fullMsg;
+        }
+        const delta = extractMessageContentText(obj.choices?.[0]?.delta?.content);
+        if (delta) {
+          deltaAccum += delta;
+        }
+      } catch {
+        // Skip invalid trailing/corrupt chunk
+      }
+    }
+
+    if (deltaAccum.trim()) return deltaAccum;
+    if (apiErrorMsg) throw new KaiwaApiError(apiErrorMsg);
+  }
+
+  // 3. Safe plain-text fallback (exclude HTML error pages or broken OpenAI envelopes)
+  if (
+    !/^<!doctype|^<html/i.test(trimmed) &&
+    !trimmed.startsWith('{"id":') &&
+    !trimmed.startsWith('{"object":')
+  ) {
+    return trimmed;
+  }
+
+  return '';
+}
+
+export function parseKaiwaReply(raw: string): ParsedKaiwaJson {
+  const cleaned = stripOuterCodeFences(raw);
+  const firstObj = extractFirstJsonObject(cleaned);
+
+  if (firstObj) {
+    try {
+      const obj = JSON.parse(firstObj) as Record<string, unknown>;
+      const jpRaw =
+        typeof obj.jp === 'string'
+          ? obj.jp
+          : typeof obj.japanese === 'string'
+            ? obj.japanese
+            : '';
+      const jp = jpRaw.trim();
+      if (jp) {
+        const moodRaw = typeof obj.mood === 'string' ? obj.mood.trim().toLowerCase() : 'calm';
+        const mood: KaiwaMood = VALID_MOODS.has(moodRaw as KaiwaMood)
+          ? (moodRaw as KaiwaMood)
+          : 'calm';
+        return {
+          jp,
+          reading: typeof obj.reading === 'string' ? obj.reading.trim() : undefined,
+          idText: typeof obj.id === 'string' ? obj.id.trim() : undefined,
+          tip: typeof obj.tip === 'string' && obj.tip.trim() ? obj.tip.trim() : undefined,
+          mood,
+        };
+      }
+    } catch {
+      // Fall through to plain-text fallback
+    }
+  }
+
+  const fallbackText = cleaned.replace(/```(?:json)?/gi, '').trim();
+  return { jp: fallbackText, mood: 'calm' };
 }
 
 export class KaiwaApiError extends Error {
@@ -291,8 +481,23 @@ export class KaiwaApiError extends Error {
 
 async function readErrorText(res: Response): Promise<string> {
   try {
-    const data = (await res.json()) as { error?: { message?: string }; message?: string };
-    return data?.error?.message || data?.message || '';
+    const raw = await res.text();
+    const jsonStr = extractFirstJsonObject(raw);
+    if (jsonStr) {
+      try {
+        const data = JSON.parse(jsonStr) as { error?: { message?: string }; message?: string };
+        if (data?.error?.message || data?.message) {
+          return data.error?.message || data.message || '';
+        }
+      } catch {
+        // ignore JSON error parsing failure
+      }
+    }
+    const trimmed = raw.trim();
+    if (trimmed && !/^<!doctype|^<html/i.test(trimmed) && trimmed.length <= 240) {
+      return trimmed;
+    }
+    return '';
   } catch {
     return '';
   }
@@ -353,7 +558,7 @@ export async function sendKaiwaTurn(params: SendKaiwaTurnParams): Promise<KaiwaT
           contents,
           generationConfig: {
             temperature: 0.7,
-            maxOutputTokens: 600,
+            maxOutputTokens: 800,
             responseMimeType: 'application/json',
           },
         }),
@@ -363,10 +568,19 @@ export async function sendKaiwaTurn(params: SendKaiwaTurnParams): Promise<KaiwaT
       const detail = await readErrorText(res);
       throw new KaiwaApiError(detail || `Gemini error (HTTP ${res.status}).`, res.status);
     }
-    const data = (await res.json()) as {
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-    };
-    rawReply = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? '';
+    const rawBody = await res.text();
+    const jsonStr = extractFirstJsonObject(rawBody);
+    if (!jsonStr) {
+      throw new KaiwaApiError('Respons AI Gemini tidak terbaca. Silakan coba lagi.');
+    }
+    try {
+      const data = JSON.parse(jsonStr) as {
+        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+      };
+      rawReply = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? '';
+    } catch {
+      throw new KaiwaApiError('Respons AI Gemini tidak terbaca. Silakan coba lagi.');
+    }
   } else {
     const isRelay = provider === 'relay';
     const endpoint = isRelay ? READER_AI_RELAY_URL : `${preset.baseUrl}/chat/completions`;
@@ -401,7 +615,7 @@ export async function sendKaiwaTurn(params: SendKaiwaTurnParams): Promise<KaiwaT
         model: chosenModel,
         messages,
         temperature: 0.7,
-        max_tokens: 700,
+        max_tokens: 900,
         ...(isRelay ? { reasoning_effort: 'none' } : {}),
       }),
     });
@@ -423,14 +637,18 @@ export async function sendKaiwaTurn(params: SendKaiwaTurnParams): Promise<KaiwaT
       throw new KaiwaApiError(detail || `Gagal menghubungi AI (HTTP ${res.status}).`, res.status);
     }
 
-    const data = (await res.json()) as {
-      choices?: Array<{ message?: { content?: string } }>;
-    };
-    rawReply = data.choices?.[0]?.message?.content ?? '';
+    try {
+      const rawBody = await res.text();
+      rawReply = extractOpenAiEnvelopeContent(rawBody);
+    } catch (err) {
+      if (err instanceof KaiwaApiError) throw err;
+      if ((err as Error)?.name === 'AbortError') throw err;
+      throw new KaiwaApiError('Respons AI sempat terpotong atau tidak sesuai format. Silakan klik Coba Lagi.');
+    }
   }
 
   if (!rawReply.trim()) {
-    throw new KaiwaApiError('AI tidak mengembalikan jawaban. Coba kirim ulang.');
+    throw new KaiwaApiError('AI mengembalikan respons kosong atau tidak lengkap. Silakan klik Coba Lagi.');
   }
 
   const parsed = parseKaiwaReply(rawReply);
