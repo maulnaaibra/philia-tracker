@@ -429,6 +429,18 @@ export const SettingsPage: React.FC = () => {
           </section>
         )}
 
+        {/* 5b. Discord Rich Presence (Philia Reader — Tanpa Token) */}
+        <section className="db-settings-section space-y-1.5">
+          <h2 className="db-section-title">Discord Rich Presence (Philia Reader)</h2>
+          <p className="db-muted leading-relaxed">
+            Status membaca live Philia Reader di Discord berjalan aman tanpa Discord User Token
+            melalui ekstensi browser Philia atau PreMiD (folder{' '}
+            <code className="font-mono">premid/Philia Reader/</code>). Metadata judul novel, bab,
+            dan status baca otomatis dibagikan secara lokal di browser saat kamu membuka novel di
+            Library.
+          </p>
+        </section>
+
         {/* 6. Akun terhubung */}
         <section className="db-settings-section">
           <LinkedAccountsSection />

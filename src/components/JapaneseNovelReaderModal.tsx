@@ -247,6 +247,11 @@ import {
   type VocabDictionaryMap,
 } from '../lib/vocabTrackerStore';
 import { sanitizeBookHtml } from '../lib/sanitizeHtml';
+import {
+  clearReaderPresence,
+  publishReaderPresence,
+  sanitizeHttpsCoverUrl,
+} from '../lib/readerPresenceBridge';
 
 export interface NovelReaderTarget {
   storageKey: string;
@@ -1547,6 +1552,66 @@ export const JapaneseNovelReaderModal: React.FC<
     }),
     []
   );
+  const [presencePaused, setPresencePaused] = useState<boolean>(
+    () => typeof document !== 'undefined' && document.hidden
+  );
+  const presenceStartTsRef = useRef<number>(Date.now());
+  useEffect(() => {
+    const sync = () => {
+      const snap = getLiveStatsSnapshot();
+      const paused = Boolean(
+        snap.isSessionPaused || snap.isUserIdle || document.hidden
+      );
+      setPresencePaused((prev) => (prev === paused ? prev : paused));
+    };
+    sync();
+    const unsub = subscribeLiveStats(sync);
+    document.addEventListener('visibilitychange', sync);
+    return () => {
+      unsub();
+      document.removeEventListener('visibilitychange', sync);
+    };
+  }, [subscribeLiveStats, getLiveStatsSnapshot]);
+  useEffect(() => {
+    if (!book || loadingBook) return;
+    const totalChapters = Math.max(0, book.chapters.length);
+    const chapter =
+      totalChapters > 0
+        ? Math.min(totalChapters, Math.max(1, book.currentChapter + 1))
+        : 1;
+    const state: 'reading' | 'paused' = presencePaused ? 'paused' : 'reading';
+    if (state === 'reading') {
+      presenceStartTsRef.current =
+        Date.now() - Math.max(0, Math.floor(sessionActiveSecRef.current)) * 1000;
+    }
+    const coverUrl = sanitizeHttpsCoverUrl(
+      target.coverUrl || book.coverDataUrl || null
+    );
+    publishReaderPresence({
+      active: true,
+      title: (book.title || target.title || 'Philia Reader').trim(),
+      chapter,
+      totalChapters,
+      state,
+      ...(state === 'reading'
+        ? { startTimestamp: presenceStartTsRef.current }
+        : {}),
+      ...(coverUrl ? { coverUrl } : {}),
+    });
+  }, [
+    book,
+    loadingBook,
+    book?.title,
+    book?.currentChapter,
+    book?.chapters.length,
+    book?.coverDataUrl,
+    target.title,
+    target.coverUrl,
+    presencePaused,
+  ]);
+  useEffect(() => () => {
+    clearReaderPresence();
+  }, []);
   const [selectedSentence, setSelectedSentence] = useState('');
   const [selectedContextParagraph, setSelectedContextParagraph] = useState('');
   const selectionClearTimerRef = useRef<number | null>(null);
@@ -3577,6 +3642,7 @@ export const JapaneseNovelReaderModal: React.FC<
   }, [notifyLiveStats, flushPendingPrefsAndZoom]);
 
   const handleCloseReader = useCallback(async () => {
+    clearReaderPresence();
     flushTrackerRef.current('final');
     flushPendingPrefsAndZoom();
     if (progressTimerRef.current) {

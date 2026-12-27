@@ -37,6 +37,54 @@ const DEFAULT_SETTINGS = {
   autoAnkiReview: true,
 };
 
+const READER_PRESENCE_STORAGE_KEY = 'philia_reader_presence_v1';
+let readerPresence = { active: false, updatedAt: 0, tabId: null };
+
+function sanitizeReaderPresence(raw, tabId) {
+  if (!raw || typeof raw !== 'object' || raw.active !== true) {
+    return { active: false, updatedAt: Date.now(), tabId: null };
+  }
+  const next = {
+    active: true,
+    title:
+      typeof raw.title === 'string' && raw.title.trim()
+        ? raw.title.trim().slice(0, 128)
+        : 'Philia Reader',
+    state: raw.state === 'paused' ? 'paused' : 'reading',
+    updatedAt: Date.now(),
+    tabId: typeof tabId === 'number' ? tabId : null,
+  };
+  if (
+    typeof raw.chapter === 'number' &&
+    Number.isFinite(raw.chapter) &&
+    raw.chapter > 0
+  ) {
+    next.chapter = Math.floor(raw.chapter);
+  }
+  if (
+    typeof raw.totalChapters === 'number' &&
+    Number.isFinite(raw.totalChapters) &&
+    raw.totalChapters > 0
+  ) {
+    next.totalChapters = Math.floor(raw.totalChapters);
+  }
+  if (
+    next.state === 'reading' &&
+    typeof raw.startTimestamp === 'number' &&
+    Number.isFinite(raw.startTimestamp) &&
+    raw.startTimestamp > 0
+  ) {
+    next.startTimestamp = Math.floor(raw.startTimestamp);
+  }
+  if (
+    typeof raw.coverUrl === 'string' &&
+    raw.coverUrl.trim().startsWith('https://')
+  ) {
+    next.coverUrl = raw.coverUrl.trim();
+  }
+  return next;
+}
+
 const tabStates = new Map();
 let settings = { ...DEFAULT_SETTINGS };
 let liveSession = null;
@@ -801,6 +849,16 @@ setInterval(() => {
 
 chrome.tabs.onRemoved.addListener((tabId) => {
   tabStates.delete(tabId);
+  if (readerPresence && readerPresence.tabId === tabId) {
+    readerPresence = { active: false, updatedAt: Date.now(), tabId: null };
+    try {
+      chrome.storage.local
+        .set({ [READER_PRESENCE_STORAGE_KEY]: readerPresence })
+        .catch(() => {});
+    } catch {
+      // ignore storage error
+    }
+  }
   if (liveSession && liveSession.tabId === tabId) {
     void (async () => {
       await ensureStorageLoaded();
@@ -1125,6 +1183,40 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       options.body = message.body;
     }
     localRequest(String(message.url || ''), options, message.timeoutMs).then(sendResponse);
+    return true;
+  }
+
+  if (message.type === 'philia-reader-presence-update') {
+    readerPresence = sanitizeReaderPresence(message.presence, senderTabId);
+    try {
+      chrome.storage.local
+        .set({ [READER_PRESENCE_STORAGE_KEY]: readerPresence })
+        .catch(() => {});
+    } catch {
+      // ignore storage error
+    }
+    sendResponse({ ok: true, presence: readerPresence });
+    return false;
+  }
+
+  if (message.type === 'philia-reader-presence-get') {
+    void (async () => {
+      if (readerPresence && readerPresence.updatedAt > 0) {
+        sendResponse({ ok: true, presence: readerPresence });
+        return;
+      }
+      try {
+        const res = await chrome.storage.local.get([READER_PRESENCE_STORAGE_KEY]);
+        const stored = res && res[READER_PRESENCE_STORAGE_KEY];
+        readerPresence = sanitizeReaderPresence(
+          stored,
+          stored && typeof stored.tabId === 'number' ? stored.tabId : null
+        );
+      } catch {
+        readerPresence = { active: false, updatedAt: 0, tabId: null };
+      }
+      sendResponse({ ok: true, presence: readerPresence });
+    })();
     return true;
   }
 

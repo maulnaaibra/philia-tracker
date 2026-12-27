@@ -25,6 +25,17 @@
       "js": ["content.js"],
       "run_at": "document_idle",
       "all_frames": true
+    },
+    {
+      "matches": [
+        "https://philiatracker.my.id/*",
+        "https://www.philiatracker.my.id/*",
+        "http://localhost:*/*",
+        "http://127.0.0.1:*/*"
+      ],
+      "js": ["presence-bridge.js"],
+      "run_at": "document_idle",
+      "all_frames": false
     }
   ],
   "action": {
