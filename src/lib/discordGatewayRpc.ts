@@ -1,7 +1,11 @@
 export const DISCORD_GATEWAY_URL = 'wss://gateway.discord.gg/?v=10&encoding=json';
-export const DISCORD_APP_ID = (import.meta.env.VITE_DISCORD_APP_ID || '').trim();
+export const DEFAULT_DISCORD_APP_ID = '1577000048607105204';
+export const DEFAULT_DISCORD_LOGO_ASSET_ID = '1586750966890234121';
+export const DISCORD_APP_ID = (
+  import.meta.env.VITE_DISCORD_APP_ID || DEFAULT_DISCORD_APP_ID
+).trim();
 export const DISCORD_LOGO_ASSET_ID = (
-  import.meta.env.VITE_DISCORD_LOGO_ASSET_ID || ''
+  import.meta.env.VITE_DISCORD_LOGO_ASSET_ID || DEFAULT_DISCORD_LOGO_ASSET_ID
 ).trim();
 export const DISCORD_GATEWAY_CONFIG_EVENT =
   'philia:discord-gateway-config-changed';
