@@ -856,10 +856,7 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
       return;
     }
     if (ankiAddingRef.current || ankiState === 'adding') return;
-    if (ankiState === 'duplicate' && !ankiConfig.allowDuplicate) {
-      toast('Kartu sudah ada di deck.', { icon: 'ℹ️' });
-      return;
-    }
+    const forceAllowDuplicate = ankiState === 'duplicate';
 
     ankiAddingRef.current = true;
     let settled = false;
@@ -881,13 +878,17 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
     }, 8000);
 
     try {
-      const result = await mineEntryToAnki(ankiConfig, {
-        entry: topEntry,
-        matchedText: lookup.result.matchedText,
-        sentence: lookup.contextSentence,
-        sourceTitle: lookup.sourceTitle,
-        pictureSrc: lookup.pictureSrc,
-      });
+      const result = await mineEntryToAnki(
+        ankiConfig,
+        {
+          entry: topEntry,
+          matchedText: lookup.result.matchedText,
+          sentence: lookup.contextSentence,
+          sourceTitle: lookup.sourceTitle,
+          pictureSrc: lookup.pictureSrc,
+        },
+        { forceAllowDuplicate }
+      );
       if (settled) return;
       settled = true;
       setAnkiStatusMap((prev) => ({
@@ -1427,12 +1428,14 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
               onClick={() => void handleMineToAnki()}
               title={
                 ankiState === 'duplicate' && !ankiConfig?.allowDuplicate
-                  ? 'Kartu sudah ada di deck'
+                  ? `Kata sudah ada di deck ${ankiConfig?.deckName || 'tujuan'} — klik untuk tetap menambahkan`
                   : ankiState === 'added'
                     ? 'Berhasil ditambahkan ke Anki'
-                    : ankiState === 'offline'
-                      ? 'Anki Desktop belum terhubung (klik untuk coba/cek pengaturan)'
-                      : 'Tambang kata ini ke Anki (Shift+A)'
+                    : ankiState === 'error'
+                      ? ankiError || 'Gagal menambahkan ke Anki — klik untuk coba lagi'
+                      : ankiState === 'offline'
+                        ? 'Anki Desktop belum terhubung (klik untuk coba/cek pengaturan)'
+                        : 'Tambang kata ini ke Anki (Shift+A)'
               }
               aria-label="Tambang kata ke Anki"
               className={`philia-dict-anki-btn ${
@@ -1453,6 +1456,8 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
                 <Check className="w-3 h-3" />
               ) : ankiState === 'duplicate' && !ankiConfig?.allowDuplicate ? (
                 <AlertCircle className="w-3 h-3" />
+              ) : ankiState === 'error' ? (
+                <AlertCircle className="w-3 h-3" />
               ) : (
                 <Plus className="w-3 h-3" />
               )}
@@ -1461,7 +1466,9 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
                   ? 'Anki'
                   : ankiState === 'duplicate' && !ankiConfig?.allowDuplicate
                     ? 'Ada'
-                    : 'Anki'}
+                    : ankiState === 'error'
+                      ? 'Gagal'
+                      : 'Anki'}
               </span>
             </button>
           )}

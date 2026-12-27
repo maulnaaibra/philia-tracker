@@ -455,13 +455,36 @@ export const ReaderAnkiPanel: React.FC<ReaderAnkiPanelProps> = ({
           />
         </label>
 
+        <div className="p-2.5 rounded-xl border border-current/12 bg-white/[0.03] flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="text-[11px] font-bold leading-tight">
+              Izinkan kartu duplikat (Allow Duplicates)
+            </div>
+            <p className={`text-[10px] leading-snug mt-0.5 ${themeStyle.mutedText}`}>
+              Default OFF menampilkan penanda ! Ada jika kata sudah ada di deck tujuan (tetap bisa diklik untuk menambah kartu baru).
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={config.allowDuplicate}
+            onClick={() => update({ allowDuplicate: !config.allowDuplicate })}
+            className={`relative w-9 h-5 rounded-full border transition shrink-0 cursor-pointer ${
+              config.allowDuplicate
+                ? 'bg-sky-500 border-sky-400'
+                : 'bg-current/15 border-current/20'
+            }`}
+          >
+            <span
+              className={`block w-3.5 h-3.5 rounded-full bg-white shadow transition-transform ${
+                config.allowDuplicate ? 'translate-x-4' : 'translate-x-0.5'
+              }`}
+            />
+          </button>
+        </div>
+
         <div className="flex flex-wrap gap-1.5 pt-0.5">
           {[
-            {
-              key: 'allowDuplicate' as const,
-              label: 'Izinkan Duplikat',
-              checked: config.allowDuplicate,
-            },
             {
               key: 'includeAudio' as const,
               label: 'Audio {audio}',

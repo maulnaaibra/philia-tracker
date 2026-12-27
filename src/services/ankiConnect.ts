@@ -984,12 +984,17 @@ export async function checkCanAddAnkiNote(
   payload: AnkiMinePayload,
   signal?: AbortSignal
 ): Promise<CanAddStatus> {
-  if (!config.enabled || !config.deckName || !config.modelName) {
+  if (!config.enabled || !config.deckName.trim() || !config.modelName.trim()) {
     return 'unconfigured';
   }
   const fields = renderAnkiNoteFields(config, payload);
-  const hasContent = Object.values(fields).some((v) => v.length > 0);
-  if (!hasContent) return 'unconfigured';
+  const firstFieldName = config.cachedFields[0] ?? Object.keys(fields)[0];
+  if (!firstFieldName || !(fields[firstFieldName] ?? '').trim()) {
+    return 'unconfigured';
+  }
+  if (config.allowDuplicate) {
+    return 'can-add';
+  }
 
   try {
     const res = await canAddNotes(
@@ -998,7 +1003,15 @@ export async function checkCanAddAnkiNote(
           deckName: config.deckName,
           modelName: config.modelName,
           fields,
-          options: { allowDuplicate: config.allowDuplicate },
+          options: {
+            allowDuplicate: false,
+            duplicateScope: 'deck',
+            duplicateScopeOptions: {
+              deckName: config.deckName,
+              checkChildren: false,
+              checkAllModels: false,
+            },
+          },
           tags: parseAnkiTags(config.tags),
         },
       ],
@@ -1009,6 +1022,9 @@ export async function checkCanAddAnkiNote(
         signal,
       }
     );
+    if (!Array.isArray(res) || typeof res[0] !== 'boolean') {
+      return 'offline';
+    }
     return res[0] ? 'can-add' : 'duplicate';
   } catch {
     return 'offline';
@@ -1017,7 +1033,8 @@ export async function checkCanAddAnkiNote(
 
 export async function mineEntryToAnki(
   config: AnkiMiningConfig,
-  payload: AnkiMinePayload
+  payload: AnkiMinePayload,
+  opts?: { forceAllowDuplicate?: boolean }
 ): Promise<AnkiMineResult> {
   if (!config.deckName.trim()) {
     throw new AnkiConnectError('Pilih Deck tujuan terlebih dahulu di Pengaturan Anki.', 'API_ERROR');
@@ -1083,14 +1100,21 @@ export async function mineEntryToAnki(
     );
   }
 
+  const allowDuplicate = Boolean(opts?.forceAllowDuplicate || config.allowDuplicate);
+
   const noteId = await addNote(
     {
       deckName: config.deckName,
       modelName: config.modelName,
       fields,
       options: {
-        allowDuplicate: config.allowDuplicate,
+        allowDuplicate,
         duplicateScope: 'deck',
+        duplicateScopeOptions: {
+          deckName: config.deckName,
+          checkChildren: false,
+          checkAllModels: false,
+        },
       },
       tags: parseAnkiTags(config.tags),
     },
