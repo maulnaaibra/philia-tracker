@@ -124,6 +124,7 @@ export const MediaCover: React.FC<MediaCoverProps> = ({
           src={effectiveLogoSrc}
           alt={activeLogo.label || title}
           loading="lazy"
+          draggable={false}
           referrerPolicy="no-referrer"
           onError={() => {
             setLogoAttempt((prev) => {
@@ -153,6 +154,7 @@ export const MediaCover: React.FC<MediaCoverProps> = ({
         src={coverUrl}
         alt={title}
         loading="lazy"
+        draggable={false}
         referrerPolicy="no-referrer"
         onError={(e) => {
           if (e.currentTarget.src !== fallbackUrl) {

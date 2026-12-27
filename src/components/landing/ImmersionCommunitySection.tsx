@@ -77,13 +77,37 @@ function AnimatedHours({
 }
 
 function renderEditorialSplitTitle(raw: string): React.ReactNode {
-  const words = raw.trim().split(/\s+/);
-  if (words.length <= 1) return raw;
-  const last = words.pop()!;
+  const words = raw.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return null;
+  let charIdx = 0;
   return (
-    <>
-      {words.join(' ')} <em>{last}</em>
-    </>
+    <span aria-hidden="true">
+      {words.map((word, wIdx) => {
+        const isLast = words.length > 1 && wIdx === words.length - 1;
+        const letters = Array.from(word).map((ch, lIdx) => {
+          const idx = charIdx++;
+          return (
+            <span
+              key={`c-${wIdx}-${lIdx}`}
+              className="im-ch"
+              style={{ '--i': idx } as React.CSSProperties}
+            >
+              {ch}
+            </span>
+          );
+        });
+        return (
+          <React.Fragment key={`w-${wIdx}`}>
+            {isLast ? (
+              <em className="im-w">{letters}</em>
+            ) : (
+              <span className="im-w">{letters}</span>
+            )}
+            {wIdx < words.length - 1 ? ' ' : null}
+          </React.Fragment>
+        );
+      })}
+    </span>
   );
 }
 
@@ -193,6 +217,27 @@ export const ImmersionCommunitySection: React.FC<ImmersionCommunitySectionProps>
     rowRefs.current.forEach((el) => io.observe(el));
     return () => io.disconnect();
   }, [leaderboard, reduced]);
+
+  // Observe section headings for per-character reveal
+  useEffect(() => {
+    const root = sectionRef.current;
+    if (!root) return;
+    const headings = root.querySelectorAll<HTMLElement>('.im-h2');
+    if (reduced) {
+      headings.forEach((h) => h.classList.add('on'));
+      return;
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          entry.target.classList.toggle('on', entry.isIntersecting);
+        }
+      },
+      { rootMargin: '0px 0px -8% 0px' }
+    );
+    headings.forEach((h) => io.observe(h));
+    return () => io.disconnect();
+  }, [reduced]);
 
   // Observe activity carousel visibility (low threshold so it reliably triggers)
   useEffect(() => {
@@ -331,7 +376,9 @@ export const ImmersionCommunitySection: React.FC<ImmersionCommunitySectionProps>
       {/* Top Pelajar Aktif: Podium #2, #1, #3 */}
       <div className="im-view">
         <div className="im-eyebrow">{topLearnersLabel}</div>
-        <h2 className="im-h2">{renderEditorialSplitTitle(sectionTitle)}</h2>
+        <h2 className="im-h2" aria-label={sectionTitle}>
+          {renderEditorialSplitTitle(sectionTitle)}
+        </h2>
 
         {loadingCommunity && leaderboard.length === 0 ? (
           <div className="im-podium go mt-12">
@@ -467,8 +514,8 @@ export const ImmersionCommunitySection: React.FC<ImmersionCommunitySectionProps>
         style={{ paddingTop: 'clamp(40px, 6vw, 72px)' }}
       >
         <div className="im-eyebrow">{recentActivityLabel}</div>
-        <h2 className="im-h2">
-          Lagi pada <em>ngapain?</em>
+        <h2 className="im-h2" aria-label="Lagi pada ngapain?">
+          {renderEditorialSplitTitle('Lagi pada ngapain?')}
         </h2>
 
         {loadingCommunity && activityFeed.length === 0 ? (
@@ -488,6 +535,9 @@ export const ImmersionCommunitySection: React.FC<ImmersionCommunitySectionProps>
               className={`im-deck ${isDraggingDeck ? 'dragging' : ''}`}
               draggable={false}
               onDragStart={(e) => e.preventDefault()}
+              onMouseDown={(e) => {
+                if (e.button === 0) e.preventDefault();
+              }}
               onPointerEnter={(e) => {
                 if (e.pointerType === 'mouse') hoverRef.current = true;
               }}
@@ -513,6 +563,10 @@ export const ImmersionCommunitySection: React.FC<ImmersionCommunitySectionProps>
                 const ry = angle * 38;
                 const listening = isListeningAction(item.action);
 
+                const cardTransform = isCur
+                  ? 'translate3d(0px, 0px, 0px)'
+                  : `translate3d(${Math.round(tx)}px, ${Math.round(ty)}px, ${Math.round(tz)}px) rotateY(${ry.toFixed(1)}deg)`;
+
                 return (
                   <article
                     key={item.id}
@@ -526,7 +580,7 @@ export const ImmersionCommunitySection: React.FC<ImmersionCommunitySectionProps>
                       }
                     }}
                     style={{
-                      transform: `translate3d(${tx}px, ${ty}px, ${tz}px) rotateY(${ry}deg)`,
+                      transform: cardTransform,
                       opacity,
                       zIndex: Math.floor(100 - far * 10),
                       pointerEvents: far > 2.5 ? 'none' : 'auto',
@@ -613,7 +667,9 @@ export const ImmersionCommunitySection: React.FC<ImmersionCommunitySectionProps>
 
       {/* Bottom Join CTA */}
       <div className="im-join">
-        <h2 className="im-h2">{renderEditorialSplitTitle(ctaQuestion)}</h2>
+        <h2 className="im-h2" aria-label={ctaQuestion}>
+          {renderEditorialSplitTitle(ctaQuestion)}
+        </h2>
         <p>
           Buat akun gratis dengan Google atau email untuk menyimpan riwayat
           belajar, jam immersion, dan target harian di cloud.

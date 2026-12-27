@@ -53,6 +53,7 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
         <img
           src={normalizedUrl}
           alt={cleanName}
+          draggable={false}
           referrerPolicy="no-referrer"
           onError={() => setFailedSrc(normalizedUrl)}
           className={`relative z-[1] w-full h-full ${roundedClass} object-cover ${ringClass}`}

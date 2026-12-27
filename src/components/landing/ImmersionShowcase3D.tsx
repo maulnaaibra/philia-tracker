@@ -56,15 +56,72 @@ const CARD_COUNT = 32;
 const RING_COUNT = 14;
 const FOV = 40;
 const DUST_COUNT = 240;
-const CARD_W = 360;
-const CARD_H = 512;
+const CARD_W = 540;
+const CARD_H = 768;
 
 const PREFERRED_SECTIONS = ['Anime', 'Manga', 'Movies', 'Novels'];
+
+type HeadingSegment = {
+  text?: string;
+  em?: boolean;
+  br?: boolean;
+  noSpaceAfter?: boolean;
+};
+
+function renderSplitLines(segments: HeadingSegment[]): React.ReactNode {
+  let charIdx = 0;
+  const nodes: React.ReactNode[] = [];
+  segments.forEach((seg, sIdx) => {
+    if (seg.br) {
+      nodes.push(<br key={`br-${sIdx}`} />);
+      return;
+    }
+    const text = seg.text ?? '';
+    const words = text.split(' ').filter(Boolean);
+    words.forEach((word, wIdx) => {
+      const letters = Array.from(word).map((ch, lIdx) => {
+        const idx = charIdx++;
+        return (
+          <span
+            key={`c-${sIdx}-${wIdx}-${lIdx}`}
+            className="im-ch"
+            style={{ '--i': idx } as React.CSSProperties}
+          >
+            {ch}
+          </span>
+        );
+      });
+      nodes.push(
+        seg.em ? (
+          <em key={`w-${sIdx}-${wIdx}`} className="im-w">
+            {letters}
+          </em>
+        ) : (
+          <span key={`w-${sIdx}-${wIdx}`} className="im-w">
+            {letters}
+          </span>
+        )
+      );
+      if (wIdx < words.length - 1) {
+        nodes.push(' ');
+      }
+    });
+    const next = segments[sIdx + 1];
+    if (next && !next.br && !seg.noSpaceAfter) {
+      nodes.push(' ');
+    }
+  });
+  return <span aria-hidden="true">{nodes}</span>;
+}
 
 function toProxiedCoverUrl(rawUrl?: string): string {
   const clean = (rawUrl || '').trim();
   if (!clean || !/^https?:\/\//i.test(clean)) return '';
-  return `https://wsrv.nl/?url=${encodeURIComponent(clean)}&w=360&h=512&fit=cover&output=webp`;
+  return `https://wsrv.nl/?url=${encodeURIComponent(clean)}&w=540&h=768&fit=cover&output=webp&q=90`;
+}
+
+function upgradeAnilistLargeUrl(url: string): string {
+  return url.replace('/cover/medium/', '/cover/large/');
 }
 
 // 16 real SFW catalog items with verified s4.anilist.co covers across Anime, Manga, Movies, Novels
@@ -361,13 +418,15 @@ function paintImageToCanvas(slot: TextureSlot, img: HTMLImageElement): boolean {
     slot.ctx.save();
     slot.ctx.shadowBlur = 0;
     slot.ctx.globalAlpha = 1;
+    slot.ctx.imageSmoothingEnabled = true;
+    slot.ctx.imageSmoothingQuality = 'high';
     slot.ctx.drawImage(img, sx, sy, sw, sh, 0, 0, CARD_W, CARD_H);
     // Subtle dark scrim at bottom edge to match dark theme
-    const scrim = slot.ctx.createLinearGradient(0, CARD_H - 80, 0, CARD_H);
+    const scrim = slot.ctx.createLinearGradient(0, CARD_H - 120, 0, CARD_H);
     scrim.addColorStop(0, 'rgba(8, 17, 27, 0)');
     scrim.addColorStop(1, 'rgba(8, 17, 27, 0.55)');
     slot.ctx.fillStyle = scrim;
-    slot.ctx.fillRect(0, CARD_H - 80, CARD_W, 80);
+    slot.ctx.fillRect(0, CARD_H - 120, CARD_W, 120);
     slot.ctx.restore();
     slot.texture.needsUpdate = true;
     return true;
@@ -457,14 +516,21 @@ function loadVerifiedCardTexture(
     };
 
     // s4.anilist.co natively supports Access-Control-Allow-Origin directly (wsrv.nl blocks it).
+    // Upgrade /cover/medium/ -> /cover/large/ for crisp textures on desktop & retina displays.
     if (isAnilistHost(rawUrl)) {
-      loadWithCors(rawUrl, failOrReplace);
+      const largeUrl = upgradeAnilistLargeUrl(rawUrl);
+      if (largeUrl !== rawUrl) {
+        loadWithCors(largeUrl, () => loadWithCors(rawUrl, failOrReplace));
+      } else {
+        loadWithCors(rawUrl, failOrReplace);
+      }
     } else {
       const proxiedUrl = toProxiedCoverUrl(rawUrl);
-      loadWithCors(rawUrl, () => {
-        if (proxiedUrl) loadWithCors(proxiedUrl, failOrReplace);
-        else failOrReplace();
-      });
+      if (proxiedUrl) {
+        loadWithCors(proxiedUrl, () => loadWithCors(rawUrl, failOrReplace));
+      } else {
+        loadWithCors(rawUrl, failOrReplace);
+      }
     }
   };
 
@@ -700,14 +766,15 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
       cam.position.z = D;
       cam.updateProjectionMatrix();
       if (scene.fog instanceof THREE.Fog) {
-        scene.fog.near = D + 500;
-        scene.fog.far = D + 4600;
+        scene.fog.near = D + 1600;
+        scene.fog.far = D + 7500;
       }
     };
     window.addEventListener('resize', resize, { passive: true });
     resize();
 
     // Build 32 UNIQUE direct-CORS CanvasTextures with automatic reserve fail-swap
+    const maxAniso = Math.min(16, renderer.capabilities.getMaxAnisotropy() || 4);
     let initFinished = 0;
     let initLoadedOk = 0;
     const textureSlots: TextureSlot[] = Array.from({ length: CARD_COUNT }, () => {
@@ -716,8 +783,11 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
       canvas.height = CARD_H;
       const ctx = canvas.getContext('2d')!;
       const texture = new THREE.CanvasTexture(canvas);
-      texture.anisotropy = 4;
+      texture.anisotropy = maxAniso;
       texture.colorSpace = THREE.SRGBColorSpace;
+      texture.generateMipmaps = true;
+      texture.minFilter = THREE.LinearMipmapLinearFilter;
+      texture.magFilter = THREE.LinearFilter;
       const slot: TextureSlot = { canvas, ctx, texture, token: 0 };
       return slot;
     });
@@ -1208,8 +1278,11 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
         }}
       >
         <div className="im-txt im-word im-rv">
-          <h1>
-            Immersion<em>.</em>
+          <h1 aria-label="Immersion.">
+            {renderSplitLines([
+              { text: 'Immersion', noSpaceAfter: true },
+              { text: '.', em: true },
+            ])}
           </h1>
           <p>没入 ・ scroll untuk masuk</p>
         </div>
@@ -1223,10 +1296,12 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
         }}
       >
         <div className="im-txt im-rv">
-          <h2>
-            Ribuan cerita,
-            <br />
-            <em>satu pintu.</em>
+          <h2 aria-label="Ribuan cerita, satu pintu.">
+            {renderSplitLines([
+              { text: 'Ribuan cerita,' },
+              { br: true },
+              { text: 'satu pintu.', em: true },
+            ])}
           </h2>
         </div>
       </section>
@@ -1239,12 +1314,14 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
         }}
       >
         <div className="im-txt im-rv">
-          <h1>
-            Belajar Jepang
-            <br />
-            lewat yang
-            <br />
-            <em>kamu suka.</em>
+          <h1 aria-label="Belajar Jepang lewat yang kamu suka.">
+            {renderSplitLines([
+              { text: 'Belajar Jepang' },
+              { br: true },
+              { text: 'lewat yang' },
+              { br: true },
+              { text: 'kamu suka.', em: true },
+            ])}
           </h1>
           <p>
             {catalogTotal.toLocaleString('id-ID')}+ judul, dari yang paling mudah
@@ -1261,10 +1338,12 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
         }}
       >
         <div className="im-txt im-rv">
-          <h2>
-            Putar,
-            <br />
-            <em>temukan.</em>
+          <h2 aria-label="Putar, temukan.">
+            {renderSplitLines([
+              { text: 'Putar,' },
+              { br: true },
+              { text: 'temukan.', em: true },
+            ])}
           </h2>
         </div>
       </section>
@@ -1277,18 +1356,23 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
         }}
       >
         <div className="im-txt im-rv">
-          <h2>
-            Anime, manga,
-            <br />
-            <em>sampai podcast.</em>
+          <h2 aria-label="Anime, manga, sampai podcast.">
+            {renderSplitLines([
+              { text: 'Anime, manga,' },
+              { br: true },
+              { text: 'sampai podcast.', em: true },
+            ])}
           </h2>
         </div>
       </section>
 
       {/* 6. Landing grid where the first 8 3D covers dock */}
       <section id="im-catalog" ref={catalogSectionRef}>
-        <h2>
-          Pilih <em>cerita pertamamu.</em>
+        <h2 className="im-rv" aria-label="Pilih cerita pertamamu.">
+          {renderSplitLines([
+            { text: 'Pilih' },
+            { text: 'cerita pertamamu.', em: true },
+          ])}
         </h2>
         <p>Ketuk cover untuk melihat detailnya.</p>
 
@@ -1313,6 +1397,8 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
                   <img
                     src={item.coverImage}
                     alt={item.title}
+                    crossOrigin="anonymous"
+                    draggable={false}
                     loading="lazy"
                     decoding="async"
                     className="im-slot-img"
