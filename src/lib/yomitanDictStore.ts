@@ -3347,7 +3347,7 @@ export function extractSentenceAtOffset(
   const len = fullText.length;
   if (len === 0) return '';
   const idx = Math.max(0, Math.min(len - 1, startIdx));
-  const BOUNDARY_RE = /[。！？!?\n]/;
+  const BOUNDARY_RE = /[。！？!?\n｡」』]/;
   const CLOSING_RE = /[」』）》"'”’]/;
 
   let left = idx;

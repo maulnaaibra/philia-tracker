@@ -1,5 +1,5 @@
 import { bridgeAnkiConnect, hasPhiliaExtension } from '../lib/localBridge';
-import { resolvePhiliaWordAudioUrl } from '../lib/philiaAudio';
+import { fetchPhiliaAudioSources } from '../lib/philiaAudio';
 import type { DictLookupEntry } from '../lib/yomitanDictStore';
 
 export const DEFAULT_ANKI_CONNECT_URL = 'http://127.0.0.1:8765';
@@ -446,10 +446,11 @@ export function loadAnkiMiningConfig(): AnkiMiningConfig {
       apiKey: typeof parsed.apiKey === 'string' ? parsed.apiKey : '',
       deckName: typeof parsed.deckName === 'string' ? parsed.deckName : '',
       modelName: typeof parsed.modelName === 'string' ? parsed.modelName : '',
-      fieldMappings:
+      fieldMappings: sanitizeAnkiFieldMappings(
         parsed.fieldMappings && typeof parsed.fieldMappings === 'object'
           ? (parsed.fieldMappings as Record<string, string>)
-          : {},
+          : {}
+      ),
       cachedFields: Array.isArray(parsed.cachedFields)
         ? parsed.cachedFields.filter((f): f is string => typeof f === 'string')
         : [],
@@ -472,7 +473,11 @@ export function loadAnkiMiningConfig(): AnkiMiningConfig {
 
 export function saveAnkiMiningConfig(config: AnkiMiningConfig): void {
   try {
-    localStorage.setItem(ANKI_MINING_CONFIG_KEY, JSON.stringify(config));
+    const sanitized: AnkiMiningConfig = {
+      ...config,
+      fieldMappings: sanitizeAnkiFieldMappings(config.fieldMappings),
+    };
+    localStorage.setItem(ANKI_MINING_CONFIG_KEY, JSON.stringify(sanitized));
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent(ANKI_MINING_CONFIG_EVENT));
     }
@@ -654,6 +659,154 @@ export function formatGlossaryHtml(entry: DictLookupEntry): string {
   return `<div style="display:block; text-align:left; line-height:1.55;">${blocks.join('\n')}</div>`;
 }
 
+const SENTENCE_TERMINATOR_RE = /[。！？!?\n｡」』]/;
+const SENTENCE_CLOSER_RE = /[」』）》"'”’]/;
+
+export interface SentenceSegment {
+  start: number;
+  end: number;
+  text: string;
+}
+
+/**
+ * Memecah teks menjadi kalimat berdasarkan 。！？!? , baris baru, dan 」』.
+ * Tanda kutip penutup yang menempel langsung setelah terminator ikut ke kalimat itu.
+ */
+export function splitSentenceSegments(text: string): SentenceSegment[] {
+  const segs: SentenceSegment[] = [];
+  let start = 0;
+  let i = 0;
+  const push = (end: number) => {
+    const raw = text.slice(start, end);
+    const trimmed = raw.trim();
+    if (trimmed) {
+      const lead = raw.length - raw.trimStart().length;
+      segs.push({
+        start: start + lead,
+        end: start + lead + trimmed.length,
+        text: trimmed,
+      });
+    }
+  };
+  while (i < text.length) {
+    if (SENTENCE_TERMINATOR_RE.test(text[i])) {
+      let end = i + 1;
+      if (text[i] !== '\n') {
+        while (end < text.length && SENTENCE_CLOSER_RE.test(text[end])) end += 1;
+      }
+      push(end);
+      start = end;
+      i = end;
+      continue;
+    }
+    i += 1;
+  }
+  if (start < text.length) push(text.length);
+  return segs;
+}
+
+/** Ambil HANYA satu kalimat (yang memuat kata target) dari teks yang mungkin berisi beberapa kalimat. */
+export function clipSentenceToTarget(sentence: string, targets: string[]): string {
+  const clean = sentence.replace(/\r/g, '').trim();
+  if (!clean) return '';
+  const segs = splitSentenceSegments(clean);
+  if (segs.length <= 1) return clean.replace(/\s*\n\s*/g, ' ').trim();
+  for (const t of targets) {
+    const target = t.trim();
+    if (!target) continue;
+    const hit = segs.find((s) => s.text.includes(target));
+    if (hit) return hit.text;
+  }
+  return segs[0].text;
+}
+
+/**
+ * Selaraskan terjemahan kalimat ke satu kalimat aktif ketika teks asli terdiri
+ * dari beberapa kalimat (mis. "Bagaimana jika bus terakhir tidak datang? biru").
+ */
+export function clipTranslationToSentence(
+  translation: string,
+  rawSentence: string,
+  targets: string[]
+): string {
+  const cleanTrans = translation.replace(/\r/g, '').trim();
+  if (!cleanTrans) return '';
+  const srcSegs = splitSentenceSegments(rawSentence.replace(/\r/g, '').trim());
+  if (srcSegs.length <= 1) return cleanTrans.replace(/\s*\n\s*/g, ' ').trim();
+
+  let hitIdx = 0;
+  for (const t of targets) {
+    const target = t.trim();
+    if (!target) continue;
+    const idx = srcSegs.findIndex((s) => s.text.includes(target));
+    if (idx >= 0) {
+      hitIdx = idx;
+      break;
+    }
+  }
+
+  const transParts = cleanTrans
+    .split(/(?<=[.!?。！？])\s+|\n+/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (transParts.length > 1 && hitIdx < transParts.length) {
+    return transParts[hitIdx];
+  }
+  return cleanTrans.replace(/\s*\n\s*/g, ' ').trim();
+}
+
+/** Nama field Note Type yang bersifat flag/mode kartu (mis. audioCard, sentenceCard): harus kosong. */
+function compactFieldName(name: string): string {
+  return name.toLowerCase().replace(/[\s_-]+/g, '');
+}
+
+/**
+ * Membersihkan mapping field yang pasti salah:
+ *  - field flag `*Card` (audioCard/sentenceCard) -> kosong (non-kosong mengubah tipe kartu)
+ *  - field `sentenceAudio` -> kosong (di Senren dirender di slot fixed sempit 36px -> teks vertikal)
+ *  - field bernama audio/sound lain -> tidak boleh berisi teks (sentence/glossary/dll), hanya {audio}
+ *  - field duplikat `sentenceFurigana`/`example` -> dikosongkan bila `sentence` sudah terisi
+ */
+export function sanitizeAnkiFieldMappings(
+  mappings: Record<string, string>
+): Record<string, string> {
+  const out: Record<string, string> = { ...mappings };
+  for (const [name, tpl] of Object.entries(out)) {
+    if (!tpl) continue;
+    const compact = compactFieldName(name);
+    if (/card$/.test(compact)) {
+      out[name] = '';
+      continue;
+    }
+    if (/sentence.*(audio|sound)|(audio|sound).*sentence/.test(compact)) {
+      out[name] = '';
+      continue;
+    }
+    if (/(audio|sound|voice|suara)/.test(compact)) {
+      out[name] = tpl.replace(/\{(?!audio\})[a-z-]+\}/g, '').trim();
+    }
+  }
+
+  const hasPrimarySentence = Object.entries(out).some(
+    ([name, tpl]) =>
+      compactFieldName(name) === 'sentence' &&
+      /\{sentence(-bold)?\}/.test(tpl)
+  );
+  if (hasPrimarySentence) {
+    for (const [name, tpl] of Object.entries(out)) {
+      const compact = compactFieldName(name);
+      if (
+        (compact === 'sentencefurigana' || compact === 'example') &&
+        /\{sentence(-bold)?\}/.test(tpl)
+      ) {
+        out[name] = tpl.replace(/\{sentence(-bold)?\}/g, '').trim();
+      }
+    }
+  }
+
+  return out;
+}
+
 export function formatSentenceBoldHtml(sentence: string, targetWord: string): string {
   const s = sentence.trim();
   if (!s) return '';
@@ -687,6 +840,23 @@ export function autoMapAnkiFields(fieldNames: string[]): Record<string, string> 
     const f = field.trim();
     const lower = f.toLowerCase();
     const compact = lower.replace(/[\s_-]+/g, '');
+
+    // Field flag/mode kartu & field non-konten: jangan pernah diisi otomatis.
+    if (
+      /card$/.test(compact) ||
+      compact === 'sentencefurigana' ||
+      /^(selectiontext|notes?|hint|misc.*|dictionarypreference|wallpaper|freqsort|frequenc.*|pitch.*)$/.test(
+        compact
+      )
+    ) {
+      mapping[field] = '';
+      continue;
+    }
+    // Audio kalimat tidak tersedia: jangan isi dengan teks kalimat maupun audio kata.
+    if (/sentence.*(audio|sound)|(audio|sound).*sentence/.test(compact)) {
+      mapping[field] = '';
+      continue;
+    }
 
     if (/furigana|furi/.test(compact) && !/sentence/.test(compact)) {
       mapping[field] = '{furigana}';
@@ -745,7 +915,35 @@ export function autoMapAnkiFields(fieldNames: string[]): Record<string, string> 
     }
   }
 
-  return mapping;
+  // Satu token kalimat hanya boleh dipakai di SATU field (jangan menduplikasi ke field lain).
+  for (const token of ['{sentence}', '{sentence-bold}']) {
+    const owners = Object.keys(mapping).filter((k) => mapping[k].includes(token));
+    if (owners.length > 1) {
+      const primary =
+        owners.find((k) => compactFieldName(k) === 'sentence') ?? owners[0];
+      for (const k of owners) {
+        if (k !== primary) mapping[k] = mapping[k].split(token).join('').trim();
+      }
+    }
+  }
+
+  // Pastikan {audio} hanya masuk ke SATU field audio utama (utamakan wordAudio / audio).
+  const audioOwners = Object.keys(mapping).filter((k) =>
+    mapping[k].includes('{audio}')
+  );
+  if (audioOwners.length > 1) {
+    const primaryAudio =
+      audioOwners.find((k) => compactFieldName(k) === 'wordaudio') ??
+      audioOwners.find((k) => compactFieldName(k) === 'audio') ??
+      audioOwners[0];
+    for (const k of audioOwners) {
+      if (k !== primaryAudio) {
+        mapping[k] = mapping[k].split('{audio}').join('').trim();
+      }
+    }
+  }
+
+  return sanitizeAnkiFieldMappings(mapping);
 }
 
 export function renderAnkiNoteFields(
@@ -757,8 +955,15 @@ export function renderAnkiNoteFields(
   const reading = (payload.entry.reading || expression).trim();
   const furigana = buildAnkiFurigana(expression, reading);
   const glossary = formatGlossaryHtml(payload.entry);
-  const sentencePlain = (payload.sentence ?? '').trim();
-  const sentenceTranslation = (payload.sentenceTranslation ?? '').trim();
+  const sentencePlain = clipSentenceToTarget(payload.sentence ?? '', [
+    payload.matchedText ?? '',
+    expression,
+  ]);
+  const sentenceTranslation = clipTranslationToSentence(
+    payload.sentenceTranslation ?? '',
+    payload.sentence ?? '',
+    [payload.matchedText ?? '', expression]
+  );
   const targetForBold =
     (payload.matchedText && sentencePlain.includes(payload.matchedText)
       ? payload.matchedText
@@ -781,13 +986,14 @@ export function renderAnkiNoteFields(
   };
 
   const fields: Record<string, string> = {};
+  const safeMappings = sanitizeAnkiFieldMappings(config.fieldMappings);
   const fieldList =
     config.cachedFields.length > 0
       ? config.cachedFields
       : Object.keys(config.fieldMappings);
 
   for (const fieldName of fieldList) {
-    const template = config.fieldMappings[fieldName] ?? '';
+    const template = safeMappings[fieldName] ?? '';
     if (!template) {
       fields[fieldName] = '';
       continue;
@@ -805,9 +1011,19 @@ export function renderAnkiNoteFields(
 }
 
 function makeMediaFilename(prefix: string, ext: string): string {
+  const cleanPrefix =
+    prefix.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24) || 'philia';
   const cleanExt = ext.replace(/[^a-z0-9]/gi, '').toLowerCase() || 'bin';
   const rand = Math.random().toString(36).slice(2, 7);
-  return `${prefix}-${Date.now()}-${rand}.${cleanExt}`;
+  return `${cleanPrefix}-${Date.now()}-${rand}.${cleanExt}`;
+}
+
+function stripBase64Prefix(raw: string): string {
+  const stripped = raw
+    .replace(/^data:[^;,]+(?:;[^;,]+)*;base64,/i, '')
+    .replace(/\s+/g, '');
+  if (!stripped || !/^[A-Za-z0-9+/=]+$/.test(stripped)) return '';
+  return stripped;
 }
 
 function detectImageExt(mime: string, urlOrSrc: string): string {
@@ -842,6 +1058,21 @@ function detectAudioExt(mime: string, url: string): string {
     if (['mp3', 'ogg', 'wav', 'm4a', 'webm', 'opus'].includes(e)) return e;
   }
   return 'mp3';
+}
+
+/** Tolak respons HTML/JSON yang menyamar sebagai media (menghasilkan file rusak / tombol play abu-abu). */
+async function isMarkupBlob(blob: Blob): Promise<boolean> {
+  try {
+    const head = new Uint8Array(await blob.slice(0, 16).arrayBuffer());
+    const first = head.find((b) => b !== 0x20 && b !== 0x0a && b !== 0x0d && b !== 0x09);
+    return first === 0x3c || first === 0x7b; // '<' atau '{'
+  } catch {
+    return false;
+  }
+}
+
+function devLog(...args: unknown[]): void {
+  if (import.meta.env.DEV) console.debug('[philia-anki]', ...args);
 }
 
 function blobToBase64(blob: Blob): Promise<string> {
@@ -896,17 +1127,19 @@ export async function uploadPictureToAnki(
     const dataUriMatch = src.match(/^data:(image\/[a-z0-9.+-]+);base64,([\s\S]+)$/i);
     if (dataUriMatch) {
       const mime = dataUriMatch[1];
-      const base64 = dataUriMatch[2].replace(/\s+/g, '');
+      const base64 = stripBase64Prefix(dataUriMatch[2]);
       const estimatedBytes = Math.floor((base64.length * 3) / 4);
-      if (estimatedBytes <= 0 || estimatedBytes > MAX_PICTURE_BYTES) {
+      if (!base64 || estimatedBytes <= 0 || estimatedBytes > MAX_PICTURE_BYTES) {
         return { tag: '', warning: 'Gambar tidak valid atau terlalu besar (>12 MB), dilewati.' };
       }
       const ext = detectImageExt(mime, '');
       const filename = makeMediaFilename('philia', ext);
       const stored = await storeMediaFile({ filename, data: base64 }, { ...options, timeoutMs: 7500 });
       if (typeof stored !== 'string' || !stored.trim()) {
+        devLog('storeMediaFile:picture', { ok: false, filename });
         return { tag: '', warning: 'Gagal menyimpan gambar ke Anki, dilewati.' };
       }
+      devLog('storeMediaFile:picture', { ok: true, filename: stored, bytes: estimatedBytes });
       return { tag: `<img src="${stored}">`, filename: stored };
     }
 
@@ -917,19 +1150,26 @@ export async function uploadPictureToAnki(
     if (
       blob.size <= 0 ||
       blob.size > MAX_PICTURE_BYTES ||
-      /^(text\/|application\/json|application\/xml)/i.test(blob.type)
+      /^(text\/|application\/json|application\/xml)/i.test(blob.type) ||
+      (await isMarkupBlob(blob))
     ) {
       return { tag: '', warning: 'Gambar tidak valid atau terlalu besar (>12 MB), dilewati.' };
     }
     const ext = detectImageExt(blob.type, src);
     const filename = makeMediaFilename('philia', ext);
-    const base64 = await blobToBase64(blob);
+    const base64 = stripBase64Prefix(await blobToBase64(blob));
+    if (!base64) {
+      return { tag: '', warning: 'Data gambar tidak valid, dilewati.' };
+    }
     const stored = await storeMediaFile({ filename, data: base64 }, { ...options, timeoutMs: 7500 });
     if (typeof stored !== 'string' || !stored.trim()) {
+      devLog('storeMediaFile:picture', { ok: false, filename });
       return { tag: '', warning: 'Gagal menyimpan gambar/GIF ke Anki, dilewati.' };
     }
+    devLog('storeMediaFile:picture', { ok: true, filename: stored, bytes: blob.size });
     return { tag: `<img src="${stored}">`, filename: stored };
   } catch {
+    devLog('storeMediaFile:picture', { ok: false, reason: 'exception' });
     return {
       tag: '',
       warning: 'Gambar/GIF gagal diunduh atau disimpan, kartu tetap disimpan tanpa gambar.',
@@ -938,8 +1178,9 @@ export async function uploadPictureToAnki(
 }
 
 /**
- * Strictly validates audio bytes (>128 B, non-HTML/JSON) and ONLY emits
- * [sound:...] AFTER storeMediaFile confirms success — zero dead/gray play buttons.
+ * Strictly validates audio bytes (>128 B, non-HTML/JSON), tries fallback
+ * sources (Forvo/NHK -> local TTS), and ONLY emits [sound:...] AFTER
+ * storeMediaFile confirms success — zero dead/gray play buttons.
  */
 export async function uploadAudioToAnki(
   expression: string,
@@ -948,54 +1189,75 @@ export async function uploadAudioToAnki(
 ): Promise<AnkiMediaUploadResult> {
   const lookupController = new AbortController();
   const lookupTimer = globalThis.setTimeout(() => lookupController.abort(), 4500);
-  let audioUrl: string | null = null;
+  let candidates: Array<{ name: string; url: string }> = [];
   try {
-    audioUrl = await resolvePhiliaWordAudioUrl(
+    const sources = await fetchPhiliaAudioSources(
       expression,
       reading,
       lookupController.signal
     );
+    const recorded = sources.filter((s) => !/local\s*tts/i.test(s.name));
+    const tts = sources.filter((s) => /local\s*tts/i.test(s.name));
+    candidates = [...recorded, ...tts];
   } catch {
-    audioUrl = null;
+    candidates = [];
   } finally {
     globalThis.clearTimeout(lookupTimer);
   }
 
-  if (!audioUrl) {
+  if (candidates.length === 0) {
+    devLog('storeMediaFile:audio', { ok: false, expression, reason: 'no-sources' });
     return { tag: '', warning: 'Audio pelafalan tidak tersedia, field audio dikosongkan.' };
   }
 
-  try {
-    const res = await fetchWithTimeout(audioUrl, 5000, options?.signal);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const blob = await res.blob();
-    if (
-      blob.size < MIN_AUDIO_BYTES ||
-      blob.size > MAX_AUDIO_BYTES ||
-      /^(text\/|application\/json|application\/xml)/i.test(blob.type)
-    ) {
-      return { tag: '', warning: 'File audio tidak valid/kosong, field audio dikosongkan.' };
+  for (const candidate of candidates) {
+    if (options?.signal?.aborted) break;
+    try {
+      const res = await fetchWithTimeout(candidate.url, 5000, options?.signal);
+      if (!res.ok) continue;
+      const blob = await res.blob();
+      if (
+        (await isMarkupBlob(blob)) ||
+        blob.size < MIN_AUDIO_BYTES ||
+        blob.size > MAX_AUDIO_BYTES ||
+        /^(text\/|application\/json|application\/xml)/i.test(blob.type)
+      ) {
+        devLog('storeMediaFile:audio-skip', {
+          source: candidate.name,
+          size: blob.size,
+          type: blob.type,
+        });
+        continue;
+      }
+      const ext = detectAudioExt(blob.type, candidate.url);
+      const filename = makeMediaFilename('philia', ext);
+      const base64 = stripBase64Prefix(await blobToBase64(blob));
+      if (!base64) continue;
+      const stored = await storeMediaFile(
+        { filename, data: base64 },
+        { ...options, timeoutMs: 7500 }
+      );
+      if (typeof stored !== 'string' || !stored.trim()) {
+        devLog('storeMediaFile:audio', { ok: false, source: candidate.name, filename });
+        continue;
+      }
+      devLog('storeMediaFile:audio', {
+        ok: true,
+        source: candidate.name,
+        filename: stored,
+        bytes: blob.size,
+      });
+      return { tag: `[sound:${stored}]`, filename: stored };
+    } catch {
+      devLog('storeMediaFile:audio-skip', { source: candidate.name, reason: 'fetch-or-store-err' });
     }
-    const ext = detectAudioExt(blob.type, audioUrl);
-    const filename = makeMediaFilename('philia', ext);
-    const base64 = await blobToBase64(blob);
-    if (!base64) {
-      return { tag: '', warning: 'Gagal memproses data audio, field audio dikosongkan.' };
-    }
-    const stored = await storeMediaFile(
-      { filename, data: base64 },
-      { ...options, timeoutMs: 7500 }
-    );
-    if (typeof stored !== 'string' || !stored.trim()) {
-      return { tag: '', warning: 'Gagal menyimpan audio ke Anki, field audio dikosongkan.' };
-    }
-    return { tag: `[sound:${stored}]`, filename: stored };
-  } catch {
-    return {
-      tag: '',
-      warning: 'Audio gagal diunduh/disimpan ke Anki, field audio dikosongkan.',
-    };
   }
+
+  devLog('storeMediaFile:audio', { ok: false, expression, tried: candidates.length });
+  return {
+    tag: '',
+    warning: 'Audio gagal diunduh/disimpan ke Anki, field audio dikosongkan.',
+  };
 }
 
 export type CanAddStatus = 'can-add' | 'duplicate' | 'offline' | 'unconfigured';
@@ -1075,7 +1337,8 @@ export async function mineEntryToAnki(
     signal: opts?.signal,
   };
 
-  const mappedValues = Object.values(config.fieldMappings);
+  const safeMappings = sanitizeAnkiFieldMappings(config.fieldMappings);
+  const mappedValues = Object.values(safeMappings);
   const wantsPicture =
     config.includePicture &&
     Boolean(payload.pictureSrc?.trim()) &&
@@ -1116,6 +1379,17 @@ export async function mineEntryToAnki(
   const fields = renderAnkiNoteFields(config, payload, {
     pictureTag,
     audioTag,
+  });
+
+  devLog('addNote', {
+    deck: config.deckName,
+    model: config.modelName,
+    fields: Object.fromEntries(
+      Object.entries(fields).map(([k, v]) => [k, v.length > 90 ? `${v.slice(0, 90)}…` : v])
+    ),
+    audioStored: audioFilename ?? null,
+    pictureStored: pictureFilename ?? null,
+    warnings,
   });
 
   const hasNonEmptyField = Object.values(fields).some((v) => v.trim().length > 0);

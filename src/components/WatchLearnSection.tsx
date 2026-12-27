@@ -42,6 +42,8 @@ import { ReaderDictionaryPanel } from './ReaderDictionaryPanel';
 import { ReaderAnkiPanel } from './ReaderAnkiPanel';
 import {
   ANKI_MINING_CONFIG_EVENT,
+  clipSentenceToTarget,
+  clipTranslationToSentence,
   loadAnkiMiningConfig,
   saveAnkiMiningConfig,
   type AnkiMiningConfig,
@@ -3760,8 +3762,16 @@ export const WatchLearnSection: React.FC = () => {
       }
 
       const targetCue = cue ?? activeCue;
-      const contextSentence = targetCue?.text?.trim() || undefined;
-      const sentenceTranslation = targetCue?.translation?.trim() || undefined;
+      const rawSentence = targetCue?.text?.trim() || '';
+      const rawTranslation = targetCue?.translation?.trim() || '';
+      const contextSentence =
+        clipSentenceToTarget(rawSentence, [tok.surface, tok.lemma || '']) ||
+        undefined;
+      const sentenceTranslation =
+        clipTranslationToSentence(rawTranslation, rawSentence, [
+          tok.surface,
+          tok.lemma || '',
+        ]) || undefined;
       const sourceTitle = activeVideo?.title?.trim() || undefined;
 
       setActiveLookup({
@@ -3871,8 +3881,13 @@ export const WatchLearnSection: React.FC = () => {
       }
 
       const targetCue = cue ?? activeCue;
-      const contextSentence = targetCue?.text?.trim() || undefined;
-      const sentenceTranslation = targetCue?.translation?.trim() || undefined;
+      const rawSentence = targetCue?.text?.trim() || '';
+      const rawTranslation = targetCue?.translation?.trim() || '';
+      const contextSentence =
+        clipSentenceToTarget(rawSentence, [cleanWord]) || undefined;
+      const sentenceTranslation =
+        clipTranslationToSentence(rawTranslation, rawSentence, [cleanWord]) ||
+        undefined;
       const sourceTitle = activeVideo?.title?.trim() || undefined;
 
       setActiveLookup({
