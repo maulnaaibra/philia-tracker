@@ -4058,15 +4058,15 @@ html[data-theme="dark"] .yatsu-search-input:focus {
 .philia-dict-popup[data-has-watermark='true'] .philia-dict-head {
   background:
     radial-gradient(120% 140% at 0% 0%, var(--pd-accent-soft), transparent 58%),
-    rgba(var(--pd-bg-elev-rgb), 0.88);
+    rgba(var(--pd-bg-elev-rgb), 0.94);
 }
 
 .philia-dict-popup[data-has-watermark='true'] .philia-dict-entry {
-  background: rgba(var(--pd-bg-elev-rgb), 0.72);
+  background: rgba(var(--pd-bg-elev-rgb), 0.88);
 }
 
 .philia-dict-popup[data-has-watermark='true'] .philia-dict-foot {
-  background: rgba(var(--pd-bg-elev-rgb), 0.92);
+  background: rgba(var(--pd-bg-elev-rgb), 0.96);
 }
 
 .philia-dict-popup .philia-dict-head-summary {

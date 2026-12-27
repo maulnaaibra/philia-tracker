@@ -25,12 +25,14 @@ import { sanitizeCustomCss } from '../lib/sanitizeHtml';
 import type { VocabStatus } from '../lib/vocabTrackerStore';
 import type {
   DictDisplayData,
+  DictLookupEntry,
   DictLookupResult,
   DictPopupPrefs,
 } from '../lib/yomitanDictStore';
 import {
   DEFAULT_DICT_POPUP_PREFS,
   loadDictPrefs,
+  resolveDictPopupDimensions,
   saveDictPrefs,
 } from '../lib/yomitanDictStore';
 
@@ -273,6 +275,59 @@ function buildFlatBlocks(lines: string[]): FlatBlock[] {
   }
   flushGlosses();
   return blocks;
+}
+
+const BADGE_SYNONYM_MAP: Record<string, string> = {
+  'adj-i': 'adjektiva-i',
+  'adjektiva-i': 'adjektiva-i',
+  'adj-na': 'adjektiva-na',
+  'adjektiva-na': 'adjektiva-na',
+  'adj-no': 'adjektiva-no',
+  'adjektiva-no': 'adjektiva-no',
+  'adj-t': 'adjektiva-taru',
+  v1: 'verba',
+  v5: 'verba',
+  vk: 'verba',
+  vs: 'verba',
+  verba: 'verba',
+  n: 'nomina',
+  nomina: 'nomina',
+  adv: 'adverbia',
+  adverbia: 'adverbia',
+  prt: 'partikel',
+  partikel: 'partikel',
+  conj: 'konjungsi',
+  konjungsi: 'konjungsi',
+  int: 'interjeksi',
+  interjeksi: 'interjeksi',
+};
+
+function badgeCanonicalKey(raw: string): string {
+  const norm = raw.trim().toLowerCase().replace(/\s+/g, ' ');
+  return BADGE_SYNONYM_MAP[norm] ?? norm;
+}
+
+function dedupeEntryBadges(
+  entry: DictLookupEntry,
+  hideGrammarTags: boolean
+): Array<{ label: string; kind: 'tag' | 'rule' | 'freq' }> {
+  const seen = new Set<string>();
+  const out: Array<{ label: string; kind: 'tag' | 'rule' | 'freq' }> = [];
+  const push = (raw: string, kind: 'tag' | 'rule' | 'freq') => {
+    const label = raw.trim();
+    if (!label) return;
+    const key = badgeCanonicalKey(label);
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push({ label, kind });
+  };
+
+  for (const tag of entry.tags) push(tag, 'tag');
+  if (!hideGrammarTags) {
+    for (const rule of entry.rules) push(rule, 'rule');
+  }
+  for (const freq of entry.freqs) push(freq, 'freq');
+  return out;
 }
 
 function Pill({
@@ -988,66 +1043,53 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
   const vw = typeof window !== 'undefined' ? window.innerWidth : 1024;
   const vh = typeof window !== 'undefined' ? window.innerHeight : 768;
   const isMobile = vw < 640;
-  const scaleFactor = Math.max(
-    0.8,
-    Math.min(1.3, (popupPrefs.scalePercent ?? 100) / 100)
-  );
-  const effectiveWidthPref =
-    resizeDims?.width ?? Math.round(popupPrefs.widthPx * scaleFactor);
-  const effectiveHeightPref =
-    resizeDims?.height ?? Math.round(popupPrefs.heightPx * scaleFactor);
-  const popWidth = Math.max(
-    240,
-    Math.min(effectiveWidthPref, vw - 16)
-  );
-  const popMaxHeight = Math.max(
-    160,
-    Math.min(
-      effectiveHeightPref,
-      isMobile ? Math.round(vh * 0.82) : vh - 80
-    )
-  );
+  const EDGE = 14;
+  const {
+    scaleFactor,
+    width: popWidth,
+    maxHeight: popMaxHeight,
+  } = resolveDictPopupDimensions(popupPrefs, vw, vh, resizeDims);
 
-  const minTop = isMobile ? 10 : 72;
-  const maxLeft = Math.max(8, vw - popWidth - 8);
-  const maxTop = Math.max(minTop, vh - Math.min(popMaxHeight, 220) - 12);
+  const minTop = isMobile ? EDGE : 72;
+  const maxLeft = Math.max(EDGE, vw - popWidth - EDGE);
+  const maxTop = Math.max(minTop, vh - Math.min(popMaxHeight, 220) - EDGE);
 
   let computedTop = minTop;
-  let computedLeft = 8;
+  let computedLeft = EDGE;
   let finalWidth = popWidth;
   let finalMaxHeight = popMaxHeight;
 
   const placementKey = `${effectiveLookupKey}|${popupPrefs.positionMode}|${popupPrefs.widthPx}|${popupPrefs.heightPx}|${popupPrefs.scalePercent}|${popupPrefs.customLeftPct}|${popupPrefs.customTopPct}|${writingMode}|${isPreview ? 1 : 0}|${vw}x${vh}`;
 
   if (dragPos) {
-    computedLeft = Math.max(8, Math.min(maxLeft, dragPos.left));
-    computedTop = Math.max(8, Math.min(vh - 72, dragPos.top));
+    computedLeft = dragPos.left;
+    computedTop = dragPos.top;
   } else if (popupPrefs.positionMode === 'top-left') {
-    computedLeft = 12;
+    computedLeft = EDGE;
     computedTop = minTop;
   } else if (popupPrefs.positionMode === 'top-right') {
-    computedLeft = Math.max(8, vw - popWidth - 12);
+    computedLeft = vw - popWidth - EDGE;
     computedTop = minTop;
   } else if (popupPrefs.positionMode === 'bottom-left') {
-    computedLeft = 12;
-    computedTop = Math.max(minTop, vh - popMaxHeight - 16);
+    computedLeft = EDGE;
+    computedTop = vh - popMaxHeight - EDGE;
   } else if (popupPrefs.positionMode === 'bottom-right') {
-    computedLeft = Math.max(8, vw - popWidth - 12);
-    computedTop = Math.max(minTop, vh - popMaxHeight - 16);
+    computedLeft = vw - popWidth - EDGE;
+    computedTop = vh - popMaxHeight - EDGE;
   } else if (popupPrefs.positionMode === 'custom') {
     computedLeft = Math.max(
-      8,
+      EDGE,
       Math.min(maxLeft, Math.round((popupPrefs.customLeftPct / 100) * vw))
     );
     computedTop = Math.max(
-      8,
+      EDGE,
       Math.min(maxTop, Math.round((popupPrefs.customTopPct / 100) * vh))
     );
   } else if (isPreview) {
     computedLeft = isMobile
-      ? Math.max(8, Math.round((vw - popWidth) / 2))
-      : Math.max(16, vw - 416 - popWidth);
-    computedTop = isMobile ? 10 : 76;
+      ? Math.round((vw - popWidth) / 2)
+      : Math.max(EDGE, vw - 416 - popWidth);
+    computedTop = isMobile ? EDGE : 76;
   } else if (
     !resizeDims &&
     lockedPlacementRef.current &&
@@ -1061,7 +1103,7 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
   } else {
     // Hachidori-style Auto Track: Smart Flip & Clamp so active kanji is NEVER covered
     const OFFSET = 12;
-    let safeRight = vw - 8;
+    let safeRight = vw - EDGE;
     if (!isMobile && typeof document !== 'undefined') {
       const settingsPanel = document.querySelector<HTMLElement>(
         '[data-reader-settings-panel="true"]'
@@ -1078,29 +1120,29 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
 
     if (writingMode === 'vertical') {
       const anchorRight = lookup.anchorRect.left + lookup.anchorRect.width;
-      const spaceLeft = lookup.anchorRect.left - OFFSET - 8;
+      const spaceLeft = lookup.anchorRect.left - OFFSET - EDGE;
       const spaceRight = safeRight - anchorRight - OFFSET;
       if (spaceLeft >= popWidth || spaceLeft >= spaceRight) {
         if (spaceLeft < popWidth) {
           finalWidth = Math.max(240, Math.floor(spaceLeft));
         }
-        computedLeft = Math.max(8, lookup.anchorRect.left - finalWidth - OFFSET);
+        computedLeft = Math.max(EDGE, lookup.anchorRect.left - finalWidth - OFFSET);
       } else {
         if (spaceRight < popWidth) {
           finalWidth = Math.max(240, Math.floor(spaceRight));
         }
         computedLeft = Math.min(
-          Math.max(8, safeRight - finalWidth),
+          Math.max(EDGE, safeRight - finalWidth),
           anchorRight + OFFSET
         );
       }
       const centerY = (lookup.anchorRect.top + lookup.anchorRect.bottom) / 2;
       computedTop = Math.max(
         minTop,
-        Math.min(vh - actualH - 12, Math.round(centerY - actualH / 2))
+        Math.min(vh - actualH - EDGE, Math.round(centerY - actualH / 2))
       );
     } else {
-      const spaceBelow = vh - lookup.anchorRect.bottom - OFFSET - 12;
+      const spaceBelow = vh - lookup.anchorRect.bottom - OFFSET - EDGE;
       const spaceAbove = lookup.anchorRect.top - minTop - OFFSET;
 
       if (spaceBelow >= actualH) {
@@ -1108,19 +1150,19 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
       } else if (spaceAbove >= actualH) {
         computedTop = Math.max(minTop, lookup.anchorRect.top - actualH - OFFSET);
       } else if (spaceBelow >= spaceAbove) {
-        finalMaxHeight = Math.max(160, Math.floor(spaceBelow));
+        finalMaxHeight = Math.max(180, Math.floor(spaceBelow));
         computedTop = lookup.anchorRect.bottom + OFFSET;
       } else {
-        finalMaxHeight = Math.max(160, Math.floor(spaceAbove));
+        finalMaxHeight = Math.max(180, Math.floor(spaceAbove));
         computedTop = Math.max(
           minTop,
-          lookup.anchorRect.top - Math.min(actualH, finalMaxHeight) - OFFSET
+          lookup.anchorRect.top - finalMaxHeight - OFFSET
         );
       }
 
-      const maxSafeLeft = Math.max(8, safeRight - finalWidth);
+      const maxSafeLeft = Math.max(EDGE, safeRight - finalWidth);
       computedLeft = Math.max(
-        8,
+        EDGE,
         Math.min(
           maxSafeLeft,
           Math.round(
@@ -1140,6 +1182,15 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
       };
     }
   }
+
+  // Universal final viewport safety clamp so header AND footer NEVER clip past screen edges
+  finalWidth = Math.max(240, Math.min(finalWidth, vw - EDGE * 2));
+  computedLeft = Math.max(EDGE, Math.min(vw - finalWidth - EDGE, computedLeft));
+  computedTop = Math.max(EDGE, Math.min(vh - 180 - EDGE, computedTop));
+  finalMaxHeight = Math.max(
+    160,
+    Math.min(finalMaxHeight, vh - computedTop - EDGE)
+  );
 
   const top = computedTop;
   const left = computedLeft;
@@ -1259,7 +1310,7 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
   const bgAlpha =
     tone === 'dark'
       ? popupPrefs.opacityPercent >= 85
-        ? Math.max(0.92, Math.min(0.95, (popupPrefs.opacityPercent / 100) * 0.95))
+        ? Math.max(0.94, Math.min(0.96, (popupPrefs.opacityPercent / 100) * 0.96))
         : popupPrefs.opacityPercent / 100
       : popupPrefs.opacityPercent / 100;
 
@@ -1510,31 +1561,30 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
                   </div>
                 </div>
 
-                {(entry.tags.length > 0 ||
-                  (!popupPrefs.hideGrammarTags && entry.rules.length > 0) ||
-                  entry.freqs.length > 0) && (
-                  <div className="philia-dict-chip-row">
-                    {entry.tags.map((tag, tIdx) => (
-                      <Pill
-                        key={`tag-${tIdx}`}
-                        variant={isPriorityTag(tag) ? 'priority' : 'neutral'}
-                      >
-                        {tag}
-                      </Pill>
-                    ))}
-                    {!popupPrefs.hideGrammarTags &&
-                      entry.rules.map((rule, rIdx) => (
-                        <Pill key={`rule-${rIdx}`} variant="pos">
-                          {rule}
+                {(() => {
+                  const badges = dedupeEntryBadges(entry, popupPrefs.hideGrammarTags);
+                  if (badges.length === 0) return null;
+                  return (
+                    <div className="philia-dict-chip-row">
+                      {badges.map((b, bIdx) => (
+                        <Pill
+                          key={`${b.kind}-${b.label}-${bIdx}`}
+                          variant={
+                            b.kind === 'rule'
+                              ? 'pos'
+                              : b.kind === 'freq'
+                                ? 'freq'
+                                : isPriorityTag(b.label)
+                                  ? 'priority'
+                                  : 'neutral'
+                          }
+                        >
+                          {b.label}
                         </Pill>
                       ))}
-                    {entry.freqs.map((freq, fIdx) => (
-                      <Pill key={`freq-${fIdx}`} variant="freq">
-                        {freq}
-                      </Pill>
-                    ))}
-                  </div>
-                )}
+                    </div>
+                  );
+                })()}
 
                 {diagram.length > 0 && typeof pitchNum === 'number' && (
                   popupPrefs.showPitchGraph ? (

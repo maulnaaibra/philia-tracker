@@ -17,10 +17,14 @@ import {
   BUILTIN_DICTIONARIES,
   DEFAULT_DICT_POPUP_PREFS,
   DEFAULT_DICT_PREFS,
+  DICT_ACTIVATION_KEY_OPTIONS,
+  DICT_ACTIVATION_MOUSE_OPTIONS,
+  DICT_POPUP_SIZE_PRESETS,
   DICT_UPDATED_EVENT,
   deleteInstalledDictionary,
   cleanupRetiredBuiltinDictionaries,
   ensureBuiltinDictionaries,
+  formatActivationKeyLabel,
   hasPendingBuiltinDictionaries,
   isBuiltinInstallDeclined,
   importYomitanDictionaryZip,
@@ -195,7 +199,74 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
   const [testResult, setTestResult] = useState<DictLookupResult | null>(null);
   const [testing, setTesting] = useState(false);
   const [designOpen, setDesignOpen] = useState(true);
+  const [capturingKey, setCapturingKey] = useState(false);
+  const captureBtnRef = useRef<HTMLButtonElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const activationKey = dictPrefs.activationKey ?? DEFAULT_DICT_PREFS.activationKey;
+  const keepPopupOpen = dictPrefs.keepPopupOpen ?? DEFAULT_DICT_PREFS.keepPopupOpen;
+  const scanLength = dictPrefs.scanLength ?? DEFAULT_DICT_PREFS.scanLength;
+  const isCustomCapturedKey =
+    activationKey !== 'none' &&
+    !DICT_ACTIVATION_MOUSE_OPTIONS.some((o) => o.value === activationKey) &&
+    !DICT_ACTIVATION_KEY_OPTIONS.some((o) => o.value === activationKey);
+
+  useEffect(() => {
+    if (!capturingKey) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.key === 'Escape') {
+        setCapturingKey(false);
+        return;
+      }
+      const normalized = e.key === ' ' ? 'Space' : e.key;
+      onUpdateDictPrefs({
+        ...dictPrefs,
+        activationKey: normalized,
+        lookupTrigger:
+          dictPrefs.lookupTrigger === 'off' || dictPrefs.lookupTrigger === 'hover'
+            ? 'shift-hover'
+            : dictPrefs.lookupTrigger,
+      });
+      setCapturingKey(false);
+    };
+    const onMouseDown = (e: MouseEvent) => {
+      const target = e.target as Node | null;
+      if (e.button === 0 && captureBtnRef.current?.contains(target)) {
+        return;
+      }
+      if (e.button === 0) {
+        setCapturingKey(false);
+        return;
+      }
+      e.preventDefault();
+      e.stopPropagation();
+      onUpdateDictPrefs({
+        ...dictPrefs,
+        activationKey: `mouse-${e.button}`,
+        lookupTrigger:
+          dictPrefs.lookupTrigger === 'off' || dictPrefs.lookupTrigger === 'hover'
+            ? 'shift-hover'
+            : dictPrefs.lookupTrigger,
+      });
+      setCapturingKey(false);
+    };
+    const suppress = (e: Event) => {
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('mousedown', onMouseDown, true);
+    window.addEventListener('contextmenu', suppress, true);
+    window.addEventListener('auxclick', suppress, true);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('mousedown', onMouseDown, true);
+      window.removeEventListener('contextmenu', suppress, true);
+      window.removeEventListener('auxclick', suppress, true);
+    };
+  }, [capturingKey, dictPrefs, onUpdateDictPrefs]);
 
   const popupPrefs = dictPrefs.popup ?? DEFAULT_DICT_POPUP_PREFS;
   const updatePopupPrefs = (patch: Partial<DictPopupPrefs>) => {
@@ -512,7 +583,7 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
       </div>
 
       {/* Lookup Mode Selector */}
-      <div className="space-y-2">
+      <div className="space-y-2.5">
         <span className={`block text-[11px] font-bold ${themeStyle.mutedText}`}>
           Cara Munculkan Popup Kamus
         </span>
@@ -522,9 +593,24 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
               key={opt.id}
               type="button"
               data-testid={`reader-dict-trigger-${opt.id}`}
-              onClick={() =>
-                onUpdateDictPrefs({ ...dictPrefs, lookupTrigger: opt.id })
-              }
+              onClick={() => {
+                if (opt.id === 'hover') {
+                  onUpdateDictPrefs({
+                    ...dictPrefs,
+                    lookupTrigger: 'hover',
+                    activationKey: 'none',
+                  });
+                } else if (opt.id === 'shift-hover') {
+                  onUpdateDictPrefs({
+                    ...dictPrefs,
+                    lookupTrigger: 'shift-hover',
+                    activationKey:
+                      activationKey === 'none' ? 'Shift' : activationKey,
+                  });
+                } else {
+                  onUpdateDictPrefs({ ...dictPrefs, lookupTrigger: opt.id });
+                }
+              }}
               className={`px-2.5 py-2 rounded-xl border text-left transition cursor-pointer ${
                 dictPrefs.lookupTrigger === opt.id
                   ? 'bg-sky-500 text-slate-950 border-sky-400'
@@ -532,7 +618,11 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
               }`}
             >
               <div className="text-[11px] font-extrabold leading-tight">
-                {opt.label}
+                {opt.id === 'shift-hover'
+                  ? activationKey === 'none'
+                    ? 'Hover + Tombol'
+                    : `${formatActivationKeyLabel(activationKey)}+Hover`
+                  : opt.label}
               </div>
               <div className="text-[10px] opacity-80 leading-tight mt-0.5">
                 {opt.desc}
@@ -540,6 +630,131 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
             </button>
           ))}
         </div>
+
+        {/* Activation Key Dropdown + Press to set */}
+        <div className="rounded-xl border border-current/12 bg-white/[0.03] p-2.5 space-y-2">
+          <div className="space-y-1">
+            <label
+              htmlFor="reader-dict-activation-key"
+              className={`block text-[10.5px] font-bold ${themeStyle.mutedText}`}
+            >
+              Activation Key / Tombol Aktivasi
+            </label>
+            <div className="flex items-center gap-1.5">
+              <select
+                id="reader-dict-activation-key"
+                value={activationKey}
+                onChange={(e) => {
+                  const nextKey = e.target.value;
+                  onUpdateDictPrefs({
+                    ...dictPrefs,
+                    activationKey: nextKey,
+                    lookupTrigger:
+                      nextKey === 'none'
+                        ? 'hover'
+                        : dictPrefs.lookupTrigger === 'off' ||
+                            dictPrefs.lookupTrigger === 'hover'
+                          ? 'shift-hover'
+                          : dictPrefs.lookupTrigger,
+                  });
+                }}
+                className="flex-1 min-w-0 rounded-lg border border-current/15 bg-black/25 px-2.5 py-1.5 text-[11px] font-semibold focus:outline-none focus:border-sky-400"
+              >
+                <option value="none" className="bg-slate-900 text-slate-100">
+                  No key (hover otomatis)
+                </option>
+                <optgroup label="Mouse buttons" className="bg-slate-900 text-slate-100">
+                  {DICT_ACTIVATION_MOUSE_OPTIONS.map((opt) => (
+                    <option
+                      key={opt.value}
+                      value={opt.value}
+                      className="bg-slate-900 text-slate-100"
+                    >
+                      {opt.label}
+                    </option>
+                  ))}
+                </optgroup>
+                <optgroup label="Keys" className="bg-slate-900 text-slate-100">
+                  {DICT_ACTIVATION_KEY_OPTIONS.map((opt) => (
+                    <option
+                      key={opt.value}
+                      value={opt.value}
+                      className="bg-slate-900 text-slate-100"
+                    >
+                      {opt.label}
+                    </option>
+                  ))}
+                </optgroup>
+                {isCustomCapturedKey && (
+                  <option
+                    value={activationKey}
+                    className="bg-slate-900 text-slate-100"
+                  >
+                    {formatActivationKeyLabel(activationKey)}
+                  </option>
+                )}
+              </select>
+              <button
+                ref={captureBtnRef}
+                type="button"
+                onClick={() => setCapturingKey((v) => !v)}
+                className={`px-2.5 py-1.5 rounded-lg border text-[10.5px] font-extrabold whitespace-nowrap shrink-0 cursor-pointer transition ${
+                  capturingKey
+                    ? 'bg-sky-500 text-slate-950 border-sky-400 animate-pulse'
+                    : themeStyle.subtleBtn
+                }`}
+              >
+                {capturingKey ? 'Menekan tombol...' : 'Press to set'}
+              </button>
+            </div>
+            {capturingKey && (
+              <p className="text-[10px] text-sky-400 leading-tight">
+                Tekan tombol keyboard atau mouse yang diinginkan (Esc untuk batal).
+              </p>
+            )}
+          </div>
+
+          <ToggleSetting
+            label="Keep popup open after releasing key/button"
+            desc="Popup tetap terbuka setelah tombol dilepas hingga klik di luar / Esc"
+            checked={keepPopupOpen}
+            onChange={(nextKeep) =>
+              onUpdateDictPrefs({ ...dictPrefs, keepPopupOpen: nextKeep })
+            }
+            subtleBtnClass={themeStyle.subtleBtn}
+            mutedTextClass={themeStyle.mutedText}
+          />
+
+          <div className="flex items-center justify-between gap-2 pt-0.5">
+            <label
+              htmlFor="reader-dict-scan-length"
+              className="text-[11px] font-bold"
+            >
+              Scan length
+              <span className={`block text-[10px] font-normal ${themeStyle.mutedText}`}>
+                Maks karakter ke depan saat lookup
+              </span>
+            </label>
+            <input
+              id="reader-dict-scan-length"
+              type="number"
+              min={4}
+              max={40}
+              step={1}
+              value={scanLength}
+              onChange={(e) => {
+                const raw = Number(e.target.value);
+                if (!Number.isFinite(raw)) return;
+                onUpdateDictPrefs({
+                  ...dictPrefs,
+                  scanLength: Math.min(40, Math.max(4, Math.round(raw))),
+                });
+              }}
+              className="w-16 rounded-lg border border-current/15 bg-black/25 px-2 py-1 text-center text-xs font-bold tabular-nums focus:outline-none focus:border-sky-400"
+            />
+          </div>
+        </div>
+
         {(enabledTermCount === 0 || dictPrefs.lookupTrigger === 'off') && (
           <p className={`text-[10px] leading-snug ${themeStyle.mutedText}`}>
             Lookup sedang nonaktif. Pilih mode di atas untuk mengaktifkan lagi.
@@ -552,19 +767,13 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
         <div className="flex items-center justify-between gap-2">
           <span className="text-[11.5px] font-extrabold">Ukuran Popup Kamus</span>
           <div className="flex items-center gap-1">
-            {(
-              [
-                { label: 'Kecil', val: 85 },
-                { label: 'Normal', val: 100 },
-                { label: 'Besar', val: 120 },
-              ] as const
-            ).map((preset) => (
+            {DICT_POPUP_SIZE_PRESETS.map((preset) => (
               <button
-                key={preset.label}
+                key={preset.id}
                 type="button"
-                onClick={() => updatePopupPrefs({ scalePercent: preset.val })}
+                onClick={() => updatePopupPrefs({ scalePercent: preset.scalePercent })}
                 className={`px-2 py-0.5 rounded-md border text-[10px] font-bold transition cursor-pointer ${
-                  scalePercent === preset.val
+                  scalePercent === preset.scalePercent
                     ? 'bg-sky-500 text-slate-950 border-sky-400'
                     : themeStyle.subtleBtn
                 }`}

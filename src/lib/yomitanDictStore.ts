@@ -99,8 +99,85 @@ export const DEFAULT_DICT_POPUP_PREFS: DictPopupPrefs = {
   watermarkOpacityPercent: 30,
 };
 
+export type DictActivationKey = string;
+
+export const DICT_POPUP_SIZE_PRESETS = [
+  { id: 'small', label: 'Kecil', scalePercent: 85 },
+  { id: 'normal', label: 'Normal', scalePercent: 100 },
+  { id: 'large', label: 'Besar', scalePercent: 120 },
+] as const;
+
+export const DICT_ACTIVATION_MOUSE_OPTIONS: ReadonlyArray<{
+  value: DictActivationKey;
+  label: string;
+}> = [
+  { value: 'mouse-2', label: 'Right mouse button' },
+  { value: 'mouse-1', label: 'Middle mouse button' },
+  { value: 'mouse-3', label: 'Back mouse button (mouse 4)' },
+  { value: 'mouse-4', label: 'Forward mouse button (mouse 5)' },
+];
+
+export const DICT_ACTIVATION_KEY_OPTIONS: ReadonlyArray<{
+  value: DictActivationKey;
+  label: string;
+}> = [
+  { value: 'Shift', label: 'Shift' },
+  { value: 'Control', label: 'Control' },
+  { value: 'Alt', label: 'Alt' },
+  { value: 'Meta', label: 'Meta' },
+  { value: 'Space', label: 'Space' },
+  { value: 'Enter', label: 'Enter' },
+  { value: 'Escape', label: 'Escape' },
+  { value: 'Backspace', label: 'Backspace' },
+  { value: 'Delete', label: 'Delete' },
+];
+
+export function formatActivationKeyLabel(key: string): string {
+  if (!key || key === 'none') return 'No key (hover otomatis)';
+  const mouse = DICT_ACTIVATION_MOUSE_OPTIONS.find((o) => o.value === key);
+  if (mouse) return mouse.label;
+  const kb = DICT_ACTIVATION_KEY_OPTIONS.find((o) => o.value === key);
+  if (kb) return kb.label;
+  if (key.startsWith('mouse-')) return `Mouse button ${Number(key.slice(6)) + 1}`;
+  return key.length === 1 ? key.toUpperCase() : key;
+}
+
+/**
+ * Single source of truth for popup width, max-height, and scale factor,
+ * shared identically by Preview Live and live lookup popups.
+ */
+export function resolveDictPopupDimensions(
+  popupPrefs: DictPopupPrefs,
+  vw: number,
+  vh: number,
+  resizeDims?: { width: number; height: number } | null
+): { scaleFactor: number; width: number; maxHeight: number } {
+  const isMobile = vw < 640;
+  const EDGE = 14;
+  const scaleFactor = Math.max(
+    0.8,
+    Math.min(1.3, (popupPrefs.scalePercent ?? 100) / 100)
+  );
+  const effectiveWidthPref =
+    resizeDims?.width ?? Math.round(popupPrefs.widthPx * scaleFactor);
+  const effectiveHeightPref =
+    resizeDims?.height ?? Math.round(popupPrefs.heightPx * scaleFactor);
+  const width = Math.max(240, Math.min(effectiveWidthPref, vw - EDGE * 2));
+  const maxHeight = Math.max(
+    180,
+    Math.min(
+      effectiveHeightPref,
+      isMobile ? Math.round(vh * 0.82) : vh - 84
+    )
+  );
+  return { scaleFactor, width, maxHeight };
+}
+
 export interface DictPrefs {
   lookupTrigger: DictLookupTrigger;
+  activationKey: DictActivationKey;
+  keepPopupOpen: boolean;
+  scanLength: number;
   maxResults: number;
   autoAudio: boolean;
   popup: DictPopupPrefs;
@@ -108,6 +185,9 @@ export interface DictPrefs {
 
 export const DEFAULT_DICT_PREFS: DictPrefs = {
   lookupTrigger: 'click',
+  activationKey: 'Shift',
+  keepPopupOpen: true,
+  scanLength: 16,
   maxResults: 12,
   autoAudio: false,
   popup: DEFAULT_DICT_POPUP_PREFS,
@@ -261,6 +341,20 @@ function normalizeDictPrefs(input: unknown): DictPrefs {
     typeof parsed.maxResults === 'number' && Number.isFinite(parsed.maxResults)
       ? Math.min(30, Math.max(4, Math.round(parsed.maxResults)))
       : DEFAULT_DICT_PREFS.maxResults;
+  const activationKey: DictActivationKey =
+    typeof parsed.activationKey === 'string' && parsed.activationKey.trim()
+      ? parsed.activationKey.trim()
+      : trigger === 'hover'
+        ? 'none'
+        : DEFAULT_DICT_PREFS.activationKey;
+  const keepPopupOpen =
+    typeof parsed.keepPopupOpen === 'boolean'
+      ? parsed.keepPopupOpen
+      : DEFAULT_DICT_PREFS.keepPopupOpen;
+  const scanLength =
+    typeof parsed.scanLength === 'number' && Number.isFinite(parsed.scanLength)
+      ? Math.min(40, Math.max(4, Math.round(parsed.scanLength)))
+      : DEFAULT_DICT_PREFS.scanLength;
   const rawPopup = (
     parsed.popup && typeof parsed.popup === 'object' ? parsed.popup : {}
   ) as Partial<DictPopupPrefs>;
@@ -372,7 +466,15 @@ function normalizeDictPrefs(input: unknown): DictPrefs {
     ),
   };
   const autoAudio = bool(parsed.autoAudio, DEFAULT_DICT_PREFS.autoAudio);
-  return { lookupTrigger: trigger, maxResults, autoAudio, popup };
+  return {
+    lookupTrigger: trigger,
+    activationKey,
+    keepPopupOpen,
+    scanLength,
+    maxResults,
+    autoAudio,
+    popup,
+  };
 }
 
 export function loadDictPrefs(): DictPrefs {
@@ -3253,7 +3355,8 @@ export function extractLookupTextAtPoint(
   clientX: number,
   clientY: number,
   rootEl: HTMLElement | null,
-  strict = false
+  strict = false,
+  scanLength = 16
 ): {
   text: string;
   sentence: string;
@@ -3340,7 +3443,8 @@ export function extractLookupTextAtPoint(
   }
   if (!JP_CHAR_RE.test(ch)) return null;
 
-  const slice = fullText.slice(startIdx, startIdx + 16);
+  const safeScanLen = Math.min(40, Math.max(4, Math.round(scanLength || 16)));
+  const slice = fullText.slice(startIdx, startIdx + safeScanLen);
   const range = document.createRange();
   const safeOffset = Math.min(offset, Math.max(0, (node.textContent?.length ?? 1) - 1));
   const safeEnd = Math.min(node.textContent?.length ?? safeOffset + 1, safeOffset + 1);

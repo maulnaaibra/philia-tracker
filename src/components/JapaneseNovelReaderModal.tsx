@@ -1417,6 +1417,8 @@ export const JapaneseNovelReaderModal: React.FC<
   const activeDictHighlightElsRef = useRef<HTMLElement[]>([]);
   const activeDictHighlightRangeRef = useRef<Range | null>(null);
   const hoverPointerRef = useRef<{ x: number; y: number } | null>(null);
+  const pressedKeysRef = useRef<Set<string>>(new Set());
+  const pressedMouseBtnsRef = useRef<Set<number>>(new Set());
   const [vocabMap, setVocabMap] = useState<VocabDictionaryMap>(loadVocabStore);
   const [vocabVersion, setVocabVersion] = useState(0);
   const [bgUrlDraft, setBgUrlDraft] = useState<string>(() => {
@@ -6585,7 +6587,13 @@ export const JapaneseNovelReaderModal: React.FC<
         // Pointer masih di atas kata yang sedang aktif: jangan reset atau re-mount popup.
         return true;
       }
-      const extracted = extractLookupTextAtPoint(clientX, clientY, articleEl, !isHover);
+      const extracted = extractLookupTextAtPoint(
+        clientX,
+        clientY,
+        articleEl,
+        !isHover,
+        dictPrefs.scanLength
+      );
       if (!extracted) {
         return false;
       }
@@ -6690,6 +6698,7 @@ export const JapaneseNovelReaderModal: React.FC<
     [
       hasEnabledTermDict,
       dictPrefs.maxResults,
+      dictPrefs.scanLength,
       clearDictWordHighlight,
       getBlockId,
       isPointInActiveHighlight,
@@ -6771,10 +6780,16 @@ export const JapaneseNovelReaderModal: React.FC<
     }
   }, [hasEnabledTermDict, dictPrefs.lookupTrigger, closeDictLookup]);
 
-  // Hover / Shift+Hover: tutup popup otomatis hanya saat kursor benar-benar
-  // keluar dari kata, koridor jembatan, DAN popup (grace period 150ms).
+  // Hover / Activation Key: tutup popup otomatis hanya saat kursor keluar
+  // dari kata, koridor jembatan, DAN popup — dan hanya jika mode hover bebas
+  // ("none") atau keepPopupOpen dimatikan.
   useEffect(() => {
     if (!activeDictLookup || !dictPopupHoverOpenedRef.current) return;
+    const isContinuousHover =
+      dictPrefs.lookupTrigger === 'hover' || dictPrefs.activationKey === 'none';
+    if (!isContinuousHover && dictPrefs.keepPopupOpen) {
+      return;
+    }
     if (
       dictPrefs.lookupTrigger !== 'hover' &&
       dictPrefs.lookupTrigger !== 'shift-hover'
@@ -6869,6 +6884,8 @@ export const JapaneseNovelReaderModal: React.FC<
   }, [
     activeDictLookup,
     dictPrefs.lookupTrigger,
+    dictPrefs.activationKey,
+    dictPrefs.keepPopupOpen,
     closeDictLookup,
     isPointInActiveHighlight,
   ]);
@@ -6883,11 +6900,127 @@ export const JapaneseNovelReaderModal: React.FC<
     }
     const root = readerRootRef.current;
     if (!root) return;
+
+    const activationKey = dictPrefs.activationKey || 'Shift';
+    const isMouseActivation = activationKey.startsWith('mouse-');
+    const targetMouseBtn = isMouseActivation ? Number(activationKey.slice(6)) : -1;
+    const isNoKeyMode =
+      dictPrefs.lookupTrigger === 'hover' || activationKey === 'none';
+
+    const normalizeKey = (k: string) => (k === ' ' ? 'Space' : k);
+
+    const isActivationHeld = (ev?: MouseEvent): boolean => {
+      if (isNoKeyMode) return true;
+      if (isMouseActivation) {
+        if (pressedMouseBtnsRef.current.has(targetMouseBtn)) return true;
+        if (ev) {
+          if (targetMouseBtn === 1 && (ev.buttons & 4) !== 0) return true;
+          if (targetMouseBtn === 2 && (ev.buttons & 2) !== 0) return true;
+          if (targetMouseBtn === 3 && (ev.buttons & 8) !== 0) return true;
+          if (targetMouseBtn === 4 && (ev.buttons & 16) !== 0) return true;
+        }
+        return false;
+      }
+      if (pressedKeysRef.current.has(activationKey)) return true;
+      if (ev) {
+        if (activationKey === 'Shift' && ev.shiftKey) return true;
+        if (activationKey === 'Control' && ev.ctrlKey) return true;
+        if (activationKey === 'Alt' && ev.altKey) return true;
+        if (activationKey === 'Meta' && ev.metaKey) return true;
+      }
+      return false;
+    };
+
+    const isPointerInsidePopup = (x: number, y: number): boolean => {
+      const el = document.elementFromPoint(x, y) as HTMLElement | null;
+      return Boolean(el?.closest('[data-reader-dict-popup="true"]'));
+    };
+
     const onAnyMove = (e: MouseEvent) => {
       hoverPointerRef.current = { x: e.clientX, y: e.clientY };
     };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      const k = normalizeKey(e.key);
+      pressedKeysRef.current.add(k);
+      if (isNoKeyMode || isMouseActivation || k !== activationKey) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      const latest = hoverPointerRef.current;
+      if (!latest) return;
+      const elNow = document.elementFromPoint(latest.x, latest.y) as HTMLElement | null;
+      if (
+        !elNow ||
+        elNow.closest('[data-reader-dict-popup="true"], button, a, input') ||
+        !articleRef.current?.contains(elNow)
+      ) {
+        return;
+      }
+      void runDictLookupAtPoint(latest.x, latest.y, true);
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      const k = normalizeKey(e.key);
+      pressedKeysRef.current.delete(k);
+      if (!isNoKeyMode && !isMouseActivation && k === activationKey && !dictPrefs.keepPopupOpen) {
+        const latest = hoverPointerRef.current;
+        if (activeDictLookupRef.current && (!latest || !isPointerInsidePopup(latest.x, latest.y))) {
+          closeDictLookup(false);
+        }
+      }
+    };
+
+    const onMouseDown = (e: MouseEvent) => {
+      pressedMouseBtnsRef.current.add(e.button);
+      if (!isMouseActivation || e.button !== targetMouseBtn) return;
+      const t = e.target as HTMLElement | null;
+      if (
+        !t ||
+        t.closest('[data-reader-dict-popup="true"], button, a, input') ||
+        !articleRef.current?.contains(t)
+      ) {
+        return;
+      }
+      e.preventDefault();
+      e.stopPropagation();
+      hoverPointerRef.current = { x: e.clientX, y: e.clientY };
+      void runDictLookupAtPoint(e.clientX, e.clientY, true);
+    };
+
+    const onMouseUp = (e: MouseEvent) => {
+      pressedMouseBtnsRef.current.delete(e.button);
+      if (isMouseActivation && e.button === targetMouseBtn && !dictPrefs.keepPopupOpen) {
+        if (activeDictLookupRef.current && !isPointerInsidePopup(e.clientX, e.clientY)) {
+          closeDictLookup(false);
+        }
+      }
+    };
+
+    const onPreventMouseDefault = (e: MouseEvent) => {
+      if (!isMouseActivation) return;
+      const t = e.target as HTMLElement | null;
+      if (!t || t.closest('[data-reader-dict-popup="true"], input, textarea')) return;
+      if (!articleRef.current?.contains(t)) return;
+      if (e.type === 'contextmenu' && targetMouseBtn === 2) {
+        e.preventDefault();
+      } else if (
+        e.type === 'auxclick' &&
+        (e.button === targetMouseBtn || targetMouseBtn === 1 || targetMouseBtn === 3 || targetMouseBtn === 4)
+      ) {
+        if (e.button === targetMouseBtn) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      }
+    };
+
+    const onWindowBlur = () => {
+      pressedKeysRef.current.clear();
+      pressedMouseBtnsRef.current.clear();
+    };
+
     const onMouseMove = (e: MouseEvent) => {
-      if (dictPrefs.lookupTrigger === 'shift-hover' && !e.shiftKey) {
+      if (!isActivationHeld(e)) {
         if (hoverLookupTimerRef.current !== null) {
           window.clearTimeout(hoverLookupTimerRef.current);
           hoverLookupTimerRef.current = null;
@@ -6924,7 +7057,6 @@ export const JapaneseNovelReaderModal: React.FC<
       hoverLookupTimerRef.current = window.setTimeout(() => {
         hoverLookupTimerRef.current = null;
         const latest = hoverPointerRef.current;
-        // Kursor sudah pindah sebelum delay selesai: batalkan lookup.
         if (!latest || Math.abs(latest.x - cx) > 6 || Math.abs(latest.y - cy) > 6) {
           return;
         }
@@ -6946,10 +7078,24 @@ export const JapaneseNovelReaderModal: React.FC<
       }, 80);
     };
     window.addEventListener('mousemove', onAnyMove, { passive: true });
+    window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('keyup', onKeyUp, true);
+    window.addEventListener('mousedown', onMouseDown, true);
+    window.addEventListener('mouseup', onMouseUp, true);
+    window.addEventListener('blur', onWindowBlur);
     root.addEventListener('mousemove', onMouseMove, { passive: true });
+    root.addEventListener('auxclick', onPreventMouseDefault, true);
+    root.addEventListener('contextmenu', onPreventMouseDefault, true);
     return () => {
       window.removeEventListener('mousemove', onAnyMove);
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('keyup', onKeyUp, true);
+      window.removeEventListener('mousedown', onMouseDown, true);
+      window.removeEventListener('mouseup', onMouseUp, true);
+      window.removeEventListener('blur', onWindowBlur);
       root.removeEventListener('mousemove', onMouseMove);
+      root.removeEventListener('auxclick', onPreventMouseDefault, true);
+      root.removeEventListener('contextmenu', onPreventMouseDefault, true);
       if (hoverLookupTimerRef.current !== null) {
         window.clearTimeout(hoverLookupTimerRef.current);
         hoverLookupTimerRef.current = null;
@@ -6958,8 +7104,11 @@ export const JapaneseNovelReaderModal: React.FC<
   }, [
     hasEnabledTermDict,
     dictPrefs.lookupTrigger,
+    dictPrefs.activationKey,
+    dictPrefs.keepPopupOpen,
     runDictLookupAtPoint,
     isPointInActiveHighlight,
+    closeDictLookup,
   ]);
 
   const sendAudioControl = useCallback(
@@ -7319,7 +7468,13 @@ export const JapaneseNovelReaderModal: React.FC<
           hasEnabledTermDict &&
           dictPrefs.lookupTrigger === 'click' &&
           prefs.wordClickAction !== 'cycle' &&
-          extractLookupTextAtPoint(e.clientX, e.clientY, articleRef.current, true)
+          extractLookupTextAtPoint(
+            e.clientX,
+            e.clientY,
+            articleRef.current,
+            true,
+            dictPrefs.scanLength
+          )
         ) {
           void runDictLookupAtPoint(e.clientX, e.clientY, false);
           e.stopPropagation();
@@ -12909,14 +13064,14 @@ export const JapaneseNovelReaderModal: React.FC<
                     dictTitle: 'Jitendex JP-ID',
                     dictPriority: 0,
                     tags: ['adjektiva-i', 'JLPT N4'],
-                    rules: ['adj-i'],
+                    rules: [],
                     score: 100,
                     glossary: [
                       'hebat; luar biasa; mengagumkan',
                       'sangat; luar biasa (intensifier)',
                     ],
                     pitches: [2],
-                    freqs: ['JLPT N4', 'Umum'],
+                    freqs: ['Umum'],
                     display: {
                       info: [
                         {
