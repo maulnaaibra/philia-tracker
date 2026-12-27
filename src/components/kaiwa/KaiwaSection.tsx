@@ -21,6 +21,9 @@ import {
   clearKaiwaHistory,
   getMicSilenceMs,
   getProviderPreset,
+  isValidGroqKey,
+  isValidOpenAIKey,
+  KaiwaApiError,
   KAIWA_MIC_SILENCE_OPTIONS,
   KAIWA_PROVIDER_PRESETS,
   KAIWA_SCENARIOS,
@@ -195,6 +198,7 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
   const [interimText, setInterimText] = useState('');
   const [whisperRecording, setWhisperRecording] = useState(false);
   const [whisperTranscribing, setWhisperTranscribing] = useState(false);
+  const [whisperDisabledByAuth, setWhisperDisabledByAuth] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [parseWarnMsg, setParseWarnMsg] = useState('');
   const [lastFailedText, setLastFailedText] = useState('');
@@ -219,6 +223,7 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
   const vadLastVoiceAtRef = useRef(0);
   const whisperShouldSendRef = useRef(false);
   const whisperAbortRef = useRef<AbortController | null>(null);
+  const whisperDisabledByAuthRef = useRef(false);
   const silenceTimerRef = useRef<number | null>(null);
   const sttRestartTimerRef = useRef<number | null>(null);
   const sttFinalRef = useRef('');
@@ -288,6 +293,8 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
 
   useEffect(() => {
     saveKaiwaByokConfig(byok);
+    whisperDisabledByAuthRef.current = false;
+    setWhisperDisabledByAuth(false);
   }, [byok]);
 
   useEffect(() => {
@@ -300,13 +307,22 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
 
   const sttSupported = useMemo(() => Boolean(getSpeechRecognitionCtor()), []);
   const whisperCreds = useMemo(() => resolveWhisperCredentials(byok), [byok]);
+  const hasValidOpenAIWhisper = useMemo(
+    () => Boolean(whisperCreds?.provider === 'openai' && isValidOpenAIKey(whisperCreds.apiKey)),
+    [whisperCreds]
+  );
+  const hasValidGroqWhisper = useMemo(
+    () => Boolean(whisperCreds?.provider === 'groq' && isValidGroqKey(whisperCreds.apiKey)),
+    [whisperCreds]
+  );
   const whisperReady = useMemo(
     () =>
-      Boolean(whisperCreds) &&
+      !whisperDisabledByAuth &&
+      (hasValidOpenAIWhisper || hasValidGroqWhisper) &&
       typeof window !== 'undefined' &&
       typeof MediaRecorder !== 'undefined' &&
       Boolean(navigator.mediaDevices?.getUserMedia),
-    [whisperCreds]
+    [whisperDisabledByAuth, hasValidOpenAIWhisper, hasValidGroqWhisper]
   );
   const activeScenario = useMemo(
     () => KAIWA_SCENARIOS.find((s) => s.id === scenarioId) ?? KAIWA_SCENARIOS[0],
@@ -974,8 +990,14 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
   }, [stopWhisperRecording]);
 
   const startWhisperRecording = useCallback(async () => {
+    if (whisperDisabledByAuthRef.current) return false;
     const creds = resolveWhisperCredentials(byokRef.current);
-    if (!creds || typeof MediaRecorder === 'undefined') {
+    const isValidCred =
+      creds &&
+      (creds.provider === 'groq'
+        ? isValidGroqKey(creds.apiKey)
+        : isValidOpenAIKey(creds.apiKey));
+    if (!isValidCred || typeof MediaRecorder === 'undefined') {
       return false;
     }
     try {
@@ -1049,6 +1071,25 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
             setWhisperTranscribing(false);
             if ((err as Error)?.name === 'AbortError') return;
             const msg = err instanceof Error ? err.message : 'Gagal mentranskripsi audio.';
+            const isAuthError =
+              (err instanceof KaiwaApiError && err.status === 401) ||
+              /401|tidak valid untuk Whisper|Incorrect API key/i.test(msg);
+            if (isAuthError) {
+              whisperDisabledByAuthRef.current = true;
+              setWhisperDisabledByAuth(true);
+              setErrorMsg('');
+              toast('API key tidak valid untuk Whisper — beralih ke mikrofon browser.', {
+                id: 'kaiwa-whisper-401',
+                icon: '⚠️',
+                duration: 4000,
+              });
+              if (callActiveRef.current && getSpeechRecognitionCtor()) {
+                startListeningRef.current(false);
+              } else {
+                setVisualState('idle');
+              }
+              return;
+            }
             console.error('[Kaiwa Whisper Error]', err);
             setErrorMsg(msg);
             setCallActive(false);
@@ -1139,8 +1180,18 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
       clearSttRestartTimer();
 
       // Mode otomatis tunggal: selalu prioritaskan Whisper API (Auto-Detect campuran bahasa)
-      // bila key OpenAI atau Groq tersedia di Kaiwa BYOK / Pengaturan AI.
-      if (resolveWhisperCredentials(byokRef.current) && typeof MediaRecorder !== 'undefined') {
+      // hanya jika key OpenAI (`sk-`) atau Groq (`gsk_`) valid dan tidak dinonaktifkan karena 401.
+      const activeWhisperCreds = !whisperDisabledByAuthRef.current
+        ? resolveWhisperCredentials(byokRef.current)
+        : null;
+      const canStartWhisper = Boolean(
+        activeWhisperCreds &&
+          (activeWhisperCreds.provider === 'groq'
+            ? isValidGroqKey(activeWhisperCreds.apiKey)
+            : isValidOpenAIKey(activeWhisperCreds.apiKey)) &&
+          typeof MediaRecorder !== 'undefined'
+      );
+      if (canStartWhisper) {
         if (recognitionRef.current) {
           const old = recognitionRef.current;
           recognitionRef.current = null;
@@ -1943,9 +1994,11 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
                 {statusText}
               </span>
               <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400 text-center">
-                {whisperReady
-                  ? `Mic Auto-Detect aktif (${whisperCreds?.provider === 'groq' ? 'Groq' : 'OpenAI'} Whisper)`
-                  : 'Mic Browser aktif · Tambah key OpenAI/Groq di Pengaturan untuk auto-detect campuran'}
+                {whisperReady && hasValidGroqWhisper
+                  ? 'Mic Auto-Detect aktif (Groq Whisper)'
+                  : whisperReady && hasValidOpenAIWhisper
+                    ? 'Mic Auto-Detect aktif (OpenAI Whisper)'
+                    : 'Mic Browser aktif (fallback)'}
               </span>
             </div>
 

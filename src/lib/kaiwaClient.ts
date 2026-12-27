@@ -363,58 +363,79 @@ export function clearKaiwaHistory(userId: string, lang: KaiwaLanguage): void {
 
 const AI_TTS_SETTINGS_STORAGE_KEY = 'immersiontrack_ai_tts_settings_v1';
 
-function detectWhisperProviderFromKey(
-  key: string,
-  baseUrl = ''
-): 'openai' | 'groq' | null {
-  const k = key.trim();
-  if (!k) return null;
-  const lowerUrl = baseUrl.trim().toLowerCase();
-  if (lowerUrl.includes('api.groq.com') || /^gsk_/i.test(k)) {
-    return 'groq';
-  }
-  if (
-    lowerUrl.includes('api.openai.com') ||
-    (/^sk-/i.test(k) && !/^sk-or-/i.test(k) && !/^oc_sk_/i.test(k))
-  ) {
-    return 'openai';
-  }
+export const isValidOpenAIKey = (key?: string): boolean => {
+  const k = (key ?? '').trim();
+  return (
+    Boolean(k) &&
+    k.startsWith('sk-') &&
+    !k.startsWith('sk-or-') &&
+    !k.startsWith('oc_sk_')
+  );
+};
+
+export const isValidGroqKey = (key?: string): boolean => {
+  const k = (key ?? '').trim();
+  return Boolean(k) && k.startsWith('gsk_');
+};
+
+function sanitizeWhisperErrorDetail(raw: string): string {
+  return raw
+    .replace(/\bAQ\.[A-Za-z0-9._-]+/g, '[redacted]')
+    .replace(/\bsk-[A-Za-z0-9._-]+/g, '[redacted]')
+    .replace(/\bgsk_[A-Za-z0-9._-]+/g, '[redacted]')
+    .replace(/\bAIza[A-Za-z0-9._-]+/g, '[redacted]');
+}
+
+function detectWhisperProviderFromKey(key: string): 'openai' | 'groq' | null {
+  if (isValidGroqKey(key)) return 'groq';
+  if (isValidOpenAIKey(key)) return 'openai';
   return null;
 }
 
 /**
  * Mencari kredensial Whisper (OpenAI atau Groq) dari semua sumber lokal yang valid:
- * 1) State `byok` Kaiwa saat ini (termasuk bila key tersimpan di `byok.keys`),
+ * 1) State `byok` Kaiwa saat ini (hanya jika prefix valid: `sk-` untuk OpenAI, `gsk_` untuk Groq),
  * 2) `localStorage` `philia_kaiwa_byok_v1`,
- * 3) `localStorage` `immersiontrack_ai_tts_settings_v1` (pengaturan AI Reader/Audiobook).
+ * 3) `localStorage` `immersiontrack_ai_tts_settings_v1` (field `openaiApiKey`, bukan `geminiApiKey`).
  */
 export function resolveWhisperCredentials(
   byok?: KaiwaByokConfig
 ): KaiwaWhisperCredentials | null {
   if (byok) {
     const activeKey = byok.apiKey.trim();
-    if ((byok.provider === 'openai' || byok.provider === 'groq') && activeKey) {
-      return { provider: byok.provider, apiKey: activeKey, source: 'kaiwa' };
+    if (byok.provider === 'groq' && isValidGroqKey(activeKey)) {
+      return { provider: 'groq', apiKey: activeKey, source: 'kaiwa' };
     }
-    const guessedActive = detectWhisperProviderFromKey(activeKey);
-    if (guessedActive && activeKey) {
-      return { provider: guessedActive, apiKey: activeKey, source: 'kaiwa' };
+    if (byok.provider === 'openai' && isValidOpenAIKey(activeKey)) {
+      return { provider: 'openai', apiKey: activeKey, source: 'kaiwa' };
     }
     const groqSaved = byok.keys?.groq?.trim();
-    if (groqSaved) return { provider: 'groq', apiKey: groqSaved, source: 'saved' };
+    if (groqSaved && isValidGroqKey(groqSaved)) {
+      return { provider: 'groq', apiKey: groqSaved, source: 'saved' };
+    }
     const openaiSaved = byok.keys?.openai?.trim();
-    if (openaiSaved) return { provider: 'openai', apiKey: openaiSaved, source: 'saved' };
+    if (openaiSaved && isValidOpenAIKey(openaiSaved)) {
+      return { provider: 'openai', apiKey: openaiSaved, source: 'saved' };
+    }
   }
 
   try {
     const stored = loadKaiwaByokConfig();
-    if ((stored.provider === 'openai' || stored.provider === 'groq') && stored.apiKey.trim()) {
-      return { provider: stored.provider, apiKey: stored.apiKey.trim(), source: 'saved' };
+    const storedActiveKey = stored.apiKey.trim();
+    if (stored.provider === 'groq' && isValidGroqKey(storedActiveKey)) {
+      return { provider: 'groq', apiKey: storedActiveKey, source: 'saved' };
+    }
+    if (stored.provider === 'openai' && isValidOpenAIKey(storedActiveKey)) {
+      return { provider: 'openai', apiKey: storedActiveKey, source: 'saved' };
     }
     const groqStored = stored.keys?.groq?.trim();
-    if (groqStored) return { provider: 'groq', apiKey: groqStored, source: 'saved' };
+    if (groqStored && isValidGroqKey(groqStored)) {
+      return { provider: 'groq', apiKey: groqStored, source: 'saved' };
+    }
     const openaiStored = stored.keys?.openai?.trim();
-    if (openaiStored) return { provider: 'openai', apiKey: openaiStored, source: 'saved' };
+    if (openaiStored && isValidOpenAIKey(openaiStored)) {
+      return { provider: 'openai', apiKey: openaiStored, source: 'saved' };
+    }
   } catch {
     // ignore storage errors
   }
@@ -422,12 +443,14 @@ export function resolveWhisperCredentials(
   try {
     const raw = localStorage.getItem(AI_TTS_SETTINGS_STORAGE_KEY);
     if (raw) {
-      const parsed = JSON.parse(raw) as { openaiApiKey?: string; openaiBaseUrl?: string };
+      const parsed = JSON.parse(raw) as { openaiApiKey?: string };
       const key = typeof parsed.openaiApiKey === 'string' ? parsed.openaiApiKey.trim() : '';
-      const baseUrl = typeof parsed.openaiBaseUrl === 'string' ? parsed.openaiBaseUrl : '';
-      const detected = detectWhisperProviderFromKey(key, baseUrl);
-      if (detected && key) {
-        return { provider: detected, apiKey: key, source: 'ai-settings' };
+      const detected = detectWhisperProviderFromKey(key);
+      if (detected === 'groq') {
+        return { provider: 'groq', apiKey: key, source: 'ai-settings' };
+      }
+      if (detected === 'openai') {
+        return { provider: 'openai', apiKey: key, source: 'ai-settings' };
       }
     }
   } catch {
@@ -449,11 +472,22 @@ export async function transcribeKaiwaAudioWithWhisper(
   const creds = resolveWhisperCredentials(byok);
   if (!creds) {
     throw new KaiwaApiError(
-      'Auto-Detect (Whisper) memerlukan API Key OpenAI atau Groq di Pengaturan AI.'
+      'API key tidak valid untuk Whisper — beralih ke mikrofon browser.',
+      401
     );
   }
 
   const isGroq = creds.provider === 'groq';
+  const validForProvider = isGroq
+    ? isValidGroqKey(creds.apiKey)
+    : isValidOpenAIKey(creds.apiKey);
+  if (!validForProvider) {
+    throw new KaiwaApiError(
+      'API key tidak valid untuk Whisper — beralih ke mikrofon browser.',
+      401
+    );
+  }
+
   const endpoint = isGroq
     ? 'https://api.groq.com/openai/v1/audio/transcriptions'
     : 'https://api.openai.com/v1/audio/transcriptions';
@@ -502,7 +536,14 @@ export async function transcribeKaiwaAudioWithWhisper(
     }
 
     if (!res.ok) {
-      const detail = await readErrorText(res);
+      if (res.status === 401) {
+        console.error('[Kaiwa Whisper Error]', { provider: creds.provider, status: 401 });
+        throw new KaiwaApiError(
+          'API key tidak valid untuk Whisper — beralih ke mikrofon browser.',
+          401
+        );
+      }
+      const detail = sanitizeWhisperErrorDetail(await readErrorText(res));
       console.error('[Kaiwa Whisper Error]', { provider: creds.provider, status: res.status, detail });
       throw new KaiwaApiError(
         `${label} Error ${res.status}: ${detail || 'Transkripsi audio ditolak.'}`,
