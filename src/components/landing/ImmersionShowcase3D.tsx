@@ -736,7 +736,9 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
     );
 
-    // Reveal observer for .im-rv story headings
+    // Reveal observer for .im-rv story headings (ring section uses dedicated sticky-zone trigger below)
+    const ringSection = storyRefs.current[3];
+    const ringTxt = ringSection?.querySelector<HTMLElement>('.im-txt.im-rv') ?? null;
     const rvEls = block.querySelectorAll<HTMLElement>('.im-rv');
     const rvIo = new IntersectionObserver(
       (entries) => {
@@ -746,7 +748,46 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
       },
       { rootMargin: '0px 0px -12% 0px' }
     );
-    rvEls.forEach((el) => rvIo.observe(el));
+    rvEls.forEach((el) => {
+      if (reduce) {
+        el.classList.add('on');
+        return;
+      }
+      if (el !== ringTxt) {
+        rvIo.observe(el);
+      }
+    });
+
+    // Dedicated viewing-zone trigger & full-exit reset for sticky "Putar, temukan."
+    let ringRevealed = reduce;
+    const syncRingReveal = () => {
+      if (!ringSection || !ringTxt) return;
+      if (reduce) {
+        ringRevealed = true;
+        ringTxt.classList.add('on');
+        return;
+      }
+      const vh = window.innerHeight || 800;
+      const sr = ringSection.getBoundingClientRect();
+      // Reset only when .im-story.im-ring has completely exited the viewport
+      if (sr.bottom <= 0 || sr.top >= vh) {
+        if (ringRevealed) {
+          ringRevealed = false;
+          ringTxt.classList.remove('on');
+        }
+        return;
+      }
+      if (ringRevealed) return;
+      const tr = ringTxt.getBoundingClientRect();
+      // Trigger only once "Putar, temukan." genuinely enters the user's viewing zone
+      if (tr.top <= vh * 0.66 && tr.bottom >= 140) {
+        ringRevealed = true;
+        ringTxt.classList.add('on');
+      }
+    };
+    window.addEventListener('scroll', syncRingReveal, { passive: true });
+    window.addEventListener('resize', syncRingReveal, { passive: true });
+    syncRingReveal();
 
     let renderer: THREE.WebGLRenderer;
     try {
@@ -765,6 +806,8 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
       });
       return () => {
         rvIo.disconnect();
+        window.removeEventListener('scroll', syncRingReveal);
+        window.removeEventListener('resize', syncRingReveal);
       };
     }
 
@@ -1257,6 +1300,8 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
     return () => {
       window.cancelAnimationFrame(rafId);
       rvIo.disconnect();
+      window.removeEventListener('scroll', syncRingReveal);
+      window.removeEventListener('resize', syncRingReveal);
       window.removeEventListener('resize', resize);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerdown', onPointerDown);

@@ -157,6 +157,14 @@
   transform: translate3d(0, 0, 0) scale(1);
 }
 
+.im-showcase-block .im-ring .im-txt:not(.on) .im-ch {
+  transition: none;
+}
+
+.im-showcase-block .im-ring .im-txt.on .im-ch {
+  transition-delay: calc(var(--i, 0) * 24ms);
+}
+
 .im-showcase-block .im-rv > p {
   opacity: 0;
   transform: translate3d(0, 18px, 0);
