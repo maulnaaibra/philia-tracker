@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
-  Compass,
   Flame,
   Lock,
   LogIn,
@@ -37,6 +36,10 @@ import { GoogleSignInButton } from '../components/GoogleSignInButton';
 import { DiscordSignInButton } from '../components/DiscordSignInButton';
 import { MediaCover } from '../components/MediaCover';
 import { ImmersionCommunitySection } from '../components/landing/ImmersionCommunitySection';
+import {
+  ImmersionShowcase3D,
+  type ShowcaseCatalogItem,
+} from '../components/landing/ImmersionShowcase3D';
 import '../components/landing/ImmersionLandingSections.css';
 import { useAuth } from '../context/AuthContext';
 import { PhiliaLogo } from '../components/PhiliaLogo';
@@ -51,63 +54,6 @@ import { JlptCalculatorSection } from '../components/landing/JlptCalculatorSecti
 import { CATALOG_TOTAL } from '../lib/mediaCovers';
 import { useI18n } from '../lib/i18n';
 
-interface CatalogPreviewItem {
-  id: string;
-  section: string;
-  category: string;
-  difficultyTier: string;
-  title: string;
-  romajiTitle?: string;
-  description: string;
-  coverImage?: string;
-  isNsfw?: boolean;
-}
-
-const LANDING_PREVIEW_SECTIONS = [
-  'Novels',
-  'Anime',
-  'Manga',
-  'Visual Novels',
-  'Drama & TV',
-  'Podcasts',
-  'Movies',
-  'Video Games',
-  'YouTube',
-  'VTubers',
-];
-
-function pickLandingPreview(
-  catalog: CatalogPreviewItem[],
-  excludeIds: Set<string> = new Set()
-): CatalogPreviewItem[] {
-  const all = catalog.filter((item) => !item.isNsfw);
-  if (all.length === 0) return [];
-  const bySection = new Map<string, CatalogPreviewItem[]>();
-  for (const item of all) {
-    const list = bySection.get(item.section) ?? [];
-    list.push(item);
-    bySection.set(item.section, list);
-  }
-
-  const sections = [...LANDING_PREVIEW_SECTIONS];
-  for (let i = sections.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [sections[i], sections[j]] = [sections[j], sections[i]];
-  }
-
-  const picked: CatalogPreviewItem[] = [];
-  for (const section of sections) {
-    if (picked.length >= 6) break;
-    const list = bySection.get(section) ?? [];
-    if (list.length === 0) continue;
-    const fresh = list.filter((item) => !excludeIds.has(item.id));
-    const pool = fresh.length > 0 ? fresh : list;
-    picked.push(pool[Math.floor(Math.random() * pool.length)]);
-  }
-
-  return picked;
-}
-
 export const LandingPage: React.FC = () => {
   const { t } = useI18n();
   const { user, signOut } = useAuth();
@@ -117,142 +63,46 @@ export const LandingPage: React.FC = () => {
 
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const { items: loadedCatalog } = useCatalog<CatalogPreviewItem>();
-  const [catalogPreview, setCatalogPreview] = useState<CatalogPreviewItem[]>([]);
-  const [catalogCycle, setCatalogCycle] = useState(0);
-  const [catalogSwapping, setCatalogSwapping] = useState(false);
+  const { items: loadedCatalog } = useCatalog<ShowcaseCatalogItem>();
 
-  const catalogSectionRef = useRef<HTMLElement>(null);
   const previewCardElsRef = useRef<Map<string, HTMLDivElement>>(new Map());
-  const catalogSlotElsRef = useRef<Map<number, HTMLElement>>(new Map());
 
-  const [catalogInView, setCatalogInView] = useState(false);
   const [revealedPreviewCards, setRevealedPreviewCards] = useState<
     Record<string, number>
   >({});
-  const [revealedCatalogSlots, setRevealedCatalogSlots] = useState<
-    Record<number, number>
-  >({});
 
   useEffect(() => {
-    const cleanups: Array<() => void> = [];
-
-    if (catalogSectionRef.current) {
-      const catIo = new IntersectionObserver(
-        ([entry]) => setCatalogInView(Boolean(entry?.isIntersecting)),
-        { threshold: 0.1 }
-      );
-      catIo.observe(catalogSectionRef.current);
-      cleanups.push(() => catIo.disconnect());
-    }
-
-    if (previewCardElsRef.current.size > 0) {
-      const pvIo = new IntersectionObserver(
-        (entries) => {
-          const visibleEntries = entries
-            .filter((entry) => entry.isIntersecting)
-            .sort(
-              (a, b) =>
-                Number(a.target.getAttribute('data-pv-idx') || 0) -
-                Number(b.target.getAttribute('data-pv-idx') || 0)
-            );
-          if (visibleEntries.length === 0) return;
-
-          const updates: Record<string, number> = {};
-          visibleEntries.forEach((entry, batchIdx) => {
-            const id = entry.target.getAttribute('data-pv-id');
-            if (id) updates[id] = batchIdx * 95;
-            pvIo.unobserve(entry.target);
-          });
-
-          if (Object.keys(updates).length > 0) {
-            setRevealedPreviewCards((prev) => ({ ...prev, ...updates }));
-          }
-        },
-        { threshold: 0.15, rootMargin: '0px 0px -8% 0px' }
-      );
-      previewCardElsRef.current.forEach((el) => pvIo.observe(el));
-      cleanups.push(() => pvIo.disconnect());
-    }
-
-    return () => {
-      for (const fn of cleanups) fn();
-    };
-  }, []);
-
-  useEffect(() => {
-    if (catalogPreview.length === 0) return;
-
-    const slotIo = new IntersectionObserver(
+    if (previewCardElsRef.current.size === 0) return;
+    const pvIo = new IntersectionObserver(
       (entries) => {
         const visibleEntries = entries
           .filter((entry) => entry.isIntersecting)
           .sort(
             (a, b) =>
-              Number(a.target.getAttribute('data-cat-slot') || 0) -
-              Number(b.target.getAttribute('data-cat-slot') || 0)
+              Number(a.target.getAttribute('data-pv-idx') || 0) -
+              Number(b.target.getAttribute('data-pv-idx') || 0)
           );
         if (visibleEntries.length === 0) return;
 
-        const updates: Record<number, number> = {};
+        const updates: Record<string, number> = {};
         visibleEntries.forEach((entry, batchIdx) => {
-          const rawSlot = entry.target.getAttribute('data-cat-slot');
-          if (rawSlot !== null) {
-            updates[Number(rawSlot)] = batchIdx * 75;
-          }
-          slotIo.unobserve(entry.target);
+          const id = entry.target.getAttribute('data-pv-id');
+          if (id) updates[id] = batchIdx * 95;
+          pvIo.unobserve(entry.target);
         });
 
         if (Object.keys(updates).length > 0) {
-          setRevealedCatalogSlots((prev) => ({ ...prev, ...updates }));
+          setRevealedPreviewCards((prev) => ({ ...prev, ...updates }));
         }
       },
       { threshold: 0.15, rootMargin: '0px 0px -8% 0px' }
     );
-
-    catalogSlotElsRef.current.forEach((el) => slotIo.observe(el));
-    return () => slotIo.disconnect();
-  }, [catalogPreview.length]);
-
-  useEffect(() => {
-    if (loadedCatalog.length === 0) return;
-    setCatalogPreview((prev) =>
-      prev.length > 0 ? prev : pickLandingPreview(loadedCatalog)
-    );
-  }, [loadedCatalog]);
-
-  useEffect(() => {
-    if (loadedCatalog.length === 0 || !catalogInView) return;
-    const reduced = Boolean(
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    );
-    let swapTimer = 0;
-
-    const rotate = window.setInterval(() => {
-      if (reduced) {
-        setCatalogPreview((prev) =>
-          pickLandingPreview(loadedCatalog, new Set(prev.map((item) => item.id)))
-        );
-        setCatalogCycle((c) => c + 1);
-        return;
-      }
-
-      setCatalogSwapping(true);
-      swapTimer = window.setTimeout(() => {
-        setCatalogPreview((prev) =>
-          pickLandingPreview(loadedCatalog, new Set(prev.map((item) => item.id)))
-        );
-        setCatalogCycle((c) => c + 1);
-        setCatalogSwapping(false);
-      }, 220);
-    }, 5000);
+    previewCardElsRef.current.forEach((el) => pvIo.observe(el));
 
     return () => {
-      window.clearInterval(rotate);
-      if (swapTimer) window.clearTimeout(swapTimer);
-      setCatalogSwapping(false);
+      pvIo.disconnect();
     };
-  }, [loadedCatalog, catalogInView]);
+  }, []);
   const [isSignUp, setIsSignUp] = useState(false);
   const [loginMethod, setLoginMethod] = useState<'email' | 'phone'>('email');
   const [fullName, setFullName] = useState('');
@@ -804,118 +654,13 @@ export const LandingPage: React.FC = () => {
         />
         </div>
 
-        {/* Target 1: Warm Editorial Washi Catalog Showcase (6-item 5s rotation) */}
-        <section id="katalog" ref={catalogSectionRef} className="im-catalog-band">
-          <div className="im-cat-inner">
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-              <div className="space-y-2.5">
-                <div className="im-eyebrow inline-flex items-center gap-1.5">
-                  <Compass className="w-3.5 h-3.5" />
-                  <span>Preview katalog media</span>
-                </div>
-                <h2 className="im-h2">
-                  Cuplikan <em>{CATALOG_TOTAL.toLocaleString('id-ID')}+</em> Katalog Media Immersion
-                </h2>
-                <p className="im-lead">
-                  Berikut 6 contoh acak (berganti tiap 5 detik) dari Novel, Anime, Manga,
-                  Visual Novel, Drama TV hingga Podcast. Masuk ke akun untuk mencari,
-                  membaca dengan Philia, dan mencatat progres.
-                </p>
-              </div>
-              <span className="im-preview-note self-start sm:self-auto shrink-0">
-                <Lock className="w-3 h-3 shrink-0" />
-                <span>Hanya Tampilan Preview (6 acak)</span>
-              </span>
-            </div>
-
-            <div className="im-cat-grid">
-              {catalogPreview.map((item, previewIndex) => {
-                const slotDelay = revealedCatalogSlots[previewIndex];
-                const slotRevealed = slotDelay !== undefined;
-                const isDeckSwap = catalogCycle > 0 || catalogSwapping;
-                return (
-                  <article
-                    key={`${catalogCycle}-${item.id}`}
-                    ref={(el) => {
-                      if (el) catalogSlotElsRef.current.set(previewIndex, el);
-                      else catalogSlotElsRef.current.delete(previewIndex);
-                    }}
-                    data-cat-slot={previewIndex}
-                    style={
-                      isDeckSwap
-                        ? {
-                            animationDelay: catalogSwapping
-                              ? '0ms'
-                              : `${previewIndex * 45}ms`,
-                          }
-                        : {
-                            transitionDelay: slotRevealed ? `${slotDelay}ms` : '0ms',
-                          }
-                    }
-                    aria-label={`Preview ${item.title}`}
-                    className={`im-cat-card ${
-                      catalogSwapping
-                        ? 'im-cat-card-out'
-                        : isDeckSwap
-                          ? 'im-cat-card-in'
-                          : `transition-[transform,opacity] duration-[460ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:opacity-100 motion-reduce:translate-y-0 motion-reduce:transition-none ${
-                              slotRevealed
-                                ? 'opacity-100 translate-y-0'
-                                : 'opacity-0 translate-y-4'
-                            }`
-                    }`}
-                  >
-                    <div className="im-cat-cover">
-                      <MediaCover
-                        title={item.title}
-                        category={item.category}
-                        coverImage={item.coverImage}
-                        className="w-full h-full object-cover"
-                      />
-                    </div>
-                    <div className="min-w-0 flex-1 flex flex-col gap-1">
-                      <div className="im-cat-meta">
-                        {item.section} · {item.difficultyTier}
-                      </div>
-                      <h3 className="im-cat-title">{item.title}</h3>
-                      {item.romajiTitle && (
-                        <p className="im-cat-romaji">{item.romajiTitle}</p>
-                      )}
-                      <p className="im-cat-desc">{item.description}</p>
-                      <div className="im-cat-lock">
-                        <Lock className="w-3 h-3 shrink-0" />
-                        <span>Tampilan preview</span>
-                      </div>
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-
-            <div className="im-cat-cta">
-              <div>
-                <div className="im-cat-cta-title">
-                  Ingin membuka seluruh {CATALOG_TOTAL.toLocaleString('id-ID')}+ katalog &amp; Reader Novel Philia?
-                </div>
-                <p className="im-cat-cta-sub">
-                  Pencarian penuh, filter JLPT, simpan ke Daftar Saya, dan tombol baca langsung tersedia eksklusif di dalam Dashboard setelah login.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={handleOpenCatalog}
-                className="im-btn-acc"
-              >
-                <span>
-                  {isCloudLoggedIn
-                    ? 'Buka Katalog di Dashboard'
-                    : 'Masuk untuk Buka Katalog Lengkap'}
-                </span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-        </section>
+        {/* Target 1: 3D Three.js Scroll Showcase (#katalog) */}
+        <ImmersionShowcase3D
+          catalog={loadedCatalog}
+          catalogTotal={CATALOG_TOTAL}
+          isCloudLoggedIn={isCloudLoggedIn}
+          onOpenCatalog={handleOpenCatalog}
+        />
 
         {/* Target 2: Deep Ocean Night Peringkat & Aktivitas Pelajar */}
         <ImmersionCommunitySection
