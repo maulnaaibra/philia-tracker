@@ -59,36 +59,166 @@ const DUST_COUNT = 240;
 const CARD_W = 360;
 const CARD_H = 512;
 
-const PREFERRED_SECTIONS = [
-  'Visual Novels',
-  'Anime',
-  'Drama & TV',
-  'Novels',
-  'Video Games',
-  'Manga',
-  'Movies',
-  'Podcasts',
-  'YouTube',
-  'VTubers',
-];
+const PREFERRED_SECTIONS = ['Anime', 'Manga', 'Movies', 'Novels'];
 
+function toProxiedCoverUrl(rawUrl?: string): string {
+  const clean = (rawUrl || '').trim();
+  if (!clean || !/^https?:\/\//i.test(clean)) return '';
+  return `https://wsrv.nl/?url=${encodeURIComponent(clean)}&w=360&h=512&fit=cover&output=webp`;
+}
+
+// 16 real SFW catalog items with verified s4.anilist.co covers across Anime, Manga, Movies, Novels
 const FALLBACK_CARDS: CardDatum[] = [
-  { id: 'fb-0', section: 'Visual Novel', title: '東京NECRO', description: 'Asap mesiu dan mayat hidup di Tokyo yang membeku.', hue: 222 },
-  { id: 'fb-1', section: 'Anime', title: 'はたらく魔王さま！！', description: 'Raja iblis bekerja di restoran cepat saji.', hue: 335 },
-  { id: 'fb-2', section: 'Drama & TV', title: '消えた初恋', description: 'Cinta di bangku kelas yang berbelok tak terduga.', hue: 198 },
-  { id: 'fb-3', section: 'Novel', title: '恋する寄生虫', description: 'Pria dengan OCD kebersihan yang membuat virus komputer.', hue: 265 },
-  { id: 'fb-4', section: 'Video Game', title: '真・女神転生III', description: 'Pelajar yang berubah wujud di Tokyo pasca kiamat.', hue: 2 },
-  { id: 'fb-5', section: 'Manga', title: '同級生', description: 'Hikaru mengenal sisi lain teman sekelasnya, Rihito.', hue: 95 },
-  { id: 'fb-6', section: 'Novel', title: 'ステラステップ', description: 'Idola menjadi senjata setelah meteor jatuh.', hue: 180 },
-  { id: 'fb-7', section: 'Visual Novel', title: '夢見鳥', description: 'Makoto tinggal bersama kakaknya.', hue: 240 },
-  { id: 'fb-8', section: 'Movie', title: 'PSYCHO-PASS', description: 'Tahun 2116, Sybil System hendak diekspor.', hue: 208 },
-  { id: 'fb-9', section: 'Podcast', title: 'After Hours', description: 'Obrolan santai dengan kecepatan penutur asli.', hue: 32 },
-  { id: 'fb-10', section: 'YouTube', title: 'ことラボ', description: 'Video esai pendek tentang linguistik.', hue: 18 },
-  { id: 'fb-11', section: 'VTuber', title: 'AZKi', description: 'Diva virtual yang andal bernyanyi.', hue: 345 },
-  { id: 'fb-12', section: 'Drama & TV', title: 'HERO', description: 'Jaksa nyentrik yang bekerja di Tokyo.', hue: 40 },
-  { id: 'fb-13', section: 'Video Game', title: '遊戯王GX', description: 'Murid pindahan di Duel Academy.', hue: 50 },
-  { id: 'fb-14', section: 'Podcast', title: 'Nihongo con Teppei', description: 'Bahasa Jepang pelan dan berulang untuk pemula.', hue: 145 },
-  { id: 'fb-15', section: 'YouTube', title: 'SDGs media', description: 'Video informatif tentang keberlanjutan.', hue: 160 },
+  {
+    id: 'bm-110277',
+    section: 'Anime',
+    title: '進撃の巨人 The Final Season',
+    romajiTitle: 'Attack on Titan Final Season',
+    difficultyTier: 'Hard',
+    description: 'Empat tahun setelah Scout Regiment mencapai pantai, nasib dunia dan Paradis berada di titik puncak.',
+    hue: 205,
+    coverImage: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/bx110277-sKUNXAsWMNFw.jpg',
+  },
+  {
+    id: 'anilist-34632',
+    section: 'Manga',
+    title: 'Goodnight Punpun',
+    difficultyTier: 'Hard',
+    description: 'Kisah pendewasaan Punpun Punyama yang jujur, melankolis, dan penuh renungan hidup.',
+    hue: 210,
+    coverImage: 'https://s4.anilist.co/file/anilistcdn/media/manga/cover/medium/bx34632-5xMDkx3pXsEh.png',
+  },
+  {
+    id: 'anilist-20954',
+    section: 'Movies',
+    title: 'A Silent Voice',
+    difficultyTier: 'Hard',
+    description: 'Shouya berusaha menebus kesalahan masa lalunya kepada Shouko, teman tuli yang dulu ia rundung.',
+    hue: 198,
+    coverImage: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/bx20954-sYRfE5jQRtSB.jpg',
+  },
+  {
+    id: 'anilist-85134',
+    section: 'Novels',
+    title: 'The Empty Box and Zeroth Maria',
+    difficultyTier: 'Hard',
+    description: 'Kehidupan biasa Kazuki Hoshino berubah sejak kedatangan murid pindahan misterius Maria Otonashi.',
+    hue: 200,
+    coverImage: 'https://s4.anilist.co/file/anilistcdn/media/manga/cover/medium/bx85134-a6TDxeB6jQES.png',
+  },
+  {
+    id: 'bm-20755',
+    section: 'Anime',
+    title: '暗殺教室 (Assassination Classroom)',
+    romajiTitle: 'Assassination Classroom',
+    difficultyTier: 'Medium',
+    description: 'Kelas 3-E diberi misi membunuh wali kelas monster mereka sebelum hari kelulusan.',
+    hue: 196,
+    coverImage: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/bx20755-dWrhs569YGUO.jpg',
+  },
+  {
+    id: 'anilist-30656',
+    section: 'Manga',
+    title: 'Vagabond',
+    difficultyTier: 'Hard',
+    description: 'Perjalanan panjang Miyamoto Musashi mencari makna kekuatan dan jalan pedang sejati.',
+    hue: 208,
+    coverImage: 'https://s4.anilist.co/file/anilistcdn/media/manga/cover/medium/bx30656-9mW113O7rDnA.png',
+  },
+  {
+    id: 'anilist-21519',
+    section: 'Movies',
+    title: 'Your Name.',
+    difficultyTier: 'Hard',
+    description: 'Mitsuha dan Taki saling bertukar tubuh melintasi jarak kota dan waktu.',
+    hue: 202,
+    coverImage: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/bx21519-SUo3ZQuCbYhJ.png',
+  },
+  {
+    id: 'anilist-98610',
+    section: 'Novels',
+    title: '86―EIGHTY-SIX',
+    difficultyTier: 'Hard',
+    description: 'Di balik klaim perang tanpa korban jiwa, Skuadron Spearhead bertarung di garis depan.',
+    hue: 212,
+    coverImage: 'https://s4.anilist.co/file/anilistcdn/media/manga/cover/medium/bx98610-TIf7R1gkU0vc.jpg',
+  },
+  {
+    id: 'bm-21355',
+    section: 'Anime',
+    title: 'Re:ゼロから始める異世界生活',
+    romajiTitle: 'Re:ZERO -Starting Life in Another World-',
+    difficultyTier: 'Medium',
+    description: 'Subaru Natsuki terlempar ke dunia lain dengan kekuatan kembali dari kematian.',
+    hue: 204,
+    coverImage: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/bx21355-wRVUrGxpvIQQ.jpg',
+  },
+  {
+    id: 'anilist-119257',
+    section: 'Manga',
+    title: 'Omniscient Reader',
+    difficultyTier: 'Hard',
+    description: 'Novel web favorit Dok-Ja mendadak menjadi kenyataan dan hanya ia yang tahu akhirnya.',
+    hue: 200,
+    coverImage: 'https://s4.anilist.co/file/anilistcdn/media/manga/cover/medium/bx119257-Pi21aq3ey9GG.jpg',
+  },
+  {
+    id: 'anilist-112151',
+    section: 'Movies',
+    title: 'Demon Slayer: Mugen Train',
+    difficultyTier: 'Medium',
+    description: 'Tanjiro bersama Pilar Api Rengoku menyelidiki hilangnya penumpang di Kereta Mugen.',
+    hue: 199,
+    coverImage: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/bx112151-1qlQwPB1RrJe.png',
+  },
+  {
+    id: 'anilist-70171',
+    section: 'Novels',
+    title: 'My Youth Romantic Comedy Is Wrong',
+    difficultyTier: 'Hard',
+    description: 'Hikigaya Hachiman yang sinis dipaksa bergabung ke Klub Relawan bersama Yukino.',
+    hue: 206,
+    coverImage: 'https://s4.anilist.co/file/anilistcdn/media/manga/cover/medium/bx70171-SjwD5wlgUpJV.jpg',
+  },
+  {
+    id: 'bm-104578',
+    section: 'Anime',
+    title: '進撃の巨人 Season 3 Part 2',
+    romajiTitle: 'Attack on Titan Season 3 Part 2',
+    difficultyTier: 'Hard',
+    description: 'Pertempuran merebut kembali Wall Maria demi mengungkap kebenaran di balik dinding.',
+    hue: 205,
+    coverImage: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/bx104578-k61nx3LPjvgd.jpg',
+  },
+  {
+    id: 'anilist-132029',
+    section: 'Manga',
+    title: 'Dandadan',
+    difficultyTier: 'Medium',
+    description: 'Momo dan Okarun membuktikan keberadaan hantu dan alien dalam petualangan super kocak.',
+    hue: 197,
+    coverImage: 'https://s4.anilist.co/file/anilistcdn/media/manga/cover/medium/bx132029-prGF4gePdSKv.jpg',
+  },
+  {
+    id: 'bm-100166',
+    section: 'Anime',
+    title: '僕のヒーローアカデミア 3',
+    romajiTitle: 'My Hero Academia Season 3',
+    difficultyTier: 'Medium',
+    description: 'Kamp pelatihan musim panas Kelas 1-A berubah menjadi pertarungan bertahan hidup.',
+    hue: 201,
+    coverImage: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/bx100166-jUCZYbzn2XLw.jpg',
+  },
+  {
+    id: 'bm-20464',
+    section: 'Anime',
+    title: 'ハイキュー!! (HAIKYU!!)',
+    romajiTitle: 'HAIKYU!!',
+    difficultyTier: 'Medium',
+    description: 'Shouyou Hinata mengejar impiannya di lapangan voli bersama rivalnya Tobio Kageyama.',
+    hue: 203,
+    coverImage: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/bx20464-ooZUyBe4ptp9.png',
+  },
 ];
 
 const clamp01 = (t: number) => Math.max(0, Math.min(1, t));
@@ -108,25 +238,26 @@ function hashHue(str: string): number {
 }
 
 function selectShowcaseCards(catalog: ShowcaseCatalogItem[]): CardDatum[] {
-  const safe = catalog.filter((item) => !item.isNsfw && item.title?.trim());
-  if (safe.length === 0) return FALLBACK_CARDS;
+  // Strictly pick SFW items with valid HTTP(S) coverImage so 100% of cards display real photos
+  const withCover = catalog.filter(
+    (item) =>
+      !item.isNsfw &&
+      item.title?.trim() &&
+      typeof item.coverImage === 'string' &&
+      /^https?:\/\//i.test(item.coverImage.trim())
+  );
+  if (withCover.length === 0) return FALLBACK_CARDS;
 
   const bySection = new Map<string, ShowcaseCatalogItem[]>();
-  for (const item of safe) {
-    const key = item.section || 'Lainnya';
+  for (const item of withCover) {
+    const key = item.section || 'Anime';
     const list = bySection.get(key) ?? [];
     list.push(item);
     bySection.set(key, list);
   }
 
-  // Sort each bucket deterministically: prefer items with coverImage and concise descriptions
   bySection.forEach((list) => {
-    list.sort((a, b) => {
-      const aImg = a.coverImage ? 1 : 0;
-      const bImg = b.coverImage ? 1 : 0;
-      if (aImg !== bImg) return bImg - aImg;
-      return a.id.localeCompare(b.id);
-    });
+    list.sort((a, b) => a.id.localeCompare(b.id));
   });
 
   const picked: ShowcaseCatalogItem[] = [];
@@ -136,9 +267,9 @@ function selectShowcaseCards(catalog: ShowcaseCatalogItem[]): CardDatum[] {
     ...[...bySection.keys()].filter((k) => !PREFERRED_SECTIONS.includes(k)),
   ];
 
-  // Round-robin across diverse sections up to 16 cards
+  // Round-robin across Anime, Manga, Movies, Novels for visual variety
   let round = 0;
-  while (picked.length < 16 && round < 6) {
+  while (picked.length < 16 && round < 16) {
     let addedInRound = false;
     for (const sec of sectionOrder) {
       if (picked.length >= 16) break;
@@ -154,16 +285,16 @@ function selectShowcaseCards(catalog: ShowcaseCatalogItem[]): CardDatum[] {
     round += 1;
   }
 
-  // Pad with fallback cards if catalog is very small
   const mapped: CardDatum[] = picked.map((item) => ({
     id: item.id,
     section: item.section || item.category || 'Immersion',
     title: item.title,
     romajiTitle: item.romajiTitle,
     difficultyTier: item.difficultyTier,
-    description: item.description || 'Jelajahi judul ini di katalog lengkap Philia Tracker.',
+    description:
+      item.description || 'Jelajahi judul ini di katalog lengkap Philia Tracker.',
     hue: hashHue(`${item.id}:${item.title}`),
-    coverImage: item.coverImage,
+    coverImage: item.coverImage?.trim(),
   }));
 
   while (mapped.length < 16) {
@@ -172,115 +303,100 @@ function selectShowcaseCards(catalog: ShowcaseCatalogItem[]): CardDatum[] {
   return mapped;
 }
 
-function paintProceduralCover(ctx: CanvasRenderingContext2D, d: CardDatum): void {
-  const h = d.hue;
+function paintPlaceholderCover(ctx: CanvasRenderingContext2D, d: CardDatum): void {
   ctx.save();
   ctx.globalAlpha = 1;
   ctx.shadowBlur = 0;
 
-  const gr = ctx.createLinearGradient(0, 0, CARD_W, CARD_H);
-  gr.addColorStop(0, `hsl(${h}, 72%, 72%)`);
-  gr.addColorStop(1, `hsl(${(h + 45) % 360}, 55%, 28%)`);
+  const gr = ctx.createLinearGradient(0, 0, 0, CARD_H);
+  gr.addColorStop(0, '#132438');
+  gr.addColorStop(1, '#08111b');
   ctx.fillStyle = gr;
   ctx.fillRect(0, 0, CARD_W, CARD_H);
 
-  ctx.fillStyle = `hsl(${(h + 180) % 360}, 80%, 88%)`;
-  ctx.globalAlpha = 0.8;
-  ctx.beginPath();
-  ctx.arc(100 + (h % 160), 190, 105, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(1, 1, CARD_W - 2, CARD_H - 2);
 
-  ctx.globalAlpha = 0.35;
-  ctx.fillStyle = `hsl(${(h + 20) % 360}, 60%, 22%)`;
-  for (let i = 0; i < 3; i += 1) {
-    ctx.beginPath();
-    ctx.moveTo(0, 360 + i * 40);
-    ctx.quadraticCurveTo(
-      90 + ((h + i * 70) % 180),
-      260 + i * 50,
-      CARD_W,
-      350 + i * 45
-    );
-    ctx.lineTo(CARD_W, CARD_H);
-    ctx.lineTo(0, CARD_H);
-    ctx.fill();
-  }
-
-  ctx.globalAlpha = 1;
-  ctx.fillStyle = '#ffffff';
-  ctx.shadowColor = 'rgba(0,0,0,0.46)';
-  ctx.shadowBlur = 12;
-  ctx.textAlign = 'center';
-  ctx.font = '700 40px "Noto Sans JP", Inter, sans-serif';
-
-  const title = d.title.trim();
-  if (/^[ -~]+$/.test(title)) {
-    const words = title.split(/\s+/).slice(0, 4);
-    words.forEach((w, idx) => {
-      const startY = 380 - (words.length - 1) * 20;
-      ctx.fillText(w, CARD_W / 2, startY + idx * 46, 320);
-    });
-  } else {
-    [...title].slice(0, 9).forEach((ch, idx) => {
-      ctx.fillText(ch, 310, 62 + idx * 46);
-    });
-  }
-
+  ctx.fillStyle = '#38bdf8';
   ctx.textAlign = 'left';
-  ctx.font = '700 22px Inter, sans-serif';
-  ctx.fillText(d.section.toUpperCase().slice(0, 22), 24, 484);
+  ctx.font = '700 20px Inter, sans-serif';
+  ctx.fillText(d.section.toUpperCase().slice(0, 20), 24, 42);
+
+  ctx.fillStyle = '#f2f6fa';
+  ctx.font = '700 30px "Noto Sans JP", Inter, sans-serif';
+  const title = d.title.trim().slice(0, 32);
+  ctx.fillText(title, 24, CARD_H - 36, CARD_W - 48);
   ctx.restore();
+}
+
+function paintImageToCanvas(slot: TextureSlot, img: HTMLImageElement): boolean {
+  try {
+    const iw = img.naturalWidth || img.width;
+    const ih = img.naturalHeight || img.height;
+    if (!iw || !ih) return false;
+    const targetRatio = CARD_W / CARD_H;
+    const imgRatio = iw / ih;
+    let sx = 0;
+    let sy = 0;
+    let sw = iw;
+    let sh = ih;
+    if (imgRatio > targetRatio) {
+      sw = ih * targetRatio;
+      sx = (iw - sw) / 2;
+    } else {
+      sh = iw / targetRatio;
+      sy = (ih - sh) / 2;
+    }
+    slot.ctx.save();
+    slot.ctx.shadowBlur = 0;
+    slot.ctx.globalAlpha = 1;
+    slot.ctx.drawImage(img, sx, sy, sw, sh, 0, 0, CARD_W, CARD_H);
+    // Subtle dark scrim at bottom edge to match dark theme
+    const scrim = slot.ctx.createLinearGradient(0, CARD_H - 80, 0, CARD_H);
+    scrim.addColorStop(0, 'rgba(8, 17, 27, 0)');
+    scrim.addColorStop(1, 'rgba(8, 17, 27, 0.55)');
+    slot.ctx.fillStyle = scrim;
+    slot.ctx.fillRect(0, CARD_H - 80, CARD_W, 80);
+    slot.ctx.restore();
+    slot.texture.needsUpdate = true;
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function drawCardTexture(slot: TextureSlot, d: CardDatum): void {
   const token = ++slot.token;
-  paintProceduralCover(slot.ctx, d);
+  paintPlaceholderCover(slot.ctx, d);
   slot.texture.needsUpdate = true;
 
-  if (!d.coverImage || !/^https?:\/\//i.test(d.coverImage)) return;
+  const rawUrl = (d.coverImage || '').trim();
+  if (!rawUrl || !/^https?:\/\//i.test(rawUrl)) return;
 
-  const img = new Image();
-  img.crossOrigin = 'anonymous';
-  img.decoding = 'async';
-  img.onload = () => {
-    if (slot.token !== token) return;
-    try {
-      const iw = img.naturalWidth || img.width;
-      const ih = img.naturalHeight || img.height;
-      if (!iw || !ih) return;
-      const targetRatio = CARD_W / CARD_H;
-      const imgRatio = iw / ih;
-      let sx = 0;
-      let sy = 0;
-      let sw = iw;
-      let sh = ih;
-      if (imgRatio > targetRatio) {
-        sw = ih * targetRatio;
-        sx = (iw - sw) / 2;
-      } else {
-        sh = iw / targetRatio;
-        sy = (ih - sh) / 2;
-      }
-      slot.ctx.save();
-      slot.ctx.shadowBlur = 0;
-      slot.ctx.globalAlpha = 1;
-      slot.ctx.drawImage(img, sx, sy, sw, sh, 0, 0, CARD_W, CARD_H);
-      // Subtle bottom gradient scrim for visual harmony
-      const scrim = slot.ctx.createLinearGradient(0, CARD_H - 96, 0, CARD_H);
-      scrim.addColorStop(0, 'rgba(0,0,0,0)');
-      scrim.addColorStop(1, 'rgba(0,0,0,0.45)');
-      slot.ctx.fillStyle = scrim;
-      slot.ctx.fillRect(0, CARD_H - 96, CARD_W, 96);
-      slot.ctx.restore();
-      slot.texture.needsUpdate = true;
-    } catch {
-      // Canvas tainted by CORS or failed draw — keep procedural cover
-    }
+  const proxiedUrl = toProxiedCoverUrl(rawUrl);
+
+  const loadWithCors = (url: string, onFail?: () => void) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.decoding = 'async';
+    img.referrerPolicy = 'no-referrer';
+    img.onload = () => {
+      if (slot.token !== token) return;
+      const ok = paintImageToCanvas(slot, img);
+      if (!ok && onFail) onFail();
+    };
+    img.onerror = () => {
+      if (slot.token !== token) return;
+      if (onFail) onFail();
+    };
+    img.src = url;
   };
-  img.onerror = () => {
-    // Keep procedural gradient cover
-  };
-  img.src = d.coverImage;
+
+  // Try CORS-safe wsrv.nl WebP proxy first, then fall back to raw URL
+  loadWithCors(proxiedUrl, () => {
+    loadWithCors(rawUrl);
+  });
 }
 
 const makePose = (
@@ -326,6 +442,7 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
   const [gyroVisible, setGyroVisible] = useState<boolean>(false);
   const [gyroOnScreen, setGyroOnScreen] = useState<boolean>(false);
   const [webglFallback, setWebglFallback] = useState<boolean>(false);
+  const [catalogVisible, setCatalogVisible] = useState<boolean>(false);
 
   const say = (text: string) => {
     setStatusMsg(text);
@@ -398,6 +515,22 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
     setGyroVisible(window.matchMedia('(pointer: coarse)').matches);
   }, []);
 
+  // Guarantee #im-catalog HTML grid always becomes visible on scroll (even if WebGL is slow)
+  useEffect(() => {
+    const el = catalogSectionRef.current;
+    if (!el) return;
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        if (entry?.isIntersecting) {
+          setCatalogVisible(true);
+        }
+      },
+      { threshold: 0.05 }
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
   // Main Three.js + 6-scene scroll choreography effect
   useEffect(() => {
     const block = blockRef.current;
@@ -447,7 +580,7 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
     stage.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.fog = new THREE.Fog(0xf6f1ea, 1, 2);
+    scene.fog = new THREE.Fog(0x08111b, 1, 2);
 
     const cam = new THREE.PerspectiveCamera(FOV, 1, 1, 20000);
     let W = window.innerWidth;
@@ -536,10 +669,10 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
     }
     pg.setAttribute('position', new THREE.BufferAttribute(pts, 3));
     const dustMat = new THREE.PointsMaterial({
-      color: 0xe23d5a,
+      color: 0x38bdf8,
       size: 5,
       transparent: true,
-      opacity: 0.5,
+      opacity: 0.45,
     });
     const dust = new THREE.Points(pg, dustMat);
     scene.add(dust);
@@ -867,11 +1000,12 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
             z = lerp(z, 0, u) + Math.sin(u * Math.PI) * 180;
             qa.slerp(qb.identity(), u);
             sc = lerp(sc, r.width, u);
-            op = lerp(op, 1, u);
+            // Smoothly hand off from 3D mesh to crisp HTML <img> inside .im-slot
+            op = u > 0.86 ? lerp(1, 0, clamp01((u - 0.86) / 0.14)) : lerp(op, 1, u);
           }
           const btnEl = itemBtnRefs.current[i];
           if (btnEl) {
-            btnEl.classList.toggle('on', u > 0.92);
+            btnEl.classList.toggle('on', u > 0.72 || reduce || land > 0.82);
           }
         } else {
           x *= 1 + land * 1.6;
@@ -1035,7 +1169,7 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
               ref={(el) => {
                 itemBtnRefs.current[i] = el;
               }}
-              className={`im-item ${webglFallback ? 'on' : ''}`}
+              className={`im-item ${webglFallback || catalogVisible ? 'on' : ''}`}
               onClick={() => openInfo(item)}
             >
               <span
@@ -1043,7 +1177,29 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
                 ref={(el) => {
                   slotSpanRefs.current[i] = el;
                 }}
-              />
+              >
+                {item.coverImage && (
+                  <img
+                    src={toProxiedCoverUrl(item.coverImage)}
+                    alt={item.title}
+                    loading="lazy"
+                    decoding="async"
+                    referrerPolicy="no-referrer"
+                    className="im-slot-img"
+                    onError={(e) => {
+                      const img = e.currentTarget;
+                      if (
+                        img.dataset.fallbackApplied !== '1' &&
+                        item.coverImage &&
+                        img.src !== item.coverImage
+                      ) {
+                        img.dataset.fallbackApplied = '1';
+                        img.src = item.coverImage;
+                      }
+                    }}
+                  />
+                )}
+              </span>
               <span className="im-cap">
                 <small>{item.section}</small>
                 <b>{item.title}</b>

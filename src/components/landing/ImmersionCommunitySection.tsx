@@ -115,10 +115,36 @@ export const ImmersionCommunitySection: React.FC<ImmersionCommunitySectionProps>
   const [rowsGo, setRowsGo] = useState<Record<string, boolean>>({});
   const [deckIndex, setDeckIndex] = useState(0);
   const [playing, setPlaying] = useState(!reduced);
-  const [deckVisible, setDeckVisible] = useState(false);
-  const [deckHover, setDeckHover] = useState(false);
   const [isMobileDeck, setIsMobileDeck] = useState(
     typeof window !== 'undefined' ? window.innerWidth < 600 : false
+  );
+
+  const playingRef = useRef(!reduced);
+  const hoverRef = useRef(false);
+  const visibleRef = useRef(true);
+  const feedLenRef = useRef(activityFeed.length);
+  const timerRef = useRef<number>(0);
+
+  useEffect(() => {
+    playingRef.current = playing;
+  }, [playing]);
+
+  useEffect(() => {
+    feedLenRef.current = activityFeed.length;
+  }, [activityFeed.length]);
+
+  const restartCarouselTimer = useMemo(
+    () => () => {
+      window.clearInterval(timerRef.current);
+      if (reduced || !playingRef.current || feedLenRef.current <= 1) return;
+      timerRef.current = window.setInterval(() => {
+        if (document.hidden || !visibleRef.current || hoverRef.current) return;
+        const len = feedLenRef.current;
+        if (len <= 1) return;
+        setDeckIndex((prev) => (prev + 1) % len);
+      }, 1800);
+    },
+    [reduced]
   );
 
   useEffect(() => {
@@ -163,13 +189,15 @@ export const ImmersionCommunitySection: React.FC<ImmersionCommunitySectionProps>
     return () => io.disconnect();
   }, [leaderboard, reduced]);
 
-  // Observe activity carousel visibility
+  // Observe activity carousel visibility (low threshold so it reliably triggers)
   useEffect(() => {
     const el = deckWrapperRef.current;
     if (!el) return;
     const io = new IntersectionObserver(
-      ([entry]) => setDeckVisible(Boolean(entry?.isIntersecting)),
-      { threshold: 0.15 }
+      ([entry]) => {
+        visibleRef.current = Boolean(entry?.isIntersecting);
+      },
+      { threshold: 0.05 }
     );
     io.observe(el);
     return () => io.disconnect();
@@ -182,21 +210,16 @@ export const ImmersionCommunitySection: React.FC<ImmersionCommunitySectionProps>
     }
   }, [activityFeed.length, deckIndex]);
 
-  // Auto-advance 3D carousel every 2.8s when visible & hovered=false & playing
+  // Single stable 1.8s auto-advance timer (never reset by unrelated re-renders)
   useEffect(() => {
-    if (!playing || !deckVisible || deckHover || activityFeed.length <= 1 || reduced) {
-      return;
-    }
-    const timer = window.setInterval(() => {
-      if (document.hidden) return;
-      setDeckIndex((prev) => (prev + 1) % activityFeed.length);
-    }, 2800);
-    return () => window.clearInterval(timer);
-  }, [playing, deckVisible, deckHover, activityFeed.length, reduced]);
+    restartCarouselTimer();
+    return () => window.clearInterval(timerRef.current);
+  }, [playing, activityFeed.length, restartCarouselTimer]);
 
   const stepDeck = (delta: number) => {
     if (activityFeed.length === 0) return;
     setDeckIndex((prev) => (prev + delta + activityFeed.length) % activityFeed.length);
+    restartCarouselTimer();
   };
 
   const podiumOrder = [1, 0, 2].filter((i) => Boolean(leaderboard[i]));
@@ -214,11 +237,9 @@ export const ImmersionCommunitySection: React.FC<ImmersionCommunitySectionProps>
       ref={sectionRef}
       className="im-community-band"
     >
-      {/* Ambient background: aurora, perspective floor grid, floating kana */}
+      {/* Ambient background: subtle sky-blue aura only, perspective floor grid, floating kana */}
       <div className="im-k-bg" aria-hidden="true">
         <span className="im-aura a" />
-        <span className="im-aura b" />
-        <span className="im-aura c" />
         <span className="im-floor" />
         {FLOATING_KANA.map((k) => (
           <span
@@ -397,8 +418,15 @@ export const ImmersionCommunitySection: React.FC<ImmersionCommunitySectionProps>
           <>
             <div
               className="im-deck"
-              onMouseEnter={() => setDeckHover(true)}
-              onMouseLeave={() => setDeckHover(false)}
+              onPointerEnter={(e) => {
+                if (e.pointerType === 'mouse') hoverRef.current = true;
+              }}
+              onPointerLeave={(e) => {
+                if (e.pointerType === 'mouse') {
+                  hoverRef.current = false;
+                  restartCarouselTimer();
+                }
+              }}
               onPointerDown={(e) => {
                 pointerStartXRef.current = e.clientX;
               }}
@@ -432,7 +460,10 @@ export const ImmersionCommunitySection: React.FC<ImmersionCommunitySectionProps>
                   <article
                     key={item.id}
                     onClick={() => {
-                      if (!isCur) setDeckIndex(i);
+                      if (!isCur) {
+                        setDeckIndex(i);
+                        restartCarouselTimer();
+                      }
                     }}
                     style={{
                       transform: `translate3d(${tx}px, ${ty}px, ${tz}px) rotateY(${ry}deg)`,
