@@ -6,6 +6,7 @@ export type KaiwaMood = 'happy' | 'curious' | 'excited' | 'thinking' | 'shy' | '
 export type KaiwaScenarioId = 'free' | 'cafe' | 'konbini' | 'anime' | 'intro' | 'interview';
 export type KaiwaProviderMode = 'relay' | 'openrouter' | 'groq' | 'openai' | 'gemini';
 export type KaiwaMicSilencePreset = 'fast' | 'normal' | 'relaxed' | 'manual';
+export type KaiwaMicLangMode = 'target' | 'id' | 'auto';
 
 export interface KaiwaMicSilenceOption {
   id: KaiwaMicSilencePreset;
@@ -28,6 +29,7 @@ export interface KaiwaUiPrefs {
   autoSpeak: boolean;
   speechRate: number;
   micSilencePreset: KaiwaMicSilencePreset;
+  micLangMode: KaiwaMicLangMode;
 }
 
 export interface KaiwaTurn {
@@ -187,6 +189,7 @@ const DEFAULT_UI_PREFS: KaiwaUiPrefs = {
   autoSpeak: true,
   speechRate: 1.0,
   micSilencePreset: 'normal',
+  micLangMode: 'target',
 };
 
 export function getMicSilenceMs(preset: KaiwaMicSilencePreset): number {
@@ -203,6 +206,10 @@ export function loadKaiwaUiPrefs(): KaiwaUiPrefs {
     )
       ? (parsed.micSilencePreset as KaiwaMicSilencePreset)
       : 'normal';
+    const micLangMode: KaiwaMicLangMode =
+      parsed.micLangMode === 'id' || parsed.micLangMode === 'auto' || parsed.micLangMode === 'target'
+        ? parsed.micLangMode
+        : 'target';
     const speechRate =
       typeof parsed.speechRate === 'number' &&
       Number.isFinite(parsed.speechRate) &&
@@ -217,6 +224,7 @@ export function loadKaiwaUiPrefs(): KaiwaUiPrefs {
       autoSpeak: typeof parsed.autoSpeak === 'boolean' ? parsed.autoSpeak : true,
       speechRate,
       micSilencePreset,
+      micLangMode,
     };
   } catch {
     return { ...DEFAULT_UI_PREFS };
@@ -321,7 +329,93 @@ export function clearKaiwaHistory(userId: string, lang: KaiwaLanguage): void {
   }
 }
 
-function buildKaiwaSystemPrompt(
+export function canUseWhisperAutoDetect(byok: KaiwaByokConfig): boolean {
+  return (byok.provider === 'openai' || byok.provider === 'groq') && byok.apiKey.trim().length > 0;
+}
+
+export async function transcribeKaiwaAudioWithWhisper(
+  audioBlob: Blob,
+  byok: KaiwaByokConfig,
+  signal?: AbortSignal
+): Promise<string> {
+  const key = byok.apiKey.trim();
+  const isGroq = byok.provider === 'groq';
+  const isOpenAi = byok.provider === 'openai';
+  if ((!isGroq && !isOpenAi) || !key) {
+    throw new KaiwaApiError(
+      'Auto-Detect (Whisper) memerlukan API Key OpenAI atau Groq di Pengaturan AI.'
+    );
+  }
+
+  const endpoint = isGroq
+    ? 'https://api.groq.com/openai/v1/audio/transcriptions'
+    : 'https://api.openai.com/v1/audio/transcriptions';
+  const model = isGroq ? 'whisper-large-v3-turbo' : 'whisper-1';
+  const label = isGroq ? 'Groq Whisper' : 'OpenAI Whisper';
+
+  const mime = (audioBlob.type || 'audio/webm').toLowerCase();
+  const ext = mime.includes('mp4')
+    ? 'mp4'
+    : mime.includes('ogg')
+      ? 'ogg'
+      : mime.includes('wav')
+        ? 'wav'
+        : mime.includes('mpeg')
+          ? 'mp3'
+          : 'webm';
+
+  const formData = new FormData();
+  formData.append('file', audioBlob, `kaiwa-input.${ext}`);
+  formData.append('model', model);
+  // Sengaja TIDAK mengunci parameter `language` agar campuran ID + JP / ID + EN terdeteksi otomatis.
+
+  const linked = createLinkedAbortController(signal, KAIWA_FETCH_TIMEOUT_MS);
+  try {
+    let res: Response;
+    try {
+      res = await fetch(endpoint, {
+        method: 'POST',
+        signal: linked.controller.signal,
+        headers: {
+          Authorization: `Bearer ${key}`,
+        },
+        body: formData,
+      });
+    } catch (fetchErr) {
+      if (linked.didTimeout()) {
+        throw new KaiwaApiError(
+          `${label}: Transkripsi timeout (15 detik). Silakan coba lagi.`,
+          408
+        );
+      }
+      if ((fetchErr as Error)?.name === 'AbortError') throw fetchErr;
+      const msg = fetchErr instanceof Error ? fetchErr.message : String(fetchErr);
+      console.error('[Kaiwa Whisper Error]', { provider: byok.provider, error: fetchErr });
+      throw new KaiwaApiError(`${label}: Gagal terhubung ke layanan transkripsi (${msg}).`);
+    }
+
+    if (!res.ok) {
+      const detail = await readErrorText(res);
+      console.error('[Kaiwa Whisper Error]', { provider: byok.provider, status: res.status, detail });
+      throw new KaiwaApiError(
+        `${label} Error ${res.status}: ${detail || 'Transkripsi audio ditolak.'}`,
+        res.status
+      );
+    }
+
+    const raw = await res.text();
+    const jsonStr = extractFirstJsonObject(raw);
+    if (jsonStr) {
+      const data = JSON.parse(jsonStr) as { text?: string };
+      return typeof data.text === 'string' ? data.text.trim() : '';
+    }
+    return raw.trim();
+  } finally {
+    linked.cleanup();
+  }
+}
+
+export function buildKaiwaSystemPrompt(
   language: KaiwaLanguage,
   scenario: KaiwaScenario,
   includeTip: boolean,
@@ -335,15 +429,19 @@ function buildKaiwaSystemPrompt(
     return [
       'Kamu adalah Philia, teman ngobrol Bahasa Inggris yang natural, hangat, dan suportif.',
       `Skenario: ${scenario.label} (${scenarioLabel}) — ${scenarioContext}`,
+      'Aturan input bahasa user:',
+      '- User boleh mengetik atau berbicara dalam Bahasa Indonesia, Bahasa Inggris, maupun campuran keduanya.',
+      '- Pahami maksud user secara penuh (termasuk jika user bertanya "gimana cara bilang X dalam bahasa Inggris?" atau bercerita pakai Bahasa Indonesia).',
+      '- WAJIB tetap membalas field "reply" dalam Bahasa Inggris yang natural (jangan membalas "reply" dalam Bahasa Indonesia).',
       fastCallMode
         ? 'Mode telepon suara AKTIF: "reply" wajib 1 kalimat pendek natural (maks ~20 kata) agar TTS langsung berbunyi cepat.'
         : 'Gaya bicara: "reply" 1-2 kalimat pendek natural seperti percakapan sungguhan.',
       'WAJIB kembalikan HANYA 1 objek JSON murni (tanpa pembungkus markdown ``` dan tanpa teks di luar JSON) dengan format persis berikut:',
-      '{"reply":"1-2 kalimat bahasa Inggris natural (tanpa emoji)","reading":"","translation":"terjemahan bahasa Indonesia yang natural","tip":"1 kalimat singkat catatan kosakata/grammar bahasa Inggris","mood":"happy"}',
+      '{"reply":"1-2 kalimat bahasa Inggris natural (tanpa emoji)","reading":"","translation":"terjemahan bahasa Indonesia yang natural","tip":"1 kalimat singkat catatan kosakata/grammar atau padanan bahasa Inggris","mood":"happy"}',
       includeTip
-        ? 'Field "reply", "translation", dan "tip" WAJIB SELALU terisi di SETIAP balasan (walaupun riwayat pesan sebelumnya singkat atau belum lengkap).'
+        ? 'Field "reply", "translation", dan "tip" WAJIB SELALU terisi di SETIAP balasan (walaupun riwayat pesan sebelumnya singkat atau belum lengkap). Jika user memakai Bahasa Indonesia atau campuran, jelaskan padanan/cara mengucapkannya dalam Bahasa Inggris yang natural di "tip".'
         : 'Field "reply" dan "translation" WAJIB SELALU terisi di SETIAP balasan. Kosongkan "tip" ("").',
-      'Pilihan "mood": "happy" | "curious" | "excited" | "thinking" | "shy" | "calm".',
+      'Kosongkan "reading" (""). Pilihan "mood": "happy" | "curious" | "excited" | "thinking" | "shy" | "calm".',
       'Letakkan field "reply" PALING PERTAMA dan akhiri dengan pertanyaan ringan agar obrolan mengalir.',
     ].join('\n');
   }
@@ -351,13 +449,17 @@ function buildKaiwaSystemPrompt(
   return [
     'Kamu adalah Philia (フィリア), teman ngobrol Bahasa Jepang yang natural, hangat, dan suportif.',
     `Skenario: ${scenario.label} (${scenarioLabel}) — ${scenarioContext}`,
+    'Aturan input bahasa user:',
+    '- User boleh mengetik atau berbicara dalam Bahasa Indonesia, Bahasa Jepang, maupun campuran keduanya.',
+    '- Pahami maksud user secara penuh (termasuk jika user bertanya "bahasa Jepangnya X apa?" atau curhat/bercerita pakai Bahasa Indonesia).',
+    '- WAJIB tetap membalas field "reply" dalam Bahasa Jepang yang natural (jangan membalas "reply" dalam Bahasa Indonesia).',
     fastCallMode
       ? 'Mode telepon suara AKTIF: "reply" wajib 1 kalimat Jepang pendek natural (maks ~35 karakter) agar TTS langsung berbunyi cepat.'
       : 'Gaya bicara: "reply" 1-2 kalimat Jepang pendek natural seperti percakapan sungguhan.',
     'WAJIB kembalikan HANYA 1 objek JSON murni (tanpa pembungkus markdown ``` dan tanpa teks di luar JSON) dengan format persis berikut:',
     '{"reply":"こんにちは！今日はどうでしたか？","reading":"こんにちは！ きょうは どうでしたか？","translation":"Halo! Bagaimana harimu hari ini?","tip":"今日は〜 = hari ini (penanda topik)","mood":"happy"}',
     includeTip
-      ? 'Field "reply", "reading" (bacaan hiragana lengkap dari seluruh kalimat reply), "translation" (terjemahan bahasa Indonesia natural), dan "tip" (1 kalimat singkat catatan kosakata/nuansa) WAJIB SELALU terisi di SETIAP balasan — meski mode telepon aktif atau riwayat sebelumnya belum lengkap.'
+      ? 'Field "reply", "reading" (bacaan hiragana lengkap dari seluruh kalimat reply), "translation" (terjemahan bahasa Indonesia natural), dan "tip" WAJIB SELALU terisi di SETIAP balasan — meski mode telepon aktif atau riwayat sebelumnya belum lengkap. Jika user memakai Bahasa Indonesia atau campuran, jelaskan padanan/cara mengucapkannya dalam Bahasa Jepang yang natural di "tip" (1 kalimat singkat).'
       : 'Field "reply", "reading" (bacaan hiragana lengkap dari seluruh kalimat reply), dan "translation" (terjemahan bahasa Indonesia natural) WAJIB SELALU terisi di SETIAP balasan — meski mode telepon aktif. Kosongkan "tip" ("").',
     'Pilihan "mood": "happy" | "curious" | "excited" | "thinking" | "shy" | "calm".',
     'Letakkan field "reply" PALING PERTAMA, tanpa emoji di "reply", dan akhiri dengan pertanyaan ringan.',

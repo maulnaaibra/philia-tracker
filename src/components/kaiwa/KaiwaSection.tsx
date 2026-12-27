@@ -18,6 +18,7 @@ import {
 import toast from 'react-hot-toast';
 import { listJapaneseBrowserVoices } from '../../lib/audiobookEngine';
 import {
+  canUseWhisperAutoDetect,
   clearKaiwaHistory,
   getMicSilenceMs,
   getProviderPreset,
@@ -34,8 +35,10 @@ import {
   saveKaiwaUiPrefs,
   sendKaiwaTurn,
   splitSentences,
+  transcribeKaiwaAudioWithWhisper,
   type KaiwaByokConfig,
   type KaiwaLanguage,
+  type KaiwaMicLangMode,
   type KaiwaMicSilencePreset,
   type KaiwaMood,
   type KaiwaProviderMode,
@@ -95,6 +98,15 @@ function listEnglishBrowserVoices(): SpeechSynthesisVoice[] {
   return window.speechSynthesis
     .getVoices()
     .filter((v) => /^en([-_]|$)/i.test(v.lang));
+}
+
+function resolveSpeechLang(lang: KaiwaLanguage, micMode: KaiwaMicLangMode): string {
+  if (micMode === 'id') return 'id-ID';
+  return lang === 'en' ? 'en-US' : 'ja-JP';
+}
+
+function resolveTranscriptSep(lang: KaiwaLanguage, micMode: KaiwaMicLangMode): string {
+  return micMode === 'id' || lang === 'en' ? ' ' : '';
 }
 
 const SAMPLE_VOICE_JP = 'こんにちは！今日も一緒に日本語を話しましょう。';
@@ -177,6 +189,9 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
   const [micSilencePreset, setMicSilencePreset] = useState<KaiwaMicSilencePreset>(
     initialPrefs.micSilencePreset
   );
+  const [micLangMode, setMicLangMode] = useState<KaiwaMicLangMode>(
+    initialPrefs.micLangMode
+  );
   const [selectedVoiceUri, setSelectedVoiceUri] = useState('');
   const [jpVoices, setJpVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [enVoices, setEnVoices] = useState<SpeechSynthesisVoice[]>([]);
@@ -191,6 +206,8 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
 
   const [inputText, setInputText] = useState('');
   const [interimText, setInterimText] = useState('');
+  const [whisperRecording, setWhisperRecording] = useState(false);
+  const [whisperTranscribing, setWhisperTranscribing] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [parseWarnMsg, setParseWarnMsg] = useState('');
   const [lastFailedText, setLastFailedText] = useState('');
@@ -203,7 +220,18 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
   const callActiveRef = useRef(false);
   const languageRef = useRef<KaiwaLanguage>(language);
   const micSilenceMsRef = useRef<number>(getMicSilenceMs(initialPrefs.micSilencePreset));
+  const micLangModeRef = useRef<KaiwaMicLangMode>(initialPrefs.micLangMode);
+  const byokRef = useRef<KaiwaByokConfig>(byok);
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const vadTimerRef = useRef<number | null>(null);
+  const vadHasSpeechRef = useRef(false);
+  const vadLastVoiceAtRef = useRef(0);
+  const whisperShouldSendRef = useRef(false);
+  const whisperAbortRef = useRef<AbortController | null>(null);
   const silenceTimerRef = useRef<number | null>(null);
   const sttRestartTimerRef = useRef<number | null>(null);
   const sttFinalRef = useRef('');
@@ -228,12 +256,17 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
   }, [turns]);
 
   useEffect(() => {
+    byokRef.current = byok;
+  }, [byok]);
+
+  useEffect(() => {
     languageRef.current = language;
     saveKaiwaLanguage(language);
   }, [language]);
 
   useEffect(() => {
     micSilenceMsRef.current = getMicSilenceMs(micSilencePreset);
+    micLangModeRef.current = micLangMode;
     saveKaiwaUiPrefs({
       showReading,
       showTranslation,
@@ -241,8 +274,9 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
       autoSpeak,
       speechRate,
       micSilencePreset,
+      micLangMode,
     });
-  }, [showReading, showTranslation, showTip, autoSpeak, speechRate, micSilencePreset]);
+  }, [showReading, showTranslation, showTip, autoSpeak, speechRate, micSilencePreset, micLangMode]);
 
   useEffect(() => {
     saveKaiwaHistory(userId, language, turns);
@@ -265,6 +299,14 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
   }, [callActive]);
 
   const sttSupported = useMemo(() => Boolean(getSpeechRecognitionCtor()), []);
+  const whisperReady = useMemo(
+    () =>
+      canUseWhisperAutoDetect(byok) &&
+      typeof window !== 'undefined' &&
+      typeof MediaRecorder !== 'undefined' &&
+      Boolean(navigator.mediaDevices?.getUserMedia),
+    [byok]
+  );
   const activeScenario = useMemo(
     () => KAIWA_SCENARIOS.find((s) => s.id === scenarioId) ?? KAIWA_SCENARIOS[0],
     [scenarioId]
@@ -351,11 +393,63 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
     }
   }, []);
 
+  const cleanupWhisperMedia = useCallback(() => {
+    if (vadTimerRef.current !== null) {
+      window.clearInterval(vadTimerRef.current);
+      vadTimerRef.current = null;
+    }
+    if (audioCtxRef.current) {
+      void audioCtxRef.current.close().catch(() => {});
+      audioCtxRef.current = null;
+    }
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach((t) => {
+        try {
+          t.stop();
+        } catch {
+          // ignore track stop error
+        }
+      });
+      mediaStreamRef.current = null;
+    }
+  }, []);
+
+  const stopWhisperRecording = useCallback(
+    (shouldSend = false) => {
+      whisperShouldSendRef.current = shouldSend;
+      if (!shouldSend && whisperAbortRef.current) {
+        whisperAbortRef.current.abort();
+        whisperAbortRef.current = null;
+        setWhisperTranscribing(false);
+      }
+      if (vadTimerRef.current !== null) {
+        window.clearInterval(vadTimerRef.current);
+        vadTimerRef.current = null;
+      }
+      const recorder = mediaRecorderRef.current;
+      if (recorder && recorder.state !== 'inactive') {
+        try {
+          recorder.stop();
+        } catch {
+          cleanupWhisperMedia();
+          mediaRecorderRef.current = null;
+          setWhisperRecording(false);
+        }
+      } else {
+        cleanupWhisperMedia();
+        mediaRecorderRef.current = null;
+        setWhisperRecording(false);
+      }
+    },
+    [cleanupWhisperMedia]
+  );
+
   const stopListening = useCallback(() => {
     sttListeningRef.current = false;
     sttDispatchedRef.current = true;
     clearSilenceTimer();
     clearSttRestartTimer();
+    stopWhisperRecording(false);
     const rec = recognitionRef.current;
     if (rec) {
       recognitionRef.current = null;
@@ -371,7 +465,7 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
     sttFinalRef.current = '';
     sttInterimRef.current = '';
     setInterimText('');
-  }, [clearSilenceTimer, clearSttRestartTimer]);
+  }, [clearSilenceTimer, clearSttRestartTimer, stopWhisperRecording]);
 
   const startListeningRef = useRef<(preserveBuffer?: boolean) => void>(() => {});
 
@@ -872,15 +966,201 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
     void handleSendText(utterance);
   }, [clearSilenceTimer, clearSttRestartTimer, handleSendText]);
 
+  const finishWhisperAndSend = useCallback(() => {
+    if (!mediaRecorderRef.current || mediaRecorderRef.current.state === 'inactive') return;
+    stopWhisperRecording(true);
+  }, [stopWhisperRecording]);
+
+  const startWhisperRecording = useCallback(async () => {
+    const currentByok = byokRef.current;
+    if (!canUseWhisperAutoDetect(currentByok) || typeof MediaRecorder === 'undefined') {
+      return false;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!callActiveRef.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return false;
+      }
+      mediaStreamRef.current = stream;
+      audioChunksRef.current = [];
+      whisperShouldSendRef.current = false;
+      vadHasSpeechRef.current = false;
+      vadLastVoiceAtRef.current = performance.now();
+
+      const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+        ? 'audio/webm;codecs=opus'
+        : MediaRecorder.isTypeSupported('audio/webm')
+          ? 'audio/webm'
+          : '';
+      const recorder = mimeType
+        ? new MediaRecorder(stream, { mimeType })
+        : new MediaRecorder(stream);
+      mediaRecorderRef.current = recorder;
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) {
+          audioChunksRef.current.push(ev.data);
+        }
+      };
+
+      recorder.onstop = () => {
+        const shouldSend = whisperShouldSendRef.current;
+        whisperShouldSendRef.current = false;
+        const blobType = recorder.mimeType || 'audio/webm';
+        const blob = new Blob(audioChunksRef.current, { type: blobType });
+        audioChunksRef.current = [];
+        mediaRecorderRef.current = null;
+        cleanupWhisperMedia();
+        setWhisperRecording(false);
+
+        if (!shouldSend || blob.size < 1200) {
+          if (shouldSend && callActiveRef.current && !isSendingRef.current) {
+            startListeningRef.current(false);
+          } else if (!isSendingRef.current) {
+            setVisualState('idle');
+          }
+          return;
+        }
+
+        setWhisperTranscribing(true);
+        setVisualState('thinking');
+        const ctrl = new AbortController();
+        whisperAbortRef.current = ctrl;
+
+        void transcribeKaiwaAudioWithWhisper(blob, byokRef.current, ctrl.signal)
+          .then((transcript) => {
+            whisperAbortRef.current = null;
+            setWhisperTranscribing(false);
+            if (!transcript.trim()) {
+              if (callActiveRef.current && !isSendingRef.current) {
+                startListeningRef.current(false);
+              } else {
+                setVisualState('idle');
+              }
+              return;
+            }
+            void handleSendText(transcript);
+          })
+          .catch((err) => {
+            whisperAbortRef.current = null;
+            setWhisperTranscribing(false);
+            if ((err as Error)?.name === 'AbortError') return;
+            const msg = err instanceof Error ? err.message : 'Gagal mentranskripsi audio.';
+            console.error('[Kaiwa Whisper Error]', err);
+            setErrorMsg(msg);
+            setCallActive(false);
+            callActiveRef.current = false;
+            setVisualState('idle');
+          });
+      };
+
+      recorder.start(250);
+      setWhisperRecording(true);
+      setVisualState('listening');
+      setErrorMsg('');
+
+      // Lightweight RMS silence monitor honoring micSilencePreset (Manual = wait for button)
+      const AudioCtxCtor =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (AudioCtxCtor) {
+        try {
+          const ctx = new AudioCtxCtor();
+          audioCtxRef.current = ctx;
+          const source = ctx.createMediaStreamSource(stream);
+          const analyser = ctx.createAnalyser();
+          analyser.fftSize = 512;
+          source.connect(analyser);
+          const data = new Uint8Array(analyser.fftSize);
+          vadTimerRef.current = window.setInterval(() => {
+            analyser.getByteTimeDomainData(data);
+            let sum = 0;
+            for (let i = 0; i < data.length; i += 1) {
+              const v = (data[i] - 128) / 128;
+              sum += v * v;
+            }
+            const rms = Math.sqrt(sum / data.length);
+            const now = performance.now();
+            if (rms > 0.025) {
+              vadHasSpeechRef.current = true;
+              vadLastVoiceAtRef.current = now;
+              lastSpeechAtRef.current = now;
+            }
+            const limitMs = micSilenceMsRef.current;
+            if (
+              limitMs > 0 &&
+              vadHasSpeechRef.current &&
+              now - vadLastVoiceAtRef.current >= limitMs
+            ) {
+              stopWhisperRecording(true);
+            }
+          }, 120);
+        } catch {
+          // VAD optional; user can still click Kirim Sekarang
+        }
+      }
+      return true;
+    } catch (err) {
+      cleanupWhisperMedia();
+      setWhisperRecording(false);
+      console.error('[Kaiwa Whisper Mic Error]', err);
+      setErrorMsg('Izin mikrofon ditolak atau perangkat audio tidak tersedia.');
+      setCallActive(false);
+      callActiveRef.current = false;
+      setVisualState('idle');
+      return false;
+    }
+  }, [cleanupWhisperMedia, stopWhisperRecording, handleSendText]);
+
   const discardMicBuffer = useCallback(() => {
     clearSilenceTimer();
+    if (whisperRecording) {
+      stopWhisperRecording(false);
+      if (callActiveRef.current) {
+        window.setTimeout(() => {
+          if (callActiveRef.current && !isSendingRef.current) {
+            startListeningRef.current(false);
+          }
+        }, 120);
+      }
+      return;
+    }
     sttFinalRef.current = '';
     sttInterimRef.current = '';
     setInterimText('');
-  }, [clearSilenceTimer]);
+  }, [clearSilenceTimer, whisperRecording, stopWhisperRecording]);
 
   const startListening = useCallback(
     (preserveBuffer = false) => {
+      stopSpeaking();
+      clearSttRestartTimer();
+
+      // Use Whisper API Auto-Detect when selected & OpenAI/Groq API key is configured
+      if (micLangModeRef.current === 'auto') {
+        if (canUseWhisperAutoDetect(byokRef.current) && typeof MediaRecorder !== 'undefined') {
+          if (recognitionRef.current) {
+            const old = recognitionRef.current;
+            recognitionRef.current = null;
+            old.onresult = null;
+            old.onerror = null;
+            old.onend = null;
+            try {
+              old.abort();
+            } catch {
+              // ignore
+            }
+          }
+          clearSilenceTimer();
+          setInterimText('');
+          void startWhisperRecording();
+          return;
+        }
+        // Automatic fallback to browser SpeechRecognition if no OpenAI/Groq key
+      }
+
+      stopWhisperRecording(false);
+
       const Ctor = getSpeechRecognitionCtor();
       if (!Ctor) {
         toast.error(
@@ -888,9 +1168,6 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
         );
         return;
       }
-
-      stopSpeaking();
-      clearSttRestartTimer();
 
       const existing = recognitionRef.current;
       if (existing) {
@@ -914,8 +1191,9 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
         setErrorMsg('');
       }
 
+      const activeMicMode = micLangModeRef.current === 'id' ? 'id' : 'target';
       const rec = new Ctor();
-      rec.lang = languageRef.current === 'en' ? 'en-US' : 'ja-JP';
+      rec.lang = resolveSpeechLang(languageRef.current, activeMicMode);
       rec.continuous = true;
       rec.interimResults = true;
       recognitionRef.current = rec;
@@ -923,7 +1201,7 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
       setVisualState('listening');
 
       const joinTranscript = (a: string, b: string) => {
-        const sep = languageRef.current === 'en' ? ' ' : '';
+        const sep = resolveTranscriptSep(languageRef.current, activeMicMode);
         return [a.trim(), b.trim()].filter(Boolean).join(sep).trim();
       };
 
@@ -1010,7 +1288,34 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
         setVisualState('idle');
       }
     },
-    [stopSpeaking, clearSilenceTimer, clearSttRestartTimer, flushMicAndSend]
+    [
+      stopSpeaking,
+      clearSilenceTimer,
+      clearSttRestartTimer,
+      flushMicAndSend,
+      startWhisperRecording,
+      stopWhisperRecording,
+    ]
+  );
+
+  const handleMicLangChange = useCallback(
+    (nextMode: KaiwaMicLangMode) => {
+      if (nextMode === 'auto' && !whisperReady) {
+        toast(
+          'Auto-Detect (Whisper) memerlukan API Key OpenAI atau Groq di Pengaturan AI. Menggunakan mikrofon browser.',
+          { icon: 'ℹ️', duration: 4000 }
+        );
+        return;
+      }
+      const prevMode = micLangModeRef.current;
+      micLangModeRef.current = nextMode;
+      setMicLangMode(nextMode);
+      if (callActiveRef.current && visualState === 'listening') {
+        const switchingWhisper = prevMode === 'auto' || nextMode === 'auto';
+        startListeningRef.current(!switchingWhisper);
+      }
+    },
+    [whisperReady, visualState]
   );
 
   useEffect(() => {
@@ -1142,11 +1447,19 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
     [speakUtterance]
   );
 
-  const statusText =
-    visualState === 'listening'
-      ? language === 'en'
-        ? 'Mendengarkan (en-US)...'
-        : 'Mendengarkan (ja-JP)...'
+  const activeMicLabel =
+    whisperRecording || (micLangMode === 'auto' && whisperReady)
+      ? 'Auto Whisper'
+      : micLangMode === 'id'
+        ? 'ID'
+        : language === 'en'
+          ? 'en-US'
+          : 'ja-JP';
+
+  const statusText = whisperTranscribing
+    ? 'Mentranskripsi (Whisper)...'
+    : visualState === 'listening'
+      ? `Mendengarkan (${activeMicLabel})...`
       : visualState === 'thinking'
         ? 'Berpikir...'
         : visualState === 'speaking'
@@ -1627,14 +1940,18 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
               </span>
             </div>
 
-            {interimText && (
+            {(interimText || whisperRecording) && (
               <div className="px-3 py-2 rounded-xl bg-sky-500/10 border border-sky-400/25 text-xs font-semibold text-sky-700 dark:text-sky-200 space-y-2">
-                <p className="text-center break-words">“{interimText}”</p>
+                <p className="text-center break-words">
+                  {whisperRecording
+                    ? 'Merekam audio (Auto-Detect Whisper)...'
+                    : `“${interimText}”`}
+                </p>
                 {visualState === 'listening' && (
                   <div className="flex items-center justify-center gap-2">
                     <button
                       type="button"
-                      onClick={flushMicAndSend}
+                      onClick={whisperRecording ? finishWhisperAndSend : flushMicAndSend}
                       className="px-3 py-1 rounded-lg bg-sky-500 hover:bg-sky-400 text-[#06131f] text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer transition"
                     >
                       <Send className="w-3 h-3" />
@@ -1695,6 +2012,46 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
                   )}
                 </button>
               )}
+            </div>
+
+            {/* Quick Bahasa Mic Selector */}
+            <div className="flex flex-wrap items-center justify-center gap-1.5 pt-0.5">
+              <span className="text-[10.5px] font-bold text-slate-500 dark:text-slate-400 mr-0.5">
+                Bahasa Mic:
+              </span>
+              {(
+                [
+                  { id: 'target', label: language === 'en' ? 'EN' : 'JP', title: language === 'en' ? 'Input suara Bahasa Inggris (en-US)' : 'Input suara Bahasa Jepang (ja-JP)' },
+                  { id: 'id', label: 'ID', title: 'Input suara Bahasa Indonesia (id-ID)' },
+                  {
+                    id: 'auto',
+                    label: 'Auto (Whisper)',
+                    title: whisperReady
+                      ? 'Deteksi otomatis campuran bahasa via Whisper API'
+                      : 'Butuh API Key OpenAI atau Groq di Pengaturan AI',
+                  },
+                ] as ReadonlyArray<{ id: KaiwaMicLangMode; label: string; title: string }>
+              ).map((opt) => {
+                const isSelected = micLangMode === opt.id;
+                const isMutedAuto = opt.id === 'auto' && !whisperReady;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    title={opt.title}
+                    onClick={() => handleMicLangChange(opt.id)}
+                    className={`px-2.5 py-1 rounded-full text-[10.5px] font-bold border transition cursor-pointer ${
+                      isSelected
+                        ? 'bg-sky-500/20 border-sky-400/50 text-sky-700 dark:text-sky-300'
+                        : isMutedAuto
+                          ? 'bg-slate-100/50 dark:bg-white/[0.03] border-slate-200/70 dark:border-white/10 text-slate-400 dark:text-slate-500 hover:border-sky-400/30'
+                          : 'bg-slate-100/80 dark:bg-white/[0.06] border-slate-200 dark:border-white/15 text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-white/[0.12]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -1834,6 +2191,8 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
               if (inputText.trim()) {
                 clearSilenceTimer();
                 void handleSendText(inputText);
+              } else if (whisperRecording) {
+                finishWhisperAndSend();
               } else if (interimText.trim()) {
                 flushMicAndSend();
               }
@@ -1847,23 +2206,24 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
               onChange={(e) => setInputText(e.target.value)}
               placeholder={
                 visualState === 'listening'
-                  ? language === 'en'
-                    ? 'Listening... speak your full sentence'
-                    : 'Mendengarkan... ucapkan kalimat lengkapmu'
+                  ? `Mendengarkan (${activeMicLabel})... ucapkan kalimat lengkapmu`
                   : language === 'en'
-                    ? 'Type your English reply (or use the mic)...'
-                    : 'Ketik balasan Jepang (atau pakai mikrofon)...'
+                    ? 'Ketik Inggris atau Indonesia (atau pakai mikrofon)...'
+                    : 'Ketik Jepang atau Indonesia (atau pakai mikrofon)...'
               }
               className="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-white/[0.06] border border-slate-200 dark:border-white/15 text-xs sm:text-sm font-medium text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-sky-400"
             />
             <button
               type="submit"
-              disabled={(!inputText.trim() && !interimText.trim()) || visualState === 'thinking'}
+              disabled={
+                (!inputText.trim() && !interimText.trim() && !whisperRecording) ||
+                visualState === 'thinking'
+              }
               className="px-4 py-2.5 rounded-xl bg-sky-400 hover:bg-sky-300 disabled:opacity-50 text-[#06131f] text-xs font-extrabold inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition"
             >
               <Send className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">
-                {!inputText.trim() && interimText.trim()
+                {!inputText.trim() && (interimText.trim() || whisperRecording)
                   ? 'Kirim Sekarang'
                   : language === 'en'
                     ? 'Send'
