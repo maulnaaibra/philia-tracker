@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Link2, Unlink, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { supabase } from '../lib/supabase';
 
@@ -43,7 +43,6 @@ export const LinkedAccountsSection: React.FC = () => {
     setLoading(false);
   }, []);
 
-
   const syncDiscordProfile = useCallback(async () => {
     const { data: userData } = await supabase.auth.getUser();
     const user = userData.user;
@@ -60,8 +59,6 @@ export const LinkedAccountsSection: React.FC = () => {
       (meta.preferred_username as string) ||
       (meta.username as string) ||
       '';
-    // Jangan pernah menimpa foto profil yang sudah dipilih pengguna.
-    // Avatar Discord hanya dipakai kalau profil belum punya avatar sendiri.
     const { data: profileRow } = await supabase
       .from('profiles')
       .select('avatar_url')
@@ -183,83 +180,145 @@ export const LinkedAccountsSection: React.FC = () => {
     }
   };
 
+  const emailIdentity = identities.find((i) => i.provider === 'email');
+  const googleIdentity = identities.find((i) => i.provider === 'google');
+  const discordIdentity = identities.find((i) => i.provider === 'discord');
+  const otherIdentities = identities.filter(
+    (i) => !['email', 'google', 'discord'].includes(i.provider)
+  );
+
   return (
-    <div className="card-pro p-6 space-y-3">
-      <div>
-        <h2 className="text-base font-extrabold text-slate-900">
-          Akun Terhubung
-        </h2>
-        <p className="text-xs text-slate-500 mt-0.5">
-          Hubungkan akun Discord/Google ke akun ini — bukan membuat akun baru.
-          Setelah terhubung, kamu bisa login pakai Discord dengan data yang sama.
-        </p>
+    <div className="space-y-4">
+      <div className="flex items-start justify-between gap-3 flex-wrap">
+        <div className="space-y-1">
+          <h2 className="db-section-title">Akun terhubung</h2>
+          <p className="db-muted">
+            Hubungkan Google atau Discord ke akun ini agar bisa masuk dengan data yang sama.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => void load()}
+          className="db-btn-text"
+        >
+          <RefreshCw className="w-3 h-3" />
+          <span>Muat ulang</span>
+        </button>
       </div>
 
       {loading ? (
-        <p className="text-xs text-slate-500">Memuat…</p>
+        <p className="db-muted py-2">Memuat status akun…</p>
       ) : (
-        <div className="space-y-2">
-          {identities.map((identity) => (
+        <div style={{ borderTop: '1px solid var(--db-border)' }}>
+          {emailIdentity && (
             <div
-              key={identity.id}
-              className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200"
+              className="py-3 flex items-center justify-between gap-3"
+              style={{ borderBottom: '1px solid var(--db-border)' }}
             >
               <div className="min-w-0">
-                <div className="text-xs font-bold text-slate-900">
+                <div className="text-sm font-medium" style={{ color: 'var(--db-ink)' }}>
+                  Email
+                </div>
+                <div className="db-muted truncate">Login utama</div>
+              </div>
+              <span className="db-faint shrink-0">Terhubung</span>
+            </div>
+          )}
+
+          <div
+            className="py-3 flex items-center justify-between gap-3"
+            style={{ borderBottom: '1px solid var(--db-border)' }}
+          >
+            <div className="min-w-0">
+              <div className="text-sm font-medium" style={{ color: 'var(--db-ink)' }}>
+                Google
+              </div>
+              <div className="db-muted truncate">
+                {googleIdentity
+                  ? googleIdentity.handle || 'Terhubung'
+                  : 'Belum terhubung'}
+              </div>
+            </div>
+            {googleIdentity ? (
+              <button
+                type="button"
+                disabled={busy === 'google'}
+                onClick={() => void disconnect(googleIdentity)}
+                className="db-btn-text shrink-0"
+              >
+                {busy === 'google' ? 'Melepas…' : 'Lepas'}
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={busy === 'google'}
+                onClick={() => void connect('google')}
+                className="db-btn-outline shrink-0"
+              >
+                {busy === 'google' ? 'Menghubungkan…' : 'Hubungkan'}
+              </button>
+            )}
+          </div>
+
+          <div
+            className="py-3 flex items-center justify-between gap-3"
+            style={{ borderBottom: '1px solid var(--db-border)' }}
+          >
+            <div className="min-w-0">
+              <div className="text-sm font-medium" style={{ color: 'var(--db-ink)' }}>
+                Discord
+              </div>
+              <div className="db-muted truncate">
+                {discordIdentity
+                  ? discordIdentity.handle || 'Terhubung'
+                  : 'Belum terhubung'}
+              </div>
+            </div>
+            {discordIdentity ? (
+              <button
+                type="button"
+                disabled={busy === 'discord'}
+                onClick={() => void disconnect(discordIdentity)}
+                className="db-btn-text shrink-0"
+              >
+                {busy === 'discord' ? 'Melepas…' : 'Lepas'}
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={busy === 'discord'}
+                onClick={() => void connect('discord')}
+                className="db-btn-outline shrink-0"
+              >
+                {busy === 'discord' ? 'Menghubungkan…' : 'Hubungkan'}
+              </button>
+            )}
+          </div>
+
+          {otherIdentities.map((identity) => (
+            <div
+              key={identity.id}
+              className="py-3 flex items-center justify-between gap-3"
+              style={{ borderBottom: '1px solid var(--db-border)' }}
+            >
+              <div className="min-w-0">
+                <div className="text-sm font-medium" style={{ color: 'var(--db-ink)' }}>
                   {PROVIDER_LABEL[identity.provider] ?? identity.provider}
                 </div>
-                <div className="text-[11px] text-slate-500 truncate">
-                  {identity.provider === 'email'
-                    ? 'Login utama'
-                    : identity.handle || 'Terhubung'}
+                <div className="db-muted truncate">
+                  {identity.handle || 'Terhubung'}
                 </div>
               </div>
-              {identity.provider !== 'email' && (
-                <button
-                  type="button"
-                  disabled={busy === identity.provider}
-                  onClick={() => void disconnect(identity)}
-                  className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-bold text-slate-600 hover:text-red-600 inline-flex items-center gap-1 cursor-pointer disabled:opacity-60"
-                >
-                  <Unlink className="w-3 h-3" />
-                  Lepas
-                </button>
-              )}
+              <button
+                type="button"
+                disabled={busy === identity.provider}
+                onClick={() => void disconnect(identity)}
+                className="db-btn-text shrink-0"
+              >
+                Lepas
+              </button>
             </div>
           ))}
-
-          {!identities.some((i) => i.provider === 'discord') && (
-            <button
-              type="button"
-              disabled={busy === 'discord'}
-              onClick={() => void connect('discord')}
-              className="w-full py-2.5 rounded-xl bg-[#5865F2] hover:bg-[#4a55d8] text-white text-sm font-bold inline-flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer"
-            >
-              <Link2 className="w-4 h-4" />
-              Hubungkan Discord ke Akun Ini
-            </button>
-          )}
-
-          {!identities.some((i) => i.provider === 'google') && (
-            <button
-              type="button"
-              disabled={busy === 'google'}
-              onClick={() => void connect('google')}
-              className="w-full py-2.5 rounded-xl bg-white border border-slate-200 hover:border-slate-300 text-slate-700 text-sm font-bold inline-flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer"
-            >
-              <Link2 className="w-4 h-4" />
-              Hubungkan Google ke Akun Ini
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={() => void load()}
-            className="text-[11px] font-semibold text-slate-500 hover:text-rose-600 inline-flex items-center gap-1 cursor-pointer"
-          >
-            <RefreshCw className="w-3 h-3" />
-            Muat ulang status
-          </button>
         </div>
       )}
     </div>
