@@ -2791,122 +2791,112 @@ export const DashboardPage: React.FC = () => {
             />
           </div>
         ) : activeTab === 'leaderboard' ? (
-          <div key="tab-leaderboard" className="space-y-5 animate-tab-in">
-            {/* Leaderboard Header & Rank Summary Banner */}
-            <div className="card-pro p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-              <div className="flex items-start sm:items-center gap-3.5">
-                <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-rose-500 to-rose-700 text-white flex items-center justify-center shadow-md shadow-rose-500/20 shrink-0">
-                  <Trophy className="w-6 h-6" />
-                </div>
+          <div key="tab-leaderboard" className="db-page animate-tab-in">
+            {/* Clean Page Header (no card, no blue trophy icon box) */}
+            <section className="space-y-4">
+              <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
                 <div>
-                  <h2 className="text-lg sm:text-xl font-extrabold text-slate-900">
-                    {t('leaderboard.title')}
-                  </h2>
-                  <p className="text-xs text-slate-500 mt-0.5">
+                  <h2 className="db-page-title">{t('leaderboard.title')}</h2>
+                  <p className="db-muted mt-1 tabular-nums">
+                    Posisi Anda{' '}
+                    <strong style={{ color: 'var(--db-ink)' }}>
+                      #{myLeaderboardRank}
+                    </strong>{' '}
+                    dari {rankedLeaderboard.length} ·{' '}
                     {t('leaderboard.subtitle', { count: rankedLeaderboard.length })}
                   </p>
                 </div>
+
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setInspectedMemberId(null);
+                      setActiveTab('profile');
+                    }}
+                    className="db-btn-outline"
+                  >
+                    {t('leaderboard.editProfile')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('community')}
+                    className="db-btn-outline"
+                  >
+                    Log Komunitas
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void refreshLeaderboard()}
+                    disabled={loadingLeaderboard}
+                    title="Muat ulang peringkat terbaru dari database"
+                    className="db-btn-outline"
+                  >
+                    <RefreshCw
+                      className={`w-3.5 h-3.5 ${loadingLeaderboard ? 'animate-spin' : ''}`}
+                    />
+                    <span>Refresh</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAstraModalOpen(true)}
+                    className="db-btn-text pl-1"
+                  >
+                    <Link2 className="w-3.5 h-3.5" />
+                    <span>{t('leaderboard.connect')}</span>
+                  </button>
+                </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
-                <span className="px-3 py-1.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-mono font-bold text-rose-700">
-                  {t('leaderboard.position', { rank: myLeaderboardRank, total: rankedLeaderboard.length })}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setInspectedMemberId(null);
-                    setActiveTab('profile');
-                  }}
-                  className="px-3 py-1.5 rounded-xl bg-white hover:bg-rose-50 border border-slate-200 hover:border-rose-300 text-xs font-bold text-slate-700 hover:text-rose-700 transition cursor-pointer"
-                >
-                  {t('leaderboard.editProfile')}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('community')}
-                  className="px-3 py-1.5 rounded-xl bg-white hover:bg-rose-50 border border-slate-200 hover:border-rose-300 text-xs font-bold text-slate-700 hover:text-rose-700 transition cursor-pointer inline-flex items-center gap-1.5"
-                >
-                  <Users className="w-3.5 h-3.5" />
-                  Log Komunitas
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void refreshLeaderboard()}
-                  disabled={loadingLeaderboard}
-                  title="Muat ulang peringkat terbaru dari database"
-                  className="btn-crimson px-3.5 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
-                >
-                  <RefreshCw
-                    className={`w-3.5 h-3.5 ${loadingLeaderboard ? 'animate-spin' : ''}`}
-                  />
-                  <span>Refresh</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Platform & astraJLPT Integration Bar */}
-            <div className="card-pro p-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div className="inline-flex p-1 rounded-xl bg-slate-100 border border-slate-200 overflow-x-auto">
+              {/* Clean Underline Platform Tabs */}
+              <div className="db-tabs">
                 {(
                   [
                     { id: 'immersion', label: 'Philia Tracker' },
                     { id: 'reading', label: 'Reading' },
                     { id: 'anki', label: 'Anki' },
-                    { id: 'astra', label: 'astraJLPT • Philia Space' },
+                    { id: 'astra', label: 'astraJLPT · Philia Space' },
                     { id: 'combined', label: 'Gabungan' },
                   ] as const
                 ).map((item) => (
                   <button
                     key={item.id}
                     type="button"
+                    data-active={leaderboardView === item.id ? 'true' : 'false'}
                     onClick={() => setLeaderboardView(item.id)}
-                    className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] font-bold whitespace-nowrap transition cursor-pointer ${
-                      leaderboardView === item.id
-                        ? 'bg-white text-slate-900 shadow-xs border border-slate-200'
-                        : 'text-slate-500 hover:text-slate-900'
-                    }`}
+                    className="db-tab"
                   >
                     {item.label}
                   </button>
                 ))}
               </div>
-              <button
-                type="button"
-                onClick={() => setAstraModalOpen(true)}
-                className="px-3 py-1.5 rounded-xl bg-[#5865F2]/10 hover:bg-[#5865F2] border border-[#5865F2]/30 text-[11px] font-bold text-[#4752C4] hover:text-white inline-flex items-center justify-center gap-1.5 transition cursor-pointer shrink-0"
-              >
-                <Link2 className="w-3.5 h-3.5" />
-                {t('leaderboard.connect')}
-              </button>
-            </div>
+            </section>
 
             {leaderboardView === 'astra' && <AstraLiveLeaderboard />}
 
             {leaderboardView === 'reading' && (
-              <div className="card-pro p-5 space-y-4">
-                <div className="flex items-center justify-between gap-2 flex-wrap">
+              <section className="space-y-4">
+                <div className="flex items-baseline justify-between gap-2 flex-wrap">
                   <div>
-                    <h3 className="text-sm font-extrabold text-slate-900">
-                      Leaderboard Reading
-                    </h3>
-                    <p className="text-xs text-slate-500">
-                      Siapa yang paling banyak membaca (novel, light novel,
-                      manga). Diurutkan dari total waktu baca.
+                    <h3 className="db-section-title">Leaderboard Reading</h3>
+                    <p className="db-muted mt-0.5">
+                      Diurutkan dari total waktu baca (novel, light novel, manga).
                     </p>
                   </div>
-                  <span className="text-[11px] font-mono font-bold text-slate-500">
+                  <span className="db-muted tabular-nums">
                     {readingLeaderboard.length} pembaca
                   </span>
                 </div>
 
                 {readingLeaderboard.length === 0 ? (
-                  <div className="p-6 text-center text-xs text-slate-500 bg-slate-50 rounded-xl border border-slate-200/70">
-                    Belum ada data membaca. Catat sesi reading atau impor
-                    progress Yatsu untuk masuk peringkat.
+                  <div className="db-ledger-list py-10 text-center">
+                    <p className="db-muted">
+                      Belum ada data membaca. Catat sesi reading atau impor progress
+                      Yatsu untuk masuk peringkat.
+                    </p>
                   </div>
                 ) : (
-                  <div className="space-y-2">
+                  <div className="db-ledger-list">
                     {readingLeaderboard.map((entry, idx) => {
                       const isSelf = entry.id === user?.id;
                       const minutes = entry.readingMinutes;
@@ -2915,59 +2905,62 @@ export const DashboardPage: React.FC = () => {
                           ? `${Math.floor(minutes / 60)} jam${minutes % 60 ? ` ${minutes % 60} mnt` : ''}`
                           : `${Math.round(minutes)} mnt`;
                       return (
-                        <div
-                          key={entry.id}
-                          className={`p-3 rounded-xl border flex items-center gap-3 ${
-                            isSelf
-                              ? 'bg-rose-50 border-rose-200'
-                              : 'bg-slate-50 border-slate-200/80'
-                          }`}
-                        >
-                          <span
-                            className={`w-8 h-8 rounded-lg flex items-center justify-center text-xs font-extrabold shrink-0 ${
-                              idx === 0
-                                ? 'bg-amber-400 text-slate-950'
-                                : idx === 1
-                                  ? 'bg-slate-300 text-slate-900'
-                                  : idx === 2
-                                    ? 'bg-orange-400 text-white'
-                                    : 'bg-white text-slate-500 border border-slate-200'
-                            }`}
+                        <div key={entry.id} className="db-ledger-item">
+                          <div
+                            className="db-ledger-row"
+                            data-self={isSelf ? 'true' : undefined}
                           >
-                            {idx + 1}
-                          </span>
-                          <UserAvatar
-                            name={
-                              entry.full_name || entry.username || 'Pembaca'
-                            }
-                            avatarUrl={entry.avatar_url || undefined}
-                            sizeClass="w-9 h-9"
-                            textSizeClass="text-xs"
-                            ringClass=""
-                            roundedClass="rounded-lg"
-                          />
-                          <div className="min-w-0 flex-1">
-                            <div className="text-xs font-bold text-slate-900 truncate">
-                              {entry.full_name ||
-                                entry.username ||
-                                'Pengguna'}
-                              {isSelf && (
-                                <span className="text-rose-600"> (kamu)</span>
-                              )}
+                            <div className="flex items-center gap-3 min-w-0 flex-1">
+                              <span
+                                className="w-7 text-xs font-semibold tabular-nums shrink-0"
+                                style={{
+                                  color:
+                                    idx === 0
+                                      ? 'var(--db-accent)'
+                                      : 'var(--db-ink-muted)',
+                                }}
+                              >
+                                #{idx + 1}
+                              </span>
+                              <UserAvatar
+                                name={entry.full_name || entry.username || 'Pembaca'}
+                                avatarUrl={entry.avatar_url || undefined}
+                                sizeClass="w-9 h-9"
+                                textSizeClass="text-xs"
+                                ringClass=""
+                                roundedClass="rounded-lg"
+                              />
+                              <div className="min-w-0 flex-1">
+                                <div
+                                  className="text-sm font-semibold truncate"
+                                  style={{ color: 'var(--db-ink)' }}
+                                >
+                                  {entry.full_name || entry.username || 'Pengguna'}
+                                  {isSelf && (
+                                    <span
+                                      className="font-normal text-xs ml-1.5"
+                                      style={{ color: 'var(--db-ink-muted)' }}
+                                    >
+                                      · Anda
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="db-muted truncate tabular-nums">
+                                  @{entry.username || 'learner'} · {entry.readingDays}{' '}
+                                  hari · {entry.readingSessions} sesi
+                                </div>
+                              </div>
                             </div>
-                            <div className="text-[11px] text-slate-500 truncate">
-                              @{entry.username || 'learner'} •{' '}
-                              {entry.readingDays} hari •{' '}
-                              {entry.readingSessions} sesi
-                            </div>
-                          </div>
-                          <div className="text-right shrink-0">
-                            <div className="text-xs font-extrabold font-mono text-rose-600">
-                              {timeLabel}
-                            </div>
-                            <div className="text-[10px] text-slate-400">
-                              {entry.readingChars.toLocaleString('id-ID')}{' '}
-                              karakter
+                            <div className="text-right shrink-0 tabular-nums">
+                              <div
+                                className="text-sm font-semibold"
+                                style={{ color: 'var(--db-ink)' }}
+                              >
+                                {timeLabel}
+                              </div>
+                              <div className="db-muted">
+                                {entry.readingChars.toLocaleString('id-ID')} kar
+                              </div>
                             </div>
                           </div>
                         </div>
@@ -2975,83 +2968,91 @@ export const DashboardPage: React.FC = () => {
                     })}
                   </div>
                 )}
-              </div>
+              </section>
             )}
 
             {leaderboardView === 'anki' && (
-              <div className="card-pro p-5 space-y-4">
-                <div className="flex items-center justify-between gap-2 flex-wrap">
+              <section className="space-y-4">
+                <div className="flex items-baseline justify-between gap-2 flex-wrap">
                   <div>
-                    <h3 className="text-sm font-extrabold text-slate-900">
-                      Leaderboard Anki
-                    </h3>
-                    <p className="text-xs text-slate-500">
-                      Siapa paling rajin review Anki — diurutkan dari jumlah
-                      kartu yang ditambang/direview.
+                    <h3 className="db-section-title">Leaderboard Anki</h3>
+                    <p className="db-muted mt-0.5">
+                      Diurutkan dari jumlah kartu yang ditambang atau direview.
                     </p>
                   </div>
-                  <span className="text-[11px] font-mono font-bold text-slate-500">
+                  <span className="db-muted tabular-nums">
                     {ankiLeaderboard.length} pengguna
                   </span>
                 </div>
 
                 {ankiLeaderboard.length === 0 ? (
-                  <div className="p-6 text-center text-xs text-slate-500 bg-slate-50 rounded-xl border border-slate-200/70">
-                    Belum ada data Anki. Catat sesi Study dengan kartu atau
-                    aktifkan sinkronisasi AnkiConnect.
+                  <div className="db-ledger-list py-10 text-center">
+                    <p className="db-muted">
+                      Belum ada data Anki. Catat sesi Study dengan kartu atau aktifkan
+                      sinkronisasi AnkiConnect.
+                    </p>
                   </div>
                 ) : (
-                  <div className="space-y-2">
+                  <div className="db-ledger-list">
                     {ankiLeaderboard.map((entry, idx) => {
                       const isSelf = entry.id === user?.id;
                       return (
-                        <div
-                          key={entry.id}
-                          className={`p-3 rounded-xl border flex items-center gap-3 ${
-                            isSelf
-                              ? 'bg-rose-50 border-rose-200'
-                              : 'bg-slate-50 border-slate-200/80'
-                          }`}
-                        >
-                          <span
-                            className={`w-8 h-8 rounded-lg flex items-center justify-center text-xs font-extrabold shrink-0 ${
-                              idx === 0
-                                ? 'bg-amber-400 text-slate-950'
-                                : idx === 1
-                                  ? 'bg-slate-300 text-slate-900'
-                                  : idx === 2
-                                    ? 'bg-orange-400 text-white'
-                                    : 'bg-white text-slate-500 border border-slate-200'
-                            }`}
+                        <div key={entry.id} className="db-ledger-item">
+                          <div
+                            className="db-ledger-row"
+                            data-self={isSelf ? 'true' : undefined}
                           >
-                            {idx + 1}
-                          </span>
-                          <UserAvatar
-                            name={entry.full_name || entry.username || 'User'}
-                            avatarUrl={entry.avatar_url || undefined}
-                            sizeClass="w-9 h-9"
-                            textSizeClass="text-xs"
-                            ringClass=""
-                            roundedClass="rounded-lg"
-                          />
-                          <div className="min-w-0 flex-1">
-                            <div className="text-xs font-bold text-slate-900 truncate">
-                              {entry.full_name || entry.username || 'Pengguna'}
-                              {isSelf && (
-                                <span className="text-rose-600"> (kamu)</span>
-                              )}
+                            <div className="flex items-center gap-3 min-w-0 flex-1">
+                              <span
+                                className="w-7 text-xs font-semibold tabular-nums shrink-0"
+                                style={{
+                                  color:
+                                    idx === 0
+                                      ? 'var(--db-accent)'
+                                      : 'var(--db-ink-muted)',
+                                }}
+                              >
+                                #{idx + 1}
+                              </span>
+                              <UserAvatar
+                                name={entry.full_name || entry.username || 'User'}
+                                avatarUrl={entry.avatar_url || undefined}
+                                sizeClass="w-9 h-9"
+                                textSizeClass="text-xs"
+                                ringClass=""
+                                roundedClass="rounded-lg"
+                              />
+                              <div className="min-w-0 flex-1">
+                                <div
+                                  className="text-sm font-semibold truncate"
+                                  style={{ color: 'var(--db-ink)' }}
+                                >
+                                  {entry.full_name || entry.username || 'Pengguna'}
+                                  {isSelf && (
+                                    <span
+                                      className="font-normal text-xs ml-1.5"
+                                      style={{ color: 'var(--db-ink-muted)' }}
+                                    >
+                                      · Anda
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="db-muted truncate tabular-nums">
+                                  @{entry.username || 'learner'} · {entry.ankiSessions}{' '}
+                                  sesi · {entry.ankiDays} hari
+                                </div>
+                              </div>
                             </div>
-                            <div className="text-[11px] text-slate-500 truncate">
-                              @{entry.username || 'learner'} •{' '}
-                              {entry.ankiSessions} sesi • {entry.ankiDays} hari
-                            </div>
-                          </div>
-                          <div className="text-right shrink-0">
-                            <div className="text-xs font-extrabold font-mono text-rose-600">
-                              +{entry.ankiCards.toLocaleString('id-ID')} kartu
-                            </div>
-                            <div className="text-[10px] text-slate-400">
-                              {Math.round(entry.ankiMinutes / 60)} jam
+                            <div className="text-right shrink-0 tabular-nums">
+                              <div
+                                className="text-sm font-semibold"
+                                style={{ color: 'var(--db-ink)' }}
+                              >
+                                +{entry.ankiCards.toLocaleString('id-ID')} kartu
+                              </div>
+                              <div className="db-muted">
+                                {Math.round(entry.ankiMinutes / 60)} jam
+                              </div>
                             </div>
                           </div>
                         </div>
@@ -3059,203 +3060,117 @@ export const DashboardPage: React.FC = () => {
                     })}
                   </div>
                 )}
-              </div>
+              </section>
             )}
 
             {/* Philia Tracker native leaderboard */}
             {leaderboardView === 'immersion' ||
             leaderboardView === 'combined' ? (
               <>
-            {/* Top 3 Podium Cards */}
-            {rankedLeaderboard.length > 0 && (
-              <div className="grid md:grid-cols-3 gap-4">
-                {rankedLeaderboard.slice(0, 3).map((member, idx) => {
-                  const medalBg =
-                    idx === 0
-                      ? 'from-amber-400 to-amber-600 text-slate-950'
-                      : idx === 1
-                        ? 'from-slate-300 to-slate-500 text-slate-950'
-                        : 'from-orange-400 to-rose-600 text-white';
-                  return (
-                    <div
-                      key={`podium-${member.id}`}
-                      className={`card-pro p-5 flex flex-col justify-between gap-4 ${
-                        member.isSelf ? 'ring-2 ring-rose-500/40 border-rose-300' : ''
-                      }`}
-                    >
-                      <div className="space-y-3">
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="flex items-center gap-3 min-w-0 flex-1">
-                            <UserAvatar
-                              name={member.name}
-                              avatarUrl={member.avatarUrl}
-                              frame={memberFrames[member.id] ?? null}
-                              sizeClass="w-14 h-14"
-                              textSizeClass="text-lg"
-                              ringClass="border-2 border-white shadow-md"
-                            />
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-1.5 flex-wrap">
-                                <h3 className="text-sm font-extrabold text-slate-900 truncate">
-                                  {member.name}
-                                </h3>
-                                {member.isSelf && (
-                                  <span className="px-1.5 py-0.2 rounded-full bg-rose-600 text-white text-[10px] font-bold shrink-0">
-                                    Anda
-                                  </span>
-                                )}
-                              </div>
-                              <div className="text-[11px] font-mono text-slate-500 truncate">
-                                @{member.username || 'learner'}
-                              </div>
-                              <span className="inline-block mt-1 px-2 py-0.5 rounded-md bg-rose-50 border border-rose-200 text-[10px] font-mono font-bold text-rose-700">
-                                Level {member.stageCode || 'N5'}
-                              </span>
-                            </div>
-                          </div>
-
-                          <span
-                            className={`px-2.5 py-1 rounded-xl bg-gradient-to-br ${medalBg} text-xs font-mono font-extrabold shadow-xs shrink-0`}
-                          >
-                            #{idx + 1}
-                          </span>
-                        </div>
-
-                        {member.bio && (
-                          <p className="text-xs text-slate-600 line-clamp-2 leading-relaxed">
-                            {member.bio}
-                          </p>
-                        )}
-                      </div>
-
-                      <div className="space-y-3 pt-2 border-t border-slate-100">
-                        <div className="flex items-center justify-between text-xs">
-                          <div>
-                            <div className="font-mono font-extrabold text-base text-slate-900">
-                              {member.totalHours.toLocaleString('id-ID')} Jam
-                            </div>
-                            <div className="text-[10px] font-mono text-slate-500">
-                              {member.totalSessions ?? 0} sesi • +
-                              {(member.totalCards ?? 0).toLocaleString('id-ID')} kartu
-                            </div>
-                          </div>
-                          <div className="text-right">
-                            <div className="text-xs font-mono font-bold text-rose-600 inline-flex items-center gap-1">
-                              <Flame className="w-3.5 h-3.5" />
-                              {member.streak} Hari
-                            </div>
-                            <div className="text-[10px] text-slate-500 truncate max-w-[130px]">
-                              {member.favoriteMedia}
-                            </div>
-                          </div>
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setInspectedMemberId(member.isSelf ? null : member.id);
-                            setActiveTab('profile');
-                          }}
-                          className="w-full py-2 rounded-xl bg-slate-100 hover:bg-rose-600 hover:text-white border border-slate-200 hover:border-rose-600 text-xs font-bold text-slate-800 transition cursor-pointer"
-                        >
-                          {member.isSelf ? 'Buka Profil Saya' : 'Lihat Foto & Profil'}
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-
-            <div className="grid gap-5">
-              {/* Full Community Leaderboard List */}
-              <div className="card-pro p-5 space-y-4">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="font-extrabold text-sm text-slate-900">
-                    {t('leaderboard.allRanks', { count: rankedLeaderboard.length })}
-                  </h3>
-                  <span className="text-[11px] font-mono text-slate-500">
-                    {t('leaderboard.sortBy')}
-                  </span>
-                </div>
-
-                {loadingLeaderboard && communityMembers.length === 0 ? (
-                  <div className="space-y-2 py-2">
-                    {[1, 2, 3].map((i) => (
-                      <div
-                        key={i}
-                        className="h-16 rounded-xl bg-slate-100/80 animate-pulse"
-                      />
-                    ))}
-                  </div>
-                ) : (
-                  <div className="divide-y divide-slate-100">
-                    {rankedLeaderboard.map((member, idx) => (
-                      <div
-                        key={member.id}
-                        className={`py-3 px-3 rounded-xl flex items-center justify-between gap-3 overflow-hidden ${
-                          member.isSelf
-                            ? 'bg-rose-50/80 border border-rose-200 my-1'
-                            : ''
-                        }`}
+                {/* Top 3 Editorial Strip (click directly to open profile) */}
+                {rankedLeaderboard.length > 0 && (
+                  <section className="db-stat-strip db-stat-strip-cols-3">
+                    {rankedLeaderboard.slice(0, 3).map((member, idx) => (
+                      <button
+                        key={`podium-${member.id}`}
+                        type="button"
+                        onClick={() => {
+                          setInspectedMemberId(member.isSelf ? null : member.id);
+                          setActiveTab('profile');
+                        }}
+                        className="db-stat-cell text-left flex flex-col justify-between gap-3 cursor-pointer hover:opacity-80 transition-opacity"
                       >
-                        <div className="flex items-center gap-3 min-w-0 flex-1">
+                        <div className="flex items-center gap-3 min-w-0">
                           <span
-                            className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs font-mono shrink-0 ${
-                              member.isSelf || idx === 0
-                                ? 'bg-gradient-to-br from-rose-600 to-rose-500 text-white'
-                                : 'bg-slate-100 text-slate-600'
-                            }`}
+                            className="text-xs font-semibold tabular-nums shrink-0 w-5"
+                            style={{
+                              color:
+                                idx === 0
+                                  ? 'var(--db-accent)'
+                                  : 'var(--db-ink-muted)',
+                            }}
                           >
-                            #{idx + 1}
+                            0{idx + 1}
                           </span>
                           <UserAvatar
                             name={member.name}
                             avatarUrl={member.avatarUrl}
                             frame={memberFrames[member.id] ?? null}
-                            sizeClass="w-11 h-11"
+                            sizeClass="w-10 h-10"
+                            textSizeClass="text-sm"
+                            ringClass="border border-slate-300/60 dark:border-white/15"
                           />
                           <div className="min-w-0 flex-1">
-                            <div className="text-sm font-bold text-slate-900 truncate flex items-center gap-1.5 flex-wrap">
-                              <span className="truncate max-w-[55%]">{member.name}</span>
+                            <div
+                              className="text-sm font-semibold truncate"
+                              style={{ color: 'var(--db-ink)' }}
+                            >
+                              {member.name}
                               {member.isSelf && (
-                                <span className="px-1.5 py-0.2 rounded-full bg-rose-600 text-white text-[10px] font-bold shrink-0">
-                                  Anda
+                                <span
+                                  className="font-normal text-xs ml-1.5"
+                                  style={{ color: 'var(--db-ink-muted)' }}
+                                >
+                                  · Anda
                                 </span>
                               )}
-                              <span className="text-[11px] font-mono font-normal text-slate-500 truncate hidden sm:inline">
-                                @{member.username || 'learner'}
-                              </span>
-                              <span className="px-1.5 py-0.2 rounded bg-rose-50 border border-rose-200 text-[10px] font-mono text-rose-700 shrink-0">
-                                Level {member.stageCode || 'N5'}
-                              </span>
                             </div>
-                            <div className="text-[11px] font-medium text-slate-500 truncate">
-                              {member.rankTitle} • {member.favoriteMedia}
-                            </div>
-                            {member.bio && (
-                              <div className="text-[10px] text-slate-400 truncate max-w-md">
-                                {member.bio}
-                              </div>
-                            )}
-                            <div className="text-[10px] font-mono text-slate-400">
-                              {member.totalSessions ?? 0} sesi • +
-                              {(member.totalCards ?? 0).toLocaleString('id-ID')} kartu
+                            <div className="db-muted truncate">
+                              @{member.username || 'learner'} ·{' '}
+                              {member.stageCode || 'N5'}
                             </div>
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-2 shrink-0">
-                          <div className="text-right hidden sm:block">
-                            <div className="text-sm font-mono font-bold text-slate-900">
-                              {member.totalHours.toLocaleString('id-ID')} j
-                            </div>
-                            <div className="text-[11px] font-mono text-rose-600 inline-flex items-center gap-1">
-                              <Flame className="w-3 h-3" />
-                              {member.streak}h
-                            </div>
+                        <div className="pl-8 space-y-0.5 tabular-nums">
+                          <div className="db-metric-md">
+                            {member.totalHours.toLocaleString('id-ID')}{' '}
+                            <span
+                              className="text-xs font-normal"
+                              style={{ color: 'var(--db-ink-muted)' }}
+                            >
+                              jam
+                            </span>
                           </div>
+                          <div className="db-muted truncate">
+                            {member.totalSessions ?? 0} sesi · {member.streak} hari
+                            streak
+                          </div>
+                        </div>
+                      </button>
+                    ))}
+                  </section>
+                )}
 
+                {/* Full Ranked Ledger Table */}
+                <section className="space-y-3">
+                  <div className="flex items-baseline justify-between gap-2 flex-wrap">
+                    <h3 className="db-section-title">
+                      {t('leaderboard.allRanks', {
+                        count: rankedLeaderboard.length,
+                      })}
+                    </h3>
+                    <span className="db-muted">{t('leaderboard.sortBy')}</span>
+                  </div>
+
+                  {loadingLeaderboard && communityMembers.length === 0 ? (
+                    <div className="db-ledger-list">
+                      {[1, 2, 3].map((i) => (
+                        <div
+                          key={i}
+                          className="db-ledger-item py-4 animate-pulse"
+                        >
+                          <div
+                            className="h-9 rounded-[6px]"
+                            style={{ backgroundColor: 'var(--db-surface-subtle)' }}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="db-ledger-list">
+                      {rankedLeaderboard.map((member, idx) => (
+                        <div key={member.id} className="db-ledger-item">
                           <button
                             type="button"
                             onClick={() => {
@@ -3264,25 +3179,75 @@ export const DashboardPage: React.FC = () => {
                               );
                               setActiveTab('profile');
                             }}
-                            className="px-2 py-1.5 rounded-lg bg-white hover:bg-rose-600 hover:text-white border border-slate-200 text-xs font-bold text-rose-600 transition cursor-pointer inline-flex items-center gap-1"
+                            data-self={member.isSelf ? 'true' : undefined}
+                            className="db-ledger-row w-full text-left cursor-pointer"
                           >
-                            <User className="w-3.5 h-3.5" />
-                            <span className="hidden sm:inline">
-                              {member.isSelf ? 'Profil Saya' : 'Cek Profil'}
-                            </span>
+                            <div className="flex items-center gap-3 min-w-0 flex-1">
+                              <span
+                                className="w-8 text-xs font-semibold tabular-nums shrink-0"
+                                style={{
+                                  color:
+                                    idx === 0 || member.isSelf
+                                      ? 'var(--db-accent)'
+                                      : 'var(--db-ink-muted)',
+                                }}
+                              >
+                                #{idx + 1}
+                              </span>
+                              <UserAvatar
+                                name={member.name}
+                                avatarUrl={member.avatarUrl}
+                                frame={memberFrames[member.id] ?? null}
+                                sizeClass="w-9 h-9"
+                                textSizeClass="text-xs"
+                              />
+                              <div className="min-w-0 flex-1">
+                                <div
+                                  className="text-sm font-semibold truncate"
+                                  style={{ color: 'var(--db-ink)' }}
+                                >
+                                  {member.name}
+                                  {member.isSelf && (
+                                    <span
+                                      className="font-normal text-xs ml-1.5"
+                                      style={{ color: 'var(--db-ink-muted)' }}
+                                    >
+                                      · Anda
+                                    </span>
+                                  )}
+                                  <span
+                                    className="font-normal text-xs ml-1.5"
+                                    style={{ color: 'var(--db-ink-muted)' }}
+                                  >
+                                    · {member.stageCode || 'N5'}
+                                  </span>
+                                </div>
+                                <div className="db-muted truncate tabular-nums">
+                                  {member.rankTitle} · {member.favoriteMedia} ·{' '}
+                                  {member.totalSessions ?? 0} sesi
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="text-right shrink-0 tabular-nums">
+                              <div
+                                className="text-sm font-semibold"
+                                style={{ color: 'var(--db-ink)' }}
+                              >
+                                {member.totalHours.toLocaleString('id-ID')} jam
+                              </div>
+                              <div className="db-muted">{member.streak}h</div>
+                            </div>
                           </button>
                         </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
               </>
             ) : null}
 
             {leaderboardView === 'combined' && <AstraLiveLeaderboard />}
-
           </div>
         ) : activeTab === 'community' ? (
           <div key="tab-community" className="space-y-4 animate-tab-in">

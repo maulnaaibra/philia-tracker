@@ -13,7 +13,6 @@ import {
   Pie,
   Cell,
 } from 'recharts';
-import { Calculator } from 'lucide-react';
 import { MediaCover } from './MediaCover';
 import { AppIcon } from './AppIcon';
 import { parseLogSourceAndMeta } from '../lib/mediaLogos';
@@ -34,6 +33,25 @@ import {
 interface ChartsSectionProps {
   logs: ImmersionLog[];
 }
+
+function formatCompactChars(chars: number): string {
+  if (chars >= 1000) {
+    return `${(chars / 1000).toFixed(1).replace('.', ',')}k`;
+  }
+  return chars.toLocaleString('id-ID');
+}
+
+const CHART_TOOLTIP_STYLE: React.CSSProperties = {
+  backgroundColor: 'var(--db-surface)',
+  borderColor: 'var(--db-border)',
+  borderWidth: '1px',
+  borderStyle: 'solid',
+  borderRadius: '6px',
+  color: 'var(--db-ink)',
+  fontSize: '12px',
+  padding: '8px 10px',
+  boxShadow: '0 8px 20px -8px rgba(0, 0, 0, 0.2)',
+};
 
 export const ChartsSection: React.FC<ChartsSectionProps> = ({ logs }) => {
   const [range, setRange] = useState<7 | 30 | 90 | 'all'>(30);
@@ -317,192 +335,217 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({ logs }) => {
 
   const totalPieValue = mediaDistribution.reduce((acc, c) => acc + c.value, 0);
 
+  const metricColor =
+    chartMetric === 'hours'
+      ? 'var(--db-accent)'
+      : chartMetric === 'chars'
+        ? '#0ea5e9'
+        : chartMetric === 'speed'
+          ? '#64748b'
+          : '#6366f1';
+
+  const periodLabel =
+    range === 'all' ? 'Semua waktu' : `${range} hari terakhir`;
+
+  const reachedCount = kpis.milestone.milestones.filter(
+    (m) => kpis.allHours >= m
+  ).length;
+  const milestoneTrackPct =
+    kpis.milestone.milestones.length > 1
+      ? Math.min(
+          100,
+          Math.max(
+            0,
+            ((reachedCount - 1 + kpis.milestone.progress / 100) /
+              (kpis.milestone.milestones.length - 1)) *
+              100
+          )
+        )
+      : kpis.milestone.progress;
+
   return (
-    <div className="space-y-6">
-      <div className="card-pro p-3 flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div className="flex items-center gap-1.5 flex-wrap">
+    <div className="db-page">
+      {/* Header & clean underline period tabs */}
+      <section className="space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+          <div>
+            <h2 className="db-page-title">Statistik</h2>
+            <p className="db-muted mt-0.5">
+              Ringkasan {periodLabel.toLowerCase()}
+              {trackFilter !== 'all' ? ` · ${trackFilter}` : ''}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-1 flex-wrap">
+            {(
+              [
+                { id: 'all', label: 'Semua tipe' },
+                { id: 'listening', label: 'Listening' },
+                { id: 'reading', label: 'Reading' },
+                { id: 'study', label: 'Study' },
+              ] as const
+            ).map((tr) => (
+              <button
+                key={tr.id}
+                type="button"
+                data-active={trackFilter === tr.id ? 'true' : 'false'}
+                onClick={() => setTrackFilter(tr.id)}
+                className="db-filter-btn"
+              >
+                {tr.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="db-tabs">
           {(
             [
               { id: 7, label: '7 Hari' },
               { id: 30, label: '30 Hari' },
               { id: 90, label: '90 Hari' },
-              { id: 'all', label: 'Semua Waktu' },
+              { id: 'all', label: 'Semua' },
             ] as const
           ).map((item) => (
             <button
               key={item.id}
               type="button"
+              data-active={range === item.id ? 'true' : 'false'}
               onClick={() => setRange(item.id)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
-                range === item.id
-                  ? 'bg-rose-600 text-white'
-                  : 'bg-slate-100 text-slate-600 hover:text-slate-900'
-              }`}
+              className="db-tab"
             >
               {item.label}
             </button>
           ))}
         </div>
+      </section>
 
-        <div className="flex items-center gap-1.5 flex-wrap">
-          {(
-            [
-              { id: 'all', label: 'Semua Tipe' },
-              { id: 'listening', label: 'Listening' },
-              { id: 'reading', label: 'Reading' },
-              { id: 'study', label: 'Study' },
-            ] as const
-          ).map((tr) => (
-            <button
-              key={tr.id}
-              type="button"
-              onClick={() => setTrackFilter(tr.id)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-medium transition cursor-pointer ${
-                trackFilter === tr.id
-                  ? 'bg-slate-900 text-white'
-                  : 'bg-slate-100 text-slate-600 hover:text-slate-900'
-              }`}
+      {/* Unified flat editorial stat strip */}
+      <section className="space-y-4">
+        <div className="db-stat-strip db-stat-strip-cols-4">
+          <div className="db-stat-cell space-y-1">
+            <div className="db-label">Total jam</div>
+            <div className="db-metric-lg">
+              {kpis.totalHours.toFixed(1).replace('.', ',')}{' '}
+              <span
+                className="text-base font-medium"
+                style={{ color: 'var(--db-ink-muted)' }}
+              >
+                jam
+              </span>
+            </div>
+            <div className="db-muted tabular-nums">
+              {kpis.logCount} sesi · +{kpis.totalCards.toLocaleString('id-ID')} kartu
+            </div>
+          </div>
+
+          <div className="db-stat-cell space-y-1">
+            <div className="db-label">Rata-rata harian</div>
+            <div className="db-metric-lg">
+              {kpis.dailyAvgMinutes}{' '}
+              <span
+                className="text-base font-medium"
+                style={{ color: 'var(--db-ink-muted)' }}
+              >
+                mnt/hari
+              </span>
+            </div>
+            <div className="db-muted tabular-nums">
+              +{kpis.totalXp.toLocaleString('id-ID')} EXP
+            </div>
+          </div>
+
+          <div className="db-stat-cell space-y-1">
+            <div className="db-label">Karakter dibaca</div>
+            <div
+              className="db-metric-lg"
+              title={`${kpis.totalChars.toLocaleString('id-ID')} karakter`}
             >
-              {tr.label}
-            </button>
-          ))}
-        </div>
-      </div>
+              {formatCompactChars(kpis.totalChars)}
+            </div>
+            <div className="db-muted tabular-nums">
+              {kpis.avgCharsPerHour > 0
+                ? `${kpis.avgCharsPerHour.toLocaleString('id-ID')} kar/jam`
+                : kpis.totalWords > 0
+                  ? `~${kpis.totalWords.toLocaleString('id-ID')} kata`
+                  : 'Belum ada data baca'}
+            </div>
+          </div>
 
-      <div className="grid lg:grid-cols-2 gap-4">
-        <div className="card-pro p-5">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-4">
-            Totals (Periode Dipilih)
-          </p>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-            <div>
-              <div className="text-xs font-semibold text-slate-500">Total Jam</div>
-              <div className="text-xl font-extrabold text-rose-600 mt-1 tabular-nums">
-                {kpis.totalHours.toFixed(1)}j
-              </div>
+          <div className="db-stat-cell space-y-1">
+            <div className="db-label">Streak aktif</div>
+            <div className="db-metric-lg">
+              {kpis.currentStreak}{' '}
+              <span
+                className="text-base font-medium"
+                style={{ color: 'var(--db-ink-muted)' }}
+              >
+                hari
+              </span>
             </div>
-            <div>
-              <div className="text-xs text-slate-500">Total EXP</div>
-              <div className="text-xl font-bold text-amber-600 mt-1 tabular-nums">
-                {kpis.totalXp.toLocaleString('id-ID')}
-              </div>
-            </div>
-            <div>
-              <div className="text-xs text-slate-500">Rata-rata / Hari</div>
-              <div className="text-xl font-bold text-emerald-600 mt-1 tabular-nums">
-                {kpis.dailyAvgMinutes}m
-              </div>
-            </div>
-            <div>
-              <div className="text-xs text-slate-500">Karakter / Kata</div>
-              <div className="text-base font-bold text-sky-700 mt-1 tabular-nums">
-                {kpis.totalChars.toLocaleString('id-ID')}k
-                {kpis.totalWords > 0 && (
-                  <span className="text-xs font-normal text-slate-500 ml-1">
-                    (~{kpis.totalWords.toLocaleString('id-ID')}w)
-                  </span>
-                )}
-              </div>
-            </div>
-            <div>
-              <div className="text-xs text-slate-500">Kecepatan Baca</div>
-              <div className="text-base font-bold text-slate-900 mt-1 tabular-nums">
-                {kpis.avgCharsPerHour > 0
-                  ? `${kpis.avgCharsPerHour.toLocaleString('id-ID')} kar/j`
-                  : '-'}
-              </div>
-            </div>
-            <div>
-              <div className="text-xs text-slate-500">Kartu &amp; Sesi</div>
-              <div className="text-base font-bold text-slate-900 mt-1 tabular-nums">
-                +{kpis.totalCards.toLocaleString('id-ID')} • {kpis.logCount} sesi
-              </div>
+            <div className="db-muted tabular-nums">
+              Terbaik {kpis.longestStreak} hari
             </div>
           </div>
         </div>
 
-        <div className="card-pro p-5 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-              Distribusi Input & Konsistensi
-            </p>
-            <span className="text-xs font-bold text-slate-700">
-              L/R: {kpis.balance.inputListeningPct}% /{' '}
-              {kpis.balance.inputReadingPct}%
-            </span>
-          </div>
-          <div className="h-2 rounded-full bg-slate-200 overflow-hidden flex">
+        {/* Single calm input distribution bar + text summary */}
+        <div className="space-y-2">
+          <div className="db-progress-track flex">
             {kpis.balance.listeningPct > 0 && (
               <div
-                className="h-full bg-sky-400"
-                style={{ width: `${kpis.balance.listeningPct}%` }}
+                className="h-full"
+                style={{
+                  width: `${kpis.balance.listeningPct}%`,
+                  backgroundColor: 'var(--db-accent)',
+                }}
               />
             )}
             {kpis.balance.readingPct > 0 && (
               <div
-                className="h-full bg-indigo-400"
-                style={{ width: `${kpis.balance.readingPct}%` }}
+                className="h-full"
+                style={{
+                  width: `${kpis.balance.readingPct}%`,
+                  backgroundColor: '#64748b',
+                }}
               />
             )}
             {kpis.balance.studyPct > 0 && (
               <div
-                className="h-full bg-emerald-400"
-                style={{ width: `${kpis.balance.studyPct}%` }}
+                className="h-full"
+                style={{
+                  width: `${kpis.balance.studyPct}%`,
+                  backgroundColor: '#94a3b8',
+                }}
               />
             )}
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-            <div>
-              <div className="text-xs text-slate-500 flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-sky-400" />
-                Listening
-              </div>
-              <div className="text-xl font-bold text-slate-900 mt-1 tabular-nums">
-                {(kpis.balance.listeningMin / 60).toFixed(1)}j{' '}
-                <span className="text-xs font-normal text-slate-500">
-                  ({kpis.balance.listeningPct}%)
-                </span>
-              </div>
-            </div>
-            <div>
-              <div className="text-xs text-slate-500 flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-indigo-400" />
-                Reading
-              </div>
-              <div className="text-xl font-bold text-slate-900 mt-1 tabular-nums">
-                {(kpis.balance.readingMin / 60).toFixed(1)}j{' '}
-                <span className="text-xs font-normal text-slate-500">
-                  ({kpis.balance.readingPct}%)
-                </span>
-              </div>
-            </div>
-            <div>
-              <div className="text-xs text-slate-500 flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-emerald-400" />
-                Anki / Study
-              </div>
-              <div className="text-xl font-bold text-slate-900 mt-1 tabular-nums">
-                {(kpis.balance.studyMin / 60).toFixed(1)}j{' '}
-                <span className="text-xs font-normal text-slate-500">
-                  ({kpis.balance.studyPct}%)
-                </span>
-              </div>
-            </div>
-            <div>
-              <div className="text-xs text-slate-500">Streak Terbaik</div>
-              <div className="text-xl font-bold text-rose-600 mt-1 tabular-nums">
-                {kpis.longestStreak}h
-              </div>
-            </div>
+          <div className="db-muted tabular-nums flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span>
+              Listening {(kpis.balance.listeningMin / 60).toFixed(1).replace('.', ',')} jam ({kpis.balance.listeningPct}%)
+            </span>
+            <span>·</span>
+            <span>
+              Reading {(kpis.balance.readingMin / 60).toFixed(1).replace('.', ',')} jam ({kpis.balance.readingPct}%)
+            </span>
+            <span>·</span>
+            <span>
+              Anki / Study {(kpis.balance.studyMin / 60).toFixed(1).replace('.', ',')} jam ({kpis.balance.studyPct}%)
+            </span>
+            <span>·</span>
+            <span>
+              Rasio L/R {kpis.balance.inputListeningPct}% / {kpis.balance.inputReadingPct}%
+            </span>
           </div>
         </div>
-      </div>
+      </section>
 
-      <div className="card-pro p-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+      {/* Progress Timeline */}
+      <section className="db-section space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
           <div>
-            <h3 className="font-semibold text-slate-900">Progress Timeline</h3>
-            <p className="text-xs text-slate-500">
+            <h3 className="db-section-title">Progress timeline</h3>
+            <p className="db-muted mt-0.5">
               Tren{' '}
               {chartMetric === 'hours'
                 ? 'jam immersion'
@@ -513,8 +556,9 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({ logs }) => {
                     : 'kartu Anki harian'}
             </p>
           </div>
-          <div className="flex items-center gap-2 flex-wrap">
-            <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200 text-xs">
+
+          <div className="flex items-center gap-3 flex-wrap">
+            <div className="flex items-center gap-0.5">
               {(
                 [
                   { id: 'hours', label: 'Jam' },
@@ -526,18 +570,19 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({ logs }) => {
                 <button
                   key={m.id}
                   type="button"
+                  data-active={chartMetric === m.id ? 'true' : 'false'}
                   onClick={() => setChartMetric(m.id)}
-                  className={`px-2.5 py-1 rounded-lg font-bold transition cursor-pointer ${
-                    chartMetric === m.id
-                      ? 'bg-rose-600 text-white'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
+                  className="db-filter-btn"
                 >
                   {m.label}
                 </button>
               ))}
             </div>
-            <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200 text-xs">
+            <div
+              className="w-px h-4 hidden sm:block"
+              style={{ backgroundColor: 'var(--db-border)' }}
+            />
+            <div className="flex items-center gap-0.5">
               {(
                 [
                   { id: 'bar', label: 'Bar' },
@@ -547,12 +592,9 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({ logs }) => {
                 <button
                   key={t.id}
                   type="button"
+                  data-active={chartType === t.id ? 'true' : 'false'}
                   onClick={() => setChartType(t.id)}
-                  className={`px-3 py-1 rounded-lg font-medium transition cursor-pointer ${
-                    chartType === t.id
-                      ? 'bg-slate-900 text-white'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
+                  className="db-filter-btn"
                 >
                   {t.label}
                 </button>
@@ -565,21 +607,26 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({ logs }) => {
           <ResponsiveContainer width="100%" height="100%">
             {chartType === 'bar' ? (
               <BarChart data={timelineData}>
-                <CartesianGrid stroke="rgba(148, 179, 214, 0.16)" vertical={false} />
+                <CartesianGrid
+                  stroke="rgba(148, 163, 184, 0.14)"
+                  vertical={false}
+                />
                 <XAxis
                   dataKey="label"
-                  stroke="#64748b"
+                  stroke="#7c8b9e"
                   fontSize={11}
                   tickLine={false}
                   axisLine={false}
                 />
                 <YAxis
-                  stroke="#64748b"
+                  stroke="#7c8b9e"
                   fontSize={11}
                   tickLine={false}
                   axisLine={false}
+                  width={36}
                 />
                 <Tooltip
+                  cursor={{ fill: 'rgba(148, 163, 184, 0.08)' }}
                   formatter={(val) => [
                     `${val ?? 0} ${
                       chartMetric === 'hours'
@@ -598,77 +645,44 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({ logs }) => {
                           ? 'Kecepatan'
                           : 'Kartu Anki',
                   ]}
-                  contentStyle={{
-                    backgroundColor: '#111c2d',
-                    borderColor: 'rgba(148, 179, 214, 0.24)',
-                    borderRadius: '12px',
-                    color: '#f3f7fc',
-                    boxShadow: '0 10px 24px rgba(4, 9, 17, 0.45)',
-                  }}
-                  itemStyle={{ color: '#e6edf6' }}
-                  labelStyle={{ color: '#8ea0b5' }}
+                  contentStyle={CHART_TOOLTIP_STYLE}
+                  itemStyle={{ color: 'var(--db-ink)' }}
+                  labelStyle={{ color: 'var(--db-ink-muted)', marginBottom: 2 }}
                 />
                 <Bar
                   dataKey={chartMetric}
-                  fill={
-                    chartMetric === 'hours'
-                      ? '#38bdf8'
-                      : chartMetric === 'chars'
-                        ? '#10b981'
-                        : chartMetric === 'speed'
-                          ? '#f43f5e'
-                          : '#818cf8'
-                  }
-                  radius={[6, 6, 0, 0]}
+                  fill={metricColor}
+                  radius={[3, 3, 0, 0]}
                 />
               </BarChart>
             ) : (
               <AreaChart data={timelineData}>
                 <defs>
                   <linearGradient id="timelineFill" x1="0" y1="0" x2="0" y2="1">
-                    <stop
-                      offset="5%"
-                      stopColor={
-                        chartMetric === 'hours'
-                          ? '#38bdf8'
-                          : chartMetric === 'chars'
-                            ? '#10b981'
-                            : chartMetric === 'speed'
-                              ? '#f43f5e'
-                              : '#818cf8'
-                      }
-                      stopOpacity={0.34}
-                    />
-                    <stop
-                      offset="95%"
-                      stopColor={
-                        chartMetric === 'hours'
-                          ? '#38bdf8'
-                          : chartMetric === 'chars'
-                            ? '#10b981'
-                            : chartMetric === 'speed'
-                              ? '#f43f5e'
-                              : '#818cf8'
-                      }
-                      stopOpacity={0}
-                    />
+                    <stop offset="5%" stopColor={metricColor} stopOpacity={0.22} />
+                    <stop offset="95%" stopColor={metricColor} stopOpacity={0} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid stroke="rgba(148, 179, 214, 0.16)" vertical={false} />
+                <CartesianGrid
+                  stroke="rgba(148, 163, 184, 0.14)"
+                  vertical={false}
+                />
                 <XAxis
                   dataKey="label"
-                  stroke="#64748b"
+                  stroke="#7c8b9e"
                   fontSize={11}
                   tickLine={false}
                   axisLine={false}
                 />
                 <YAxis
-                  stroke="#64748b"
+                  stroke="#7c8b9e"
                   fontSize={11}
                   tickLine={false}
                   axisLine={false}
+                  width={36}
                 />
                 <Tooltip
+                  cursor={{ stroke: 'rgba(148, 163, 184, 0.28)', strokeWidth: 1 }}
                   formatter={(val) => [
                     `${val ?? 0} ${
                       chartMetric === 'hours'
@@ -687,42 +701,29 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({ logs }) => {
                           ? 'Kecepatan'
                           : 'Kartu Anki',
                   ]}
-                  contentStyle={{
-                    backgroundColor: '#111c2d',
-                    borderColor: 'rgba(148, 179, 214, 0.24)',
-                    borderRadius: '12px',
-                    color: '#f3f7fc',
-                    boxShadow: '0 10px 24px rgba(4, 9, 17, 0.45)',
-                  }}
-                  itemStyle={{ color: '#e6edf6' }}
-                  labelStyle={{ color: '#8ea0b5' }}
+                  contentStyle={CHART_TOOLTIP_STYLE}
+                  itemStyle={{ color: 'var(--db-ink)' }}
+                  labelStyle={{ color: 'var(--db-ink-muted)', marginBottom: 2 }}
                 />
                 <Area
                   type="monotone"
                   dataKey={chartMetric}
-                  stroke={
-                    chartMetric === 'hours'
-                      ? '#38bdf8'
-                      : chartMetric === 'chars'
-                        ? '#10b981'
-                        : chartMetric === 'speed'
-                          ? '#f43f5e'
-                          : '#818cf8'
-                  }
-                  strokeWidth={2}
+                  stroke={metricColor}
+                  strokeWidth={1.75}
                   fill="url(#timelineFill)"
                 />
               </AreaChart>
             )}
           </ResponsiveContainer>
         </div>
-      </div>
+      </section>
 
-      <div className="grid lg:grid-cols-2 gap-6">
-        <div className="card-pro p-5 flex flex-col">
-          <div className="flex items-center justify-between gap-2 mb-4">
-            <h3 className="font-semibold text-slate-900">Distribusi Media</h3>
-            <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200 text-xs">
+      {/* Media Distribution & Type Breakdown (open 2-col layout) */}
+      <section className="db-section grid lg:grid-cols-2 gap-8">
+        <div className="space-y-4">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <h3 className="db-section-title">Distribusi media</h3>
+            <div className="flex items-center gap-0.5">
               {(
                 [
                   { id: 'minutes', label: 'Waktu' },
@@ -733,12 +734,9 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({ logs }) => {
                 <button
                   key={m.id}
                   type="button"
+                  data-active={pieMetric === m.id ? 'true' : 'false'}
                   onClick={() => setPieMetric(m.id)}
-                  className={`px-2.5 py-1 rounded-lg font-bold transition cursor-pointer ${
-                    pieMetric === m.id
-                      ? 'bg-rose-600 text-white'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
+                  className="db-filter-btn"
                 >
                   {m.label}
                 </button>
@@ -747,20 +745,21 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({ logs }) => {
           </div>
 
           {mediaDistribution.length === 0 ? (
-            <div className="flex-1 min-h-56 flex items-center justify-center text-sm text-slate-400">
+            <div className="h-56 flex items-center justify-center db-muted">
               Belum ada data pada filter ini.
             </div>
           ) : (
-            <div className="h-60">
+            <div className="h-56">
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
                   <Pie
                     data={mediaDistribution}
                     dataKey="value"
                     nameKey="name"
-                    innerRadius={58}
-                    outerRadius={88}
-                    paddingAngle={3}
+                    innerRadius={56}
+                    outerRadius={82}
+                    paddingAngle={2}
+                    stroke="none"
                   >
                     {mediaDistribution.map((entry) => (
                       <Cell key={entry.name} fill={entry.color} />
@@ -777,15 +776,9 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({ logs }) => {
                       }`,
                       'Total',
                     ]}
-                    contentStyle={{
-                      backgroundColor: '#111c2d',
-                      borderColor: 'rgba(148, 179, 214, 0.24)',
-                      borderRadius: '12px',
-                      color: '#f3f7fc',
-                      boxShadow: '0 10px 24px rgba(4, 9, 17, 0.45)',
-                    }}
-                    itemStyle={{ color: '#e6edf6' }}
-                    labelStyle={{ color: '#8ea0b5' }}
+                    contentStyle={CHART_TOOLTIP_STYLE}
+                    itemStyle={{ color: 'var(--db-ink)' }}
+                    labelStyle={{ color: 'var(--db-ink-muted)', marginBottom: 2 }}
                   />
                 </PieChart>
               </ResponsiveContainer>
@@ -793,40 +786,43 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({ logs }) => {
           )}
         </div>
 
-        <div className="card-pro p-5">
-          <h3 className="font-semibold text-slate-900 mb-4">
-            Rincian per Tipe Media
-          </h3>
+        <div className="space-y-4">
+          <h3 className="db-section-title">Rincian per tipe</h3>
           {mediaDistribution.length === 0 ? (
-            <p className="text-sm text-slate-400 py-12 text-center">
-              Belum ada data media.
-            </p>
+            <p className="db-muted py-12 text-center">Belum ada data media.</p>
           ) : (
-            <div className="space-y-3">
+            <div className="space-y-3.5">
               {mediaDistribution.map((item) => {
                 const pct = totalPieValue
                   ? Math.round((item.value / totalPieValue) * 100)
                   : 0;
                 return (
                   <div key={item.name} className="space-y-1.5">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="flex items-center gap-2 text-slate-800 font-medium">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span
+                        className="inline-flex items-center gap-2 font-medium"
+                        style={{ color: 'var(--db-ink)' }}
+                      >
                         <span
-                          className="w-2.5 h-2.5 rounded-full"
+                          className="w-2 h-2 rounded-full shrink-0"
                           style={{ backgroundColor: item.color }}
                         />
                         {item.name}
                       </span>
-                      <span className="text-slate-500 tabular-nums">
-                        {(item.minutes / 60).toFixed(1)}j • {item.sessions} sesi •{' '}
-                        <span className="text-slate-900 font-semibold">
+                      <span className="db-muted tabular-nums">
+                        {(item.minutes / 60).toFixed(1).replace('.', ',')} jam ·{' '}
+                        {item.sessions} sesi ·{' '}
+                        <span
+                          className="font-semibold"
+                          style={{ color: 'var(--db-ink)' }}
+                        >
                           {pct}%
                         </span>
                       </span>
                     </div>
-                    <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                    <div className="db-progress-track" style={{ height: '4px' }}>
                       <div
-                        className="h-full rounded-full animate-bar"
+                        className="h-full rounded-full transition-all"
                         style={{
                           width: `${pct}%`,
                           backgroundColor: item.color,
@@ -839,79 +835,102 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({ logs }) => {
             </div>
           )}
         </div>
-      </div>
+      </section>
 
-      <div className="card-pro p-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+      {/* Peta jalan milestone — horizontal dot line (replaces 7 boxed cards) */}
+      <section className="db-section space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-2">
           <div>
-            <h3 className="font-semibold text-slate-900">
-              Peta Jalan Milestone ({kpis.allHours.toFixed(1)}j /{' '}
-              {kpis.milestone.nextMilestone}j)
-            </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <h3 className="db-section-title">Peta jalan milestone</h3>
+            <p className="db-muted mt-0.5">
               {kpis.estDaysToNext
-                ? `Dengan pace 30 hari terakhirmu, milestone ${kpis.milestone.nextMilestone} jam tercapai dalam ~${kpis.estDaysToNext} hari.`
-                : 'Terus tambah sesi immersion untuk membuka proyeksi menuju milestone berikutnya.'}
+                ? `Dengan pace 30 hari terakhir, ${kpis.milestone.nextMilestone} jam tercapai dalam ~${kpis.estDaysToNext} hari.`
+                : 'Terus tambah sesi immersion untuk membuka proyeksi berikutnya.'}
             </p>
           </div>
-          <span className="text-xs font-semibold text-rose-600">
-            {Math.round(kpis.milestone.progress)}% menuju{' '}
-            {kpis.milestone.nextMilestone}j
+          <span
+            className="text-sm font-semibold tabular-nums shrink-0"
+            style={{ color: 'var(--db-ink)' }}
+          >
+            {kpis.allHours.toFixed(1).replace('.', ',')}{' '}
+            <span className="font-normal" style={{ color: 'var(--db-ink-muted)' }}>
+              / {kpis.milestone.nextMilestone} jam ({Math.round(kpis.milestone.progress)}%)
+            </span>
           </span>
         </div>
 
-        <div className="h-2 rounded-full bg-slate-100 overflow-hidden mb-5">
-          <div
-            className="h-full bg-gradient-to-r from-rose-600 to-rose-400 rounded-full animate-bar"
-            style={{ width: `${kpis.milestone.progress}%` }}
-          />
+        <div className="overflow-x-auto pb-1">
+          <div className="min-w-[440px] relative pt-2 pb-1">
+            <div
+              className="absolute left-3 right-3 top-[13px] h-[2px] rounded-full"
+              style={{ backgroundColor: 'var(--db-border)' }}
+            />
+            <div
+              className="absolute left-3 top-[13px] h-[2px] rounded-full transition-all"
+              style={{
+                width: `calc((100% - 24px) * ${milestoneTrackPct / 100})`,
+                backgroundColor: 'var(--db-accent)',
+              }}
+            />
+            <div className="relative flex items-start justify-between">
+              {kpis.milestone.milestones.map((m) => {
+                const reached = kpis.allHours >= m;
+                const isNext = m === kpis.milestone.nextMilestone;
+                return (
+                  <div
+                    key={m}
+                    className="flex flex-col items-center gap-2 min-w-[48px]"
+                  >
+                    <span
+                      className="w-3 h-3 rounded-full relative z-10"
+                      style={{
+                        backgroundColor: reached
+                          ? 'var(--db-accent)'
+                          : 'var(--db-surface)',
+                        border: reached
+                          ? '2px solid var(--db-accent)'
+                          : isNext
+                            ? '2px solid var(--db-accent)'
+                            : '2px solid var(--db-border)',
+                        boxShadow: isNext
+                          ? '0 0 0 3px color-mix(in oklab, var(--db-accent) 18%, transparent)'
+                          : 'none',
+                      }}
+                    />
+                    <span
+                      className="text-xs tabular-nums"
+                      style={{
+                        color: reached || isNext ? 'var(--db-ink)' : 'var(--db-ink-muted)',
+                        fontWeight: isNext || reached ? 600 : 400,
+                      }}
+                    >
+                      {m}j
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
         </div>
+      </section>
 
-        <div className="grid grid-cols-4 sm:grid-cols-7 gap-2">
-          {kpis.milestone.milestones.map((m) => {
-            const reached = kpis.allHours >= m;
-            return (
-              <div
-                key={m}
-                className={`p-2.5 rounded-xl border text-center transition ${
-                  reached
-                    ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
-                    : m === kpis.milestone.nextMilestone
-                      ? 'bg-rose-50 border-rose-200 text-rose-700'
-                      : 'bg-slate-50 border-slate-200 text-slate-400'
-                }`}
-              >
-                <div className="text-sm font-bold">{m}j</div>
-                <div className="text-[10px] mt-0.5">
-                  {reached
-                    ? 'Tercapai'
-                    : m === kpis.milestone.nextMilestone
-                      ? 'Target'
-                      : 'Terkunci'}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Statistik Per Media (NihongoTracker MediaStats parity) */}
-      <div className="card-pro p-5 space-y-4">
+      {/* Statistik per media — clean ledger table */}
+      <section className="db-section space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h3 className="font-semibold text-slate-900">
-              Statistik Per Media ({mediaBreakdown.length})
+            <h3 className="db-section-title">
+              Statistik per media ({mediaBreakdown.length})
             </h3>
-            <p className="text-xs text-slate-500">
-              Rincian jam, karakter, kata, kecepatan baca, dan EXP per judul media.
+            <p className="db-muted mt-0.5">
+              Rincian jam, karakter, kecepatan baca, kartu, dan EXP per judul.
             </p>
           </div>
           <select
             value={mediaCatFilter}
             onChange={(e) => setMediaCatFilter(e.target.value)}
-            className="px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-700"
+            className="db-select sm:w-44"
           >
-            <option value="all">Semua Kategori</option>
+            <option value="all">Semua kategori</option>
             <option value="anime">Anime</option>
             <option value="manga">Manga</option>
             <option value="light_novel">Light Novel</option>
@@ -922,11 +941,11 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({ logs }) => {
         </div>
 
         {mediaBreakdown.length === 0 ? (
-          <p className="text-xs text-slate-400 py-6 text-center">
-            Belum ada data media pada filter ini.
-          </p>
+          <div className="db-ledger-list py-10 text-center">
+            <p className="db-muted">Belum ada data media pada filter ini.</p>
+          </div>
         ) : (
-          <div className="divide-y divide-slate-100">
+          <div className="db-ledger-list">
             {mediaBreakdown.map((item) => {
               const catMeta = getCategoryMeta(item.category);
               const speedHour =
@@ -936,84 +955,86 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({ logs }) => {
               return (
                 <div
                   key={`${item.title}-${item.category}`}
-                  className="py-2.5 flex items-center justify-between gap-3 flex-wrap"
+                  className="db-ledger-item"
                 >
-                  <div className="flex items-center gap-3 min-w-0 flex-1">
-                    <MediaCover
-                      title={item.title}
-                      category={item.category}
-                      className="w-10 h-14 rounded-lg"
-                    />
-                    <div className="min-w-0">
-                      <div className="font-bold text-xs sm:text-sm text-slate-900 truncate">
-                        {item.title}
-                      </div>
-                      <div className="flex items-center gap-1.5 flex-wrap mt-0.5 text-[11px] text-slate-500">
-                        <span className="px-2 py-0.2 rounded-full bg-slate-100 border border-slate-200 text-slate-700 font-semibold">
-                          {catMeta.shortLabel}
-                        </span>
-                        {item.appId && (
-                          <AppIcon
-                            processName={item.appId}
-                            title={item.title}
-                            sizeClass="w-4 h-4"
-                            roundedClass="rounded-xs"
-                          />
-                        )}
-                        <span className="font-mono">{item.sessions} sesi</span>
+                  <div className="db-ledger-row flex-col sm:flex-row sm:items-center items-stretch">
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                      <MediaCover
+                        title={item.title}
+                        category={item.category}
+                        className="w-9 h-12 rounded-[6px] shrink-0"
+                      />
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <div
+                          className="text-sm font-semibold truncate"
+                          style={{ color: 'var(--db-ink)' }}
+                        >
+                          {item.title}
+                        </div>
+                        <div className="db-muted flex items-center gap-1.5 flex-wrap tabular-nums">
+                          <span>{catMeta.shortLabel}</span>
+                          {item.appId && (
+                            <AppIcon
+                              processName={item.appId}
+                              title={item.title}
+                              sizeClass="w-3.5 h-3.5"
+                              roundedClass="rounded-xs"
+                            />
+                          )}
+                          <span>·</span>
+                          <span>{item.sessions} sesi</span>
+                        </div>
                       </div>
                     </div>
-                  </div>
 
-                  <div className="flex items-center gap-3 text-xs shrink-0">
-                    <span className="font-extrabold text-rose-600">
-                      {(item.minutes / 60).toFixed(1)}j
-                    </span>
-                    {item.chars > 0 && (
-                      <span className="text-sky-700 font-semibold">
-                        {item.chars.toLocaleString('id-ID')}k
-                        {speedHour > 0 ? ` (${speedHour.toLocaleString('id-ID')}/j)` : ''}
+                    <div className="flex items-center gap-2 flex-wrap sm:justify-end tabular-nums text-xs shrink-0 pl-12 sm:pl-0">
+                      <span
+                        className="text-sm font-semibold"
+                        style={{ color: 'var(--db-ink)' }}
+                      >
+                        {(item.minutes / 60).toFixed(1).replace('.', ',')} jam
                       </span>
-                    )}
-                    {item.cards > 0 && (
-                      <span className="text-emerald-700 font-semibold">
-                        +{item.cards} kartu
+                      {item.chars > 0 && (
+                        <span className="db-muted">
+                          · {formatCompactChars(item.chars)} kar
+                          {speedHour > 0
+                            ? ` (${speedHour.toLocaleString('id-ID')}/j)`
+                            : ''}
+                        </span>
+                      )}
+                      {item.cards > 0 && (
+                        <span className="db-muted">· +{item.cards} kartu</span>
+                      )}
+                      <span className="db-muted">
+                        · +{item.xp.toLocaleString('id-ID')} EXP
                       </span>
-                    )}
-                    <span className="px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold">
-                      +{item.xp} EXP
-                    </span>
+                    </div>
                   </div>
                 </div>
               );
             })}
           </div>
         )}
-      </div>
+      </section>
 
-      {/* Kalkulator & Prediksi Target Immersion (ImmersionCalculator parity) */}
-      <div className="card-pro p-5 space-y-4">
-        <div className="flex items-center justify-between gap-3 flex-wrap">
-          <div className="flex items-center gap-2">
-            <Calculator className="w-4 h-4 text-rose-600" />
-            <div>
-              <h3 className="font-semibold text-slate-900">
-                Kalkulator Target &amp; Estimasi Tanggal Selesai
-              </h3>
-              <p className="text-xs text-slate-500">
-                Simulasikan jam target dan ritme harian untuk melihat perkiraan
-                tanggal tercapainya target JLPT / kefasihan.
-              </p>
-            </div>
-          </div>
+      {/* Kalkulator target — open layout without card box */}
+      <section className="db-section space-y-5">
+        <div>
+          <h3 className="db-section-title">Kalkulator target</h3>
+          <p className="db-muted mt-0.5">
+            Simulasikan jam target dan ritme harian untuk memperkirakan tanggal selesai.
+          </p>
         </div>
 
-        <div className="grid sm:grid-cols-2 gap-4">
-          <div className="space-y-2">
-            <div className="text-xs font-bold text-slate-700">
-              Target Total Jam: {calcTargetHours.toLocaleString('id-ID')} jam
+        <div className="grid sm:grid-cols-2 gap-6">
+          <div className="space-y-2.5">
+            <div className="text-xs font-medium" style={{ color: 'var(--db-ink)' }}>
+              Target total:{' '}
+              <span className="font-semibold tabular-nums">
+                {calcTargetHours.toLocaleString('id-ID')} jam
+              </span>
             </div>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap gap-1">
               {[
                 { h: 300, label: '300j (N4)' },
                 { h: 600, label: '600j (N3)' },
@@ -1024,12 +1045,9 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({ logs }) => {
                 <button
                   key={preset.h}
                   type="button"
+                  data-active={calcTargetHours === preset.h ? 'true' : 'false'}
                   onClick={() => setCalcTargetHours(preset.h)}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
-                    calcTargetHours === preset.h
-                      ? 'bg-rose-600 border-rose-600 text-white'
-                      : 'bg-slate-50 border-slate-200 text-slate-600 hover:text-slate-900'
-                  }`}
+                  className="db-filter-btn"
                 >
                   {preset.label}
                 </button>
@@ -1037,7 +1055,7 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({ logs }) => {
             </div>
           </div>
 
-          <div className="space-y-2">
+          <div className="space-y-2.5">
             {(() => {
               const dailyMins = calcDailyMinDraft ?? kpis.avgMinutes30d;
               const remainingHours = Math.max(0, calcTargetHours - kpis.allHours);
@@ -1047,7 +1065,7 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({ logs }) => {
               targetDate.setDate(targetDate.getDate() + estDays);
               const dateLabel =
                 remainingHours <= 0
-                  ? 'Target Sudah Tercapai!'
+                  ? 'Target sudah tercapai'
                   : targetDate.toLocaleDateString('id-ID', {
                       day: 'numeric',
                       month: 'long',
@@ -1056,10 +1074,13 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({ logs }) => {
 
               return (
                 <>
-                  <div className="flex items-center justify-between text-xs font-bold text-slate-700">
-                    <span>Komitmen Harian: {dailyMins} mnt/hari</span>
-                    <span className="text-rose-600">
-                      ({hoursPerDay.toFixed(1)} jam/hari)
+                  <div className="flex items-center justify-between text-xs tabular-nums">
+                    <span style={{ color: 'var(--db-ink)' }}>
+                      Komitmen harian:{' '}
+                      <strong className="font-semibold">{dailyMins} mnt/hari</strong>
+                    </span>
+                    <span className="db-muted">
+                      {hoursPerDay.toFixed(1).replace('.', ',')} jam/hari
                     </span>
                   </div>
                   <input
@@ -1069,24 +1090,30 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({ logs }) => {
                     step={15}
                     value={dailyMins}
                     onChange={(e) => setCalcDailyMinDraft(Number(e.target.value))}
-                    className="w-full accent-rose-600"
+                    className="db-range w-full"
                   />
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2 text-xs">
-                    <span className="text-slate-600">
+                  <div className="db-muted tabular-nums flex flex-wrap items-center gap-x-2 gap-y-0.5 pt-0.5">
+                    <span>
                       Sisa{' '}
-                      <strong className="text-slate-900">
-                        {remainingHours.toFixed(1)} jam
+                      <strong style={{ color: 'var(--db-ink)' }}>
+                        {remainingHours.toFixed(1).replace('.', ',')} jam
                       </strong>{' '}
                       ({estDays.toLocaleString('id-ID')} hari lagi)
                     </span>
-                    <span className="font-bold text-emerald-700">{dateLabel}</span>
+                    <span>·</span>
+                    <span>
+                      Estimasi{' '}
+                      <strong style={{ color: 'var(--db-ink)' }}>
+                        {dateLabel}
+                      </strong>
+                    </span>
                   </div>
                 </>
               );
             })()}
           </div>
         </div>
-      </div>
+      </section>
     </div>
   );
 };

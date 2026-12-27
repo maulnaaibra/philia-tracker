@@ -1,18 +1,14 @@
 import React, { useMemo, useState } from 'react';
 import {
-  BookOpen,
   CheckSquare,
-  Clock,
   Pencil,
   PenLine,
   Play,
   Search,
-  Sparkles,
   Square,
   Trash2,
 } from 'lucide-react';
 import { MediaCover } from '../components/MediaCover';
-import { loadTagPalette, tagColorOf } from '../lib/tags';
 import {
   parseLogSourceAndMeta,
   type LogSourceBadge,
@@ -34,7 +30,6 @@ interface ActivityLogListProps {
 }
 
 export const ActivityLogList: React.FC<ActivityLogListProps> = ({
-  // i18n
   logs,
   onEdit,
   onDelete,
@@ -143,6 +138,30 @@ export const ActivityLogList: React.FC<ActivityLogListProps> = ({
   ]);
 
   const displayLogs = compact ? filtered.slice(0, 6) : filtered;
+  const shouldGroupByDate = !compact && sortBy === 'newest';
+
+  const groupedByDate = useMemo(() => {
+    if (!shouldGroupByDate) return [];
+    const groups: Array<{
+      date: string;
+      totalMinutes: number;
+      items: ImmersionLog[];
+    }> = [];
+    for (const log of displayLogs) {
+      const last = groups[groups.length - 1];
+      if (last && last.date === log.logged_date) {
+        last.items.push(log);
+        last.totalMinutes += log.duration_minutes;
+      } else {
+        groups.push({
+          date: log.logged_date,
+          totalMinutes: log.duration_minutes,
+          items: [log],
+        });
+      }
+    }
+    return groups;
+  }, [displayLogs, shouldGroupByDate]);
 
   const toggleSelectId = (id: string) => {
     setSelectedIds((prev) => {
@@ -165,14 +184,181 @@ export const ActivityLogList: React.FC<ActivityLogListProps> = ({
     }
   };
 
+  const renderLogRow = (log: ImmersionLog, showDateInMeta: boolean) => {
+    const meta = getCategoryMeta(log.category);
+    const isConfirming = confirmDeleteId === log.id;
+    const parsed = parsedById.get(log.id) ?? parseLogSourceAndMeta(log);
+    const charsRead = Math.max(0, Number(log.characters_read) || 0);
+    const charsPerHour =
+      charsRead > 0 && log.duration_minutes > 0
+        ? Math.round((charsRead * 60) / log.duration_minutes)
+        : 0;
+    const earnedXp = logXp(log);
+    const sourceLabels = [parsed.appBadge?.label, parsed.siteBadge?.label].filter(
+      (s): s is string => Boolean(s)
+    );
+    const uniqueSources = Array.from(new Set(sourceLabels));
+
+    const metaParts: string[] = [];
+    if (showDateInMeta) metaParts.push(log.logged_date);
+    metaParts.push(meta.shortLabel);
+    if (uniqueSources.length > 0) metaParts.push(uniqueSources.join(', '));
+    metaParts.push(`${log.duration_minutes} mnt`);
+    if (charsRead > 0) {
+      metaParts.push(
+        `${charsRead.toLocaleString('id-ID')} kar${
+          charsPerHour > 0 ? ` (${charsPerHour.toLocaleString('id-ID')}/j)` : ''
+        }`
+      );
+    }
+    if (parsed.wordsRead > 0) {
+      metaParts.push(`~${parsed.wordsRead.toLocaleString('id-ID')} kata`);
+    }
+    if (parsed.pagesRead > 0) {
+      metaParts.push(`${parsed.pagesRead} hal`);
+    }
+    if (log.cards_mined > 0) {
+      metaParts.push(`+${log.cards_mined} kartu`);
+    }
+    metaParts.push(`+${earnedXp} EXP`);
+
+    return (
+      <div key={log.id} className="db-ledger-item">
+        <div className="db-ledger-row flex-col sm:flex-row sm:items-center items-stretch">
+          <div className="flex items-start gap-3 min-w-0 flex-1">
+            {selectMode && (
+              <button
+                type="button"
+                onClick={() => toggleSelectId(log.id)}
+                className="db-icon-btn w-7 h-7 mt-1 shrink-0"
+                aria-label={`Pilih ${log.title}`}
+              >
+                {selectedIds.has(log.id) ? (
+                  <CheckSquare
+                    className="w-4 h-4"
+                    style={{ color: 'var(--db-accent)' }}
+                  />
+                ) : (
+                  <Square className="w-4 h-4" />
+                )}
+              </button>
+            )}
+
+            {isNoMediaCategory(log.category) ? (
+              <div
+                className="w-9 h-12 rounded-[6px] flex items-center justify-center shrink-0"
+                style={{
+                  backgroundColor: 'var(--db-surface-subtle)',
+                  border: '1px solid var(--db-border)',
+                  color: 'var(--db-ink-muted)',
+                }}
+                aria-hidden="true"
+              >
+                <PenLine className="w-3.5 h-3.5" />
+              </div>
+            ) : (
+              <MediaCover
+                title={log.title}
+                category={log.category}
+                source={log.notes ?? ''}
+                className="w-9 h-12 rounded-[6px] shrink-0"
+              />
+            )}
+
+            <div className="min-w-0 flex-1 space-y-0.5 pt-0.5">
+              <div
+                className="text-sm font-semibold truncate"
+                style={{ color: 'var(--db-ink)' }}
+              >
+                {log.title}
+              </div>
+
+              <div className="db-muted tabular-nums break-words">
+                {metaParts.join(' · ')}
+                {(log.tags ?? []).length > 0 && (
+                  <span>
+                    {' · '}
+                    {(log.tags ?? []).map((tag) => `#${tag}`).join(' ')}
+                  </span>
+                )}
+              </div>
+
+              {parsed.cleanNotes && (
+                <p className="db-muted line-clamp-1 max-w-xl pt-0.5">
+                  {parsed.cleanNotes}
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1 self-end sm:self-center shrink-0">
+            {isConfirming ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onDelete(log.id);
+                    setConfirmDeleteId(null);
+                  }}
+                  className="db-btn-danger"
+                >
+                  Ya, hapus
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeleteId(null)}
+                  className="db-btn-text px-2"
+                >
+                  Batal
+                </button>
+              </>
+            ) : (
+              <>
+                {onResumeSession && (
+                  <button
+                    type="button"
+                    onClick={() => onResumeSession(log)}
+                    className="db-icon-btn w-8 h-8"
+                    title="Lanjutkan live tracking media ini"
+                    aria-label={`Lanjutkan ${log.title}`}
+                  >
+                    <Play className="w-3.5 h-3.5" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => onEdit(log)}
+                  className="db-icon-btn w-8 h-8"
+                  title="Edit"
+                  aria-label={`Edit ${log.title}`}
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeleteId(log.id)}
+                  className="db-icon-btn w-8 h-8"
+                  title="Hapus"
+                  aria-label={`Hapus ${log.title}`}
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   return (
-    <div className="card-pro p-5 animate-fade-up">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+    <div className={compact ? 'db-section space-y-4' : 'db-page gap-5'}>
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
-          <h3 className="font-semibold text-slate-900">
+          <h2 className={compact ? 'db-section-title' : 'db-page-title'}>
             {compact ? t('activity.recentTitle') : t('activity.allTitle')}
-          </h3>
-          <p className="text-xs text-slate-500">
+          </h2>
+          <p className="db-muted mt-0.5 tabular-nums">
             {t('activity.count', { count: filtered.length })}
           </p>
         </div>
@@ -181,24 +367,78 @@ export const ActivityLogList: React.FC<ActivityLogListProps> = ({
           <button
             type="button"
             onClick={onViewAll}
-            className="text-xs font-semibold text-rose-600 hover:text-rose-700 transition-colors cursor-pointer self-start sm:self-center"
+            className="db-btn-text self-start sm:self-end"
           >
             {t('activity.viewAll', { count: logs.length })} →
           </button>
         )}
+
+        {!compact && onDeleteMultiple && displayLogs.length > 0 && (
+          <div className="flex items-center gap-2 flex-wrap">
+            {!selectMode ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectMode(true);
+                  setSelectedIds(new Set());
+                }}
+                className="db-btn-outline"
+              >
+                Pilih massal
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSelectedIds(new Set(displayLogs.map((l) => l.id)))
+                  }
+                  className="db-btn-outline"
+                >
+                  Pilih terlihat ({displayLogs.length})
+                </button>
+                {selectedIds.size > 0 && (
+                  <button
+                    type="button"
+                    disabled={bulkDeleting}
+                    onClick={() => void handleBulkDelete()}
+                    className="db-btn-danger"
+                  >
+                    {bulkDeleting
+                      ? 'Menghapus...'
+                      : `Hapus (${selectedIds.size})`}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectMode(false);
+                    setSelectedIds(new Set());
+                  }}
+                  className="db-btn-text px-2"
+                >
+                  Batal
+                </button>
+              </>
+            )}
+          </div>
+        )}
       </div>
 
       {!compact && (
-        <div className="space-y-3 mb-5">
+        <div className="space-y-3">
           <div className="flex flex-col sm:flex-row gap-2.5">
             <div className="relative flex-1">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-2.5" />
+              <Search
+                className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                style={{ color: 'var(--db-ink-muted)' }}
+              />
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder={t('activity.searchPlaceholder')}
-                className="w-full pl-9 pr-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-rose-500 focus:bg-white"
+                className="db-input w-full !pl-9"
               />
             </div>
 
@@ -209,120 +449,56 @@ export const ActivityLogList: React.FC<ActivityLogListProps> = ({
                   e.target.value as 'newest' | 'duration' | 'chars' | 'cards'
                 )
               }
-              className="px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-slate-700 focus:outline-none focus:border-rose-500 focus:bg-white"
+              className="db-select sm:w-48"
             >
               <option value="newest">{t('activity.sortNewest')}</option>
               <option value="duration">{t('activity.sortDuration')}</option>
-              <option value="chars">Terbanyak Karakter</option>
+              <option value="chars">Terbanyak karakter</option>
               <option value="cards">{t('activity.sortCards')}</option>
             </select>
           </div>
 
-          <div className="flex items-center justify-between gap-2 flex-wrap">
-            <div className="flex flex-wrap gap-1.5 text-xs">
+          <div className="db-tabs">
+            <button
+              type="button"
+              data-active={todayOnly ? 'true' : 'false'}
+              onClick={() => setTodayOnly((prev) => !prev)}
+              className="db-tab"
+            >
+              {t('activity.today')}
+            </button>
+            <button
+              type="button"
+              data-active={categoryFilter === 'all' && !todayOnly ? 'true' : 'false'}
+              onClick={() => {
+                setCategoryFilter('all');
+                setTodayOnly(false);
+              }}
+              className="db-tab"
+            >
+              {t('activity.all')}
+            </button>
+            {availableCategories.map(([catKey, shortLabel]) => (
               <button
+                key={catKey}
                 type="button"
-                onClick={() => setTodayOnly((prev) => !prev)}
-                className={`px-3 py-1.5 rounded-xl font-bold transition cursor-pointer ${
-                  todayOnly
-                    ? 'bg-emerald-600 text-white'
-                    : 'bg-slate-50 text-slate-600 hover:text-slate-900 border border-slate-200'
-                }`}
+                data-active={categoryFilter === catKey ? 'true' : 'false'}
+                onClick={() => setCategoryFilter(catKey)}
+                className="db-tab"
               >
-                {t('activity.today')}
+                {shortLabel}
               </button>
-              <button
-                type="button"
-                onClick={() => setCategoryFilter('all')}
-                className={`px-3 py-1.5 rounded-xl font-bold transition cursor-pointer ${
-                  categoryFilter === 'all'
-                    ? 'bg-rose-600 text-white'
-                    : 'bg-slate-50 text-slate-600 hover:text-slate-900 border border-slate-200'
-                }`}
-              >
-                {t('activity.all')}
-              </button>
-              {availableCategories.map(([catKey, shortLabel]) => (
-                <button
-                  key={catKey}
-                  type="button"
-                  onClick={() => setCategoryFilter(catKey)}
-                  className={`px-3 py-1.5 rounded-xl font-bold transition cursor-pointer ${
-                    categoryFilter === catKey
-                      ? 'bg-rose-600 text-white'
-                      : 'bg-slate-50 text-slate-600 hover:text-slate-900 border border-slate-200'
-                  }`}
-                >
-                  {shortLabel}
-                </button>
-              ))}
-            </div>
-
-            {onDeleteMultiple && displayLogs.length > 0 && (
-              <div className="flex items-center gap-1.5 text-xs">
-                {!selectMode ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectMode(true);
-                      setSelectedIds(new Set());
-                    }}
-                    className="px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 hover:border-rose-300 text-slate-600 hover:text-rose-600 font-bold transition cursor-pointer"
-                  >
-                    Pilih Massal
-                  </button>
-                ) : (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setSelectedIds(new Set(displayLogs.map((l) => l.id)))
-                      }
-                      className="px-2.5 py-1.5 rounded-xl bg-slate-100 text-slate-700 font-bold cursor-pointer"
-                    >
-                      Pilih Terlihat ({displayLogs.length})
-                    </button>
-                    {selectedIds.size > 0 && (
-                      <button
-                        type="button"
-                        disabled={bulkDeleting}
-                        onClick={() => void handleBulkDelete()}
-                        className="px-2.5 py-1.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold cursor-pointer disabled:opacity-60"
-                      >
-                        {bulkDeleting
-                          ? 'Menghapus...'
-                          : `Hapus (${selectedIds.size})`}
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectMode(false);
-                        setSelectedIds(new Set());
-                      }}
-                      className="px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 text-slate-600 font-bold cursor-pointer"
-                    >
-                      Batal
-                    </button>
-                  </>
-                )}
-              </div>
-            )}
+            ))}
           </div>
 
           {availableSources.length > 1 && (
-            <div className="flex items-center gap-1.5 flex-wrap pt-1">
-              <span className="text-[11px] font-bold text-slate-500 mr-0.5">
-                Sumber:
-              </span>
+            <div className="flex items-center gap-1 flex-wrap">
+              <span className="db-muted mr-1">Sumber:</span>
               <button
                 type="button"
+                data-active={sourceFilter === 'all' ? 'true' : 'false'}
                 onClick={() => setSourceFilter('all')}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
-                  sourceFilter === 'all'
-                    ? 'bg-slate-900 border-slate-900 text-white'
-                    : 'bg-slate-50 border-slate-200 text-slate-600 hover:text-slate-900'
-                }`}
+                className="db-filter-btn"
               >
                 Semua
               </button>
@@ -330,29 +506,21 @@ export const ActivityLogList: React.FC<ActivityLogListProps> = ({
                 <button
                   key={srcBadge.id}
                   type="button"
+                  data-active={sourceFilter === srcBadge.id ? 'true' : 'false'}
                   onClick={() =>
                     setSourceFilter((prev) =>
                       prev === srcBadge.id ? 'all' : srcBadge.id
                     )
                   }
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border inline-flex items-center gap-1.5 transition cursor-pointer ${
-                    sourceFilter === srcBadge.id
-                      ? 'bg-slate-900 border-slate-900 text-white'
-                      : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-rose-300'
-                  }`}
+                  className="db-filter-btn"
                 >
                   <img
                     src={srcBadge.src}
-                    alt={srcBadge.label}
+                    alt=""
                     referrerPolicy="no-referrer"
                     className="w-3.5 h-3.5 rounded-xs object-contain"
                     onError={(e) => {
-                      if (
-                        srcBadge.fallbackSrc &&
-                        e.currentTarget.src !== srcBadge.fallbackSrc
-                      ) {
-                        e.currentTarget.src = srcBadge.fallbackSrc;
-                      }
+                      e.currentTarget.style.display = 'none';
                     }}
                   />
                   <span>{srcBadge.label}</span>
@@ -364,243 +532,33 @@ export const ActivityLogList: React.FC<ActivityLogListProps> = ({
       )}
 
       {displayLogs.length === 0 ? (
-        <p className="text-center text-sm text-slate-400 py-10">
-          {t('activity.empty')}
-        </p>
-      ) : (
-        <div className="divide-y divide-slate-100">
-          {displayLogs.map((log) => {
-            const meta = getCategoryMeta(log.category);
-            const isConfirming = confirmDeleteId === log.id;
-            const parsed =
-              parsedById.get(log.id) ?? parseLogSourceAndMeta(log);
-            const charsRead = Math.max(0, Number(log.characters_read) || 0);
-            const charsPerHour =
-              charsRead > 0 && log.duration_minutes > 0
-                ? Math.round((charsRead * 60) / log.duration_minutes)
-                : 0;
-            const earnedXp = logXp(log);
-            const sourceBadges = [parsed.appBadge, parsed.siteBadge].filter(
-              (b): b is LogSourceBadge => Boolean(b)
-            );
-
-            return (
-              <div
-                key={log.id}
-                className="py-3.5 px-2.5 -mx-2.5 rounded-xl hover:bg-slate-50 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3 group"
-              >
-                <div className="flex items-start gap-3.5 min-w-0">
-                  {selectMode && (
-                    <button
-                      type="button"
-                      onClick={() => toggleSelectId(log.id)}
-                      className="mt-2 p-1 rounded-md text-slate-500 hover:text-rose-600 cursor-pointer shrink-0"
-                      aria-label={`Pilih ${log.title}`}
-                    >
-                      {selectedIds.has(log.id) ? (
-                        <CheckSquare className="w-4 h-4 text-rose-600" />
-                      ) : (
-                        <Square className="w-4 h-4" />
-                      )}
-                    </button>
-                  )}
-                  <div className="relative shrink-0">
-                    {isNoMediaCategory(log.category) ? (
-                      <div className="w-12 h-16 rounded-xl bg-slate-100 border border-slate-200 flex flex-col items-center justify-center gap-1 text-slate-500 shrink-0">
-                        <PenLine className="w-4 h-4" />
-                        <span className="text-[8px] font-bold uppercase tracking-wide">
-                          Tanpa
-                        </span>
-                        <span className="text-[8px] font-bold uppercase tracking-wide">
-                          Media
-                        </span>
-                      </div>
-                    ) : (
-                      <MediaCover
-                        title={log.title}
-                        category={log.category}
-                        source={log.notes ?? ''}
-                        className="w-12 h-16 rounded-xl"
-                      />
-                    )}
-                    {parsed.primaryBadge && (
-                      <span
-                        title={`Sumber: ${parsed.primaryBadge.label}`}
-                        className={`absolute -bottom-1 -right-1 w-5 h-5 rounded-md shadow-sm flex items-center justify-center overflow-hidden ${
-                          parsed.primaryBadge.lightPlate
-                            ? 'media-logo-light-plate border border-slate-300'
-                            : 'bg-slate-900 border border-white/80'
-                        }`}
-                      >
-                        <img
-                          src={parsed.primaryBadge.src}
-                          alt={parsed.primaryBadge.label}
-                          referrerPolicy="no-referrer"
-                          className="w-3.5 h-3.5 object-contain"
-                          onError={(e) => {
-                            if (
-                              parsed.primaryBadge?.fallbackSrc &&
-                              e.currentTarget.src !==
-                                parsed.primaryBadge.fallbackSrc
-                            ) {
-                              e.currentTarget.src =
-                                parsed.primaryBadge.fallbackSrc;
-                            }
-                          }}
-                        />
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="space-y-1 min-w-0 pt-0.5">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="font-semibold text-sm text-slate-900 truncate">
-                        {log.title}
-                      </span>
-                      <span className="inline-flex items-center gap-1.5 text-[11px] px-2 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-slate-700 font-medium">
-                        <span
-                          className="w-1.5 h-1.5 rounded-full"
-                          style={{ backgroundColor: meta.color }}
-                        />
-                        {meta.label}
-                      </span>
-                      {(log.tags ?? []).map((tagName) => {
-                        const color = tagColorOf(tagName, loadTagPalette());
-                        return (
-                          <span
-                            key={tagName}
-                            className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full border"
-                            style={{
-                              backgroundColor: `${color}18`,
-                              borderColor: `${color}66`,
-                              color,
-                            }}
-                          >
-                            #{tagName}
-                          </span>
-                        );
-                      })}
-                      {sourceBadges.map((sb) => (
-                        <span
-                          key={sb.id}
-                          title={`Dibuka lewat ${sb.label}`}
-                          className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-slate-700"
-                        >
-                          <img
-                            src={sb.src}
-                            alt={sb.label}
-                            referrerPolicy="no-referrer"
-                            className="w-3 h-3 object-contain rounded-2xs"
-                            onError={(e) => {
-                              if (
-                                sb.fallbackSrc &&
-                                e.currentTarget.src !== sb.fallbackSrc
-                              ) {
-                                e.currentTarget.src = sb.fallbackSrc;
-                              }
-                            }}
-                          />
-                          <span>{sb.label}</span>
-                        </span>
-                      ))}
-                      <span className="inline-flex items-center gap-1 text-[11px] font-mono font-semibold px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200">
-                        <Clock className="w-2.5 h-2.5" />
-                        {log.duration_minutes} mnt
-                      </span>
-                      <span className="inline-flex items-center gap-1 text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
-                        <Sparkles className="w-2.5 h-2.5" />+{earnedXp} EXP
-                      </span>
-                    </div>
-
-                    <div className="text-xs text-slate-500 flex items-center gap-2.5 flex-wrap font-mono">
-                      <span>{log.logged_date}</span>
-                      {(charsRead > 0 || parsed.wordsRead > 0) && (
-                        <span className="text-sky-700 font-semibold inline-flex items-center gap-1">
-                          <BookOpen className="w-3 h-3" />
-                          {charsRead > 0 &&
-                            `${charsRead.toLocaleString('id-ID')} kar`}
-                          {charsRead > 0 && parsed.wordsRead > 0 && ' • '}
-                          {parsed.wordsRead > 0 &&
-                            `~${parsed.wordsRead.toLocaleString('id-ID')} kata`}
-                          {charsPerHour > 0 &&
-                            ` (${charsPerHour.toLocaleString('id-ID')} kar/jam)`}
-                        </span>
-                      )}
-                      {parsed.pagesRead > 0 && (
-                        <span className="text-slate-700 font-medium">
-                          • {parsed.pagesRead} hal
-                        </span>
-                      )}
-                      {log.cards_mined > 0 && (
-                        <span className="text-slate-700 font-medium">
-                          • +{log.cards_mined} kartu
-                        </span>
-                      )}
-                    </div>
-
-                    {parsed.cleanNotes && (
-                      <p className="text-xs text-slate-500 line-clamp-1 max-w-xl">
-                        {parsed.cleanNotes}
-                      </p>
-                    )}
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-1.5 self-end sm:self-center shrink-0">
-                  {isConfirming ? (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onDelete(log.id);
-                          setConfirmDeleteId(null);
-                        }}
-                        className="px-2.5 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-xs font-semibold text-white transition cursor-pointer"
-                      >
-                        Ya, Hapus
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDeleteId(null)}
-                        className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs text-slate-600 hover:text-slate-900 transition cursor-pointer"
-                      >
-                        Batal
-                      </button>
-                    </>
-                  ) : (
-                    <>
-                      {onResumeSession && (
-                        <button
-                          type="button"
-                          onClick={() => onResumeSession(log)}
-                          className="p-2 rounded-lg bg-white border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50 text-emerald-600 transition cursor-pointer"
-                          title="Lanjutkan live tracking media ini"
-                        >
-                          <Play className="w-3.5 h-3.5 fill-current" />
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => onEdit(log)}
-                        className="p-2 rounded-lg bg-white border border-slate-200 hover:border-slate-300 text-slate-500 hover:text-slate-900 transition cursor-pointer"
-                        title="Edit"
-                      >
-                        <Pencil className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDeleteId(log.id)}
-                        className="p-2 rounded-lg bg-white border border-slate-200 hover:bg-red-50 hover:text-red-600 hover:border-red-200 text-slate-400 transition cursor-pointer"
-                        title="Hapus"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </>
-                  )}
-                </div>
+        <div className="db-ledger-list py-12 text-center">
+          <p className="db-muted">{t('activity.empty')}</p>
+        </div>
+      ) : shouldGroupByDate ? (
+        <div className="space-y-6">
+          {groupedByDate.map((group) => (
+            <div key={group.date}>
+              <div className="flex items-baseline justify-between gap-2 pb-2">
+                <h3
+                  className="text-xs font-semibold tabular-nums"
+                  style={{ color: 'var(--db-ink)' }}
+                >
+                  {group.date}
+                </h3>
+                <span className="db-muted tabular-nums">
+                  {group.totalMinutes} mnt · {group.items.length} sesi
+                </span>
               </div>
-            );
-          })}
+              <div className="db-ledger-list">
+                {group.items.map((log) => renderLogRow(log, false))}
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="db-ledger-list">
+          {displayLogs.map((log) => renderLogRow(log, true))}
         </div>
       )}
     </div>
