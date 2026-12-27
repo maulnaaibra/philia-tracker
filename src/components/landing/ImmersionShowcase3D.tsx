@@ -310,6 +310,63 @@ function hashHue(str: string): number {
   return Math.abs(h) % 360;
 }
 
+/**
+ * Single merged two-sided card geometry with two FrontSide faces offset along Z.
+ * The back face is rotated 180deg around Y so text/artwork reads naturally left-to-right
+ * without relying on gl_FrontFacing or DoubleSide z-fighting.
+ */
+function createDoubleSidedCardGeometry(
+  width: number,
+  height: number,
+  widthSegs: number,
+  heightSegs: number
+): THREE.BufferGeometry {
+  const front = new THREE.PlaneGeometry(width, height, widthSegs, heightSegs);
+  front.translate(0, 0, 0.001);
+
+  const back = new THREE.PlaneGeometry(width, height, widthSegs, heightSegs);
+  back.rotateY(Math.PI);
+  back.translate(0, 0, -0.001);
+
+  const fPos = front.getAttribute('position') as THREE.BufferAttribute;
+  const bPos = back.getAttribute('position') as THREE.BufferAttribute;
+  const fNorm = front.getAttribute('normal') as THREE.BufferAttribute;
+  const bNorm = back.getAttribute('normal') as THREE.BufferAttribute;
+  const fUv = front.getAttribute('uv') as THREE.BufferAttribute;
+  const bUv = back.getAttribute('uv') as THREE.BufferAttribute;
+  const fIdx = front.getIndex()!;
+  const bIdx = back.getIndex()!;
+
+  const pos = new Float32Array((fPos.count + bPos.count) * 3);
+  pos.set(fPos.array as Float32Array, 0);
+  pos.set(bPos.array as Float32Array, fPos.array.length);
+
+  const norm = new Float32Array((fNorm.count + bNorm.count) * 3);
+  norm.set(fNorm.array as Float32Array, 0);
+  norm.set(bNorm.array as Float32Array, fNorm.array.length);
+
+  const uv = new Float32Array((fUv.count + bUv.count) * 2);
+  uv.set(fUv.array as Float32Array, 0);
+  uv.set(bUv.array as Float32Array, fUv.array.length);
+
+  const idx = new Uint16Array(fIdx.count + bIdx.count);
+  idx.set(fIdx.array as Uint16Array, 0);
+  const offset = fPos.count;
+  for (let i = 0; i < bIdx.count; i += 1) {
+    idx[fIdx.count + i] = bIdx.getX(i) + offset;
+  }
+
+  front.dispose();
+  back.dispose();
+
+  const merged = new THREE.BufferGeometry();
+  merged.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  merged.setAttribute('normal', new THREE.BufferAttribute(norm, 3));
+  merged.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  merged.setIndex(new THREE.BufferAttribute(idx, 1));
+  return merged;
+}
+
 const POOL_TARGET = 72;
 const LOAD_TIMEOUT_MS = 8000;
 const MAX_SLOT_RETRIES = 4;
@@ -736,58 +793,75 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
     );
 
-    // Reveal observer for .im-rv story headings (ring section uses dedicated sticky-zone trigger below)
+    // Strict hysteresis reveal controller: headings never flicker off while inside viewport
     const ringSection = storyRefs.current[3];
     const ringTxt = ringSection?.querySelector<HTMLElement>('.im-txt.im-rv') ?? null;
-    const rvEls = block.querySelectorAll<HTMLElement>('.im-rv');
-    const rvIo = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          entry.target.classList.toggle('on', entry.isIntersecting);
+    const rvEls = Array.from(block.querySelectorAll<HTMLElement>('.im-rv'));
+    const revealedSet = new Set<HTMLElement>();
+
+    const syncAllReveals = () => {
+      if (reduce) {
+        rvEls.forEach((el) => {
+          revealedSet.add(el);
+          el.classList.add('on');
+        });
+        return;
+      }
+      const vh = window.innerHeight || 800;
+      for (const el of rvEls) {
+        if (el === ringTxt && ringSection) {
+          const sr = ringSection.getBoundingClientRect();
+          if (sr.bottom < -80 || sr.top > vh + 80) {
+            if (revealedSet.has(el)) {
+              revealedSet.delete(el);
+              el.classList.remove('on');
+            }
+            continue;
+          }
+          if (revealedSet.has(el)) continue;
+          const tr = el.getBoundingClientRect();
+          if (
+            (sr.top <= vh * 0.65 && tr.top <= vh * 0.65 && tr.bottom >= 120) ||
+            (sr.bottom >= vh * 0.25 && tr.bottom >= 120 && tr.top <= vh * 0.65)
+          ) {
+            revealedSet.add(el);
+            el.classList.add('on');
+          }
+        } else {
+          const rect = el.getBoundingClientRect();
+          if (rect.bottom < -80 || rect.top > vh + 80) {
+            if (revealedSet.has(el)) {
+              revealedSet.delete(el);
+              el.classList.remove('on');
+            }
+            continue;
+          }
+          if (!revealedSet.has(el) && rect.top < vh * 0.88 && rect.bottom > vh * 0.12) {
+            revealedSet.add(el);
+            el.classList.add('on');
+          }
         }
+      }
+    };
+
+    const rvIo = new IntersectionObserver(
+      () => {
+        syncAllReveals();
       },
-      { rootMargin: '0px 0px -12% 0px' }
+      { threshold: 0.15 }
     );
     rvEls.forEach((el) => {
       if (reduce) {
         el.classList.add('on');
+        revealedSet.add(el);
         return;
       }
-      if (el !== ringTxt) {
-        rvIo.observe(el);
-      }
+      rvIo.observe(el);
     });
 
-    // Dedicated viewing-zone trigger & full-exit reset for sticky "Putar, temukan."
-    let ringRevealed = reduce;
-    const syncRingReveal = () => {
-      if (!ringSection || !ringTxt) return;
-      if (reduce) {
-        ringRevealed = true;
-        ringTxt.classList.add('on');
-        return;
-      }
-      const vh = window.innerHeight || 800;
-      const sr = ringSection.getBoundingClientRect();
-      // Reset only when .im-story.im-ring has completely exited the viewport
-      if (sr.bottom <= 0 || sr.top >= vh) {
-        if (ringRevealed) {
-          ringRevealed = false;
-          ringTxt.classList.remove('on');
-        }
-        return;
-      }
-      if (ringRevealed) return;
-      const tr = ringTxt.getBoundingClientRect();
-      // Trigger only once "Putar, temukan." genuinely enters the user's viewing zone
-      if (tr.top <= vh * 0.66 && tr.bottom >= 140) {
-        ringRevealed = true;
-        ringTxt.classList.add('on');
-      }
-    };
-    window.addEventListener('scroll', syncRingReveal, { passive: true });
-    window.addEventListener('resize', syncRingReveal, { passive: true });
-    syncRingReveal();
+    window.addEventListener('scroll', syncAllReveals, { passive: true });
+    window.addEventListener('resize', syncAllReveals, { passive: true });
+    syncAllReveals();
 
     let renderer: THREE.WebGLRenderer;
     try {
@@ -806,11 +880,12 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
       });
       return () => {
         rvIo.disconnect();
-        window.removeEventListener('scroll', syncRingReveal);
-        window.removeEventListener('resize', syncRingReveal);
+        window.removeEventListener('scroll', syncAllReveals);
+        window.removeEventListener('resize', syncAllReveals);
       };
     }
 
+    renderer.sortObjects = true;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.domElement.className = 'im-gl-canvas';
     renderer.domElement.setAttribute('aria-hidden', 'true');
@@ -824,9 +899,15 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
     let H = window.innerHeight;
     let D = H / 2 / Math.tan((FOV * Math.PI) / 360);
 
-    const resize = () => {
-      W = window.innerWidth;
-      H = window.innerHeight;
+    const resize = (force = false) => {
+      const nextW = window.innerWidth;
+      const nextH = window.innerHeight;
+      // Ignore small height-only shifts caused by iOS Safari address bar collapsing/expanding
+      if (!force && Math.abs(nextW - W) < 2 && Math.abs(nextH - H) < 120) {
+        return;
+      }
+      W = nextW;
+      H = nextH;
       D = H / 2 / Math.tan((FOV * Math.PI) / 360);
       renderer.setSize(W, H, false);
       cam.aspect = W / Math.max(1, H);
@@ -837,8 +918,11 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
         scene.fog.far = D + 7500;
       }
     };
-    window.addEventListener('resize', resize, { passive: true });
-    resize();
+    const onResize = () => resize(false);
+    const onOrientationChange = () => resize(true);
+    window.addEventListener('resize', onResize, { passive: true });
+    window.addEventListener('orientationchange', onOrientationChange, { passive: true });
+    resize(true);
 
     // Build 32 UNIQUE direct-CORS CanvasTextures with automatic reserve fail-swap
     const maxAniso = Math.min(16, renderer.capabilities.getMaxAnisotropy() || 4);
@@ -861,30 +945,19 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
     textureSlotsRef.current = textureSlots;
 
     const bend = { value: 0 };
-    const geo = new THREE.PlaneGeometry(1, CARD_H / CARD_W, 14, 18);
+    const geo = createDoubleSidedCardGeometry(1, CARD_H / CARD_W, 14, 18);
     const cardMaterials: THREE.MeshBasicMaterial[] = [];
 
     const cards: THREE.Mesh[] = Array.from({ length: CARD_COUNT }, (_, i) => {
       const mat = new THREE.MeshBasicMaterial({
         map: textureSlots[i].texture,
         transparent: true,
-        side: THREE.DoubleSide,
+        depthWrite: true,
+        side: THREE.FrontSide,
       });
-      // Three.js 0.188 uses vMapUv inside #include <map_fragment>
-      mat.customProgramCacheKey = () => 'im-3d-bend-v1';
+      mat.customProgramCacheKey = () => 'im-3d-bend-v2';
       mat.onBeforeCompile = (shader) => {
         shader.uniforms.uBend = bend;
-        shader.fragmentShader = shader.fragmentShader.replace(
-          '#include <map_fragment>',
-          `#ifdef USE_MAP
-            vec2 imUv = vec2(gl_FrontFacing ? vMapUv.x : 1.0 - vMapUv.x, vMapUv.y);
-            vec4 sampledDiffuseColor = texture2D( map, imUv );
-            #ifdef DECODE_VIDEO_TEXTURE
-              sampledDiffuseColor = sRGBTransferEOTF( sampledDiffuseColor );
-            #endif
-            diffuseColor *= sampledDiffuseColor;
-          #endif`
-        );
         shader.vertexShader =
           'uniform float uBend;\n' +
           shader.vertexShader.replace(
@@ -960,6 +1033,55 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
     let vel = 0;
     let gyroBase: { g: number; b: number } | null = null;
     let gyroSeen = false;
+    let currentSceneK = 0;
+    let touchStartX = 0;
+    let touchStartY = 0;
+    let ringTouchActive = false;
+    let ringHorizontalLock = false;
+
+    const onTouchStart = (e: TouchEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        e.touches.length === 1 &&
+        target &&
+        (target.closest('.im-story.im-ring') ||
+          (currentSceneK === 3 && target.closest('#katalog')))
+      ) {
+        touchStartX = e.touches[0].clientX;
+        touchStartY = e.touches[0].clientY;
+        ringTouchActive = true;
+        ringHorizontalLock = false;
+      } else {
+        ringTouchActive = false;
+        ringHorizontalLock = false;
+      }
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (!ringTouchActive || e.touches.length !== 1) return;
+      const dx = e.touches[0].clientX - touchStartX;
+      const dy = e.touches[0].clientY - touchStartY;
+      if (!ringHorizontalLock && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) {
+        if (Math.abs(dx) > Math.abs(dy)) {
+          ringHorizontalLock = true;
+        } else {
+          ringTouchActive = false;
+        }
+      }
+      if (ringHorizontalLock && e.cancelable) {
+        e.preventDefault();
+      }
+    };
+
+    const onTouchEnd = () => {
+      ringTouchActive = false;
+      ringHorizontalLock = false;
+    };
+
+    window.addEventListener('touchstart', onTouchStart, { passive: true });
+    window.addEventListener('touchmove', onTouchMove, { passive: false });
+    window.addEventListener('touchend', onTouchEnd, { passive: true });
+    window.addEventListener('touchcancel', onTouchEnd, { passive: true });
 
     const onPointerMove = (e: PointerEvent) => {
       if (e.pointerType === 'mouse') {
@@ -1183,9 +1305,13 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
         stage.style.visibility = '';
       }
 
-      // Spring physics on scroll
-      sv += ((into() - s) * 55 - sv * 12) * dt;
-      s += sv * dt;
+      // Spring physics on scroll (freeze vertical spring while user spins ring horizontally)
+      if (ringHorizontalLock) {
+        sv = 0;
+      } else {
+        sv += ((into() - s) * 55 - sv * 12) * dt;
+        s += sv * dt;
+      }
       if (reduce) {
         s = into();
         sv = 0;
@@ -1197,7 +1323,6 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
 
       spin += vel;
       vel *= 0.93;
-      bend.value += ((reduce ? 0 : Math.max(-0.7, Math.min(0.7, sv / 2600))) - bend.value) * 0.08;
       sx += ((reduce ? 0 : px) - sx) * 0.05;
       sy += ((reduce ? 0 : py) - sy) * 0.05;
 
@@ -1220,12 +1345,19 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
       const o = storyRefs.current.map((el, idx) =>
         el ? el.getBoundingClientRect().top - br.top : idx * H * 1.2
       );
-      const top = [o[0], o[1], o[2], o[3], o[3] + H * 1.2, o[4]];
+      const ringSpan = Math.max(H * 1.2, o[4] - o[3]);
+      const top = [o[0], o[1], o[2], o[3], o[3] + ringSpan * 0.72, o[4]];
       let k = 0;
       while (k < 5 && s >= top[k + 1]) k += 1;
+      currentSceneK = k;
       const span = Math.max(1, top[k + 1] - top[k]);
       const f = k < 5 ? clamp01((s - top[k]) / span) : 0;
       const tau = started === null ? 0 : (now - started) / 1000;
+
+      // Flatten cards during ring plateau so neighboring cards never clip/z-fight
+      const targetBend =
+        reduce || k === 3 ? 0 : Math.max(-0.45, Math.min(0.45, sv / 3200));
+      bend.value += (targetBend - bend.value) * 0.08;
 
       dust.rotation.z = now * 0.00002;
       dust.position.y = (s * 0.25) % 300;
@@ -1247,7 +1379,7 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
         const t = k < 5 ? smooth(clamp01((f - (i % 8) * 0.025) / 0.8)) : 0;
         const A = P[k];
         const B = P[Math.min(5, k + 1)];
-        const arc = Math.sin(t * Math.PI);
+        const arc = k === 0 || k === 3 ? 0 : Math.sin(t * Math.PI);
 
         let x = lerp(A.x, B.x, t);
         let y = lerp(A.y, B.y, t);
@@ -1287,9 +1419,11 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
         c.position.set(x, y, z);
         c.quaternion.copy(qa);
         c.scale.setScalar(sc);
-        cardMaterials[i].opacity = op;
+        const mat = cardMaterials[i];
+        mat.opacity = op;
+        mat.depthWrite = op >= 0.98;
         c.visible = op > 0.01;
-        c.renderOrder = z;
+        c.renderOrder = Math.round(z) * 64 + i;
       }
 
       renderer.render(scene, cam);
@@ -1300,9 +1434,14 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
     return () => {
       window.cancelAnimationFrame(rafId);
       rvIo.disconnect();
-      window.removeEventListener('scroll', syncRingReveal);
-      window.removeEventListener('resize', syncRingReveal);
-      window.removeEventListener('resize', resize);
+      window.removeEventListener('scroll', syncAllReveals);
+      window.removeEventListener('resize', syncAllReveals);
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('orientationchange', onOrientationChange);
+      window.removeEventListener('touchstart', onTouchStart);
+      window.removeEventListener('touchmove', onTouchMove);
+      window.removeEventListener('touchend', onTouchEnd);
+      window.removeEventListener('touchcancel', onTouchEnd);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointerup', onPointerUp);
