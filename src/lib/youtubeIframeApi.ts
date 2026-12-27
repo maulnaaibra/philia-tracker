@@ -10,8 +10,8 @@ export const YT_PLAYER_STATE = {
 export const YT_API_LOAD_TIMEOUT_MS = 6000;
 
 const YT_EMBED_ORIGIN = 'https://www.youtube.com';
-const YT_WIDGET_ID = 1;
 const YT_READY_FALLBACK_MS = 10000;
+let nextWidgetId = 1;
 
 export interface YTPlayer {
   playVideo: () => void;
@@ -23,6 +23,10 @@ export interface YTPlayer {
   setVolume: (volume: number) => void;
   getVolume: () => number;
   getPlayerState: () => number;
+  getCurrentTime: () => number;
+  getDuration: () => number;
+  setPlaybackRate: (rate: number) => void;
+  getIframe: () => HTMLIFrameElement;
   seekTo: (seconds: number, allowSeekAhead?: boolean) => void;
   loadVideoById: (options: { videoId: string; startSeconds?: number }) => void;
   cueVideoById: (options: { videoId: string; startSeconds?: number }) => void;
@@ -130,9 +134,13 @@ function buildDirectEmbedUrl(
 class DirectYouTubePlayer implements YTPlayer {
   private readonly iframe: HTMLIFrameElement;
   private readonly options: YTPlayerOptions;
+  private readonly widgetId = nextWidgetId++;
   private destroyed = false;
   private ready = false;
   private state: number = YT_PLAYER_STATE.UNSTARTED;
+  private currentTime = 0;
+  private duration = 0;
+  private playbackRate = 1;
   private volume = 100;
   private muted = false;
   private pingTimers: number[] = [];
@@ -187,7 +195,7 @@ class DirectYouTubePlayer implements YTPlayer {
           event: 'command',
           func,
           args,
-          id: YT_WIDGET_ID,
+          id: this.widgetId,
           channel: 'widget',
         }),
         YT_EMBED_ORIGIN
@@ -203,7 +211,7 @@ class DirectYouTubePlayer implements YTPlayer {
       this.iframe.contentWindow?.postMessage(
         JSON.stringify({
           event: 'listening',
-          id: YT_WIDGET_ID,
+          id: this.widgetId,
           channel: 'widget',
         }),
         YT_EMBED_ORIGIN
@@ -213,7 +221,7 @@ class DirectYouTubePlayer implements YTPlayer {
           event: 'command',
           func: 'addEventListener',
           args: ['onStateChange'],
-          id: YT_WIDGET_ID,
+          id: this.widgetId,
           channel: 'widget',
         }),
         YT_EMBED_ORIGIN
@@ -223,7 +231,7 @@ class DirectYouTubePlayer implements YTPlayer {
           event: 'command',
           func: 'addEventListener',
           args: ['onError'],
-          id: YT_WIDGET_ID,
+          id: this.widgetId,
           channel: 'widget',
         }),
         YT_EMBED_ORIGIN
@@ -269,8 +277,8 @@ class DirectYouTubePlayer implements YTPlayer {
     ) {
       return;
     }
-    // Abaikan pesan dari iframe lain (mis. video Watch & Learn / embed lain).
-    if (event.source && event.source !== this.iframe.contentWindow) return;
+    // Abaikan pesan dari iframe lain (mis. Backsound Dashboard / embed lain).
+    if (!event.source || event.source !== this.iframe.contentWindow) return;
     let data: Record<string, unknown> | null = null;
     try {
       const raw =
@@ -289,6 +297,27 @@ class DirectYouTubePlayer implements YTPlayer {
           : null;
       this.markReady();
       if (!info) return;
+      if (
+        typeof info.currentTime === 'number' &&
+        Number.isFinite(info.currentTime) &&
+        info.currentTime >= 0
+      ) {
+        this.currentTime = info.currentTime;
+      }
+      if (
+        typeof info.duration === 'number' &&
+        Number.isFinite(info.duration) &&
+        info.duration > 0
+      ) {
+        this.duration = info.duration;
+      }
+      if (
+        typeof info.playbackRate === 'number' &&
+        Number.isFinite(info.playbackRate) &&
+        info.playbackRate > 0
+      ) {
+        this.playbackRate = info.playbackRate;
+      }
       if (typeof info.volume === 'number' && Number.isFinite(info.volume)) {
         this.volume = Math.round(info.volume);
       }
@@ -347,6 +376,8 @@ class DirectYouTubePlayer implements YTPlayer {
     this.currentVideoId = videoId;
     this.ready = false;
     this.state = YT_PLAYER_STATE.UNSTARTED;
+    this.currentTime = Math.max(0, startSeconds ?? 0);
+    this.duration = 0;
     this.clearPingTimers();
     if (this.readyFallbackTimer) {
       window.clearTimeout(this.readyFallbackTimer);
@@ -403,7 +434,27 @@ class DirectYouTubePlayer implements YTPlayer {
     return this.state;
   }
 
+  getCurrentTime(): number {
+    return this.currentTime;
+  }
+
+  getDuration(): number {
+    return this.duration;
+  }
+
+  setPlaybackRate(rate: number): void {
+    const safeRate = Number.isFinite(rate) && rate > 0 ? rate : 1;
+    this.playbackRate = safeRate;
+    void this.playbackRate;
+    this.postCommand('setPlaybackRate', [safeRate]);
+  }
+
+  getIframe(): HTMLIFrameElement {
+    return this.iframe;
+  }
+
   seekTo(seconds: number, allowSeekAhead = true): void {
+    this.currentTime = Math.max(0, seconds);
     this.postCommand('seekTo', [seconds, allowSeekAhead]);
   }
 

@@ -51,6 +51,11 @@ import {
   subscribeAppearanceChanges,
 } from '../lib/appearance';
 import {
+  loadYouTubeIframeApi,
+  YT_PLAYER_STATE,
+  type YTPlayer,
+} from '../lib/youtubeIframeApi';
+import {
   tokenizeJapaneseText,
   type JapaneseToken,
 } from '../lib/japaneseTextAnalyzer';
@@ -891,22 +896,12 @@ export const WatchLearnSection: React.FC = () => {
 
   // Player & scroll refs
   const ytHostRef = useRef<HTMLDivElement | null>(null);
-  const ytIframeRef = useRef<HTMLIFrameElement | null>(null);
-  const ytPlayerRef = useRef<{
-    getCurrentTime?: () => number;
-    getPlayerState?: () => number;
-    getDuration?: () => number;
-    seekTo?: (seconds: number, allowSeekAhead: boolean) => void;
-    playVideo?: () => void;
-    pauseVideo?: () => void;
-    setPlaybackRate?: (rate: number) => void;
-    destroy?: () => void;
-  } | null>(null);
+  const ytPlayerRef = useRef<YTPlayer | null>(null);
   const ytPlayerReadyRef = useRef<boolean>(false);
-  const ytPlayerStateRef = useRef<number>(-1);
-  const lastYtTickWallRef = useRef<number>(0);
-  const [ytApiFallback, setYtApiFallback] = useState(false);
-  const [ytPlayerState, setYtPlayerState] = useState<number>(-1);
+  const ytPlayerStateRef = useRef<number>(YT_PLAYER_STATE.UNSTARTED);
+  const [ytPlayerState, setYtPlayerState] = useState<number>(
+    YT_PLAYER_STATE.UNSTARTED
+  );
   const [pauseDelayElapsed, setPauseDelayElapsed] = useState(false);
   const [dismissedPauseOverlay, setDismissedPauseOverlay] = useState(false);
   const [relatedVideos, setRelatedVideos] = useState<YouTubeSearchResult[]>([]);
@@ -941,10 +936,6 @@ export const WatchLearnSection: React.FC = () => {
   >(new Map());
   const playbackRateRef = useRef<number>(prefs.playbackRate);
   playbackRateRef.current = prefs.playbackRate;
-  const syncAnchorRef = useRef<{ mediaSec: number; wallMs: number }>({
-    mediaSec: 0,
-    wallMs: 0,
-  });
   const seekingUntilWallRef = useRef<number>(0);
 
   const updatePrefs = useCallback((patch: Partial<WatchLearnPrefs>) => {
@@ -1104,35 +1095,20 @@ export const WatchLearnSection: React.FC = () => {
   const sendYtCommand = useCallback(
     (func: string, args: unknown[] = []) => {
       const p = ytPlayerRef.current;
-      if (ytPlayerReadyRef.current && p) {
-        try {
-          if (func === 'playVideo' && typeof p.playVideo === 'function') {
-            p.playVideo();
-            return;
-          }
-          if (func === 'pauseVideo' && typeof p.pauseVideo === 'function') {
-            p.pauseVideo();
-            return;
-          }
-          if (func === 'seekTo' && typeof p.seekTo === 'function') {
-            p.seekTo(Number(args[0]) || 0, args[1] !== false);
-            return;
-          }
-          if (
-            func === 'setPlaybackRate' &&
-            typeof p.setPlaybackRate === 'function'
-          ) {
-            p.setPlaybackRate(Number(args[0]) || 1);
-            return;
-          }
-        } catch {
-          // Fall through to postMessage
+      if (!ytPlayerReadyRef.current || !p) return;
+      try {
+        if (func === 'playVideo') {
+          p.playVideo();
+        } else if (func === 'pauseVideo') {
+          p.pauseVideo();
+        } else if (func === 'seekTo') {
+          p.seekTo(Number(args[0]) || 0, args[1] !== false);
+        } else if (func === 'setPlaybackRate') {
+          p.setPlaybackRate(Number(args[0]) || 1);
         }
+      } catch {
+        // ignore transient iframe errors
       }
-      ytIframeRef.current?.contentWindow?.postMessage(
-        JSON.stringify({ event: 'command', func, args, id: 1, channel: 'widget' }),
-        'https://www.youtube.com'
-      );
     },
     []
   );
@@ -1143,6 +1119,7 @@ export const WatchLearnSection: React.FC = () => {
     } else if (isEmbeddableYouTube) {
       sendYtCommand('pauseVideo');
     }
+    isPlayingRef.current = false;
     setIsPlaying(false);
   }, [localVideoUrl, isEmbeddableYouTube, sendYtCommand]);
 
@@ -1150,15 +1127,9 @@ export const WatchLearnSection: React.FC = () => {
     if (localVideoUrl && htmlVideoRef.current) {
       void htmlVideoRef.current.play();
     } else if (isEmbeddableYouTube) {
+      // Wait for YouTube onStateChange(PLAYING) before setting isPlaying = true
       sendYtCommand('playVideo');
-      if (!ytPlayerReadyRef.current) {
-        ytIframeRef.current?.contentWindow?.postMessage(
-          JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }),
-          'https://www.youtube.com'
-        );
-      }
     }
-    setIsPlaying(true);
   }, [localVideoUrl, isEmbeddableYouTube, sendYtCommand]);
 
   const togglePlayPause = useCallback(() => {
@@ -1169,11 +1140,7 @@ export const WatchLearnSection: React.FC = () => {
   const seekToSeconds = useCallback(
     (sec: number, autoPlay = true) => {
       const safe = Math.max(0, sec);
-      syncAnchorRef.current = {
-        mediaSec: safe,
-        wallMs: performance.now(),
-      };
-      seekingUntilWallRef.current = performance.now() + 900;
+      seekingUntilWallRef.current = performance.now() + 700;
       currentTimeRef.current = safe;
       setCurrentTimeSec(safe);
       if (localVideoUrl && htmlVideoRef.current) {
@@ -1183,7 +1150,6 @@ export const WatchLearnSection: React.FC = () => {
         sendYtCommand('seekTo', [safe, true]);
         if (autoPlay) sendYtCommand('playVideo');
       }
-      if (autoPlay) setIsPlaying(true);
     },
     [localVideoUrl, isEmbeddableYouTube, sendYtCommand]
   );
@@ -1205,101 +1171,6 @@ export const WatchLearnSection: React.FC = () => {
     isEmbeddableYouTube,
     sendYtCommand,
   ]);
-
-  // YouTube iframe events — keep listener stable (refs avoid re-attaching on
-  // every play/pause toggle or video tick, which dropped infoDelivery frames).
-  useEffect(() => {
-    if (!isEmbeddableYouTube) return;
-    const onMessage = (event: MessageEvent) => {
-      if (
-        !event.origin.includes('youtube.com') &&
-        !event.origin.includes('youtube-nocookie.com')
-      ) {
-        return;
-      }
-      try {
-        const data =
-          typeof event.data === 'string' ? JSON.parse(event.data) : event.data;
-        if (data?.event === 'infoDelivery' && data.info) {
-          // ALWAYS feed raw un-extrapolated data.info.currentTime into our
-          // phase-locked media clock (www-widgetapi's getCurrentTime() adds up
-          // to +1s coarse extrapolation and swung +1.6s ahead to -0.8s behind
-          // in live NECm5Vy2UUo testing!).
-          if (typeof data.info.currentTime === 'number' && Number.isFinite(data.info.currentTime)) {
-            const rawSec = Math.max(0, data.info.currentTime);
-            const rate = playbackRateRef.current;
-            const playing = isPlayingRef.current;
-            const nowWall = performance.now();
-            lastYtTickWallRef.current = nowWall;
-            if (seekingUntilWallRef.current > 0) {
-              const targetSec = currentTimeRef.current;
-              if (
-                Math.abs(rawSec - targetSec) < 0.35 ||
-                nowWall >= seekingUntilWallRef.current
-              ) {
-                seekingUntilWallRef.current = 0;
-              } else {
-                return;
-              }
-            }
-            const hasAnchor = syncAnchorRef.current.wallMs > 0;
-            const estNow = hasAnchor
-              ? syncAnchorRef.current.mediaSec +
-                ((nowWall - syncAnchorRef.current.wallMs) / 1000) * rate
-              : rawSec;
-            const drift = rawSec - estNow;
-            if (!playing || !hasAnchor || Math.abs(drift) > 0.35) {
-              syncAnchorRef.current = { mediaSec: rawSec, wallMs: nowWall };
-              currentTimeRef.current = rawSec;
-              setCurrentTimeSec(rawSec);
-            } else {
-              // Tighter phase-lock nudge so highlights track real <video> time
-              // within ~150ms without stepping backwards.
-              const corrected = Math.max(0, estNow + drift * 0.45);
-              syncAnchorRef.current = { mediaSec: corrected, wallMs: nowWall };
-            }
-            const vid = activeVideoRef.current;
-            if (vid && Math.abs(rawSec - lastSavedSecRef.current) >= 8) {
-              lastSavedSecRef.current = rawSec;
-              updateWatchProgress(vid.videoId, rawSec);
-            }
-          }
-          if (!ytPlayerReadyRef.current) {
-            if (typeof data.info.duration === 'number' && data.info.duration > 0) {
-              setVideoDurationSec(data.info.duration);
-            }
-            if (typeof data.info.playerState === 'number') {
-              const prevState = ytPlayerStateRef.current;
-              ytPlayerStateRef.current = data.info.playerState;
-              if (data.info.playerState !== prevState) {
-                setYtPlayerState(data.info.playerState);
-                if (data.info.playerState === 1) {
-                  setDismissedPauseOverlay(false);
-                }
-              }
-              const nowPlaying = data.info.playerState === 1;
-              isPlayingRef.current = nowPlaying;
-              setIsPlaying(nowPlaying);
-            }
-          }
-        }
-      } catch {
-        // ignore
-      }
-    };
-    window.addEventListener('message', onMessage);
-    return () => window.removeEventListener('message', onMessage);
-  }, [isEmbeddableYouTube]);
-
-  const sendYtListeningPing = useCallback(() => {
-    if (ytPlayerReadyRef.current) return;
-    ytIframeRef.current?.contentWindow?.postMessage(
-      JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }),
-      'https://www.youtube.com'
-    );
-    sendYtCommand('addEventListener', ['onStateChange']);
-    sendYtCommand('setPlaybackRate', [prefs.playbackRate]);
-  }, [sendYtCommand, prefs.playbackRate]);
 
   // Show Pause/Ended overlay immediately when video ends (0), or after 5s of pause (2)
   useEffect(() => {
@@ -1398,294 +1269,32 @@ export const WatchLearnSection: React.FC = () => {
     searchResults,
   ]);
 
-  // Mount the official YouTube IFrame Player API into a dedicated host <div>
-  // (NOT onto a pre-existing React iframe with hardcoded widgetid=1, which
-  // mismatched www-widgetapi's internal Z[id] map and silenced getCurrentTime!).
-  // Falls back to a plain <iframe> + postMessage only if iframe_api is blocked.
+  // Mount ONE CSP-safe DirectYouTubePlayer (isolated by event.source) into a
+  // dedicated host <div>. Single source of truth: ONLY player.getCurrentTime()
+  // polled at 180ms while YT_PLAYER_STATE.PLAYING updates the transcript/timer.
   useEffect(() => {
     ytPlayerRef.current = null;
     ytPlayerReadyRef.current = false;
-    ytPlayerStateRef.current = -1;
-    lastYtTickWallRef.current = 0;
-    setYtApiFallback(false);
-    setYtPlayerState(-1);
+    ytPlayerStateRef.current = YT_PLAYER_STATE.UNSTARTED;
+    isPlayingRef.current = false;
+    seekingUntilWallRef.current = 0;
+    lastCueIdxRef.current = -1;
+    currentTimeRef.current = 0;
+    setIsPlaying(false);
+    setCurrentTimeSec(0);
+    setYtPlayerState(YT_PLAYER_STATE.UNSTARTED);
     setDismissedPauseOverlay(false);
     if (!isEmbeddableYouTube || !activeVideo?.videoId || browseMode) return;
 
     const videoId = activeVideo.videoId;
-    const initStartSec = Math.max(
-      0,
-      Math.floor(activeVideoRef.current?.lastPositionSec || 0)
-    );
     let cancelled = false;
-    let fallbackTimer: number | null = null;
-    type YtPlayerApi = {
-      getCurrentTime?: () => number;
-      getPlayerState?: () => number;
-      getDuration?: () => number;
-      seekTo?: (seconds: number, allowSeekAhead: boolean) => void;
-      playVideo?: () => void;
-      pauseVideo?: () => void;
-      setPlaybackRate?: (rate: number) => void;
-      destroy?: () => void;
-    };
-    const createdPlayerRef: { current: YtPlayerApi | null } = { current: null };
-
-    type YtGlobal = {
-      Player?: new (
-        el: HTMLElement | string,
-        opts: {
-          width?: string | number;
-          height?: string | number;
-          videoId: string;
-          host?: string;
-          playerVars?: Record<string, string | number>;
-          events?: {
-            onReady?: (e: { target: YtPlayerApi }) => void;
-            onStateChange?: (e: { data: number }) => void;
-          };
-        }
-      ) => YtPlayerApi;
-    };
-    const w = window as unknown as {
-      YT?: YtGlobal;
-      onYouTubeIframeAPIReady?: () => void;
-    };
-
-    const mountPlayer = () => {
-      if (cancelled || !ytHostRef.current || !w.YT?.Player) return;
-      if (fallbackTimer !== null) {
-        window.clearTimeout(fallbackTimer);
-        fallbackTimer = null;
-      }
-      // Give YT.Player its own detached child <div> so destroy() never conflicts with React.
-      ytHostRef.current.innerHTML = '';
-      const mountEl = document.createElement('div');
-      mountEl.style.width = '100%';
-      mountEl.style.height = '100%';
-      ytHostRef.current.appendChild(mountEl);
-
-      try {
-        createdPlayerRef.current = new w.YT.Player(mountEl, {
-          width: '100%',
-          height: '100%',
-          videoId,
-          host: 'https://www.youtube.com',
-          playerVars: {
-            enablejsapi: 1,
-            rel: 0,
-            modestbranding: 1,
-            playsinline: 1,
-            origin:
-              typeof window !== 'undefined'
-                ? window.location.origin
-                : 'https://philiatracker.my.id',
-            start: initStartSec,
-          },
-          events: {
-            onReady: (e) => {
-              if (cancelled) return;
-              ytPlayerRef.current = e.target;
-              ytPlayerReadyRef.current = true;
-              try {
-                const dur = e.target.getDuration?.();
-                if (typeof dur === 'number' && dur > 0) {
-                  setVideoDurationSec(dur);
-                }
-                e.target.setPlaybackRate?.(playbackRateRef.current);
-              } catch {
-                // ignore
-              }
-            },
-            onStateChange: (e) => {
-              if (cancelled) return;
-              const prevState = ytPlayerStateRef.current;
-              ytPlayerStateRef.current = e.data;
-              if (e.data !== prevState) {
-                setYtPlayerState(e.data);
-                if (e.data === 1) {
-                  setDismissedPauseOverlay(false);
-                }
-              }
-              const nowPlaying = e.data === 1;
-              isPlayingRef.current = nowPlaying;
-              setIsPlaying(nowPlaying);
-              try {
-                const t = ytPlayerRef.current?.getCurrentTime?.();
-                if (typeof t === 'number' && Number.isFinite(t) && t >= 0) {
-                  const nowWall = performance.now();
-                  lastYtTickWallRef.current = nowWall;
-                  if (e.data === 1) seekingUntilWallRef.current = 0;
-                  syncAnchorRef.current = { mediaSec: t, wallMs: nowWall };
-                  currentTimeRef.current = t;
-                  setCurrentTimeSec(t);
-                }
-              } catch {
-                // ignore
-              }
-            },
-          },
-        });
-        ytPlayerRef.current = createdPlayerRef.current;
-      } catch {
-        setYtApiFallback(true);
-      }
-    };
-
-    if (w.YT?.Player) {
-      mountPlayer();
-    } else {
-      const prevReady = w.onYouTubeIframeAPIReady;
-      w.onYouTubeIframeAPIReady = () => {
-        try {
-          prevReady?.();
-        } catch {
-          // ignore
-        }
-        mountPlayer();
-      };
-      if (!document.querySelector('script[src*="youtube.com/iframe_api"]')) {
-        const script = document.createElement('script');
-        script.src = 'https://www.youtube.com/iframe_api';
-        script.async = true;
-        script.onerror = () => {
-          if (!cancelled) setYtApiFallback(true);
-        };
-        document.head.appendChild(script);
-      }
-      // If iframe_api is blocked/slow (> 3.5s), fall back to plain iframe.
-      fallbackTimer = window.setTimeout(() => {
-        if (!cancelled && !w.YT?.Player) {
-          setYtApiFallback(true);
-        }
-      }, 3500);
-    }
-
-    // Poll player state, duration, and fallback anchor every 250ms.
-    // Raw infoDelivery frames already feed our smooth PLL clock above;
-    // only consult getCurrentTime() when paused or if infoDelivery went quiet > 1.2s.
-    const pollId = window.setInterval(() => {
-      if (cancelled || (typeof document !== 'undefined' && document.hidden)) {
-        return;
-      }
-      if (!ytPlayerReadyRef.current) return;
-      const p = ytPlayerRef.current;
-      if (!p) return;
-      try {
-        const state = p.getPlayerState?.();
-        if (typeof state === 'number') {
-          const prevState = ytPlayerStateRef.current;
-          ytPlayerStateRef.current = state;
-          if (state !== prevState) {
-            setYtPlayerState(state);
-            if (state === 1) {
-              setDismissedPauseOverlay(false);
-            }
-          }
-          const playingNow = state === 1;
-          if (playingNow !== isPlayingRef.current) {
-            isPlayingRef.current = playingNow;
-            setIsPlaying(playingNow);
-          }
-        }
-        const nowWall = performance.now();
-        const rawQuietMs =
-          lastYtTickWallRef.current > 0
-            ? nowWall - lastYtTickWallRef.current
-            : Number.POSITIVE_INFINITY;
-        if (!isPlayingRef.current || rawQuietMs > 1200) {
-          const t = p.getCurrentTime?.();
-          if (typeof t === 'number' && Number.isFinite(t) && t >= 0) {
-            if (!isPlayingRef.current) {
-              syncAnchorRef.current = { mediaSec: t, wallMs: nowWall };
-              if (Math.abs(t - currentTimeRef.current) >= 0.05) {
-                currentTimeRef.current = t;
-                setCurrentTimeSec(t);
-              }
-            } else {
-              const est =
-                syncAnchorRef.current.wallMs > 0
-                  ? syncAnchorRef.current.mediaSec +
-                    ((nowWall - syncAnchorRef.current.wallMs) / 1000) *
-                      playbackRateRef.current
-                  : t;
-              const drift = t - est;
-              const nextAnchor =
-                Math.abs(drift) > 0.8 ? t : Math.max(0, est + drift * 0.25);
-              syncAnchorRef.current = { mediaSec: nextAnchor, wallMs: nowWall };
-            }
-            const vid = activeVideoRef.current;
-            if (vid && Math.abs(t - lastSavedSecRef.current) >= 8) {
-              lastSavedSecRef.current = t;
-              updateWatchProgress(vid.videoId, t);
-            }
-          }
-        }
-        const dur = p.getDuration?.();
-        if (typeof dur === 'number' && dur > 0) {
-          setVideoDurationSec((prev) => (Math.abs(prev - dur) > 0.5 ? dur : prev));
-        }
-      } catch {
-        // ignore transient iframe errors
-      }
-    }, 250);
-
-    return () => {
-      cancelled = true;
-      if (fallbackTimer !== null) window.clearTimeout(fallbackTimer);
-      window.clearInterval(pollId);
-      ytPlayerReadyRef.current = false;
-      ytPlayerRef.current = null;
-      try {
-        createdPlayerRef.current?.destroy?.();
-      } catch {
-        // ignore
-      }
-      if (ytHostRef.current) ytHostRef.current.innerHTML = '';
-    };
-  }, [activeVideo?.videoId, isEmbeddableYouTube, browseMode]);
-
-  // Smooth 60fps PLL rAF clock while playing: advances monotonically via
-  // performance.now() anchored to raw YouTube infoDelivery frames (soft-corrected
-  // in onMessage above). Eliminates www-widgetapi's 0.5-1.0s step jumps and
-  // +1.6s/-0.8s jitter, and ONLY re-renders when cue, word, or second changes.
-  useEffect(() => {
-    if (!isPlaying || !isEmbeddableYouTube || browseMode) return;
-    syncAnchorRef.current = {
-      mediaSec: currentTimeRef.current,
-      wallMs: performance.now(),
-    };
-    let rafId = 0;
+    let createdPlayer: YTPlayer | null = null;
     let lastCueKey = -999;
     let lastWordKey = -999;
     let lastWholeSec = -999;
 
-    const tick = () => {
-      rafId = window.requestAnimationFrame(tick);
-      if (typeof document !== 'undefined' && document.hidden) return;
-      if (
-        ytPlayerStateRef.current === 0 ||
-        ytPlayerStateRef.current === 2 ||
-        ytPlayerStateRef.current === 3
-      ) {
-        syncAnchorRef.current.wallMs = performance.now();
-        return;
-      }
-      const nowWall = performance.now();
-      if (seekingUntilWallRef.current > 0) {
-        if (nowWall < seekingUntilWallRef.current) {
-          syncAnchorRef.current.wallMs = nowWall;
-          return;
-        }
-        seekingUntilWallRef.current = 0;
-      }
-      const elapsed = Math.max(0, (nowWall - syncAnchorRef.current.wallMs) / 1000);
-      const t = Math.max(
-        0,
-        syncAnchorRef.current.mediaSec + elapsed * playbackRateRef.current
-      );
-      currentTimeRef.current = t;
-
+    const syncFromPlayerTime = (rawTime: number, force = false) => {
+      const t = Math.max(0, rawTime);
       const vid = activeVideoRef.current;
       const nowMs = (t + subtitleOffsetRef.current) * 1000;
       let cueIdx = -1;
@@ -1709,18 +1318,19 @@ export const WatchLearnSection: React.FC = () => {
               break;
             }
           }
-          // Encode brief inter-word silence distinctly so capped trailing words turn off cleanly.
           if (wordIdx === -1 && wordNowMs >= ranges[0].startMs) {
             wordIdx = -2;
           }
         } else {
-          // Smooth ~110ms step trigger for mora/word-weighted fallback on manual CC cues.
-          wordIdx = 10000 + Math.floor(Math.max(0, wordNowMs - curCue.startMs) / 110);
+          wordIdx =
+            10000 + Math.floor(Math.max(0, wordNowMs - curCue.startMs) / 110);
         }
       }
 
       const wholeSec = Math.floor(t);
+      currentTimeRef.current = t;
       if (
+        force ||
         cueIdx !== lastCueKey ||
         wordIdx !== lastWordKey ||
         wholeSec !== lastWholeSec
@@ -1730,68 +1340,138 @@ export const WatchLearnSection: React.FC = () => {
         lastWholeSec = wholeSec;
         setCurrentTimeSec(t);
       }
+
+      if (vid && Math.abs(t - lastSavedSecRef.current) >= 8) {
+        lastSavedSecRef.current = t;
+        updateWatchProgress(vid.videoId, t);
+      }
     };
 
-    rafId = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(rafId);
-  }, [isPlaying, isEmbeddableYouTube, browseMode]);
+    void loadYouTubeIframeApi().then((YT) => {
+      if (cancelled || !ytHostRef.current) return;
+      ytHostRef.current.innerHTML = '';
+      const mountEl = document.createElement('div');
+      mountEl.style.width = '100%';
+      mountEl.style.height = '100%';
+      ytHostRef.current.appendChild(mountEl);
 
-  // Smooth interpolation fallback ONLY when YT.Player polling is not ready
-  // (e.g., iframe_api blocked). Never stops advancing at 4s while playing
-  // unless YouTube explicitly reports PAUSED (2), ENDED (0), or BUFFERING (3).
-  useEffect(() => {
-    if (!isPlaying || !isEmbeddableYouTube) return;
-    syncAnchorRef.current = {
-      mediaSec: currentTimeRef.current,
-      wallMs: performance.now(),
-    };
-    let lastPingMs = 0;
-    const timer = window.setInterval(() => {
-      if (typeof document !== 'undefined' && document.hidden) return;
-      if (ytPlayerReadyRef.current) return;
-      if (
-        ytPlayerStateRef.current === 0 ||
-        ytPlayerStateRef.current === 2 ||
-        ytPlayerStateRef.current === 3
-      ) {
+      createdPlayer = new YT.Player(mountEl, {
+        width: '100%',
+        height: '100%',
+        videoId,
+        playerVars: {
+          autoplay: 0,
+          controls: 1,
+          rel: 0,
+          modestbranding: 1,
+          playsinline: 1,
+          origin:
+            typeof window !== 'undefined'
+              ? window.location.origin
+              : 'https://philiatracker.my.id',
+        },
+        events: {
+          onReady: (e) => {
+            if (cancelled) return;
+            ytPlayerRef.current = e.target;
+            ytPlayerReadyRef.current = true;
+            try {
+              const dur = e.target.getDuration();
+              if (Number.isFinite(dur) && dur > 0) {
+                setVideoDurationSec(dur);
+              }
+              e.target.setPlaybackRate(playbackRateRef.current);
+            } catch {
+              // ignore
+            }
+          },
+          onStateChange: (e) => {
+            if (cancelled) return;
+            const prevState = ytPlayerStateRef.current;
+            ytPlayerStateRef.current = e.data;
+            if (e.data !== prevState) {
+              setYtPlayerState(e.data);
+            }
+            const nowPlaying = e.data === YT_PLAYER_STATE.PLAYING;
+            if (nowPlaying) {
+              setDismissedPauseOverlay(false);
+            }
+            isPlayingRef.current = nowPlaying;
+            setIsPlaying(nowPlaying);
+
+            if (nowPlaying || e.data === YT_PLAYER_STATE.PAUSED) {
+              try {
+                const t = e.target.getCurrentTime();
+                if (typeof t === 'number' && Number.isFinite(t) && t >= 0) {
+                  if (seekingUntilWallRef.current > 0) {
+                    if (
+                      Math.abs(t - currentTimeRef.current) < 0.4 ||
+                      performance.now() >= seekingUntilWallRef.current
+                    ) {
+                      seekingUntilWallRef.current = 0;
+                      syncFromPlayerTime(t, true);
+                    }
+                  } else {
+                    syncFromPlayerTime(t, true);
+                  }
+                }
+              } catch {
+                // ignore
+              }
+            }
+          },
+        },
+      });
+      ytPlayerRef.current = createdPlayer;
+    });
+
+    // Single 180ms polling loop — advances ONLY while YouTube reports PLAYING.
+    const pollId = window.setInterval(() => {
+      if (cancelled || (typeof document !== 'undefined' && document.hidden)) {
         return;
       }
-      const nowWall = performance.now();
-      const sinceRealTickMs =
-        lastYtTickWallRef.current > 0
-          ? nowWall - lastYtTickWallRef.current
-          : Number.POSITIVE_INFINITY;
-      if (sinceRealTickMs < 250) return;
-      const elapsedSec =
-        ((nowWall - syncAnchorRef.current.wallMs) / 1000) *
-        playbackRateRef.current;
-      const estimated = syncAnchorRef.current.mediaSec + elapsedSec;
-      if (estimated >= 0) {
-        currentTimeRef.current = estimated;
-        setCurrentTimeSec(estimated);
-      }
-      if (sinceRealTickMs > 1500 && nowWall - lastPingMs > 2000) {
-        lastPingMs = nowWall;
-        sendYtListeningPing();
-      }
-    }, 100);
-    return () => window.clearInterval(timer);
-  }, [isPlaying, isEmbeddableYouTube, prefs.playbackRate, sendYtListeningPing]);
+      if (!ytPlayerReadyRef.current || !ytPlayerRef.current) return;
+      const p = ytPlayerRef.current;
+      try {
+        const dur = p.getDuration();
+        if (Number.isFinite(dur) && dur > 0) {
+          setVideoDurationSec((prev) => (Math.abs(prev - dur) > 0.5 ? dur : prev));
+        }
+        if (ytPlayerStateRef.current !== YT_PLAYER_STATE.PLAYING) return;
 
-  useEffect(() => {
-    if (!isEmbeddableYouTube || !ytApiFallback) return;
-    const t1 = window.setTimeout(sendYtListeningPing, 500);
-    const t2 = window.setTimeout(sendYtListeningPing, 1500);
-    const t3 = window.setTimeout(sendYtListeningPing, 3200);
+        const t = p.getCurrentTime();
+        if (typeof t !== 'number' || !Number.isFinite(t) || t < 0) return;
+        if (seekingUntilWallRef.current > 0) {
+          if (
+            Math.abs(t - currentTimeRef.current) < 0.4 ||
+            performance.now() >= seekingUntilWallRef.current
+          ) {
+            seekingUntilWallRef.current = 0;
+          } else {
+            return;
+          }
+        }
+        syncFromPlayerTime(t, false);
+      } catch {
+        // ignore transient iframe errors
+      }
+    }, 180);
+
     return () => {
-      window.clearTimeout(t1);
-      window.clearTimeout(t2);
-      window.clearTimeout(t3);
+      cancelled = true;
+      window.clearInterval(pollId);
+      ytPlayerReadyRef.current = false;
+      ytPlayerRef.current = null;
+      try {
+        createdPlayer?.destroy();
+      } catch {
+        // ignore
+      }
+      if (ytHostRef.current) ytHostRef.current.innerHTML = '';
     };
-  }, [activeVideo?.videoId, isEmbeddableYouTube, ytApiFallback, sendYtListeningPing]);
+  }, [activeVideo?.videoId, isEmbeddableYouTube, browseMode]);
 
-  // Zero artificial lead: www-widgetapi's getCurrentTime() already extrapolates
-  // from currentTimeLastUpdated_, so adding extra lead pushed highlights ahead.
+  // Single source of truth: cue index derives directly from player.getCurrentTime().
   const ytLeadMs = 0;
   const activeCueIndex = useMemo(() => {
     if (!activeVideo || activeVideo.cues.length === 0) return -1;
@@ -2618,17 +2298,19 @@ export const WatchLearnSection: React.FC = () => {
         cues: [],
         updatedAt: Date.now(),
       };
-      const initSec = baseVideo.lastPositionSec || 0;
+      const initSec = 0;
       setActiveVideo(baseVideo);
       setBrowseMode(false);
+      isPlayingRef.current = false;
       setIsPlaying(false);
       setVideoDurationSec(baseVideo.durationSec || 0);
       const savedSync = readVideoSyncOffsets(videoId);
       setSubtitleOffsetSec(savedSync.subOffsetSec);
       setWordHighlightOffsetMs(savedSync.wordOffsetMs);
       setTapSyncMode(false);
-      syncAnchorRef.current = { mediaSec: initSec, wallMs: performance.now() };
+      seekingUntilWallRef.current = 0;
       lastCueIdxRef.current = -1;
+      currentTimeRef.current = initSec;
       setCurrentTimeSec(initSec);
       lastSavedSecRef.current = initSec;
 
@@ -2938,8 +2620,12 @@ export const WatchLearnSection: React.FC = () => {
         if (match) {
           setActiveVideo(match);
           setBrowseMode(false);
-          setCurrentTimeSec(match.lastPositionSec || 0);
-          lastSavedSecRef.current = match.lastPositionSec || 0;
+          isPlayingRef.current = false;
+          setIsPlaying(false);
+          currentTimeRef.current = 0;
+          setCurrentTimeSec(0);
+          lastCueIdxRef.current = -1;
+          lastSavedSecRef.current = 0;
           setUrlInput(`https://www.youtube.com/watch?v=${match.videoId}`);
           setSideTab(match.cues.length > 0 ? 'transcript' : 'media');
         }
@@ -3814,20 +3500,22 @@ export const WatchLearnSection: React.FC = () => {
         URL.revokeObjectURL(localVideoUrl);
         setLocalVideoUrl(null);
       }
-      const initSec = video.lastPositionSec || 0;
+      const initSec = 0;
       setActiveVideo(video);
       setBrowseMode(false);
+      isPlayingRef.current = false;
       setIsPlaying(false);
       setVideoDurationSec(video.durationSec || 0);
       const savedSync = readVideoSyncOffsets(video.videoId);
       setSubtitleOffsetSec(savedSync.subOffsetSec);
       setWordHighlightOffsetMs(savedSync.wordOffsetMs);
       setTapSyncMode(false);
-      syncAnchorRef.current = { mediaSec: initSec, wallMs: performance.now() };
+      seekingUntilWallRef.current = 0;
       lastCueIdxRef.current = -1;
       setUrlInput(`https://www.youtube.com/watch?v=${video.videoId}`);
-      setCurrentTimeSec(video.lastPositionSec || 0);
-      lastSavedSecRef.current = video.lastPositionSec || 0;
+      currentTimeRef.current = initSec;
+      setCurrentTimeSec(initSec);
+      lastSavedSecRef.current = initSec;
       setErrorMsg(null);
       setSideTab(video.cues.length > 0 ? 'transcript' : 'media');
     },
@@ -4352,7 +4040,7 @@ export const WatchLearnSection: React.FC = () => {
                 ? `2px solid ${highlightHex}`
                 : '2px solid transparent',
             }}
-            className={`inline-flex items-baseline rounded px-1 mr-1 select-text cursor-pointer ${
+            className={`inline-flex items-baseline rounded px-1 mr-1 select-text cursor-pointer transition-colors duration-150 ${
               selected ? 'bg-teal-500/25 ring-1 ring-teal-400' : 'hover:opacity-90'
             } ${mode === 'caption' ? 'leading-[1.75]' : 'leading-[1.6]'}`}
           >
@@ -4479,7 +4167,7 @@ export const WatchLearnSection: React.FC = () => {
             }
           }}
           style={tokenStyle}
-          className={`inline rounded px-0.5 select-text cursor-pointer ${
+          className={`inline rounded px-0.5 select-text cursor-pointer transition-colors duration-150 ${
             selected
               ? 'bg-teal-500/25 ring-1 ring-teal-400'
               : isSpeakingNow
@@ -5504,27 +5192,10 @@ export const WatchLearnSection: React.FC = () => {
               </div>
             ) : isEmbeddableYouTube && activeVideo ? (
               <div className="relative aspect-video w-full max-h-[52vh] mx-auto bg-slate-950 overflow-hidden">
-                {ytApiFallback ? (
-                  <iframe
-                    key={activeVideo.videoId}
-                    ref={ytIframeRef}
-                    onLoad={sendYtListeningPing}
-                    src={`https://www.youtube.com/embed/${activeVideo.videoId}?enablejsapi=1&rel=0&modestbranding=1&origin=${encodeURIComponent(
-                      typeof window !== 'undefined'
-                        ? window.location.origin
-                        : 'https://philiatracker.my.id'
-                    )}&start=${Math.floor(activeVideo.lastPositionSec || 0)}`}
-                    title={activeVideo.title}
-                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                    allowFullScreen
-                    className="absolute inset-0 w-full h-full border-0"
-                  />
-                ) : (
-                  <div
-                    ref={ytHostRef}
-                    className="absolute inset-0 w-full h-full [&>iframe]:w-full [&>iframe]:h-full [&>iframe]:border-0"
-                  />
-                )}
+                <div
+                  ref={ytHostRef}
+                  className="absolute inset-0 w-full h-full [&>div]:w-full [&>div]:h-full [&>div>iframe]:w-full [&>div>iframe]:h-full [&>div>iframe]:border-0"
+                />
 
                 {/* In-app Pause (after 5s) / Ended (instant) overlay — click empty area to close */}
                 {!dismissedPauseOverlay &&
