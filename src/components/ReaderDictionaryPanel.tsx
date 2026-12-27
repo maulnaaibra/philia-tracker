@@ -72,7 +72,7 @@ const POPUP_THEME_OPTIONS: Array<{
   id: DictPopupPrefs['theme'];
   label: string;
 }> = [
-  { id: 'auto', label: 'Ikuti Reader' },
+  { id: 'auto', label: 'Ikuti Tema Web' },
   { id: 'dark', label: 'Gelap' },
   { id: 'light', label: 'Terang' },
 ];
@@ -470,12 +470,12 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
           </div>
           <div className="flex items-center gap-1 flex-wrap">
             {hasJaBuiltinInstalled && (
-              <span className="px-2 py-0.5 rounded-full text-[9.5px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-400/30">
+              <span className="px-2 py-0.5 rounded-full text-[9.5px] font-bold bg-emerald-500/15 text-emerald-500 border border-emerald-500/35">
                 Jitendex JP-ID
               </span>
             )}
             {hasEnBuiltinInstalled && (
-              <span className="px-2 py-0.5 rounded-full text-[9.5px] font-bold bg-sky-500/15 text-sky-300 border border-sky-400/30">
+              <span className="px-2 py-0.5 rounded-full text-[9.5px] font-bold bg-sky-500/15 text-sky-500 border border-sky-500/35">
                 EN-IDict
               </span>
             )}
@@ -887,7 +887,7 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
                 Ala Design Hachidori · {popupPrefs.widthPx}×{popupPrefs.heightPx}px ·{' '}
                 {popupPrefs.textScalePercent}% ·{' '}
                 {popupPrefs.theme === 'auto'
-                  ? 'Ikut Reader'
+                  ? 'Ikuti Tema Web'
                   : popupPrefs.theme === 'dark'
                     ? 'Gelap'
                     : 'Terang'}
@@ -980,7 +980,7 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
                     onClick={() => updatePopupPrefs({ positionMode: opt.id })}
                     className={`min-w-0 h-full px-3 py-2 rounded-lg border text-xs font-medium leading-tight whitespace-nowrap flex items-center justify-center text-center transition cursor-pointer ${
                       popupPrefs.positionMode === opt.id
-                        ? 'border-sky-400/70 bg-sky-500/20 text-sky-300 font-semibold'
+                        ? 'bg-sky-500 text-slate-950 border-sky-400 font-semibold'
                         : `${themeStyle.subtleBtn} border-transparent`
                     }`}
                   >

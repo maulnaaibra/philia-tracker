@@ -325,7 +325,9 @@ const YATSU_THEME_OPTIONS: ReadonlyArray<{
   },
 ];
 
-function normalizeYatsuThemeId(theme: ReaderPreferences['theme']): YatsuThemeId {
+function normalizeYatsuThemeId(
+  theme: Exclude<ReaderPreferences['theme'], 'auto'>
+): YatsuThemeId {
   if (theme === 'slate') return 'gray';
   if (theme === 'navy' || theme === 'charcoal') return 'dark';
   if (theme === 'amoled') return 'black';
@@ -334,7 +336,7 @@ function normalizeYatsuThemeId(theme: ReaderPreferences['theme']): YatsuThemeId 
 }
 
 const READER_THEME_STYLES: Record<
-  ReaderPreferences['theme'],
+  Exclude<ReaderPreferences['theme'], 'auto'>,
   {
     shell: string;
     toolbar: string;
@@ -518,7 +520,7 @@ const READER_THEME_STYLES: Record<
 };
 
 const READER_THEME_FALLBACK_HEX: Record<
-  ReaderPreferences['theme'],
+  Exclude<ReaderPreferences['theme'], 'auto'>,
   { bg: string; text: string }
 > = {
   light: { bg: '#ffffff', text: '#181a1f' },
@@ -1444,6 +1446,9 @@ export const JapaneseNovelReaderModal: React.FC<
   const [appWallpaperUrl, setAppWallpaperUrl] = useState<string>(
     () => loadAppearanceSettings().customImageUrl
   );
+  const [globalDarkMode, setGlobalDarkMode] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? loadAppearanceSettings().darkMode : true
+  );
   const [customFonts, setCustomFonts] = useState<CustomReaderFont[]>(
     loadCustomReaderFonts
   );
@@ -1775,6 +1780,7 @@ export const JapaneseNovelReaderModal: React.FC<
   useEffect(() => {
     return subscribeAppearanceChanges((next) => {
       setAppWallpaperUrl(next.customImageUrl);
+      setGlobalDarkMode(next.darkMode);
     });
   }, []);
 
@@ -2803,7 +2809,7 @@ export const JapaneseNovelReaderModal: React.FC<
         artSig = `${art.childElementCount}:${txt.length}:${txt.slice(0, 12)}|${acs.color}|${acs.fontFamily}|${acs.fontSize}|${acs.writingMode}`;
       }
       const prefSig = [
-        p.theme,
+        p.theme === 'auto' ? `auto:${globalDarkMode ? 'dark' : 'light'}` : p.theme,
         p.fontSize,
         p.fontWeight,
         p.fontFamily,
@@ -5796,8 +5802,15 @@ export const JapaneseNovelReaderModal: React.FC<
     [flushSessionToTracker, onLogReadingSession, target.title]
   );
 
-  const themeStyle = READER_THEME_STYLES[prefs.theme] ?? READER_THEME_STYLES.dark;
-  const activeYatsuThemeId = normalizeYatsuThemeId(prefs.theme);
+  const effectiveTheme: Exclude<ReaderPreferences['theme'], 'auto'> =
+    prefs.theme === 'auto'
+      ? globalDarkMode
+        ? 'dark'
+        : 'light'
+      : prefs.theme;
+  const isAutoReaderTheme = prefs.theme === 'auto';
+  const themeStyle = READER_THEME_STYLES[effectiveTheme] ?? READER_THEME_STYLES.dark;
+  const activeYatsuThemeId = normalizeYatsuThemeId(effectiveTheme);
   const activeYatsuTheme =
     YATSU_THEME_OPTIONS.find((t) => t.id === activeYatsuThemeId) ??
     YATSU_THEME_OPTIONS[4];
@@ -8058,9 +8071,10 @@ export const JapaneseNovelReaderModal: React.FC<
       resolveCustomReaderPalette(
         prefs.customBgColor,
         prefs.customTextColor,
-        prefs.theme
+        effectiveTheme,
+        globalDarkMode
       ),
-    [prefs.customBgColor, prefs.customTextColor, prefs.theme]
+    [prefs.customBgColor, prefs.customTextColor, effectiveTheme, globalDarkMode]
   );
 
   const novelPaperTextureClass =
@@ -8930,7 +8944,7 @@ export const JapaneseNovelReaderModal: React.FC<
               <button
                 type="button"
                 aria-label="Tema baca"
-                title="Pilih Tema Baca (Light / Ecru / Water / Gray / Dark / Black)"
+                title="Pilih Tema Baca (Auto / Light / Ecru / Water / Gray / Dark / Black)"
                 onClick={() => {
                   setShowThemePicker((prev) => !prev);
                   setShowMoreMenu(false);
@@ -8961,7 +8975,11 @@ export const JapaneseNovelReaderModal: React.FC<
                 >
                   ああ
                 </span>
-                <span className="hidden xl:inline">{activeYatsuTheme.label}</span>
+                <span className="hidden xl:inline">
+                  {isAutoReaderTheme && !customPalette.hasCustomBg
+                    ? 'Auto'
+                    : activeYatsuTheme.label}
+                </span>
                 <ChevronDown className="w-3 h-3 opacity-70 shrink-0" />
               </button>
 
@@ -9092,9 +9110,53 @@ export const JapaneseNovelReaderModal: React.FC<
             <div className={`px-2.5 pt-1 pb-1 text-[10px] font-bold uppercase tracking-wider ${themeStyle.mutedText}`}>
               Tema Baca
             </div>
+            <button
+              type="button"
+              role="menuitemradio"
+              aria-checked={isAutoReaderTheme && !customPalette.hasCustomBg}
+              onClick={() => {
+                updatePrefs({
+                  theme: 'auto',
+                  customBgColor: '',
+                  customTextColor: '',
+                });
+                setShowThemePicker(false);
+              }}
+              className={`w-full px-2.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-3 transition cursor-pointer ${
+                isAutoReaderTheme && !customPalette.hasCustomBg
+                  ? 'bg-sky-500/20 ring-1 ring-sky-400/45 font-bold'
+                  : 'hover:bg-current/8'
+              }`}
+            >
+              <span
+                style={{
+                  backgroundColor: globalDarkMode ? '#1b1d21' : '#ffffff',
+                  color: globalDarkMode ? '#e6e8ec' : '#181a1f',
+                  borderColor: globalDarkMode
+                    ? 'rgba(255, 255, 255, 0.14)'
+                    : 'rgba(15, 23, 42, 0.16)',
+                  fontFamily:
+                    "'Noto Sans JP', 'Yu Gothic UI', system-ui, sans-serif",
+                }}
+                className="w-11 h-7 rounded-full text-xs font-bold inline-flex items-center justify-center leading-none border shrink-0 shadow-sm"
+              >
+                ああ
+              </span>
+              <span className="flex-1 text-left leading-tight">
+                <span className="block">Auto (Ikuti Web)</span>
+                <span className={`block text-[10px] font-medium ${themeStyle.mutedText}`}>
+                  {globalDarkMode ? 'Gelap' : 'Terang'}
+                </span>
+              </span>
+              {isAutoReaderTheme && !customPalette.hasCustomBg && (
+                <span className="w-1.5 h-1.5 rounded-full bg-sky-400 shrink-0" />
+              )}
+            </button>
             {YATSU_THEME_OPTIONS.map((th) => {
               const isSelected =
-                activeYatsuThemeId === th.id && !customPalette.hasCustomBg;
+                !isAutoReaderTheme &&
+                activeYatsuThemeId === th.id &&
+                !customPalette.hasCustomBg;
               return (
                 <button
                   key={th.id}
@@ -10440,8 +10502,42 @@ export const JapaneseNovelReaderModal: React.FC<
                       </button>
                     </div>
                     <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updatePrefs({
+                            theme: 'auto',
+                            customBgColor: '',
+                            customTextColor: '',
+                          })
+                        }
+                        className={`col-span-2 px-2 py-1.5 rounded-xl text-[11px] font-bold border inline-flex items-center gap-2 transition cursor-pointer ${
+                          isAutoReaderTheme && !customPalette.hasCustomBg
+                            ? 'bg-sky-500/20 border-sky-400 ring-1 ring-sky-400/40'
+                            : themeStyle.subtleBtn
+                        }`}
+                      >
+                        <span
+                          style={{
+                            backgroundColor: globalDarkMode ? '#1b1d21' : '#ffffff',
+                            color: globalDarkMode ? '#e6e8ec' : '#181a1f',
+                            borderColor: globalDarkMode
+                              ? 'rgba(255, 255, 255, 0.14)'
+                              : 'rgba(15, 23, 42, 0.16)',
+                            fontFamily:
+                              "'Noto Sans JP', 'Yu Gothic UI', system-ui, sans-serif",
+                          }}
+                          className="w-10 h-6 rounded-full text-[11px] font-bold inline-flex items-center justify-center leading-none border shrink-0"
+                        >
+                          ああ
+                        </span>
+                        <span className="truncate">
+                          Auto (Ikuti Tema Web · {globalDarkMode ? 'Gelap' : 'Terang'})
+                        </span>
+                      </button>
                       {YATSU_THEME_OPTIONS.map((th) => {
                         const isSelected =
+                          !isAutoReaderTheme &&
                           activeYatsuThemeId === th.id &&
                           !customPalette.hasCustomBg;
                         return (
@@ -10945,8 +11041,8 @@ export const JapaneseNovelReaderModal: React.FC<
                         prefs={prefs}
                         updatePrefs={updatePrefs}
                         themeStyle={themeStyle}
-                        resolvedBgFallback={READER_THEME_FALLBACK_HEX[prefs.theme].bg}
-                        resolvedTextFallback={READER_THEME_FALLBACK_HEX[prefs.theme].text}
+                        resolvedBgFallback={READER_THEME_FALLBACK_HEX[effectiveTheme].bg}
+                        resolvedTextFallback={READER_THEME_FALLBACK_HEX[effectiveTheme].text}
                       />
                     </Suspense>
                   )}
@@ -12670,7 +12766,7 @@ export const JapaneseNovelReaderModal: React.FC<
                   ...articleGlassStyle,
                   '--jp-paper-bg': customPalette.hasCustomBg
                     ? customPalette.bgHex
-                    : (READER_THEME_FALLBACK_HEX[prefs.theme]?.bg ?? '#1b1d21'),
+                    : (READER_THEME_FALLBACK_HEX[effectiveTheme]?.bg ?? '#1b1d21'),
                 } as React.CSSProperties & { '--jp-paper-bg': string }
               }
             >
@@ -13027,7 +13123,7 @@ export const JapaneseNovelReaderModal: React.FC<
           setAudioDockMounted(true);
           setOneShotSpeakRequest({ id: Date.now(), text: clean });
         }}
-        theme={prefs.theme}
+        theme={effectiveTheme}
         accentColor={readerAccent || undefined}
         customBgHex={customPalette.hasCustomBg ? customPalette.bgHex : undefined}
         customCardHex={

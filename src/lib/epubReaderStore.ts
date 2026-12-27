@@ -347,6 +347,7 @@ export interface ReaderPreferences {
   fontWeight: number;
   fontFamily: string;
   theme:
+    | 'auto'
     | 'light'
     | 'ecru'
     | 'water'
@@ -358,6 +359,7 @@ export interface ReaderPreferences {
     | 'charcoal'
     | 'amoled'
     | 'sepia';
+  themeSyncVersion?: number;
   lineHeight: number;
   letterSpacing: number;
   maxWidth: 'narrow' | 'medium' | 'wide' | 'full' | 'custom';
@@ -405,7 +407,8 @@ export const DEFAULT_READER_PREFS: ReaderPreferences = {
   fontSize: 20,
   fontWeight: 400,
   fontFamily: 'serif',
-  theme: 'dark',
+  theme: 'auto',
+  themeSyncVersion: 2,
   lineHeight: 1.95,
   letterSpacing: 0,
   maxWidth: 'medium',
@@ -518,7 +521,8 @@ export interface ResolvedCustomReaderPalette {
 export function resolveCustomReaderPalette(
   customBgColor: string,
   customTextColor: string,
-  theme: ReaderPreferences['theme']
+  theme: ReaderPreferences['theme'],
+  globalIsDark = true
 ): ResolvedCustomReaderPalette {
   const cleanBg = HEX_COLOR_RE.test(customBgColor)
     ? customBgColor.toLowerCase()
@@ -527,13 +531,15 @@ export function resolveCustomReaderPalette(
     ? customTextColor.toLowerCase()
     : '';
   const themeIsDark =
-    theme === 'gray' ||
-    theme === 'dark' ||
-    theme === 'black' ||
-    theme === 'slate' ||
-    theme === 'navy' ||
-    theme === 'charcoal' ||
-    theme === 'amoled';
+    theme === 'auto'
+      ? globalIsDark
+      : theme === 'gray' ||
+        theme === 'dark' ||
+        theme === 'black' ||
+        theme === 'slate' ||
+        theme === 'navy' ||
+        theme === 'charcoal' ||
+        theme === 'amoled';
 
   const isDark = cleanBg ? isHexColorDark(cleanBg) : themeIsDark;
   const fallbackText = isDark ? '#e6e8ea' : '#261f16';
@@ -651,23 +657,29 @@ export function loadReaderPrefs(): ReaderPreferences {
         typeof parsed.fontFamily === 'string' && parsed.fontFamily.trim()
           ? parsed.fontFamily.trim()
           : DEFAULT_READER_PREFS.fontFamily;
+      const hasV2ThemeSync = parsed.themeSyncVersion === 2;
       const theme: ReaderPreferences['theme'] =
-        parsed.theme === 'light' ||
-        parsed.theme === 'ecru' ||
-        parsed.theme === 'water' ||
-        parsed.theme === 'gray' ||
-        parsed.theme === 'dark' ||
-        parsed.theme === 'black'
-          ? parsed.theme
-          : parsed.theme === 'slate'
-            ? 'gray'
-            : parsed.theme === 'amoled'
-              ? 'black'
-              : parsed.theme === 'sepia'
-                ? 'ecru'
-                : parsed.theme === 'charcoal' || parsed.theme === 'navy'
-                  ? 'dark'
-                  : 'dark';
+        parsed.theme === 'auto'
+          ? 'auto'
+          : parsed.theme === 'light' ||
+              parsed.theme === 'ecru' ||
+              parsed.theme === 'water' ||
+              parsed.theme === 'gray' ||
+              parsed.theme === 'black'
+            ? parsed.theme
+            : parsed.theme === 'slate'
+              ? 'gray'
+              : parsed.theme === 'amoled'
+                ? 'black'
+                : parsed.theme === 'sepia'
+                  ? 'ecru'
+                  : parsed.theme === 'dark' ||
+                      parsed.theme === 'charcoal' ||
+                      parsed.theme === 'navy'
+                    ? hasV2ThemeSync
+                      ? 'dark'
+                      : 'auto'
+                    : 'auto';
       const lineHeight =
         typeof parsed.lineHeight === 'number' &&
         Number.isFinite(parsed.lineHeight)
@@ -932,6 +944,7 @@ export function loadReaderPrefs(): ReaderPreferences {
         fontWeight,
         fontFamily,
         theme,
+        themeSyncVersion: 2,
         lineHeight,
         letterSpacing,
         maxWidth,
@@ -1001,7 +1014,7 @@ export function saveReaderPrefs(
     // balik lagi supaya VN tidak berubah jadi mode continuous.
     localStorage.setItem(
       READER_PREFS_STORAGE_KEY,
-      JSON.stringify({ ...prefs, vnDisplayStyle: 'card' })
+      JSON.stringify({ ...prefs, themeSyncVersion: 2, vnDisplayStyle: 'card' })
     );
     localStorage.setItem(READER_PREFS_UPDATED_AT_KEY, String(ts));
     return true;

@@ -597,8 +597,6 @@ function FlatEntryBody({
 
 export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
   lookup,
-  panelClassName,
-  mutedTextClass,
   isDark = true,
   popupPrefs = DEFAULT_DICT_POPUP_PREFS,
   autoAudio = false,
@@ -1338,11 +1336,13 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
   const watermarkSrc = popupPrefs.watermarkUrl.trim();
   const hasWatermark = popupPrefs.watermarkEnabled && watermarkSrc !== '';
   const bgAlpha =
-    tone === 'dark'
-      ? popupPrefs.opacityPercent >= 85
-        ? Math.max(0.94, Math.min(0.96, (popupPrefs.opacityPercent / 100) * 0.96))
-        : popupPrefs.opacityPercent / 100
+    popupPrefs.opacityPercent >= 85
+      ? Math.max(0.94, Math.min(0.96, (popupPrefs.opacityPercent / 100) * 0.96))
       : popupPrefs.opacityPercent / 100;
+  const watermarkOpacity =
+    tone === 'light'
+      ? Math.min(0.08, (popupPrefs.watermarkOpacityPercent / 100) * 0.25)
+      : popupPrefs.watermarkOpacityPercent / 100;
 
   return createPortal(
     <div
@@ -1366,7 +1366,7 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
           '--pd-bg-alpha': bgAlpha,
         } as React.CSSProperties
       }
-      className={`philia-dict-popup fixed z-[260] flex flex-col overflow-hidden ${panelClassName}`}
+      className="philia-dict-popup fixed z-[260] flex flex-col overflow-hidden rounded-2xl"
     >
       {(() => {
         const safeCss = sanitizeCustomCss(popupPrefs.customCss);
@@ -1390,7 +1390,8 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
           style={{
             width: popupPrefs.watermarkSizePx,
             height: popupPrefs.watermarkSizePx,
-            opacity: popupPrefs.watermarkOpacityPercent / 100,
+            opacity: watermarkOpacity,
+            filter: tone === 'light' ? 'saturate(0.85)' : undefined,
           }}
         />
       )}
@@ -1408,7 +1409,7 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
               {topEntry?.dictTitle || 'Kamus Lookup'}
             </span>
             {isPreview && (
-              <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-sky-500/20 text-sky-300 border border-sky-400/35 shrink-0">
+              <span className="philia-dict-preview-badge">
                 Preview Live
               </span>
             )}
@@ -1540,7 +1541,7 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
       <div className="philia-dict-scroll flex-1 min-h-0 overflow-y-auto">
         {lookup.result.entries.length === 0 ? (
           <div className="philia-dict-empty">
-            <p className={mutedTextClass}>
+            <p>
               Tidak ditemukan entri untuk 「<strong>{lookup.result.queryText}</strong>」 di kamus yang terpasang.
             </p>
             <div className="flex items-center justify-center gap-2">
@@ -1665,7 +1666,7 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
       {topEntry && (
         <div className="philia-dict-foot shrink-0">
           <div className="philia-dict-status-group">
-            <span className={`philia-dict-foot-label ${mutedTextClass}`}>
+            <span className="philia-dict-foot-label">
               Tandai
             </span>
             {STATUS_ACTIONS.map((btn) => (

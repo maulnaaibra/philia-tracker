@@ -3914,33 +3914,63 @@ html[data-theme="dark"] .yatsu-search-input:focus {
 }
 
 .philia-dict-popup {
-  --pd-bg: #ffffff;
-  --pd-bg-rgb: 255, 255, 255;
-  --pd-bg-elev-rgb: 248, 250, 252;
-  --pd-bg-alpha: 1;
+  --pd-bg: #f8fbff;
+  --pd-bg-rgb: 248, 251, 255;
+  --pd-bg-elev-rgb: 255, 255, 255;
+  --pd-bg-alpha: 0.96;
   --pd-fs: 1;
   --pd-scale: 1;
-  --pd-bg-elev: #f8fafc;
-  --pd-bg-soft: rgba(15, 23, 42, 0.045);
-  --pd-bg-chip: rgba(15, 23, 42, 0.06);
-  --pd-border: rgba(15, 23, 42, 0.12);
-  --pd-border-soft: rgba(15, 23, 42, 0.08);
+  --pd-bg-elev: #ffffff;
+  --pd-bg-soft: #f1f5f9;
+  --pd-bg-chip: #f1f5f9;
+  --pd-border: #bae6fd;
+  --pd-border-soft: #cbd5e1;
   --pd-text: #0f172a;
   --pd-text-soft: #475569;
   --pd-text-faint: #64748b;
   --pd-accent: #0284c7;
-  --pd-accent-2: #38bdf8;
-  --pd-accent-soft: rgba(2, 132, 199, 0.1);
+  --pd-accent-2: #0ea5e9;
+  --pd-accent-soft: #e0f2fe;
+  --pd-info-bg: #e0f2fe;
+  --pd-info-border: #7dd3fc;
+  --pd-info-accent: #0ea5e9;
+  --pd-info-label: #0369a1;
+  --pd-note-bg: #f1f5f9;
+  --pd-note-border: #cbd5e1;
+  --pd-note-accent: #94a3b8;
+  --pd-example-bg: #f1f5f9;
+  --pd-example-border: #cbd5e1;
+  --pd-anki-bg: #e0f2fe;
+  --pd-anki-bg-hover: #bae6fd;
+  --pd-anki-border: #7dd3fc;
+  --pd-anki-fg: #0369a1;
+  --pd-anki-added-bg: #dcfce7;
+  --pd-anki-added-border: #86efac;
+  --pd-anki-added-fg: #047857;
+  --pd-anki-dup-bg: #fef3c7;
+  --pd-anki-dup-border: #fcd34d;
+  --pd-anki-dup-fg: #b45309;
+  --pd-anki-err-btn-bg: #ffe4e6;
+  --pd-anki-err-btn-border: #fda4af;
+  --pd-anki-err-btn-fg: #be123c;
+  --pd-anki-err-bg: #fef2f2;
+  --pd-anki-err-border: #fecaca;
+  --pd-anki-err-fg: #b91c1c;
+  --pd-jisho-bg: #0ea5e9;
+  --pd-jisho-fg: #ffffff;
+  --pd-preview-bg: #e0f2fe;
+  --pd-preview-border: #7dd3fc;
+  --pd-preview-fg: #0369a1;
   --pd-amber: #b45309;
-  --pd-amber-soft: rgba(245, 158, 11, 0.16);
+  --pd-amber-soft: #fef3c7;
   --pd-violet: #6d28d9;
-  --pd-violet-soft: rgba(139, 92, 246, 0.14);
+  --pd-violet-soft: #ede9fe;
   --pd-green: #047857;
-  --pd-green-soft: rgba(16, 185, 129, 0.14);
+  --pd-green-soft: #dcfce7;
   --pd-rose: #be123c;
-  --pd-rose-soft: rgba(244, 63, 94, 0.12);
-  --pd-shadow: 0 22px 60px -18px rgba(15, 23, 42, 0.32),
-    0 6px 18px -8px rgba(15, 23, 42, 0.18);
+  --pd-rose-soft: #ffe4e6;
+  --pd-shadow: 0 20px 50px -16px rgba(15, 23, 42, 0.22),
+    0 4px 14px -6px rgba(2, 132, 199, 0.14);
   border-radius: 16px;
   border: 1px solid var(--pd-border) !important;
   background: rgba(var(--pd-bg-rgb), var(--pd-bg-alpha)) !important;
@@ -3955,6 +3985,7 @@ html[data-theme="dark"] .yatsu-search-input:focus {
   --pd-bg: #0a1424;
   --pd-bg-rgb: 10, 20, 36;
   --pd-bg-elev-rgb: 14, 26, 46;
+  --pd-bg-alpha: 0.95;
   --pd-bg-elev: #0e1a2e;
   --pd-bg-soft: rgba(255, 255, 255, 0.045);
   --pd-bg-chip: rgba(255, 255, 255, 0.075);
@@ -3966,6 +3997,36 @@ html[data-theme="dark"] .yatsu-search-input:focus {
   --pd-accent: #38bdf8;
   --pd-accent-2: #7dd3fc;
   --pd-accent-soft: rgba(56, 189, 248, 0.14);
+  --pd-info-bg: rgba(56, 189, 248, 0.14);
+  --pd-info-border: rgba(56, 189, 248, 0.28);
+  --pd-info-accent: #38bdf8;
+  --pd-info-label: #38bdf8;
+  --pd-note-bg: rgba(255, 255, 255, 0.045);
+  --pd-note-border: rgba(148, 163, 184, 0.16);
+  --pd-note-accent: rgba(148, 163, 184, 0.35);
+  --pd-example-bg: rgba(255, 255, 255, 0.045);
+  --pd-example-border: rgba(148, 163, 184, 0.14);
+  --pd-anki-bg: rgba(56, 189, 248, 0.16);
+  --pd-anki-bg-hover: rgba(56, 189, 248, 0.28);
+  --pd-anki-border: rgba(56, 189, 248, 0.42);
+  --pd-anki-fg: #38bdf8;
+  --pd-anki-added-bg: rgba(16, 185, 129, 0.2);
+  --pd-anki-added-border: rgba(52, 211, 153, 0.55);
+  --pd-anki-added-fg: #6ee7b7;
+  --pd-anki-dup-bg: rgba(245, 158, 11, 0.16);
+  --pd-anki-dup-border: rgba(251, 191, 36, 0.5);
+  --pd-anki-dup-fg: #fbbf24;
+  --pd-anki-err-btn-bg: rgba(239, 68, 68, 0.18);
+  --pd-anki-err-btn-border: rgba(248, 113, 113, 0.55);
+  --pd-anki-err-btn-fg: #fca5a5;
+  --pd-anki-err-bg: rgba(127, 29, 29, 0.45);
+  --pd-anki-err-border: rgba(248, 113, 113, 0.28);
+  --pd-anki-err-fg: #fecaca;
+  --pd-jisho-bg: #38bdf8;
+  --pd-jisho-fg: #06131f;
+  --pd-preview-bg: rgba(56, 189, 248, 0.18);
+  --pd-preview-border: rgba(56, 189, 248, 0.38);
+  --pd-preview-fg: #7dd3fc;
   --pd-amber: #fbbf24;
   --pd-amber-soft: rgba(245, 158, 11, 0.16);
   --pd-violet: #c4b5fd;
@@ -4065,6 +4126,23 @@ html[data-theme="dark"] .yatsu-search-input:focus {
   background: rgba(var(--pd-bg-elev-rgb), 0.88);
 }
 
+.philia-dict-popup[data-tone='light'][data-has-watermark='true'] .philia-dict-entry {
+  background: rgba(var(--pd-bg-elev-rgb), 0.94);
+}
+
+.philia-dict-popup .philia-dict-preview-badge {
+  padding: 2px 6px;
+  border-radius: 999px;
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  background: var(--pd-preview-bg);
+  color: var(--pd-preview-fg);
+  border: 1px solid var(--pd-preview-border);
+  flex-shrink: 0;
+}
+
 .philia-dict-popup[data-has-watermark='true'] .philia-dict-foot {
   background: rgba(var(--pd-bg-elev-rgb), 0.96);
 }
@@ -4143,9 +4221,9 @@ html[data-theme="dark"] .yatsu-search-input:focus {
   height: calc(30px * var(--pd-scale, 1));
   padding: 0 calc(8px * var(--pd-scale, 1));
   border-radius: 9px;
-  border: 1px solid rgba(56, 189, 248, 0.42);
-  background: rgba(56, 189, 248, 0.16);
-  color: var(--pd-accent);
+  border: 1px solid var(--pd-anki-border);
+  background: var(--pd-anki-bg);
+  color: var(--pd-anki-fg);
   font-size: calc(10.5px * var(--pd-fs));
   font-weight: 800;
   white-space: nowrap;
@@ -4155,7 +4233,7 @@ html[data-theme="dark"] .yatsu-search-input:focus {
 }
 
 .philia-dict-popup .philia-dict-anki-btn:hover {
-  background: rgba(56, 189, 248, 0.28);
+  background: var(--pd-anki-bg-hover);
   border-color: var(--pd-accent);
 }
 
@@ -4165,21 +4243,21 @@ html[data-theme="dark"] .yatsu-search-input:focus {
 }
 
 .philia-dict-popup .philia-dict-anki-btn.is-added {
-  border-color: rgba(52, 211, 153, 0.55);
-  background: rgba(16, 185, 129, 0.2);
-  color: #6ee7b7;
+  border-color: var(--pd-anki-added-border);
+  background: var(--pd-anki-added-bg);
+  color: var(--pd-anki-added-fg);
 }
 
 .philia-dict-popup .philia-dict-anki-btn.is-duplicate {
-  border-color: rgba(251, 191, 36, 0.5);
-  background: rgba(245, 158, 11, 0.16);
-  color: #fbbf24;
+  border-color: var(--pd-anki-dup-border);
+  background: var(--pd-anki-dup-bg);
+  color: var(--pd-anki-dup-fg);
 }
 
 .philia-dict-popup .philia-dict-anki-btn.is-error {
-  border-color: rgba(248, 113, 113, 0.55);
-  background: rgba(239, 68, 68, 0.18);
-  color: #fca5a5;
+  border-color: var(--pd-anki-err-btn-border);
+  background: var(--pd-anki-err-btn-bg);
+  color: var(--pd-anki-err-btn-fg);
 }
 
 .philia-dict-popup .philia-dict-anki-btn.is-offline {
@@ -4196,9 +4274,9 @@ html[data-theme="dark"] .yatsu-search-input:focus {
   justify-content: space-between;
   gap: 8px;
   padding: 5px 12px;
-  border-bottom: 1px solid rgba(248, 113, 113, 0.28);
-  background: rgba(127, 29, 29, 0.45);
-  color: #fecaca;
+  border-bottom: 1px solid var(--pd-anki-err-border);
+  background: var(--pd-anki-err-bg);
+  color: var(--pd-anki-err-fg);
   font-size: calc(10.5px * var(--pd-fs));
   line-height: 1.3;
 }
@@ -4561,20 +4639,22 @@ html[data-theme="dark"] .yatsu-search-input:focus {
 .philia-dict-popup .philia-dict-note {
   padding: 7px 9px;
   border-radius: 10px;
-  background: var(--pd-bg-soft);
-  border-left: 2px solid var(--pd-border);
+  background: var(--pd-note-bg);
+  border: 1px solid var(--pd-note-border);
+  border-left: 3px solid var(--pd-note-accent);
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
 
 .philia-dict-popup .philia-dict-note.is-info {
-  background: var(--pd-accent-soft);
-  border-left-color: var(--pd-accent);
+  background: var(--pd-info-bg);
+  border: 1px solid var(--pd-info-border);
+  border-left: 3px solid var(--pd-info-accent);
 }
 
 .philia-dict-popup .philia-dict-note.is-info .philia-dict-section-label {
-  color: var(--pd-accent);
+  color: var(--pd-info-label);
 }
 
 .philia-dict-popup .philia-dict-note p {
@@ -4591,8 +4671,8 @@ html[data-theme="dark"] .yatsu-search-input:focus {
 .philia-dict-popup .philia-dict-example {
   padding: 7px 9px;
   border-radius: 10px;
-  background: var(--pd-bg-soft);
-  border: 1px solid var(--pd-border-soft);
+  background: var(--pd-example-bg);
+  border: 1px solid var(--pd-example-border);
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -4669,6 +4749,7 @@ html[data-theme="dark"] .yatsu-search-input:focus {
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
+  color: var(--pd-text-faint);
   margin-right: 2px;
   white-space: nowrap;
   flex-shrink: 0;
@@ -4680,8 +4761,8 @@ html[data-theme="dark"] .yatsu-search-input:focus {
   gap: 4px;
   padding: calc(4px * var(--pd-scale, 1)) calc(9px * var(--pd-scale, 1));
   border-radius: 9px;
-  background: var(--pd-accent);
-  color: #06131f;
+  background: var(--pd-jisho-bg);
+  color: var(--pd-jisho-fg);
   font-size: calc(11px * var(--pd-fs));
   font-weight: 800;
   text-decoration: none;
