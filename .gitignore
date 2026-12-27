@@ -36,3 +36,4 @@ supabase/.temp/
 .tmp-clone/
 playwright-report/
 test-results/
+_ref/

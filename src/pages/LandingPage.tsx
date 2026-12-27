@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
-  BookOpen,
   Compass,
   Flame,
   Lock,
@@ -12,9 +11,7 @@ import {
   Menu,
   Phone,
   Settings,
-  Trophy,
   User as UserIcon,
-  Users,
   X,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -39,7 +36,8 @@ import { useCatalog } from '../lib/catalogLoader';
 import { GoogleSignInButton } from '../components/GoogleSignInButton';
 import { DiscordSignInButton } from '../components/DiscordSignInButton';
 import { MediaCover } from '../components/MediaCover';
-import { UserAvatar } from '../components/UserAvatar';
+import { ImmersionCommunitySection } from '../components/landing/ImmersionCommunitySection';
+import '../components/landing/ImmersionLandingSections.css';
 import { useAuth } from '../context/AuthContext';
 import { PhiliaLogo } from '../components/PhiliaLogo';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
@@ -110,27 +108,6 @@ function pickLandingPreview(
   return picked;
 }
 
-function TickValue({ value }: { value: string }) {
-  const spanRef = useRef<HTMLSpanElement>(null);
-  const prevRef = useRef(value);
-
-  useEffect(() => {
-    if (prevRef.current === value) return;
-    prevRef.current = value;
-    const el = spanRef.current;
-    if (!el) return;
-    el.classList.remove('editorial-num-tick');
-    void el.offsetWidth;
-    el.classList.add('editorial-num-tick');
-  }, [value]);
-
-  return (
-    <span ref={spanRef} className="inline-block">
-      {value}
-    </span>
-  );
-}
-
 export const LandingPage: React.FC = () => {
   const { t } = useI18n();
   const { user, signOut } = useAuth();
@@ -146,46 +123,19 @@ export const LandingPage: React.FC = () => {
   const [catalogSwapping, setCatalogSwapping] = useState(false);
 
   const catalogSectionRef = useRef<HTMLElement>(null);
-  const activityCardRef = useRef<HTMLDivElement>(null);
-  const leaderboardRowElsRef = useRef<Map<string, HTMLAnchorElement>>(new Map());
   const previewCardElsRef = useRef<Map<string, HTMLDivElement>>(new Map());
   const catalogSlotElsRef = useRef<Map<number, HTMLElement>>(new Map());
 
   const [catalogInView, setCatalogInView] = useState(false);
-  const [revealedLeaderboardRows, setRevealedLeaderboardRows] = useState<
-    Record<string, number>
-  >({});
   const [revealedPreviewCards, setRevealedPreviewCards] = useState<
     Record<string, number>
   >({});
   const [revealedCatalogSlots, setRevealedCatalogSlots] = useState<
     Record<number, number>
   >({});
-  const [activityRevealed, setActivityRevealed] = useState(false);
 
   useEffect(() => {
     const cleanups: Array<() => void> = [];
-
-    const observeOnce = (
-      el: Element | null,
-      onEnter: () => void,
-      threshold = 0.14
-    ) => {
-      if (!el) return;
-      const io = new IntersectionObserver(
-        ([entry]) => {
-          if (entry?.isIntersecting) {
-            onEnter();
-            io.disconnect();
-          }
-        },
-        { threshold }
-      );
-      io.observe(el);
-      cleanups.push(() => io.disconnect());
-    };
-
-    observeOnce(activityCardRef.current, () => setActivityRevealed(true), 0.12);
 
     if (catalogSectionRef.current) {
       const catIo = new IntersectionObserver(
@@ -314,50 +264,6 @@ export const LandingPage: React.FC = () => {
   const [leaderboard, setLeaderboard] = useState<CommunityLearner[]>([]);
   const [activityFeed, setActivityFeed] = useState<CommunityFeedItem[]>([]);
   const [loadingCommunity, setLoadingCommunity] = useState(true);
-
-  useEffect(() => {
-    if (leaderboard.length === 0) return;
-
-    const reduced = Boolean(
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    );
-    if (reduced) {
-      const all: Record<string, number> = {};
-      for (const member of leaderboard) all[member.id] = 0;
-      setRevealedLeaderboardRows(all);
-      return;
-    }
-
-    const io = new IntersectionObserver(
-      (entries) => {
-        const visibleEntries = entries
-          .filter((entry) => entry.isIntersecting)
-          .sort(
-            (a, b) =>
-              Number(a.target.getAttribute('data-lb-idx') || 0) -
-              Number(b.target.getAttribute('data-lb-idx') || 0)
-          );
-        if (visibleEntries.length === 0) return;
-
-        const updates: Record<string, number> = {};
-        visibleEntries.forEach((entry, batchIdx) => {
-          const id = entry.target.getAttribute('data-lb-id');
-          if (id) {
-            updates[id] = batchIdx * 40;
-          }
-          io.unobserve(entry.target);
-        });
-
-        if (Object.keys(updates).length > 0) {
-          setRevealedLeaderboardRows((prev) => ({ ...prev, ...updates }));
-        }
-      },
-      { threshold: 0.15, rootMargin: '0px 0px -8% 0px' }
-    );
-
-    leaderboardRowElsRef.current.forEach((el) => io.observe(el));
-    return () => io.disconnect();
-  }, [leaderboard]);
 
   useEffect(() => {
     let active = true;
@@ -896,390 +802,133 @@ export const LandingPage: React.FC = () => {
           title={t('landing.sectionCalculator')}
           onApplyGoal={handleApplyCalculatorGoal}
         />
-
-        {/* Display-Only 6-Card Catalog Showcase (Rhythmic Deck Swap) */}
-        <section id="katalog" ref={catalogSectionRef} className="space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-            <div className="space-y-1.5">
-              <div className="inline-flex items-center gap-1.5 text-xs font-bold text-sky-400">
-                <Compass className="w-3.5 h-3.5" />
-                PREVIEW KATALOG MEDIA
-              </div>
-              <h2 className="text-2xl sm:text-3xl font-bold text-white">
-                {t('landing.sectionCatalog', { count: CATALOG_TOTAL.toLocaleString('id-ID') })}
-              </h2>
-              <p className="text-sm font-medium text-slate-400">
-                Berikut 6 contoh acak (berganti tiap 5 detik) dari Novel, Anime, Manga,
-                Visual Novel, Drama TV hingga Podcast. Masuk ke akun untuk
-                mencari, membaca dengan Philia, dan mencatat progres.
-              </p>
-            </div>
-            <span className="self-start sm:self-auto px-3 py-1 rounded-full bg-white/[0.04] border border-white/10 text-[11px] font-semibold text-slate-300 inline-flex items-center gap-1.5 shrink-0">
-              <Lock className="w-3 h-3 text-sky-400" />
-              Hanya Tampilan Preview (6 acak)
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-5">
-            {catalogPreview.map((item, previewIndex) => {
-              const slotDelay = revealedCatalogSlots[previewIndex];
-              const slotRevealed = slotDelay !== undefined;
-              const isDeckSwap = catalogCycle > 0 || catalogSwapping;
-              return (
-                <article
-                  key={`${catalogCycle}-${item.id}`}
-                  ref={(el) => {
-                    if (el) catalogSlotElsRef.current.set(previewIndex, el);
-                    else catalogSlotElsRef.current.delete(previewIndex);
-                  }}
-                  data-cat-slot={previewIndex}
-                  style={
-                    isDeckSwap
-                      ? {
-                          animationDelay: catalogSwapping
-                            ? '0ms'
-                            : `${previewIndex * 45}ms`,
-                          transitionDelay: catalogSwapping
-                            ? `${previewIndex * 30}ms`
-                            : '0ms',
-                        }
-                      : {
-                          transitionDelay: slotRevealed ? `${slotDelay}ms` : '0ms',
-                        }
-                  }
-                  aria-label={`Preview ${item.title}`}
-                  className={`min-w-0 overflow-hidden py-2 flex items-start gap-3.5 select-none pointer-events-none cursor-default will-change-[transform,opacity] ${
-                    catalogSwapping
-                      ? 'landing-preview-card-out'
-                      : isDeckSwap
-                        ? 'landing-preview-card'
-                        : `transition-[transform,opacity] duration-[460ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:opacity-100 motion-reduce:translate-x-0 motion-reduce:translate-y-0 motion-reduce:transition-none ${
-                            slotRevealed
-                              ? 'opacity-100 translate-x-0 translate-y-0'
-                              : 'opacity-0 -translate-x-[10px] translate-y-[10px]'
-                          }`
-                  }`}
-                >
-                  <MediaCover
-                    title={item.title}
-                    category={item.category}
-                    coverImage={item.coverImage}
-                    className="w-20 h-28 rounded-xl shrink-0"
-                  />
-                  <div className="min-w-0 flex-1 overflow-hidden flex flex-col gap-1.5">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="px-2 py-0.5 rounded-md bg-sky-500/15 border border-sky-400/30 text-[10px] font-bold text-sky-300">
-                        {item.section}
-                      </span>
-                      <span className="px-2 py-0.5 rounded-md bg-[#0b1623] border border-sky-400/15 text-[10px] font-semibold text-slate-300">
-                        {item.difficultyTier}
-                      </span>
-                    </div>
-
-                    <h3 className="text-sm font-bold text-white leading-snug line-clamp-2">
-                      {item.title}
-                    </h3>
-
-                    {item.romajiTitle && (
-                      <p className="text-[11px] font-medium text-slate-400 truncate">
-                        {item.romajiTitle}
-                      </p>
-                    )}
-
-                    <p className="text-xs text-slate-400 leading-relaxed line-clamp-2">
-                      {item.description}
-                    </p>
-
-                    <div className="pt-1 flex items-center gap-1 text-[11px] font-semibold text-slate-500">
-                      <Lock className="w-3 h-3 shrink-0" />
-                      <span>Tampilan preview</span>
-                    </div>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-
-          <div className="pt-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-            <div className="space-y-1">
-              <div className="text-sm font-bold text-white tabular-nums">
-                Ingin membuka seluruh {CATALOG_TOTAL.toLocaleString('id-ID')}+ katalog &amp; Reader Novel Philia?
-              </div>
-              <p className="text-xs font-medium text-slate-400">
-                Pencarian penuh, filter JLPT, simpan ke Daftar Saya, dan tombol
-                baca langsung tersedia eksklusif di dalam Dashboard setelah login.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={handleOpenCatalog}
-              className="rounded-full bg-sky-500 hover:bg-sky-400 text-[#06131f] px-5 py-2.5 text-xs font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors"
-            >
-              <span>
-                {isCloudLoggedIn
-                  ? 'Buka Katalog di Dashboard'
-                  : 'Masuk untuk Buka Katalog Lengkap'}
-              </span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
-          </div>
-        </section>
-
-        {/* Peringkat & Aktivitas Komunitas */}
-        <section id="komunitas" className="space-y-6">
-          <div className="space-y-1.5">
-            <div className="inline-flex items-center gap-1.5 text-xs font-bold text-sky-400">
-              <Users className="w-3.5 h-3.5" />
-              BELAJAR BERSAMA KOMUNITAS
-            </div>
-            <h2 className="text-2xl sm:text-3xl font-bold text-white">
-              {t('landing.sectionCommunity')}
-            </h2>
-            <p className="text-sm font-medium text-slate-400">
-              Pantau progres konsistensi mingguan dan bergabunglah dengan
-              pelajar immersion lainnya.
-            </p>
-          </div>
-
-          <div className="grid lg:grid-cols-12 gap-10 lg:gap-12">
-            <div className="lg:col-span-7 min-w-0 space-y-3">
-              <div className="flex items-center justify-between gap-2 pb-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <Trophy className="w-4 h-4 text-sky-400 shrink-0" />
-                  <h3 className="font-bold text-white text-sm truncate">
-                    {t('landing.topLearners')}
-                  </h3>
-                </div>
-                <span className="text-[11px] font-medium text-slate-400 shrink-0">
-                  Total Jam &amp; Streak
-                </span>
-              </div>
-
-              {loadingCommunity && leaderboard.length === 0 ? (
-                <div className="space-y-2.5">
-                  {[1, 2, 3].map((i) => (
-                    <div
-                      key={i}
-                      className="h-14 rounded-xl bg-white/[0.06] animate-pulse"
-                    />
-                  ))}
-                </div>
-              ) : leaderboard.length === 0 ? (
-                <div className="py-6 text-center text-xs text-slate-400">
-                  Belum ada pelajar publik tercatat. Daftar atau masuk untuk
-                  menampilkan progresmu di peringkat komunitas.
-                </div>
-              ) : (
-                <div className="space-y-1">
-                  {leaderboard.map((member, idx) => {
-                    const isCurrentUser = Boolean(user?.id && user.id === member.id);
-                    const isTopOne = idx === 0;
-                    const rowDelay = revealedLeaderboardRows[member.id];
-                    const isRevealed = rowDelay !== undefined;
-                    return (
-                      <Link
-                        key={member.id}
-                        ref={(el) => {
-                          if (el) {
-                            leaderboardRowElsRef.current.set(member.id, el);
-                          } else {
-                            leaderboardRowElsRef.current.delete(member.id);
-                          }
-                        }}
-                        data-lb-id={member.id}
-                        data-lb-idx={idx}
-                        to={`/u/${encodeURIComponent(member.username || member.id)}`}
-                        style={{
-                          transitionDelay: isRevealed ? `${rowDelay}ms` : '0ms',
-                        }}
-                        className={`py-2.5 px-2.5 rounded-lg flex items-center justify-between gap-2.5 sm:gap-3 transition-[transform,opacity,background-color] duration-[340ms] ease-[cubic-bezier(0.19,1,0.22,1)] motion-reduce:opacity-100 motion-reduce:translate-x-0 motion-reduce:translate-y-0 motion-reduce:transition-none overflow-hidden focus-visible:outline-none focus-visible:bg-sky-500/15 ${
-                          isRevealed
-                            ? 'opacity-100 translate-x-0 translate-y-0'
-                            : 'opacity-0 -translate-x-[14px] translate-y-[6px]'
-                        } ${
-                          isCurrentUser
-                            ? 'bg-sky-500/12 rounded-lg'
-                            : isTopOne
-                              ? 'bg-sky-500/[0.07] rounded-lg hover:bg-sky-500/12'
-                              : 'hover:bg-white/[0.04]'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1 overflow-hidden">
-                          <span
-                            className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold tabular-nums shrink-0 ${
-                              idx === 0
-                                ? 'bg-sky-400 text-[#07111c]'
-                                : idx <= 2
-                                  ? 'bg-sky-500/20 text-sky-200 border border-sky-400/35'
-                                  : 'bg-white/[0.08] text-slate-300'
-                            }`}
-                          >
-                            #{idx + 1}
-                          </span>
-                          <UserAvatar
-                            name={member.name}
-                            avatarUrl={member.avatarUrl}
-                            sizeClass="w-9 h-9 sm:w-10 sm:h-10 shrink-0"
-                          />
-                          <div className="min-w-0 flex-1 overflow-hidden">
-                            <div className="font-semibold text-sm text-white flex items-center gap-1.5 min-w-0">
-                              <span className="truncate">{member.name}</span>
-                              {member.stageCode && (
-                                <span className="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-400/35 text-[10px] font-bold tabular-nums text-sky-300 shrink-0">
-                                  {member.stageCode}
-                                </span>
-                              )}
-                            </div>
-                            <div className="text-[11px] font-medium text-slate-400 truncate">
-                              @{member.username || 'learner'} • {member.rankTitle} •{' '}
-                              {member.favoriteMedia}
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="shrink-0 text-right pl-1">
-                          <div className="text-xs sm:text-sm font-bold tabular-nums text-white whitespace-nowrap">
-                            <TickValue value={`${member.totalHours.toLocaleString('id-ID')} j`} />
-                          </div>
-                          <div className="text-[11px] font-semibold tabular-nums text-sky-300 inline-flex items-center justify-end gap-1 whitespace-nowrap">
-                            <Flame className="w-3 h-3 text-sky-400 shrink-0" />
-                            <TickValue value={`${member.streak}h`} />
-                          </div>
-                        </div>
-                      </Link>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-
-            <div className="lg:col-span-5 flex flex-col gap-6 min-w-0 lg:pl-6">
-              <div
-                ref={activityCardRef}
-                className="space-y-3 flex-1 min-w-0"
-              >
-                <div className="flex items-center gap-2 pb-2">
-                  <BookOpen className="w-4 h-4 text-sky-400 shrink-0" />
-                  <h3 className="font-bold text-white text-sm">
-                    {t('landing.recentActivity')}
-                  </h3>
-                </div>
-
-                {loadingCommunity && activityFeed.length === 0 ? (
-                  <div className="space-y-2.5">
-                    {[1, 2, 3].map((i) => (
-                      <div
-                        key={i}
-                        className="h-14 rounded-xl bg-white/[0.06] animate-pulse"
-                      />
-                    ))}
-                  </div>
-                ) : activityFeed.length === 0 ? (
-                  <div className="py-5 text-center text-xs text-slate-400">
-                    Belum ada catatan sesi terbaru dari komunitas.
-                  </div>
-                ) : (
-                  <div className="space-y-1.5">
-                    {activityFeed.map((item, idx) => (
-                      <div
-                        key={item.id}
-                        style={{
-                          transitionDelay: activityRevealed ? `${idx * 45}ms` : '0ms',
-                        }}
-                        className={`group py-2.5 px-1 rounded-lg hover:bg-white/[0.03] flex items-start gap-3 transition-[transform,opacity,background-color] duration-[420ms] ease-[cubic-bezier(0.19,1,0.22,1)] motion-reduce:transition-none overflow-hidden ${
-                          activityRevealed
-                            ? 'opacity-100 translate-y-0'
-                            : 'opacity-0 translate-y-3'
-                        }`}
-                      >
-                        <div className="relative w-11 h-12 rounded-lg shrink-0 overflow-hidden">
-                          <div className="w-full h-full transition-transform duration-300 ease-[cubic-bezier(0.19,1,0.22,1)] group-hover:scale-[1.03] motion-reduce:transition-none">
-                            <MediaCover
-                              title={item.title}
-                              category={item.category}
-                              source={item.sourceUrl ?? ''}
-                              className="w-11 h-12 rounded-lg shrink-0"
-                            />
-                          </div>
-                          <span
-                            aria-hidden="true"
-                            className="pointer-events-none absolute -inset-y-2 left-0 w-1/2 -translate-x-[160%] skew-x-[-20deg] opacity-0 bg-gradient-to-r from-transparent via-white/40 to-transparent transition-[transform,opacity] duration-500 ease-[cubic-bezier(0.19,1,0.22,1)] group-hover:translate-x-[280%] group-hover:opacity-100 motion-reduce:hidden"
-                          />
-                        </div>
-                        <div className="min-w-0 flex-1 overflow-hidden">
-                          <div className="flex items-center gap-1.5 mb-0.5 min-w-0">
-                            <UserAvatar
-                              name={item.userName}
-                              avatarUrl={item.avatarUrl}
-                              sizeClass="w-4 h-4 shrink-0"
-                              textSizeClass="text-[8px]"
-                              ringClass=""
-                            />
-                            <span className="text-[11px] font-bold text-white truncate">
-                              {item.userName}
-                            </span>
-                          </div>
-                          <div className="text-xs font-medium text-slate-300 leading-snug line-clamp-2 break-words">
-                            {item.action}{' '}
-                            <span className="font-bold text-sky-300 break-words">
-                              {item.title}
-                            </span>
-                          </div>
-                          <div className="text-[11px] font-medium tabular-nums text-slate-400 mt-0.5 truncate">
-                            +{item.minutes} mnt • {item.timeAgo}
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <div className="pt-4 space-y-3.5">
-                <h3 className="font-bold text-white text-sm">
-                  {t('landing.ctaQuestion')}
-                </h3>
-                <p className="text-xs font-medium text-slate-400 leading-relaxed">
-                  Buat akun gratis dengan Google atau email untuk menyimpan
-                  riwayat belajar, jam immersion, dan target harian di cloud.
-                </p>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Link
-                    to="/login?mode=signup"
-                    className="rounded-full bg-sky-500 hover:bg-sky-400 text-[#06131f] px-5 py-2.5 text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
-                  >
-                    Gabung &amp; Buat Akun Gratis
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </Link>
-                  <Link
-                    to="/login"
-                    className="px-4 py-2.5 rounded-full bg-white/[0.04] hover:bg-white/[0.1] border border-sky-400/25 text-xs font-bold text-white shrink-0 transition-colors"
-                  >
-                    Masuk
-                  </Link>
-                </div>
-
-                <div className="pt-2">
-                  <a
-                    href="https://discord.gg/9ZbwNtxe"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 text-[11px] font-bold text-sky-400 hover:text-sky-300 hover:underline"
-                  >
-                    <svg viewBox="0 0 24 24" className="w-3.5 h-3.5" aria-hidden="true">
-                      <path
-                        fill="currentColor"
-                        d="M20.317 4.369A19.79 19.79 0 0 0 15.432 3c-.21.375-.45.88-.63 1.283a18.27 18.27 0 0 0-5.601 0A12.8 12.8 0 0 0 8.57 3a19.74 19.74 0 0 0-4.886 1.369C.558 8.843-.25 13.2.154 17.492a19.9 19.9 0 0 0 6.019 3.045c.485-.66.918-1.362 1.29-2.1-.71-.267-1.388-.595-2.026-.983.17-.123.336-.252.496-.383 3.9 1.8 8.12 1.8 11.975 0 .162.132.328.26.497.383-.638.388-1.318.716-2.03.985.372.737.804 1.44 1.29 2.1a19.87 19.87 0 0 0 6.023-3.045c.474-4.984-.812-9.307-3.364-13.125ZM8.02 14.89c-1.18 0-2.15-1.085-2.15-2.42 0-1.334.95-2.42 2.15-2.42 1.21 0 2.17 1.095 2.15 2.42 0 1.335-.95 2.42-2.15 2.42Zm7.96 0c-1.18 0-2.15-1.085-2.15-2.42 0-1.334.95-2.42 2.15-2.42 1.21 0 2.17 1.095 2.15 2.42 0 1.335-.94 2.42-2.15 2.42Z"
-                      />
-                    </svg>
-                    {t('landing.discord')}
-                  </a>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
         </div>
+
+        {/* Target 1: Warm Editorial Washi Catalog Showcase (6-item 5s rotation) */}
+        <section id="katalog" ref={catalogSectionRef} className="im-catalog-band">
+          <div className="im-cat-inner">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+              <div className="space-y-2.5">
+                <div className="im-eyebrow inline-flex items-center gap-1.5">
+                  <Compass className="w-3.5 h-3.5" />
+                  <span>Preview katalog media</span>
+                </div>
+                <h2 className="im-h2">
+                  Cuplikan <em>{CATALOG_TOTAL.toLocaleString('id-ID')}+</em> Katalog Media Immersion
+                </h2>
+                <p className="im-lead">
+                  Berikut 6 contoh acak (berganti tiap 5 detik) dari Novel, Anime, Manga,
+                  Visual Novel, Drama TV hingga Podcast. Masuk ke akun untuk mencari,
+                  membaca dengan Philia, dan mencatat progres.
+                </p>
+              </div>
+              <span className="im-preview-note self-start sm:self-auto shrink-0">
+                <Lock className="w-3 h-3 shrink-0" />
+                <span>Hanya Tampilan Preview (6 acak)</span>
+              </span>
+            </div>
+
+            <div className="im-cat-grid">
+              {catalogPreview.map((item, previewIndex) => {
+                const slotDelay = revealedCatalogSlots[previewIndex];
+                const slotRevealed = slotDelay !== undefined;
+                const isDeckSwap = catalogCycle > 0 || catalogSwapping;
+                return (
+                  <article
+                    key={`${catalogCycle}-${item.id}`}
+                    ref={(el) => {
+                      if (el) catalogSlotElsRef.current.set(previewIndex, el);
+                      else catalogSlotElsRef.current.delete(previewIndex);
+                    }}
+                    data-cat-slot={previewIndex}
+                    style={
+                      isDeckSwap
+                        ? {
+                            animationDelay: catalogSwapping
+                              ? '0ms'
+                              : `${previewIndex * 45}ms`,
+                          }
+                        : {
+                            transitionDelay: slotRevealed ? `${slotDelay}ms` : '0ms',
+                          }
+                    }
+                    aria-label={`Preview ${item.title}`}
+                    className={`im-cat-card ${
+                      catalogSwapping
+                        ? 'im-cat-card-out'
+                        : isDeckSwap
+                          ? 'im-cat-card-in'
+                          : `transition-[transform,opacity] duration-[460ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:opacity-100 motion-reduce:translate-y-0 motion-reduce:transition-none ${
+                              slotRevealed
+                                ? 'opacity-100 translate-y-0'
+                                : 'opacity-0 translate-y-4'
+                            }`
+                    }`}
+                  >
+                    <div className="im-cat-cover">
+                      <MediaCover
+                        title={item.title}
+                        category={item.category}
+                        coverImage={item.coverImage}
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                    <div className="min-w-0 flex-1 flex flex-col gap-1">
+                      <div className="im-cat-meta">
+                        {item.section} · {item.difficultyTier}
+                      </div>
+                      <h3 className="im-cat-title">{item.title}</h3>
+                      {item.romajiTitle && (
+                        <p className="im-cat-romaji">{item.romajiTitle}</p>
+                      )}
+                      <p className="im-cat-desc">{item.description}</p>
+                      <div className="im-cat-lock">
+                        <Lock className="w-3 h-3 shrink-0" />
+                        <span>Tampilan preview</span>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+
+            <div className="im-cat-cta">
+              <div>
+                <div className="im-cat-cta-title">
+                  Ingin membuka seluruh {CATALOG_TOTAL.toLocaleString('id-ID')}+ katalog &amp; Reader Novel Philia?
+                </div>
+                <p className="im-cat-cta-sub">
+                  Pencarian penuh, filter JLPT, simpan ke Daftar Saya, dan tombol baca langsung tersedia eksklusif di dalam Dashboard setelah login.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleOpenCatalog}
+                className="im-btn-acc"
+              >
+                <span>
+                  {isCloudLoggedIn
+                    ? 'Buka Katalog di Dashboard'
+                    : 'Masuk untuk Buka Katalog Lengkap'}
+                </span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        </section>
+
+        {/* Target 2: Deep Ocean Night Peringkat & Aktivitas Pelajar */}
+        <ImmersionCommunitySection
+          leaderboard={leaderboard}
+          activityFeed={activityFeed}
+          loadingCommunity={loadingCommunity}
+          currentUserId={user?.id}
+          sectionTitle={t('landing.sectionCommunity')}
+          topLearnersLabel={t('landing.topLearners')}
+          recentActivityLabel={t('landing.recentActivity')}
+          ctaQuestion={t('landing.ctaQuestion')}
+          discordLabel={t('landing.discord')}
+        />
       </main>
 
       {/* 6. Dark Navy Final CTA + Philia Tracker Footer */}
