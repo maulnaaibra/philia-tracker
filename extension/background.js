@@ -147,6 +147,7 @@ async function ensureStorageLoaded() {
       'philia_live_session',
       'philia_pending_logs',
       'philia_pending_episodes',
+      READER_PRESENCE_STORAGE_KEY,
     ]);
     if (res.philia_settings && typeof res.philia_settings === 'object') {
       settings = { ...DEFAULT_SETTINGS, ...res.philia_settings };
@@ -159,6 +160,13 @@ async function ensureStorageLoaded() {
     }
     if (Array.isArray(res.philia_pending_episodes)) {
       pendingEpisodeMarks = res.philia_pending_episodes;
+    }
+    const storedPresence = res[READER_PRESENCE_STORAGE_KEY];
+    if (storedPresence && typeof storedPresence === 'object') {
+      readerPresence = sanitizeReaderPresence(
+        storedPresence,
+        typeof storedPresence.tabId === 'number' ? storedPresence.tabId : null
+      );
     }
   } catch {
     // ignore storage errors

@@ -1,9 +1,9 @@
 {
-  "$schema": "https://schemas.premid.app/metadata/1.13",
+  "$schema": "https://schemas.premid.app/metadata/1.17",
   "apiVersion": 1,
   "author": {
     "name": "Philia Tracker",
-    "id": "0"
+    "id": "1577000048607105204"
   },
   "service": "Philia Reader",
   "description": {
@@ -14,7 +14,8 @@
     "philiatracker.my.id",
     "www.philiatracker.my.id"
   ],
-  "version": "1.0.0",
+  "regExp": "^https?[:][/][/](www[.])?philiatracker[.]my[.]id([/?#]|$)",
+  "version": "1.0.1",
   "logo": "https://philiatracker.my.id/philia-reader-logo.png",
   "thumbnail": "https://philiatracker.my.id/philia-reader-logo.png",
   "color": "#38BDF8",

@@ -8,47 +8,84 @@ interface PhiliaPresenceMetadata {
   coverUrl?: string;
 }
 
-declare global {
-  interface Window {
-    __PHILIA_PRESENCE__?: PhiliaPresenceMetadata;
-  }
-}
-
 const DEFAULT_LOGO = 'https://philiatracker.my.id/philia-reader-logo.png';
+const BRIDGE_ELEMENT_ID = 'philia-presence-bridge';
+const LOG_PREFIX = '[Philia Reader Presence]';
 
 const presence = new Presence({
   clientId: '1577000048607105204',
 });
 
-function readPhiliaPresence(): PhiliaPresenceMetadata | null {
-  try {
-    const direct = window.__PHILIA_PRESENCE__;
-    if (direct && typeof direct === 'object') {
-      return direct;
-    }
-  } catch {
-    // ignore cross-world read error
-  }
+let lastLoggedSignature = '';
 
+function parsePresenceJson(raw: string | null): PhiliaPresenceMetadata | null {
+  if (!raw) return null;
   try {
-    const el = document.getElementById('philia-presence-bridge');
-    const raw = el?.getAttribute('data-philia-presence');
-    if (raw) {
-      const parsed = JSON.parse(raw) as PhiliaPresenceMetadata;
-      if (parsed && typeof parsed === 'object') {
-        return parsed;
-      }
+    const parsed = JSON.parse(raw) as unknown;
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return parsed as PhiliaPresenceMetadata;
     }
   } catch {
     // ignore malformed metadata JSON
   }
-
   return null;
 }
 
+function readPhiliaPresence(): {
+  data: PhiliaPresenceMetadata | null;
+  source: 'dom' | 'window' | 'none';
+} {
+  // 1) DOM bridge first: it is shared between the page and the isolated world
+  // used by PreMiD's content script, so window.__PHILIA_PRESENCE__ is not
+  // always visible there.
+  try {
+    const el = document.getElementById(BRIDGE_ELEMENT_ID);
+    const fromDom = parsePresenceJson(
+      el?.getAttribute('data-philia-presence') ?? null
+    );
+    if (fromDom) return { data: fromDom, source: 'dom' };
+  } catch {
+    // ignore DOM read errors
+  }
+
+  // 2) Fallback: page global, when the presence runs in the main world.
+  try {
+    const direct = (
+      window as unknown as { __PHILIA_PRESENCE__?: unknown }
+    ).__PHILIA_PRESENCE__;
+    if (direct && typeof direct === 'object' && !Array.isArray(direct)) {
+      return { data: direct as PhiliaPresenceMetadata, source: 'window' };
+    }
+  } catch {
+    // ignore cross-world read errors
+  }
+
+  return { data: null, source: 'none' };
+}
+
+function normalizeCoverUrl(raw?: string): string {
+  if (typeof raw !== 'string') return DEFAULT_LOGO;
+  const trimmed = raw.trim();
+  if (!trimmed || !/^https:\/\//i.test(trimmed)) return DEFAULT_LOGO;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:' || !parsed.hostname) return DEFAULT_LOGO;
+    return trimmed;
+  } catch {
+    return DEFAULT_LOGO;
+  }
+}
+
 presence.on('UpdateData', async () => {
-  const data = readPhiliaPresence();
+  const { data, source } = readPhiliaPresence();
+
   if (!data || data.active !== true) {
+    const reason = data ? 'active=false' : 'no-data';
+    const clearSignature = `clear:${reason}`;
+    if (clearSignature !== lastLoggedSignature) {
+      lastLoggedSignature = clearSignature;
+      console.debug(`${LOG_PREFIX} clearActivity (${reason})`);
+    }
     presence.clearActivity();
     return;
   }
@@ -56,7 +93,9 @@ presence.on('UpdateData', async () => {
   const isReading = data.state !== 'paused';
   const statusLabel = isReading ? 'Reading' : 'Paused';
   const chapter =
-    typeof data.chapter === 'number' && Number.isFinite(data.chapter) && data.chapter > 0
+    typeof data.chapter === 'number' &&
+    Number.isFinite(data.chapter) &&
+    data.chapter > 0
       ? Math.floor(data.chapter)
       : 0;
   const totalChapters =
@@ -73,15 +112,15 @@ presence.on('UpdateData', async () => {
     stateText = `Bab ${chapter} · ${statusLabel}`;
   }
 
-  const cover =
-    typeof data.coverUrl === 'string' && data.coverUrl.trim().startsWith('https://')
-      ? data.coverUrl.trim()
-      : DEFAULT_LOGO;
+  const title =
+    typeof data.title === 'string' && data.title.trim()
+      ? data.title.trim()
+      : 'Philia Reader';
 
   const presenceData: PresenceData = {
-    details: (data.title || 'Philia Reader').trim().slice(0, 128),
-    state: stateText,
-    largeImageKey: cover,
+    details: title.slice(0, 128),
+    state: stateText.slice(0, 128),
+    largeImageKey: normalizeCoverUrl(data.coverUrl),
     largeImageText: 'Philia Reader',
   };
 
@@ -97,5 +136,15 @@ presence.on('UpdateData', async () => {
         : Math.floor(data.startTimestamp);
   }
 
-  presence.setActivity(presenceData);
+  const signature = `${source}|${JSON.stringify(presenceData)}`;
+  if (signature !== lastLoggedSignature) {
+    lastLoggedSignature = signature;
+    console.debug(`${LOG_PREFIX} setActivity`, presenceData, `(source: ${source})`);
+  }
+
+  try {
+    await presence.setActivity(presenceData);
+  } catch (err) {
+    console.debug(`${LOG_PREFIX} setActivity failed`, err);
+  }
 });

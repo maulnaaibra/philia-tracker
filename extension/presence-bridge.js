@@ -14,7 +14,7 @@
   function readPresence() {
     try {
       const el = document.getElementById(BRIDGE_ID);
-      if (el) {
+      if (el && el.hasAttribute('data-philia-presence')) {
         const raw = el.getAttribute('data-philia-presence');
         if (raw) {
           const parsed = JSON.parse(raw);
@@ -77,6 +77,7 @@
     const json = JSON.stringify(presence);
     if (json === lastSentJson) return;
     lastSentJson = json;
+    console.debug('[Philia Presence Bridge] forward', presence);
 
     try {
       chrome.runtime.sendMessage(
