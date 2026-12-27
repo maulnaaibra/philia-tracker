@@ -248,7 +248,7 @@ import {
 } from '../lib/vocabTrackerStore';
 import { sanitizeBookHtml } from '../lib/sanitizeHtml';
 import {
-  DEFAULT_DISCORD_WS_URL,
+  DEFAULT_DISCORD_BRIDGE_URL,
   useDiscordPresence,
 } from '../hooks/useDiscordPresence';
 
@@ -1575,11 +1575,11 @@ export const JapaneseNovelReaderModal: React.FC<
     coverUrl: target.coverUrl || book?.coverDataUrl || null,
   });
   const [discordWsDraft, setDiscordWsDraft] = useState(
-    () => discordPresence.config.wsUrl
+    () => discordPresence.config.bridgeUrl
   );
   useEffect(() => {
-    setDiscordWsDraft(discordPresence.config.wsUrl);
-  }, [discordPresence.config.wsUrl]);
+    setDiscordWsDraft(discordPresence.config.bridgeUrl);
+  }, [discordPresence.config.bridgeUrl]);
   const [selectedSentence, setSelectedSentence] = useState('');
   const [selectedContextParagraph, setSelectedContextParagraph] = useState('');
   const selectionClearTimerRef = useRef<number | null>(null);
@@ -3610,6 +3610,7 @@ export const JapaneseNovelReaderModal: React.FC<
   }, [notifyLiveStats, flushPendingPrefsAndZoom]);
 
   const handleCloseReader = useCallback(async () => {
+    discordPresence.clearNow();
     flushTrackerRef.current('final');
     flushPendingPrefsAndZoom();
     if (progressTimerRef.current) {
@@ -3630,6 +3631,7 @@ export const JapaneseNovelReaderModal: React.FC<
     }
     onClose();
   }, [
+    discordPresence.clearNow,
     flushPendingPrefsAndZoom,
     persistCurrentProgress,
     onBookLibraryChanged,
@@ -10672,30 +10674,31 @@ export const JapaneseNovelReaderModal: React.FC<
                             type="text"
                             value={discordWsDraft}
                             onChange={(e) => setDiscordWsDraft(e.target.value)}
-                            onBlur={() => discordPresence.setWsUrl(discordWsDraft)}
+                            onBlur={() => discordPresence.setBridgeUrl(discordWsDraft)}
                             onKeyDown={(e) => {
                               if (e.key === 'Enter') {
-                                discordPresence.setWsUrl(discordWsDraft);
+                                discordPresence.setBridgeUrl(discordWsDraft);
                                 e.currentTarget.blur();
                               }
                             }}
-                            placeholder={DEFAULT_DISCORD_WS_URL}
-                            aria-label="Alamat WebSocket Discord Bridge"
+                            placeholder={DEFAULT_DISCORD_BRIDGE_URL}
+                            aria-label="Alamat HTTP Discord Bridge"
                             className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg text-[11px] font-mono bg-black/20 border border-current/15 focus:outline-none focus:border-sky-400"
                           />
-                          {discordPresence.status === 'disconnected' && (
-                            <button
-                              type="button"
-                              onClick={discordPresence.reconnectNow}
-                              className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border shrink-0 cursor-pointer transition ${themeStyle.subtleBtn}`}
-                            >
-                              Coba Hubungkan
-                            </button>
-                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              discordPresence.setBridgeUrl(discordWsDraft);
+                              discordPresence.reconnectNow();
+                            }}
+                            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border shrink-0 cursor-pointer transition ${themeStyle.subtleBtn}`}
+                          >
+                            Cek
+                          </button>
                         </div>
                         <p className={`text-[10px] leading-snug ${themeStyle.mutedText}`}>
                           Status &ldquo;Philia Reader&rdquo; tampil di Discord saat{' '}
-                          <span className="font-mono">discord-bridge/</span> aktif di PC.
+                          <span className="font-mono">discord-bridge/start-bridge.bat</span> aktif di PC.
                         </p>
                       </div>
                     )}

@@ -1,31 +1,18 @@
 # Philia Reader — Discord Rich Presence Bridge
 
-Bridge Node.js lokal ringan untuk menampilkan aktivitas membaca dari **Philia Tracker** (`philiatracker.my.id`) ke profil **Discord Desktop** dengan nama **`Philia Reader`**.
+Bridge Node.js lokal ringan untuk menampilkan aktivitas membaca dari **Philia Tracker** (`philiatracker.my.id/dashboard?tab=library`) ke profil **Discord Desktop** dengan nama **`Philia Reader`**.
 
 Folder ini berdiri sendiri dan **tidak** ikut masuk ke bundle produksi Vite.
 
 ## Langkah Setup
 
-1. **Buat Aplikasi Discord bernama `Philia Reader`**
+1. **Siapkan Aplikasi Discord `Philia Reader` & Asset Logo**
    - Buka [Discord Developer Portal → Applications](https://discord.com/developers/applications).
-   - Klik **New Application**, beri nama **`Philia Reader`**.
-   - Di halaman **General Information**, salin **Application ID** (`DISCORD_CLIENT_ID`).
+   - Pastikan aplikasi bernama **`Philia Reader`** dan salin **Application ID** (`DISCORD_CLIENT_ID`).
+   - Di **Rich Presence → Art Assets**, pastikan sudah ada gambar dengan nama asset **`philia-reader-logo`** (bisa pakai [`philia-reader-icon.svg`](./philia-reader-icon.svg) yang diexport ke PNG 1024×1024 jika belum ada).
 
-2. **Upload Asset Logo (`philia-reader-logo`)**
-   - Siapkan PNG **1024×1024** dari file [`philia-reader-icon.svg`](./philia-reader-icon.svg) (bisa export lewat browser, Figma, Inkscape, atau editor gambar).
-   - Buka menu **Rich Presence → Art Assets → Add Image(s)**.
-   - Upload file PNG tersebut dengan **nama asset tepat**: `philia-reader-logo`.
-   - Klik **Save Changes**.
-
-3. **Konfigurasi `.env` & Jalankan Bridge**
-   ```bash
-   cd discord-bridge
-   cp .env.example .env
-   # Edit .env dan isi DISCORD_CLIENT_ID dengan Application ID milikmu
-   npm install
-   npm start
-   ```
-   Di Windows PowerShell:
+2. **Konfigurasi `.env` & Jalankan Bridge**
+   Di Windows, cukup jalankan **`start-bridge.bat`** (otomatis `npm install` jika perlu dan membuat `.env` dari `.env.example`), atau manual lewat PowerShell:
    ```powershell
    cd discord-bridge
    Copy-Item .env.example .env
@@ -33,20 +20,23 @@ Folder ini berdiri sendiri dan **tidak** ikut masuk ke bundle produksi Vite.
    npm install
    npm start
    ```
+   Isi `DISCORD_CLIENT_ID` di `.env` (asset default sudah `DISCORD_LOGO_ASSET_KEY=philia-reader-logo`).
 
-4. **Aktifkan di Web Philia Tracker**
-   - Buka novel/buku di **Library → Reader**.
-   - Buka **Pengaturan Reader → Tab `Baca` → Discord Rich Presence**.
+3. **Aktifkan di Philia Tracker**
+   - Buka **`/settings` → Discord Rich Presence (Lokal)** (atau **Pengaturan Reader → Tab `Baca` → Discord Rich Presence**).
    - Nyalakan toggle **Aktifkan Discord Rich Presence**.
-   - Jika bridge & Discord Desktop aktif, status akan berubah menjadi **`Terhubung`**.
+   - Pastikan URL bridge **`http://127.0.0.1:8766`**, lalu klik **`Cek`**.
+   - Buka novel di **Library → Reader** — status baca live (judul novel, cover buku, `Reading` / `Paused`, dan timer) otomatis tampil di profil Discord Desktop.
 
-## Keamanan & Detail Teknis
-- Server WebSocket hanya mengikat ke loopback lokal **`127.0.0.1:64630`** (tidak dibuka ke jaringan publik).
-- Hanya menerima origin **`philiatracker.my.id`**, **`www.philiatracker.my.id`**, **`localhost`**, dan **`127.0.0.1`** (atau daftar tambahan di `ALLOWED_ORIGINS`).
-- Jika cover buku berupa `https://` publik, Discord akan menampilkan cover buku dengan badge kecil `philia-reader-logo`. Untuk cover lokal/base64, otomatis fallback ke `philia-reader-logo`.
-- Saat sesi dijeda (`Paused`), durasi real-time di Discord ikut dihentikan. Saat keluar dari Reader atau menutup tab, sinyal `clear` dikirim agar status otomatis hilang.
+## Endpoints Lokal
+Server HTTP + WebSocket hanya mengikat ke loopback lokal **`127.0.0.1:8766`**:
+- `GET /health` — status bridge, status koneksi Discord Desktop, username, dan `logoAssetKey`.
+- `POST /presence` — kirim/perbarui aktivitas Rich Presence (mendukung CORS + `Access-Control-Allow-Private-Network: true`).
+- `POST /clear` — hapus aktivitas Rich Presence (mendukung `sendBeacon` / `keepalive`).
+- WebSocket di port yang sama tetap dipertahankan untuk kompatibilitas mundur.
 
 ## Troubleshooting Singkat
-- **`Bridge tidak aktif`**: pastikan terminal `npm start` di folder `discord-bridge/` sedang berjalan dan port `64630` tidak diblokir firewall lokal.
-- **`Bridge aktif · Menunggu Discord`**: bridge berjalan normal, tetapi aplikasi **Discord Desktop** (bukan tab browser) belum terbuka atau belum login. Bridge akan otomatis mencoba ulang setiap 15 detik.
-- **Reader web tanpa bridge**: biarkan toggle `OFF`; web tetap berjalan normal tanpa error console.
+- **`Bridge tidak aktif`**: pastikan `start-bridge.bat` / `npm start` sedang berjalan dan port `8766` tidak diblokir firewall lokal.
+- **`Bridge aktif · Menunggu Discord Desktop`**: bridge berjalan normal, tetapi aplikasi **Discord Desktop** (bukan browser) belum terbuka atau belum login. Bridge otomatis mencoba ulang setiap 15 detik.
+- **Cover buku lokal (`/covers/...`)**: otomatis di-resolve ke `https://philiatracker.my.id/covers/...` agar Discord bisa menampilkan gambar cover; jika cover tidak valid/base64, fallback ke `philia-reader-logo`.
+- **Auto-clear**: status otomatis dibersihkan saat menekan `Tutup`, menutup tab (`sendBeacon`), atau jika tidak ada heartbeat > 65 detik.

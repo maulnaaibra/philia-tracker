@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Download, Loader2, Send, Upload } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -10,6 +10,14 @@ import {
   testDiscordWebhook,
   type DiscordNotifyResult,
 } from '../lib/discordNotify';
+import {
+  DEFAULT_DISCORD_BRIDGE_URL,
+  checkDiscordBridgeHealth,
+  loadDiscordRpcConfig,
+  normalizeDiscordBridgeUrl,
+  saveDiscordRpcConfig,
+  type DiscordBridgeHealth,
+} from '../lib/discordRpcClient';
 import {
   exportWorkspaceJson,
   loadDemoLogs,
@@ -41,6 +49,49 @@ export const SettingsPage: React.FC = () => {
   const [testingDiscord, setTestingDiscord] = useState(false);
   const [discordTestResult, setDiscordTestResult] =
     useState<DiscordNotifyResult | null>(null);
+  const [rpcConfig, setRpcConfig] = useState(() => loadDiscordRpcConfig());
+  const [rpcUrlDraft, setRpcUrlDraft] = useState(() => loadDiscordRpcConfig().bridgeUrl);
+  const [checkingRpc, setCheckingRpc] = useState(false);
+  const [rpcHealth, setRpcHealth] = useState<DiscordBridgeHealth | null>(null);
+
+  useEffect(() => {
+    if (!rpcConfig.enabled) return;
+    let active = true;
+    void checkDiscordBridgeHealth(rpcConfig.bridgeUrl).then((res) => {
+      if (active) setRpcHealth(res);
+    });
+    return () => {
+      active = false;
+    };
+  }, [rpcConfig.enabled, rpcConfig.bridgeUrl]);
+
+  const handleToggleRpc = (nextEnabled: boolean) => {
+    const normalized = normalizeDiscordBridgeUrl(rpcUrlDraft);
+    const next = { enabled: nextEnabled, bridgeUrl: normalized };
+    setRpcConfig(next);
+    setRpcUrlDraft(normalized);
+    saveDiscordRpcConfig(next);
+    if (!nextEnabled) {
+      setRpcHealth(null);
+    }
+  };
+
+  const handleSaveRpcUrl = (raw: string) => {
+    const normalized = normalizeDiscordBridgeUrl(raw);
+    const next = { enabled: rpcConfig.enabled, bridgeUrl: normalized };
+    setRpcUrlDraft(normalized);
+    setRpcConfig(next);
+    saveDiscordRpcConfig(next);
+    return normalized;
+  };
+
+  const handleCheckRpcBridge = async () => {
+    const url = handleSaveRpcUrl(rpcUrlDraft);
+    setCheckingRpc(true);
+    const health = await checkDiscordBridgeHealth(url);
+    setRpcHealth(health);
+    setCheckingRpc(false);
+  };
 
   const handleToggleDiscordAutoSend = (next: boolean) => {
     setDiscordAutoSend(next);
@@ -428,6 +479,98 @@ export const SettingsPage: React.FC = () => {
             )}
           </section>
         )}
+
+        {/* 5b. Discord Rich Presence (Lokal) */}
+        <section className="db-settings-section space-y-4">
+          <div className="space-y-1">
+            <h2 className="db-section-title">Discord Rich Presence (Lokal)</h2>
+            <p className="db-muted leading-relaxed">
+              Tampilkan aktivitas membaca live <strong style={{ color: 'var(--db-ink)' }}>Philia Reader</strong>{' '}
+              (judul novel, cover buku, status Reading/Paused, dan timer) di profil Discord Desktop
+              melalui bridge lokal{' '}
+              <code className="font-mono text-[11px]">discord-bridge/</code>.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            role="switch"
+            aria-checked={rpcConfig.enabled}
+            onClick={() => handleToggleRpc(!rpcConfig.enabled)}
+            className="w-full py-3 flex items-center justify-between gap-4 text-left cursor-pointer"
+            style={{
+              borderTop: '1px solid var(--db-border)',
+              borderBottom: '1px solid var(--db-border)',
+            }}
+          >
+            <span className="text-sm font-medium" style={{ color: 'var(--db-ink)' }}>
+              Aktifkan Discord Rich Presence (Philia Reader)
+            </span>
+            <span
+              className="db-switch"
+              data-checked={rpcConfig.enabled ? 'true' : 'false'}
+              aria-hidden="true"
+            >
+              <span className="db-switch-thumb" />
+            </span>
+          </button>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <input
+              type="text"
+              value={rpcUrlDraft}
+              onChange={(e) => setRpcUrlDraft(e.target.value)}
+              onBlur={() => handleSaveRpcUrl(rpcUrlDraft)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  handleSaveRpcUrl(rpcUrlDraft);
+                  e.currentTarget.blur();
+                }
+              }}
+              placeholder={DEFAULT_DISCORD_BRIDGE_URL}
+              aria-label="URL Discord RPC Bridge"
+              className="db-input flex-1 min-w-[210px] font-mono text-xs"
+            />
+            <button
+              type="button"
+              disabled={checkingRpc}
+              onClick={() => void handleCheckRpcBridge()}
+              className="db-btn-secondary shrink-0"
+            >
+              {checkingRpc && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              <span>{checkingRpc ? 'Mengecek…' : 'Cek'}</span>
+            </button>
+          </div>
+
+          <div className="flex items-center gap-2 text-xs" style={{ color: 'var(--db-ink-muted)' }}>
+            <span
+              aria-hidden="true"
+              className="w-2 h-2 rounded-full shrink-0"
+              style={{
+                backgroundColor: !rpcConfig.enabled && !rpcHealth
+                  ? 'var(--db-border-strong, #64748b)'
+                  : rpcHealth?.reachable && rpcHealth.discordConnected
+                    ? '#10b981'
+                    : rpcHealth?.reachable
+                      ? '#38bdf8'
+                      : '#f59e0b',
+              }}
+            />
+            <span>
+              {!rpcConfig.enabled && !rpcHealth
+                ? 'Nonaktif'
+                : checkingRpc
+                  ? 'Mengecek koneksi bridge lokal…'
+                  : rpcHealth?.reachable && rpcHealth.discordConnected
+                    ? `Terhubung ke Discord${rpcHealth.discordUser ? ` (${rpcHealth.discordUser})` : ''}`
+                    : rpcHealth?.reachable
+                      ? 'Bridge aktif · Menunggu Discord Desktop'
+                      : rpcHealth
+                        ? 'Bridge tidak aktif — jalankan discord-bridge/start-bridge.bat'
+                        : 'Siap digunakan saat bridge aktif'}
+            </span>
+          </div>
+        </section>
 
         {/* 6. Akun terhubung */}
         <section className="db-settings-section">
