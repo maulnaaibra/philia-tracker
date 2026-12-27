@@ -136,6 +136,11 @@ export const ANKI_FIELD_TOKENS: ReadonlyArray<AnkiFieldTokenDef> = [
     description: 'Kalimat dengan kata target <b>tebal</b>',
   },
   {
+    token: '{translation}',
+    label: 'Sentence Translation',
+    description: 'Terjemahan kalimat (Sub Indo)',
+  },
+  {
     token: '{source-title}',
     label: 'Source Title',
     description: 'Judul novel / bab',
@@ -156,6 +161,7 @@ export interface AnkiMinePayload {
   entry: DictLookupEntry;
   matchedText?: string;
   sentence?: string;
+  sentenceTranslation?: string;
   sourceTitle?: string;
   pictureSrc?: string;
 }
@@ -668,6 +674,14 @@ export function autoMapAnkiFields(fieldNames: string[]): Record<string, string> 
   const hasExplicitBoldSentence = fieldNames.some((f) =>
     /sentence.*(bold|hl|highlight)|bold.*sentence/i.test(f)
   );
+  const hasExplicitGlossaryField = fieldNames.some(
+    (fn) =>
+      /(glossary|meaning|definition|arti|definisi)/i.test(
+        fn.replace(/[\s_-]+/g, '')
+      ) ||
+      fn.trim().toLowerCase() === 'back' ||
+      /意味/.test(fn)
+  );
 
   for (const field of fieldNames) {
     const f = field.trim();
@@ -688,6 +702,14 @@ export function autoMapAnkiFields(fieldNames: string[]): Record<string, string> 
       /読み|仮名|ふりがな/.test(f)
     ) {
       mapping[field] = '{reading}';
+    } else if (
+      /sentence.*(translation|meaning|trans|indo|id)|terjemah.*kalimat|subindo/i.test(
+        compact
+      ) ||
+      (hasExplicitGlossaryField &&
+        /^(translation|terjemahan|sub|subtitletranslation)$/i.test(compact))
+    ) {
+      mapping[field] = '{translation}';
     } else if (
       /(glossary|meaning|definition|translation|arti|terjemah|definisi)/.test(compact) ||
       compact === 'back' ||
@@ -736,6 +758,7 @@ export function renderAnkiNoteFields(
   const furigana = buildAnkiFurigana(expression, reading);
   const glossary = formatGlossaryHtml(payload.entry);
   const sentencePlain = (payload.sentence ?? '').trim();
+  const sentenceTranslation = (payload.sentenceTranslation ?? '').trim();
   const targetForBold =
     (payload.matchedText && sentencePlain.includes(payload.matchedText)
       ? payload.matchedText
@@ -750,6 +773,8 @@ export function renderAnkiNoteFields(
     '{glossary}': glossary,
     '{sentence}': escapeHtml(sentencePlain),
     '{sentence-bold}': sentenceBold,
+    '{translation}': escapeHtml(sentenceTranslation),
+    '{sentence-translation}': escapeHtml(sentenceTranslation),
     '{source-title}': escapeHtml(sourceTitle),
     '{picture}': media.pictureTag ?? '',
     '{audio}': media.audioTag ?? '',
@@ -1034,7 +1059,7 @@ export async function checkCanAddAnkiNote(
 export async function mineEntryToAnki(
   config: AnkiMiningConfig,
   payload: AnkiMinePayload,
-  opts?: { forceAllowDuplicate?: boolean }
+  opts?: { forceAllowDuplicate?: boolean; signal?: AbortSignal }
 ): Promise<AnkiMineResult> {
   if (!config.deckName.trim()) {
     throw new AnkiConnectError('Pilih Deck tujuan terlebih dahulu di Pengaturan Anki.', 'API_ERROR');
@@ -1047,6 +1072,7 @@ export async function mineEntryToAnki(
     url: config.url,
     apiKey: config.apiKey,
     timeoutMs: 7500,
+    signal: opts?.signal,
   };
 
   const mappedValues = Object.values(config.fieldMappings);

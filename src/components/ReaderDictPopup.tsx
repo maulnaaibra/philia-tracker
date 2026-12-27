@@ -42,6 +42,7 @@ export interface ActiveDictLookup {
   selectedStatus?: VocabStatus;
   lookupKey?: string;
   contextSentence?: string;
+  sentenceTranslation?: string;
   sourceTitle?: string;
   pictureSrc?: string;
 }
@@ -797,6 +798,7 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
           entry: topEntry,
           matchedText: lookup.result.matchedText,
           sentence: lookup.contextSentence,
+          sentenceTranslation: lookup.sentenceTranslation,
           sourceTitle: lookup.sourceTitle,
           pictureSrc: lookup.pictureSrc,
         },
@@ -835,6 +837,7 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
     effectiveLookupKey,
     lookup.result.matchedText,
     lookup.contextSentence,
+    lookup.sentenceTranslation,
     lookup.sourceTitle,
     lookup.pictureSrc,
   ]);
@@ -857,6 +860,7 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
     const forceAllowDuplicate = ankiState === 'duplicate';
 
     ankiAddingRef.current = true;
+    const controller = new AbortController();
     let settled = false;
     setAnkiStatusMap((prev) => ({
       ...prev,
@@ -866,6 +870,7 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
     const timeoutGuard = window.setTimeout(() => {
       if (settled) return;
       settled = true;
+      controller.abort();
       ankiAddingRef.current = false;
       const msg = 'Koneksi ke AnkiConnect timeout (8 detik). Pastikan Anki Desktop terbuka.';
       setAnkiStatusMap((prev) => ({
@@ -882,10 +887,11 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
           entry: topEntry,
           matchedText: lookup.result.matchedText,
           sentence: lookup.contextSentence,
+          sentenceTranslation: lookup.sentenceTranslation,
           sourceTitle: lookup.sourceTitle,
           pictureSrc: lookup.pictureSrc,
         },
-        { forceAllowDuplicate }
+        { forceAllowDuplicate, signal: controller.signal }
       );
       if (settled) return;
       settled = true;
@@ -928,6 +934,7 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
     effectiveLookupKey,
     lookup.result.matchedText,
     lookup.contextSentence,
+    lookup.sentenceTranslation,
     lookup.sourceTitle,
     lookup.pictureSrc,
     primaryWord,

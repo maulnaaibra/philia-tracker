@@ -39,6 +39,13 @@ import {
   type ActiveDictLookup,
 } from './ReaderDictPopup';
 import { ReaderDictionaryPanel } from './ReaderDictionaryPanel';
+import { ReaderAnkiPanel } from './ReaderAnkiPanel';
+import {
+  ANKI_MINING_CONFIG_EVENT,
+  loadAnkiMiningConfig,
+  saveAnkiMiningConfig,
+  type AnkiMiningConfig,
+} from '../services/ankiConnect';
 import {
   loadAppearanceSettings,
   subscribeAppearanceChanges,
@@ -807,6 +814,10 @@ export const WatchLearnSection: React.FC = () => {
     });
   }, []);
   const [dictSettingsOpen, setDictSettingsOpen] = useState(false);
+  const [dictSettingsTab, setDictSettingsTab] = useState<'dict' | 'anki'>('dict');
+  const [ankiConfig, setAnkiConfig] = useState<AnkiMiningConfig>(() =>
+    loadAnkiMiningConfig()
+  );
   const [pasteOpen, setPasteOpen] = useState(false);
 
   // Lock background page scroll (both <html> and <body>) while modal overlay is open
@@ -972,6 +983,17 @@ export const WatchLearnSection: React.FC = () => {
   const handleUpdateDictPrefs = useCallback((next: DictPrefs) => {
     setDictPrefs(next);
     saveDictPrefs(next);
+  }, []);
+
+  useEffect(() => {
+    const syncAnki = () => setAnkiConfig(loadAnkiMiningConfig());
+    window.addEventListener(ANKI_MINING_CONFIG_EVENT, syncAnki);
+    return () => window.removeEventListener(ANKI_MINING_CONFIG_EVENT, syncAnki);
+  }, []);
+
+  const handleUpdateAnkiConfig = useCallback((next: AnkiMiningConfig) => {
+    setAnkiConfig(next);
+    saveAnkiMiningConfig(next);
   }, []);
 
   // Track installed Yomitan dictionaries (Jitendex JP-ID 2026.12.21.0)
@@ -3969,7 +3991,8 @@ export const WatchLearnSection: React.FC = () => {
     async (
       tok: JapaneseToken,
       domKey: string,
-      e: React.MouseEvent<HTMLElement>
+      e: React.MouseEvent<HTMLElement>,
+      cue?: TranscriptCue
     ) => {
       e.stopPropagation();
       // Do not trigger dictionary popup when user just dragged to select a sentence for AI explain
@@ -4037,8 +4060,16 @@ export const WatchLearnSection: React.FC = () => {
         };
       }
 
+      const targetCue = cue ?? activeCue;
+      const contextSentence = targetCue?.text?.trim() || undefined;
+      const sentenceTranslation = targetCue?.translation?.trim() || undefined;
+      const sourceTitle = activeVideo?.title?.trim() || undefined;
+
       setActiveLookup({
-        result: dictResult,
+        result:
+          contextSentence && contextSentence.includes(tok.surface)
+            ? { ...dictResult, matchedText: tok.surface }
+            : dictResult,
         anchorRect: {
           top: rect.top,
           left: rect.left,
@@ -4046,9 +4077,21 @@ export const WatchLearnSection: React.FC = () => {
           width: rect.width,
         },
         selectedStatus: existingStatus,
+        lookupKey: `${domKey}:${key}`,
+        contextSentence,
+        sentenceTranslation,
+        sourceTitle,
       });
     },
-    [prefs.pauseOnWordClick, isPlaying, pausePlayback, vocabMap, isJitendexReady]
+    [
+      prefs.pauseOnWordClick,
+      isPlaying,
+      pausePlayback,
+      vocabMap,
+      isJitendexReady,
+      activeCue,
+      activeVideo?.title,
+    ]
   );
 
   // English word lookup via built-in EN-IDict WTY+ [2026-12-25]
@@ -4056,7 +4099,8 @@ export const WatchLearnSection: React.FC = () => {
     async (
       rawWord: string,
       domKey: string,
-      e: React.MouseEvent<HTMLElement>
+      e: React.MouseEvent<HTMLElement>,
+      cue?: TranscriptCue
     ) => {
       e.stopPropagation();
       const selText = window.getSelection()?.toString().trim() || '';
@@ -4127,8 +4171,16 @@ export const WatchLearnSection: React.FC = () => {
         };
       }
 
+      const targetCue = cue ?? activeCue;
+      const contextSentence = targetCue?.text?.trim() || undefined;
+      const sentenceTranslation = targetCue?.translation?.trim() || undefined;
+      const sourceTitle = activeVideo?.title?.trim() || undefined;
+
       setActiveLookup({
-        result: dictResult,
+        result:
+          contextSentence && contextSentence.includes(cleanWord)
+            ? { ...dictResult, matchedText: cleanWord }
+            : dictResult,
         anchorRect: {
           top: rect.top,
           left: rect.left,
@@ -4136,9 +4188,21 @@ export const WatchLearnSection: React.FC = () => {
           width: rect.width,
         },
         selectedStatus: existingStatus,
+        lookupKey: `${domKey}:${cleanWord.toLowerCase()}`,
+        contextSentence,
+        sentenceTranslation,
+        sourceTitle,
       });
     },
-    [prefs.pauseOnWordClick, isPlaying, pausePlayback, vocabMap, isEnDictReady]
+    [
+      prefs.pauseOnWordClick,
+      isPlaying,
+      pausePlayback,
+      vocabMap,
+      isEnDictReady,
+      activeCue,
+      activeVideo?.title,
+    ]
   );
 
   const handleSetVocabStatus = useCallback(
@@ -4267,7 +4331,7 @@ export const WatchLearnSection: React.FC = () => {
                 handleTapSyncWord(cue, startChar, endChar, word);
                 return;
               }
-              void handleEnglishWordClick(word, domKey, e);
+              void handleEnglishWordClick(word, domKey, e, cue);
             }}
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') {
@@ -4406,7 +4470,7 @@ export const WatchLearnSection: React.FC = () => {
               handleTapSyncWord(cue, tokStart, tokEnd, tok.surface);
               return;
             }
-            handleWordClick(tok, domKey, e);
+            handleWordClick(tok, domKey, e, cue);
           }}
           onKeyDown={(e) => {
             if (e.key === 'Enter' || e.key === ' ') {
@@ -4467,7 +4531,7 @@ export const WatchLearnSection: React.FC = () => {
               onMouseDown={(e) => {
                 if (e.button === 1) e.preventDefault();
               }}
-              onClick={(e) => void handleEnglishWordClick(word, domKey, e)}
+              onClick={(e) => void handleEnglishWordClick(word, domKey, e, cue)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault();
@@ -4518,7 +4582,7 @@ export const WatchLearnSection: React.FC = () => {
             onMouseDown={(e) => {
               if (e.button === 1) e.preventDefault();
             }}
-            onClick={(e) => handleWordClick(tok, domKey, e)}
+            onClick={(e) => handleWordClick(tok, domKey, e, cue)}
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault();
@@ -4792,7 +4856,10 @@ export const WatchLearnSection: React.FC = () => {
 
             <button
               type="button"
-              onClick={() => setDictSettingsOpen(true)}
+              onClick={() => {
+                setDictSettingsTab('dict');
+                setDictSettingsOpen(true);
+              }}
               className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-bold border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:border-teal-500/50 cursor-pointer"
               title="Pengaturan tampilan kamus lookup"
             >
@@ -7671,18 +7738,60 @@ export const WatchLearnSection: React.FC = () => {
                   <X className="w-4 h-4" />
                 </button>
               </div>
-              <ReaderDictionaryPanel
-                dictPrefs={dictPrefs}
-                onUpdateDictPrefs={handleUpdateDictPrefs}
-                themeStyle={{
-                  subtleBtn: isDarkMode
-                    ? 'bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700'
-                    : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200',
-                  mutedText: isDarkMode ? 'text-slate-400' : 'text-slate-500',
-                  accentText: isDarkMode ? 'text-teal-400' : 'text-teal-600',
-                }}
-                onDictsChanged={(list) => setInstalledDicts(list)}
-              />
+              <div className="flex items-center gap-1.5 pb-1">
+                <button
+                  type="button"
+                  onClick={() => setDictSettingsTab('dict')}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                    dictSettingsTab === 'dict'
+                      ? 'bg-sky-500 text-slate-950 border-sky-400'
+                      : isDarkMode
+                        ? 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700'
+                        : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200'
+                  }`}
+                >
+                  Kamus &amp; Tampilan
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDictSettingsTab('anki')}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                    dictSettingsTab === 'anki'
+                      ? 'bg-sky-500 text-slate-950 border-sky-400'
+                      : isDarkMode
+                        ? 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700'
+                        : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200'
+                  }`}
+                >
+                  Integrasi Anki
+                </button>
+              </div>
+              {dictSettingsTab === 'anki' ? (
+                <ReaderAnkiPanel
+                  config={ankiConfig}
+                  onUpdateConfig={handleUpdateAnkiConfig}
+                  themeStyle={{
+                    subtleBtn: isDarkMode
+                      ? 'bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700'
+                      : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200',
+                    mutedText: isDarkMode ? 'text-slate-400' : 'text-slate-500',
+                    accentText: isDarkMode ? 'text-teal-400' : 'text-teal-600',
+                  }}
+                />
+              ) : (
+                <ReaderDictionaryPanel
+                  dictPrefs={dictPrefs}
+                  onUpdateDictPrefs={handleUpdateDictPrefs}
+                  themeStyle={{
+                    subtleBtn: isDarkMode
+                      ? 'bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700'
+                      : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200',
+                    mutedText: isDarkMode ? 'text-slate-400' : 'text-slate-500',
+                    accentText: isDarkMode ? 'text-teal-400' : 'text-teal-600',
+                  }}
+                  onDictsChanged={(list) => setInstalledDicts(list)}
+                />
+              )}
             </div>
           </div>,
           document.body
@@ -7762,7 +7871,15 @@ export const WatchLearnSection: React.FC = () => {
                   window.speechSynthesis.speak(u);
                 }
               }}
-              onOpenDictSettings={() => setDictSettingsOpen(true)}
+              ankiConfig={ankiConfig}
+              onOpenDictSettings={() => {
+                setDictSettingsTab('dict');
+                setDictSettingsOpen(true);
+              }}
+              onOpenAnkiSettings={() => {
+                setDictSettingsTab('anki');
+                setDictSettingsOpen(true);
+              }}
               onClose={() => {
                 setActiveLookup(null);
                 setSelectedTokenKey(null);
