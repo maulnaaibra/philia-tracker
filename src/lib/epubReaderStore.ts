@@ -408,7 +408,7 @@ export const DEFAULT_READER_PREFS: ReaderPreferences = {
   fontWeight: 400,
   fontFamily: 'serif',
   theme: 'auto',
-  themeSyncVersion: 2,
+  themeSyncVersion: 3,
   lineHeight: 1.95,
   letterSpacing: 0,
   maxWidth: 'medium',
@@ -657,7 +657,7 @@ export function loadReaderPrefs(): ReaderPreferences {
         typeof parsed.fontFamily === 'string' && parsed.fontFamily.trim()
           ? parsed.fontFamily.trim()
           : DEFAULT_READER_PREFS.fontFamily;
-      const hasV2ThemeSync = parsed.themeSyncVersion === 2;
+      const hasV3ThemeSync = parsed.themeSyncVersion === 3;
       const theme: ReaderPreferences['theme'] =
         parsed.theme === 'auto'
           ? 'auto'
@@ -676,7 +676,7 @@ export function loadReaderPrefs(): ReaderPreferences {
                   : parsed.theme === 'dark' ||
                       parsed.theme === 'charcoal' ||
                       parsed.theme === 'navy'
-                    ? hasV2ThemeSync
+                    ? hasV3ThemeSync
                       ? 'dark'
                       : 'auto'
                     : 'auto';
@@ -944,7 +944,7 @@ export function loadReaderPrefs(): ReaderPreferences {
         fontWeight,
         fontFamily,
         theme,
-        themeSyncVersion: 2,
+        themeSyncVersion: 3,
         lineHeight,
         letterSpacing,
         maxWidth,
@@ -1010,11 +1010,26 @@ export function saveReaderPrefs(
       ? opts.updatedAt
       : Date.now();
   try {
+    const isLegacyCloudDark =
+      Boolean(opts?.fromCloud) &&
+      prefs.themeSyncVersion !== 3 &&
+      (!prefs.theme ||
+        prefs.theme === 'dark' ||
+        prefs.theme === 'charcoal' ||
+        prefs.theme === 'navy');
+    const normalizedTheme: ReaderPreferences['theme'] = isLegacyCloudDark
+      ? 'auto'
+      : prefs.theme;
     // Paksa mode VN selalu per-step; nilai lama 'stream' dari cloud tidak boleh
     // balik lagi supaya VN tidak berubah jadi mode continuous.
     localStorage.setItem(
       READER_PREFS_STORAGE_KEY,
-      JSON.stringify({ ...prefs, themeSyncVersion: 2, vnDisplayStyle: 'card' })
+      JSON.stringify({
+        ...prefs,
+        theme: normalizedTheme,
+        themeSyncVersion: 3,
+        vnDisplayStyle: 'card',
+      })
     );
     localStorage.setItem(READER_PREFS_UPDATED_AT_KEY, String(ts));
     return true;

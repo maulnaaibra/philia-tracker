@@ -11424,7 +11424,7 @@ export const JapaneseNovelReaderModal: React.FC<
                 title="Versi build web"
                 className="text-[10px] font-mono opacity-40 select-all"
               >
-                build {__PHILIA_BUILD__.slice(5, 16).replace('T', ' ')}
+                build {__PHILIA_BUILD__}
               </span>
               {book && (
                 <button

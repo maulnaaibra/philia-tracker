@@ -3981,7 +3981,8 @@ html[data-theme="dark"] .yatsu-search-input:focus {
   isolation: isolate;
 }
 
-.philia-dict-popup[data-tone='dark'] {
+.philia-dict-popup[data-tone='dark'],
+.philia-dict-popup[data-popup-theme='dark'] {
   --pd-bg: #0a1424;
   --pd-bg-rgb: 10, 20, 36;
   --pd-bg-elev-rgb: 14, 26, 46;
@@ -4126,8 +4127,34 @@ html[data-theme="dark"] .yatsu-search-input:focus {
   background: rgba(var(--pd-bg-elev-rgb), 0.88);
 }
 
-.philia-dict-popup[data-tone='light'][data-has-watermark='true'] .philia-dict-entry {
+.philia-dict-popup[data-tone='light'][data-has-watermark='true'] .philia-dict-entry,
+.philia-dict-popup[data-popup-theme='light'][data-has-watermark='true'] .philia-dict-entry {
   background: rgba(var(--pd-bg-elev-rgb), 0.94);
+}
+
+.philia-dict-popup[data-solid-bg='true'] {
+  background: var(--pd-bg) !important;
+}
+
+.philia-dict-popup[data-solid-bg='true'] .philia-dict-head {
+  background:
+    radial-gradient(120% 140% at 0% 0%, var(--pd-accent-soft), transparent 58%),
+    var(--pd-bg-elev);
+}
+
+.philia-dict-popup[data-solid-bg='true'] .philia-dict-entry,
+.philia-dict-popup[data-solid-bg='true'] .philia-dict-foot {
+  background: var(--pd-bg-elev);
+}
+
+.philia-dict-popup .philia-dict-head-dict-title {
+  font-size: calc(12px * var(--pd-fs));
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  color: var(--pd-accent);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .philia-dict-popup .philia-dict-preview-badge {
@@ -4158,6 +4185,10 @@ html[data-theme="dark"] .yatsu-search-input:focus {
 }
 
 .philia-dict-popup .philia-dict-head-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
   font-size: calc(10px * var(--pd-fs));
   font-weight: 600;
   letter-spacing: 0.04em;
@@ -4168,7 +4199,7 @@ html[data-theme="dark"] .yatsu-search-input:focus {
 .philia-dict-popup .philia-dict-head-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   flex-shrink: 0;
 }
 
@@ -4176,8 +4207,8 @@ html[data-theme="dark"] .yatsu-search-input:focus {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: calc(30px * var(--pd-scale, 1));
-  height: calc(30px * var(--pd-scale, 1));
+  width: calc(28px * var(--pd-scale, 1));
+  height: calc(28px * var(--pd-scale, 1));
   border-radius: calc(10px * var(--pd-scale, 1));
   border: 1px solid var(--pd-border-soft);
   background: var(--pd-bg-chip);
@@ -4218,8 +4249,8 @@ html[data-theme="dark"] .yatsu-search-input:focus {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  height: calc(30px * var(--pd-scale, 1));
-  padding: 0 calc(8px * var(--pd-scale, 1));
+  height: calc(28px * var(--pd-scale, 1));
+  padding: 0 calc(7px * var(--pd-scale, 1));
   border-radius: 9px;
   border: 1px solid var(--pd-anki-border);
   background: var(--pd-anki-bg);

@@ -19,6 +19,10 @@ import {
   mineEntryToAnki,
   type AnkiMiningConfig,
 } from '../services/ankiConnect';
+import {
+  loadAppearanceSettings,
+  subscribeAppearanceChanges,
+} from '../lib/appearance';
 import { buildMoraPitchDiagram } from '../lib/japaneseTextAnalyzer';
 import { resolvePhiliaWordAudioUrl } from '../lib/philiaAudio';
 import { sanitizeCustomCss } from '../lib/sanitizeHtml';
@@ -598,7 +602,7 @@ function FlatEntryBody({
 
 export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
   lookup,
-  isDark = true,
+  isDark,
   popupPrefs = DEFAULT_DICT_POPUP_PREFS,
   autoAudio = false,
   isHoverOpened = false,
@@ -653,7 +657,29 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
     onCloseRef.current = onClose;
   }, [onClose]);
   const popupRef = useRef<HTMLDivElement | null>(null);
-  const tone = popupPrefs.theme === 'auto' ? (isDark ? 'dark' : 'light') : popupPrefs.theme;
+  const [webDarkMode, setWebDarkMode] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    const docTheme = document.documentElement.getAttribute('data-theme');
+    if (docTheme === 'light') return false;
+    if (docTheme === 'dark') return true;
+    return loadAppearanceSettings().darkMode;
+  });
+
+  useEffect(() => {
+    return subscribeAppearanceChanges((settings) => {
+      setWebDarkMode(settings.darkMode);
+    });
+  }, []);
+
+  const resolvedIsDark = typeof isDark === 'boolean' ? isDark : webDarkMode;
+  const tone: 'light' | 'dark' =
+    popupPrefs.theme === 'light'
+      ? 'light'
+      : popupPrefs.theme === 'dark'
+        ? 'dark'
+        : resolvedIsDark
+          ? 'dark'
+          : 'light';
   const compactGlosses = popupPrefs.glossaryLayout === 'compact';
 
   // Claim singleton ownership on mount and clean up safely (StrictMode-safe).
@@ -1078,7 +1104,7 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
   const vw = typeof window !== 'undefined' ? window.innerWidth : 1024;
   const vh = typeof window !== 'undefined' ? window.innerHeight : 768;
   const isMobile = vw < 640;
-  const EDGE = 14;
+  const EDGE = 16;
   const {
     scaleFactor,
     width: popWidth,
@@ -1324,8 +1350,8 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
       cleanup();
       setResizeDims(null);
       persistPopupPatch({
-        widthPx: Math.max(260, Math.min(760, Math.round(latestW / scaleFactor))),
-        heightPx: Math.max(180, Math.min(800, Math.round(latestH / scaleFactor))),
+        widthPx: Math.max(260, Math.min(760, Math.round(latestW))),
+        heightPx: Math.max(180, Math.min(800, Math.round(latestH))),
       });
     };
 
@@ -1340,12 +1366,11 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
   const portalHost = getSingletonPopupHost();
   if (!portalHost) return null;
 
+  const bgAlpha = Math.max(0.55, Math.min(1, popupPrefs.opacityPercent / 100));
+  const isSolidBg = bgAlpha >= 0.999;
   const watermarkSrc = popupPrefs.watermarkUrl.trim();
-  const hasWatermark = popupPrefs.watermarkEnabled && watermarkSrc !== '';
-  const bgAlpha =
-    popupPrefs.opacityPercent >= 85
-      ? Math.max(0.94, Math.min(0.96, (popupPrefs.opacityPercent / 100) * 0.96))
-      : popupPrefs.opacityPercent / 100;
+  const hasWatermark =
+    !isSolidBg && popupPrefs.watermarkEnabled && watermarkSrc !== '';
   const watermarkOpacity =
     tone === 'light'
       ? Math.min(0.08, (popupPrefs.watermarkOpacityPercent / 100) * 0.25)
@@ -1358,6 +1383,8 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
       data-reader-dict-popup="true"
       data-no-autotranslate="true"
       data-tone={tone}
+      data-popup-theme={tone}
+      data-solid-bg={isSolidBg ? 'true' : undefined}
       data-has-watermark={hasWatermark ? 'true' : undefined}
       onClick={(e) => e.stopPropagation()}
       onWheel={(e) => e.stopPropagation()}
@@ -1412,19 +1439,21 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
           <div className="philia-dict-head-title items-center">
             <GripHorizontal className="w-3.5 h-3.5 opacity-55 shrink-0" />
             <BookOpen className="philia-dict-head-icon !mt-0" />
-            <span className="text-xs font-bold tracking-wide text-[var(--pd-accent)] truncate">
+            <span className="philia-dict-head-dict-title">
               {topEntry?.dictTitle || 'Kamus Lookup'}
+            </span>
+          </div>
+          <div className="philia-dict-head-meta">
+            <span>
+              {lookup.result.entries.length > 0
+                ? `${lookup.result.entries.length} entri · ${lookup.result.elapsedMs}ms`
+                : 'Kamus Offline'}
             </span>
             {isPreview && (
               <span className="philia-dict-preview-badge">
                 Preview Live
               </span>
             )}
-          </div>
-          <div className="philia-dict-head-meta">
-            {lookup.result.entries.length > 0
-              ? `${lookup.result.entries.length} entri · ${lookup.result.elapsedMs}ms`
-              : 'Kamus Offline'}
           </div>
         </div>
 
@@ -1563,7 +1592,7 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
                 href={externalLookupUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="px-3 py-1.5 rounded-xl bg-sky-500 text-slate-950 text-[11px] font-extrabold inline-flex items-center gap-1"
+                className="philia-dict-jisho"
               >
                 <Search className="w-3 h-3" />
                 <span>{externalLookupLabel}</span>
@@ -1710,7 +1739,7 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
         aria-label="Ubah ukuran popup kamus"
         className="absolute bottom-0 right-0 w-4 h-4 cursor-nwse-resize touch-none z-20 flex items-end justify-end p-0.5 opacity-45 hover:opacity-100 transition-opacity"
       >
-        <svg viewBox="0 0 10 10" className="w-2.5 h-2.5 text-sky-400" aria-hidden="true">
+        <svg viewBox="0 0 10 10" className="w-2.5 h-2.5 text-[var(--pd-accent)]" aria-hidden="true">
           <path d="M9 1L1 9M9 5L5 9" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
         </svg>
       </div>

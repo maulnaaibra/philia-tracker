@@ -163,16 +163,14 @@ export function resolveDictPopupDimensions(
   resizeDims?: { width: number; height: number } | null
 ): { scaleFactor: number; width: number; maxHeight: number } {
   const isMobile = vw < 640;
-  const EDGE = 14;
+  const EDGE = 16;
   const scaleFactor = Math.max(
     0.8,
     Math.min(1.3, (popupPrefs.scalePercent ?? 100) / 100)
   );
-  const effectiveWidthPref =
-    resizeDims?.width ?? Math.round(popupPrefs.widthPx * scaleFactor);
-  const effectiveHeightPref =
-    resizeDims?.height ?? Math.round(popupPrefs.heightPx * scaleFactor);
-  const width = Math.max(240, Math.min(effectiveWidthPref, vw - EDGE * 2));
+  const effectiveWidthPref = resizeDims?.width ?? popupPrefs.widthPx;
+  const effectiveHeightPref = resizeDims?.height ?? popupPrefs.heightPx;
+  const width = Math.max(260, Math.min(effectiveWidthPref, vw - EDGE * 2));
   const maxHeight = Math.max(
     180,
     Math.min(

@@ -36,11 +36,24 @@ function securityHeadersPlugin() {
   };
 }
 
+function formatBuildStampWib(date = new Date()): string {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Jakarta',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(date);
+  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? '00';
+  return `${get('month')}-${get('day')} ${get('hour')}:${get('minute')} WIB`;
+}
+
 export default defineConfig({
   base: process.env.VITE_BASE_PATH || '/',
   plugins: [react(), tailwindcss(), securityHeadersPlugin()],
   define: {
-    __PHILIA_BUILD__: JSON.stringify(new Date().toISOString()),
+    __PHILIA_BUILD__: JSON.stringify(formatBuildStampWib()),
   },
   build: {
     chunkSizeWarningLimit: 900,
