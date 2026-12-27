@@ -19,19 +19,24 @@ import toast from 'react-hot-toast';
 import { listJapaneseBrowserVoices } from '../../lib/audiobookEngine';
 import {
   clearKaiwaHistory,
+  getMicSilenceMs,
   getProviderPreset,
+  KAIWA_MIC_SILENCE_OPTIONS,
   KAIWA_PROVIDER_PRESETS,
   KAIWA_SCENARIOS,
   loadKaiwaByokConfig,
   loadKaiwaHistory,
   loadKaiwaLanguage,
+  loadKaiwaUiPrefs,
   saveKaiwaByokConfig,
   saveKaiwaHistory,
   saveKaiwaLanguage,
+  saveKaiwaUiPrefs,
   sendKaiwaTurn,
   splitSentences,
   type KaiwaByokConfig,
   type KaiwaLanguage,
+  type KaiwaMicSilencePreset,
   type KaiwaMood,
   type KaiwaProviderMode,
   type KaiwaScenarioId,
@@ -92,7 +97,6 @@ function listEnglishBrowserVoices(): SpeechSynthesisVoice[] {
     .filter((v) => /^en([-_]|$)/i.test(v.lang));
 }
 
-const SILENCE_AUTO_SEND_MS = 650;
 const SAMPLE_VOICE_JP = 'こんにちは！今日も一緒に日本語を話しましょう。';
 const SAMPLE_VOICE_EN = "Hi! Let's practice speaking English together today.";
 
@@ -159,16 +163,20 @@ interface KaiwaSectionProps {
 }
 
 export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
+  const initialPrefs = useMemo(() => loadKaiwaUiPrefs(), []);
   const [language, setLanguage] = useState<KaiwaLanguage>(loadKaiwaLanguage);
   const [turns, setTurns] = useState<KaiwaTurn[]>(() =>
     loadKaiwaHistory(userId, loadKaiwaLanguage())
   );
   const [scenarioId, setScenarioId] = useState<KaiwaScenarioId>('free');
-  const [showReading, setShowReading] = useState(true);
-  const [showTranslation, setShowTranslation] = useState(true);
-  const [showTip, setShowTip] = useState(true);
-  const [autoSpeak, setAutoSpeak] = useState(true);
-  const [speechRate, setSpeechRate] = useState(1.0);
+  const [showReading, setShowReading] = useState(initialPrefs.showReading);
+  const [showTranslation, setShowTranslation] = useState(initialPrefs.showTranslation);
+  const [showTip, setShowTip] = useState(initialPrefs.showTip);
+  const [autoSpeak, setAutoSpeak] = useState(initialPrefs.autoSpeak);
+  const [speechRate, setSpeechRate] = useState(initialPrefs.speechRate);
+  const [micSilencePreset, setMicSilencePreset] = useState<KaiwaMicSilencePreset>(
+    initialPrefs.micSilencePreset
+  );
   const [selectedVoiceUri, setSelectedVoiceUri] = useState('');
   const [jpVoices, setJpVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [enVoices, setEnVoices] = useState<SpeechSynthesisVoice[]>([]);
@@ -184,6 +192,7 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
   const [inputText, setInputText] = useState('');
   const [interimText, setInterimText] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+  const [parseWarnMsg, setParseWarnMsg] = useState('');
   const [lastFailedText, setLastFailedText] = useState('');
 
   const [callActive, setCallActive] = useState(false);
@@ -193,8 +202,17 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
 
   const callActiveRef = useRef(false);
   const languageRef = useRef<KaiwaLanguage>(language);
+  const micSilenceMsRef = useRef<number>(getMicSilenceMs(initialPrefs.micSilencePreset));
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
   const silenceTimerRef = useRef<number | null>(null);
+  const sttRestartTimerRef = useRef<number | null>(null);
+  const sttFinalRef = useRef('');
+  const sttInterimRef = useRef('');
+  const sttListeningRef = useRef(false);
+  const sttDispatchedRef = useRef(false);
+  const isSendingRef = useRef(false);
+  const requestIdRef = useRef(0);
+  const abortReasonRef = useRef<'none' | 'user'>('none');
   const abortRef = useRef<AbortController | null>(null);
   const ttsAbortRef = useRef<AbortController | null>(null);
   const audioElRef = useRef<HTMLAudioElement | null>(null);
@@ -213,6 +231,18 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
     languageRef.current = language;
     saveKaiwaLanguage(language);
   }, [language]);
+
+  useEffect(() => {
+    micSilenceMsRef.current = getMicSilenceMs(micSilencePreset);
+    saveKaiwaUiPrefs({
+      showReading,
+      showTranslation,
+      showTip,
+      autoSpeak,
+      speechRate,
+      micSilencePreset,
+    });
+  }, [showReading, showTranslation, showTip, autoSpeak, speechRate, micSilencePreset]);
 
   useEffect(() => {
     saveKaiwaHistory(userId, language, turns);
@@ -314,8 +344,18 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
     }
   }, []);
 
+  const clearSttRestartTimer = useCallback(() => {
+    if (sttRestartTimerRef.current !== null) {
+      window.clearTimeout(sttRestartTimerRef.current);
+      sttRestartTimerRef.current = null;
+    }
+  }, []);
+
   const stopListening = useCallback(() => {
+    sttListeningRef.current = false;
+    sttDispatchedRef.current = true;
     clearSilenceTimer();
+    clearSttRestartTimer();
     const rec = recognitionRef.current;
     if (rec) {
       recognitionRef.current = null;
@@ -328,10 +368,12 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
         // ignore abort errors
       }
     }
+    sttFinalRef.current = '';
+    sttInterimRef.current = '';
     setInterimText('');
-  }, [clearSilenceTimer]);
+  }, [clearSilenceTimer, clearSttRestartTimer]);
 
-  const startListeningRef = useRef<() => void>(() => {});
+  const startListeningRef = useRef<(preserveBuffer?: boolean) => void>(() => {});
 
   const speakBrowserSentences = useCallback(
     (
@@ -573,11 +615,21 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
       const text = rawText.trim();
       if (!text) return;
 
+      // Guard against duplicate parallel sends instead of silently aborting the active request
+      if (isSendingRef.current) {
+        return;
+      }
+
+      isSendingRef.current = true;
+      const reqId = ++requestIdRef.current;
+      abortReasonRef.current = 'none';
+      const wasAbortedByUser = (): boolean => abortReasonRef.current === 'user';
+
       setErrorMsg('');
+      setParseWarnMsg('');
       setLastFailedText('');
       stopListening();
       stopSpeaking();
-      abortRef.current?.abort();
 
       const skipAppendUser = Boolean(options?.skipAppendUser);
       const currentTurns = turnsRef.current;
@@ -597,7 +649,9 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
           jp: text,
           createdAt: Date.now(),
         };
-        setTurns((prev) => [...prev, userTurn]);
+        const nextTurns = [...currentTurns, userTurn];
+        turnsRef.current = nextTurns;
+        setTurns(nextTurns);
         setInputText('');
       }
 
@@ -625,7 +679,7 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
 
       const finishTurnAudio = () => {
         if (callActiveRef.current) {
-          startListeningRef.current();
+          startListeningRef.current(false);
         } else {
           setVisualState('idle');
         }
@@ -643,6 +697,7 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
         }
       };
 
+      let succeeded = false;
       try {
         const replyTurn = await sendKaiwaTurn({
           history: historyForApi,
@@ -659,31 +714,47 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
                 earlyStarted = true;
                 earlySentence = firstSentence;
                 tFirstSentenceMs = Math.round(performance.now() - tSendStart);
-                speakSentences([firstSentence], () => {
-                  earlyFinished = true;
-                  if (apiFinished) {
-                    if (tailSentences.length > 0) {
-                      const rest = tailSentences;
-                      tailSentences = [];
-                      speakSentences(rest, finishTurnAudio);
-                    } else {
-                      finishTurnAudio();
+                speakSentences(
+                  [firstSentence],
+                  () => {
+                    earlyFinished = true;
+                    if (apiFinished) {
+                      if (tailSentences.length > 0) {
+                        const rest = tailSentences;
+                        tailSentences = [];
+                        speakSentences(rest, finishTurnAudio);
+                      } else {
+                        finishTurnAudio();
+                      }
                     }
-                  }
-                }, {
-                  onFirstAudioStart: () => {
-                    tTtsStartMs = Math.round(performance.now() - tSendStart);
                   },
-                });
+                  {
+                    onFirstAudioStart: () => {
+                      tTtsStartMs = Math.round(performance.now() - tSendStart);
+                    },
+                  }
+                );
               }
             : undefined,
         });
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted && wasAbortedByUser()) {
+          return;
+        }
 
+        succeeded = true;
         apiFinished = true;
         const aiTotalMs = Math.round(performance.now() - tSendStart);
 
-        // Start TTS BEFORE React state/scroll updates so audio begins immediately.
+        if (replyTurn.parseWarning) {
+          setParseWarnMsg(replyTurn.parseWarning);
+        }
+
+        // Append reply immediately and keep turnsRef in sync
+        const updatedTurns = [...turnsRef.current, replyTurn];
+        turnsRef.current = updatedTurns;
+        setTurns(updatedTurns);
+        setMood(replyTurn.mood ?? 'happy');
+
         if (autoSpeak) {
           if (earlyStarted) {
             if (replyTurn.jp.startsWith(earlySentence)) {
@@ -718,17 +789,26 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
         if (earlyStarted || !autoSpeak) {
           logLatency(aiTotalMs);
         }
-
-        setTurns((prev) => [...prev, replyTurn]);
-        setMood(replyTurn.mood ?? 'happy');
       } catch (err) {
-        if ((err as Error)?.name === 'AbortError') return;
+        const isUserAbort =
+          (err as Error)?.name === 'AbortError' && wasAbortedByUser();
+        if (isUserAbort) {
+          return;
+        }
+        console.error('[Kaiwa AI Send Error]', {
+          provider: byok.provider,
+          model: byok.model,
+          error: err,
+        });
         stopSpeaking();
         const rawMessage =
           err instanceof Error ? err.message : 'Gagal terhubung ke AI.';
-        const safeMessage = /Unexpected|JSON/i.test(rawMessage)
-          ? 'Respons AI sempat terpotong atau tidak sesuai format. Silakan klik Coba Lagi.'
-          : rawMessage;
+        const safeMessage =
+          (err as Error)?.name === 'AbortError'
+            ? 'Permintaan ke AI dibatalkan atau timeout. Silakan klik Coba Lagi.'
+            : /Unexpected|JSON/i.test(rawMessage)
+              ? 'Respons AI sempat terpotong atau tidak sesuai format JSON. Silakan klik Coba Lagi.'
+              : rawMessage;
         setLastFailedText(text);
         setErrorMsg(safeMessage);
         setVisualState('idle');
@@ -736,6 +816,16 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
         if (callActiveRef.current) {
           setCallActive(false);
           callActiveRef.current = false;
+        }
+      } finally {
+        if (reqId === requestIdRef.current) {
+          isSendingRef.current = false;
+          abortRef.current = null;
+          if (!succeeded) {
+            setVisualState((prev) =>
+              prev === 'thinking' ? (callActiveRef.current ? 'listening' : 'idle') : prev
+            );
+          }
         }
       }
     },
@@ -751,33 +841,21 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
     ]
   );
 
-  const startListening = useCallback(() => {
-    const Ctor = getSpeechRecognitionCtor();
-    if (!Ctor) {
-      toast.error('Browser ini belum mendukung SpeechRecognition. Gunakan Chrome/Edge atau input ketik.');
-      return;
-    }
-    stopSpeaking();
-    stopListening();
-    setErrorMsg('');
+  const flushMicAndSend = useCallback(() => {
+    if (sttDispatchedRef.current || isSendingRef.current) return;
+    const sep = languageRef.current === 'en' ? ' ' : '';
+    const utterance = [sttFinalRef.current, sttInterimRef.current]
+      .filter((s) => s && s.trim())
+      .join(sep)
+      .trim();
+    if (!utterance) return;
 
-    const rec = new Ctor();
-    rec.lang = languageRef.current === 'en' ? 'en-US' : 'ja-JP';
-    rec.continuous = true;
-    rec.interimResults = true;
-    recognitionRef.current = rec;
-    setVisualState('listening');
-
-    let finalTranscript = '';
-    let latestTranscript = '';
-    let dispatched = false;
-
-    const flushAndSend = () => {
-      if (dispatched) return;
-      const utterance = latestTranscript.trim();
-      if (!utterance) return;
-      dispatched = true;
-      clearSilenceTimer();
+    sttDispatchedRef.current = true;
+    sttListeningRef.current = false;
+    clearSilenceTimer();
+    clearSttRestartTimer();
+    const rec = recognitionRef.current;
+    if (rec) {
       recognitionRef.current = null;
       rec.onresult = null;
       rec.onerror = null;
@@ -787,70 +865,153 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
       } catch {
         // ignore stop errors
       }
-      void handleSendText(utterance);
-    };
+    }
+    sttFinalRef.current = '';
+    sttInterimRef.current = '';
+    setInterimText('');
+    void handleSendText(utterance);
+  }, [clearSilenceTimer, clearSttRestartTimer, handleSendText]);
 
-    rec.onresult = (ev) => {
-      let interim = '';
-      for (let i = ev.resultIndex; i < ev.results.length; i += 1) {
-        const res = ev.results[i];
-        const part = res[0]?.transcript ?? '';
-        if (res.isFinal) {
-          finalTranscript += part;
-        } else {
-          interim += part;
+  const discardMicBuffer = useCallback(() => {
+    clearSilenceTimer();
+    sttFinalRef.current = '';
+    sttInterimRef.current = '';
+    setInterimText('');
+  }, [clearSilenceTimer]);
+
+  const startListening = useCallback(
+    (preserveBuffer = false) => {
+      const Ctor = getSpeechRecognitionCtor();
+      if (!Ctor) {
+        toast.error(
+          'Browser ini belum mendukung SpeechRecognition. Gunakan Chrome/Edge atau input ketik.'
+        );
+        return;
+      }
+
+      stopSpeaking();
+      clearSttRestartTimer();
+
+      const existing = recognitionRef.current;
+      if (existing) {
+        recognitionRef.current = null;
+        existing.onresult = null;
+        existing.onerror = null;
+        existing.onend = null;
+        try {
+          existing.abort();
+        } catch {
+          // ignore abort errors
         }
       }
-      latestTranscript = (finalTranscript + interim).trim();
-      setInterimText(latestTranscript);
 
-      if (latestTranscript) {
-        lastSpeechAtRef.current = performance.now();
+      if (!preserveBuffer) {
         clearSilenceTimer();
-        silenceTimerRef.current = window.setTimeout(
-          flushAndSend,
-          SILENCE_AUTO_SEND_MS
-        );
+        sttFinalRef.current = '';
+        sttInterimRef.current = '';
+        sttDispatchedRef.current = false;
+        setInterimText('');
+        setErrorMsg('');
       }
-    };
 
-    rec.onerror = (ev) => {
-      if (ev.error === 'aborted') return;
-      if (ev.error === 'not-allowed') {
-        clearSilenceTimer();
-        setErrorMsg('Izin mikrofon ditolak. Aktifkan izin mikrofon di browser lalu coba lagi.');
-        setCallActive(false);
-        callActiveRef.current = false;
-      } else if (ev.error !== 'no-speech') {
-        setErrorMsg(`Mikrofon error: ${ev.error}`);
-      }
-    };
+      const rec = new Ctor();
+      rec.lang = languageRef.current === 'en' ? 'en-US' : 'ja-JP';
+      rec.continuous = true;
+      rec.interimResults = true;
+      recognitionRef.current = rec;
+      sttListeningRef.current = true;
+      setVisualState('listening');
 
-    rec.onend = () => {
-      clearSilenceTimer();
-      recognitionRef.current = null;
-      if (dispatched) return;
-      const utterance = latestTranscript.trim();
-      if (utterance) {
-        dispatched = true;
-        void handleSendText(utterance);
-      } else if (callActiveRef.current) {
-        window.setTimeout(() => {
-          if (callActiveRef.current && !recognitionRef.current) {
-            startListeningRef.current();
+      const joinTranscript = (a: string, b: string) => {
+        const sep = languageRef.current === 'en' ? ' ' : '';
+        return [a.trim(), b.trim()].filter(Boolean).join(sep).trim();
+      };
+
+      rec.onresult = (ev) => {
+        let interim = '';
+        for (let i = ev.resultIndex; i < ev.results.length; i += 1) {
+          const res = ev.results[i];
+          const part = res[0]?.transcript ?? '';
+          if (res.isFinal) {
+            sttFinalRef.current = joinTranscript(sttFinalRef.current, part);
+          } else {
+            interim += part;
           }
-        }, 200);
-      } else {
+        }
+        sttInterimRef.current = interim.trim();
+        const combined = joinTranscript(sttFinalRef.current, sttInterimRef.current);
+        setInterimText(combined);
+
+        // Reset silence debounce on EVERY interim or final speech result so pauses mid-sentence never cut off
+        clearSilenceTimer();
+        if (combined) {
+          lastSpeechAtRef.current = performance.now();
+          const timeoutMs = micSilenceMsRef.current;
+          if (timeoutMs > 0) {
+            silenceTimerRef.current = window.setTimeout(() => {
+              flushMicAndSend();
+            }, timeoutMs);
+          }
+        }
+      };
+
+      rec.onerror = (ev) => {
+        if (ev.error === 'aborted') return;
+        if (ev.error === 'not-allowed') {
+          clearSilenceTimer();
+          clearSttRestartTimer();
+          sttListeningRef.current = false;
+          setErrorMsg(
+            'Izin mikrofon ditolak. Aktifkan izin mikrofon di browser lalu coba lagi.'
+          );
+          setCallActive(false);
+          callActiveRef.current = false;
+          setVisualState('idle');
+        } else if (ev.error !== 'no-speech') {
+          setErrorMsg(`Mikrofon error: ${ev.error}`);
+        }
+      };
+
+      rec.onend = () => {
+        recognitionRef.current = null;
+        if (sttDispatchedRef.current) return;
+
+        // Preserve any spoken interim text when Chrome stops recognition during a thinking pause
+        if (sttInterimRef.current) {
+          sttFinalRef.current = joinTranscript(sttFinalRef.current, sttInterimRef.current);
+          sttInterimRef.current = '';
+          setInterimText(sttFinalRef.current);
+        }
+
+        // Do NOT auto-send prematurely on onend; restart while call is active & wait for silence timeout or Manual send
+        if (sttListeningRef.current && callActiveRef.current && !isSendingRef.current) {
+          clearSttRestartTimer();
+          sttRestartTimerRef.current = window.setTimeout(() => {
+            if (
+              sttListeningRef.current &&
+              callActiveRef.current &&
+              !sttDispatchedRef.current &&
+              !recognitionRef.current &&
+              !isSendingRef.current
+            ) {
+              startListeningRef.current(true);
+            }
+          }, 150);
+        } else if (!isSendingRef.current) {
+          setVisualState('idle');
+        }
+      };
+
+      try {
+        rec.start();
+      } catch (err) {
+        console.error('[Kaiwa STT Start Error]', err);
+        sttListeningRef.current = false;
         setVisualState('idle');
       }
-    };
-
-    try {
-      rec.start();
-    } catch {
-      setVisualState('idle');
-    }
-  }, [stopSpeaking, stopListening, clearSilenceTimer, handleSendText]);
+    },
+    [stopSpeaking, clearSilenceTimer, clearSttRestartTimer, flushMicAndSend]
+  );
 
   useEffect(() => {
     startListeningRef.current = startListening;
@@ -860,6 +1021,7 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
   useEffect(() => {
     return () => {
       callActiveRef.current = false;
+      abortReasonRef.current = 'user';
       abortRef.current?.abort();
       stopListening();
       stopSpeaking();
@@ -868,25 +1030,32 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
 
   const handleLanguageChange = (nextLang: KaiwaLanguage) => {
     if (nextLang === language) return;
+    abortReasonRef.current = 'user';
     abortRef.current?.abort();
+    isSendingRef.current = false;
     stopListening();
     stopSpeaking();
     setCallActive(false);
     callActiveRef.current = false;
     setErrorMsg('');
+    setParseWarnMsg('');
     setLastFailedText('');
     setVoiceTestError('');
     setVisualState('idle');
     setMood('happy');
     setLanguage(nextLang);
-    setTurns(loadKaiwaHistory(userId, nextLang));
+    const nextHistory = loadKaiwaHistory(userId, nextLang);
+    turnsRef.current = nextHistory;
+    setTurns(nextHistory);
   };
 
   const toggleCall = () => {
     if (callActive) {
       setCallActive(false);
       callActiveRef.current = false;
+      abortReasonRef.current = 'user';
       abortRef.current?.abort();
+      isSendingRef.current = false;
       stopListening();
       stopSpeaking();
       setVisualState('idle');
@@ -898,30 +1067,36 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
     }
     setCallActive(true);
     callActiveRef.current = true;
-    startListening();
+    startListening(false);
   };
 
   const handleInterrupt = () => {
+    abortReasonRef.current = 'user';
     abortRef.current?.abort();
+    isSendingRef.current = false;
     stopSpeaking();
     if (callActiveRef.current && sttSupported) {
-      startListening();
+      startListening(false);
     } else {
       setVisualState('idle');
     }
   };
 
   const handleClear = () => {
+    abortReasonRef.current = 'user';
     abortRef.current?.abort();
+    isSendingRef.current = false;
     stopSpeaking();
     stopListening();
     setCallActive(false);
     callActiveRef.current = false;
+    turnsRef.current = [];
     setTurns([]);
     clearKaiwaHistory(userId, language);
     setVisualState('idle');
     setMood('happy');
     setErrorMsg('');
+    setParseWarnMsg('');
     setLastFailedText('');
     toast.success('Riwayat obrolan dibersihkan.');
   };
@@ -1293,6 +1468,38 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
               </>
             )}
 
+            <div className="space-y-1.5 pt-1">
+              <div className="flex items-center justify-between text-xs font-bold text-slate-700 dark:text-slate-200">
+                <span>Jeda Auto-Kirim Mic</span>
+                <span className="text-[10.5px] font-semibold text-sky-600 dark:text-sky-400 tabular-nums">
+                  {KAIWA_MIC_SILENCE_OPTIONS.find((o) => o.id === micSilencePreset)?.hint ?? '2.2 dtk'}
+                </span>
+              </div>
+              <div className="grid grid-cols-4 gap-1.5">
+                {KAIWA_MIC_SILENCE_OPTIONS.map((opt) => {
+                  const active = micSilencePreset === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setMicSilencePreset(opt.id)}
+                      className={`py-1.5 px-2 rounded-xl border text-[11px] font-bold transition cursor-pointer flex flex-col items-center leading-tight ${
+                        active
+                          ? 'bg-sky-500/20 border-sky-400/50 text-sky-700 dark:text-sky-300'
+                          : 'bg-slate-100 dark:bg-white/[0.06] border-slate-200 dark:border-white/15 text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-white/[0.12]'
+                      }`}
+                    >
+                      <span>{opt.label}</span>
+                      <span className="text-[9.5px] font-medium opacity-75">{opt.hint}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-[10.5px] text-slate-500 dark:text-slate-400 leading-snug">
+                Waktu tunggu diam sebelum ucapan otomatis terkirim. Pilih <strong>Manual</strong> agar hanya terkirim saat klik Kirim.
+              </p>
+            </div>
+
             <div className="flex flex-wrap gap-2 pt-1">
               {[
                 { label: 'Auto-Bicara', checked: autoSpeak, toggle: () => setAutoSpeak((v) => !v) },
@@ -1398,26 +1605,6 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
         </div>
       )}
 
-      {errorMsg && (
-        <div className="card-pro p-3 border border-red-400/40 bg-red-500/10 flex flex-wrap items-center justify-between gap-2.5 text-xs text-red-600 dark:text-red-300">
-          <div className="flex items-start gap-2.5 flex-1 min-w-[200px]">
-            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-            <span className="flex-1 leading-relaxed">{errorMsg}</span>
-          </div>
-          {lastFailedText && (
-            <button
-              type="button"
-              disabled={visualState === 'thinking'}
-              onClick={() => void handleSendText(lastFailedText, { skipAppendUser: true })}
-              className="px-3 py-1.5 rounded-lg border border-red-400/40 bg-red-500/15 hover:bg-red-500/25 disabled:opacity-50 text-xs font-bold text-red-700 dark:text-red-200 inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-              <span>Coba Lagi</span>
-            </button>
-          )}
-        </div>
-      )}
-
       {/* Main 2-column Viewport-Fit Kaiwa Studio */}
       <div className="grid lg:grid-cols-12 gap-4 items-stretch lg:h-[calc(100vh-140px)] lg:max-h-[720px] min-h-[520px]">
         {/* Left: Avatar & Call Controls */}
@@ -1441,8 +1628,27 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
             </div>
 
             {interimText && (
-              <div className="px-3 py-2 rounded-xl bg-sky-500/10 border border-sky-400/25 text-xs font-semibold text-sky-700 dark:text-sky-200 text-center">
-                “{interimText}”
+              <div className="px-3 py-2 rounded-xl bg-sky-500/10 border border-sky-400/25 text-xs font-semibold text-sky-700 dark:text-sky-200 space-y-2">
+                <p className="text-center break-words">“{interimText}”</p>
+                {visualState === 'listening' && (
+                  <div className="flex items-center justify-center gap-2">
+                    <button
+                      type="button"
+                      onClick={flushMicAndSend}
+                      className="px-3 py-1 rounded-lg bg-sky-500 hover:bg-sky-400 text-[#06131f] text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer transition"
+                    >
+                      <Send className="w-3 h-3" />
+                      <span>Kirim Sekarang</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={discardMicBuffer}
+                      className="px-2.5 py-1 rounded-lg border border-slate-300/60 dark:border-white/20 text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-white/10 cursor-pointer transition"
+                    >
+                      Hapus
+                    </button>
+                  </div>
+                )}
               </div>
             )}
 
@@ -1584,33 +1790,84 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
             )}
           </div>
 
-          {/* Text Input Fallback */}
+          {/* Diagnostic Banners (always visible above chat input) */}
+          {errorMsg && (
+            <div className="mt-2 p-2.5 rounded-xl border border-red-400/40 bg-red-500/10 flex flex-wrap items-center justify-between gap-2 text-xs text-red-600 dark:text-red-300 shrink-0">
+              <div className="flex items-start gap-2 flex-1 min-w-[180px]">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span className="flex-1 leading-snug break-words">{errorMsg}</span>
+              </div>
+              {lastFailedText && (
+                <button
+                  type="button"
+                  disabled={visualState === 'thinking'}
+                  onClick={() => void handleSendText(lastFailedText, { skipAppendUser: true })}
+                  className="px-2.5 py-1 rounded-lg border border-red-400/40 bg-red-500/15 hover:bg-red-500/25 disabled:opacity-50 text-[11px] font-bold text-red-700 dark:text-red-200 inline-flex items-center gap-1 shrink-0 cursor-pointer transition"
+                >
+                  <RefreshCw className="w-3 h-3" />
+                  <span>Coba Lagi</span>
+                </button>
+              )}
+            </div>
+          )}
+
+          {parseWarnMsg && !errorMsg && (
+            <div className="mt-2 px-2.5 py-2 rounded-xl border border-amber-400/35 bg-amber-500/10 flex items-center justify-between gap-2 text-[11px] text-amber-700 dark:text-amber-300 shrink-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">{parseWarnMsg}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setParseWarnMsg('')}
+                className="text-[10.5px] font-bold underline shrink-0 cursor-pointer"
+              >
+                Tutup
+              </button>
+            </div>
+          )}
+
+          {/* Text Input + Live Mic Send */}
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              void handleSendText(inputText);
+              if (inputText.trim()) {
+                clearSilenceTimer();
+                void handleSendText(inputText);
+              } else if (interimText.trim()) {
+                flushMicAndSend();
+              }
             }}
             className="pt-3 border-t border-slate-200/20 dark:border-white/10 flex items-center gap-2 shrink-0"
           >
             <input
               type="text"
-              value={inputText}
+              value={inputText || (visualState === 'listening' ? interimText : '')}
+              readOnly={!inputText && visualState === 'listening' && Boolean(interimText)}
               onChange={(e) => setInputText(e.target.value)}
               placeholder={
-                language === 'en'
-                  ? 'Type your English reply (or use the mic)...'
-                  : 'Ketik balasan Jepang (atau pakai mikrofon)...'
+                visualState === 'listening'
+                  ? language === 'en'
+                    ? 'Listening... speak your full sentence'
+                    : 'Mendengarkan... ucapkan kalimat lengkapmu'
+                  : language === 'en'
+                    ? 'Type your English reply (or use the mic)...'
+                    : 'Ketik balasan Jepang (atau pakai mikrofon)...'
               }
               className="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-white/[0.06] border border-slate-200 dark:border-white/15 text-xs sm:text-sm font-medium text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-sky-400"
             />
             <button
               type="submit"
-              disabled={!inputText.trim() || visualState === 'thinking'}
+              disabled={(!inputText.trim() && !interimText.trim()) || visualState === 'thinking'}
               className="px-4 py-2.5 rounded-xl bg-sky-400 hover:bg-sky-300 disabled:opacity-50 text-[#06131f] text-xs font-extrabold inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition"
             >
               <Send className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">
-                {language === 'en' ? 'Send' : 'Kirim'}
+                {!inputText.trim() && interimText.trim()
+                  ? 'Kirim Sekarang'
+                  : language === 'en'
+                    ? 'Send'
+                    : 'Kirim'}
               </span>
             </button>
           </form>

@@ -5,6 +5,30 @@ export type KaiwaLanguage = 'jp' | 'en';
 export type KaiwaMood = 'happy' | 'curious' | 'excited' | 'thinking' | 'shy' | 'calm';
 export type KaiwaScenarioId = 'free' | 'cafe' | 'konbini' | 'anime' | 'intro' | 'interview';
 export type KaiwaProviderMode = 'relay' | 'openrouter' | 'groq' | 'openai' | 'gemini';
+export type KaiwaMicSilencePreset = 'fast' | 'normal' | 'relaxed' | 'manual';
+
+export interface KaiwaMicSilenceOption {
+  id: KaiwaMicSilencePreset;
+  label: string;
+  ms: number;
+  hint: string;
+}
+
+export const KAIWA_MIC_SILENCE_OPTIONS: ReadonlyArray<KaiwaMicSilenceOption> = [
+  { id: 'fast', label: 'Cepat', ms: 1200, hint: '1.2 dtk' },
+  { id: 'normal', label: 'Normal', ms: 2200, hint: '2.2 dtk' },
+  { id: 'relaxed', label: 'Santai', ms: 3500, hint: '3.5 dtk' },
+  { id: 'manual', label: 'Manual', ms: 0, hint: 'Off' },
+];
+
+export interface KaiwaUiPrefs {
+  showReading: boolean;
+  showTranslation: boolean;
+  showTip: boolean;
+  autoSpeak: boolean;
+  speechRate: number;
+  micSilencePreset: KaiwaMicSilencePreset;
+}
 
 export interface KaiwaTurn {
   id: string;
@@ -14,6 +38,7 @@ export interface KaiwaTurn {
   idText?: string;
   tip?: string;
   mood?: KaiwaMood;
+  parseWarning?: string;
   createdAt: number;
 }
 
@@ -149,9 +174,62 @@ export const KAIWA_PROVIDER_PRESETS: ReadonlyArray<KaiwaProviderPreset> = [
 
 const BYOK_STORAGE_KEY = 'philia_kaiwa_byok_v1';
 const LANG_STORAGE_KEY = 'philia_kaiwa_lang_v1';
+const UI_PREFS_STORAGE_KEY = 'philia_kaiwa_prefs_v1';
 const HISTORY_PREFIX = 'philia_kaiwa_history_v1_';
 const MAX_HISTORY_TURNS = 40;
+const KAIWA_FETCH_TIMEOUT_MS = 15000;
 const VALID_MOODS = new Set<KaiwaMood>(['happy', 'curious', 'excited', 'thinking', 'shy', 'calm']);
+
+const DEFAULT_UI_PREFS: KaiwaUiPrefs = {
+  showReading: true,
+  showTranslation: true,
+  showTip: true,
+  autoSpeak: true,
+  speechRate: 1.0,
+  micSilencePreset: 'normal',
+};
+
+export function getMicSilenceMs(preset: KaiwaMicSilencePreset): number {
+  return KAIWA_MIC_SILENCE_OPTIONS.find((o) => o.id === preset)?.ms ?? 2200;
+}
+
+export function loadKaiwaUiPrefs(): KaiwaUiPrefs {
+  try {
+    const raw = localStorage.getItem(UI_PREFS_STORAGE_KEY);
+    if (!raw) return { ...DEFAULT_UI_PREFS };
+    const parsed = JSON.parse(raw) as Partial<KaiwaUiPrefs>;
+    const micSilencePreset: KaiwaMicSilencePreset = KAIWA_MIC_SILENCE_OPTIONS.some(
+      (o) => o.id === parsed.micSilencePreset
+    )
+      ? (parsed.micSilencePreset as KaiwaMicSilencePreset)
+      : 'normal';
+    const speechRate =
+      typeof parsed.speechRate === 'number' &&
+      Number.isFinite(parsed.speechRate) &&
+      parsed.speechRate >= 0.75 &&
+      parsed.speechRate <= 1.3
+        ? parsed.speechRate
+        : 1.0;
+    return {
+      showReading: typeof parsed.showReading === 'boolean' ? parsed.showReading : true,
+      showTranslation: typeof parsed.showTranslation === 'boolean' ? parsed.showTranslation : true,
+      showTip: typeof parsed.showTip === 'boolean' ? parsed.showTip : true,
+      autoSpeak: typeof parsed.autoSpeak === 'boolean' ? parsed.autoSpeak : true,
+      speechRate,
+      micSilencePreset,
+    };
+  } catch {
+    return { ...DEFAULT_UI_PREFS };
+  }
+}
+
+export function saveKaiwaUiPrefs(prefs: KaiwaUiPrefs): void {
+  try {
+    localStorage.setItem(UI_PREFS_STORAGE_KEY, JSON.stringify(prefs));
+  } catch {
+    // ignore storage errors
+  }
+}
 
 export function loadKaiwaLanguage(): KaiwaLanguage {
   try {
@@ -260,11 +338,11 @@ function buildKaiwaSystemPrompt(
       fastCallMode
         ? 'Mode telepon suara AKTIF: "reply" wajib 1 kalimat pendek natural (maks ~20 kata) agar TTS langsung berbunyi cepat.'
         : 'Gaya bicara: "reply" 1-2 kalimat pendek natural seperti percakapan sungguhan.',
-      'WAJIB kembalikan HANYA 1 objek JSON murni (tanpa markdown ``` dan tanpa teks di luar JSON) dengan 4 field wajib (+ mood):',
-      '{"reply":"1 sentence natural English reply (no emoji)","reading":"","translation":"terjemahan bahasa Indonesia natural","tip":"1 kalimat singkat catatan kosakata/koreksi (atau string kosong)","mood":"happy"}',
+      'WAJIB kembalikan HANYA 1 objek JSON murni (tanpa pembungkus markdown ``` dan tanpa teks di luar JSON) dengan format persis berikut:',
+      '{"reply":"1-2 kalimat bahasa Inggris natural (tanpa emoji)","reading":"","translation":"terjemahan bahasa Indonesia yang natural","tip":"1 kalimat singkat catatan kosakata/grammar bahasa Inggris","mood":"happy"}',
       includeTip
-        ? 'Field "translation" WAJIB terisi. Isi "tip" dengan 1 kalimat singkat (maks 14 kata).'
-        : 'Field "translation" WAJIB terisi. Kosongkan "tip" ("").',
+        ? 'Field "reply", "translation", dan "tip" WAJIB SELALU terisi di SETIAP balasan (walaupun riwayat pesan sebelumnya singkat atau belum lengkap).'
+        : 'Field "reply" dan "translation" WAJIB SELALU terisi di SETIAP balasan. Kosongkan "tip" ("").',
       'Pilihan "mood": "happy" | "curious" | "excited" | "thinking" | "shy" | "calm".',
       'Letakkan field "reply" PALING PERTAMA dan akhiri dengan pertanyaan ringan agar obrolan mengalir.',
     ].join('\n');
@@ -276,11 +354,11 @@ function buildKaiwaSystemPrompt(
     fastCallMode
       ? 'Mode telepon suara AKTIF: "reply" wajib 1 kalimat Jepang pendek natural (maks ~35 karakter) agar TTS langsung berbunyi cepat.'
       : 'Gaya bicara: "reply" 1-2 kalimat Jepang pendek natural seperti percakapan sungguhan.',
-    'WAJIB kembalikan HANYA 1 objek JSON murni (tanpa markdown ``` dan tanpa teks di luar JSON) dengan 4 field wajib (+ mood):',
-    '{"reply":"こんにちは！今日はどうでしたか？","reading":"こんにちは！ きょうは どうでしたか？","translation":"Halo! Bagaimana harimu hari ini?","tip":"今日は〜 = hari ini (topik)","mood":"happy"}',
+    'WAJIB kembalikan HANYA 1 objek JSON murni (tanpa pembungkus markdown ``` dan tanpa teks di luar JSON) dengan format persis berikut:',
+    '{"reply":"こんにちは！今日はどうでしたか？","reading":"こんにちは！ きょうは どうでしたか？","translation":"Halo! Bagaimana harimu hari ini?","tip":"今日は〜 = hari ini (penanda topik)","mood":"happy"}',
     includeTip
-      ? 'Field "reading" (hiragana lengkap dari "reply") dan "translation" (terjemahan Indonesia natural) WAJIB SELALU terisi meski mode telepon aktif. Isi "tip" dengan 1 kalimat singkat catatan kosakata/nuansa (atau "" jika tidak perlu).'
-      : 'Field "reading" (hiragana lengkap dari "reply") dan "translation" (terjemahan Indonesia natural) WAJIB SELALU terisi meski mode telepon aktif. Kosongkan "tip" ("").',
+      ? 'Field "reply", "reading" (bacaan hiragana lengkap dari seluruh kalimat reply), "translation" (terjemahan bahasa Indonesia natural), dan "tip" (1 kalimat singkat catatan kosakata/nuansa) WAJIB SELALU terisi di SETIAP balasan — meski mode telepon aktif atau riwayat sebelumnya belum lengkap.'
+      : 'Field "reply", "reading" (bacaan hiragana lengkap dari seluruh kalimat reply), dan "translation" (terjemahan bahasa Indonesia natural) WAJIB SELALU terisi di SETIAP balasan — meski mode telepon aktif. Kosongkan "tip" ("").',
     'Pilihan "mood": "happy" | "curious" | "excited" | "thinking" | "shy" | "calm".',
     'Letakkan field "reply" PALING PERTAMA, tanpa emoji di "reply", dan akhiri dengan pertanyaan ringan.',
   ].join('\n');
@@ -365,6 +443,7 @@ export interface ParsedKaiwaJson {
   idText?: string;
   tip?: string;
   mood: KaiwaMood;
+  parseWarning?: string;
 }
 
 function stripOuterCodeFences(raw: string): string {
@@ -562,7 +641,7 @@ export function extractOpenAiEnvelopeContent(rawBody: string): string {
   return '';
 }
 
-export function parseKaiwaReply(raw: string): ParsedKaiwaJson {
+export function parseKaiwaReply(raw: string, language: KaiwaLanguage = 'jp'): ParsedKaiwaJson {
   const cleaned = stripOuterCodeFences(raw);
   const firstObj = extractFirstJsonObject(cleaned);
 
@@ -575,27 +654,36 @@ export function parseKaiwaReply(raw: string): ParsedKaiwaJson {
         }
         return '';
       };
-      const jp = pickStr(obj.reply, obj.jp, obj.japanese, obj.text);
+      const jp = pickStr(obj.reply, obj.jp, obj.japanese, obj.text, obj.message, obj.response);
       if (jp) {
         const moodRaw = pickStr(obj.mood).toLowerCase() || 'calm';
         const mood: KaiwaMood = VALID_MOODS.has(moodRaw as KaiwaMood)
           ? (moodRaw as KaiwaMood)
           : 'calm';
-        const reading = pickStr(obj.reading, obj.hiragana, obj.kana, obj.furigana);
+        const reading = pickStr(obj.reading, obj.hiragana, obj.kana, obj.furigana, obj.yomi);
         const idText = pickStr(
           obj.translation,
+          obj.terjemahan,
           obj.id,
           obj.indonesian,
           obj.meaning,
-          obj.translate
+          obj.translate,
+          obj.arti
         );
-        const tip = pickStr(obj.tip, obj.tips, obj.note, obj.notes);
+        const tip = pickStr(obj.tip, obj.tips, obj.note, obj.notes, obj.catatan);
+        const parseWarning =
+          language === 'jp' && !reading && !idText
+            ? 'AI mengembalikan JSON tanpa field hiragana & terjemahan.'
+            : language === 'en' && !idText
+              ? 'AI mengembalikan JSON tanpa field terjemahan.'
+              : undefined;
         return {
           jp,
           reading: reading || undefined,
           idText: idText || undefined,
           tip: tip || undefined,
           mood,
+          parseWarning,
         };
       }
     } catch {
@@ -604,7 +692,11 @@ export function parseKaiwaReply(raw: string): ParsedKaiwaJson {
   }
 
   const fallbackText = cleaned.replace(/```(?:json)?/gi, '').trim();
-  return { jp: fallbackText, mood: 'calm' };
+  return {
+    jp: fallbackText,
+    mood: 'calm',
+    parseWarning: 'Gagal mem-parse format JSON dari AI (hiragana/terjemahan tidak tersedia pada balasan ini).',
+  };
 }
 
 export class KaiwaApiError extends Error {
@@ -652,6 +744,38 @@ export interface SendKaiwaTurnParams {
   onEarlyFirstSentence?: (sentence: string) => void;
 }
 
+function createLinkedAbortController(
+  externalSignal: AbortSignal | undefined,
+  timeoutMs: number
+): { controller: AbortController; didTimeout: () => boolean; cleanup: () => void } {
+  const controller = new AbortController();
+  let timedOut = false;
+  const onExternalAbort = () => {
+    controller.abort(externalSignal?.reason);
+  };
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort(externalSignal.reason);
+    } else {
+      externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+  }
+  const timer = globalThis.setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+  return {
+    controller,
+    didTimeout: () => timedOut,
+    cleanup: () => {
+      globalThis.clearTimeout(timer);
+      if (externalSignal) {
+        externalSignal.removeEventListener('abort', onExternalAbort);
+      }
+    },
+  };
+}
+
 export async function sendKaiwaTurn(params: SendKaiwaTurnParams): Promise<KaiwaTurn> {
   const scenario = KAIWA_SCENARIOS.find((s) => s.id === params.scenarioId) ?? KAIWA_SCENARIOS[0];
   const fastCallMode = Boolean(params.fastCallMode);
@@ -663,20 +787,28 @@ export async function sendKaiwaTurn(params: SendKaiwaTurnParams): Promise<KaiwaT
   );
   const maxHistory = fastCallMode ? 8 : 10;
   const maxTokens = fastCallMode ? 440 : 620;
-  // Serialize previous assistant turns as compact JSON so the model keeps emitting all 4 fields.
-  const recent = params.history.slice(-maxHistory).map((t) => ({
-    role: t.role,
-    content:
-      t.role === 'assistant'
-        ? JSON.stringify({
-            reply: t.jp,
-            reading: t.reading ?? '',
-            translation: t.idText ?? '',
-            tip: t.tip ?? '',
-            mood: t.mood ?? 'calm',
-          })
-        : t.jp,
-  }));
+  // Serialize previous assistant turns as JSON ONLY when they actually contain translation
+  // (and reading in JP mode), so legacy incomplete turns never teach the model to omit fields.
+  const recent = params.history.slice(-maxHistory).map((t) => {
+    if (t.role === 'assistant') {
+      const hasFullMeta =
+        Boolean(t.idText && t.idText.trim()) &&
+        (params.language === 'en' || Boolean(t.reading && t.reading.trim()));
+      return {
+        role: t.role,
+        content: hasFullMeta
+          ? JSON.stringify({
+              reply: t.jp,
+              reading: t.reading ?? '',
+              translation: t.idText ?? '',
+              tip: t.tip ?? '',
+              mood: t.mood ?? 'calm',
+            })
+          : t.jp,
+      };
+    }
+    return { role: t.role, content: t.jp };
+  });
 
   const messages = [
     { role: 'system', content: systemPrompt },
@@ -689,205 +821,316 @@ export async function sendKaiwaTurn(params: SendKaiwaTurnParams): Promise<KaiwaT
   const chosenModel = model.trim() || preset.defaultModel;
   let rawReply = '';
 
-  if (provider === 'gemini') {
-    const key = apiKey.trim();
-    if (!key) {
-      throw new KaiwaApiError('Masukkan API Key Google Gemini terlebih dahulu di Pengaturan AI.');
-    }
-    const contents = [
-      ...recent.map((m) => ({
-        role: m.role === 'assistant' ? 'model' : 'user',
-        parts: [{ text: m.content }],
-      })),
-      { role: 'user', parts: [{ text: params.userText.trim() }] },
-    ];
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(chosenModel)}:generateContent`,
-      {
-        method: 'POST',
-        signal: params.signal,
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': key,
-        },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: systemPrompt }] },
-          contents,
-          generationConfig: {
-            temperature: 0.7,
-            maxOutputTokens: maxTokens,
-            responseMimeType: 'application/json',
-          },
-        }),
-      }
-    );
-    if (!res.ok) {
-      const detail = await readErrorText(res);
-      throw new KaiwaApiError(detail || `Gemini error (HTTP ${res.status}).`, res.status);
-    }
-    const rawBody = await res.text();
-    const jsonStr = extractFirstJsonObject(rawBody);
-    if (!jsonStr) {
-      throw new KaiwaApiError('Respons AI Gemini tidak terbaca. Silakan coba lagi.');
-    }
-    try {
-      const data = JSON.parse(jsonStr) as {
-        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-      };
-      rawReply = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? '';
-    } catch {
-      throw new KaiwaApiError('Respons AI Gemini tidak terbaca. Silakan coba lagi.');
-    }
-  } else {
-    const isRelay = provider === 'relay';
-    const endpoint = isRelay ? READER_AI_RELAY_URL : `${preset.baseUrl}/chat/completions`;
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  const linked = createLinkedAbortController(params.signal, KAIWA_FETCH_TIMEOUT_MS);
 
-    if (isRelay) {
-      const { data: sessionData } = await supabase.auth.getSession();
-      const accessToken = sessionData.session?.access_token ?? '';
-      if (!accessToken) {
-        throw new KaiwaApiError(
-          'Silakan login akun Philia dulu untuk memakai kuota AI gratis, atau pilih provider BYOK (OpenRouter/Groq) di Pengaturan.',
-          401
-        );
-      }
-      headers.Authorization = `Bearer ${accessToken}`;
-      if (apiKey.trim().startsWith('oc_sk_')) {
-        headers['x-opencode-user-key'] = apiKey.trim();
-      }
-    } else {
+  try {
+    if (provider === 'gemini') {
       const key = apiKey.trim();
       if (!key) {
-        throw new KaiwaApiError(`Masukkan API Key ${preset.label} terlebih dahulu di Pengaturan AI.`);
+        throw new KaiwaApiError('Masukkan API Key Google Gemini terlebih dahulu di Pengaturan AI.');
       }
-      headers.Authorization = `Bearer ${key}`;
-    }
-
-    const wantsStream = Boolean(params.onEarlyFirstSentence);
-    const res = await fetch(endpoint, {
-      method: 'POST',
-      signal: params.signal,
-      headers,
-      body: JSON.stringify({
-        model: chosenModel,
-        messages,
-        temperature: 0.7,
-        max_tokens: maxTokens,
-        ...(wantsStream ? { stream: true } : {}),
-        ...(isRelay ? { reasoning_effort: 'none' } : {}),
-      }),
-    });
-
-    if (!res.ok) {
-      const detail = await readErrorText(res);
-      if (res.status === 429) {
+      const contents = [
+        ...recent.map((m) => ({
+          role: m.role === 'assistant' ? 'model' : 'user',
+          parts: [{ text: m.content }],
+        })),
+        { role: 'user', parts: [{ text: params.userText.trim() }] },
+      ];
+      let res: Response;
+      try {
+        res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(chosenModel)}:generateContent`,
+          {
+            method: 'POST',
+            signal: linked.controller.signal,
+            headers: {
+              'Content-Type': 'application/json',
+              'x-goog-api-key': key,
+            },
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: systemPrompt }] },
+              contents,
+              generationConfig: {
+                temperature: 0.7,
+                maxOutputTokens: maxTokens,
+                responseMimeType: 'application/json',
+              },
+            }),
+          }
+        );
+      } catch (fetchErr) {
+        if (linked.didTimeout()) {
+          throw new KaiwaApiError(
+            `${preset.label}: Permintaan timeout (15 detik). Periksa koneksi atau coba lagi.`,
+            408
+          );
+        }
+        if ((fetchErr as Error)?.name === 'AbortError') throw fetchErr;
+        const msg = fetchErr instanceof Error ? fetchErr.message : String(fetchErr);
+        console.error('[Kaiwa AI API Error]', { provider, model: chosenModel, error: fetchErr });
         throw new KaiwaApiError(
-          detail || 'Kuota / batas tunggu tercapai (HTTP 429). Tunggu sebentar atau pakai API key OpenRouter/Groq sendiri di Pengaturan.',
-          429
+          `${preset.label}: Gagal terhubung ke server API (${msg}). Cek koneksi internet atau API key.`
         );
       }
-      if (res.status === 401 || res.status === 403) {
+
+      if (!res.ok) {
+        const detail = await readErrorText(res);
+        console.error('[Kaiwa AI API Error]', { provider, model: chosenModel, status: res.status, detail });
         throw new KaiwaApiError(
-          detail || 'Akses ditolak (HTTP 401/403). Periksa login akun atau API key kamu.',
+          `${preset.label} Error ${res.status}: ${detail || 'Permintaan ditolak.'}`,
           res.status
         );
       }
-      throw new KaiwaApiError(detail || `Gagal menghubungi AI (HTTP ${res.status}).`, res.status);
-    }
-
-    try {
-      const ctype = (res.headers.get('content-type') || '').toLowerCase();
-      if (wantsStream && res.body && (ctype.includes('event-stream') || ctype.includes('text/plain'))) {
-        const reader = res.body.getReader();
-        const decoder = new TextDecoder('utf-8');
-        let lineBuf = '';
-        let fallbackWhole = '';
-        let sawSse = false;
-        let earlyFired = false;
-
-        const maybeEmitEarly = () => {
-          if (earlyFired || !params.onEarlyFirstSentence) return;
-          const partial = extractPartialReplyField(rawReply);
-          if (!partial) return;
-          const val = partial.value.trim();
-          if (!val) return;
-          const firstSentenceMatch = /^([\s\S]*?[。！？.!?]+[」』）》"')”’]*)/.exec(val);
-          if (firstSentenceMatch && firstSentenceMatch[1].trim().length >= 3) {
-            earlyFired = true;
-            params.onEarlyFirstSentence(firstSentenceMatch[1].trim());
-          } else if (partial.complete) {
-            earlyFired = true;
-            params.onEarlyFirstSentence(val);
-          }
+      const rawBody = await res.text();
+      const jsonStr = extractFirstJsonObject(rawBody);
+      if (!jsonStr) {
+        console.error('[Kaiwa AI Parse Error]', { provider, rawBody: rawBody.slice(0, 300) });
+        throw new KaiwaApiError('Respons AI Gemini tidak terbaca. Silakan coba lagi.');
+      }
+      try {
+        const data = JSON.parse(jsonStr) as {
+          candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
         };
+        rawReply = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? '';
+      } catch {
+        throw new KaiwaApiError('Respons AI Gemini tidak terbaca. Silakan coba lagi.');
+      }
+    } else {
+      const isRelay = provider === 'relay';
+      const isOpenAi = provider === 'openai';
+      const endpoint = isRelay ? READER_AI_RELAY_URL : `${preset.baseUrl}/chat/completions`;
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
 
-        const processLine = (rawLine: string) => {
-          const line = rawLine.trim();
-          if (!line.startsWith('data:')) return;
-          sawSse = true;
-          const payload = line.slice(5).trim();
-          if (!payload || payload === '[DONE]') return;
-          const jsonStr = extractFirstJsonObject(payload);
-          if (!jsonStr) return;
-          try {
-            const obj = JSON.parse(jsonStr) as {
-              error?: { message?: string };
-              choices?: Array<{
-                delta?: { content?: unknown };
-                message?: { content?: unknown };
-              }>;
-            };
-            if (obj.error?.message) {
-              throw new KaiwaApiError(obj.error.message);
-            }
-            const chunkText =
-              extractMessageContentText(obj.choices?.[0]?.delta?.content) ||
-              extractMessageContentText(obj.choices?.[0]?.message?.content);
-            if (chunkText) {
-              rawReply += chunkText;
-              maybeEmitEarly();
-            }
-          } catch (innerErr) {
-            if (innerErr instanceof KaiwaApiError) throw innerErr;
-          }
-        };
-
-        while (true) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          const chunk = decoder.decode(value, { stream: true });
-          fallbackWhole += chunk;
-          lineBuf += chunk;
-          const lines = lineBuf.split(/\r?\n/);
-          lineBuf = lines.pop() ?? '';
-          for (const l of lines) {
-            processLine(l);
-          }
+      if (isRelay) {
+        const { data: sessionData } = await supabase.auth.getSession();
+        const accessToken = sessionData.session?.access_token ?? '';
+        if (!accessToken) {
+          throw new KaiwaApiError(
+            'Silakan login akun Philia dulu untuk memakai kuota AI gratis, atau pilih provider BYOK (OpenRouter/Groq/OpenAI) di Pengaturan.',
+            401
+          );
         }
-        lineBuf += decoder.decode();
-        if (lineBuf.trim()) {
-          processLine(lineBuf);
-        }
-        if (!sawSse && fallbackWhole.trim()) {
-          rawReply = extractOpenAiEnvelopeContent(fallbackWhole);
+        headers.Authorization = `Bearer ${accessToken}`;
+        if (apiKey.trim().startsWith('oc_sk_')) {
+          headers['x-opencode-user-key'] = apiKey.trim();
         }
       } else {
-        const rawBody = await res.text();
-        rawReply = extractOpenAiEnvelopeContent(rawBody);
+        const key = apiKey.trim();
+        if (!key) {
+          throw new KaiwaApiError(`Masukkan API Key ${preset.label} terlebih dahulu di Pengaturan AI.`);
+        }
+        headers.Authorization = `Bearer ${key}`;
       }
-    } catch (err) {
-      if (err instanceof KaiwaApiError) throw err;
-      if ((err as Error)?.name === 'AbortError') throw err;
-      throw new KaiwaApiError('Respons AI sempat terpotong atau tidak sesuai format. Silakan klik Coba Lagi.');
+
+      const wantsStream = Boolean(params.onEarlyFirstSentence);
+      const makePayload = (opts: { includeResponseFormat: boolean; useMaxCompletionTokens: boolean }) => ({
+        model: chosenModel,
+        messages,
+        temperature: 0.7,
+        ...(opts.useMaxCompletionTokens
+          ? { max_completion_tokens: maxTokens }
+          : { max_tokens: maxTokens }),
+        ...(wantsStream ? { stream: true } : {}),
+        ...(isRelay ? { reasoning_effort: 'none' } : {}),
+        ...(opts.includeResponseFormat ? { response_format: { type: 'json_object' } } : {}),
+      });
+
+      const doFetch = async (bodyObj: Record<string, unknown>): Promise<Response> => {
+        try {
+          return await fetch(endpoint, {
+            method: 'POST',
+            signal: linked.controller.signal,
+            headers,
+            body: JSON.stringify(bodyObj),
+          });
+        } catch (fetchErr) {
+          if (linked.didTimeout()) {
+            throw new KaiwaApiError(
+              `${preset.label}: Permintaan timeout (15 detik). Periksa koneksi atau coba lagi.`,
+              408
+            );
+          }
+          if ((fetchErr as Error)?.name === 'AbortError') throw fetchErr;
+          const msg = fetchErr instanceof Error ? fetchErr.message : String(fetchErr);
+          console.error('[Kaiwa AI API Error]', { provider, endpoint, model: chosenModel, error: fetchErr });
+          throw new KaiwaApiError(
+            `${preset.label}: Gagal terhubung ke server API (${msg}). Cek koneksi, CORS, atau API key.`
+          );
+        }
+      };
+
+      let res = await doFetch(
+        makePayload({ includeResponseFormat: isOpenAi, useMaxCompletionTokens: false })
+      );
+
+      // Safe HTTP 400 fallback for custom OpenAI models that reject response_format or max_tokens
+      if (!res.ok && res.status === 400 && isOpenAi) {
+        const firstDetail = await readErrorText(res);
+        const wantsMaxCompletion = /max_completion_tokens/i.test(firstDetail);
+        const rejectsJsonFormat = /response_format|json_object|json mode|unsupported parameter/i.test(firstDetail);
+        if (rejectsJsonFormat || wantsMaxCompletion) {
+          console.warn('[Kaiwa AI] Retrying OpenAI without response_format after HTTP 400:', firstDetail);
+          res = await doFetch(
+            makePayload({
+              includeResponseFormat: false,
+              useMaxCompletionTokens: wantsMaxCompletion,
+            })
+          );
+        } else {
+          console.error('[Kaiwa AI API Error]', {
+            provider,
+            model: chosenModel,
+            status: 400,
+            detail: firstDetail,
+          });
+          throw new KaiwaApiError(
+            `${preset.label} Error 400: ${firstDetail || 'Parameter request ditolak.'}`,
+            400
+          );
+        }
+      }
+
+      if (!res.ok) {
+        const detail = await readErrorText(res);
+        console.error('[Kaiwa AI API Error]', {
+          provider,
+          model: chosenModel,
+          status: res.status,
+          detail,
+        });
+        if (res.status === 429) {
+          throw new KaiwaApiError(
+            `${preset.label} Error 429: ${detail || 'Kuota / rate limit habis. Tunggu sebentar atau cek billing API key.'}`,
+            429
+          );
+        }
+        if (res.status === 401 || res.status === 403) {
+          throw new KaiwaApiError(
+            `${preset.label} Error ${res.status}: ${detail || 'API key tidak valid atau akses ditolak.'}`,
+            res.status
+          );
+        }
+        throw new KaiwaApiError(
+          `${preset.label} Error ${res.status}: ${detail || 'Gagal menghubungi server AI.'}`,
+          res.status
+        );
+      }
+
+      try {
+        const ctype = (res.headers.get('content-type') || '').toLowerCase();
+        if (wantsStream && res.body && (ctype.includes('event-stream') || ctype.includes('text/plain'))) {
+          const reader = res.body.getReader();
+          const decoder = new TextDecoder('utf-8');
+          let lineBuf = '';
+          let fallbackWhole = '';
+          let sawSse = false;
+          let earlyFired = false;
+
+          const maybeEmitEarly = () => {
+            if (earlyFired || !params.onEarlyFirstSentence) return;
+            const partial = extractPartialReplyField(rawReply);
+            if (!partial) return;
+            const val = partial.value.trim();
+            if (!val) return;
+            const firstSentenceMatch = /^([\s\S]*?[。！？.!?]+[」』）》"')”’]*)/.exec(val);
+            if (firstSentenceMatch && firstSentenceMatch[1].trim().length >= 3) {
+              earlyFired = true;
+              params.onEarlyFirstSentence(firstSentenceMatch[1].trim());
+            } else if (partial.complete) {
+              earlyFired = true;
+              params.onEarlyFirstSentence(val);
+            }
+          };
+
+          const processLine = (rawLine: string) => {
+            const line = rawLine.trim();
+            if (!line.startsWith('data:')) return;
+            sawSse = true;
+            const payload = line.slice(5).trim();
+            if (!payload || payload === '[DONE]') return;
+            const jsonStr = extractFirstJsonObject(payload);
+            if (!jsonStr) return;
+            try {
+              const obj = JSON.parse(jsonStr) as {
+                error?: { message?: string };
+                choices?: Array<{
+                  delta?: { content?: unknown };
+                  message?: { content?: unknown };
+                }>;
+              };
+              if (obj.error?.message) {
+                throw new KaiwaApiError(obj.error.message);
+              }
+              const chunkText =
+                extractMessageContentText(obj.choices?.[0]?.delta?.content) ||
+                extractMessageContentText(obj.choices?.[0]?.message?.content);
+              if (chunkText) {
+                rawReply += chunkText;
+                maybeEmitEarly();
+              }
+            } catch (innerErr) {
+              if (innerErr instanceof KaiwaApiError) throw innerErr;
+            }
+          };
+
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            const chunk = decoder.decode(value, { stream: true });
+            fallbackWhole += chunk;
+            lineBuf += chunk;
+            const lines = lineBuf.split(/\r?\n/);
+            lineBuf = lines.pop() ?? '';
+            for (const l of lines) {
+              processLine(l);
+            }
+          }
+          lineBuf += decoder.decode();
+          if (lineBuf.trim()) {
+            processLine(lineBuf);
+          }
+          if (!sawSse && fallbackWhole.trim()) {
+            rawReply = extractOpenAiEnvelopeContent(fallbackWhole);
+          }
+        } else {
+          const rawBody = await res.text();
+          rawReply = extractOpenAiEnvelopeContent(rawBody);
+        }
+      } catch (err) {
+        if (err instanceof KaiwaApiError) throw err;
+        if (linked.didTimeout()) {
+          throw new KaiwaApiError(
+            `${preset.label}: Respons timeout (15 detik). Silakan klik Coba Lagi.`,
+            408
+          );
+        }
+        if ((err as Error)?.name === 'AbortError') throw err;
+        console.error('[Kaiwa AI Stream/Read Error]', { provider, error: err });
+        throw new KaiwaApiError(
+          `${preset.label}: Respons AI sempat terpotong atau tidak sesuai format. Silakan klik Coba Lagi.`
+        );
+      }
     }
+  } finally {
+    linked.cleanup();
   }
 
   if (!rawReply.trim()) {
-    throw new KaiwaApiError('AI mengembalikan respons kosong atau tidak lengkap. Silakan klik Coba Lagi.');
+    console.error('[Kaiwa AI Empty Reply]', { provider, model: chosenModel });
+    throw new KaiwaApiError(
+      `${preset.label}: AI mengembalikan respons kosong atau tidak lengkap. Silakan klik Coba Lagi.`
+    );
   }
 
-  const parsed = parseKaiwaReply(rawReply);
+  const parsed = parseKaiwaReply(rawReply, params.language);
+  if (parsed.parseWarning) {
+    console.error('[Kaiwa AI Parse Warning]', {
+      provider,
+      model: chosenModel,
+      warning: parsed.parseWarning,
+      rawReply: rawReply.slice(0, 400),
+    });
+  }
   return {
     id: `asst-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     role: 'assistant',
@@ -896,6 +1139,7 @@ export async function sendKaiwaTurn(params: SendKaiwaTurnParams): Promise<KaiwaT
     idText: parsed.idText,
     tip: parsed.tip,
     mood: parsed.mood,
+    parseWarning: parsed.parseWarning,
     createdAt: Date.now(),
   };
 }
