@@ -21,6 +21,7 @@ import {
   Link2,
   LogOut,
   Menu,
+  Mic,
   MonitorSmartphone,
   Moon,
   Plus,
@@ -223,6 +224,11 @@ const ExerciseSection = lazy(() =>
     default: m.ExerciseSection,
   }))
 );
+const KaiwaSection = lazy(() =>
+  import('../components/kaiwa/KaiwaSection').then((m) => ({
+    default: m.KaiwaSection,
+  }))
+);
 const MediaCatalogBrowser = lazy(() =>
   import('../components/MediaCatalogBrowser').then((m) => ({
     default: m.MediaCatalogBrowser,
@@ -253,6 +259,7 @@ type DashboardTab =
   | 'community'
   | 'feed'
   | 'exercise'
+  | 'kaiwa'
   | 'profile'
   | 'library'
   | 'catalog'
@@ -272,6 +279,7 @@ const VALID_DASHBOARD_TABS: DashboardTab[] = [
   'community',
   'feed',
   'exercise',
+  'kaiwa',
   'profile',
   'library',
   'catalog',
@@ -2367,6 +2375,7 @@ export const DashboardPage: React.FC = () => {
     { id: 'achievements', label: t('nav.achievements'), icon: Award },
     { id: 'feed', label: 'Feed', icon: Images },
     { id: 'exercise', label: 'Practice', icon: GraduationCap },
+    { id: 'kaiwa', label: 'Kaiwa AI', icon: Mic },
     { id: 'library', label: t('nav.library'), icon: Library },
     { id: 'catalog', label: t('nav.catalog'), icon: Compass },
     { id: 'watch', label: 'Video Immersion', icon: Clapperboard },
@@ -2387,6 +2396,7 @@ export const DashboardPage: React.FC = () => {
     'community',
     'feed',
     'exercise',
+    'kaiwa',
     'profile',
     'stats',
     'goals',
@@ -3905,6 +3915,10 @@ export const DashboardPage: React.FC = () => {
         ) : activeTab === 'watch' ? (
           <div key="tab-watch" className="animate-tab-in">
             <WatchLearnSection />
+          </div>
+        ) : activeTab === 'kaiwa' ? (
+          <div key="tab-kaiwa" className="animate-tab-in">
+            <KaiwaSection userId={user?.id ?? ''} />
           </div>
         ) : activeTab === 'messages' ? (
           <div key="tab-messages" className="animate-tab-in">

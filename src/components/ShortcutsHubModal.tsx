@@ -17,6 +17,7 @@ import {
   Keyboard,
   LayoutDashboard,
   Library,
+  Mic,
   MonitorSmartphone,
   Plus,
   Search,
@@ -36,6 +37,7 @@ export type SidebarDashboardTab =
   | 'community'
   | 'feed'
   | 'exercise'
+  | 'kaiwa'
   | 'profile'
   | 'library'
   | 'catalog'
@@ -334,6 +336,7 @@ export const LeftSidebarNavigation: React.FC<LeftSidebarNavigationProps> = ({
     { id: 'achievements', label: 'Achievements', icon: Award },
     { id: 'feed', label: 'Feed', icon: Images },
     { id: 'exercise', label: 'Practice', icon: GraduationCap },
+    { id: 'kaiwa', label: 'Kaiwa AI', icon: Mic },
     { id: 'library', label: 'Library', icon: Library },
     { id: 'catalog', label: 'Katalog', icon: Compass },
     { id: 'watch', label: 'Video Immersion', icon: Clapperboard },
@@ -518,6 +521,7 @@ export const ShortcutsHubModal: React.FC<ShortcutsHubModalProps> = ({
       icon: Trophy,
     },
     { keyNum: '2', label: 'Profil & Background', tab: 'profile', icon: User },
+    { keyNum: 'K', label: 'Kaiwa AI (Ngobrol Jepang)', tab: 'kaiwa', icon: Mic },
     { keyNum: '3', label: 'Library & Riwayat Baca', tab: 'library', icon: Library },
     { keyNum: '4', label: 'Katalog Media', tab: 'catalog', icon: Compass },
     { keyNum: '5', label: 'Stats & Grafik', tab: 'stats', icon: BarChart3 },
