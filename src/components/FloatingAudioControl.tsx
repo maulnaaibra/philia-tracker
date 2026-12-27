@@ -29,6 +29,7 @@ import { useAudio } from '../context/audioContextStore';
 const EQ_DELAYS = [0, 180, 340] as const;
 
 const FLOAT_POS_STORAGE_KEY = 'philia_audio_float_pos_v1';
+const FLOAT_RESTORE_POS_STORAGE_KEY = 'philia_audio_restore_pos_v1';
 const FLOAT_HIDDEN_STORAGE_KEY = 'philia_audio_float_hidden_v1';
 const FLOAT_EDGE_MARGIN = 8;
 const DRAG_THRESHOLD_PX = 5;
@@ -43,9 +44,9 @@ function readFloatHidden(): boolean {
 
 type FloatPos = { right: number; bottom: number };
 
-function readFloatPos(): FloatPos | null {
+function readStoredPos(key: string): FloatPos | null {
   try {
-    const raw = window.localStorage.getItem(FLOAT_POS_STORAGE_KEY);
+    const raw = window.localStorage.getItem(key);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<FloatPos>;
     if (
@@ -89,13 +90,28 @@ export function FloatingAudioControl() {
   const [customLink, setCustomLink] = useState('');
   const [linkError, setLinkError] = useState<string | null>(null);
   const [floatPos, setFloatPos] = useState<FloatPos | null>(() =>
-    readFloatPos()
+    readStoredPos(FLOAT_POS_STORAGE_KEY)
+  );
+  const [restorePos, setRestorePos] = useState<FloatPos | null>(() =>
+    readStoredPos(FLOAT_RESTORE_POS_STORAGE_KEY)
   );
   const [floatHidden, setFloatHidden] = useState<boolean>(() =>
     readFloatHidden()
   );
   const floatRootRef = useRef<HTMLDivElement | null>(null);
+  const restoreTabRef = useRef<HTMLButtonElement | null>(null);
   const suppressClickRef = useRef(false);
+  const suppressRestoreClickRef = useRef(false);
+  const restoreDragRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    baseRight: number;
+    baseBottom: number;
+    width: number;
+    height: number;
+    moved: boolean;
+  } | null>(null);
   const dragRef = useRef<{
     pointerId: number;
     startX: number;
@@ -134,6 +150,20 @@ export function FloatingAudioControl() {
       // ignore storage errors
     }
   }, [floatHidden]);
+
+  // Simpan posisi tab pemuncul (saat widget disembunyikan).
+  useEffect(() => {
+    try {
+      if (restorePos) {
+        window.localStorage.setItem(
+          FLOAT_RESTORE_POS_STORAGE_KEY,
+          JSON.stringify(restorePos)
+        );
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [restorePos]);
 
   // Jaga widget tetap di dalam layar saat ukuran viewport berubah atau panel
   // dibuka (panel tumbuh ke atas, jadi tepi atasnya bisa keluar layar).
@@ -263,6 +293,137 @@ export function FloatingAudioControl() {
     e.preventDefault();
     e.stopPropagation();
   };
+
+  // Tab pemuncul (saat widget disembunyikan) juga bisa digeser bebas dan
+  // posisinya dijaga tetap di dalam layar.
+  useLayoutEffect(() => {
+    const el = restoreTabRef.current;
+    if (!el || !floatHidden || !restorePos) return;
+    const clamp = () => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return;
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const maxRight = Math.max(
+        FLOAT_EDGE_MARGIN,
+        vw - rect.width - FLOAT_EDGE_MARGIN
+      );
+      const maxBottom = Math.max(
+        FLOAT_EDGE_MARGIN,
+        vh - rect.height - FLOAT_EDGE_MARGIN
+      );
+      const currentRight = vw - rect.right;
+      const currentBottom = vh - rect.bottom;
+      const nextRight = Math.min(
+        Math.max(currentRight, FLOAT_EDGE_MARGIN),
+        maxRight
+      );
+      const nextBottom = Math.min(
+        Math.max(currentBottom, FLOAT_EDGE_MARGIN),
+        maxBottom
+      );
+      if (
+        Math.abs(nextRight - currentRight) > 0.5 ||
+        Math.abs(nextBottom - currentBottom) > 0.5
+      ) {
+        setRestorePos({
+          right: Math.round(nextRight),
+          bottom: Math.round(nextBottom),
+        });
+      }
+    };
+    clamp();
+    window.addEventListener('resize', clamp);
+    return () => window.removeEventListener('resize', clamp);
+  }, [floatHidden, restorePos]);
+
+  const handleRestorePointerDown = (
+    e: ReactPointerEvent<HTMLButtonElement>
+  ) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const el = restoreTabRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    restoreDragRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      baseRight: window.innerWidth - rect.right,
+      baseBottom: window.innerHeight - rect.bottom,
+      width: rect.width,
+      height: rect.height,
+      moved: false,
+    };
+  };
+
+  const handleRestorePointerMove = (
+    e: ReactPointerEvent<HTMLButtonElement>
+  ) => {
+    const drag = restoreDragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    const dx = e.clientX - drag.startX;
+    const dy = e.clientY - drag.startY;
+    if (!drag.moved) {
+      if (Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return;
+      drag.moved = true;
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // ignore
+      }
+    }
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const maxRight = Math.max(
+      FLOAT_EDGE_MARGIN,
+      vw - drag.width - FLOAT_EDGE_MARGIN
+    );
+    const maxBottom = Math.max(
+      FLOAT_EDGE_MARGIN,
+      vh - drag.height - FLOAT_EDGE_MARGIN
+    );
+    const nextRight = Math.min(
+      Math.max(drag.baseRight - dx, FLOAT_EDGE_MARGIN),
+      maxRight
+    );
+    const nextBottom = Math.min(
+      Math.max(drag.baseBottom - dy, FLOAT_EDGE_MARGIN),
+      maxBottom
+    );
+    setRestorePos({
+      right: Math.round(nextRight),
+      bottom: Math.round(nextBottom),
+    });
+  };
+
+  const handleRestorePointerEnd = (
+    e: ReactPointerEvent<HTMLButtonElement>
+  ) => {
+    const drag = restoreDragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    restoreDragRef.current = null;
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+    if (drag.moved) {
+      suppressRestoreClickRef.current = true;
+      window.setTimeout(() => {
+        suppressRestoreClickRef.current = false;
+      }, 0);
+    }
+  };
+
+  const handleRestoreClick = (e: ReactMouseEvent<HTMLButtonElement>) => {
+    if (suppressRestoreClickRef.current) {
+      suppressRestoreClickRef.current = false;
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    setFloatHidden(false);
+  };
   const effectiveVolume = isMuted ? 0 : volume;
   const eqRunning = isPlaying && !isMuted && effectiveVolume > 0;
   const displayLabel = activeTrack.label;
@@ -317,13 +478,30 @@ export function FloatingAudioControl() {
     <>
       {floatHidden && (
         <button
+          ref={restoreTabRef}
           type="button"
-          onClick={() => setFloatHidden(false)}
+          onPointerDown={handleRestorePointerDown}
+          onPointerMove={handleRestorePointerMove}
+          onPointerUp={handleRestorePointerEnd}
+          onPointerCancel={handleRestorePointerEnd}
+          onClick={handleRestoreClick}
+          style={
+            restorePos
+              ? { right: `${restorePos.right}px`, bottom: `${restorePos.bottom}px` }
+              : undefined
+          }
           aria-label="Tampilkan backsound"
-          title="Tampilkan backsound"
-          className="fixed right-0 top-1/2 -translate-y-1/2 z-30 h-14 w-5 rounded-l-full bg-[#0b1623]/85 hover:bg-[#0b1623] border border-r-0 border-sky-400/30 text-sky-300 shadow-[0_8px_24px_rgba(2,10,20,0.55)] flex items-center justify-center cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300"
+          title="Tampilkan backsound (bisa digeser)"
+          className={`fixed z-30 h-14 w-5 bg-[#0b1623]/85 hover:bg-[#0b1623] border border-sky-400/30 text-sky-300 shadow-[0_8px_24px_rgba(2,10,20,0.55)] flex items-center justify-center select-none touch-none cursor-grab active:cursor-grabbing transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300 ${
+            restorePos
+              ? 'rounded-full'
+              : 'right-0 top-1/2 -translate-y-1/2 rounded-l-full border-r-0'
+          }`}
         >
-          <Music2 className="w-3 h-3 -translate-x-[1px]" aria-hidden="true" />
+          <Music2
+            className={`w-3 h-3 ${restorePos ? '' : '-translate-x-[1px]'}`}
+            aria-hidden="true"
+          />
         </button>
       )}
       <div
