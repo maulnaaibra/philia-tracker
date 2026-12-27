@@ -59,7 +59,23 @@ const DUST_COUNT = 240;
 const CARD_W = 540;
 const CARD_H = 768;
 
-const PREFERRED_SECTIONS = ['Anime', 'Manga', 'Movies', 'Novels'];
+const PREFERRED_SECTIONS = ['Anime', 'Manga', 'Novels', 'Movies', 'Visual Novels', 'Drama & TV', 'Podcasts'];
+
+function normalizeCoverUrl(rawUrl?: string): string {
+  const clean = (rawUrl || '').trim();
+  if (!clean) return '';
+  if (/^https?:\/\//i.test(clean)) return clean;
+  if (/^\/?covers\//i.test(clean)) {
+    const base = import.meta.env.BASE_URL || '/';
+    const normalizedBase = base.endsWith('/') ? base : `${base}/`;
+    return `${normalizedBase}${clean.replace(/^\/+/, '')}`;
+  }
+  return '';
+}
+
+function isSameOriginCover(url: string): boolean {
+  return url.startsWith('/');
+}
 
 type HeadingSegment = {
   text?: string;
@@ -304,14 +320,12 @@ interface ShowcasePool {
 }
 
 function selectShowcasePool(catalog: ShowcaseCatalogItem[]): ShowcasePool {
-  // Strictly pick SFW items with valid unique HTTP(S) coverImage URLs
-  const withCover = catalog.filter(
-    (item) =>
-      !item.isNsfw &&
-      item.title?.trim() &&
-      typeof item.coverImage === 'string' &&
-      /^https?:\/\//i.test(item.coverImage.trim())
-  );
+  // Strictly pick SFW items with valid unique cover URLs (prefer same-origin /covers/* for 100% CORS-free reliability on mobile & desktop)
+  const withCover = catalog
+    .filter((item) => !item.isNsfw && item.title?.trim())
+    .map((item) => ({ item, normUrl: normalizeCoverUrl(item.coverImage) }))
+    .filter((entry) => Boolean(entry.normUrl));
+
   if (withCover.length === 0) {
     // Pad fallback to 32 items until catalog JSON chunk finishes loading
     const active: CardDatum[] = Array.from({ length: CARD_COUNT }, (_, i) => ({
@@ -321,19 +335,25 @@ function selectShowcasePool(catalog: ShowcaseCatalogItem[]): ShowcasePool {
     return { active, reserve: [] };
   }
 
-  const bySection = new Map<string, ShowcaseCatalogItem[]>();
-  for (const item of withCover) {
-    const key = item.section || 'Anime';
+  const bySection = new Map<string, Array<{ item: ShowcaseCatalogItem; normUrl: string }>>();
+  for (const entry of withCover) {
+    const key = entry.item.section || 'Anime';
     const list = bySection.get(key) ?? [];
-    list.push(item);
+    list.push(entry);
     bySection.set(key, list);
   }
 
+  // Sort same-origin local covers first within each section to eliminate CORS failures on iOS Safari & mobile
   bySection.forEach((list) => {
-    list.sort((a, b) => a.id.localeCompare(b.id));
+    list.sort((a, b) => {
+      const aLocal = isSameOriginCover(a.normUrl) ? 0 : 1;
+      const bLocal = isSameOriginCover(b.normUrl) ? 0 : 1;
+      if (aLocal !== bLocal) return aLocal - bLocal;
+      return a.item.id.localeCompare(b.item.id);
+    });
   });
 
-  const picked: ShowcaseCatalogItem[] = [];
+  const picked: Array<{ item: ShowcaseCatalogItem; normUrl: string }> = [];
   const usedIds = new Set<string>();
   const usedUrls = new Set<string>();
   const sectionOrder = [
@@ -341,7 +361,7 @@ function selectShowcasePool(catalog: ShowcaseCatalogItem[]): ShowcasePool {
     ...[...bySection.keys()].filter((k) => !PREFERRED_SECTIONS.includes(k)),
   ];
 
-  // Round-robin across Anime, Manga, Movies, Novels for maximum diversity & zero duplicate covers
+  // Round-robin across diverse sections with zero duplicate covers
   let round = 0;
   while (picked.length < POOL_TARGET && round < 80) {
     let addedInRound = false;
@@ -350,10 +370,9 @@ function selectShowcasePool(catalog: ShowcaseCatalogItem[]): ShowcasePool {
       const list = bySection.get(sec);
       if (!list || round >= list.length) continue;
       const candidate = list[round];
-      const url = candidate?.coverImage?.trim() || '';
-      if (!candidate || !url || usedIds.has(candidate.id) || usedUrls.has(url)) continue;
-      usedIds.add(candidate.id);
-      usedUrls.add(url);
+      if (!candidate || usedIds.has(candidate.item.id) || usedUrls.has(candidate.normUrl)) continue;
+      usedIds.add(candidate.item.id);
+      usedUrls.add(candidate.normUrl);
       picked.push(candidate);
       addedInRound = true;
     }
@@ -361,7 +380,7 @@ function selectShowcasePool(catalog: ShowcaseCatalogItem[]): ShowcasePool {
     round += 1;
   }
 
-  const mapped: CardDatum[] = picked.map((item) => ({
+  const mapped: CardDatum[] = picked.map(({ item, normUrl }) => ({
     id: item.id,
     section: item.section || item.category || 'Immersion',
     title: item.title,
@@ -370,7 +389,7 @@ function selectShowcasePool(catalog: ShowcaseCatalogItem[]): ShowcasePool {
     description:
       item.description || 'Jelajahi judul ini di katalog lengkap Philia Tracker.',
     hue: hashHue(`${item.id}:${item.title}`),
-    coverImage: item.coverImage?.trim(),
+    coverImage: normUrl,
   }));
 
   // Ensure active always has CARD_COUNT entries
@@ -471,15 +490,15 @@ function loadVerifiedCardTexture(
       onDone?.(false, rawUrl);
     };
 
-    if (!rawUrl || !/^https?:\/\//i.test(rawUrl)) {
+    if (!rawUrl || (!isSameOriginCover(rawUrl) && !/^https?:\/\//i.test(rawUrl))) {
       failOrReplace();
       return;
     }
 
-    const loadWithCors = (url: string, onFail: () => void) => {
+    const loadImage = (url: string, useCors: boolean, onFail: () => void) => {
       let settled = false;
       const img = new Image();
-      img.crossOrigin = 'anonymous';
+      if (useCors) img.crossOrigin = 'anonymous';
       img.decoding = 'async';
 
       const timer = window.setTimeout(() => {
@@ -515,21 +534,26 @@ function loadVerifiedCardTexture(
       img.src = url;
     };
 
+    if (isSameOriginCover(rawUrl)) {
+      loadImage(rawUrl, false, failOrReplace);
+      return;
+    }
+
     // s4.anilist.co natively supports Access-Control-Allow-Origin directly (wsrv.nl blocks it).
     // Upgrade /cover/medium/ -> /cover/large/ for crisp textures on desktop & retina displays.
     if (isAnilistHost(rawUrl)) {
       const largeUrl = upgradeAnilistLargeUrl(rawUrl);
       if (largeUrl !== rawUrl) {
-        loadWithCors(largeUrl, () => loadWithCors(rawUrl, failOrReplace));
+        loadImage(largeUrl, true, () => loadImage(rawUrl, true, failOrReplace));
       } else {
-        loadWithCors(rawUrl, failOrReplace);
+        loadImage(rawUrl, true, failOrReplace);
       }
     } else {
       const proxiedUrl = toProxiedCoverUrl(rawUrl);
       if (proxiedUrl) {
-        loadWithCors(proxiedUrl, () => loadWithCors(rawUrl, failOrReplace));
+        loadImage(proxiedUrl, true, () => loadImage(rawUrl, true, failOrReplace));
       } else {
-        loadWithCors(rawUrl, failOrReplace);
+        loadImage(rawUrl, true, failOrReplace);
       }
     }
   };
@@ -1039,16 +1063,16 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
     };
 
     const ring = (i: number, size: number, turn: number, small: boolean): Pose => {
-      const R = small ? W * 0.66 : Math.min(W * 0.37, 760);
+      const R = small ? W * 0.62 : Math.min(W * 0.37, 760);
       const a = ((i % RING_COUNT) / RING_COUNT) * Math.PI * 2 + turn;
       return makePose(
         Math.sin(a) * R,
-        -Math.cos(a) * H * 0.13 - H * 0.07,
+        -Math.cos(a) * H * (small ? 0.11 : 0.13) - H * (small ? 0.08 : 0.07),
         Math.cos(a) * R - R,
         0,
         a,
         -0.06,
-        size * (small ? 0.92 : 1.1),
+        size * (small ? 0.88 : 1.1),
         i < RING_COUNT ? 1 : 0
       );
     };

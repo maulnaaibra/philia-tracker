@@ -144,6 +144,7 @@ export const ImmersionCommunitySection: React.FC<ImmersionCommunitySectionProps>
   const [deckIndex, setDeckIndex] = useState(0);
   const [playing, setPlaying] = useState(!reduced);
   const [isDraggingDeck, setIsDraggingDeck] = useState(false);
+  const [dragOffsetX, setDragOffsetX] = useState(0);
   const [isMobileDeck, setIsMobileDeck] = useState(
     typeof window !== 'undefined' ? window.innerWidth < 600 : false
   );
@@ -277,10 +278,12 @@ export const ImmersionCommunitySection: React.FC<ImmersionCommunitySectionProps>
   useEffect(() => {
     const onPointerMove = (e: PointerEvent) => {
       if (!dragActiveRef.current || e.pointerId !== dragPointerIdRef.current) return;
-      const dist = Math.abs(e.clientX - dragStartXRef.current);
+      const rawDx = e.clientX - dragStartXRef.current;
+      const dist = Math.abs(rawDx);
       if (dist > dragDistanceRef.current) {
         dragDistanceRef.current = dist;
       }
+      setDragOffsetX(Math.max(-110, Math.min(110, Math.round(rawDx * 0.45))));
     };
 
     const onPointerEnd = (e: PointerEvent) => {
@@ -291,6 +294,7 @@ export const ImmersionCommunitySection: React.FC<ImmersionCommunitySectionProps>
       dragActiveRef.current = false;
       dragPointerIdRef.current = null;
       setIsDraggingDeck(false);
+      setDragOffsetX(0);
 
       if (e.type === 'pointerup' && Math.abs(dx) >= 35) {
         const len = feedLenRef.current;
@@ -332,6 +336,7 @@ export const ImmersionCommunitySection: React.FC<ImmersionCommunitySectionProps>
     dragStartXRef.current = e.clientX;
     dragDistanceRef.current = 0;
     suppressClickRef.current = false;
+    setDragOffsetX(0);
     setIsDraggingDeck(true);
   };
 
@@ -564,8 +569,10 @@ export const ImmersionCommunitySection: React.FC<ImmersionCommunitySectionProps>
                 const listening = isListeningAction(item.action);
 
                 const cardTransform = isCur
-                  ? 'translate3d(0px, 0px, 0px)'
-                  : `translate3d(${Math.round(tx)}px, ${Math.round(ty)}px, ${Math.round(tz)}px) rotateY(${ry.toFixed(1)}deg)`;
+                  ? isDraggingDeck
+                    ? `translate3d(${dragOffsetX}px, 0px, 0px)`
+                    : 'translate3d(0px, 0px, 0px)'
+                  : `translate3d(${Math.round(tx + (isDraggingDeck ? dragOffsetX * 0.65 : 0))}px, ${Math.round(ty)}px, ${Math.round(tz)}px) rotateY(${ry.toFixed(1)}deg)`;
 
                 return (
                   <article

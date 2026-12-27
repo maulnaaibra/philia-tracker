@@ -64,6 +64,7 @@
 .im-showcase-block .im-story.im-ring {
   min-height: 220vh;
   align-items: flex-start;
+  padding-top: calc(env(safe-area-inset-top, 0px) + 24px);
 }
 
 .im-showcase-block .im-ring .im-txt {
@@ -71,7 +72,7 @@
   top: clamp(92px, 11vh, 130px);
 }
 
-@media (max-width: 760px) {
+@media (max-width: 768px) {
   .im-showcase-block .im-ring .im-txt {
     top: calc(env(safe-area-inset-top, 0px) + 88px);
   }
@@ -843,6 +844,10 @@
 .im-community-band .im-deck.dragging,
 .im-community-band .im-deck.dragging .im-act {
   cursor: grabbing;
+}
+
+.im-community-band .im-deck.dragging .im-act {
+  transition: border-color 0.2s ease;
 }
 
 .im-community-band .im-act {
