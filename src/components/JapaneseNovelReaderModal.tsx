@@ -7553,10 +7553,18 @@ export const JapaneseNovelReaderModal: React.FC<
         return;
       }
       if (!calibrateClickMode && !e.shiftKey && prefs.wordClickAction !== 'off') {
-        if (
+        const isTouchDevice =
+          typeof window !== 'undefined' &&
+          typeof window.matchMedia === 'function' &&
+          window.matchMedia('(pointer: coarse)').matches;
+        // Di HP / layar sentuh, tap kata SELALU membuka kamus walau mode desktop sedang Hover/Shift+Hover.
+        const shouldLookupOnTap =
           hasEnabledTermDict &&
-          dictPrefs.lookupTrigger === 'click' &&
           prefs.wordClickAction !== 'cycle' &&
+          (dictPrefs.lookupTrigger === 'click' ||
+            (isTouchDevice && dictPrefs.lookupTrigger !== 'off'));
+        if (
+          shouldLookupOnTap &&
           extractLookupTextAtPoint(
             e.clientX,
             e.clientY,

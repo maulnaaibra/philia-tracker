@@ -18,6 +18,7 @@ export const DICT_UPDATED_EVENT = 'philia:dict-updated';
 
 export type DictLookupTrigger = 'click' | 'shift-hover' | 'hover' | 'off';
 export type DictPopupTheme = 'auto' | 'dark' | 'light';
+export type DictPopupFont = 'system' | 'noto-sans' | 'noto-serif' | 'rounded';
 export type DictGlossaryLayout = 'default' | 'compact';
 export type DictPopupPositionMode =
   | 'auto'
@@ -37,16 +38,22 @@ export interface DictPopupPrefs {
   customLeftPct: number;
   /** Posisi vertikal kustom (% viewport, 0–100) saat positionMode === 'custom'. */
   customTopPct: number;
-  /** Skala ukuran keseluruhan popup (%), 80–130. */
+  /** Skala ukuran kotak popup (%), 50–140. */
   scalePercent: number;
-  /** Lebar popup (px), 260–760. */
+  /** Lebar popup (px), 240–760. */
   widthPx: number;
-  /** Tinggi maksimum popup (px), 180–800. */
+  /** Tinggi maksimum popup (px), 160–800. */
   heightPx: number;
   /** Skala ukuran teks (%), 85–150. */
   textScalePercent: number;
   /** Ukuran kanji/kata yang di-lookup (%), 100–260. */
   wordScalePercent: number;
+  /** Font isi popup kamus. */
+  fontFamily: DictPopupFont;
+  /** Tampilkan romaji di bawah bacaan kana. */
+  showRomaji: boolean;
+  /** Ukuran teks romaji (%), 70–150. */
+  romajiScalePercent: number;
   /** Opasitas latar popup (%), 55–100. */
   opacityPercent: number;
   /** default = daftar poin, compact = satu baris dipisah " | ". */
@@ -80,10 +87,13 @@ export const DEFAULT_DICT_POPUP_PREFS: DictPopupPrefs = {
   customLeftPct: 50,
   customTopPct: 14,
   scalePercent: 100,
-  widthPx: 440,
-  heightPx: 520,
+  widthPx: 400,
+  heightPx: 380,
   textScalePercent: 100,
-  wordScalePercent: 150,
+  wordScalePercent: 140,
+  fontFamily: 'system',
+  showRomaji: false,
+  romajiScalePercent: 100,
   opacityPercent: 100,
   glossaryLayout: 'default',
   showSummary: true,
@@ -103,10 +113,44 @@ export type DictActivationKey = string;
 export type DictScanResolution = 'word' | 'character';
 
 export const DICT_POPUP_SIZE_PRESETS = [
-  { id: 'small', label: 'Kecil', scalePercent: 85 },
-  { id: 'normal', label: 'Normal', scalePercent: 100 },
-  { id: 'large', label: 'Besar', scalePercent: 120 },
+  { id: 'small', label: 'Kecil', scalePercent: 70, widthPx: 280, heightPx: 220 },
+  { id: 'normal', label: 'Normal', scalePercent: 100, widthPx: 400, heightPx: 360 },
+  { id: 'large', label: 'Besar', scalePercent: 130, widthPx: 520, heightPx: 480 },
 ] as const;
+
+export const DICT_POPUP_FONT_OPTIONS: ReadonlyArray<{
+  value: DictPopupFont;
+  label: string;
+  css: string;
+}> = [
+  {
+    value: 'system',
+    label: 'Default / Sistem',
+    css: "'Inter', 'Noto Sans JP', system-ui, sans-serif",
+  },
+  {
+    value: 'noto-sans',
+    label: 'Noto Sans JP',
+    css: "'Noto Sans JP', 'Inter', system-ui, sans-serif",
+  },
+  {
+    value: 'noto-serif',
+    label: 'Noto Serif JP',
+    css: "'Noto Serif JP', 'Yu Mincho', Georgia, serif",
+  },
+  {
+    value: 'rounded',
+    label: 'Zen Maru Gothic (Rounded)',
+    css: "'Zen Maru Gothic', 'Noto Sans JP', 'Inter', sans-serif",
+  },
+];
+
+export function resolveDictPopupFontCss(font?: DictPopupFont): string {
+  return (
+    DICT_POPUP_FONT_OPTIONS.find((o) => o.value === font)?.css ??
+    DICT_POPUP_FONT_OPTIONS[0].css
+  );
+}
 
 export const DICT_ACTIVATION_MOUSE_OPTIONS: ReadonlyArray<{
   value: DictActivationKey;
@@ -161,24 +205,32 @@ export function resolveDictPopupDimensions(
   vw: number,
   vh: number,
   resizeDims?: { width: number; height: number } | null
-): { scaleFactor: number; width: number; maxHeight: number } {
+): { scaleFactor: number; width: number; maxHeight: number; paddingScale: number } {
   const isMobile = vw < 640;
-  const EDGE = 16;
+  const EDGE = isMobile ? 8 : 16;
   const scaleFactor = Math.max(
-    0.8,
-    Math.min(1.3, (popupPrefs.scalePercent ?? 100) / 100)
+    0.5,
+    Math.min(1.4, (popupPrefs.scalePercent ?? 100) / 100)
   );
-  const effectiveWidthPref = resizeDims?.width ?? popupPrefs.widthPx;
-  const effectiveHeightPref = resizeDims?.height ?? popupPrefs.heightPx;
-  const width = Math.max(260, Math.min(effectiveWidthPref, vw - EDGE * 2));
+  // Skala kotak mengatur ukuran kotak popup (lebar, tinggi, padding) secara proporsional —
+  // TIDAK membesarkan ukuran teks (Ukuran Teks & Ukuran Kanji terpisah).
+  const paddingScale = Math.max(0.72, Math.min(1.18, 0.72 + (scaleFactor - 0.5) * 0.51));
+  const scaledWidth = Math.round(popupPrefs.widthPx * scaleFactor);
+  const scaledHeight = Math.round(popupPrefs.heightPx * scaleFactor);
+  const effectiveWidthPref = resizeDims?.width ?? scaledWidth;
+  const effectiveHeightPref = resizeDims?.height ?? scaledHeight;
+  const minW = isMobile ? 220 : 240;
+  const minH = isMobile ? 160 : 180;
+  const mobileCapH = Math.round(vh * 0.45);
+  const width = Math.max(minW, Math.min(effectiveWidthPref, vw - EDGE * 2));
   const maxHeight = Math.max(
-    180,
+    minH,
     Math.min(
       effectiveHeightPref,
-      isMobile ? Math.round(vh * 0.82) : vh - 84
+      isMobile ? mobileCapH : vh - 84
     )
   );
-  return { scaleFactor, width, maxHeight };
+  return { scaleFactor, width, maxHeight, paddingScale };
 }
 
 export interface DictPrefs {
@@ -422,12 +474,12 @@ function normalizeDictPrefs(input: unknown): DictPrefs {
     ),
     scalePercent: clampInt(
       rawPopup.scalePercent,
-      80,
-      130,
+      50,
+      140,
       DEFAULT_DICT_POPUP_PREFS.scalePercent
     ),
-    widthPx: clampInt(rawPopup.widthPx, 260, 760, DEFAULT_DICT_POPUP_PREFS.widthPx),
-    heightPx: clampInt(rawPopup.heightPx, 180, 800, DEFAULT_DICT_POPUP_PREFS.heightPx),
+    widthPx: clampInt(rawPopup.widthPx, 240, 760, DEFAULT_DICT_POPUP_PREFS.widthPx),
+    heightPx: clampInt(rawPopup.heightPx, 160, 800, DEFAULT_DICT_POPUP_PREFS.heightPx),
     textScalePercent: clampInt(
       rawPopup.textScalePercent,
       85,
@@ -439,6 +491,19 @@ function normalizeDictPrefs(input: unknown): DictPrefs {
       100,
       260,
       DEFAULT_DICT_POPUP_PREFS.wordScalePercent
+    ),
+    fontFamily:
+      rawPopup.fontFamily === 'noto-sans' ||
+      rawPopup.fontFamily === 'noto-serif' ||
+      rawPopup.fontFamily === 'rounded'
+        ? rawPopup.fontFamily
+        : DEFAULT_DICT_POPUP_PREFS.fontFamily,
+    showRomaji: bool(rawPopup.showRomaji, DEFAULT_DICT_POPUP_PREFS.showRomaji),
+    romajiScalePercent: clampInt(
+      rawPopup.romajiScalePercent,
+      70,
+      150,
+      DEFAULT_DICT_POPUP_PREFS.romajiScalePercent
     ),
     opacityPercent: clampInt(
       rawPopup.opacityPercent,

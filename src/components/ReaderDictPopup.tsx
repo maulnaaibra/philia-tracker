@@ -23,6 +23,7 @@ import {
   loadAppearanceSettings,
   subscribeAppearanceChanges,
 } from '../lib/appearance';
+import { kanaToRomaji } from '../lib/kanaToRomaji';
 import { buildMoraPitchDiagram } from '../lib/japaneseTextAnalyzer';
 import { resolvePhiliaWordAudioUrl } from '../lib/philiaAudio';
 import { sanitizeCustomCss } from '../lib/sanitizeHtml';
@@ -37,6 +38,7 @@ import {
   DEFAULT_DICT_POPUP_PREFS,
   loadDictPrefs,
   resolveDictPopupDimensions,
+  resolveDictPopupFontCss,
   saveDictPrefs,
 } from '../lib/yomitanDictStore';
 
@@ -1107,9 +1109,10 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
   const vw = typeof window !== 'undefined' ? window.innerWidth : 1024;
   const vh = typeof window !== 'undefined' ? window.innerHeight : 768;
   const isMobile = vw < 640;
-  const EDGE = 16;
+  const EDGE = isMobile ? 8 : 16;
   const {
     scaleFactor,
+    paddingScale,
     width: popWidth,
     maxHeight: popMaxHeight,
   } = resolveDictPopupDimensions(popupPrefs, vw, vh, resizeDims);
@@ -1248,11 +1251,12 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
   }
 
   // Universal final viewport safety clamp so header AND footer NEVER clip past screen edges
-  finalWidth = Math.max(240, Math.min(finalWidth, vw - EDGE * 2));
+  const minClampW = isMobile ? 220 : 240;
+  finalWidth = Math.max(minClampW, Math.min(finalWidth, vw - EDGE * 2));
   computedLeft = Math.max(EDGE, Math.min(vw - finalWidth - EDGE, computedLeft));
-  computedTop = Math.max(EDGE, Math.min(vh - 180 - EDGE, computedTop));
+  computedTop = Math.max(EDGE, Math.min(vh - 160 - EDGE, computedTop));
   finalMaxHeight = Math.max(
-    160,
+    140,
     Math.min(finalMaxHeight, vh - computedTop - EDGE)
   );
 
@@ -1353,8 +1357,8 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
       cleanup();
       setResizeDims(null);
       persistPopupPatch({
-        widthPx: Math.max(260, Math.min(760, Math.round(latestW))),
-        heightPx: Math.max(180, Math.min(800, Math.round(latestH))),
+        widthPx: Math.max(240, Math.min(760, Math.round(latestW / scaleFactor))),
+        heightPx: Math.max(160, Math.min(800, Math.round(latestH / scaleFactor))),
       });
     };
 
@@ -1379,6 +1383,13 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
       ? Math.min(0.08, (popupPrefs.watermarkOpacityPercent / 100) * 0.25)
       : popupPrefs.watermarkOpacityPercent / 100;
 
+  const resolvedFontCss = resolveDictPopupFontCss(popupPrefs.fontFamily);
+  const romajiScale = Math.max(
+    0.7,
+    Math.min(1.5, (popupPrefs.romajiScalePercent ?? 100) / 100)
+  );
+  const showRomaji = Boolean(popupPrefs.showRomaji);
+
   return createPortal(
     <div
       ref={popupRef}
@@ -1397,10 +1408,20 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
           left,
           width: finalWidth,
           maxHeight: finalMaxHeight,
-          '--pd-fs': (popupPrefs.textScalePercent / 100) * scaleFactor,
-          '--pd-scale': scaleFactor,
+          // Skala kotak mengatur padding/dimensi; ukuran teks murni dari textScalePercent & wordScalePercent.
+          '--pd-fs': popupPrefs.textScalePercent / 100,
+          '--pd-scale': paddingScale,
           '--pd-word-scale': popupPrefs.wordScalePercent / 100,
+          '--pd-romaji-scale': romajiScale,
+          '--pd-font': resolvedFontCss,
           '--pd-bg-alpha': bgAlpha,
+          ...(tone === 'dark'
+            ? {
+                '--pd-bg': 'var(--app-bg-base, #181a1f)',
+                '--pd-bg-rgb': 'var(--app-card-rgb, 24, 26, 31)',
+                '--pd-bg-elev-rgb': 'var(--app-inner-rgb, 33, 36, 42)',
+              }
+            : {}),
         } as React.CSSProperties
       }
       className="philia-dict-popup fixed z-[260] flex flex-col overflow-hidden rounded-2xl"
@@ -1623,6 +1644,12 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
                         {entry.reading}
                       </div>
                     )}
+                    {showRomaji && (() => {
+                      const romajiText = kanaToRomaji(entry.reading || entry.expression);
+                      return romajiText && romajiText !== entry.expression ? (
+                        <div className="philia-dict-romaji">{romajiText}</div>
+                      ) : null;
+                    })()}
                     <div className="philia-dict-entry-word">
                       {entry.expression}
                     </div>

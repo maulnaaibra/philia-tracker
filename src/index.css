@@ -3914,36 +3914,41 @@ html[data-theme="dark"] .yatsu-search-input:focus {
 }
 
 .philia-dict-popup {
-  --pd-bg: #f8fbff;
-  --pd-bg-rgb: 248, 251, 255;
+  --pd-accent: var(--app-accent-primary, #0284c7);
+  --pd-accent-2: color-mix(in oklab, var(--pd-accent) 78%, white);
+  --pd-accent-rgb: var(--app-accent-rgb, 2, 132, 199);
+  --pd-accent-contrast: var(--app-accent-contrast, #ffffff);
+  --pd-accent-soft: color-mix(in oklab, var(--pd-accent) 13%, transparent);
+  --pd-bg: #f8fafc;
+  --pd-bg-rgb: 248, 250, 252;
   --pd-bg-elev-rgb: 255, 255, 255;
   --pd-bg-alpha: 0.96;
   --pd-fs: 1;
   --pd-scale: 1;
+  --pd-word-scale: 1.4;
+  --pd-romaji-scale: 1;
+  --pd-font: 'Inter', 'Noto Sans JP', system-ui, sans-serif;
   --pd-bg-elev: #ffffff;
   --pd-bg-soft: #f1f5f9;
   --pd-bg-chip: #f1f5f9;
-  --pd-border: #bae6fd;
+  --pd-border: color-mix(in oklab, var(--pd-accent) 28%, #cbd5e1);
   --pd-border-soft: #cbd5e1;
   --pd-text: #0f172a;
   --pd-text-soft: #475569;
   --pd-text-faint: #64748b;
-  --pd-accent: #0284c7;
-  --pd-accent-2: #0ea5e9;
-  --pd-accent-soft: #e0f2fe;
-  --pd-info-bg: #e0f2fe;
-  --pd-info-border: #7dd3fc;
-  --pd-info-accent: #0ea5e9;
-  --pd-info-label: #0369a1;
+  --pd-info-bg: color-mix(in oklab, var(--pd-accent) 11%, #ffffff);
+  --pd-info-border: color-mix(in oklab, var(--pd-accent) 34%, #ffffff);
+  --pd-info-accent: var(--pd-accent);
+  --pd-info-label: color-mix(in oklab, var(--pd-accent) 85%, #0f172a);
   --pd-note-bg: #f1f5f9;
   --pd-note-border: #cbd5e1;
   --pd-note-accent: #94a3b8;
   --pd-example-bg: #f1f5f9;
   --pd-example-border: #cbd5e1;
-  --pd-anki-bg: #e0f2fe;
-  --pd-anki-bg-hover: #bae6fd;
-  --pd-anki-border: #7dd3fc;
-  --pd-anki-fg: #0369a1;
+  --pd-anki-bg: color-mix(in oklab, var(--pd-accent) 12%, #ffffff);
+  --pd-anki-bg-hover: color-mix(in oklab, var(--pd-accent) 22%, #ffffff);
+  --pd-anki-border: color-mix(in oklab, var(--pd-accent) 42%, #ffffff);
+  --pd-anki-fg: color-mix(in oklab, var(--pd-accent) 85%, #0f172a);
   --pd-anki-added-bg: #dcfce7;
   --pd-anki-added-border: #86efac;
   --pd-anki-added-fg: #047857;
@@ -3956,11 +3961,11 @@ html[data-theme="dark"] .yatsu-search-input:focus {
   --pd-anki-err-bg: #fef2f2;
   --pd-anki-err-border: #fecaca;
   --pd-anki-err-fg: #b91c1c;
-  --pd-jisho-bg: #0ea5e9;
-  --pd-jisho-fg: #ffffff;
-  --pd-preview-bg: #e0f2fe;
-  --pd-preview-border: #7dd3fc;
-  --pd-preview-fg: #0369a1;
+  --pd-jisho-bg: var(--pd-accent);
+  --pd-jisho-fg: var(--pd-accent-contrast);
+  --pd-preview-bg: color-mix(in oklab, var(--pd-accent) 14%, #ffffff);
+  --pd-preview-border: color-mix(in oklab, var(--pd-accent) 38%, #ffffff);
+  --pd-preview-fg: color-mix(in oklab, var(--pd-accent) 85%, #0f172a);
   --pd-amber: #b45309;
   --pd-amber-soft: #fef3c7;
   --pd-violet: #6d28d9;
@@ -3970,47 +3975,49 @@ html[data-theme="dark"] .yatsu-search-input:focus {
   --pd-rose: #be123c;
   --pd-rose-soft: #ffe4e6;
   --pd-shadow: 0 20px 50px -16px rgba(15, 23, 42, 0.22),
-    0 4px 14px -6px rgba(2, 132, 199, 0.14);
+    0 4px 14px -6px rgba(var(--pd-accent-rgb), 0.16);
   border-radius: 16px;
   border: 1px solid var(--pd-border) !important;
   background: rgba(var(--pd-bg-rgb), var(--pd-bg-alpha)) !important;
   color: var(--pd-text) !important;
   box-shadow: var(--pd-shadow);
-  font-family: 'Inter', 'Noto Sans JP', system-ui, sans-serif;
+  font-family: var(--pd-font);
   line-height: 1.5;
   isolation: isolate;
 }
 
 .philia-dict-popup[data-tone='dark'],
 .philia-dict-popup[data-popup-theme='dark'] {
-  --pd-bg: #0a1424;
-  --pd-bg-rgb: 10, 20, 36;
-  --pd-bg-elev-rgb: 14, 26, 46;
-  --pd-bg-alpha: 0.95;
-  --pd-bg-elev: #0e1a2e;
-  --pd-bg-soft: rgba(255, 255, 255, 0.045);
-  --pd-bg-chip: rgba(255, 255, 255, 0.075);
-  --pd-border: rgba(148, 163, 184, 0.28);
-  --pd-border-soft: rgba(148, 163, 184, 0.14);
-  --pd-text: #f1f5f9;
-  --pd-text-soft: #b6c2d4;
-  --pd-text-faint: #8796ad;
-  --pd-accent: #38bdf8;
-  --pd-accent-2: #7dd3fc;
-  --pd-accent-soft: rgba(56, 189, 248, 0.14);
-  --pd-info-bg: rgba(56, 189, 248, 0.14);
-  --pd-info-border: rgba(56, 189, 248, 0.28);
-  --pd-info-accent: #38bdf8;
-  --pd-info-label: #38bdf8;
+  --pd-accent: var(--app-accent-primary, #38bdf8);
+  --pd-accent-2: color-mix(in oklab, var(--pd-accent) 72%, white);
+  --pd-accent-rgb: var(--app-accent-rgb, 56, 189, 248);
+  --pd-accent-contrast: var(--app-accent-contrast, #06131f);
+  --pd-accent-soft: color-mix(in oklab, var(--pd-accent) 16%, transparent);
+  --pd-bg: #181a1f;
+  --pd-bg-rgb: var(--app-card-rgb, 24, 26, 31);
+  --pd-bg-elev-rgb: var(--app-inner-rgb, 33, 36, 42);
+  --pd-bg-alpha: 0.96;
+  --pd-bg-elev: rgb(var(--pd-bg-elev-rgb));
+  --pd-bg-soft: rgba(255, 255, 255, 0.05);
+  --pd-bg-chip: rgba(255, 255, 255, 0.08);
+  --pd-border: color-mix(in oklab, var(--pd-accent) 26%, rgba(255, 255, 255, 0.14));
+  --pd-border-soft: rgba(255, 255, 255, 0.11);
+  --pd-text: #f3f4f6;
+  --pd-text-soft: #cbd5e1;
+  --pd-text-faint: #94a3b8;
+  --pd-info-bg: color-mix(in oklab, var(--pd-accent) 14%, transparent);
+  --pd-info-border: color-mix(in oklab, var(--pd-accent) 32%, transparent);
+  --pd-info-accent: var(--pd-accent);
+  --pd-info-label: var(--pd-accent-2);
   --pd-note-bg: rgba(255, 255, 255, 0.045);
-  --pd-note-border: rgba(148, 163, 184, 0.16);
-  --pd-note-accent: rgba(148, 163, 184, 0.35);
+  --pd-note-border: rgba(255, 255, 255, 0.12);
+  --pd-note-accent: rgba(255, 255, 255, 0.28);
   --pd-example-bg: rgba(255, 255, 255, 0.045);
-  --pd-example-border: rgba(148, 163, 184, 0.14);
-  --pd-anki-bg: rgba(56, 189, 248, 0.16);
-  --pd-anki-bg-hover: rgba(56, 189, 248, 0.28);
-  --pd-anki-border: rgba(56, 189, 248, 0.42);
-  --pd-anki-fg: #38bdf8;
+  --pd-example-border: rgba(255, 255, 255, 0.11);
+  --pd-anki-bg: color-mix(in oklab, var(--pd-accent) 16%, transparent);
+  --pd-anki-bg-hover: color-mix(in oklab, var(--pd-accent) 28%, transparent);
+  --pd-anki-border: color-mix(in oklab, var(--pd-accent) 44%, transparent);
+  --pd-anki-fg: var(--pd-accent-2);
   --pd-anki-added-bg: rgba(16, 185, 129, 0.2);
   --pd-anki-added-border: rgba(52, 211, 153, 0.55);
   --pd-anki-added-fg: #6ee7b7;
@@ -4023,11 +4030,11 @@ html[data-theme="dark"] .yatsu-search-input:focus {
   --pd-anki-err-bg: rgba(127, 29, 29, 0.45);
   --pd-anki-err-border: rgba(248, 113, 113, 0.28);
   --pd-anki-err-fg: #fecaca;
-  --pd-jisho-bg: #38bdf8;
-  --pd-jisho-fg: #06131f;
-  --pd-preview-bg: rgba(56, 189, 248, 0.18);
-  --pd-preview-border: rgba(56, 189, 248, 0.38);
-  --pd-preview-fg: #7dd3fc;
+  --pd-jisho-bg: var(--pd-accent);
+  --pd-jisho-fg: var(--pd-accent-contrast);
+  --pd-preview-bg: color-mix(in oklab, var(--pd-accent) 18%, transparent);
+  --pd-preview-border: color-mix(in oklab, var(--pd-accent) 40%, transparent);
+  --pd-preview-fg: var(--pd-accent-2);
   --pd-amber: #fbbf24;
   --pd-amber-soft: rgba(245, 158, 11, 0.16);
   --pd-violet: #c4b5fd;
@@ -4036,8 +4043,17 @@ html[data-theme="dark"] .yatsu-search-input:focus {
   --pd-green-soft: rgba(16, 185, 129, 0.16);
   --pd-rose: #fda4af;
   --pd-rose-soft: rgba(244, 63, 94, 0.16);
-  --pd-shadow: 0 26px 70px -16px rgba(0, 0, 0, 0.7),
+  --pd-shadow: 0 26px 70px -16px rgba(0, 0, 0, 0.72),
     0 8px 24px -10px rgba(0, 0, 0, 0.55);
+}
+
+.philia-dict-popup .philia-dict-romaji {
+  font-size: calc(10.5px * var(--pd-fs) * var(--pd-romaji-scale, 1));
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--pd-text-faint);
+  line-height: 1.25;
+  font-family: 'Inter', system-ui, sans-serif;
 }
 
 .philia-dict-popup .philia-dict-head {
@@ -4100,7 +4116,7 @@ html[data-theme="dark"] .yatsu-search-input:focus {
   letter-spacing: -0.01em;
   color: var(--pd-text);
   line-height: 1.15;
-  font-family: 'Noto Sans JP', 'Yu Gothic', 'Meiryo', sans-serif;
+  font-family: var(--pd-font);
 }
 
 .philia-dict-popup .philia-dict-watermark {
@@ -4368,7 +4384,7 @@ html[data-theme="dark"] .yatsu-search-input:focus {
   letter-spacing: -0.005em;
   color: var(--pd-text);
   line-height: 1.25;
-  font-family: 'Noto Sans JP', 'Yu Gothic', 'Meiryo', sans-serif;
+  font-family: var(--pd-font);
 }
 
 .philia-dict-popup .philia-dict-entry-badges {
@@ -4714,7 +4730,7 @@ html[data-theme="dark"] .yatsu-search-input:focus {
   font-weight: 600;
   color: var(--pd-text);
   line-height: 1.55;
-  font-family: 'Noto Sans JP', 'Yu Gothic', 'Meiryo', sans-serif;
+  font-family: var(--pd-font);
 }
 
 .philia-dict-popup .philia-dict-example-id {
@@ -4812,27 +4828,28 @@ html[data-theme="dark"] .yatsu-search-input:focus {
 
 @media (max-width: 640px) {
   .philia-dict-popup {
-    border-radius: 15px;
+    border-radius: 14px;
+    max-width: calc(100vw - 16px) !important;
   }
 
   .philia-dict-popup .philia-dict-head {
-    padding: 10px 12px 9px;
+    padding: 8px 10px 7px;
   }
 
   .philia-dict-popup .philia-dict-head-word {
-    font-size: calc(19px * var(--pd-fs) * var(--pd-word-scale));
+    font-size: calc(18px * var(--pd-fs) * var(--pd-word-scale));
   }
 
   .philia-dict-popup .philia-dict-scroll {
-    padding: 8px 9px 10px;
+    padding: 7px 8px 9px;
   }
 
   .philia-dict-popup .philia-dict-entry {
-    padding: 10px 10px 11px;
+    padding: 8px 9px 9px;
   }
 
   .philia-dict-popup .philia-dict-foot {
-    padding: 8px 10px;
+    padding: 7px 9px;
   }
 
   .philia-dict-popup .philia-dict-pill {

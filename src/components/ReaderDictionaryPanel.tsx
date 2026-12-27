@@ -19,6 +19,7 @@ import {
   DEFAULT_DICT_PREFS,
   DICT_ACTIVATION_KEY_OPTIONS,
   DICT_ACTIVATION_MOUSE_OPTIONS,
+  DICT_POPUP_FONT_OPTIONS,
   DICT_POPUP_SIZE_PRESETS,
   DICT_UPDATED_EVENT,
   deleteInstalledDictionary,
@@ -457,6 +458,10 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
 
   const hasEnBuiltinInstalled = missingEnBuiltins.length === 0;
   const hasJaBuiltinInstalled = missingJaBuiltins.length === 0;
+  const isTouchDevice =
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(pointer: coarse)').matches;
   const scalePercent = popupPrefs.scalePercent ?? 100;
 
   return (
@@ -632,15 +637,23 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
             </button>
           ))}
         </div>
+        <p className={`text-[10px] leading-snug ${themeStyle.mutedText}`}>
+          Di HP/layar sentuh, mengetuk kata otomatis membuka kamus.
+        </p>
 
-        {/* Yomitan-style Scanning Options */}
+        {/* Yomitan-style Scanning Options (Khusus PC/Mouse) */}
         <div className="rounded-xl border border-current/12 bg-white/[0.03] p-2.5 space-y-2.5">
+          {isTouchDevice && (
+            <div className={`text-[10px] font-bold uppercase tracking-wider opacity-75 ${themeStyle.mutedText}`}>
+              Opsi Scan Tambahan · Khusus PC/Mouse
+            </div>
+          )}
           <div className="space-y-1">
             <label
               htmlFor="reader-dict-activation-key"
               className={`block text-[10.5px] font-bold ${themeStyle.mutedText}`}
             >
-              Scan modifier key (Tombol Modifier / Aktivasi)
+              Scan modifier key (Tombol Modifier / Aktivasi · Khusus PC/Mouse)
             </label>
             <div className="flex items-center gap-1.5">
               <select
@@ -717,7 +730,7 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
           </div>
 
           <ToggleSetting
-            label="Scan using middle mouse button"
+            label="Scan using middle mouse button (Khusus PC/Mouse)"
             desc="Tahan tombol tengah mouse (scroll wheel) sambil menggerakkan kursor untuk scan kata."
             checked={scanMiddleMouse}
             onChange={(nextVal) =>
@@ -819,32 +832,45 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
         )}
       </div>
 
-      {/* Overall Popup Size Control */}
+      {/* Overall Popup Box Size Control */}
       <div className="rounded-xl border border-current/12 bg-white/[0.03] p-3 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <span className="text-[11.5px] font-extrabold">Ukuran Popup Kamus</span>
           <div className="flex items-center gap-1">
-            {DICT_POPUP_SIZE_PRESETS.map((preset) => (
-              <button
-                key={preset.id}
-                type="button"
-                onClick={() => updatePopupPrefs({ scalePercent: preset.scalePercent })}
-                className={`px-2 py-0.5 rounded-md border text-[10px] font-bold transition cursor-pointer ${
-                  scalePercent === preset.scalePercent
-                    ? 'bg-sky-500 text-slate-950 border-sky-400'
-                    : themeStyle.subtleBtn
-                }`}
-              >
-                {preset.label}
-              </button>
-            ))}
+            {DICT_POPUP_SIZE_PRESETS.map((preset) => {
+              const isPresetActive =
+                scalePercent === preset.scalePercent &&
+                popupPrefs.widthPx === preset.widthPx &&
+                popupPrefs.heightPx === preset.heightPx;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() =>
+                    updatePopupPrefs({
+                      scalePercent: preset.scalePercent,
+                      widthPx: preset.widthPx,
+                      heightPx: preset.heightPx,
+                    })
+                  }
+                  className={`px-2 py-0.5 rounded-md border text-[10px] font-bold transition cursor-pointer ${
+                    isPresetActive
+                      ? 'bg-sky-500 text-slate-950 border-sky-400'
+                      : themeStyle.subtleBtn
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              );
+            })}
           </div>
         </div>
         <RangeSetting
-          label="Skala Keseluruhan"
+          label="Skala Kotak Popup"
+          hint="Mengubah lebar, tinggi & padding kotak (ukuran teks diatur terpisah di bawah)."
           value={scalePercent}
-          min={80}
-          max={130}
+          min={50}
+          max={140}
           step={5}
           suffix="%"
           onChange={(nextScale) => updatePopupPrefs({ scalePercent: nextScale })}
@@ -1050,6 +1076,58 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
             </div>
 
             {/* Content toggles */}
+            <div className="space-y-2">
+              <span className={`block text-[11px] font-bold ${themeStyle.mutedText}`}>
+                Font Kamus &amp; Romaji
+              </span>
+              <label className="block space-y-1">
+                <span className={`block text-[10.5px] font-bold ${themeStyle.mutedText}`}>
+                  Font Kamus / Popup
+                </span>
+                <select
+                  value={popupPrefs.fontFamily ?? 'system'}
+                  onChange={(e) =>
+                    updatePopupPrefs({
+                      fontFamily: e.target.value as DictPopupPrefs['fontFamily'],
+                    })
+                  }
+                  className="w-full rounded-lg border border-current/15 bg-black/25 px-2.5 py-1.5 text-[11px] font-semibold focus:outline-none focus:border-sky-400"
+                >
+                  {DICT_POPUP_FONT_OPTIONS.map((opt) => (
+                    <option
+                      key={opt.value}
+                      value={opt.value}
+                      className="bg-slate-900 text-slate-100"
+                    >
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <ToggleSetting
+                label="Tampilkan Romaji"
+                desc="Tampilkan konversi romaji tepat di bawah bacaan kana (mis. sugoi)"
+                checked={Boolean(popupPrefs.showRomaji)}
+                onChange={(showRomaji) => updatePopupPrefs({ showRomaji })}
+                subtleBtnClass={themeStyle.subtleBtn}
+                mutedTextClass={themeStyle.mutedText}
+              />
+              {popupPrefs.showRomaji && (
+                <RangeSetting
+                  label="Ukuran Romaji"
+                  value={popupPrefs.romajiScalePercent ?? 100}
+                  min={70}
+                  max={150}
+                  step={5}
+                  suffix="%"
+                  onChange={(romajiScalePercent) =>
+                    updatePopupPrefs({ romajiScalePercent })
+                  }
+                  mutedTextClass={themeStyle.mutedText}
+                />
+              )}
+            </div>
+
             <div className="space-y-1">
               <span className={`block text-[11px] font-bold ${themeStyle.mutedText}`}>
                 Isi Popup
