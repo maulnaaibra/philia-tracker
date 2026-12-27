@@ -6503,20 +6503,35 @@ export const JapaneseNovelReaderModal: React.FC<
       const inBlock = readImgSrc(blockEl);
       if (inBlock) return inBlock;
       let prev: Element | null = blockEl.previousElementSibling;
-      for (let i = 0; i < 2 && prev && articleEl.contains(prev); i += 1) {
+      for (let i = 0; i < 3 && prev && articleEl.contains(prev); i += 1) {
         const hit = readImgSrc(prev);
         if (hit) return hit;
         prev = prev.previousElementSibling;
       }
       let next: Element | null = blockEl.nextElementSibling;
-      for (let i = 0; i < 2 && next && articleEl.contains(next); i += 1) {
+      for (let i = 0; i < 3 && next && articleEl.contains(next); i += 1) {
         const hit = readImgSrc(next);
         if (hit) return hit;
         next = next.nextElementSibling;
       }
+      // Fallback: nearest preceding illustration inside the current chapter
+      const allImgs = articleEl.querySelectorAll<HTMLImageElement>('img[src]');
+      let lastPreceding: string | undefined;
+      for (const img of allImgs) {
+        const src = img.currentSrc || img.getAttribute('src') || '';
+        if (!src || src.startsWith('data:image/svg')) continue;
+        const pos = img.compareDocumentPosition(blockEl);
+        if (pos & Node.DOCUMENT_POSITION_FOLLOWING) {
+          lastPreceding = src;
+        }
+      }
+      if (lastPreceding) return lastPreceding;
+      // Final fallback: novel cover (PNG/JPG/WebP/GIF)
+      const cover = bookRef.current?.coverDataUrl || target.coverUrl || '';
+      if (cover && !cover.startsWith('data:image/svg')) return cover;
       return undefined;
     },
-    []
+    [target.coverUrl]
   );
 
   useEffect(() => {

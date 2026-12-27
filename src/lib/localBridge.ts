@@ -280,7 +280,7 @@ export async function bridgeAnkiConnect(
   if (!isLoopbackUrl(req.url)) return null;
   if (!(await hasPhiliaExtension())) return null;
 
-  const safeTimeout = Math.min(8000, Math.max(1500, timeoutMs));
+  const safeTimeout = Math.min(18000, Math.max(1500, timeoutMs));
   const res = await sendRaw(
     {
       kind: 'ankiconnect',
@@ -290,7 +290,7 @@ export async function bridgeAnkiConnect(
       apiKey: req.apiKey,
       timeoutMs: safeTimeout,
     },
-    safeTimeout + 1000
+    safeTimeout + 1500
   );
   if (res) {
     return res as unknown as BridgeResponse;
@@ -314,4 +314,59 @@ export async function bridgeAnkiConnect(
     },
     safeTimeout
   );
+}
+
+export interface BridgeStoreMediaResponse {
+  ok: boolean;
+  storedFilename?: string;
+  filename?: string;
+  mimeType?: string;
+  byteLength?: number;
+  base64Length?: number;
+  status?: number;
+  stage?: string;
+  error?: string | null;
+}
+
+/**
+ * Ask Philia extension service worker (>=2.4.0) to fetch an external media URL
+ * CORS-free, encode pure base64 (no data: prefix), and upload directly via
+ * AnkiConnect storeMediaFile. Returns null if extension is unavailable/outdated.
+ */
+export async function bridgeAnkiStoreMediaFromUrl(
+  req: {
+    url: string;
+    mediaUrl: string;
+    mediaKind: 'image' | 'audio' | 'video';
+    filenamePrefix?: string;
+    apiKey?: string;
+  },
+  timeoutMs = 15000
+): Promise<BridgeStoreMediaResponse | null> {
+  if (!isLoopbackUrl(req.url)) return null;
+  if (!/^https?:\/\//i.test(req.mediaUrl)) return null;
+  if (!(await hasPhiliaExtension())) return null;
+
+  const safeTimeout = Math.min(20000, Math.max(3000, timeoutMs));
+  const res = await sendRaw(
+    {
+      kind: 'ankiconnect-store-media',
+      url: req.url,
+      mediaUrl: req.mediaUrl,
+      mediaKind: req.mediaKind,
+      filenamePrefix: req.filenamePrefix ?? 'philia',
+      apiKey: req.apiKey,
+      timeoutMs: safeTimeout,
+    },
+    safeTimeout + 2000
+  );
+  if (!res || typeof res !== 'object') return null;
+  if (
+    !('storedFilename' in res) &&
+    !('stage' in res) &&
+    res.kind !== 'ankiconnect-store-media-response'
+  ) {
+    return null;
+  }
+  return res as unknown as BridgeStoreMediaResponse;
 }

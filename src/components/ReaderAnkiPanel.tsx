@@ -20,6 +20,7 @@ import {
   getLastAnkiTransport,
   modelFieldNames,
   modelNames,
+  testAnkiStoreMediaFile,
   version as getAnkiVersion,
   type AnkiConnectionTransport,
   type AnkiMiningConfig,
@@ -41,6 +42,7 @@ export const ReaderAnkiPanel: React.FC<ReaderAnkiPanelProps> = ({
   themeStyle,
 }) => {
   const [testing, setTesting] = useState(false);
+  const [testingMedia, setTestingMedia] = useState(false);
   const [loadingFields, setLoadingFields] = useState(false);
   const [decks, setDecks] = useState<string[]>(() =>
     config.deckName ? [config.deckName] : []
@@ -185,6 +187,32 @@ export const ReaderAnkiPanel: React.FC<ReaderAnkiPanelProps> = ({
       setTesting(false);
     }
   }, [config, onUpdateConfig]);
+
+  const handleTestMedia = useCallback(async () => {
+    setTestingMedia(true);
+    try {
+      const res = await testAnkiStoreMediaFile({
+        url: config.url.trim() || DEFAULT_ANKI_CONNECT_URL,
+        apiKey: config.apiKey.trim(),
+      });
+      if (res.ok && res.filename) {
+        setTransport(res.transport ?? getLastAnkiTransport());
+        setStatusMsg({
+          kind: 'ok',
+          text: `storeMediaFile PNG berhasil (${res.bytes} B): ${res.filename}`,
+        });
+        toast.success(`Media PNG tersimpan: ${res.filename}`);
+      } else {
+        setStatusMsg({
+          kind: 'err',
+          text: `Tes Media gagal: ${res.error || 'Respons kosong'}`,
+        });
+        toast.error(`Tes Media gagal: ${res.error || 'Respons kosong'}`);
+      }
+    } finally {
+      setTestingMedia(false);
+    }
+  }, [config.url, config.apiKey]);
 
   const handleModelChange = async (nextModel: string) => {
     if (!nextModel) {
@@ -335,19 +363,34 @@ export const ReaderAnkiPanel: React.FC<ReaderAnkiPanelProps> = ({
           </p>
         </div>
 
-        <button
-          type="button"
-          disabled={testing}
-          onClick={() => void handleTestConnection()}
-          className="w-full py-2 px-3 rounded-xl bg-sky-500 hover:bg-sky-400 disabled:opacity-60 text-slate-950 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer transition"
-        >
-          {testing ? (
-            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-          ) : (
-            <PlugZap className="w-3.5 h-3.5" />
-          )}
-          <span>{testing ? 'Menghubungkan...' : 'Tes Koneksi'}</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            disabled={testing}
+            onClick={() => void handleTestConnection()}
+            className="flex-1 py-2 px-3 rounded-xl bg-sky-500 hover:bg-sky-400 disabled:opacity-60 text-slate-950 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer transition"
+          >
+            {testing ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <PlugZap className="w-3.5 h-3.5" />
+            )}
+            <span>{testing ? 'Menghubungkan...' : 'Tes Koneksi'}</span>
+          </button>
+          <button
+            type="button"
+            disabled={testingMedia}
+            onClick={() => void handleTestMedia()}
+            title="Uji simpan 1 file PNG dummy (70 B) lewat storeMediaFile"
+            className={`py-2 px-2.5 rounded-xl border text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer transition disabled:opacity-60 shrink-0 ${themeStyle.subtleBtn}`}
+          >
+            {testingMedia ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <span>Tes Media</span>
+            )}
+          </button>
+        </div>
 
         {statusMsg && (
           <div

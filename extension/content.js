@@ -7,7 +7,7 @@
  * 4) Top frame (halaman Philia): jembatan postMessage <-> service worker.
  */
 
-const EXT_VERSION = '2.3.0';
+const EXT_VERSION = '2.4.0';
 
 function detectBrowserName() {
   const ua = navigator.userAgent || '';
@@ -195,6 +195,46 @@ function detectBrowserName() {
           );
         } catch {
           reply({ kind: 'ack-ext-episodes-response', id: data.id, ok: false });
+        }
+        return;
+      }
+
+      if (data.kind === 'ankiconnect-store-media' && data.id) {
+        try {
+          chrome.runtime.sendMessage(
+            {
+              type: 'philia-ankiconnect-store-media',
+              url: data.url,
+              mediaUrl: data.mediaUrl,
+              mediaKind: data.mediaKind,
+              filenamePrefix: data.filenamePrefix,
+              apiKey: data.apiKey,
+              timeoutMs: data.timeoutMs,
+            },
+            (res) => {
+              if (chrome.runtime.lastError) {
+                reply({
+                  kind: 'ankiconnect-store-media-response',
+                  id: data.id,
+                  ok: false,
+                  error: chrome.runtime.lastError.message,
+                });
+                return;
+              }
+              reply({
+                kind: 'ankiconnect-store-media-response',
+                id: data.id,
+                ...(res || { ok: false, error: 'Tidak ada respons dari background' }),
+              });
+            }
+          );
+        } catch (err) {
+          reply({
+            kind: 'ankiconnect-store-media-response',
+            id: data.id,
+            ok: false,
+            error: String(err),
+          });
         }
         return;
       }

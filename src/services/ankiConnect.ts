@@ -1,4 +1,8 @@
-import { bridgeAnkiConnect, hasPhiliaExtension } from '../lib/localBridge';
+import {
+  bridgeAnkiConnect,
+  bridgeAnkiStoreMediaFromUrl,
+  hasPhiliaExtension,
+} from '../lib/localBridge';
 import { fetchPhiliaAudioSources } from '../lib/philiaAudio';
 import type { DictLookupEntry } from '../lib/yomitanDictStore';
 
@@ -6,9 +10,11 @@ export const DEFAULT_ANKI_CONNECT_URL = 'http://127.0.0.1:8765';
 export const ANKI_MINING_CONFIG_KEY = 'philia_reader_anki_mining_v1';
 export const ANKI_MINING_CONFIG_EVENT = 'philia:anki-mining-config';
 
-const MAX_PICTURE_BYTES = 12 * 1024 * 1024;
-const MAX_AUDIO_BYTES = 8 * 1024 * 1024;
+const MAX_PICTURE_BYTES = 16 * 1024 * 1024;
+const MAX_AUDIO_BYTES = 16 * 1024 * 1024;
 const MIN_AUDIO_BYTES = 128;
+const DUMMY_TEST_PNG_BASE64 =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 const KANJI_RE = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/;
 
 export type AnkiConnectionTransport = 'extension' | 'direct';
@@ -164,6 +170,7 @@ export interface AnkiMinePayload {
   sentenceTranslation?: string;
   sourceTitle?: string;
   pictureSrc?: string;
+  audioSrc?: string;
 }
 
 export interface AnkiMediaUploadResult {
@@ -258,7 +265,8 @@ async function invokeAnkiConnect<T>(
   options: AnkiConnectClientOptions = {}
 ): Promise<T> {
   const url = normalizeUrl(options.url);
-  const timeoutMs = Math.min(8000, Math.max(1500, options.timeoutMs ?? 7000));
+  const timeoutCap = action === 'storeMediaFile' ? 18000 : 10000;
+  const timeoutMs = Math.min(timeoutCap, Math.max(1500, options.timeoutMs ?? 7000));
   const apiKey = options.apiKey?.trim();
 
   if (options.signal?.aborted) {
@@ -401,21 +409,84 @@ export async function storeMediaFile(
   params: StoreMediaFileParams,
   options?: AnkiConnectClientOptions
 ): Promise<string> {
+  const safeName = sanitizeFilename(params.filename);
   const payload: Record<string, unknown> = {
-    filename: params.filename,
+    filename: safeName,
     deleteExisting: params.deleteExisting ?? true,
   };
+  let transportHint = 'data';
   if (params.data) {
-    payload.data = params.data;
+    const pureBase64 = stripBase64Prefix(params.data);
+    if (!pureBase64) {
+      throw new AnkiConnectError('Data base64 media tidak valid atau kosong.', 'API_ERROR');
+    }
+    payload.data = pureBase64;
   } else if (params.url) {
+    transportHint = 'url';
     payload.url = params.url;
   } else {
     throw new AnkiConnectError('storeMediaFile membutuhkan data base64 atau url.', 'API_ERROR');
   }
-  return invokeAnkiConnect<string>('storeMediaFile', payload, {
-    ...options,
-    timeoutMs: Math.min(8000, options?.timeoutMs ?? 7500),
+  ankiLog('storeMediaFile:request', {
+    filename: safeName,
+    mode: transportHint,
+    base64Length: typeof payload.data === 'string' ? payload.data.length : undefined,
+    url: typeof payload.url === 'string' ? payload.url : undefined,
   });
+  try {
+    const result = await invokeAnkiConnect<string>('storeMediaFile', payload, {
+      ...options,
+      timeoutMs: Math.min(18000, options?.timeoutMs ?? 15000),
+    });
+    ankiLog('storeMediaFile:response', {
+      filename: safeName,
+      result,
+      error: null,
+      transport: getLastAnkiTransport(),
+    });
+    return typeof result === 'string' ? result.trim() : '';
+  } catch (err) {
+    ankiError('storeMediaFile:error', {
+      filename: safeName,
+      mode: transportHint,
+      error: err instanceof Error ? err.message : String(err),
+      transport: getLastAnkiTransport(),
+    });
+    throw err;
+  }
+}
+
+export async function testAnkiStoreMediaFile(
+  config: Pick<AnkiMiningConfig, 'url' | 'apiKey'>
+): Promise<{ ok: boolean; filename?: string; bytes: number; error?: string; transport?: AnkiConnectionTransport | null }> {
+  const filename = makeMediaFilename('philia-test', 'png');
+  try {
+    const stored = await storeMediaFile(
+      { filename, data: DUMMY_TEST_PNG_BASE64, deleteExisting: true },
+      { url: config.url, apiKey: config.apiKey, timeoutMs: 10000 }
+    );
+    if (!stored) {
+      return {
+        ok: false,
+        bytes: 70,
+        error: 'AnkiConnect mengembalikan nama file kosong.',
+        transport: getLastAnkiTransport(),
+      };
+    }
+    return {
+      ok: true,
+      filename: stored,
+      bytes: 70,
+      transport: getLastAnkiTransport(),
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      bytes: 70,
+      error: err instanceof Error ? err.message : String(err),
+      transport: getLastAnkiTransport(),
+    };
+  }
 }
 
 export async function addNote(
@@ -1010,12 +1081,21 @@ export function renderAnkiNoteFields(
   return fields;
 }
 
+function sanitizeFilename(raw: string): string {
+  const cleaned = raw
+    .replace(/[\\/:*?"<>|]+/g, '_')
+    .replace(/\s+/g, '_')
+    .replace(/_+/g, '_')
+    .replace(/^_+|_+$/g, '');
+  return cleaned || `philia-${Date.now()}.bin`;
+}
+
 function makeMediaFilename(prefix: string, ext: string): string {
   const cleanPrefix =
     prefix.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24) || 'philia';
   const cleanExt = ext.replace(/[^a-z0-9]/gi, '').toLowerCase() || 'bin';
   const rand = Math.random().toString(36).slice(2, 7);
-  return `${cleanPrefix}-${Date.now()}-${rand}.${cleanExt}`;
+  return sanitizeFilename(`${cleanPrefix}-${Date.now()}-${rand}.${cleanExt}`);
 }
 
 function stripBase64Prefix(raw: string): string {
@@ -1026,7 +1106,51 @@ function stripBase64Prefix(raw: string): string {
   return stripped;
 }
 
-function detectImageExt(mime: string, urlOrSrc: string): string {
+function decodeBase64HeaderBytes(base64: string, maxBytes = 16): Uint8Array {
+  try {
+    const slice = base64.slice(0, Math.ceil((maxBytes * 4) / 3) + 4);
+    const padLen = (4 - (slice.length % 4)) % 4;
+    const bin = atob(slice + '='.repeat(padLen));
+    const len = Math.min(bin.length, maxBytes);
+    const out = new Uint8Array(len);
+    for (let i = 0; i < len; i += 1) out[i] = bin.charCodeAt(i);
+    return out;
+  } catch {
+    return new Uint8Array(0);
+  }
+}
+
+function detectExtFromMagicBytes(bytes: Uint8Array): string | null {
+  if (bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return 'png';
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'jpg';
+  if (bytes.length >= 6 && bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38) return 'gif';
+  if (
+    bytes.length >= 12 &&
+    bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
+    bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50
+  ) return 'webp';
+  if (bytes.length >= 4 && bytes[0] === 0x4f && bytes[1] === 0x67 && bytes[2] === 0x67 && bytes[3] === 0x53) return 'ogg';
+  if (
+    bytes.length >= 12 &&
+    bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
+    bytes[8] === 0x57 && bytes[9] === 0x41 && bytes[10] === 0x56 && bytes[11] === 0x45
+  ) return 'wav';
+  if (
+    (bytes.length >= 3 && bytes[0] === 0x49 && bytes[1] === 0x44 && bytes[2] === 0x33) ||
+    (bytes.length >= 2 && bytes[0] === 0xff && (bytes[1] === 0xfb || bytes[1] === 0xf3 || bytes[1] === 0xf2))
+  ) return 'mp3';
+  if (bytes.length >= 12 && bytes[4] === 0x66 && bytes[5] === 0x74 && bytes[6] === 0x79 && bytes[7] === 0x70) return 'mp4';
+  if (bytes.length >= 4 && bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3) return 'webm';
+  return null;
+}
+
+function detectImageExt(mime: string, urlOrSrc: string, headerBytes?: Uint8Array): string {
+  if (headerBytes) {
+    const magic = detectExtFromMagicBytes(headerBytes);
+    if (magic === 'png' || magic === 'jpg' || magic === 'gif' || magic === 'webp') {
+      return magic;
+    }
+  }
   const m = mime.toLowerCase();
   if (m.includes('gif')) return 'gif';
   if (m.includes('webp')) return 'webp';
@@ -1044,18 +1168,25 @@ function detectImageExt(mime: string, urlOrSrc: string): string {
   return 'png';
 }
 
-function detectAudioExt(mime: string, url: string): string {
+function detectAudioExt(mime: string, url: string, headerBytes?: Uint8Array): string {
+  if (headerBytes) {
+    const magic = detectExtFromMagicBytes(headerBytes);
+    if (magic === 'ogg' || magic === 'wav' || magic === 'mp3' || magic === 'mp4' || magic === 'webm') {
+      return magic;
+    }
+  }
   const m = mime.toLowerCase();
-  if (m.includes('ogg')) return 'ogg';
+  if (m.includes('ogg') || m.includes('opus')) return 'ogg';
   if (m.includes('wav')) return 'wav';
   if (m.includes('webm')) return 'webm';
-  if (m.includes('mp4') || m.includes('m4a') || m.includes('aac')) return 'm4a';
+  if (m.includes('video/mp4') || m.includes('audio/mp4')) return 'mp4';
+  if (m.includes('m4a') || m.includes('aac')) return 'm4a';
   if (m.includes('mpeg') || m.includes('mp3')) return 'mp3';
 
   const pathMatch = url.split(/[?#]/)[0].match(/\.([a-z0-9]{2,5})$/i);
   if (pathMatch) {
     const e = pathMatch[1].toLowerCase();
-    if (['mp3', 'ogg', 'wav', 'm4a', 'webm', 'opus'].includes(e)) return e;
+    if (['mp3', 'ogg', 'wav', 'm4a', 'mp4', 'webm', 'opus'].includes(e)) return e;
   }
   return 'mp3';
 }
@@ -1071,8 +1202,12 @@ async function isMarkupBlob(blob: Blob): Promise<boolean> {
   }
 }
 
-function devLog(...args: unknown[]): void {
-  if (import.meta.env.DEV) console.debug('[philia-anki]', ...args);
+function ankiLog(stage: string, detail: Record<string, unknown>): void {
+  console.log(`[philia-anki] ${stage}`, detail);
+}
+
+function ankiError(stage: string, detail: Record<string, unknown>): void {
+  console.error(`[philia-anki] ${stage}`, detail);
 }
 
 function blobToBase64(blob: Blob): Promise<string> {
@@ -1110,8 +1245,153 @@ async function fetchWithTimeout(
   }
 }
 
+async function uploadUrlMediaViaPipeline(
+  mediaUrl: string,
+  mediaKind: 'image' | 'audio' | 'video',
+  options?: AnkiConnectClientOptions
+): Promise<AnkiMediaUploadResult> {
+  const url = normalizeUrl(options?.url);
+  const label = mediaKind === 'image' ? 'picture' : 'audio';
+
+  // 1) Preferred path: Philia Extension >=2.4.0 fetches URL CORS-free inside
+  // the service worker, encodes pure base64, and calls storeMediaFile directly.
+  if (isLoopbackAnkiUrl(url) && /^https?:\/\//i.test(mediaUrl)) {
+    const bridged = await bridgeAnkiStoreMediaFromUrl(
+      {
+        url,
+        mediaUrl,
+        mediaKind,
+        filenamePrefix: 'philia',
+        apiKey: options?.apiKey,
+      },
+      15000
+    );
+    if (bridged) {
+      if (bridged.ok && bridged.storedFilename) {
+        ankiLog(`storeMediaFile:${label}`, {
+          transport: 'extension-url-bridge',
+          source: mediaUrl.slice(0, 120),
+          mimeType: bridged.mimeType,
+          byteLength: bridged.byteLength,
+          base64Length: bridged.base64Length,
+          result: bridged.storedFilename,
+          error: null,
+        });
+        return {
+          tag:
+            mediaKind === 'image'
+              ? `<img src="${bridged.storedFilename}">`
+              : `[sound:${bridged.storedFilename}]`,
+          filename: bridged.storedFilename,
+        };
+      }
+      ankiError(`extension-bridge:${label}-failed`, {
+        stage: bridged.stage,
+        source: mediaUrl.slice(0, 120),
+        mimeType: bridged.mimeType,
+        byteLength: bridged.byteLength,
+        error: bridged.error,
+      });
+    }
+  }
+
+  // 2) Browser fetch -> magic-byte detection -> pure base64 -> storeMediaFile
+  try {
+    const res = await fetchWithTimeout(mediaUrl, 8000, options?.signal);
+    const mimeType = res.headers.get('content-type') || '';
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
+    const blob = await res.blob();
+    const headerBytes = new Uint8Array(await blob.slice(0, 16).arrayBuffer());
+    const maxBytes = mediaKind === 'image' ? MAX_PICTURE_BYTES : MAX_AUDIO_BYTES;
+    const minBytes = mediaKind === 'image' ? 1 : MIN_AUDIO_BYTES;
+
+    ankiLog(`source:${label}`, {
+      source: mediaUrl.slice(0, 120),
+      mimeType: blob.type || mimeType,
+      byteLength: blob.size,
+    });
+
+    if (
+      blob.size < minBytes ||
+      blob.size > maxBytes ||
+      /^(text\/|application\/json|application\/xml)/i.test(blob.type || mimeType) ||
+      (await isMarkupBlob(blob))
+    ) {
+      const reason = `Respons media tidak valid (${blob.size} B, ${blob.type || mimeType || 'unknown'}).`;
+      ankiError(`validate:${label}`, { source: mediaUrl.slice(0, 120), reason });
+      return { tag: '', warning: reason };
+    }
+
+    const ext =
+      mediaKind === 'image'
+        ? detectImageExt(blob.type || mimeType, mediaUrl, headerBytes)
+        : detectAudioExt(blob.type || mimeType, mediaUrl, headerBytes);
+    const filename = makeMediaFilename('philia', ext);
+    const base64 = stripBase64Prefix(await blobToBase64(blob));
+    if (!base64) {
+      return { tag: '', warning: `Gagal mengonversi ${label} ke base64 murni.` };
+    }
+
+    const stored = await storeMediaFile(
+      { filename, data: base64 },
+      { ...options, timeoutMs: 15000 }
+    );
+    if (!stored) {
+      return { tag: '', warning: `storeMediaFile mengembalikan hasil kosong untuk ${label}.` };
+    }
+    return {
+      tag: mediaKind === 'image' ? `<img src="${stored}">` : `[sound:${stored}]`,
+      filename: stored,
+    };
+  } catch (err) {
+    const fetchErr = err instanceof Error ? err.message : String(err);
+    ankiError(`fetch:${label}-failed`, {
+      source: mediaUrl.slice(0, 120),
+      error: fetchErr,
+    });
+
+    // 3) Final CORS-proof fallback: let AnkiConnect itself download the URL directly.
+    if (/^https?:\/\//i.test(mediaUrl) && !options?.signal?.aborted) {
+      const fallbackExt =
+        mediaKind === 'image'
+          ? detectImageExt('', mediaUrl)
+          : detectAudioExt('', mediaUrl);
+      const filename = makeMediaFilename('philia', fallbackExt);
+      try {
+        const stored = await storeMediaFile(
+          { filename, url: mediaUrl },
+          { ...options, timeoutMs: 15000 }
+        );
+        if (stored) {
+          return {
+            tag: mediaKind === 'image' ? `<img src="${stored}">` : `[sound:${stored}]`,
+            filename: stored,
+          };
+        }
+      } catch (urlErr) {
+        const reason = urlErr instanceof Error ? urlErr.message : String(urlErr);
+        ankiError(`anki-url-fallback:${label}-failed`, {
+          source: mediaUrl.slice(0, 120),
+          error: reason,
+        });
+        return {
+          tag: '',
+          warning: `Gagal menyimpan ${label} ke Anki: ${reason}`,
+        };
+      }
+    }
+
+    return {
+      tag: '',
+      warning: `Gagal mengambil ${label}: ${fetchErr}`,
+    };
+  }
+}
+
 /**
- * Uploads an image or animated GIF directly to Anki media collection.
+ * Uploads PNG / JPG / WebP / GIF directly to Anki media collection.
  * NEVER routes through <canvas> so .gif animations stay intact.
  * Emits <img> ONLY after storeMediaFile succeeds cleanly.
  */
@@ -1129,64 +1409,85 @@ export async function uploadPictureToAnki(
       const mime = dataUriMatch[1];
       const base64 = stripBase64Prefix(dataUriMatch[2]);
       const estimatedBytes = Math.floor((base64.length * 3) / 4);
+      const headerBytes = decodeBase64HeaderBytes(base64);
+      ankiLog('source:picture-data-uri', {
+        mimeType: mime,
+        byteLength: estimatedBytes,
+        base64Length: base64.length,
+      });
       if (!base64 || estimatedBytes <= 0 || estimatedBytes > MAX_PICTURE_BYTES) {
-        return { tag: '', warning: 'Gambar tidak valid atau terlalu besar (>12 MB), dilewati.' };
+        return { tag: '', warning: 'Gambar tidak valid atau terlalu besar (>16 MB), dilewati.' };
       }
-      const ext = detectImageExt(mime, '');
+      const ext = detectImageExt(mime, '', headerBytes);
       const filename = makeMediaFilename('philia', ext);
-      const stored = await storeMediaFile({ filename, data: base64 }, { ...options, timeoutMs: 7500 });
-      if (typeof stored !== 'string' || !stored.trim()) {
-        devLog('storeMediaFile:picture', { ok: false, filename });
+      const stored = await storeMediaFile(
+        { filename, data: base64 },
+        { ...options, timeoutMs: 15000 }
+      );
+      if (!stored) {
         return { tag: '', warning: 'Gagal menyimpan gambar ke Anki, dilewati.' };
       }
-      devLog('storeMediaFile:picture', { ok: true, filename: stored, bytes: estimatedBytes });
       return { tag: `<img src="${stored}">`, filename: stored };
     }
 
-    // Fetch raw Blob with strict 5s timeout (preserves animated GIF bytes)
-    const res = await fetchWithTimeout(src, 5000, options?.signal);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const blob = await res.blob();
-    if (
-      blob.size <= 0 ||
-      blob.size > MAX_PICTURE_BYTES ||
-      /^(text\/|application\/json|application\/xml)/i.test(blob.type) ||
-      (await isMarkupBlob(blob))
-    ) {
-      return { tag: '', warning: 'Gambar tidak valid atau terlalu besar (>12 MB), dilewati.' };
-    }
-    const ext = detectImageExt(blob.type, src);
-    const filename = makeMediaFilename('philia', ext);
-    const base64 = stripBase64Prefix(await blobToBase64(blob));
-    if (!base64) {
-      return { tag: '', warning: 'Data gambar tidak valid, dilewati.' };
-    }
-    const stored = await storeMediaFile({ filename, data: base64 }, { ...options, timeoutMs: 7500 });
-    if (typeof stored !== 'string' || !stored.trim()) {
-      devLog('storeMediaFile:picture', { ok: false, filename });
-      return { tag: '', warning: 'Gagal menyimpan gambar/GIF ke Anki, dilewati.' };
-    }
-    devLog('storeMediaFile:picture', { ok: true, filename: stored, bytes: blob.size });
-    return { tag: `<img src="${stored}">`, filename: stored };
-  } catch {
-    devLog('storeMediaFile:picture', { ok: false, reason: 'exception' });
+    return await uploadUrlMediaViaPipeline(src, 'image', options);
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+    ankiError('uploadPictureToAnki:error', { error: reason });
     return {
       tag: '',
-      warning: 'Gambar/GIF gagal diunduh atau disimpan, kartu tetap disimpan tanpa gambar.',
+      warning: `Gambar/GIF gagal disimpan ke Anki: ${reason}`,
     };
   }
 }
 
 /**
- * Strictly validates audio bytes (>128 B, non-HTML/JSON), tries fallback
- * sources (Forvo/NHK -> local TTS), and ONLY emits [sound:...] AFTER
+ * Strictly validates audio/video bytes (MP3, OGG, WAV, WebM, MP4), tries
+ * fallback sources (Forvo/NHK -> local TTS), and ONLY emits [sound:...] AFTER
  * storeMediaFile confirms success — zero dead/gray play buttons.
  */
 export async function uploadAudioToAnki(
   expression: string,
   reading: string | undefined,
-  options?: AnkiConnectClientOptions
+  options?: AnkiConnectClientOptions,
+  explicitMediaSrc?: string
 ): Promise<AnkiMediaUploadResult> {
+  const customSrc = explicitMediaSrc?.trim();
+  if (customSrc) {
+    const dataUriMatch = customSrc.match(/^data:((?:audio|video)\/[a-z0-9.+-]+);base64,([\s\S]+)$/i);
+    if (dataUriMatch) {
+      const mime = dataUriMatch[1];
+      const base64 = stripBase64Prefix(dataUriMatch[2]);
+      const estimatedBytes = Math.floor((base64.length * 3) / 4);
+      const headerBytes = decodeBase64HeaderBytes(base64);
+      ankiLog('source:audio-data-uri', {
+        mimeType: mime,
+        byteLength: estimatedBytes,
+        base64Length: base64.length,
+      });
+      if (!base64 || estimatedBytes < MIN_AUDIO_BYTES || estimatedBytes > MAX_AUDIO_BYTES) {
+        return { tag: '', warning: 'Audio/MP4 tidak valid atau terlalu besar (>16 MB), dikosongkan.' };
+      }
+      const ext = detectAudioExt(mime, '', headerBytes);
+      const filename = makeMediaFilename('philia', ext);
+      try {
+        const stored = await storeMediaFile(
+          { filename, data: base64 },
+          { ...options, timeoutMs: 15000 }
+        );
+        if (!stored) {
+          return { tag: '', warning: 'Gagal menyimpan audio/MP4 ke Anki, field audio dikosongkan.' };
+        }
+        return { tag: `[sound:${stored}]`, filename: stored };
+      } catch (err) {
+        const reason = err instanceof Error ? err.message : String(err);
+        return { tag: '', warning: `Gagal menyimpan audio/MP4 ke Anki: ${reason}` };
+      }
+    }
+    const kind = /\.mp4(\?|#|$)/i.test(customSrc) ? 'video' : 'audio';
+    return await uploadUrlMediaViaPipeline(customSrc, kind, options);
+  }
+
   const lookupController = new AbortController();
   const lookupTimer = globalThis.setTimeout(() => lookupController.abort(), 4500);
   let candidates: Array<{ name: string; url: string }> = [];
@@ -1199,65 +1500,39 @@ export async function uploadAudioToAnki(
     const recorded = sources.filter((s) => !/local\s*tts/i.test(s.name));
     const tts = sources.filter((s) => /local\s*tts/i.test(s.name));
     candidates = [...recorded, ...tts];
-  } catch {
+  } catch (err) {
+    ankiError('audio-sources:lookup-failed', {
+      expression,
+      error: err instanceof Error ? err.message : String(err),
+    });
     candidates = [];
   } finally {
     globalThis.clearTimeout(lookupTimer);
   }
 
   if (candidates.length === 0) {
-    devLog('storeMediaFile:audio', { ok: false, expression, reason: 'no-sources' });
+    ankiLog('storeMediaFile:audio', { ok: false, expression, reason: 'no-sources' });
     return { tag: '', warning: 'Audio pelafalan tidak tersedia, field audio dikosongkan.' };
   }
 
+  let lastWarning = 'Audio gagal diunduh/disimpan ke Anki, field audio dikosongkan.';
   for (const candidate of candidates) {
     if (options?.signal?.aborted) break;
-    try {
-      const res = await fetchWithTimeout(candidate.url, 5000, options?.signal);
-      if (!res.ok) continue;
-      const blob = await res.blob();
-      if (
-        (await isMarkupBlob(blob)) ||
-        blob.size < MIN_AUDIO_BYTES ||
-        blob.size > MAX_AUDIO_BYTES ||
-        /^(text\/|application\/json|application\/xml)/i.test(blob.type)
-      ) {
-        devLog('storeMediaFile:audio-skip', {
-          source: candidate.name,
-          size: blob.size,
-          type: blob.type,
-        });
-        continue;
-      }
-      const ext = detectAudioExt(blob.type, candidate.url);
-      const filename = makeMediaFilename('philia', ext);
-      const base64 = stripBase64Prefix(await blobToBase64(blob));
-      if (!base64) continue;
-      const stored = await storeMediaFile(
-        { filename, data: base64 },
-        { ...options, timeoutMs: 7500 }
-      );
-      if (typeof stored !== 'string' || !stored.trim()) {
-        devLog('storeMediaFile:audio', { ok: false, source: candidate.name, filename });
-        continue;
-      }
-      devLog('storeMediaFile:audio', {
-        ok: true,
-        source: candidate.name,
-        filename: stored,
-        bytes: blob.size,
-      });
-      return { tag: `[sound:${stored}]`, filename: stored };
-    } catch {
-      devLog('storeMediaFile:audio-skip', { source: candidate.name, reason: 'fetch-or-store-err' });
+    const res = await uploadUrlMediaViaPipeline(candidate.url, 'audio', options);
+    if (res.filename && res.tag) {
+      return res;
+    }
+    if (res.warning) {
+      lastWarning = res.warning;
     }
   }
 
-  devLog('storeMediaFile:audio', { ok: false, expression, tried: candidates.length });
-  return {
-    tag: '',
-    warning: 'Audio gagal diunduh/disimpan ke Anki, field audio dikosongkan.',
-  };
+  ankiError('storeMediaFile:audio-all-failed', {
+    expression,
+    tried: candidates.length,
+    lastWarning,
+  });
+  return { tag: '', warning: lastWarning };
 }
 
 export type CanAddStatus = 'can-add' | 'duplicate' | 'offline' | 'unconfigured';
@@ -1362,7 +1637,8 @@ export async function mineEntryToAnki(
         ? uploadAudioToAnki(
             payload.entry.expression || payload.matchedText || '',
             payload.entry.reading,
-            clientOpts
+            clientOpts,
+            payload.audioSrc
           )
         : Promise.resolve<AnkiMediaUploadResult>({ tag: '' }),
     ]);
@@ -1381,11 +1657,12 @@ export async function mineEntryToAnki(
     audioTag,
   });
 
-  devLog('addNote', {
+  ankiLog('addNote', {
     deck: config.deckName,
     model: config.modelName,
+    cachedFields: config.cachedFields,
     fields: Object.fromEntries(
-      Object.entries(fields).map(([k, v]) => [k, v.length > 90 ? `${v.slice(0, 90)}…` : v])
+      Object.entries(fields).map(([k, v]) => [k, v.length > 110 ? `${v.slice(0, 110)}…` : v])
     ),
     audioStored: audioFilename ?? null,
     pictureStored: pictureFilename ?? null,

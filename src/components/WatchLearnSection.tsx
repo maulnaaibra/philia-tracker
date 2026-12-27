@@ -3687,6 +3687,34 @@ export const WatchLearnSection: React.FC = () => {
     );
   }, [activeVideo, activeCue]);
 
+  // Capture current video frame (local <video>) or thumbnail (YouTube) for Anki {picture}
+  const captureActiveVideoPictureSrc = useCallback((): string | undefined => {
+    if (localVideoUrl && htmlVideoRef.current) {
+      const videoEl = htmlVideoRef.current;
+      if (videoEl.readyState >= 2 && videoEl.videoWidth > 0 && videoEl.videoHeight > 0) {
+        try {
+          const maxW = 1280;
+          const scale = Math.min(1, maxW / videoEl.videoWidth);
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(videoEl.videoWidth * scale));
+          canvas.height = Math.max(1, Math.round(videoEl.videoHeight * scale));
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
+            ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
+            return canvas.toDataURL('image/jpeg', 0.86);
+          }
+        } catch {
+          // ignore tainted canvas errors
+        }
+      }
+    }
+    if (activeVideo?.thumbnailUrl) return activeVideo.thumbnailUrl;
+    if (activeVideo?.videoId && !activeVideo.videoId.startsWith('local-')) {
+      return getYouTubeThumbnailUrl(activeVideo.videoId);
+    }
+    return undefined;
+  }, [localVideoUrl, activeVideo?.thumbnailUrl, activeVideo?.videoId]);
+
   // Word lookup via Jitendex JP-ID (2026.12.21.0) + JLPT
   const handleWordClick = useCallback(
     async (
@@ -3790,6 +3818,7 @@ export const WatchLearnSection: React.FC = () => {
         contextSentence,
         sentenceTranslation,
         sourceTitle,
+        pictureSrc: captureActiveVideoPictureSrc(),
       });
     },
     [
@@ -3800,6 +3829,7 @@ export const WatchLearnSection: React.FC = () => {
       isJitendexReady,
       activeCue,
       activeVideo?.title,
+      captureActiveVideoPictureSrc,
     ]
   );
 
@@ -3906,6 +3936,7 @@ export const WatchLearnSection: React.FC = () => {
         contextSentence,
         sentenceTranslation,
         sourceTitle,
+        pictureSrc: captureActiveVideoPictureSrc(),
       });
     },
     [
@@ -3916,6 +3947,7 @@ export const WatchLearnSection: React.FC = () => {
       isEnDictReady,
       activeCue,
       activeVideo?.title,
+      captureActiveVideoPictureSrc,
     ]
   );
 

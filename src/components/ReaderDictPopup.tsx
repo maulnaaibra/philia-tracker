@@ -49,6 +49,7 @@ export interface ActiveDictLookup {
   sentenceTranslation?: string;
   sourceTitle?: string;
   pictureSrc?: string;
+  audioSrc?: string;
 }
 
 // Module-level singleton coordinator so only ONE dictionary lookup popup
@@ -898,13 +899,13 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
       settled = true;
       controller.abort();
       ankiAddingRef.current = false;
-      const msg = 'Koneksi ke AnkiConnect timeout (8 detik). Pastikan Anki Desktop terbuka.';
+      const msg = 'Koneksi ke AnkiConnect timeout (15 detik). Pastikan Anki Desktop terbuka.';
       setAnkiStatusMap((prev) => ({
         ...prev,
         [effectiveLookupKey]: { state: 'error', error: msg },
       }));
       toast.error(msg, { duration: 4000 });
-    }, 8000);
+    }, 15000);
 
     try {
       const result = await mineEntryToAnki(
@@ -916,6 +917,7 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
           sentenceTranslation: lookup.sentenceTranslation,
           sourceTitle: lookup.sourceTitle,
           pictureSrc: lookup.pictureSrc,
+          audioSrc: lookup.audioSrc,
         },
         { forceAllowDuplicate, signal: controller.signal }
       );
@@ -929,7 +931,7 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
         duration: 2400,
       });
       if (result.warnings.length > 0) {
-        toast(result.warnings[0], { icon: '⚠️', duration: 3500 });
+        toast(result.warnings.join(' · '), { icon: '⚠️', duration: 4500 });
       }
     } catch (err) {
       if (settled) return;
@@ -963,6 +965,7 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
     lookup.sentenceTranslation,
     lookup.sourceTitle,
     lookup.pictureSrc,
+    lookup.audioSrc,
     primaryWord,
     onOpenAnkiSettings,
   ]);
