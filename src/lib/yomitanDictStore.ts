@@ -3209,6 +3209,42 @@ export async function lookupWordInDictionaries(
   };
 }
 
+export function extractSentenceAtOffset(
+  fullText: string,
+  startIdx: number
+): string {
+  const len = fullText.length;
+  if (len === 0) return '';
+  const idx = Math.max(0, Math.min(len - 1, startIdx));
+  const BOUNDARY_RE = /[。！？!?\n]/;
+  const CLOSING_RE = /[」』）》"'”’]/;
+
+  let left = idx;
+  while (left > 0 && !BOUNDARY_RE.test(fullText[left - 1])) {
+    left -= 1;
+  }
+
+  let right = idx;
+  while (right < len && !BOUNDARY_RE.test(fullText[right])) {
+    right += 1;
+  }
+  if (right < len && BOUNDARY_RE.test(fullText[right]) && fullText[right] !== '\n') {
+    right += 1;
+    while (right < len && CLOSING_RE.test(fullText[right])) {
+      right += 1;
+    }
+  }
+
+  let sentence = fullText.slice(left, right).replace(/\s+/g, ' ').trim();
+  if (sentence.length > 260) {
+    const rel = idx - left;
+    const winStart = Math.max(0, rel - 80);
+    const winEnd = Math.min(sentence.length, rel + 120);
+    sentence = sentence.slice(winStart, winEnd).trim();
+  }
+  return sentence;
+}
+
 /**
  * Extracts text starting at the exact clicked/hovered character inside the reader,
  * cleanly skipping <rt>/<rp> furigana ruby text so kanji lookups work accurately.
@@ -3220,6 +3256,7 @@ export function extractLookupTextAtPoint(
   strict = false
 ): {
   text: string;
+  sentence: string;
   startOffset: number;
   blockEl: HTMLElement;
   anchorRect: { top: number; left: number; bottom: number; width: number };
@@ -3380,6 +3417,7 @@ export function extractLookupTextAtPoint(
 
   return {
     text: slice,
+    sentence: extractSentenceAtOffset(fullText, startIdx),
     startOffset: startIdx,
     blockEl: blockEl as HTMLElement,
     anchorRect: {

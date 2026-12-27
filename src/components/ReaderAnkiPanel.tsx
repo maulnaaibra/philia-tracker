@@ -1,0 +1,586 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  ChevronDown,
+  Copy,
+  Loader2,
+  PlugZap,
+  Sparkles,
+  Trash2,
+} from 'lucide-react';
+import toast from 'react-hot-toast';
+import {
+  ANKI_FIELD_TOKENS,
+  AnkiConnectError,
+  DEFAULT_ANKI_CONNECT_URL,
+  autoMapAnkiFields,
+  deckNames,
+  modelFieldNames,
+  modelNames,
+  version as getAnkiVersion,
+  type AnkiMiningConfig,
+} from '../services/ankiConnect';
+
+interface ReaderAnkiPanelProps {
+  config: AnkiMiningConfig;
+  onUpdateConfig: (next: AnkiMiningConfig) => void;
+  themeStyle: {
+    subtleBtn: string;
+    mutedText: string;
+    accentText: string;
+  };
+}
+
+export const ReaderAnkiPanel: React.FC<ReaderAnkiPanelProps> = ({
+  config,
+  onUpdateConfig,
+  themeStyle,
+}) => {
+  const [testing, setTesting] = useState(false);
+  const [loadingFields, setLoadingFields] = useState(false);
+  const [decks, setDecks] = useState<string[]>(() =>
+    config.deckName ? [config.deckName] : []
+  );
+  const [models, setModels] = useState<string[]>(() =>
+    config.modelName ? [config.modelName] : []
+  );
+  const [statusMsg, setStatusMsg] = useState<{
+    kind: 'ok' | 'err';
+    text: string;
+    hint?: string;
+  } | null>(() =>
+    config.lastConnectedVersion
+      ? {
+          kind: 'ok',
+          text: `Terhubung sebelumnya · AnkiConnect v${config.lastConnectedVersion}`,
+        }
+      : null
+  );
+  const [showCorsGuide, setShowCorsGuide] = useState(false);
+
+  const currentOrigin =
+    typeof window !== 'undefined'
+      ? window.location.origin
+      : 'https://philiatracker.my.id';
+  const corsOrigins = Array.from(
+    new Set([
+      'http://localhost:5173',
+      'https://philiatracker.my.id',
+      currentOrigin,
+    ])
+  );
+  const corsSnippet = JSON.stringify(
+    {
+      apiKey: config.apiKey.trim() || null,
+      apiLogPath: null,
+      ignoreOriginList: [],
+      webBindAddress: '127.0.0.1',
+      webBindPort: 8765,
+      webCorsOriginList: corsOrigins,
+    },
+    null,
+    2
+  );
+
+  const update = useCallback(
+    (patch: Partial<AnkiMiningConfig>) => {
+      onUpdateConfig({ ...config, ...patch });
+    },
+    [config, onUpdateConfig]
+  );
+
+  const handleTestConnection = useCallback(async () => {
+    setTesting(true);
+    setStatusMsg(null);
+    const opts = {
+      url: config.url.trim() || DEFAULT_ANKI_CONNECT_URL,
+      apiKey: config.apiKey.trim() || undefined,
+      timeoutMs: 7000,
+    };
+
+    try {
+      const [ver, fetchedDecks, fetchedModels] = await Promise.all([
+        getAnkiVersion(opts),
+        deckNames(opts),
+        modelNames(opts),
+      ]);
+
+      setDecks(fetchedDecks);
+      setModels(fetchedModels);
+
+      const nextDeck =
+        config.deckName && fetchedDecks.includes(config.deckName)
+          ? config.deckName
+          : fetchedDecks[0] ?? '';
+      const nextModel =
+        config.modelName && fetchedModels.includes(config.modelName)
+          ? config.modelName
+          : fetchedModels[0] ?? '';
+
+      let nextFields = config.cachedFields;
+      let nextMappings = config.fieldMappings;
+
+      if (nextModel) {
+        try {
+          nextFields = await modelFieldNames(nextModel, opts);
+          const hasAnyMapping = nextFields.some((f) =>
+            Boolean(config.fieldMappings[f])
+          );
+          if (!hasAnyMapping) {
+            nextMappings = autoMapAnkiFields(nextFields);
+          }
+        } catch {
+          // keep previous cachedFields if field fetch fails
+        }
+      }
+
+      onUpdateConfig({
+        ...config,
+        enabled: true,
+        deckName: nextDeck,
+        modelName: nextModel,
+        cachedFields: nextFields,
+        fieldMappings: nextMappings,
+        lastConnectedVersion: ver,
+      });
+
+      setStatusMsg({
+        kind: 'ok',
+        text: `Terhubung · AnkiConnect v${ver} (${fetchedDecks.length} deck, ${fetchedModels.length} Note Type)`,
+      });
+      toast.success(`AnkiConnect v${ver} terhubung!`);
+    } catch (err) {
+      const acErr = err instanceof AnkiConnectError ? err : null;
+      setStatusMsg({
+        kind: 'err',
+        text:
+          err instanceof Error
+            ? err.message
+            : 'Gagal terhubung ke AnkiConnect.',
+        hint: acErr?.hint,
+      });
+      if (acErr?.code === 'CORS') {
+        setShowCorsGuide(true);
+      }
+    } finally {
+      setTesting(false);
+    }
+  }, [config, onUpdateConfig]);
+
+  const handleModelChange = async (nextModel: string) => {
+    if (!nextModel) {
+      update({ modelName: '', cachedFields: [], fieldMappings: {} });
+      return;
+    }
+    setLoadingFields(true);
+    try {
+      const fields = await modelFieldNames(nextModel, {
+        url: config.url.trim() || DEFAULT_ANKI_CONNECT_URL,
+        apiKey: config.apiKey.trim() || undefined,
+        timeoutMs: 7000,
+      });
+      const autoMapped = autoMapAnkiFields(fields);
+      onUpdateConfig({
+        ...config,
+        modelName: nextModel,
+        cachedFields: fields,
+        fieldMappings: autoMapped,
+      });
+      toast.success(`${fields.length} field dimuat & di-Auto-Map.`);
+    } catch (err) {
+      update({ modelName: nextModel });
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : 'Gagal mengambil daftar field Note Type.'
+      );
+    } finally {
+      setLoadingFields(false);
+    }
+  };
+
+  useEffect(() => {
+    if (config.deckName && !decks.includes(config.deckName)) {
+      setDecks((prev) => Array.from(new Set([config.deckName, ...prev])));
+    }
+  }, [config.deckName, decks]);
+
+  useEffect(() => {
+    if (config.modelName && !models.includes(config.modelName)) {
+      setModels((prev) => Array.from(new Set([config.modelName, ...prev])));
+    }
+  }, [config.modelName, models]);
+
+  const handleAutoMap = () => {
+    if (config.cachedFields.length === 0) {
+      toast.error('Klik "Tes Koneksi" dulu untuk memuat field Note Type.');
+      return;
+    }
+    update({ fieldMappings: autoMapAnkiFields(config.cachedFields) });
+    toast.success('Field berhasil di-Auto-Map!');
+  };
+
+  const handleClearMappings = () => {
+    const empty: Record<string, string> = {};
+    for (const f of config.cachedFields) empty[f] = '';
+    update({ fieldMappings: empty });
+  };
+
+  const setFieldValue = (field: string, value: string) => {
+    update({
+      fieldMappings: {
+        ...config.fieldMappings,
+        [field]: value,
+      },
+    });
+  };
+
+  const appendFieldToken = (field: string, token: string) => {
+    const cur = config.fieldMappings[field] ?? '';
+    if (!cur) {
+      setFieldValue(field, token);
+    } else if (cur.includes(token)) {
+      return;
+    } else {
+      setFieldValue(field, `${cur} ${token}`);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* Enable toggle */}
+      <div className="p-3 rounded-xl border border-sky-400/25 bg-sky-500/10 flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <div className={`text-xs font-extrabold ${themeStyle.accentText}`}>
+            Integrasi AnkiConnect
+          </div>
+          <p className={`text-[10.5px] leading-snug ${themeStyle.mutedText}`}>
+            Tambang kartu + gambar/GIF + audio langsung dari popup Jitendex.
+          </p>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={config.enabled}
+          onClick={() => update({ enabled: !config.enabled })}
+          className={`relative w-10 h-6 rounded-full border transition shrink-0 cursor-pointer ${
+            config.enabled
+              ? 'bg-sky-500 border-sky-400'
+              : 'bg-current/15 border-current/20'
+          }`}
+        >
+          <span
+            className={`block w-4 h-4 rounded-full bg-white shadow transition-transform ${
+              config.enabled ? 'translate-x-5' : 'translate-x-0.5'
+            }`}
+          />
+        </button>
+      </div>
+
+      {/* Endpoint & API Key */}
+      <div className="space-y-2.5">
+        <label className="block space-y-1">
+          <span className={`block text-[11px] font-bold ${themeStyle.mutedText}`}>
+            URL AnkiConnect
+          </span>
+          <input
+            type="text"
+            value={config.url}
+            onChange={(e) => update({ url: e.target.value })}
+            placeholder={DEFAULT_ANKI_CONNECT_URL}
+            className="w-full rounded-xl border border-current/15 bg-black/15 px-3 py-2 text-xs font-mono focus:outline-none focus:border-sky-400"
+          />
+        </label>
+
+        <label className="block space-y-1">
+          <span className={`block text-[11px] font-bold ${themeStyle.mutedText}`}>
+            API Key (Opsional)
+          </span>
+          <input
+            type="password"
+            value={config.apiKey}
+            onChange={(e) => update({ apiKey: e.target.value })}
+            placeholder="Kosongkan jika tidak memakai apiKey"
+            autoComplete="off"
+            className="w-full rounded-xl border border-current/15 bg-black/15 px-3 py-2 text-xs focus:outline-none focus:border-sky-400"
+          />
+        </label>
+
+        <button
+          type="button"
+          disabled={testing}
+          onClick={() => void handleTestConnection()}
+          className="w-full py-2 px-3 rounded-xl bg-sky-500 hover:bg-sky-400 disabled:opacity-60 text-slate-950 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer transition"
+        >
+          {testing ? (
+            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+          ) : (
+            <PlugZap className="w-3.5 h-3.5" />
+          )}
+          <span>{testing ? 'Menghubungkan...' : 'Tes Koneksi'}</span>
+        </button>
+
+        {statusMsg && (
+          <div
+            className={`p-2.5 rounded-xl border text-[11px] leading-snug flex items-start gap-2 ${
+              statusMsg.kind === 'ok'
+                ? 'border-emerald-400/35 bg-emerald-500/10 text-emerald-300'
+                : 'border-red-400/35 bg-red-500/10 text-red-300'
+            }`}
+          >
+            {statusMsg.kind === 'ok' ? (
+              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+            ) : (
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            )}
+            <div className="space-y-1 min-w-0">
+              <div className="font-bold">{statusMsg.text}</div>
+              {statusMsg.hint && (
+                <div className="opacity-85 text-[10.5px]">{statusMsg.hint}</div>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Deck & Note Type */}
+      <div className="space-y-2.5 pt-2 border-t border-current/10">
+        <label className="block space-y-1">
+          <span className={`block text-[11px] font-bold ${themeStyle.mutedText}`}>
+            Deck Tujuan
+          </span>
+          <select
+            value={config.deckName}
+            onChange={(e) => update({ deckName: e.target.value })}
+            className="w-full rounded-xl border border-current/15 bg-black/25 px-3 py-2 text-xs font-semibold focus:outline-none focus:border-sky-400"
+          >
+            {decks.length === 0 ? (
+              <option value="">-- Klik Tes Koneksi dulu --</option>
+            ) : (
+              decks.map((d) => (
+                <option key={d} value={d} className="bg-slate-900 text-slate-100">
+                  {d}
+                </option>
+              ))
+            )}
+          </select>
+        </label>
+
+        <label className="block space-y-1">
+          <span className={`flex items-center justify-between text-[11px] font-bold ${themeStyle.mutedText}`}>
+            <span>Note Type</span>
+            {loadingFields && <Loader2 className="w-3 h-3 animate-spin" />}
+          </span>
+          <select
+            value={config.modelName}
+            onChange={(e) => void handleModelChange(e.target.value)}
+            className="w-full rounded-xl border border-current/15 bg-black/25 px-3 py-2 text-xs font-semibold focus:outline-none focus:border-sky-400"
+          >
+            {models.length === 0 ? (
+              <option value="">-- Klik Tes Koneksi dulu --</option>
+            ) : (
+              models.map((m) => (
+                <option key={m} value={m} className="bg-slate-900 text-slate-100">
+                  {m}
+                </option>
+              ))
+            )}
+          </select>
+        </label>
+
+        <label className="block space-y-1">
+          <span className={`block text-[11px] font-bold ${themeStyle.mutedText}`}>
+            Tags Default (pisah dengan koma)
+          </span>
+          <input
+            type="text"
+            value={config.tags}
+            onChange={(e) => update({ tags: e.target.value })}
+            placeholder="philia-reader, novel"
+            className="w-full rounded-xl border border-current/15 bg-black/15 px-3 py-2 text-xs focus:outline-none focus:border-sky-400"
+          />
+        </label>
+
+        <div className="flex flex-wrap gap-1.5 pt-0.5">
+          {[
+            {
+              key: 'allowDuplicate' as const,
+              label: 'Izinkan Duplikat',
+              checked: config.allowDuplicate,
+            },
+            {
+              key: 'includeAudio' as const,
+              label: 'Audio {audio}',
+              checked: config.includeAudio,
+            },
+            {
+              key: 'includePicture' as const,
+              label: 'Gambar/GIF {picture}',
+              checked: config.includePicture,
+            },
+          ].map((opt) => (
+            <button
+              key={opt.key}
+              type="button"
+              onClick={() => update({ [opt.key]: !opt.checked })}
+              className={`px-2.5 py-1.5 rounded-lg border text-[10.5px] font-bold transition cursor-pointer ${
+                opt.checked
+                  ? 'bg-sky-500/20 border-sky-400/45 text-sky-300'
+                  : themeStyle.subtleBtn
+              }`}
+            >
+              {opt.checked ? '✓ ' : ''}
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Dynamic Field Mapping */}
+      <div className="space-y-2.5 pt-2 border-t border-current/10">
+        <div className="flex items-center justify-between gap-2">
+          <span className={`text-[11px] font-extrabold ${themeStyle.accentText}`}>
+            Dynamic Field Mapping
+          </span>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={handleAutoMap}
+              className="px-2 py-1 rounded-lg bg-sky-500/20 border border-sky-400/40 text-sky-300 text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer hover:bg-sky-500/30"
+            >
+              <Sparkles className="w-3 h-3" />
+              <span>Auto-Map</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleClearMappings}
+              title="Kosongkan semua mapping"
+              className={`p-1 rounded-lg border cursor-pointer ${themeStyle.subtleBtn}`}
+            >
+              <Trash2 className="w-3 h-3" />
+            </button>
+          </div>
+        </div>
+
+        {config.cachedFields.length === 0 ? (
+          <div className={`p-3 rounded-xl border border-dashed border-current/20 text-[11px] text-center ${themeStyle.mutedText}`}>
+            Klik <strong>Tes Koneksi</strong> dan pilih <strong>Note Type</strong> agar daftar field muncul otomatis.
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {config.cachedFields.map((field) => {
+              const val = config.fieldMappings[field] ?? '';
+              return (
+                <div
+                  key={field}
+                  className="p-2.5 rounded-xl border border-current/12 bg-black/15 space-y-1.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-extrabold truncate" title={field}>
+                      {field}
+                    </span>
+                    <select
+                      value=""
+                      aria-label={`Pilih token untuk field ${field}`}
+                      onChange={(e) => {
+                        const tok = e.target.value;
+                        if (tok) setFieldValue(field, tok);
+                      }}
+                      className="rounded-lg border border-current/15 bg-black/30 px-1.5 py-0.5 text-[10px] font-bold cursor-pointer"
+                    >
+                      <option value="" className="bg-slate-900">
+                        + Pilih token...
+                      </option>
+                      {ANKI_FIELD_TOKENS.map((t) => (
+                        <option
+                          key={t.token}
+                          value={t.token}
+                          className="bg-slate-900 text-slate-100"
+                        >
+                          {t.token} — {t.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <input
+                    type="text"
+                    value={val}
+                    onChange={(e) => setFieldValue(field, e.target.value)}
+                    placeholder="(kosong)"
+                    className="w-full rounded-lg border border-current/15 bg-black/20 px-2.5 py-1.5 text-[11px] font-mono focus:outline-none focus:border-sky-400"
+                  />
+                </div>
+              );
+            })}
+
+            {/* Quick reference chips */}
+            <div className="pt-1 flex flex-wrap gap-1">
+              {ANKI_FIELD_TOKENS.map((t) => (
+                <button
+                  key={t.token}
+                  type="button"
+                  title={`${t.label}: ${t.description} (klik untuk salin)`}
+                  onClick={() => {
+                    const target = config.cachedFields.find(
+                      (f) => !config.fieldMappings[f]
+                    );
+                    if (target) {
+                      appendFieldToken(target, t.token);
+                      toast.success(`${t.token} → field "${target}"`);
+                    } else {
+                      void navigator.clipboard?.writeText(t.token);
+                      toast.success(`Disalin: ${t.token}`);
+                    }
+                  }}
+                  className={`px-1.5 py-0.5 rounded-md border border-current/15 bg-black/15 text-[9.5px] font-mono hover:border-sky-400/50 cursor-pointer ${themeStyle.mutedText}`}
+                >
+                  {t.token}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* CORS Setup Guide */}
+      <div className="pt-2 border-t border-current/10">
+        <button
+          type="button"
+          onClick={() => setShowCorsGuide((v) => !v)}
+          className="w-full flex items-center justify-between text-[11px] font-bold py-1 cursor-pointer opacity-80 hover:opacity-100"
+        >
+          <span>Petunjuk webCorsOriginList (AnkiConnect)</span>
+          <ChevronDown
+            className={`w-3.5 h-3.5 transition-transform ${
+              showCorsGuide ? 'rotate-180' : ''
+            }`}
+          />
+        </button>
+        {showCorsGuide && (
+          <div className="mt-2 p-2.5 rounded-xl border border-current/15 bg-black/25 space-y-2 text-[10.5px]">
+            <p className={themeStyle.mutedText}>
+              Di Anki Desktop: <strong>Tools → Add-ons → AnkiConnect → Config</strong>,
+              lalu pastikan origin berikut ada di <code>webCorsOriginList</code>,
+              kemudian restart Anki.
+            </p>
+            <pre className="p-2 rounded-lg bg-black/40 border border-current/10 text-[10px] font-mono overflow-x-auto leading-relaxed">
+              {corsSnippet}
+            </pre>
+            <button
+              type="button"
+              onClick={() => {
+                void navigator.clipboard?.writeText(corsSnippet);
+                toast.success('Config AnkiConnect disalin!');
+              }}
+              className={`px-2.5 py-1 rounded-lg border text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer ${themeStyle.subtleBtn}`}
+            >
+              <Copy className="w-3 h-3" />
+              <span>Salin Config JSON</span>
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

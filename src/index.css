@@ -4136,6 +4136,73 @@ html[data-theme="dark"] .yatsu-search-input:focus {
   background: var(--pd-rose-soft);
 }
 
+.philia-dict-popup .philia-dict-anki-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: calc(30px * var(--pd-scale, 1));
+  padding: 0 calc(8px * var(--pd-scale, 1));
+  border-radius: 9px;
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  background: rgba(56, 189, 248, 0.16);
+  color: var(--pd-accent);
+  font-size: calc(10.5px * var(--pd-fs));
+  font-weight: 800;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.philia-dict-popup .philia-dict-anki-btn:hover {
+  background: rgba(56, 189, 248, 0.28);
+  border-color: var(--pd-accent);
+}
+
+.philia-dict-popup .philia-dict-anki-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.philia-dict-popup .philia-dict-anki-btn.is-added {
+  border-color: rgba(52, 211, 153, 0.55);
+  background: rgba(16, 185, 129, 0.2);
+  color: #6ee7b7;
+}
+
+.philia-dict-popup .philia-dict-anki-btn.is-duplicate {
+  border-color: rgba(251, 191, 36, 0.5);
+  background: rgba(245, 158, 11, 0.16);
+  color: #fbbf24;
+}
+
+.philia-dict-popup .philia-dict-anki-btn.is-error {
+  border-color: rgba(248, 113, 113, 0.55);
+  background: rgba(239, 68, 68, 0.18);
+  color: #fca5a5;
+}
+
+.philia-dict-popup .philia-dict-anki-btn.is-offline {
+  border-color: var(--pd-border);
+  background: var(--pd-bg-chip);
+  color: var(--pd-text-faint);
+}
+
+.philia-dict-popup .philia-dict-anki-err {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 12px;
+  border-bottom: 1px solid rgba(248, 113, 113, 0.28);
+  background: rgba(127, 29, 29, 0.45);
+  color: #fecaca;
+  font-size: calc(10.5px * var(--pd-fs));
+  line-height: 1.3;
+}
+
 .philia-dict-popup .philia-dict-scroll {
   position: relative;
   z-index: 1;

@@ -210,6 +210,18 @@ const ReaderDictionaryPanel = lazy(() =>
     default: m.ReaderDictionaryPanel,
   }))
 );
+const ReaderAnkiPanel = lazy(() =>
+  import('./ReaderAnkiPanel').then((m) => ({
+    default: m.ReaderAnkiPanel,
+  }))
+);
+import {
+  ANKI_MINING_CONFIG_EVENT,
+  DEFAULT_ANKI_MINING_CONFIG,
+  loadAnkiMiningConfig,
+  saveAnkiMiningConfig,
+  type AnkiMiningConfig,
+} from '../services/ankiConnect';
 const ReaderStatsModal = lazy(() =>
   import('./ReaderStatsModal').then((m) => ({
     default: m.ReaderStatsModal,
@@ -1383,9 +1395,12 @@ export const JapaneseNovelReaderModal: React.FC<
     }, 220);
   }, []);
   const [settingsTab, setSettingsTab] = useState<
-    'reading' | 'colors' | 'dict' | 'vn' | 'background'
+    'reading' | 'colors' | 'dict' | 'anki' | 'vn' | 'background'
   >('reading');
   const [dictPrefs, setDictPrefs] = useState<DictPrefs>(loadDictPrefs);
+  const [ankiConfig, setAnkiConfig] = useState<AnkiMiningConfig>(
+    loadAnkiMiningConfig
+  );
   const [installedDicts, setInstalledDicts] = useState<InstalledDictionary[]>([]);
   const [activeDictLookup, setActiveDictLookup] =
     useState<ActiveDictLookup | null>(null);
@@ -6449,6 +6464,43 @@ export const JapaneseNovelReaderModal: React.FC<
     return id;
   }, []);
 
+  const findNearbyPictureSrc = useCallback(
+    (blockEl: HTMLElement, articleEl: HTMLElement): string | undefined => {
+      const readImgSrc = (root: Element | null): string | undefined => {
+        if (!root) return undefined;
+        const img =
+          root.tagName === 'IMG'
+            ? (root as HTMLImageElement)
+            : root.querySelector<HTMLImageElement>('img[src]');
+        const src = img?.currentSrc || img?.getAttribute('src') || '';
+        if (!src || src.startsWith('data:image/svg')) return undefined;
+        return src;
+      };
+      const inBlock = readImgSrc(blockEl);
+      if (inBlock) return inBlock;
+      let prev: Element | null = blockEl.previousElementSibling;
+      for (let i = 0; i < 2 && prev && articleEl.contains(prev); i += 1) {
+        const hit = readImgSrc(prev);
+        if (hit) return hit;
+        prev = prev.previousElementSibling;
+      }
+      let next: Element | null = blockEl.nextElementSibling;
+      for (let i = 0; i < 2 && next && articleEl.contains(next); i += 1) {
+        const hit = readImgSrc(next);
+        if (hit) return hit;
+        next = next.nextElementSibling;
+      }
+      return undefined;
+    },
+    []
+  );
+
+  useEffect(() => {
+    const syncAnki = () => setAnkiConfig(loadAnkiMiningConfig());
+    window.addEventListener(ANKI_MINING_CONFIG_EVENT, syncAnki);
+    return () => window.removeEventListener(ANKI_MINING_CONFIG_EVENT, syncAnki);
+  }, []);
+
   const isPointInActiveHighlight = useCallback(
     (x: number, y: number, pad = 4): boolean => {
       for (const el of activeDictHighlightElsRef.current) {
@@ -6616,12 +6668,20 @@ export const JapaneseNovelReaderModal: React.FC<
 
       const topExpr = res.entries[0]?.expression;
       const existing = topExpr ? getWordVocabEntry(topExpr, topExpr) : undefined;
+      const bookTitle = bookRef.current?.title || '';
+      const chTitle =
+        bookRef.current?.chapters?.[bookRef.current.currentChapter]?.title || '';
+      const sourceTitle = [bookTitle, chTitle].filter(Boolean).join(' — ');
+      const pictureSrc = findNearbyPictureSrc(extracted.blockEl, articleEl);
       dictPopupHoverOpenedRef.current = isHover;
       const nextLookup: ActiveDictLookup = {
         result: res,
         anchorRect: resolvedAnchor,
         selectedStatus: existing?.status,
         lookupKey,
+        contextSentence: extracted.sentence,
+        sourceTitle: sourceTitle || undefined,
+        pictureSrc,
       };
       activeDictLookupRef.current = nextLookup;
       setActiveDictLookup(nextLookup);
@@ -6633,6 +6693,7 @@ export const JapaneseNovelReaderModal: React.FC<
       clearDictWordHighlight,
       getBlockId,
       isPointInActiveHighlight,
+      findNearbyPictureSrc,
     ]
   );
 
@@ -9251,12 +9312,13 @@ export const JapaneseNovelReaderModal: React.FC<
                 </button>
               </div>
 
-              <div className="grid grid-cols-5 gap-1">
+              <div className="grid grid-cols-6 gap-1">
                 {(
                   [
                     { id: 'reading', label: 'Baca' },
                     { id: 'colors', label: 'Warna' },
                     { id: 'dict', label: 'Kamus' },
+                    { id: 'anki', label: 'Anki' },
                     { id: 'vn', label: 'VN' },
                     { id: 'background', label: 'BG' },
                   ] as const
@@ -10330,6 +10392,19 @@ export const JapaneseNovelReaderModal: React.FC<
                 </Suspense>
               )}
 
+              {settingsTab === 'anki' && (
+                <Suspense fallback={null}>
+                  <ReaderAnkiPanel
+                    config={ankiConfig}
+                    onUpdateConfig={(next) => {
+                      setAnkiConfig(next);
+                      saveAnkiMiningConfig(next);
+                    }}
+                    themeStyle={themeStyle}
+                  />
+                </Suspense>
+              )}
+
               {settingsTab === 'vn' && (
                 <div className="space-y-4">
                   <div className="p-3 rounded-xl bg-sky-500/10 border border-sky-400/25 flex items-center justify-between gap-2">
@@ -11004,6 +11079,15 @@ export const JapaneseNovelReaderModal: React.FC<
               <button
                 type="button"
                 onClick={() => {
+                  if (settingsTab === 'anki') {
+                    const nextAnki: AnkiMiningConfig = {
+                      ...DEFAULT_ANKI_MINING_CONFIG,
+                    };
+                    setAnkiConfig(nextAnki);
+                    saveAnkiMiningConfig(nextAnki);
+                    toast.success('Pengaturan Integrasi Anki direset.');
+                    return;
+                  }
                   if (settingsTab === 'dict') {
                     const nextDict: DictPrefs = {
                       ...DEFAULT_DICT_PREFS,
@@ -12929,6 +13013,12 @@ export const JapaneseNovelReaderModal: React.FC<
             onOpenDictSettings={() => {
               closeDictLookup(false);
               setSettingsTab('dict');
+              setShowSettings(true);
+            }}
+            ankiConfig={ankiConfig}
+            onOpenAnkiSettings={() => {
+              closeDictLookup(false);
+              setSettingsTab('anki');
               setShowSettings(true);
             }}
             onClose={() => {

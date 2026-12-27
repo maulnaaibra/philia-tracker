@@ -1,15 +1,24 @@
-import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import toast from 'react-hot-toast';
 import {
+  AlertCircle,
   BookOpen,
+  Check,
   GripHorizontal,
   Loader2,
+  Plus,
   Search,
   SlidersHorizontal,
   Sparkles,
   Volume2,
   X,
 } from 'lucide-react';
+import {
+  checkCanAddAnkiNote,
+  mineEntryToAnki,
+  type AnkiMiningConfig,
+} from '../services/ankiConnect';
 import { buildMoraPitchDiagram } from '../lib/japaneseTextAnalyzer';
 import { resolvePhiliaWordAudioUrl } from '../lib/philiaAudio';
 import { sanitizeCustomCss } from '../lib/sanitizeHtml';
@@ -30,6 +39,9 @@ export interface ActiveDictLookup {
   anchorRect: { top: number; left: number; bottom: number; width: number };
   selectedStatus?: VocabStatus;
   lookupKey?: string;
+  contextSentence?: string;
+  sourceTitle?: string;
+  pictureSrc?: string;
 }
 
 // Module-level singleton coordinator so only ONE dictionary lookup popup
@@ -79,6 +91,8 @@ interface ReaderDictPopupProps {
   onAskAi?: (sentence: string) => void;
   onOpenDictSettings: () => void;
   onClose: () => void;
+  ankiConfig?: AnkiMiningConfig;
+  onOpenAnkiSettings?: () => void;
 }
 
 const STATUS_ACTIONS: Array<{
@@ -542,10 +556,21 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
   onAskAi,
   onOpenDictSettings,
   onClose,
+  ankiConfig,
+  onOpenAnkiSettings,
 }) => {
   const instanceId = useId();
   const [isActiveSingleton, setIsActiveSingleton] = useState(true);
   const [audioLoading, setAudioLoading] = useState(false);
+  const [ankiStatusMap, setAnkiStatusMap] = useState<
+    Record<
+      string,
+      {
+        state: 'checking' | 'ready' | 'duplicate' | 'adding' | 'added' | 'error' | 'offline';
+        error?: string;
+      }
+    >
+  >({});
   const [dragPos, setDragPos] = useState<{ left: number; top: number } | null>(
     null
   );
@@ -565,6 +590,7 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
   } | null>(null);
   const onSpeakWordRef = useRef(onSpeakWord);
   const onCloseRef = useRef(onClose);
+  const handleMineToAnkiRef = useRef<() => void>(() => {});
   useEffect(() => {
     onSpeakWordRef.current = onSpeakWord;
   }, [onSpeakWord]);
@@ -625,6 +651,21 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
       if (e.key === 'Escape') {
         e.stopPropagation();
         onCloseRef.current();
+        return;
+      }
+      if (
+        !isPreview &&
+        e.shiftKey &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        e.key.toLowerCase() === 'a'
+      ) {
+        const tag = (e.target as HTMLElement | null)?.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+        e.preventDefault();
+        e.stopPropagation();
+        handleMineToAnkiRef.current();
       }
     };
     const onPointerDown = (e: PointerEvent) => {
@@ -676,6 +717,145 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
   const effectiveLookupKey =
     lookup.lookupKey ||
     `${primaryWord}:${Math.round(lookup.anchorRect.left)}:${Math.round(lookup.anchorRect.top)}`;
+
+  const ankiEntry = ankiStatusMap[effectiveLookupKey];
+  const ankiState = ankiEntry?.state ?? 'ready';
+  const ankiError = ankiEntry?.error ?? '';
+
+  // Non-blocking duplicate check against AnkiConnect (only when enabled & configured).
+  useEffect(() => {
+    if (
+      isPreview ||
+      !isActiveSingleton ||
+      !topEntry ||
+      !ankiConfig?.enabled ||
+      !ankiConfig.deckName ||
+      !ankiConfig.modelName
+    ) {
+      return;
+    }
+    const controller = new AbortController();
+    const delayMs = isHoverOpened ? 220 : 20;
+    const timer = window.setTimeout(() => {
+      void checkCanAddAnkiNote(
+        ankiConfig,
+        {
+          entry: topEntry,
+          matchedText: lookup.result.matchedText,
+          sentence: lookup.contextSentence,
+          sourceTitle: lookup.sourceTitle,
+          pictureSrc: lookup.pictureSrc,
+        },
+        controller.signal
+      ).then((status) => {
+        if (controller.signal.aborted) return;
+        setAnkiStatusMap((prev) => {
+          const existing = prev[effectiveLookupKey];
+          if (existing?.state === 'added' || existing?.state === 'adding') {
+            return prev;
+          }
+          const nextState =
+            status === 'duplicate' && !ankiConfig.allowDuplicate
+              ? 'duplicate'
+              : status === 'offline'
+                ? 'offline'
+                : 'ready';
+          return {
+            ...prev,
+            [effectiveLookupKey]: { state: nextState },
+          };
+        });
+      });
+    }, delayMs);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [
+    isPreview,
+    isActiveSingleton,
+    isHoverOpened,
+    topEntry,
+    ankiConfig,
+    effectiveLookupKey,
+    lookup.result.matchedText,
+    lookup.contextSentence,
+    lookup.sourceTitle,
+    lookup.pictureSrc,
+  ]);
+
+  const handleMineToAnki = useCallback(async () => {
+    if (!topEntry || isPreview) return;
+    if (
+      !ankiConfig ||
+      !ankiConfig.enabled ||
+      !ankiConfig.deckName ||
+      !ankiConfig.modelName
+    ) {
+      toast('Aktifkan & atur Deck/Note Type di Pengaturan → Anki.', {
+        icon: '⚙️',
+      });
+      onOpenAnkiSettings?.();
+      return;
+    }
+    if (ankiState === 'adding') return;
+    if (ankiState === 'duplicate' && !ankiConfig.allowDuplicate) {
+      toast('Kartu sudah ada di deck.', { icon: 'ℹ️' });
+      return;
+    }
+
+    setAnkiStatusMap((prev) => ({
+      ...prev,
+      [effectiveLookupKey]: { state: 'adding' },
+    }));
+
+    try {
+      const result = await mineEntryToAnki(ankiConfig, {
+        entry: topEntry,
+        matchedText: lookup.result.matchedText,
+        sentence: lookup.contextSentence,
+        sourceTitle: lookup.sourceTitle,
+        pictureSrc: lookup.pictureSrc,
+      });
+      setAnkiStatusMap((prev) => ({
+        ...prev,
+        [effectiveLookupKey]: { state: 'added' },
+      }));
+      toast.success(`Ditambahkan ke Anki: 「${primaryWord}」`, {
+        duration: 2400,
+      });
+      if (result.warnings.length > 0) {
+        toast(result.warnings[0], { icon: '⚠️', duration: 3500 });
+      }
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Gagal menambahkan kartu ke Anki.';
+      setAnkiStatusMap((prev) => ({
+        ...prev,
+        [effectiveLookupKey]: { state: 'error', error: msg },
+      }));
+      toast.error(msg, { duration: 4000 });
+    }
+  }, [
+    topEntry,
+    isPreview,
+    ankiConfig,
+    ankiState,
+    effectiveLookupKey,
+    lookup.result.matchedText,
+    lookup.contextSentence,
+    lookup.sourceTitle,
+    lookup.pictureSrc,
+    primaryWord,
+    onOpenAnkiSettings,
+  ]);
+
+  useEffect(() => {
+    handleMineToAnkiRef.current = () => {
+      void handleMineToAnki();
+    };
+  }, [handleMineToAnki]);
   const isPrimaryJapanese = hasJapanese(primaryWord);
   const externalLookupUrl = isPrimaryJapanese
     ? `https://jisho.org/search/${encodeURIComponent(primaryWord)}`
@@ -1160,6 +1340,51 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
         </div>
 
         <div className="philia-dict-head-actions">
+          {topEntry && (ankiConfig || onOpenAnkiSettings) && (
+            <button
+              type="button"
+              disabled={ankiState === 'adding'}
+              onClick={() => void handleMineToAnki()}
+              title={
+                ankiState === 'duplicate' && !ankiConfig?.allowDuplicate
+                  ? 'Kartu sudah ada di deck'
+                  : ankiState === 'added'
+                    ? 'Berhasil ditambahkan ke Anki'
+                    : ankiState === 'offline'
+                      ? 'Anki Desktop belum terhubung (klik untuk coba/cek pengaturan)'
+                      : 'Tambang kata ini ke Anki (Shift+A)'
+              }
+              aria-label="Tambang kata ke Anki"
+              className={`philia-dict-anki-btn ${
+                ankiState === 'added'
+                  ? 'is-added'
+                  : ankiState === 'duplicate' && !ankiConfig?.allowDuplicate
+                    ? 'is-duplicate'
+                    : ankiState === 'error'
+                      ? 'is-error'
+                      : ankiState === 'offline'
+                        ? 'is-offline'
+                        : ''
+              }`}
+            >
+              {ankiState === 'adding' ? (
+                <Loader2 className="w-3 h-3 animate-spin" />
+              ) : ankiState === 'added' ? (
+                <Check className="w-3 h-3" />
+              ) : ankiState === 'duplicate' && !ankiConfig?.allowDuplicate ? (
+                <AlertCircle className="w-3 h-3" />
+              ) : (
+                <Plus className="w-3 h-3" />
+              )}
+              <span>
+                {ankiState === 'added'
+                  ? 'Anki'
+                  : ankiState === 'duplicate' && !ankiConfig?.allowDuplicate
+                    ? 'Ada'
+                    : 'Anki'}
+              </span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -1208,6 +1433,21 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
           </button>
         </div>
       </div>
+
+      {ankiState === 'error' && ankiError && (
+        <div className="philia-dict-anki-err">
+          <span className="truncate flex-1">{ankiError}</span>
+          {onOpenAnkiSettings && (
+            <button
+              type="button"
+              onClick={onOpenAnkiSettings}
+              className="underline font-bold shrink-0 cursor-pointer"
+            >
+              Pengaturan Anki
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Scrollable entries */}
       <div className="philia-dict-scroll flex-1 min-h-0 overflow-y-auto">
