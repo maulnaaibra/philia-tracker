@@ -56,6 +56,7 @@ export interface YTPlayerVars {
   loop?: 0 | 1;
   playlist?: string;
   origin?: string;
+  start?: number;
 }
 
 export interface YTPlayerOptions {
@@ -103,10 +104,14 @@ export function isIosBrowser(): boolean {
 function buildDirectEmbedUrl(
   videoId: string,
   playerVars: YTPlayerVars | undefined,
-  startSeconds?: number
+  startSeconds?: number,
+  widgetId?: number
 ): string {
   const params = new URLSearchParams();
   params.set('enablejsapi', '1');
+  if (typeof widgetId === 'number' && Number.isFinite(widgetId)) {
+    params.set('widgetid', String(widgetId));
+  }
   params.set('autoplay', String(playerVars?.autoplay ? 1 : 0));
   params.set('controls', String(playerVars?.controls === 0 ? 0 : 1));
   params.set('rel', '0');
@@ -119,8 +124,14 @@ function buildDirectEmbedUrl(
     params.set('playlist', videoId);
   }
   if (playerVars?.origin) params.set('origin', playerVars.origin);
-  if (typeof startSeconds === 'number' && Number.isFinite(startSeconds) && startSeconds > 0) {
-    params.set('start', String(Math.floor(startSeconds)));
+  const effectiveStart =
+    typeof startSeconds === 'number' && Number.isFinite(startSeconds)
+      ? startSeconds
+      : typeof playerVars?.start === 'number' && Number.isFinite(playerVars.start)
+        ? playerVars.start
+        : undefined;
+  if (effectiveStart !== undefined) {
+    params.set('start', String(Math.max(0, Math.floor(effectiveStart))));
   }
   return `${YT_EMBED_ORIGIN}/embed/${encodeURIComponent(videoId)}?${params.toString()}`;
 }
@@ -155,6 +166,7 @@ class DirectYouTubePlayer implements YTPlayer {
     }
     this.options = options;
     this.currentVideoId = options.videoId;
+    this.currentTime = Math.max(0, options.playerVars?.start ?? 0);
 
     const iframe = document.createElement('iframe');
     this.iframe = iframe;
@@ -173,7 +185,9 @@ class DirectYouTubePlayer implements YTPlayer {
 
     iframe.src = buildDirectEmbedUrl(
       options.videoId,
-      options.playerVars
+      options.playerVars,
+      options.playerVars?.start,
+      this.widgetId
     );
     mountEl.appendChild(iframe);
 
@@ -297,10 +311,24 @@ class DirectYouTubePlayer implements YTPlayer {
           : null;
       this.markReady();
       if (!info) return;
+      const incomingVideoId =
+        info.videoData &&
+        typeof info.videoData === 'object' &&
+        typeof (info.videoData as Record<string, unknown>).video_id === 'string'
+          ? String((info.videoData as Record<string, unknown>).video_id)
+          : '';
+      const isMatchingVideo =
+        !incomingVideoId || incomingVideoId === this.currentVideoId;
+      const incomingState =
+        typeof info.playerState === 'number' ? info.playerState : this.state;
       if (
+        isMatchingVideo &&
         typeof info.currentTime === 'number' &&
         Number.isFinite(info.currentTime) &&
-        info.currentTime >= 0
+        info.currentTime >= 0 &&
+        (incomingState === YT_PLAYER_STATE.PLAYING ||
+          incomingState === YT_PLAYER_STATE.PAUSED ||
+          incomingState === YT_PLAYER_STATE.ENDED)
       ) {
         this.currentTime = info.currentTime;
       }
@@ -390,7 +418,8 @@ class DirectYouTubePlayer implements YTPlayer {
     this.iframe.src = buildDirectEmbedUrl(
       videoId,
       { ...this.options.playerVars, autoplay: autoplay ? 1 : 0 },
-      startSeconds
+      startSeconds ?? this.options.playerVars?.start,
+      this.widgetId
     );
   }
 

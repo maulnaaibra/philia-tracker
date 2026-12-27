@@ -1284,6 +1284,9 @@ export const WatchLearnSection: React.FC = () => {
     setCurrentTimeSec(0);
     setYtPlayerState(YT_PLAYER_STATE.UNSTARTED);
     setDismissedPauseOverlay(false);
+    if (transcriptScrollRef.current) {
+      transcriptScrollRef.current.scrollTop = 0;
+    }
     if (!isEmbeddableYouTube || !activeVideo?.videoId || browseMode) return;
 
     const videoId = activeVideo.videoId;
@@ -1322,8 +1325,13 @@ export const WatchLearnSection: React.FC = () => {
             wordIdx = -2;
           }
         } else {
-          wordIdx =
-            10000 + Math.floor(Math.max(0, wordNowMs - curCue.startMs) / 110);
+          const cueDur = Math.max(1, curCue.durationMs || 1000);
+          const progress = Math.max(
+            0,
+            Math.min(1, (wordNowMs - curCue.startMs) / cueDur)
+          );
+          const tokenBuckets = Math.max(1, Math.min(24, curCue.text.trim().length || 1));
+          wordIdx = 10000 + Math.floor(progress * tokenBuckets);
         }
       }
 
@@ -1365,6 +1373,7 @@ export const WatchLearnSection: React.FC = () => {
           rel: 0,
           modestbranding: 1,
           playsinline: 1,
+          start: 0,
           origin:
             typeof window !== 'undefined'
               ? window.location.origin
@@ -2313,6 +2322,9 @@ export const WatchLearnSection: React.FC = () => {
       currentTimeRef.current = initSec;
       setCurrentTimeSec(initSec);
       lastSavedSecRef.current = initSec;
+      if (transcriptScrollRef.current) {
+        transcriptScrollRef.current.scrollTop = 0;
+      }
 
       try {
         const res = await fetchYouTubeTranscriptViaCompanion(
@@ -2342,11 +2354,7 @@ export const WatchLearnSection: React.FC = () => {
         // so slow connections never stall video opening).
         const resumePos = existing?.lastPositionSec ?? 0;
         if (prefs.showTranslation && hydratedCues.length > 0) {
-          const startMs = resumePos * 1000;
-          let startIdx = hydratedCues.findIndex(
-            (c) => c.startMs + c.durationMs > startMs
-          );
-          if (startIdx < 0) startIdx = 0;
+          const startIdx = 0;
           const openingWindow = hydratedCues
             .slice(startIdx, Math.min(hydratedCues.length, startIdx + 14))
             .filter((c) => !c.translation && c.text.trim());
@@ -3516,6 +3524,9 @@ export const WatchLearnSection: React.FC = () => {
       currentTimeRef.current = initSec;
       setCurrentTimeSec(initSec);
       lastSavedSecRef.current = initSec;
+      if (transcriptScrollRef.current) {
+        transcriptScrollRef.current.scrollTop = 0;
+      }
       setErrorMsg(null);
       setSideTab(video.cues.length > 0 ? 'transcript' : 'media');
     },
