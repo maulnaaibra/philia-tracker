@@ -52,27 +52,65 @@
 
 html[data-theme="dark"] [data-app-surface="dashboard"],
 html[data-theme="dark"] [data-app-surface="dashboard-portal"] {
-  --db-bg: #09090b;
-  --db-surface: #111113;
-  --db-surface-subtle: #18181b;
-  --db-border: rgba(255, 255, 255, 0.08);
-  --db-ink: #fafafa;
-  --db-ink-muted: #a1a1aa;
-  --db-ink-faint: #71717a;
-  --db-accent: var(--app-accent-primary, #fafafa);
-  --db-accent-contrast: var(--app-accent-contrast, #09090b);
+  --db-bg: #121418;
+  --db-surface: #181b21;
+  --db-surface-subtle: #21252e;
+  --db-border: rgba(255, 255, 255, 0.09);
+  --db-ink: #f3f4f6;
+  --db-ink-muted: #9ca3af;
+  --db-ink-faint: #6b7280;
+  --db-accent: var(--app-accent-primary, #f3f4f6);
+  --db-accent-contrast: var(--app-accent-contrast, #121418);
   --db-status-ok: #4ade80;
   --db-danger: #f87171;
 }
 
-/* Eliminate legacy navy gradient strictly inside dashboard (respects custom wallpaper) */
-html:not([data-bg-preset="custom"]) [data-app-surface="dashboard"].philia-dashboard-shell {
+/* Honor user custom theme colors (Tema & BG) */
+html[data-custom-bg="true"] [data-app-surface="dashboard"],
+html[data-custom-bg="true"] [data-app-surface="dashboard-portal"] {
+  --db-bg: var(--app-bg-base);
+}
+
+html[data-custom-card="true"] [data-app-surface="dashboard"],
+html[data-custom-card="true"] [data-app-surface="dashboard-portal"] {
+  --db-surface: rgb(var(--app-card-rgb));
+  --db-surface-subtle: rgb(var(--app-inner-rgb));
+}
+
+html[data-custom-text="true"] [data-app-surface="dashboard"],
+html[data-custom-text="true"] [data-app-surface="dashboard-portal"] {
+  --db-ink: var(--app-ink-primary);
+  --db-ink-muted: var(--app-ink-secondary);
+  --db-ink-faint: var(--app-ink-muted);
+}
+
+/* Clean neutral canvas for default presets (respects custom wallpaper, presets & custom theme colors) */
+html:is([data-bg-preset="midnight-slate"], [data-bg-preset="porcelain-clean"]):not([data-custom-bg="true"]) [data-app-surface="dashboard"].philia-dashboard-shell {
   background-color: var(--db-bg);
 }
 
-html:not([data-bg-preset="custom"]) [data-app-surface="dashboard"].philia-dashboard-shell.app-bg-canvas::before {
+html:is([data-bg-preset="midnight-slate"], [data-bg-preset="porcelain-clean"]):not([data-custom-bg="true"]) [data-app-surface="dashboard"].philia-dashboard-shell.app-bg-canvas::before {
   background: var(--db-bg) !important;
   background-image: none !important;
+}
+
+html[data-bg-preset="custom"] [data-app-surface="dashboard"].philia-dashboard-shell {
+  background-color: transparent;
+}
+
+html[data-bg-preset="custom"]:not([data-custom-bg="true"]) [data-app-surface="dashboard"].philia-dashboard-shell.app-bg-canvas::before {
+  background: var(--db-bg) !important;
+  background-image: none !important;
+}
+
+html[data-bg-preset="custom"] [data-app-surface="dashboard"] .db-panel,
+html[data-bg-preset="custom"][data-theme="light"] [data-app-surface="dashboard"] .card-pro,
+html[data-bg-preset="custom"][data-theme="dark"] [data-app-surface="dashboard"] .card-pro,
+html[data-bg-preset="custom"][data-theme="light"] [data-app-surface="dashboard"] .card-pro-interactive,
+html[data-bg-preset="custom"][data-theme="dark"] [data-app-surface="dashboard"] .card-pro-interactive {
+  background-color: color-mix(in oklab, var(--db-surface) 84%, transparent) !important;
+  backdrop-filter: blur(min(var(--app-glass-blur, 12px), 16px)) !important;
+  -webkit-backdrop-filter: blur(min(var(--app-glass-blur, 12px), 16px)) !important;
 }
 
 /* Header: flat 56px rail overriding legacy glass rules strictly inside dashboard */
@@ -88,7 +126,9 @@ html[data-theme="dark"] #root [data-app-surface="dashboard"] .db-header {
 
 html[data-bg-preset="custom"][data-theme="light"] #root [data-app-surface="dashboard"] .db-header,
 html[data-bg-preset="custom"][data-theme="dark"] #root [data-app-surface="dashboard"] .db-header {
-  background-color: color-mix(in oklab, var(--db-surface) 90%, transparent) !important;
+  background-color: color-mix(in oklab, var(--db-surface) 86%, transparent) !important;
+  backdrop-filter: blur(min(var(--app-glass-blur, 12px), 16px)) !important;
+  -webkit-backdrop-filter: blur(min(var(--app-glass-blur, 12px), 16px)) !important;
 }
 
 /* Sidebar: flat left rail with hairline divider */
@@ -104,7 +144,9 @@ html[data-theme="dark"] #root [data-app-surface="dashboard"] .db-sidebar {
 
 html[data-bg-preset="custom"][data-theme="light"] #root [data-app-surface="dashboard"] .db-sidebar,
 html[data-bg-preset="custom"][data-theme="dark"] #root [data-app-surface="dashboard"] .db-sidebar {
-  background-color: color-mix(in oklab, var(--db-surface) 90%, transparent) !important;
+  background-color: color-mix(in oklab, var(--db-surface) 86%, transparent) !important;
+  backdrop-filter: blur(min(var(--app-glass-blur, 12px), 16px)) !important;
+  -webkit-backdrop-filter: blur(min(var(--app-glass-blur, 12px), 16px)) !important;
 }
 
 /* Brand title inside header */
@@ -803,6 +845,81 @@ html[data-theme="dark"] [data-app-surface="dashboard"] .db-select:focus {
 
 [data-app-surface="dashboard"] .db-ledger-row:hover {
   background-color: var(--db-surface-subtle);
+}
+
+[data-app-surface="dashboard"] .db-ledger-row.items-start {
+  align-items: flex-start;
+}
+
+[data-app-surface="dashboard"] .db-ledger-row.items-stretch {
+  align-items: stretch;
+}
+
+[data-app-surface="dashboard"] .db-ledger-row.justify-start {
+  justify-content: flex-start;
+}
+
+@media (min-width: 640px) {
+  [data-app-surface="dashboard"] .db-ledger-row.sm\:items-center {
+    align-items: center;
+  }
+  [data-app-surface="dashboard"] .db-ledger-row.sm\:items-start {
+    align-items: flex-start;
+  }
+}
+
+/* Community Log row: strictly left-aligned vertical axis */
+[data-app-surface="dashboard"] .db-community-row {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 14px;
+  width: 100%;
+  text-align: left;
+  padding: 14px 10px;
+  margin: 0 -10px;
+  border-radius: var(--db-radius-sm);
+  transition: background-color 120ms ease;
+}
+
+[data-app-surface="dashboard"] .db-community-row:hover {
+  background-color: var(--db-surface-subtle);
+}
+
+/* Quiet inline ghost/text action buttons (Reaksi, Komentar) */
+[data-app-surface="dashboard"] .db-ghost-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 7px;
+  border-radius: var(--db-radius-sm);
+  border: none;
+  background: transparent;
+  color: var(--db-ink-muted);
+  font-family: var(--db-font-body);
+  font-size: var(--db-text-xs);
+  font-weight: 500;
+  line-height: 1.3;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+[data-app-surface="dashboard"] .db-ghost-action:hover:not(:disabled) {
+  background-color: var(--db-surface-subtle);
+  color: var(--db-ink);
+}
+
+[data-app-surface="dashboard"] .db-ghost-action[data-active="true"] {
+  background-color: color-mix(in oklab, var(--db-accent) 12%, transparent);
+  color: var(--db-ink);
+  font-weight: 600;
+}
+
+[data-app-surface="dashboard"] .db-ghost-action:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 [data-app-surface="dashboard"] .db-ledger-row[data-self="true"] {

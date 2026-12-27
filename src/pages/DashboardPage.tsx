@@ -3132,52 +3132,53 @@ export const DashboardPage: React.FC = () => {
                 <div className="db-ledger-list">
                   {communityFeed.map((item) => (
                     <div key={item.id} className="db-ledger-item">
-                      <div className="db-ledger-row flex-col items-stretch gap-2.5 py-3.5">
-                        <div className="flex items-start gap-3 min-w-0">
-                          <MediaCover
-                            title={item.title}
-                            category={item.category}
-                            source={
-                              ownLogNotesById.get(item.id) ||
-                              ownLogSourceById.get(item.id)
-                            }
-                            className="w-9 h-12 rounded-[6px] shrink-0"
-                          />
-                          <div className="min-w-0 flex-1 space-y-0.5">
-                            <div className="flex items-center gap-1.5 min-w-0">
-                              <UserAvatar
-                                name={item.userName}
-                                avatarUrl={item.avatarUrl}
-                                sizeClass="w-5 h-5"
-                                textSizeClass="text-[9px]"
-                              />
-                              <span
-                                className="text-xs font-semibold truncate"
-                                style={{ color: 'var(--db-ink)' }}
-                              >
-                                {item.userName}
+                      <div className="db-community-row">
+                        <MediaCover
+                          title={item.title}
+                          category={item.category}
+                          source={
+                            ownLogNotesById.get(item.id) ||
+                            ownLogSourceById.get(item.id)
+                          }
+                          className="w-12 h-12 rounded-md shrink-0 object-cover"
+                        />
+                        <div className="flex-1 min-w-0 text-left space-y-1">
+                          <div className="flex items-center flex-wrap gap-x-1.5 gap-y-0.5 min-w-0">
+                            <UserAvatar
+                              name={item.userName}
+                              avatarUrl={item.avatarUrl}
+                              sizeClass="w-5 h-5 shrink-0"
+                              textSizeClass="text-[9px]"
+                            />
+                            <span
+                              className="text-xs font-semibold truncate"
+                              style={{ color: 'var(--db-ink)' }}
+                            >
+                              {item.userName}
+                            </span>
+                            {item.username && (
+                              <span className="db-faint truncate">
+                                @{item.username}
                               </span>
-                              {item.username && (
-                                <span className="db-faint truncate">
-                                  · @{item.username}
-                                </span>
-                              )}
-                            </div>
-                            <div className="text-xs sm:text-sm leading-snug" style={{ color: 'var(--db-ink-muted)' }}>
-                              {item.action}{' '}
-                              <span className="font-semibold" style={{ color: 'var(--db-ink)' }}>
-                                {item.title}
-                              </span>
-                            </div>
-                            <div className="db-faint tabular-nums">
-                              +{item.minutes} mnt · {item.timeAgo}
-                            </div>
+                            )}
+                            <span className="db-faint" aria-hidden="true">·</span>
+                            <span className="db-faint tabular-nums shrink-0">
+                              {item.timeAgo}
+                            </span>
                           </div>
-                        </div>
-                        <div className="pl-12">
+                          <div
+                            className="text-xs sm:text-sm leading-snug text-left break-words"
+                            style={{ color: 'var(--db-ink-muted)' }}
+                          >
+                            {item.action}{' '}
+                            <span className="font-semibold" style={{ color: 'var(--db-ink)' }}>
+                              {item.title}
+                            </span>
+                          </div>
                           <FeedEngagement
                             logId={item.id}
                             currentUserId={user?.id}
+                            durationLabel={`+${item.minutes} mnt`}
                           />
                         </div>
                       </div>

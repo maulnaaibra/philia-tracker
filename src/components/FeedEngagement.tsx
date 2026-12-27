@@ -17,11 +17,13 @@ interface LogComment {
 interface FeedEngagementProps {
   logId: string;
   currentUserId?: string;
+  durationLabel?: string;
 }
 
 export const FeedEngagement: React.FC<FeedEngagementProps> = ({
   logId,
   currentUserId,
+  durationLabel,
 }) => {
   const [reactions, setReactions] = useState<string[]>([]);
   const [comments, setComments] = useState<LogComment[]>([]);
@@ -114,39 +116,45 @@ export const FeedEngagement: React.FC<FeedEngagementProps> = ({
   };
 
   return (
-    <div className="pt-2 mt-1 border-t border-slate-200/60 space-y-2">
-      <div className="flex items-center gap-2">
+    <div className="space-y-2 text-left">
+      <div className="flex items-center flex-wrap gap-x-2 gap-y-1 pt-0.5">
+        {durationLabel && (
+          <>
+            <span className="db-faint tabular-nums">{durationLabel}</span>
+            <span className="db-faint" aria-hidden="true">·</span>
+          </>
+        )}
         <button
           type="button"
           disabled={busy}
           onClick={() => void toggleReaction()}
-          className={`px-2 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-60 ${
-            myReaction
-              ? 'bg-rose-50 border border-rose-200 text-rose-600'
-              : 'bg-white border border-slate-200 text-slate-500 hover:text-rose-600 hover:border-rose-300'
-          }`}
+          data-active={myReaction ? 'true' : undefined}
+          className="db-ghost-action"
         >
-          <Flame className="w-3 h-3" />
+          <Flame
+            className="w-3.5 h-3.5"
+            style={myReaction ? { color: 'var(--db-accent)' } : undefined}
+          />
           {reactionCount > 0 ? reactionCount : 'Reaksi'}
         </button>
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
-          className={`px-2 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
-            open
-              ? 'bg-slate-900 text-white'
-              : 'bg-white border border-slate-200 text-slate-500 hover:text-slate-900'
-          }`}
+          data-active={open ? 'true' : undefined}
+          className="db-ghost-action"
         >
-          <MessageCircle className="w-3 h-3" />
+          <MessageCircle className="w-3.5 h-3.5" />
           {comments.length > 0 ? comments.length : 'Komentar'}
         </button>
       </div>
 
       {open && (
-        <div className="space-y-2">
+        <div
+          className="pt-2 mt-1 space-y-2"
+          style={{ borderTop: '1px solid var(--db-border)' }}
+        >
           {comments.length === 0 ? (
-            <p className="text-[11px] text-slate-400">
+            <p className="db-faint">
               Belum ada komentar. Jadilah yang pertama.
             </p>
           ) : (
@@ -154,21 +162,27 @@ export const FeedEngagement: React.FC<FeedEngagementProps> = ({
               {comments.map((comment) => (
                 <div
                   key={comment.id}
-                  className="flex items-start gap-2 text-[11px]"
+                  className="flex items-start gap-2 text-xs text-left"
                 >
                   <UserAvatar
                     name={comment.full_name || comment.username || 'User'}
                     avatarUrl={comment.avatar_url || undefined}
-                    sizeClass="w-6 h-6"
+                    sizeClass="w-6 h-6 shrink-0"
                     textSizeClass="text-[9px]"
                     ringClass=""
                     roundedClass="rounded-md"
                   />
-                  <div className="min-w-0 flex-1">
-                    <span className="font-bold text-slate-800">
+                  <div className="min-w-0 flex-1 leading-snug">
+                    <span
+                      className="font-semibold"
+                      style={{ color: 'var(--db-ink)' }}
+                    >
                       {comment.full_name || comment.username || 'Pengguna'}
                     </span>{' '}
-                    <span className="text-slate-600 break-words">
+                    <span
+                      className="break-words"
+                      style={{ color: 'var(--db-ink-muted)' }}
+                    >
                       {comment.body}
                     </span>
                   </div>
@@ -177,7 +191,7 @@ export const FeedEngagement: React.FC<FeedEngagementProps> = ({
                       type="button"
                       onClick={() => void deleteComment(comment.id)}
                       title="Hapus komentar"
-                      className="p-1 rounded text-slate-300 hover:text-red-600 cursor-pointer shrink-0"
+                      className="db-icon-btn w-6 h-6 shrink-0"
                     >
                       <Trash2 className="w-3 h-3" />
                     </button>
@@ -199,13 +213,13 @@ export const FeedEngagement: React.FC<FeedEngagementProps> = ({
               }}
               maxLength={500}
               placeholder="Tulis komentar…"
-              className="flex-1 px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px] focus:outline-none focus:border-rose-500 focus:bg-white"
+              className="db-input flex-1 !h-8 !text-xs"
             />
             <button
               type="button"
               disabled={sending || !draft.trim()}
               onClick={() => void submitComment()}
-              className="p-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white disabled:opacity-60 cursor-pointer"
+              className="db-btn-secondary !h-8 !px-2.5 shrink-0"
             >
               {sending ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
