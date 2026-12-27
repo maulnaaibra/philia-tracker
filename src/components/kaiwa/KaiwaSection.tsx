@@ -29,6 +29,7 @@ import {
   saveKaiwaHistory,
   saveKaiwaLanguage,
   sendKaiwaTurn,
+  splitSentences,
   type KaiwaByokConfig,
   type KaiwaLanguage,
   type KaiwaMood,
@@ -91,7 +92,9 @@ function listEnglishBrowserVoices(): SpeechSynthesisVoice[] {
     .filter((v) => /^en([-_]|$)/i.test(v.lang));
 }
 
-const SILENCE_AUTO_SEND_MS = 750;
+const SILENCE_AUTO_SEND_MS = 650;
+const SAMPLE_VOICE_JP = 'こんにちは！今日も一緒に日本語を話しましょう。';
+const SAMPLE_VOICE_EN = "Hi! Let's practice speaking English together today.";
 
 interface KaiwaChatBubbleProps {
   turn: KaiwaTurn;
@@ -175,6 +178,8 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
   const [voicevox, setVoicevox] = useState<VoicevoxConfig>(loadVoicevoxConfig);
   const [vvLoading, setVvLoading] = useState(false);
   const [vvError, setVvError] = useState('');
+  const [testingVoice, setTestingVoice] = useState(false);
+  const [voiceTestError, setVoiceTestError] = useState('');
 
   const [inputText, setInputText] = useState('');
   const [interimText, setInterimText] = useState('');
@@ -196,6 +201,7 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
   const audioUrlRef = useRef<string | null>(null);
   const mouthTimerRef = useRef<number>(0);
   const vvWarnedAtRef = useRef(0);
+  const lastSpeechAtRef = useRef(0);
   const chatListRef = useRef<HTMLDivElement>(null);
   const turnsRef = useRef<KaiwaTurn[]>(turns);
 
@@ -281,6 +287,7 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
 
   const stopSpeaking = useCallback(() => {
     stopMouthMeter();
+    setTestingVoice(false);
     if (ttsAbortRef.current) {
       ttsAbortRef.current.abort();
       ttsAbortRef.current = null;
@@ -326,47 +333,84 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
 
   const startListeningRef = useRef<() => void>(() => {});
 
-  const speakWithBrowser = useCallback(
-    (text: string, lang: KaiwaLanguage, onDone?: () => void) => {
-      if (typeof window === 'undefined' || !('speechSynthesis' in window) || !text.trim()) {
+  const speakBrowserSentences = useCallback(
+    (
+      sentences: string[],
+      lang: KaiwaLanguage,
+      onDone?: () => void,
+      onError?: (msg: string) => void
+    ) => {
+      const queue = sentences.map((s) => s.trim()).filter(Boolean);
+      if (
+        typeof window === 'undefined' ||
+        !('speechSynthesis' in window) ||
+        queue.length === 0
+      ) {
+        if (queue.length > 0) {
+          onError?.('Browser ini tidak mendukung Web SpeechSynthesis.');
+        }
         setVisualState(callActiveRef.current ? 'listening' : 'idle');
         onDone?.();
         return;
       }
-      const utter = new SpeechSynthesisUtterance(text);
-      utter.lang = lang === 'en' ? 'en-US' : 'ja-JP';
-      utter.rate = speechRate;
+
+      window.speechSynthesis.cancel();
       const list = lang === 'en' ? enVoices : jpVoices;
-      const chosen = list.find((v) => v.voiceURI === selectedVoiceUri) ?? list[0] ?? null;
-      if (chosen) utter.voice = chosen;
+      const chosen =
+        list.find((v) => v.voiceURI === selectedVoiceUri) ?? list[0] ?? null;
 
       setVisualState('speaking');
       mouthTimerRef.current = window.setInterval(() => {
         setEnergy(0.25 + Math.random() * 0.7);
       }, 95);
 
-      utter.onboundary = () => {
-        setEnergy(0.95);
+      let idx = 0;
+      const playNext = () => {
+        if (idx >= queue.length) {
+          stopMouthMeter();
+          setVisualState(callActiveRef.current ? 'listening' : 'idle');
+          onDone?.();
+          return;
+        }
+        const utter = new SpeechSynthesisUtterance(queue[idx]);
+        idx += 1;
+        utter.lang = lang === 'en' ? 'en-US' : 'ja-JP';
+        utter.rate = speechRate;
+        if (chosen) utter.voice = chosen;
+        utter.onboundary = () => {
+          setEnergy(0.95);
+        };
+        utter.onend = () => {
+          playNext();
+        };
+        utter.onerror = (ev) => {
+          stopMouthMeter();
+          if (ev.error !== 'interrupted' && ev.error !== 'canceled') {
+            onError?.('Gagal memutar suara browser TTS.');
+          }
+          setVisualState(callActiveRef.current ? 'listening' : 'idle');
+          onDone?.();
+        };
+        window.speechSynthesis.speak(utter);
       };
-      utter.onend = () => {
-        stopMouthMeter();
-        setVisualState(callActiveRef.current ? 'listening' : 'idle');
-        onDone?.();
-      };
-      utter.onerror = () => {
-        stopMouthMeter();
-        setVisualState(callActiveRef.current ? 'listening' : 'idle');
-        onDone?.();
-      };
-      window.speechSynthesis.speak(utter);
+
+      playNext();
     },
     [speechRate, enVoices, jpVoices, selectedVoiceUri, stopMouthMeter]
   );
 
-  const speakUtterance = useCallback(
-    (text: string, onDone?: () => void) => {
-      const clean = text.trim();
-      if (!clean) {
+  const speakSentences = useCallback(
+    (
+      sentences: string[],
+      onDone?: () => void,
+      options?: {
+        skipFallbackToast?: boolean;
+        onError?: (msg: string) => void;
+        onFirstAudioStart?: () => void;
+      }
+    ) => {
+      const queue = sentences.map((s) => s.trim()).filter(Boolean);
+      if (queue.length === 0) {
         onDone?.();
         return;
       }
@@ -381,59 +425,148 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
           setEnergy(0.2 + Math.random() * 0.45);
         }, 120);
 
-        void synthesizeVoicevoxWav(clean, {
-          baseUrl: voicevox.url,
-          speakerId: voicevox.speakerId,
-          speedScale: voicevox.speedScale,
-          signal: controller.signal,
-        })
-          .then((blob) => {
-            if (controller.signal.aborted) return;
-            const url = URL.createObjectURL(blob);
-            const audio = new Audio(url);
-            audioUrlRef.current = url;
-            audioElRef.current = audio;
-
-            stopMouthMeter();
-            mouthTimerRef.current = window.setInterval(() => {
-              setEnergy(0.28 + Math.random() * 0.7);
-            }, 90);
-
-            audio.onended = () => {
-              stopSpeaking();
-              setVisualState(callActiveRef.current ? 'listening' : 'idle');
-              onDone?.();
-            };
-            audio.onerror = () => {
-              stopSpeaking();
-              speakWithBrowser(clean, 'jp', onDone);
-            };
-            void audio.play().catch(() => {
-              if (controller.signal.aborted) return;
-              stopSpeaking();
-              speakWithBrowser(clean, 'jp', onDone);
-            });
-          })
-          .catch((err) => {
-            if ((err as Error)?.name === 'AbortError' || controller.signal.aborted) return;
-            stopSpeaking();
-            const now = Date.now();
-            if (now - vvWarnedAtRef.current > 12000) {
-              vvWarnedAtRef.current = now;
-              toast('VOICEVOX tidak terjangkau — memakai suara browser sementara.', {
-                icon: '⚠️',
-                duration: 3500,
-              });
-            }
-            speakWithBrowser(clean, 'jp', onDone);
+        const prefetchCache = new Map<number, Promise<Blob>>();
+        const fetchIdx = (i: number): Promise<Blob> => {
+          const cached = prefetchCache.get(i);
+          if (cached) return cached;
+          const p = synthesizeVoicevoxWav(queue[i], {
+            baseUrl: voicevox.url,
+            speakerId: voicevox.speakerId,
+            speedScale: voicevox.speedScale,
+            signal: controller.signal,
           });
+          prefetchCache.set(i, p);
+          return p;
+        };
+
+        let firstStarted = false;
+        const playIndex = (i: number) => {
+          if (controller.signal.aborted) return;
+          if (i >= queue.length) {
+            stopSpeaking();
+            setVisualState(callActiveRef.current ? 'listening' : 'idle');
+            onDone?.();
+            return;
+          }
+
+          void fetchIdx(i)
+            .then((blob) => {
+              if (controller.signal.aborted) return;
+              // Pre-fetch next sentence immediately in the background while current plays
+              if (i + 1 < queue.length) {
+                void fetchIdx(i + 1).catch(() => {});
+              }
+              const url = URL.createObjectURL(blob);
+              const audio = new Audio(url);
+              if (audioUrlRef.current) {
+                URL.revokeObjectURL(audioUrlRef.current);
+              }
+              audioUrlRef.current = url;
+              audioElRef.current = audio;
+
+              if (!firstStarted) {
+                firstStarted = true;
+                options?.onFirstAudioStart?.();
+              }
+
+              stopMouthMeter();
+              mouthTimerRef.current = window.setInterval(() => {
+                setEnergy(0.28 + Math.random() * 0.7);
+              }, 90);
+
+              audio.onended = () => {
+                if (audioUrlRef.current === url) {
+                  URL.revokeObjectURL(url);
+                  audioUrlRef.current = null;
+                }
+                playIndex(i + 1);
+              };
+              audio.onerror = () => {
+                stopSpeaking();
+                const remaining = queue.slice(i);
+                options?.onError?.('Gagal memutar audio WAV dari VOICEVOX.');
+                speakBrowserSentences(remaining, 'jp', onDone);
+              };
+              void audio.play().catch(() => {
+                if (controller.signal.aborted) return;
+                stopSpeaking();
+                options?.onError?.('Browser memblokir pemutaran audio otomatis.');
+                speakBrowserSentences(queue.slice(i), 'jp', onDone);
+              });
+            })
+            .catch((err) => {
+              if ((err as Error)?.name === 'AbortError' || controller.signal.aborted) {
+                return;
+              }
+              stopSpeaking();
+              const msg =
+                err instanceof Error
+                  ? err.message
+                  : 'VOICEVOX tidak terjangkau.';
+              options?.onError?.(msg);
+              if (!options?.skipFallbackToast) {
+                const now = Date.now();
+                if (now - vvWarnedAtRef.current > 12000) {
+                  vvWarnedAtRef.current = now;
+                  toast('VOICEVOX tidak terjangkau — memakai suara browser sementara.', {
+                    icon: '⚠️',
+                    duration: 3500,
+                  });
+                }
+              }
+              speakBrowserSentences(queue.slice(i), 'jp', onDone);
+            });
+        };
+
+        playIndex(0);
         return;
       }
 
-      speakWithBrowser(clean, lang, onDone);
+      options?.onFirstAudioStart?.();
+      speakBrowserSentences(queue, lang, onDone, options?.onError);
     },
-    [stopSpeaking, stopMouthMeter, voicevox, speakWithBrowser]
+    [stopSpeaking, stopMouthMeter, voicevox, speakBrowserSentences]
   );
+
+  const speakUtterance = useCallback(
+    (
+      text: string,
+      onDone?: () => void,
+      options?: {
+        skipFallbackToast?: boolean;
+        onError?: (msg: string) => void;
+        onFirstAudioStart?: () => void;
+      }
+    ) => {
+      speakSentences(splitSentences(text), onDone, options);
+    },
+    [speakSentences]
+  );
+
+  const handleToggleVoiceTest = () => {
+    setVoiceTestError('');
+    if (testingVoice) {
+      stopSpeaking();
+      setVisualState('idle');
+      return;
+    }
+    const sample = language === 'en' ? SAMPLE_VOICE_EN : SAMPLE_VOICE_JP;
+    setTestingVoice(true);
+    speakUtterance(
+      sample,
+      () => {
+        setTestingVoice(false);
+        setVisualState('idle');
+      },
+      {
+        skipFallbackToast: true,
+        onError: (msg) => {
+          setVoiceTestError(msg);
+          setTestingVoice(false);
+        },
+      }
+    );
+  };
 
   const handleSendText = useCallback(
     async (rawText: string, options?: { skipAppendUser?: boolean }) => {
@@ -475,6 +608,41 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
       const controller = new AbortController();
       abortRef.current = controller;
 
+      const tSendStart = performance.now();
+      const sttSilenceMs =
+        lastSpeechAtRef.current > 0
+          ? Math.round(tSendStart - lastSpeechAtRef.current)
+          : 0;
+      lastSpeechAtRef.current = 0;
+
+      let tFirstSentenceMs = 0;
+      let tTtsStartMs = 0;
+      let earlyStarted = false;
+      let earlyFinished = false;
+      let apiFinished = false;
+      let earlySentence = '';
+      let tailSentences: string[] = [];
+
+      const finishTurnAudio = () => {
+        if (callActiveRef.current) {
+          startListeningRef.current();
+        } else {
+          setVisualState('idle');
+        }
+      };
+
+      const logLatency = (aiTotalMs: number) => {
+        if (import.meta.env.DEV) {
+          console.debug('[Kaiwa Latency]', {
+            sttSilenceMs,
+            aiFirstSentenceMs: tFirstSentenceMs,
+            aiTotalMs,
+            ttsStartMs: tTtsStartMs,
+            earlyStreamed: earlyStarted,
+          });
+        }
+      };
+
       try {
         const replyTurn = await sendKaiwaTurn({
           history: historyForApi,
@@ -485,26 +653,77 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
           fastCallMode: callActiveRef.current,
           byok,
           signal: controller.signal,
+          onEarlyFirstSentence: autoSpeak
+            ? (firstSentence) => {
+                if (controller.signal.aborted || earlyStarted) return;
+                earlyStarted = true;
+                earlySentence = firstSentence;
+                tFirstSentenceMs = Math.round(performance.now() - tSendStart);
+                speakSentences([firstSentence], () => {
+                  earlyFinished = true;
+                  if (apiFinished) {
+                    if (tailSentences.length > 0) {
+                      const rest = tailSentences;
+                      tailSentences = [];
+                      speakSentences(rest, finishTurnAudio);
+                    } else {
+                      finishTurnAudio();
+                    }
+                  }
+                }, {
+                  onFirstAudioStart: () => {
+                    tTtsStartMs = Math.round(performance.now() - tSendStart);
+                  },
+                });
+              }
+            : undefined,
         });
         if (controller.signal.aborted) return;
 
+        apiFinished = true;
+        const aiTotalMs = Math.round(performance.now() - tSendStart);
+
+        // Start TTS BEFORE React state/scroll updates so audio begins immediately.
+        if (autoSpeak) {
+          if (earlyStarted) {
+            if (replyTurn.jp.startsWith(earlySentence)) {
+              tailSentences = splitSentences(
+                replyTurn.jp.slice(earlySentence.length)
+              );
+            } else {
+              const all = splitSentences(replyTurn.jp);
+              tailSentences = all.slice(1);
+            }
+            if (earlyFinished) {
+              if (tailSentences.length > 0) {
+                const rest = tailSentences;
+                tailSentences = [];
+                speakSentences(rest, finishTurnAudio);
+              } else {
+                finishTurnAudio();
+              }
+            }
+          } else {
+            speakUtterance(replyTurn.jp, finishTurnAudio, {
+              onFirstAudioStart: () => {
+                tTtsStartMs = Math.round(performance.now() - tSendStart);
+                logLatency(aiTotalMs);
+              },
+            });
+          }
+        } else {
+          finishTurnAudio();
+        }
+
+        if (earlyStarted || !autoSpeak) {
+          logLatency(aiTotalMs);
+        }
+
         setTurns((prev) => [...prev, replyTurn]);
         setMood(replyTurn.mood ?? 'happy');
-
-        if (autoSpeak) {
-          speakUtterance(replyTurn.jp, () => {
-            if (callActiveRef.current) {
-              startListeningRef.current();
-            }
-          });
-        } else {
-          setVisualState(callActiveRef.current ? 'listening' : 'idle');
-          if (callActiveRef.current) {
-            startListeningRef.current();
-          }
-        }
       } catch (err) {
         if ((err as Error)?.name === 'AbortError') return;
+        stopSpeaking();
         const rawMessage =
           err instanceof Error ? err.message : 'Gagal terhubung ke AI.';
         const safeMessage = /Unexpected|JSON/i.test(rawMessage)
@@ -520,7 +739,16 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
         }
       }
     },
-    [scenarioId, showTip, byok, autoSpeak, speakUtterance, stopListening, stopSpeaking]
+    [
+      scenarioId,
+      showTip,
+      byok,
+      autoSpeak,
+      speakSentences,
+      speakUtterance,
+      stopListening,
+      stopSpeaking,
+    ]
   );
 
   const startListening = useCallback(() => {
@@ -577,6 +805,7 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
       setInterimText(latestTranscript);
 
       if (latestTranscript) {
+        lastSpeechAtRef.current = performance.now();
         clearSilenceTimer();
         silenceTimerRef.current = window.setTimeout(
           flushAndSend,
@@ -646,6 +875,7 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
     callActiveRef.current = false;
     setErrorMsg('');
     setLastFailedText('');
+    setVoiceTestError('');
     setVisualState('idle');
     setMood('happy');
     setLanguage(nextLang);
@@ -898,29 +1128,59 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
                   >
                     Karakter / Style VOICEVOX
                   </label>
-                  <select
-                    id="kaiwa-vv-speaker"
-                    value={voicevox.speakerId}
-                    onChange={(e) =>
-                      setVoicevox((prev) => ({
-                        ...prev,
-                        speakerId: Number(e.target.value),
-                      }))
-                    }
-                    className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#0d1828] border border-slate-200 dark:border-white/15 text-xs font-semibold text-slate-900 dark:text-white"
-                  >
-                    {voicevox.cachedStyles.length === 0 ? (
-                      <option value={voicevox.speakerId}>
-                        ID {voicevox.speakerId} (klik Tes &amp; Muat Suara)
-                      </option>
-                    ) : (
-                      voicevox.cachedStyles.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.label}
+                  <div className="flex items-center gap-1.5">
+                    <select
+                      id="kaiwa-vv-speaker"
+                      value={voicevox.speakerId}
+                      onChange={(e) => {
+                        if (testingVoice) stopSpeaking();
+                        setVoiceTestError('');
+                        setVoicevox((prev) => ({
+                          ...prev,
+                          speakerId: Number(e.target.value),
+                        }));
+                      }}
+                      className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#0d1828] border border-slate-200 dark:border-white/15 text-xs font-semibold text-slate-900 dark:text-white"
+                    >
+                      {voicevox.cachedStyles.length === 0 ? (
+                        <option value={voicevox.speakerId}>
+                          ID {voicevox.speakerId} (klik Tes &amp; Muat Suara)
                         </option>
-                      ))
-                    )}
-                  </select>
+                      ) : (
+                        voicevox.cachedStyles.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.label}
+                          </option>
+                        ))
+                      )}
+                    </select>
+                    <button
+                      type="button"
+                      onClick={handleToggleVoiceTest}
+                      className={`px-3 py-2 rounded-xl border text-[11px] font-extrabold inline-flex items-center gap-1 shrink-0 cursor-pointer transition ${
+                        testingVoice
+                          ? 'bg-red-500/20 border-red-400/50 text-red-500 dark:text-red-300'
+                          : 'bg-sky-500/15 border-sky-400/40 text-sky-700 dark:text-sky-300 hover:bg-sky-500/25'
+                      }`}
+                    >
+                      {testingVoice ? (
+                        <>
+                          <Square className="w-3 h-3" />
+                          <span>Stop</span>
+                        </>
+                      ) : (
+                        <>
+                          <Volume2 className="w-3.5 h-3.5" />
+                          <span>Tes Suara</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                  {voiceTestError && (
+                    <p className="text-[10.5px] text-red-500 dark:text-red-300 leading-snug pt-0.5">
+                      {voiceTestError}
+                    </p>
+                  )}
                 </div>
 
                 <div className="space-y-1">
@@ -958,26 +1218,58 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
                       ? 'Suara Inggris (TTS Browser)'
                       : 'Suara Jepang (TTS Browser)'}
                   </label>
-                  <select
-                    id="kaiwa-voice"
-                    value={selectedVoiceUri}
-                    onChange={(e) => setSelectedVoiceUri(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#0d1828] border border-slate-200 dark:border-white/15 text-xs font-semibold text-slate-900 dark:text-white"
-                  >
-                    {activeVoices.length === 0 ? (
-                      <option value="">
-                        {language === 'en'
-                          ? 'Suara default en-US browser'
-                          : 'Suara default ja-JP browser'}
-                      </option>
-                    ) : (
-                      activeVoices.map((v) => (
-                        <option key={v.voiceURI} value={v.voiceURI}>
-                          {v.name} ({v.lang})
+                  <div className="flex items-center gap-1.5">
+                    <select
+                      id="kaiwa-voice"
+                      value={selectedVoiceUri}
+                      onChange={(e) => {
+                        if (testingVoice) stopSpeaking();
+                        setVoiceTestError('');
+                        setSelectedVoiceUri(e.target.value);
+                      }}
+                      className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#0d1828] border border-slate-200 dark:border-white/15 text-xs font-semibold text-slate-900 dark:text-white"
+                    >
+                      {activeVoices.length === 0 ? (
+                        <option value="">
+                          {language === 'en'
+                            ? 'Suara default en-US browser'
+                            : 'Suara default ja-JP browser'}
                         </option>
-                      ))
-                    )}
-                  </select>
+                      ) : (
+                        activeVoices.map((v) => (
+                          <option key={v.voiceURI} value={v.voiceURI}>
+                            {v.name} ({v.lang})
+                          </option>
+                        ))
+                      )}
+                    </select>
+                    <button
+                      type="button"
+                      onClick={handleToggleVoiceTest}
+                      className={`px-3 py-2 rounded-xl border text-[11px] font-extrabold inline-flex items-center gap-1 shrink-0 cursor-pointer transition ${
+                        testingVoice
+                          ? 'bg-red-500/20 border-red-400/50 text-red-500 dark:text-red-300'
+                          : 'bg-sky-500/15 border-sky-400/40 text-sky-700 dark:text-sky-300 hover:bg-sky-500/25'
+                      }`}
+                    >
+                      {testingVoice ? (
+                        <>
+                          <Square className="w-3 h-3" />
+                          <span>Stop</span>
+                        </>
+                      ) : (
+                        <>
+                          <Volume2 className="w-3.5 h-3.5" />
+                          <span>Tes Suara</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                  {voiceTestError && (
+                    <p className="text-[10.5px] text-red-500 dark:text-red-300 leading-snug pt-0.5">
+                      {voiceTestError}
+                    </p>
+                  )}
                 </div>
 
                 <div className="space-y-1">

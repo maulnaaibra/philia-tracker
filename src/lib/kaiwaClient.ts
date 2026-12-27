@@ -253,30 +253,110 @@ function buildKaiwaSystemPrompt(
   const scenarioLabel = isEn ? scenario.enLabel : scenario.jpLabel;
   const scenarioContext = isEn ? scenario.enContext : scenario.jpContext;
 
+  if (isEn) {
+    return [
+      'Kamu adalah Philia, teman ngobrol Bahasa Inggris yang natural, hangat, dan suportif.',
+      `Skenario: ${scenario.label} (${scenarioLabel}) — ${scenarioContext}`,
+      fastCallMode
+        ? 'Mode telepon suara AKTIF: "reply" wajib 1 kalimat pendek natural (maks ~20 kata) agar TTS langsung berbunyi cepat.'
+        : 'Gaya bicara: "reply" 1-2 kalimat pendek natural seperti percakapan sungguhan.',
+      'WAJIB kembalikan HANYA 1 objek JSON murni (tanpa markdown ``` dan tanpa teks di luar JSON) dengan 4 field wajib (+ mood):',
+      '{"reply":"1 sentence natural English reply (no emoji)","reading":"","translation":"terjemahan bahasa Indonesia natural","tip":"1 kalimat singkat catatan kosakata/koreksi (atau string kosong)","mood":"happy"}',
+      includeTip
+        ? 'Field "translation" WAJIB terisi. Isi "tip" dengan 1 kalimat singkat (maks 14 kata).'
+        : 'Field "translation" WAJIB terisi. Kosongkan "tip" ("").',
+      'Pilihan "mood": "happy" | "curious" | "excited" | "thinking" | "shy" | "calm".',
+      'Letakkan field "reply" PALING PERTAMA dan akhiri dengan pertanyaan ringan agar obrolan mengalir.',
+    ].join('\n');
+  }
+
   return [
-    isEn
-      ? 'Kamu adalah Philia, teman ngobrol Bahasa Inggris yang natural, hangat, dan suportif.'
-      : 'Kamu adalah Philia (フィリア), teman ngobrol Bahasa Jepang yang natural, hangat, dan suportif.',
+    'Kamu adalah Philia (フィリア), teman ngobrol Bahasa Jepang yang natural, hangat, dan suportif.',
     `Skenario: ${scenario.label} (${scenarioLabel}) — ${scenarioContext}`,
     fastCallMode
-      ? 'Mode telepon suara AKTIF: balas ekstra singkat & responsif seperti percakapan lisan langsung (1–2 kalimat pendek saja, jangan bertele-tele).'
-      : 'Gaya bicara: balas ringkas & natural (1–2 kalimat pendek seperti ngobrol sungguhan, bukan paragraf panjang).',
-    'Aturan balasan:',
-    '1. Kembalikan HANYA SATU objek JSON valid murni (tanpa markdown code fence ```, tanpa teks di luar JSON).',
-    '2. Letakkan kolom "reply" PALING PERTAMA dengan urutan berikut:',
-    isEn
-      ? '   - "reply": 1–2 kalimat Bahasa Inggris alami untuk langsung diucapkan TTS (tanpa emoji).'
-      : '   - "reply": 1–2 kalimat Bahasa Jepang alami untuk langsung diucapkan TTS (tanpa emoji).',
-    '   - "mood": salah satu dari "happy", "curious", "excited", "thinking", "shy", "calm".',
-    isEn
-      ? '   - "reading": "" (kosongkan untuk Bahasa Inggris).'
-      : '   - "reading": bacaan hiragana singkat dari "reply".',
-    '   - "id": terjemahan singkat Bahasa Indonesia.',
+      ? 'Mode telepon suara AKTIF: "reply" wajib 1 kalimat Jepang pendek natural (maks ~35 karakter) agar TTS langsung berbunyi cepat.'
+      : 'Gaya bicara: "reply" 1-2 kalimat Jepang pendek natural seperti percakapan sungguhan.',
+    'WAJIB kembalikan HANYA 1 objek JSON murni (tanpa markdown ``` dan tanpa teks di luar JSON) dengan 4 field wajib (+ mood):',
+    '{"reply":"こんにちは！今日はどうでしたか？","reading":"こんにちは！ きょうは どうでしたか？","translation":"Halo! Bagaimana harimu hari ini?","tip":"今日は〜 = hari ini (topik)","mood":"happy"}',
     includeTip
-      ? '   - "tip": 1 koreksi halus atau kosakata menarik singkat dalam Bahasa Indonesia (maks 14 kata).'
-      : '   - "tip": "" (kosongkan).',
-    '3. Tutup "reply" dengan pertanyaan ringan agar percakapan terus mengalir.',
+      ? 'Field "reading" (hiragana lengkap dari "reply") dan "translation" (terjemahan Indonesia natural) WAJIB SELALU terisi meski mode telepon aktif. Isi "tip" dengan 1 kalimat singkat catatan kosakata/nuansa (atau "" jika tidak perlu).'
+      : 'Field "reading" (hiragana lengkap dari "reply") dan "translation" (terjemahan Indonesia natural) WAJIB SELALU terisi meski mode telepon aktif. Kosongkan "tip" ("").',
+    'Pilihan "mood": "happy" | "curious" | "excited" | "thinking" | "shy" | "calm".',
+    'Letakkan field "reply" PALING PERTAMA, tanpa emoji di "reply", dan akhiri dengan pertanyaan ringan.',
   ].join('\n');
+}
+
+export function splitSentences(text: string): string[] {
+  const clean = text.trim();
+  if (!clean) return [];
+  const matches = clean.match(/[^。！？.!?\n]+[。！？.!?]*[」』）》"')”’]*/g);
+  if (!matches) return [clean];
+  return matches.map((s) => s.trim()).filter(Boolean);
+}
+
+/**
+ * Extracts the partial or complete decoded string value of `"reply"` (or `"jp"`)
+ * from an in-progress streamed JSON prefix so TTS can start speaking early.
+ */
+export function extractPartialReplyField(
+  rawJsonPrefix: string
+): { value: string; complete: boolean } | null {
+  const cleaned = stripOuterCodeFences(rawJsonPrefix);
+  const keyMatch = /"(?:reply|jp)"\s*:\s*"/.exec(cleaned);
+  if (!keyMatch) return null;
+
+  let i = keyMatch.index + keyMatch[0].length;
+  let out = '';
+
+  while (i < cleaned.length) {
+    const ch = cleaned[i];
+    if (ch === '"') {
+      return { value: out, complete: true };
+    }
+    if (ch === '\\') {
+      if (i + 1 >= cleaned.length) {
+        return { value: out, complete: false };
+      }
+      const next = cleaned[i + 1];
+      if (next === '"' || next === '\\' || next === '/') {
+        out += next;
+        i += 2;
+      } else if (next === 'n') {
+        out += '\n';
+        i += 2;
+      } else if (next === 'r') {
+        out += '\r';
+        i += 2;
+      } else if (next === 't') {
+        out += '\t';
+        i += 2;
+      } else if (next === 'b') {
+        out += '\b';
+        i += 2;
+      } else if (next === 'f') {
+        out += '\f';
+        i += 2;
+      } else if (next === 'u') {
+        if (i + 5 >= cleaned.length) {
+          return { value: out, complete: false };
+        }
+        const hex = cleaned.slice(i + 2, i + 6);
+        const code = parseInt(hex, 16);
+        if (Number.isFinite(code)) {
+          out += String.fromCharCode(code);
+        }
+        i += 6;
+      } else {
+        out += next;
+        i += 2;
+      }
+      continue;
+    }
+    out += ch;
+    i += 1;
+  }
+
+  return { value: out, complete: false };
 }
 
 export interface ParsedKaiwaJson {
@@ -489,25 +569,32 @@ export function parseKaiwaReply(raw: string): ParsedKaiwaJson {
   if (firstObj) {
     try {
       const obj = JSON.parse(firstObj) as Record<string, unknown>;
-      const jpRaw =
-        typeof obj.reply === 'string'
-          ? obj.reply
-          : typeof obj.jp === 'string'
-            ? obj.jp
-            : typeof obj.japanese === 'string'
-              ? obj.japanese
-              : '';
-      const jp = jpRaw.trim();
+      const pickStr = (...vals: unknown[]): string => {
+        for (const v of vals) {
+          if (typeof v === 'string' && v.trim()) return v.trim();
+        }
+        return '';
+      };
+      const jp = pickStr(obj.reply, obj.jp, obj.japanese, obj.text);
       if (jp) {
-        const moodRaw = typeof obj.mood === 'string' ? obj.mood.trim().toLowerCase() : 'calm';
+        const moodRaw = pickStr(obj.mood).toLowerCase() || 'calm';
         const mood: KaiwaMood = VALID_MOODS.has(moodRaw as KaiwaMood)
           ? (moodRaw as KaiwaMood)
           : 'calm';
+        const reading = pickStr(obj.reading, obj.hiragana, obj.kana, obj.furigana);
+        const idText = pickStr(
+          obj.translation,
+          obj.id,
+          obj.indonesian,
+          obj.meaning,
+          obj.translate
+        );
+        const tip = pickStr(obj.tip, obj.tips, obj.note, obj.notes);
         return {
           jp,
-          reading: typeof obj.reading === 'string' ? obj.reading.trim() : undefined,
-          idText: typeof obj.id === 'string' ? obj.id.trim() : undefined,
-          tip: typeof obj.tip === 'string' && obj.tip.trim() ? obj.tip.trim() : undefined,
+          reading: reading || undefined,
+          idText: idText || undefined,
+          tip: tip || undefined,
           mood,
         };
       }
@@ -562,6 +649,7 @@ export interface SendKaiwaTurnParams {
   fastCallMode?: boolean;
   byok: KaiwaByokConfig;
   signal?: AbortSignal;
+  onEarlyFirstSentence?: (sentence: string) => void;
 }
 
 export async function sendKaiwaTurn(params: SendKaiwaTurnParams): Promise<KaiwaTurn> {
@@ -574,10 +662,20 @@ export async function sendKaiwaTurn(params: SendKaiwaTurnParams): Promise<KaiwaT
     fastCallMode
   );
   const maxHistory = fastCallMode ? 8 : 10;
-  const maxTokens = fastCallMode ? 340 : 520;
+  const maxTokens = fastCallMode ? 440 : 620;
+  // Serialize previous assistant turns as compact JSON so the model keeps emitting all 4 fields.
   const recent = params.history.slice(-maxHistory).map((t) => ({
     role: t.role,
-    content: t.jp,
+    content:
+      t.role === 'assistant'
+        ? JSON.stringify({
+            reply: t.jp,
+            reading: t.reading ?? '',
+            translation: t.idText ?? '',
+            tip: t.tip ?? '',
+            mood: t.mood ?? 'calm',
+          })
+        : t.jp,
   }));
 
   const messages = [
@@ -666,6 +764,7 @@ export async function sendKaiwaTurn(params: SendKaiwaTurnParams): Promise<KaiwaT
       headers.Authorization = `Bearer ${key}`;
     }
 
+    const wantsStream = Boolean(params.onEarlyFirstSentence);
     const res = await fetch(endpoint, {
       method: 'POST',
       signal: params.signal,
@@ -675,6 +774,7 @@ export async function sendKaiwaTurn(params: SendKaiwaTurnParams): Promise<KaiwaT
         messages,
         temperature: 0.7,
         max_tokens: maxTokens,
+        ...(wantsStream ? { stream: true } : {}),
         ...(isRelay ? { reasoning_effort: 'none' } : {}),
       }),
     });
@@ -697,8 +797,85 @@ export async function sendKaiwaTurn(params: SendKaiwaTurnParams): Promise<KaiwaT
     }
 
     try {
-      const rawBody = await res.text();
-      rawReply = extractOpenAiEnvelopeContent(rawBody);
+      const ctype = (res.headers.get('content-type') || '').toLowerCase();
+      if (wantsStream && res.body && (ctype.includes('event-stream') || ctype.includes('text/plain'))) {
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder('utf-8');
+        let lineBuf = '';
+        let fallbackWhole = '';
+        let sawSse = false;
+        let earlyFired = false;
+
+        const maybeEmitEarly = () => {
+          if (earlyFired || !params.onEarlyFirstSentence) return;
+          const partial = extractPartialReplyField(rawReply);
+          if (!partial) return;
+          const val = partial.value.trim();
+          if (!val) return;
+          const firstSentenceMatch = /^([\s\S]*?[。！？.!?]+[」』）》"')”’]*)/.exec(val);
+          if (firstSentenceMatch && firstSentenceMatch[1].trim().length >= 3) {
+            earlyFired = true;
+            params.onEarlyFirstSentence(firstSentenceMatch[1].trim());
+          } else if (partial.complete) {
+            earlyFired = true;
+            params.onEarlyFirstSentence(val);
+          }
+        };
+
+        const processLine = (rawLine: string) => {
+          const line = rawLine.trim();
+          if (!line.startsWith('data:')) return;
+          sawSse = true;
+          const payload = line.slice(5).trim();
+          if (!payload || payload === '[DONE]') return;
+          const jsonStr = extractFirstJsonObject(payload);
+          if (!jsonStr) return;
+          try {
+            const obj = JSON.parse(jsonStr) as {
+              error?: { message?: string };
+              choices?: Array<{
+                delta?: { content?: unknown };
+                message?: { content?: unknown };
+              }>;
+            };
+            if (obj.error?.message) {
+              throw new KaiwaApiError(obj.error.message);
+            }
+            const chunkText =
+              extractMessageContentText(obj.choices?.[0]?.delta?.content) ||
+              extractMessageContentText(obj.choices?.[0]?.message?.content);
+            if (chunkText) {
+              rawReply += chunkText;
+              maybeEmitEarly();
+            }
+          } catch (innerErr) {
+            if (innerErr instanceof KaiwaApiError) throw innerErr;
+          }
+        };
+
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          const chunk = decoder.decode(value, { stream: true });
+          fallbackWhole += chunk;
+          lineBuf += chunk;
+          const lines = lineBuf.split(/\r?\n/);
+          lineBuf = lines.pop() ?? '';
+          for (const l of lines) {
+            processLine(l);
+          }
+        }
+        lineBuf += decoder.decode();
+        if (lineBuf.trim()) {
+          processLine(lineBuf);
+        }
+        if (!sawSse && fallbackWhole.trim()) {
+          rawReply = extractOpenAiEnvelopeContent(fallbackWhole);
+        }
+      } else {
+        const rawBody = await res.text();
+        rawReply = extractOpenAiEnvelopeContent(rawBody);
+      }
     } catch (err) {
       if (err instanceof KaiwaApiError) throw err;
       if ((err as Error)?.name === 'AbortError') throw err;
