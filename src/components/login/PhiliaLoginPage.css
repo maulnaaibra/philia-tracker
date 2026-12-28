@@ -32,11 +32,17 @@
   top: 0;
   height: 100vh;
   overflow: hidden;
+  contain: layout paint;
   perspective: 900px;
   cursor: grab;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
+}
+
+.philia-login-page .pl-stage.is-paused *,
+.philia-login-page .pl-stage.is-paused *::before {
+  animation-play-state: paused !important;
 }
 
 .philia-login-page .pl-stage:active {
@@ -50,6 +56,10 @@
   transform-style: preserve-3d;
 }
 
+.philia-login-page .pl-world {
+  will-change: transform;
+}
+
 .philia-login-page .pl-layer {
   transform: translateZ(var(--z, 0px));
   pointer-events: none;
@@ -60,10 +70,6 @@
 
 .philia-login-page .pl-world > .pl-layer {
   animation: pl-cycle 18s ease-in-out infinite both;
-}
-
-.philia-login-page .pl-world > .pl-layer:not(.pl-sc) {
-  will-change: transform;
 }
 
 .philia-login-page .pl-sc {
@@ -134,12 +140,13 @@
 
 .philia-login-page .pl-petals b {
   position: absolute;
-  top: -5%;
+  top: 0;
   width: 12px;
   height: 9px;
   border-radius: 80% 0 80% 0;
   background: #bae6fd;
-  opacity: 0.75;
+  opacity: 0.72;
+  transform: translate3d(0, -10vh, 0) scale(var(--s, 1));
   animation: pl-fall linear infinite;
 }
 
@@ -148,6 +155,7 @@
   position: absolute;
   inset: 0;
   transform-style: preserve-3d;
+  will-change: transform;
   pointer-events: none;
   z-index: 3;
 }
@@ -532,10 +540,11 @@
 }
 
 @keyframes pl-fall {
+  from {
+    transform: translate3d(0, -10vh, 0) rotate(0deg) scale(var(--s, 1));
+  }
   to {
-    top: 105%;
-    rotate: 540deg;
-    translate: 80px 0;
+    transform: translate3d(80px, 115vh, 0) rotate(540deg) scale(var(--s, 1));
   }
 }
 

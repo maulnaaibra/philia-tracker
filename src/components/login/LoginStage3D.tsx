@@ -1,11 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { Language } from '../../lib/i18n';
-import {
-  loadLoginRigParts,
-  mountCharacterRig,
-  type RigCharacterKey,
-  type TalkState,
-} from './loginStageRig';
 
 interface GreetingLine {
   ja: string;
@@ -39,67 +33,71 @@ const GREETING_LINES: GreetingLine[] = [
   },
 ];
 
-const STARS: Array<[number, number, number, string]> = [
+// 18 twinkling stars (animated opacity only) + static background stars
+const TWINKLE_STARS: Array<[number, number, number, string]> = [
   [105, 369, 2, '-0.7s'],
-  [92, 34, 1.5, '-1.4s'],
   [296, 30, 1.5, '-1.2s'],
   [368, 141, 1.5, '-1.6s'],
-  [268, 109, 1.5, '-2.5s'],
-  [266, 139, 1.5, '-2.5s'],
   [296, 321, 3, '-0.5s'],
   [381, 44, 3, '-2.9s'],
-  [397, 259, 1.5, '-1.0s'],
   [484, 143, 1.5, '-0.5s'],
-  [560, 153, 1.5, '-2.8s'],
   [586, 360, 2, '-2.7s'],
   [520, 99, 2, '-2.5s'],
-  [295, 220, 2, '-1.3s'],
-  [312, 132, 1.5, '-0.5s'],
   [473, 320, 2, '-0.2s'],
   [663, 241, 3, '-1.6s'],
-  [689, 100, 1.5, '-1.0s'],
   [207, 325, 3, '-1.2s'],
-  [188, 182, 2, '-1.3s'],
   [328, 324, 3, '-2.2s'],
-  [331, 51, 1.5, '-0.6s'],
   [284, 298, 3, '-2.1s'],
-  [125, 169, 1.5, '-2.6s'],
-  [26, 21, 2, '-0.9s'],
   [292, 376, 3, '-2.1s'],
-  [18, 165, 2, '-2.9s'],
-  [156, 333, 2, '-1.0s'],
-  [635, 348, 1.5, '-2.6s'],
-  [196, 227, 2, '-0.9s'],
-  [390, 306, 1.5, '-0.4s'],
-  [9, 186, 1.5, '-1.0s'],
-  [373, 185, 2, '-1.4s'],
-  [449, 106, 2, '-1.7s'],
-  [116, 30, 1.5, '-2.7s'],
   [172, 304, 3, '-0.2s'],
   [621, 20, 3, '-2.9s'],
-  [255, 164, 1.5, '-1.5s'],
-  [541, 149, 2, '-0.4s'],
-  [205, 244, 1.5, '-2.0s'],
-  [420, 251, 1.5, '-0.7s'],
   [454, 127, 3, '-0.7s'],
-  [220, 255, 1.5, '-2.7s'],
-  [260, 129, 1.5, '-0.1s'],
-  [790, 118, 2, '-1.6s'],
-  [145, 166, 1.5, '-2.6s'],
-  [322, 289, 1.5, '-2.7s'],
   [412, 334, 3, '-3.0s'],
-  [734, 20, 2, '-2.6s'],
-  [440, 107, 3, '-1.2s'],
-  [169, 172, 2, '-2.7s'],
-  [657, 161, 2, '-2.0s'],
-  [670, 351, 2, '-1.6s'],
-  [401, 254, 1.5, '-1.0s'],
-  [286, 321, 3, '-2.6s'],
-  [404, 317, 1.5, '-0.6s'],
-  [275, 341, 1.5, '-2.3s'],
-  [704, 325, 2, '-2.6s'],
-  [764, 206, 2, '-1.7s'],
-  [3, 108, 1.5, '-0.7s'],
+];
+
+const STATIC_STARS: Array<[number, number, number]> = [
+  [92, 34, 1.5],
+  [268, 109, 1.5],
+  [266, 139, 1.5],
+  [397, 259, 1.5],
+  [560, 153, 1.5],
+  [295, 220, 2],
+  [312, 132, 1.5],
+  [689, 100, 1.5],
+  [188, 182, 2],
+  [331, 51, 1.5],
+  [125, 169, 1.5],
+  [26, 21, 2],
+  [18, 165, 2],
+  [156, 333, 2],
+  [635, 348, 1.5],
+  [196, 227, 2],
+  [390, 306, 1.5],
+  [9, 186, 1.5],
+  [373, 185, 2],
+  [449, 106, 2],
+  [116, 30, 1.5],
+  [255, 164, 1.5],
+  [541, 149, 2],
+  [205, 244, 1.5],
+  [420, 251, 1.5],
+  [220, 255, 1.5],
+  [260, 129, 1.5],
+  [790, 118, 2],
+  [145, 166, 1.5],
+  [322, 289, 1.5],
+  [734, 20, 2],
+  [440, 107, 3],
+  [169, 172, 2],
+  [657, 161, 2],
+  [670, 351, 2],
+  [401, 254, 1.5],
+  [286, 321, 3],
+  [404, 317, 1.5],
+  [275, 341, 1.5],
+  [704, 325, 2],
+  [764, 206, 2],
+  [3, 108, 1.5],
 ];
 
 const CITY_WINDOWS: Array<[number, number]> = [
@@ -178,90 +176,96 @@ export const LoginStage3D: React.FC<LoginStage3DProps> = ({
   const worldRef = useRef<HTMLDivElement | null>(null);
   const hudRef = useRef<HTMLDivElement | null>(null);
 
-  const girlCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const pcCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const wCanvasRef = useRef<HTMLCanvasElement | null>(null);
-
-  const talkRef = useRef<TalkState>({ from: 0, until: 0 });
   const onCycleReplayRef = useRef(onCycleReplay);
   onCycleReplayRef.current = onCycleReplay;
 
-  const [rigReady, setRigReady] = useState<Record<RigCharacterKey, boolean>>({
-    girl: false,
-    pc: false,
-    w: false,
-  });
   const [lineIndex, setLineIndex] = useState(0);
+  const [tabHidden, setTabHidden] = useState(() =>
+    typeof document !== 'undefined' ? document.hidden : false
+  );
+  const [girlBlink, setGirlBlink] = useState(false);
+  const [pcBlink, setPcBlink] = useState(false);
+
+  const jumpSrc = `${baseUrl}login-assets/jump.webp`;
+  const jumpBlinkSrc = `${baseUrl}login-assets/jump-blink.webp`;
+  const peaceSrc = `${baseUrl}login-assets/peace.webp`;
+  const peaceBlinkSrc = `${baseUrl}login-assets/peace-blink.webp`;
+  const winkSrc = `${baseUrl}login-assets/wink.webp`;
 
   const petals = useMemo(
     () =>
       Array.from({ length: 10 }, (_, idx) => ({
         id: idx,
         left: `${(idx * 10.3 + 4.7) % 98}%`,
-        duration: `${6 + ((idx * 3.17) % 7)}s`,
+        duration: `${6.5 + ((idx * 3.17) % 6.5)}s`,
         delay: `-${(idx * 1.43) % 12}s`,
-        scale: 0.6 + ((idx * 0.27) % 0.95),
+        scale: (0.6 + ((idx * 0.27) % 0.9)).toFixed(2),
       })),
     []
   );
 
-  // WebGL character rigs (strictly cleaned up on unmount / StrictMode remount)
+  // Track tab visibility so timers & CSS animations pause cleanly when hidden
   useEffect(() => {
-    const partsPromise = loadLoginRigParts(baseUrl);
-    const cleanups: Array<() => void> = [];
+    const onVisibility = () => setTabHidden(document.hidden);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, []);
 
-    const specs: Array<{
-      key: RigCharacterKey;
-      canvas: HTMLCanvasElement | null;
-      baseSrc: string;
-      blinkSrc?: string;
-    }> = [
-      {
-        key: 'girl',
-        canvas: girlCanvasRef.current,
-        baseSrc: `${baseUrl}login-assets/jump.webp`,
-        blinkSrc: `${baseUrl}login-assets/jump-blink.webp`,
-      },
-      {
-        key: 'pc',
-        canvas: pcCanvasRef.current,
-        baseSrc: `${baseUrl}login-assets/peace.webp`,
-        blinkSrc: `${baseUrl}login-assets/peace-blink.webp`,
-      },
-      {
-        key: 'w',
-        canvas: wCanvasRef.current,
-        baseSrc: `${baseUrl}login-assets/wink.webp`,
-      },
-    ];
+  // Preload blink frames once so swapping src never flickers
+  useEffect(() => {
+    if (reducedMotion) return;
+    const preloads = [jumpBlinkSrc, peaceBlinkSrc].map((src) => {
+      const img = new Image();
+      img.decoding = 'async';
+      img.src = src;
+      return img;
+    });
+    return () => {
+      preloads.length = 0;
+    };
+  }, [jumpBlinkSrc, peaceBlinkSrc, reducedMotion]);
 
-    for (const spec of specs) {
-      if (!spec.canvas) continue;
-      cleanups.push(
-        mountCharacterRig({
-          canvas: spec.canvas,
-          charKey: spec.key,
-          baseSrc: spec.baseSrc,
-          blinkSrc: spec.blinkSrc,
-          partsPromise,
-          talkRef: talkRef.current,
-          reducedMotion,
-          onReady: () => {
-            setRigReady((prev) =>
-              prev[spec.key] ? prev : { ...prev, [spec.key]: true }
-            );
-          },
-        })
-      );
+  // Lightweight timer-based eye blink (replaces 3 heavy WebGL canvas render loops)
+  useEffect(() => {
+    if (reducedMotion || tabHidden) {
+      setGirlBlink(false);
+      setPcBlink(false);
+      return;
     }
 
-    return () => {
-      for (const cleanup of cleanups) cleanup();
-    };
-  }, [baseUrl, reducedMotion]);
+    let cancelled = false;
+    const timers: number[] = [];
 
-  // Interactive 3D camera (mouse/touch drag + inertia + wheel/pinch zoom + dblclick reset)
-  // No DeviceOrientationEvent / gyroscope listeners.
+    const scheduleBlink = (
+      setBlink: React.Dispatch<React.SetStateAction<boolean>>,
+      initialDelayMs: number,
+      intervalMs: number
+    ) => {
+      const openTimer = () => {
+        if (cancelled) return;
+        setBlink(true);
+        const closeId = window.setTimeout(() => {
+          if (cancelled) return;
+          setBlink(false);
+          const nextId = window.setTimeout(openTimer, intervalMs);
+          timers.push(nextId);
+        }, 160);
+        timers.push(closeId);
+      };
+      const startId = window.setTimeout(openTimer, initialDelayMs);
+      timers.push(startId);
+    };
+
+    scheduleBlink(setGirlBlink, 2400, 3400);
+    scheduleBlink(setPcBlink, 1200, 4100);
+
+    return () => {
+      cancelled = true;
+      for (const id of timers) window.clearTimeout(id);
+    };
+  }, [reducedMotion, tabHidden]);
+
+  // On-demand 3D parallax camera (stops RAF completely when settled or tab hidden)
   useEffect(() => {
     const stage = stageRef.current;
     const world = worldRef.current;
@@ -274,14 +278,81 @@ export const LoginStage3D: React.FC<LoginStage3DProps> = ({
     const vel = { x: 0, y: 0 };
     const pts = new Map<number, { x: number; y: number }>();
 
-    let lastInput = -1e9;
     let lastMove = 0;
-    let idle = 0;
     let prev = performance.now();
     let rafId = 0;
 
-    const touched = () => {
-      lastInput = performance.now();
+    const applyTransform = () => {
+      const ry = cam.ry + hover.x;
+      const rx = cam.rx + hover.y;
+      world.style.transform = `translate3d(${cam.px.toFixed(2)}px,${cam.py.toFixed(2)}px,0) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) scale3d(${cam.z.toFixed(3)},${cam.z.toFixed(3)},1)`;
+      hud.style.transform = `translate3d(0,${((1 - cam.z) * 110).toFixed(2)}px,0) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
+    };
+
+    const tick = () => {
+      rafId = 0;
+      if (document.hidden) return;
+
+      const t = performance.now();
+      const dt = Math.min(0.05, Math.max(0.001, (t - prev) / 1000));
+      prev = t;
+      const ease = (k: number) => 1 - Math.exp(-dt * k);
+
+      if (!pts.size) {
+        if (Math.abs(vel.x) > 0.5 || Math.abs(vel.y) > 0.5) {
+          goal.ry = clamp(goal.ry + vel.x * dt * 0.22, -35, 35);
+          goal.rx = clamp(goal.rx - vel.y * dt * 0.16, -18, 18);
+          const damp = Math.exp(-dt * 4);
+          vel.x *= damp;
+          vel.y *= damp;
+        } else {
+          vel.x = 0;
+          vel.y = 0;
+        }
+      }
+
+      hover.x += (hover.gx - hover.x) * ease(7);
+      hover.y += (hover.gy - hover.y) * ease(7);
+
+      cam.ry += (goal.ry - cam.ry) * ease(12);
+      cam.rx += (goal.rx - cam.rx) * ease(12);
+      cam.z += (goal.z - cam.z) * ease(12);
+      cam.px += (goal.px - cam.px) * ease(12);
+      cam.py += (goal.py - cam.py) * ease(12);
+
+      applyTransform();
+
+      const unsettled =
+        pts.size > 0 ||
+        Math.abs(vel.x) > 0.5 ||
+        Math.abs(vel.y) > 0.5 ||
+        Math.abs(goal.ry - cam.ry) > 0.02 ||
+        Math.abs(goal.rx - cam.rx) > 0.02 ||
+        Math.abs(goal.z - cam.z) > 0.001 ||
+        Math.abs(goal.px - cam.px) > 0.1 ||
+        Math.abs(goal.py - cam.py) > 0.1 ||
+        Math.abs(hover.gx - hover.x) > 0.02 ||
+        Math.abs(hover.gy - hover.y) > 0.02;
+
+      if (unsettled) {
+        rafId = requestAnimationFrame(tick);
+      } else {
+        // Snap exactly to target and stop looping
+        cam.ry = goal.ry;
+        cam.rx = goal.rx;
+        cam.z = goal.z;
+        cam.px = goal.px;
+        cam.py = goal.py;
+        hover.x = hover.gx;
+        hover.y = hover.gy;
+        applyTransform();
+      }
+    };
+
+    const wake = () => {
+      if (rafId || document.hidden) return;
+      prev = performance.now();
+      rafId = requestAnimationFrame(tick);
     };
 
     const keepInside = () => {
@@ -330,19 +401,19 @@ export const LoginStage3D: React.FC<LoginStage3DProps> = ({
       vel.x = 0;
       vel.y = 0;
       lastMove = performance.now();
-      touched();
+      wake();
     };
 
     const onPointerMove = (e: PointerEvent) => {
       const p = pts.get(e.pointerId);
       if (!p) {
-        if (e.pointerType === 'mouse') {
+        if (e.pointerType === 'mouse' && !reducedMotion) {
           const r = stage.getBoundingClientRect();
           if (r.width > 0 && r.height > 0) {
             hover.gx = ((e.clientX - r.left) / r.width - 0.5) * 8;
             hover.gy = (0.5 - (e.clientY - r.top) / r.height) * 5;
           }
-          touched();
+          wake();
         }
         return;
       }
@@ -351,13 +422,13 @@ export const LoginStage3D: React.FC<LoginStage3DProps> = ({
       const before = pts.size === 2 ? two() : null;
       p.x = e.clientX;
       p.y = e.clientY;
-      touched();
       if (before) {
         const now = two();
         if (before.d > 0) zoomAt(now.x, now.y, now.d / before.d);
         goal.px += now.x - before.x;
         goal.py += now.y - before.y;
         keepInside();
+        wake();
         return;
       }
       if (pts.size > 1) return;
@@ -367,31 +438,32 @@ export const LoginStage3D: React.FC<LoginStage3DProps> = ({
       turn(dx, dy);
       vel.x = clamp(dx / dt, -1200, 1200);
       vel.y = clamp(dy / dt, -1200, 1200);
+      wake();
     };
 
     const onRelease = (e: PointerEvent) => {
       if (!pts.delete(e.pointerId)) return;
-      touched();
       if (performance.now() - lastMove > 80 || pts.size) {
         vel.x = 0;
         vel.y = 0;
       }
+      wake();
     };
 
     const onPointerLeave = () => {
       hover.gx = 0;
       hover.gy = 0;
+      wake();
     };
 
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
-      touched();
       const d = e.deltaY * (e.deltaMode === 1 ? 16 : 1);
       zoomAt(e.clientX, e.clientY, Math.exp(-clamp(d, -100, 100) * (e.ctrlKey ? 0.006 : 0.0008)));
+      wake();
     };
 
     const onDblClick = (e: MouseEvent) => {
-      touched();
       vel.x = 0;
       vel.y = 0;
       if (goal.z > 1.05 || Math.abs(goal.ry) + Math.abs(goal.rx) > 4) {
@@ -399,7 +471,10 @@ export const LoginStage3D: React.FC<LoginStage3DProps> = ({
       } else {
         zoomAt(e.clientX, e.clientY, 1.3);
       }
+      wake();
     };
+
+    applyTransform();
 
     stage.addEventListener('pointerdown', onPointerDown);
     stage.addEventListener('pointermove', onPointerMove);
@@ -410,44 +485,8 @@ export const LoginStage3D: React.FC<LoginStage3DProps> = ({
     stage.addEventListener('wheel', onWheel, { passive: false });
     stage.addEventListener('dblclick', onDblClick);
 
-    const loop = () => {
-      const t = performance.now();
-      const dt = Math.min(0.05, Math.max(0, (t - prev) / 1000));
-      prev = t;
-      const ease = (k: number) => 1 - Math.exp(-dt * k);
-
-      if (!pts.size) {
-        turn(vel.x * dt, vel.y * dt);
-        const damp = Math.exp(-dt * 4);
-        vel.x *= damp;
-        vel.y *= damp;
-      }
-
-      hover.x += (hover.gx - hover.x) * ease(6);
-      hover.y += (hover.gy - hover.y) * ease(6);
-
-      const targetIdle = !reducedMotion && !pts.size && t - lastInput > 2500 ? 1 : 0;
-      idle += (targetIdle - idle) * ease(1.2);
-
-      cam.ry += (goal.ry - cam.ry) * ease(12);
-      cam.rx += (goal.rx - cam.rx) * ease(12);
-      cam.z += (goal.z - cam.z) * ease(12);
-      cam.px += (goal.px - cam.px) * ease(12);
-      cam.py += (goal.py - cam.py) * ease(12);
-
-      const ry = cam.ry + hover.x + Math.sin(t / 2800) * 5 * idle;
-      const rx = cam.rx + hover.y + Math.sin(t / 3900) * 2 * idle;
-
-      world.style.transform = `translate3d(${cam.px}px,${cam.py}px,0) rotateX(${rx}deg) rotateY(${ry}deg) scale3d(${cam.z},${cam.z},${cam.z})`;
-      hud.style.transform = `translateY(${(1 - cam.z) * 110}px) rotateX(${rx}deg) rotateY(${ry}deg)`;
-
-      rafId = requestAnimationFrame(loop);
-    };
-
-    rafId = requestAnimationFrame(loop);
-
     return () => {
-      cancelAnimationFrame(rafId);
+      if (rafId) cancelAnimationFrame(rafId);
       stage.removeEventListener('pointerdown', onPointerDown);
       stage.removeEventListener('pointermove', onPointerMove);
       stage.removeEventListener('pointerup', onRelease);
@@ -459,36 +498,20 @@ export const LoginStage3D: React.FC<LoginStage3DProps> = ({
     };
   }, [reducedMotion]);
 
-  // Speech bubble lip-sync timing & 18s cycle replay
+  // 18s greeting cycle (paused when tab hidden or reduced-motion)
   useEffect(() => {
-    const line = GREETING_LINES[lineIndex % GREETING_LINES.length];
-    const from = performance.now() + 200;
-    talkRef.current.from = from;
-    talkRef.current.until = from + Math.max(1100, line.ja.length * 180);
-  }, [lineIndex]);
-
-  useEffect(() => {
-    if (reducedMotion) return;
+    if (reducedMotion || tabHidden) return;
     let count = 1;
     const timer = window.setInterval(() => {
       const next = count++;
       if (next % GREETING_LINES.length === 0) {
-        const stage = stageRef.current;
-        if (stage && typeof stage.getAnimations === 'function') {
-          for (const anim of stage.getAnimations({ subtree: true })) {
-            const timing = anim.effect?.getTiming?.();
-            if (timing && timing.duration === 18000) {
-              anim.currentTime = 0;
-            }
-          }
-        }
         onCycleReplayRef.current?.();
       }
       setLineIndex(next);
     }, 6000);
 
     return () => window.clearInterval(timer);
-  }, [reducedMotion]);
+  }, [reducedMotion, tabHidden]);
 
   const currentLine = GREETING_LINES[lineIndex % GREETING_LINES.length];
   const mascotAlt = MASCOT_ALT[lang];
@@ -496,19 +519,22 @@ export const LoginStage3D: React.FC<LoginStage3DProps> = ({
   return (
     <aside
       ref={stageRef}
-      className="pl-stage"
+      className={`pl-stage${tabHidden ? ' is-paused' : ''}`}
       aria-label={STAGE_ARIA[lang]}
     >
       <div ref={worldRef} className="pl-world">
-        {/* Layer 1: Stars & Moon */}
+        {/* Layer 1: Stars (18 twinkling + static rest) & Moon */}
         <div
           className="pl-layer pl-sc"
           style={{ '--z': '-260px' } as React.CSSProperties}
         >
           <svg viewBox="0 0 800 900" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
-            {STARS.map(([cx, cy, r, delay], i) => (
+            {STATIC_STARS.map(([cx, cy, r], i) => (
+              <circle key={`s-${i}`} cx={cx} cy={cy} r={r} fill="#fff" opacity="0.82" />
+            ))}
+            {TWINKLE_STARS.map(([cx, cy, r, delay], i) => (
               <circle
-                key={i}
+                key={`t-${i}`}
                 className="pl-tw"
                 style={{ animationDelay: delay }}
                 cx={cx}
@@ -568,62 +594,49 @@ export const LoginStage3D: React.FC<LoginStage3DProps> = ({
           </svg>
         </div>
 
-        {/* Character: Ghost Left (wink.webp) */}
+        {/* Ghost Left (wink.webp) */}
         <div
           className="pl-layer"
           style={{ '--z': '-90px' } as React.CSSProperties}
         >
           <img
-            className={`pl-char pl-ghost pl-w${rigReady.w ? ' pl-char-hidden' : ''}`}
-            src={`${baseUrl}login-assets/wink.webp`}
+            className="pl-char pl-ghost pl-w"
+            src={winkSrc}
             alt=""
             draggable={false}
-          />
-          <canvas
-            ref={wCanvasRef}
-            className={`pl-char pl-ghost pl-w${rigReady.w ? '' : ' pl-char-hidden'}`}
-            aria-hidden="true"
+            decoding="async"
           />
         </div>
 
-        {/* Character: Ghost Right (peace.webp) */}
+        {/* Ghost Right (peace.webp / peace-blink.webp) */}
         <div
           className="pl-layer"
           style={{ '--z': '-30px' } as React.CSSProperties}
         >
           <img
-            className={`pl-char pl-ghost pl-pc${rigReady.pc ? ' pl-char-hidden' : ''}`}
-            src={`${baseUrl}login-assets/peace.webp`}
+            className="pl-char pl-ghost pl-pc"
+            src={pcBlink ? peaceBlinkSrc : peaceSrc}
             alt=""
             draggable={false}
-          />
-          <canvas
-            ref={pcCanvasRef}
-            className={`pl-char pl-ghost pl-pc${rigReady.pc ? '' : ' pl-char-hidden'}`}
-            aria-hidden="true"
+            decoding="async"
           />
         </div>
 
-        {/* Character: Main Hero (jump.webp) */}
+        {/* Main Mascot (jump.webp / jump-blink.webp) */}
         <div
           className="pl-layer"
           style={{ '--z': '40px' } as React.CSSProperties}
         >
           <img
-            className={`pl-char pl-girl${rigReady.girl ? ' pl-char-hidden' : ''}`}
-            src={`${baseUrl}login-assets/jump.webp`}
+            className="pl-char pl-girl"
+            src={girlBlink ? jumpBlinkSrc : jumpSrc}
             alt={mascotAlt}
             draggable={false}
-          />
-          <canvas
-            ref={girlCanvasRef}
-            className={`pl-char pl-girl${rigReady.girl ? '' : ' pl-char-hidden'}`}
-            role="img"
-            aria-label={mascotAlt}
+            decoding="async"
           />
         </div>
 
-        {/* Falling Petals */}
+        {/* Falling Petals (GPU translate3d only) */}
         <div
           className="pl-layer pl-petals"
           style={{ '--z': '140px' } as React.CSSProperties}
@@ -633,12 +646,14 @@ export const LoginStage3D: React.FC<LoginStage3DProps> = ({
             petals.map((p) => (
               <b
                 key={p.id}
-                style={{
-                  left: p.left,
-                  animationDuration: p.duration,
-                  animationDelay: p.delay,
-                  scale: String(p.scale),
-                }}
+                style={
+                  {
+                    left: p.left,
+                    animationDuration: p.duration,
+                    animationDelay: p.delay,
+                    '--s': p.scale,
+                  } as React.CSSProperties
+                }
               />
             ))}
         </div>
@@ -654,7 +669,7 @@ export const LoginStage3D: React.FC<LoginStage3DProps> = ({
                 style={{
                   animationDelay: reducedMotion
                     ? '0s'
-                    : `${0.2 + i * 0.07}s, ${1.2 + i * 0.08}s`,
+                    : `${0.15 + i * 0.06}s, ${1.0 + i * 0.07}s`,
                 }}
               >
                 {ch}
