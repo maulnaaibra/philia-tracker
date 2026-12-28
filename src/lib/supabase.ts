@@ -2,9 +2,9 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
 const LEGACY_RUNTIME_SUPABASE_KEY = 'immersiontrack_supabase_config_v1';
 
-const DEFAULT_SUPABASE_URL = 'https://zxdkyvxxtpnmitlcrhql.supabase.co';
+const DEFAULT_SUPABASE_URL = 'https://api.philiatracker.my.id';
 const DEFAULT_SUPABASE_ANON_KEY =
-  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inp4ZGt5dnh4dHBubWl0bGNyaHFsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUxODg5MDgsImV4cCI6MjExMDc2NDkwOH0.JT8Gz0PiN6bebXRMbgIKCTtSV-P0dALkERk3W2bgR1E';
+  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzk4NDMyNzY5LCJleHAiOjIxMTM3OTI3Njl9.KgEzLxrjku6gEEnR9PdOBwY95TqSNwS6ZYczn1-FCeo';
 
 const envUrl =
   (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim() ?? '';
@@ -24,11 +24,13 @@ function isValidSupabaseConfig(url: string, key: string): boolean {
     const parsed = new URL(url);
     return Boolean(
       parsed.protocol === 'https:' &&
-        parsed.hostname.endsWith('.supabase.co') &&
+        parsed.hostname &&
         key &&
         !url.includes('your-project-id') &&
+        !url.includes('your-project.supabase.co') &&
         !url.includes('placeholder.supabase.co') &&
         !key.includes('your-anon-public-key') &&
+        !key.includes('your-anon-key') &&
         !key.includes('placeholder-anon-key')
     );
   } catch {
