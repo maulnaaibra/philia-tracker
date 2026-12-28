@@ -236,7 +236,7 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
           window.matchMedia('(min-width: 1024px)').matches;
         if (desktop) setSelectedId(created.id);
       }
-      toast.success('Jejak berhasil diposting!');
+      toast.success('Jejak diposting');
       onPosted?.();
     } catch (err: unknown) {
       toast.error(

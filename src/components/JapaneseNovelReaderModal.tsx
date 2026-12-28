@@ -2177,7 +2177,7 @@ export const JapaneseNovelReaderModal: React.FC<
         setSlideshowIndex(Math.max(0, metas.length - 1));
         setSlideshowPaused(false);
         setSlideshowTickToken((t) => t + 1);
-        toast.success(`Foto ditambahkan ke slideshow (total ${metas.length})!`);
+        toast.success(`Foto ditambahkan · total ${metas.length}`);
       } catch (err: unknown) {
         toast.error(
           err instanceof Error
@@ -2259,7 +2259,7 @@ export const JapaneseNovelReaderModal: React.FC<
         await saveReaderBgVideoBlob(file);
         updatePrefs({ bgMode: 'custom', bgImageUrl: READER_BG_VIDEO_SENTINEL });
         setBgUrlDraft('');
-        toast.success('Video background kustom diterapkan!');
+        toast.success('Video background diterapkan');
         return;
       }
 
@@ -2272,7 +2272,7 @@ export const JapaneseNovelReaderModal: React.FC<
       }
       setBgUrlDraft('');
       if (saved) {
-        toast.success('Background reader kustom diterapkan!');
+        toast.success('Background reader diterapkan');
       } else {
         toast.error(
           'Background diterapkan sementara (penyimpanan browser penuh).'
@@ -2305,11 +2305,11 @@ export const JapaneseNovelReaderModal: React.FC<
     void deleteReaderBgVideoBlob();
     updatePrefs({ bgMode: 'custom', bgImageUrl: clean });
     if (parsed.kind === 'youtube') {
-      toast.success('Video YouTube diterapkan sebagai background reader!');
+      toast.success('Background YouTube diterapkan');
     } else if (parsed.kind === 'video') {
-      toast.success('Link video diterapkan sebagai background reader!');
+      toast.success('Background video diterapkan');
     } else {
-      toast.success('URL gambar background reader diterapkan!');
+      toast.success('Background gambar diterapkan');
     }
   };
 
@@ -4534,7 +4534,7 @@ export const JapaneseNovelReaderModal: React.FC<
     setBook((prev) => (prev ? { ...prev, bookmarks: nextBookmarks } : prev));
     scheduleCloudLibraryPush(userIdRef.current);
     window.dispatchEvent(new CustomEvent(LIBRARY_DATA_CHANGED_EVENT));
-    toast.success(`Bookmark disimpan di Bab ${bmChapterIdx + 1}!`);
+    toast.success(`Bookmark disimpan · Bab ${bmChapterIdx + 1}`);
   }, [
     book,
     activeChapter,
@@ -5675,7 +5675,7 @@ export const JapaneseNovelReaderModal: React.FC<
     setYatsuLinks(updated);
     setYatsuInput(normalized);
     scheduleCloudLibraryPush(userIdRef.current);
-    toast.success('Link buku Yatsu disimpan!');
+    toast.success('Link Yatsu disimpan');
   };
 
   const handleUploadCustomFont = async (
@@ -5688,7 +5688,7 @@ export const JapaneseNovelReaderModal: React.FC<
       const added = await saveCustomFontFile(file);
       setCustomFonts(loadCustomReaderFonts());
       updatePrefs({ fontFamily: added.id });
-      toast.success(`Font 「${added.name}」 berhasil dipasang!`);
+      toast.success(`Font ${added.name} dipasang`);
     } catch (err: unknown) {
       toast.error(
         err instanceof Error ? err.message : 'Gagal memuat file font kustom.'
@@ -5709,7 +5709,7 @@ export const JapaneseNovelReaderModal: React.FC<
       setCustomFonts(loadCustomReaderFonts());
       updatePrefs({ fontFamily: added.id });
       setCustomFontNameDraft('');
-      toast.success(`Font 「${added.name}」 ditambahkan & diterapkan!`);
+      toast.success(`Font ${added.name} diterapkan`);
     } catch (err: unknown) {
       toast.error(
         err instanceof Error ? err.message : 'Gagal menambahkan nama font.'
@@ -5845,7 +5845,7 @@ export const JapaneseNovelReaderModal: React.FC<
     lastActivityAtRef.current = Date.now();
     notifyLiveStats();
     setTimerResetToken((t) => t + 1);
-    toast.success('Statistik kecepatan sesi direset!');
+    toast.success('Statistik sesi direset');
   }, [flushSessionToTracker, notifyLiveStats]);
 
   const handleOpenStatsModal = useCallback(() => {
@@ -5865,7 +5865,7 @@ export const JapaneseNovelReaderModal: React.FC<
     (mins: number) => {
       const synced = flushSessionToTracker('manual');
       if (synced) {
-        toast.success('Sesi baca otomatis masuk ke Riwayat Immersion!');
+        toast.success('Sesi baca tercatat');
         return;
       }
       if (trackerSyncedSecRef.current > 0) {
@@ -6467,7 +6467,7 @@ export const JapaneseNovelReaderModal: React.FC<
               );
               if (cancelled) return;
               if (installed.length > 0) {
-                toast.success('Kamus bawaan siap dipakai!', {
+                toast.success('Kamus bawaan dimuat', {
                   id: installToastId,
                   duration: 4000,
                 });
@@ -9816,7 +9816,7 @@ export const JapaneseNovelReaderModal: React.FC<
                             letterSpacing: 0.02,
                             indentParagraphs: false,
                           });
-                          toast.success('Preset Clean (Ala Ttsu) diterapkan!');
+                          toast.success('Preset Clean diterapkan');
                         }}
                         className="px-2.5 py-1.5 rounded-xl text-xs font-extrabold border border-sky-400/40 bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 transition cursor-pointer"
                       >
@@ -13294,7 +13294,7 @@ export const JapaneseNovelReaderModal: React.FC<
             type="button"
             onClick={() => {
               void navigator.clipboard?.writeText(selectedSentence);
-              toast.success('Kalimat disalin ke clipboard!');
+              toast.success('Kalimat disalin');
             }}
             className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer shrink-0"
           >

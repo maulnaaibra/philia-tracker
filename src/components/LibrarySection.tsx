@@ -625,7 +625,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
       if (userId) {
         void syncNovelsWithCloud(userId, { force: true }).then((syncRes) => {
           if (syncRes.pushed > 0) {
-            toast.success('Buku tersinkron ke Cloud — siap dibuka di browser/HP lain!');
+            toast.success('Buku tersinkron ke cloud');
           } else if (syncRes.failed.length > 0) {
             toast.error(
               `Gagal unggah ke Cloud (${syncRes.failed[0].title}): ${syncRes.failed[0].error}`
@@ -677,7 +677,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
         const parts: string[] = [];
         if (fileSync.pulled > 0) parts.push(`${fileSync.pulled} novel diunduh`);
         if (fileSync.pushed > 0) parts.push(`${fileSync.pushed} novel diunggah`);
-        toast.success(`Cloud tersinkron! (${parts.join(', ')})`);
+        toast.success(`Cloud tersinkron · ${parts.join(', ')}`);
       } else {
         toast.success(
           res === 'synced'

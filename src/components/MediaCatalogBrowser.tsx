@@ -671,7 +671,7 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
     _url?: string
   ) => {
     void copyTextToClipboard(stripRomajiParenthetical(title));
-    toast.success(`Membuka ${siteName} • Tracking 「${title}」 dimulai!`);
+    toast.success(`Membuka ${siteName} · ${title}`);
   };
 
   const handleToggleWatchlist = (item: SheetCatalogItem) => {
@@ -760,7 +760,7 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
     const cleaned = stripRomajiParenthetical(title);
     const ok = await copyTextToClipboard(cleaned);
     if (ok) {
-      toast.success(`Judul 「${cleaned}」 berhasil disalin!`);
+      toast.success(`Judul disalin`);
     } else {
       toast.error('Gagal menyalin judul');
     }

@@ -326,13 +326,13 @@ export const ReaderWordColorPanel: React.FC<ReaderWordColorPanelProps> = ({
       wordUnderlineOffset: 3,
       wordUnderlinePalette: DEFAULT_VOCAB_UNDERLINES,
     });
-    toast.success('Garis bawah kata (gaya contoh) diaktifkan!');
+    toast.success('Garis bawah kata diaktifkan');
   };
 
   const handleMarkParticles = () => {
     const res = markCoreParticlesKnown();
     if (res.updatedCount > 0) {
-      toast.success(`${res.updatedCount} partikel dasar ditandai Hafal!`);
+      toast.success(`${res.updatedCount} partikel ditandai hafal`);
     } else {
       toast('Semua partikel dasar sudah bertanda Hafal.');
     }
@@ -739,7 +739,7 @@ export const ReaderWordColorPanel: React.FC<ReaderWordColorPanelProps> = ({
                   posColors: preset.posColors,
                   pitchColors: preset.pitchColors,
                 });
-                toast.success(`Preset warna "${preset.label}" diterapkan!`);
+                toast.success(`Preset "${preset.label}" diterapkan`);
               }}
               className={`px-2.5 py-2 rounded-xl border text-left flex items-center justify-between gap-2 transition cursor-pointer ${themeStyle.subtleBtn}`}
             >

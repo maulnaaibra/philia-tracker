@@ -1376,7 +1376,7 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
     try {
       const list = await fetchVoicevoxSpeakers(aiSettings.voicevoxUrl);
       setVoicevoxSpeakers(list);
-      toast.success(`Berhasil memuat ${list.length} suara VOICEVOX!`);
+      toast.success(`${list.length} suara VOICEVOX dimuat`);
     } catch (err: unknown) {
       toast.error(
         err instanceof Error

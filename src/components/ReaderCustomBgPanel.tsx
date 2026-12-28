@@ -96,7 +96,7 @@ export const ReaderCustomBgPanel: React.FC<ReaderCustomBgPanelProps> = ({
       customTextColor: preset.text,
       novelTexture: preset.texture,
     });
-    toast.success(`Background novel "${preset.label}" diterapkan!`);
+    toast.success(`Background "${preset.label}" diterapkan`);
   };
 
   const hasCustomOverrides = Boolean(

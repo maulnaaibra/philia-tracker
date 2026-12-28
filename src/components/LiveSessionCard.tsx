@@ -181,7 +181,7 @@ export const LiveSessionCard: React.FC<LiveSessionCardProps> = ({
     setDraftTitle(clean);
     setDraftCategory(resumeRequest.category);
     setEpisodeTouched(false);
-    toast.success(`Siap lanjutkan "${clean}" — tekan Mulai!`);
+    toast.success(`Siap lanjutkan "${clean}"`);
   }, [resumeRequest, session]);
 
   const elapsedSec = useMemo(() => {

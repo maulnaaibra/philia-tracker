@@ -319,7 +319,7 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
         );
         if (cancelled) return;
         if (installed.length > 0) {
-          toast.success('Kamus bawaan siap dipakai!', {
+          toast.success('Kamus bawaan dimuat', {
             id: toastId,
             duration: 4000,
           });
@@ -435,7 +435,7 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
         { force: true, ...(lang ? { lang } : {}) }
       );
       if (installed.length > 0) {
-        toast.success('Kamus bawaan siap dipakai!', {
+        toast.success('Kamus bawaan dimuat', {
           id: toastId,
           duration: 4000,
         });

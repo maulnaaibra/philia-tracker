@@ -118,7 +118,7 @@ export const AnkiAddonCard: React.FC<AnkiAddonCardProps> = ({
     try {
       await navigator.clipboard.writeText(generatedToken);
       setCopied(true);
-      toast.success('Sync Token disalin!');
+      toast.success('Sync Token disalin');
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
       toast.error('Gagal menyalin otomatis. Pilih dan salin token secara manual.');

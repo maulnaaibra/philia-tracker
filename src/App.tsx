@@ -1,6 +1,6 @@
 import { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { Toaster } from 'react-hot-toast';
+import { PhiliaToaster } from './components/PhiliaToaster';
 import { AuthProvider } from './context/AuthContext';
 import { AudioProvider } from './context/AudioContext';
 import { ProtectedRoute } from './components/ProtectedRoute';
@@ -44,19 +44,7 @@ export function App() {
     <AuthProvider>
       <BrowserRouter basename={import.meta.env.BASE_URL}>
         <AudioProvider>
-          <Toaster
-          position="bottom-right"
-          toastOptions={{
-            style: {
-              background: '#111c2d',
-              color: '#f3f7fc',
-              border: '1px solid rgba(148, 179, 214, 0.22)',
-              borderRadius: '12px',
-              fontWeight: 600,
-              boxShadow: '0 12px 28px -6px rgba(4, 9, 17, 0.55)',
-            },
-          }}
-        />
+          <PhiliaToaster />
         <AppErrorBoundary>
           <Suspense fallback={<RouteLoadingFallback />}>
             <Routes>

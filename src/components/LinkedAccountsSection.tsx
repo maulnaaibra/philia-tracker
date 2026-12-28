@@ -84,7 +84,7 @@ export const LinkedAccountsSection: React.FC = () => {
     if (!linked && !linkError) return;
 
     if (linked === 'discord' || linked === 'google') {
-      toast.success(`Akun ${PROVIDER_LABEL[linked]} berhasil ditautkan!`);
+      toast.success(`Akun ${PROVIDER_LABEL[linked]} ditautkan`);
       void load().then(() => {
         if (linked === 'discord') void syncDiscordProfile();
       });

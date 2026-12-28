@@ -171,7 +171,7 @@ export const ReaderAnkiPanel: React.FC<ReaderAnkiPanelProps> = ({
         kind: 'ok',
         text: `Terhubung via ${nextTransport === 'extension' ? 'Extension Bridge' : 'Direct'} · AnkiConnect v${ver} (${fetchedDecks.length} deck, ${fetchedModels.length} Note Type)`,
       });
-      toast.success(`AnkiConnect v${ver} terhubung!`);
+      toast.success(`AnkiConnect v${ver} terhubung`);
     } catch (err) {
       const acErr = err instanceof AnkiConnectError ? err : null;
       setStatusMsg({
@@ -264,7 +264,7 @@ export const ReaderAnkiPanel: React.FC<ReaderAnkiPanelProps> = ({
       return;
     }
     update({ fieldMappings: autoMapAnkiFields(config.cachedFields) });
-    toast.success('Field berhasil di-Auto-Map!');
+    toast.success('Field di-auto-map');
   };
 
   const handleClearMappings = () => {
@@ -429,7 +429,7 @@ export const ReaderAnkiPanel: React.FC<ReaderAnkiPanelProps> = ({
                 type="button"
                 onClick={() => {
                   void navigator.clipboard?.writeText(corsSnippet);
-                  toast.success('Config AnkiConnect disalin!');
+                  toast.success('Config AnkiConnect disalin');
                 }}
                 className={`px-2.5 py-1 rounded-lg border text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer ${themeStyle.subtleBtn}`}
               >
@@ -703,7 +703,7 @@ export const ReaderAnkiPanel: React.FC<ReaderAnkiPanelProps> = ({
                 type="button"
                 onClick={() => {
                   void navigator.clipboard?.writeText(corsSnippet);
-                  toast.success('Config AnkiConnect disalin!');
+                  toast.success('Config AnkiConnect disalin');
                 }}
                 className={`px-2.5 py-1 rounded-lg border text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer ${themeStyle.subtleBtn}`}
               >

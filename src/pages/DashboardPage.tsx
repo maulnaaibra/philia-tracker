@@ -1334,7 +1334,7 @@ export const DashboardPage: React.FC = () => {
     const refreshed = await getExtensionLiveState();
     setExtensionState(refreshed);
     if (flushed.ok) {
-      toast.success('Sesi live browser berhasil disimpan!');
+      toast.success('Sesi tersimpan');
     }
   }, [syncExtensionLogs]);
 
@@ -1760,7 +1760,7 @@ export const DashboardPage: React.FC = () => {
         return;
       }
       setLogs((prev) => [data as ImmersionLog, ...prev]);
-      toast.success('Sesi immersion berhasil dicatat!');
+      toast.success('Sesi tersimpan');
       const savedLog = data as ImmersionLog;
       void notifyDiscordSession({
         title: savedLog.title,
@@ -1874,7 +1874,7 @@ export const DashboardPage: React.FC = () => {
             .filter((l) => !dupSet.has(l.id))
             .map((l) => (l.id === primaryLog.id ? updated : l))
         );
-        if (!silent) toast.success('Log Anki hari ini diperbarui dengan data akurat!');
+        if (!silent) toast.success('Log Anki diperbarui');
       } else {
         const { data, error } = await supabase
           .from('immersion_logs')
@@ -1899,7 +1899,7 @@ export const DashboardPage: React.FC = () => {
         const inserted = data as ImmersionLog;
         logsRef.current = [inserted, ...logsRef.current];
         setLogs((prev) => [inserted, ...prev]);
-        if (!silent) toast.success('Statistik Anki hari ini tersimpan ke log!');
+        if (!silent) toast.success('Statistik Anki tersimpan');
       }
     },
     [user]

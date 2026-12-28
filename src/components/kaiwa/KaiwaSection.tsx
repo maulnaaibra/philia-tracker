@@ -1512,7 +1512,7 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
         speakerId: nextSpeaker,
         cachedStyles: styles,
       }));
-      toast.success(`${styles.length} karakter/style VOICEVOX dimuat!`);
+      toast.success(`${styles.length} suara VOICEVOX dimuat`);
     } catch (err) {
       const msg =
         err instanceof Error

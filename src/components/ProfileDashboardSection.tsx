@@ -413,12 +413,12 @@ export const ProfileDashboardSection: React.FC<
       if (onSaveProfile) {
         const res = await onSaveProfile(updatedProfile);
         if (res.ok) {
-          toast.success('Foto profil berhasil diperbarui!');
+          toast.success('Foto profil diperbarui');
         } else {
           toast.error(res.error || 'Gagal menyimpan foto profil');
         }
       } else {
-        toast.success('Foto profil siap disimpan!');
+        toast.success('Foto profil siap disimpan');
       }
     } catch (err: unknown) {
       toast.error(
@@ -457,7 +457,7 @@ export const ProfileDashboardSection: React.FC<
           toast.error(res.error || 'Gagal menyimpan gambar banner');
         }
       } else {
-        toast.success('Gambar banner dashboard siap disimpan!');
+        toast.success('Banner dashboard siap disimpan');
       }
     } catch (err: unknown) {
       toast.error(
@@ -506,7 +506,7 @@ export const ProfileDashboardSection: React.FC<
     if (onSaveProfile) {
       const res = await onSaveProfile(updatedProfile);
       if (res.ok) {
-        toast.success('Background profil berhasil diperbarui!');
+        toast.success('Background profil diperbarui');
       } else {
         toast.error(res.error || 'Gagal memperbarui background profil');
       }
@@ -660,7 +660,7 @@ export const ProfileDashboardSection: React.FC<
         toast.error(res.error || 'Gagal menyimpan profil');
         return;
       }
-      toast.success('Profil & gambar dashboard publik berhasil disimpan!');
+      toast.success('Profil disimpan');
       setSavedProfile(null);
       setIsEditing(false);
     } finally {

@@ -695,7 +695,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
     setExportingPng(true);
     try {
       await exportWrappedCardPng(summary, cardTheme, exportFormat);
-      toast.success('Kartu Philia Wrapped berhasil diunduh!');
+      toast.success('Kartu Wrapped diunduh');
     } catch {
       toast.error('Gagal mengekspor gambar PNG');
     } finally {
@@ -707,7 +707,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
     try {
       await navigator.clipboard.writeText(buildWrappedShareText(summary));
       setCopiedSummary(true);
-      toast.success('Ringkasan Philia Wrapped disalin ke clipboard!');
+      toast.success('Ringkasan disalin');
       window.setTimeout(() => setCopiedSummary(false), 2200);
     } catch {
       toast.error('Tidak bisa mengakses clipboard');

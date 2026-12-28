@@ -734,16 +734,25 @@ async function listCachedVideos(req: Request, langPref: string) {
     duration_sec: number;
     is_auto: boolean;
   };
-  const [res1, res2] = await Promise.all([
-    fetch(`${base}&limit=1000&offset=0`, { headers }),
-    fetch(`${base}&limit=1000&offset=1000`, { headers }),
-  ]);
-  if (!res1.ok) {
-    return json(req, { ok: false, error: `Cache HTTP ${res1.status}` }, 502);
+  const rows: CachedRow[] = [];
+  const PAGE_SIZE = 1000;
+  const MAX_PAGES = 10;
+  for (let page = 0; page < MAX_PAGES; page += 1) {
+    const offset = page * PAGE_SIZE;
+    const res = await fetch(`${base}&limit=${PAGE_SIZE}&offset=${offset}`, {
+      headers,
+    });
+    if (!res.ok) {
+      if (page === 0) {
+        return json(req, { ok: false, error: `Cache HTTP ${res.status}` }, 502);
+      }
+      break;
+    }
+    const batch = (await res.json()) as CachedRow[];
+    if (!Array.isArray(batch) || batch.length === 0) break;
+    rows.push(...batch);
+    if (batch.length < PAGE_SIZE) break;
   }
-  const rows1 = (await res1.json()) as CachedRow[];
-  const rows2 = res2.ok ? ((await res2.json()) as CachedRow[]) : [];
-  const rows = [...rows1, ...rows2];
   const formatDur = (sec: number) => {
     const s = Math.max(0, Math.round(sec || 0));
     if (!s) return '';

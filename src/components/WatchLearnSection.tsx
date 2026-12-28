@@ -141,6 +141,40 @@ import {
   publishWatchPresence,
 } from '../lib/readerPresenceBridge';
 
+const CATEGORY_KEYWORDS: Record<string, RegExp> = {
+  'JLPT N5–N4': /\b(n5|n4|beginner|pemula|dasar|elementary|easy\s+japanese|slow\s+japanese)\b|初級|初心者|入門|やさしい/i,
+  'JLPT N3–N2': /\b(n3|n2|intermediate|menengah)\b|中級|日常会話/i,
+  'JLPT N1': /\b(n1|advanced|native|atas)\b|上級|ニュース|ラジオ|対談|解説/i,
+  Podcast: /podcast|ラジオ|radio|雑談|talk|会話|listen/i,
+  Berita: /news|nhk|berita|ニュース|経済|時事/i,
+  'Vlog Jepang': /vlog|daily\s+life|routine|tokyo|kyoto|osaka|japan\s+life|travel|日常|旅行|カフェ|料理/i,
+  'Beginner A1–A2': /\b(a1|a2|beginner|easy|slow\s+english|basic)\b/i,
+  'Intermediate B1–B2': /\b(b1|b2|intermediate)\b/i,
+  News: /news|bbc|6\s*minute\s*english|report/i,
+  'Daily Vlog': /vlog|daily\s+life|routine|day\s+in\s+my\s+life/i,
+};
+
+function filterCachedCatalog(
+  items: YouTubeSearchResult[],
+  query: string,
+  categoryLabel?: string
+): YouTubeSearchResult[] {
+  if (!items || items.length === 0) return [];
+  if (categoryLabel) {
+    const kw = CATEGORY_KEYWORDS[categoryLabel];
+    if (kw) {
+      return items.filter((it) => kw.test(`${it.title} ${it.channel}`));
+    }
+  }
+  const q = query.trim().toLowerCase();
+  if (!q) return items;
+  const tokens = q.split(/\s+/).filter(Boolean);
+  return items.filter((it) => {
+    const hay = `${it.title} ${it.channel}`.toLowerCase();
+    return tokens.every((tok) => hay.includes(tok));
+  });
+}
+
 const ytOembedCache = new Map<string, { title: string; author: string }>();
 
 type SideTab = 'transcript' | 'media' | 'vocab' | 'drill';
@@ -1908,7 +1942,7 @@ export const WatchLearnSection: React.FC = () => {
         }
       }
       if (orderedMissing.length === 0) {
-        if (!opts?.silent) toast.success('Semua baris sudah punya Sub Indo!');
+        if (!opts?.silent) toast.success('Sub ID sudah lengkap');
         return;
       }
 
@@ -1994,10 +2028,10 @@ export const WatchLearnSection: React.FC = () => {
           setHistory(upsertWatchHistoryItem(mergedVid));
         }
         if (!opts?.silent && updatedMap.size > 0) {
-          toast.success(`Sub Indo ditambahkan (${updatedMap.size} baris)`);
+          toast.success(`Sub ID ditambahkan · ${updatedMap.size} baris`);
         }
       } catch {
-        if (!opts?.silent) toast.error('Sebagian terjemahan gagal dimuat.');
+        if (!opts?.silent) toast.error('Sebagian terjemahan gagal dimuat');
       } finally {
         setBatchTranslating(false);
       }
@@ -2603,8 +2637,8 @@ export const WatchLearnSection: React.FC = () => {
         const idCount = hydratedCues.filter((c) => Boolean(c.translation)).length;
         toast.success(
           idCount > 0
-            ? `Transkrip (${hydratedCues.length}) & Sub Indo langsung siap!`
-            : `Transkrip dimuat (${hydratedCues.length} baris), Sub Indo sedang disiapkan.`
+            ? `${hydratedCues.length} baris transkrip · Sub ID`
+            : `Transkrip dimuat · ${hydratedCues.length} baris`
         );
       } catch (err) {
         const rawMsg =
@@ -2648,26 +2682,44 @@ export const WatchLearnSection: React.FC = () => {
       else setActiveCategory('');
       setBrowseQueryLabel(opts?.categoryLabel ? '' : q);
       if (opts?.openHome !== false) setBrowseMode(true);
+      const cachedMatches = filterCachedCatalog(
+        cloudCatalogCache[prefs.lang] || [],
+        q,
+        opts?.categoryLabel
+      );
       try {
         const page = await searchYouTubePageViaCompanion(q, prefs.lang);
         const filtered = opts?.categoryLabel
           ? page.items.filter((it) => matchesTargetLanguage(it, prefs.lang))
           : page.items;
-        const finalItems = filtered.length > 0 ? filtered : page.items;
-        setSearchResults(opts?.shuffle ? shuffleArray(finalItems) : finalItems);
+        const remoteItems = filtered.length > 0 ? filtered : page.items;
+        const seen = new Set<string>();
+        const merged: YouTubeSearchResult[] = [];
+        for (const it of [...cachedMatches, ...remoteItems]) {
+          if (!seen.has(it.videoId)) {
+            seen.add(it.videoId);
+            merged.push(it);
+          }
+        }
+        const finalItems = opts?.shuffle ? shuffleArray(merged) : merged;
+        setSearchResults(finalItems);
         setSearchContinuation(page.continuation);
         if (finalItems.length === 0 && !opts?.silent) {
-          toast('Video tidak ditemukan.');
+          toast('Video tidak ditemukan');
         }
       } catch {
-        // Fallback otomatis ke katalog pilihan terverifikasi agar Beranda tetap
-        // penuh & bisa langsung dipakai tanpa Companion lokal maupun login.
-        const curated = CURATED_VIDEOS_BY_LANG[prefs.lang];
-        setSearchResults(opts?.shuffle ? shuffleArray(curated) : curated);
+        // Utamakan hasil filter dari katalog Siap Instan (1000+ video cache) bila pencarian live gagal.
+        const fallback =
+          cachedMatches.length > 0
+            ? cachedMatches
+            : cloudCatalogCache[prefs.lang] && cloudCatalogCache[prefs.lang]!.length > 0
+              ? cloudCatalogCache[prefs.lang]!
+              : CURATED_VIDEOS_BY_LANG[prefs.lang];
+        setSearchResults(opts?.shuffle ? shuffleArray(fallback) : fallback);
         setSearchContinuation(null);
         setBrowseError(null);
-        if (!opts?.silent) {
-          toast('Menampilkan katalog pilihan (Companion lokal tidak terdeteksi).');
+        if (!opts?.silent && cachedMatches.length === 0) {
+          toast('Menampilkan katalog Siap Instan');
         }
       } finally {
         setSearching(false);
@@ -3029,7 +3081,7 @@ export const WatchLearnSection: React.FC = () => {
     try {
       const token = await requestYouTubeAccessTokenPopup();
       setYtToken(token);
-      toast.success('YouTube terhubung! Akun Philia kamu tetap sama.');
+      toast.success('YouTube terhubung');
     } catch (err) {
       const msg =
         err instanceof Error
@@ -3080,7 +3132,7 @@ export const WatchLearnSection: React.FC = () => {
       const subs = await fetchMyYouTubeSubscriptions(ytToken);
       setYtSubs(subs);
       if (subs.length > 0) {
-        toast.success(`${subs.length} channel dimuat dari YouTube!`);
+        toast.success(`${subs.length} channel dimuat`);
       } else {
         toast('Tidak ditemukan subscription di akun YouTube ini.');
       }
@@ -6308,7 +6360,7 @@ export const WatchLearnSection: React.FC = () => {
                           }
                           setGroqApiKey(txt);
                           saveGroqApiKey(txt);
-                          toast.success('Key Groq berhasil ditempel & disimpan!');
+                          toast.success('Key Groq disimpan');
                         } catch {
                           toast.error('Gagal membaca clipboard. Tempel manual ke kotak.');
                         }

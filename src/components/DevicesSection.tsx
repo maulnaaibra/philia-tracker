@@ -309,7 +309,7 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
       selectedDecks: jpDecks,
       selectedDeck: jpDecks.length === 1 ? jpDecks[0] : 'all',
     });
-    toast.success(`${jpDecks.length} deck bahasa Jepang dipilih!`);
+    toast.success(`${jpDecks.length} deck Jepang dipilih`);
   };
 
   const handleSelectAllDecks = () => {
@@ -365,7 +365,7 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
     await installPrompt.prompt();
     const res = await installPrompt.userChoice;
     if (res.outcome === 'accepted') {
-      toast.success('Philia Tracker diinstall ke perangkatmu!');
+      toast.success('Aplikasi terpasang');
       setInstallPrompt(null);
     }
   };

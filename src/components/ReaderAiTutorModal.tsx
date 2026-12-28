@@ -1876,7 +1876,7 @@ export const ReaderAiTutorModal: React.FC<ReaderAiTutorModalProps> = ({
     try {
       void navigator.clipboard?.writeText(text);
       setCopiedId(id);
-      toast.success('Disalin ke clipboard!');
+      toast.success('Disalin');
       window.setTimeout(() => {
         setCopiedId((prev) => (prev === id ? null : prev));
       }, 1500);

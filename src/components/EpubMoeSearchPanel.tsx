@@ -109,7 +109,7 @@ export const EpubMoeSearchPanel: React.FC<EpubMoeSearchPanelProps> = ({
   const handleCopyQuery = async () => {
     const ok = await copyTextToClipboard(query.trim() || initialQuery);
     if (ok) {
-      toast.success('Judul disalin!');
+      toast.success('Judul disalin');
     } else {
       toast.error('Gagal menyalin judul.');
     }
@@ -220,7 +220,7 @@ export const EpubMoeSearchPanel: React.FC<EpubMoeSearchPanelProps> = ({
               onClick={async () => {
                 await copyTextToClipboard(query.trim() || initialQuery);
                 window.open('https://epub.moe/', '_blank', 'noopener,noreferrer');
-                toast.success('Judul disalin — tempel di kolom cari Epub.moe lalu unggah file .EPUB ke Philia Reader!');
+                toast.success('Judul disalin');
               }}
               className="px-3 py-1.5 rounded-lg bg-white text-slate-950 hover:bg-slate-200 text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer"
             >

@@ -137,7 +137,7 @@ export const AstraConnectModal: React.FC<AstraConnectModalProps> = ({
         toast.error(res.error || 'Gagal menyimpan koneksi astraJLPT.');
         return;
       }
-      toast.success('Koneksi Discord & skor astraJLPT tersimpan!');
+      toast.success('Koneksi astraJLPT disimpan');
       onClose();
     } finally {
       setSaving(false);
