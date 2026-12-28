@@ -20,7 +20,6 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { LinkedAccountsSection } from '../components/LinkedAccountsSection';
 import { JejakSettingsSection } from '../components/JejakSettingsSection';
-import { DiscordPresenceControls } from '../components/DiscordPresenceControls';
 import { AnkiAddonCard } from '../components/AnkiAddonCard';
 import { LANGUAGES, useI18n, type Language } from '../lib/i18n';
 import type { ImmersionLog } from '../types';
@@ -431,12 +430,7 @@ export const SettingsPage: React.FC = () => {
           </section>
         )}
 
-        {/* 5b. Discord Rich Presence (Philia Reader — Tanpa Token) */}
-        <section className="db-settings-section">
-          <DiscordPresenceControls />
-        </section>
-
-        {/* 5c. Philia Tracker Anki Add-on (Auto-Update & Sync Token) */}
+        {/* 5b. Anki & Discord */}
         <section className="db-settings-section">
           <AnkiAddonCard />
         </section>

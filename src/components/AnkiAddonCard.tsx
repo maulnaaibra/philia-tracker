@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   Check,
+  ChevronDown,
+  ChevronUp,
   Copy,
   Download,
   KeyRound,
@@ -8,14 +10,14 @@ import {
   Trash2,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import {
+  probeDiscordCompanion,
+  resetDiscordPresenceTimer,
+  saveDiscordPresencePrefs,
+  subscribeDiscordPresenceState,
+  type DiscordPresenceRuntimeState,
+} from '../lib/readerPresenceBridge';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
-
-interface LatestAddonManifest {
-  version: string;
-  changelog?: string;
-  download_url?: string;
-  updated_at?: string;
-}
 
 interface PairedDeviceRow {
   id: string;
@@ -32,29 +34,18 @@ export const AnkiAddonCard: React.FC<AnkiAddonCardProps> = ({
   compact = false,
 }) => {
   const baseUrl = import.meta.env.BASE_URL;
-  const downloadHref = `${baseUrl}anki-addon/philia-tracker.ankiaddon`;
+  const addonDownloadHref = `${baseUrl}anki-addon/philia-tracker.ankiaddon`;
+  const windowsDownloadHref = `${baseUrl}downloads/Philia-Discord-Companion.exe`;
 
-  const [manifest, setManifest] = useState<LatestAddonManifest | null>(null);
+  const [rpcState, setRpcState] = useState<DiscordPresenceRuntimeState | null>(
+    null
+  );
   const [devices, setDevices] = useState<PairedDeviceRow[]>([]);
   const [loadingDevices, setLoadingDevices] = useState(false);
   const [creatingToken, setCreatingToken] = useState(false);
   const [generatedToken, setGeneratedToken] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-
-  const loadManifest = useCallback(async () => {
-    try {
-      const res = await fetch(`${baseUrl}anki-addon/latest.json`, {
-        cache: 'no-store',
-      });
-      if (!res.ok) return;
-      const data = (await res.json()) as LatestAddonManifest;
-      if (data && typeof data.version === 'string') {
-        setManifest(data);
-      }
-    } catch {
-      // optional metadata
-    }
-  }, [baseUrl]);
+  const [showGuide, setShowGuide] = useState(false);
 
   const loadDevices = useCallback(async () => {
     if (!isSupabaseConfigured) return;
@@ -81,9 +72,57 @@ export const AnkiAddonCard: React.FC<AnkiAddonCardProps> = ({
   }, []);
 
   useEffect(() => {
-    void loadManifest();
+    const unsub = subscribeDiscordPresenceState((next) => setRpcState(next));
+    void probeDiscordCompanion(false);
     void loadDevices();
-  }, [loadManifest, loadDevices]);
+    return unsub;
+  }, [loadDevices]);
+
+  const isEnabled = rpcState?.prefs.enabled ?? true;
+  const isPrivacy = rpcState?.prefs.privacyMode ?? false;
+  const isChecking = rpcState?.status === 'checking';
+  const isActive = Boolean(rpcState?.prefs.enabled && rpcState?.status === 'ready');
+
+  const statusTitle =
+    rpcState?.status === 'discord_not_running'
+      ? 'Discord belum terbuka'
+      : rpcState?.status === 'blocked'
+        ? 'Akses jaringan lokal diblokir browser'
+        : rpcState?.status === 'error'
+          ? 'Gagal terhubung ke Discord'
+          : isActive
+            ? 'Aktif'
+            : 'Nonaktif';
+
+  const handleProbe = async () => {
+    const res = await probeDiscordCompanion(true);
+    if (res.status === 'ready') {
+      toast.success('Terhubung ke Discord');
+    } else if (res.status === 'discord_not_running') {
+      toast('Discord belum terbuka');
+    } else if (res.status === 'blocked') {
+      toast.error('Izinkan akses jaringan lokal di browser');
+    } else if (res.status === 'not_detected') {
+      toast('Add-on belum terdeteksi');
+    }
+  };
+
+  const handleToggleEnabled = () => {
+    const next = !isEnabled;
+    saveDiscordPresencePrefs({ enabled: next });
+    toast.success(next ? 'Status Discord aktif' : 'Status Discord nonaktif');
+  };
+
+  const handleTogglePrivacy = () => {
+    const next = !isPrivacy;
+    saveDiscordPresencePrefs({ privacyMode: next });
+    toast.success(next ? 'Mode Privasi aktif' : 'Mode Privasi nonaktif');
+  };
+
+  const handleResetTimer = () => {
+    resetDiscordPresenceTimer();
+    toast.success('Timer direset');
+  };
 
   const handleCreateToken = async () => {
     if (!isSupabaseConfigured) {
@@ -102,7 +141,7 @@ export const AnkiAddonCard: React.FC<AnkiAddonCardProps> = ({
       }
       setGeneratedToken(payload.token);
       setCopied(false);
-      toast.success('Sync Token dibuat. Salin & tempel di Anki Add-on.');
+      toast.success('Sync Token dibuat');
       void loadDevices();
     } catch (err) {
       toast.error(
@@ -118,10 +157,10 @@ export const AnkiAddonCard: React.FC<AnkiAddonCardProps> = ({
     try {
       await navigator.clipboard.writeText(generatedToken);
       setCopied(true);
-      toast.success('Sync Token disalin');
+      toast.success('Token disalin');
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
-      toast.error('Gagal menyalin otomatis. Pilih dan salin token secara manual.');
+      toast.error('Gagal menyalin otomatis.');
     }
   };
 
@@ -133,75 +172,184 @@ export const AnkiAddonCard: React.FC<AnkiAddonCardProps> = ({
         .eq('id', id);
       if (error) throw error;
       setDevices((prev) => prev.filter((d) => d.id !== id));
-      toast.success('Token perangkat dicabut.');
+      toast.success('Token dicabut');
     } catch {
-      toast.error('Gagal mencabut token perangkat.');
+      toast.error('Gagal mencabut token.');
     }
   };
 
   return (
-    <div className={compact ? 'space-y-3' : 'space-y-4'}>
-      <div className="space-y-1">
-        <div className="flex items-center gap-2 flex-wrap">
-          <h3 className="db-section-title">Philia Tracker Anki Add-on</h3>
-          {manifest?.version && (
-            <span className="db-faint font-mono">v{manifest.version}</span>
-          )}
-          <span className="inline-flex items-center gap-1.5 db-muted">
-            <span className="db-status-dot" data-state="ok" />
-            <span>Auto-Update</span>
-          </span>
+    <div className={compact ? 'space-y-4' : 'space-y-5'}>
+      {/* Header */}
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <h2 className="db-section-title">Anki &amp; Discord</h2>
+
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <span
+              className="inline-flex items-center gap-1.5 text-xs"
+              style={{ color: isActive ? 'var(--db-ink)' : 'var(--db-ink-muted)' }}
+              title={statusTitle}
+            >
+              <span
+                className="db-status-dot"
+                data-state={isActive ? 'ok' : undefined}
+                style={
+                  isActive
+                    ? undefined
+                    : { backgroundColor: 'var(--db-ink-faint)' }
+                }
+              />
+              <span>{isActive ? 'Aktif' : 'Nonaktif'}</span>
+            </span>
+
+            {isActive && (
+              <button
+                type="button"
+                onClick={handleResetTimer}
+                className="text-xs underline underline-offset-2 transition hover:opacity-80 cursor-pointer"
+                style={{ color: 'var(--db-ink-muted)' }}
+              >
+                Reset Timer
+              </button>
+            )}
+
+            <button
+              type="button"
+              disabled={isChecking || !isEnabled}
+              onClick={() => void handleProbe()}
+              aria-label="Cek status"
+              title="Cek status"
+              className="p-1.5 rounded-[6px] transition hover:opacity-80 disabled:opacity-40 cursor-pointer"
+              style={{
+                color: 'var(--db-ink-muted)',
+                backgroundColor: 'var(--db-surface-subtle)',
+                border: '1px solid var(--db-border)',
+              }}
+            >
+              <RefreshCw
+                className={`w-3.5 h-3.5 ${isChecking ? 'animate-spin' : ''}`}
+                strokeWidth={1.5}
+              />
+            </button>
+          </div>
         </div>
+
         <p className="db-muted leading-relaxed">
-          Satu add-on all-in-one: sinkronkan review harian, kartu baru, durasi
-          belajar, dan streak Anki ke leaderboard, jalankan Discord Rich Presence
-          dual-app (<strong style={{ color: 'var(--db-ink)' }}>Philia Reader</strong> ↔{' '}
-          <strong style={{ color: 'var(--db-ink)' }}>Philia Tracker</strong>), plus
-          Auto-Update otomatis langsung dari dalam Anki.
+          Sinkronkan statistik Anki dan tampilkan aktivitas belajarmu di Discord.
         </p>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
+      {/* Minimalist Toggles */}
+      <div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={isEnabled}
+          onClick={handleToggleEnabled}
+          className="w-full py-3 flex items-center justify-between gap-4 text-left cursor-pointer"
+          style={{
+            borderTop: '1px solid var(--db-border)',
+            borderBottom: '1px solid var(--db-border)',
+          }}
+        >
+          <span className="min-w-0">
+            <span
+              className="block text-sm font-medium"
+              style={{ color: 'var(--db-ink)' }}
+            >
+              Status Discord
+            </span>
+            <span className="block db-muted mt-0.5">
+              Tampilkan novel, video, dan sesi belajar
+            </span>
+          </span>
+          <span
+            className="db-switch"
+            data-checked={isEnabled ? 'true' : 'false'}
+            aria-hidden="true"
+          >
+            <span className="db-switch-thumb" />
+          </span>
+        </button>
+
+        <button
+          type="button"
+          role="switch"
+          aria-checked={isPrivacy}
+          onClick={handleTogglePrivacy}
+          className="w-full py-3 flex items-center justify-between gap-4 text-left cursor-pointer"
+          style={{ borderBottom: '1px solid var(--db-border)' }}
+        >
+          <span className="min-w-0">
+            <span
+              className="block text-sm font-medium"
+              style={{ color: 'var(--db-ink)' }}
+            >
+              Mode Privasi
+            </span>
+            <span className="block db-muted mt-0.5">
+              Sembunyikan judul dan cover
+            </span>
+          </span>
+          <span
+            className="db-switch"
+            data-checked={isPrivacy ? 'true' : 'false'}
+            aria-hidden="true"
+          >
+            <span className="db-switch-thumb" />
+          </span>
+        </button>
+      </div>
+
+      {/* Primary + Secondary Actions */}
+      <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2">
         <a
-          href={downloadHref}
+          href={addonDownloadHref}
           download="philia-tracker.ankiaddon"
-          className="db-btn-primary"
+          className="db-btn-primary justify-center"
         >
           <Download className="w-3.5 h-3.5" strokeWidth={1.5} />
-          <span>Download Anki Add-on (.ankiaddon)</span>
+          <span>Unduh Add-on Anki</span>
         </a>
 
         <button
           type="button"
           onClick={() => void handleCreateToken()}
           disabled={creatingToken}
-          className="db-btn-secondary"
+          className="db-btn-secondary justify-center"
         >
           {creatingToken ? (
             <RefreshCw className="w-3.5 h-3.5 animate-spin" strokeWidth={1.5} />
           ) : (
             <KeyRound className="w-3.5 h-3.5" strokeWidth={1.5} />
           )}
-          <span>Buat Sync Token Baru</span>
+          <span>Buat Sync Token</span>
         </button>
       </div>
 
       {generatedToken && (
-        <div className="db-note-bar space-y-2" data-tone="ok">
-          <div className="text-xs font-medium">
-            Simpan token ini sekarang (hanya ditampilkan sekali):
+        <div
+          className="rounded-[8px] p-3 space-y-2"
+          style={{
+            backgroundColor: 'var(--db-surface-subtle)',
+            border: '1px solid var(--db-border)',
+          }}
+        >
+          <div className="text-xs font-medium" style={{ color: 'var(--db-ink)' }}>
+            Salin token ini sekarang (hanya tampil sekali)
           </div>
           <div className="flex items-center gap-2 flex-wrap">
-            <code
-              className="flex-1 min-w-[200px] px-2.5 py-1.5 rounded-[6px] font-mono text-[11px] break-all select-all"
+            <span
+              className="flex-1 min-w-[180px] px-2.5 py-1.5 rounded-[6px] text-xs break-all select-all"
               style={{
-                backgroundColor: 'var(--db-surface-subtle)',
+                backgroundColor: 'var(--db-bg)',
                 border: '1px solid var(--db-border)',
                 color: 'var(--db-ink)',
               }}
             >
               {generatedToken}
-            </code>
+            </span>
             <button
               type="button"
               onClick={() => void handleCopyToken()}
@@ -218,40 +366,18 @@ export const AnkiAddonCard: React.FC<AnkiAddonCardProps> = ({
         </div>
       )}
 
-      <ol className="list-decimal pl-4 space-y-1 text-xs db-muted leading-relaxed">
-        <li>
-          Unduh <code className="font-mono">philia-tracker.ankiaddon</code> lalu
-          klik dua kali (atau di Anki:{' '}
-          <strong style={{ color: 'var(--db-ink)' }}>
-            Tools → Add-ons → Install from file…
-          </strong>
-          ), kemudian restart Anki.
-        </li>
-        <li>
-          Klik <strong style={{ color: 'var(--db-ink)' }}>Buat Sync Token Baru</strong>{' '}
-          lalu salin tokennya.
-        </li>
-        <li>
-          Di Anki, buka{' '}
-          <strong style={{ color: 'var(--db-ink)' }}>
-            Tools → Philia Tracker → Pengaturan &amp; Token…
-          </strong>
-          , tempel token, lalu klik{' '}
-          <strong style={{ color: 'var(--db-ink)' }}>Simpan &amp; Sync Sekarang</strong>.
-        </li>
-      </ol>
-
+      {/* Active tokens */}
       {devices.length > 0 && (
-        <div className="space-y-1.5 pt-1">
+        <div className="space-y-2">
           <div className="flex items-center justify-between">
-            <span className="db-label">Token Anki Aktif</span>
+            <span className="db-label">Token aktif</span>
             <button
               type="button"
               onClick={() => void loadDevices()}
               disabled={loadingDevices}
               className="db-btn-text text-xs"
             >
-              Refresh
+              Segarkan
             </button>
           </div>
           <div className="space-y-1.5">
@@ -265,12 +391,15 @@ export const AnkiAddonCard: React.FC<AnkiAddonCardProps> = ({
                 }}
               >
                 <div className="min-w-0">
-                  <div className="font-medium truncate" style={{ color: 'var(--db-ink)' }}>
+                  <div
+                    className="font-medium truncate"
+                    style={{ color: 'var(--db-ink)' }}
+                  >
                     {dev.name}
                   </div>
                   <div className="db-faint">
                     {dev.last_seen_at
-                      ? `Sync terakhir: ${new Date(dev.last_seen_at).toLocaleString('id-ID')}`
+                      ? `Terakhir sync: ${new Date(dev.last_seen_at).toLocaleString('id-ID')}`
                       : 'Belum pernah sync'}
                   </div>
                 </div>
@@ -280,6 +409,7 @@ export const AnkiAddonCard: React.FC<AnkiAddonCardProps> = ({
                   className="db-btn-text shrink-0"
                   style={{ color: 'var(--db-danger)' }}
                   title="Cabut token"
+                  aria-label="Cabut token"
                 >
                   <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />
                 </button>
@@ -288,6 +418,47 @@ export const AnkiAddonCard: React.FC<AnkiAddonCardProps> = ({
           </div>
         </div>
       )}
+
+      {/* Collapsible Setup Guide (closed by default) */}
+      <div
+        className="pt-3 space-y-2.5"
+        style={{ borderTop: '1px solid var(--db-border)' }}
+      >
+        <button
+          type="button"
+          onClick={() => setShowGuide((v) => !v)}
+          aria-expanded={showGuide}
+          className="w-full flex items-center justify-between gap-2 text-xs font-medium cursor-pointer"
+          style={{ color: 'var(--db-ink-muted)' }}
+        >
+          <span>Cara pasang</span>
+          {showGuide ? (
+            <ChevronUp className="w-3.5 h-3.5" strokeWidth={1.5} />
+          ) : (
+            <ChevronDown className="w-3.5 h-3.5" strokeWidth={1.5} />
+          )}
+        </button>
+
+        {showGuide && (
+          <ol className="list-decimal pl-4 space-y-1.5 text-xs db-muted leading-relaxed">
+            <li>Unduh dan buka file add-on, lalu restart Anki.</li>
+            <li>Klik Buat Sync Token lalu salin kodenya.</li>
+            <li>Buka Tools → Philia Tracker di Anki, lalu tempel tokennya.</li>
+          </ol>
+        )}
+
+        <p className="text-xs db-faint">
+          Tidak pakai Anki?{' '}
+          <a
+            href={windowsDownloadHref}
+            download="Philia-Discord-Companion.exe"
+            className="underline underline-offset-2 transition hover:opacity-80"
+            style={{ color: 'var(--db-ink-muted)' }}
+          >
+            Unduh versi Windows
+          </a>
+        </p>
+      </div>
     </div>
   );
 };
