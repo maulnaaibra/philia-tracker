@@ -16,13 +16,17 @@ export interface FeedPost {
   username: string;
   avatarUrl: string | null;
   avatarFrame: string | null;
+  title: string | null;
   body: string;
   mediaUrl: string;
-  mediaType: 'image' | 'video';
+  mediaType: 'image' | 'video' | 'none';
   contextTitle: string | null;
   contextCategory: string | null;
   contextMinutes: number | null;
   createdAt: string;
+  lastActivityAt: string;
+  lastReplyAuthor: string | null;
+  lastReplyBody: string | null;
   likeCount: number;
   likedByMe: boolean;
   replyCount: number;
@@ -31,13 +35,17 @@ export interface FeedPost {
 interface FeedPostRow {
   id: string;
   user_id: string;
+  title?: string | null;
   body: string | null;
-  media_url: string;
-  media_type: string;
+  media_url: string | null;
+  media_type: string | null;
   context_title: string | null;
   context_category: string | null;
   context_minutes: number | null;
   created_at: string;
+  last_activity_at?: string | null;
+  last_reply_author?: string | null;
+  last_reply_body?: string | null;
   full_name: string | null;
   username: string | null;
   avatar_url: string | null;
@@ -49,6 +57,17 @@ interface FeedPostRow {
 
 function mapRow(row: FeedPostRow): FeedPost {
   const name = row.full_name?.trim() || row.username?.trim() || 'Pelajar Immersion';
+  const mediaUrl = (row.media_url ?? '').trim();
+  const rawType = row.media_type;
+  const mediaType: 'image' | 'video' | 'none' =
+    !mediaUrl
+      ? 'none'
+      : rawType === 'video'
+        ? 'video'
+        : rawType === 'image'
+          ? 'image'
+          : 'none';
+  const cleanTitle = row.title?.trim() || null;
   return {
     id: row.id,
     userId: row.user_id,
@@ -56,9 +75,10 @@ function mapRow(row: FeedPostRow): FeedPost {
     username: row.username?.trim() || '',
     avatarUrl: sanitizeSafeImageUrl(row.avatar_url),
     avatarFrame: normalizeAvatarFrame(row.avatar_frame),
+    title: cleanTitle,
     body: (row.body ?? '').trim(),
-    mediaUrl: row.media_url,
-    mediaType: row.media_type === 'video' ? 'video' : 'image',
+    mediaUrl,
+    mediaType,
     contextTitle: row.context_title,
     contextCategory: row.context_category,
     contextMinutes:
@@ -66,10 +86,135 @@ function mapRow(row: FeedPostRow): FeedPost {
         ? null
         : Number(row.context_minutes),
     createdAt: row.created_at,
+    lastActivityAt: row.last_activity_at || row.created_at,
+    lastReplyAuthor: row.last_reply_author?.trim() || null,
+    lastReplyBody: row.last_reply_body?.trim() || null,
     likeCount: Math.max(0, Number(row.like_count) || 0),
     likedByMe: Boolean(row.liked_by_me),
     replyCount: Math.max(0, Number(row.reply_count) || 0),
   };
+}
+
+/** Judul thread rapi: pakai kolom title jika ada, atau turunkan dari baris/kalimat pertama. */
+export function deriveThreadTitle(
+  post: Pick<FeedPost, 'title' | 'body' | 'contextTitle'>
+): string {
+  const explicit = post.title?.trim();
+  if (explicit) return explicit;
+  const firstLine = post.body
+    .split('\n')
+    .map((line) => line.trim())
+    .find(Boolean);
+  if (firstLine) {
+    const clean = firstLine.replace(/\s+/g, ' ');
+    if (clean.length <= 72) return clean;
+    const sentenceEnd = clean.slice(0, 76).search(/[.!?](\s|$)/);
+    if (sentenceEnd >= 18) return clean.slice(0, sentenceEnd + 1);
+    const cut = clean.slice(0, 72);
+    const lastSpace = cut.lastIndexOf(' ');
+    return `${(lastSpace > 30 ? cut.slice(0, lastSpace) : cut).trim()}…`;
+  }
+  return post.contextTitle?.trim() || 'Jejak immersion';
+}
+
+/** Cuplikan pesan terakhir untuk baris daftar thread ala Discord Forum. */
+export function getThreadPreview(post: FeedPost): {
+  author: string;
+  text: string;
+} {
+  if (post.lastReplyAuthor && post.lastReplyBody) {
+    return {
+      author: post.lastReplyAuthor,
+      text: post.lastReplyBody.replace(/\s+/g, ' '),
+    };
+  }
+  const cleanBody = post.body.replace(/\s+/g, ' ').trim();
+  if (cleanBody) {
+    return {
+      author: post.userName,
+      text: cleanBody,
+    };
+  }
+  if (post.contextTitle) {
+    return {
+      author: post.userName,
+      text: `Sesi: ${post.contextTitle}${post.contextMinutes ? ` (${post.contextMinutes} mnt)` : ''}`,
+    };
+  }
+  if (post.mediaType === 'video') {
+    return { author: post.userName, text: 'Mengirim video' };
+  }
+  if (post.mediaType === 'image') {
+    return { author: post.userName, text: 'Mengirim gambar' };
+  }
+  return { author: post.userName, text: 'Memulai thread baru' };
+}
+
+export function isSameCalendarDay(aIso: string, bIso: string): boolean {
+  const a = new Date(aIso);
+  const b = new Date(bIso);
+  if (!Number.isFinite(a.getTime()) || !Number.isFinite(b.getTime())) {
+    return false;
+  }
+  return (
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate()
+  );
+}
+
+/** Timestamp ringkas ala Discord: "Hari ini 13:27", "Kemarin 13:27", atau "03/12/2026 13:27". */
+export function formatDiscordTimestamp(iso: string): string {
+  const date = new Date(iso);
+  if (!Number.isFinite(date.getTime())) return '';
+  const time = date
+    .toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
+    .replace(/\./g, ':');
+  const now = new Date();
+  if (isSameCalendarDay(iso, now.toISOString())) {
+    return `Hari ini ${time}`;
+  }
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (isSameCalendarDay(iso, yesterday.toISOString())) {
+    return `Kemarin ${time}`;
+  }
+  const dd = String(date.getDate()).padStart(2, '0');
+  const mm = String(date.getMonth() + 1).padStart(2, '0');
+  return `${dd}/${mm}/${date.getFullYear()} ${time}`;
+}
+
+export function formatDiscordTimeOnly(iso: string): string {
+  const date = new Date(iso);
+  if (!Number.isFinite(date.getTime())) return '';
+  return date
+    .toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
+    .replace(/\./g, ':');
+}
+
+/** Pembatas tanggal ala Discord: "27 Desember 2026". */
+export function formatDiscordDateDivider(iso: string): string {
+  const date = new Date(iso);
+  if (!Number.isFinite(date.getTime())) return '';
+  return date.toLocaleDateString('id-ID', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+}
+
+/** Kelompokkan balasan beruntun dari user yang sama dalam < 5 menit. */
+export function isCompactReplyGroup(
+  prev: FeedReply | undefined,
+  curr: FeedReply
+): boolean {
+  if (!prev) return false;
+  if (curr.replyToId) return false;
+  if (prev.userId !== curr.userId) return false;
+  if (!isSameCalendarDay(prev.createdAt, curr.createdAt)) return false;
+  const diff =
+    new Date(curr.createdAt).getTime() - new Date(prev.createdAt).getTime();
+  return diff >= 0 && diff < 5 * 60 * 1000;
 }
 
 export function formatFeedTime(iso: string): string {
@@ -223,10 +368,11 @@ async function uploadMediaFile(
 
 export interface CreateFeedPostInput {
   userId: string;
+  title: string;
   body?: string;
-  mediaUrl: string;
-  mediaPath: string;
-  mediaType: 'image' | 'video';
+  mediaUrl?: string;
+  mediaPath?: string | null;
+  mediaType?: 'image' | 'video' | 'none';
   context?: {
     logId?: string | null;
     title?: string | null;
@@ -238,14 +384,24 @@ export interface CreateFeedPostInput {
 export async function createFeedPost(
   input: CreateFeedPostInput
 ): Promise<FeedPost | null> {
+  const cleanTitle = input.title.trim().slice(0, 160);
+  if (!cleanTitle) {
+    throw new Error('Judul thread wajib diisi.');
+  }
+  const hasMedia = Boolean(input.mediaUrl && input.mediaUrl.trim());
   const { data, error } = await supabase
     .from('feed_posts')
     .insert({
       user_id: input.userId,
-      body: (input.body ?? '').slice(0, 2000),
-      media_url: input.mediaUrl,
-      media_path: input.mediaPath,
-      media_type: input.mediaType,
+      title: cleanTitle,
+      body: (input.body ?? '').trim().slice(0, 2000),
+      media_url: hasMedia ? input.mediaUrl!.trim() : '',
+      media_path: hasMedia ? (input.mediaPath ?? null) : null,
+      media_type: hasMedia
+        ? input.mediaType === 'video'
+          ? 'video'
+          : 'image'
+        : 'none',
       log_id: input.context?.logId ?? null,
       context_title: input.context?.title?.slice(0, 300) ?? null,
       context_category: input.context?.category?.slice(0, 64) ?? null,
@@ -254,7 +410,7 @@ export async function createFeedPost(
     .select('id')
     .single();
   if (error) throw error;
-  const rows = await fetchUserFeedPosts(input.userId, 1);
+  const rows = await fetchUserFeedPosts(input.userId, 5);
   return rows.find((row) => row.id === data?.id) ?? rows[0] ?? null;
 }
 
@@ -264,11 +420,14 @@ export async function deleteFeedPost(post: FeedPost): Promise<void> {
     .delete()
     .eq('id', post.id);
   if (error) throw error;
+  if (!post.mediaUrl) return;
   const marker = `/storage/v1/object/public/${FEED_MEDIA_BUCKET}/`;
   const idx = post.mediaUrl.indexOf(marker);
   if (idx >= 0) {
     const path = decodeURIComponent(post.mediaUrl.slice(idx + marker.length));
-    await supabase.storage.from(FEED_MEDIA_BUCKET).remove([path]);
+    if (path) {
+      await supabase.storage.from(FEED_MEDIA_BUCKET).remove([path]);
+    }
   }
 }
 
@@ -486,17 +645,62 @@ export async function deleteFeedReply(reply: FeedReply): Promise<void> {
   }
 }
 
+/** Edit judul / teks thread (hanya pemilik, dijaga RLS). */
+export async function updateFeedPost(
+  postId: string,
+  patch: { title?: string | null; body?: string }
+): Promise<void> {
+  const payload: { title?: string | null; body?: string } = {};
+  if (patch.title !== undefined) {
+    const cleanTitle = patch.title ? patch.title.trim().slice(0, 160) : null;
+    payload.title = cleanTitle || null;
+  }
+  if (patch.body !== undefined) {
+    payload.body = patch.body.trim().slice(0, 2000);
+  }
+  if (Object.keys(payload).length === 0) return;
+  const { error } = await supabase
+    .from('feed_posts')
+    .update(payload)
+    .eq('id', postId);
+  if (error) throw error;
+}
+
 /** Edit teks jejak (hanya pemilik, dijaga RLS). */
 export async function updateFeedPostBody(
   postId: string,
   body: string
 ): Promise<void> {
-  const clean = body.trim().slice(0, 2000);
-  const { error } = await supabase
-    .from('feed_posts')
-    .update({ body: clean })
-    .eq('id', postId);
-  if (error) throw error;
+  return updateFeedPost(postId, { body });
+}
+
+/** Subscribe perubahan realtime pada tabel forum (thread, balasan, reaksi). */
+export function subscribeFeedRealtime(
+  onChange: (table: 'feed_posts' | 'feed_post_replies' | 'feed_post_reactions') => void
+): () => void {
+  const channelName = `philia-feed-${Math.random().toString(36).slice(2, 9)}`;
+  const channel = supabase
+    .channel(channelName)
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'feed_posts' },
+      () => onChange('feed_posts')
+    )
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'feed_post_replies' },
+      () => onChange('feed_post_replies')
+    )
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'feed_post_reactions' },
+      () => onChange('feed_post_reactions')
+    )
+    .subscribe();
+
+  return () => {
+    void supabase.removeChannel(channel);
+  };
 }
 
 /** Edit teks balasan (hanya pemilik, dijaga RLS). */

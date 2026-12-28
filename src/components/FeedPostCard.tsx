@@ -4,12 +4,17 @@ import {
   BookOpen,
   Clock,
   Heart,
+  ImageOff,
   Plus,
   Trash2,
   X,
 } from 'lucide-react';
 import type { FeedPost, FeedReactionChip } from '../lib/feedPosts';
-import { formatFeedDateTime, formatFeedTime } from '../lib/feedPosts';
+import {
+  deriveThreadTitle,
+  formatFeedDateTime,
+  formatFeedTime,
+} from '../lib/feedPosts';
 import { EmojiPicker } from './EmojiPicker';
 import { getCategoryMeta } from '../types';
 import { UserAvatar } from './UserAvatar';
@@ -29,6 +34,25 @@ const MediaBlock: React.FC<{
   onClick?: () => void;
   compact?: boolean;
 }> = ({ post, onClick, compact }) => {
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [post.mediaUrl]);
+
+  if (!post.mediaUrl || post.mediaType === 'none') {
+    return null;
+  }
+
+  if (failed) {
+    return (
+      <div className="w-full rounded-xl border border-[var(--db-border)] bg-[var(--db-surface-subtle)] px-4 py-6 flex items-center justify-center gap-2 text-xs text-[var(--db-ink-muted)]">
+        <ImageOff className="w-4 h-4 shrink-0" />
+        <span>Media tidak tersedia</span>
+      </div>
+    );
+  }
+
   if (post.mediaType === 'video') {
     return (
       <video
@@ -38,19 +62,22 @@ const MediaBlock: React.FC<{
         playsInline
         preload="metadata"
         onClick={onClick}
+        onError={() => setFailed(true)}
         className={`w-full rounded-xl bg-black ${
           compact ? 'object-cover cursor-pointer' : 'max-h-[520px]'
         }`}
       />
     );
   }
+
   return (
     <img
       src={post.mediaUrl}
-      alt={post.body || 'Jejak immersion'}
+      alt=""
       loading="lazy"
       onClick={onClick}
-      className={`w-full rounded-xl bg-slate-100 object-cover ${
+      onError={() => setFailed(true)}
+      className={`w-full rounded-xl bg-[var(--db-surface-subtle)] object-cover ${
         compact ? 'cursor-pointer' : 'max-h-[560px] cursor-zoom-in'
       }`}
     />
@@ -67,7 +94,6 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
   onOpenMedia,
 }) => {
   const [pickerOpen, setPickerOpen] = useState(false);
-  // Segarkan label waktu ("baru saja diupload" -> "1 menit lalu") tiap menit.
   const [, setTick] = useState(0);
   useEffect(() => {
     const id = window.setInterval(() => setTick((t) => t + 1), 60_000);
@@ -79,7 +105,7 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
   const isOwn = currentUserId === post.userId;
 
   return (
-    <article className="card-pro p-4 sm:p-5 space-y-3">
+    <article className="rounded-xl border border-[var(--db-border)] bg-[var(--db-surface)] p-4 sm:p-5 space-y-3">
       <header className="flex items-start gap-3">
         <UserAvatar
           name={post.userName}
@@ -90,31 +116,28 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
         />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="font-bold text-sm text-slate-900 truncate">
+            <span className="font-semibold text-sm text-[var(--db-ink)] truncate">
               {post.userName}
             </span>
             {post.username && (
-              <span className="text-[11px] font-mono text-slate-400 truncate">
+              <span className="text-[11px] font-mono text-[var(--db-ink-faint)] truncate">
                 @{post.username}
               </span>
             )}
           </div>
-          <div className="text-[11px] text-slate-500 flex items-center gap-1.5 flex-wrap">
+          <div className="text-[11px] text-[var(--db-ink-muted)] flex items-center gap-1.5 flex-wrap">
             <Clock className="w-3 h-3" />
             <span title={new Date(post.createdAt).toLocaleString('id-ID')}>
               {formatFeedTime(post.createdAt)}
             </span>
-            <span className="text-slate-300">•</span>
-            <span className="font-mono text-[10px] text-slate-400">
+            <span className="text-[var(--db-ink-faint)]">•</span>
+            <span className="font-mono text-[10px] text-[var(--db-ink-faint)]">
               {formatFeedDateTime(post.createdAt)}
             </span>
             {meta && (
               <>
-                <span className="text-slate-300">•</span>
-                <span
-                  className="inline-flex items-center gap-1 font-semibold"
-                  style={{ color: meta.color }}
-                >
+                <span className="text-[var(--db-ink-faint)]">•</span>
+                <span className="inline-flex items-center gap-1 font-medium text-[var(--db-ink-muted)]">
                   <BookOpen className="w-3 h-3" />
                   {meta.shortLabel}
                 </span>
@@ -126,8 +149,8 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
           <button
             type="button"
             onClick={() => onDelete(post)}
-            title="Hapus jejak"
-            className="p-1.5 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50 transition cursor-pointer shrink-0"
+            title="Hapus thread"
+            className="p-1.5 rounded-lg text-[var(--db-ink-faint)] hover:text-red-500 hover:bg-red-500/10 transition cursor-pointer shrink-0"
           >
             <Trash2 className="w-4 h-4" />
           </button>
@@ -135,12 +158,12 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
       </header>
 
       {post.contextTitle && (
-        <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 text-[11px] text-slate-600 max-w-full">
+        <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--db-surface-subtle)] border border-[var(--db-border)] text-[11px] text-[var(--db-ink-muted)] max-w-full">
           <span className="truncate">
-            Sesi: <b className="text-slate-800">{post.contextTitle}</b>
+            Sesi: <b className="text-[var(--db-ink)]">{post.contextTitle}</b>
           </span>
           {post.contextMinutes ? (
-            <span className="text-slate-400 shrink-0">
+            <span className="text-[var(--db-ink-faint)] shrink-0">
               • {post.contextMinutes} mnt
             </span>
           ) : null}
@@ -150,7 +173,7 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
       <MediaBlock post={post} onClick={() => onOpenMedia?.(post)} />
 
       {post.body && (
-        <p className="text-sm text-slate-700 whitespace-pre-wrap break-words leading-relaxed">
+        <p className="text-sm text-[var(--db-ink)] whitespace-pre-wrap break-words leading-relaxed">
           {post.body}
         </p>
       )}
@@ -159,14 +182,16 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
         <button
           type="button"
           onClick={() => onToggleLike?.(post)}
-          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer border ${
             post.likedByMe
-              ? 'bg-rose-50 text-rose-600 border border-rose-200'
-              : 'text-slate-500 hover:text-rose-600 hover:bg-rose-50 border border-transparent'
+              ? 'bg-[var(--db-surface-subtle)] text-[var(--db-ink)] border-[var(--db-ink-faint)]/60'
+              : 'text-[var(--db-ink-muted)] hover:text-[var(--db-ink)] hover:bg-[var(--db-surface-subtle)] border-transparent'
           }`}
         >
           <Heart
-            className={`w-4 h-4 ${post.likedByMe ? 'fill-rose-500 text-rose-500' : ''}`}
+            className={`w-3.5 h-3.5 ${
+              post.likedByMe ? 'fill-[var(--db-ink)] text-[var(--db-ink)]' : ''
+            }`}
           />
           {post.likeCount > 0 ? post.likeCount : 'Suka'}
         </button>
@@ -177,10 +202,10 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
             type="button"
             onClick={() => onReact?.(post, chip.emoji)}
             title={chip.mine ? 'Hapus reaksi' : 'Beri reaksi'}
-            className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-bold transition cursor-pointer border ${
+            className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium transition cursor-pointer border ${
               chip.mine
-                ? 'bg-rose-50 text-rose-700 border-rose-200'
-                : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                ? 'bg-[var(--db-surface-subtle)] text-[var(--db-ink)] border-[var(--db-ink-faint)]/60'
+                : 'bg-[var(--db-bg)] text-[var(--db-ink-muted)] border-[var(--db-border)] hover:bg-[var(--db-surface-subtle)]'
             }`}
           >
             <span className="text-sm leading-none">{chip.emoji}</span>
@@ -194,7 +219,7 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
               type="button"
               onClick={() => setPickerOpen(true)}
               title="Tambah reaksi"
-              className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-slate-50 border border-slate-200 text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition cursor-pointer"
+              className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-[var(--db-bg)] border border-[var(--db-border)] text-[var(--db-ink-muted)] hover:text-[var(--db-ink)] hover:bg-[var(--db-surface-subtle)] transition cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
             </button>
@@ -219,6 +244,12 @@ export const FeedMediaModal: React.FC<{
   post: FeedPost | null;
   onClose: () => void;
 }> = ({ post, onClose }) => {
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [post?.mediaUrl]);
+
   useEffect(() => {
     if (!post) return;
     const onKey = (e: KeyboardEvent) => {
@@ -228,53 +259,66 @@ export const FeedMediaModal: React.FC<{
     return () => window.removeEventListener('keydown', onKey);
   }, [post, onClose]);
 
-  if (!post) return null;
+  if (!post || !post.mediaUrl || post.mediaType === 'none') return null;
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[80] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6"
+      data-app-surface="dashboard-portal"
+      className="fixed inset-0 z-[90] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6"
       onClick={onClose}
     >
       <div
-        className="bg-slate-900 rounded-2xl shadow-2xl max-w-3xl w-full max-h-[92vh] overflow-y-auto"
+        className="rounded-xl border border-white/[0.08] bg-[#13151a] text-[#f3f4f6] shadow-2xl max-w-3xl w-full max-h-[92vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between px-4 py-3 border-b border-white/10">
-          <div className="text-white text-sm font-bold truncate">
-            {post.userName}
-            {post.contextTitle ? ` • ${post.contextTitle}` : ''}
+        <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-white/[0.08]">
+          <div className="min-w-0">
+            <div className="text-sm font-semibold text-white truncate">
+              {deriveThreadTitle(post)}
+            </div>
+            <div className="text-[11px] text-neutral-400 truncate">
+              {post.userName}
+              {post.contextTitle ? ` • ${post.contextTitle}` : ''}
+            </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 cursor-pointer"
+            className="p-1.5 rounded-lg text-neutral-400 hover:text-white hover:bg-white/10 cursor-pointer shrink-0"
             aria-label="Tutup"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
         <div className="p-3 sm:p-4 space-y-3">
-          {post.mediaType === 'video' ? (
+          {failed ? (
+            <div className="w-full rounded-lg border border-white/[0.08] bg-black/30 py-14 flex items-center justify-center gap-2 text-xs text-neutral-400">
+              <ImageOff className="w-4 h-4" />
+              <span>Media tidak tersedia</span>
+            </div>
+          ) : post.mediaType === 'video' ? (
             <video
               src={post.mediaUrl}
               controls
               autoPlay
               playsInline
-              className="w-full rounded-xl bg-black max-h-[70vh]"
+              onError={() => setFailed(true)}
+              className="w-full rounded-lg bg-black max-h-[70vh]"
             />
           ) : (
             <img
               src={post.mediaUrl}
-              alt={post.body || 'Jejak immersion'}
-              className="w-full rounded-xl object-contain max-h-[70vh] bg-black"
+              alt=""
+              onError={() => setFailed(true)}
+              className="w-full rounded-lg object-contain max-h-[70vh] bg-black"
             />
           )}
           {post.body && (
-            <p className="text-sm text-slate-200 whitespace-pre-wrap break-words">
+            <p className="text-sm text-neutral-200 whitespace-pre-wrap break-words leading-relaxed">
               {post.body}
             </p>
           )}
-          <div className="text-[11px] text-slate-400 flex items-center gap-2 flex-wrap">
+          <div className="text-[11px] text-neutral-400 flex items-center gap-2 flex-wrap">
             <span>{formatFeedTime(post.createdAt)}</span>
             <span>•</span>
             <span className="font-mono">{formatFeedDateTime(post.createdAt)}</span>

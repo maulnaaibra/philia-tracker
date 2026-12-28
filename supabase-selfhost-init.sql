@@ -100,9 +100,10 @@ ALTER TABLE public.user_library_state ADD COLUMN IF NOT EXISTS reader_prefs json
 CREATE TABLE IF NOT EXISTS public.feed_posts (
   id uuid DEFAULT gen_random_uuid() NOT NULL,
   user_id uuid NOT NULL,
+  title text,
   body text DEFAULT ''::text NOT NULL,
-  media_url text NOT NULL,
-  media_type text NOT NULL,
+  media_url text DEFAULT ''::text,
+  media_type text DEFAULT 'none'::text,
   media_path text,
   log_id uuid,
   context_title text,
@@ -113,15 +114,20 @@ CREATE TABLE IF NOT EXISTS public.feed_posts (
 );
 ALTER TABLE public.feed_posts ADD COLUMN IF NOT EXISTS id uuid DEFAULT gen_random_uuid();
 ALTER TABLE public.feed_posts ADD COLUMN IF NOT EXISTS user_id uuid;
+ALTER TABLE public.feed_posts ADD COLUMN IF NOT EXISTS title text;
 ALTER TABLE public.feed_posts ADD COLUMN IF NOT EXISTS body text DEFAULT ''::text;
-ALTER TABLE public.feed_posts ADD COLUMN IF NOT EXISTS media_url text;
-ALTER TABLE public.feed_posts ADD COLUMN IF NOT EXISTS media_type text;
+ALTER TABLE public.feed_posts ADD COLUMN IF NOT EXISTS media_url text DEFAULT ''::text;
+ALTER TABLE public.feed_posts ADD COLUMN IF NOT EXISTS media_type text DEFAULT 'none'::text;
 ALTER TABLE public.feed_posts ADD COLUMN IF NOT EXISTS media_path text;
 ALTER TABLE public.feed_posts ADD COLUMN IF NOT EXISTS log_id uuid;
 ALTER TABLE public.feed_posts ADD COLUMN IF NOT EXISTS context_title text;
 ALTER TABLE public.feed_posts ADD COLUMN IF NOT EXISTS context_category text;
 ALTER TABLE public.feed_posts ADD COLUMN IF NOT EXISTS context_minutes integer;
 ALTER TABLE public.feed_posts ADD COLUMN IF NOT EXISTS created_at timestamp with time zone DEFAULT now();
+ALTER TABLE public.feed_posts ALTER COLUMN media_url DROP NOT NULL;
+ALTER TABLE public.feed_posts ALTER COLUMN media_url SET DEFAULT '';
+ALTER TABLE public.feed_posts ALTER COLUMN media_type DROP NOT NULL;
+ALTER TABLE public.feed_posts ALTER COLUMN media_type SET DEFAULT 'none';
 
 CREATE TABLE IF NOT EXISTS public.feed_post_likes (
   post_id uuid NOT NULL,
@@ -433,8 +439,13 @@ DO $$ BEGIN
   END IF;
 END $$;
 DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'feed_posts_title_check' AND conrelid = 'public.feed_posts'::regclass) THEN
+    ALTER TABLE public.feed_posts ADD CONSTRAINT feed_posts_title_check CHECK (((title IS NULL) OR (char_length(title) <= 160)));
+  END IF;
+END $$;
+DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'feed_posts_media_type_check' AND conrelid = 'public.feed_posts'::regclass) THEN
-    ALTER TABLE public.feed_posts ADD CONSTRAINT feed_posts_media_type_check CHECK ((media_type = ANY (ARRAY['image'::text, 'video'::text])));
+    ALTER TABLE public.feed_posts ADD CONSTRAINT feed_posts_media_type_check CHECK (((media_type IS NULL) OR (media_type = ANY (ARRAY['image'::text, 'video'::text, 'none'::text]))));
   END IF;
 END $$;
 DO $$ BEGIN
@@ -611,6 +622,7 @@ END $$;
 -- 3. Indexes (idempotent)
 CREATE INDEX IF NOT EXISTS feed_post_reactions_post_idx ON public.feed_post_reactions USING btree (post_id);
 CREATE INDEX IF NOT EXISTS feed_post_replies_post_idx ON public.feed_post_replies USING btree (post_id, created_at);
+CREATE INDEX IF NOT EXISTS feed_post_replies_post_created_idx ON public.feed_post_replies USING btree (post_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS feed_post_replies_reply_to_idx ON public.feed_post_replies USING btree (reply_to_id);
 CREATE INDEX IF NOT EXISTS feed_posts_created_idx ON public.feed_posts USING btree (created_at DESC);
 CREATE INDEX IF NOT EXISTS feed_posts_user_idx ON public.feed_posts USING btree (user_id, created_at DESC);
@@ -897,18 +909,20 @@ AS $function$
   limit least(greatest(coalesce(p_limit, 200), 1), 500);
 $function$;
 
+DROP FUNCTION IF EXISTS public.get_feed_posts(integer, timestamp with time zone);
 CREATE OR REPLACE FUNCTION public.get_feed_posts(p_limit integer DEFAULT 30, p_before timestamp with time zone DEFAULT NULL::timestamp with time zone)
- RETURNS TABLE(id uuid, user_id uuid, body text, media_url text, media_type text, context_title text, context_category text, context_minutes integer, created_at timestamp with time zone, full_name text, username text, avatar_url text, avatar_frame text, like_count integer, liked_by_me boolean)
+ RETURNS TABLE(id uuid, user_id uuid, title text, body text, media_url text, media_type text, context_title text, context_category text, context_minutes integer, created_at timestamp with time zone, full_name text, username text, avatar_url text, avatar_frame text, like_count integer, liked_by_me boolean, reply_count integer, last_activity_at timestamp with time zone, last_reply_author text, last_reply_body text)
  LANGUAGE sql
  SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-  select
+  SELECT
     p.id,
     p.user_id,
-    p.body,
-    p.media_url,
-    p.media_type,
+    p.title,
+    coalesce(p.body, ''),
+    coalesce(p.media_url, ''),
+    coalesce(p.media_type, 'none'),
     p.context_title,
     p.context_category,
     p.context_minutes,
@@ -917,16 +931,37 @@ AS $function$
     pr.username,
     pr.avatar_url,
     pr.avatar_frame,
-    (select count(*)::int from public.feed_post_likes l where l.post_id = p.id),
-    exists (
-      select 1 from public.feed_post_likes l2
-      where l2.post_id = p.id and l2.user_id = auth.uid()
-    )
-  from public.feed_posts p
-  left join public.profiles pr on pr.id = p.user_id
-  where p_before is null or p.created_at < p_before
-  order by p.created_at desc
-  limit least(greatest(coalesce(p_limit, 30), 1), 60);
+    (SELECT count(*)::int FROM public.feed_post_likes l WHERE l.post_id = p.id),
+    EXISTS (
+      SELECT 1 FROM public.feed_post_likes l2
+      WHERE l2.post_id = p.id AND l2.user_id = auth.uid()
+    ),
+    (SELECT count(*)::int FROM public.feed_post_replies r WHERE r.post_id = p.id),
+    greatest(p.created_at, coalesce(lr.created_at, p.created_at)) AS last_activity_at,
+    lr.author_name AS last_reply_author,
+    lr.snippet AS last_reply_body
+  FROM public.feed_posts p
+  LEFT JOIN public.profiles pr ON pr.id = p.user_id
+  LEFT JOIN LATERAL (
+    SELECT
+      r.created_at,
+      coalesce(nullif(btrim(rp.full_name), ''), nullif(btrim(rp.username), ''), 'Pelajar Immersion') AS author_name,
+      CASE
+        WHEN nullif(btrim(coalesce(r.body, '')), '') IS NOT NULL THEN left(btrim(r.body), 160)
+        WHEN r.media_type = 'video' THEN 'Mengirim video'
+        WHEN r.media_type = 'audio' THEN 'Mengirim audio'
+        WHEN r.media_type = 'image' THEN 'Mengirim gambar'
+        ELSE ''
+      END AS snippet
+    FROM public.feed_post_replies r
+    LEFT JOIN public.profiles rp ON rp.id = r.user_id
+    WHERE r.post_id = p.id
+    ORDER BY r.created_at DESC
+    LIMIT 1
+  ) lr ON true
+  WHERE p_before IS NULL OR greatest(p.created_at, coalesce(lr.created_at, p.created_at)) < p_before
+  ORDER BY greatest(p.created_at, coalesce(lr.created_at, p.created_at)) DESC, p.created_at DESC
+  LIMIT least(greatest(coalesce(p_limit, 30), 1), 60);
 $function$;
 
 CREATE OR REPLACE FUNCTION public.get_feed_reply_counts(p_post_ids uuid[])
@@ -1181,18 +1216,20 @@ AS $function$
   limit greatest(1, least(coalesce(p_limit, 50), 100));
 $function$;
 
+DROP FUNCTION IF EXISTS public.get_user_feed_posts(uuid, integer);
 CREATE OR REPLACE FUNCTION public.get_user_feed_posts(p_user_id uuid, p_limit integer DEFAULT 30)
- RETURNS TABLE(id uuid, user_id uuid, body text, media_url text, media_type text, context_title text, context_category text, context_minutes integer, created_at timestamp with time zone, full_name text, username text, avatar_url text, avatar_frame text, like_count integer, liked_by_me boolean)
+ RETURNS TABLE(id uuid, user_id uuid, title text, body text, media_url text, media_type text, context_title text, context_category text, context_minutes integer, created_at timestamp with time zone, full_name text, username text, avatar_url text, avatar_frame text, like_count integer, liked_by_me boolean, reply_count integer, last_activity_at timestamp with time zone, last_reply_author text, last_reply_body text)
  LANGUAGE sql
  SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-  select
+  SELECT
     p.id,
     p.user_id,
-    p.body,
-    p.media_url,
-    p.media_type,
+    p.title,
+    coalesce(p.body, ''),
+    coalesce(p.media_url, ''),
+    coalesce(p.media_type, 'none'),
     p.context_title,
     p.context_category,
     p.context_minutes,
@@ -1201,16 +1238,37 @@ AS $function$
     pr.username,
     pr.avatar_url,
     pr.avatar_frame,
-    (select count(*)::int from public.feed_post_likes l where l.post_id = p.id),
-    exists (
-      select 1 from public.feed_post_likes l2
-      where l2.post_id = p.id and l2.user_id = auth.uid()
-    )
-  from public.feed_posts p
-  left join public.profiles pr on pr.id = p.user_id
-  where p.user_id = p_user_id
-  order by p.created_at desc
-  limit least(greatest(coalesce(p_limit, 30), 1), 60);
+    (SELECT count(*)::int FROM public.feed_post_likes l WHERE l.post_id = p.id),
+    EXISTS (
+      SELECT 1 FROM public.feed_post_likes l2
+      WHERE l2.post_id = p.id AND l2.user_id = auth.uid()
+    ),
+    (SELECT count(*)::int FROM public.feed_post_replies r WHERE r.post_id = p.id),
+    greatest(p.created_at, coalesce(lr.created_at, p.created_at)) AS last_activity_at,
+    lr.author_name AS last_reply_author,
+    lr.snippet AS last_reply_body
+  FROM public.feed_posts p
+  LEFT JOIN public.profiles pr ON pr.id = p.user_id
+  LEFT JOIN LATERAL (
+    SELECT
+      r.created_at,
+      coalesce(nullif(btrim(rp.full_name), ''), nullif(btrim(rp.username), ''), 'Pelajar Immersion') AS author_name,
+      CASE
+        WHEN nullif(btrim(coalesce(r.body, '')), '') IS NOT NULL THEN left(btrim(r.body), 160)
+        WHEN r.media_type = 'video' THEN 'Mengirim video'
+        WHEN r.media_type = 'audio' THEN 'Mengirim audio'
+        WHEN r.media_type = 'image' THEN 'Mengirim gambar'
+        ELSE ''
+      END AS snippet
+    FROM public.feed_post_replies r
+    LEFT JOIN public.profiles rp ON rp.id = r.user_id
+    WHERE r.post_id = p.id
+    ORDER BY r.created_at DESC
+    LIMIT 1
+  ) lr ON true
+  WHERE p.user_id = p_user_id
+  ORDER BY greatest(p.created_at, coalesce(lr.created_at, p.created_at)) DESC, p.created_at DESC
+  LIMIT least(greatest(coalesce(p_limit, 30), 1), 60);
 $function$;
 
 CREATE OR REPLACE FUNCTION public.handle_new_user()
@@ -1963,5 +2021,28 @@ $function$;
 REVOKE ALL ON FUNCTION public.anki_addon_sync(text, jsonb, integer) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.anki_addon_sync(text, jsonb, integer) TO anon, authenticated, service_role;
 
--- 11. Reload PostgREST schema cache
+-- 11. Enable Supabase Realtime on forum tables (idempotent)
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_publication_tables
+    WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = 'feed_posts'
+  ) THEN
+    ALTER PUBLICATION supabase_realtime ADD TABLE public.feed_posts;
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_publication_tables
+    WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = 'feed_post_replies'
+  ) THEN
+    ALTER PUBLICATION supabase_realtime ADD TABLE public.feed_post_replies;
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_publication_tables
+    WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = 'feed_post_reactions'
+  ) THEN
+    ALTER PUBLICATION supabase_realtime ADD TABLE public.feed_post_reactions;
+  END IF;
+END $$;
+
+-- 12. Reload PostgREST schema cache
 NOTIFY pgrst, 'reload schema';
