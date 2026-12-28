@@ -20,6 +20,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { LinkedAccountsSection } from '../components/LinkedAccountsSection';
 import { JejakSettingsSection } from '../components/JejakSettingsSection';
+import { DiscordPresenceControls } from '../components/DiscordPresenceControls';
 import { LANGUAGES, useI18n, type Language } from '../lib/i18n';
 import type { ImmersionLog } from '../types';
 import { getLocalDateString } from '../utils/stats';
@@ -430,15 +431,8 @@ export const SettingsPage: React.FC = () => {
         )}
 
         {/* 5b. Discord Rich Presence (Philia Reader — Tanpa Token) */}
-        <section className="db-settings-section space-y-1.5">
-          <h2 className="db-section-title">Discord Rich Presence (Philia Reader)</h2>
-          <p className="db-muted leading-relaxed">
-            Status membaca live Philia Reader di Discord berjalan aman tanpa Discord User Token
-            melalui ekstensi browser Philia atau PreMiD (folder{' '}
-            <code className="font-mono">premid/Philia Reader/</code>). Metadata judul novel, bab,
-            dan status baca otomatis dibagikan secara lokal di browser saat kamu membuka novel di
-            Library.
-          </p>
+        <section className="db-settings-section">
+          <DiscordPresenceControls />
         </section>
 
         {/* 6. Akun terhubung */}

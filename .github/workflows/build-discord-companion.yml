@@ -1,0 +1,43 @@
+name: Build Discord Companion
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-companion:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Pillow for ICO generation
+        run: pip install pillow
+
+      - name: Build Windows System Tray EXE
+        shell: pwsh
+        run: ./discord-bridge/windows-tray/build-exe.ps1
+
+      - name: Build Anki Add-on (.ankiaddon)
+        shell: pwsh
+        run: |
+          python -c "
+          import zipfile, os
+          out = os.path.join('public', 'downloads', 'Philia-DiscordCompanion.ankiaddon')
+          with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
+              z.write('anki-discord-companion/manifest.json', 'manifest.json')
+              z.write('anki-discord-companion/__init__.py', '__init__.py')
+          print('ANKIADDON OK:', os.path.getsize(out))
+          "
+
+      - name: Upload Companion Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: philia-discord-companion
+          path: |
+            public/downloads/Philia-Discord-Companion.exe
+            public/downloads/Philia-DiscordCompanion.ankiaddon

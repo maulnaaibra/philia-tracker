@@ -249,8 +249,13 @@ import {
 import { sanitizeBookHtml } from '../lib/sanitizeHtml';
 import {
   clearReaderPresence,
+  probeDiscordCompanion,
   publishReaderPresence,
+  resetDiscordPresenceTimer,
   sanitizeHttpsCoverUrl,
+  saveDiscordPresencePrefs,
+  subscribeDiscordPresenceState,
+  type DiscordPresenceRuntimeState,
 } from '../lib/readerPresenceBridge';
 
 export interface NovelReaderTarget {
@@ -1555,6 +1560,13 @@ export const JapaneseNovelReaderModal: React.FC<
   const [presencePaused, setPresencePaused] = useState<boolean>(
     () => typeof document !== 'undefined' && document.hidden
   );
+  const [discordRpcState, setDiscordRpcState] =
+    useState<DiscordPresenceRuntimeState | null>(null);
+  useEffect(() => {
+    const unsub = subscribeDiscordPresenceState(setDiscordRpcState);
+    void probeDiscordCompanion(false);
+    return unsub;
+  }, []);
   const presenceStartTsRef = useRef<number>(Date.now());
   useEffect(() => {
     const sync = () => {
@@ -10631,6 +10643,121 @@ export const JapaneseNovelReaderModal: React.FC<
                       })}
                     </div>
                   </div>
+
+                  {/* Discord Rich Presence (Tanpa Token) */}
+                  {discordRpcState && (
+                    <div className="pt-3 border-t border-current/10 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className={`text-[11px] font-bold ${themeStyle.mutedText}`}>
+                          Discord Rich Presence
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold border whitespace-nowrap ${
+                            discordRpcState.status === 'ready'
+                              ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/35'
+                              : discordRpcState.status === 'disabled'
+                                ? 'bg-slate-500/10 text-slate-400 border-slate-500/25'
+                                : discordRpcState.status === 'blocked' ||
+                                    discordRpcState.status === 'error'
+                                  ? 'bg-rose-500/15 text-rose-300 border-rose-400/35'
+                                  : 'bg-amber-500/15 text-amber-300 border-amber-400/35'
+                          }`}
+                        >
+                          {discordRpcState.status === 'ready'
+                            ? 'Terhubung'
+                            : discordRpcState.status === 'checking'
+                              ? 'Mengecek…'
+                              : discordRpcState.status === 'discord_not_running'
+                                ? 'Discord Tertutup'
+                                : discordRpcState.status === 'blocked'
+                                  ? 'Diblokir Browser'
+                                  : discordRpcState.status === 'error'
+                                    ? 'Error'
+                                    : discordRpcState.status === 'disabled'
+                                      ? 'Nonaktif'
+                                      : 'Companion Belum Jalan'}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-3 rounded-xl border border-current/10 bg-black/10 px-3 py-2">
+                        <span className="text-xs font-bold">
+                          Aktifkan Rich Presence
+                        </span>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={discordRpcState.prefs.enabled}
+                          onClick={() =>
+                            saveDiscordPresencePrefs({
+                              enabled: !discordRpcState.prefs.enabled,
+                            })
+                          }
+                          className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition cursor-pointer ${
+                            discordRpcState.prefs.enabled
+                              ? 'bg-sky-500 border-sky-400'
+                              : 'bg-slate-600/40 border-current/20'
+                          }`}
+                        >
+                          <span
+                            className={`inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${
+                              discordRpcState.prefs.enabled
+                                ? 'translate-x-5.5'
+                                : 'translate-x-1'
+                            }`}
+                          />
+                        </button>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-3 rounded-xl border border-current/10 bg-black/10 px-3 py-2">
+                        <span className="text-xs font-bold">Privacy Mode</span>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={discordRpcState.prefs.privacyMode}
+                          onClick={() =>
+                            saveDiscordPresencePrefs({
+                              privacyMode: !discordRpcState.prefs.privacyMode,
+                            })
+                          }
+                          className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition cursor-pointer ${
+                            discordRpcState.prefs.privacyMode
+                              ? 'bg-sky-500 border-sky-400'
+                              : 'bg-slate-600/40 border-current/20'
+                          }`}
+                        >
+                          <span
+                            className={`inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${
+                              discordRpcState.prefs.privacyMode
+                                ? 'translate-x-5.5'
+                                : 'translate-x-1'
+                            }`}
+                          />
+                        </button>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={!discordRpcState.prefs.enabled}
+                          onClick={() => {
+                            resetDiscordPresenceTimer();
+                            toast.success('Timer Discord direset.');
+                          }}
+                          className={`flex-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold border cursor-pointer transition disabled:opacity-50 ${themeStyle.subtleBtn}`}
+                        >
+                          Reset Timer
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!discordRpcState.prefs.enabled}
+                          onClick={() => void probeDiscordCompanion(true)}
+                          className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border cursor-pointer transition disabled:opacity-50 ${themeStyle.subtleBtn}`}
+                        >
+                          Cek
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </>
               )}
 

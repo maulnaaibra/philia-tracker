@@ -8,7 +8,7 @@
  */
 
 const ANKI_CONNECT_URL = 'http://127.0.0.1:8765';
-const LOCAL_URL_RE = /^http:\/\/(127\.0\.0\.1|localhost):8765(\/|$)/i;
+const LOCAL_URL_RE = /^http:\/\/(127\.0\.0\.1|localhost):(8765|8766|8767|8768|8769|8770)(\/|$)/i;
 const FETCH_TIMEOUT_MS = 8000;
 const EXT_VERSION = '2.5.0';
 const MAX_MEDIA_BYTES = 16 * 1024 * 1024;

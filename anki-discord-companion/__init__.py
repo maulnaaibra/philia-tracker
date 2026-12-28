@@ -1,0 +1,655 @@
+"""Philia Reader Discord Companion (Anki Add-on).
+
+Menjalankan server HTTP lokal ringan di 127.0.0.1:8766 (fallback 8767-8770)
+untuk meneruskan status membaca Philia Reader ke Discord Desktop lewat IPC
+lokal — tanpa Node.js, tanpa .env, dan tanpa Discord User Token.
+
+Add-on ini TIDAK membaca atau mengubah deck, catatan, maupun kartu Anki.
+"""
+
+from __future__ import annotations
+
+import atexit
+import json
+import os
+import socket
+import struct
+import sys
+import threading
+import time
+import uuid
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any, Dict, List, Optional, Tuple
+from urllib.parse import unquote, urlparse
+
+APP_ID = "philia-companion"
+PROTOCOL_VERSION = 1
+ADDON_VERSION = "1.0.0"
+DISCORD_CLIENT_ID = "1577000048607105204"
+DEFAULT_LOGO_URL = "https://philiatracker.my.id/philia-reader-logo.png"
+
+BIND_HOST = "127.0.0.1"
+CANDIDATE_PORTS = (8766, 8767, 8768, 8769, 8770)
+WATCHDOG_INTERVAL_SEC = 10.0
+STALE_ACTIVITY_SEC = 45.0
+MAX_BODY_BYTES = 32 * 1024
+
+EXACT_ALLOWED_ORIGINS = {
+    "https://philiatracker.my.id",
+    "https://www.philiatracker.my.id",
+}
+
+OP_HANDSHAKE = 0
+OP_FRAME = 1
+
+
+def _is_allowed_origin(origin: str) -> bool:
+    if not origin:
+        return True
+    norm = origin.strip().lower()
+    if norm in EXACT_ALLOWED_ORIGINS:
+        return True
+    try:
+        parsed = urlparse(norm)
+        if parsed.scheme not in ("http", "https"):
+            return False
+        return parsed.hostname in ("localhost", "127.0.0.1")
+    except Exception:
+        return False
+
+
+def _clamp_text(value: Any, fallback: str, max_len: int = 128) -> str:
+    if not isinstance(value, str):
+        return fallback
+    trimmed = value.strip()
+    if not trimmed:
+        return fallback
+    if len(trimmed) > max_len:
+        return trimmed[: max_len - 1] + "…"
+    return trimmed
+
+
+def _sanitize_cover_url(value: Any) -> Optional[str]:
+    if not isinstance(value, str):
+        return None
+    trimmed = value.strip()
+    if not trimmed or len(trimmed) > 256:
+        return None
+    if trimmed.lower().startswith("https://") and " " not in trimmed:
+        return trimmed
+    return None
+
+
+def _normalize_timestamp_sec(value: Any) -> Optional[int]:
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        return None
+    if value <= 0:
+        return None
+    if value > 1e12:
+        return int(value // 1000)
+    return int(value)
+
+
+def _unix_socket_candidates() -> List[str]:
+    bases: List[str] = []
+    for env_key in ("XDG_RUNTIME_DIR", "TMPDIR", "TMP", "TEMP"):
+        val = os.environ.get(env_key)
+        if val:
+            bases.append(val)
+    bases.append("/tmp")
+
+    seen = set()
+    candidates: List[str] = []
+    for base in bases:
+        for sub in ("", "app/com.discordapp.Discord", "snap.discord"):
+            folder = os.path.join(base, sub) if sub else base
+            for idx in range(10):
+                path = os.path.join(folder, f"discord-ipc-{idx}")
+                if path not in seen:
+                    seen.add(path)
+                    candidates.append(path)
+    return candidates
+
+
+class DiscordIpcClient:
+    """Minimal zero-dependency Discord Desktop IPC client."""
+
+    def __init__(self, client_id: str) -> None:
+        self._client_id = client_id
+        self._lock = threading.RLock()
+        self._pipe: Any = None
+        self._sock: Optional[socket.socket] = None
+        self._state = "discord_not_running"
+        self._last_error: Optional[str] = None
+        self._last_connect_attempt = 0.0
+
+    def status(self) -> Dict[str, Any]:
+        with self._lock:
+            return {"state": self._state, "lastError": self._last_error}
+
+    def _is_connected(self) -> bool:
+        return self._pipe is not None or self._sock is not None
+
+    def _close_unlocked(self) -> None:
+        if self._pipe is not None:
+            try:
+                self._pipe.close()
+            except Exception:
+                pass
+            self._pipe = None
+        if self._sock is not None:
+            try:
+                self._sock.close()
+            except Exception:
+                pass
+            self._sock = None
+
+    def close(self) -> None:
+        with self._lock:
+            self._close_unlocked()
+            self._state = "discord_not_running"
+
+    def _send_packet_unlocked(self, op: int, payload: Dict[str, Any]) -> None:
+        raw = json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode(
+            "utf-8"
+        )
+        frame = struct.pack("<II", op, len(raw)) + raw
+        if self._pipe is not None:
+            self._pipe.write(frame)
+            self._pipe.flush()
+        elif self._sock is not None:
+            self._sock.sendall(frame)
+        else:
+            raise OSError("Discord IPC not connected")
+
+    def _read_packet_unlocked(self) -> Tuple[int, Dict[str, Any]]:
+        def read_exact(n: int) -> bytes:
+            chunks = bytearray()
+            while len(chunks) < n:
+                need = n - len(chunks)
+                if self._pipe is not None:
+                    part = self._pipe.read(need)
+                elif self._sock is not None:
+                    part = self._sock.recv(need)
+                else:
+                    raise OSError("Discord IPC closed")
+                if not part:
+                    raise OSError("Discord IPC EOF")
+                chunks.extend(part)
+            return bytes(chunks)
+
+        header = read_exact(8)
+        op, length = struct.unpack("<II", header)
+        if length > 1024 * 1024:
+            raise OSError("Discord IPC frame too large")
+        body = read_exact(length)
+        try:
+            data = json.loads(body.decode("utf-8", errors="replace"))
+        except Exception:
+            data = {}
+        return op, data if isinstance(data, dict) else {}
+
+    def _try_connect_unlocked(self) -> bool:
+        if sys.platform == "win32":
+            for idx in range(10):
+                pipe_path = rf"\\.\pipe\discord-ipc-{idx}"
+                try:
+                    handle = open(pipe_path, "r+b", buffering=0)
+                except OSError:
+                    continue
+                self._pipe = handle
+                try:
+                    self._send_packet_unlocked(
+                        OP_HANDSHAKE, {"v": 1, "client_id": self._client_id}
+                    )
+                    op, data = self._read_packet_unlocked()
+                    if op == OP_FRAME and data.get("evt") == "ERROR":
+                        self._close_unlocked()
+                        self._state = "rpc_error"
+                        self._last_error = str(
+                            (data.get("data") or {}).get("message")
+                            or "Discord handshake rejected"
+                        )
+                        return False
+                    self._state = "ready"
+                    self._last_error = None
+                    return True
+                except Exception as exc:
+                    self._close_unlocked()
+                    self._last_error = str(exc)
+            self._state = "discord_not_running"
+            self._last_error = None
+            return False
+
+        for sock_path in _unix_socket_candidates():
+            if not os.path.exists(sock_path):
+                continue
+            sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            sock.settimeout(2.0)
+            try:
+                sock.connect(sock_path)
+            except OSError:
+                sock.close()
+                continue
+            self._sock = sock
+            try:
+                self._send_packet_unlocked(
+                    OP_HANDSHAKE, {"v": 1, "client_id": self._client_id}
+                )
+                op, data = self._read_packet_unlocked()
+                if op == OP_FRAME and data.get("evt") == "ERROR":
+                    self._close_unlocked()
+                    self._state = "rpc_error"
+                    self._last_error = str(
+                        (data.get("data") or {}).get("message")
+                        or "Discord handshake rejected"
+                    )
+                    return False
+                self._state = "ready"
+                self._last_error = None
+                return True
+            except Exception as exc:
+                self._close_unlocked()
+                self._last_error = str(exc)
+        self._state = "discord_not_running"
+        self._last_error = None
+        return False
+
+    def ensure_connected(self, force: bool = False) -> bool:
+        with self._lock:
+            if self._is_connected():
+                return True
+            now = time.time()
+            if not force and now - self._last_connect_attempt < 3.0:
+                return False
+            self._last_connect_attempt = now
+            return self._try_connect_unlocked()
+
+    def set_activity(self, activity: Optional[Dict[str, Any]]) -> bool:
+        with self._lock:
+            if not self._is_connected() and not self.ensure_connected(force=True):
+                return False
+            payload = {
+                "cmd": "SET_ACTIVITY",
+                "args": {
+                    "pid": os.getpid(),
+                    "activity": activity,
+                },
+                "nonce": str(uuid.uuid4()),
+            }
+            try:
+                self._send_packet_unlocked(OP_FRAME, payload)
+                op, resp = self._read_packet_unlocked()
+                if op == OP_FRAME and resp.get("evt") == "ERROR":
+                    self._state = "rpc_error"
+                    self._last_error = str(
+                        (resp.get("data") or {}).get("message")
+                        or "Discord rejected activity update"
+                    )
+                    return False
+                self._state = "ready"
+                self._last_error = None
+                return True
+            except Exception as exc:
+                self._close_unlocked()
+                self._state = "discord_not_running"
+                self._last_error = str(exc)
+                return False
+
+
+class PresenceState:
+    def __init__(self, ipc: DiscordIpcClient) -> None:
+        self._ipc = ipc
+        self._lock = threading.RLock()
+        self._session_id: Optional[str] = None
+        self._current_raw: Optional[Dict[str, Any]] = None
+        self._last_heartbeat = 0.0
+        self.port = CANDIDATE_PORTS[0]
+
+    def _to_discord_activity(self, raw: Dict[str, Any]) -> Dict[str, Any]:
+        details = _clamp_text(raw.get("details") or raw.get("title"), "Philia Reader")
+        paused = bool(raw.get("paused") or raw.get("trackerPaused"))
+        state = _clamp_text(raw.get("state"), "Paused" if paused else "Reading")
+        cover_url = _sanitize_cover_url(raw.get("coverUrl"))
+
+        assets: Dict[str, str] = {
+            "large_image": cover_url or DEFAULT_LOGO_URL,
+            "large_text": "Philia Reader",
+        }
+        if cover_url:
+            assets["small_image"] = DEFAULT_LOGO_URL
+            assets["small_text"] = "Philia Reader"
+
+        act: Dict[str, Any] = {
+            "details": details,
+            "state": state,
+            "assets": assets,
+        }
+        if not paused:
+            start_ts = _normalize_timestamp_sec(
+                raw.get("startTimestamp") or raw.get("timerStartedAtUnix")
+            )
+            if start_ts is not None:
+                act["timestamps"] = {"start": start_ts}
+        return act
+
+    def snapshot(self) -> Dict[str, Any]:
+        with self._lock:
+            if not self._current_raw:
+                return {"active": False, "sessionId": None, "title": None, "state": None}
+            return {
+                "active": True,
+                "sessionId": self._session_id,
+                "title": self._current_raw.get("title")
+                or self._current_raw.get("details"),
+                "state": self._current_raw.get("state"),
+                "paused": bool(self._current_raw.get("paused")),
+                "updatedAtUnix": int(self._last_heartbeat),
+            }
+
+    def health_payload(self, force_probe: bool = False) -> Dict[str, Any]:
+        self._ipc.ensure_connected(force=force_probe)
+        return {
+            "ok": True,
+            "app": APP_ID,
+            "protocol": PROTOCOL_VERSION,
+            "version": ADDON_VERSION,
+            "kind": "anki-addon",
+            "port": self.port,
+            "discord": self._ipc.status(),
+            "presence": self.snapshot(),
+        }
+
+    def update(self, body: Dict[str, Any]) -> None:
+        raw_activity = body.get("activity") if isinstance(body.get("activity"), dict) else body
+        if body.get("enabled") is False:
+            self.clear()
+            return
+        session_id = body.get("sessionId")
+        normalized = {
+            "title": _clamp_text(
+                raw_activity.get("title")
+                or raw_activity.get("bookTitle")
+                or raw_activity.get("details"),
+                "Philia Reader",
+            ),
+            "details": _clamp_text(
+                raw_activity.get("details") or raw_activity.get("title"),
+                "Philia Reader",
+            ),
+            "state": _clamp_text(raw_activity.get("state"), "Reading"),
+            "coverUrl": _sanitize_cover_url(raw_activity.get("coverUrl")),
+            "paused": bool(
+                raw_activity.get("paused") or raw_activity.get("trackerPaused")
+            ),
+            "startTimestamp": _normalize_timestamp_sec(
+                raw_activity.get("startTimestamp")
+                or raw_activity.get("timerStartedAtUnix")
+            ),
+        }
+        discord_act = self._to_discord_activity(normalized)
+        with self._lock:
+            self._session_id = str(session_id) if session_id else self._session_id
+            self._current_raw = normalized
+            self._last_heartbeat = time.time()
+        self._ipc.set_activity(discord_act)
+
+    def reset_timer(self, body: Dict[str, Any]) -> None:
+        now_sec = _normalize_timestamp_sec(body.get("updatedAtUnix")) or int(time.time())
+        with self._lock:
+            if not self._current_raw:
+                return
+            self._current_raw["startTimestamp"] = now_sec
+            self._last_heartbeat = time.time()
+            discord_act = self._to_discord_activity(self._current_raw)
+        self._ipc.set_activity(discord_act)
+
+    def clear(self, session_id: Optional[str] = None) -> None:
+        with self._lock:
+            if session_id and self._session_id and session_id != self._session_id:
+                return
+            self._session_id = None
+            self._current_raw = None
+            self._last_heartbeat = 0.0
+        self._ipc.set_activity(None)
+
+    def clear_if_stale(self) -> None:
+        stale = False
+        with self._lock:
+            if (
+                self._current_raw is not None
+                and self._last_heartbeat > 0
+                and (time.time() - self._last_heartbeat) > STALE_ACTIVITY_SEC
+            ):
+                self._session_id = None
+                self._current_raw = None
+                self._last_heartbeat = 0.0
+                stale = True
+        if stale:
+            self._ipc.set_activity(None)
+
+
+def _make_handler(state: PresenceState):
+    class CompanionHandler(BaseHTTPRequestHandler):
+        def log_message(self, format: str, *args: Any) -> None:
+            return
+
+        def _set_cors(self) -> None:
+            origin = self.headers.get("Origin", "")
+            self.send_header("Vary", "Origin, Access-Control-Request-Private-Network")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
+            self.send_header(
+                "Access-Control-Allow-Headers",
+                "Content-Type, Authorization, X-Philia-Companion-Protocol",
+            )
+            self.send_header("Access-Control-Allow-Private-Network", "true")
+            self.send_header("Access-Control-Max-Age", "600")
+            if origin and _is_allowed_origin(origin):
+                self.send_header("Access-Control-Allow-Origin", origin)
+            elif not origin:
+                self.send_header("Access-Control-Allow-Origin", "*")
+
+        def _send_json(self, code: int, payload: Dict[str, Any]) -> None:
+            raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+            self.send_response(code)
+            self._set_cors()
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def _check_origin(self) -> bool:
+            client_ip = self.client_address[0] if self.client_address else ""
+            if client_ip not in ("127.0.0.1", "::1"):
+                self._send_json(403, {"ok": False, "error": "Loopback only"})
+                return False
+            origin = self.headers.get("Origin", "")
+            if origin and not _is_allowed_origin(origin):
+                self._send_json(403, {"ok": False, "error": "Origin not allowed"})
+                return False
+            return True
+
+        def _read_json(self) -> Optional[Dict[str, Any]]:
+            length_str = self.headers.get("Content-Length", "0")
+            try:
+                length = int(length_str)
+            except ValueError:
+                return None
+            if length < 0 or length > MAX_BODY_BYTES:
+                return None
+            if length == 0:
+                return {}
+            raw = self.rfile.read(length)
+            try:
+                parsed = json.loads(raw.decode("utf-8", errors="replace"))
+                return parsed if isinstance(parsed, dict) else {}
+            except Exception:
+                return None
+
+        def do_OPTIONS(self) -> None:
+            if not self._check_origin():
+                return
+            self.send_response(204)
+            self._set_cors()
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def do_GET(self) -> None:
+            if not self._check_origin():
+                return
+            path = urlparse(self.path).path.rstrip("/") or "/"
+            if path in ("/v1/health", "/health"):
+                self._send_json(200, state.health_payload(force_probe=True))
+                return
+            self._send_json(404, {"ok": False, "error": "Not found"})
+
+        def do_POST(self) -> None:
+            if not self._check_origin():
+                return
+            path = urlparse(self.path).path.rstrip("/") or "/"
+            body = self._read_json()
+            if body is None:
+                self._send_json(400, {"ok": False, "error": "Invalid JSON body"})
+                return
+
+            if path in ("/v1/presence", "/presence"):
+                state.update(body)
+                self._send_json(200, state.health_payload(force_probe=False))
+                return
+            if path == "/v1/presence/reset-timer":
+                state.reset_timer(body)
+                self._send_json(200, state.health_payload(force_probe=False))
+                return
+            if path in ("/v1/presence/clear", "/clear"):
+                state.clear(body.get("sessionId"))
+                self._send_json(200, state.health_payload(force_probe=False))
+                return
+
+            self._send_json(404, {"ok": False, "error": "Not found"})
+
+        def do_DELETE(self) -> None:
+            if not self._check_origin():
+                return
+            path = urlparse(self.path).path
+            if path.startswith("/v1/presence/"):
+                session_id = unquote(path[len("/v1/presence/") :]).strip()
+                state.clear(session_id or None)
+                self._send_json(200, state.health_payload(force_probe=False))
+                return
+            self._send_json(404, {"ok": False, "error": "Not found"})
+
+    return CompanionHandler
+
+
+class _CompanionRuntime:
+    def __init__(self) -> None:
+        self.ipc = DiscordIpcClient(DISCORD_CLIENT_ID)
+        self.state = PresenceState(self.ipc)
+        self.server: Optional[ThreadingHTTPServer] = None
+        self._stop_event = threading.Event()
+        self._watchdog_thread: Optional[threading.Thread] = None
+        self._server_thread: Optional[threading.Thread] = None
+
+    def start(self) -> bool:
+        if self.server is not None:
+            return True
+        handler = _make_handler(self.state)
+        for port in CANDIDATE_PORTS:
+            try:
+                srv = ThreadingHTTPServer((BIND_HOST, port), handler)
+                srv.daemon_threads = True
+                self.server = srv
+                self.state.port = port
+                break
+            except OSError:
+                continue
+        if self.server is None:
+            return False
+
+        self._stop_event.clear()
+        self._server_thread = threading.Thread(
+            target=self.server.serve_forever,
+            name="philia-discord-companion-http",
+            daemon=True,
+        )
+        self._server_thread.start()
+
+        self._watchdog_thread = threading.Thread(
+            target=self._watchdog_loop,
+            name="philia-discord-companion-watchdog",
+            daemon=True,
+        )
+        self._watchdog_thread.start()
+        return True
+
+    def _watchdog_loop(self) -> None:
+        while not self._stop_event.wait(WATCHDOG_INTERVAL_SEC):
+            try:
+                self.state.clear_if_stale()
+            except Exception:
+                pass
+
+    def stop(self) -> None:
+        self._stop_event.set()
+        try:
+            self.state.clear()
+        except Exception:
+            pass
+        if self.server is not None:
+            try:
+                self.server.shutdown()
+                self.server.server_close()
+            except Exception:
+                pass
+            self.server = None
+        self.ipc.close()
+
+
+_RUNTIME: Optional[_CompanionRuntime] = None
+
+
+def _start_addon() -> None:
+    global _RUNTIME
+    if _RUNTIME is not None:
+        return
+    runtime = _CompanionRuntime()
+    if runtime.start():
+        _RUNTIME = runtime
+        atexit.register(_stop_addon)
+
+
+def _stop_addon() -> None:
+    global _RUNTIME
+    if _RUNTIME is None:
+        return
+    runtime = _RUNTIME
+    _RUNTIME = None
+    runtime.stop()
+
+
+def _init_anki_hooks() -> None:
+    try:
+        from aqt import gui_hooks
+
+        gui_hooks.profile_did_open.append(lambda *_: _start_addon())
+        gui_hooks.profile_will_close.append(lambda *_: _stop_addon())
+    except Exception:
+        pass
+    _start_addon()
+
+
+if __name__ != "__main__":
+    try:
+        _init_anki_hooks()
+    except Exception as exc:
+        print(f"[Philia Discord Companion] startup error: {exc}")
+else:
+    _start_addon()
+    print(
+        f"[Philia Discord Companion] Running on http://{BIND_HOST}:{_RUNTIME.state.port if _RUNTIME else 'failed'}"
+    )
+    try:
+        while True:
+            time.sleep(1.0)
+    except KeyboardInterrupt:
+        _stop_addon()

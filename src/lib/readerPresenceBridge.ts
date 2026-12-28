@@ -1,9 +1,18 @@
+import { bridgeFetch, hasPhiliaExtension } from './localBridge';
+
 export const PHILIA_PRESENCE_BRIDGE_ID = 'philia-presence-bridge';
 export const PHILIA_PRESENCE_EVENT = 'philia:presence-updated';
 
+export const LOCAL_DISCORD_PORTS = [8766, 8767, 8768, 8769, 8770] as const;
 export const LOCAL_DISCORD_BRIDGE_URL = 'http://127.0.0.1:8766';
 export const LOCAL_DISCORD_LOGO_ASSET_KEY = 'philia-reader-logo';
+
+const DISCORD_PREFS_STORAGE_KEY = 'philia_discord_companion_prefs_v1';
+const COMPANION_PROTOCOL_VERSION = 1;
+const HEALTH_PROBE_TIMEOUT_MS = 700;
+const HEALTH_CACHE_TTL_MS = 5000;
 const LOCAL_DISCORD_HEARTBEAT_MS = 15000;
+const PAUSE_DEBOUNCE_MS = 5000;
 
 export interface PhiliaReaderPresencePayload {
   active: boolean;
@@ -15,20 +24,136 @@ export interface PhiliaReaderPresencePayload {
   coverUrl?: string;
 }
 
-interface LocalDiscordBridgePayload {
-  appName: 'Philia Reader';
+export interface DiscordPresencePrefs {
+  enabled: boolean;
+  privacyMode: boolean;
+}
+
+export type DiscordCompanionStatus =
+  | 'disabled'
+  | 'checking'
+  | 'ready'
+  | 'discord_not_running'
+  | 'not_detected'
+  | 'blocked'
+  | 'error';
+
+export interface DiscordPresenceRuntimeState {
+  prefs: DiscordPresencePrefs;
+  status: DiscordCompanionStatus;
+  port: number | null;
+  kind: string | null;
+  version: string | null;
+  viaExtension: boolean;
+  lastError: string | null;
+  checkedAt: number | null;
+  isSharing: boolean;
+}
+
+interface CompanionHealthResponse {
+  ok?: boolean;
+  app?: string;
+  protocol?: number;
+  version?: string;
+  kind?: string;
+  bridge?: string;
+  port?: number;
+  discordConnected?: boolean;
+  discord?: {
+    state?: string;
+    lastError?: string | null;
+  };
+}
+
+interface LocalDiscordBridgeActivity {
+  title: string;
   details: string;
   state: string;
   coverUrl: string | null;
+  paused: boolean;
+  trackerPaused: boolean;
   startTimestamp: number | null;
+  timerStartedAtUnix: number | null;
   largeImageKey: string;
   smallImageKey: string;
+  updatedAtUnix: number;
 }
 
 declare global {
   interface Window {
     __PHILIA_PRESENCE__?: PhiliaReaderPresencePayload;
   }
+}
+
+const DEFAULT_PREFS: DiscordPresencePrefs = {
+  enabled: true,
+  privacyMode: false,
+};
+
+function generateSessionId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `philia-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
+
+const tabSessionId =
+  typeof window !== 'undefined' ? generateSessionId() : 'philia-ssr';
+
+export function loadDiscordPresencePrefs(): DiscordPresencePrefs {
+  if (typeof window === 'undefined') return { ...DEFAULT_PREFS };
+  try {
+    const raw = window.localStorage.getItem(DISCORD_PREFS_STORAGE_KEY);
+    if (!raw) return { ...DEFAULT_PREFS };
+    const parsed = JSON.parse(raw) as Partial<DiscordPresencePrefs>;
+    return {
+      enabled: typeof parsed.enabled === 'boolean' ? parsed.enabled : true,
+      privacyMode:
+        typeof parsed.privacyMode === 'boolean' ? parsed.privacyMode : false,
+    };
+  } catch {
+    return { ...DEFAULT_PREFS };
+  }
+}
+
+let currentPrefs: DiscordPresencePrefs = loadDiscordPresencePrefs();
+let runtimeState: DiscordPresenceRuntimeState = {
+  prefs: currentPrefs,
+  status: currentPrefs.enabled ? 'not_detected' : 'disabled',
+  port: null,
+  kind: null,
+  version: null,
+  viaExtension: false,
+  lastError: null,
+  checkedAt: null,
+  isSharing: false,
+};
+
+const stateListeners = new Set<(state: DiscordPresenceRuntimeState) => void>();
+
+function emitState(patch: Partial<DiscordPresenceRuntimeState>): void {
+  runtimeState = { ...runtimeState, ...patch, prefs: currentPrefs };
+  stateListeners.forEach((listener) => {
+    try {
+      listener(runtimeState);
+    } catch {
+      // ignore listener errors
+    }
+  });
+}
+
+export function getDiscordPresenceState(): DiscordPresenceRuntimeState {
+  return runtimeState;
+}
+
+export function subscribeDiscordPresenceState(
+  listener: (state: DiscordPresenceRuntimeState) => void
+): () => void {
+  stateListeners.add(listener);
+  listener(runtimeState);
+  return () => {
+    stateListeners.delete(listener);
+  };
 }
 
 export function sanitizeHttpsCoverUrl(raw?: string | null): string | undefined {
@@ -69,9 +194,6 @@ function ensurePresenceBridgeElement(): HTMLElement | null {
 function writePresenceSnapshot(payload: PhiliaReaderPresencePayload): void {
   window.__PHILIA_PRESENCE__ = payload;
 
-  // Keep the DOM attribute in sync every time. PreMiD/content scripts may run
-  // in an isolated world where window.__PHILIA_PRESENCE__ is not visible, but
-  // the shared DOM node and its attribute are.
   const el = ensurePresenceBridgeElement();
   if (el) {
     try {
@@ -94,13 +216,68 @@ function clampText(raw: string, maxLen: number): string {
   return trimmed.length > maxLen ? `${trimmed.slice(0, maxLen - 1)}…` : trimmed;
 }
 
-function buildLocalDiscordBridgePayload(
-  payload: PhiliaReaderPresencePayload
-): LocalDiscordBridgePayload | null {
+function normalizeStartMs(raw?: number): number | null {
+  if (typeof raw !== 'number' || !Number.isFinite(raw) || raw <= 0) {
+    return null;
+  }
+  return raw > 1e12 ? Math.floor(raw) : Math.floor(raw * 1000);
+}
+
+function applyPrivacyMask(
+  payload: PhiliaReaderPresencePayload,
+  effectivePaused: boolean,
+  overrideStartMs: number | null
+): PhiliaReaderPresencePayload {
+  if (payload.active !== true) return { active: false };
+  const startMs =
+    !effectivePaused
+      ? overrideStartMs ?? normalizeStartMs(payload.startTimestamp) ?? Date.now()
+      : undefined;
+  if (currentPrefs.privacyMode) {
+    return {
+      active: true,
+      title: 'Membaca di Philia Reader',
+      state: effectivePaused ? 'paused' : 'reading',
+      ...(startMs ? { startTimestamp: startMs } : {}),
+    };
+  }
+  return {
+    ...payload,
+    state: effectivePaused ? 'paused' : 'reading',
+    ...(startMs ? { startTimestamp: startMs } : { startTimestamp: undefined }),
+  };
+}
+
+function buildLocalDiscordActivity(
+  payload: PhiliaReaderPresencePayload,
+  effectivePaused: boolean,
+  overrideStartMs: number | null
+): LocalDiscordBridgeActivity | null {
   if (payload.active !== true) return null;
 
-  const isReading = payload.state !== 'paused';
-  const statusLabel = isReading ? 'Reading' : 'Paused';
+  const statusLabel = effectivePaused ? 'Paused' : 'Reading';
+  const nowSec = Math.floor(Date.now() / 1000);
+  const startMs = effectivePaused
+    ? null
+    : overrideStartMs ?? normalizeStartMs(payload.startTimestamp) ?? Date.now();
+  const startSec = startMs ? Math.floor(startMs / 1000) : null;
+
+  if (currentPrefs.privacyMode) {
+    return {
+      title: 'Membaca di Philia Reader',
+      details: 'Membaca di Philia Reader',
+      state: statusLabel,
+      coverUrl: null,
+      paused: effectivePaused,
+      trackerPaused: effectivePaused,
+      startTimestamp: startMs,
+      timerStartedAtUnix: startSec,
+      largeImageKey: LOCAL_DISCORD_LOGO_ASSET_KEY,
+      smallImageKey: LOCAL_DISCORD_LOGO_ASSET_KEY,
+      updatedAtUnix: nowSec,
+    };
+  }
+
   const chapter =
     typeof payload.chapter === 'number' &&
     Number.isFinite(payload.chapter) &&
@@ -127,153 +304,538 @@ function buildLocalDiscordBridgePayload(
       ? rawCover
       : null;
 
-  const startTimestamp =
-    isReading &&
-    typeof payload.startTimestamp === 'number' &&
-    Number.isFinite(payload.startTimestamp) &&
-    payload.startTimestamp > 0
-      ? payload.startTimestamp > 1e12
-        ? Math.floor(payload.startTimestamp)
-        : Math.floor(payload.startTimestamp * 1000)
-      : null;
-
+  const title = clampText(payload.title || 'Philia Reader', 128);
   return {
-    appName: 'Philia Reader',
-    details: clampText(payload.title || 'Philia Reader', 128),
+    title,
+    details: title,
     state: clampText(stateText, 128),
     coverUrl,
-    startTimestamp,
+    paused: effectivePaused,
+    trackerPaused: effectivePaused,
+    startTimestamp: startMs,
+    timerStartedAtUnix: startSec,
     largeImageKey: LOCAL_DISCORD_LOGO_ASSET_KEY,
     smallImageKey: LOCAL_DISCORD_LOGO_ASSET_KEY,
+    updatedAtUnix: nowSec,
   };
 }
 
+let activePort: number | null = null;
+let activeViaExtension = false;
+let lastProbeAt = 0;
+let inflightProbe: Promise<DiscordPresenceRuntimeState> | null = null;
 let bridgeHeartbeatTimer: number | null = null;
-let latestBridgePayload: LocalDiscordBridgePayload | null = null;
-let bridgeReachable: boolean | null = null;
+let pauseDebounceTimer: number | null = null;
+let rawBookPayload: PhiliaReaderPresencePayload | null = null;
+let effectivePausedState = false;
+let customStartMs: number | null = null;
+let latestBridgeActivity: LocalDiscordBridgeActivity | null = null;
 
-async function postLocalDiscordPresence(
-  payload: LocalDiscordBridgePayload
-): Promise<void> {
-  if (typeof fetch !== 'function') return;
+function mapHealthToStatus(health: CompanionHealthResponse): DiscordCompanionStatus {
+  const discordState = health.discord?.state;
+  if (discordState === 'ready' || health.discordConnected === true) {
+    return 'ready';
+  }
+  if (discordState === 'discord_not_running') {
+    return 'discord_not_running';
+  }
+  if (discordState === 'rpc_error') {
+    return 'error';
+  }
+  return 'discord_not_running';
+}
+
+function isValidHealthResponse(data: unknown): data is CompanionHealthResponse {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return false;
+  const obj = data as CompanionHealthResponse;
+  return (
+    obj.app === 'philia-companion' ||
+    obj.bridge === 'philia-reader' ||
+    (obj.ok === true && typeof obj.discordConnected === 'boolean')
+  );
+}
+
+async function fetchHealthDirect(
+  port: number
+): Promise<{ health: CompanionHealthResponse; port: number } | { blocked: true } | null> {
   const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), 2500);
+  const timer = window.setTimeout(() => controller.abort(), HEALTH_PROBE_TIMEOUT_MS);
   try {
-    const res = await fetch(`${LOCAL_DISCORD_BRIDGE_URL}/presence`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-      signal: controller.signal,
+    const res = await fetch(`http://127.0.0.1:${port}/v1/health`, {
+      method: 'GET',
       cache: 'no-store',
+      credentials: 'omit',
+      headers: {
+        Accept: 'application/json',
+        'X-Philia-Companion-Protocol': String(COMPANION_PROTOCOL_VERSION),
+      },
+      signal: controller.signal,
     });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    if (bridgeReachable !== true) {
-      bridgeReachable = true;
-      console.debug(
-        '[Philia Reader Presence] local Discord bridge connected',
-        LOCAL_DISCORD_BRIDGE_URL
-      );
+    if (!res.ok) return null;
+    const json = (await res.json()) as unknown;
+    if (isValidHealthResponse(json)) {
+      return { health: json, port: typeof json.port === 'number' ? json.port : port };
     }
+    return null;
   } catch (err) {
-    if (bridgeReachable !== false) {
-      bridgeReachable = false;
-      console.debug(
-        '[Philia Reader Presence] local Discord bridge unavailable',
-        err instanceof Error ? err.message : err
-      );
+    if (err instanceof TypeError) {
+      return { blocked: true };
     }
+    return null;
   } finally {
     window.clearTimeout(timer);
   }
 }
 
-function sendLocalDiscordClear(keepalive: boolean): void {
+async function fetchHealthViaExtension(
+  port: number
+): Promise<{ health: CompanionHealthResponse; port: number } | null> {
+  const res = await bridgeFetch(
+    `http://127.0.0.1:${port}/v1/health`,
+    {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+        'X-Philia-Companion-Protocol': String(COMPANION_PROTOCOL_VERSION),
+      },
+    },
+    1200
+  );
+  if (!res || !res.ok || (res.status && res.status >= 400) || !res.text) {
+    return null;
+  }
+  try {
+    const json = JSON.parse(res.text) as unknown;
+    if (isValidHealthResponse(json)) {
+      return { health: json, port: typeof json.port === 'number' ? json.port : port };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export async function probeDiscordCompanion(
+  force = false
+): Promise<DiscordPresenceRuntimeState> {
+  if (typeof window === 'undefined') return runtimeState;
+  if (!currentPrefs.enabled) {
+    activePort = null;
+    activeViaExtension = false;
+    emitState({
+      status: 'disabled',
+      port: null,
+      kind: null,
+      version: null,
+      viaExtension: false,
+      lastError: null,
+      checkedAt: Date.now(),
+      isSharing: false,
+    });
+    return runtimeState;
+  }
+
+  const now = Date.now();
+  if (!force && activePort && now - lastProbeAt < HEALTH_CACHE_TTL_MS) {
+    return runtimeState;
+  }
+  if (inflightProbe) return inflightProbe;
+
+  emitState({ status: 'checking', lastError: null });
+
+  inflightProbe = (async () => {
+    try {
+      const results = await Promise.all(
+        LOCAL_DISCORD_PORTS.map((port) => fetchHealthDirect(port))
+      );
+      const found = results.find(
+        (r): r is { health: CompanionHealthResponse; port: number } =>
+          Boolean(r && 'health' in r)
+      );
+      if (found) {
+        activePort = found.port;
+        activeViaExtension = false;
+        lastProbeAt = Date.now();
+        emitState({
+          status: mapHealthToStatus(found.health),
+          port: found.port,
+          kind: found.health.kind || 'companion',
+          version: found.health.version || null,
+          viaExtension: false,
+          lastError: found.health.discord?.lastError || null,
+          checkedAt: lastProbeAt,
+        });
+        return runtimeState;
+      }
+
+      const sawBlocked = results.some((r) => Boolean(r && 'blocked' in r));
+
+      // Fallback via Ekstensi Philia if installed (bypasses Chrome 141+ Local Network Access)
+      if (await hasPhiliaExtension()) {
+        const extResults = await Promise.all(
+          LOCAL_DISCORD_PORTS.map((port) => fetchHealthViaExtension(port))
+        );
+        const extFound = extResults.find((r) => Boolean(r));
+        if (extFound) {
+          activePort = extFound.port;
+          activeViaExtension = true;
+          lastProbeAt = Date.now();
+          emitState({
+            status: mapHealthToStatus(extFound.health),
+            port: extFound.port,
+            kind: extFound.health.kind || 'companion',
+            version: extFound.health.version || null,
+            viaExtension: true,
+            lastError: extFound.health.discord?.lastError || null,
+            checkedAt: lastProbeAt,
+          });
+          return runtimeState;
+        }
+      }
+
+      activePort = null;
+      activeViaExtension = false;
+      lastProbeAt = Date.now();
+      emitState({
+        status: sawBlocked ? 'blocked' : 'not_detected',
+        port: null,
+        kind: null,
+        version: null,
+        viaExtension: false,
+        lastError: sawBlocked
+          ? 'Browser memblokir akses ke 127.0.0.1. Izinkan jaringan lokal atau pasang Ekstensi Philia.'
+          : 'Companion belum terdeteksi di port 8766–8770.',
+        checkedAt: lastProbeAt,
+      });
+      return runtimeState;
+    } finally {
+      inflightProbe = null;
+    }
+  })();
+
+  return inflightProbe;
+}
+
+async function companionRequest(
+  path: string,
+  method: 'POST' | 'DELETE',
+  bodyObj?: Record<string, unknown>,
+  keepalive = false
+): Promise<boolean> {
+  if (!activePort) {
+    const probed = await probeDiscordCompanion(false);
+    if (!probed.port) return false;
+  }
+  const port = activePort;
+  if (!port) return false;
+  const url = `http://127.0.0.1:${port}${path}`;
+  const body = bodyObj ? JSON.stringify(bodyObj) : undefined;
+  const headers: Record<string, string> = {
+    'X-Philia-Companion-Protocol': String(COMPANION_PROTOCOL_VERSION),
+  };
+  if (body) headers['Content-Type'] = 'application/json';
+
+  if (activeViaExtension && !keepalive) {
+    const bridged = await bridgeFetch(url, { method, headers, body }, 2500);
+    if (bridged && bridged.ok) {
+      if (bridged.text) {
+        try {
+          const parsed = JSON.parse(bridged.text) as CompanionHealthResponse;
+          if (isValidHealthResponse(parsed)) {
+            emitState({
+              status: mapHealthToStatus(parsed),
+              lastError: parsed.discord?.lastError || null,
+              checkedAt: Date.now(),
+            });
+          }
+        } catch {
+          // ignore parse error
+        }
+      }
+      return true;
+    }
+    return false;
+  }
+
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 2500);
+  try {
+    const res = await fetch(url, {
+      method,
+      headers,
+      body,
+      keepalive,
+      cache: 'no-store',
+      credentials: 'omit',
+      signal: controller.signal,
+    });
+    if (!res.ok) return false;
+    try {
+      const parsed = (await res.json()) as CompanionHealthResponse;
+      if (isValidHealthResponse(parsed)) {
+        emitState({
+          status: mapHealthToStatus(parsed),
+          lastError: parsed.discord?.lastError || null,
+          checkedAt: Date.now(),
+        });
+      }
+    } catch {
+      // ignore empty JSON body
+    }
+    return true;
+  } catch (err) {
+    if (err instanceof TypeError && !keepalive && (await hasPhiliaExtension())) {
+      const bridged = await bridgeFetch(url, { method, headers, body }, 2500);
+      if (bridged && bridged.ok) {
+        activeViaExtension = true;
+        return true;
+      }
+    }
+    if (err instanceof TypeError) {
+      activePort = null;
+      emitState({
+        status: 'blocked',
+        port: null,
+        lastError: 'Akses ke companion lokal diblokir browser.',
+      });
+    } else {
+      activePort = null;
+      emitState({ status: 'not_detected', port: null });
+    }
+    return false;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
+async function sendPresencePayload(
+  activity: LocalDiscordBridgeActivity
+): Promise<void> {
+  const ok = await companionRequest('/v1/presence', 'POST', {
+    protocol: COMPANION_PROTOCOL_VERSION,
+    sessionId: tabSessionId,
+    enabled: true,
+    activity,
+  });
+  emitState({ isSharing: ok && Boolean(activity) });
+}
+
+function sendClearRequest(keepalive: boolean): void {
   if (typeof window === 'undefined') return;
-  const url = `${LOCAL_DISCORD_BRIDGE_URL}/clear`;
+  const port = activePort || 8766;
   if (keepalive) {
     try {
       if (
         typeof navigator !== 'undefined' &&
         typeof navigator.sendBeacon === 'function'
       ) {
-        const blob = new Blob(['{}'], { type: 'text/plain' });
-        if (navigator.sendBeacon(url, blob)) return;
+        const blob = new Blob([JSON.stringify({ sessionId: tabSessionId })], {
+          type: 'text/plain',
+        });
+        if (
+          navigator.sendBeacon(
+            `http://127.0.0.1:${port}/v1/presence/clear`,
+            blob
+          )
+        ) {
+          return;
+        }
       }
     } catch {
-      // fall through to fetch keepalive
+      // fall through
     }
+    void companionRequest(
+      `/v1/presence/${encodeURIComponent(tabSessionId)}`,
+      'DELETE',
+      undefined,
+      true
+    );
+    return;
   }
-  try {
-    void fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: '{}',
-      keepalive,
-    }).catch(() => {
-      // bridge offline
-    });
-  } catch {
-    // ignore
-  }
+
+  void companionRequest(
+    `/v1/presence/${encodeURIComponent(tabSessionId)}`,
+    'DELETE',
+    undefined,
+    false
+  );
+  emitState({ isSharing: false });
 }
 
-function stopLocalDiscordHeartbeat(): void {
+function stopHeartbeat(): void {
   if (bridgeHeartbeatTimer !== null) {
     window.clearInterval(bridgeHeartbeatTimer);
     bridgeHeartbeatTimer = null;
   }
 }
 
-function syncLocalDiscordBridge(payload: PhiliaReaderPresencePayload): void {
-  if (typeof window === 'undefined' || typeof fetch !== 'function') return;
-  if (payload.active !== true) {
-    clearLocalDiscordBridgePresence();
+function stopPauseDebounce(): void {
+  if (pauseDebounceTimer !== null) {
+    window.clearTimeout(pauseDebounceTimer);
+    pauseDebounceTimer = null;
+  }
+}
+
+function pushCurrentEffectiveState(): void {
+  if (typeof window === 'undefined') return;
+  if (!currentPrefs.enabled || !rawBookPayload || rawBookPayload.active !== true) {
+    writePresenceSnapshot({ active: false });
+    latestBridgeActivity = null;
+    stopHeartbeat();
+    emitState({ isSharing: false });
     return;
   }
-  const bridged = buildLocalDiscordBridgePayload(payload);
-  if (!bridged) return;
-  latestBridgePayload = bridged;
-  void postLocalDiscordPresence(bridged);
+
+  const masked = applyPrivacyMask(
+    rawBookPayload,
+    effectivePausedState,
+    customStartMs
+  );
+  writePresenceSnapshot(masked);
+
+  const activity = buildLocalDiscordActivity(
+    rawBookPayload,
+    effectivePausedState,
+    customStartMs
+  );
+  if (!activity) return;
+  latestBridgeActivity = activity;
+  void sendPresencePayload(activity);
+
   if (bridgeHeartbeatTimer === null) {
     bridgeHeartbeatTimer = window.setInterval(() => {
-      if (latestBridgePayload) {
-        void postLocalDiscordPresence(latestBridgePayload);
+      if (latestBridgeActivity && currentPrefs.enabled) {
+        latestBridgeActivity.updatedAtUnix = Math.floor(Date.now() / 1000);
+        void sendPresencePayload(latestBridgeActivity);
       }
     }, LOCAL_DISCORD_HEARTBEAT_MS);
   }
 }
 
-function clearLocalDiscordBridgePresence(): void {
-  latestBridgePayload = null;
-  stopLocalDiscordHeartbeat();
-  sendLocalDiscordClear(false);
+export function saveDiscordPresencePrefs(
+  patch: Partial<DiscordPresencePrefs>
+): DiscordPresencePrefs {
+  currentPrefs = { ...currentPrefs, ...patch };
+  try {
+    window.localStorage.setItem(
+      DISCORD_PREFS_STORAGE_KEY,
+      JSON.stringify(currentPrefs)
+    );
+  } catch {
+    // ignore storage errors
+  }
+
+  if (!currentPrefs.enabled) {
+    stopPauseDebounce();
+    stopHeartbeat();
+    latestBridgeActivity = null;
+    writePresenceSnapshot({ active: false });
+    sendClearRequest(false);
+    emitState({ status: 'disabled', isSharing: false });
+  } else {
+    void probeDiscordCompanion(true);
+    if (rawBookPayload && rawBookPayload.active === true) {
+      pushCurrentEffectiveState();
+    } else {
+      emitState({});
+    }
+  }
+  return currentPrefs;
 }
 
-if (typeof window !== 'undefined') {
-  const handlePageExit = () => {
-    if (!latestBridgePayload) return;
-    latestBridgePayload = null;
-    stopLocalDiscordHeartbeat();
-    sendLocalDiscordClear(true);
-  };
-  window.addEventListener('pagehide', handlePageExit);
-  window.addEventListener('beforeunload', handlePageExit);
+export function resetDiscordPresenceTimer(): void {
+  if (typeof window === 'undefined') return;
+  const nowMs = Date.now();
+  const nowSec = Math.floor(nowMs / 1000);
+  customStartMs = nowMs;
+
+  if (rawBookPayload && rawBookPayload.active === true && currentPrefs.enabled) {
+    rawBookPayload = { ...rawBookPayload, startTimestamp: nowMs };
+    pushCurrentEffectiveState();
+    void companionRequest('/v1/presence/reset-timer', 'POST', {
+      protocol: COMPANION_PROTOCOL_VERSION,
+      sessionId: tabSessionId,
+      updatedAtUnix: nowSec,
+    });
+  }
 }
 
 export function publishReaderPresence(
   payload: PhiliaReaderPresencePayload
 ): void {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
-  writePresenceSnapshot(payload);
-  syncLocalDiscordBridge(payload);
+
+  if (payload.active !== true) {
+    clearReaderPresence();
+    return;
+  }
+
+  const titleChanged = rawBookPayload?.title !== payload.title;
+  if (titleChanged) {
+    customStartMs = null;
+    effectivePausedState = payload.state === 'paused';
+    stopPauseDebounce();
+  }
+  rawBookPayload = payload;
+
+  if (!currentPrefs.enabled) {
+    writePresenceSnapshot({ active: false });
+    emitState({ status: 'disabled', isSharing: false });
+    return;
+  }
+
+  const wantsPaused = payload.state === 'paused';
+  if (wantsPaused && !effectivePausedState) {
+    // Anti-kedip: tunda perubahan ke Paused selama 5 detik
+    if (pauseDebounceTimer === null) {
+      pauseDebounceTimer = window.setTimeout(() => {
+        pauseDebounceTimer = null;
+        if (rawBookPayload && rawBookPayload.state === 'paused') {
+          effectivePausedState = true;
+          pushCurrentEffectiveState();
+        }
+      }, PAUSE_DEBOUNCE_MS);
+    }
+    return;
+  }
+
+  if (!wantsPaused) {
+    stopPauseDebounce();
+    effectivePausedState = false;
+  }
+
+  pushCurrentEffectiveState();
 }
 
 export function clearReaderPresence(): void {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
 
-  // Keep the hidden bridge node in the DOM with an explicit inactive payload
-  // so PreMiD's DOM reader and the extension bridge always see a consistent
-  // latest state (active: false) instead of racing against node removal.
+  rawBookPayload = null;
+  latestBridgeActivity = null;
+  customStartMs = null;
+  effectivePausedState = false;
+  stopPauseDebounce();
+  stopHeartbeat();
   writePresenceSnapshot({ active: false });
-  clearLocalDiscordBridgePresence();
+  sendClearRequest(false);
+}
+
+if (typeof window !== 'undefined') {
+  const handlePageExit = () => {
+    if (!latestBridgeActivity) return;
+    latestBridgeActivity = null;
+    stopPauseDebounce();
+    stopHeartbeat();
+    sendClearRequest(true);
+  };
+  window.addEventListener('pagehide', handlePageExit);
+  window.addEventListener('beforeunload', handlePageExit);
+  window.addEventListener('storage', (ev) => {
+    if (ev.key === DISCORD_PREFS_STORAGE_KEY) {
+      currentPrefs = loadDiscordPresencePrefs();
+      emitState({
+        status: currentPrefs.enabled ? runtimeState.status : 'disabled',
+      });
+    }
+  });
 }

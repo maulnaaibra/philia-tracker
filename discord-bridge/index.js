@@ -3,24 +3,26 @@ import http from 'node:http';
 import { WebSocketServer } from 'ws';
 import { Client } from '@xhayper/discord-rpc';
 
-const CLIENT_ID = (process.env.DISCORD_CLIENT_ID || '').trim();
+const CLIENT_ID = (
+  process.env.DISCORD_CLIENT_ID || '1577000048607105204'
+).trim();
 const BRIDGE_HOST = (process.env.BRIDGE_HOST || '127.0.0.1').trim();
-const BRIDGE_PORT = Number(process.env.BRIDGE_PORT || 8766);
-const DEFAULT_ASSET_KEY =
-  (process.env.DISCORD_LOGO_ASSET_KEY || 'philia-reader-logo').trim() ||
-  'philia-reader-logo';
+const INITIAL_PORT = Number(process.env.BRIDGE_PORT || 8766);
+const CANDIDATE_PORTS = Array.from(
+  new Set([INITIAL_PORT, 8766, 8767, 8768, 8769, 8770].filter(Number.isFinite))
+);
+const DEFAULT_ASSET_KEY = (
+  process.env.DISCORD_LOGO_ASSET_KEY ||
+  'https://philiatracker.my.id/philia-reader-logo.png'
+).trim();
+const PROTOCOL_VERSION = 1;
+const COMPANION_VERSION = '1.0.0';
 const RPC_RETRY_MS = 15000;
-const STALE_ACTIVITY_MS = 65000;
-const WATCHDOG_INTERVAL_MS = 20000;
+const STALE_ACTIVITY_MS = 45000;
+const WATCHDOG_INTERVAL_MS = 10000;
 const MAX_BODY_BYTES = 32 * 1024;
 
-if (!CLIENT_ID || CLIENT_ID === '1234567890123456789') {
-  console.error(
-    '[Philia Bridge] DISCORD_CLIENT_ID belum diisi di file .env.\n' +
-      'Salin .env.example menjadi .env lalu masukkan Application ID dari Discord Developer Portal.'
-  );
-  process.exit(1);
-}
+let activePort = CANDIDATE_PORTS[0];
 
 const extraOrigins = (process.env.ALLOWED_ORIGINS || '')
   .split(',')
@@ -37,15 +39,11 @@ const EXACT_ALLOWED_ORIGINS = new Set([
 
 function isLoopbackAddress(addr) {
   if (!addr) return false;
-  return (
-    addr === '127.0.0.1' ||
-    addr === '::1' ||
-    addr === '::ffff:127.0.0.1'
-  );
+  return addr === '127.0.0.1' || addr === '::1' || addr === '::ffff:127.0.0.1';
 }
 
 function isAllowedOrigin(origin) {
-  if (!origin) return true; // Izinkan tool CLI lokal tanpa header Origin
+  if (!origin) return true;
   const normalized = origin.trim().toLowerCase();
   if (EXACT_ALLOWED_ORIGINS.has(normalized)) return true;
   try {
@@ -73,11 +71,21 @@ function sanitizePublicUrl(value) {
   return /^https:\/\/\S+$/i.test(trimmed) ? trimmed : null;
 }
 
+function normalizeUnixMs(value) {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
+    return null;
+  }
+  return value > 1e12 ? Math.floor(value) : Math.floor(value * 1000);
+}
+
 function setCorsHeaders(req, res) {
   const origin = req.headers.origin;
   res.setHeader('Vary', 'Origin, Access-Control-Request-Private-Network');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
+  res.setHeader(
+    'Access-Control-Allow-Headers',
+    'Content-Type, Authorization, X-Philia-Companion-Protocol'
+  );
   res.setHeader('Access-Control-Allow-Private-Network', 'true');
   res.setHeader('Access-Control-Max-Age', '600');
   if (origin && isAllowedOrigin(origin)) {
@@ -127,9 +135,54 @@ let rpc = null;
 let discordReady = false;
 let rpcConnecting = false;
 let rpcRetryTimer = null;
+let lastRpcError = null;
+let lastSessionId = null;
+let lastSnapshot = null;
 let lastActivity = null;
 let lastHeartbeatAt = 0;
 let shuttingDown = false;
+
+function buildHealthPayload() {
+  return {
+    ok: true,
+    app: 'philia-companion',
+    protocol: PROTOCOL_VERSION,
+    version: COMPANION_VERSION,
+    kind: 'node-bridge',
+    bridge: 'philia-reader',
+    host: BRIDGE_HOST,
+    port: activePort,
+    discordConnected: discordReady,
+    discordUser: rpc?.user?.username || null,
+    logoAssetKey: DEFAULT_ASSET_KEY,
+    hasActivity: Boolean(lastActivity),
+    discord: {
+      state: discordReady
+        ? 'ready'
+        : lastRpcError
+          ? 'rpc_error'
+          : 'discord_not_running',
+      lastError: lastRpcError,
+    },
+    presence: lastSnapshot
+      ? {
+          active: true,
+          sessionId: lastSessionId,
+          title: lastSnapshot.title,
+          state: lastSnapshot.state,
+          paused: lastSnapshot.paused,
+          updatedAtUnix: Math.floor(lastHeartbeatAt / 1000),
+        }
+      : {
+          active: false,
+          sessionId: null,
+          title: null,
+          state: null,
+          paused: false,
+          updatedAtUnix: null,
+        },
+  };
+}
 
 function broadcastStatus() {
   const msg = JSON.stringify({
@@ -142,7 +195,7 @@ function broadcastStatus() {
       try {
         client.send(msg);
       } catch {
-        // Abaikan error kirim ke client yang baru tertutup
+        // ignore closed client
       }
     }
   }
@@ -153,7 +206,7 @@ async function clearDiscordActivity() {
   try {
     await rpc.user.clearActivity();
   } catch {
-    // Abaikan jika Discord Desktop baru saja ditutup
+    // ignore if Discord Desktop just closed
   }
 }
 
@@ -165,8 +218,10 @@ async function applyDiscordActivity(activity) {
       return;
     }
     await rpc.user.setActivity(activity);
+    lastRpcError = null;
   } catch (err) {
-    console.warn('[Philia Bridge] Gagal update activity:', err?.message || err);
+    lastRpcError = err?.message || String(err);
+    console.warn('[Philia Bridge] Gagal update activity:', lastRpcError);
   }
 }
 
@@ -189,7 +244,7 @@ async function connectDiscordRpc() {
       stale.removeAllListeners?.();
       await stale.destroy();
     } catch {
-      // Abaikan error destroy instance lama
+      // ignore destroy errors
     }
   }
 
@@ -200,6 +255,7 @@ async function connectDiscordRpc() {
     if (rpc !== client) return;
     discordReady = true;
     rpcConnecting = false;
+    lastRpcError = null;
     console.log(
       `[Philia Bridge] Terhubung ke Discord RPC sebagai ${client.user?.username || 'user'}.`
     );
@@ -226,6 +282,7 @@ async function connectDiscordRpc() {
     if (rpc === client) {
       discordReady = false;
       rpcConnecting = false;
+      lastRpcError = null;
       console.log(
         '[Philia Bridge] Discord Desktop belum terdeteksi. Mencoba ulang dalam 15 detik...'
       );
@@ -235,42 +292,59 @@ async function connectDiscordRpc() {
   }
 }
 
-function buildDiscordActivity(payload) {
-  const details = sanitizeText(payload.details, 'Philia Reader', 128);
-  const state = sanitizeText(payload.state, 'Reading', 128);
-  const logoAsset = sanitizeText(
-    payload.largeImageKey,
-    DEFAULT_ASSET_KEY,
-    64
-  );
-  const smallAsset = sanitizeText(
-    payload.smallImageKey,
-    DEFAULT_ASSET_KEY,
-    64
-  );
-  const coverUrl = sanitizePublicUrl(payload.coverUrl);
+function buildNormalizedPresence(body) {
+  const raw =
+    body && typeof body.activity === 'object' && body.activity !== null
+      ? body.activity
+      : body || {};
+  const paused = Boolean(raw.paused || raw.trackerPaused);
+  const title = sanitizeText(raw.title || raw.bookTitle || raw.details, 'Philia Reader', 128);
+  const details = sanitizeText(raw.details || title, 'Philia Reader', 128);
+  const state = sanitizeText(raw.state, paused ? 'Paused' : 'Reading', 128);
+  const coverUrl = sanitizePublicUrl(raw.coverUrl);
+  const largeImageKey = sanitizeText(raw.largeImageKey, DEFAULT_ASSET_KEY, 256);
+  const smallImageKey = sanitizeText(raw.smallImageKey, DEFAULT_ASSET_KEY, 256);
+  const startMs = normalizeUnixMs(raw.startTimestamp ?? raw.timerStartedAtUnix);
+
+  const snapshot = {
+    title,
+    details,
+    state,
+    paused,
+    coverUrl,
+    largeImageKey,
+    smallImageKey,
+    startMs,
+  };
 
   const activity = {
     details,
     state,
-    largeImageKey: coverUrl || logoAsset,
+    largeImageKey: coverUrl || largeImageKey,
     largeImageText: 'Philia Reader',
   };
 
   if (coverUrl) {
-    activity.smallImageKey = smallAsset;
+    activity.smallImageKey = smallImageKey;
     activity.smallImageText = 'Philia Reader';
   }
 
-  if (
-    typeof payload.startTimestamp === 'number' &&
-    Number.isFinite(payload.startTimestamp) &&
-    payload.startTimestamp > 0
-  ) {
-    activity.startTimestamp = new Date(payload.startTimestamp);
+  if (!paused && startMs) {
+    activity.startTimestamp = new Date(startMs);
   }
 
-  return activity;
+  return { snapshot, activity };
+}
+
+function clearPresenceForSession(sessionId) {
+  if (sessionId && lastSessionId && sessionId !== lastSessionId) {
+    return;
+  }
+  lastSessionId = null;
+  lastSnapshot = null;
+  lastActivity = null;
+  lastHeartbeatAt = 0;
+  void clearDiscordActivity();
 }
 
 const server = http.createServer(async (req, res) => {
@@ -298,26 +372,25 @@ const server = http.createServer(async (req, res) => {
 
   let pathname = '/';
   try {
-    pathname = new URL(req.url || '/', `http://${BRIDGE_HOST}:${BRIDGE_PORT}`).pathname;
+    pathname = new URL(req.url || '/', `http://${BRIDGE_HOST}:${activePort}`).pathname;
   } catch {
     pathname = '/';
   }
+  const cleanPath = pathname.replace(/\/+$/, '') || '/';
 
-  if (req.method === 'GET' && pathname === '/health') {
-    sendJson(req, res, 200, {
-      ok: true,
-      bridge: 'philia-reader',
-      host: BRIDGE_HOST,
-      port: BRIDGE_PORT,
-      discordConnected: discordReady,
-      discordUser: rpc?.user?.username || null,
-      logoAssetKey: DEFAULT_ASSET_KEY,
-      hasActivity: Boolean(lastActivity),
-    });
+  if (req.method === 'GET' && (cleanPath === '/v1/health' || cleanPath === '/health')) {
+    sendJson(req, res, 200, buildHealthPayload());
     return;
   }
 
-  if (req.method === 'POST' && pathname === '/presence') {
+  if (req.method === 'DELETE' && cleanPath.startsWith('/v1/presence/')) {
+    const sessionId = decodeURIComponent(cleanPath.slice('/v1/presence/'.length)).trim();
+    clearPresenceForSession(sessionId || null);
+    sendJson(req, res, 200, buildHealthPayload());
+    return;
+  }
+
+  if (req.method === 'POST') {
     let payload;
     try {
       payload = await readJsonBody(req);
@@ -329,25 +402,43 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
-    lastActivity = buildDiscordActivity(payload || {});
-    lastHeartbeatAt = Date.now();
-    void applyDiscordActivity(lastActivity);
-    sendJson(req, res, 200, {
-      ok: true,
-      discordConnected: discordReady,
-    });
-    return;
-  }
+    if (cleanPath === '/v1/presence' || cleanPath === '/presence') {
+      if (payload?.enabled === false) {
+        clearPresenceForSession(payload?.sessionId || null);
+      } else {
+        const { snapshot, activity } = buildNormalizedPresence(payload);
+        lastSessionId =
+          typeof payload?.sessionId === 'string' && payload.sessionId.trim()
+            ? payload.sessionId.trim()
+            : lastSessionId;
+        lastSnapshot = snapshot;
+        lastActivity = activity;
+        lastHeartbeatAt = Date.now();
+        void applyDiscordActivity(lastActivity);
+      }
+      sendJson(req, res, 200, buildHealthPayload());
+      return;
+    }
 
-  if (req.method === 'POST' && pathname === '/clear') {
-    lastActivity = null;
-    lastHeartbeatAt = 0;
-    void clearDiscordActivity();
-    sendJson(req, res, 200, {
-      ok: true,
-      discordConnected: discordReady,
-    });
-    return;
+    if (cleanPath === '/v1/presence/reset-timer') {
+      if (lastSnapshot && lastActivity) {
+        const nextMs = normalizeUnixMs(payload?.updatedAtUnix) || Date.now();
+        lastSnapshot.startMs = nextMs;
+        if (!lastSnapshot.paused) {
+          lastActivity.startTimestamp = new Date(nextMs);
+        }
+        lastHeartbeatAt = Date.now();
+        void applyDiscordActivity(lastActivity);
+      }
+      sendJson(req, res, 200, buildHealthPayload());
+      return;
+    }
+
+    if (cleanPath === '/v1/presence/clear' || cleanPath === '/clear') {
+      clearPresenceForSession(payload?.sessionId || null);
+      sendJson(req, res, 200, buildHealthPayload());
+      return;
+    }
   }
 
   sendJson(req, res, 404, { ok: false, error: 'Not found' });
@@ -379,7 +470,7 @@ wss.on('connection', (ws) => {
       })
     );
   } catch {
-    // Abaikan
+    // ignore
   }
 
   ws.on('message', (raw) => {
@@ -392,23 +483,16 @@ wss.on('connection', (ws) => {
     if (!payload || typeof payload !== 'object') return;
 
     if (payload.type === 'clear') {
-      lastActivity = null;
-      lastHeartbeatAt = 0;
-      void clearDiscordActivity();
+      clearPresenceForSession(payload.sessionId || null);
       return;
     }
 
     if (payload.type === 'presence') {
-      lastActivity = buildDiscordActivity(payload);
+      const { snapshot, activity } = buildNormalizedPresence(payload);
+      lastSnapshot = snapshot;
+      lastActivity = activity;
       lastHeartbeatAt = Date.now();
       void applyDiscordActivity(lastActivity);
-    }
-  });
-
-  ws.on('close', () => {
-    if (wss.clients.size === 0 && lastHeartbeatAt === 0) {
-      lastActivity = null;
-      void clearDiscordActivity();
     }
   });
 });
@@ -420,6 +504,8 @@ const watchdogTimer = setInterval(() => {
     lastHeartbeatAt > 0 &&
     Date.now() - lastHeartbeatAt > STALE_ACTIVITY_MS
   ) {
+    lastSessionId = null;
+    lastSnapshot = null;
     lastActivity = null;
     lastHeartbeatAt = 0;
     void clearDiscordActivity();
@@ -427,26 +513,36 @@ const watchdogTimer = setInterval(() => {
 }, WATCHDOG_INTERVAL_MS);
 watchdogTimer.unref?.();
 
-server.listen(BRIDGE_PORT, BRIDGE_HOST, () => {
-  console.log(
-    `[Philia Bridge] HTTP & WS aktif di http://${BRIDGE_HOST}:${BRIDGE_PORT}`
-  );
-  console.log(
-    `[Philia Bridge] Endpoints: GET /health | POST /presence | POST /clear`
-  );
-  console.log(
-    `[Philia Bridge] Logo Asset Key: ${DEFAULT_ASSET_KEY}`
-  );
-  console.log(
-    '[Philia Bridge] Origin diizinkan: philiatracker.my.id, localhost:5173, localhost:4173'
-  );
-  void connectDiscordRpc();
-});
+function listenOnAvailablePort(index = 0) {
+  if (index >= CANDIDATE_PORTS.length) {
+    console.error('[Philia Bridge] Tidak ada port tersedia (8766-8770).');
+    process.exit(1);
+    return;
+  }
+  const port = CANDIDATE_PORTS[index];
+  const onError = (err) => {
+    if (err && err.code === 'EADDRINUSE') {
+      listenOnAvailablePort(index + 1);
+      return;
+    }
+    console.error('[Philia Bridge] Error server:', err?.message || err);
+    process.exit(1);
+  };
+  server.once('error', onError);
+  server.listen(port, BRIDGE_HOST, () => {
+    server.removeListener('error', onError);
+    activePort = port;
+    console.log(
+      `[Philia Bridge] HTTP & WS aktif di http://${BRIDGE_HOST}:${activePort}`
+    );
+    console.log(
+      '[Philia Bridge] Endpoints: GET /v1/health | POST /v1/presence | POST /v1/presence/reset-timer | DELETE /v1/presence/:sessionId | POST /v1/presence/clear'
+    );
+    void connectDiscordRpc();
+  });
+}
 
-server.on('error', (err) => {
-  console.error('[Philia Bridge] Error server:', err?.message || err);
-  process.exit(1);
-});
+listenOnAvailablePort(0);
 
 async function shutdown() {
   if (shuttingDown) return;
@@ -460,7 +556,7 @@ async function shutdown() {
   try {
     await rpc?.destroy();
   } catch {
-    // Abaikan
+    // ignore
   }
   wss.close();
   server.close(() => process.exit(0));

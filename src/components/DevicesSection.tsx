@@ -13,6 +13,7 @@ import {
 import toast from 'react-hot-toast';
 import { AppIcon } from './AppIcon';
 import { PhoneTrackerCard } from './PhoneTrackerCard';
+import { DiscordPresenceControls } from './DiscordPresenceControls';
 import {
   getExtensionLiveState,
   type ExtensionLiveState,
@@ -513,6 +514,10 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
             </ol>
           </div>
         )}
+      </section>
+
+      <section className="db-section">
+        <DiscordPresenceControls />
       </section>
 
       <PhoneTrackerCard />
