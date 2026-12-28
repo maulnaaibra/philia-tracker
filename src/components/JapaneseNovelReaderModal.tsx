@@ -5567,6 +5567,14 @@ export const JapaneseNovelReaderModal: React.FC<
         clearSelectionState();
       }
     };
+    if (activeDictLookupRef.current || dictOwnedSelectionRef.current) {
+      if (selectionClearTimerRef.current !== null) {
+        window.clearTimeout(selectionClearTimerRef.current);
+        selectionClearTimerRef.current = null;
+      }
+      clearSelectionState();
+      return;
+    }
     const sel = window.getSelection();
     if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
       scheduleClear();
@@ -6823,6 +6831,12 @@ export const JapaneseNovelReaderModal: React.FC<
         sourceTitle: sourceTitle || undefined,
         pictureSrc,
       };
+      if (selectionClearTimerRef.current !== null) {
+        window.clearTimeout(selectionClearTimerRef.current);
+        selectionClearTimerRef.current = null;
+      }
+      setSelectedSentence('');
+      setSelectedContextParagraph('');
       activeDictLookupRef.current = nextLookup;
       setActiveDictLookup(nextLookup);
       return true;
@@ -6843,6 +6857,13 @@ export const JapaneseNovelReaderModal: React.FC<
   useEffect(() => {
     if (!activeDictLookup) {
       clearDictWordHighlight();
+    } else {
+      if (selectionClearTimerRef.current !== null) {
+        window.clearTimeout(selectionClearTimerRef.current);
+        selectionClearTimerRef.current = null;
+      }
+      setSelectedSentence('');
+      setSelectedContextParagraph('');
     }
   }, [activeDictLookup, clearDictWordHighlight]);
 
@@ -13255,8 +13276,8 @@ export const JapaneseNovelReaderModal: React.FC<
       />
       </div>
 
-      {/* FLOATING SENTENCE HELPER BAR ON TEXT SELECTION (works even while Tanya AI side panel is open!) */}
-      {selectedSentence && book && (
+      {/* FLOATING SENTENCE HELPER BAR ON TEXT SELECTION (hidden while dictionary lookup popup is open) */}
+      {selectedSentence && !activeDictLookup && book && (
         <div
           onMouseDown={(e) => e.preventDefault()}
           onPointerDown={() => {

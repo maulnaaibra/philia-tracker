@@ -1,6 +1,7 @@
 import React, {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -960,6 +961,8 @@ export const WatchLearnSection: React.FC = () => {
   const [loadingRelatedVideos, setLoadingRelatedVideos] = useState(false);
   const htmlVideoRef = useRef<HTMLVideoElement | null>(null);
   const activeCueRef = useRef<HTMLDivElement | null>(null);
+  const watchRootRef = useRef<HTMLDivElement | null>(null);
+  const [scrollResetNonce, setScrollResetNonce] = useState(0);
   const transcriptScrollRef = useRef<HTMLDivElement | null>(null);
   const lastSavedSecRef = useRef<number>(0);
   const lastCueIdxRef = useRef<number>(-1);
@@ -1786,6 +1789,7 @@ export const WatchLearnSection: React.FC = () => {
       const container = transcriptScrollRef.current;
       const el = activeCueRef.current;
       if (!container || !el) return;
+      if (activeCueIndex === 0 && container.scrollTop === 0) return;
       if (container.scrollHeight <= container.clientHeight + 4) return;
       const containerRect = container.getBoundingClientRect();
       const elRect = el.getBoundingClientRect();
@@ -2547,6 +2551,7 @@ export const WatchLearnSection: React.FC = () => {
       const initSec = 0;
       setActiveVideo(baseVideo);
       setBrowseMode(false);
+      setScrollResetNonce((n) => n + 1);
       isPlayingRef.current = false;
       setIsPlaying(false);
       setVideoDurationSec(baseVideo.durationSec || 0);
@@ -3766,6 +3771,7 @@ export const WatchLearnSection: React.FC = () => {
       const initSec = 0;
       setActiveVideo(video);
       setBrowseMode(false);
+      setScrollResetNonce((n) => n + 1);
       isPlayingRef.current = false;
       setIsPlaying(false);
       setVideoDurationSec(video.durationSec || 0);
@@ -3797,6 +3803,7 @@ export const WatchLearnSection: React.FC = () => {
       setLocalVideoUrl(URL.createObjectURL(file));
       setLocalVideoName(file.name);
       setBrowseMode(false);
+      setScrollResetNonce((n) => n + 1);
       setActiveVideo((prev) => ({
         videoId: `local-${Date.now()}`,
         title: file.name.replace(/\.[^.]+$/, ''),
@@ -4698,8 +4705,42 @@ export const WatchLearnSection: React.FC = () => {
     ? activeVideo.cues.filter((c) => !c.translation).length
     : 0;
 
+  const scrollWatchPageToTop = useCallback(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+    } catch {
+      window.scrollTo(0, 0);
+    }
+    if (document.documentElement) document.documentElement.scrollTop = 0;
+    if (document.body) document.body.scrollTop = 0;
+    let node = watchRootRef.current?.parentElement ?? null;
+    while (node && node !== document.documentElement) {
+      if (node.scrollTop > 0) {
+        node.scrollTop = 0;
+      }
+      node = node.parentElement;
+    }
+  }, []);
+
+  useLayoutEffect(() => {
+    if (browseMode || (!activeVideo && !localVideoUrl)) return;
+    scrollWatchPageToTop();
+    let raf2 = 0;
+    const raf1 = window.requestAnimationFrame(() => {
+      scrollWatchPageToTop();
+      raf2 = window.requestAnimationFrame(scrollWatchPageToTop);
+    });
+    const timer = window.setTimeout(scrollWatchPageToTop, 120);
+    return () => {
+      window.cancelAnimationFrame(raf1);
+      if (raf2) window.cancelAnimationFrame(raf2);
+      window.clearTimeout(timer);
+    };
+  }, [browseMode, activeVideo?.videoId, localVideoUrl, scrollResetNonce, scrollWatchPageToTop]);
+
   return (
-    <div className="space-y-4">
+    <div ref={watchRootRef} className="space-y-4">
       {/* Clean Flat Studio Top Bar */}
       <div
         className={`pb-4 flex flex-col gap-3 ${
@@ -4926,7 +4967,10 @@ export const WatchLearnSection: React.FC = () => {
                 {activeVideo && (
                   <button
                     type="button"
-                    onClick={() => setBrowseMode(false)}
+                    onClick={() => {
+                      setBrowseMode(false);
+                      setScrollResetNonce((n) => n + 1);
+                    }}
                     className="inline-flex items-center gap-1.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white text-xs font-bold px-3.5 py-2 backdrop-blur-md cursor-pointer"
                   >
                     <Play className="w-3.5 h-3.5 fill-white" />
