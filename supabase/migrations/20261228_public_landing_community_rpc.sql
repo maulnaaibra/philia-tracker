@@ -6,6 +6,13 @@ GRANT USAGE ON SCHEMA public TO anon, authenticated;
 
 REVOKE ALL ON TABLE public.profiles, public.immersion_logs FROM PUBLIC, anon;
 
+ALTER TABLE public.profiles
+  ALTER COLUMN is_public SET DEFAULT TRUE;
+
+UPDATE public.profiles
+SET is_public = TRUE
+WHERE is_public IS NULL;
+
 CREATE OR REPLACE FUNCTION public.get_community_leaderboard(p_limit integer DEFAULT 50)
 RETURNS TABLE (
   id uuid,
@@ -138,7 +145,7 @@ BEGIN
         '[]'::jsonb
       ) AS recent_logs
   ) agg ON TRUE
-  WHERE p.is_public = TRUE
+  WHERE coalesce(p.is_public, TRUE) = TRUE
   ORDER BY coalesce(agg.total_minutes, 0) DESC, coalesce(agg.total_sessions, 0) DESC, p.created_at ASC
   LIMIT v_limit;
 END;
@@ -189,7 +196,7 @@ BEGIN
     ) AS source_url
   FROM public.immersion_logs l
   JOIN public.profiles p ON p.id = l.user_id
-  WHERE p.is_public = TRUE
+  WHERE coalesce(p.is_public, TRUE) = TRUE
   ORDER BY l.created_at DESC
   LIMIT v_limit;
 END;

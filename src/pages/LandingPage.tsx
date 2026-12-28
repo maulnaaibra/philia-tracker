@@ -127,6 +127,12 @@ export const LandingPage: React.FC = () => {
         setLeaderboard(lb);
         setActivityFeed(feed);
       })
+      .catch((err) => {
+        console.error(
+          '[Philia Community] Gagal memuat data komunitas Landing Page:',
+          err
+        );
+      })
       .finally(() => {
         if (active) setLoadingCommunity(false);
       });

@@ -1926,7 +1926,12 @@ async function callPublicCommunityRpc<T>(
   const isGatewayQuotaBlock =
     /402|exceed_|payment required|restricted/i.test(errMsg);
   if (error) {
-    console.warn(`[Philia Community] RPC ${fnName} gagal:`, errMsg || error);
+    console.error(`[Philia Community] RPC ${fnName} gagal:`, {
+      code: error.code,
+      message: error.message,
+      details: error.details,
+      hint: error.hint,
+    });
   }
   if (isGatewayQuotaBlock) {
     return [];
@@ -1945,7 +1950,7 @@ async function callPublicCommunityRpc<T>(
     });
     if (!res.ok) {
       const bodyText = await res.text().catch(() => '');
-      console.warn(
+      console.error(
         `[Philia Community] Anon fallback ${fnName} HTTP ${res.status}:`,
         bodyText.slice(0, 240)
       );
@@ -1954,7 +1959,7 @@ async function callPublicCommunityRpc<T>(
     const json = (await res.json()) as unknown;
     return Array.isArray(json) ? (json as T[]) : [];
   } catch (fallbackErr) {
-    console.warn(
+    console.error(
       `[Philia Community] Anon fallback ${fnName} error:`,
       fallbackErr
     );

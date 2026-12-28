@@ -666,7 +666,7 @@ begin
         '[]'::jsonb
       ) as recent_logs
   ) agg on true
-  where p.is_public = true
+  where coalesce(p.is_public, true) = true
   order by coalesce(agg.total_minutes, 0) desc, coalesce(agg.total_sessions, 0) desc, p.created_at asc
   limit v_limit;
 end;
@@ -717,7 +717,7 @@ begin
     ) as source_url
   from public.immersion_logs l
   join public.profiles p on p.id = l.user_id
-  where p.is_public = true
+  where coalesce(p.is_public, true) = true
   order by l.created_at desc
   limit v_limit;
 end;
