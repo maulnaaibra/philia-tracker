@@ -126,7 +126,7 @@ function RangeSetting({
         step={step}
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
-        className="w-full accent-sky-400 cursor-pointer"
+        className="w-full accent-[var(--db-accent,var(--accent,#a8c7fa))] cursor-pointer"
       />
       {hint && (
         <span className={`block text-[10px] leading-snug ${mutedTextClass}`}>
@@ -160,7 +160,7 @@ function ToggleSetting({
       onClick={() => onChange(!checked)}
       className={`flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border text-left transition cursor-pointer ${
         checked
-          ? 'border-sky-400/60 bg-sky-500/10'
+          ? 'border-[var(--db-border,var(--border-subtle,#333537))] bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))]'
           : subtleBtnClass
       }`}
     >
@@ -174,7 +174,7 @@ function ToggleSetting({
       </span>
       <span
         className={`w-8 h-4 rounded-full p-0.5 transition shrink-0 ${
-          checked ? 'bg-sky-400' : 'bg-current/20'
+          checked ? 'bg-[var(--db-accent,var(--accent,#a8c7fa))]' : 'bg-current/20'
         }`}
       >
         <span
@@ -511,7 +511,7 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
         }}
         className={`rounded-xl border border-dashed p-3 text-center space-y-2 transition ${
           dragging
-            ? 'border-sky-400 bg-sky-500/15'
+            ? 'border-[var(--db-border,var(--border-subtle,#333537))] bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))]'
             : 'border-current/20 bg-white/[0.03]'
         }`}
       >
@@ -583,7 +583,7 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
             </div>
             <div className="h-1.5 w-full rounded-full bg-current/15 overflow-hidden">
               <div
-                className="h-full bg-sky-400 transition-all duration-150"
+                className="h-full bg-[var(--db-accent,var(--accent,#a8c7fa))] transition-all duration-150"
                 style={{ width: `${importProgress.pct}%` }}
               />
             </div>
@@ -621,7 +621,7 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
               }}
               className={`px-2.5 py-2 rounded-xl border text-left transition cursor-pointer ${
                 dictPrefs.lookupTrigger === opt.id
-                  ? 'bg-sky-500 text-slate-950 border-sky-400'
+                  ? 'bg-[var(--db-accent,var(--accent,#a8c7fa))] text-[var(--db-accent-contrast,var(--accent-on,#062e6f))] border-[var(--db-border,var(--border-subtle,#333537))]'
                   : themeStyle.subtleBtn
               }`}
             >
@@ -674,7 +674,7 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
                           : dictPrefs.lookupTrigger,
                   });
                 }}
-                className="flex-1 min-w-0 rounded-lg border border-current/15 bg-black/25 px-2.5 py-1.5 text-[11px] font-semibold focus:outline-none focus:border-sky-400"
+                className="flex-1 min-w-0 rounded-lg border border-current/15 bg-black/25 px-2.5 py-1.5 text-[11px] font-semibold focus:outline-none focus:border-[var(--db-border,var(--border-subtle,#333537))]"
               >
                 <option value="none" className="bg-slate-900 text-slate-100">
                   No key (selalu scan saat hover)
@@ -716,7 +716,7 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
                 onClick={() => setCapturingKey((v) => !v)}
                 className={`px-2.5 py-1.5 rounded-lg border text-[10.5px] font-extrabold whitespace-nowrap shrink-0 cursor-pointer transition ${
                   capturingKey
-                    ? 'bg-sky-500 text-slate-950 border-sky-400 animate-pulse'
+                    ? 'bg-[var(--db-accent,var(--accent,#a8c7fa))] text-[var(--db-accent-contrast,var(--accent-on,#062e6f))] border-[var(--db-border,var(--border-subtle,#333537))] animate-pulse'
                     : themeStyle.subtleBtn
                 }`}
               >
@@ -724,7 +724,7 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
               </button>
             </div>
             {capturingKey && (
-              <p className="text-[10px] text-sky-400 leading-tight">
+              <p className="text-[10px] text-[var(--db-accent,var(--accent,#a8c7fa))] leading-tight">
                 Tekan tombol keyboard atau mouse yang diinginkan (Esc untuk batal).
               </p>
             )}
@@ -763,7 +763,7 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
                     e.target.value === 'character' ? 'character' : 'word',
                 })
               }
-              className="rounded-lg border border-current/15 bg-black/25 px-2.5 py-1 text-[11px] font-semibold focus:outline-none focus:border-sky-400"
+              className="rounded-lg border border-current/15 bg-black/25 px-2.5 py-1 text-[11px] font-semibold focus:outline-none focus:border-[var(--db-border,var(--border-subtle,#333537))]"
             >
               <option value="word" className="bg-slate-900 text-slate-100">
                 Word
@@ -821,7 +821,7 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
                   scanLength: Math.min(40, Math.max(4, Math.round(raw))),
                 });
               }}
-              className="w-16 rounded-lg border border-current/15 bg-black/25 px-2 py-1 text-center text-xs font-bold tabular-nums focus:outline-none focus:border-sky-400"
+              className="w-16 rounded-lg border border-current/15 bg-black/25 px-2 py-1 text-center text-xs font-bold tabular-nums focus:outline-none focus:border-[var(--db-border,var(--border-subtle,#333537))]"
             />
           </div>
         </div>
@@ -856,7 +856,7 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
                   }
                   className={`px-2 py-0.5 rounded-md border text-[10px] font-bold transition cursor-pointer ${
                     isPresetActive
-                      ? 'bg-sky-500 text-slate-950 border-sky-400'
+                      ? 'bg-[var(--db-accent,var(--accent,#a8c7fa))] text-[var(--db-accent-contrast,var(--accent-on,#062e6f))] border-[var(--db-border,var(--border-subtle,#333537))]'
                       : themeStyle.subtleBtn
                   }`}
                 >
@@ -905,7 +905,7 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
           className="w-full flex items-center justify-between gap-2 px-3 py-2.5 text-left cursor-pointer hover:bg-current/[0.04] transition"
         >
           <span className="inline-flex items-center gap-2 min-w-0">
-            <Palette className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+            <Palette className="w-3.5 h-3.5 text-[var(--db-accent,var(--accent,#a8c7fa))] shrink-0" />
             <span className="min-w-0">
               <span className="block text-[11.5px] font-extrabold leading-tight">
                 Tampilan Popup
@@ -935,7 +935,7 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
                 <button
                   type="button"
                   onClick={onToggleMobilePreview}
-                  className="text-[11px] font-medium text-sky-400 hover:underline cursor-pointer"
+                  className="text-[11px] font-medium text-[var(--db-accent,var(--accent,#a8c7fa))] hover:underline cursor-pointer"
                 >
                   {mobilePreviewOpen ? 'Sembunyikan Pratinjau' : 'Lihat Pratinjau'}
                 </button>
@@ -955,7 +955,7 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
                       onClick={() => updatePopupPrefs({ theme: opt.id })}
                       className={`px-2 py-1.5 rounded-lg border text-[10.5px] font-extrabold cursor-pointer transition ${
                         popupPrefs.theme === opt.id
-                          ? 'bg-sky-500 text-slate-950 border-sky-400'
+                          ? 'bg-[var(--db-accent,var(--accent,#a8c7fa))] text-[var(--db-accent-contrast,var(--accent-on,#062e6f))] border-[var(--db-border,var(--border-subtle,#333537))]'
                           : themeStyle.subtleBtn
                       }`}
                     >
@@ -977,7 +977,7 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
                       onClick={() => updatePopupPrefs({ glossaryLayout: opt.id })}
                       className={`px-2.5 py-2 rounded-xl border text-left transition cursor-pointer ${
                         popupPrefs.glossaryLayout === opt.id
-                          ? 'bg-sky-500 text-slate-950 border-sky-400'
+                          ? 'bg-[var(--db-accent,var(--accent,#a8c7fa))] text-[var(--db-accent-contrast,var(--accent-on,#062e6f))] border-[var(--db-border,var(--border-subtle,#333537))]'
                           : themeStyle.subtleBtn
                       }`}
                     >
@@ -1018,7 +1018,7 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
                     onClick={() => updatePopupPrefs({ positionMode: opt.id })}
                     className={`min-w-0 h-full px-3 py-2 rounded-lg border text-xs font-medium leading-tight whitespace-nowrap flex items-center justify-center text-center transition cursor-pointer ${
                       popupPrefs.positionMode === opt.id
-                        ? 'bg-sky-500 text-slate-950 border-sky-400 font-semibold'
+                        ? 'bg-[var(--db-accent,var(--accent,#a8c7fa))] text-[var(--db-accent-contrast,var(--accent-on,#062e6f))] border-[var(--db-border,var(--border-subtle,#333537))] font-semibold'
                         : `${themeStyle.subtleBtn} border-transparent`
                     }`}
                   >
@@ -1107,7 +1107,7 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
                       fontFamily: e.target.value as DictPopupPrefs['fontFamily'],
                     })
                   }
-                  className="w-full rounded-lg border border-current/15 bg-black/25 px-2.5 py-1.5 text-[11px] font-semibold focus:outline-none focus:border-sky-400"
+                  className="w-full rounded-lg border border-current/15 bg-black/25 px-2.5 py-1.5 text-[11px] font-semibold focus:outline-none focus:border-[var(--db-border,var(--border-subtle,#333537))]"
                 >
                   {DICT_POPUP_FONT_OPTIONS.map((opt) => (
                     <option
@@ -1239,7 +1239,7 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
                     spellCheck={false}
                     placeholder="https://.../gambar.png"
                     aria-label="URL gambar watermark"
-                    className="w-full rounded-lg border border-current/15 bg-black/25 px-2.5 py-1.5 text-[11px] font-mono leading-relaxed focus:outline-none focus:border-sky-400"
+                    className="w-full rounded-lg border border-current/15 bg-black/25 px-2.5 py-1.5 text-[11px] font-mono leading-relaxed focus:outline-none focus:border-[var(--db-border,var(--border-subtle,#333537))]"
                   />
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-2">
                     <RangeSetting
@@ -1287,7 +1287,7 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
                   placeholder={
                     '.philia-dict-head-word {\n  color: #38bdf8;\n}\n.philia-dict-glosses li {\n  font-size: 1.05em;\n}'
                   }
-                  className="w-full rounded-lg border border-current/15 bg-black/25 px-2.5 py-2 text-[11px] font-mono leading-relaxed focus:outline-none focus:border-sky-400"
+                  className="w-full rounded-lg border border-current/15 bg-black/25 px-2.5 py-2 text-[11px] font-mono leading-relaxed focus:outline-none focus:border-[var(--db-border,var(--border-subtle,#333537))]"
                 />
                 <p className={`text-[10px] leading-snug ${themeStyle.mutedText}`}>
                   Semua class popup diawali <code>.philia-dict-popup</code>.
@@ -1330,7 +1330,7 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
             Kamus Terpasang ({dicts.length})
           </span>
           {enabledTermCount > 0 && (
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-400/25">
+            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] text-[var(--db-accent,var(--accent,#a8c7fa))] border border-[var(--db-border,var(--border-subtle,#333537))]">
               Lookup Aktif
             </span>
           )}
@@ -1399,7 +1399,7 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
                     }}
                     className={`px-2 py-1 rounded-lg text-[10px] font-extrabold border shrink-0 cursor-pointer ${
                       d.enabled
-                        ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/35'
+                        ? 'bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] text-[var(--db-accent,var(--accent,#a8c7fa))] border-[var(--db-border,var(--border-subtle,#333537))]'
                         : themeStyle.subtleBtn
                     }`}
                   >
@@ -1477,13 +1477,13 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
               value={testQuery}
               onChange={(e) => setTestQuery(e.target.value)}
               placeholder="Contoh: 食べた / 異世界 / hello"
-              className="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl border border-current/15 bg-black/20 text-xs focus:outline-none focus:border-sky-400"
+              className="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl border border-current/15 bg-black/20 text-xs focus:outline-none focus:border-[var(--db-border,var(--border-subtle,#333537))]"
             />
             <button
               type="submit"
               data-testid="reader-dict-test-btn"
               disabled={testing}
-              className="px-2.5 py-1.5 rounded-xl bg-sky-500 text-slate-950 text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer shrink-0"
+              className="px-2.5 py-1.5 rounded-xl bg-[var(--db-accent,var(--accent,#a8c7fa))] text-[var(--db-accent-contrast,var(--accent-on,#062e6f))] text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer shrink-0"
             >
               {testing ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />

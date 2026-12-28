@@ -70,7 +70,7 @@ const STATUS_BUTTONS: Array<{
   {
     id: 'new',
     label: 'Baru',
-    activeClass: 'bg-teal-400 text-slate-950 border-teal-300',
+    activeClass: 'bg-[var(--db-accent,var(--accent,#a8c7fa))] text-[var(--db-accent-contrast,var(--accent-on,#062e6f))] border-[var(--db-border,var(--border-subtle,#333537))]',
   },
   {
     id: 'learning',
@@ -85,7 +85,7 @@ const STATUS_BUTTONS: Array<{
   {
     id: 'known',
     label: 'Hafal',
-    activeClass: 'bg-emerald-400 text-slate-950 border-emerald-300',
+    activeClass: 'bg-[var(--db-accent,var(--accent,#a8c7fa))] text-[var(--db-accent-contrast,var(--accent-on,#062e6f))] border-[var(--db-border,var(--border-subtle,#333537))]',
   },
   {
     id: 'ignored',
@@ -225,7 +225,7 @@ export const ReaderWordPopover: React.FC<ReaderWordPopoverProps> = ({
           <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold border border-current/15 bg-white/5">
             {POS_LABELS[word.pos]}
           </span>
-          <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold border border-sky-400/30 bg-sky-500/15 text-sky-300">
+          <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold border border-[var(--db-border,var(--border-subtle,#333537))] bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] text-[var(--db-accent,var(--accent,#a8c7fa))]">
             {PITCH_LABELS[word.pitchPattern]}
             {typeof word.pitchNum === 'number' ? ` [${word.pitchNum}]` : ''}
           </span>
@@ -242,7 +242,7 @@ export const ReaderWordPopover: React.FC<ReaderWordPopoverProps> = ({
                 className="flex flex-col items-center min-w-[1.25rem]"
               >
                 <div
-                  className={`w-full h-3 border-sky-400 ${
+                  className={`w-full h-3 border-[var(--db-border,var(--border-subtle,#333537))] ${
                     step.high ? 'border-t-2' : 'border-b-2 opacity-60'
                   } ${step.dropAfter ? 'border-r-2' : ''}`}
                 />
@@ -273,7 +273,7 @@ export const ReaderWordPopover: React.FC<ReaderWordPopoverProps> = ({
               onClick={() => onSetPitch(keyTarget, opt.p, opt.n)}
               className={`py-1 px-1 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
                 word.pitchPattern === opt.p
-                  ? 'bg-sky-500 text-slate-950 border-sky-400'
+                  ? 'bg-[var(--db-accent,var(--accent,#a8c7fa))] text-[var(--db-accent-contrast,var(--accent-on,#062e6f))] border-[var(--db-border,var(--border-subtle,#333537))]'
                   : subtleBtnClass
               }`}
             >
@@ -338,7 +338,7 @@ export const ReaderWordPopover: React.FC<ReaderWordPopoverProps> = ({
                 }}
                 className={`px-2.5 py-1 rounded-xl border text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer ${subtleBtnClass}`}
               >
-                <Headphones className="w-3 h-3 text-sky-400" />
+                <Headphones className="w-3 h-3 text-[var(--db-accent,var(--accent,#a8c7fa))]" />
                 <span>Audio Sini</span>
               </button>
             )}
@@ -347,7 +347,7 @@ export const ReaderWordPopover: React.FC<ReaderWordPopoverProps> = ({
           href={`https://jisho.org/search/${encodeURIComponent(keyTarget)}`}
           target="_blank"
           rel="noopener noreferrer"
-          className="px-2.5 py-1 rounded-xl bg-sky-500 text-slate-950 text-[11px] font-extrabold inline-flex items-center gap-1"
+          className="px-2.5 py-1 rounded-xl bg-[var(--db-accent,var(--accent,#a8c7fa))] text-[var(--db-accent-contrast,var(--accent-on,#062e6f))] text-[11px] font-extrabold inline-flex items-center gap-1"
         >
           <Search className="w-3 h-3" />
           <span>Jisho</span>

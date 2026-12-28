@@ -1227,7 +1227,7 @@ export const ProfileDashboardSection: React.FC<
                       onClick={() => void handleToggleBlock()}
                       className={`px-3 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition cursor-pointer disabled:opacity-60 ${
                         blockedByMe
-                          ? 'bg-emerald-600/90 hover:bg-emerald-600 text-white border-emerald-400/40'
+                          ? 'bg-[#131314]/85 hover:bg-[var(--db-accent,var(--accent,#a8c7fa))] text-[var(--db-accent-contrast,var(--accent-on,#062e6f))] border-[var(--db-border,var(--border-subtle,#333537))]'
                           : 'bg-black/55 hover:bg-red-600/90 text-white border-white/25'
                       }`}
                     >
@@ -2328,7 +2328,7 @@ export const ProfileDashboardSection: React.FC<
               <div className="h-2 rounded-full bg-slate-200 overflow-hidden flex">
                 {lPct > 0 && (
                   <div
-                    className="h-full bg-sky-400"
+                    className="h-full bg-[var(--db-accent,var(--accent,#a8c7fa))]"
                     style={{ width: `${lPct}%` }}
                   />
                 )}
@@ -2340,7 +2340,7 @@ export const ProfileDashboardSection: React.FC<
                 )}
                 {sPct > 0 && (
                   <div
-                    className="h-full bg-emerald-400"
+                    className="h-full bg-[var(--db-accent,var(--accent,#a8c7fa))]"
                     style={{ width: `${sPct}%` }}
                   />
                 )}
@@ -2349,7 +2349,7 @@ export const ProfileDashboardSection: React.FC<
               <div className="space-y-1 text-xs">
                 <div className="flex items-center justify-between">
                   <span className="inline-flex items-center gap-1.5 text-slate-600 font-medium">
-                    <span className="w-2 h-2 rounded-full bg-sky-400" />
+                    <span className="w-2 h-2 rounded-full bg-[var(--db-accent,var(--accent,#a8c7fa))]" />
                     Listening
                   </span>
                   <span className="font-mono font-bold text-slate-900">
@@ -2369,7 +2369,7 @@ export const ProfileDashboardSection: React.FC<
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="inline-flex items-center gap-1.5 text-slate-600 font-medium">
-                    <span className="w-2 h-2 rounded-full bg-emerald-400" />
+                    <span className="w-2 h-2 rounded-full bg-[var(--db-accent,var(--accent,#a8c7fa))]" />
                     Anki / Study
                   </span>
                   <span className="font-mono font-bold text-slate-900">

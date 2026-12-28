@@ -761,7 +761,7 @@ export const TexthookerSection: React.FC<TexthookerSectionProps> = ({
               <span
                 className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold border ${
                   wsStatus === 'connected'
-                    ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                    ? 'bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] border-[var(--db-border,var(--border-subtle,#333537))] text-[var(--db-accent,var(--accent,#a8c7fa))]'
                     : wsStatus === 'connecting'
                       ? 'bg-amber-50 border-amber-200 text-amber-700'
                       : 'bg-slate-100 border-slate-200 text-slate-600'
@@ -770,7 +770,7 @@ export const TexthookerSection: React.FC<TexthookerSectionProps> = ({
                 <span
                   className={`w-1.5 h-1.5 rounded-full ${
                     wsStatus === 'connected'
-                      ? 'bg-emerald-500 animate-pulse'
+                      ? 'bg-[var(--db-accent,var(--accent,#a8c7fa))] animate-pulse'
                       : wsStatus === 'connecting'
                         ? 'bg-amber-500 animate-pulse'
                         : 'bg-slate-400'
@@ -806,7 +806,7 @@ export const TexthookerSection: React.FC<TexthookerSectionProps> = ({
               className={`px-3 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer ${
                 runStart !== null
                   ? 'bg-amber-500 hover:bg-amber-600 text-white'
-                  : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                  : 'bg-[var(--db-accent,var(--accent,#a8c7fa))] hover:bg-emerald-700 text-[var(--db-accent-contrast,var(--accent-on,#062e6f))]'
               }`}
             >
               {runStart !== null ? (
@@ -885,7 +885,7 @@ export const TexthookerSection: React.FC<TexthookerSectionProps> = ({
               onClick={() => void handleToggleClipboardWatch()}
               className={`px-3 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 border transition cursor-pointer ${
                 clipboardWatch
-                  ? 'bg-emerald-600 border-emerald-600 text-white shadow-xs'
+                  ? 'bg-[var(--db-accent,var(--accent,#a8c7fa))] border-[var(--db-border,var(--border-subtle,#333537))] text-[var(--db-accent-contrast,var(--accent-on,#062e6f))] shadow-xs'
                   : 'bg-white border-slate-200 text-slate-700 hover:border-rose-300'
               }`}
             >
@@ -923,7 +923,7 @@ export const TexthookerSection: React.FC<TexthookerSectionProps> = ({
 
           <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
             <div className="text-[10px] font-bold uppercase text-slate-500 flex items-center gap-1">
-              <WholeWord className="w-3 h-3 text-sky-600" />
+              <WholeWord className="w-3 h-3 text-[var(--db-accent,var(--accent,#a8c7fa))]" />
               Kata Dibaca
             </div>
             <div className="text-sm font-extrabold font-mono text-slate-900">
@@ -969,7 +969,7 @@ export const TexthookerSection: React.FC<TexthookerSectionProps> = ({
 
           <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
             <div className="text-[10px] font-bold uppercase text-slate-500 flex items-center gap-1">
-              <Clock className="w-3 h-3 text-emerald-600" />
+              <Clock className="w-3 h-3 text-[var(--db-accent,var(--accent,#a8c7fa))]" />
               Kecepatan
             </div>
             <div className="text-sm font-extrabold font-mono text-rose-600">

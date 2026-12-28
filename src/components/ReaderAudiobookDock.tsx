@@ -2406,7 +2406,7 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
                 type="button"
                 onClick={toggleAiPause}
                 title={aiPaused ? 'Lanjutkan AI Narator' : 'Jeda AI Narator'}
-                className="p-1.5 rounded-xl bg-sky-500 text-slate-950 hover:bg-sky-400 cursor-pointer shrink-0"
+                className="p-1.5 rounded-xl bg-[var(--db-accent,var(--accent,#a8c7fa))] text-[var(--db-accent-contrast,var(--accent-on,#062e6f))] hover:bg-[var(--db-accent,var(--accent,#a8c7fa))] cursor-pointer shrink-0"
               >
                 {aiPaused ? (
                   <Play className="w-3.5 h-3.5" />
@@ -2456,7 +2456,7 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
                 title="Buka panel AI Narator"
                 className="min-w-0 flex-1 text-left cursor-pointer hover:opacity-90"
               >
-                <div className="text-[10px] font-extrabold text-sky-400 flex items-center gap-1">
+                <div className="text-[10px] font-extrabold text-[var(--db-accent,var(--accent,#a8c7fa))] flex items-center gap-1">
                   <AudioLines className="w-3 h-3 shrink-0" />
                   <span>
                     {isOneShotActive
@@ -2480,7 +2480,7 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
                 type="button"
                 onClick={handleToggleFilePlay}
                 title={filePlaying ? 'Jeda Audiobook' : 'Putar Audiobook'}
-                className="p-1.5 rounded-xl bg-sky-500 text-slate-950 hover:bg-sky-400 cursor-pointer shrink-0"
+                className="p-1.5 rounded-xl bg-[var(--db-accent,var(--accent,#a8c7fa))] text-[var(--db-accent-contrast,var(--accent-on,#062e6f))] hover:bg-[var(--db-accent,var(--accent,#a8c7fa))] cursor-pointer shrink-0"
               >
                 {filePlaying ? (
                   <Pause className="w-3.5 h-3.5" />
@@ -2515,7 +2515,7 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
               >
                 <div className="text-[11px] font-bold truncate flex items-center gap-1.5">
                   {trackingPrefs.liveTracking && fileTrackedSeg && (
-                    <span className="px-1.5 py-0.2 rounded bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-[9px] font-extrabold shrink-0">
+                    <span className="px-1.5 py-0.2 rounded bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] border border-[var(--db-border,var(--border-subtle,#333537))] text-[var(--db-accent,var(--accent,#a8c7fa))] text-[9px] font-extrabold shrink-0">
                       LIVE
                     </span>
                   )}
@@ -2558,7 +2558,7 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
             <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between gap-2 shrink-0">
               <div className="min-w-0">
                 <h3 className="text-xs font-extrabold uppercase tracking-wider flex items-center gap-1.5">
-                  <Headphones className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                  <Headphones className="w-3.5 h-3.5 text-[var(--db-accent,var(--accent,#a8c7fa))] shrink-0" />
                   <span className="truncate">Audiobook &amp; AI Narator</span>
                 </h3>
                 <div className={`text-[10px] truncate mt-0.5 ${themeStyle.mutedText}`}>
@@ -2581,7 +2581,7 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
                 onClick={() => setActiveTab('ai')}
                 className={`py-2 px-2 rounded-xl text-[11px] font-extrabold border inline-flex items-center justify-center gap-1.5 transition cursor-pointer ${
                   activeTab === 'ai'
-                    ? 'bg-sky-500 text-slate-950 border-sky-400'
+                    ? 'bg-[var(--db-accent,var(--accent,#a8c7fa))] text-[var(--db-accent-contrast,var(--accent-on,#062e6f))] border-[var(--db-border,var(--border-subtle,#333537))]'
                     : themeStyle.subtleBtn
                 }`}
               >
@@ -2593,7 +2593,7 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
                 onClick={() => setActiveTab('file')}
                 className={`py-2 px-2 rounded-xl text-[11px] font-extrabold border inline-flex items-center justify-center gap-1.5 transition cursor-pointer ${
                   activeTab === 'file'
-                    ? 'bg-sky-500 text-slate-950 border-sky-400'
+                    ? 'bg-[var(--db-accent,var(--accent,#a8c7fa))] text-[var(--db-accent-contrast,var(--accent-on,#062e6f))] border-[var(--db-border,var(--border-subtle,#333537))]'
                     : themeStyle.subtleBtn
                 }`}
               >
@@ -2610,7 +2610,7 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
                   {/* Main Playback Card */}
                   <div className="p-3 rounded-2xl border border-white/15 bg-black/20 space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-extrabold text-sky-400">
+                      <span className="text-[11px] font-extrabold text-[var(--db-accent,var(--accent,#a8c7fa))]">
                         Bab {currentChapterIndex + 1}/{Math.max(1, chapterCount)}{' '}
                         {readingMode === 'vn'
                           ? `• VN #${vnIndex + 1}`
@@ -2694,7 +2694,7 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
                         }
                         className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer ${themeStyle.subtleBtn}`}
                       >
-                        <Volume2 className="w-3.5 h-3.5 text-sky-400" />
+                        <Volume2 className="w-3.5 h-3.5 text-[var(--db-accent,var(--accent,#a8c7fa))]" />
                         <span>Tes Suara</span>
                       </button>
 
@@ -2707,7 +2707,7 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
                         }
                         className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-bold transition cursor-pointer ${
                           aiSettings.autoAdvance
-                            ? 'bg-emerald-500/20 border-emerald-400/45 text-emerald-300'
+                            ? 'bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] border-[var(--db-border,var(--border-subtle,#333537))] text-[var(--db-accent,var(--accent,#a8c7fa))]'
                             : themeStyle.subtleBtn
                         }`}
                       >
@@ -2727,7 +2727,7 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
                         }
                         className={`px-2 py-1.5 rounded-xl border text-[10px] font-bold transition cursor-pointer ${
                           trackingPrefs.liveTracking
-                            ? 'bg-sky-500/20 border-sky-400/45 text-sky-300'
+                            ? 'bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] border-[var(--db-border,var(--border-subtle,#333537))] text-[var(--db-accent,var(--accent,#a8c7fa))]'
                             : themeStyle.subtleBtn
                         }`}
                       >
@@ -2742,7 +2742,7 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
                         }
                         className={`px-2 py-1.5 rounded-xl border text-[10px] font-bold transition cursor-pointer ${
                           trackingPrefs.clickToJump
-                            ? 'bg-sky-500/20 border-sky-400/45 text-sky-300'
+                            ? 'bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] border-[var(--db-border,var(--border-subtle,#333537))] text-[var(--db-accent,var(--accent,#a8c7fa))]'
                             : themeStyle.subtleBtn
                         }`}
                       >
@@ -2774,7 +2774,7 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
                           }}
                           className={`py-2 px-2 rounded-xl text-[11px] font-bold border transition cursor-pointer ${
                             aiSettings.provider === p.id
-                              ? 'bg-sky-500 text-slate-950 border-sky-400'
+                              ? 'bg-[var(--db-accent,var(--accent,#a8c7fa))] text-[var(--db-accent-contrast,var(--accent-on,#062e6f))] border-[var(--db-border,var(--border-subtle,#333537))]'
                               : themeStyle.subtleBtn
                           }`}
                         >
@@ -2804,7 +2804,7 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
                         onChange={(e) =>
                           updateAiSettings({ rate: Number(e.target.value) })
                         }
-                        className="w-full accent-sky-400 cursor-pointer"
+                        className="w-full accent-[var(--db-accent,var(--accent,#a8c7fa))] cursor-pointer"
                       />
                     </div>
                     <div className="space-y-1">
@@ -2825,7 +2825,7 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
                         onChange={(e) =>
                           updateAiSettings({ volume: Number(e.target.value) })
                         }
-                        className="w-full accent-sky-400 cursor-pointer"
+                        className="w-full accent-[var(--db-accent,var(--accent,#a8c7fa))] cursor-pointer"
                       />
                     </div>
                   </div>
@@ -2841,7 +2841,7 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
                         onChange={(e) =>
                           updateAiSettings({ browserVoiceURI: e.target.value })
                         }
-                        className="w-full px-2.5 py-1.5 rounded-xl bg-black/35 border border-white/15 text-xs focus:outline-none focus:border-sky-400"
+                        className="w-full px-2.5 py-1.5 rounded-xl bg-black/35 border border-white/15 text-xs focus:outline-none focus:border-[var(--db-border,var(--border-subtle,#333537))]"
                       >
                         <option value="">
                           Otomatis (Prioritas Neural / Natural ja-JP)
@@ -2868,7 +2868,7 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
                           href="https://aistudio.google.com/apikey"
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="text-[10px] text-sky-400 hover:underline inline-flex items-center gap-0.5"
+                          className="text-[10px] text-[var(--db-accent,var(--accent,#a8c7fa))] hover:underline inline-flex items-center gap-0.5"
                         >
                           <span>Dapatkan Gratis</span>
                           <ExternalLink className="w-2.5 h-2.5" />
@@ -2882,7 +2882,7 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
                             updateAiSettings({ geminiApiKey: e.target.value })
                           }
                           placeholder="AIza..."
-                          className="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl bg-black/35 border border-white/15 text-xs font-mono focus:outline-none focus:border-sky-400"
+                          className="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl bg-black/35 border border-white/15 text-xs font-mono focus:outline-none focus:border-[var(--db-border,var(--border-subtle,#333537))]"
                         />
                         <button
                           type="button"
@@ -2911,7 +2911,7 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
                                   | 'gemini-2.5-pro-preview-tts',
                               })
                             }
-                            className="w-full px-2 py-1.5 rounded-xl bg-black/35 border border-white/15 text-[11px] focus:outline-none focus:border-sky-400"
+                            className="w-full px-2 py-1.5 rounded-xl bg-black/35 border border-white/15 text-[11px] focus:outline-none focus:border-[var(--db-border,var(--border-subtle,#333537))]"
                           >
                             <option value="gemini-2.5-flash-preview-tts">
                               Flash TTS (Cepat)
@@ -2930,7 +2930,7 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
                             onChange={(e) =>
                               updateAiSettings({ geminiVoice: e.target.value })
                             }
-                            className="w-full px-2 py-1.5 rounded-xl bg-black/35 border border-white/15 text-[11px] focus:outline-none focus:border-sky-400"
+                            className="w-full px-2 py-1.5 rounded-xl bg-black/35 border border-white/15 text-[11px] focus:outline-none focus:border-[var(--db-border,var(--border-subtle,#333537))]"
                           >
                             {GEMINI_TTS_VOICES.map((v) => (
                               <option key={v} value={v}>
@@ -2953,7 +2953,7 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
                               geminiStylePrompt: e.target.value,
                             })
                           }
-                          className="w-full px-2.5 py-1.5 rounded-xl bg-black/35 border border-white/15 text-[11px] focus:outline-none focus:border-sky-400"
+                          className="w-full px-2.5 py-1.5 rounded-xl bg-black/35 border border-white/15 text-[11px] focus:outline-none focus:border-[var(--db-border,var(--border-subtle,#333537))]"
                         />
                       </div>
                       <p className={`text-[10px] ${themeStyle.mutedText}`}>
@@ -2975,7 +2975,7 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
                             updateAiSettings({ openaiBaseUrl: e.target.value })
                           }
                           placeholder="https://api.openai.com/v1"
-                          className="w-full px-2.5 py-1.5 rounded-xl bg-black/35 border border-white/15 text-xs font-mono focus:outline-none focus:border-sky-400"
+                          className="w-full px-2.5 py-1.5 rounded-xl bg-black/35 border border-white/15 text-xs font-mono focus:outline-none focus:border-[var(--db-border,var(--border-subtle,#333537))]"
                         />
                       </div>
                       <div className="space-y-1">
@@ -2990,7 +2990,7 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
                               updateAiSettings({ openaiApiKey: e.target.value })
                             }
                             placeholder="sk-..."
-                            className="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl bg-black/35 border border-white/15 text-xs font-mono focus:outline-none focus:border-sky-400"
+                            className="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl bg-black/35 border border-white/15 text-xs font-mono focus:outline-none focus:border-[var(--db-border,var(--border-subtle,#333537))]"
                           />
                           <button
                             type="button"
@@ -3017,7 +3017,7 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
                               updateAiSettings({ openaiModel: e.target.value })
                             }
                             placeholder="gpt-4o-mini-tts"
-                            className="w-full px-2 py-1.5 rounded-xl bg-black/35 border border-white/15 text-[11px] font-mono focus:outline-none focus:border-sky-400"
+                            className="w-full px-2 py-1.5 rounded-xl bg-black/35 border border-white/15 text-[11px] font-mono focus:outline-none focus:border-[var(--db-border,var(--border-subtle,#333537))]"
                           />
                         </div>
                         <div className="space-y-1">
@@ -3029,7 +3029,7 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
                             onChange={(e) =>
                               updateAiSettings({ openaiVoice: e.target.value })
                             }
-                            className="w-full px-2 py-1.5 rounded-xl bg-black/35 border border-white/15 text-[11px] focus:outline-none focus:border-sky-400"
+                            className="w-full px-2 py-1.5 rounded-xl bg-black/35 border border-white/15 text-[11px] focus:outline-none focus:border-[var(--db-border,var(--border-subtle,#333537))]"
                           >
                             {OPENAI_TTS_VOICES.map((v) => (
                               <option key={v} value={v}>
@@ -3056,7 +3056,7 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
                               updateAiSettings({ voicevoxUrl: e.target.value })
                             }
                             placeholder="http://127.0.0.1:50021"
-                            className="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl bg-black/35 border border-white/15 text-xs font-mono focus:outline-none focus:border-sky-400"
+                            className="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl bg-black/35 border border-white/15 text-xs font-mono focus:outline-none focus:border-[var(--db-border,var(--border-subtle,#333537))]"
                           />
                           <button
                             type="button"
@@ -3085,7 +3085,7 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
                                 voicevoxSpeakerId: Number(e.target.value),
                               })
                             }
-                            className="w-full px-2.5 py-1.5 rounded-xl bg-black/35 border border-white/15 text-xs focus:outline-none focus:border-sky-400"
+                            className="w-full px-2.5 py-1.5 rounded-xl bg-black/35 border border-white/15 text-xs focus:outline-none focus:border-[var(--db-border,var(--border-subtle,#333537))]"
                           >
                             {voicevoxSpeakers.map((sp) => (
                               <option key={sp.id} value={sp.id}>
@@ -3108,7 +3108,7 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
                                 voicevoxSpeakerId: Number(e.target.value) || 0,
                               })
                             }
-                            className="w-full px-2.5 py-1.5 rounded-xl bg-black/35 border border-white/15 text-xs font-mono focus:outline-none focus:border-sky-400"
+                            className="w-full px-2.5 py-1.5 rounded-xl bg-black/35 border border-white/15 text-xs font-mono focus:outline-none focus:border-[var(--db-border,var(--border-subtle,#333537))]"
                           />
                         </div>
                       )}
@@ -3124,7 +3124,7 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
                   {activeTrack ? (
                     <div className="p-3 rounded-2xl border border-white/15 bg-black/20 space-y-3">
                       <div className="min-w-0">
-                        <div className="text-[10px] font-extrabold text-sky-400 uppercase tracking-wider">
+                        <div className="text-[10px] font-extrabold text-[var(--db-accent,var(--accent,#a8c7fa))] uppercase tracking-wider">
                           Sedang Dipilih
                         </div>
                         <div className="text-xs font-extrabold truncate mt-0.5">
@@ -3151,7 +3151,7 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
                             }
                             persistFileState({ timeSec: nextSec });
                           }}
-                          className="w-full accent-sky-400 cursor-pointer"
+                          className="w-full accent-[var(--db-accent,var(--accent,#a8c7fa))] cursor-pointer"
                         />
                         <div className={`flex justify-between text-[10px] font-mono ${themeStyle.mutedText}`}>
                           <span>{formatAudioTime(fileCurrentTime)}</span>
@@ -3230,7 +3230,7 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
                               }}
                               className={`px-2 py-1 rounded-lg text-[10px] font-mono font-bold border transition cursor-pointer ${
                                 Math.abs(filePlaybackRate - spd) < 0.01
-                                  ? 'bg-sky-500 text-slate-950 border-sky-400'
+                                  ? 'bg-[var(--db-accent,var(--accent,#a8c7fa))] text-[var(--db-accent-contrast,var(--accent-on,#062e6f))] border-[var(--db-border,var(--border-subtle,#333537))]'
                                   : themeStyle.subtleBtn
                               }`}
                             >
@@ -3261,7 +3261,7 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
                             setFileVolume(v);
                             persistFileState({ volume: v });
                           }}
-                          className="w-full accent-sky-400 cursor-pointer"
+                          className="w-full accent-[var(--db-accent,var(--accent,#a8c7fa))] cursor-pointer"
                         />
                       </div>
                     </div>
@@ -3273,19 +3273,19 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
 
                   {/* LIVE TRACKING & KALIBRASI TEKS ↔ AUDIOBOOK */}
                   {activeTrack && (
-                    <div className="p-3 rounded-2xl border border-sky-400/25 bg-sky-500/10 space-y-2.5">
+                    <div className="p-3 rounded-2xl border border-[var(--db-border,var(--border-subtle,#333537))] bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] space-y-2.5">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11px] font-extrabold text-sky-300 inline-flex items-center gap-1.5">
+                        <span className="text-[11px] font-extrabold text-[var(--db-accent,var(--accent,#a8c7fa))] inline-flex items-center gap-1.5">
                           <Radio
                             className={`w-3.5 h-3.5 ${
                               trackingPrefs.liveTracking
-                                ? 'text-emerald-400 animate-pulse'
+                                ? 'text-[var(--db-accent,var(--accent,#a8c7fa))] animate-pulse'
                                 : 'opacity-50'
                             }`}
                           />
                           <span>Live Tracking Teks</span>
                         </span>
-                        <span className="px-2 py-0.5 rounded-full bg-black/30 border border-white/15 text-[10px] font-mono text-emerald-300">
+                        <span className="px-2 py-0.5 rounded-full bg-black/30 border border-white/15 text-[10px] font-mono text-[var(--db-accent,var(--accent,#a8c7fa))]">
                           {syncLabel}
                         </span>
                       </div>
@@ -3295,7 +3295,7 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
                         <div className="text-[11px] font-mono px-2.5 py-1.5 rounded-xl bg-black/25 border border-white/10 space-y-0.5">
                           {trackingPrefs.liveTracking && fileTrackedSeg && (
                             <div className="flex items-center justify-between gap-2">
-                              <span className="text-emerald-300 font-bold truncate">
+                              <span className="text-[var(--db-accent,var(--accent,#a8c7fa))] font-bold truncate">
                                 ● Bab {fileTrackedSeg.chapterIndex + 1} • Paragraf #
                                 {fileTrackedSeg.paraIndex + 1}
                               </span>
@@ -3317,7 +3317,7 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
                             <div
                               className={`text-[10px] truncate ${
                                 activeTimeline.subtitleMatchedCount >= 3
-                                  ? 'text-emerald-300/90'
+                                  ? 'text-[var(--db-accent,var(--accent,#a8c7fa))]'
                                   : 'text-amber-300/90'
                               }`}
                             >
@@ -3335,7 +3335,7 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
                           className={`w-full py-2 px-2.5 rounded-xl border text-[11px] font-extrabold inline-flex items-center justify-center gap-1.5 transition cursor-pointer ${
                             audioFocusMode
                               ? 'bg-amber-400 text-slate-950 border-amber-300'
-                              : 'bg-sky-500 hover:bg-sky-400 text-slate-950 border-sky-400 shadow-sm'
+                              : 'bg-[var(--db-accent,var(--accent,#a8c7fa))] hover:bg-[var(--db-accent,var(--accent,#a8c7fa))] text-[var(--db-accent-contrast,var(--accent-on,#062e6f))] border-[var(--db-border,var(--border-subtle,#333537))] shadow-sm'
                           }`}
                         >
                           {audioFocusMode ? (
@@ -3361,7 +3361,7 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
                           }
                           className={`py-1.5 px-1.5 rounded-xl text-[10px] font-bold border transition cursor-pointer ${
                             trackingPrefs.liveTracking
-                              ? 'bg-emerald-500/20 border-emerald-400/45 text-emerald-300'
+                              ? 'bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] border-[var(--db-border,var(--border-subtle,#333537))] text-[var(--db-accent,var(--accent,#a8c7fa))]'
                               : themeStyle.subtleBtn
                           }`}
                         >
@@ -3376,7 +3376,7 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
                           }
                           className={`py-1.5 px-1.5 rounded-xl text-[10px] font-bold border transition cursor-pointer ${
                             trackingPrefs.autoFollow
-                              ? 'bg-sky-500/20 border-sky-400/45 text-sky-300'
+                              ? 'bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] border-[var(--db-border,var(--border-subtle,#333537))] text-[var(--db-accent,var(--accent,#a8c7fa))]'
                               : themeStyle.subtleBtn
                           }`}
                         >
@@ -3391,7 +3391,7 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
                           }
                           className={`py-1.5 px-1.5 rounded-xl text-[10px] font-bold border transition cursor-pointer ${
                             trackingPrefs.clickToJump
-                              ? 'bg-sky-500/20 border-sky-400/45 text-sky-300'
+                              ? 'bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] border-[var(--db-border,var(--border-subtle,#333537))] text-[var(--db-accent,var(--accent,#a8c7fa))]'
                               : themeStyle.subtleBtn
                           }`}
                         >
@@ -3427,7 +3427,7 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
                               }
                               className={`py-1 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
                                 syncConfig.scope === sc.id
-                                  ? 'bg-sky-500 text-slate-950 border-sky-400'
+                                  ? 'bg-[var(--db-accent,var(--accent,#a8c7fa))] text-[var(--db-accent-contrast,var(--accent-on,#062e6f))] border-[var(--db-border,var(--border-subtle,#333537))]'
                                   : themeStyle.subtleBtn
                               }`}
                             >
@@ -3448,7 +3448,7 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
                                 }))
                               }
                               title="Pilih Bab EPUB yang sesuai dengan file audio ini"
-                              className="w-full px-2 py-1.5 rounded-lg bg-black/30 border border-white/15 text-[11px] font-medium focus:outline-none focus:border-sky-400 cursor-pointer"
+                              className="w-full px-2 py-1.5 rounded-lg bg-black/30 border border-white/15 text-[11px] font-medium focus:outline-none focus:border-[var(--db-border,var(--border-subtle,#333537))] cursor-pointer"
                             >
                               {chapterTitles.map((title, idx) => (
                                 <option
@@ -3469,7 +3469,7 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
                           <span className={`font-bold ${themeStyle.mutedText}`}>
                             Geser Sinkronisasi (Offset)
                           </span>
-                          <span className="font-mono font-bold text-sky-300">
+                          <span className="font-mono font-bold text-[var(--db-accent,var(--accent,#a8c7fa))]">
                             {syncConfig.offsetSec >= 0 ? '+' : ''}
                             {syncConfig.offsetSec.toFixed(1)}s
                           </span>
@@ -3498,7 +3498,7 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
                           onClick={handleCalibrateChapterStart}
                           className={`py-1.5 px-2 rounded-xl border text-[10px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer ${themeStyle.subtleBtn}`}
                         >
-                          <Crosshair className="w-3 h-3 text-sky-400 shrink-0" />
+                          <Crosshair className="w-3 h-3 text-[var(--db-accent,var(--accent,#a8c7fa))] shrink-0" />
                           <span>Pas Awal Bab</span>
                         </button>
                         <button
@@ -3506,7 +3506,7 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
                           onClick={() => subtitleUploadInputRef.current?.click()}
                           className={`py-1.5 px-2 rounded-xl border text-[10px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer ${themeStyle.subtleBtn}`}
                         >
-                          <FileText className="w-3 h-3 text-emerald-400 shrink-0" />
+                          <FileText className="w-3 h-3 text-[var(--db-accent,var(--accent,#a8c7fa))] shrink-0" />
                           <span>+ .SRT / .LRC</span>
                         </button>
 
@@ -3514,7 +3514,7 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
                           type="button"
                           disabled={syncingSpotAudio || syncingAiAudio}
                           onClick={() => void handleSpotSyncNow()}
-                          className="col-span-2 py-1.5 px-2.5 rounded-xl border border-cyan-400/45 bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-100 text-[10.5px] font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+                          className="col-span-2 py-1.5 px-2.5 rounded-xl border border-[var(--db-border,var(--border-subtle,#333537))] bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] hover:bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] text-[var(--db-accent,var(--accent,#a8c7fa))] text-[10.5px] font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
                         >
                           {syncingSpotAudio ? (
                             <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
@@ -3572,7 +3572,7 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
                       type="button"
                       disabled={uploadingTracks}
                       onClick={() => fileUploadInputRef.current?.click()}
-                      className="w-full py-2 px-3 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
+                      className="w-full py-2 px-3 rounded-xl bg-[var(--db-accent,var(--accent,#a8c7fa))] hover:bg-[var(--db-accent,var(--accent,#a8c7fa))] text-[var(--db-accent-contrast,var(--accent-on,#062e6f))] text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
                     >
                       {uploadingTracks ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -3588,7 +3588,7 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
                         value={urlTitleInput}
                         onChange={(e) => setUrlTitleInput(e.target.value)}
                         placeholder="Judul track (opsional)"
-                        className="w-full px-2.5 py-1.5 rounded-xl bg-black/25 border border-white/15 text-xs focus:outline-none focus:border-sky-400 text-ellipsis"
+                        className="w-full px-2.5 py-1.5 rounded-xl bg-black/25 border border-white/15 text-xs focus:outline-none focus:border-[var(--db-border,var(--border-subtle,#333537))] text-ellipsis"
                       />
                       <div className="flex gap-1.5">
                         <input
@@ -3596,7 +3596,7 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
                           value={urlInput}
                           onChange={(e) => setUrlInput(e.target.value)}
                           placeholder="URL audio (.mp3 / .m4a)"
-                          className="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl bg-black/25 border border-white/15 text-xs focus:outline-none focus:border-sky-400 text-ellipsis"
+                          className="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl bg-black/25 border border-white/15 text-xs focus:outline-none focus:border-[var(--db-border,var(--border-subtle,#333537))] text-ellipsis"
                         />
                         <button
                           type="submit"
@@ -3628,7 +3628,7 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
                               key={tr.id}
                               className={`p-2 rounded-xl border flex items-center justify-between gap-2 transition ${
                                 isSelected
-                                  ? 'bg-sky-500/20 border-sky-400/50'
+                                  ? 'bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] border-[var(--db-border,var(--border-subtle,#333537))]'
                                   : themeStyle.subtleBtn
                               }`}
                             >

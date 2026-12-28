@@ -224,7 +224,7 @@ export const ReaderStatsModal: React.FC<ReaderStatsModalProps> = ({
                     ? 'bg-amber-500/20 border-amber-400/40 text-amber-300'
                     : isIdle
                       ? 'bg-slate-500/20 border-slate-400/35 text-slate-300'
-                      : 'bg-emerald-500/20 border-emerald-400/40 text-emerald-300'
+                      : 'bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] border-[var(--db-border,var(--border-subtle,#333537))] text-[var(--db-accent,var(--accent,#a8c7fa))]'
                 }`}
               >
                 {isPaused
@@ -250,7 +250,7 @@ export const ReaderStatsModal: React.FC<ReaderStatsModalProps> = ({
             >
               {isPaused ? (
                 <>
-                  <Play className="w-3.5 h-3.5 text-emerald-400" />
+                  <Play className="w-3.5 h-3.5 text-[var(--db-accent,var(--accent,#a8c7fa))]" />
                   <span>Lanjut</span>
                 </>
               ) : (
@@ -273,7 +273,7 @@ export const ReaderStatsModal: React.FC<ReaderStatsModalProps> = ({
               type="button"
               onClick={() => onLogSessionToTracker(activeMinutesForLog)}
               title="Simpan durasi aktif sesi ini ke Dashboard Immersion Log"
-              className="px-2.5 py-1.5 rounded-xl bg-emerald-500 text-slate-950 text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer hover:bg-emerald-400 transition"
+              className="px-2.5 py-1.5 rounded-xl bg-[var(--db-accent,var(--accent,#a8c7fa))] text-[var(--db-accent-contrast,var(--accent-on,#062e6f))] text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer hover:bg-[var(--db-accent,var(--accent,#a8c7fa))] transition"
             >
               <Save className="w-3.5 h-3.5" />
               <span>Catat {activeMinutesForLog}m</span>
@@ -304,7 +304,7 @@ export const ReaderStatsModal: React.FC<ReaderStatsModalProps> = ({
               onClick={onToggleShowSpeedHud}
               className={`px-3 py-1 rounded-xl text-[11px] font-extrabold border transition cursor-pointer ${
                 showSpeedHud
-                  ? 'bg-sky-500 text-slate-950 border-sky-400'
+                  ? 'bg-[var(--db-accent,var(--accent,#a8c7fa))] text-[var(--db-accent-contrast,var(--accent-on,#062e6f))] border-[var(--db-border,var(--border-subtle,#333537))]'
                   : themeStyle.subtleBtn
               }`}
             >
@@ -315,8 +315,8 @@ export const ReaderStatsModal: React.FC<ReaderStatsModalProps> = ({
           {/* 4 Hero Stat Cards */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
             {/* Speed */}
-            <div className="rounded-2xl border border-sky-400/30 bg-sky-500/10 p-3 space-y-1">
-              <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-sky-300">
+            <div className="rounded-2xl border border-[var(--db-border,var(--border-subtle,#333537))] bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] p-3 space-y-1">
+              <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-[var(--db-accent,var(--accent,#a8c7fa))]">
                 <span>Kecepatan Sesi</span>
                 <Gauge className="w-3.5 h-3.5" />
               </div>
@@ -348,8 +348,8 @@ export const ReaderStatsModal: React.FC<ReaderStatsModalProps> = ({
             </div>
 
             {/* Active Time & Chars */}
-            <div className="rounded-2xl border border-emerald-400/30 bg-emerald-500/10 p-3 space-y-1">
-              <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-emerald-300">
+            <div className="rounded-2xl border border-[var(--db-border,var(--border-subtle,#333537))] bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] p-3 space-y-1">
+              <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-[var(--db-accent,var(--accent,#a8c7fa))]">
                 <span>Sesi Ini</span>
                 <Clock className="w-3.5 h-3.5" />
               </div>
@@ -360,7 +360,7 @@ export const ReaderStatsModal: React.FC<ReaderStatsModalProps> = ({
                 </span>
               </div>
               <div className="flex items-center justify-between text-[10px] font-mono">
-                <span className="text-emerald-300 font-bold">
+                <span className="text-[var(--db-accent,var(--accent,#a8c7fa))] font-bold">
                   Waktu: {formatStopwatchClock(sessionActiveSec)}
                 </span>
               </div>
@@ -434,7 +434,7 @@ export const ReaderStatsModal: React.FC<ReaderStatsModalProps> = ({
                 onClick={() => setTab(t.id)}
                 className={`py-2 px-3 rounded-xl text-xs font-extrabold border transition cursor-pointer ${
                   tab === t.id
-                    ? 'bg-sky-500 text-slate-950 border-sky-400'
+                    ? 'bg-[var(--db-accent,var(--accent,#a8c7fa))] text-[var(--db-accent-contrast,var(--accent-on,#062e6f))] border-[var(--db-border,var(--border-subtle,#333537))]'
                     : themeStyle.subtleBtn
                 }`}
               >
@@ -450,16 +450,16 @@ export const ReaderStatsModal: React.FC<ReaderStatsModalProps> = ({
               <div className="rounded-2xl border border-current/12 bg-black/15 p-3.5 space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-extrabold inline-flex items-center gap-1.5">
-                    <Activity className="w-3.5 h-3.5 text-sky-400" />
+                    <Activity className="w-3.5 h-3.5 text-[var(--db-accent,var(--accent,#a8c7fa))]" />
                     <span>Grafik Kecepatan Membaca Sesi Ini</span>
                   </span>
                   <div className="flex items-center gap-3 text-[10px] font-bold">
-                    <span className="inline-flex items-center gap-1 text-sky-300">
-                      <span className="w-2.5 h-0.5 bg-sky-400 inline-block" />
+                    <span className="inline-flex items-center gap-1 text-[var(--db-accent,var(--accent,#a8c7fa))]">
+                      <span className="w-2.5 h-0.5 bg-[var(--db-accent,var(--accent,#a8c7fa))] inline-block" />
                       Saat Ini
                     </span>
-                    <span className="inline-flex items-center gap-1 text-emerald-300">
-                      <span className="w-2.5 h-0.5 bg-emerald-400 inline-block" />
+                    <span className="inline-flex items-center gap-1 text-[var(--db-accent,var(--accent,#a8c7fa))]">
+                      <span className="w-2.5 h-0.5 bg-[var(--db-accent,var(--accent,#a8c7fa))] inline-block" />
                       Rata-rata
                     </span>
                   </div>
@@ -557,7 +557,7 @@ export const ReaderStatsModal: React.FC<ReaderStatsModalProps> = ({
                           <div
                             className={`w-full rounded-t-md transition-all ${
                               day.charsRead > 0
-                                ? 'bg-sky-400/80 group-hover:bg-sky-300'
+                                ? 'bg-sky-400/80 group-hover:brightness-105'
                                 : 'bg-current/10'
                             }`}
                             style={{ height: `${pctH}%` }}
@@ -594,7 +594,7 @@ export const ReaderStatsModal: React.FC<ReaderStatsModalProps> = ({
                       }}
                       className={`w-full text-left px-3 py-2.5 rounded-xl border transition cursor-pointer space-y-1.5 ${
                         isCurrent
-                          ? 'bg-sky-500/15 border-sky-400/45'
+                          ? 'bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] border-[var(--db-border,var(--border-subtle,#333537))]'
                           : 'border-current/12 bg-black/10 hover:bg-white/5'
                       }`}
                     >
@@ -603,9 +603,9 @@ export const ReaderStatsModal: React.FC<ReaderStatsModalProps> = ({
                           <span
                             className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono font-extrabold ${
                               isCurrent
-                                ? 'bg-sky-500 text-slate-950'
+                                ? 'bg-[var(--db-accent,var(--accent,#a8c7fa))] text-[var(--db-accent-contrast,var(--accent-on,#062e6f))]'
                                 : ch.pct === 100
-                                  ? 'bg-emerald-500/20 text-emerald-300'
+                                  ? 'bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] text-[var(--db-accent,var(--accent,#a8c7fa))]'
                                   : 'bg-white/10 opacity-80'
                             }`}
                           >
@@ -620,7 +620,7 @@ export const ReaderStatsModal: React.FC<ReaderStatsModalProps> = ({
                             {ch.chChars.toLocaleString('id-ID')} hrf
                           </span>
                           {ch.estMinutes !== null && (
-                            <span className="text-sky-300 font-bold">
+                            <span className="text-[var(--db-accent,var(--accent,#a8c7fa))] font-bold">
                               ~{ch.estMinutes}m
                             </span>
                           )}
@@ -632,7 +632,7 @@ export const ReaderStatsModal: React.FC<ReaderStatsModalProps> = ({
                       <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
                         <div
                           className={`h-full rounded-full ${
-                            ch.pct === 100 ? 'bg-emerald-400' : 'bg-sky-400'
+                            ch.pct === 100 ? 'bg-[var(--db-accent,var(--accent,#a8c7fa))]' : 'bg-[var(--db-accent,var(--accent,#a8c7fa))]'
                           }`}
                           style={{ width: `${ch.pct}%` }}
                         />
@@ -665,7 +665,7 @@ export const ReaderStatsModal: React.FC<ReaderStatsModalProps> = ({
                   </div>
                 </div>
                 <div className="rounded-xl border border-current/12 bg-black/15 p-2.5">
-                  <div className="text-sm font-black font-mono text-sky-300">
+                  <div className="text-sm font-black font-mono text-[var(--db-accent,var(--accent,#a8c7fa))]">
                     {summary.allTimeAvgCph > 0
                       ? `${summary.allTimeAvgCph.toLocaleString('id-ID')}/j`
                       : '—'}
@@ -703,7 +703,7 @@ export const ReaderStatsModal: React.FC<ReaderStatsModalProps> = ({
                         </div>
                       </div>
                       <div className="shrink-0 text-right">
-                        <div className="text-xs font-mono font-black text-sky-300">
+                        <div className="text-xs font-mono font-black text-[var(--db-accent,var(--accent,#a8c7fa))]">
                           {ses.cph > 0
                             ? `${ses.cph.toLocaleString('id-ID')}/j`
                             : '—'}

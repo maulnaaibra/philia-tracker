@@ -197,7 +197,7 @@ export const LiveStopwatch: React.FC<LiveStopwatchProps> = ({
     : null;
 
   return (
-    <div className="card-pro p-5 space-y-4 border-emerald-200/90">
+    <div className="card-pro p-5 space-y-4 border-[var(--db-border,var(--border-subtle,#333537))]">
       {/* Header: status + timer + master actions */}
       <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
         <div className="min-w-0">
@@ -209,8 +209,8 @@ export const LiveStopwatch: React.FC<LiveStopwatchProps> = ({
                   : !trackingEnabled
                     ? 'bg-amber-500'
                     : activeSession
-                      ? 'bg-emerald-500 animate-pulse'
-                      : 'bg-emerald-400'
+                      ? 'bg-[var(--db-accent,var(--accent,#a8c7fa))] animate-pulse'
+                      : 'bg-[var(--db-accent,var(--accent,#a8c7fa))]'
               }`}
             />
             <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-700">
@@ -220,7 +220,7 @@ export const LiveStopwatch: React.FC<LiveStopwatchProps> = ({
               <span
                 className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
                   trackingEnabled
-                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                    ? 'bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] text-[var(--db-accent,var(--accent,#a8c7fa))] border-[var(--db-border,var(--border-subtle,#333537))]'
                     : 'bg-amber-50 text-amber-800 border-amber-200'
                 }`}
               >
@@ -233,7 +233,7 @@ export const LiveStopwatch: React.FC<LiveStopwatchProps> = ({
               </span>
             )}
             {connected && companionStatus?.extensionConnected && (
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200">
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] text-[var(--db-accent,var(--accent,#a8c7fa))] border border-[var(--db-border,var(--border-subtle,#333537))]">
                 Ekstensi Aktif
               </span>
             )}
@@ -241,7 +241,7 @@ export const LiveStopwatch: React.FC<LiveStopwatchProps> = ({
 
           <div
             className={`text-3xl font-mono font-extrabold tabular-nums tracking-tight mt-1 ${
-              activeSession && trackingEnabled ? 'text-emerald-600' : 'text-slate-900'
+              activeSession && trackingEnabled ? 'text-[var(--db-accent,var(--accent,#a8c7fa))]' : 'text-slate-900'
             }`}
           >
             {formatTime(activeSession ? liveSec : 0)}
@@ -257,7 +257,7 @@ export const LiveStopwatch: React.FC<LiveStopwatchProps> = ({
               className={`px-4 py-2.5 rounded-xl font-extrabold text-xs sm:text-sm inline-flex items-center gap-2 transition cursor-pointer ${
                 trackingEnabled
                   ? 'bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100'
-                  : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm'
+                  : 'bg-[var(--db-accent,var(--accent,#a8c7fa))] hover:bg-emerald-700 text-[var(--db-accent-contrast,var(--accent-on,#062e6f))] shadow-sm'
               }`}
             >
               {trackingEnabled ? (
@@ -301,7 +301,7 @@ export const LiveStopwatch: React.FC<LiveStopwatchProps> = ({
       <div className="min-w-0">
         {connected ? (
           activeSession && trackingEnabled ? (
-            <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200/90 flex flex-wrap items-center justify-between gap-3">
+            <div className="p-3 rounded-xl bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] border border-[var(--db-border,var(--border-subtle,#333537))] flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0 flex-1">
                 <AppIcon
                   processName={activeSession.browser || activeSession.process}
@@ -314,11 +314,11 @@ export const LiveStopwatch: React.FC<LiveStopwatchProps> = ({
                     <span className="px-2 py-0.5 rounded bg-emerald-700 text-white font-mono text-[10px] font-bold">
                       {activeSession.browser || activeSession.process}
                     </span>
-                    <span className="text-[11px] font-bold text-emerald-800">
+                    <span className="text-[11px] font-bold text-[var(--db-accent,var(--accent,#a8c7fa))]">
                       {activeMeta?.label ?? activeSession.category}
                     </span>
                     {(activeSession.charactersRead ?? 0) > 0 && (
-                      <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-800">
+                      <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] text-[var(--db-accent,var(--accent,#a8c7fa))]">
                         {activeSession.charactersRead?.toLocaleString('id-ID')} kar
                         {(activeSession.wordsRead ?? 0) > 0
                           ? ` • ~${activeSession.wordsRead?.toLocaleString('id-ID')} kata`
@@ -328,7 +328,7 @@ export const LiveStopwatch: React.FC<LiveStopwatchProps> = ({
                           : ''}
                       </span>
                     )}
-                    <span className="text-[10px] text-emerald-700/80">
+                    <span className="text-[10px] text-[var(--db-accent,var(--accent,#a8c7fa))]">
                       • Auto-sync ke log setiap 1 menit
                     </span>
                   </div>
@@ -407,9 +407,9 @@ export const LiveStopwatch: React.FC<LiveStopwatchProps> = ({
                   title={`${win.title} (${isOn ? 'Klik untuk OFF' : 'Klik untuk ON'})`}
                   className={`px-2.5 py-1 rounded-lg border text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
                     win.isTracked
-                      ? 'bg-emerald-600 border-emerald-600 text-white shadow-2xs'
+                      ? 'bg-[var(--db-accent,var(--accent,#a8c7fa))] border-[var(--db-border,var(--border-subtle,#333537))] text-[var(--db-accent-contrast,var(--accent-on,#062e6f))] shadow-2xs'
                       : isOn
-                        ? 'bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-emerald-100'
+                        ? 'bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] border-[var(--db-border,var(--border-subtle,#333537))] text-[var(--db-accent,var(--accent,#a8c7fa))] hover:bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))]'
                         : 'bg-slate-100 border-slate-200 text-slate-500 hover:bg-slate-200'
                   }`}
                 >

@@ -113,7 +113,7 @@ const STATUS_ACTIONS: Array<{
   {
     id: 'new',
     label: 'Baru',
-    activeClass: 'bg-teal-400 text-slate-950 border-teal-300',
+    activeClass: 'bg-[var(--db-accent,var(--accent,#a8c7fa))] text-[var(--db-accent-contrast,var(--accent-on,#062e6f))] border-[var(--db-border,var(--border-subtle,#333537))]',
   },
   {
     id: 'learning',
@@ -123,7 +123,7 @@ const STATUS_ACTIONS: Array<{
   {
     id: 'known',
     label: 'Hafal',
-    activeClass: 'bg-emerald-400 text-slate-950 border-emerald-300',
+    activeClass: 'bg-[var(--db-accent,var(--accent,#a8c7fa))] text-[var(--db-accent-contrast,var(--accent-on,#062e6f))] border-[var(--db-border,var(--border-subtle,#333537))]',
   },
 ];
 

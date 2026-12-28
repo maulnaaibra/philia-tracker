@@ -475,7 +475,7 @@ const VOCAB_BADGE: Record<VocabStatus, { label: string; className: string }> = {
   learning: {
     label: 'Belajar',
     className:
-      'bg-teal-500/10 text-teal-700 dark:text-teal-300 border-teal-500/30',
+      'bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] text-[var(--db-accent,var(--accent,#a8c7fa))] dark:text-[var(--db-accent,var(--accent,#a8c7fa))] border-[var(--db-border,var(--border-subtle,#333537))]',
   },
   due: {
     label: 'Ulas',
@@ -485,7 +485,7 @@ const VOCAB_BADGE: Record<VocabStatus, { label: string; className: string }> = {
   known: {
     label: 'Hafal',
     className:
-      'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30',
+      'bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] text-[var(--db-accent,var(--accent,#a8c7fa))] dark:text-[var(--db-accent,var(--accent,#a8c7fa))] border-[var(--db-border,var(--border-subtle,#333537))]',
   },
   ignored: {
     label: 'Lewat',
@@ -4365,7 +4365,7 @@ export const WatchLearnSection: React.FC = () => {
                 : '2px solid transparent',
             }}
             className={`inline-flex items-baseline rounded px-1 mr-1 select-text cursor-pointer transition-colors duration-150 ${
-              selected ? 'bg-teal-500/25 ring-1 ring-teal-400' : 'hover:opacity-90'
+              selected ? 'bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] ring-1 ring-[var(--db-accent,var(--accent,#a8c7fa))]/40' : 'hover:opacity-90'
             } ${mode === 'caption' ? 'leading-[1.75]' : 'leading-[1.6]'}`}
           >
             {word}
@@ -4493,10 +4493,10 @@ export const WatchLearnSection: React.FC = () => {
           style={tokenStyle}
           className={`inline rounded px-0.5 select-text cursor-pointer transition-colors duration-150 ${
             selected
-              ? 'bg-teal-500/25 ring-1 ring-teal-400'
+              ? 'bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] ring-1 ring-[var(--db-accent,var(--accent,#a8c7fa))]/40'
               : isSpeakingNow
                 ? ''
-                : 'hover:bg-teal-500/15'
+                : 'hover:bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))]'
           } ${mode === 'caption' ? 'leading-[1.95]' : 'leading-[1.75]'}`}
         >
           {showRuby ? (
@@ -4552,7 +4552,7 @@ export const WatchLearnSection: React.FC = () => {
               }}
               style={{ color: isDarkMode ? '#f1f5f9' : '#0f172a' }}
               className={`inline-flex items-baseline rounded px-1 mr-1 select-text cursor-pointer border-b-2 border-transparent leading-[1.6] ${
-                selected ? 'bg-teal-500/25 ring-1 ring-teal-400' : 'hover:opacity-90'
+                selected ? 'bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] ring-1 ring-[var(--db-accent,var(--accent,#a8c7fa))]/40' : 'hover:opacity-90'
               }`}
             >
               {word}
@@ -4608,7 +4608,7 @@ export const WatchLearnSection: React.FC = () => {
                 : '2px solid transparent',
             }}
             className={`inline rounded px-0.5 select-text cursor-pointer leading-[1.75] ${
-              selected ? 'bg-teal-500/25 ring-1 ring-teal-400' : 'hover:bg-teal-500/15'
+              selected ? 'bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] ring-1 ring-[var(--db-accent,var(--accent,#a8c7fa))]/40' : 'hover:bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))]'
             }`}
           >
             {showRuby ? (
@@ -5023,7 +5023,7 @@ export const WatchLearnSection: React.FC = () => {
                   <div
                     key={v.videoId}
                     onClick={() => handleOpenSavedVideo(v)}
-                    className="group card-pro rounded-xl overflow-hidden flex items-center gap-2.5 p-2 hover:border-teal-500/50 cursor-pointer transition"
+                    className="group card-pro rounded-xl overflow-hidden flex items-center gap-2.5 p-2 hover:border-[var(--db-border,var(--border-subtle,#333537))] cursor-pointer transition"
                   >
                     <div className="relative w-20 aspect-video rounded-lg overflow-hidden bg-slate-800 shrink-0">
                       <img
@@ -5285,7 +5285,7 @@ export const WatchLearnSection: React.FC = () => {
                     onClick={() =>
                       void handleSearchYouTube(ch, { openHome: true })
                     }
-                    className="hover:text-teal-500 font-semibold cursor-pointer"
+                    className="hover:text-[var(--db-accent,var(--accent,#a8c7fa))] font-semibold cursor-pointer"
                   >
                     {ch}
                   </button>
@@ -5348,7 +5348,7 @@ export const WatchLearnSection: React.FC = () => {
                       openHome: true,
                     })
                   }
-                  className="rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold px-4 py-2 cursor-pointer"
+                  className="rounded-xl bg-[var(--db-accent,var(--accent,#a8c7fa))] hover:bg-[var(--db-accent,var(--accent,#a8c7fa))] text-[var(--db-accent-contrast,var(--accent-on,#062e6f))] text-xs font-bold px-4 py-2 cursor-pointer"
                 >
                   Coba Lagi
                 </button>
@@ -5388,7 +5388,7 @@ export const WatchLearnSection: React.FC = () => {
                         void handleLoadYouTube(v.videoId);
                       }
                     }}
-                    className="group card-pro rounded-2xl overflow-hidden text-left hover:border-teal-500/50 hover:-translate-y-0.5 transition-all cursor-pointer flex flex-col"
+                    className="group card-pro rounded-2xl overflow-hidden text-left hover:border-[var(--db-border,var(--border-subtle,#333537))] hover:-translate-y-0.5 transition-all cursor-pointer flex flex-col"
                   >
                     <div className="relative aspect-video w-full overflow-hidden bg-slate-900">
                       <img
@@ -5403,13 +5403,13 @@ export const WatchLearnSection: React.FC = () => {
                         </span>
                       )}
                       <div className="opacity-0 group-hover:opacity-100 absolute inset-0 bg-black/30 flex items-center justify-center transition-opacity">
-                        <span className="w-11 h-11 rounded-full bg-teal-500 text-slate-950 flex items-center justify-center shadow-xl">
+                        <span className="w-11 h-11 rounded-full bg-[var(--db-accent,var(--accent,#a8c7fa))] text-[var(--db-accent-contrast,var(--accent-on,#062e6f))] flex items-center justify-center shadow-xl">
                           <Play className="w-5 h-5 fill-slate-950 ml-0.5" />
                         </span>
                       </div>
                     </div>
                     <div className="p-3 space-y-1.5 flex-1 flex flex-col justify-between">
-                      <h3 className="text-xs sm:text-[13px] font-bold text-slate-900 dark:text-white line-clamp-2 leading-snug group-hover:text-teal-600 dark:group-hover:text-teal-400 transition-colors">
+                      <h3 className="text-xs sm:text-[13px] font-bold text-slate-900 dark:text-white line-clamp-2 leading-snug group-hover:text-[var(--db-accent,var(--accent,#a8c7fa))] dark:group-hover:text-[var(--db-accent,var(--accent,#a8c7fa))] transition-colors">
                         {v.title}
                       </h3>
                       <div className="flex items-center justify-between gap-2 pt-0.5">
@@ -5432,8 +5432,8 @@ export const WatchLearnSection: React.FC = () => {
                             }}
                             className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold border transition cursor-pointer ${
                               isFollowed
-                                ? 'bg-teal-500/15 border-teal-500/40 text-teal-600 dark:text-teal-300'
-                                : 'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-teal-500/50 hover:text-teal-500'
+                                ? 'bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] border-[var(--db-border,var(--border-subtle,#333537))] text-[var(--db-accent,var(--accent,#a8c7fa))] dark:text-[var(--db-accent,var(--accent,#a8c7fa))]'
+                                : 'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-[var(--db-border,var(--border-subtle,#333537))] hover:text-[var(--db-accent,var(--accent,#a8c7fa))]'
                             }`}
                           >
                             {isFollowed ? 'Diikuti' : '+ Ikuti'}
@@ -5451,7 +5451,7 @@ export const WatchLearnSection: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setGridVisibleCount((n) => n + 24)}
-                      className="rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/80 hover:border-teal-500/50 hover:text-teal-500 px-5 py-2 text-xs font-bold cursor-pointer transition"
+                      className="rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/80 hover:border-[var(--db-border,var(--border-subtle,#333537))] hover:text-[var(--db-accent,var(--accent,#a8c7fa))] px-5 py-2 text-xs font-bold cursor-pointer transition"
                     >
                       Tampilkan 24 lagi (sisa {searchResults.length - gridVisibleCount})
                     </button>
@@ -5654,7 +5654,7 @@ export const WatchLearnSection: React.FC = () => {
                                   setUrlInput(`https://www.youtube.com/watch?v=${item.videoId}`);
                                   void handleLoadYouTube(item.videoId);
                                 }}
-                                className="group w-28 sm:w-44 shrink-0 snap-start rounded-xl bg-slate-900/92 border border-white/12 hover:border-sky-400/60 p-1 sm:p-1.5 text-left transition cursor-pointer"
+                                className="group w-28 sm:w-44 shrink-0 snap-start rounded-xl bg-slate-900/92 border border-white/12 hover:border-[var(--db-border,var(--border-subtle,#333537))] p-1 sm:p-1.5 text-left transition cursor-pointer"
                               >
                                 <div className="relative aspect-video w-full rounded-lg overflow-hidden bg-slate-800">
                                   <img
@@ -5683,7 +5683,7 @@ export const WatchLearnSection: React.FC = () => {
                         </div>
                       ) : loadingRelatedVideos ? (
                         <div className="flex items-center justify-center gap-2 text-xs text-slate-300 py-4">
-                          <Loader2 className="w-4 h-4 animate-spin text-sky-400" />
+                          <Loader2 className="w-4 h-4 animate-spin text-[var(--db-accent,var(--accent,#a8c7fa))]" />
                           <span>Memuat episode &amp; video terkait...</span>
                         </div>
                       ) : (
@@ -5696,7 +5696,7 @@ export const WatchLearnSection: React.FC = () => {
                               if (isEnded) seekToSeconds(0, true);
                               else resumePlayback();
                             }}
-                            className="inline-flex items-center gap-2 rounded-full bg-sky-400 hover:bg-sky-300 text-slate-950 font-bold text-xs sm:text-sm px-5 py-2.5 shadow-lg transition cursor-pointer"
+                            className="inline-flex items-center gap-2 rounded-full bg-[var(--db-accent,var(--accent,#a8c7fa))] hover:brightness-105 text-[var(--db-accent-contrast,var(--accent-on,#062e6f))] font-bold text-xs sm:text-sm px-5 py-2.5 shadow-lg transition cursor-pointer"
                           >
                             {isEnded ? (
                               <>
@@ -5735,7 +5735,7 @@ export const WatchLearnSection: React.FC = () => {
                 <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,transparent_25%,rgba(2,6,23,0.55)_100%)]" />
 
                 {/* Top-left subtle pill badge */}
-                <div className="absolute top-4 left-4 z-10 inline-flex items-center gap-1.5 rounded-full bg-slate-950/55 border border-white/15 backdrop-blur-md px-3 py-1 text-[11px] font-semibold text-teal-200">
+                <div className="absolute top-4 left-4 z-10 inline-flex items-center gap-1.5 rounded-full bg-slate-950/55 border border-white/15 backdrop-blur-md px-3 py-1 text-[11px] font-semibold text-[var(--db-accent,var(--accent,#a8c7fa))]">
                   <Sparkles className="w-3 h-3 text-amber-300" />
                   Philia Immersion Studio
                 </div>
@@ -5765,14 +5765,14 @@ export const WatchLearnSection: React.FC = () => {
                         className="w-16 h-10 rounded-lg object-cover bg-slate-800 shrink-0"
                       />
                       <div className="min-w-0 flex-1">
-                        <div className="text-[10px] font-semibold text-teal-300 uppercase tracking-wider">
+                        <div className="text-[10px] font-semibold text-[var(--db-accent,var(--accent,#a8c7fa))] uppercase tracking-wider">
                           Lanjutkan · {formatTimestamp(history[0].lastPositionSec)}
                         </div>
                         <div className="text-xs font-bold text-white truncate">
                           {history[0].title}
                         </div>
                       </div>
-                      <span className="w-8 h-8 rounded-lg bg-teal-500 text-slate-950 flex items-center justify-center shrink-0">
+                      <span className="w-8 h-8 rounded-lg bg-[var(--db-accent,var(--accent,#a8c7fa))] text-[var(--db-accent-contrast,var(--accent-on,#062e6f))] flex items-center justify-center shrink-0">
                         <Play className="w-4 h-4 fill-slate-950 ml-0.5" />
                       </span>
                     </button>
@@ -5782,7 +5782,7 @@ export const WatchLearnSection: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => localVideoRef.current?.click()}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs font-extrabold px-4 py-2 transition shadow-lg shadow-teal-500/20 cursor-pointer"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--db-accent,var(--accent,#a8c7fa))] hover:bg-[var(--db-accent,var(--accent,#a8c7fa))] text-[var(--db-accent-contrast,var(--accent-on,#062e6f))] text-xs font-extrabold px-4 py-2 transition shadow-lg shadow-none cursor-pointer"
                     >
                       <Upload className="w-3.5 h-3.5" />
                       Video Lokal
@@ -5974,7 +5974,7 @@ export const WatchLearnSection: React.FC = () => {
                     onClick={() =>
                       seekToSeconds(activeVideo.cues[0].startMs / 1000, true)
                     }
-                    className="font-mono font-semibold text-teal-600 dark:text-teal-400 hover:underline cursor-pointer"
+                    className="font-mono font-semibold text-[var(--db-accent,var(--accent,#a8c7fa))] dark:text-[var(--db-accent,var(--accent,#a8c7fa))] hover:underline cursor-pointer"
                   >
                     {formatTimestamp(activeVideo.cues[0].startMs / 1000)}
                   </button>
@@ -6653,7 +6653,7 @@ export const WatchLearnSection: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => localSubRef.current?.click()}
-                        className="rounded-xl border border-slate-300 dark:border-slate-700 hover:border-teal-500/50 text-xs font-bold px-4 py-2 cursor-pointer"
+                        className="rounded-xl border border-slate-300 dark:border-slate-700 hover:border-[var(--db-border,var(--border-subtle,#333537))] text-xs font-bold px-4 py-2 cursor-pointer"
                       >
                         Upload .srt / .vtt / .ass
                       </button>
@@ -6815,7 +6815,7 @@ export const WatchLearnSection: React.FC = () => {
                                 const target = filteredCues[endIdx];
                                 if (target) seekToSeconds(target.startMs / 1000, isPlaying);
                               }}
-                              className="w-full py-2 text-[11px] font-semibold text-teal-600 dark:text-teal-400 hover:bg-teal-500/10 rounded-lg cursor-pointer"
+                              className="w-full py-2 text-[11px] font-semibold text-[var(--db-accent,var(--accent,#a8c7fa))] dark:text-[var(--db-accent,var(--accent,#a8c7fa))] hover:bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] rounded-lg cursor-pointer"
                             >
                               ↓ {totalFiltered - endIdx} baris berikutnya
                             </button>
@@ -6838,7 +6838,7 @@ export const WatchLearnSection: React.FC = () => {
                         Rekomendasi Terkait Video Ini
                       </div>
                       {relatedVideos.length > 0 && (
-                        <span className="text-[10px] font-semibold text-sky-500 dark:text-sky-400 tabular-nums">
+                        <span className="text-[10px] font-semibold text-[var(--db-accent,var(--accent,#a8c7fa))] dark:text-[var(--db-accent,var(--accent,#a8c7fa))] tabular-nums">
                           {relatedVideos.length} video
                         </span>
                       )}
@@ -6846,7 +6846,7 @@ export const WatchLearnSection: React.FC = () => {
 
                     {loadingRelatedVideos && (
                       <div className="flex items-center gap-2 text-xs text-slate-500 py-3">
-                        <Loader2 className="w-4 h-4 animate-spin text-sky-400" />
+                        <Loader2 className="w-4 h-4 animate-spin text-[var(--db-accent,var(--accent,#a8c7fa))]" />
                         Mencari episode &amp; video terkait...
                       </div>
                     )}
@@ -6864,7 +6864,7 @@ export const WatchLearnSection: React.FC = () => {
                               );
                               void handleLoadYouTube(v.videoId);
                             }}
-                            className="w-full flex items-center gap-2.5 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-sky-400/60 bg-slate-50/50 dark:bg-slate-800/40 p-2 text-left transition cursor-pointer"
+                            className="w-full flex items-center gap-2.5 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-[var(--db-border,var(--border-subtle,#333537))] bg-slate-50/50 dark:bg-slate-800/40 p-2 text-left transition cursor-pointer"
                           >
                             <div className="relative w-24 aspect-video rounded-lg overflow-hidden bg-slate-800 shrink-0">
                               <img
@@ -6908,7 +6908,7 @@ export const WatchLearnSection: React.FC = () => {
                           setUrlInput(cat.query);
                           void handleSearchYouTube(cat.query);
                         }}
-                        className="rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-teal-500/15 hover:text-teal-600 dark:hover:text-teal-300 border border-slate-200 dark:border-slate-700 px-2.5 py-1 text-[11px] font-semibold cursor-pointer transition"
+                        className="rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] hover:text-[var(--db-accent,var(--accent,#a8c7fa))] dark:hover:text-[var(--db-accent,var(--accent,#a8c7fa))] border border-slate-200 dark:border-slate-700 px-2.5 py-1 text-[11px] font-semibold cursor-pointer transition"
                       >
                         {cat.label}
                       </button>
@@ -6917,7 +6917,7 @@ export const WatchLearnSection: React.FC = () => {
 
                   {searching && (
                     <div className="flex items-center gap-2 text-xs text-slate-500 py-3">
-                      <Loader2 className="w-4 h-4 animate-spin text-teal-500" />
+                      <Loader2 className="w-4 h-4 animate-spin text-[var(--db-accent,var(--accent,#a8c7fa))]" />
                       Mencari video YouTube...
                     </div>
                   )}
@@ -6934,7 +6934,7 @@ export const WatchLearnSection: React.FC = () => {
                             );
                             void handleLoadYouTube(v.videoId);
                           }}
-                          className="w-full flex items-center gap-2.5 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-teal-500/50 bg-slate-50/50 dark:bg-slate-800/40 p-2 text-left transition cursor-pointer"
+                          className="w-full flex items-center gap-2.5 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-[var(--db-border,var(--border-subtle,#333537))] bg-slate-50/50 dark:bg-slate-800/40 p-2 text-left transition cursor-pointer"
                         >
                           <div className="relative w-24 aspect-video rounded-lg overflow-hidden bg-slate-800 shrink-0">
                             <img
@@ -6969,7 +6969,7 @@ export const WatchLearnSection: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => localVideoRef.current?.click()}
-                    className="w-full flex items-center justify-between rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 hover:border-teal-500/50 px-3 py-2 text-left cursor-pointer"
+                    className="w-full flex items-center justify-between rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 hover:border-[var(--db-border,var(--border-subtle,#333537))] px-3 py-2 text-left cursor-pointer"
                   >
                     <div className="min-w-0">
                       <div className="text-xs font-semibold">File video</div>
@@ -6982,7 +6982,7 @@ export const WatchLearnSection: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => localSubRef.current?.click()}
-                    className="w-full flex items-center justify-between rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 hover:border-teal-500/50 px-3 py-2 text-left cursor-pointer"
+                    className="w-full flex items-center justify-between rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 hover:border-[var(--db-border,var(--border-subtle,#333537))] px-3 py-2 text-left cursor-pointer"
                   >
                     <div className="min-w-0">
                       <div className="text-xs font-semibold">
@@ -6997,7 +6997,7 @@ export const WatchLearnSection: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => localIdSubRef.current?.click()}
-                    className="w-full flex items-center justify-between rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 hover:border-teal-500/50 px-3 py-2 text-left cursor-pointer"
+                    className="w-full flex items-center justify-between rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 hover:border-[var(--db-border,var(--border-subtle,#333537))] px-3 py-2 text-left cursor-pointer"
                   >
                     <div className="min-w-0">
                       <div className="text-xs font-semibold">
@@ -7012,7 +7012,7 @@ export const WatchLearnSection: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setPasteOpen(true)}
-                    className="w-full rounded-xl border border-dashed border-slate-300 dark:border-slate-700 hover:border-teal-500/50 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer"
+                    className="w-full rounded-xl border border-dashed border-slate-300 dark:border-slate-700 hover:border-[var(--db-border,var(--border-subtle,#333537))] py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer"
                   >
                     Tempel transkrip teks manual…
                   </button>
@@ -7032,7 +7032,7 @@ export const WatchLearnSection: React.FC = () => {
                         <div
                           key={v.videoId}
                           onClick={() => handleOpenSavedVideo(v)}
-                          className="flex items-center gap-2.5 rounded-xl border border-slate-200 dark:border-slate-800 p-2 hover:border-teal-500/40 cursor-pointer"
+                          className="flex items-center gap-2.5 rounded-xl border border-slate-200 dark:border-slate-800 p-2 hover:border-[var(--db-border,var(--border-subtle,#333537))] cursor-pointer"
                         >
                           <img
                             src={v.thumbnailUrl}
@@ -7043,7 +7043,7 @@ export const WatchLearnSection: React.FC = () => {
                             <div className="text-xs font-semibold truncate">
                               {v.title}
                             </div>
-                            <div className="text-[10px] text-teal-600 dark:text-teal-400">
+                            <div className="text-[10px] text-[var(--db-accent,var(--accent,#a8c7fa))] dark:text-[var(--db-accent,var(--accent,#a8c7fa))]">
                               {formatTimestamp(v.lastPositionSec)}
                               {v.cues.length > 0 &&
                                 ` · ${v.cues.length} baris`}
@@ -7097,7 +7097,7 @@ export const WatchLearnSection: React.FC = () => {
                       onClick={() => setVocabFilter(id)}
                       className={`px-2.5 py-1 rounded-full text-[11px] font-bold border cursor-pointer ${
                         vocabFilter === id
-                          ? 'bg-teal-600 text-white border-teal-600'
+                          ? 'bg-[var(--db-accent,var(--accent,#a8c7fa))] text-[var(--db-accent-contrast,var(--accent-on,#062e6f))] border-[var(--db-border,var(--border-subtle,#333537))]'
                           : 'border-slate-200 dark:border-slate-700 text-slate-500'
                       }`}
                     >
@@ -7135,7 +7135,7 @@ export const WatchLearnSection: React.FC = () => {
                             <button
                               type="button"
                               onClick={() => void speakJapanese(word)}
-                              className="p-1 text-slate-400 hover:text-teal-500 cursor-pointer"
+                              className="p-1 text-slate-400 hover:text-[var(--db-accent,var(--accent,#a8c7fa))] cursor-pointer"
                             >
                               <Volume2 className="w-3.5 h-3.5" />
                             </button>
@@ -7222,9 +7222,9 @@ export const WatchLearnSection: React.FC = () => {
                         key={m.id}
                         type="button"
                         onClick={() => setDrillMode(m.id)}
-                        className="w-full flex items-center gap-3 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-teal-500/50 p-3 text-left cursor-pointer"
+                        className="w-full flex items-center gap-3 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-[var(--db-border,var(--border-subtle,#333537))] p-3 text-left cursor-pointer"
                       >
-                        <div className="w-9 h-9 rounded-lg bg-teal-500/10 text-teal-600 dark:text-teal-400 flex items-center justify-center shrink-0">
+                        <div className="w-9 h-9 rounded-lg bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] text-[var(--db-accent,var(--accent,#a8c7fa))] dark:text-[var(--db-accent,var(--accent,#a8c7fa))] flex items-center justify-center shrink-0">
                           <m.icon className="w-4 h-4" />
                         </div>
                         <div className="min-w-0 flex-1">
@@ -7250,7 +7250,7 @@ export const WatchLearnSection: React.FC = () => {
                         </div>
                         <div>
                           <div className="text-sm font-extrabold flex items-center justify-center gap-1">
-                            <Clock className="w-3.5 h-3.5 text-teal-500" />
+                            <Clock className="w-3.5 h-3.5 text-[var(--db-accent,var(--accent,#a8c7fa))]" />
                             {summary.todayMinutes}m
                           </div>
                           <div className="text-[10px] text-slate-500">
@@ -7275,7 +7275,7 @@ export const WatchLearnSection: React.FC = () => {
                             <div
                               className={`w-full rounded-t ${
                                 d.minutes > 0
-                                  ? 'bg-teal-500'
+                                  ? 'bg-[var(--db-accent,var(--accent,#a8c7fa))]'
                                   : 'bg-slate-200 dark:bg-slate-700'
                               }`}
                               style={{
@@ -7318,7 +7318,7 @@ export const WatchLearnSection: React.FC = () => {
                             <button
                               type="button"
                               onClick={() => void speakJapanese(activeCue.text)}
-                              className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-teal-600 text-white text-xs font-bold py-2 cursor-pointer"
+                              className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[var(--db-accent,var(--accent,#a8c7fa))] text-[var(--db-accent-contrast,var(--accent-on,#062e6f))] text-xs font-bold py-2 cursor-pointer"
                             >
                               <Volume2 className="w-4 h-4" />
                               Putar Audio
@@ -7336,7 +7336,7 @@ export const WatchLearnSection: React.FC = () => {
                             <button
                               type="button"
                               onClick={() => setDictationChecked(true)}
-                              className="w-full rounded-xl border border-teal-500 text-teal-600 dark:text-teal-400 text-xs font-bold py-2 cursor-pointer"
+                              className="w-full rounded-xl border border-[var(--db-border,var(--border-subtle,#333537))] text-[var(--db-accent,var(--accent,#a8c7fa))] dark:text-[var(--db-accent,var(--accent,#a8c7fa))] text-xs font-bold py-2 cursor-pointer"
                             >
                               Cek Jawaban
                             </button>
@@ -7381,7 +7381,7 @@ export const WatchLearnSection: React.FC = () => {
                               className={`w-full inline-flex items-center justify-center gap-2 rounded-xl text-white text-xs font-bold py-2 cursor-pointer ${
                                 isRecording
                                   ? 'bg-rose-600 animate-pulse'
-                                  : 'bg-teal-600'
+                                  : 'bg-[var(--db-accent,var(--accent,#a8c7fa))]'
                               }`}
                             >
                               {isRecording ? (
@@ -7439,7 +7439,7 @@ export const WatchLearnSection: React.FC = () => {
                                   <button
                                     type="button"
                                     onClick={() => setClozeRevealed(true)}
-                                    className="rounded-xl bg-teal-600 text-white text-xs font-bold py-2 cursor-pointer"
+                                    className="rounded-xl bg-[var(--db-accent,var(--accent,#a8c7fa))] text-[var(--db-accent-contrast,var(--accent-on,#062e6f))] text-xs font-bold py-2 cursor-pointer"
                                   >
                                     Cek
                                   </button>
@@ -7459,7 +7459,7 @@ export const WatchLearnSection: React.FC = () => {
                                   <div
                                     className={`text-xs font-bold ${
                                       ok
-                                        ? 'text-emerald-500'
+                                        ? 'text-[var(--db-accent,var(--accent,#a8c7fa))]'
                                         : 'text-amber-500'
                                     }`}
                                   >
@@ -7746,7 +7746,7 @@ export const WatchLearnSection: React.FC = () => {
                   onClick={() => setDictSettingsTab('anki')}
                   className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
                     dictSettingsTab === 'anki'
-                      ? 'bg-sky-500 text-slate-950 border-sky-400'
+                      ? 'bg-[var(--db-accent,var(--accent,#a8c7fa))] text-[var(--db-accent-contrast,var(--accent-on,#062e6f))] border-[var(--db-border,var(--border-subtle,#333537))]'
                       : isDarkMode
                         ? 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700'
                         : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200'
@@ -7764,7 +7764,7 @@ export const WatchLearnSection: React.FC = () => {
                       ? 'bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700'
                       : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200',
                     mutedText: isDarkMode ? 'text-slate-400' : 'text-slate-500',
-                    accentText: isDarkMode ? 'text-teal-400' : 'text-teal-600',
+                    accentText: isDarkMode ? 'text-[var(--db-accent,var(--accent,#a8c7fa))]' : 'text-[var(--db-accent,var(--accent,#a8c7fa))]',
                   }}
                 />
               ) : (
@@ -7776,7 +7776,7 @@ export const WatchLearnSection: React.FC = () => {
                       ? 'bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700'
                       : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200',
                     mutedText: isDarkMode ? 'text-slate-400' : 'text-slate-500',
-                    accentText: isDarkMode ? 'text-teal-400' : 'text-teal-600',
+                    accentText: isDarkMode ? 'text-[var(--db-accent,var(--accent,#a8c7fa))]' : 'text-[var(--db-accent,var(--accent,#a8c7fa))]',
                   }}
                   onDictsChanged={(list) => setInstalledDicts(list)}
                 />

@@ -345,7 +345,7 @@ export const FeedGallery: React.FC<FeedGalleryProps> = ({
           {item.completed && (
             <span
               data-testid="jejak-completed-badge"
-              className="absolute top-2 left-2 px-1.5 py-0.5 rounded-md bg-emerald-500/95 text-white text-[9.5px] font-extrabold inline-flex items-center gap-0.5 shadow-sm"
+              className="absolute top-2 left-2 px-1.5 py-0.5 rounded-md bg-[#131314]/85 text-white text-[9.5px] font-extrabold inline-flex items-center gap-0.5 shadow-sm"
             >
               <Check className="w-2.5 h-2.5 stroke-[3]" />
               <span>{item.group === 'novel' ? 'Tamat' : 'Selesai'}</span>
@@ -356,7 +356,7 @@ export const FeedGallery: React.FC<FeedGalleryProps> = ({
             <div className="absolute inset-x-0 bottom-0 h-1.5 bg-black/35">
               <div
                 className={`h-full transition-all ${
-                  item.completed ? 'bg-emerald-400' : 'bg-violet-400'
+                  item.completed ? 'bg-[var(--db-accent,var(--accent,#a8c7fa))]' : 'bg-violet-400'
                 }`}
                 style={{
                   width: `${Math.min(100, Math.max(0, item.progressPct))}%`,

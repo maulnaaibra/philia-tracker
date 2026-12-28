@@ -599,7 +599,7 @@ export function FloatingAudioControl() {
           }
           aria-label="Tampilkan backsound"
           title="Tampilkan backsound (bisa digeser)"
-          className={`fixed z-[240] h-14 w-5 bg-[#0b1623]/85 hover:bg-[#0b1623] border border-sky-400/30 text-sky-300 shadow-[0_8px_24px_rgba(2,10,20,0.55)] flex items-center justify-center select-none touch-none cursor-grab active:cursor-grabbing transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300 ${
+          className={`fixed z-[240] h-14 w-5 bg-[#1e1f20]/85 hover:bg-[#1e1f20] border border-[var(--border-subtle,#333537)] text-[var(--accent,#a8c7fa)] shadow-[0_8px_24px_rgba(2,10,20,0.55)] flex items-center justify-center select-none touch-none cursor-grab active:cursor-grabbing transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300 ${
             restorePos
               ? 'rounded-full'
               : 'right-0 top-1/2 -translate-y-1/2 rounded-l-full border-r-0'
@@ -642,7 +642,7 @@ export function FloatingAudioControl() {
       {/* Keep single YouTube iframe mounted offscreen when collapsed (never display: none) */}
       <div
         aria-hidden={!isExpanded}
-        className={`mb-2 w-[272px] max-w-[calc(100vw-2rem)] rounded-2xl bg-[#0b1623]/95 border border-sky-400/25 shadow-[inset_0_1px_0_rgba(125,211,252,0.12),0_16px_36px_rgba(2,10,20,0.65)] p-3 space-y-2.5 text-white transition-[opacity,transform] duration-200 ease-out motion-reduce:transition-none ${
+        className={`mb-2 w-[272px] max-w-[calc(100vw-2rem)] rounded-2xl bg-[#1e1f20]/95 border border-[var(--border-subtle,#333537)] shadow-[inset_0_1px_0_rgba(125,211,252,0.12),0_16px_36px_rgba(2,10,20,0.65)] p-3 space-y-2.5 text-white transition-[opacity,transform] duration-200 ease-out motion-reduce:transition-none ${
           isExpanded
             ? 'opacity-100 translate-y-0 pointer-events-auto'
             : 'opacity-0 pointer-events-none fixed -left-[9999px] top-0'
@@ -655,7 +655,7 @@ export function FloatingAudioControl() {
             </div>
             <div
               className={`text-[10px] font-medium ${
-                status === 'error' ? 'text-amber-300' : 'text-sky-300/80'
+                status === 'error' ? 'text-amber-300' : 'text-[var(--accent,#a8c7fa)]'
               }`}
             >
               {statusText}
@@ -667,7 +667,7 @@ export function FloatingAudioControl() {
               target="_blank"
               rel="noopener noreferrer"
               tabIndex={isExpanded ? undefined : -1}
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#07111c] hover:bg-sky-500/15 border border-sky-400/20 text-[10px] font-semibold text-sky-300 shrink-0 transition-colors"
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#131314] hover:bg-[var(--accent-soft,rgba(168,199,250,0.12))] border border-[var(--border-subtle,#333537)] text-[10px] font-semibold text-[var(--accent,#a8c7fa)] shrink-0 transition-colors"
             >
               <span>YouTube</span>
               <ExternalLink className="w-2.5 h-2.5" aria-hidden="true" />
@@ -678,7 +678,7 @@ export function FloatingAudioControl() {
               tabIndex={isExpanded ? undefined : -1}
               aria-label="Sembunyikan backsound"
               title="Sembunyikan backsound"
-              className="w-6 h-6 rounded-lg bg-[#07111c] hover:bg-sky-500/15 border border-sky-400/20 text-sky-300 flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+              className="w-6 h-6 rounded-lg bg-[#131314] hover:bg-[var(--accent-soft,rgba(168,199,250,0.12))] border border-[var(--border-subtle,#333537)] text-[var(--accent,#a8c7fa)] flex items-center justify-center shrink-0 cursor-pointer transition-colors"
             >
               <EyeOff className="w-3 h-3" aria-hidden="true" />
             </button>
@@ -686,10 +686,10 @@ export function FloatingAudioControl() {
         </div>
 
         {/* Valid 16:9 YouTube IFrame host (keeps controls & attribution accessible) */}
-        <div className="relative w-full aspect-video rounded-xl overflow-hidden bg-[#07111c] border border-sky-400/15">
+        <div className="relative w-full aspect-video rounded-xl overflow-hidden bg-[#131314] border border-[var(--border-subtle,#333537)]">
           <div ref={registerPlayerHost} className="w-full h-full" />
           {status === 'idle' && (
-            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-1 bg-[#07111c]/85 text-center px-3">
+            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-1 bg-[#131314]/85 text-center px-3">
               <span className="text-[11px] font-semibold text-slate-200">
                 {displayLabel}
               </span>
@@ -699,7 +699,7 @@ export function FloatingAudioControl() {
             </div>
           )}
           {status === 'error' && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-[#07111c]/95 text-center px-3 py-2">
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-[#131314]/95 text-center px-3 py-2">
               <AlertCircle
                 className="w-4 h-4 text-amber-300 shrink-0"
                 aria-hidden="true"
@@ -712,7 +712,7 @@ export function FloatingAudioControl() {
                   type="button"
                   onClick={retry}
                   tabIndex={isExpanded ? undefined : -1}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-sky-400/20 hover:bg-sky-400/30 border border-sky-400/40 text-[10px] font-semibold text-sky-200 cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--accent-soft,rgba(168,199,250,0.12))] hover:bg-[var(--accent-soft,rgba(168,199,250,0.12))] border border-[var(--border-subtle,#333537)] text-[10px] font-semibold text-[var(--accent,#a8c7fa)] cursor-pointer"
                 >
                   <RefreshCw className="w-2.5 h-2.5" aria-hidden="true" />
                   <span>Coba Lagi</span>
@@ -722,7 +722,7 @@ export function FloatingAudioControl() {
                   target="_blank"
                   rel="noopener noreferrer"
                   tabIndex={isExpanded ? undefined : -1}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#0b1623] hover:bg-white/[0.08] border border-sky-400/20 text-[10px] font-semibold text-slate-200"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#1e1f20] hover:bg-white/[0.08] border border-[var(--border-subtle,#333537)] text-[10px] font-semibold text-slate-200"
                 >
                   <span>Buka di YouTube</span>
                 </a>
@@ -741,12 +741,12 @@ export function FloatingAudioControl() {
           <div className="flex items-center gap-1.5">
             {isDirectLinkInput ? (
               <Link2
-                className="w-3 h-3 text-sky-300/80 shrink-0"
+                className="w-3 h-3 text-[var(--accent,#a8c7fa)] shrink-0"
                 aria-hidden="true"
               />
             ) : (
               <Search
-                className="w-3 h-3 text-sky-300/80 shrink-0"
+                className="w-3 h-3 text-[var(--accent,#a8c7fa)] shrink-0"
                 aria-hidden="true"
               />
             )}
@@ -770,13 +770,13 @@ export function FloatingAudioControl() {
                   : 'Tempel link / cari judul YouTube...'
               }
               aria-label="Link atau judul YouTube"
-              className="flex-1 min-w-0 h-7 px-2 rounded-lg bg-[#07111c] border border-sky-400/20 text-[10px] text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-sky-400/60"
+              className="flex-1 min-w-0 h-7 px-2 rounded-lg bg-[#131314] border border-[var(--border-subtle,#333537)] text-[10px] text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-[var(--border-subtle,#333537)]"
             />
             <button
               type="submit"
               disabled={isSearching}
               tabIndex={isExpanded ? undefined : -1}
-              className="h-7 px-2.5 rounded-lg bg-sky-400/15 hover:bg-sky-400/25 disabled:opacity-60 border border-sky-400/35 text-[10px] font-semibold text-sky-200 shrink-0 cursor-pointer transition-colors inline-flex items-center gap-1"
+              className="h-7 px-2.5 rounded-lg bg-[var(--accent-soft,rgba(168,199,250,0.12))] hover:bg-[var(--accent-soft,rgba(168,199,250,0.12))] disabled:opacity-60 border border-[var(--border-subtle,#333537)] text-[10px] font-semibold text-[var(--accent,#a8c7fa)] shrink-0 cursor-pointer transition-colors inline-flex items-center gap-1"
             >
               {isSearching && (
                 <Loader2 className="w-2.5 h-2.5 animate-spin" aria-hidden="true" />
@@ -792,14 +792,14 @@ export function FloatingAudioControl() {
             </p>
           )}
           {searchResults.length > 0 && (
-            <div className="max-h-44 overflow-y-auto rounded-lg border border-sky-400/20 bg-[#07111c] divide-y divide-sky-400/10">
+            <div className="max-h-44 overflow-y-auto rounded-lg border border-[var(--border-subtle,#333537)] bg-[#131314] divide-y divide-sky-400/10">
               {searchResults.map((item) => (
                 <button
                   key={item.videoId}
                   type="button"
                   onClick={() => handlePickSearchResult(item)}
                   tabIndex={isExpanded ? undefined : -1}
-                  className="flex w-full items-center gap-2 px-2 py-1.5 text-left hover:bg-sky-500/15 cursor-pointer transition-colors"
+                  className="flex w-full items-center gap-2 px-2 py-1.5 text-left hover:bg-[var(--accent-soft,rgba(168,199,250,0.12))] cursor-pointer transition-colors"
                 >
                   <img
                     src={item.thumbnailUrl}
@@ -811,7 +811,7 @@ export function FloatingAudioControl() {
                     <span className="block truncate text-[10px] font-semibold text-slate-100">
                       {item.title}
                     </span>
-                    <span className="block truncate text-[9px] text-sky-300/80">
+                    <span className="block truncate text-[9px] text-[var(--accent,#a8c7fa)]">
                       {item.channel}
                       {item.durationText ? ` · ${item.durationText}` : ''}
                     </span>
@@ -821,13 +821,13 @@ export function FloatingAudioControl() {
             </div>
           )}
           {isCustomTrack && (
-            <div className="flex items-center justify-between gap-2 text-[10px] text-sky-200/90 bg-sky-500/10 border border-sky-400/20 rounded-lg px-2 py-1">
+            <div className="flex items-center justify-between gap-2 text-[10px] text-[var(--accent,#a8c7fa)] bg-[var(--accent-soft,rgba(168,199,250,0.12))] border border-[var(--border-subtle,#333537)] rounded-lg px-2 py-1">
               <span className="truncate">Mode link kustom aktif</span>
               <button
                 type="button"
                 onClick={handleClearCustomLink}
                 tabIndex={isExpanded ? undefined : -1}
-                className="font-semibold text-sky-300 hover:underline shrink-0 cursor-pointer"
+                className="font-semibold text-[var(--accent,#a8c7fa)] hover:underline shrink-0 cursor-pointer"
               >
                 Pakai Bawaan
               </button>
@@ -843,12 +843,12 @@ export function FloatingAudioControl() {
               onClick={toggleMute}
               tabIndex={isExpanded ? undefined : -1}
               aria-label={isMuted || volume === 0 ? 'Aktifkan suara' : 'Bisukan suara'}
-              className="w-7 h-7 rounded-lg bg-[#07111c] hover:bg-sky-500/15 border border-sky-400/20 text-sky-300 flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+              className="w-7 h-7 rounded-lg bg-[#131314] hover:bg-[var(--accent-soft,rgba(168,199,250,0.12))] border border-[var(--border-subtle,#333537)] text-[var(--accent,#a8c7fa)] flex items-center justify-center shrink-0 cursor-pointer transition-colors"
             >
               {isMuted || volume === 0 ? (
                 <VolumeX className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
               ) : (
-                <Volume2 className="w-3.5 h-3.5 text-sky-300" aria-hidden="true" />
+                <Volume2 className="w-3.5 h-3.5 text-[var(--accent,#a8c7fa)]" aria-hidden="true" />
               )}
             </button>
 
@@ -867,7 +867,7 @@ export function FloatingAudioControl() {
               className="landing-calc-slider flex-1 min-w-0 cursor-pointer"
             />
 
-            <span className="w-8 text-right text-[11px] font-semibold tabular-nums text-sky-200 shrink-0">
+            <span className="w-8 text-right text-[11px] font-semibold tabular-nums text-[var(--accent,#a8c7fa)] shrink-0">
               {effectiveVolume}%
             </span>
           </div>
@@ -886,7 +886,7 @@ export function FloatingAudioControl() {
         onPointerUp={handlePillPointerEnd}
         onPointerCancel={handlePillPointerEnd}
         onClickCapture={handlePillClickCapture}
-        className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full bg-[#0b1623]/95 border border-sky-400/25 shadow-[inset_0_1px_0_rgba(125,211,252,0.12),0_12px_28px_rgba(2,10,20,0.55)] px-2 py-1.5 text-white select-none touch-none cursor-grab active:cursor-grabbing"
+        className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full bg-[#1e1f20]/95 border border-[var(--border-subtle,#333537)] shadow-[inset_0_1px_0_rgba(125,211,252,0.12),0_12px_28px_rgba(2,10,20,0.55)] px-2 py-1.5 text-white select-none touch-none cursor-grab active:cursor-grabbing"
       >
         <button
           type="button"
@@ -909,7 +909,7 @@ export function FloatingAudioControl() {
           className={`w-8 h-8 rounded-full border flex items-center justify-center shrink-0 cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300 ${
             status === 'error'
               ? 'bg-amber-500/15 hover:bg-amber-500/25 border-amber-400/45 text-amber-300'
-              : 'bg-sky-400/15 hover:bg-sky-400/25 border-sky-400/35 text-sky-300'
+              : 'bg-[var(--accent-soft,rgba(168,199,250,0.12))] hover:bg-[var(--accent-soft,rgba(168,199,250,0.12))] border-[var(--border-subtle,#333537)] text-[var(--accent,#a8c7fa)]'
           }`}
         >
           {status === 'loading' ? (
@@ -937,7 +937,7 @@ export function FloatingAudioControl() {
               }}
               className={`w-[2.5px] h-full rounded-full origin-bottom will-change-transform ${
                 eqRunning
-                  ? 'editorial-anim-eq-bar bg-sky-400'
+                  ? 'editorial-anim-eq-bar bg-[var(--accent,#a8c7fa)]'
                   : 'scale-y-[0.35] bg-slate-500/70'
               }`}
             />
@@ -986,12 +986,12 @@ export function FloatingAudioControl() {
           aria-pressed={isMuted || volume === 0}
           aria-label={isMuted || volume === 0 ? 'Aktifkan suara' : 'Bisukan suara'}
           title={isMuted || volume === 0 ? 'Aktifkan suara' : 'Bisukan suara'}
-          className="w-7 h-7 rounded-full hover:bg-sky-500/15 text-slate-300 hover:text-sky-200 flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+          className="w-7 h-7 rounded-full hover:bg-[var(--accent-soft,rgba(168,199,250,0.12))] text-slate-300 hover:text-[var(--accent,#a8c7fa)] flex items-center justify-center shrink-0 cursor-pointer transition-colors"
         >
           {isMuted || volume === 0 ? (
             <VolumeX className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
           ) : (
-            <Volume2 className="w-3.5 h-3.5 text-sky-300" aria-hidden="true" />
+            <Volume2 className="w-3.5 h-3.5 text-[var(--accent,#a8c7fa)]" aria-hidden="true" />
           )}
         </button>
 
@@ -1000,7 +1000,7 @@ export function FloatingAudioControl() {
           onClick={handleHideControl}
           aria-label="Sembunyikan backsound"
           title="Sembunyikan backsound"
-          className="w-7 h-7 rounded-full hover:bg-sky-500/15 text-slate-300 hover:text-sky-200 flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+          className="w-7 h-7 rounded-full hover:bg-[var(--accent-soft,rgba(168,199,250,0.12))] text-slate-300 hover:text-[var(--accent,#a8c7fa)] flex items-center justify-center shrink-0 cursor-pointer transition-colors"
         >
           <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
         </button>
@@ -1011,7 +1011,7 @@ export function FloatingAudioControl() {
           aria-expanded={isExpanded}
           aria-label={isExpanded ? 'Tutup kontrol volume' : 'Buka kontrol volume & player'}
           title={isExpanded ? 'Tutup kontrol volume' : 'Buka kontrol volume & player'}
-          className="w-7 h-7 rounded-full hover:bg-sky-500/15 text-slate-300 hover:text-sky-200 flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+          className="w-7 h-7 rounded-full hover:bg-[var(--accent-soft,rgba(168,199,250,0.12))] text-slate-300 hover:text-[var(--accent,#a8c7fa)] flex items-center justify-center shrink-0 cursor-pointer transition-colors"
         >
           {isExpanded ? (
             <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />

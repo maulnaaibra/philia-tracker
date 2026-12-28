@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { BookOpen, PenLine, Search, Sparkles, X } from 'lucide-react';
+import { BookOpen, PenLine, Search, X } from 'lucide-react';
 import { MediaCover } from '../components/MediaCover';
 import { TagSelector } from './TagSelector';
 import { useCatalog } from '../lib/catalogLoader';
@@ -404,20 +404,20 @@ export const LogModal: React.FC<LogModalProps> = ({
         aria-label={editingLog ? t('log.editTitle') : t('log.title')}
         className="w-full h-[100dvh] sm:h-auto sm:max-h-[92dvh] sm:max-w-lg rounded-none sm:rounded-2xl bg-[var(--db-surface,#ffffff)] text-[var(--db-ink,#09090b)] border-0 sm:border border-[var(--db-border,#e4e4e7)] shadow-2xl animate-scale-in flex flex-col overflow-hidden"
       >
-        <div className="shrink-0 flex items-center justify-between gap-2 px-4 sm:px-6 pt-[max(16px,env(safe-area-inset-top))] sm:pt-5 pb-3.5 border-b border-[var(--db-border,#e4e4e7)] bg-[var(--db-surface,#ffffff)]">
+        <div className="shrink-0 flex items-center justify-between gap-2 px-4 sm:px-6 pt-[max(16px,env(safe-area-inset-top))] sm:pt-5 pb-3.5 border-b border-[var(--db-border)] bg-[var(--db-surface)]">
           <div className="flex items-center gap-2.5 flex-wrap min-w-0">
-            <h2 className="text-base sm:text-lg font-bold text-[var(--db-ink,#09090b)] truncate">
+            <h2 className="text-base sm:text-lg font-medium text-[var(--db-ink)] truncate">
               {editingLog ? 'Edit Sesi Immersion' : 'Catat Sesi Immersion'}
             </h2>
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-[11px] font-mono font-bold text-amber-600 dark:text-amber-300 shrink-0">
-              <Sparkles className="w-3 h-3" />+{previewXp} EXP
+            <span className="text-xs text-[var(--db-ink-muted)] shrink-0 tabular-nums">
+              +{previewXp} EXP
             </span>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Tutup modal"
-            className="p-2 rounded-lg text-[var(--db-ink-muted,#52525b)] hover:text-[var(--db-ink,#09090b)] hover:bg-[var(--db-surface-subtle,#f4f4f5)] transition cursor-pointer shrink-0"
+            className="p-2 rounded-full text-[var(--db-ink-muted)] hover:text-[var(--db-ink)] hover:bg-[var(--db-surface-subtle)] transition cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
@@ -466,7 +466,7 @@ export const LogModal: React.FC<LogModalProps> = ({
                     setTitle(e.target.value);
                     setTitleFocused(true);
                   }}
-                  className="w-full px-3.5 py-2.5 pr-8 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-rose-500 focus:bg-white"
+                  className="w-full px-3.5 py-2.5 pr-8 rounded-xl bg-[var(--db-surface-subtle)] border border-[var(--db-border)] text-sm text-[var(--db-ink)] placeholder:text-[var(--db-ink-faint)] focus:outline-none focus:border-[var(--db-accent)]"
                 />
                 {!noMedia && (
                   <Search className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-3 pointer-events-none" />
@@ -535,10 +535,10 @@ export const LogModal: React.FC<LogModalProps> = ({
                     key={cat}
                     type="button"
                     onClick={() => handleSelectCategory(cat)}
-                    className={`px-2.5 py-2 rounded-xl text-xs font-semibold border flex items-center gap-2 transition cursor-pointer text-left ${
+                    className={`px-2.5 py-2 rounded-xl text-xs font-medium border flex items-center gap-2 transition cursor-pointer text-left ${
                       active
-                        ? 'bg-rose-50 border-rose-500 text-rose-700 font-bold'
-                        : 'bg-slate-50 border-slate-200 text-slate-600 hover:text-slate-900 hover:border-slate-300'
+                        ? 'bg-[var(--db-accent-soft)] border-[var(--db-accent)]/40 text-[var(--db-accent)]'
+                        : 'bg-transparent border-[var(--db-border)] text-[var(--db-ink-muted)] hover:text-[var(--db-ink)] hover:bg-[var(--db-surface-subtle)]'
                     }`}
                   >
                     <span
@@ -553,13 +553,13 @@ export const LogModal: React.FC<LogModalProps> = ({
           </div>
 
           {showEpisodeField && (
-            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+            <div className="pt-3.5 border-t border-[var(--db-border)] space-y-2">
               <div className="flex items-center justify-between gap-2 flex-wrap">
-                <label className="text-xs font-medium text-slate-600">
+                <label className="text-xs font-medium text-[var(--db-ink-muted)]">
                   {unitLabel}
                 </label>
                 {catalogItem && (
-                  <span className="text-[10px] font-mono text-slate-500">
+                  <span className="text-[11px] text-[var(--db-ink-faint)] tabular-nums">
                     {watchedEps.length}{' '}
                     {isChapterMedia ? 'chapter' : 'episode'} sudah ditandai
                   </span>
@@ -572,20 +572,20 @@ export const LogModal: React.FC<LogModalProps> = ({
                   value={episode}
                   onChange={(e) => setEpisode(e.target.value)}
                   placeholder="mis. 5"
-                  className="w-24 px-3 py-2 rounded-xl bg-white border border-slate-200 text-sm font-mono focus:outline-none focus:border-rose-500"
+                  className="w-24 px-3 py-2 rounded-xl bg-[var(--db-surface-subtle)] border border-[var(--db-border)] text-sm text-[var(--db-ink)] tabular-nums focus:outline-none focus:border-[var(--db-accent)]"
                 />
-                <span className="text-[11px] text-slate-500">
+                <span className="text-xs text-[var(--db-ink-faint)]">
                   Judul otomatis menjadi &quot;Judul ({unitLabel} 5)&quot;
                 </span>
               </div>
               {episodeNumber > 0 && (
                 <div
-                  className={`text-[11px] font-semibold ${
-                    episodeAlreadyWatched ? 'text-emerald-700' : 'text-slate-500'
+                  className={`text-xs ${
+                    episodeAlreadyWatched ? 'text-[var(--db-status-ok,#81c995)]' : 'text-[var(--db-ink-muted)]'
                   }`}
                 >
                   {episodeAlreadyWatched
-                    ? `✔ ${unitLabel} ini sudah ada di timeline`
+                    ? `✓ ${unitLabel} ini sudah ada di timeline`
                     : `${unitLabel} ini akan ditandai selesai di timeline saat disimpan`}
                 </div>
               )}
@@ -593,23 +593,23 @@ export const LogModal: React.FC<LogModalProps> = ({
           )}
 
           {showReadingMetrics && (
-            <div className="p-3 rounded-xl bg-sky-50/70 border border-sky-200/80 space-y-2.5">
+            <div className="pt-3.5 border-t border-[var(--db-border)] space-y-2.5">
               <div className="flex items-center justify-between gap-2 flex-wrap">
-                <span className="text-xs font-bold text-slate-800 inline-flex items-center gap-1.5">
-                  <BookOpen className="w-3.5 h-3.5 text-sky-600" />
-                  Detail Bacaan (Karakter, Kata &amp; Halaman)
+                <span className="text-xs font-medium text-[var(--db-ink)] inline-flex items-center gap-1.5">
+                  <BookOpen className="w-3.5 h-3.5 text-[var(--db-accent)]" />
+                  Detail Bacaan
                 </span>
                 {charsPerHour > 0 && (
-                  <span className="text-[11px] font-mono font-bold text-sky-700">
-                    {charsPerHour.toLocaleString('id-ID')} kar/jam •{' '}
+                  <span className="text-[11px] text-[var(--db-ink-muted)] tabular-nums">
+                    {charsPerHour.toLocaleString('id-ID')} kar/jam ·{' '}
                     {wordsPerMin.toLocaleString('id-ID')} kata/mnt
                   </span>
                 )}
               </div>
               <div className="grid grid-cols-3 gap-2">
                 <div>
-                  <label className="block text-[10px] font-bold text-slate-600 mb-1">
-                    Karakter Dibaca
+                  <label className="block text-[11px] text-[var(--db-ink-muted)] mb-1">
+                    Karakter
                   </label>
                   <input
                     type="number"
@@ -617,12 +617,12 @@ export const LogModal: React.FC<LogModalProps> = ({
                     value={charactersRead}
                     onChange={(e) => setCharactersRead(e.target.value)}
                     placeholder="mis. 1500"
-                    className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-mono text-slate-900 focus:outline-none focus:border-rose-500"
+                    className="w-full px-2.5 py-2 rounded-xl bg-[var(--db-surface-subtle)] border border-[var(--db-border)] text-xs text-[var(--db-ink)] tabular-nums focus:outline-none focus:border-[var(--db-accent)]"
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-bold text-slate-600 mb-1">
-                    Kata Dibaca
+                  <label className="block text-[11px] text-[var(--db-ink-muted)] mb-1">
+                    Kata
                   </label>
                   <input
                     type="number"
@@ -634,11 +634,11 @@ export const LogModal: React.FC<LogModalProps> = ({
                         ? `~${Math.round(parsedChars / 2.7)}`
                         : 'opsional'
                     }
-                    className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-mono text-slate-900 focus:outline-none focus:border-rose-500"
+                    className="w-full px-2.5 py-2 rounded-xl bg-[var(--db-surface-subtle)] border border-[var(--db-border)] text-xs text-[var(--db-ink)] tabular-nums focus:outline-none focus:border-[var(--db-accent)]"
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-bold text-slate-600 mb-1">
+                  <label className="block text-[11px] text-[var(--db-ink-muted)] mb-1">
                     Halaman
                   </label>
                   <input
@@ -647,7 +647,7 @@ export const LogModal: React.FC<LogModalProps> = ({
                     value={pagesReadInput}
                     onChange={(e) => setPagesReadInput(e.target.value)}
                     placeholder="mis. 24"
-                    className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-mono text-slate-900 focus:outline-none focus:border-rose-500"
+                    className="w-full px-2.5 py-2 rounded-xl bg-[var(--db-surface-subtle)] border border-[var(--db-border)] text-xs text-[var(--db-ink)] tabular-nums focus:outline-none focus:border-[var(--db-accent)]"
                   />
                 </div>
               </div>
@@ -683,10 +683,10 @@ export const LogModal: React.FC<LogModalProps> = ({
                       setSourceAppTouched(true);
                       setSourceAppId(selected ? '' : opt.id);
                     }}
-                    className={`px-2 py-1 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1.5 transition cursor-pointer ${
+                    className={`px-2.5 py-1 rounded-full border text-[11px] font-medium inline-flex items-center gap-1.5 transition cursor-pointer ${
                       selected
-                        ? 'bg-rose-50 border-rose-500 text-rose-700 font-bold'
-                        : 'bg-slate-50 border-slate-200 text-slate-600 hover:border-slate-300'
+                        ? 'bg-[var(--db-accent-soft)] border-[var(--db-accent)]/40 text-[var(--db-accent)]'
+                        : 'bg-transparent border-[var(--db-border)] text-[var(--db-ink-muted)] hover:border-[var(--db-border-strong)] hover:text-[var(--db-ink)]'
                     }`}
                   >
                     <img
@@ -712,10 +712,10 @@ export const LogModal: React.FC<LogModalProps> = ({
                     key={preset}
                     type="button"
                     onClick={() => setDuration(preset)}
-                    className={`px-2 py-0.5 rounded-md text-[11px] font-bold transition cursor-pointer ${
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-medium transition cursor-pointer ${
                       duration === preset
-                        ? 'bg-rose-600 text-white'
-                        : 'bg-slate-50 text-slate-600 hover:text-slate-900 border border-slate-200'
+                        ? 'bg-[var(--db-accent-soft)] text-[var(--db-accent)]'
+                        : 'bg-transparent text-[var(--db-ink-muted)] hover:text-[var(--db-ink)] hover:bg-[var(--db-surface-subtle)]'
                     }`}
                   >
                     {preset}m
@@ -730,13 +730,13 @@ export const LogModal: React.FC<LogModalProps> = ({
               max={1440}
               value={duration}
               onChange={(e) => setDuration(Number(e.target.value))}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-mono text-slate-900 focus:outline-none focus:border-rose-500 focus:bg-white"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--db-surface-subtle)] border border-[var(--db-border)] text-sm text-[var(--db-ink)] tabular-nums focus:outline-none focus:border-[var(--db-accent)]"
             />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1.5">
+              <label className="block text-xs font-medium text-[var(--db-ink-muted)] mb-1.5">
                 {t('log.date')}
               </label>
               <input
@@ -744,12 +744,12 @@ export const LogModal: React.FC<LogModalProps> = ({
                 required
                 value={loggedDate}
                 onChange={(e) => setLoggedDate(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-rose-500 focus:bg-white"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--db-surface-subtle)] border border-[var(--db-border)] text-sm text-[var(--db-ink)] focus:outline-none focus:border-[var(--db-accent)]"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1.5">
+              <label className="block text-xs font-medium text-[var(--db-ink-muted)] mb-1.5">
                 {t('log.cardsMined')}
               </label>
               <input
@@ -757,7 +757,7 @@ export const LogModal: React.FC<LogModalProps> = ({
                 min={0}
                 value={cardsMined}
                 onChange={(e) => setCardsMined(Number(e.target.value))}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-mono text-slate-900 focus:outline-none focus:border-rose-500 focus:bg-white"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--db-surface-subtle)] border border-[var(--db-border)] text-sm text-[var(--db-ink)] tabular-nums focus:outline-none focus:border-[var(--db-accent)]"
               />
             </div>
           </div>
@@ -783,28 +783,28 @@ export const LogModal: React.FC<LogModalProps> = ({
               placeholder="Episode/chapter berapa, tingkat pemahaman, atau kosakata menarik..."
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-rose-500 focus:bg-white resize-none"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--db-surface-subtle)] border border-[var(--db-border)] text-sm text-[var(--db-ink)] placeholder:text-[var(--db-ink-faint)] focus:outline-none focus:border-[var(--db-accent)] resize-none"
             />
           </div>
 
           </div>
 
-          <div className="shrink-0 px-4 sm:px-6 pt-3 pb-[max(16px,env(safe-area-inset-bottom))] sm:pb-4 bg-[var(--db-surface,#ffffff)] border-t border-[var(--db-border,#e4e4e7)] flex items-center justify-between gap-2">
-            <span className="text-[11px] font-mono font-bold text-amber-600 dark:text-amber-300">
+          <div className="shrink-0 px-4 sm:px-6 pt-3 pb-[max(16px,env(safe-area-inset-bottom))] sm:pb-4 bg-[var(--db-surface)] border-t border-[var(--db-border)] flex items-center justify-between gap-2">
+            <span className="text-xs text-[var(--db-ink-muted)] tabular-nums">
               Estimasi: +{previewXp} EXP
             </span>
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2 rounded-xl bg-[var(--db-surface-subtle,#f4f4f5)] border border-[var(--db-border,#e4e4e7)] hover:opacity-90 text-sm font-medium text-[var(--db-ink,#09090b)] transition cursor-pointer"
+                className="px-4 py-2 rounded-full bg-transparent border border-[var(--db-border-strong)] hover:bg-[var(--db-surface-subtle)] text-sm font-medium text-[var(--db-ink)] transition cursor-pointer"
               >
                 {t('common.cancel')}
               </button>
               <button
                 type="submit"
                 disabled={submitting}
-                className="btn-crimson px-5 py-2 rounded-xl text-sm font-semibold disabled:opacity-60 cursor-pointer"
+                className="px-5 py-2 rounded-full bg-[var(--db-accent)] text-[var(--db-accent-contrast)] hover:brightness-105 text-sm font-medium disabled:opacity-60 cursor-pointer transition"
               >
                 {submitting
                   ? 'Menyimpan...'

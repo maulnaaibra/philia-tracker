@@ -190,17 +190,17 @@ const DIFFICULTY_FILTERS: Array<{ id: DifficultyTier; label: string }> = [
 function getTierDotColor(tier: string): string {
   switch (tier) {
     case 'Very Easy':
-      return '#6ee7b7';
+      return '#81c995';
     case 'Easy':
-      return '#7dd3fc';
+      return '#a8c7fa';
     case 'Medium':
-      return '#fcd34d';
+      return '#fdd663';
     case 'Hard':
-      return '#fda4af';
+      return '#f2b8b5';
     case 'Very Hard':
-      return '#fb7185';
+      return '#f28b82';
     default:
-      return '#a1a1aa';
+      return '#8e918f';
   }
 }
 
@@ -942,7 +942,7 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
               type="button"
               onClick={() => setSelectedDetail(null)}
               style={glassBtnStyle}
-              className="min-h-[38px] px-3 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition hover:opacity-85 cursor-pointer shrink-0 backdrop-blur-md"
+              className="min-h-[36px] px-4 py-1.5 rounded-full border text-xs font-medium inline-flex items-center gap-1.5 transition hover:opacity-85 cursor-pointer shrink-0 backdrop-blur-md"
             >
               <ArrowLeft className="w-4 h-4 shrink-0" />
               <span>Kembali ke Katalog</span>
@@ -1117,7 +1117,7 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
                         backgroundColor: 'var(--db-accent)',
                         color: 'var(--db-accent-contrast)',
                       }}
-                      className="px-4 sm:px-5 py-2.5 rounded-xl font-semibold text-xs sm:text-sm inline-flex items-center gap-2 shadow-sm hover:opacity-90 transition cursor-pointer"
+                      className="px-5 py-2.5 rounded-full font-medium text-xs sm:text-sm inline-flex items-center gap-2 hover:brightness-105 transition cursor-pointer"
                     >
                       <BookOpen className="w-4 h-4 shrink-0" />
                       <span>
@@ -1165,7 +1165,7 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
                       backgroundColor: 'var(--db-accent)',
                       color: 'var(--db-accent-contrast)',
                     }}
-                    className="px-4 sm:px-5 py-2.5 rounded-xl font-semibold text-xs sm:text-sm inline-flex items-center gap-2 shadow-sm hover:opacity-90 transition cursor-pointer"
+                    className="px-5 py-2.5 rounded-full font-medium text-xs sm:text-sm inline-flex items-center gap-2 hover:brightness-105 transition cursor-pointer"
                   >
                     <Play className="w-4 h-4 fill-current" />
                     <span>
@@ -1196,7 +1196,7 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
                     }
                     title={anoboyAlt.description}
                     style={glassBtnStyle}
-                    className="px-4 py-2.5 rounded-xl backdrop-blur-md border text-xs sm:text-sm font-medium inline-flex items-center gap-2 hover:opacity-85 transition"
+                    className="px-4 py-2.5 rounded-full backdrop-blur-md border text-xs sm:text-sm font-medium inline-flex items-center gap-2 hover:opacity-85 transition"
                   >
                     <ExternalLink className="w-3.5 h-3.5" />
                     <span>Anoboy (Sub Indo)</span>
@@ -1801,7 +1801,7 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
                   backgroundColor: 'var(--db-accent)',
                   color: 'var(--db-accent-contrast)',
                 }}
-                className="px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 hover:opacity-90 transition cursor-pointer"
+                className="px-4 py-1.5 rounded-full text-xs font-medium inline-flex items-center gap-1.5 hover:brightness-105 transition cursor-pointer"
               >
                 <BookOpen className="w-3.5 h-3.5" />
                 <span>Buka Reader</span>
@@ -2071,7 +2071,7 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
                 style={{
                   animationDelay: `${Math.min(idx % pageSize, 8) * 30}ms`,
                 }}
-                className="rounded-xl bg-[var(--db-surface)] border border-[var(--db-border)] hover:border-[color-mix(in_srgb,var(--db-ink)_22%,transparent)] p-3.5 flex flex-col justify-between gap-3 group animate-fade-up transition cursor-pointer"
+                className="rounded-2xl bg-[var(--db-surface)] border border-[var(--db-border)] hover:border-[var(--db-border-strong)] p-4 flex flex-col justify-between gap-3 group animate-fade-up transition cursor-pointer"
               >
                 <div className="space-y-2.5">
                   <div className="flex items-start gap-3">

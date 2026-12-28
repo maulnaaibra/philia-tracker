@@ -79,7 +79,7 @@ export const PhoneTrackerCard: React.FC = () => {
     <div className="card-pro p-5 space-y-3">
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-2.5">
-          <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-600">
+          <div className="p-2.5 rounded-xl bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] border border-[var(--db-border,var(--border-subtle,#333537))] text-[var(--db-accent,var(--accent,#a8c7fa))]">
             <Smartphone className="w-5 h-5" />
           </div>
           <div>
@@ -95,7 +95,7 @@ export const PhoneTrackerCard: React.FC = () => {
           disabled={busy || !granted}
           onClick={() => void handleToggle()}
           className={`relative w-11 h-6 rounded-full transition shrink-0 cursor-pointer disabled:opacity-40 ${
-            enabled ? 'bg-emerald-600' : 'bg-slate-300'
+            enabled ? 'bg-[var(--db-accent,var(--accent,#a8c7fa))]' : 'bg-slate-300'
           }`}
         >
           <span

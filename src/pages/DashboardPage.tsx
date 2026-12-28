@@ -283,7 +283,7 @@ function formatCompactHours(min: number): string {
 const TabLoadingFallback: React.FC = () => (
   <div className="space-y-4 animate-fade-in">
     <div className="card-pro h-28 flex items-center justify-center gap-2.5 text-xs font-semibold text-slate-500">
-      <div className="w-4 h-4 rounded-full border-2 border-sky-400/30 border-t-sky-400 animate-spin" />
+      <div className="w-4 h-4 rounded-full border-2 border-[var(--db-border,var(--border-subtle,#333537))] border-t-sky-400 animate-spin" />
       <span>Memuat halaman...</span>
     </div>
   </div>

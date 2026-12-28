@@ -344,7 +344,7 @@ export const BrowseModal: React.FC<{
                     className={`text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0 ${
                       state
                         ? 'bg-rose-50 text-rose-700'
-                        : 'bg-emerald-50 text-emerald-700'
+                        : 'bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] text-[var(--db-accent,var(--accent,#a8c7fa))]'
                     }`}
                   >
                     {state && due
@@ -361,7 +361,7 @@ export const BrowseModal: React.FC<{
                           key={`${card.id}-o-${i}`}
                           className={
                             i + 1 === card.k
-                              ? 'font-bold text-emerald-700'
+                              ? 'font-bold text-[var(--db-accent,var(--accent,#a8c7fa))]'
                               : ''
                           }
                         >

@@ -7,30 +7,33 @@
 
 [data-app-surface="dashboard"],
 [data-app-surface="dashboard-portal"] {
-  /* Palette (pure neutral zinc — light default) */
-  --db-bg: #fafafa;
+  /* Material Design 3 / Google Colab Neutral Palette (light default) */
+  --db-bg: #f8f9fa;
   --db-surface: #ffffff;
-  --db-surface-subtle: #f4f4f5;
-  --db-border: #e4e4e7;
-  --db-ink: #09090b;
-  --db-ink-muted: #52525b;
-  --db-ink-faint: #a1a1aa;
-  --db-accent: var(--app-accent-primary, #18181b);
-  --db-accent-contrast: var(--app-accent-contrast, #fafafa);
-  --db-status-ok: #16a34a;
-  --db-danger: #dc2626;
+  --db-surface-subtle: #eef2f6;
+  --db-border: #dadce0;
+  --db-border-strong: #747775;
+  --db-ink: #1f1f1f;
+  --db-ink-muted: #444746;
+  --db-ink-faint: #5f6368;
+  --db-accent: var(--app-accent-primary, #0b57d0);
+  --db-accent-hover: var(--accent-hover, #0842a0);
+  --db-accent-contrast: var(--app-accent-contrast, #ffffff);
+  --db-accent-soft: var(--accent-soft, rgba(11, 87, 208, 0.10));
+  --db-status-ok: #146c2e;
+  --db-danger: #b3261e;
 
-  /* Typography (2 existing font families) */
-  --db-font-display: 'Plus Jakarta Sans', 'Noto Sans JP', system-ui, -apple-system, sans-serif;
+  /* Typography: Inter + Noto Sans JP (clean & readable) */
+  --db-font-display: 'Inter', 'Noto Sans JP', system-ui, -apple-system, sans-serif;
   --db-font-body: 'Inter', 'Noto Sans JP', system-ui, -apple-system, sans-serif;
 
   /* Type scale */
-  --db-text-xs: 12px;
-  --db-text-sm: 13px;
-  --db-text-base: 14px;
+  --db-text-xs: 12.5px;
+  --db-text-sm: 13.5px;
+  --db-text-base: 14.5px;
   --db-text-lg: 18px;
-  --db-text-xl: 24px;
-  --db-text-metric: 32px;
+  --db-text-xl: 22px;
+  --db-text-metric: 30px;
 
   /* Spacing scale (4px grid) */
   --db-space-1: 4px;
@@ -40,29 +43,36 @@
   --db-space-6: 24px;
   --db-space-8: 32px;
 
-  /* Exact 2 business radius values */
-  --db-radius-sm: 6px;
-  --db-radius-md: 8px;
+  /* Material Design 3 radius values */
+  --db-radius-sm: 10px;
+  --db-radius-md: 16px;
 
   font-family: var(--db-font-body);
+  font-weight: 400;
+  line-height: 1.55;
   font-variant-numeric: tabular-nums;
   font-feature-settings: "zero" 0;
   color: var(--db-ink);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 html[data-theme="dark"] [data-app-surface="dashboard"],
 html[data-theme="dark"] [data-app-surface="dashboard-portal"] {
-  --db-bg: #121418;
-  --db-surface: #181b21;
-  --db-surface-subtle: #21252e;
-  --db-border: rgba(255, 255, 255, 0.09);
-  --db-ink: #f3f4f6;
-  --db-ink-muted: #9ca3af;
-  --db-ink-faint: #6b7280;
-  --db-accent: var(--app-accent-primary, #f3f4f6);
-  --db-accent-contrast: var(--app-accent-contrast, #121418);
-  --db-status-ok: #4ade80;
-  --db-danger: #f87171;
+  --db-bg: #131314;
+  --db-surface: #1e1f20;
+  --db-surface-subtle: #282a2c;
+  --db-border: #333537;
+  --db-border-strong: #444746;
+  --db-ink: #e3e3e3;
+  --db-ink-muted: #c4c7c5;
+  --db-ink-faint: #8e918f;
+  --db-accent: var(--app-accent-primary, #a8c7fa);
+  --db-accent-hover: var(--accent-hover, #b9d2fb);
+  --db-accent-contrast: var(--app-accent-contrast, #062e6f);
+  --db-accent-soft: var(--accent-soft, rgba(168, 199, 250, 0.12));
+  --db-status-ok: #81c995;
+  --db-danger: #f2b8b5;
 }
 
 /* Honor user custom theme colors (Tema & BG) */
@@ -113,10 +123,10 @@ html[data-bg-preset="custom"][data-theme="dark"] [data-app-surface="dashboard"] 
   -webkit-backdrop-filter: blur(min(var(--app-glass-blur, 12px), 16px)) !important;
 }
 
-/* Header: flat 56px rail overriding legacy glass rules strictly inside dashboard */
+/* Header: unified Google Colab flat rail */
 html[data-theme="light"] #root [data-app-surface="dashboard"] .db-header,
 html[data-theme="dark"] #root [data-app-surface="dashboard"] .db-header {
-  background-color: var(--db-surface) !important;
+  background-color: var(--db-bg) !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
   border-bottom: 1px solid var(--db-border) !important;
@@ -131,10 +141,10 @@ html[data-bg-preset="custom"][data-theme="dark"] #root [data-app-surface="dashbo
   -webkit-backdrop-filter: blur(min(var(--app-glass-blur, 12px), 16px)) !important;
 }
 
-/* Sidebar: flat left rail with hairline divider */
+/* Sidebar: unified Google Colab left rail */
 html[data-theme="light"] #root [data-app-surface="dashboard"] .db-sidebar,
 html[data-theme="dark"] #root [data-app-surface="dashboard"] .db-sidebar {
-  background-color: var(--db-surface) !important;
+  background-color: var(--db-bg) !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
   border-right: 1px solid var(--db-border) !important;
@@ -152,48 +162,48 @@ html[data-bg-preset="custom"][data-theme="dark"] #root [data-app-surface="dashbo
 /* Brand title inside header */
 [data-app-surface="dashboard"] .db-brand-title {
   font-family: var(--db-font-display);
-  font-size: var(--db-text-base);
-  font-weight: 700;
-  letter-spacing: -0.015em;
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
   color: var(--db-ink);
 }
 
 [data-app-surface="dashboard"] .db-brand-meta {
-  font-size: var(--db-text-xs);
-  font-weight: 500;
+  font-size: 12.5px;
+  font-weight: 400;
   color: var(--db-ink-muted);
 }
 
-/* Single primary CTA per screen (Catat Sesi) */
+/* Single primary CTA per screen (Material 3 Pill) */
 [data-app-surface="dashboard"] .db-btn-primary,
 [data-app-surface="dashboard-portal"] .db-btn-primary {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: 34px;
-  padding: 0 12px;
-  border-radius: var(--db-radius-sm);
+  height: 36px;
+  padding: 0 18px;
+  border-radius: 9999px;
   background-color: var(--db-accent);
   color: var(--db-accent-contrast);
   font-family: var(--db-font-body);
-  font-size: var(--db-text-sm);
-  font-weight: 600;
+  font-size: 13.5px;
+  font-weight: 500;
   line-height: 1;
   border: none;
   cursor: pointer;
   white-space: nowrap;
-  transition: filter 140ms ease, transform 100ms ease;
+  transition: background-color 140ms ease, filter 140ms ease, transform 100ms ease;
 }
 
 [data-app-surface="dashboard"] .db-btn-primary:hover,
 [data-app-surface="dashboard-portal"] .db-btn-primary:hover {
-  filter: brightness(1.06);
+  background-color: var(--db-accent-hover);
 }
 
 [data-app-surface="dashboard"] .db-btn-primary:active,
 [data-app-surface="dashboard-portal"] .db-btn-primary:active {
-  transform: translateY(0.5px);
+  transform: scale(0.985);
 }
 
 /* Flat quiet icon buttons & profile trigger */
@@ -239,15 +249,15 @@ html[data-bg-preset="custom"][data-theme="dark"] #root [data-app-surface="dashbo
   color: var(--db-ink);
 }
 
-/* Sidebar 4-group layout & Shiori active marker */
+/* Sidebar 4-group layout & Material 3 nav pills */
 [data-app-surface="dashboard"] .db-nav-group-label,
 [data-app-surface="dashboard-portal"] .db-nav-group-label {
-  padding: 0 10px;
+  padding: 0 14px;
   margin-bottom: 4px;
-  font-size: var(--db-text-xs);
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 500;
   line-height: 1.4;
-  color: var(--db-ink-muted);
+  color: var(--db-ink-faint);
 }
 
 [data-app-surface="dashboard"] .db-nav-divider,
@@ -264,13 +274,13 @@ html[data-bg-preset="custom"][data-theme="dark"] #root [data-app-surface="dashbo
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 7px 10px;
-  border-radius: var(--db-radius-sm);
+  padding: 8px 14px;
+  border-radius: 9999px;
   background: transparent;
   border: none;
   color: var(--db-ink-muted);
-  font-size: var(--db-text-sm);
-  font-weight: 500;
+  font-size: 13.5px;
+  font-weight: 400;
   line-height: 1.35;
   text-align: left;
   cursor: pointer;
@@ -285,22 +295,9 @@ html[data-bg-preset="custom"][data-theme="dark"] #root [data-app-surface="dashbo
 
 [data-app-surface="dashboard"] .db-nav-item[data-active="true"],
 [data-app-surface="dashboard-portal"] .db-nav-item[data-active="true"] {
-  background-color: var(--db-surface-subtle);
-  color: var(--db-ink);
-  font-weight: 600;
-}
-
-/* Shiori bookmark marker (2px vertical bar on active item) */
-[data-app-surface="dashboard"] .db-nav-item[data-active="true"]::before,
-[data-app-surface="dashboard-portal"] .db-nav-item[data-active="true"]::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 6px;
-  bottom: 6px;
-  width: 2px;
-  border-radius: 1px;
-  background-color: var(--db-accent);
+  background-color: var(--db-accent-soft);
+  color: var(--db-accent);
+  font-weight: 500;
 }
 
 [data-app-surface="dashboard"] .db-nav-item[data-active="true"] svg,
@@ -494,73 +491,74 @@ html[data-theme="dark"] [data-app-surface="dashboard-portal"].db-mobile-drawer {
 
 [data-app-surface="dashboard"] .db-page-title {
   font-family: var(--db-font-display);
-  font-size: var(--db-text-xl);
-  font-weight: 700;
-  line-height: 1.2;
-  letter-spacing: -0.02em;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
   color: var(--db-ink);
 }
 
 [data-app-surface="dashboard"] .db-section-title {
   font-family: var(--db-font-display);
-  font-size: var(--db-text-lg);
-  font-weight: 600;
-  line-height: 1.3;
-  letter-spacing: -0.015em;
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
   color: var(--db-ink);
 }
 
 [data-app-surface="dashboard"] .db-label,
 [data-app-surface="dashboard-portal"] .db-label {
-  font-size: var(--db-text-xs);
-  font-weight: 500;
-  line-height: 1.4;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.5;
   color: var(--db-ink-muted);
 }
 
 [data-app-surface="dashboard"] .db-muted,
 [data-app-surface="dashboard-portal"] .db-muted {
-  font-size: var(--db-text-xs);
-  line-height: 1.45;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.5;
   color: var(--db-ink-muted);
 }
 
 [data-app-surface="dashboard"] .db-metric-lg {
   font-family: var(--db-font-display);
-  font-size: clamp(24px, 3.6vw, 34px);
-  font-weight: 700;
-  line-height: 1.1;
-  letter-spacing: -0.025em;
+  font-size: clamp(24px, 3.2vw, 30px);
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
   color: var(--db-ink);
   font-variant-numeric: tabular-nums;
 }
 
 [data-app-surface="dashboard"] .db-metric-md {
   font-family: var(--db-font-display);
-  font-size: 20px;
-  font-weight: 700;
-  line-height: 1.2;
-  letter-spacing: -0.02em;
+  font-size: 19px;
+  font-weight: 500;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
   color: var(--db-ink);
   font-variant-numeric: tabular-nums;
 }
 
-/* Secondary neutral outline, text, and quiet danger buttons */
+/* Secondary Material 3 outlined pill, text, and quiet danger buttons */
 [data-app-surface="dashboard"] .db-btn-outline,
 [data-app-surface="dashboard-portal"] .db-btn-outline {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: 32px;
-  padding: 0 12px;
-  border-radius: var(--db-radius-sm);
-  border: 1px solid var(--db-border);
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 9999px;
+  border: 1px solid var(--db-border-strong);
   background-color: transparent;
-  color: var(--db-ink);
+  color: var(--db-accent);
   font-family: var(--db-font-body);
-  font-size: var(--db-text-xs);
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 500;
   line-height: 1;
   white-space: nowrap;
   cursor: pointer;
@@ -570,8 +568,8 @@ html[data-theme="dark"] [data-app-surface="dashboard-portal"].db-mobile-drawer {
 
 [data-app-surface="dashboard"] .db-btn-outline:hover:not(:disabled),
 [data-app-surface="dashboard-portal"] .db-btn-outline:hover:not(:disabled) {
-  background-color: var(--db-surface-subtle);
-  border-color: color-mix(in oklab, var(--db-ink) 22%, var(--db-border));
+  background-color: var(--db-accent-soft);
+  border-color: color-mix(in srgb, var(--db-accent) 45%, var(--db-border-strong));
 }
 
 [data-app-surface="dashboard"] .db-btn-outline:disabled,
@@ -588,20 +586,19 @@ html[data-theme="dark"] [data-app-surface="dashboard-portal"].db-mobile-drawer {
   padding: 4px 2px;
   border: none;
   background: transparent;
-  color: var(--db-ink-muted);
+  color: var(--db-accent);
   font-family: var(--db-font-body);
-  font-size: var(--db-text-xs);
+  font-size: 13px;
   font-weight: 500;
   line-height: 1.3;
   white-space: nowrap;
   cursor: pointer;
   text-decoration: none;
-  transition: color 120ms ease;
+  transition: opacity 120ms ease;
 }
 
 [data-app-surface="dashboard"] .db-btn-text:hover,
 [data-app-surface="dashboard-portal"] .db-btn-text:hover {
-  color: var(--db-ink);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -612,15 +609,15 @@ html[data-theme="dark"] [data-app-surface="dashboard-portal"].db-mobile-drawer {
   align-items: center;
   justify-content: center;
   gap: 5px;
-  height: 32px;
-  padding: 0 12px;
-  border-radius: var(--db-radius-sm);
-  border: 1px solid color-mix(in oklab, var(--db-danger) 40%, var(--db-border));
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 9999px;
+  border: 1px solid color-mix(in srgb, var(--db-danger) 45%, transparent);
   background-color: transparent;
   color: var(--db-danger);
   font-family: var(--db-font-body);
-  font-size: var(--db-text-xs);
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
   transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
@@ -680,8 +677,8 @@ html[data-theme="dark"] [data-app-surface="dashboard-portal"].db-mobile-drawer {
 
 [data-app-surface="dashboard"] .db-tab[data-active="true"],
 [data-app-surface="dashboard-portal"] .db-tab[data-active="true"] {
-  color: var(--db-ink);
-  font-weight: 600;
+  color: var(--db-accent);
+  font-weight: 500;
 }
 
 [data-app-surface="dashboard"] .db-tab[data-active="true"]::after,
@@ -693,7 +690,7 @@ html[data-theme="dark"] [data-app-surface="dashboard-portal"].db-mobile-drawer {
   bottom: -1px;
   height: 2px;
   background-color: var(--db-accent);
-  border-radius: 1px;
+  border-radius: 9999px;
 }
 
 /* Quiet inline filter text buttons */
@@ -734,15 +731,15 @@ html[data-theme="light"] [data-app-surface="dashboard-portal"] .db-input,
 html[data-theme="dark"] [data-app-surface="dashboard-portal"] .db-input,
 html[data-theme="light"] [data-app-surface="dashboard-portal"] .db-select,
 html[data-theme="dark"] [data-app-surface="dashboard-portal"] .db-select {
-  height: 34px;
-  padding: 0 12px;
-  border-radius: var(--db-radius-sm) !important;
+  height: 38px;
+  padding: 0 14px;
+  border-radius: 12px !important;
   border: 1px solid var(--db-border) !important;
-  background-color: var(--db-surface) !important;
+  background-color: var(--db-surface-subtle) !important;
   color: var(--db-ink) !important;
   font-family: var(--db-font-body);
   font-size: var(--db-text-sm);
-  font-weight: 500;
+  font-weight: 400;
   outline: none;
   transition: border-color 120ms ease;
 }
@@ -1020,15 +1017,15 @@ html[data-theme="dark"] [data-app-surface="dashboard"] .db-status-dot[data-tone=
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: 32px;
-  padding: 0 12px;
-  border-radius: var(--db-radius-sm);
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 9999px;
   border: 1px solid var(--db-border);
   background-color: var(--db-surface-subtle);
   color: var(--db-ink);
   font-family: var(--db-font-body);
-  font-size: var(--db-text-xs);
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 500;
   line-height: 1;
   white-space: nowrap;
   cursor: pointer;
@@ -1039,7 +1036,7 @@ html[data-theme="dark"] [data-app-surface="dashboard"] .db-status-dot[data-tone=
 [data-app-surface="dashboard"] .db-btn-secondary:hover:not(:disabled),
 [data-app-surface="dashboard-portal"] .db-btn-secondary:hover:not(:disabled) {
   background-color: color-mix(in oklab, var(--db-ink) 8%, var(--db-surface-subtle));
-  border-color: color-mix(in oklab, var(--db-ink) 18%, var(--db-border));
+  border-color: var(--db-border-strong);
 }
 
 [data-app-surface="dashboard"] .db-btn-secondary:disabled,
@@ -1053,9 +1050,9 @@ html[data-theme="dark"] [data-app-surface="dashboard"] .db-status-dot[data-tone=
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  padding: 2px;
-  border-radius: var(--db-radius-sm);
-  border: 1px solid var(--db-border);
+  padding: 3px;
+  border-radius: 9999px;
+  border: none;
   background-color: var(--db-surface-subtle);
 }
 
@@ -1065,14 +1062,14 @@ html[data-theme="dark"] [data-app-surface="dashboard"] .db-status-dot[data-tone=
   align-items: center;
   justify-content: center;
   gap: 4px;
-  padding: 4px 8px;
-  border-radius: 4px;
+  padding: 5px 12px;
+  border-radius: 9999px;
   border: 1px solid transparent;
   background: transparent;
   color: var(--db-ink-muted);
   font-family: var(--db-font-body);
-  font-size: 11px;
-  font-weight: 500;
+  font-size: 12px;
+  font-weight: 400;
   line-height: 1.2;
   white-space: nowrap;
   cursor: pointer;
@@ -1086,10 +1083,10 @@ html[data-theme="dark"] [data-app-surface="dashboard"] .db-status-dot[data-tone=
 
 [data-app-surface="dashboard"] .db-segmented-item[data-active="true"],
 [data-app-surface="dashboard-portal"] .db-segmented-item[data-active="true"] {
-  background-color: var(--db-surface);
-  border-color: var(--db-border);
-  color: var(--db-ink);
-  font-weight: 600;
+  background-color: var(--db-accent-soft);
+  border-color: transparent;
+  color: var(--db-accent);
+  font-weight: 500;
 }
 
 [data-app-surface="dashboard"] .db-faint,
@@ -1202,4 +1199,35 @@ html[data-theme="dark"] [data-app-surface="dashboard"] .card-pro-interactive {
 [data-app-surface="dashboard-portal"] .db-switch[data-checked="true"] .db-switch-thumb {
   background-color: var(--db-accent-contrast);
   transform: translateX(14px);
+}
+
+/* Global Material 3 Typography Guardrails inside dashboard surfaces:
+   Keep text calm and super readable (weights 400-600, no loud tracking). */
+[data-app-surface="dashboard"] :is(.font-extrabold, .font-black),
+[data-app-surface="dashboard-portal"] :is(.font-extrabold, .font-black) {
+  font-weight: 600 !important;
+}
+
+[data-app-surface="dashboard"] .font-bold,
+[data-app-surface="dashboard-portal"] .font-bold {
+  font-weight: 500 !important;
+}
+
+[data-app-surface="dashboard"] :is(.tracking-widest, .tracking-wider),
+[data-app-surface="dashboard-portal"] :is(.tracking-widest, .tracking-wider) {
+  letter-spacing: 0.02em !important;
+}
+
+/* Soften residual dashboard card borders/surfaces into clean Material 3 single-layer cards */
+html[data-theme="dark"] [data-app-surface="dashboard"] .card-pro,
+html[data-theme="dark"] [data-app-surface="dashboard"] .card-pro-interactive,
+html[data-theme="light"] [data-app-surface="dashboard"] .card-pro,
+html[data-theme="light"] [data-app-surface="dashboard"] .card-pro-interactive {
+  border-radius: 16px !important;
+}
+
+/* Eliminate loud mobile bottom-nav / drawer contrast */
+[data-app-surface="dashboard-portal"] .db-mobile-tab[data-active="true"] {
+  color: var(--db-accent);
+  font-weight: 500;
 }

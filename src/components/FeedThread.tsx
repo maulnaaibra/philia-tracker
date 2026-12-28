@@ -91,7 +91,7 @@ function renderLinkedText(text: string): React.ReactNode {
           href={part}
           target="_blank"
           rel="noopener noreferrer"
-          className="text-sky-400 hover:underline break-all"
+          className="text-[var(--db-accent,var(--accent,#a8c7fa))] hover:underline break-all"
         >
           {part}
         </a>

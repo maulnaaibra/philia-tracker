@@ -179,7 +179,7 @@ export const ReaderCustomBgPanel: React.FC<ReaderCustomBgPanelProps> = ({
                   commitHex(bgDraft, handleApplyBgColor, setBgDraft);
                 }
               }}
-              className="w-[4.7rem] px-1.5 py-1 rounded-lg bg-black/25 border border-current/15 text-[10px] font-mono focus:outline-none focus:border-sky-400"
+              className="w-[4.7rem] px-1.5 py-1 rounded-lg bg-black/25 border border-current/15 text-[10px] font-mono focus:outline-none focus:border-[var(--db-border,var(--border-subtle,#333537))]"
             />
             <button
               type="button"
@@ -249,7 +249,7 @@ export const ReaderCustomBgPanel: React.FC<ReaderCustomBgPanelProps> = ({
                   );
                 }
               }}
-              className="w-[4.7rem] px-1.5 py-1 rounded-lg bg-black/25 border border-current/15 text-[10px] font-mono focus:outline-none focus:border-sky-400"
+              className="w-[4.7rem] px-1.5 py-1 rounded-lg bg-black/25 border border-current/15 text-[10px] font-mono focus:outline-none focus:border-[var(--db-border,var(--border-subtle,#333537))]"
             />
             <button
               type="button"
@@ -280,7 +280,7 @@ export const ReaderCustomBgPanel: React.FC<ReaderCustomBgPanelProps> = ({
                 title={tex.desc}
                 className={`py-1.5 px-1 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
                   active
-                    ? 'bg-sky-500 text-slate-950 border-sky-400'
+                    ? 'bg-[var(--db-accent,var(--accent,#a8c7fa))] text-[var(--db-accent-contrast,var(--accent-on,#062e6f))] border-[var(--db-border,var(--border-subtle,#333537))]'
                     : themeStyle.subtleBtn
                 }`}
               >
@@ -310,7 +310,7 @@ export const ReaderCustomBgPanel: React.FC<ReaderCustomBgPanelProps> = ({
                 title={preset.desc}
                 className={`p-1.5 rounded-xl border text-left flex items-center gap-2 transition cursor-pointer ${
                   active
-                    ? 'border-sky-400 ring-1 ring-sky-400/60 bg-sky-500/15'
+                    ? 'border-[var(--db-border,var(--border-subtle,#333537))] ring-1 ring-[var(--db-accent,var(--accent,#a8c7fa))]/40 bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))]'
                     : themeStyle.subtleBtn
                 }`}
               >

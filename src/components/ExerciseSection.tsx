@@ -915,8 +915,8 @@ export const ExerciseSection: React.FC<ExerciseSectionProps> = ({ userId }) => {
 
       {view.kind === 'review' && session && session.index >= session.queue.length && (
         <div className="card-pro p-8 text-center space-y-3">
-          <div className="w-14 h-14 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center mx-auto">
-            <CheckCircle2 className="w-7 h-7 text-emerald-600" />
+          <div className="w-14 h-14 rounded-2xl bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] border border-[var(--db-border,var(--border-subtle,#333537))] flex items-center justify-center mx-auto">
+            <CheckCircle2 className="w-7 h-7 text-[var(--db-accent,var(--accent,#a8c7fa))]" />
           </div>
           <h2 className="text-lg font-extrabold text-slate-900">
             Sesi selesai!
@@ -1157,7 +1157,7 @@ const HomeView: React.FC<{
                     />
                   </div>
                   <div className="flex items-center gap-2 mt-1.5 text-[10px] font-bold">
-                    <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700">
+                    <span className="px-1.5 py-0.5 rounded bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] text-[var(--db-accent,var(--accent,#a8c7fa))]">
                       {row.fresh} baru
                     </span>
                     <span className="px-1.5 py-0.5 rounded bg-rose-50 text-rose-700">
@@ -1446,7 +1446,7 @@ const LevelView: React.FC<{
               <span className="text-sm font-bold text-slate-900">
                 {year || 'Lainnya'}
               </span>
-              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700">
+              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] text-[var(--db-accent,var(--accent,#a8c7fa))]">
                 {fresh} baru
               </span>
               <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-50 text-rose-700">
@@ -1557,7 +1557,7 @@ const LevelView: React.FC<{
                                   </div>
                                   <div className="h-1 rounded-full bg-slate-200/70 mt-1 overflow-hidden">
                                     <div
-                                      className="h-full rounded-full bg-emerald-500"
+                                      className="h-full rounded-full bg-[var(--db-accent,var(--accent,#a8c7fa))]"
                                       style={{
                                         width: `${Math.max(2, secPct)}%`,
                                       }}
@@ -1569,7 +1569,7 @@ const LevelView: React.FC<{
                                   onClick={() =>
                                     onStart(row.exam, sec.section)
                                   }
-                                  className="p-1.5 rounded-lg text-emerald-600 hover:bg-emerald-50 cursor-pointer"
+                                  className="p-1.5 rounded-lg text-[var(--db-accent,var(--accent,#a8c7fa))] hover:bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] cursor-pointer"
                                   title={`Latih ${SECTION_NAMES[sec.section] ?? sec.section}`}
                                 >
                                   <Play className="w-3 h-3" />
@@ -1729,7 +1729,7 @@ const ReviewView: React.FC<{
             const cls = !revealed
               ? 'bg-white border-slate-200 hover:border-rose-400 hover:bg-rose-50/40'
               : right
-                ? 'bg-emerald-50 border-emerald-400 text-emerald-900'
+                ? 'bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] border-[var(--db-border,var(--border-subtle,#333537))] text-emerald-900'
                 : picked
                   ? 'bg-rose-50 border-rose-400 text-rose-900'
                   : 'bg-white border-slate-200 opacity-60';
@@ -1748,7 +1748,7 @@ const ReviewView: React.FC<{
                   </span>
                   <span>{option}</span>
                   {revealed && right && (
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <CheckCircle2 className="w-4 h-4 text-[var(--db-accent,var(--accent,#a8c7fa))] shrink-0" />
                   )}
                   {revealed && picked && !right && (
                     <XCircle className="w-4 h-4 text-rose-500 shrink-0" />
@@ -1764,7 +1764,7 @@ const ReviewView: React.FC<{
             <div
               className={`rounded-xl border p-3 text-xs font-bold ${
                 isCorrect
-                  ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                  ? 'bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] border-[var(--db-border,var(--border-subtle,#333537))] text-emerald-900'
                   : 'bg-rose-50 border-rose-200 text-rose-900'
               }`}
             >

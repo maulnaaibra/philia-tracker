@@ -52,9 +52,9 @@ let appearancePushTimer: number | null = null;
 export const BACKGROUND_PRESETS: BackgroundPresetMeta[] = [
   {
     id: 'midnight-slate',
-    name: 'Midnight Navy (Gelap Glass)',
-    description: 'Tema gelap navy & sky-cyan lembut di mata dengan efek blur kaca transparan',
-    swatchStyle: 'linear-gradient(145deg, #0b121c 0%, #111c2d 60%, #1c324a 100%)',
+    name: 'Material Dark (Netral)',
+    description: 'Abu-abu gelap netral ala Google Colab dengan aksen biru pastel lembut',
+    swatchStyle: 'linear-gradient(145deg, #131314 0%, #1e1f20 60%, #282a2c 100%)',
     isDarkCanvas: true,
   },
   {
@@ -90,18 +90,18 @@ export const BACKGROUND_PRESETS: BackgroundPresetMeta[] = [
 export const CUSTOM_THEME_PALETTES: CustomThemePaletteMeta[] = [
   {
     id: 'manatan-navy',
-    name: 'Midnight',
+    name: 'Material Dark',
     darkMode: true,
-    accentColor: '#38bdf8',
-    bgColor: '#0b121c',
-    cardColor: '#0f1826',
+    accentColor: '#a8c7fa',
+    bgColor: '#131314',
+    cardColor: '#1e1f20',
     textColor: '',
   },
   {
     id: 'sakura-night',
     name: 'Sakura',
     darkMode: true,
-    accentColor: '#fb7185',
+    accentColor: '#f2b8b5',
     bgColor: '#160b14',
     cardColor: '#23121f',
     textColor: '',
@@ -110,9 +110,9 @@ export const CUSTOM_THEME_PALETTES: CustomThemePaletteMeta[] = [
     id: 'matcha-dark',
     name: 'Matcha',
     darkMode: true,
-    accentColor: '#34d399',
-    bgColor: '#081511',
-    cardColor: '#0f241c',
+    accentColor: '#81c995',
+    bgColor: '#111613',
+    cardColor: '#1a221d',
     textColor: '',
   },
   {
@@ -180,11 +180,11 @@ export const CUSTOM_THEME_PALETTES: CustomThemePaletteMeta[] = [
   },
   {
     id: 'neon-tokyo',
-    name: 'Neon Tokyo',
+    name: 'Soft Cyan',
     darkMode: true,
-    accentColor: '#22d3ee',
-    bgColor: '#050b14',
-    cardColor: '#0b1622',
+    accentColor: '#7dd3fc',
+    bgColor: '#111418',
+    cardColor: '#1a1f24',
     textColor: '',
   },
   {
@@ -200,9 +200,9 @@ export const CUSTOM_THEME_PALETTES: CustomThemePaletteMeta[] = [
     id: 'forest-night',
     name: 'Forest Night',
     darkMode: true,
-    accentColor: '#22c55e',
-    bgColor: '#07120b',
-    cardColor: '#0d1f14',
+    accentColor: '#81c995',
+    bgColor: '#111612',
+    cardColor: '#19211b',
     textColor: '',
   },
   {
@@ -885,88 +885,100 @@ export function applyAppearanceToDocument(settings: AppearanceSettings): void {
     ].forEach((p) => root.style.removeProperty(p));
   }
 
-  // 5. Unified semantic theme tokens (consumed by Landing Page, 3D scenes & Canvas engines)
+  // 5. Unified semantic theme tokens (Material Design 3 / Google Colab Neutral)
   const fallbackBg = settings.darkMode
-    ? '#07111c'
+    ? '#131314'
     : settings.preset === 'sakura-mist'
       ? '#fff5f7'
       : settings.preset === 'sky-breeze'
-        ? '#f0f9ff'
+        ? '#f0f5ff'
         : settings.preset === 'warm-cream'
-          ? '#fffbeb'
-          : '#f8fafc';
+          ? '#fffbf2'
+          : '#f8f9fa';
   const pageBgHex = bgHex || fallbackBg;
-  const pageBgRgb = parseHexRgb(pageBgHex) ?? { r: 7, g: 17, b: 28 };
+  const pageBgRgb = parseHexRgb(pageBgHex) ?? { r: 19, g: 19, b: 20 };
   const isDarkSurface = isHexColorDark(pageBgHex);
 
   const surfaceHex =
     effectiveCardBase ||
-    (isDarkSurface ? shiftHexLightness(pageBgHex, 5).hex : '#ffffff');
-  const surfaceRgb = parseHexRgb(surfaceHex) ?? { r: 14, g: 27, b: 42 };
+    (isDarkSurface ? '#1e1f20' : '#ffffff');
+  const surfaceRgb = parseHexRgb(surfaceHex) ?? { r: 30, g: 31, b: 32 };
   const elevatedHex = isDarkSurface
-    ? shiftHexLightness(surfaceHex, 5).hex
-    : shiftHexLightness(pageBgHex, -4).hex;
-  const elevatedRgb = parseHexRgb(elevatedHex) ?? { r: 20, g: 38, b: 60 };
+    ? (effectiveCardBase ? shiftHexLightness(surfaceHex, 5).hex : '#282a2c')
+    : '#eef2f6';
+  const elevatedRgb = parseHexRgb(elevatedHex) ?? { r: 40, g: 42, b: 44 };
 
   const primaryTextHex =
-    textHex || (isDarkSurface ? '#f8fafc' : '#0f172a');
-  const primaryTextRgb = parseHexRgb(primaryTextHex) ?? (isDarkSurface ? { r: 248, g: 250, b: 252 } : { r: 15, g: 23, b: 42 });
+    textHex || (isDarkSurface ? '#e3e3e3' : '#1f1f1f');
+  const primaryTextRgb = parseHexRgb(primaryTextHex) ?? (isDarkSurface ? { r: 227, g: 227, b: 227 } : { r: 31, g: 31, b: 31 });
   const secondaryTextColor = textHex
     ? `rgba(${primaryTextRgb.r}, ${primaryTextRgb.g}, ${primaryTextRgb.b}, 0.78)`
     : isDarkSurface
-      ? '#cbd5e1'
-      : '#334155';
+      ? '#c4c7c5'
+      : '#444746';
   const mutedTextColor = textHex
     ? `rgba(${primaryTextRgb.r}, ${primaryTextRgb.g}, ${primaryTextRgb.b}, 0.58)`
     : isDarkSurface
-      ? '#94a3b8'
-      : '#64748b';
-  const borderSubtle = isDarkSurface
-    ? 'rgba(255, 255, 255, 0.11)'
-    : 'rgba(15, 23, 42, 0.11)';
+      ? '#8e918f'
+      : '#5f6368';
+  const borderSubtle = isDarkSurface ? '#333537' : '#dadce0';
+  const borderStrong = isDarkSurface ? '#444746' : '#747775';
 
   const fallbackAccent = isDarkSurface
-    ? '#38bdf8'
+    ? '#a8c7fa'
     : settings.preset === 'sakura-mist'
-      ? '#e11d48'
+      ? '#b3261e'
       : settings.preset === 'warm-cream'
-        ? '#d97706'
-        : '#0284c7';
+        ? '#b06000'
+        : '#0b57d0';
   const effectiveAccentHex = accentHex || fallbackAccent;
-  const accRgb = parseHexRgb(effectiveAccentHex) ?? { r: 56, g: 189, b: 248 };
+  const accRgb = parseHexRgb(effectiveAccentHex) ?? { r: 168, g: 199, b: 250 };
   const accHsl = rgbToHsl(accRgb.r, accRgb.g, accRgb.b);
   const accLum = getRelativeLuminance(accRgb.r, accRgb.g, accRgb.b);
-  const accentContrast = accLum > 0.36 ? '#06131f' : '#ffffff';
+  const accentContrast =
+    isDarkSurface && !accentHex
+      ? '#062e6f'
+      : accLum > 0.36
+        ? '#062e6f'
+        : '#ffffff';
   const accentStrongHex = isDarkSurface
-    ? hslToHex(accHsl.h, Math.min(95, accHsl.s), Math.max(60, Math.min(78, accHsl.l)))
-    : hslToHex(accHsl.h, Math.min(92, Math.max(45, accHsl.s)), Math.min(40, Math.max(24, accHsl.l)));
+    ? hslToHex(accHsl.h, Math.min(90, accHsl.s), Math.max(66, Math.min(82, accHsl.l)))
+    : hslToHex(accHsl.h, Math.min(90, Math.max(45, accHsl.s)), Math.min(44, Math.max(26, accHsl.l)));
   const accentLightHex = isDarkSurface
-    ? hslToHex(accHsl.h, Math.min(96, accHsl.s), Math.max(76, Math.min(90, accHsl.l + 18)))
+    ? hslToHex(accHsl.h, Math.min(92, accHsl.s), Math.max(78, Math.min(90, accHsl.l + 10)))
     : hslToHex(accHsl.h, Math.min(88, accHsl.s), Math.min(54, Math.max(36, accHsl.l + 8)));
-  const accentLightRgb = parseHexRgb(accentLightHex) ?? { r: 186, g: 230, b: 253 };
+  const accentHoverHex =
+    isDarkSurface && !accentHex ? '#b9d2fb' : accentLightHex;
+  const accentLightRgb = parseHexRgb(accentLightHex) ?? { r: 185, g: 210, b: 251 };
   const accentDeepHex = isDarkSurface
-    ? hslToHex(accHsl.h, Math.min(62, accHsl.s), 15)
-    : hslToHex(accHsl.h, Math.min(72, accHsl.s), 91);
+    ? hslToHex(accHsl.h, Math.min(58, accHsl.s), 16)
+    : hslToHex(accHsl.h, Math.min(70, accHsl.s), 92);
 
   root.style.setProperty('--bg-page', pageBgHex);
   root.style.setProperty('--bg-page-rgb', `${pageBgRgb.r}, ${pageBgRgb.g}, ${pageBgRgb.b}`);
   root.style.setProperty('--bg-surface', surfaceHex);
   root.style.setProperty('--bg-surface-rgb', `${surfaceRgb.r}, ${surfaceRgb.g}, ${surfaceRgb.b}`);
+  root.style.setProperty('--bg-surface-hover', elevatedHex);
   root.style.setProperty('--bg-elevated', elevatedHex);
   root.style.setProperty('--bg-elevated-rgb', `${elevatedRgb.r}, ${elevatedRgb.g}, ${elevatedRgb.b}`);
   root.style.setProperty('--border-subtle', borderSubtle);
+  root.style.setProperty('--border-strong', borderStrong);
   root.style.setProperty('--text-primary', primaryTextHex);
   root.style.setProperty('--text-primary-rgb', `${primaryTextRgb.r}, ${primaryTextRgb.g}, ${primaryTextRgb.b}`);
   root.style.setProperty('--text-secondary', secondaryTextColor);
   root.style.setProperty('--text-muted', mutedTextColor);
   root.style.setProperty('--accent', effectiveAccentHex);
+  root.style.setProperty('--accent-hover', accentHoverHex);
+  root.style.setProperty('--accent-on', accentContrast);
   root.style.setProperty('--accent-rgb', `${accRgb.r}, ${accRgb.g}, ${accRgb.b}`);
   root.style.setProperty('--accent-strong', accentStrongHex);
-  root.style.setProperty('--accent-soft', `rgba(${accRgb.r}, ${accRgb.g}, ${accRgb.b}, ${isDarkSurface ? 0.15 : 0.12})`);
+  root.style.setProperty('--accent-soft', `rgba(${accRgb.r}, ${accRgb.g}, ${accRgb.b}, ${isDarkSurface ? 0.12 : 0.10})`);
   root.style.setProperty('--accent-contrast', accentContrast);
   root.style.setProperty('--accent-light', accentLightHex);
   root.style.setProperty('--accent-light-rgb', `${accentLightRgb.r}, ${accentLightRgb.g}, ${accentLightRgb.b}`);
   root.style.setProperty('--accent-deep', accentDeepHex);
+  root.style.setProperty('--danger', isDarkSurface ? '#f2b8b5' : '#b3261e');
+  root.style.setProperty('--status-ok', isDarkSurface ? '#81c995' : '#146c2e');
 }
 
 export function compressImageToDataUrl(

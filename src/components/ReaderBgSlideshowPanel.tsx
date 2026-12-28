@@ -123,7 +123,7 @@ export const ReaderBgSlideshowPanel: React.FC<ReaderBgSlideshowPanelProps> = ({
     slides.length > 0 ? Math.min(slides.length - 1, Math.max(0, activeSlideIndex)) : 0;
 
   return (
-    <div className="space-y-3 rounded-xl border border-sky-400/30 bg-sky-500/8 p-3">
+    <div className="space-y-3 rounded-xl border border-[var(--db-border,var(--border-subtle,#333537))] bg-sky-500/8 p-3">
       <input
         ref={multiFileRef}
         type="file"
@@ -166,7 +166,7 @@ export const ReaderBgSlideshowPanel: React.FC<ReaderBgSlideshowPanelProps> = ({
               className={`p-1.5 rounded-lg border cursor-pointer ${
                 paused
                   ? 'bg-amber-500/25 border-amber-400/50 text-amber-200'
-                  : 'bg-emerald-500/20 border-emerald-400/45 text-emerald-300'
+                  : 'bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] border-[var(--db-border,var(--border-subtle,#333537))] text-[var(--db-accent,var(--accent,#a8c7fa))]'
               }`}
             >
               {paused ? (
@@ -209,7 +209,7 @@ export const ReaderBgSlideshowPanel: React.FC<ReaderBgSlideshowPanelProps> = ({
             placeholder="Tempel URL gambar..."
             value={urlDraft}
             onChange={(e) => setUrlDraft(e.target.value)}
-            className="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl bg-black/25 border border-current/15 text-[11px] focus:outline-none focus:border-sky-400 text-ellipsis"
+            className="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl bg-black/25 border border-current/15 text-[11px] focus:outline-none focus:border-[var(--db-border,var(--border-subtle,#333537))] text-ellipsis"
           />
           <button
             type="submit"
@@ -243,7 +243,7 @@ export const ReaderBgSlideshowPanel: React.FC<ReaderBgSlideshowPanelProps> = ({
             onChange={(e) =>
               updatePrefs({ bgSlideshowIntervalSec: Number(e.target.value) })
             }
-            className="flex-1 h-2 accent-sky-400 cursor-pointer"
+            className="flex-1 h-2 accent-[var(--db-accent,var(--accent,#a8c7fa))] cursor-pointer"
           />
           <div className="flex items-center gap-1 shrink-0">
             <input
@@ -263,7 +263,7 @@ export const ReaderBgSlideshowPanel: React.FC<ReaderBgSlideshowPanelProps> = ({
                 if (e.key === 'Enter') commitCustomSeconds(intervalDraft);
               }}
               aria-label="Waktu ganti slideshow dalam detik"
-              className="w-14 px-1.5 py-1 rounded-lg bg-black/25 border border-current/15 text-[11px] font-mono text-center focus:outline-none focus:border-sky-400"
+              className="w-14 px-1.5 py-1 rounded-lg bg-black/25 border border-current/15 text-[11px] font-mono text-center focus:outline-none focus:border-[var(--db-border,var(--border-subtle,#333537))]"
             />
             <span className={`text-[10px] font-bold ${themeStyle.mutedText}`}>
               dtk
@@ -288,7 +288,7 @@ export const ReaderBgSlideshowPanel: React.FC<ReaderBgSlideshowPanelProps> = ({
               onClick={() => updatePrefs({ bgSlideshowIntervalSec: preset.sec })}
               className={`py-1 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
                 prefs.bgSlideshowIntervalSec === preset.sec
-                  ? 'bg-sky-500 text-slate-950 border-sky-400'
+                  ? 'bg-[var(--db-accent,var(--accent,#a8c7fa))] text-[var(--db-accent-contrast,var(--accent-on,#062e6f))] border-[var(--db-border,var(--border-subtle,#333537))]'
                   : themeStyle.subtleBtn
               }`}
             >
@@ -310,7 +310,7 @@ export const ReaderBgSlideshowPanel: React.FC<ReaderBgSlideshowPanelProps> = ({
               }
               className={`px-2 py-0.5 rounded-lg border text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer ${
                 prefs.bgSlideshowShuffle
-                  ? 'bg-sky-500 text-slate-950 border-sky-400'
+                  ? 'bg-[var(--db-accent,var(--accent,#a8c7fa))] text-[var(--db-accent-contrast,var(--accent-on,#062e6f))] border-[var(--db-border,var(--border-subtle,#333537))]'
                   : themeStyle.subtleBtn
               }`}
             >
@@ -331,7 +331,7 @@ export const ReaderBgSlideshowPanel: React.FC<ReaderBgSlideshowPanelProps> = ({
                 onClick={() => updatePrefs({ bgSlideshowTransitionMs: tr.ms })}
                 className={`py-1 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
                   prefs.bgSlideshowTransitionMs === tr.ms
-                    ? 'bg-sky-500 text-slate-950 border-sky-400'
+                    ? 'bg-[var(--db-accent,var(--accent,#a8c7fa))] text-[var(--db-accent-contrast,var(--accent-on,#062e6f))] border-[var(--db-border,var(--border-subtle,#333537))]'
                     : themeStyle.subtleBtn
                 }`}
               >
@@ -388,7 +388,7 @@ export const ReaderBgSlideshowPanel: React.FC<ReaderBgSlideshowPanelProps> = ({
                   key={slide.id}
                   className={`group relative rounded-xl overflow-hidden border aspect-[4/3] bg-black/30 ${
                     isCurrent
-                      ? 'border-sky-400 ring-2 ring-sky-400/50'
+                      ? 'border-[var(--db-border,var(--border-subtle,#333537))] ring-2 ring-[var(--db-accent,var(--accent,#a8c7fa))]/40'
                       : 'border-white/15 hover:border-white/35'
                   }`}
                 >
@@ -416,7 +416,7 @@ export const ReaderBgSlideshowPanel: React.FC<ReaderBgSlideshowPanelProps> = ({
                   <span
                     className={`absolute top-1 left-1 px-1.5 py-0.5 rounded-md text-[9px] font-mono font-extrabold pointer-events-none ${
                       isCurrent
-                        ? 'bg-sky-500 text-slate-950'
+                        ? 'bg-[var(--db-accent,var(--accent,#a8c7fa))] text-[var(--db-accent-contrast,var(--accent-on,#062e6f))]'
                         : 'bg-black/65 text-white'
                     }`}
                   >
@@ -447,7 +447,7 @@ export const ReaderBgSlideshowPanel: React.FC<ReaderBgSlideshowPanelProps> = ({
                           void onMoveSlide(slide.id, -1);
                         }}
                         title="Geser maju"
-                        className="p-0.5 rounded bg-black/75 hover:bg-sky-500 hover:text-slate-950 text-white disabled:opacity-30 cursor-pointer"
+                        className="p-0.5 rounded bg-black/75 hover:bg-[var(--db-accent,var(--accent,#a8c7fa))] hover:text-[var(--db-accent-contrast,var(--accent-on,#062e6f))] text-[var(--db-accent-contrast,var(--accent-on,#062e6f))] disabled:opacity-30 cursor-pointer"
                       >
                         <ArrowUp className="w-2.5 h-2.5 -rotate-90" />
                       </button>
@@ -459,7 +459,7 @@ export const ReaderBgSlideshowPanel: React.FC<ReaderBgSlideshowPanelProps> = ({
                           void onMoveSlide(slide.id, 1);
                         }}
                         title="Geser mundur"
-                        className="p-0.5 rounded bg-black/75 hover:bg-sky-500 hover:text-slate-950 text-white disabled:opacity-30 cursor-pointer"
+                        className="p-0.5 rounded bg-black/75 hover:bg-[var(--db-accent,var(--accent,#a8c7fa))] hover:text-[var(--db-accent-contrast,var(--accent-on,#062e6f))] text-[var(--db-accent-contrast,var(--accent-on,#062e6f))] disabled:opacity-30 cursor-pointer"
                       >
                         <ArrowDown className="w-2.5 h-2.5 -rotate-90" />
                       </button>

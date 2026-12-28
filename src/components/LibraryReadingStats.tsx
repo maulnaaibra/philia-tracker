@@ -759,7 +759,7 @@ export const LibraryReadingStats: React.FC<LibraryReadingStatsProps> = ({
                 className={`pl-1.5 pr-3 py-1 rounded-full text-xs font-bold border inline-flex items-center gap-2 transition shrink-0 max-w-[230px] cursor-pointer ${
                   active
                     ? item.isCompleted
-                      ? 'bg-emerald-600 text-white border-emerald-400 shadow-sm'
+                      ? 'bg-[var(--db-accent,var(--accent,#a8c7fa))] text-[var(--db-accent-contrast,var(--accent-on,#062e6f))] border-[var(--db-border,var(--border-subtle,#333537))] shadow-sm'
                       : 'bg-indigo-500 text-white border-indigo-400 shadow-sm'
                     : 'yatsu-pill-tray yatsu-pill-btn border-white/10 opacity-85 hover:opacity-100'
                 }`}
@@ -777,7 +777,7 @@ export const LibraryReadingStats: React.FC<LibraryReadingStatsProps> = ({
                 </span>
                 <span className="truncate">{item.title}</span>
                 {item.isCompleted ? (
-                  <span className="px-1.5 py-0.5 rounded-full bg-emerald-400/25 text-emerald-200 text-[9px] font-extrabold leading-none shrink-0">
+                  <span className="px-1.5 py-0.5 rounded-full bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] text-[var(--db-accent,var(--accent,#a8c7fa))] text-[9px] font-extrabold leading-none shrink-0">
                     ✓
                   </span>
                 ) : (
@@ -826,7 +826,7 @@ export const LibraryReadingStats: React.FC<LibraryReadingStatsProps> = ({
                   <span>Semua Novel</span>
                 </button>
                 {selectedNovel.isCompleted && (
-                  <span className="px-2 py-0.5 rounded-full bg-emerald-500/25 border border-emerald-400/45 text-emerald-300 text-[10px] font-extrabold inline-flex items-center gap-1 leading-none">
+                  <span className="px-2 py-0.5 rounded-full bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] border border-[var(--db-border,var(--border-subtle,#333537))] text-[var(--db-accent,var(--accent,#a8c7fa))] text-[10px] font-extrabold inline-flex items-center gap-1 leading-none">
                     <Check className="w-3 h-3 stroke-[3]" />
                     <span>Tamat / Selesai</span>
                   </span>
@@ -868,7 +868,7 @@ export const LibraryReadingStats: React.FC<LibraryReadingStatsProps> = ({
                     <span
                       className={`font-mono font-extrabold ${
                         selectedNovel.isCompleted
-                          ? 'text-emerald-400'
+                          ? 'text-[var(--db-accent,var(--accent,#a8c7fa))]'
                           : 'text-indigo-400'
                       }`}
                     >
@@ -888,8 +888,8 @@ export const LibraryReadingStats: React.FC<LibraryReadingStatsProps> = ({
                     <div
                       className={`h-full rounded-full bg-gradient-to-r ${
                         selectedNovel.isCompleted
-                          ? 'from-emerald-400 to-teal-300'
-                          : 'from-indigo-400 to-sky-400'
+                          ? 'from-[var(--db-accent,var(--accent,#a8c7fa))] to-[var(--db-accent,var(--accent,#a8c7fa))]'
+                          : 'from-indigo-400 to-[var(--db-accent,var(--accent,#a8c7fa))]'
                       }`}
                       style={{ width: `${Math.max(4, selectedNovel.progressPct)}%` }}
                     />
@@ -1038,7 +1038,7 @@ export const LibraryReadingStats: React.FC<LibraryReadingStatsProps> = ({
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
                       {book.isCompleted ? (
-                        <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-400/35 text-[9px] font-extrabold inline-flex items-center gap-0.5 leading-none">
+                        <span className="px-1.5 py-0.5 rounded-full bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] text-[var(--db-accent,var(--accent,#a8c7fa))] border border-[var(--db-border,var(--border-subtle,#333537))] text-[9px] font-extrabold inline-flex items-center gap-0.5 leading-none">
                           <Check className="w-2.5 h-2.5 stroke-[3]" />
                           <span>Tamat</span>
                         </span>
@@ -1056,8 +1056,8 @@ export const LibraryReadingStats: React.FC<LibraryReadingStatsProps> = ({
                     <div
                       className={`h-full rounded-full bg-gradient-to-r ${
                         book.isCompleted
-                          ? 'from-emerald-400 to-teal-300'
-                          : 'from-indigo-400 to-sky-400'
+                          ? 'from-[var(--db-accent,var(--accent,#a8c7fa))] to-[var(--db-accent,var(--accent,#a8c7fa))]'
+                          : 'from-indigo-400 to-[var(--db-accent,var(--accent,#a8c7fa))]'
                       }`}
                       style={{ width: `${Math.max(4, book.progressPct)}%` }}
                     />

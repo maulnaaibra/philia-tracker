@@ -147,7 +147,7 @@ const WordCategoryColorRow: React.FC<SwatchRowProps> = ({
               commitHex(hexDraft);
             }
           }}
-          className="w-[4.4rem] px-1.5 py-1 rounded-lg bg-black/25 border border-current/15 text-[10px] font-mono focus:outline-none focus:border-sky-400"
+          className="w-[4.4rem] px-1.5 py-1 rounded-lg bg-black/25 border border-current/15 text-[10px] font-mono focus:outline-none focus:border-[var(--db-border,var(--border-subtle,#333537))]"
         />
         <button
           type="button"
@@ -260,7 +260,7 @@ const WordUnderlineRuleRow: React.FC<UnderlineRuleRowProps> = ({
           onClick={() => onChange({ ...rule, style: opt.id })}
           className={`py-1 px-1.5 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
             rule.style === opt.id
-              ? 'bg-sky-500 text-slate-950 border-sky-400'
+              ? 'bg-[var(--db-accent,var(--accent,#a8c7fa))] text-[var(--db-accent-contrast,var(--accent-on,#062e6f))] border-[var(--db-border,var(--border-subtle,#333537))]'
               : subtleBtnClass
           }`}
         >
@@ -467,7 +467,7 @@ export const ReaderWordColorPanel: React.FC<ReaderWordColorPanelProps> = ({
                       wordUnderlineThickness: Number(e.target.value),
                     })
                   }
-                  className="w-full accent-sky-400 cursor-pointer"
+                  className="w-full accent-[var(--db-accent,var(--accent,#a8c7fa))] cursor-pointer"
                 />
               </div>
 
@@ -487,7 +487,7 @@ export const ReaderWordColorPanel: React.FC<ReaderWordColorPanelProps> = ({
                       wordUnderlineOffset: Number(e.target.value),
                     })
                   }
-                  className="w-full accent-sky-400 cursor-pointer"
+                  className="w-full accent-[var(--db-accent,var(--accent,#a8c7fa))] cursor-pointer"
                 />
               </div>
             </div>
@@ -649,7 +649,7 @@ export const ReaderWordColorPanel: React.FC<ReaderWordColorPanelProps> = ({
               onClick={() => updatePrefs({ wordClickAction: act.id })}
               className={`px-2 py-1.5 rounded-xl text-[11px] font-bold border transition cursor-pointer ${
                 prefs.wordClickAction === act.id
-                  ? 'bg-sky-500 text-slate-950 border-sky-400'
+                  ? 'bg-[var(--db-accent,var(--accent,#a8c7fa))] text-[var(--db-accent-contrast,var(--accent-on,#062e6f))] border-[var(--db-border,var(--border-subtle,#333537))]'
                   : themeStyle.subtleBtn
               }`}
             >
@@ -676,7 +676,7 @@ export const ReaderWordColorPanel: React.FC<ReaderWordColorPanelProps> = ({
           <span
             className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
               prefs.hideKnownFurigana
-                ? 'bg-emerald-500 text-slate-950'
+                ? 'bg-[var(--db-accent,var(--accent,#a8c7fa))] text-[var(--db-accent-contrast,var(--accent-on,#062e6f))]'
                 : 'bg-white/10 opacity-75'
             }`}
           >
@@ -698,7 +698,7 @@ export const ReaderWordColorPanel: React.FC<ReaderWordColorPanelProps> = ({
             <span
               className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
                 prefs.colorParticlesInVocab
-                  ? 'bg-sky-500 text-slate-950'
+                  ? 'bg-[var(--db-accent,var(--accent,#a8c7fa))] text-[var(--db-accent-contrast,var(--accent-on,#062e6f))]'
                   : 'bg-white/10 opacity-75'
               }`}
             >
@@ -946,7 +946,7 @@ export const ReaderWordColorPanel: React.FC<ReaderWordColorPanelProps> = ({
       <div className="space-y-2 rounded-xl border border-current/15 p-2.5 bg-black/15">
         <div className="flex items-center justify-between">
           <span className="text-[11px] font-extrabold flex items-center gap-1">
-            <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
+            <Sparkles className="w-3.5 h-3.5 text-[var(--db-accent,var(--accent,#a8c7fa))]" />
             <span>Bank Kosakata Tersimpan</span>
           </span>
           <span className="text-[10px] font-mono opacity-80">
@@ -955,8 +955,8 @@ export const ReaderWordColorPanel: React.FC<ReaderWordColorPanelProps> = ({
         </div>
 
         <div className="grid grid-cols-4 gap-1 text-center">
-          <div className="rounded-lg bg-emerald-500/10 border border-emerald-400/20 py-1 px-1">
-            <div className="text-xs font-extrabold text-emerald-300">
+          <div className="rounded-lg bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] border border-[var(--db-border,var(--border-subtle,#333537))] py-1 px-1">
+            <div className="text-xs font-extrabold text-[var(--db-accent,var(--accent,#a8c7fa))]">
               {stats.known}
             </div>
             <div className="text-[9px] opacity-75">Hafal</div>
@@ -987,7 +987,7 @@ export const ReaderWordColorPanel: React.FC<ReaderWordColorPanelProps> = ({
             onClick={handleMarkParticles}
             className={`px-2 py-1.5 rounded-xl border text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer ${themeStyle.subtleBtn}`}
           >
-            <Check className="w-3 h-3 text-emerald-400 shrink-0" />
+            <Check className="w-3 h-3 text-[var(--db-accent,var(--accent,#a8c7fa))] shrink-0" />
             <span>Partikel Hafal</span>
           </button>
           <button
@@ -997,7 +997,7 @@ export const ReaderWordColorPanel: React.FC<ReaderWordColorPanelProps> = ({
             className={`px-2 py-1.5 rounded-xl border text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50 ${themeStyle.subtleBtn}`}
           >
             <RefreshCw
-              className={`w-3 h-3 text-sky-400 shrink-0 ${syncingAnki ? 'animate-spin' : ''}`}
+              className={`w-3 h-3 text-[var(--db-accent,var(--accent,#a8c7fa))] shrink-0 ${syncingAnki ? 'animate-spin' : ''}`}
             />
             <span>{syncingAnki ? 'Menyinkron...' : 'Sinkron Anki'}</span>
           </button>

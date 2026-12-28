@@ -339,7 +339,7 @@ export const ReaderAnkiPanel: React.FC<ReaderAnkiPanelProps> = ({
             <span
               className={`px-1.5 py-0.5 rounded-full text-[9.5px] font-bold border ${
                 transport === 'extension' || extensionDetected
-                  ? 'border-emerald-400/35 bg-emerald-500/12 text-emerald-300'
+                  ? 'border-[var(--db-border,var(--border-subtle,#333537))] bg-emerald-500/12 text-[var(--db-accent,var(--accent,#a8c7fa))]'
                   : 'border-current/15 bg-black/20 text-slate-400'
               }`}
             >
@@ -395,7 +395,7 @@ export const ReaderAnkiPanel: React.FC<ReaderAnkiPanelProps> = ({
           <div
             className={`p-2.5 rounded-xl border text-[11px] leading-snug flex items-start gap-2 ${
               statusMsg.kind === 'ok'
-                ? 'border-emerald-400/35 bg-emerald-500/10 text-emerald-300'
+                ? 'border-[var(--db-border,var(--border-subtle,#333537))] bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] text-[var(--db-accent,var(--accent,#a8c7fa))]'
                 : 'border-red-400/35 bg-red-500/10 text-red-300'
             }`}
           >
@@ -448,7 +448,7 @@ export const ReaderAnkiPanel: React.FC<ReaderAnkiPanelProps> = ({
           <select
             value={config.deckName}
             onChange={(e) => update({ deckName: e.target.value })}
-            className="w-full rounded-xl border border-current/15 bg-black/25 px-3 py-2 text-xs font-semibold focus:outline-none focus:border-sky-400"
+            className="w-full rounded-xl border border-current/15 bg-black/25 px-3 py-2 text-xs font-semibold focus:outline-none focus:border-[var(--db-border,var(--border-subtle,#333537))]"
           >
             {decks.length === 0 ? (
               <option value="">-- Klik Tes Koneksi dulu --</option>
@@ -470,7 +470,7 @@ export const ReaderAnkiPanel: React.FC<ReaderAnkiPanelProps> = ({
           <select
             value={config.modelName}
             onChange={(e) => void handleModelChange(e.target.value)}
-            className="w-full rounded-xl border border-current/15 bg-black/25 px-3 py-2 text-xs font-semibold focus:outline-none focus:border-sky-400"
+            className="w-full rounded-xl border border-current/15 bg-black/25 px-3 py-2 text-xs font-semibold focus:outline-none focus:border-[var(--db-border,var(--border-subtle,#333537))]"
           >
             {models.length === 0 ? (
               <option value="">-- Klik Tes Koneksi dulu --</option>
@@ -493,7 +493,7 @@ export const ReaderAnkiPanel: React.FC<ReaderAnkiPanelProps> = ({
             value={config.tags}
             onChange={(e) => update({ tags: e.target.value })}
             placeholder="philia-reader, novel"
-            className="w-full rounded-xl border border-current/15 bg-black/15 px-3 py-2 text-xs focus:outline-none focus:border-sky-400"
+            className="w-full rounded-xl border border-current/15 bg-black/15 px-3 py-2 text-xs focus:outline-none focus:border-[var(--db-border,var(--border-subtle,#333537))]"
           />
         </label>
 
@@ -513,7 +513,7 @@ export const ReaderAnkiPanel: React.FC<ReaderAnkiPanelProps> = ({
             onClick={() => update({ allowDuplicate: !config.allowDuplicate })}
             className={`relative w-9 h-5 rounded-full border transition shrink-0 cursor-pointer ${
               config.allowDuplicate
-                ? 'bg-sky-500 border-sky-400'
+                ? 'bg-[var(--db-accent,var(--accent,#a8c7fa))] border-[var(--db-border,var(--border-subtle,#333537))]'
                 : 'bg-current/15 border-current/20'
             }`}
           >
@@ -701,7 +701,7 @@ export const ReaderAnkiPanel: React.FC<ReaderAnkiPanelProps> = ({
                     value={val}
                     onChange={(e) => setFieldValue(field, e.target.value)}
                     placeholder="(kosong)"
-                    className="w-full rounded-lg border border-current/15 bg-black/20 px-2.5 py-1.5 text-[11px] font-mono focus:outline-none focus:border-sky-400"
+                    className="w-full rounded-lg border border-current/15 bg-black/20 px-2.5 py-1.5 text-[11px] font-mono focus:outline-none focus:border-[var(--db-border,var(--border-subtle,#333537))]"
                   />
                 </div>
               );
@@ -726,7 +726,7 @@ export const ReaderAnkiPanel: React.FC<ReaderAnkiPanelProps> = ({
                       toast.success(`Disalin: ${t.token}`);
                     }
                   }}
-                  className={`px-1.5 py-0.5 rounded-md border border-current/15 bg-black/15 text-[9.5px] font-mono hover:border-sky-400/50 cursor-pointer ${themeStyle.mutedText}`}
+                  className={`px-1.5 py-0.5 rounded-md border border-current/15 bg-black/15 text-[9.5px] font-mono hover:border-[var(--db-border,var(--border-subtle,#333537))] cursor-pointer ${themeStyle.mutedText}`}
                 >
                   {t.token}
                 </button>
@@ -762,7 +762,7 @@ export const ReaderAnkiPanel: React.FC<ReaderAnkiPanelProps> = ({
                 onChange={(e) => update({ apiKey: e.target.value })}
                 placeholder="API Key (opsional)"
                 autoComplete="off"
-                className="w-full rounded-lg border border-current/15 bg-black/25 px-2.5 py-1.5 text-xs focus:outline-none focus:border-sky-400"
+                className="w-full rounded-lg border border-current/15 bg-black/25 px-2.5 py-1.5 text-xs focus:outline-none focus:border-[var(--db-border,var(--border-subtle,#333537))]"
               />
             </label>
 
