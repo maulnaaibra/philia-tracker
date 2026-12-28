@@ -5,7 +5,8 @@ export const PHILIA_PRESENCE_EVENT = 'philia:presence-updated';
 
 export const LOCAL_DISCORD_PORTS = [8766, 8767, 8768, 8769, 8770] as const;
 export const LOCAL_DISCORD_BRIDGE_URL = 'http://127.0.0.1:8766';
-export const LOCAL_DISCORD_LOGO_ASSET_KEY = 'philia_reader';
+export const LOCAL_DISCORD_LOGO_ASSET_KEY =
+  'https://philiatracker.my.id/philia-reader-logo.png';
 
 const DISCORD_PREFS_STORAGE_KEY = 'philia_discord_companion_prefs_v1';
 const COMPANION_PROTOCOL_VERSION = 1;
@@ -159,16 +160,34 @@ export function subscribeDiscordPresenceState(
 export function sanitizeHttpsCoverUrl(raw?: string | null): string | undefined {
   if (!raw || typeof raw !== 'string') return undefined;
   const trimmed = raw.trim();
-  if (!trimmed) return undefined;
-  if (trimmed.startsWith('https://')) {
-    return trimmed;
+  if (!trimmed || trimmed.length > 256 || /\s/.test(trimmed)) return undefined;
+  const lower = trimmed.toLowerCase();
+  if (lower.startsWith('https://')) {
+    try {
+      const parsed = new URL(trimmed);
+      const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+      if (
+        !host ||
+        host === 'localhost' ||
+        host === '127.0.0.1' ||
+        host === '0.0.0.0' ||
+        host === '::1' ||
+        host.endsWith('.local')
+      ) {
+        return undefined;
+      }
+      return trimmed;
+    } catch {
+      return undefined;
+    }
   }
   if (
     trimmed.startsWith('/') &&
     typeof window !== 'undefined' &&
     window.location.protocol === 'https:'
   ) {
-    return `${window.location.origin}${trimmed}`;
+    const resolved = `${window.location.origin}${trimmed}`;
+    return resolved.length <= 256 ? resolved : undefined;
   }
   return undefined;
 }

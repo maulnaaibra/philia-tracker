@@ -671,6 +671,7 @@ INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_typ
 INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types) VALUES ('chat-media', 'chat-media', true, 20971520, ARRAY['image/png','image/jpeg','image/webp','image/gif','video/mp4','video/webm']::text[]) ON CONFLICT (id) DO UPDATE SET public = EXCLUDED.public, file_size_limit = EXCLUDED.file_size_limit, allowed_mime_types = EXCLUDED.allowed_mime_types;
 INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types) VALUES ('feed-media', 'feed-media', true, 26214400, ARRAY['image/png','image/jpeg','image/webp','image/gif','video/mp4','video/webm','audio/mpeg','audio/ogg','audio/wav','audio/mp4','audio/webm']::text[]) ON CONFLICT (id) DO UPDATE SET public = EXCLUDED.public, file_size_limit = EXCLUDED.file_size_limit, allowed_mime_types = EXCLUDED.allowed_mime_types;
 INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types) VALUES ('novel-library', 'novel-library', false, 52428800, ARRAY['application/json','application/epub+zip','application/zip','text/plain','application/octet-stream']::text[]) ON CONFLICT (id) DO UPDATE SET public = EXCLUDED.public, file_size_limit = EXCLUDED.file_size_limit, allowed_mime_types = EXCLUDED.allowed_mime_types;
+INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types) VALUES ('rpc-covers', 'rpc-covers', true, 524288, ARRAY['image/jpeg','image/png']::text[]) ON CONFLICT (id) DO UPDATE SET public = EXCLUDED.public, file_size_limit = EXCLUDED.file_size_limit, allowed_mime_types = EXCLUDED.allowed_mime_types;
 
 -- 7. All public functions & RPCs (idempotent)
 CREATE OR REPLACE FUNCTION public.get_anki_leaderboard(p_limit integer DEFAULT 50)
@@ -1831,6 +1832,14 @@ DROP POLICY IF EXISTS "chat media read" ON storage.objects;
 CREATE POLICY "chat media read" ON storage.objects AS PERMISSIVE FOR SELECT TO public USING ((bucket_id = 'chat-media'::text));
 DROP POLICY IF EXISTS "chat media upload" ON storage.objects;
 CREATE POLICY "chat media upload" ON storage.objects AS PERMISSIVE FOR INSERT TO authenticated WITH CHECK (((bucket_id = 'chat-media'::text) AND ((storage.foldername(name))[1] = (auth.uid())::text)));
+DROP POLICY IF EXISTS "Rpc covers public read" ON storage.objects;
+CREATE POLICY "Rpc covers public read" ON storage.objects AS PERMISSIVE FOR SELECT TO public USING ((bucket_id = 'rpc-covers'::text));
+DROP POLICY IF EXISTS "Rpc covers insert own folder" ON storage.objects;
+CREATE POLICY "Rpc covers insert own folder" ON storage.objects AS PERMISSIVE FOR INSERT TO authenticated WITH CHECK (((bucket_id = 'rpc-covers'::text) AND ((storage.foldername(name))[1] = (( SELECT auth.uid() AS uid))::text)));
+DROP POLICY IF EXISTS "Rpc covers update own folder" ON storage.objects;
+CREATE POLICY "Rpc covers update own folder" ON storage.objects AS PERMISSIVE FOR UPDATE TO authenticated USING (((bucket_id = 'rpc-covers'::text) AND ((storage.foldername(name))[1] = (( SELECT auth.uid() AS uid))::text))) WITH CHECK (((bucket_id = 'rpc-covers'::text) AND ((storage.foldername(name))[1] = (( SELECT auth.uid() AS uid))::text)));
+DROP POLICY IF EXISTS "Rpc covers delete own folder" ON storage.objects;
+CREATE POLICY "Rpc covers delete own folder" ON storage.objects AS PERMISSIVE FOR DELETE TO authenticated USING (((bucket_id = 'rpc-covers'::text) AND ((storage.foldername(name))[1] = (( SELECT auth.uid() AS uid))::text)));
 
 -- 11. Reload PostgREST schema cache
 NOTIFY pgrst, 'reload schema';

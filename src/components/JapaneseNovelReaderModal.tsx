@@ -257,6 +257,7 @@ import {
   subscribeDiscordPresenceState,
   type DiscordPresenceRuntimeState,
 } from '../lib/readerPresenceBridge';
+import { resolveDiscordRpcCoverUrl } from '../lib/discordRpcCover';
 
 export interface NovelReaderTarget {
   storageKey: string;
@@ -1584,6 +1585,34 @@ export const JapaneseNovelReaderModal: React.FC<
       document.removeEventListener('visibilitychange', sync);
     };
   }, [subscribeLiveStats, getLiveStatsSnapshot]);
+  const [resolvedRpcCoverUrl, setResolvedRpcCoverUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!book || loadingBook) {
+      setResolvedRpcCoverUrl(null);
+      return;
+    }
+    let cancelled = false;
+    void resolveDiscordRpcCoverUrl({
+      bookKey: book.storageKey || target.storageKey || book.title || target.title,
+      remoteCoverUrl: target.coverUrl,
+      localCoverDataUrl: book.coverDataUrl,
+    }).then((url) => {
+      if (!cancelled) {
+        setResolvedRpcCoverUrl(url);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    book?.storageKey,
+    book?.title,
+    book?.coverDataUrl,
+    loadingBook,
+    target.storageKey,
+    target.title,
+    target.coverUrl,
+  ]);
   useEffect(() => {
     if (!book || loadingBook) return;
     const totalChapters = Math.max(0, book.chapters.length);
@@ -1597,7 +1626,7 @@ export const JapaneseNovelReaderModal: React.FC<
         Date.now() - Math.max(0, Math.floor(sessionActiveSecRef.current)) * 1000;
     }
     const coverUrl = sanitizeHttpsCoverUrl(
-      target.coverUrl || book.coverDataUrl || null
+      target.coverUrl || resolvedRpcCoverUrl || book.coverDataUrl || null
     );
     publishReaderPresence({
       active: true,
@@ -1617,6 +1646,7 @@ export const JapaneseNovelReaderModal: React.FC<
     book?.currentChapter,
     book?.chapters.length,
     book?.coverDataUrl,
+    resolvedRpcCoverUrl,
     target.title,
     target.coverUrl,
     presencePaused,

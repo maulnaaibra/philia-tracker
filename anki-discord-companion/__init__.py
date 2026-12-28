@@ -26,7 +26,7 @@ APP_ID = "philia-companion"
 PROTOCOL_VERSION = 1
 ADDON_VERSION = "1.0.0"
 DISCORD_CLIENT_ID = "1586982843488141324"
-DEFAULT_LOGO_ASSET_KEY = "philia_reader"
+DEFAULT_LOGO_URL = "https://philiatracker.my.id/philia-reader-logo.png"
 
 BIND_HOST = "127.0.0.1"
 CANDIDATE_PORTS = (8766, 8767, 8768, 8769, 8770)
@@ -75,9 +75,18 @@ def _sanitize_cover_url(value: Any) -> Optional[str]:
     trimmed = value.strip()
     if not trimmed or len(trimmed) > 256:
         return None
-    if trimmed.lower().startswith("https://") and " " not in trimmed:
+    if not trimmed.lower().startswith("https://") or " " in trimmed:
+        return None
+    try:
+        parsed = urlparse(trimmed)
+        host = (parsed.hostname or "").strip().lower()
+        if parsed.scheme != "https" or not host:
+            return None
+        if host in ("localhost", "127.0.0.1", "0.0.0.0", "::1") or host.endswith(".local"):
+            return None
         return trimmed
-    return None
+    except Exception:
+        return None
 
 
 def _normalize_timestamp_sec(value: Any) -> Optional[int]:
@@ -313,11 +322,11 @@ class PresenceState:
         cover_url = _sanitize_cover_url(raw.get("coverUrl"))
 
         assets: Dict[str, str] = {
-            "large_image": cover_url or DEFAULT_LOGO_ASSET_KEY,
-            "large_text": "Philia Reader",
+            "large_image": cover_url or DEFAULT_LOGO_URL,
+            "large_text": details if cover_url else "Philia Reader",
         }
         if cover_url:
-            assets["small_image"] = DEFAULT_LOGO_ASSET_KEY
+            assets["small_image"] = DEFAULT_LOGO_URL
             assets["small_text"] = "Philia Reader"
 
         act: Dict[str, Any] = {
@@ -336,7 +345,8 @@ class PresenceState:
     def snapshot(self) -> Dict[str, Any]:
         with self._lock:
             if not self._current_raw:
-                return {"active": False, "sessionId": None, "title": None, "state": None}
+                return {"active": False, "sessionId": None, "title": None, "state": None, "coverUrl": None, "largeImage": None}
+            cover_url = _sanitize_cover_url(self._current_raw.get("coverUrl"))
             return {
                 "active": True,
                 "sessionId": self._session_id,
@@ -344,6 +354,8 @@ class PresenceState:
                 or self._current_raw.get("details"),
                 "state": self._current_raw.get("state"),
                 "paused": bool(self._current_raw.get("paused")),
+                "coverUrl": cover_url,
+                "largeImage": cover_url or DEFAULT_LOGO_URL,
                 "updatedAtUnix": int(self._last_heartbeat),
             }
 

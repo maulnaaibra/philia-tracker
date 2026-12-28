@@ -27,7 +27,7 @@ namespace PhiliaDiscordCompanion
         public const int ProtocolVersion = 1;
         public const string Version = "1.0.0";
         public const string DiscordClientId = "1586982843488141324";
-        public const string DefaultLogoAssetKey = "philia_reader";
+        public const string DefaultLogoUrl = "https://philiatracker.my.id/philia-reader-logo.png";
         public const string PhiliaUrl = "https://philiatracker.my.id/dashboard?tab=library";
         public const string RunRegistryPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
         public const string RunRegistryName = "PhiliaDiscordCompanion";
@@ -319,7 +319,14 @@ namespace PhiliaDiscordCompanion
             if (string.IsNullOrWhiteSpace(s)) return null;
             s = s.Trim();
             if (s.Length > 256 || s.IndexOf(' ') >= 0) return null;
-            return s.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ? s : null;
+            if (!s.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) return null;
+            Uri uri;
+            if (!Uri.TryCreate(s, UriKind.Absolute, out uri)) return null;
+            if (!string.Equals(uri.Scheme, "https", StringComparison.OrdinalIgnoreCase)) return null;
+            string host = (uri.Host ?? "").Trim().ToLowerInvariant();
+            if (string.IsNullOrEmpty(host) || host == "localhost" || host == "127.0.0.1" || host == "0.0.0.0" || host == "::1" || host.EndsWith(".local"))
+                return null;
+            return s;
         }
 
         private static long? NormalizeUnixSeconds(object raw)
@@ -353,12 +360,12 @@ namespace PhiliaDiscordCompanion
         {
             var assets = new Dictionary<string, object>
             {
-                { "large_image", snap.CoverUrl ?? Constants.DefaultLogoAssetKey },
-                { "large_text", "Philia Reader" }
+                { "large_image", snap.CoverUrl ?? Constants.DefaultLogoUrl },
+                { "large_text", !string.IsNullOrEmpty(snap.CoverUrl) ? snap.Details : "Philia Reader" }
             };
             if (!string.IsNullOrEmpty(snap.CoverUrl))
             {
-                assets["small_image"] = Constants.DefaultLogoAssetKey;
+                assets["small_image"] = Constants.DefaultLogoUrl;
                 assets["small_text"] = "Philia Reader";
             }
             var act = new Dictionary<string, object>
@@ -388,6 +395,8 @@ namespace PhiliaDiscordCompanion
                 { "title", snap != null ? (object)snap.Title : null },
                 { "state", snap != null ? (object)snap.State : null },
                 { "paused", snap != null && snap.Paused },
+                { "coverUrl", snap != null ? (object)snap.CoverUrl : null },
+                { "largeImage", snap != null ? (object)(snap.CoverUrl ?? Constants.DefaultLogoUrl) : null },
                 { "updatedAtUnix", snap != null ? (object)snap.UpdatedAtUnix : null }
             };
             return new Dictionary<string, object>

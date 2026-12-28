@@ -12,7 +12,8 @@ const CANDIDATE_PORTS = Array.from(
   new Set([INITIAL_PORT, 8766, 8767, 8768, 8769, 8770].filter(Number.isFinite))
 );
 const DEFAULT_ASSET_KEY = (
-  process.env.DISCORD_LOGO_ASSET_KEY || 'philia_reader'
+  process.env.DISCORD_LOGO_ASSET_KEY ||
+  'https://philiatracker.my.id/philia-reader-logo.png'
 ).trim();
 const PROTOCOL_VERSION = 1;
 const COMPANION_VERSION = '1.0.0';
@@ -320,7 +321,7 @@ function buildNormalizedPresence(body) {
     details,
     state,
     largeImageKey: coverUrl || largeImageKey,
-    largeImageText: 'Philia Reader',
+    largeImageText: coverUrl ? details : 'Philia Reader',
   };
 
   if (coverUrl) {
