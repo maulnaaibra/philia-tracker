@@ -26,8 +26,8 @@ namespace PhiliaDiscordCompanion
         public const string AppId = "philia-companion";
         public const int ProtocolVersion = 1;
         public const string Version = "1.0.0";
-        public const string DiscordClientId = "1577000048607105204";
-        public const string DefaultLogoUrl = "https://philiatracker.my.id/philia-reader-logo.png";
+        public const string DiscordClientId = "1586982843488141324";
+        public const string DefaultLogoAssetKey = "philia_reader";
         public const string PhiliaUrl = "https://philiatracker.my.id/dashboard?tab=library";
         public const string RunRegistryPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
         public const string RunRegistryName = "PhiliaDiscordCompanion";
@@ -353,12 +353,12 @@ namespace PhiliaDiscordCompanion
         {
             var assets = new Dictionary<string, object>
             {
-                { "large_image", snap.CoverUrl ?? Constants.DefaultLogoUrl },
+                { "large_image", snap.CoverUrl ?? Constants.DefaultLogoAssetKey },
                 { "large_text", "Philia Reader" }
             };
             if (!string.IsNullOrEmpty(snap.CoverUrl))
             {
-                assets["small_image"] = Constants.DefaultLogoUrl;
+                assets["small_image"] = Constants.DefaultLogoAssetKey;
                 assets["small_text"] = "Philia Reader";
             }
             var act = new Dictionary<string, object>

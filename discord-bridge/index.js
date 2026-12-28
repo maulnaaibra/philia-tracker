@@ -4,7 +4,7 @@ import { WebSocketServer } from 'ws';
 import { Client } from '@xhayper/discord-rpc';
 
 const CLIENT_ID = (
-  process.env.DISCORD_CLIENT_ID || '1577000048607105204'
+  process.env.DISCORD_CLIENT_ID || '1586982843488141324'
 ).trim();
 const BRIDGE_HOST = (process.env.BRIDGE_HOST || '127.0.0.1').trim();
 const INITIAL_PORT = Number(process.env.BRIDGE_PORT || 8766);
@@ -12,8 +12,7 @@ const CANDIDATE_PORTS = Array.from(
   new Set([INITIAL_PORT, 8766, 8767, 8768, 8769, 8770].filter(Number.isFinite))
 );
 const DEFAULT_ASSET_KEY = (
-  process.env.DISCORD_LOGO_ASSET_KEY ||
-  'https://philiatracker.my.id/philia-reader-logo.png'
+  process.env.DISCORD_LOGO_ASSET_KEY || 'philia_reader'
 ).trim();
 const PROTOCOL_VERSION = 1;
 const COMPANION_VERSION = '1.0.0';

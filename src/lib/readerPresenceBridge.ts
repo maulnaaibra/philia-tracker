@@ -5,7 +5,7 @@ export const PHILIA_PRESENCE_EVENT = 'philia:presence-updated';
 
 export const LOCAL_DISCORD_PORTS = [8766, 8767, 8768, 8769, 8770] as const;
 export const LOCAL_DISCORD_BRIDGE_URL = 'http://127.0.0.1:8766';
-export const LOCAL_DISCORD_LOGO_ASSET_KEY = 'philia-reader-logo';
+export const LOCAL_DISCORD_LOGO_ASSET_KEY = 'philia_reader';
 
 const DISCORD_PREFS_STORAGE_KEY = 'philia_discord_companion_prefs_v1';
 const COMPANION_PROTOCOL_VERSION = 1;

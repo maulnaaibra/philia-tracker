@@ -25,8 +25,8 @@ from urllib.parse import unquote, urlparse
 APP_ID = "philia-companion"
 PROTOCOL_VERSION = 1
 ADDON_VERSION = "1.0.0"
-DISCORD_CLIENT_ID = "1577000048607105204"
-DEFAULT_LOGO_URL = "https://philiatracker.my.id/philia-reader-logo.png"
+DISCORD_CLIENT_ID = "1586982843488141324"
+DEFAULT_LOGO_ASSET_KEY = "philia_reader"
 
 BIND_HOST = "127.0.0.1"
 CANDIDATE_PORTS = (8766, 8767, 8768, 8769, 8770)
@@ -313,11 +313,11 @@ class PresenceState:
         cover_url = _sanitize_cover_url(raw.get("coverUrl"))
 
         assets: Dict[str, str] = {
-            "large_image": cover_url or DEFAULT_LOGO_URL,
+            "large_image": cover_url or DEFAULT_LOGO_ASSET_KEY,
             "large_text": "Philia Reader",
         }
         if cover_url:
-            assets["small_image"] = DEFAULT_LOGO_URL
+            assets["small_image"] = DEFAULT_LOGO_ASSET_KEY
             assets["small_text"] = "Philia Reader"
 
         act: Dict[str, Any] = {
