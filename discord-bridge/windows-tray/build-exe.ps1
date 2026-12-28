@@ -2,7 +2,7 @@ $ErrorActionPreference = 'Stop'
 
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $repoRoot = (Resolve-Path (Join-Path $scriptDir '..\..')).Path
-$logoPng = Join-Path $repoRoot 'public\philia-reader-logo.png'
+$logoPng = Join-Path $repoRoot 'public\philia-reader-icon.png'
 $icoPath = Join-Path $scriptDir 'philia-reader.ico'
 $csPath = Join-Path $scriptDir 'PhiliaDiscordCompanion.cs'
 $outExe = Join-Path $repoRoot 'public\downloads\Philia-Discord-Companion.exe'

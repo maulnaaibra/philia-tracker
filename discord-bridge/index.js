@@ -18,10 +18,28 @@ const INITIAL_PORT = Number(process.env.BRIDGE_PORT || 8766);
 const CANDIDATE_PORTS = Array.from(
   new Set([INITIAL_PORT, 8766, 8767, 8768, 8769, 8770].filter(Number.isFinite))
 );
-const DEFAULT_ASSET_KEY = (
-  process.env.DISCORD_LOGO_ASSET_KEY ||
-  'https://philiatracker.my.id/philia-reader-logo.png'
+const TRACKER_LOGO_URL = (
+  process.env.DISCORD_TRACKER_LOGO_URL ||
+  'https://philiatracker.my.id/philia-tracker-logo.png'
 ).trim();
+const READER_LOGO_URL = (
+  process.env.DISCORD_READER_LOGO_URL ||
+  process.env.DISCORD_LOGO_ASSET_KEY ||
+  'https://philiatracker.my.id/philia-reader-icon.png'
+).trim();
+const LEGACY_LOGO_URL = 'https://philiatracker.my.id/philia-reader-logo.png';
+
+function logoUrlForMode(appMode) {
+  return appMode === 'tracker' ? TRACKER_LOGO_URL : READER_LOGO_URL;
+}
+
+function resolveLogoKey(rawKey, appMode) {
+  const cleaned = sanitizeText(rawKey, '', 256);
+  if (!cleaned || cleaned === LEGACY_LOGO_URL) {
+    return logoUrlForMode(appMode);
+  }
+  return cleaned;
+}
 const PROTOCOL_VERSION = 1;
 const COMPANION_VERSION = '1.0.0';
 const RPC_RETRY_MS = 15000;
@@ -416,8 +434,8 @@ function buildNormalizedPresence(body) {
     128
   );
   const coverUrl = sanitizePublicUrl(raw.coverUrl);
-  const largeImageKey = sanitizeText(raw.largeImageKey, DEFAULT_ASSET_KEY, 256);
-  const smallImageKey = sanitizeText(raw.smallImageKey, DEFAULT_ASSET_KEY, 256);
+  const largeImageKey = resolveLogoKey(raw.largeImageKey, appMode);
+  const smallImageKey = resolveLogoKey(raw.smallImageKey, appMode);
   const startMs = normalizeUnixMs(raw.startTimestamp ?? raw.timerStartedAtUnix);
 
   const snapshot = {

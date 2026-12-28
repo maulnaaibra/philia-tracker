@@ -5,8 +5,11 @@ export const PHILIA_PRESENCE_EVENT = 'philia:presence-updated';
 
 export const LOCAL_DISCORD_PORTS = [8766, 8767, 8768, 8769, 8770] as const;
 export const LOCAL_DISCORD_BRIDGE_URL = 'http://127.0.0.1:8766';
-export const LOCAL_DISCORD_LOGO_ASSET_KEY =
-  'https://philiatracker.my.id/philia-reader-logo.png';
+export const LOCAL_DISCORD_TRACKER_LOGO_URL =
+  'https://philiatracker.my.id/philia-tracker-logo.png';
+export const LOCAL_DISCORD_READER_ICON_URL =
+  'https://philiatracker.my.id/philia-reader-icon.png';
+export const LOCAL_DISCORD_LOGO_ASSET_KEY = LOCAL_DISCORD_READER_ICON_URL;
 
 const DISCORD_PREFS_STORAGE_KEY = 'philia_discord_companion_prefs_v1';
 const COMPANION_PROTOCOL_VERSION = 1;
@@ -302,6 +305,11 @@ function buildLocalDiscordActivity(
     : overrideStartMs ?? normalizeStartMs(payload.startTimestamp) ?? Date.now();
   const startSec = startMs ? Math.floor(startMs / 1000) : null;
 
+  const modeLogoUrl =
+    appMode === 'tracker'
+      ? LOCAL_DISCORD_TRACKER_LOGO_URL
+      : LOCAL_DISCORD_READER_ICON_URL;
+
   if (currentPrefs.privacyMode) {
     const privacyTitle =
       appMode === 'tracker'
@@ -317,8 +325,8 @@ function buildLocalDiscordActivity(
       trackerPaused: effectivePaused,
       startTimestamp: startMs,
       timerStartedAtUnix: startSec,
-      largeImageKey: LOCAL_DISCORD_LOGO_ASSET_KEY,
-      smallImageKey: LOCAL_DISCORD_LOGO_ASSET_KEY,
+      largeImageKey: modeLogoUrl,
+      smallImageKey: modeLogoUrl,
       updatedAtUnix: nowSec,
     };
   }
@@ -367,8 +375,8 @@ function buildLocalDiscordActivity(
     trackerPaused: effectivePaused,
     startTimestamp: startMs,
     timerStartedAtUnix: startSec,
-    largeImageKey: LOCAL_DISCORD_LOGO_ASSET_KEY,
-    smallImageKey: LOCAL_DISCORD_LOGO_ASSET_KEY,
+    largeImageKey: modeLogoUrl,
+    smallImageKey: modeLogoUrl,
     updatedAtUnix: nowSec,
   };
 }

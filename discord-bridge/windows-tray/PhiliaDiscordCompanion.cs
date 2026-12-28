@@ -16,8 +16,8 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("Philia Reader Discord Companion")]
 [assembly: AssemblyDescription("Local tray bridge for Philia Reader Discord Rich Presence (no user token).")]
 [assembly: AssemblyProduct("Philia Tracker")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.0.1.0")]
+[assembly: AssemblyFileVersion("1.0.1.0")]
 
 namespace PhiliaDiscordCompanion
 {
@@ -25,10 +25,16 @@ namespace PhiliaDiscordCompanion
     {
         public const string AppId = "philia-companion";
         public const int ProtocolVersion = 1;
-        public const string Version = "1.0.0";
+        public const string Version = "1.0.1";
         public const string TrackerClientId = "1577000048607105204";
         public const string ReaderClientId = "1586982843488141324";
-        public const string DefaultLogoUrl = "https://philiatracker.my.id/philia-reader-logo.png";
+        public const string TrackerLogoUrl = "https://philiatracker.my.id/philia-tracker-logo.png";
+        public const string ReaderLogoUrl = "https://philiatracker.my.id/philia-reader-icon.png";
+
+        public static string LogoUrlForMode(string appMode)
+        {
+            return appMode == "tracker" ? TrackerLogoUrl : ReaderLogoUrl;
+        }
         public const int ModeSwitchDebounceMs = 1500;
         public const int ClientSwitchCooldownMs = 500;
         public const string PhiliaUrl = "https://philiatracker.my.id/dashboard?tab=library";
@@ -439,14 +445,15 @@ namespace PhiliaDiscordCompanion
         private Dictionary<string, object> BuildDiscordActivity(PresenceSnapshot snap)
         {
             string brand = snap.AppMode == "tracker" ? "Philia Tracker" : "Philia Reader";
+            string logoUrl = Constants.LogoUrlForMode(snap.AppMode);
             var assets = new Dictionary<string, object>
             {
-                { "large_image", snap.CoverUrl ?? Constants.DefaultLogoUrl },
+                { "large_image", snap.CoverUrl ?? logoUrl },
                 { "large_text", !string.IsNullOrEmpty(snap.CoverUrl) ? snap.Details : brand }
             };
             if (!string.IsNullOrEmpty(snap.CoverUrl))
             {
-                assets["small_image"] = Constants.DefaultLogoUrl;
+                assets["small_image"] = logoUrl;
                 assets["small_text"] = brand;
             }
             var act = new Dictionary<string, object>
@@ -482,7 +489,7 @@ namespace PhiliaDiscordCompanion
                 { "state", snap != null ? (object)snap.State : null },
                 { "paused", snap != null && snap.Paused },
                 { "coverUrl", snap != null ? (object)snap.CoverUrl : null },
-                { "largeImage", snap != null ? (object)(snap.CoverUrl ?? Constants.DefaultLogoUrl) : null },
+                { "largeImage", snap != null ? (object)(snap.CoverUrl ?? Constants.LogoUrlForMode(snap.AppMode)) : null },
                 { "updatedAtUnix", snap != null ? (object)snap.UpdatedAtUnix : null }
             };
             return new Dictionary<string, object>

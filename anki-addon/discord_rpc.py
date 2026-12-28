@@ -29,9 +29,14 @@ APP_ID = "philia-companion"
 PROTOCOL_VERSION = 1
 TRACKER_CLIENT_ID = "1577000048607105204"
 READER_CLIENT_ID = "1586982843488141324"
-DEFAULT_LOGO_URL = "https://philiatracker.my.id/philia-reader-logo.png"
+TRACKER_LOGO_URL = "https://philiatracker.my.id/philia-tracker-logo.png"
+READER_LOGO_URL = "https://philiatracker.my.id/philia-reader-icon.png"
 MODE_SWITCH_DEBOUNCE_SEC = 1.5
 CLIENT_SWITCH_COOLDOWN_SEC = 0.5
+
+
+def _logo_url_for_mode(app_mode: str) -> str:
+    return TRACKER_LOGO_URL if app_mode == "tracker" else READER_LOGO_URL
 
 BIND_HOST = "127.0.0.1"
 CANDIDATE_PORTS = (8766, 8767, 8768, 8769, 8770)
@@ -398,12 +403,13 @@ class PresenceState:
         state = _clamp_text(raw.get("state"), default_state)
         cover_url = _sanitize_cover_url(raw.get("coverUrl"))
 
+        logo_url = _logo_url_for_mode(app_mode)
         assets: Dict[str, str] = {
-            "large_image": cover_url or DEFAULT_LOGO_URL,
+            "large_image": cover_url or logo_url,
             "large_text": details if cover_url else brand_label,
         }
         if cover_url:
-            assets["small_image"] = DEFAULT_LOGO_URL
+            assets["small_image"] = logo_url
             assets["small_text"] = brand_label
 
         act: Dict[str, Any] = {
@@ -466,7 +472,7 @@ class PresenceState:
                 "state": self._current_raw.get("state"),
                 "paused": bool(self._current_raw.get("paused")),
                 "coverUrl": cover_url,
-                "largeImage": cover_url or DEFAULT_LOGO_URL,
+                "largeImage": cover_url or _logo_url_for_mode(app_mode),
                 "updatedAtUnix": int(self._last_heartbeat),
             }
 
