@@ -64,7 +64,7 @@ const TRIGGER_OPTIONS: Array<{
   desc: string;
 }> = [
   { id: 'click', label: 'Klik', desc: 'Klik kata di teks' },
-  { id: 'shift-hover', label: 'Shift+Hover', desc: 'Ala Yomitan' },
+  { id: 'shift-hover', label: 'Shift+Hover', desc: 'Tahan Shift' },
   { id: 'hover', label: 'Hover', desc: 'Otomatis' },
   { id: 'off', label: 'Mati', desc: 'Nonaktif' },
 ];
@@ -467,27 +467,27 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
   return (
     <div className="space-y-4" data-no-autotranslate="true">
       {/* Compact Scannable Header */}
-      <div className="p-3 rounded-xl bg-sky-500/10 border border-sky-400/25 space-y-2">
+      <div className="p-3 rounded-xl bg-white/[0.03] border border-current/12 space-y-1.5">
         <div className="flex items-center justify-between gap-2 flex-wrap">
-          <div className={`text-xs font-extrabold inline-flex items-center gap-1.5 ${themeStyle.accentText}`}>
-            <BookOpen className="w-3.5 h-3.5 shrink-0" />
+          <div className="text-xs font-semibold inline-flex items-center gap-1.5">
+            <BookOpen className="w-3.5 h-3.5 opacity-75 shrink-0" />
             <span>Kamus Offline</span>
           </div>
-          <div className="flex items-center gap-1 flex-wrap">
+          <div className="flex items-center gap-1.5 flex-wrap">
             {hasJaBuiltinInstalled && (
-              <span className="px-2 py-0.5 rounded-full text-[9.5px] font-bold bg-emerald-500/15 text-emerald-500 border border-emerald-500/35">
+              <span className="px-2 py-0.5 rounded-md text-[10px] font-medium whitespace-nowrap shrink-0 bg-white/[0.07] text-zinc-200 border border-white/[0.12]">
                 Jitendex JP-ID
               </span>
             )}
             {hasEnBuiltinInstalled && (
-              <span className="px-2 py-0.5 rounded-full text-[9.5px] font-bold bg-sky-500/15 text-sky-500 border border-sky-500/35">
+              <span className="px-2 py-0.5 rounded-md text-[10px] font-medium whitespace-nowrap shrink-0 bg-white/[0.07] text-zinc-200 border border-white/[0.12]">
                 EN-IDict
               </span>
             )}
           </div>
         </div>
         <p className={`text-[11px] leading-snug ${themeStyle.mutedText}`}>
-          Upload .zip Yomitan/Hachidori atau pakai kamus bawaan. Perubahan tampil live.
+          Format .zip (Yomitan)
         </p>
       </div>
 
@@ -528,18 +528,15 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
           data-testid="reader-dict-upload-btn"
           disabled={importing}
           onClick={() => fileInputRef.current?.click()}
-          className="w-full py-2 px-3 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+          className="w-full py-2 px-3 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
         >
           {importing ? (
             <Loader2 className="w-3.5 h-3.5 animate-spin" />
           ) : (
             <Upload className="w-3.5 h-3.5" />
           )}
-          <span>{importing ? 'Memproses Kamus...' : 'Upload Kamus (.zip)'}</span>
+          <span>{importing ? 'Memproses...' : 'Upload Kamus (.zip)'}</span>
         </button>
-        <div className={`text-[10.5px] ${themeStyle.mutedText}`}>
-          Pilih file <code>.zip</code> langsung tanpa diekstrak.
-        </div>
 
         {missingJaBuiltins.length > 0 && (
           <button
@@ -653,7 +650,7 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
               htmlFor="reader-dict-activation-key"
               className={`block text-[10.5px] font-bold ${themeStyle.mutedText}`}
             >
-              Scan modifier key (Tombol Modifier / Aktivasi · Khusus PC/Mouse)
+              Tombol aktivasi (PC)
             </label>
             <div className="flex items-center gap-1.5">
               <select
@@ -730,8 +727,8 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
           </div>
 
           <ToggleSetting
-            label="Scan using middle mouse button (Khusus PC/Mouse)"
-            desc="Tahan tombol tengah mouse (scroll wheel) sambil menggerakkan kursor untuk scan kata."
+            label="Scan dengan klik tengah mouse"
+            desc=""
             checked={scanMiddleMouse}
             onChange={(nextVal) =>
               onUpdateDictPrefs({ ...dictPrefs, scanMiddleMouse: nextVal })

@@ -5580,12 +5580,12 @@ export const WatchLearnSection: React.FC = () => {
                   return (
                     <div
                       onClick={() => setDismissedPauseOverlay(true)}
-                      className="absolute inset-0 z-20 flex flex-col justify-between gap-2 bg-slate-950/84 p-2.5 sm:p-4 cursor-pointer"
+                      className="absolute inset-0 z-20 flex flex-col justify-between gap-2 bg-[#0c0d10]/88 p-2.5 sm:p-4 cursor-pointer"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span
                           onClick={(e) => e.stopPropagation()}
-                          className="inline-flex items-center gap-1.5 rounded-full bg-slate-900/90 border border-white/15 px-2.5 py-1 text-[10px] sm:text-[10.5px] font-semibold text-slate-200 shrink-0 cursor-default"
+                          className="inline-flex items-center gap-1.5 rounded-full bg-[#13151a]/90 border border-white/[0.1] px-2.5 py-1 text-[10px] sm:text-[10.5px] font-medium text-zinc-200 shrink-0 cursor-default"
                         >
                           {isEnded ? 'Video selesai' : 'Video dijeda'}
                         </span>
@@ -5599,7 +5599,7 @@ export const WatchLearnSection: React.FC = () => {
                               if (isEnded) seekToSeconds(0, true);
                               else resumePlayback();
                             }}
-                            className="inline-flex items-center gap-1.5 rounded-full bg-sky-400 hover:bg-sky-300 text-slate-950 font-bold text-[11px] sm:text-xs px-3.5 sm:px-5 py-1.5 sm:py-2 shadow-lg transition cursor-pointer shrink-0"
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 font-semibold text-[11px] sm:text-xs px-3.5 sm:px-5 py-1.5 sm:py-2 transition cursor-pointer shrink-0"
                           >
                             {isEnded ? (
                               <>
@@ -5832,7 +5832,7 @@ export const WatchLearnSection: React.FC = () => {
                         >
                           <span className="db-status-dot" data-tone="warn" />
                           <span>
-                            Estimasi baris
+                            Estimasi
                             {wordHighlightOffsetMs !== 0 &&
                               ` (${wordHighlightOffsetMs > 0 ? '+' : ''}${wordHighlightOffsetMs}ms)`}
                           </span>
@@ -5844,14 +5844,14 @@ export const WatchLearnSection: React.FC = () => {
                               type="button"
                               disabled={aiTranscribing}
                               onClick={() => void handleAiTranscribe()}
-                              title="Sinkronkan timestamp per kata memakai Groq Whisper"
+                              title="Sinkronkan timestamp per kata"
                               className="db-btn-text !p-0"
                               style={{ color: 'var(--db-ink)' }}
                             >
                               {aiTranscribing ? (
                                 <Loader2 className="w-3 h-3 animate-spin" />
                               ) : null}
-                              {aiTranscribing ? 'Menyinkronkan...' : '· Sync AI'}
+                              {aiTranscribing ? 'Menyinkronkan...' : '· Sinkronkan'}
                             </button>
                           )}
                       </span>
@@ -5862,15 +5862,13 @@ export const WatchLearnSection: React.FC = () => {
                       type="button"
                       disabled={aiExplainBusy}
                       onClick={() => void handleExplainActiveCue()}
-                      title="Terjemahan natural & penjelasan tata bahasa via AI Philia"
+                      title="Penjelasan kalimat"
                       className="db-btn-secondary"
                     >
                       {aiExplainBusy && aiExplainOpenCueId === activeCue.id ? (
                         <Loader2 className="w-3 h-3 animate-spin" />
-                      ) : (
-                        <Sparkles className="w-3 h-3" strokeWidth={1.5} />
-                      )}
-                      Jelaskan AI
+                      ) : null}
+                      Jelaskan
                     </button>
                     <button
                       type="button"
@@ -7650,7 +7648,7 @@ export const WatchLearnSection: React.FC = () => {
             if (e.target === e.currentTarget) setPasteOpen(false);
           }}
         >
-          <div className="w-full max-w-lg rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-5 space-y-3 shadow-2xl">
+          <div className="w-full max-w-lg rounded-2xl border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-[#13151a] p-5 space-y-3 shadow-2xl">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-bold">Tempel Transkrip Manual</h3>
               <button
@@ -7679,7 +7677,7 @@ export const WatchLearnSection: React.FC = () => {
               <button
                 type="button"
                 onClick={handleApplyPastedTranscript}
-                className="rounded-xl bg-teal-600 text-white px-4 py-1.5 text-xs font-bold cursor-pointer"
+                className="rounded-lg bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950 px-4 py-1.5 text-xs font-semibold cursor-pointer"
               >
                 Terapkan
               </button>
@@ -7703,24 +7701,23 @@ export const WatchLearnSection: React.FC = () => {
               data-no-autotranslate="true"
               className={`w-full max-w-2xl max-h-[85vh] overflow-y-auto overscroll-contain scrollbar-thin rounded-2xl border shadow-2xl p-5 space-y-4 ${
                 isDarkMode
-                  ? 'bg-slate-900 border-slate-700 text-slate-100'
-                  : 'bg-white border-slate-200 text-slate-900'
+                  ? 'bg-[#13151a] border-white/[0.08] text-zinc-100'
+                  : 'bg-white border-zinc-200 text-zinc-900'
               }`}
             >
-              <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200/70 dark:border-slate-800">
+              <div className="flex items-center justify-between gap-2 pb-2 border-b border-zinc-200/70 dark:border-white/[0.08]">
                 <div>
-                  <h3 className="text-sm font-extrabold">
-                    Pengaturan Kamus &amp; Tampilan Popup
+                  <h3 className="text-sm font-semibold">
+                    Pengaturan Kamus
                   </h3>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Atur ukuran, tema, opasitas, layout arti, pitch accent, serta
-                    kamus Jitendex JP-ID &amp; EN-IDict WTY+. Tersinkron dengan Reader.
+                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                    Pengaturan kamus &amp; popup
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setDictSettingsOpen(false)}
-                  className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                  className="p-1.5 rounded-lg text-zinc-400 hover:bg-zinc-100 dark:hover:bg-white/[0.08] cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -7729,12 +7726,14 @@ export const WatchLearnSection: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setDictSettingsTab('dict')}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition cursor-pointer ${
                     dictSettingsTab === 'dict'
-                      ? 'bg-sky-500 text-slate-950 border-sky-400'
+                      ? isDarkMode
+                        ? 'bg-white/[0.12] text-white border-white/[0.18]'
+                        : 'bg-zinc-900 text-white border-zinc-900'
                       : isDarkMode
-                        ? 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700'
-                        : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200'
+                        ? 'bg-white/[0.04] hover:bg-white/[0.08] text-zinc-300 border-white/[0.08]'
+                        : 'bg-zinc-100 hover:bg-zinc-200 text-zinc-700 border-zinc-200'
                   }`}
                 >
                   Kamus &amp; Tampilan
@@ -7804,10 +7803,9 @@ export const WatchLearnSection: React.FC = () => {
               left: selectedAiChip.left,
               transform: 'translateX(-50%)',
             }}
-            className="fixed z-[265] inline-flex items-center gap-1.5 rounded-full bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold px-3.5 py-1.5 shadow-xl shadow-teal-900/40 border border-teal-400/50 cursor-pointer"
+            className="fixed z-[265] inline-flex items-center gap-1.5 rounded-lg bg-[#13151a] hover:bg-[#1a1d24] text-zinc-100 text-xs font-medium px-3.5 py-1.5 shadow-xl border border-white/[0.14] cursor-pointer"
           >
-            <Sparkles className="w-3.5 h-3.5" />
-            Jelaskan AI
+            Jelaskan
           </button>,
           document.body
         )}

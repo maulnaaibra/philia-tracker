@@ -1,8 +1,8 @@
 {
   "package": "philia_tracker_addon",
   "name": "Philia Tracker",
-  "mod": 1798453500,
+  "mod": 1798455000,
   "min_point_version": 231000,
-  "human_version": "1.2.1",
-  "changelog": "Perpanjang stale TTL Discord Rich Presence menjadi 300 detik (5 menit) agar tahan background tab throttling Chrome, plus auto-reassert IPC aman jika Discord sempat terputus."
+  "human_version": "1.2.2",
+  "changelog": "Endpoint audio lokal bebas CORS (/v1/audio) dengan filter placeholder JapanesePod101 dan fallback otomatis ke Philia Audio & Google TTS untuk mining Anki."
 }

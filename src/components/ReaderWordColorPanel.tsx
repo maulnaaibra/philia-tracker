@@ -365,23 +365,14 @@ export const ReaderWordColorPanel: React.FC<ReaderWordColorPanelProps> = ({
       {/* Main Coloring Mode Selector */}
       <div className="space-y-1.5">
         <div className="flex items-center justify-between">
-          <span className={`text-[11px] font-bold ${themeStyle.mutedText}`}>
-            Mode Pewarnaan Kata (W)
+          <span className={`text-[11px] font-medium ${themeStyle.mutedText}`}>
+            Mode Pewarnaan Kata
           </span>
-          {prefs.theme !== 'slate' && (
-            <button
-              type="button"
-              onClick={() => updatePrefs({ theme: 'slate' })}
-              className="text-[10px] font-bold text-sky-400 hover:underline cursor-pointer"
-            >
-              Pakai BG Contoh (#232729)
-            </button>
-          )}
         </div>
         <div className="grid grid-cols-2 gap-1.5">
           {(
             [
-              { id: 'off', label: 'Mati (Normal)', desc: 'Teks polos bawaan' },
+              { id: 'off', label: 'Mati', desc: 'Teks polos' },
               {
                 id: 'vocab',
                 label: 'Status Kosakata',
@@ -390,12 +381,12 @@ export const ReaderWordColorPanel: React.FC<ReaderWordColorPanelProps> = ({
               {
                 id: 'pos',
                 label: 'Kelas Kata',
-                desc: 'Benda / Kerja / Sifat / Partikel',
+                desc: 'Benda / Kerja / Sifat',
               },
               {
                 id: 'pitch',
                 label: 'Pitch Accent',
-                desc: 'Heiban / Atama / Naka / Odaka',
+                desc: 'Pola intonasi kata',
               },
             ] as const
           ).map((m) => (
@@ -403,18 +394,18 @@ export const ReaderWordColorPanel: React.FC<ReaderWordColorPanelProps> = ({
               key={m.id}
               type="button"
               onClick={() => handleSetMode(m.id)}
-              className={`px-2.5 py-2 rounded-xl text-left border transition cursor-pointer ${
+              className={`px-2.5 py-2 rounded-lg text-left border transition cursor-pointer ${
                 prefs.textColorMode === m.id
-                  ? 'bg-sky-500 text-slate-950 border-sky-400'
+                  ? 'bg-white/[0.12] text-white border-white/[0.18]'
                   : themeStyle.subtleBtn
               }`}
             >
-              <div className="text-[11px] font-extrabold leading-tight">
+              <div className="text-[11px] font-semibold leading-tight">
                 {m.label}
               </div>
               <div
-                className={`text-[9px] mt-0.5 leading-tight ${
-                  prefs.textColorMode === m.id ? 'text-slate-900/80' : 'opacity-70'
+                className={`text-[10px] mt-0.5 leading-tight ${
+                  prefs.textColorMode === m.id ? 'text-zinc-300' : 'opacity-65'
                 }`}
               >
                 {m.desc}
@@ -424,38 +415,35 @@ export const ReaderWordColorPanel: React.FC<ReaderWordColorPanelProps> = ({
         </div>
       </div>
 
-      {/* Word Underline Tracker (Migaku / Philia style) */}
-      <div className="space-y-2 rounded-xl border border-current/15 p-2.5 bg-black/15">
+      {/* Word Underline Tracker */}
+      <div className="space-y-2 rounded-xl border border-current/12 p-2.5 bg-white/[0.02]">
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
-            <div className="text-[11px] font-extrabold flex items-center gap-1.5">
-              <Underline className="w-3.5 h-3.5 text-rose-400 shrink-0" />
-              <span>Garis Bawah Kata (U)</span>
-            </div>
-            <div className={`text-[10px] leading-tight ${themeStyle.mutedText}`}>
-              Garis solid/titik penanda status kosakata seperti di foto
+            <div className="text-[11px] font-semibold flex items-center gap-1.5">
+              <Underline className="w-3.5 h-3.5 opacity-75 shrink-0" />
+              <span>Garis bawah kosakata</span>
             </div>
           </div>
           <button
             type="button"
             onClick={() => updatePrefs({ wordUnderline: !prefs.wordUnderline })}
-            className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold transition cursor-pointer shrink-0 ${
+            className={`px-2.5 py-1 rounded-md text-[10.5px] font-medium border transition cursor-pointer shrink-0 ${
               prefs.wordUnderline
-                ? 'bg-emerald-500 text-slate-950'
-                : 'bg-white/10 opacity-80'
+                ? 'bg-white/[0.14] text-white border-white/[0.2]'
+                : 'bg-white/[0.04] border-white/[0.08] opacity-75'
             }`}
           >
-            {prefs.wordUnderline ? 'ON' : 'OFF'}
+            {prefs.wordUnderline ? 'Aktif' : 'Mati'}
           </button>
         </div>
 
         <button
           type="button"
           onClick={handleApplyMigakuUnderlinePreset}
-          className={`w-full px-2.5 py-1.5 rounded-xl border text-[11px] font-bold flex items-center justify-between gap-2 transition cursor-pointer ${themeStyle.subtleBtn}`}
+          className={`w-full px-2.5 py-1.5 rounded-lg border text-[11px] font-medium flex items-center justify-between gap-2 transition cursor-pointer ${themeStyle.subtleBtn}`}
         >
-          <span>Pakai Gaya Contoh (Teks Polos + Garis Merah/Teal)</span>
-          <span className="text-[10px] text-sky-400 font-extrabold shrink-0">
+          <span>Preset Minimal</span>
+          <span className="text-[10.5px] opacity-70 shrink-0">
             Terapkan
           </span>
         </button>

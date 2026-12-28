@@ -929,11 +929,19 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
         ...prev,
         [effectiveLookupKey]: { state: 'added' },
       }));
-      toast.success('Ditambahkan ke Anki', {
-        duration: 2400,
-      });
-      if (result.warnings.length > 0) {
-        toast(result.warnings.join(' · '), { icon: '⚠️', duration: 4500 });
+      const hasAudio = Boolean(result.audioFilename || result.sentenceAudioFilename);
+      toast.success(
+        hasAudio
+          ? 'Kartu disimpan · audio terpasang'
+          : ankiConfig.includeAudio
+            ? 'Kartu disimpan · tanpa audio'
+            : 'Kartu disimpan',
+        {
+          duration: 2600,
+        }
+      );
+      if (result.warnings.length > 0 && !hasAudio) {
+        toast(result.warnings[0], { duration: 3200 });
       }
     } catch (err) {
       if (settled) return;

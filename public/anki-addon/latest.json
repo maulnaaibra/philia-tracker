@@ -1,7 +1,7 @@
 {
-  "version": "1.2.1",
-  "sha256": "1d382ac098ff3b0adc83b71b68bd1797a44b1782314787d92e8f3b207242352f",
+  "version": "1.2.2",
+  "sha256": "f78366c8b812d05bf04a905b862a8bc97c72b8f7a704fecfab4060b1f6fe6a28",
   "download_url": "https://philiatracker.my.id/anki-addon/philia-tracker.ankiaddon",
-  "changelog": "Perpanjang stale TTL Discord Rich Presence menjadi 300 detik (5 menit) agar tahan background tab throttling Chrome, plus auto-reassert IPC aman jika Discord sempat terputus.",
-  "updated_at": "2026-12-28T10:05:27.113Z"
+  "changelog": "Endpoint audio lokal bebas CORS (/v1/audio) dengan filter placeholder JapanesePod101 dan fallback otomatis ke Philia Audio & Google TTS untuk mining Anki.",
+  "updated_at": "2026-12-28T11:51:02.562Z"
 }

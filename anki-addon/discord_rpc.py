@@ -11,6 +11,8 @@ dengan auto-switch otomatis antara:
 from __future__ import annotations
 
 import atexit
+import base64
+import hashlib
 import json
 import os
 import socket
@@ -18,15 +20,126 @@ import struct
 import sys
 import threading
 import time
+import urllib.parse
+import urllib.request
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Dict, List, Optional, Tuple
-from urllib.parse import unquote, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 from . import updater
 
 APP_ID = "philia-companion"
 PROTOCOL_VERSION = 1
+JPOD101_PLACEHOLDER_MD5 = "7e2c2f954ef6051373ba916f000168dc"
+JPOD101_PLACEHOLDER_SIZE = 52288
+
+
+def _is_valid_audio_bytes(data: bytes, reject_jpod_placeholder: bool = False) -> bool:
+    if not data or len(data) < 256 or len(data) > 4_000_000:
+        return False
+    stripped = data.lstrip()
+    if not stripped or stripped[0] in (ord("<"), ord("{")):
+        return False
+    if reject_jpod_placeholder:
+        if len(data) == JPOD101_PLACEHOLDER_SIZE:
+            return False
+        if hashlib.md5(data).hexdigest().lower() == JPOD101_PLACEHOLDER_MD5:
+            return False
+    return True
+
+
+def _http_get_bytes(url: str, timeout_sec: float = 6.0) -> Tuple[bytes, str]:
+    req = urllib.request.Request(
+        url,
+        headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"},
+    )
+    with urllib.request.urlopen(req, timeout=timeout_sec) as resp:
+        ctype = (resp.headers.get("Content-Type") or "audio/mpeg").split(";")[0].strip().lower()
+        return resp.read(4_000_001), ctype
+
+
+def _fetch_audio_payload(
+    mode: str, kanji: str = "", kana: str = "", text: str = ""
+) -> Dict[str, Any]:
+    clean_mode = "sentence" if mode == "sentence" else "word"
+    clean_kanji = (kanji or "").strip()
+    clean_kana = (kana or clean_kanji).strip()
+    clean_text = (text or clean_kana or clean_kanji).strip()[:200]
+
+    candidates: List[Tuple[str, str, bool]] = []
+    if clean_mode == "sentence":
+        if not clean_text:
+            return {"ok": False, "error": "Teks kalimat kosong"}
+        q_txt = urllib.parse.quote(clean_text, safe="")
+        candidates.append(
+            (
+                "google-tts",
+                f"https://translate.google.com/translate_tts?ie=UTF-8&tl=ja&client=tw-ob&q={q_txt}",
+                False,
+            )
+        )
+        candidates.append(
+            (
+                "philia-tts",
+                f"https://audio.philiaspace.my.id/audio?text={q_txt}&speed=1.0",
+                False,
+            )
+        )
+    else:
+        if not clean_kanji and not clean_kana:
+            return {"ok": False, "error": "Kata kosong"}
+        qk = urllib.parse.quote(clean_kanji or clean_kana, safe="")
+        qr = urllib.parse.quote(clean_kana or clean_kanji, safe="")
+        candidates.append(
+            (
+                "jpod101",
+                f"https://assets.languagepod101.com/dictionary/japanese/audiomp3.php?kanji={qk}&kana={qr}",
+                True,
+            )
+        )
+        # Philia Audio Dict lookup -> append first valid audio URL dynamically below
+        try:
+            raw_json, _ = _http_get_bytes(
+                f"https://audio.philiaspace.my.id/?term={qk}&reading={qr}", timeout_sec=4.0
+            )
+            parsed = json.loads(raw_json.decode("utf-8", errors="replace"))
+            for item in (parsed.get("audioSources") or []):
+                u = str((item or {}).get("url") or "").strip()
+                if u.startswith(("https://", "http://")):
+                    src_name = str((item or {}).get("name") or "philia-audio").strip()
+                    candidates.append((src_name, u, False))
+                    break
+        except Exception:
+            pass
+        candidates.append(
+            (
+                "google-tts",
+                f"https://translate.google.com/translate_tts?ie=UTF-8&tl=ja&client=tw-ob&q={qr}",
+                False,
+            )
+        )
+
+    last_err = "Audio tidak tersedia"
+    for source_name, url, reject_jpod in candidates:
+        try:
+            raw, ctype = _http_get_bytes(url, timeout_sec=6.0)
+            if not _is_valid_audio_bytes(raw, reject_jpod_placeholder=reject_jpod):
+                last_err = f"{source_name}: placeholder/invalid ({len(raw)} B)"
+                continue
+            digest = hashlib.md5(raw).hexdigest().lower()
+            mime = ctype if ctype.startswith(("audio/", "video/")) else "audio/mpeg"
+            return {
+                "ok": True,
+                "source": source_name,
+                "mimeType": mime,
+                "byteLength": len(raw),
+                "md5": digest,
+                "data": base64.b64encode(raw).decode("ascii"),
+            }
+        except Exception as exc:
+            last_err = f"{source_name}: {exc}"
+    return {"ok": False, "error": last_err}
 TRACKER_CLIENT_ID = "1577000048607105204"
 READER_CLIENT_ID = "1586982843488141324"
 TRACKER_LOGO_URL = "https://philiatracker.my.id/philia-tracker-logo.png"
@@ -767,9 +880,19 @@ def _make_handler(state: PresenceState):
         def do_GET(self) -> None:
             if not self._check_origin():
                 return
-            path = urlparse(self.path).path.rstrip("/") or "/"
+            parsed = urlparse(self.path)
+            path = parsed.path.rstrip("/") or "/"
             if path in ("/v1/health", "/health"):
                 self._send_json(200, state.health_payload(force_probe=True))
+                return
+            if path in ("/v1/audio", "/audio"):
+                qs = parse_qs(parsed.query)
+                mode = (qs.get("mode", ["word"])[0] or "word").strip().lower()
+                kanji = (qs.get("kanji", [""])[0] or "").strip()
+                kana = (qs.get("kana", [""])[0] or "").strip()
+                text = (qs.get("text", [""])[0] or "").strip()
+                res = _fetch_audio_payload(mode, kanji=kanji, kana=kana, text=text)
+                self._send_json(200 if res.get("ok") else 404, res)
                 return
             self._send_json(404, {"ok": False, "error": "Not found"})
 

@@ -420,19 +420,19 @@ const READER_THEME_STYLES: Record<
     accentText: 'text-sky-300',
   },
   dark: {
-    shell: 'bg-[#1b1d21] text-[#e6e8ec]',
-    toolbar: 'bg-[#16181c]/95 border-white/10 text-[#f1f3f5]',
-    toolbarGlass: 'bg-[#16181c]/80 border-white/12 text-[#f1f3f5]',
-    panel: 'bg-[#21242a] border-white/12 text-[#f1f3f5]',
+    shell: 'bg-[#0c0d10] text-[#e6e8ec]',
+    toolbar: 'bg-[#0c0d10]/95 border-white/[0.08] text-[#f1f3f5]',
+    toolbarGlass: 'bg-[#0c0d10]/82 border-white/[0.1] text-[#f1f3f5]',
+    panel: 'bg-[#13151a] border-white/[0.08] text-[#f1f3f5]',
     subtleBtn:
-      'bg-white/8 hover:bg-white/14 border-white/12 text-[#e6e8ec]',
-    mutedText: 'text-[#9aa1ad]',
-    articleBg: 'bg-[#1b1d21] text-[#e6e8ec]',
-    vnCard: 'bg-[#21242a]/95 border-white/12 shadow-2xl',
-    cardRgb: '33, 36, 42',
-    surfaceRgb: '27, 29, 33',
-    cardBorder: 'rgba(255, 255, 255, 0.14)',
-    accentText: 'text-sky-300',
+      'bg-white/[0.05] hover:bg-white/[0.1] border-white/[0.08] text-[#d4d4d8]',
+    mutedText: 'text-[#8b929e]',
+    articleBg: 'bg-[#0c0d10] text-[#e6e8ec]',
+    vnCard: 'bg-[#13151a]/95 border-white/[0.1] shadow-2xl',
+    cardRgb: '19, 21, 26',
+    surfaceRgb: '12, 13, 16',
+    cardBorder: 'rgba(255, 255, 255, 0.08)',
+    accentText: 'text-zinc-200',
   },
   black: {
     shell: 'bg-black text-[#e5e7eb]',
@@ -465,19 +465,19 @@ const READER_THEME_STYLES: Record<
     accentText: 'text-teal-300',
   },
   navy: {
-    shell: 'bg-[#1b1d21] text-[#e6e8ec]',
-    toolbar: 'bg-[#16181c]/95 border-white/10 text-[#f1f3f5]',
-    toolbarGlass: 'bg-[#16181c]/80 border-white/12 text-[#f1f3f5]',
-    panel: 'bg-[#21242a] border-white/12 text-[#f1f3f5]',
+    shell: 'bg-[#0c0d10] text-[#e6e8ec]',
+    toolbar: 'bg-[#0c0d10]/95 border-white/[0.08] text-[#f1f3f5]',
+    toolbarGlass: 'bg-[#0c0d10]/82 border-white/[0.1] text-[#f1f3f5]',
+    panel: 'bg-[#13151a] border-white/[0.08] text-[#f1f3f5]',
     subtleBtn:
-      'bg-white/8 hover:bg-white/14 border-white/12 text-[#e6e8ec]',
-    mutedText: 'text-[#9aa1ad]',
-    articleBg: 'bg-[#1b1d21] text-[#e6e8ec]',
-    vnCard: 'bg-[#21242a]/95 border-white/12 shadow-2xl',
-    cardRgb: '33, 36, 42',
-    surfaceRgb: '27, 29, 33',
-    cardBorder: 'rgba(255, 255, 255, 0.14)',
-    accentText: 'text-sky-300',
+      'bg-white/[0.05] hover:bg-white/[0.1] border-white/[0.08] text-[#d4d4d8]',
+    mutedText: 'text-[#8b929e]',
+    articleBg: 'bg-[#0c0d10] text-[#e6e8ec]',
+    vnCard: 'bg-[#13151a]/95 border-white/[0.1] shadow-2xl',
+    cardRgb: '19, 21, 26',
+    surfaceRgb: '12, 13, 16',
+    cardBorder: 'rgba(255, 255, 255, 0.08)',
+    accentText: 'text-zinc-200',
   },
   charcoal: {
     shell: 'bg-[#1b1d21] text-[#e6e8ec]',
@@ -9700,8 +9700,8 @@ export const JapaneseNovelReaderModal: React.FC<
 
             <div className="px-4 pt-3 pb-2.5 border-b border-current/10 space-y-2.5 shrink-0">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-extrabold uppercase tracking-wider flex items-center gap-1.5">
-                  <SlidersHorizontal className={`w-3.5 h-3.5 ${themeStyle.accentText}`} />
+                <span className="text-xs font-semibold flex items-center gap-1.5">
+                  <SlidersHorizontal className="w-3.5 h-3.5 opacity-75" />
                   <span>Pengaturan Reader</span>
                 </span>
                 <button
@@ -9730,9 +9730,9 @@ export const JapaneseNovelReaderModal: React.FC<
                     type="button"
                     data-testid={`reader-settings-tab-${tab.id}`}
                     onClick={() => setSettingsTab(tab.id)}
-                    className={`py-1.5 px-1 rounded-xl text-[10.5px] font-extrabold border transition cursor-pointer ${
+                    className={`py-1.5 px-1 rounded-lg text-[10.5px] font-semibold border transition cursor-pointer ${
                       settingsTab === tab.id
-                        ? 'bg-sky-500 text-slate-950 border-sky-400'
+                        ? 'bg-white/[0.12] text-white border-white/[0.18]'
                         : themeStyle.subtleBtn
                     }`}
                   >
@@ -9747,8 +9747,8 @@ export const JapaneseNovelReaderModal: React.FC<
                 <>
                   {/* Reading Mode */}
                   <div className="space-y-1.5">
-                    <span className={`block text-[11px] font-bold ${themeStyle.mutedText}`}>
-                      Mode Membaca (P / V)
+                    <span className={`block text-[11px] font-medium ${themeStyle.mutedText}`}>
+                      Mode Membaca
                     </span>
                     <div className="grid grid-cols-3 gap-1.5">
                       {(
@@ -9762,9 +9762,9 @@ export const JapaneseNovelReaderModal: React.FC<
                           key={rm.id}
                           type="button"
                           onClick={() => updatePrefs({ readingMode: rm.id })}
-                          className={`px-2 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                          className={`px-2 py-1.5 rounded-lg text-xs font-medium border transition cursor-pointer ${
                             prefs.readingMode === rm.id
-                              ? 'bg-sky-500 text-slate-950 border-sky-400'
+                              ? 'bg-white/[0.12] text-white border-white/[0.18]'
                               : themeStyle.subtleBtn
                           }`}
                         >
@@ -9774,10 +9774,10 @@ export const JapaneseNovelReaderModal: React.FC<
                     </div>
                   </div>
 
-                  {/* Animasi Halaman — efek ala Fushi (slide/cover/fade) + Kertas 3D */}
+                  {/* Animasi Halaman */}
                   <div className="space-y-1.5">
-                    <span className={`block text-[11px] font-bold ${themeStyle.mutedText}`}>
-                      Animasi Halaman (Mode Page)
+                    <span className={`block text-[11px] font-medium ${themeStyle.mutedText}`}>
+                      Animasi Halaman
                     </span>
                     <div className="grid grid-cols-4 gap-1.5">
                       {(
@@ -9792,9 +9792,9 @@ export const JapaneseNovelReaderModal: React.FC<
                           key={fx.id}
                           type="button"
                           onClick={() => updatePrefs({ pageTurnEffect: fx.id })}
-                          className={`px-2 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                          className={`px-2 py-1.5 rounded-lg text-xs font-medium border transition cursor-pointer ${
                             prefs.pageTurnEffect === fx.id
-                              ? 'bg-sky-500 text-slate-950 border-sky-400'
+                              ? 'bg-white/[0.12] text-white border-white/[0.18]'
                               : themeStyle.subtleBtn
                           }`}
                         >
@@ -9804,10 +9804,10 @@ export const JapaneseNovelReaderModal: React.FC<
                     </div>
                   </div>
 
-                  {/* Mode Clean & 1-Click Ttsu Preset */}
+                  {/* Mode Fokus */}
                   <div className="space-y-1.5">
-                    <span className={`block text-[11px] font-bold ${themeStyle.mutedText}`}>
-                      Tampilan Bersih (Ala Ttsu)
+                    <span className={`block text-[11px] font-medium ${themeStyle.mutedText}`}>
+                      Mode Fokus
                     </span>
                     <div className="grid grid-cols-2 gap-1.5">
                       <button
@@ -9815,13 +9815,13 @@ export const JapaneseNovelReaderModal: React.FC<
                         onClick={() =>
                           updatePrefs({ cleanMode: !prefs.cleanMode })
                         }
-                        className={`px-2.5 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                        className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border transition cursor-pointer ${
                           prefs.cleanMode
-                            ? 'bg-sky-500 text-slate-950 border-sky-400'
+                            ? 'bg-white/[0.12] text-white border-white/[0.18]'
                             : themeStyle.subtleBtn
                         }`}
                       >
-                        Mode Clean (Z): {prefs.cleanMode ? 'ON' : 'OFF'}
+                        Fokus: {prefs.cleanMode ? 'Aktif' : 'Mati'}
                       </button>
                       <button
                         type="button"
@@ -9837,19 +9837,19 @@ export const JapaneseNovelReaderModal: React.FC<
                             letterSpacing: 0.02,
                             indentParagraphs: false,
                           });
-                          toast.success('Preset Clean diterapkan');
+                          toast.success('Preset Fokus diterapkan');
                         }}
-                        className="px-2.5 py-1.5 rounded-xl text-xs font-extrabold border border-sky-400/40 bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 transition cursor-pointer"
+                        className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border transition cursor-pointer ${themeStyle.subtleBtn}`}
                       >
-                        Preset Clean (Ttsu)
+                        Preset Fokus
                       </button>
                     </div>
                   </div>
 
                   {/* Writing Direction */}
                   <div className="space-y-1.5">
-                    <span className={`block text-[11px] font-bold ${themeStyle.mutedText}`}>
-                      Arah Baca (T)
+                    <span className={`block text-[11px] font-medium ${themeStyle.mutedText}`}>
+                      Arah Baca
                     </span>
                     <div className="grid grid-cols-2 gap-1.5">
                       {(
@@ -10856,20 +10856,17 @@ export const JapaneseNovelReaderModal: React.FC<
 
               {settingsTab === 'vn' && (
                 <div className="space-y-4">
-                  <div className="p-3 rounded-xl bg-sky-500/10 border border-sky-400/25 flex items-center justify-between gap-2">
-                    <span className={`text-[11px] font-extrabold inline-flex items-center gap-1.5 ${themeStyle.accentText}`}>
-                      <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                      <span>
-                        {prefs.readingMode === 'vn'
-                          ? 'Mode VN Sedang Aktif'
-                          : 'Aktifkan Mode VN untuk lihat animasi'}
-                      </span>
+                  <div className="p-3 rounded-xl bg-white/[0.04] border border-white/[0.08] flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-medium">
+                      {prefs.readingMode === 'vn'
+                        ? 'Mode VN aktif'
+                        : 'Mode VN nonaktif'}
                     </span>
                     {prefs.readingMode !== 'vn' && (
                       <button
                         type="button"
                         onClick={() => updatePrefs({ readingMode: 'vn' })}
-                        className="px-2.5 py-1 rounded-lg bg-sky-500 text-slate-950 text-[10px] font-extrabold cursor-pointer shrink-0"
+                        className="px-2.5 py-1 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 text-[10.5px] font-semibold cursor-pointer shrink-0"
                       >
                         Aktifkan
                       </button>
@@ -10878,11 +10875,11 @@ export const JapaneseNovelReaderModal: React.FC<
 
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between text-[11px]">
-                      <span className={`font-bold ${themeStyle.mutedText}`}>
+                      <span className={`font-medium ${themeStyle.mutedText}`}>
                         Paragraf Sekali Muncul
                       </span>
-                      <span className={`font-mono font-bold ${themeStyle.accentText}`}>
-                        {prefs.vnParagraphsPerStep} paragraf
+                      <span className="font-mono font-medium">
+                        {prefs.vnParagraphsPerStep}
                       </span>
                     </div>
                     <div className="grid grid-cols-8 gap-1">
@@ -10891,9 +10888,9 @@ export const JapaneseNovelReaderModal: React.FC<
                           key={n}
                           type="button"
                           onClick={() => updatePrefs({ vnParagraphsPerStep: n })}
-                          className={`py-1.5 rounded-lg text-[11px] font-mono font-bold border transition cursor-pointer ${
+                          className={`py-1.5 rounded-lg text-[11px] font-mono font-medium border transition cursor-pointer ${
                             prefs.vnParagraphsPerStep === n
-                              ? 'bg-sky-500 text-slate-950 border-sky-400'
+                              ? 'bg-white/[0.12] text-white border-white/[0.18]'
                               : themeStyle.subtleBtn
                           }`}
                         >
@@ -11524,7 +11521,7 @@ export const JapaneseNovelReaderModal: React.FC<
               )}
             </div>
 
-            <div className="px-4 py-2.5 border-t border-current/10 flex items-center justify-between gap-2 shrink-0">
+            <div className="px-4 py-3 pb-[max(0.875rem,env(safe-area-inset-bottom))] border-t border-current/10 flex items-center justify-between gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => {
@@ -11534,7 +11531,7 @@ export const JapaneseNovelReaderModal: React.FC<
                     };
                     setAnkiConfig(nextAnki);
                     saveAnkiMiningConfig(nextAnki);
-                    toast.success('Pengaturan Integrasi Anki direset.');
+                    toast.success('Pengaturan Anki direset');
                     return;
                   }
                   if (settingsTab === 'dict') {
@@ -11544,29 +11541,23 @@ export const JapaneseNovelReaderModal: React.FC<
                     };
                     setDictPrefs(nextDict);
                     saveDictPrefs(nextDict);
-                    toast.success('Pengaturan kamus direset (kamus offline tetap tersimpan).');
+                    toast.success('Pengaturan kamus direset');
                     return;
                   }
                   setBgUrlDraft('');
                   void deleteReaderBgVideoBlob();
                   updatePrefs(DEFAULT_READER_PREFS);
                 }}
-                className={`text-[11px] font-bold hover:underline inline-flex items-center gap-1 cursor-pointer ${themeStyle.accentText}`}
+                className={`text-[11px] font-medium hover:underline inline-flex items-center gap-1 cursor-pointer ${themeStyle.mutedText}`}
               >
                 <RotateCcw className="w-3 h-3" />
                 <span>Reset Pengaturan</span>
               </button>
-              <span
-                title="Versi build web"
-                className="text-[10px] font-mono opacity-40 select-all"
-              >
-                build {__PHILIA_BUILD__}
-              </span>
               {book && (
                 <button
                   type="button"
                   onClick={() => void handleDeleteCurrentBook()}
-                  className="text-[11px] font-bold text-red-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
+                  className="text-[11px] font-medium text-red-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
                 >
                   <Trash2 className="w-3 h-3" />
                   <span>Hapus Buku</span>

@@ -13,8 +13,18 @@ export const ANKI_MINING_CONFIG_EVENT = 'philia:anki-mining-config';
 const MAX_PICTURE_BYTES = 16 * 1024 * 1024;
 const MAX_AUDIO_BYTES = 16 * 1024 * 1024;
 const MIN_AUDIO_BYTES = 128;
-const DUMMY_TEST_PNG_BASE64 =
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+export const JPOD101_PLACEHOLDER_MD5 = '7e2c2f954ef6051373ba916f000168dc';
+export const JPOD101_PLACEHOLDER_BYTES = 52288;
+const DUMMY_TEST_MP3_BASE64 =
+  '//uQxAAAAAAAAAAAAAAAAAAAAAAAWGluZwAAAA8AAAACAAACcQCA' +
+  'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' +
+  'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' +
+  'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' +
+  'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' +
+  'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' +
+  'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' +
+  'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' +
+  'AAAAAAAA//uQxAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
 const KANJI_RE = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/;
 
 export type AnkiConnectionTransport = 'extension' | 'direct';
@@ -85,6 +95,7 @@ export interface AnkiMiningConfig {
   tags: string;
   allowDuplicate: boolean;
   includeAudio: boolean;
+  includeSentenceAudio: boolean;
   includePicture: boolean;
   lastConnectedVersion: number | null;
 }
@@ -100,6 +111,7 @@ export const DEFAULT_ANKI_MINING_CONFIG: AnkiMiningConfig = {
   tags: 'philia-reader',
   allowDuplicate: false,
   includeAudio: true,
+  includeSentenceAudio: true,
   includePicture: true,
   lastConnectedVersion: null,
 };
@@ -158,8 +170,13 @@ export const ANKI_FIELD_TOKENS: ReadonlyArray<AnkiFieldTokenDef> = [
   },
   {
     token: '{audio}',
-    label: 'Audio',
-    description: 'Tag [sound:namafile.mp3]',
+    label: 'Word Audio',
+    description: 'Audio kata [sound:namafile.mp3]',
+  },
+  {
+    token: '{sentence-audio}',
+    label: 'Sentence Audio',
+    description: 'Audio kalimat [sound:namafile.mp3]',
   },
 ];
 
@@ -184,6 +201,7 @@ export interface AnkiMineResult {
   warnings: string[];
   pictureFilename?: string;
   audioFilename?: string;
+  sentenceAudioFilename?: string;
 }
 
 interface AnkiRpcEnvelope<T> {
@@ -458,31 +476,57 @@ export async function storeMediaFile(
 
 export async function testAnkiStoreMediaFile(
   config: Pick<AnkiMiningConfig, 'url' | 'apiKey'>
-): Promise<{ ok: boolean; filename?: string; bytes: number; error?: string; transport?: AnkiConnectionTransport | null }> {
-  const filename = makeMediaFilename('philia-test', 'png');
+): Promise<{
+  ok: boolean;
+  filename?: string;
+  bytes: number;
+  verified?: boolean;
+  error?: string;
+  transport?: AnkiConnectionTransport | null;
+}> {
+  const filename = makeMediaFilename('philia-test-audio', 'mp3');
+  const approxBytes = Math.floor((DUMMY_TEST_MP3_BASE64.length * 3) / 4);
+  const opts = { url: config.url, apiKey: config.apiKey, timeoutMs: 10000 };
   try {
     const stored = await storeMediaFile(
-      { filename, data: DUMMY_TEST_PNG_BASE64, deleteExisting: true },
-      { url: config.url, apiKey: config.apiKey, timeoutMs: 10000 }
+      { filename, data: DUMMY_TEST_MP3_BASE64, deleteExisting: true },
+      opts
     );
     if (!stored) {
       return {
         ok: false,
-        bytes: 70,
+        bytes: approxBytes,
         error: 'AnkiConnect mengembalikan nama file kosong.',
         transport: getLastAnkiTransport(),
       };
     }
+    let verified = false;
+    try {
+      const retrieved = await invokeAnkiConnect<string | false>(
+        'retrieveMediaFile',
+        { filename: stored },
+        opts
+      );
+      verified = typeof retrieved === 'string' && retrieved.length > 100;
+    } catch {
+      verified = false;
+    }
+    try {
+      await invokeAnkiConnect<null>('deleteMediaFile', { filename: stored }, opts);
+    } catch {
+      // ignore cleanup failure
+    }
     return {
       ok: true,
       filename: stored,
-      bytes: 70,
+      bytes: approxBytes,
+      verified,
       transport: getLastAnkiTransport(),
     };
   } catch (err) {
     return {
       ok: false,
-      bytes: 70,
+      bytes: approxBytes,
       error: err instanceof Error ? err.message : String(err),
       transport: getLastAnkiTransport(),
     };
@@ -531,6 +575,7 @@ export function loadAnkiMiningConfig(): AnkiMiningConfig {
           : DEFAULT_ANKI_MINING_CONFIG.tags,
       allowDuplicate: Boolean(parsed.allowDuplicate),
       includeAudio: parsed.includeAudio ?? true,
+      includeSentenceAudio: parsed.includeSentenceAudio ?? true,
       includePicture: parsed.includePicture ?? true,
       lastConnectedVersion:
         typeof parsed.lastConnectedVersion === 'number'
@@ -850,11 +895,11 @@ export function sanitizeAnkiFieldMappings(
       continue;
     }
     if (/sentence.*(audio|sound)|(audio|sound).*sentence/.test(compact)) {
-      out[name] = '';
+      out[name] = tpl.includes('{sentence-audio}') ? '{sentence-audio}' : '';
       continue;
     }
     if (/(audio|sound|voice|suara)/.test(compact)) {
-      out[name] = tpl.replace(/\{(?!audio\})[a-z-]+\}/g, '').trim();
+      out[name] = tpl.replace(/\{(?!audio\}|sentence-audio\})[a-z-]+\}/g, '').trim();
     }
   }
 
@@ -923,9 +968,9 @@ export function autoMapAnkiFields(fieldNames: string[]): Record<string, string> 
       mapping[field] = '';
       continue;
     }
-    // Audio kalimat tidak tersedia: jangan isi dengan teks kalimat maupun audio kata.
-    if (/sentence.*(audio|sound)|(audio|sound).*sentence/.test(compact)) {
-      mapping[field] = '';
+    // Petakan field audio kalimat secara terpisah dari audio kata.
+    if (/sentence.*(audio|sound)|(audio|sound).*sentence|contextaudio|exampleaudio/.test(compact)) {
+      mapping[field] = '{sentence-audio}';
       continue;
     }
 
@@ -998,7 +1043,7 @@ export function autoMapAnkiFields(fieldNames: string[]): Record<string, string> 
     }
   }
 
-  // Pastikan {audio} hanya masuk ke SATU field audio utama (utamakan wordAudio / audio).
+  // Pastikan {audio} hanya masuk ke SATU field audio kata utama (utamakan wordAudio / audio).
   const audioOwners = Object.keys(mapping).filter((k) =>
     mapping[k].includes('{audio}')
   );
@@ -1006,10 +1051,26 @@ export function autoMapAnkiFields(fieldNames: string[]): Record<string, string> 
     const primaryAudio =
       audioOwners.find((k) => compactFieldName(k) === 'wordaudio') ??
       audioOwners.find((k) => compactFieldName(k) === 'audio') ??
+      audioOwners.find((k) => compactFieldName(k) === 'vocabaudio') ??
       audioOwners[0];
     for (const k of audioOwners) {
       if (k !== primaryAudio) {
         mapping[k] = mapping[k].split('{audio}').join('').trim();
+      }
+    }
+  }
+
+  // Pastikan {sentence-audio} hanya masuk ke SATU field audio kalimat utama.
+  const sentAudioOwners = Object.keys(mapping).filter((k) =>
+    mapping[k].includes('{sentence-audio}')
+  );
+  if (sentAudioOwners.length > 1) {
+    const primarySentAudio =
+      sentAudioOwners.find((k) => compactFieldName(k) === 'sentenceaudio') ??
+      sentAudioOwners[0];
+    for (const k of sentAudioOwners) {
+      if (k !== primarySentAudio) {
+        mapping[k] = mapping[k].split('{sentence-audio}').join('').trim();
       }
     }
   }
@@ -1020,7 +1081,7 @@ export function autoMapAnkiFields(fieldNames: string[]): Record<string, string> 
 export function renderAnkiNoteFields(
   config: AnkiMiningConfig,
   payload: AnkiMinePayload,
-  media: { pictureTag?: string; audioTag?: string } = {}
+  media: { pictureTag?: string; audioTag?: string; sentenceAudioTag?: string } = {}
 ): Record<string, string> {
   const expression = (payload.entry.expression || payload.matchedText || '').trim();
   const reading = (payload.entry.reading || expression).trim();
@@ -1054,6 +1115,7 @@ export function renderAnkiNoteFields(
     '{source-title}': escapeHtml(sourceTitle),
     '{picture}': media.pictureTag ?? '',
     '{audio}': media.audioTag ?? '',
+    '{sentence-audio}': media.sentenceAudioTag ?? '',
   };
 
   const fields: Record<string, string> = {};
@@ -1316,6 +1378,7 @@ async function uploadUrlMediaViaPipeline(
     if (
       blob.size < minBytes ||
       blob.size > maxBytes ||
+      (mediaKind === 'audio' && blob.size === JPOD101_PLACEHOLDER_BYTES) ||
       /^(text\/|application\/json|application\/xml)/i.test(blob.type || mimeType) ||
       (await isMarkupBlob(blob))
     ) {
@@ -1441,10 +1504,119 @@ export async function uploadPictureToAnki(
   }
 }
 
+async function fetchAudioViaLocalCompanion(
+  params: { mode: 'word' | 'sentence'; kanji?: string; kana?: string; text?: string },
+  signal?: AbortSignal
+): Promise<{ base64: string; byteLength: number; source: string } | null> {
+  const qs = new URLSearchParams();
+  qs.set('mode', params.mode);
+  if (params.kanji) qs.set('kanji', params.kanji.trim());
+  if (params.kana) qs.set('kana', params.kana.trim());
+  if (params.text) qs.set('text', params.text.trim().slice(0, 200));
+
+  for (const port of [8766, 8767, 8768]) {
+    if (signal?.aborted) return null;
+    const controller = new AbortController();
+    const onAbort = () => controller.abort();
+    if (signal) signal.addEventListener('abort', onAbort, { once: true });
+    const timer = globalThis.setTimeout(() => controller.abort(), 5500);
+    try {
+      const res = await fetch(`http://127.0.0.1:${port}/v1/audio?${qs.toString()}`, {
+        method: 'GET',
+        signal: controller.signal,
+      });
+      if (!res.ok) continue;
+      const json = (await res.json()) as {
+        ok?: boolean;
+        data?: string;
+        byteLength?: number;
+        md5?: string;
+        source?: string;
+      };
+      if (
+        json?.ok &&
+        typeof json.data === 'string' &&
+        json.data.length > 200 &&
+        json.md5 !== JPOD101_PLACEHOLDER_MD5 &&
+        json.byteLength !== JPOD101_PLACEHOLDER_BYTES
+      ) {
+        return {
+          base64: stripBase64Prefix(json.data),
+          byteLength: Number(json.byteLength || 0),
+          source: json.source || 'companion',
+        };
+      }
+    } catch {
+      // try next port / fallback
+    } finally {
+      globalThis.clearTimeout(timer);
+      if (signal) signal.removeEventListener('abort', onAbort);
+    }
+  }
+  return null;
+}
+
+function buildGoogleTtsJaUrl(text: string): string {
+  const q = text.trim().slice(0, 200);
+  return `https://translate.google.com/translate_tts?ie=UTF-8&tl=ja&client=tw-ob&q=${encodeURIComponent(q)}`;
+}
+
+export async function uploadSentenceAudioToAnki(
+  sentence: string,
+  options?: AnkiConnectClientOptions
+): Promise<AnkiMediaUploadResult> {
+  const clean = sentence.replace(/\s+/g, ' ').trim().slice(0, 200);
+  if (!clean) return { tag: '' };
+
+  // Priority A: CORS-free local Companion (/v1/audio?mode=sentence)
+  const localAud = await fetchAudioViaLocalCompanion(
+    { mode: 'sentence', text: clean },
+    options?.signal
+  );
+  if (localAud?.base64) {
+    const filename = makeMediaFilename('philia-sent', 'mp3');
+    try {
+      const stored = await storeMediaFile(
+        { filename, data: localAud.base64 },
+        { ...options, timeoutMs: 15000 }
+      );
+      if (stored) {
+        ankiLog('storeMediaFile:sentence-audio', {
+          source: localAud.source,
+          byteLength: localAud.byteLength,
+          filename: stored,
+        });
+        return { tag: `[sound:${stored}]`, filename: stored };
+      }
+    } catch (err) {
+      ankiError('storeMediaFile:sentence-audio-failed', {
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+
+  // Priority B: AnkiConnect native Python download (CORS-free even without Companion)
+  try {
+    const filename = makeMediaFilename('philia-sent', 'mp3');
+    const stored = await storeMediaFile(
+      { filename, url: buildGoogleTtsJaUrl(clean) },
+      { ...options, timeoutMs: 15000 }
+    );
+    if (stored) {
+      return { tag: `[sound:${stored}]`, filename: stored };
+    }
+  } catch (err) {
+    ankiError('sentence-audio:tts-url-failed', {
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+  return { tag: '', warning: 'Audio kalimat gagal diunduh' };
+}
+
 /**
  * Strictly validates audio/video bytes (MP3, OGG, WAV, WebM, MP4), tries
- * fallback sources (Forvo/NHK -> local TTS), and ONLY emits [sound:...] AFTER
- * storeMediaFile confirms success — zero dead/gray play buttons.
+ * Companion (/v1/audio: JPod101 filtered -> Philia -> Google TTS), then
+ * Philia Audio Dict, then AnkiConnect native Google TTS download.
  */
 export async function uploadAudioToAnki(
   expression: string,
@@ -1466,7 +1638,7 @@ export async function uploadAudioToAnki(
         base64Length: base64.length,
       });
       if (!base64 || estimatedBytes < MIN_AUDIO_BYTES || estimatedBytes > MAX_AUDIO_BYTES) {
-        return { tag: '', warning: 'Audio/MP4 tidak valid atau terlalu besar (>16 MB), dikosongkan.' };
+        return { tag: '', warning: 'Audio tidak valid atau terlalu besar (>16 MB)' };
       }
       const ext = detectAudioExt(mime, '', headerBytes);
       const filename = makeMediaFilename('philia', ext);
@@ -1476,18 +1648,46 @@ export async function uploadAudioToAnki(
           { ...options, timeoutMs: 15000 }
         );
         if (!stored) {
-          return { tag: '', warning: 'Gagal menyimpan audio/MP4 ke Anki, field audio dikosongkan.' };
+          return { tag: '', warning: 'Gagal menyimpan audio ke Anki' };
         }
         return { tag: `[sound:${stored}]`, filename: stored };
       } catch (err) {
         const reason = err instanceof Error ? err.message : String(err);
-        return { tag: '', warning: `Gagal menyimpan audio/MP4 ke Anki: ${reason}` };
+        return { tag: '', warning: `Gagal menyimpan audio ke Anki: ${reason}` };
       }
     }
     const kind = /\.mp4(\?|#|$)/i.test(customSrc) ? 'video' : 'audio';
     return await uploadUrlMediaViaPipeline(customSrc, kind, options);
   }
 
+  // Priority A: CORS-free local Companion (/v1/audio -> JPod101 filtered -> Philia -> Google TTS)
+  const localAud = await fetchAudioViaLocalCompanion(
+    { mode: 'word', kanji: expression, kana: reading || expression },
+    options?.signal
+  );
+  if (localAud?.base64) {
+    const filename = makeMediaFilename('philia-word', 'mp3');
+    try {
+      const stored = await storeMediaFile(
+        { filename, data: localAud.base64 },
+        { ...options, timeoutMs: 15000 }
+      );
+      if (stored) {
+        ankiLog('storeMediaFile:word-audio', {
+          source: localAud.source,
+          byteLength: localAud.byteLength,
+          filename: stored,
+        });
+        return { tag: `[sound:${stored}]`, filename: stored };
+      }
+    } catch (err) {
+      ankiError('storeMediaFile:word-audio-companion-failed', {
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+
+  // Priority B: Philia Audio Dict
   const lookupController = new AbortController();
   const lookupTimer = globalThis.setTimeout(() => lookupController.abort(), 4500);
   let candidates: Array<{ name: string; url: string }> = [];
@@ -1510,12 +1710,7 @@ export async function uploadAudioToAnki(
     globalThis.clearTimeout(lookupTimer);
   }
 
-  if (candidates.length === 0) {
-    ankiLog('storeMediaFile:audio', { ok: false, expression, reason: 'no-sources' });
-    return { tag: '', warning: 'Audio pelafalan tidak tersedia, field audio dikosongkan.' };
-  }
-
-  let lastWarning = 'Audio gagal diunduh/disimpan ke Anki, field audio dikosongkan.';
+  let lastWarning = 'Audio kata tidak tersedia';
   for (const candidate of candidates) {
     if (options?.signal?.aborted) break;
     const res = await uploadUrlMediaViaPipeline(candidate.url, 'audio', options);
@@ -1524,6 +1719,23 @@ export async function uploadAudioToAnki(
     }
     if (res.warning) {
       lastWarning = res.warning;
+    }
+  }
+
+  // Priority C: AnkiConnect native CORS-free Google Translate TTS download
+  const ttsText = (reading || expression).trim();
+  if (ttsText && !options?.signal?.aborted) {
+    try {
+      const filename = makeMediaFilename('philia-tts', 'mp3');
+      const stored = await storeMediaFile(
+        { filename, url: buildGoogleTtsJaUrl(ttsText) },
+        { ...options, timeoutMs: 15000 }
+      );
+      if (stored) {
+        return { tag: `[sound:${stored}]`, filename: stored };
+      }
+    } catch (err) {
+      lastWarning = err instanceof Error ? err.message : lastWarning;
     }
   }
 
@@ -1614,6 +1826,10 @@ export async function mineEntryToAnki(
 
   const safeMappings = sanitizeAnkiFieldMappings(config.fieldMappings);
   const mappedValues = Object.values(safeMappings);
+  const clippedSentence = clipSentenceToTarget(payload.sentence ?? '', [
+    payload.matchedText ?? '',
+    payload.entry.expression || '',
+  ]);
   const wantsPicture =
     config.includePicture &&
     Boolean(payload.pictureSrc?.trim()) &&
@@ -1621,15 +1837,21 @@ export async function mineEntryToAnki(
   const wantsAudio =
     config.includeAudio &&
     mappedValues.some((v) => v.includes('{audio}'));
+  const wantsSentenceAudio =
+    config.includeSentenceAudio !== false &&
+    Boolean(clippedSentence) &&
+    mappedValues.some((v) => v.includes('{sentence-audio}'));
 
   const warnings: string[] = [];
   let pictureTag = '';
   let pictureFilename: string | undefined;
   let audioTag = '';
   let audioFilename: string | undefined;
+  let sentenceAudioTag = '';
+  let sentenceAudioFilename: string | undefined;
 
-  if (wantsPicture || wantsAudio) {
-    const [picRes, audRes] = await Promise.all([
+  if (wantsPicture || wantsAudio || wantsSentenceAudio) {
+    const [picRes, audRes, sentAudRes] = await Promise.all([
       wantsPicture && payload.pictureSrc
         ? uploadPictureToAnki(payload.pictureSrc, clientOpts)
         : Promise.resolve<AnkiMediaUploadResult>({ tag: '' }),
@@ -1641,6 +1863,9 @@ export async function mineEntryToAnki(
             payload.audioSrc
           )
         : Promise.resolve<AnkiMediaUploadResult>({ tag: '' }),
+      wantsSentenceAudio
+        ? uploadSentenceAudioToAnki(clippedSentence, clientOpts)
+        : Promise.resolve<AnkiMediaUploadResult>({ tag: '' }),
     ]);
 
     pictureTag = picRes.tag;
@@ -1650,11 +1875,16 @@ export async function mineEntryToAnki(
     audioTag = audRes.tag;
     audioFilename = audRes.filename;
     if (audRes.warning) warnings.push(audRes.warning);
+
+    sentenceAudioTag = sentAudRes.tag;
+    sentenceAudioFilename = sentAudRes.filename;
+    if (sentAudRes.warning) warnings.push(sentAudRes.warning);
   }
 
   const fields = renderAnkiNoteFields(config, payload, {
     pictureTag,
     audioTag,
+    sentenceAudioTag,
   });
 
   ankiLog('addNote', {
@@ -1665,6 +1895,7 @@ export async function mineEntryToAnki(
       Object.entries(fields).map(([k, v]) => [k, v.length > 110 ? `${v.slice(0, 110)}…` : v])
     ),
     audioStored: audioFilename ?? null,
+    sentenceAudioStored: sentenceAudioFilename ?? null,
     pictureStored: pictureFilename ?? null,
     warnings,
   });
@@ -1703,5 +1934,6 @@ export async function mineEntryToAnki(
     warnings,
     pictureFilename,
     audioFilename,
+    sentenceAudioFilename,
   };
 }

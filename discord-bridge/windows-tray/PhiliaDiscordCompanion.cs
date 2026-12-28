@@ -16,8 +16,8 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("Philia Reader Discord Companion")]
 [assembly: AssemblyDescription("Local tray bridge for Philia Reader Discord Rich Presence (no user token).")]
 [assembly: AssemblyProduct("Philia Tracker")]
-[assembly: AssemblyVersion("1.0.3.0")]
-[assembly: AssemblyFileVersion("1.0.3.0")]
+[assembly: AssemblyVersion("1.0.4.0")]
+[assembly: AssemblyFileVersion("1.0.4.0")]
 
 namespace PhiliaDiscordCompanion
 {
@@ -25,7 +25,7 @@ namespace PhiliaDiscordCompanion
     {
         public const string AppId = "philia-companion";
         public const int ProtocolVersion = 1;
-        public const string Version = "1.0.3";
+        public const string Version = "1.0.4";
         public const string TrackerClientId = "1577000048607105204";
         public const string ReaderClientId = "1586982843488141324";
         public const string TrackerLogoUrl = "https://philiatracker.my.id/philia-tracker-logo.png";
@@ -339,6 +339,106 @@ namespace PhiliaDiscordCompanion
                 }
             }
             return false;
+        }
+
+        private static string ComputeMd5Hex(byte[] bytes)
+        {
+            using (var md5 = System.Security.Cryptography.MD5.Create())
+            {
+                byte[] hash = md5.ComputeHash(bytes);
+                var sb = new StringBuilder(32);
+                foreach (byte b in hash) sb.Append(b.ToString("x2"));
+                return sb.ToString();
+            }
+        }
+
+        private static Dictionary<string, string> ParseQueryString(string rawTarget)
+        {
+            var dict = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            int qIdx = rawTarget.IndexOf('?');
+            if (qIdx < 0 || qIdx + 1 >= rawTarget.Length) return dict;
+            string qs = rawTarget.Substring(qIdx + 1);
+            foreach (string part in qs.Split('&'))
+            {
+                if (string.IsNullOrEmpty(part)) continue;
+                int eq = part.IndexOf('=');
+                if (eq < 0) dict[Uri.UnescapeDataString(part.Replace('+', ' '))] = "";
+                else
+                {
+                    string k = Uri.UnescapeDataString(part.Substring(0, eq).Replace('+', ' '));
+                    string v = Uri.UnescapeDataString(part.Substring(eq + 1).Replace('+', ' '));
+                    dict[k] = v;
+                }
+            }
+            return dict;
+        }
+
+        private Dictionary<string, object> FetchAudioPayload(string rawTarget)
+        {
+            var qs = ParseQueryString(rawTarget);
+            string mode = qs.ContainsKey("mode") ? qs["mode"].Trim().ToLowerInvariant() : "word";
+            string kanji = qs.ContainsKey("kanji") ? qs["kanji"].Trim() : "";
+            string kana = qs.ContainsKey("kana") ? qs["kana"].Trim() : kanji;
+            string text = qs.ContainsKey("text") ? qs["text"].Trim() : (string.IsNullOrEmpty(kana) ? kanji : kana);
+            if (text.Length > 200) text = text.Substring(0, 200);
+
+            var candidates = new List<Tuple<string, string, bool>>();
+            if (mode == "sentence")
+            {
+                if (string.IsNullOrEmpty(text)) return new Dictionary<string, object> { { "ok", false }, { "error", "Teks kalimat kosong" } };
+                string qt = Uri.EscapeDataString(text);
+                candidates.Add(Tuple.Create("google-tts", "https://translate.google.com/translate_tts?ie=UTF-8&tl=ja&client=tw-ob&q=" + qt, false));
+                candidates.Add(Tuple.Create("philia-tts", "https://audio.philiaspace.my.id/audio?text=" + qt + "&speed=1.0", false));
+            }
+            else
+            {
+                if (string.IsNullOrEmpty(kanji) && string.IsNullOrEmpty(kana)) return new Dictionary<string, object> { { "ok", false }, { "error", "Kata kosong" } };
+                string qk = Uri.EscapeDataString(string.IsNullOrEmpty(kanji) ? kana : kanji);
+                string qr = Uri.EscapeDataString(string.IsNullOrEmpty(kana) ? kanji : kana);
+                candidates.Add(Tuple.Create("jpod101", "https://assets.languagepod101.com/dictionary/japanese/audiomp3.php?kanji=" + qk + "&kana=" + qr, true));
+                candidates.Add(Tuple.Create("google-tts", "https://translate.google.com/translate_tts?ie=UTF-8&tl=ja&client=tw-ob&q=" + qr, false));
+            }
+
+            try { ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072; } catch { }
+            string lastErr = "Audio tidak tersedia";
+            foreach (var c in candidates)
+            {
+                try
+                {
+                    var req = (HttpWebRequest)WebRequest.Create(c.Item2);
+                    req.Timeout = 6000;
+                    req.ReadWriteTimeout = 6000;
+                    req.AllowAutoRedirect = true;
+                    req.UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36";
+                    using (var resp = (HttpWebResponse)req.GetResponse())
+                    using (var rs = resp.GetResponseStream())
+                    using (var ms = new MemoryStream())
+                    {
+                        if (rs == null) continue;
+                        rs.CopyTo(ms);
+                        byte[] bytes = ms.ToArray();
+                        if (bytes.Length < 256 || bytes.Length > 4000000) { lastErr = c.Item1 + ": invalid size"; continue; }
+                        if (bytes[0] == (byte)'<' || bytes[0] == (byte)'{') { lastErr = c.Item1 + ": markup response"; continue; }
+                        string md5 = ComputeMd5Hex(bytes);
+                        if (c.Item3 && (bytes.Length == 52288 || md5 == "7e2c2f954ef6051373ba916f000168dc"))
+                        {
+                            lastErr = "jpod101: placeholder skipped";
+                            continue;
+                        }
+                        return new Dictionary<string, object>
+                        {
+                            { "ok", true },
+                            { "source", c.Item1 },
+                            { "mimeType", "audio/mpeg" },
+                            { "byteLength", bytes.Length },
+                            { "md5", md5 },
+                            { "data", Convert.ToBase64String(bytes) }
+                        };
+                    }
+                }
+                catch (Exception ex) { lastErr = c.Item1 + ": " + ex.Message; }
+            }
+            return new Dictionary<string, object> { { "ok", false }, { "error", lastErr } };
         }
 
         private void RaiseStatusChanged()
@@ -852,6 +952,14 @@ namespace PhiliaDiscordCompanion
                         if (method == "GET" && (path == "/v1/health" || path == "/health"))
                         {
                             WriteJson(stream, 200, "OK", origin, BuildHealthPayload(true));
+                            return;
+                        }
+
+                        if (method == "GET" && (path == "/v1/audio" || path == "/audio"))
+                        {
+                            var audRes = FetchAudioPayload(rawTarget);
+                            bool okAud = audRes.ContainsKey("ok") && audRes["ok"] is bool && (bool)audRes["ok"];
+                            WriteJson(stream, okAud ? 200 : 404, okAud ? "OK" : "Not Found", origin, audRes);
                             return;
                         }
 

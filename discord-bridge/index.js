@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import http from 'node:http';
+import crypto from 'node:crypto';
 import { WebSocketServer } from 'ws';
 import { Client } from '@xhayper/discord-rpc';
 
@@ -57,7 +58,53 @@ function isModeLogoUrl(url) {
 }
 
 const PROTOCOL_VERSION = 1;
-const COMPANION_VERSION = '1.0.3';
+const COMPANION_VERSION = '1.0.4';
+const JPOD101_PLACEHOLDER_MD5 = '7e2c2f954ef6051373ba916f000168dc';
+const JPOD101_PLACEHOLDER_SIZE = 52288;
+
+async function fetchAudioPayload({ mode = 'word', kanji = '', kana = '', text = '' }) {
+  const cleanMode = mode === 'sentence' ? 'sentence' : 'word';
+  const cleanKanji = String(kanji || '').trim();
+  const cleanKana = String(kana || cleanKanji).trim();
+  const cleanText = String(text || cleanKana || cleanKanji).trim().slice(0, 200);
+  const candidates = [];
+  if (cleanMode === 'sentence') {
+    if (!cleanText) return { ok: false, error: 'Teks kalimat kosong' };
+    const qt = encodeURIComponent(cleanText);
+    candidates.push(['google-tts', `https://translate.google.com/translate_tts?ie=UTF-8&tl=ja&client=tw-ob&q=${qt}`, false]);
+    candidates.push(['philia-tts', `https://audio.philiaspace.my.id/audio?text=${qt}&speed=1.0`, false]);
+  } else {
+    if (!cleanKanji && !cleanKana) return { ok: false, error: 'Kata kosong' };
+    const qk = encodeURIComponent(cleanKanji || cleanKana);
+    const qr = encodeURIComponent(cleanKana || cleanKanji);
+    candidates.push(['jpod101', `https://assets.languagepod101.com/dictionary/japanese/audiomp3.php?kanji=${qk}&kana=${qr}`, true]);
+    candidates.push(['google-tts', `https://translate.google.com/translate_tts?ie=UTF-8&tl=ja&client=tw-ob&q=${qr}`, false]);
+  }
+  let lastErr = 'Audio tidak tersedia';
+  for (const [source, url, rejectJpod] of candidates) {
+    try {
+      const resp = await fetch(url, {
+        headers: { 'User-Agent': 'Mozilla/5.0' },
+        signal: AbortSignal.timeout(6000),
+      });
+      if (!resp.ok) { lastErr = `${source}: HTTP ${resp.status}`; continue; }
+      const buf = Buffer.from(await resp.arrayBuffer());
+      if (buf.length < 256 || buf.length > 4000000 || buf[0] === 0x3c || buf[0] === 0x7b) {
+        lastErr = `${source}: invalid (${buf.length} B)`;
+        continue;
+      }
+      const md5 = crypto.createHash('md5').update(buf).digest('hex').toLowerCase();
+      if (rejectJpod && (buf.length === JPOD101_PLACEHOLDER_SIZE || md5 === JPOD101_PLACEHOLDER_MD5)) {
+        lastErr = 'jpod101: placeholder skipped';
+        continue;
+      }
+      return { ok: true, source, mimeType: 'audio/mpeg', byteLength: buf.length, md5, data: buf.toString('base64') };
+    } catch (err) {
+      lastErr = `${source}: ${err?.message || err}`;
+    }
+  }
+  return { ok: false, error: lastErr };
+}
 const RPC_RETRY_MS = 15000;
 const STALE_ACTIVITY_MS = 300000;
 const WATCHDOG_INTERVAL_MS = 15000;
@@ -569,6 +616,18 @@ const server = http.createServer(async (req, res) => {
 
   if (req.method === 'GET' && (cleanPath === '/v1/health' || cleanPath === '/health')) {
     sendJson(req, res, 200, buildHealthPayload());
+    return;
+  }
+
+  if (req.method === 'GET' && (cleanPath === '/v1/audio' || cleanPath === '/audio')) {
+    const u = new URL(req.url || '/', `http://${BRIDGE_HOST}:${activePort}`);
+    const aud = await fetchAudioPayload({
+      mode: u.searchParams.get('mode') || 'word',
+      kanji: u.searchParams.get('kanji') || '',
+      kana: u.searchParams.get('kana') || '',
+      text: u.searchParams.get('text') || '',
+    });
+    sendJson(req, res, aud.ok ? 200 : 404, aud);
     return;
   }
 

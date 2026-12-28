@@ -6,7 +6,6 @@ import {
   Copy,
   Loader2,
   PlugZap,
-  Sparkles,
   Trash2,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -197,17 +196,20 @@ export const ReaderAnkiPanel: React.FC<ReaderAnkiPanelProps> = ({
       });
       if (res.ok && res.filename) {
         setTransport(res.transport ?? getLastAnkiTransport());
+        const detail = res.verified
+          ? `Audio MP3 terverifikasi (${res.bytes} B)`
+          : `Audio MP3 tersimpan (${res.bytes} B)`;
         setStatusMsg({
           kind: 'ok',
-          text: `storeMediaFile PNG berhasil (${res.bytes} B): ${res.filename}`,
+          text: detail,
         });
-        toast.success(`Media PNG tersimpan: ${res.filename}`);
+        toast.success(detail);
       } else {
         setStatusMsg({
           kind: 'err',
-          text: `Tes Media gagal: ${res.error || 'Respons kosong'}`,
+          text: `Tes media gagal: ${res.error || 'Respons kosong'}`,
         });
-        toast.error(`Tes Media gagal: ${res.error || 'Respons kosong'}`);
+        toast.error(`Tes media gagal`);
       }
     } finally {
       setTestingMedia(false);
@@ -296,13 +298,13 @@ export const ReaderAnkiPanel: React.FC<ReaderAnkiPanelProps> = ({
   return (
     <div className="space-y-4">
       {/* Enable toggle */}
-      <div className="p-3 rounded-xl border border-sky-400/25 bg-sky-500/10 flex items-center justify-between gap-3">
+      <div className="p-3 rounded-xl border border-current/12 bg-white/[0.03] flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <div className={`text-xs font-extrabold ${themeStyle.accentText}`}>
+          <div className="text-xs font-semibold">
             Integrasi AnkiConnect
           </div>
-          <p className={`text-[10.5px] leading-snug ${themeStyle.mutedText}`}>
-            Tambang kartu + gambar/GIF + audio langsung dari popup Jitendex.
+          <p className={`text-[11px] leading-snug ${themeStyle.mutedText}`}>
+            Kirim kosakata &amp; media ke Anki
           </p>
         </div>
         <button
@@ -312,8 +314,8 @@ export const ReaderAnkiPanel: React.FC<ReaderAnkiPanelProps> = ({
           onClick={() => update({ enabled: !config.enabled })}
           className={`relative w-10 h-6 rounded-full border transition shrink-0 cursor-pointer ${
             config.enabled
-              ? 'bg-sky-500 border-sky-400'
-              : 'bg-current/15 border-current/20'
+              ? 'bg-white/25 border-white/30'
+              : 'bg-current/12 border-current/15'
           }`}
         >
           <span
@@ -356,11 +358,8 @@ export const ReaderAnkiPanel: React.FC<ReaderAnkiPanelProps> = ({
             value={config.url}
             onChange={(e) => update({ url: e.target.value })}
             placeholder={DEFAULT_ANKI_CONNECT_URL}
-            className="w-full rounded-xl border border-current/15 bg-black/15 px-3 py-2 text-xs font-mono focus:outline-none focus:border-sky-400"
+            className="w-full rounded-xl border border-current/15 bg-black/15 px-3 py-2 text-xs font-mono focus:outline-none focus:border-white/35"
           />
-          <p className={`text-[10px] leading-snug ${themeStyle.mutedText}`}>
-            Biarkan API Key kosong kecuali Anda memasang password di AnkiConnect.
-          </p>
         </div>
 
         <div className="flex items-center gap-2">
@@ -368,7 +367,7 @@ export const ReaderAnkiPanel: React.FC<ReaderAnkiPanelProps> = ({
             type="button"
             disabled={testing}
             onClick={() => void handleTestConnection()}
-            className="flex-1 py-2 px-3 rounded-xl bg-sky-500 hover:bg-sky-400 disabled:opacity-60 text-slate-950 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer transition"
+            className="flex-1 py-2 px-3 rounded-xl bg-zinc-100 hover:bg-white disabled:opacity-60 text-zinc-950 text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition"
           >
             {testing ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -526,16 +525,92 @@ export const ReaderAnkiPanel: React.FC<ReaderAnkiPanelProps> = ({
           </button>
         </div>
 
+        {config.cachedFields.length > 0 && (
+          <div className="grid grid-cols-2 gap-2 pt-0.5">
+            <label className="block space-y-1">
+              <span className={`block text-[10.5px] font-medium ${themeStyle.mutedText}`}>
+                Field Audio Kata
+              </span>
+              <select
+                value={
+                  config.cachedFields.find((f) =>
+                    (config.fieldMappings[f] ?? '').includes('{audio}')
+                  ) ?? ''
+                }
+                onChange={(e) => {
+                  const chosen = e.target.value;
+                  const nextMap = { ...config.fieldMappings };
+                  for (const f of config.cachedFields) {
+                    if ((nextMap[f] ?? '').includes('{audio}')) {
+                      nextMap[f] = nextMap[f].split('{audio}').join('').trim();
+                    }
+                  }
+                  if (chosen) nextMap[chosen] = '{audio}';
+                  update({ fieldMappings: nextMap });
+                }}
+                className="w-full rounded-lg border border-current/15 bg-black/25 px-2 py-1.5 text-[11px] font-medium focus:outline-none focus:border-white/35"
+              >
+                <option value="" className="bg-zinc-900 text-zinc-100">
+                  Tidak diisi
+                </option>
+                {config.cachedFields.map((f) => (
+                  <option key={f} value={f} className="bg-zinc-900 text-zinc-100">
+                    {f}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block space-y-1">
+              <span className={`block text-[10.5px] font-medium ${themeStyle.mutedText}`}>
+                Field Audio Kalimat
+              </span>
+              <select
+                value={
+                  config.cachedFields.find((f) =>
+                    (config.fieldMappings[f] ?? '').includes('{sentence-audio}')
+                  ) ?? ''
+                }
+                onChange={(e) => {
+                  const chosen = e.target.value;
+                  const nextMap = { ...config.fieldMappings };
+                  for (const f of config.cachedFields) {
+                    if ((nextMap[f] ?? '').includes('{sentence-audio}')) {
+                      nextMap[f] = nextMap[f].split('{sentence-audio}').join('').trim();
+                    }
+                  }
+                  if (chosen) nextMap[chosen] = '{sentence-audio}';
+                  update({ fieldMappings: nextMap });
+                }}
+                className="w-full rounded-lg border border-current/15 bg-black/25 px-2 py-1.5 text-[11px] font-medium focus:outline-none focus:border-white/35"
+              >
+                <option value="" className="bg-zinc-900 text-zinc-100">
+                  Tidak diisi
+                </option>
+                {config.cachedFields.map((f) => (
+                  <option key={f} value={f} className="bg-zinc-900 text-zinc-100">
+                    {f}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        )}
+
         <div className="flex flex-wrap gap-1.5 pt-0.5">
           {[
             {
               key: 'includeAudio' as const,
-              label: 'Audio {audio}',
+              label: 'Audio Kata',
               checked: config.includeAudio,
             },
             {
+              key: 'includeSentenceAudio' as const,
+              label: 'Audio Kalimat',
+              checked: config.includeSentenceAudio ?? true,
+            },
+            {
               key: 'includePicture' as const,
-              label: 'Gambar/GIF {picture}',
+              label: 'Gambar/GIF',
               checked: config.includePicture,
             },
           ].map((opt) => (
@@ -543,9 +618,9 @@ export const ReaderAnkiPanel: React.FC<ReaderAnkiPanelProps> = ({
               key={opt.key}
               type="button"
               onClick={() => update({ [opt.key]: !opt.checked })}
-              className={`px-2.5 py-1.5 rounded-lg border text-[10.5px] font-bold transition cursor-pointer ${
+              className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-medium transition cursor-pointer ${
                 opt.checked
-                  ? 'bg-sky-500/20 border-sky-400/45 text-sky-300'
+                  ? 'bg-white/[0.12] border-white/[0.2] text-white'
                   : themeStyle.subtleBtn
               }`}
             >
@@ -559,16 +634,15 @@ export const ReaderAnkiPanel: React.FC<ReaderAnkiPanelProps> = ({
       {/* Dynamic Field Mapping */}
       <div className="space-y-2.5 pt-2 border-t border-current/10">
         <div className="flex items-center justify-between gap-2">
-          <span className={`text-[11px] font-extrabold ${themeStyle.accentText}`}>
-            Dynamic Field Mapping
+          <span className="text-[11px] font-semibold">
+            Field Mapping
           </span>
           <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={handleAutoMap}
-              className="px-2 py-1 rounded-lg bg-sky-500/20 border border-sky-400/40 text-sky-300 text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer hover:bg-sky-500/30"
+              className={`px-2.5 py-1 rounded-lg border text-[10.5px] font-medium inline-flex items-center gap-1 cursor-pointer ${themeStyle.subtleBtn}`}
             >
-              <Sparkles className="w-3 h-3" />
               <span>Auto-Map</span>
             </button>
             <button
@@ -686,7 +760,7 @@ export const ReaderAnkiPanel: React.FC<ReaderAnkiPanelProps> = ({
                 type="password"
                 value={config.apiKey}
                 onChange={(e) => update({ apiKey: e.target.value })}
-                placeholder="Kosongkan kecuali memasang password di AnkiConnect"
+                placeholder="API Key (opsional)"
                 autoComplete="off"
                 className="w-full rounded-lg border border-current/15 bg-black/25 px-2.5 py-1.5 text-xs focus:outline-none focus:border-sky-400"
               />
