@@ -1,0 +1,8 @@
+{
+  "package": "philia_tracker_addon",
+  "name": "Philia Tracker",
+  "mod": 1798439000,
+  "min_point_version": 231000,
+  "human_version": "1.0.0",
+  "changelog": "Rilis perdana: sinkronisasi review harian, kartu baru, durasi belajar, dan streak Anki ke Philia Tracker via Personal Sync Token, lengkap dengan Auto-Update SHA-256 langsung dari dalam Anki."
+}

@@ -40,6 +40,11 @@ jobs:
             echo "VITE_BASE_PATH=/${{ github.event.repository.name }}/" >> "$GITHUB_ENV"
           fi
 
+      - name: Build Anki Add-on & Update Manifest
+        run: npm run build:anki-addon
+        env:
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+
       - name: Build
         run: npm run build
         env:

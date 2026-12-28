@@ -1,0 +1,7 @@
+{
+  "version": "1.0.0",
+  "sha256": "7915c7379942e1aaf3998e9b6a3a3592f368deac026786f2095518be3e00f873",
+  "download_url": "https://philiatracker.my.id/anki-addon/philia-tracker.ankiaddon",
+  "changelog": "Rilis perdana: sinkronisasi review harian, kartu baru, durasi belajar, dan streak Anki ke Philia Tracker via Personal Sync Token, lengkap dengan Auto-Update SHA-256 langsung dari dalam Anki.",
+  "updated_at": "2026-12-28T06:27:01.655Z"
+}

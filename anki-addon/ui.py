@@ -1,0 +1,337 @@
+"""Antarmuka menu & dialog Qt (kompatibel Qt6 & Qt5) untuk Philia Tracker Anki Add-on."""
+
+from __future__ import annotations
+
+import datetime
+from typing import Any, Callable, Dict
+
+from aqt import mw
+from aqt.qt import (
+    QAction,
+    QCheckBox,
+    QDialog,
+    QFormLayout,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QMenu,
+    QMessageBox,
+    QPushButton,
+    QSpinBox,
+    QVBoxLayout,
+)
+from aqt.utils import tooltip
+
+from . import sync, updater
+
+ADDON_KEY = __name__.split(".")[0]
+
+_submenu: QMenu | None = None
+_status_action: QAction | None = None
+
+
+def _q_echo_mode(show: bool) -> Any:
+    echo_enum = getattr(QLineEdit, "EchoMode", None)
+    if echo_enum is not None:
+        return echo_enum.Normal if show else echo_enum.Password
+    return QLineEdit.Normal if show else QLineEdit.Password
+
+
+def _q_dialog_accepted() -> int:
+    code_enum = getattr(QDialog, "DialogCode", None)
+    if code_enum is not None:
+        return int(code_enum.Accepted)
+    return int(QDialog.Accepted)
+
+
+def load_config() -> Dict[str, Any]:
+    defaults: Dict[str, Any] = {
+        "api_url": sync.DEFAULT_API_URL,
+        "api_key": "",
+        "update_manifest_url": updater.DEFAULT_UPDATE_MANIFEST_URL,
+        "sync_token": "",
+        "auto_sync": True,
+        "auto_check_update": True,
+        "sync_interval_minutes": 15,
+        "sync_days_back": 7,
+        "deck_filter": "",
+        "last_sync_at": "",
+        "last_sync_summary": "",
+    }
+    raw = mw.addonManager.getConfig(ADDON_KEY)
+    if isinstance(raw, dict):
+        defaults.update(raw)
+    return defaults
+
+
+def save_config(cfg: Dict[str, Any]) -> None:
+    mw.addonManager.writeConfig(ADDON_KEY, cfg)
+    refresh_status_label(cfg)
+
+
+def refresh_status_label(cfg: Dict[str, Any] | None = None) -> None:
+    if _status_action is None:
+        return
+    c = cfg if cfg is not None else load_config()
+    ver = updater.get_local_version()
+    last_at = str(c.get("last_sync_at") or "").strip()
+    if last_at:
+        _status_action.setText(f"v{ver} · Sync terakhir: {last_at}")
+    else:
+        _status_action.setText(f"v{ver} · Belum pernah sync")
+
+
+def run_sync(manual: bool) -> None:
+    if not getattr(mw, "col", None):
+        if manual:
+            tooltip("Buka profil Anki terlebih dahulu.")
+        return
+    cfg = load_config()
+
+    def _on_done(ok: bool, message: str, _data: Any) -> None:
+        def _apply_main() -> None:
+            if ok:
+                now_str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
+                latest = load_config()
+                latest["last_sync_at"] = now_str
+                latest["last_sync_summary"] = message
+                save_config(latest)
+                if manual:
+                    tooltip(f"Philia Tracker: Sync berhasil ({message})")
+            else:
+                if manual:
+                    QMessageBox.warning(mw, "Philia Tracker — Sync Gagal", message)
+
+        mw.taskman.run_on_main(_apply_main)
+
+    sync.trigger_sync(mw.col, cfg, manual=manual, on_done=_on_done)
+
+
+def prompt_update_dialog(local_ver: str, remote_ver: str, manifest: Dict[str, Any]) -> None:
+    changelog = str(manifest.get("changelog") or "Pembaruan performa dan perbaikan bug.").strip()
+    dlg = QDialog(mw)
+    dlg.setWindowTitle("Update Tersedia — Philia Tracker")
+    dlg.setMinimumWidth(420)
+
+    layout = QVBoxLayout(dlg)
+    title = QLabel(f"<b>Versi baru Philia Tracker Add-on tersedia: v{remote_ver}</b>")
+    title.setWordWrap(True)
+    layout.addWidget(title)
+
+    sub = QLabel(f"Versi terpasang saat ini: v{local_ver}")
+    layout.addWidget(sub)
+
+    notes = QLabel(f"<b>Catatan perubahan:</b><br>{changelog}")
+    notes.setWordWrap(True)
+    layout.addWidget(notes)
+
+    status_lbl = QLabel("")
+    status_lbl.setWordWrap(True)
+    layout.addWidget(status_lbl)
+
+    btn_row = QHBoxLayout()
+    btn_later = QPushButton("Nanti")
+    btn_now = QPushButton("Update Sekarang")
+    btn_now.setDefault(True)
+    btn_row.addStretch(1)
+    btn_row.addWidget(btn_later)
+    btn_row.addWidget(btn_now)
+    layout.addLayout(btn_row)
+
+    btn_later.clicked.connect(dlg.reject)
+
+    def _start_update() -> None:
+        btn_now.setEnabled(False)
+        btn_later.setEnabled(False)
+        btn_now.setText("Mengunduh…")
+        status_lbl.setText("Mengunduh & memverifikasi integritas SHA-256…")
+
+        def _on_ok(installed_ver: str) -> None:
+            def _ui() -> None:
+                dlg.accept()
+                QMessageBox.information(
+                    mw,
+                    "Philia Tracker — Update Berhasil",
+                    f"Philia Tracker Add-on berhasil diupdate ke v{installed_ver}. "
+                    "Silakan restart Anki untuk menerapkan pembaruan.",
+                )
+
+            mw.taskman.run_on_main(_ui)
+
+        def _on_err(err_msg: str) -> None:
+            def _ui() -> None:
+                btn_now.setEnabled(True)
+                btn_later.setEnabled(True)
+                btn_now.setText("Update Sekarang")
+                status_lbl.setText(f"Gagal update: {err_msg}")
+                QMessageBox.warning(
+                    mw,
+                    "Philia Tracker — Update Gagal",
+                    f"Update dibatalkan dan add-on tetap aman:\n\n{err_msg}",
+                )
+
+            mw.taskman.run_on_main(_ui)
+
+        updater.apply_update_async(manifest, _on_ok, _on_err)
+
+    btn_now.clicked.connect(_start_update)
+    dlg.exec() if hasattr(dlg, "exec") else dlg.exec_()
+
+
+def check_for_updates(manual: bool = False) -> None:
+    cfg = load_config()
+    if not manual and not bool(cfg.get("auto_check_update", True)):
+        return
+    manifest_url = str(cfg.get("update_manifest_url") or updater.DEFAULT_UPDATE_MANIFEST_URL).strip()
+
+    def _on_available(local_ver: str, remote_ver: str, manifest: Dict[str, Any]) -> None:
+        mw.taskman.run_on_main(lambda: prompt_update_dialog(local_ver, remote_ver, manifest))
+
+    def _on_up_to_date(local_ver: str) -> None:
+        mw.taskman.run_on_main(
+            lambda: QMessageBox.information(
+                mw,
+                "Philia Tracker — Sudah Terbaru",
+                f"Philia Tracker Add-on sudah versi terbaru (v{local_ver}).",
+            )
+        )
+
+    def _on_error(err_msg: str) -> None:
+        mw.taskman.run_on_main(
+            lambda: QMessageBox.warning(
+                mw,
+                "Philia Tracker — Cek Update Gagal",
+                f"Tidak dapat memeriksa pembaruan:\n\n{err_msg}",
+            )
+        )
+
+    updater.check_for_update_async(
+        manifest_url=manifest_url,
+        manual=manual,
+        on_update_available=_on_available,
+        on_up_to_date=_on_up_to_date,
+        on_error=_on_error,
+    )
+
+
+def open_settings_dialog() -> None:
+    cfg = load_config()
+    dlg = QDialog(mw)
+    dlg.setWindowTitle("Pengaturan Philia Tracker Add-on")
+    dlg.setMinimumWidth(460)
+
+    root = QVBoxLayout(dlg)
+    ver = updater.get_local_version()
+    header = QLabel(
+        f"<b>Philia Tracker Add-on v{ver}</b><br>"
+        f"Sync terakhir: {cfg.get('last_sync_at') or 'Belum pernah'}"
+        + (f" ({cfg.get('last_sync_summary')})" if cfg.get("last_sync_summary") else "")
+    )
+    header.setWordWrap(True)
+    root.addWidget(header)
+
+    form = QFormLayout()
+
+    token_row = QHBoxLayout()
+    token_edit = QLineEdit(str(cfg.get("sync_token") or ""))
+    token_edit.setPlaceholderText("Tempel Personal Sync Token dari philiatracker.my.id")
+    token_edit.setEchoMode(_q_echo_mode(False))
+    toggle_btn = QPushButton("Lihat")
+    toggle_btn.setCheckable(True)
+    toggle_btn.toggled.connect(
+        lambda checked: (
+            token_edit.setEchoMode(_q_echo_mode(checked)),
+            toggle_btn.setText("Tutup" if checked else "Lihat"),
+        )
+    )
+    token_row.addWidget(token_edit, 1)
+    token_row.addWidget(toggle_btn)
+    form.addRow("Sync Token:", token_row)
+
+    deck_edit = QLineEdit(str(cfg.get("deck_filter") or ""))
+    deck_edit.setPlaceholderText("Kosong = semua deck (pisahkan koma)")
+    form.addRow("Filter Deck:", deck_edit)
+
+    api_edit = QLineEdit(str(cfg.get("api_url") or sync.DEFAULT_API_URL))
+    form.addRow("API URL:", api_edit)
+
+    auto_sync_cb = QCheckBox("Sync otomatis saat selesai review / Anki sync")
+    auto_sync_cb.setChecked(bool(cfg.get("auto_sync", True)))
+    form.addRow("", auto_sync_cb)
+
+    interval_spin = QSpinBox()
+    interval_spin.setRange(1, 180)
+    interval_spin.setSuffix(" menit")
+    interval_spin.setValue(max(1, int(cfg.get("sync_interval_minutes") or 15)))
+    form.addRow("Jeda Auto-Sync:", interval_spin)
+
+    days_spin = QSpinBox()
+    days_spin.setRange(1, 31)
+    days_spin.setSuffix(" hari")
+    days_spin.setValue(max(1, min(31, int(cfg.get("sync_days_back") or 7))))
+    form.addRow("Rentang Sync:", days_spin)
+
+    auto_upd_cb = QCheckBox("Cek update otomatis saat Anki dibuka")
+    auto_upd_cb.setChecked(bool(cfg.get("auto_check_update", True)))
+    form.addRow("", auto_upd_cb)
+
+    root.addLayout(form)
+
+    btns = QHBoxLayout()
+    btn_save_sync = QPushButton("Simpan & Sync Sekarang")
+    btn_save = QPushButton("Simpan")
+    btn_cancel = QPushButton("Batal")
+    btns.addStretch(1)
+    btns.addWidget(btn_cancel)
+    btns.addWidget(btn_save)
+    btns.addWidget(btn_save_sync)
+    root.addLayout(btns)
+
+    def _persist() -> None:
+        latest = load_config()
+        latest["sync_token"] = token_edit.text().strip()
+        latest["deck_filter"] = deck_edit.text().strip()
+        latest["api_url"] = api_edit.text().strip() or sync.DEFAULT_API_URL
+        latest["auto_sync"] = auto_sync_cb.isChecked()
+        latest["sync_interval_minutes"] = interval_spin.value()
+        latest["sync_days_back"] = days_spin.value()
+        latest["auto_check_update"] = auto_upd_cb.isChecked()
+        save_config(latest)
+
+    btn_cancel.clicked.connect(dlg.reject)
+    btn_save.clicked.connect(lambda: (_persist(), dlg.accept()))
+    btn_save_sync.clicked.connect(lambda: (_persist(), dlg.accept(), run_sync(manual=True)))
+
+    res = dlg.exec() if hasattr(dlg, "exec") else dlg.exec_()
+    _ = (res == _q_dialog_accepted())
+
+
+def install_menu() -> None:
+    global _submenu, _status_action
+    if _submenu is not None:
+        refresh_status_label()
+        return
+
+    menu = QMenu("Philia Tracker", mw)
+    _submenu = menu
+
+    act_settings = QAction("Pengaturan & Token…", mw)
+    act_settings.triggered.connect(open_settings_dialog)
+    menu.addAction(act_settings)
+
+    act_sync = QAction("Sync Sekarang", mw)
+    act_sync.triggered.connect(lambda: run_sync(manual=True))
+    menu.addAction(act_sync)
+
+    act_update = QAction("Cek Update Add-on", mw)
+    act_update.triggered.connect(lambda: check_for_updates(manual=True))
+    menu.addAction(act_update)
+
+    menu.addSeparator()
+    status_act = QAction("", mw)
+    status_act.setEnabled(False)
+    _status_action = status_act
+    menu.addAction(status_act)
+    refresh_status_label()
+
+    mw.form.menuTools.addMenu(menu)

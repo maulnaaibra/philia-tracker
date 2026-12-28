@@ -1,0 +1,13 @@
+{
+  "api_url": "https://api.philiatracker.my.id",
+  "api_key": "",
+  "update_manifest_url": "https://philiatracker.my.id/anki-addon/latest.json",
+  "sync_token": "",
+  "auto_sync": true,
+  "auto_check_update": true,
+  "sync_interval_minutes": 15,
+  "sync_days_back": 7,
+  "deck_filter": "",
+  "last_sync_at": "",
+  "last_sync_summary": ""
+}

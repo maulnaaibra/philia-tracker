@@ -1841,5 +1841,127 @@ CREATE POLICY "Rpc covers update own folder" ON storage.objects AS PERMISSIVE FO
 DROP POLICY IF EXISTS "Rpc covers delete own folder" ON storage.objects;
 CREATE POLICY "Rpc covers delete own folder" ON storage.objects AS PERMISSIVE FOR DELETE TO authenticated USING (((bucket_id = 'rpc-covers'::text) AND ((storage.foldername(name))[1] = (( SELECT auth.uid() AS uid))::text)));
 
+CREATE OR REPLACE FUNCTION public.anki_addon_sync(
+  p_token text,
+  p_days jsonb,
+  p_streak integer DEFAULT 0
+)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'extensions'
+AS $function$
+declare
+  v_dev public.tracker_devices;
+  v_hash text;
+  v_item jsonb;
+  v_date date;
+  v_reviews integer;
+  v_cards integer;
+  v_duration integer;
+  v_deck text;
+  v_title text;
+  v_notes text;
+  v_existing_id uuid;
+  v_synced integer := 0;
+  v_idx integer := 0;
+  v_streak integer := greatest(0, least(36500, coalesce(p_streak, 0)));
+  v_user_name text;
+begin
+  if char_length(coalesce(btrim(p_token), '')) < 16 then
+    return jsonb_build_object('ok', false, 'error', 'invalid_token');
+  end if;
+
+  v_hash := encode(extensions.digest(btrim(p_token), 'sha256'), 'hex');
+  select * into v_dev from public.tracker_devices where token_hash = v_hash limit 1;
+  if v_dev.id is null then
+    return jsonb_build_object('ok', false, 'error', 'invalid_token');
+  end if;
+
+  update public.tracker_devices set last_seen_at = now() where id = v_dev.id;
+
+  if jsonb_typeof(coalesce(p_days, '[]'::jsonb)) <> 'array' then
+    return jsonb_build_object('ok', false, 'error', 'invalid_days');
+  end if;
+
+  for v_item in select value from jsonb_array_elements(coalesce(p_days, '[]'::jsonb)) loop
+    v_idx := v_idx + 1;
+    exit when v_idx > 31;
+
+    begin
+      v_date := nullif(btrim(coalesce(v_item->>'logged_date', '')), '')::date;
+    exception when others then
+      continue;
+    end;
+    if v_date is null or v_date > (current_date + 2) or v_date < (current_date - 366) then
+      continue;
+    end if;
+
+    v_reviews := greatest(0, least(100000, coalesce(nullif(v_item->>'reviews', '')::integer, 0)));
+    v_cards := greatest(0, least(100000, coalesce(nullif(v_item->>'new_cards', '')::integer, 0)));
+    v_duration := coalesce(nullif(v_item->>'duration_minutes', '')::integer, 0);
+
+    if v_reviews <= 0 and v_cards <= 0 and v_duration <= 0 then
+      continue;
+    end if;
+
+    v_duration := greatest(1, least(1440, v_duration));
+    v_deck := left(btrim(coalesce(v_item->>'deck_label', '')), 80);
+    v_title := case
+      when v_deck <> '' then 'Anki: ' || v_deck
+      else 'Anki Review'
+    end;
+    v_notes := 'Anki Add-on sync · ' || v_reviews || ' review · ' || v_cards || ' kartu baru · streak ' || v_streak || ' hari';
+
+    select id into v_existing_id
+    from public.immersion_logs
+    where user_id = v_dev.user_id
+      and logged_date = v_date
+      and category = 'study'
+      and (
+        coalesce(notes, '') like 'Anki Add-on sync%'
+        or coalesce(notes, '') like 'AnkiConnect sync%'
+        or lower(title) like 'anki%'
+      )
+    order by created_at asc
+    limit 1;
+
+    if v_existing_id is not null then
+      update public.immersion_logs
+      set title = v_title,
+          duration_minutes = v_duration,
+          cards_mined = v_cards,
+          notes = v_notes
+      where id = v_existing_id;
+    else
+      insert into public.immersion_logs (
+        user_id, title, category, duration_minutes, cards_mined, notes, logged_date
+      ) values (
+        v_dev.user_id, v_title, 'study', v_duration, v_cards, v_notes, v_date
+      );
+    end if;
+
+    v_synced := v_synced + 1;
+  end loop;
+
+  select coalesce(nullif(btrim(p.full_name), ''), nullif(btrim(p.username), ''), 'Pelajar Philia')
+    into v_user_name
+  from public.profiles p
+  where p.id = v_dev.user_id
+  limit 1;
+
+  return jsonb_build_object(
+    'ok', true,
+    'synced_days', v_synced,
+    'user_name', coalesce(v_user_name, 'Pelajar Philia'),
+    'streak', v_streak,
+    'synced_at', now()
+  );
+end;
+$function$;
+
+REVOKE ALL ON FUNCTION public.anki_addon_sync(text, jsonb, integer) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.anki_addon_sync(text, jsonb, integer) TO anon, authenticated, service_role;
+
 -- 11. Reload PostgREST schema cache
 NOTIFY pgrst, 'reload schema';

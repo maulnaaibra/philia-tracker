@@ -14,6 +14,7 @@ import toast from 'react-hot-toast';
 import { AppIcon } from './AppIcon';
 import { PhoneTrackerCard } from './PhoneTrackerCard';
 import { DiscordPresenceControls } from './DiscordPresenceControls';
+import { AnkiAddonCard } from './AnkiAddonCard';
 import {
   getExtensionLiveState,
   type ExtensionLiveState,
@@ -987,6 +988,10 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
               </div>
             )}
           </div>
+        </section>
+
+        <section className="db-section">
+          <AnkiAddonCard compact />
         </section>
 
         <section className="db-section space-y-4">
