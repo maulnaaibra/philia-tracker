@@ -50,6 +50,8 @@ interface ReaderDictionaryPanelProps {
     accentText: string;
   };
   onDictsChanged?: (dicts: InstalledDictionary[]) => void;
+  mobilePreviewOpen?: boolean;
+  onToggleMobilePreview?: () => void;
 }
 
 function formatBytes(bytes: number): string {
@@ -190,6 +192,8 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
   onUpdateDictPrefs,
   themeStyle,
   onDictsChanged,
+  mobilePreviewOpen = false,
+  onToggleMobilePreview,
 }) => {
   const [dicts, setDicts] = useState<InstalledDictionary[]>([]);
   const [loading, setLoading] = useState(true);
@@ -907,7 +911,7 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
                 Tampilan Popup
               </span>
               <span className={`block text-[10px] leading-tight mt-0.5 ${themeStyle.mutedText}`}>
-                Ala Design Hachidori · {popupPrefs.widthPx}×{popupPrefs.heightPx}px ·{' '}
+                {popupPrefs.widthPx}×{popupPrefs.heightPx}px ·{' '}
                 {popupPrefs.textScalePercent}% ·{' '}
                 {popupPrefs.theme === 'auto'
                   ? 'Ikuti Tema Web'
@@ -926,6 +930,17 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
 
         {designOpen && (
           <div className="px-3 pb-3 space-y-3 border-t border-current/10 pt-3">
+            {onToggleMobilePreview && (
+              <div className="md:hidden flex justify-end">
+                <button
+                  type="button"
+                  onClick={onToggleMobilePreview}
+                  className="text-[11px] font-medium text-sky-400 hover:underline cursor-pointer"
+                >
+                  {mobilePreviewOpen ? 'Sembunyikan Pratinjau' : 'Lihat Pratinjau'}
+                </button>
+              </div>
+            )}
             {/* Theme + Glossary layout */}
             <div className="grid grid-cols-1 gap-2.5">
               <div className="space-y-1">

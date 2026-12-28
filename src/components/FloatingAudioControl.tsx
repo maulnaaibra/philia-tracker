@@ -627,12 +627,14 @@ export function FloatingAudioControl() {
         }
         className={
           floatHidden
-            ? 'fixed z-[240] flex flex-col items-end pointer-events-none opacity-0'
-            : `fixed right-4 sm:right-5 z-[240] flex flex-col items-end pointer-events-none ${
+            ? 'fixed z-[45] flex flex-col items-end pointer-events-none opacity-0'
+            : `fixed right-2.5 sm:right-5 ${
+                readerOpen ? 'z-[240]' : 'z-[45]'
+              } flex flex-col items-end pointer-events-none ${
                 readerOpen
                   ? 'bottom-[calc(5rem+env(safe-area-inset-bottom,0px))]'
                   : onDashboardRoute
-                    ? 'bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] lg:bottom-5'
+                    ? 'bottom-[calc(4.35rem+env(safe-area-inset-bottom,0px))] lg:bottom-5'
                     : 'bottom-4 sm:bottom-5'
               }`
         }

@@ -24,7 +24,6 @@ import {
   Plus,
   Search,
   Star,
-  TrendingUp,
   X,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -188,21 +187,31 @@ const DIFFICULTY_FILTERS: Array<{ id: DifficultyTier; label: string }> = [
   { id: 'Very Hard', label: 'Expert / Insane • N1' },
 ];
 
-function getRankingBadgeStyle(tier: string): string {
+function getTierDotColor(tier: string): string {
   switch (tier) {
     case 'Very Easy':
-      return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+      return '#6ee7b7';
     case 'Easy':
-      return 'bg-sky-50 text-sky-700 border-sky-200';
+      return '#7dd3fc';
     case 'Medium':
-      return 'bg-amber-50 text-amber-700 border-amber-200';
+      return '#fcd34d';
     case 'Hard':
-      return 'bg-rose-50 text-rose-700 border-rose-200';
+      return '#fda4af';
     case 'Very Hard':
-      return 'bg-rose-700 text-white border-rose-700';
+      return '#fb7185';
     default:
-      return 'bg-slate-100 text-slate-600 border-slate-200';
+      return '#a1a1aa';
   }
+}
+
+function formatCompactTierLabel(item: SheetCatalogItem): string {
+  if (item.bmStats?.jlptLevel) {
+    const lvl = String(item.bmStats.jlptLevel).trim();
+    return lvl.toUpperCase().startsWith('N') ? lvl.toUpperCase() : `N${lvl}`;
+  }
+  const m = String(item.ranking || '').match(/N[1-5]/i);
+  if (m) return m[0].toUpperCase();
+  return item.ranking;
 }
 
 interface MediaCatalogBrowserProps {
@@ -219,6 +228,7 @@ interface MediaCatalogBrowserProps {
   onClearInitialSelected?: () => void;
   onBackToOverview?: () => void;
   onOpenLibrary?: () => void;
+  onDetailChange?: (isOpen: boolean) => void;
 }
 
 const CATALOG_SECTION_STORAGE_KEY = 'immersiontrack_catalog_section_v2';
@@ -234,6 +244,7 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
   onClearInitialSelected,
   onBackToOverview,
   onOpenLibrary,
+  onDetailChange,
 }) => {
   const [searchParams, setSearchParams] = useSearchParams();
   const [section, setSection] = useState<CatalogSection>(() => {
@@ -350,6 +361,16 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
     }
     return null;
   }, [mediaIdFromUrl, allItems, liveResults, cachedLiveDetail]);
+
+  useEffect(() => {
+    onDetailChange?.(Boolean(selectedDetail));
+  }, [selectedDetail, onDetailChange]);
+
+  useEffect(() => {
+    return () => {
+      onDetailChange?.(false);
+    };
+  }, [onDetailChange]);
 
   // Deep link dari profil / luar katalog: ?media=<id>&read=1 -> langsung buka Reader Philia.
   const readDeepLink = searchParams.get('read');
@@ -873,16 +894,55 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
 
     const novelStorageKey = `catalog:${selectedDetail.id}`;
     const hasSavedBook = Boolean(storedBooksMap[novelStorageKey]);
+    const backdropSrc = wideBannerUrl || coverUrl;
+
+    const glassCardStyle: React.CSSProperties = {
+      backgroundColor: 'color-mix(in srgb, var(--db-surface) 76%, transparent)',
+      borderColor: 'var(--db-border)',
+    };
+    const glassBtnStyle: React.CSSProperties = {
+      backgroundColor: 'color-mix(in srgb, var(--db-surface) 80%, transparent)',
+      borderColor: 'var(--db-border)',
+      color: 'var(--db-ink)',
+    };
 
     return (
-      <div className="rounded-2xl sm:rounded-3xl bg-[#09090d] text-white overflow-hidden shadow-2xl border border-white/10 animate-fade-in">
-        {/* DEDICATED TOP BACK NAVIGATION BAR (Always clear & easy to tap on iOS / Mobile) */}
-        <div className="px-3.5 sm:px-6 py-2.5 sm:py-3 bg-[#12121a] border-b border-white/10 flex items-center justify-between gap-2">
+      <div className="relative rounded-2xl overflow-hidden bg-[var(--db-bg)] text-[var(--db-ink)] border border-[var(--db-border)] animate-fade-in">
+        {/* Ambient Blurred Backdrop Layer */}
+        {backdropSrc && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-0 h-[380px] sm:h-[460px] overflow-hidden"
+          >
+            <img
+              src={backdropSrc}
+              alt=""
+              className="w-full h-full object-cover object-center scale-110 blur-[28px] opacity-30 dark:opacity-35"
+            />
+            <div
+              className="absolute inset-0"
+              style={{
+                background:
+                  'linear-gradient(to bottom, color-mix(in srgb, var(--db-bg) 28%, transparent) 0%, color-mix(in srgb, var(--db-bg) 76%, transparent) 62%, var(--db-bg) 100%)',
+              }}
+            />
+          </div>
+        )}
+
+        {/* DEDICATED TOP BACK NAVIGATION BAR */}
+        <div
+          className="relative z-10 px-3.5 sm:px-6 py-2.5 sm:py-3 backdrop-blur-md border-b border-[var(--db-border)] flex items-center justify-between gap-2"
+          style={{
+            backgroundColor:
+              'color-mix(in srgb, var(--db-surface) 68%, transparent)',
+          }}
+        >
           <div className="flex items-center gap-2 min-w-0">
             <button
               type="button"
               onClick={() => setSelectedDetail(null)}
-              className="min-h-[40px] px-3.5 py-2 rounded-xl bg-white/12 hover:bg-white/20 active:bg-white/25 border border-white/15 text-white text-xs font-extrabold inline-flex items-center gap-1.5 transition cursor-pointer shrink-0"
+              style={glassBtnStyle}
+              className="min-h-[38px] px-3 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition hover:opacity-85 cursor-pointer shrink-0 backdrop-blur-md"
             >
               <ArrowLeft className="w-4 h-4 shrink-0" />
               <span>Kembali ke Katalog</span>
@@ -892,7 +952,7 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
               <button
                 type="button"
                 onClick={onBackToOverview}
-                className="min-h-[40px] px-3 py-2 rounded-xl bg-white/5 hover:bg-white/15 border border-white/10 text-white/85 hover:text-white text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer shrink-0"
+                className="min-h-[38px] px-3 py-1.5 rounded-xl border border-transparent hover:border-[var(--db-border)] text-[var(--db-ink-muted)] hover:text-[var(--db-ink)] text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer shrink-0"
               >
                 <Home className="w-4 h-4 shrink-0" />
                 <span className="hidden sm:inline">Overview</span>
@@ -902,138 +962,143 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
 
           <div className="flex items-center gap-2 shrink-0">
             {loadingEnriched && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/5 border border-white/10 text-[11px] text-white/75">
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-rose-500" />
+              <span
+                style={glassBtnStyle}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] text-[var(--db-ink-muted)] backdrop-blur-md"
+              >
+                <Loader2
+                  className="w-3.5 h-3.5 animate-spin"
+                  style={{ color: 'var(--db-accent)' }}
+                />
                 <span className="hidden sm:inline">Memuat info...</span>
               </span>
             )}
-            <span className="hidden md:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/5 border border-white/10 text-[11px] font-mono text-white/70">
-              Esc: Kembali • P: Play • L: List
-            </span>
-            <span className="px-2.5 py-1 rounded-full bg-rose-600/20 border border-rose-500/35 text-[11px] font-bold text-rose-300">
+            <span className="text-[11px] font-medium text-[var(--db-ink-muted)] px-1">
               {selectedDetail.section}
             </span>
           </div>
         </div>
 
-        {/* HERO STAGE — Proportional Widescreen Banner + Overlap Info Stage */}
-        <div className="relative overflow-hidden">
-          {/* Top Proportional Widescreen Backdrop Stage */}
-          <div className="relative h-40 sm:h-64 lg:h-76 w-full overflow-hidden bg-[#101018]">
-            {wideBannerUrl ? (
-              <img
-                src={wideBannerUrl}
-                alt={selectedDetail.title}
-                className="w-full h-full object-cover object-center"
-              />
-            ) : coverUrl ? (
-              <>
+        {/* HERO STAGE */}
+        <div className="relative z-10 px-4 sm:px-8 lg:px-10 pt-6 sm:pt-9 pb-7 sm:pb-9 flex flex-col lg:flex-row lg:items-end justify-between gap-6 sm:gap-8">
+          <div className="flex flex-col sm:flex-row sm:items-end gap-5 sm:gap-6 max-w-3xl min-w-0">
+            {coverUrl && (
+              <div className="shrink-0">
                 <img
                   src={coverUrl}
-                  alt=""
-                  className="w-full h-full object-cover object-center scale-110 blur-2xl opacity-45"
+                  alt={selectedDetail.title}
+                  className="w-28 sm:w-40 aspect-[2/3] object-cover rounded-xl border border-[var(--db-border)] shadow-xl"
                 />
-                <div className="absolute inset-0 flex items-center justify-end pr-6 sm:pr-12 opacity-65">
-                  <img
-                    src={coverUrl}
-                    alt={selectedDetail.title}
-                    className="h-full w-auto object-contain"
-                  />
-                </div>
-              </>
-            ) : null}
+              </div>
+            )}
 
-            {/* Smooth Cinema Vignette Overlays */}
-            <div className="absolute inset-0 bg-gradient-to-r from-[#09090d]/85 via-[#09090d]/35 to-transparent" />
-            <div className="absolute inset-0 bg-gradient-to-t from-[#09090d] via-[#09090d]/45 to-transparent" />
-          </div>
-
-          {/* Hero Info & Action Controls */}
-          <div className="relative z-10 -mt-8 sm:-mt-24 px-4 sm:px-10 pb-6 sm:pb-8 flex flex-col lg:flex-row lg:items-end justify-between gap-6 sm:gap-8">
-            <div className="space-y-3 sm:space-y-4 max-w-2xl">
-              {/* Romaji / Section Eyebrow */}
+            <div className="space-y-3 min-w-0 flex-1">
               {selectedDetail.romajiTitle &&
                 selectedDetail.romajiTitle !== selectedDetail.title && (
-                  <div className="text-[11px] sm:text-sm font-bold uppercase tracking-widest text-rose-400/95 drop-shadow">
+                  <div
+                    className="text-xs font-medium tracking-wide truncate"
+                    style={{ color: 'var(--db-accent)' }}
+                  >
                     {selectedDetail.romajiTitle}
                   </div>
                 )}
 
-              {/* Big Display Title */}
-              <h1 className="text-2xl sm:text-5xl font-black tracking-tight text-white leading-[1.1] drop-shadow-lg">
+              <h1 className="text-2xl sm:text-4xl font-bold tracking-tight text-[var(--db-ink)] leading-[1.15]">
                 {toRomajiTitle(selectedDetail.title)}
               </h1>
 
-              {/* Metadata Line: ★ Score • ↑ Kanji/Pop • Year • Duration • [4K/HD] [JLPT] */}
-              <div className="flex items-center gap-2.5 flex-wrap text-xs sm:text-sm font-semibold text-white/85">
-                <span className="inline-flex items-center gap-1 text-rose-500 font-extrabold">
-                  <Star className="w-4 h-4 fill-rose-500 text-rose-500" />
+              {/* Quiet Typographic Metadata Line */}
+              <div className="flex items-center gap-2 flex-wrap text-xs sm:text-[13px] text-[var(--db-ink-muted)]">
+                <span
+                  className="inline-flex items-center gap-1 font-semibold"
+                  style={{ color: 'var(--db-ink)' }}
+                >
+                  <Star
+                    className="w-3.5 h-3.5"
+                    style={{
+                      fill: 'var(--db-accent)',
+                      color: 'var(--db-accent)',
+                    }}
+                  />
                   {scoreDisplay}
                 </span>
 
-                <span>•</span>
+                <span>·</span>
 
                 {selectedDetail.bmStats?.uniqueKanji ? (
-                  <span className="inline-flex items-center gap-1 text-white/80">
-                    <TrendingUp className="w-3.5 h-3.5 text-emerald-400" />
+                  <span className="inline-flex items-center gap-1">
                     {selectedDetail.bmStats.uniqueKanji.toLocaleString('id-ID')}{' '}
-                    Kanji
+                    kanji
                   </span>
                 ) : enrichedMedia?.popularity ? (
-                  <span className="inline-flex items-center gap-1 text-white/80">
-                    ↑ {(enrichedMedia.popularity / 1000).toFixed(1)}k
-                  </span>
+                  <span>↑ {(enrichedMedia.popularity / 1000).toFixed(1)}k</span>
                 ) : null}
 
-                <span>•</span>
+                <span>·</span>
                 <span>{yearDisplay}</span>
 
-                <span>•</span>
+                <span>·</span>
                 <span>{durationText}</span>
 
                 {totalEpisodes > 0 && (
                   <>
-                    <span>•</span>
-                    <span>{totalEpisodes} Eps</span>
+                    <span>·</span>
+                    <span>{totalEpisodes} Ep</span>
                   </>
                 )}
 
-                <span className="px-2 py-0.5 rounded border border-white/25 bg-white/10 text-[11px] font-mono font-bold tracking-wide">
+                <span
+                  className="px-2 py-0.5 rounded-md border text-[11px] font-medium text-[var(--db-ink-muted)]"
+                  style={{
+                    backgroundColor:
+                      'color-mix(in srgb, var(--db-surface) 72%, transparent)',
+                    borderColor: 'var(--db-border)',
+                  }}
+                >
                   SUB JP
                 </span>
 
-                <span className="px-2 py-0.5 rounded border border-rose-500/50 bg-rose-500/20 text-rose-200 text-[11px] font-mono font-bold">
+                <span
+                  className="px-2 py-0.5 rounded-md border text-[11px] font-medium"
+                  style={{
+                    backgroundColor:
+                      'color-mix(in srgb, var(--db-accent) 12%, transparent)',
+                    borderColor:
+                      'color-mix(in srgb, var(--db-accent) 32%, transparent)',
+                    color: 'var(--db-accent)',
+                  }}
+                >
                   {selectedDetail.bmStats?.jlptLevel
                     ? `JLPT ${selectedDetail.bmStats.jlptLevel}`
-                    : selectedDetail.ranking}
+                    : formatCompactTierLabel(selectedDetail)}
                 </span>
               </div>
 
               {/* Genres Row */}
-              <div className="text-xs sm:text-sm font-medium text-white/75 flex items-center gap-2 flex-wrap">
+              <div className="text-xs text-[var(--db-ink-muted)] flex items-center gap-1.5 flex-wrap">
                 {genresList.map((g, idx) => (
                   <React.Fragment key={g}>
-                    {idx > 0 && <span className="text-white/40">•</span>}
+                    {idx > 0 && <span className="opacity-45">·</span>}
                     <span>{g}</span>
                   </React.Fragment>
                 ))}
                 {enrichedMedia?.studio && (
                   <>
-                    <span className="text-white/40">•</span>
-                    <span className="text-rose-300 font-semibold">
-                      Studio: {enrichedMedia.studio}
+                    <span className="opacity-45">·</span>
+                    <span className="text-[var(--db-ink)] font-medium">
+                      {enrichedMedia.studio}
                     </span>
                   </>
                 )}
               </div>
 
               {/* Synopsis */}
-              <p className="text-xs sm:text-[15px] text-white/80 leading-relaxed line-clamp-4 max-w-xl">
+              <p className="text-xs sm:text-sm text-[var(--db-ink-muted)] leading-relaxed line-clamp-4 max-w-2xl">
                 {synopsisText}
               </p>
 
-              {/* Primary Action Buttons Row (Exact Match to Screenshot: Play | + Add to List | Download | + Log) */}
-              <div className="flex items-center gap-2 sm:gap-3 flex-wrap pt-2">
+              {/* Primary & Frosted Secondary Actions */}
+              <div className="flex items-center gap-2 flex-wrap pt-1">
                 {isNovel ? (
                   <>
                     <button
@@ -1048,13 +1113,17 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
                           volumes: dest.volumes,
                         })
                       }
-                      className="px-5 sm:px-7 py-2.5 sm:py-3 rounded-xl bg-white hover:bg-slate-200 text-slate-950 font-extrabold text-xs sm:text-sm inline-flex items-center gap-2 shadow-xl transition cursor-pointer"
+                      style={{
+                        backgroundColor: 'var(--db-accent)',
+                        color: 'var(--db-accent-contrast)',
+                      }}
+                      className="px-4 sm:px-5 py-2.5 rounded-xl font-semibold text-xs sm:text-sm inline-flex items-center gap-2 shadow-sm hover:opacity-90 transition cursor-pointer"
                     >
-                      <BookOpen className="w-4 h-4 text-slate-950 shrink-0" />
+                      <BookOpen className="w-4 h-4 shrink-0" />
                       <span>
                         {hasSavedBook
-                          ? 'Lanjut Baca (Philia)'
-                          : 'Baca di Reader (Philia)'}
+                          ? 'Lanjut Baca'
+                          : 'Baca di Reader'}
                       </span>
                     </button>
 
@@ -1070,13 +1139,12 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
                           novelOnlineUrl
                         )
                       }
-                      className="px-4 sm:px-5 py-2.5 sm:py-3 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-200 font-bold text-xs sm:text-sm inline-flex items-center gap-2 transition cursor-pointer"
+                      style={glassBtnStyle}
+                      className="px-4 py-2.5 rounded-xl border backdrop-blur-md font-medium text-xs sm:text-sm inline-flex items-center gap-2 hover:opacity-85 transition cursor-pointer"
                     >
                       <Globe className="w-4 h-4 shrink-0" />
                       <span>
-                        {isAozoraNovel
-                          ? 'Baca Online (Aozora • Philia)'
-                          : 'Baca Online (Syosetu • Philia)'}
+                        {isAozoraNovel ? 'Aozora Bunko' : 'Syosetu'}
                       </span>
                     </a>
                   </>
@@ -1093,9 +1161,13 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
                         playUrl
                       )
                     }
-                    className="px-5 sm:px-7 py-2.5 sm:py-3 rounded-xl bg-white hover:bg-slate-200 text-slate-950 font-extrabold text-xs sm:text-sm inline-flex items-center gap-2 shadow-xl transition cursor-pointer"
+                    style={{
+                      backgroundColor: 'var(--db-accent)',
+                      color: 'var(--db-accent-contrast)',
+                    }}
+                    className="px-4 sm:px-5 py-2.5 rounded-xl font-semibold text-xs sm:text-sm inline-flex items-center gap-2 shadow-sm hover:opacity-90 transition cursor-pointer"
                   >
-                    <Play className="w-4 h-4 fill-slate-950 text-slate-950" />
+                    <Play className="w-4 h-4 fill-current" />
                     <span>
                       {selectedDetail.section === 'Manga' ? 'Baca' : 'Play'}{' '}
                       {selectedDetail.section === 'Anime' &&
@@ -1123,31 +1195,39 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
                       )
                     }
                     title={anoboyAlt.description}
-                    className="px-4 py-3 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-200 text-sm font-bold inline-flex items-center gap-2 transition"
+                    style={glassBtnStyle}
+                    className="px-4 py-2.5 rounded-xl backdrop-blur-md border text-xs sm:text-sm font-medium inline-flex items-center gap-2 hover:opacity-85 transition"
                   >
-                    <ExternalLink className="w-4 h-4" />
-                    Anoboy (Sub Indo)
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>Anoboy (Sub Indo)</span>
                   </a>
                 )}
 
                 <button
                   type="button"
                   onClick={() => handleToggleWatchlist(selectedDetail)}
-                  className={`px-5 py-3 rounded-xl backdrop-blur-md border text-sm font-bold inline-flex items-center gap-2 transition cursor-pointer ${
+                  style={
                     inWatchlist
-                      ? 'bg-emerald-500/25 border-emerald-400/40 text-emerald-200 hover:bg-emerald-500/35'
-                      : 'bg-white/15 hover:bg-white/25 border-white/15 text-white'
-                  }`}
+                      ? {
+                          backgroundColor:
+                            'color-mix(in srgb, var(--db-accent) 14%, transparent)',
+                          borderColor:
+                            'color-mix(in srgb, var(--db-accent) 36%, transparent)',
+                          color: 'var(--db-accent)',
+                        }
+                      : glassBtnStyle
+                  }
+                  className="px-4 py-2.5 rounded-xl backdrop-blur-md border text-xs sm:text-sm font-medium inline-flex items-center gap-2 hover:opacity-85 transition cursor-pointer"
                 >
                   {inWatchlist ? (
                     <>
-                      <Check className="w-4 h-4 text-emerald-400" />
-                      <span>In My List</span>
+                      <Check className="w-4 h-4" />
+                      <span>Di Daftar</span>
                     </>
                   ) : (
                     <>
                       <Plus className="w-4 h-4" />
-                      <span>Add to List</span>
+                      <span>Simpan</span>
                     </>
                   )}
                 </button>
@@ -1164,10 +1244,11 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
                         'https://epub.moe/'
                       );
                     }}
-                    className="px-5 py-3 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur-md border border-white/15 text-white text-sm font-bold inline-flex items-center gap-2 transition cursor-pointer"
+                    style={glassBtnStyle}
+                    className="px-4 py-2.5 rounded-xl backdrop-blur-md border text-xs sm:text-sm font-medium inline-flex items-center gap-2 hover:opacity-85 transition cursor-pointer"
                   >
                     <Download className="w-4 h-4" />
-                    <span>Salin &amp; Buka Epub.moe</span>
+                    <span>Epub.moe</span>
                   </button>
                 ) : (
                   <a
@@ -1182,11 +1263,12 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
                         downloadOrSecondaryLink
                       )
                     }
-                    className="px-5 py-3 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur-md border border-white/15 text-white text-sm font-bold inline-flex items-center gap-2 transition cursor-pointer"
+                    style={glassBtnStyle}
+                    className="px-4 py-2.5 rounded-xl backdrop-blur-md border text-xs sm:text-sm font-medium inline-flex items-center gap-2 hover:opacity-85 transition cursor-pointer"
                   >
                     <Download className="w-4 h-4" />
                     <span>
-                      {dest.quickSecondary?.shortLabel || 'Download / Portal'}
+                      {dest.quickSecondary?.shortLabel || 'Portal Lain'}
                     </span>
                   </a>
                 )}
@@ -1200,48 +1282,39 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
                       selectedDetail.suggestedMinutes
                     )
                   }
-                  className="px-5 py-3 rounded-xl bg-rose-600/90 hover:bg-rose-600 border border-rose-400/30 text-white text-sm font-bold inline-flex items-center gap-2 transition cursor-pointer"
+                  style={glassBtnStyle}
+                  className="px-4 py-2.5 rounded-xl backdrop-blur-md border text-xs sm:text-sm font-medium inline-flex items-center gap-2 hover:opacity-85 transition cursor-pointer"
                 >
                   <Clock className="w-4 h-4" />
-                  <span>Catat Sesi (+{selectedDetail.suggestedMinutes}m)</span>
+                  <span>Catat (+{selectedDetail.suggestedMinutes}m)</span>
                 </button>
               </div>
             </div>
-
-            {/* Optional Poster Card on the Right (Desktop) */}
-            {coverUrl && (
-              <div className="hidden lg:block shrink-0">
-                <img
-                  src={coverUrl}
-                  alt={selectedDetail.title}
-                  className="w-44 h-64 object-cover rounded-2xl border-2 border-white/15 shadow-2xl"
-                />
-              </div>
-            )}
           </div>
         </div>
 
-        {/* LOWER SECTIONS: Cast, Timeline Episodes / Volumes, Language Metrics & Portals */}
-        <div className="px-6 sm:px-10 pb-10 pt-4 space-y-8 border-t border-white/10">
-          {/* 1. CAST & SEIYUU (Just like the Cast row in the screenshot!) */}
+        {/* LOWER SECTIONS */}
+        <div className="relative z-10 px-4 sm:px-8 lg:px-10 pb-8 pt-6 space-y-8 border-t border-[var(--db-border)]">
+          {/* 1. CAST & SEIYUU */}
           {enrichedMedia?.cast && enrichedMedia.cast.length > 0 && (
-            <div className="space-y-3.5">
+            <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <h2 className="text-lg sm:text-xl font-extrabold text-white tracking-tight">
-                  Cast & Seiyuu (Pengisi Suara)
+                <h2 className="text-base sm:text-lg font-semibold text-[var(--db-ink)] tracking-tight">
+                  Cast &amp; Seiyuu
                 </h2>
-                <span className="text-xs text-white/50">
-                  {enrichedMedia.cast.length} karakter utama
+                <span className="text-xs text-[var(--db-ink-muted)]">
+                  {enrichedMedia.cast.length} karakter
                 </span>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3.5">
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
                 {enrichedMedia.cast.map((c) => (
                   <div
                     key={c.id}
-                    className="group rounded-2xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 overflow-hidden transition flex flex-col"
+                    style={glassCardStyle}
+                    className="group rounded-xl border backdrop-blur-md overflow-hidden transition flex flex-col"
                   >
-                    <div className="h-52 sm:h-60 w-full bg-white/5 overflow-hidden relative">
+                    <div className="aspect-[3/4] w-full bg-[var(--db-surface-subtle)] overflow-hidden relative">
                       {c.image ? (
                         <img
                           src={c.image}
@@ -1250,27 +1323,24 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
                           className="w-full h-full object-cover object-top group-hover:scale-105 transition duration-500"
                         />
                       ) : (
-                        <div className="w-full h-full flex items-center justify-center text-white/30 text-xs">
+                        <div className="w-full h-full flex items-center justify-center text-[var(--db-ink-faint)] text-xs">
                           No Image
                         </div>
                       )}
-                      <span className="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-black/70 backdrop-blur-xs text-[10px] font-bold text-white/90">
-                        {c.role}
-                      </span>
                     </div>
-                    <div className="p-3 space-y-1 flex-1 flex flex-col justify-between">
+                    <div className="p-2.5 space-y-0.5 flex-1 flex flex-col justify-between">
                       <div>
-                        <div className="text-xs font-extrabold text-white truncate">
+                        <div className="text-xs font-semibold text-[var(--db-ink)] truncate">
                           {c.nativeName || c.name}
                         </div>
                         {c.nativeName && c.name !== c.nativeName && (
-                          <div className="text-[11px] text-white/55 truncate">
+                          <div className="text-[11px] text-[var(--db-ink-muted)] truncate">
                             {c.name}
                           </div>
                         )}
                       </div>
                       {(c.voiceActorNative || c.voiceActorName) && (
-                        <div className="pt-1.5 border-t border-white/10 text-[11px] text-rose-300/90 truncate">
+                        <div className="pt-1 text-[11px] text-[var(--db-ink-muted)] truncate">
                           CV: {c.voiceActorNative || c.voiceActorName}
                         </div>
                       )}
@@ -1281,35 +1351,34 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
             </div>
           )}
 
-          {/* 2. TIMELINE EPISODE / VOLUME & PROGRES IMMERSION */}
-          <div className="space-y-4">
+          {/* 2. TIMELINE EPISODE / VOLUME */}
+          <div className="space-y-3.5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
-                <h2 className="text-lg sm:text-xl font-extrabold text-white tracking-tight">
+                <h2 className="text-base sm:text-lg font-semibold text-[var(--db-ink)] tracking-tight">
                   {selectedDetail.section === 'Anime' ||
                   selectedDetail.section === 'Drama & TV'
-                    ? `Timeline Episode (${watchedEps.length}/${totalEpisodes || 12} Selesai)`
+                    ? `Episode (${watchedEps.length}/${totalEpisodes || 12})`
                     : dest.volumes && dest.volumes.length > 0
-                      ? `Timeline Volume Novel — Philia Reader (${dest.volumes.length} Volume)`
-                      : 'Timeline & Sumber Immersion Langsung'}
+                      ? `Volume Novel (${dest.volumes.length})`
+                      : 'Sumber & Akses'}
                 </h2>
-                <p className="text-xs text-white/55 mt-0.5">
-                  Pilih episode atau volume untuk mulai menonton/membaca, atau
-                  tandai selesai untuk mencatat progres ke timeline Anda.
+                <p className="text-xs text-[var(--db-ink-muted)] mt-0.5">
+                  Pilih episode atau volume untuk mulai, atau tandai selesai.
                 </p>
               </div>
 
               <button
                 type="button"
                 onClick={() => handleCopyTitle(selectedDetail.title)}
-                className="self-start sm:self-auto px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 text-xs font-bold text-white/90 inline-flex items-center gap-1.5 cursor-pointer"
+                style={glassBtnStyle}
+                className="self-start sm:self-auto px-3 py-1.5 rounded-lg border backdrop-blur-md text-xs font-medium hover:opacity-85 inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Copy className="w-3.5 h-3.5" />
                 Salin Judul Jepang
               </button>
             </div>
 
-            {/* Anime / Drama Episode Timeline Grid */}
             {episodeNumbers.length > 0 && (
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2.5">
                 {episodeNumbers.map((ep) => {
@@ -1323,15 +1392,21 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
                   return (
                     <div
                       key={ep}
-                      className={`p-3 rounded-2xl border transition flex flex-col justify-between gap-2.5 ${
+                      style={
                         isDone
-                          ? 'bg-emerald-500/15 border-emerald-400/40'
-                          : 'bg-white/[0.04] hover:bg-white/[0.08] border-white/10'
-                      }`}
+                          ? {
+                              backgroundColor:
+                                'color-mix(in srgb, var(--db-accent) 10%, var(--db-surface))',
+                              borderColor:
+                                'color-mix(in srgb, var(--db-accent) 32%, transparent)',
+                            }
+                          : glassCardStyle
+                      }
+                      className="p-3 rounded-xl border backdrop-blur-md transition flex flex-col justify-between gap-2"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-extrabold text-white">
-                          Episode {ep}
+                        <span className="text-xs font-semibold text-[var(--db-ink)]">
+                          Ep {ep}
                         </span>
                         <button
                           type="button"
@@ -1343,18 +1418,19 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
                               ? 'Batal tandai selesai'
                               : 'Tandai selesai & catat sesi'
                           }
-                          className={`p-1 rounded-lg transition cursor-pointer ${
-                            isDone
-                              ? 'text-emerald-400 hover:bg-emerald-500/20'
-                              : 'text-white/40 hover:text-white hover:bg-white/10'
-                          }`}
+                          className="p-1 rounded-md transition cursor-pointer hover:opacity-80"
+                          style={{
+                            color: isDone
+                              ? 'var(--db-accent)'
+                              : 'var(--db-ink-faint)',
+                          }}
                         >
                           <CheckCircle2 className="w-4 h-4" />
                         </button>
                       </div>
 
-                      <div className="text-[11px] text-white/50 font-mono">
-                        ~{enrichedMedia?.durationMinutes ?? selectedDetail.suggestedMinutes} menit
+                      <div className="text-[11px] text-[var(--db-ink-muted)] tabular-nums">
+                        ~{enrichedMedia?.durationMinutes ?? selectedDetail.suggestedMinutes} mnt
                       </div>
 
                       <a
@@ -1378,14 +1454,19 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
                             epWatchUrl
                           );
                         }}
-                        className={`w-full py-1.5 px-2.5 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 transition ${
+                        style={
                           isDone
-                            ? 'bg-emerald-500/25 text-emerald-200 hover:bg-emerald-500/35'
-                            : 'bg-white text-slate-950 hover:bg-slate-200'
-                        }`}
+                            ? glassBtnStyle
+                            : {
+                                backgroundColor: 'var(--db-accent)',
+                                color: 'var(--db-accent-contrast)',
+                                borderColor: 'transparent',
+                              }
+                        }
+                        className="w-full py-1.5 px-2.5 rounded-lg border text-xs font-medium inline-flex items-center justify-center gap-1.5 hover:opacity-90 transition"
                       >
                         <Play className="w-3 h-3 fill-current" />
-                        <span>{isDone ? 'Tonton Ulang' : 'Putar'}</span>
+                        <span>{isDone ? 'Ulang' : 'Putar'}</span>
                       </a>
                     </div>
                   );
@@ -1393,7 +1474,6 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
               </div>
             )}
 
-            {/* In-app Epub.moe search & direct EPUB download for novels */}
             {isNovel && (
               <EpubMoeSearchPanel
                 key={selectedDetail.id}
@@ -1403,7 +1483,6 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
               />
             )}
 
-            {/* Novel Philia Reader Volumes Timeline */}
             {dest.volumes && dest.volumes.length > 0 && (
               <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
                 {dest.volumes.map((vol, idx) => {
@@ -1412,22 +1491,19 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
                   return (
                     <div
                       key={vol.md5}
-                      className="p-3.5 rounded-2xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 flex flex-col justify-between gap-2.5"
+                      style={glassCardStyle}
+                      className="p-3.5 rounded-xl border backdrop-blur-md flex flex-col justify-between gap-2.5"
                     >
                       <div className="min-w-0 flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <div className="text-[10px] font-mono uppercase tracking-wider text-rose-400">
+                          <div className="text-[11px] text-[var(--db-ink-muted)]">
                             Volume {idx + 1}
+                            {volSaved ? ' · Siap baca' : ''}
                           </div>
-                          <div className="text-xs font-bold text-white truncate">
+                          <div className="text-xs font-semibold text-[var(--db-ink)] truncate">
                             {vol.title}
                           </div>
                         </div>
-                        {volSaved && (
-                          <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/35 text-[10px] font-bold text-emerald-300 shrink-0">
-                            ✓ Siap Baca
-                          </span>
-                        )}
                       </div>
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <button
@@ -1441,16 +1517,21 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
                               downloadUrl: 'https://epub.moe/',
                             })
                           }
-                          className="flex-1 px-3 py-1.5 rounded-xl bg-white text-slate-950 text-xs font-extrabold hover:bg-slate-200 inline-flex items-center justify-center gap-1 cursor-pointer"
+                          style={{
+                            backgroundColor: 'var(--db-accent)',
+                            color: 'var(--db-accent-contrast)',
+                          }}
+                          className="flex-1 px-3 py-1.5 rounded-lg text-xs font-medium hover:opacity-90 inline-flex items-center justify-center gap-1 cursor-pointer"
                         >
-                          <BookOpen className="w-3 h-3 text-slate-950" />
+                          <BookOpen className="w-3 h-3" />
                           <span>{volSaved ? 'Lanjut Baca' : 'Baca'}</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => void openOfficialEpubMoe(vol.title)}
                           title="Salin judul volume & buka Epub.moe resmi"
-                          className="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                          style={glassBtnStyle}
+                          className="px-2.5 py-1.5 rounded-lg border text-xs font-medium hover:opacity-85 inline-flex items-center gap-1 cursor-pointer"
                         >
                           <Download className="w-3 h-3" />
                           EPUB
@@ -1463,9 +1544,12 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
             )}
 
             {/* Alternative Sources & Portals Bar */}
-            <div className="p-4 rounded-2xl bg-white/[0.04] border border-white/10 space-y-3">
-              <div className="text-xs font-bold uppercase tracking-wider text-white/60">
-                Semua Server & Portal Akses ({toRomajiTitle(selectedDetail.title)})
+            <div
+              style={glassCardStyle}
+              className="p-4 rounded-xl border backdrop-blur-md space-y-2.5"
+            >
+              <div className="text-xs font-medium text-[var(--db-ink-muted)]">
+                Sumber &amp; portal lain ({toRomajiTitle(selectedDetail.title)})
               </div>
               <div className="flex flex-wrap gap-2">
                 <a
@@ -1480,7 +1564,11 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
                       dest.primary.url
                     )
                   }
-                  className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold inline-flex items-center gap-2 transition"
+                  style={{
+                    backgroundColor: 'var(--db-accent)',
+                    color: 'var(--db-accent-contrast)',
+                  }}
+                  className="px-3.5 py-2 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 hover:opacity-90 transition"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
                   {dest.primary.label} ({dest.primary.siteName})
@@ -1492,9 +1580,10 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
                       key={alt.label}
                       type="button"
                       onClick={() => void openOfficialEpubMoe(selectedDetail.title)}
-                      className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/10 text-white text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer"
+                      style={glassBtnStyle}
+                      className="px-3.5 py-2 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 hover:opacity-85 transition cursor-pointer"
                     >
-                      <Download className="w-3.5 h-3.5 text-rose-400" />
+                      <Download className="w-3.5 h-3.5" />
                       {alt.label}
                     </button>
                   ) : (
@@ -1511,9 +1600,10 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
                           alt.url
                         )
                       }
-                      className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/10 text-white text-xs font-bold inline-flex items-center gap-1.5 transition"
+                      style={glassBtnStyle}
+                      className="px-3.5 py-2 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 hover:opacity-85 transition"
                     >
-                      <ExternalLink className="w-3.5 h-3.5 text-rose-400" />
+                      <ExternalLink className="w-3.5 h-3.5" />
                       {alt.label}
                     </a>
                   )
@@ -1527,57 +1617,62 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
             selectedDetail.difficultyExplanation) && (
             <div className="grid md:grid-cols-2 gap-4">
               {selectedDetail.bmStats && (
-                <div className="p-5 rounded-2xl bg-white/[0.04] border border-white/10 space-y-3">
+                <div
+                  style={glassCardStyle}
+                  className="p-4 sm:p-5 rounded-xl border backdrop-blur-md space-y-3"
+                >
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold uppercase tracking-wider text-rose-400">
-                      Analisis Bahasa & JLPT (Bettermelon)
+                    <span className="text-xs font-semibold text-[var(--db-ink)]">
+                      Analisis bahasa &amp; JLPT
                     </span>
                     {selectedDetail.bmStats.jlptLevel && (
-                      <span className="px-2.5 py-0.5 rounded-md bg-rose-600 text-white text-xs font-mono font-bold">
+                      <span
+                        className="text-xs font-medium"
+                        style={{ color: 'var(--db-accent)' }}
+                      >
                         JLPT {selectedDetail.bmStats.jlptLevel}
                       </span>
                     )}
                   </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-3 text-xs pt-1 border-t border-[var(--db-border)]">
                     {selectedDetail.bmStats.bmDifficulty && (
-                      <div className="p-3 rounded-xl bg-white/[0.04] border border-white/10">
-                        <div className="text-[11px] text-white/50">
-                          Level Bahasa
+                      <div>
+                        <div className="text-[11px] text-[var(--db-ink-muted)]">
+                          Level
                         </div>
-                        <div className="font-extrabold text-white mt-0.5">
+                        <div className="font-semibold text-[var(--db-ink)] mt-0.5">
                           {selectedDetail.bmStats.bmDifficulty}
                         </div>
                       </div>
                     )}
                     {selectedDetail.bmStats.uniqueKanji && (
-                      <div className="p-3 rounded-xl bg-white/[0.04] border border-white/10">
-                        <div className="text-[11px] text-white/50">
+                      <div>
+                        <div className="text-[11px] text-[var(--db-ink-muted)]">
                           Kanji Unik
                         </div>
-                        <div className="font-mono font-extrabold text-white mt-0.5">
+                        <div className="font-semibold text-[var(--db-ink)] tabular-nums mt-0.5">
                           {selectedDetail.bmStats.uniqueKanji.toLocaleString(
                             'id-ID'
-                          )}{' '}
-                          kanji
+                          )}
                         </div>
                       </div>
                     )}
                     {selectedDetail.bmStats.speechSpeed && (
-                      <div className="p-3 rounded-xl bg-white/[0.04] border border-white/10">
-                        <div className="text-[11px] text-white/50">
-                          Kecepatan Dialog
+                      <div>
+                        <div className="text-[11px] text-[var(--db-ink-muted)]">
+                          Kecepatan
                         </div>
-                        <div className="font-mono font-extrabold text-white mt-0.5">
+                        <div className="font-semibold text-[var(--db-ink)] tabular-nums mt-0.5">
                           {selectedDetail.bmStats.speechSpeed} mora/m
                         </div>
                       </div>
                     )}
                     {selectedDetail.bmStats.wordCount && (
-                      <div className="p-3 rounded-xl bg-white/[0.04] border border-white/10">
-                        <div className="text-[11px] text-white/50">
+                      <div>
+                        <div className="text-[11px] text-[var(--db-ink-muted)]">
                           Total Kata
                         </div>
-                        <div className="font-mono font-extrabold text-white mt-0.5">
+                        <div className="font-semibold text-[var(--db-ink)] tabular-nums mt-0.5">
                           {selectedDetail.bmStats.wordCount.toLocaleString(
                             'id-ID'
                           )}
@@ -1585,11 +1680,11 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
                       </div>
                     )}
                     {selectedDetail.bmStats.uniqueWords && (
-                      <div className="p-3 rounded-xl bg-white/[0.04] border border-white/10">
-                        <div className="text-[11px] text-white/50">
+                      <div>
+                        <div className="text-[11px] text-[var(--db-ink-muted)]">
                           Kosakata Unik
                         </div>
-                        <div className="font-mono font-extrabold text-white mt-0.5">
+                        <div className="font-semibold text-[var(--db-ink)] tabular-nums mt-0.5">
                           {selectedDetail.bmStats.uniqueWords.toLocaleString(
                             'id-ID'
                           )}
@@ -1597,11 +1692,11 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
                       </div>
                     )}
                     {selectedDetail.bmStats.speechDuration && (
-                      <div className="p-3 rounded-xl bg-white/[0.04] border border-white/10">
-                        <div className="text-[11px] text-white/50">
+                      <div>
+                        <div className="text-[11px] text-[var(--db-ink-muted)]">
                           Durasi Dialog
                         </div>
-                        <div className="font-mono font-extrabold text-white mt-0.5">
+                        <div className="font-semibold text-[var(--db-ink)] tabular-nums mt-0.5">
                           {selectedDetail.bmStats.speechDuration}
                         </div>
                       </div>
@@ -1611,11 +1706,14 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
               )}
 
               {selectedDetail.difficultyExplanation && (
-                <div className="p-5 rounded-2xl bg-white/[0.04] border border-white/10 space-y-2">
-                  <div className="text-xs font-bold uppercase tracking-wider text-amber-400">
-                    Catatan Tingkat Kesulitan & Rekomendasi Belajar
+                <div
+                  style={glassCardStyle}
+                  className="p-4 sm:p-5 rounded-xl border backdrop-blur-md space-y-2"
+                >
+                  <div className="text-xs font-semibold text-[var(--db-ink)]">
+                    Catatan kesulitan
                   </div>
-                  <p className="text-xs sm:text-sm text-white/80 leading-relaxed">
+                  <p className="text-xs sm:text-sm text-[var(--db-ink-muted)] leading-relaxed">
                     {selectedDetail.difficultyExplanation}
                   </p>
                 </div>
@@ -1623,24 +1721,25 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
             </div>
           )}
 
-          {/* Bottom Back Bar for convenient mobile scrolling */}
-          <div className="pt-4 border-t border-white/10 flex items-center justify-between gap-3 flex-wrap">
+          {/* Bottom Back Bar */}
+          <div className="pt-4 border-t border-[var(--db-border)] flex items-center justify-between gap-3 flex-wrap">
             <button
               type="button"
               onClick={() => setSelectedDetail(null)}
-              className="min-h-[42px] px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white text-xs font-extrabold inline-flex items-center gap-2 transition cursor-pointer"
+              style={glassBtnStyle}
+              className="min-h-[40px] px-4 py-2 rounded-xl border text-xs font-medium inline-flex items-center gap-2 hover:opacity-85 transition cursor-pointer"
             >
               <ArrowLeft className="w-4 h-4" />
-              Kembali ke Daftar Katalog
+              Kembali ke Katalog
             </button>
             {onBackToOverview && (
               <button
                 type="button"
                 onClick={onBackToOverview}
-                className="min-h-[42px] px-4 py-2 rounded-xl bg-rose-600/85 hover:bg-rose-600 text-white text-xs font-extrabold inline-flex items-center gap-2 transition cursor-pointer"
+                className="min-h-[40px] px-4 py-2 rounded-xl text-xs font-medium text-[var(--db-ink-muted)] hover:text-[var(--db-ink)] inline-flex items-center gap-2 transition cursor-pointer"
               >
                 <Home className="w-4 h-4" />
-                Kembali ke Overview
+                Overview
               </button>
             )}
           </div>
@@ -1652,11 +1751,11 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
 
   return (
     <div className="space-y-5">
-      {/* Filter & Search Bar */}
-      <div className="card-pro p-4 sm:p-5 space-y-4">
-        <div className="flex flex-col gap-3">
-          <div className="relative w-full max-w-xl">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+      {/* Filter & Search Controls (Un-nested directly on canvas) */}
+      <div className="space-y-3.5 pb-3 border-b border-[var(--db-border)]">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="relative w-full md:max-w-md">
+            <Search className="w-4 h-4 text-[var(--db-ink-faint)] absolute left-3.5 top-2.5" />
             <input
               type="text"
               value={searchQuery}
@@ -1665,15 +1764,18 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
                 setVisibleLimit(pageSize);
               }}
               placeholder="Cari anime, novel, manga, VN, drama..."
-              className="w-full pl-10 pr-9 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-rose-500 focus:bg-white transition text-ellipsis"
+              className="w-full pl-10 pr-9 py-2 rounded-xl bg-[var(--db-surface)] border border-[var(--db-border)] text-sm text-[var(--db-ink)] placeholder:text-[var(--db-ink-faint)] focus:outline-none focus:border-[var(--db-accent)] transition text-ellipsis"
             />
             {searchingLive ? (
-              <Loader2 className="w-4 h-4 text-rose-600 animate-spin absolute right-3 top-3" />
+              <Loader2
+                className="w-4 h-4 animate-spin absolute right-3 top-2.5"
+                style={{ color: 'var(--db-accent)' }}
+              />
             ) : searchQuery ? (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
-                className="text-slate-400 hover:text-slate-700 absolute right-3 top-3 cursor-pointer"
+                className="text-[var(--db-ink-faint)] hover:text-[var(--db-ink)] absolute right-3 top-2.5 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1686,19 +1788,23 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
               onClick={() =>
                 onOpenLibrary ? onOpenLibrary() : handleOpenLastOrFirstLibraryBook()
               }
-              className="px-3 py-1.5 rounded-xl border bg-white text-slate-700 border-slate-200 hover:border-rose-300 text-xs font-extrabold inline-flex items-center gap-1.5 transition cursor-pointer"
+              className="px-3 py-1.5 rounded-lg border border-[var(--db-border)] bg-[var(--db-surface)] hover:bg-[var(--db-surface-subtle)] text-[var(--db-ink)] text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer"
             >
-              <Library className="w-3.5 h-3.5 text-rose-600" />
-              <span>Library Novel ({savedNovels.length})</span>
+              <Library className="w-3.5 h-3.5 text-[var(--db-ink-muted)]" />
+              <span>Library ({savedNovels.length})</span>
             </button>
             {(section === 'Novels' || section === 'Semua') && (
               <button
                 type="button"
                 onClick={handleOpenLastOrFirstLibraryBook}
-                className="btn-crimson px-3 py-1.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 shadow-xs transition cursor-pointer"
+                style={{
+                  backgroundColor: 'var(--db-accent)',
+                  color: 'var(--db-accent-contrast)',
+                }}
+                className="px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 hover:opacity-90 transition cursor-pointer"
               >
                 <BookOpen className="w-3.5 h-3.5" />
-                <span>Reader Novel (Philia)</span>
+                <span>Buka Reader</span>
               </button>
             )}
             <button
@@ -1707,41 +1813,51 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
                 setOnlyWatchlist(!onlyWatchlist);
                 setVisibleLimit(pageSize);
               }}
-              className={`px-3 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
+              style={
                 onlyWatchlist
-                  ? 'bg-rose-600 text-white border-rose-600 shadow-xs'
-                  : 'bg-white text-slate-700 border-slate-200 hover:border-rose-300'
+                  ? {
+                      backgroundColor:
+                        'color-mix(in srgb, var(--db-accent) 14%, transparent)',
+                      borderColor:
+                        'color-mix(in srgb, var(--db-accent) 36%, transparent)',
+                      color: 'var(--db-accent)',
+                    }
+                  : undefined
+              }
+              className={`px-3 py-1.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer ${
+                onlyWatchlist
+                  ? ''
+                  : 'bg-[var(--db-surface)] border-[var(--db-border)] text-[var(--db-ink-muted)] hover:text-[var(--db-ink)]'
               }`}
             >
               <Bookmark className="w-3.5 h-3.5" />
-              Daftar Saya ({watchlistIds.length})
+              <span>Daftar ({watchlistIds.length})</span>
             </button>
-            <div className="text-xs font-semibold text-slate-500">
-              Menampilkan{' '}
-              <span className="font-mono font-bold text-slate-900">
-                {filteredItems.length}
-              </span>{' '}
-              judul media (Klik kartu untuk buka tampilan detail & timeline)
-            </div>
+            <span className="text-xs text-[var(--db-ink-muted)] tabular-nums ml-auto md:ml-1">
+              {filteredItems.length} judul
+            </span>
           </div>
         </div>
 
         {/* Universal Direct Launch Bar */}
         {universalPortals.length > 0 && (
-          <div className="p-3 rounded-xl bg-rose-50/80 border border-rose-200/80 space-y-2 animate-fade-in">
+          <div className="p-3 rounded-xl bg-[var(--db-surface)] border border-[var(--db-border)] space-y-2 animate-fade-in">
             <div className="flex items-center justify-between gap-2 flex-wrap">
-              <span className="text-[11px] font-bold text-rose-800 flex items-center gap-1.5">
-                <Globe className="w-3.5 h-3.5 text-rose-600" />
-                Buka & Cari Langsung{' '}
-                <span className="underline">
+              <span className="text-[11px] font-medium text-[var(--db-ink-muted)] flex items-center gap-1.5">
+                <Globe className="w-3.5 h-3.5" style={{ color: 'var(--db-accent)' }} />
+                Buka langsung{' '}
+                <span className="text-[var(--db-ink)] font-semibold">
                   &ldquo;{searchQuery.trim()}&rdquo;
                 </span>{' '}
-                di Portal Utama (1-Klik):
+                di portal:
               </span>
               {searchingLive && (
-                <span className="text-[11px] font-semibold text-rose-600 flex items-center gap-1">
+                <span
+                  className="text-[11px] font-medium flex items-center gap-1"
+                  style={{ color: 'var(--db-accent)' }}
+                >
                   <Loader2 className="w-3 h-3 animate-spin" />
-                  Mencari semua judul di database global...
+                  Mencari...
                 </span>
               )}
             </div>
@@ -1755,7 +1871,7 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
                   onClick={() =>
                     handleExternalLaunch(searchQuery.trim(), portal.siteName)
                   }
-                  className="px-3 py-1.5 rounded-lg bg-white hover:bg-rose-600 text-slate-800 hover:text-white border border-rose-200 hover:border-rose-600 text-xs font-bold inline-flex items-center gap-1.5 shadow-2xs transition cursor-pointer"
+                  className="px-2.5 py-1 rounded-lg bg-[var(--db-surface-subtle)] hover:opacity-85 text-[var(--db-ink)] text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer"
                 >
                   <ExternalLink className="w-3 h-3 shrink-0" />
                   <span>{portal.label}</span>
@@ -1765,8 +1881,8 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
           </div>
         )}
 
-        {/* Section Pills */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+        {/* Section Underline Tabs */}
+        <div className="flex items-center gap-1 overflow-x-auto no-scrollbar border-b border-[var(--db-border)]">
           {SECTION_ORDER.map((sec) => {
             const active = section === sec;
             return (
@@ -1774,48 +1890,54 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
                 key={sec}
                 type="button"
                 onClick={() => handleSelectSection(sec)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-all cursor-pointer flex items-center gap-1.5 border ${
+                className={`relative px-3 py-2 text-xs whitespace-nowrap transition cursor-pointer flex items-center gap-1.5 shrink-0 ${
                   active
-                    ? 'bg-zinc-900 text-white border-zinc-900 dark:bg-zinc-100 dark:text-zinc-950 dark:border-zinc-100'
-                    : 'bg-transparent text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-white/[0.08] hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-white/[0.06]'
+                    ? 'font-semibold text-[var(--db-ink)]'
+                    : 'font-medium text-[var(--db-ink-muted)] hover:text-[var(--db-ink)]'
                 }`}
               >
                 <span>{sec}</span>
-                <span
-                  className={`text-[10px] font-mono px-1.5 py-0.2 rounded ${
-                    active
-                      ? 'bg-white/20 text-white dark:bg-black/15 dark:text-zinc-900 font-semibold'
-                      : 'bg-zinc-100 text-zinc-700 dark:bg-white/[0.08] dark:text-zinc-300'
-                  }`}
-                >
+                <span className="text-[10px] tabular-nums opacity-60">
                   {sectionCounts[sec] ?? 0}
                 </span>
+                {active && (
+                  <span
+                    className="absolute inset-x-1 bottom-0 h-[2px] rounded-full"
+                    style={{ backgroundColor: 'var(--db-accent)' }}
+                  />
+                )}
               </button>
             );
           })}
         </div>
 
-        {/* Difficulty / JLPT Tier Pills */}
-        <div className="flex items-center justify-between gap-2 flex-wrap">
-          <div className="flex items-center gap-1.5 flex-wrap">
-            {DIFFICULTY_FILTERS.map((tf) => {
-              const active = tierFilter === tf.id;
-              return (
-                <button
-                  key={tf.id}
-                  type="button"
-                  onClick={() => handleSelectTier(tf.id)}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
-                    active
-                      ? 'bg-slate-900 text-white border-slate-900'
-                      : 'bg-white text-slate-600 border-slate-200 hover:border-rose-300 hover:text-rose-600'
-                  }`}
-                >
-                  {tf.label}
-                </button>
-              );
-            })}
-          </div>
+        {/* Difficulty / JLPT Horizontal Flat Row */}
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+          {DIFFICULTY_FILTERS.map((tf) => {
+            const active = tierFilter === tf.id;
+            return (
+              <button
+                key={tf.id}
+                type="button"
+                onClick={() => handleSelectTier(tf.id)}
+                style={
+                  active
+                    ? {
+                        backgroundColor: 'var(--db-accent)',
+                        color: 'var(--db-accent-contrast)',
+                      }
+                    : undefined
+                }
+                className={`px-2.5 py-1 rounded-full text-[11px] font-medium whitespace-nowrap transition cursor-pointer shrink-0 ${
+                  active
+                    ? ''
+                    : 'bg-transparent text-[var(--db-ink-muted)] hover:text-[var(--db-ink)] hover:bg-[var(--db-surface-subtle)]'
+                }`}
+              >
+                {tf.label}
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -1871,22 +1993,25 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
           </div>
       )}
 
-      {/* Media Cards Grid (Clicking any card opens the Cinematic Showcase View first!) */}
+      {/* Media Cards Grid */}
       {visibleItems.length === 0 ? (
-        <div className="card-pro p-8 text-center space-y-3">
+        <div className="rounded-xl bg-[var(--db-surface)] border border-[var(--db-border)] p-8 text-center space-y-3">
           {searchingLive ? (
             <div className="flex flex-col items-center gap-2">
-              <Loader2 className="w-6 h-6 text-rose-600 animate-spin" />
-              <p className="text-sm font-semibold text-slate-700">
-                Mencari &ldquo;{searchQuery}&rdquo; di katalog global...
+              <Loader2
+                className="w-6 h-6 animate-spin"
+                style={{ color: 'var(--db-accent)' }}
+              />
+              <p className="text-sm font-medium text-[var(--db-ink)]">
+                Mencari &ldquo;{searchQuery}&rdquo;...
               </p>
             </div>
           ) : (
             <>
-              <p className="text-sm font-semibold text-slate-700">
+              <p className="text-sm text-[var(--db-ink-muted)]">
                 {onlyWatchlist
-                  ? 'Belum ada judul di Daftar Saya. Klik sebuah judul lalu pilih "+ Add to List".'
-                  : 'Tidak ada judul lokal yang cocok dengan filter ini — gunakan tombol Portal 1-Klik di atas untuk langsung membuka judul tersebut.'}
+                  ? 'Belum ada judul di Daftar Saya. Klik sebuah judul lalu pilih Simpan.'
+                  : 'Tidak ada judul lokal yang cocok. Gunakan tautan portal di atas untuk membuka judul tersebut.'}
               </p>
               <button
                 type="button"
@@ -1896,7 +2021,7 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
                   setOnlyWatchlist(false);
                   setSearchQuery('');
                 }}
-                className="px-4 py-2 rounded-xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-700 hover:bg-rose-100 cursor-pointer"
+                className="px-4 py-2 rounded-lg bg-[var(--db-surface-subtle)] text-xs font-medium text-[var(--db-ink)] hover:opacity-85 cursor-pointer"
               >
                 Reset Filter
               </button>
@@ -1904,173 +2029,145 @@ export const MediaCatalogBrowser: React.FC<MediaCatalogBrowserProps> = ({
           )}
         </div>
       ) : (
-        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
           {visibleItems.map((item, idx) => {
             const meta = getCategoryMeta(item.category);
             const destinations = getCatalogMediaDestinations(item);
             const inList = watchlistIds.includes(item.id);
             const watchedCount = (watchedEpisodesMap[item.id] ?? []).length;
+            const novelSaved =
+              item.section === 'Novels' &&
+              Boolean(storedBooksMap[`catalog:${item.id}`]);
             const blurb =
               item.description ||
               item.difficultyExplanation ||
               'Rekomendasi media immersion bahasa Jepang.';
+            const tierLabel = formatCompactTierLabel(item);
+            const metaParts = [
+              tierLabel,
+              meta.shortLabel || item.section,
+              watchedCount > 0 ? `${watchedCount} Ep` : null,
+              item.suggestedMinutes > 0 ? `~${item.suggestedMinutes}m` : null,
+              novelSaved ? 'Siap baca' : null,
+            ].filter(Boolean);
+            const statParts = item.bmStats
+              ? [
+                  item.bmStats.uniqueKanji
+                    ? `${item.bmStats.uniqueKanji.toLocaleString('id-ID')} kanji`
+                    : null,
+                  item.bmStats.speechSpeed
+                    ? `${item.bmStats.speechSpeed} mora/m`
+                    : null,
+                  item.bmStats.wordCount
+                    ? `${(item.bmStats.wordCount / 1000).toFixed(1)}k kata`
+                    : null,
+                ].filter(Boolean)
+              : [];
 
             return (
               <div
                 key={item.id}
                 onClick={() => setSelectedDetail(item)}
                 style={{
-                  animationDelay: `${Math.min(idx % pageSize, 8) * 35}ms`,
+                  animationDelay: `${Math.min(idx % pageSize, 8) * 30}ms`,
                 }}
-                className="card-pro-interactive p-4 flex flex-col justify-between gap-3.5 group animate-fade-up cursor-pointer"
+                className="rounded-xl bg-[var(--db-surface)] border border-[var(--db-border)] hover:border-[color-mix(in_srgb,var(--db-ink)_22%,transparent)] p-3.5 flex flex-col justify-between gap-3 group animate-fade-up transition cursor-pointer"
               >
-                <div className="space-y-3">
-                  <div className="flex items-start gap-3.5">
-                    <div className="shrink-0 relative">
+                <div className="space-y-2.5">
+                  <div className="flex items-start gap-3">
+                    <div className="shrink-0 relative w-[68px] aspect-[2/3] rounded-lg overflow-hidden bg-[var(--db-surface-subtle)]">
                       <MediaCover
                         title={item.title}
                         category={item.category}
                         coverImage={item.coverImage}
-                        className="w-16 h-22 rounded-xl group-hover:scale-[1.03] transition-transform"
+                        className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform"
                       />
-                      {inList && (
-                        <span className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-emerald-500 text-white flex items-center justify-center shadow">
-                          <Check className="w-3 h-3" />
-                        </span>
-                      )}
                     </div>
-                    <div className="min-w-0 flex-1 space-y-1.5">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span
-                          className={`inline-block px-2 py-0.5 rounded-md border text-[10px] font-bold ${getRankingBadgeStyle(
-                            item.difficultyTier
-                          )}`}
-                        >
-                          {item.ranking}
-                        </span>
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                          {item.section}
-                        </span>
-                        {watchedCount > 0 && (
-                          <span className="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-[10px] font-bold text-emerald-700">
-                            {watchedCount} Ep
-                          </span>
-                        )}
-                        {item.section === 'Novels' &&
-                          Boolean(storedBooksMap[`catalog:${item.id}`]) && (
-                            <span className="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-[10px] font-bold text-emerald-700">
-                              ✓ Siap Baca (Philia)
-                            </span>
-                          )}
-                      </div>
-                      <div className="block font-bold text-sm text-slate-900 leading-snug line-clamp-2 group-hover:text-rose-700 transition-colors">
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="font-semibold text-sm text-[var(--db-ink)] leading-snug line-clamp-2">
                         {toRomajiTitle(item.title)}
                       </div>
-                      <div className="text-[11px] font-mono text-slate-500 flex items-center gap-1.5 flex-wrap">
-                        <span>
-                          {meta.shortLabel} • ~{item.suggestedMinutes}m
-                        </span>
-                        <span className="text-rose-600 font-sans font-bold">
-                          • {destinations.primary.siteName}
-                        </span>
+                      <div className="flex items-center gap-1.5 text-[11px] text-[var(--db-ink-muted)] truncate">
+                        <span
+                          className="w-1.5 h-1.5 rounded-full shrink-0"
+                          style={{
+                            backgroundColor: getTierDotColor(item.difficultyTier),
+                          }}
+                        />
+                        <span className="truncate">{metaParts.join(' · ')}</span>
+                      </div>
+                      <div className="text-[11px] text-[var(--db-ink-faint)] truncate">
+                        {destinations.primary.siteName}
+                        {statParts.length > 0 ? ` · ${statParts.join(' · ')}` : ''}
                       </div>
                     </div>
                   </div>
 
-                  <p className="text-xs text-slate-600 leading-relaxed line-clamp-3">
+                  <p className="text-xs text-[var(--db-ink-muted)] leading-relaxed line-clamp-2">
                     {blurb}
                   </p>
-
-                  {item.bmStats &&
-                    (item.bmStats.uniqueKanji ||
-                      item.bmStats.speechSpeed ||
-                      item.bmStats.wordCount) && (
-                      <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                        {item.bmStats.jlptLevel && (
-                          <span className="px-2 py-0.5 rounded-md bg-rose-50 border border-rose-200 text-[10px] font-mono font-bold text-rose-700">
-                            JLPT {item.bmStats.jlptLevel}
-                          </span>
-                        )}
-                        {item.bmStats.uniqueKanji && (
-                          <span className="px-2 py-0.5 rounded-md bg-slate-100 text-[10px] font-mono text-slate-700">
-                            {item.bmStats.uniqueKanji.toLocaleString('id-ID')}{' '}
-                            kanji
-                          </span>
-                        )}
-                        {item.bmStats.speechSpeed && (
-                          <span className="px-2 py-0.5 rounded-md bg-slate-100 text-[10px] font-mono text-slate-700">
-                            {item.bmStats.speechSpeed} mora/m
-                          </span>
-                        )}
-                        {item.bmStats.wordCount && (
-                          <span className="px-2 py-0.5 rounded-md bg-slate-100 text-[10px] font-mono text-slate-700">
-                            {(item.bmStats.wordCount / 1000).toFixed(1)}k kata
-                          </span>
-                        )}
-                      </div>
-                    )}
                 </div>
 
                 <div
-                  className="flex items-center gap-1.5 pt-1"
+                  className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--db-border)]"
                   onClick={(e) => e.stopPropagation()}
                 >
                   <button
                     type="button"
                     onClick={() => setSelectedDetail(item)}
-                    className="flex-1 py-2 px-3 rounded-lg bg-zinc-100 hover:bg-zinc-200 dark:bg-white/[0.08] dark:hover:bg-white/[0.14] text-zinc-900 dark:text-zinc-100 border border-zinc-200 dark:border-white/[0.1] text-xs font-medium flex items-center justify-center gap-1.5 transition cursor-pointer"
+                    className="text-xs font-medium text-[var(--db-ink)] hover:opacity-75 inline-flex items-center gap-1.5 transition cursor-pointer"
                   >
                     {item.section === 'Novels' ? (
                       <>
                         <BookOpen className="w-3.5 h-3.5 shrink-0" />
-                        <span className="truncate">
-                          {storedBooksMap[`catalog:${item.id}`]
-                            ? 'Lanjut Baca'
-                            : 'Baca Novel'}
-                        </span>
+                        <span>{novelSaved ? 'Lanjut Baca' : 'Baca Novel'}</span>
                       </>
                     ) : (
                       <>
                         <Play className="w-3.5 h-3.5 shrink-0" />
-                        <span className="truncate">Lihat &amp; Play</span>
+                        <span>Lihat Detail</span>
                       </>
                     )}
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => handleToggleWatchlist(item)}
-                    title={
-                      inList ? 'Hapus dari Daftar Saya' : 'Tambah ke Daftar Saya'
-                    }
-                    className={`py-2 px-2.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1 transition cursor-pointer shrink-0 ${
-                      inList
-                        ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
-                        : 'bg-slate-100 hover:bg-slate-200 border-slate-200 text-slate-700'
-                    }`}
-                  >
-                    {inList ? (
-                      <Check className="w-3.5 h-3.5" />
-                    ) : (
-                      <Plus className="w-3.5 h-3.5" />
-                    )}
-                  </button>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => handleToggleWatchlist(item)}
+                      title={
+                        inList ? 'Hapus dari Daftar' : 'Simpan ke Daftar'
+                      }
+                      aria-label={inList ? 'Hapus dari Daftar' : 'Simpan ke Daftar'}
+                      className="p-1.5 rounded-lg hover:bg-[var(--db-surface-subtle)] transition cursor-pointer"
+                      style={{
+                        color: inList
+                          ? 'var(--db-accent)'
+                          : 'var(--db-ink-muted)',
+                      }}
+                    >
+                      {inList ? (
+                        <Check className="w-3.5 h-3.5" />
+                      ) : (
+                        <Bookmark className="w-3.5 h-3.5" />
+                      )}
+                    </button>
 
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onStartMedia(
-                        item.title,
-                        item.category,
-                        item.suggestedMinutes
-                      )
-                    }
-                    title="Catat sesi immersion untuk judul ini"
-                    className="py-2 px-2.5 rounded-lg bg-transparent hover:bg-zinc-100 dark:hover:bg-white/[0.08] border border-zinc-200 dark:border-white/[0.1] text-zinc-700 dark:text-zinc-300 text-xs font-medium inline-flex items-center gap-1 transition cursor-pointer shrink-0"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Log</span>
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onStartMedia(
+                          item.title,
+                          item.category,
+                          item.suggestedMinutes
+                        )
+                      }
+                      title="Catat sesi immersion untuk judul ini"
+                      className="px-2 py-1 rounded-lg hover:bg-[var(--db-surface-subtle)] text-[var(--db-ink-muted)] hover:text-[var(--db-ink)] text-[11px] font-medium inline-flex items-center gap-1 transition cursor-pointer"
+                    >
+                      <Plus className="w-3 h-3" />
+                      <span>Log</span>
+                    </button>
+                  </div>
                 </div>
               </div>
             );

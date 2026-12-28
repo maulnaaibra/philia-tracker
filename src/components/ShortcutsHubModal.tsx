@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Award,
   BarChart3,
@@ -602,9 +603,10 @@ export const ShortcutsHubModal: React.FC<ShortcutsHubModalProps> = ({
     },
   ];
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-xs flex items-start justify-center p-4 pt-14 sm:pt-20 animate-fade-in"
+      data-app-surface="dashboard-portal"
+      className="fixed inset-0 z-[260] bg-slate-950/60 backdrop-blur-xs flex items-start justify-center p-0 sm:p-4 sm:pt-20 animate-fade-in"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -612,10 +614,10 @@ export const ShortcutsHubModal: React.FC<ShortcutsHubModalProps> = ({
       <div
         role="dialog"
         aria-modal="true"
-        className="w-full max-w-2xl rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden animate-scale-in max-h-[82vh] flex flex-col"
+        className="w-full h-[100dvh] sm:h-auto sm:max-h-[82vh] sm:max-w-2xl rounded-none sm:rounded-2xl bg-[var(--db-surface,#ffffff)] border-0 sm:border border-[var(--db-border,#e4e4e7)] shadow-2xl overflow-hidden animate-scale-in flex flex-col"
       >
         {/* Top Command Search Input */}
-        <div className="p-4 border-b border-slate-200 flex items-center gap-3 bg-slate-50">
+        <div className="shrink-0 px-4 pt-[max(16px,env(safe-area-inset-top))] sm:pt-4 pb-3.5 border-b border-[var(--db-border,#e4e4e7)] flex items-center gap-3 bg-[var(--db-surface-subtle,#f8fafc)]">
           <Search className="w-4 h-4 text-rose-600 shrink-0" />
           <input
             ref={inputRef}
@@ -792,6 +794,7 @@ export const ShortcutsHubModal: React.FC<ShortcutsHubModalProps> = ({
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

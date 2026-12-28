@@ -1414,6 +1414,22 @@ export const JapaneseNovelReaderModal: React.FC<
   const [activeDictLookup, setActiveDictLookup] =
     useState<ActiveDictLookup | null>(null);
   const [dictPreviewDismissed, setDictPreviewDismissed] = useState(false);
+  const [mobileDictPreviewOpen, setMobileDictPreviewOpen] = useState(false);
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 768 : false
+  );
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(max-width: 767px)');
+    const sync = () => setIsMobileViewport(mq.matches);
+    sync();
+    mq.addEventListener?.('change', sync);
+    window.addEventListener('resize', sync, { passive: true });
+    return () => {
+      mq.removeEventListener?.('change', sync);
+      window.removeEventListener('resize', sync);
+    };
+  }, []);
   const lastLookedUpKeyRef = useRef('');
   const blockIdMapRef = useRef(new WeakMap<HTMLElement, number>());
   const blockIdCounterRef = useRef(0);
@@ -6925,6 +6941,9 @@ export const JapaneseNovelReaderModal: React.FC<
   useEffect(() => {
     if (showSettings && settingsTab === 'dict') {
       setDictPreviewDismissed(false);
+      setMobileDictPreviewOpen(false);
+    } else {
+      setMobileDictPreviewOpen(false);
     }
   }, [showSettings, settingsTab]);
 
@@ -9693,7 +9712,7 @@ export const JapaneseNovelReaderModal: React.FC<
             role="dialog"
             data-reader-settings-panel="true"
             aria-label="Pengaturan Reader Novel"
-            className={`fixed inset-x-0 bottom-0 z-[110] max-h-[78dvh] rounded-t-3xl border-t flex flex-col pb-[env(safe-area-inset-bottom)] shadow-2xl animate-scale-in sm:inset-auto sm:top-16 sm:right-5 sm:w-[23.5rem] sm:max-w-[calc(100vw-2.5rem)] sm:max-h-[calc(100dvh-5.5rem)] sm:rounded-2xl sm:border sm:pb-0 ${themeStyle.panel}`}
+            className={`fixed inset-x-0 bottom-0 z-[110] max-h-[calc(100dvh-max(16px,env(safe-area-inset-top))-8px)] rounded-t-3xl border-t flex flex-col pb-[max(12px,env(safe-area-inset-bottom))] shadow-2xl animate-scale-in sm:inset-auto sm:top-16 sm:right-5 sm:w-[23.5rem] sm:max-w-[calc(100vw-2.5rem)] sm:max-h-[calc(100dvh-5.5rem)] sm:rounded-2xl sm:border sm:pb-0 ${themeStyle.panel}`}
           >
             <div className="sm:hidden w-10 h-1 rounded-full bg-current/25 mx-auto mt-2.5 shrink-0" />
 
@@ -10836,6 +10855,10 @@ export const JapaneseNovelReaderModal: React.FC<
                     }}
                     themeStyle={themeStyle}
                     onDictsChanged={setInstalledDicts}
+                    mobilePreviewOpen={mobileDictPreviewOpen}
+                    onToggleMobilePreview={() =>
+                      setMobileDictPreviewOpen((v) => !v)
+                    }
                   />
                 </Suspense>
               )}
@@ -13330,7 +13353,7 @@ export const JapaneseNovelReaderModal: React.FC<
           !activeDictLookup &&
           showSettings &&
           settingsTab === 'dict' &&
-          !dictPreviewDismissed;
+          (isMobileViewport ? mobileDictPreviewOpen : !dictPreviewDismissed);
         const vwNow = typeof window !== 'undefined' ? window.innerWidth : 1280;
         const previewLookup: ActiveDictLookup | null = showLivePreview
           ? {
@@ -13462,7 +13485,11 @@ export const JapaneseNovelReaderModal: React.FC<
             }}
             onClose={() => {
               if (showLivePreview) {
-                setDictPreviewDismissed(true);
+                if (isMobileViewport) {
+                  setMobileDictPreviewOpen(false);
+                } else {
+                  setDictPreviewDismissed(true);
+                }
                 return;
               }
               closeDictLookup(true);

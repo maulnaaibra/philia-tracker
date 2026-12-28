@@ -3379,7 +3379,6 @@ export const WatchLearnSection: React.FC = () => {
 
         const ctype = (res.headers.get('content-type') || '').toLowerCase();
         let text = '';
-        let diag = '';
 
         if (!res.body || ctype.includes('application/json')) {
           const rawBody = await res.text();
@@ -3402,11 +3401,8 @@ export const WatchLearnSection: React.FC = () => {
               choice?.delta?.reasoning_content ||
               ''
             ).trim();
-            if (!text) {
-              diag = JSON.stringify(choice ?? json).slice(0, 140);
-            }
           } catch {
-            diag = rawBody.replace(/\s+/g, ' ').trim().slice(0, 140);
+            // keep empty -> handled below with friendly message
           }
         } else {
           // Stream SSE chunks live into the Tanya AI panel (same path as Reader)
@@ -3452,23 +3448,20 @@ export const WatchLearnSection: React.FC = () => {
           }
           if (buffer.trim()) processLine(buffer);
           text = (contentAcc || reasonAcc).trim();
-          if (!text) diag = buffer.replace(/\s+/g, ' ').trim().slice(0, 140);
         }
 
         if (!text) {
-          throw new Error(
-            diag
-              ? `Respons AI kosong: ${diag}`
-              : 'AI tidak mengembalikan penjelasan (respons kosong).'
-          );
+          throw new Error('AI belum mengembalikan penjelasan. Coba klik Jelaskan lagi.');
         }
         setAiExplainMap((prev) => ({ ...prev, [cacheKey]: text }));
       } catch (err) {
         setAiExplainOpenCueId(null);
-        toast.error(
-          err instanceof Error ? err.message : 'Gagal menghubungi AI Philia.',
-          { id: 'watch-ai-explain-err' }
-        );
+        const rawMsg = err instanceof Error ? err.message : '';
+        const friendlyMsg =
+          /failed to fetch|failed to send|networkerror|load failed/i.test(rawMsg)
+            ? 'Tidak dapat terhubung ke layanan AI. Periksa koneksi lalu coba lagi.'
+            : rawMsg || 'Layanan AI sedang sibuk. Coba lagi sebentar.';
+        toast.error(friendlyMsg, { id: 'watch-ai-explain-err' });
       } finally {
         setAiExplainBusy(false);
       }
@@ -3548,7 +3541,18 @@ export const WatchLearnSection: React.FC = () => {
       });
       if (!res.ok) {
         const errRaw = await res.text().catch(() => '');
-        throw new Error(errRaw.slice(0, 140) || `Server AI error (HTTP ${res.status})`);
+        let errMsg = `Layanan AI sedang error (HTTP ${res.status}).`;
+        try {
+          const j = JSON.parse(errRaw) as {
+            error?: { message?: string } | string;
+          };
+          errMsg =
+            (typeof j?.error === 'string' ? j.error : j?.error?.message) ||
+            errMsg;
+        } catch {
+          // keep clean Indonesian message
+        }
+        throw new Error(errMsg);
       }
 
       const updateLastAssistant = (text: string) => {
@@ -3624,10 +3628,12 @@ export const WatchLearnSection: React.FC = () => {
         });
       }, 40);
     } catch (err) {
-      toast.error(
-        err instanceof Error ? err.message : 'Gagal mengirim pertanyaan AI.',
-        { id: 'watch-ai-chat-err' }
-      );
+      const rawMsg = err instanceof Error ? err.message : '';
+      const friendlyMsg =
+        /failed to fetch|failed to send|networkerror|load failed/i.test(rawMsg)
+          ? 'Tidak dapat terhubung ke layanan AI. Periksa koneksi lalu coba lagi.'
+          : rawMsg || 'Gagal mengirim pertanyaan AI. Coba lagi sebentar.';
+      toast.error(friendlyMsg, { id: 'watch-ai-chat-err' });
       setAiChatMap((prev) => {
         const list = [...(prev[key] || [])];
         if (
@@ -7690,34 +7696,31 @@ export const WatchLearnSection: React.FC = () => {
       {dictSettingsOpen &&
         createPortal(
           <div
+            data-app-surface="dashboard-portal"
             onClick={() => setDictSettingsOpen(false)}
             onWheel={(e) => {
               if (e.target === e.currentTarget) e.stopPropagation();
             }}
-            className="fixed inset-0 z-[270] bg-black/75 flex items-center justify-center p-4 overscroll-none"
+            className="fixed inset-0 z-[270] bg-black/75 flex items-center justify-center p-0 sm:p-4 overscroll-none"
           >
             <div
               onClick={(e) => e.stopPropagation()}
               data-no-autotranslate="true"
-              className={`w-full max-w-2xl max-h-[85vh] overflow-y-auto overscroll-contain scrollbar-thin rounded-2xl border shadow-2xl p-5 space-y-4 ${
-                isDarkMode
-                  ? 'bg-[#13151a] border-white/[0.08] text-zinc-100'
-                  : 'bg-white border-zinc-200 text-zinc-900'
-              }`}
+              className="w-full h-[100dvh] sm:h-auto sm:max-w-2xl sm:max-h-[85vh] overflow-y-auto overscroll-contain scrollbar-thin rounded-none sm:rounded-2xl border-0 sm:border border-[var(--db-border)] bg-[var(--db-surface)] text-[var(--db-ink)] shadow-2xl px-4 sm:px-5 pt-[max(16px,env(safe-area-inset-top))] sm:pt-5 pb-[max(16px,env(safe-area-inset-bottom))] sm:pb-5 space-y-4"
             >
-              <div className="flex items-center justify-between gap-2 pb-2 border-b border-zinc-200/70 dark:border-white/[0.08]">
+              <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--db-border)]">
                 <div>
                   <h3 className="text-sm font-semibold">
                     Pengaturan Kamus
                   </h3>
-                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                  <p className="text-[11px] text-[var(--db-ink-muted)]">
                     Pengaturan kamus &amp; popup
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setDictSettingsOpen(false)}
-                  className="p-1.5 rounded-lg text-zinc-400 hover:bg-zinc-100 dark:hover:bg-white/[0.08] cursor-pointer"
+                  className="p-1.5 rounded-lg text-[var(--db-ink-muted)] hover:bg-[var(--db-surface-subtle)] cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>

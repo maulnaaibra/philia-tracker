@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   BarChart3,
   BookOpen,
@@ -192,14 +193,17 @@ export const WebGuideModal: React.FC<WebGuideModalProps> = ({
 
   if (!open) return null;
 
-  return (
-    <div className="fixed inset-0 z-[110] flex items-center justify-center p-3 sm:p-6">
+  return createPortal(
+    <div
+      data-app-surface="dashboard-portal"
+      className="fixed inset-0 z-[260] flex items-center justify-center p-0 sm:p-6"
+    >
       <div
         className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs"
         onClick={onClose}
       />
-      <div className="relative w-full max-w-4xl max-h-[88vh] card-pro overflow-hidden flex flex-col animate-scale-in">
-        <div className="flex items-center justify-between gap-2 p-4 border-b border-slate-100">
+      <div className="relative w-full h-[100dvh] sm:h-auto sm:max-h-[88vh] sm:max-w-4xl rounded-none sm:rounded-2xl bg-[var(--db-surface,#ffffff)] border-0 sm:border border-[var(--db-border,#e4e4e7)] shadow-2xl overflow-hidden flex flex-col animate-scale-in pb-[max(0px,env(safe-area-inset-bottom))] sm:pb-0">
+        <div className="shrink-0 flex items-center justify-between gap-2 px-4 pt-[max(16px,env(safe-area-inset-top))] sm:pt-4 pb-3.5 border-b border-[var(--db-border,#e4e4e7)]">
           <div>
             <h2 className="text-sm font-extrabold text-slate-900">
               Panduan Philia Tracker
@@ -290,6 +294,7 @@ export const WebGuideModal: React.FC<WebGuideModalProps> = ({
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

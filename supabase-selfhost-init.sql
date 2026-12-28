@@ -2044,5 +2044,45 @@ BEGIN
   END IF;
 END $$;
 
--- 12. Reload PostgREST schema cache
+-- 12. Self-service account deletion RPC (SECURITY DEFINER, authenticated only)
+CREATE OR REPLACE FUNCTION public.delete_my_account()
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, auth
+AS $$
+DECLARE
+  v_uid uuid := auth.uid();
+BEGIN
+  IF v_uid IS NULL THEN
+    RAISE EXCEPTION 'Unauthorized' USING ERRCODE = '42501';
+  END IF;
+
+  DELETE FROM public.tracker_sessions WHERE user_id = v_uid;
+  DELETE FROM public.tracker_devices WHERE user_id = v_uid;
+  DELETE FROM public.reader_ai_usage WHERE user_id = v_uid;
+  DELETE FROM public.user_tags WHERE user_id = v_uid;
+  DELETE FROM public.user_blocks WHERE blocker_id = v_uid OR blocked_id = v_uid;
+  DELETE FROM public.messages WHERE sender_id = v_uid OR recipient_id = v_uid;
+  DELETE FROM public.log_reactions WHERE user_id = v_uid;
+  DELETE FROM public.log_exp_claims WHERE user_id = v_uid;
+  DELETE FROM public.log_comments WHERE user_id = v_uid;
+  DELETE FROM public.feed_post_replies WHERE user_id = v_uid;
+  DELETE FROM public.feed_post_reactions WHERE user_id = v_uid;
+  DELETE FROM public.feed_post_likes WHERE user_id = v_uid;
+  DELETE FROM public.feed_posts WHERE user_id = v_uid;
+  DELETE FROM public.user_library_state WHERE user_id = v_uid;
+  DELETE FROM public.immersion_logs WHERE user_id = v_uid;
+  DELETE FROM public.profiles WHERE id = v_uid;
+
+  DELETE FROM auth.users WHERE id = v_uid;
+
+  RETURN jsonb_build_object('ok', true);
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.delete_my_account() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.delete_my_account() TO authenticated;
+
+-- 13. Reload PostgREST schema cache
 NOTIFY pgrst, 'reload schema';

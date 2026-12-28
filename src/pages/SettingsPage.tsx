@@ -117,15 +117,10 @@ export const SettingsPage: React.FC = () => {
         );
         return;
       }
-      const { error } = await supabase.functions.invoke('delete-account', {
-        body: {},
-        headers: {
-          Authorization: `Bearer ${sessionData.session.access_token}`,
-        },
-      });
+      const { error } = await supabase.rpc('delete_my_account');
       if (error) {
-        const status = (error as { context?: { status?: number } }).context?.status;
-        if (status === 401) {
+        const msg = String(error.message || '').toLowerCase();
+        if (msg.includes('unauthorized') || error.code === '42501') {
           toast.error(
             'Sesi login sudah tidak valid atau akun sudah terhapus. Silakan keluar lalu masuk ulang.'
           );
@@ -133,9 +128,9 @@ export const SettingsPage: React.FC = () => {
         }
         throw error;
       }
-      toast.success('Akun dihapus. Sampai jumpa!');
+      toast.success('Akun dihapus');
       await signOut();
-      navigate('/', { replace: true });
+      navigate('/login', { replace: true });
     } catch (err) {
       toast.error(
         err instanceof Error ? err.message : 'Gagal menghapus akun.'
@@ -226,7 +221,7 @@ export const SettingsPage: React.FC = () => {
       data-app-surface="dashboard"
       className="philia-dashboard-shell app-bg-canvas db-settings-shell"
     >
-      <main className="max-w-3xl mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-8 animate-fade-up">
+      <main className="max-w-3xl mx-auto px-4 sm:px-6 pt-8 pb-28 sm:py-12 space-y-8 animate-fade-up">
         <header className="space-y-3">
           <Link to="/dashboard" className="db-btn-text">
             <ArrowLeft className="w-3.5 h-3.5" />

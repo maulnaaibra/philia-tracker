@@ -1,6 +1,6 @@
 import { loadCompanionSettings } from './companionClient';
 import { bridgeFetch } from './localBridge';
-import { SUPABASE_URL, supabase } from './supabase';
+import { SUPABASE_ANON_KEY, SUPABASE_URL, supabase } from './supabase';
 
 export type AiTtsProvider = 'browser' | 'gemini' | 'openai' | 'voicevox';
 export type AiTextProvider = 'gemini' | 'openai';
@@ -1995,6 +1995,7 @@ export async function askJapaneseAiTutor(
         { isAuthError: true }
       );
     }
+    requestHeaders.apikey = SUPABASE_ANON_KEY;
     requestHeaders.Authorization = `Bearer ${accessToken}`;
     // Kalau user sudah punya API key OpenCode Go sendiri, pakai key dia
     // (tidak memotong kuota gratis server).

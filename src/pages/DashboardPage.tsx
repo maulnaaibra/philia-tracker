@@ -359,6 +359,10 @@ export const DashboardPage: React.FC = () => {
   const [initialCatalogTitle, setInitialCatalogTitle] = useState<string | null>(
     null
   );
+  const [catalogDetailOpen, setCatalogDetailOpen] = useState(false);
+  useEffect(() => {
+    if (activeTab !== 'catalog') setCatalogDetailOpen(false);
+  }, [activeTab]);
   const [inspectedMemberId, setInspectedMemberId] = useState<string | null>(
     null
   );
@@ -3384,27 +3388,25 @@ export const DashboardPage: React.FC = () => {
           </div>
         ) : activeTab === 'catalog' ? (
           <div key="tab-catalog" className="space-y-4 animate-tab-in">
-            <div className="flex items-start justify-between gap-3 flex-wrap">
-              <div>
-                <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 app-canvas-title">
-                  Katalog {CATALOG_TOTAL.toLocaleString('id-ID')}+ Media & Live Search Semua Judul
-                </h2>
-                <p className="text-xs font-medium text-slate-500 app-canvas-subtitle mt-0.5">
-                  Anime Bettermelon lengkap dengan level bahasa JLPT, Novel Yatsu
-                  Reader, Manga, Visual Novel, Game, Drama Cinejoy, YouTube, &
-                  Podcast — ketik judul apa saja untuk langsung buka.
-                </p>
-              </div>
-              {!searchParams.get('media') && (
+            {!catalogDetailOpen && !searchParams.get('media') && (
+              <div className="flex items-start justify-between gap-3 flex-wrap">
+                <div>
+                  <h2 className="text-lg sm:text-xl font-bold text-[var(--db-ink)] app-canvas-title">
+                    Katalog {CATALOG_TOTAL.toLocaleString('id-ID')}+ Media
+                  </h2>
+                  <p className="text-xs text-[var(--db-ink-muted)] app-canvas-subtitle mt-0.5">
+                    Anime, novel, manga, visual novel, game, drama, YouTube, dan podcast Jepang.
+                  </p>
+                </div>
                 <button
                   type="button"
                   onClick={() => setActiveTab('overview')}
-                  className="lg:hidden px-3 py-1.5 rounded-xl bg-white/80 border border-slate-200 text-xs font-bold text-slate-800 inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                  className="lg:hidden px-3 py-1.5 rounded-lg bg-[var(--db-surface)] border border-[var(--db-border)] text-xs font-medium text-[var(--db-ink)] inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
                 >
                   ← Overview
                 </button>
-              )}
-            </div>
+              </div>
+            )}
             <MediaCatalogBrowser
               defaultSection="Semua"
               pageSize={12}
@@ -3412,6 +3414,7 @@ export const DashboardPage: React.FC = () => {
               onClearInitialSelected={() => setInitialCatalogTitle(null)}
               onBackToOverview={() => setActiveTab('overview')}
               onOpenLibrary={() => setActiveTab('library')}
+              onDetailChange={setCatalogDetailOpen}
               onStartMedia={(title, category, suggestedMinutes, characters) =>
                 openNewLogModal({
                   title,

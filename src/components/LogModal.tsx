@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { BookOpen, PenLine, Search, Sparkles, X } from 'lucide-react';
 import { MediaCover } from '../components/MediaCover';
 import { TagSelector } from './TagSelector';
@@ -389,9 +390,10 @@ export const LogModal: React.FC<LogModalProps> = ({
     }
   };
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-start sm:items-center justify-center p-0 sm:p-4 overflow-y-auto overscroll-contain animate-fade-in"
+      data-app-surface="dashboard-portal"
+      className="fixed inset-0 z-[260] bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 overscroll-contain animate-fade-in"
       onClick={(e) => {
         if (e.target === e.currentTarget && !submitting) onClose();
       }}
@@ -400,27 +402,29 @@ export const LogModal: React.FC<LogModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label={editingLog ? t('log.editTitle') : t('log.title')}
-        className="w-full max-w-lg rounded-t-2xl sm:rounded-2xl bg-white border border-slate-200 p-4 sm:p-6 shadow-2xl animate-scale-in max-h-[92dvh] overflow-y-auto overscroll-contain"
+        className="w-full h-[100dvh] sm:h-auto sm:max-h-[92dvh] sm:max-w-lg rounded-none sm:rounded-2xl bg-[var(--db-surface,#ffffff)] text-[var(--db-ink,#09090b)] border-0 sm:border border-[var(--db-border,#e4e4e7)] shadow-2xl animate-scale-in flex flex-col overflow-hidden"
       >
-        <div className="flex items-center justify-between mb-5">
-          <div className="flex items-center gap-2.5 flex-wrap">
-            <h2 className="text-lg font-bold text-slate-900">
+        <div className="shrink-0 flex items-center justify-between gap-2 px-4 sm:px-6 pt-[max(16px,env(safe-area-inset-top))] sm:pt-5 pb-3.5 border-b border-[var(--db-border,#e4e4e7)] bg-[var(--db-surface,#ffffff)]">
+          <div className="flex items-center gap-2.5 flex-wrap min-w-0">
+            <h2 className="text-base sm:text-lg font-bold text-[var(--db-ink,#09090b)] truncate">
               {editingLog ? 'Edit Sesi Immersion' : 'Catat Sesi Immersion'}
             </h2>
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-[11px] font-mono font-bold text-amber-800">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-[11px] font-mono font-bold text-amber-600 dark:text-amber-300 shrink-0">
               <Sparkles className="w-3 h-3" />+{previewXp} EXP
             </span>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-900 hover:bg-slate-100 transition cursor-pointer"
+            aria-label="Tutup modal"
+            className="p-2 rounded-lg text-[var(--db-ink-muted,#52525b)] hover:text-[var(--db-ink,#09090b)] hover:bg-[var(--db-surface-subtle,#f4f4f5)] transition cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-6 py-4 pb-10 space-y-4">
           <div className="flex items-start gap-3.5">
             {noMedia ? (
               <div className="w-14 h-20 rounded-xl mt-0.5 bg-slate-100 border border-slate-200 flex flex-col items-center justify-center gap-1 text-slate-500 shrink-0">
@@ -783,15 +787,17 @@ export const LogModal: React.FC<LogModalProps> = ({
             />
           </div>
 
-          <div className="sticky bottom-0 -mx-4 sm:-mx-6 px-4 sm:px-6 py-3 bg-white/95 backdrop-blur border-t border-slate-100 flex items-center justify-between gap-2">
-            <span className="text-[11px] font-mono font-bold text-amber-700">
+          </div>
+
+          <div className="shrink-0 px-4 sm:px-6 pt-3 pb-[max(16px,env(safe-area-inset-bottom))] sm:pb-4 bg-[var(--db-surface,#ffffff)] border-t border-[var(--db-border,#e4e4e7)] flex items-center justify-between gap-2">
+            <span className="text-[11px] font-mono font-bold text-amber-600 dark:text-amber-300">
               Estimasi: +{previewXp} EXP
             </span>
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-sm font-medium text-slate-700 transition cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-[var(--db-surface-subtle,#f4f4f5)] border border-[var(--db-border,#e4e4e7)] hover:opacity-90 text-sm font-medium text-[var(--db-ink,#09090b)] transition cursor-pointer"
               >
                 {t('common.cancel')}
               </button>
@@ -810,6 +816,7 @@ export const LogModal: React.FC<LogModalProps> = ({
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
