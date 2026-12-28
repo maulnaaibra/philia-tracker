@@ -510,7 +510,8 @@ class PresenceState:
             raw.get("activityType") if raw.get("activityType") is not None else raw.get("type")
         )
         details = _clamp_text(raw.get("details") or raw.get("title"), brand_label)
-        paused = bool(raw.get("paused") or raw.get("trackerPaused"))
+        state_preview = str(raw.get("state") or "")
+        paused = bool(raw.get("paused") or raw.get("trackerPaused")) or ("paused" in state_preview.lower())
         default_state = (
             "Tracking Immersion"
             if app_mode == "tracker"
@@ -532,7 +533,7 @@ class PresenceState:
             "large_image": cover_url or logo_url,
             "large_text": large_text,
         }
-        if cover_url:
+        if cover_url or activity_type == 3:
             assets["small_image"] = small_url
             assets["small_text"] = small_text
 
@@ -669,6 +670,13 @@ class PresenceState:
             raw_activity.get("details") or raw_activity.get("title"),
             brand_label,
         )
+        state_str = _clamp_text(
+            raw_activity.get("state"),
+            "Tracking Immersion" if app_mode == "tracker" else "Reading",
+        )
+        is_paused = bool(
+            raw_activity.get("paused") or raw_activity.get("trackerPaused")
+        ) or ("paused" in state_str.lower())
         normalized = {
             "appMode": app_mode,
             "activityType": _normalize_activity_type(raw_act_type),
@@ -679,10 +687,7 @@ class PresenceState:
                 brand_label,
             ),
             "details": details,
-            "state": _clamp_text(
-                raw_activity.get("state"),
-                "Tracking Immersion" if app_mode == "tracker" else "Reading",
-            ),
+            "state": state_str,
             "coverUrl": cover_url,
             "largeImage": cover_url or _logo_url_for_mode(app_mode),
             "largeText": _clamp_text(
@@ -694,10 +699,10 @@ class PresenceState:
                 raw_activity.get("smallText") or raw_activity.get("smallImageText"),
                 brand_label,
             ),
-            "paused": bool(
-                raw_activity.get("paused") or raw_activity.get("trackerPaused")
-            ),
-            "startTimestamp": _normalize_timestamp_sec(
+            "paused": is_paused,
+            "startTimestamp": None
+            if is_paused
+            else _normalize_timestamp_sec(
                 raw_activity.get("startTimestamp")
                 or raw_activity.get("timerStartedAtUnix")
             ),

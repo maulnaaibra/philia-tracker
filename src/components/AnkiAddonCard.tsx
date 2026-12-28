@@ -80,6 +80,7 @@ export const AnkiAddonCard: React.FC<AnkiAddonCardProps> = ({
 
   const isEnabled = rpcState?.prefs.enabled ?? true;
   const isPrivacy = rpcState?.prefs.privacyMode ?? false;
+  const activityStyle = rpcState?.prefs.activityStyle ?? 'auto';
   const isChecking = rpcState?.status === 'checking';
   const isActive = Boolean(rpcState?.prefs.enabled && rpcState?.status === 'ready');
 
@@ -122,6 +123,16 @@ export const AnkiAddonCard: React.FC<AnkiAddonCardProps> = ({
   const handleResetTimer = () => {
     resetDiscordPresenceTimer();
     toast.success('Timer direset');
+  };
+
+  const handleActivityStyle = (nextStyle: 'auto' | 'voice_icon') => {
+    if (nextStyle === activityStyle) return;
+    saveDiscordPresencePrefs({ activityStyle: nextStyle });
+    toast.success(
+      nextStyle === 'auto'
+        ? 'Tampilan Discord: Otomatis'
+        : 'Tampilan Discord: Ikon Voice Channel'
+    );
   };
 
   const handleCreateToken = async () => {
@@ -300,6 +311,42 @@ export const AnkiAddonCard: React.FC<AnkiAddonCardProps> = ({
             <span className="db-switch-thumb" />
           </span>
         </button>
+
+        <div
+          className="w-full py-3 space-y-2"
+          style={{ borderBottom: '1px solid var(--db-border)' }}
+        >
+          <span
+            className="block text-sm font-medium"
+            style={{ color: 'var(--db-ink)' }}
+          >
+            Tampilan di Discord
+          </span>
+          <div className="flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              onClick={() => handleActivityStyle('auto')}
+              aria-pressed={activityStyle === 'auto'}
+              className={
+                activityStyle === 'auto' ? 'db-btn-secondary' : 'db-btn-outline'
+              }
+            >
+              Otomatis (Watching untuk video)
+            </button>
+            <button
+              type="button"
+              onClick={() => handleActivityStyle('voice_icon')}
+              aria-pressed={activityStyle === 'voice_icon'}
+              className={
+                activityStyle === 'voice_icon'
+                  ? 'db-btn-secondary'
+                  : 'db-btn-outline'
+              }
+            >
+              Tampilkan ikon di Voice Channel
+            </button>
+          </div>
+        </div>
       </div>
 
       {/* Primary + Secondary Actions */}

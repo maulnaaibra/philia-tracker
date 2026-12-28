@@ -577,7 +577,7 @@ namespace PhiliaDiscordCompanion
                 { "large_image", snap.CoverUrl ?? logoUrl },
                 { "large_text", largeText }
             };
-            if (!string.IsNullOrEmpty(snap.CoverUrl))
+            if (!string.IsNullOrEmpty(snap.CoverUrl) || snap.ActivityType == 3)
             {
                 assets["small_image"] = smallUrl;
                 assets["small_text"] = smallText;
@@ -713,6 +713,8 @@ namespace PhiliaDiscordCompanion
             string targetClientId = ClientIdForMode(appMode);
             string clampedDetails = Clamp(detailsObj, brand);
 
+            string stateStr = Clamp(stateObj, appMode == "tracker" ? "Tracking Immersion" : (paused ? "Paused" : "Reading"));
+            bool effectivePaused = paused || stateStr.IndexOf("paused", StringComparison.OrdinalIgnoreCase) >= 0;
             var snap = new PresenceSnapshot
             {
                 Active = true,
@@ -722,13 +724,13 @@ namespace PhiliaDiscordCompanion
                 TargetClientId = targetClientId,
                 Title = Clamp(titleObj, brand),
                 Details = clampedDetails,
-                State = Clamp(stateObj, appMode == "tracker" ? "Tracking Immersion" : (paused ? "Paused" : "Reading")),
+                State = stateStr,
                 CoverUrl = resolvedCover,
                 LargeText = Clamp(largeTextObj, !string.IsNullOrEmpty(resolvedCover) ? clampedDetails : brand),
                 SmallImage = (!string.IsNullOrEmpty(resolvedSmall) && resolvedSmall != Constants.LegacyLogoUrl) ? resolvedSmall : Constants.LogoUrlForMode(appMode),
                 SmallText = Clamp(smallTextObj, brand),
-                Paused = paused,
-                StartTimestampSec = NormalizeUnixSeconds(startObj),
+                Paused = effectivePaused,
+                StartTimestampSec = effectivePaused ? null : NormalizeUnixSeconds(startObj),
                 UpdatedAtUnix = UnixNow()
             };
 

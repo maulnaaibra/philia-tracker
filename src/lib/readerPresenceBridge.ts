@@ -17,10 +17,11 @@ const HEALTH_PROBE_TIMEOUT_MS = 700;
 const HEALTH_CACHE_TTL_MS = 5000;
 const LOCAL_DISCORD_HEARTBEAT_MS = 20000;
 const MIN_HEARTBEAT_GAP_MS = 10000;
-const PAUSE_DEBOUNCE_MS = 5000;
+const PAUSE_DEBOUNCE_MS = 1500;
 
 export type DiscordPresenceAppMode = 'reader' | 'tracker';
 export type DiscordActivityType = 0 | 2 | 3 | 5;
+export type DiscordActivityStyle = 'auto' | 'voice_icon';
 
 export interface PhiliaReaderPresencePayload {
   active: boolean;
@@ -40,6 +41,7 @@ export interface PhiliaReaderPresencePayload {
 export interface DiscordPresencePrefs {
   enabled: boolean;
   privacyMode: boolean;
+  activityStyle: DiscordActivityStyle;
 }
 
 export type DiscordCompanionStatus =
@@ -106,6 +108,7 @@ declare global {
 const DEFAULT_PREFS: DiscordPresencePrefs = {
   enabled: true,
   privacyMode: false,
+  activityStyle: 'auto',
 };
 
 function generateSessionId(): string {
@@ -128,10 +131,28 @@ export function loadDiscordPresencePrefs(): DiscordPresencePrefs {
       enabled: typeof parsed.enabled === 'boolean' ? parsed.enabled : true,
       privacyMode:
         typeof parsed.privacyMode === 'boolean' ? parsed.privacyMode : false,
+      activityStyle:
+        parsed.activityStyle === 'voice_icon' ? 'voice_icon' : 'auto',
     };
   } catch {
     return { ...DEFAULT_PREFS };
   }
+}
+
+function resolveActivityType(
+  appMode: DiscordPresenceAppMode,
+  preferredType?: DiscordActivityType
+): DiscordActivityType {
+  if (currentPrefs.activityStyle === 'voice_icon') {
+    return 0;
+  }
+  if (appMode === 'reader') {
+    return 3;
+  }
+  if (preferredType === 2) {
+    return 2;
+  }
+  return 3;
 }
 
 let currentPrefs: DiscordPresencePrefs = loadDiscordPresencePrefs();
@@ -300,18 +321,18 @@ function buildLocalDiscordActivity(
 
   const appMode: DiscordPresenceAppMode =
     payload.appMode === 'tracker' ? 'tracker' : 'reader';
-  const activityType: DiscordActivityType =
-    appMode === 'reader' ? 0 : (payload.activityType ?? 0);
+  const activityType = resolveActivityType(appMode, payload.activityType);
+  const paused = Boolean(effectivePaused || payload.state === 'paused');
   const statusLabel =
     appMode === 'tracker'
-      ? effectivePaused
+      ? paused
         ? 'Paused'
         : 'Tracking Immersion'
-      : effectivePaused
+      : paused
         ? 'Paused'
         : 'Membaca';
   const nowSec = Math.floor(Date.now() / 1000);
-  const startMs = effectivePaused
+  const startMs = paused
     ? null
     : overrideStartMs ?? normalizeStartMs(payload.startTimestamp) ?? Date.now();
   const startSec = startMs ? Math.floor(startMs / 1000) : null;
@@ -336,8 +357,8 @@ function buildLocalDiscordActivity(
       details: privacyTitle,
       state: statusLabel,
       coverUrl: null,
-      paused: effectivePaused,
-      trackerPaused: effectivePaused,
+      paused,
+      trackerPaused: paused,
       startTimestamp: startMs,
       timerStartedAtUnix: startSec,
       largeImageKey: modeLogoUrl,
@@ -367,11 +388,11 @@ function buildLocalDiscordActivity(
         : 0;
 
     if (chapter > 0 && totalChapters > 0) {
-      stateText = effectivePaused
+      stateText = paused
         ? `Bab ${chapter}/${totalChapters} · Paused`
         : `Membaca · Bab ${chapter}/${totalChapters}`;
     } else if (chapter > 0) {
-      stateText = effectivePaused
+      stateText = paused
         ? `Bab ${chapter} · Paused`
         : `Membaca · Bab ${chapter}`;
     }
@@ -397,8 +418,8 @@ function buildLocalDiscordActivity(
     details: title,
     state: clampText(stateText, 128),
     coverUrl,
-    paused: effectivePaused,
-    trackerPaused: effectivePaused,
+    paused,
+    trackerPaused: paused,
     startTimestamp: startMs,
     timerStartedAtUnix: startSec,
     largeImageKey: coverUrl || modeLogoUrl,
@@ -428,27 +449,31 @@ let latestBridgeActivity: LocalDiscordBridgeActivity | null = null;
 
 function getEffectivePayload(): PhiliaReaderPresencePayload | null {
   if (rawBookPayload && rawBookPayload.active === true) {
-    return { ...rawBookPayload, appMode: 'reader', activityType: 0 };
+    return {
+      ...rawBookPayload,
+      appMode: 'reader',
+      activityType: resolveActivityType('reader', rawBookPayload.activityType),
+    };
   }
   if (rawWatchPayload && rawWatchPayload.active === true) {
     return {
       ...rawWatchPayload,
       appMode: 'tracker',
-      activityType: rawWatchPayload.activityType ?? 3,
+      activityType: resolveActivityType('tracker', rawWatchPayload.activityType ?? 3),
     };
   }
   if (rawAudioPayload && rawAudioPayload.active === true) {
     return {
       ...rawAudioPayload,
       appMode: 'tracker',
-      activityType: rawAudioPayload.activityType ?? 2,
+      activityType: resolveActivityType('tracker', rawAudioPayload.activityType ?? 2),
     };
   }
   if (rawTrackerPayload && rawTrackerPayload.active === true) {
     return {
       ...rawTrackerPayload,
       appMode: 'tracker',
-      activityType: rawTrackerPayload.activityType ?? 0,
+      activityType: resolveActivityType('tracker', rawTrackerPayload.activityType ?? 3),
     };
   }
   return null;
@@ -929,6 +954,7 @@ export function saveDiscordPresencePrefs(
 
 export function resetDiscordPresenceTimer(): void {
   if (typeof window === 'undefined') return;
+  if (effectivePausedState || rawBookPayload?.state === 'paused') return;
   const nowMs = Date.now();
   const nowSec = Math.floor(nowMs / 1000);
   customStartMs = nowMs;

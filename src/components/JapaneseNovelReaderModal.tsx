@@ -1631,7 +1631,6 @@ export const JapaneseNovelReaderModal: React.FC<
     publishReaderPresence({
       active: true,
       appMode: 'reader',
-      activityType: 0,
       title: (book.title || target.title || 'Philia Reader').trim(),
       largeText: (book.title || target.title || 'Philia Reader').trim(),
       smallText: 'Philia Reader',

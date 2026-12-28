@@ -508,14 +508,15 @@ function buildNormalizedPresence(body) {
   const activityType = normalizeActivityType(
     raw.activityType ?? raw.type ?? body?.activityType ?? body?.type
   );
-  const paused = Boolean(raw.paused || raw.trackerPaused);
-  const title = sanitizeText(raw.title || raw.bookTitle || raw.details, brand, 128);
-  const details = sanitizeText(raw.details || title, brand, 128);
   const state = sanitizeText(
     raw.state,
-    appMode === 'tracker' ? 'Tracking Immersion' : paused ? 'Paused' : 'Reading',
+    appMode === 'tracker' ? 'Tracking Immersion' : raw.paused || raw.trackerPaused ? 'Paused' : 'Reading',
     128
   );
+  const paused =
+    Boolean(raw.paused || raw.trackerPaused) || /paused/i.test(state);
+  const title = sanitizeText(raw.title || raw.bookTitle || raw.details, brand, 128);
+  const details = sanitizeText(raw.details || title, brand, 128);
   let coverUrl = sanitizePublicUrl(raw.coverUrl);
   if (!coverUrl) {
     const cand = sanitizePublicUrl(raw.largeImage || raw.largeImageKey);
@@ -531,7 +532,7 @@ function buildNormalizedPresence(body) {
     128
   );
   const smallText = sanitizeText(raw.smallText || raw.smallImageText, brand, 128);
-  const startMs = normalizeUnixMs(raw.startTimestamp ?? raw.timerStartedAtUnix);
+  const startMs = paused ? null : normalizeUnixMs(raw.startTimestamp ?? raw.timerStartedAtUnix);
 
   const snapshot = {
     appMode,
@@ -556,7 +557,7 @@ function buildNormalizedPresence(body) {
     largeImageText: largeText,
   };
 
-  if (coverUrl) {
+  if (coverUrl || activityType === 3) {
     activity.smallImageKey = smallImageKey;
     activity.smallImageText = smallText;
   }
