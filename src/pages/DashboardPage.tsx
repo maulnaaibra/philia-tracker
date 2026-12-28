@@ -1358,15 +1358,28 @@ export const DashboardPage: React.FC = () => {
     const live = extensionState?.liveSession;
     if (live && live.active && live.title?.trim()) {
       const site = (live.site || live.category || 'Immersion').trim();
+      const catSite = `${live.category || ''} ${live.site || ''}`;
+      const extActivityType =
+        /anime|video|movie|youtube|netflix|twitch|bettermelon|samehadaku|bilibili/i.test(
+          catSite
+        )
+          ? 3
+          : /audio|spotify|podcast/i.test(catSite)
+            ? 2
+            : 0;
       const statusLabel = live.playing ? 'Playing' : 'Tracking';
       const coverUrl = sanitizeHttpsCoverUrl(live.thumbnailUrl || null);
+      const cleanTitle = live.title.trim();
       publishTrackerPresence({
         active: true,
         appMode: 'tracker',
-        title: live.title.trim(),
+        activityType: extActivityType,
+        title: cleanTitle,
         statusText: `Tracking ${site} · ${statusLabel}`,
         state: live.playing ? 'reading' : 'paused',
         startTimestamp: live.startedAt || trackerPresenceStartRef.current,
+        largeText: cleanTitle,
+        smallText: 'Philia Tracker',
         ...(coverUrl ? { coverUrl } : {}),
       });
       return;
@@ -1395,10 +1408,12 @@ export const DashboardPage: React.FC = () => {
     publishTrackerPresence({
       active: true,
       appMode: 'tracker',
+      activityType: activeTab === 'kaiwa' ? 2 : 0,
       title: 'Philia Tracker',
       statusText: tabLabels[activeTab] || 'Tracking Immersion',
       state: 'reading',
       startTimestamp: trackerPresenceStartRef.current,
+      smallText: 'Philia Tracker',
     });
   }, [user, activeTab, extensionState?.liveSession]);
 

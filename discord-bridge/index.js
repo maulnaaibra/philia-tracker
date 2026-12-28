@@ -40,8 +40,24 @@ function resolveLogoKey(rawKey, appMode) {
   }
   return cleaned;
 }
+const VALID_ACTIVITY_TYPES = new Set([0, 2, 3, 5]);
+
+function normalizeActivityType(raw) {
+  if (typeof raw === 'boolean' || raw === null || raw === undefined) return 0;
+  const n = Number(raw);
+  return Number.isInteger(n) && VALID_ACTIVITY_TYPES.has(n) ? n : 0;
+}
+
+function isModeLogoUrl(url) {
+  return (
+    url === TRACKER_LOGO_URL ||
+    url === READER_LOGO_URL ||
+    url === LEGACY_LOGO_URL
+  );
+}
+
 const PROTOCOL_VERSION = 1;
-const COMPANION_VERSION = '1.0.0';
+const COMPANION_VERSION = '1.0.2';
 const RPC_RETRY_MS = 15000;
 const STALE_ACTIVITY_MS = 45000;
 const WATCHDOG_INTERVAL_MS = 10000;
@@ -203,24 +219,34 @@ function buildHealthPayload() {
           active: true,
           sessionId: lastSessionId,
           appMode: lastSnapshot.appMode,
+          activityType: lastSnapshot.activityType ?? 0,
           targetClientId: clientIdForMode(lastSnapshot.appMode),
           title: lastSnapshot.title,
+          details: lastSnapshot.details,
           state: lastSnapshot.state,
           paused: lastSnapshot.paused,
           coverUrl: lastSnapshot.coverUrl,
           largeImage: lastSnapshot.coverUrl || lastSnapshot.largeImageKey,
+          largeText: lastSnapshot.largeText,
+          smallImage: lastSnapshot.coverUrl ? lastSnapshot.smallImageKey : logoUrlForMode(lastSnapshot.appMode),
+          smallText: lastSnapshot.smallText,
           updatedAtUnix: Math.floor(lastHeartbeatAt / 1000),
         }
       : {
           active: false,
           sessionId: null,
           appMode: null,
+          activityType: 0,
           targetClientId: null,
           title: null,
+          details: null,
           state: null,
           paused: false,
           coverUrl: null,
           largeImage: null,
+          largeText: null,
+          smallImage: null,
+          smallText: null,
           updatedAtUnix: null,
         },
   };
@@ -425,6 +451,9 @@ function buildNormalizedPresence(body) {
       ? 'tracker'
       : 'reader';
   const brand = appMode === 'tracker' ? 'Philia Tracker' : 'Philia Reader';
+  const activityType = normalizeActivityType(
+    raw.activityType ?? raw.type ?? body?.activityType ?? body?.type
+  );
   const paused = Boolean(raw.paused || raw.trackerPaused);
   const title = sanitizeText(raw.title || raw.bookTitle || raw.details, brand, 128);
   const details = sanitizeText(raw.details || title, brand, 128);
@@ -433,13 +462,26 @@ function buildNormalizedPresence(body) {
     appMode === 'tracker' ? 'Tracking Immersion' : paused ? 'Paused' : 'Reading',
     128
   );
-  const coverUrl = sanitizePublicUrl(raw.coverUrl);
-  const largeImageKey = resolveLogoKey(raw.largeImageKey, appMode);
-  const smallImageKey = resolveLogoKey(raw.smallImageKey, appMode);
+  let coverUrl = sanitizePublicUrl(raw.coverUrl);
+  if (!coverUrl) {
+    const cand = sanitizePublicUrl(raw.largeImage || raw.largeImageKey);
+    if (cand && !isModeLogoUrl(cand)) {
+      coverUrl = cand;
+    }
+  }
+  const largeImageKey = resolveLogoKey(raw.largeImageKey || raw.largeImage, appMode);
+  const smallImageKey = resolveLogoKey(raw.smallImageKey || raw.smallImage, appMode);
+  const largeText = sanitizeText(
+    raw.largeText || raw.largeImageText,
+    coverUrl ? details : brand,
+    128
+  );
+  const smallText = sanitizeText(raw.smallText || raw.smallImageText, brand, 128);
   const startMs = normalizeUnixMs(raw.startTimestamp ?? raw.timerStartedAtUnix);
 
   const snapshot = {
     appMode,
+    activityType,
     title,
     details,
     state,
@@ -447,19 +489,22 @@ function buildNormalizedPresence(body) {
     coverUrl,
     largeImageKey,
     smallImageKey,
+    largeText,
+    smallText,
     startMs,
   };
 
   const activity = {
+    type: activityType,
     details,
     state,
-    largeImageKey: coverUrl || largeImageKey,
-    largeImageText: coverUrl ? details : brand,
+    largeImageKey: coverUrl || logoUrlForMode(appMode),
+    largeImageText: largeText,
   };
 
   if (coverUrl) {
     activity.smallImageKey = smallImageKey;
-    activity.smallImageText = brand;
+    activity.smallImageText = smallText;
   }
 
   if (!paused && startMs) {

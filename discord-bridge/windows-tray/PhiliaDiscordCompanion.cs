@@ -16,8 +16,8 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("Philia Reader Discord Companion")]
 [assembly: AssemblyDescription("Local tray bridge for Philia Reader Discord Rich Presence (no user token).")]
 [assembly: AssemblyProduct("Philia Tracker")]
-[assembly: AssemblyVersion("1.0.1.0")]
-[assembly: AssemblyFileVersion("1.0.1.0")]
+[assembly: AssemblyVersion("1.0.2.0")]
+[assembly: AssemblyFileVersion("1.0.2.0")]
 
 namespace PhiliaDiscordCompanion
 {
@@ -25,11 +25,12 @@ namespace PhiliaDiscordCompanion
     {
         public const string AppId = "philia-companion";
         public const int ProtocolVersion = 1;
-        public const string Version = "1.0.1";
+        public const string Version = "1.0.2";
         public const string TrackerClientId = "1577000048607105204";
         public const string ReaderClientId = "1586982843488141324";
         public const string TrackerLogoUrl = "https://philiatracker.my.id/philia-tracker-logo.png";
         public const string ReaderLogoUrl = "https://philiatracker.my.id/philia-reader-icon.png";
+        public const string LegacyLogoUrl = "https://philiatracker.my.id/philia-reader-logo.png";
 
         public static string LogoUrlForMode(string appMode)
         {
@@ -50,11 +51,15 @@ namespace PhiliaDiscordCompanion
         public bool Active;
         public string SessionId;
         public string AppMode;
+        public int ActivityType;
         public string TargetClientId;
         public string Title;
         public string Details;
         public string State;
         public string CoverUrl;
+        public string LargeText;
+        public string SmallImage;
+        public string SmallText;
         public bool Paused;
         public long? StartTimestampSec;
         public long UpdatedAtUnix;
@@ -369,6 +374,20 @@ namespace PhiliaDiscordCompanion
             return appMode == "tracker" ? Constants.TrackerClientId : Constants.ReaderClientId;
         }
 
+        private static int NormalizeActivityType(object raw)
+        {
+            if (raw == null || raw is bool) return 0;
+            int v;
+            try { v = Convert.ToInt32(raw); } catch { return 0; }
+            return (v == 0 || v == 2 || v == 3 || v == 5) ? v : 0;
+        }
+
+        private static bool IsModeLogoUrl(string url)
+        {
+            if (string.IsNullOrEmpty(url)) return false;
+            return url == Constants.TrackerLogoUrl || url == Constants.ReaderLogoUrl || url == Constants.LegacyLogoUrl;
+        }
+
         public PresenceSnapshot GetSnapshot()
         {
             lock (_lock)
@@ -379,11 +398,15 @@ namespace PhiliaDiscordCompanion
                     Active = _current.Active,
                     SessionId = _current.SessionId,
                     AppMode = _current.AppMode,
+                    ActivityType = _current.ActivityType,
                     TargetClientId = _current.TargetClientId,
                     Title = _current.Title,
                     Details = _current.Details,
                     State = _current.State,
                     CoverUrl = _current.CoverUrl,
+                    LargeText = _current.LargeText,
+                    SmallImage = _current.SmallImage,
+                    SmallText = _current.SmallText,
                     Paused = _current.Paused,
                     StartTimestampSec = _current.StartTimestampSec,
                     UpdatedAtUnix = _current.UpdatedAtUnix
@@ -446,18 +469,22 @@ namespace PhiliaDiscordCompanion
         {
             string brand = snap.AppMode == "tracker" ? "Philia Tracker" : "Philia Reader";
             string logoUrl = Constants.LogoUrlForMode(snap.AppMode);
+            string largeText = !string.IsNullOrEmpty(snap.LargeText) ? snap.LargeText : (!string.IsNullOrEmpty(snap.CoverUrl) ? snap.Details : brand);
+            string smallUrl = (!string.IsNullOrEmpty(snap.SmallImage) && snap.SmallImage != Constants.LegacyLogoUrl) ? snap.SmallImage : logoUrl;
+            string smallText = !string.IsNullOrEmpty(snap.SmallText) ? snap.SmallText : brand;
             var assets = new Dictionary<string, object>
             {
                 { "large_image", snap.CoverUrl ?? logoUrl },
-                { "large_text", !string.IsNullOrEmpty(snap.CoverUrl) ? snap.Details : brand }
+                { "large_text", largeText }
             };
             if (!string.IsNullOrEmpty(snap.CoverUrl))
             {
-                assets["small_image"] = logoUrl;
-                assets["small_text"] = brand;
+                assets["small_image"] = smallUrl;
+                assets["small_text"] = smallText;
             }
             var act = new Dictionary<string, object>
             {
+                { "type", snap.ActivityType },
                 { "details", snap.Details },
                 { "state", snap.State },
                 { "assets", assets }
@@ -478,18 +505,24 @@ namespace PhiliaDiscordCompanion
             PresenceSnapshot snap = GetSnapshot();
             bool switching;
             lock (_lock) { switching = _switching; }
+            string fallbackLogo = snap != null ? Constants.LogoUrlForMode(snap.AppMode) : null;
             var presenceDict = new Dictionary<string, object>
             {
                 { "active", snap != null && snap.Active },
                 { "sessionId", snap != null ? (object)snap.SessionId : null },
                 { "appMode", snap != null ? (object)snap.AppMode : null },
+                { "activityType", snap != null ? (object)snap.ActivityType : 0 },
                 { "targetClientId", snap != null ? (object)snap.TargetClientId : null },
                 { "switching", switching },
                 { "title", snap != null ? (object)snap.Title : null },
+                { "details", snap != null ? (object)snap.Details : null },
                 { "state", snap != null ? (object)snap.State : null },
                 { "paused", snap != null && snap.Paused },
                 { "coverUrl", snap != null ? (object)snap.CoverUrl : null },
-                { "largeImage", snap != null ? (object)(snap.CoverUrl ?? Constants.LogoUrlForMode(snap.AppMode)) : null },
+                { "largeImage", snap != null ? (object)(snap.CoverUrl ?? fallbackLogo) : null },
+                { "largeText", snap != null ? (object)snap.LargeText : null },
+                { "smallImage", snap != null ? (object)(!string.IsNullOrEmpty(snap.CoverUrl) ? (snap.SmallImage ?? fallbackLogo) : fallbackLogo) : null },
+                { "smallText", snap != null ? (object)snap.SmallText : null },
                 { "updatedAtUnix", snap != null ? (object)snap.UpdatedAtUnix : null }
             };
             return new Dictionary<string, object>
@@ -540,6 +573,29 @@ namespace PhiliaDiscordCompanion
 
             object coverObj = null;
             raw.TryGetValue("coverUrl", out coverObj);
+            string resolvedCover = SanitizeCover(coverObj);
+            if (string.IsNullOrEmpty(resolvedCover))
+            {
+                object liObj = null;
+                if (!raw.TryGetValue("largeImage", out liObj)) raw.TryGetValue("largeImageKey", out liObj);
+                string cand = SanitizeCover(liObj);
+                if (!string.IsNullOrEmpty(cand) && !IsModeLogoUrl(cand))
+                    resolvedCover = cand;
+            }
+
+            object actTypeObj = null;
+            if (!raw.TryGetValue("activityType", out actTypeObj) && !raw.TryGetValue("type", out actTypeObj))
+                if (!body.TryGetValue("activityType", out actTypeObj)) body.TryGetValue("type", out actTypeObj);
+
+            object largeTextObj = null;
+            if (!raw.TryGetValue("largeText", out largeTextObj)) raw.TryGetValue("largeImageText", out largeTextObj);
+
+            object smallImgObj = null;
+            if (!raw.TryGetValue("smallImage", out smallImgObj)) raw.TryGetValue("smallImageKey", out smallImgObj);
+            string resolvedSmall = SanitizeCover(smallImgObj);
+
+            object smallTextObj = null;
+            if (!raw.TryGetValue("smallText", out smallTextObj)) raw.TryGetValue("smallImageText", out smallTextObj);
 
             object sessObj = null;
             body.TryGetValue("sessionId", out sessObj);
@@ -547,17 +603,22 @@ namespace PhiliaDiscordCompanion
             string appMode = NormalizeAppMode(body, raw);
             string brand = appMode == "tracker" ? "Philia Tracker" : "Philia Reader";
             string targetClientId = ClientIdForMode(appMode);
+            string clampedDetails = Clamp(detailsObj, brand);
 
             var snap = new PresenceSnapshot
             {
                 Active = true,
                 SessionId = sessObj as string,
                 AppMode = appMode,
+                ActivityType = NormalizeActivityType(actTypeObj),
                 TargetClientId = targetClientId,
                 Title = Clamp(titleObj, brand),
-                Details = Clamp(detailsObj, brand),
+                Details = clampedDetails,
                 State = Clamp(stateObj, appMode == "tracker" ? "Tracking Immersion" : (paused ? "Paused" : "Reading")),
-                CoverUrl = SanitizeCover(coverObj),
+                CoverUrl = resolvedCover,
+                LargeText = Clamp(largeTextObj, !string.IsNullOrEmpty(resolvedCover) ? clampedDetails : brand),
+                SmallImage = (!string.IsNullOrEmpty(resolvedSmall) && resolvedSmall != Constants.LegacyLogoUrl) ? resolvedSmall : Constants.LogoUrlForMode(appMode),
+                SmallText = Clamp(smallTextObj, brand),
                 Paused = paused,
                 StartTimestampSec = NormalizeUnixSeconds(startObj),
                 UpdatedAtUnix = UnixNow()

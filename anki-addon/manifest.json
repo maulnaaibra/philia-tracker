@@ -1,8 +1,8 @@
 {
   "package": "philia_tracker_addon",
   "name": "Philia Tracker",
-  "mod": 1798451500,
+  "mod": 1798452500,
   "min_point_version": 231000,
-  "human_version": "1.1.1",
-  "changelog": "Memisahkan logo Discord Rich Presence: mode Philia Reader memakai philia-reader-icon.png dan mode Philia Tracker memakai philia-tracker-logo.png."
+  "human_version": "1.2.0",
+  "changelog": "Dukungan tipe aktivitas Discord Rich Presence (Watching/Listening/Playing/Competing via args.activity.type) serta metadata video & thumbnail YouTube real-time pada tab Video Immersion."
 }

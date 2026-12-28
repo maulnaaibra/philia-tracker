@@ -1,7 +1,7 @@
 {
-  "version": "1.1.1",
-  "sha256": "bc51c1abe82383d171559b2299efc202fc29df20b6e50859e139214fa38c9f2e",
+  "version": "1.2.0",
+  "sha256": "d30fc8aa2a059fb75cc2e6c9de0a3def846fa3ce89dda7391a2571f8b5102a4e",
   "download_url": "https://philiatracker.my.id/anki-addon/philia-tracker.ankiaddon",
-  "changelog": "Memisahkan logo Discord Rich Presence: mode Philia Reader memakai philia-reader-icon.png dan mode Philia Tracker memakai philia-tracker-logo.png.",
-  "updated_at": "2026-12-28T09:46:28.193Z"
+  "changelog": "Dukungan tipe aktivitas Discord Rich Presence (Watching/Listening/Playing/Competing via args.activity.type) serta metadata video & thumbnail YouTube real-time pada tab Video Immersion.",
+  "updated_at": "2026-12-28T09:58:24.754Z"
 }

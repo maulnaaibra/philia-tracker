@@ -25,6 +25,7 @@ export interface YTPlayer {
   getPlayerState: () => number;
   getCurrentTime: () => number;
   getDuration: () => number;
+  getVideoData?: () => { video_id?: string; title?: string; author?: string };
   setPlaybackRate: (rate: number) => void;
   getIframe: () => HTMLIFrameElement;
   seekTo: (seconds: number, allowSeekAhead?: boolean) => void;
@@ -157,6 +158,7 @@ class DirectYouTubePlayer implements YTPlayer {
   private pingTimers: number[] = [];
   private readyFallbackTimer = 0;
   private currentVideoId: string;
+  private videoData: { video_id?: string; title?: string; author?: string } = {};
 
   constructor(element: HTMLElement | string, options: YTPlayerOptions) {
     const mountEl =
@@ -319,6 +321,22 @@ class DirectYouTubePlayer implements YTPlayer {
           : '';
       const isMatchingVideo =
         !incomingVideoId || incomingVideoId === this.currentVideoId;
+      if (isMatchingVideo && info.videoData && typeof info.videoData === 'object') {
+        const vd = info.videoData as Record<string, unknown>;
+        const nextVd: { video_id?: string; title?: string; author?: string } = {
+          ...this.videoData,
+        };
+        if (typeof vd.video_id === 'string' && vd.video_id.trim()) {
+          nextVd.video_id = vd.video_id.trim();
+        }
+        if (typeof vd.title === 'string' && vd.title.trim()) {
+          nextVd.title = vd.title.trim();
+        }
+        if (typeof vd.author === 'string' && vd.author.trim()) {
+          nextVd.author = vd.author.trim();
+        }
+        this.videoData = nextVd;
+      }
       const incomingState =
         typeof info.playerState === 'number' ? info.playerState : this.state;
       if (
@@ -402,6 +420,7 @@ class DirectYouTubePlayer implements YTPlayer {
   ): void {
     if (this.destroyed || !videoId) return;
     this.currentVideoId = videoId;
+    this.videoData = { video_id: videoId };
     this.ready = false;
     this.state = YT_PLAYER_STATE.UNSTARTED;
     this.currentTime = Math.max(0, startSeconds ?? 0);
@@ -469,6 +488,10 @@ class DirectYouTubePlayer implements YTPlayer {
 
   getDuration(): number {
     return this.duration;
+  }
+
+  getVideoData(): { video_id?: string; title?: string; author?: string } {
+    return { ...this.videoData };
   }
 
   setPlaybackRate(rate: number): void {

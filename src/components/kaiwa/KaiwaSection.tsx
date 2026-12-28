@@ -57,6 +57,10 @@ import {
   type VoicevoxConfig,
 } from '../../services/voicevox';
 import { PhiliaAvatarCanvas, type KaiwaVisualState } from './PhiliaAvatarCanvas';
+import {
+  clearAudioPresence,
+  publishAudioPresence,
+} from '../../lib/readerPresenceBridge';
 
 interface BrowserSpeechRecognitionAlternative {
   transcript: string;
@@ -304,6 +308,39 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
   useEffect(() => {
     callActiveRef.current = callActive;
   }, [callActive]);
+
+  const kaiwaPresenceStartRef = useRef<number>(Date.now());
+  useEffect(() => {
+    const active =
+      callActive || visualState === 'listening' || visualState === 'speaking';
+    if (!active) {
+      clearAudioPresence();
+      return;
+    }
+    if (!callActive && visualState === 'listening') {
+      kaiwaPresenceStartRef.current = Date.now();
+    }
+    publishAudioPresence({
+      active: true,
+      appMode: 'tracker',
+      activityType: 2,
+      title: language === 'en' ? 'Kaiwa AI (English)' : 'Kaiwa AI (日本語)',
+      statusText: callActive
+        ? visualState === 'speaking'
+          ? 'Voice Call · Philia berbicara'
+          : 'Voice Call · Listening'
+        : visualState === 'speaking'
+          ? 'Mendengarkan Philia'
+          : 'Berbicara dengan Philia',
+      state: 'reading',
+      startTimestamp: kaiwaPresenceStartRef.current,
+      smallText: 'Philia Tracker',
+    });
+  }, [callActive, visualState, language]);
+
+  useEffect(() => () => {
+    clearAudioPresence();
+  }, []);
 
   const sttSupported = useMemo(() => Boolean(getSpeechRecognitionCtor()), []);
   const whisperCreds = useMemo(() => resolveWhisperCredentials(byok), [byok]);

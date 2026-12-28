@@ -31,12 +31,44 @@ TRACKER_CLIENT_ID = "1577000048607105204"
 READER_CLIENT_ID = "1586982843488141324"
 TRACKER_LOGO_URL = "https://philiatracker.my.id/philia-tracker-logo.png"
 READER_LOGO_URL = "https://philiatracker.my.id/philia-reader-icon.png"
+LEGACY_LOGO_URL = "https://philiatracker.my.id/philia-reader-logo.png"
+VALID_ACTIVITY_TYPES = (0, 2, 3, 5)
 MODE_SWITCH_DEBOUNCE_SEC = 1.5
 CLIENT_SWITCH_COOLDOWN_SEC = 0.5
 
 
 def _logo_url_for_mode(app_mode: str) -> str:
     return TRACKER_LOGO_URL if app_mode == "tracker" else READER_LOGO_URL
+
+
+def _normalize_activity_type(raw_val: Any) -> int:
+    if isinstance(raw_val, bool) or raw_val is None:
+        return 0
+    try:
+        iv = int(raw_val)
+    except Exception:
+        return 0
+    return iv if iv in VALID_ACTIVITY_TYPES else 0
+
+
+def _is_mode_logo_url(url: Optional[str]) -> bool:
+    if not url:
+        return False
+    return url in (TRACKER_LOGO_URL, READER_LOGO_URL, LEGACY_LOGO_URL)
+
+
+def _resolve_cover_and_small(
+    raw: Dict[str, Any], app_mode: str
+) -> Tuple[Optional[str], str]:
+    mode_logo = _logo_url_for_mode(app_mode)
+    cover = _sanitize_cover_url(raw.get("coverUrl"))
+    if not cover:
+        cand = _sanitize_cover_url(raw.get("largeImage") or raw.get("largeImageKey"))
+        if cand and not _is_mode_logo_url(cand):
+            cover = cand
+    small_cand = _sanitize_cover_url(raw.get("smallImage") or raw.get("smallImageKey"))
+    small_url = small_cand if (small_cand and small_cand != LEGACY_LOGO_URL) else mode_logo
+    return cover, small_url
 
 BIND_HOST = "127.0.0.1"
 CANDIDATE_PORTS = (8766, 8767, 8768, 8769, 8770)
@@ -393,6 +425,9 @@ class PresenceState:
     def _to_discord_activity(self, raw: Dict[str, Any]) -> Dict[str, Any]:
         app_mode = "tracker" if raw.get("appMode") == "tracker" else "reader"
         brand_label = "Philia Tracker" if app_mode == "tracker" else "Philia Reader"
+        activity_type = _normalize_activity_type(
+            raw.get("activityType") if raw.get("activityType") is not None else raw.get("type")
+        )
         details = _clamp_text(raw.get("details") or raw.get("title"), brand_label)
         paused = bool(raw.get("paused") or raw.get("trackerPaused"))
         default_state = (
@@ -401,18 +436,27 @@ class PresenceState:
             else ("Paused" if paused else "Reading")
         )
         state = _clamp_text(raw.get("state"), default_state)
-        cover_url = _sanitize_cover_url(raw.get("coverUrl"))
+        cover_url, small_url = _resolve_cover_and_small(raw, app_mode)
 
         logo_url = _logo_url_for_mode(app_mode)
+        large_text = _clamp_text(
+            raw.get("largeText") or raw.get("largeImageText"),
+            details if cover_url else brand_label,
+        )
+        small_text = _clamp_text(
+            raw.get("smallText") or raw.get("smallImageText"),
+            brand_label,
+        )
         assets: Dict[str, str] = {
             "large_image": cover_url or logo_url,
-            "large_text": details if cover_url else brand_label,
+            "large_text": large_text,
         }
         if cover_url:
-            assets["small_image"] = logo_url
-            assets["small_text"] = brand_label
+            assets["small_image"] = small_url
+            assets["small_text"] = small_text
 
         act: Dict[str, Any] = {
+            "type": activity_type,
             "details": details,
             "state": state,
             "assets": assets,
@@ -450,29 +494,53 @@ class PresenceState:
                     "active": False,
                     "sessionId": None,
                     "appMode": None,
+                    "activityType": 0,
                     "targetClientId": None,
                     "switching": self._switching,
                     "title": None,
+                    "details": None,
                     "state": None,
                     "coverUrl": None,
                     "largeImage": None,
+                    "largeText": None,
+                    "smallImage": None,
+                    "smallText": None,
                 }
             app_mode = (
                 "tracker" if self._current_raw.get("appMode") == "tracker" else "reader"
             )
-            cover_url = _sanitize_cover_url(self._current_raw.get("coverUrl"))
+            brand_label = "Philia Tracker" if app_mode == "tracker" else "Philia Reader"
+            activity_type = _normalize_activity_type(
+                self._current_raw.get("activityType")
+                if self._current_raw.get("activityType") is not None
+                else self._current_raw.get("type")
+            )
+            cover_url, small_url = _resolve_cover_and_small(self._current_raw, app_mode)
+            details = self._current_raw.get("details") or self._current_raw.get("title")
+            large_text = _clamp_text(
+                self._current_raw.get("largeText") or self._current_raw.get("largeImageText"),
+                details if cover_url else brand_label,
+            )
+            small_text = _clamp_text(
+                self._current_raw.get("smallText") or self._current_raw.get("smallImageText"),
+                brand_label,
+            )
             return {
                 "active": True,
                 "sessionId": self._session_id,
                 "appMode": app_mode,
+                "activityType": activity_type,
                 "targetClientId": _client_id_for_mode(app_mode),
                 "switching": self._switching,
-                "title": self._current_raw.get("title")
-                or self._current_raw.get("details"),
+                "title": self._current_raw.get("title") or details,
+                "details": details,
                 "state": self._current_raw.get("state"),
                 "paused": bool(self._current_raw.get("paused")),
                 "coverUrl": cover_url,
                 "largeImage": cover_url or _logo_url_for_mode(app_mode),
+                "largeText": large_text,
+                "smallImage": small_url if cover_url else _logo_url_for_mode(app_mode),
+                "smallText": small_text,
                 "updatedAtUnix": int(self._last_heartbeat),
             }
 
@@ -498,23 +566,45 @@ class PresenceState:
         brand_label = "Philia Tracker" if app_mode == "tracker" else "Philia Reader"
         target_client_id = _client_id_for_mode(app_mode)
         session_id = body.get("sessionId")
+        raw_act_type = (
+            raw_activity.get("activityType")
+            if raw_activity.get("activityType") is not None
+            else (
+                raw_activity.get("type")
+                if raw_activity.get("type") is not None
+                else body.get("activityType", body.get("type"))
+            )
+        )
+        cover_url, small_url = _resolve_cover_and_small(raw_activity, app_mode)
+        details = _clamp_text(
+            raw_activity.get("details") or raw_activity.get("title"),
+            brand_label,
+        )
         normalized = {
             "appMode": app_mode,
+            "activityType": _normalize_activity_type(raw_act_type),
             "title": _clamp_text(
                 raw_activity.get("title")
                 or raw_activity.get("bookTitle")
                 or raw_activity.get("details"),
                 brand_label,
             ),
-            "details": _clamp_text(
-                raw_activity.get("details") or raw_activity.get("title"),
-                brand_label,
-            ),
+            "details": details,
             "state": _clamp_text(
                 raw_activity.get("state"),
                 "Tracking Immersion" if app_mode == "tracker" else "Reading",
             ),
-            "coverUrl": _sanitize_cover_url(raw_activity.get("coverUrl")),
+            "coverUrl": cover_url,
+            "largeImage": cover_url or _logo_url_for_mode(app_mode),
+            "largeText": _clamp_text(
+                raw_activity.get("largeText") or raw_activity.get("largeImageText"),
+                details if cover_url else brand_label,
+            ),
+            "smallImage": small_url,
+            "smallText": _clamp_text(
+                raw_activity.get("smallText") or raw_activity.get("smallImageText"),
+                brand_label,
+            ),
             "paused": bool(
                 raw_activity.get("paused") or raw_activity.get("trackerPaused")
             ),

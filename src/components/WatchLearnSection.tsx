@@ -136,6 +136,12 @@ import {
 } from '../lib/youtubeApi';
 import { SUPABASE_ANON_KEY, supabase } from '../lib/supabase';
 import { READER_AI_RELAY_URL } from '../lib/audiobookEngine';
+import {
+  clearWatchPresence,
+  publishWatchPresence,
+} from '../lib/readerPresenceBridge';
+
+const ytOembedCache = new Map<string, { title: string; author: string }>();
 
 type SideTab = 'transcript' | 'media' | 'vocab' | 'drill';
 type DrillMode = 'menu' | 'dictation' | 'shadowing' | 'cloze';
@@ -750,6 +756,14 @@ export const WatchLearnSection: React.FC = () => {
   const [wordHighlightOffsetMs, setWordHighlightOffsetMs] = useState(0);
   const [tapSyncMode, setTapSyncMode] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [ytWatchMeta, setYtWatchMeta] = useState<{
+    videoId: string;
+    title: string;
+    author: string;
+  } | null>(null);
+  const watchStartTsRef = useRef<number>(Date.now());
+  const watchVideoKeyRef = useRef<string>('');
+  const wasWatchPlayingRef = useRef<boolean>(false);
   const [transcriptQuery, setTranscriptQuery] = useState('');
   const [batchTranslating, setBatchTranslating] = useState(false);
   const [translatePct, setTranslatePct] = useState(0);
@@ -1273,6 +1287,161 @@ export const WatchLearnSection: React.FC = () => {
     searchResults,
   ]);
 
+  // Fetch YouTube oEmbed metadata fallback (title + channel author) when player getVideoData() isn't ready
+  useEffect(() => {
+    const videoId = activeVideo?.videoId;
+    if (!isEmbeddableYouTube || !videoId || browseMode) return;
+    const cached = ytOembedCache.get(videoId);
+    if (cached) {
+      setYtWatchMeta((prev) =>
+        prev && prev.videoId === videoId && prev.title && prev.author
+          ? prev
+          : {
+              videoId,
+              title: prev?.videoId === videoId && prev.title ? prev.title : cached.title,
+              author: prev?.videoId === videoId && prev.author ? prev.author : cached.author,
+            }
+      );
+      return;
+    }
+
+    let cancelled = false;
+    const fetchOembed = async () => {
+      try {
+        const res = await fetch(
+          `https://www.youtube.com/oembed?url=${encodeURIComponent(
+            `https://www.youtube.com/watch?v=${videoId}`
+          )}&format=json`
+        );
+        if (!res.ok) return;
+        const data = (await res.json()) as { title?: string; author_name?: string };
+        const title = typeof data.title === 'string' ? data.title.trim() : '';
+        const author =
+          typeof data.author_name === 'string' ? data.author_name.trim() : '';
+        if (!title && !author) return;
+        ytOembedCache.set(videoId, { title, author });
+        if (cancelled) return;
+        setYtWatchMeta((prev) => ({
+          videoId,
+          title:
+            prev?.videoId === videoId && prev.title
+              ? prev.title
+              : title,
+          author:
+            prev?.videoId === videoId && prev.author
+              ? prev.author
+              : author,
+        }));
+      } catch {
+        // ignore transient oEmbed failures
+      }
+    };
+    void fetchOembed();
+    return () => {
+      cancelled = true;
+    };
+  }, [isEmbeddableYouTube, activeVideo?.videoId, browseMode]);
+
+  // Discord Rich Presence (Priority 2): Watching in Video Immersion (?tab=watch)
+  useEffect(() => {
+    const hasActiveWatch = (!browseMode && Boolean(activeVideo)) || Boolean(localVideoUrl);
+    if (!hasActiveWatch) {
+      watchVideoKeyRef.current = '';
+      wasWatchPlayingRef.current = false;
+      clearWatchPresence();
+      return;
+    }
+
+    const vid = activeVideo?.videoId || '';
+    const isRealYt = Boolean(activeVideo && !localVideoUrl && vid && !vid.startsWith('local-'));
+    const videoKey = isRealYt ? vid : localVideoName || vid || 'local-video';
+
+    const metaMatches = Boolean(vid && ytWatchMeta?.videoId === vid);
+    const searchMatch = vid ? searchResults.find((v) => v.videoId === vid) : undefined;
+    const rawActiveTitle = activeVideo?.title?.trim() || '';
+    const isGenericActiveTitle =
+      !rawActiveTitle || (vid && rawActiveTitle === `YouTube (${vid})`);
+
+    const videoTitle = (
+      (metaMatches ? ytWatchMeta?.title : '') ||
+      (!isGenericActiveTitle ? rawActiveTitle : '') ||
+      localVideoName.trim() ||
+      'Video Immersion'
+    ).trim();
+    const channelName = (
+      (metaMatches ? ytWatchMeta?.author : '') ||
+      activeVideo?.author?.trim() ||
+      searchMatch?.channel?.trim() ||
+      ''
+    ).trim();
+    const coverUrl = isRealYt
+      ? `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`
+      : undefined;
+
+    if (
+      watchVideoKeyRef.current !== videoKey ||
+      (isPlaying && !wasWatchPlayingRef.current)
+    ) {
+      watchStartTsRef.current =
+        Date.now() - Math.max(0, Math.floor(currentTimeRef.current)) * 1000;
+    }
+    watchVideoKeyRef.current = videoKey;
+    wasWatchPlayingRef.current = isPlaying;
+
+    const pushWatch = () => {
+      const statusWord = isPlaying ? 'Playing' : 'Paused';
+      const timeSuffix =
+        videoDurationSec > 0
+          ? ` · ${formatTimestamp(currentTimeRef.current)} / ${formatTimestamp(
+              videoDurationSec
+            )}`
+          : '';
+      const statusText = channelName
+        ? `${channelName} · ${statusWord}${timeSuffix}`
+        : `Video Immersion · ${statusWord}${timeSuffix}`;
+      const startTimestamp = isPlaying
+        ? Date.now() - Math.max(0, Math.floor(currentTimeRef.current)) * 1000
+        : undefined;
+      if (startTimestamp) {
+        watchStartTsRef.current = startTimestamp;
+      }
+      publishWatchPresence({
+        active: true,
+        appMode: 'tracker',
+        activityType: 3,
+        title: videoTitle,
+        statusText,
+        state: isPlaying ? 'reading' : 'paused',
+        largeText: videoTitle,
+        smallText: 'Philia Tracker',
+        ...(coverUrl ? { coverUrl } : {}),
+        ...(startTimestamp ? { startTimestamp } : {}),
+      });
+    };
+
+    pushWatch();
+    if (!isPlaying) return;
+    const timerId = window.setInterval(pushWatch, 8000);
+    return () => {
+      window.clearInterval(timerId);
+    };
+  }, [
+    browseMode,
+    activeVideo?.videoId,
+    activeVideo?.title,
+    activeVideo?.author,
+    localVideoUrl,
+    localVideoName,
+    ytWatchMeta,
+    searchResults,
+    isPlaying,
+    videoDurationSec,
+  ]);
+
+  useEffect(() => () => {
+    clearWatchPresence();
+  }, []);
+
   // Mount ONE CSP-safe DirectYouTubePlayer (isolated by event.source) into a
   // dedicated host <div>. Single source of truth: ONLY player.getCurrentTime()
   // polled at 180ms while YT_PLAYER_STATE.PLAYING updates the transcript/timer.
@@ -1393,6 +1562,14 @@ export const WatchLearnSection: React.FC = () => {
               if (Number.isFinite(dur) && dur > 0) {
                 setVideoDurationSec(dur);
               }
+              const vd = e.target.getVideoData?.();
+              if (vd && (vd.title || vd.author)) {
+                setYtWatchMeta((prev) => ({
+                  videoId,
+                  title: vd.title?.trim() || (prev?.videoId === videoId ? prev.title : ''),
+                  author: vd.author?.trim() || (prev?.videoId === videoId ? prev.author : ''),
+                }));
+              }
               e.target.setPlaybackRate(playbackRateRef.current);
             } catch {
               // ignore
@@ -1411,6 +1588,28 @@ export const WatchLearnSection: React.FC = () => {
             }
             isPlayingRef.current = nowPlaying;
             setIsPlaying(nowPlaying);
+            try {
+              const vd = e.target.getVideoData?.();
+              if (vd && (vd.title || vd.author)) {
+                setYtWatchMeta((prev) => {
+                  const nextTitle =
+                    vd.title?.trim() || (prev?.videoId === videoId ? prev.title : '');
+                  const nextAuthor =
+                    vd.author?.trim() || (prev?.videoId === videoId ? prev.author : '');
+                  if (
+                    prev &&
+                    prev.videoId === videoId &&
+                    prev.title === nextTitle &&
+                    prev.author === nextAuthor
+                  ) {
+                    return prev;
+                  }
+                  return { videoId, title: nextTitle, author: nextAuthor };
+                });
+              }
+            } catch {
+              // ignore
+            }
 
             if (nowPlaying || e.data === YT_PLAYER_STATE.PAUSED) {
               try {
