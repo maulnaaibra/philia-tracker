@@ -56,7 +56,10 @@ const SLOTS = 8;
 const CARD_COUNT = 32;
 const RING_COUNT = 14;
 const FOV = 40;
-const DUST_COUNT = 240;
+const DUST_COUNT_MOBILE = 220;
+const DUST_COUNT_DESKTOP = 440;
+const DUST_Z_MIN = -1950;
+const DUST_Z_MAX = 520;
 const CARD_W = 540;
 const CARD_H = 768;
 
@@ -906,6 +909,20 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
     const scene = new THREE.Scene();
     scene.fog = new THREE.Fog(initialTheme.bgPage, 1, 2);
     const fogColorUniform = { value: new THREE.Color(initialTheme.bgPage) };
+    const dustUniforms = {
+      uTime: { value: 0 },
+      uScrollZ: { value: 0 },
+      uScrollBoost: { value: 0 },
+      uOpacity: { value: 1 },
+      uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 1.5) },
+      uNeutralColor: {
+        value: new THREE.Color(initialTheme.isDark ? '#f5f2eb' : '#64748b'),
+      },
+      uAccentColor: { value: new THREE.Color(initialTheme.accent) },
+      uThemeScale: { value: initialTheme.isDark ? 1.0 : 0.82 },
+      uZMin: { value: DUST_Z_MIN },
+      uZMax: { value: DUST_Z_MAX },
+    };
 
     const cam = new THREE.PerspectiveCamera(FOV, 1, 1, 20000);
     let W = window.innerWidth;
@@ -959,7 +976,9 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
       W = nextW;
       H = nextH;
       D = H / 2 / Math.tan((FOV * Math.PI) / 360);
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, W < 760 ? 1.5 : 2));
+      const pr = Math.min(window.devicePixelRatio || 1, 1.5);
+      renderer.setPixelRatio(pr);
+      dustUniforms.uPixelRatio.value = pr;
       renderer.setSize(W, H, false);
       cam.aspect = W / Math.max(1, H);
       cam.position.z = D;
@@ -1084,22 +1103,143 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
       );
     });
 
-    // 240 floating vermilion dust particles
+    // 3-layer circular glowing Starfield / Ambient Dust (1 WebGL draw call)
+    const particleCount = W < 768 ? DUST_COUNT_MOBILE : DUST_COUNT_DESKTOP;
     const pg = new THREE.BufferGeometry();
-    const pts = new Float32Array(DUST_COUNT * 3);
-    for (let i = 0; i < DUST_COUNT; i += 1) {
-      pts[i * 3] = (Math.random() - 0.5) * 2600;
-      pts[i * 3 + 1] = (Math.random() - 0.5) * 1800;
-      pts[i * 3 + 2] = (Math.random() - 0.8) * 1800;
+    const pts = new Float32Array(particleCount * 3);
+    const aSize = new Float32Array(particleCount);
+    const aAlpha = new Float32Array(particleCount);
+    const aParallax = new Float32Array(particleCount);
+    const aPhase = new Float32Array(particleCount);
+    const aTwinkleSpeed = new Float32Array(particleCount);
+    const aIsAccent = new Float32Array(particleCount);
+    const aBokeh = new Float32Array(particleCount);
+
+    for (let i = 0; i < particleCount; i += 1) {
+      const ratio = i / particleCount;
+      pts[i * 3] = (rnd(i * 3.1 + 1) - 0.5) * 3300;
+      pts[i * 3 + 1] = (rnd(i * 3.7 + 2) - 0.5) * 2300;
+
+      aPhase[i] = rnd(i * 5.9 + 3) * Math.PI * 2;
+      aIsAccent[i] = rnd(i * 11.3 + 7) < 0.35 ? 1.0 : 0.0;
+
+      if (ratio < 0.6) {
+        // Layer 0 — Far (~60%): tiny distant stars (1–1.8px visible core), slow parallax
+        pts[i * 3 + 2] = lerp(DUST_Z_MIN, -650, rnd(i * 7.3 + 4));
+        aSize[i] = lerp(2.2, 3.6, rnd(i * 13.7 + 5));
+        aAlpha[i] = lerp(0.30, 0.55, rnd(i * 17.1 + 6));
+        aParallax[i] = 0.35;
+        aTwinkleSpeed[i] = lerp(0.4, 0.9, rnd(i * 19.3 + 8));
+        aBokeh[i] = 0.0;
+      } else if (ratio < 0.9) {
+        // Layer 1 — Mid (~30%): medium twinkling stars (2–3.5px visible core)
+        pts[i * 3 + 2] = lerp(-750, 140, rnd(i * 7.3 + 4));
+        aSize[i] = lerp(4.0, 7.0, rnd(i * 13.7 + 5));
+        aAlpha[i] = lerp(0.52, 0.85, rnd(i * 17.1 + 6));
+        aParallax[i] = 0.78;
+        aTwinkleSpeed[i] = lerp(1.1, 2.2, rnd(i * 19.3 + 8));
+        aBokeh[i] = 0.0;
+      } else {
+        // Layer 2 — Near (~10%): soft large ambient bokeh discs (4–7px visible core)
+        pts[i * 3 + 2] = lerp(-120, 460, rnd(i * 7.3 + 4));
+        aSize[i] = lerp(9.0, 14.5, rnd(i * 13.7 + 5));
+        aAlpha[i] = lerp(0.15, 0.30, rnd(i * 17.1 + 6));
+        aParallax[i] = 1.38;
+        aTwinkleSpeed[i] = lerp(0.5, 1.0, rnd(i * 19.3 + 8));
+        aBokeh[i] = 1.0;
+      }
     }
+
     pg.setAttribute('position', new THREE.BufferAttribute(pts, 3));
-    const dustMat = new THREE.PointsMaterial({
-      color: new THREE.Color(initialTheme.accent),
-      size: 5,
+    pg.setAttribute('aSize', new THREE.BufferAttribute(aSize, 1));
+    pg.setAttribute('aAlpha', new THREE.BufferAttribute(aAlpha, 1));
+    pg.setAttribute('aParallax', new THREE.BufferAttribute(aParallax, 1));
+    pg.setAttribute('aPhase', new THREE.BufferAttribute(aPhase, 1));
+    pg.setAttribute('aTwinkleSpeed', new THREE.BufferAttribute(aTwinkleSpeed, 1));
+    pg.setAttribute('aIsAccent', new THREE.BufferAttribute(aIsAccent, 1));
+    pg.setAttribute('aBokeh', new THREE.BufferAttribute(aBokeh, 1));
+
+    const dustMat = new THREE.ShaderMaterial({
+      uniforms: dustUniforms,
+      vertexShader: `
+        attribute float aSize;
+        attribute float aAlpha;
+        attribute float aParallax;
+        attribute float aPhase;
+        attribute float aTwinkleSpeed;
+        attribute float aIsAccent;
+        attribute float aBokeh;
+
+        uniform float uTime;
+        uniform float uScrollZ;
+        uniform float uScrollBoost;
+        uniform float uOpacity;
+        uniform float uPixelRatio;
+        uniform vec3 uNeutralColor;
+        uniform vec3 uAccentColor;
+        uniform float uThemeScale;
+        uniform float uZMin;
+        uniform float uZMax;
+
+        varying vec3 vColor;
+        varying float vAlpha;
+        varying float vBokeh;
+
+        void main() {
+          float spanZ = uZMax - uZMin;
+          float zTravel = (uScrollZ * 0.55 + uTime * 18.0) * aParallax;
+          float z = uZMin + mod((position.z - uZMin) + zTravel, spanZ);
+
+          float driftX = sin(uTime * 0.35 + aPhase) * 16.0 * aParallax;
+          float driftY = cos(uTime * 0.28 + aPhase * 1.3) * 16.0 * aParallax;
+          vec3 pos = vec3(position.x + driftX, position.y + driftY, z);
+
+          float zFade = smoothstep(uZMin, uZMin + 280.0, z) * smoothstep(uZMax, uZMax - 240.0, z);
+          float twinkle = mix(0.72, 1.0, 0.5 + 0.5 * sin(uTime * aTwinkleSpeed + aPhase));
+
+          vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
+          gl_Position = projectionMatrix * mvPosition;
+          gl_PointSize = clamp(
+            aSize * uPixelRatio * (1.0 + uScrollBoost * 0.12 * aParallax),
+            1.5,
+            22.0
+          );
+
+          vColor = mix(uNeutralColor, uAccentColor, aIsAccent);
+          vAlpha = aAlpha * zFade * twinkle * uOpacity * uThemeScale;
+          vBokeh = aBokeh;
+        }
+      `,
+      fragmentShader: `
+        varying vec3 vColor;
+        varying float vAlpha;
+        varying float vBokeh;
+
+        void main() {
+          float d = length(gl_PointCoord - vec2(0.5));
+          if (d > 0.5) discard;
+
+          float mask;
+          if (vBokeh < 0.5) {
+            float core = smoothstep(0.5, 0.06, d);
+            float halo = exp(-d * d * 18.0);
+            mask = mix(core * core, halo, 0.55);
+          } else {
+            float b = smoothstep(0.5, 0.02, d);
+            mask = b * b;
+          }
+
+          gl_FragColor = vec4(vColor, mask * vAlpha);
+        }
+      `,
       transparent: true,
-      opacity: initialTheme.isDark ? 0.45 : 0.36,
+      depthWrite: false,
+      depthTest: true,
+      blending: initialTheme.isDark ? THREE.AdditiveBlending : THREE.NormalBlending,
     });
+
     const dust = new THREE.Points(pg, dustMat);
+    dust.frustumCulled = false;
     scene.add(dust);
 
     const unsubTheme = subscribeLandingTheme((nextTheme) => {
@@ -1107,8 +1247,14 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
         scene.fog.color.set(nextTheme.bgPage);
       }
       fogColorUniform.value.set(nextTheme.bgPage);
-      dustMat.color.set(nextTheme.accent);
-      dustMat.opacity = nextTheme.isDark ? 0.45 : 0.36;
+      dustUniforms.uNeutralColor.value.set(nextTheme.isDark ? '#f5f2eb' : '#64748b');
+      dustUniforms.uAccentColor.value.set(nextTheme.accent);
+      dustUniforms.uThemeScale.value = nextTheme.isDark ? 1.0 : 0.82;
+      const nextBlending = nextTheme.isDark ? THREE.AdditiveBlending : THREE.NormalBlending;
+      if (dustMat.blending !== nextBlending) {
+        dustMat.blending = nextBlending;
+        dustMat.needsUpdate = true;
+      }
       renderer.render(scene, cam);
     });
 
@@ -1451,9 +1597,10 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
         reduce || k === 3 ? 0 : Math.max(-0.45, Math.min(0.45, sv / 3200));
       bend.value += (targetBend - bend.value) * 0.08;
 
-      dust.rotation.z = now * 0.00002;
-      dust.position.y = (s * 0.25) % 300;
-      dustMat.opacity = 0.5 * look;
+      dustUniforms.uTime.value = reduce ? 0 : now * 0.001;
+      dustUniforms.uScrollZ.value = s;
+      dustUniforms.uScrollBoost.value = reduce ? 0 : Math.min(1.0, Math.abs(sv) / 2400);
+      dustUniforms.uOpacity.value = Math.max(0.18, look);
 
       const ringTurn =
         ((s - o[3]) / Math.max(1, H)) * 2.1 + spin * 3 + autoOrbit + sx * 0.22;
