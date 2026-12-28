@@ -7,7 +7,18 @@
  * 4) Top frame (halaman Philia): jembatan postMessage <-> service worker.
  */
 
-const EXT_VERSION = '2.5.0';
+const EXT_VERSION = '2.5.1';
+
+const BLOCKED_HOST_RE =
+  /(^|\.)(discord\.com|discordapp\.com|whatsapp\.com|telegram\.org|slack\.com|teams\.microsoft\.com|meet\.google\.com|zoom\.us|messenger\.com|facebook\.com|instagram\.com|threads\.net|x\.com|twitter\.com|tiktok\.com|reddit\.com|linkedin\.com|pinterest\.com|github\.com|gitlab\.com|bitbucket\.org|cloudflare\.com|supabase\.com|supabase\.co|vercel\.com|netlify\.com|render\.com|railway\.app|mail\.google\.com|docs\.google\.com|drive\.google\.com|sheets\.google\.com|slides\.google\.com|calendar\.google\.com|gemini\.google\.com|chatgpt\.com|openai\.com|claude\.ai|anthropic\.com|perplexity\.ai|notion\.so|figma\.com|canva\.com|trello\.com|linear\.app|stackoverflow\.com|npmjs\.com|bing\.com|duckduckgo\.com|search\.brave\.com|shopee\.co\.id|tokopedia\.com|lazada\.co\.id|bukalapak\.com|blibli\.com|philiatracker\.my\.id)$/i;
+
+function isBlockedTopHost(hostname) {
+  const h = String(hostname || '').toLowerCase();
+  if (!h) return true;
+  if (h === 'localhost' || h === '127.0.0.1') return true;
+  if (/^(www\.)?google\.(com|co\.id|co\.jp)$/i.test(h)) return true;
+  return BLOCKED_HOST_RE.test(h);
+}
 
 function detectBrowserName() {
   const ua = navigator.userAgent || '';
@@ -28,6 +39,7 @@ function detectBrowserName() {
     ((host === 'localhost' || host === '127.0.0.1') &&
       document.title.toLowerCase().includes('philia tracker'));
   if (isPhiliaHost) return;
+  if (window === window.top && isBlockedTopHost(host)) return;
 
   const browser = detectBrowserName();
 
@@ -415,24 +427,25 @@ function detectBrowserName() {
     { re: /bettermelon/i, site: 'bettermelon', label: 'Bettermelon', category: 'anime', mode: 'video' },
     { re: /samehadaku/i, site: 'samehadaku', label: 'Samehadaku', category: 'anime', mode: 'video' },
     { re: /anoboy/i, site: 'bettermelon', label: 'Anoboy', category: 'anime', mode: 'video' },
-    { re: /animelon|crunchyroll|hianime|miruro|animepahe|aniwatch/i, site: 'browser', label: 'Anime Stream', category: 'anime', mode: 'video' },
-    { re: /netflix/i, site: 'netflix', label: 'Netflix', category: 'anime', mode: 'video' },
+    { re: /animelon|crunchyroll|hianime|miruro|animepahe|aniwatch|aniwave|gogoanime|otakudesu|kuramanime|kusonime|nontonanimeid/i, site: 'browser', label: 'Anime Stream', category: 'anime', mode: 'video' },
+    { re: /netflix|disneyplus|primevideo|vidio\.com|iq\.com|wetv\.vip|viu\.com/i, site: 'netflix', label: 'Streaming', category: 'anime', mode: 'video' },
     { re: /music\.youtube/i, site: 'youtube', label: 'YouTube Music', category: 'audio', mode: 'video' },
     { re: /youtube|youtu\.be/i, site: 'youtube', label: 'YouTube', category: 'video', mode: 'video' },
-    { re: /twitch/i, site: 'twitch', label: 'Twitch', category: 'video', mode: 'video' },
+    { re: /twitch\.tv|kick\.com/i, site: 'twitch', label: 'Live Stream', category: 'video', mode: 'video' },
     { re: /nicovideo|niconico/i, site: 'browser', label: 'Niconico', category: 'video', mode: 'video' },
     { re: /bilibili/i, site: 'browser', label: 'Bilibili', category: 'anime', mode: 'video' },
-    { re: /abema|tver/i, site: 'browser', label: 'JP TV', category: 'video', mode: 'video' },
+    { re: /abema|tver|viki\.com|dramacool|kissasian|asbplayer/i, site: 'browser', label: 'JP TV / Drama', category: 'video', mode: 'video' },
     { re: /mokuro|manatan/i, site: 'mokuro', label: 'Mokuro OCR', category: 'manga', mode: 'reading' },
     { re: /mangadex/i, site: 'mangadex', label: 'MangaDex', category: 'manga', mode: 'reading' },
     { re: /rawkuma|comick|mangaplus|shonenjump|comic-walker|tonarinoyj|cmoa|pixiv\.net\/user|comic\.pixiv/i, site: 'mangadex', label: 'Manga Reader', category: 'manga', mode: 'reading' },
     { re: /yatsu\.moe/i, site: 'yatsu', label: 'Yatsu Reader', category: 'light_novel', mode: 'reading' },
-    { re: /ttsu|epub\.moe|syosetu|kakuyomu|aozora|tmw|satorireader|bookwalker|read\.amazon|nhk\.or\.jp\/news\/easy/i, site: 'reader', label: 'Novel / Reading', category: 'light_novel', mode: 'reading' },
-    { re: /open\.spotify/i, site: 'spotify', label: 'Spotify', category: 'audio', mode: 'video' },
-    { re: /wanikani|jpdb|bunpro|renshuu|marumori/i, site: 'anki', label: 'SRS Study', category: 'study', mode: 'reading' },
+    { re: /ttsu|epub\.moe|syosetu|kakuyomu|aozora|tmw|satorireader|bookwalker|read\.amazon|nhk\.or\.jp\/news\/easy|pixiv\.net\/novel/i, site: 'reader', label: 'Novel / Reading', category: 'light_novel', mode: 'reading' },
+    { re: /open\.spotify|soundcloud\.com|podcasts\.apple\.com|pocketcasts\.com|radiko\.jp|voicy\.jp/i, site: 'spotify', label: 'Audio / Podcast', category: 'audio', mode: 'video' },
+    { re: /wanikani|jpdb|bunpro|renshuu|marumori|ankiweb/i, site: 'anki', label: 'SRS Study', category: 'study', mode: 'reading' },
   ];
 
   function detectSiteProfile() {
+    if (isBlockedTopHost(location.hostname)) return null;
     const target = `${location.hostname} ${location.pathname}`;
     for (const rule of SITE_RULES) {
       if (rule.re.test(target)) return rule;

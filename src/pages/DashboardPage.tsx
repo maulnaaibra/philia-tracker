@@ -1035,13 +1035,51 @@ export const DashboardPage: React.FC = () => {
     isSyncingExtensionRef.current = true;
     try {
       const claimed = await claimExtensionLogs();
-      const fresh: ExtensionPendingLog[] = claimed.filter(
-        (item) =>
-          item &&
-          item.id &&
-          !importedExtIdsRef.current.has(item.id) &&
-          (item.duration_minutes >= 1 || item.chars >= 50)
-      );
+      const isBlockedExtensionItem = (item: ExtensionPendingLog): boolean => {
+        const title = String(item.title || '').trim();
+        if (
+          /(^\(\d+\)\s*Discord\b|\bDiscord\s*\||\|\s*Discord$|\bPhilia Tracker\b|\bSupabase\b|\bCloudflare\b|\bWhatsApp\b|\bGoogle Meet\b|\bChatGPT\b|\bClaude\b)/i.test(
+            title
+          )
+        ) {
+          return true;
+        }
+        if (item.url) {
+          try {
+            const host = new URL(item.url).hostname.toLowerCase();
+            if (
+              host === 'localhost' ||
+              host === '127.0.0.1' ||
+              /^(www\.)?google\.(com|co\.id|co\.jp)$/i.test(host) ||
+              /(^|\.)(discord\.com|discordapp\.com|whatsapp\.com|telegram\.org|slack\.com|teams\.microsoft\.com|meet\.google\.com|zoom\.us|messenger\.com|facebook\.com|instagram\.com|x\.com|twitter\.com|tiktok\.com|reddit\.com|github\.com|gitlab\.com|cloudflare\.com|supabase\.com|supabase\.co|vercel\.com|netlify\.com|mail\.google\.com|docs\.google\.com|drive\.google\.com|chatgpt\.com|openai\.com|claude\.ai|notion\.so|figma\.com|canva\.com|philiatracker\.my\.id)$/i.test(
+                host
+              )
+            ) {
+              return true;
+            }
+          } catch {
+            // ignore invalid url
+          }
+        }
+        return false;
+      };
+
+      const blockedIds: string[] = [];
+      const fresh: ExtensionPendingLog[] = [];
+      for (const item of claimed) {
+        if (!item || !item.id || importedExtIdsRef.current.has(item.id)) continue;
+        if (isBlockedExtensionItem(item)) {
+          blockedIds.push(item.id);
+          importedExtIdsRef.current.add(item.id);
+          continue;
+        }
+        if (item.duration_minutes >= 1 || item.chars >= 50) {
+          fresh.push(item);
+        }
+      }
+      if (blockedIds.length > 0) {
+        void ackExtensionLogs(blockedIds);
+      }
       if (fresh.length === 0) return;
 
       fresh.forEach((item) => importedExtIdsRef.current.add(item.id));

@@ -10,7 +10,7 @@
 const ANKI_CONNECT_URL = 'http://127.0.0.1:8765';
 const LOCAL_URL_RE = /^http:\/\/(127\.0\.0\.1|localhost):(8765|8766|8767|8768|8769|8770)(\/|$)/i;
 const FETCH_TIMEOUT_MS = 8000;
-const EXT_VERSION = '2.5.0';
+const EXT_VERSION = '2.5.1';
 const MAX_MEDIA_BYTES = 16 * 1024 * 1024;
 const ALLOWED_ANKI_ACTIONS = new Set([
   'version',
@@ -540,6 +540,64 @@ async function handleBridgeStoreMedia(message) {
   }
 }
 
+const BG_BLOCKED_HOST_RE =
+  /(^|\.)(discord\.com|discordapp\.com|whatsapp\.com|telegram\.org|slack\.com|teams\.microsoft\.com|meet\.google\.com|zoom\.us|messenger\.com|facebook\.com|instagram\.com|threads\.net|x\.com|twitter\.com|tiktok\.com|reddit\.com|linkedin\.com|pinterest\.com|github\.com|gitlab\.com|bitbucket\.org|cloudflare\.com|supabase\.com|supabase\.co|vercel\.com|netlify\.com|render\.com|railway\.app|mail\.google\.com|docs\.google\.com|drive\.google\.com|sheets\.google\.com|slides\.google\.com|calendar\.google\.com|gemini\.google\.com|chatgpt\.com|openai\.com|claude\.ai|anthropic\.com|perplexity\.ai|notion\.so|figma\.com|canva\.com|trello\.com|linear\.app|stackoverflow\.com|npmjs\.com|bing\.com|duckduckgo\.com|search\.brave\.com|shopee\.co\.id|tokopedia\.com|lazada\.co\.id|bukalapak\.com|blibli\.com|philiatracker\.my\.id)$/i;
+
+const BG_BLOCKED_TITLE_RE =
+  /(^\(\d+\)\s*Discord\b|\bDiscord\s*\||\|\s*Discord$|\bPhilia Tracker\b|\bSupabase\b|\bCloudflare\b|\bWhatsApp\b|\bGoogle Meet\b|\bChatGPT\b|\bClaude\b)/i;
+
+const BG_IMMERSION_SITE_RULES = [
+  { re: /bettermelon/i, site: 'bettermelon', category: 'anime' },
+  { re: /samehadaku/i, site: 'samehadaku', category: 'anime' },
+  { re: /anoboy/i, site: 'bettermelon', category: 'anime' },
+  { re: /animelon|crunchyroll|hianime|miruro|animepahe|aniwatch|aniwave|gogoanime|otakudesu|kuramanime|kusonime|nontonanimeid/i, site: 'browser', category: 'anime' },
+  { re: /netflix|disneyplus|primevideo|vidio\.com|iq\.com|wetv\.vip|viu\.com/i, site: 'netflix', category: 'anime' },
+  { re: /music\.youtube/i, site: 'youtube', category: 'audio' },
+  { re: /youtube|youtu\.be/i, site: 'youtube', category: 'video' },
+  { re: /twitch\.tv|kick\.com/i, site: 'twitch', category: 'video' },
+  { re: /nicovideo|niconico/i, site: 'browser', category: 'video' },
+  { re: /bilibili/i, site: 'browser', category: 'anime' },
+  { re: /abema|tver|viki\.com|dramacool|kissasian|asbplayer/i, site: 'browser', category: 'video' },
+  { re: /mokuro|manatan/i, site: 'mokuro', category: 'manga' },
+  { re: /mangadex|rawkuma|comick|mangaplus|shonenjump|comic-walker|tonarinoyj|cmoa|pixiv\.net\/user|comic\.pixiv/i, site: 'mangadex', category: 'manga' },
+  { re: /yatsu\.moe/i, site: 'yatsu', category: 'light_novel' },
+  { re: /ttsu|epub\.moe|syosetu|kakuyomu|aozora|tmw|satorireader|bookwalker|read\.amazon|nhk\.or\.jp\/news\/easy|pixiv\.net\/novel/i, site: 'reader', category: 'light_novel' },
+  { re: /open\.spotify|soundcloud\.com|podcasts\.apple\.com|pocketcasts\.com|radiko\.jp|voicy\.jp/i, site: 'spotify', category: 'audio' },
+  { re: /wanikani|jpdb|bunpro|renshuu|marumori|ankiweb/i, site: 'anki', category: 'study' },
+];
+
+function isBlockedNonImmersionTarget(rawUrl, rawTitle) {
+  const title = String(rawTitle || '').trim();
+  if (title && BG_BLOCKED_TITLE_RE.test(title)) return true;
+  if (rawUrl) {
+    try {
+      const u = new URL(String(rawUrl));
+      const host = u.hostname.toLowerCase();
+      if (host === 'localhost' || host === '127.0.0.1') return true;
+      if (/^(www\.)?google\.(com|co\.id|co\.jp)$/i.test(host)) return true;
+      if (BG_BLOCKED_HOST_RE.test(host)) return true;
+    } catch {
+      // ignore invalid url
+    }
+  }
+  return false;
+}
+
+function detectImmersionSiteFromUrl(rawUrl) {
+  if (!rawUrl) return null;
+  try {
+    const u = new URL(String(rawUrl));
+    if (isBlockedNonImmersionTarget(rawUrl, '')) return null;
+    const target = `${u.hostname} ${u.pathname}`;
+    for (const rule of BG_IMMERSION_SITE_RULES) {
+      if (rule.re.test(target)) return rule;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 function getTabRecord(tabId) {
   const prev = tabStates.get(tabId);
   if (prev) return prev;
@@ -550,7 +608,7 @@ function getTabRecord(tabId) {
     title: '',
     browser: 'chrome',
     site: '',
-    category: 'anime',
+    category: 'video',
     mode: 'idle',
     chars: 0,
     words: 0,
@@ -660,9 +718,9 @@ function computeTabSnapshot(rec, now) {
     browser: rec.browser || 'chrome',
     site: rec.site || '',
     category: videoPlaying
-      ? ['movie', 'video', 'anime'].includes(rec.category)
+      ? ['movie', 'video', 'anime', 'audio'].includes(rec.category)
         ? rec.category
-        : 'anime'
+        : 'video'
       : rec.category || 'manga',
     mode: effectiveMode,
     playing: videoPlaying,
@@ -703,6 +761,9 @@ async function selectWinningTabSnapshot() {
 
   const candidates = [];
   for (const rec of tabStates.values()) {
+    if (isBlockedNonImmersionTarget(rec.url, rec.title)) continue;
+    const matchedSite = rec.site || detectImmersionSiteFromUrl(rec.url)?.site || '';
+    if (!matchedSite && !rec.manualPinned) continue;
     const snap = computeTabSnapshot(rec, now);
     if (!snap.title || snap.mode === 'idle') continue;
     if (snap.mode === 'video' && !settings.autoVideo && !snap.manualPinned) {
@@ -1014,16 +1075,31 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   const senderTabId = sender?.tab?.id;
 
   if (message.type === 'philia-frame-video' && typeof senderTabId === 'number') {
-    const rec = getTabRecord(senderTabId);
     const p = message.payload || {};
+    const topUrl = String(sender?.tab?.url || p.url || '');
+    const topTitle = String(sender?.tab?.title || p.title || '');
+    if (isBlockedNonImmersionTarget(topUrl, topTitle)) {
+      sendResponse({ ok: false, ignored: 'blocked-host' });
+      return false;
+    }
+    const rec = getTabRecord(senderTabId);
+    const detected = detectImmersionSiteFromUrl(topUrl);
+    if (!detected && !rec.site && !rec.manualPinned) {
+      sendResponse({ ok: false, ignored: 'non-immersion-site' });
+      return false;
+    }
     rec.video = {
       playing: Boolean(p.playing),
       currentTime: Number(p.time) || 0,
       duration: Number(p.duration) || 0,
       ts: Date.now(),
     };
-    if (!rec.title && p.title) rec.title = String(p.title).slice(0, 300);
-    if (!rec.url && p.url) rec.url = String(p.url).slice(0, 500);
+    if (detected) {
+      if (!rec.site) rec.site = detected.site;
+      if (!rec.pageTs) rec.category = detected.category;
+    }
+    if (!rec.title && topTitle) rec.title = topTitle.slice(0, 300);
+    if (!rec.url && topUrl) rec.url = topUrl.slice(0, 500);
     if (p.browser) rec.browser = String(p.browser);
     rec.updatedAt = Date.now();
     if (p.playing) {
@@ -1034,8 +1110,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === 'philia-page-state' && typeof senderTabId === 'number') {
-    const rec = getTabRecord(senderTabId);
     const p = message.payload || {};
+    const topUrl = String(sender?.tab?.url || p.url || '');
+    const topTitle = String(p.title || sender?.tab?.title || '');
+    if (isBlockedNonImmersionTarget(topUrl, topTitle) && !p.manualPinned) {
+      sendResponse({ ok: false, ignored: 'blocked-host' });
+      return false;
+    }
+    const rec = getTabRecord(senderTabId);
     rec.url = String(p.url || rec.url || '').slice(0, 500);
     if (typeof p.thumbnailUrl === 'string' && /^https?:\/\//i.test(p.thumbnailUrl)) {
       rec.thumbnailUrl = p.thumbnailUrl.slice(0, 580);
