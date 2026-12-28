@@ -1,0 +1,681 @@
+/* Scoped strictly under .philia-login-page and .philia-login-callback so 0% styles bleed to /, /dashboard, Reader, or Settings */
+
+.philia-login-page {
+  color-scheme: dark;
+  --pl-bg: #111826;
+  --pl-fg: #f1f5f9;
+  --pl-mute: #a7b4c8;
+  --pl-line: #475670;
+  --pl-link: #38bdf8;
+
+  margin: 0;
+  background: var(--pl-bg);
+  color: var(--pl-fg);
+  font: 17px/1.5 'Zen Kaku Gothic New', sans-serif;
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  min-height: 100vh;
+  box-sizing: border-box;
+}
+
+.philia-login-page *,
+.philia-login-page *::before,
+.philia-login-page *::after {
+  box-sizing: border-box;
+}
+
+/* ===== 3D Interactive Stage ===== */
+.philia-login-page .pl-stage {
+  background: linear-gradient(#0b1020 0%, #122440 50%, #1c5578 80%, #38bdf8);
+  color: #fff;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow: hidden;
+  perspective: 900px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.philia-login-page .pl-stage:active {
+  cursor: grabbing;
+}
+
+.philia-login-page .pl-world,
+.philia-login-page .pl-layer {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+}
+
+.philia-login-page .pl-layer {
+  transform: translateZ(var(--z, 0px));
+  pointer-events: none;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.philia-login-page .pl-world > .pl-layer {
+  animation: pl-cycle 18s ease-in-out infinite both;
+}
+
+.philia-login-page .pl-world > .pl-layer:not(.pl-sc) {
+  will-change: transform;
+}
+
+.philia-login-page .pl-sc {
+  inset: -18%;
+}
+
+.philia-login-page .pl-sc svg {
+  width: 100%;
+  height: 100%;
+  flex: none;
+  overflow: visible;
+}
+
+.philia-login-page .pl-tw {
+  animation: pl-tw 3s ease-in-out infinite;
+}
+
+.philia-login-page .pl-char {
+  position: absolute;
+  left: 0;
+  right: 0;
+  margin: auto;
+  max-width: 96%;
+  object-fit: contain;
+  object-position: bottom;
+  transform: none;
+  transform-origin: 50% 100%;
+  filter: none;
+  pointer-events: none;
+}
+
+.philia-login-page .pl-char-hidden {
+  visibility: hidden;
+}
+
+.philia-login-page .pl-ghost {
+  bottom: auto;
+}
+
+.philia-login-page .pl-w {
+  height: 66%;
+  max-width: none;
+  top: 4%;
+  left: -12%;
+  right: auto;
+  margin: 0;
+  opacity: 0.3;
+  animation: pl-ghostL 18s ease-in-out infinite both;
+}
+
+.philia-login-page .pl-pc {
+  height: 66%;
+  max-width: none;
+  top: 31%;
+  left: auto;
+  right: -1%;
+  margin: 0;
+  opacity: 0.6;
+  animation: pl-ghostR 18s ease-in-out infinite both;
+}
+
+.philia-login-page .pl-girl {
+  height: 78%;
+  bottom: 5%;
+  translate: -4% 0;
+  animation: pl-hero 18s ease-in-out infinite both;
+}
+
+.philia-login-page .pl-petals b {
+  position: absolute;
+  top: -5%;
+  width: 12px;
+  height: 9px;
+  border-radius: 80% 0 80% 0;
+  background: #bae6fd;
+  opacity: 0.75;
+  animation: pl-fall linear infinite;
+}
+
+/* ===== 3D HUD Speech Bubble ===== */
+.philia-login-page .pl-hud {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.philia-login-page .pl-say {
+  position: absolute;
+  right: 8%;
+  top: 12%;
+  left: auto;
+  background: none;
+  padding: 14px 24px;
+  color: #f1f5f9;
+  text-align: center;
+  translate: none;
+  transform: translateZ(70px);
+  z-index: 3;
+  animation: pl-say 18s ease-in-out infinite both;
+}
+
+.philia-login-page .pl-say::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: #111826e6;
+  border-radius: 24px 24px 6px 24px;
+  box-shadow: 0 10px 30px #0006;
+  border: 1px solid #38bdf866;
+  z-index: -1;
+  animation: pl-bub 0.6s 0.5s cubic-bezier(0.2, 1.7, 0.4, 1) both;
+}
+
+.philia-login-page .pl-say p {
+  position: static;
+  margin: 0;
+  color: #f1f5f9;
+  font: 800 clamp(24px, 2.8vw, 42px)/1.3 'Shippori Mincho', serif;
+  white-space: nowrap;
+}
+
+.philia-login-page .pl-say p em {
+  display: inline-block;
+  font-style: normal;
+  color: #f1f5f9;
+  text-shadow: none;
+  animation:
+    pl-letter 0.6s cubic-bezier(0.2, 1.8, 0.4, 1) both,
+    pl-wave 2.4s ease-in-out infinite;
+}
+
+.philia-login-page .pl-say span {
+  display: block;
+  margin-top: 2px;
+  font: 700 14px 'Zen Kaku Gothic New', sans-serif;
+  color: #38bdf8;
+  animation: pl-in 0.5s 0.9s both;
+}
+
+/* ===== Right Auth Panel ===== */
+.philia-login-page .pl-main {
+  padding: 32px clamp(24px, 6vw, 88px);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+}
+
+.philia-login-page .pl-col,
+.philia-login-page .pl-form {
+  display: flex;
+  flex-direction: column;
+  max-width: 400px;
+  width: 100%;
+}
+
+.philia-login-page .pl-nav {
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 48px;
+}
+
+.philia-login-page .pl-link,
+.philia-login-page .pl-t {
+  color: var(--pl-link);
+  font-weight: 700;
+  text-decoration: none;
+  background: none;
+  border: 0;
+  padding: 0;
+  font-family: inherit;
+  font-size: inherit;
+  cursor: pointer;
+}
+
+.philia-login-page .pl-link:hover,
+.philia-login-page .pl-t:hover,
+.philia-login-page .pl-oauth:hover {
+  text-decoration: underline;
+}
+
+.philia-login-page .pl-lang {
+  display: flex;
+  align-items: center;
+}
+
+.philia-login-page .pl-lang button {
+  margin-left: 14px;
+  background: none;
+  border: 0;
+  padding: 0;
+  font-family: inherit;
+  font-size: inherit;
+  cursor: pointer;
+  color: var(--pl-mute);
+  font-weight: 400;
+}
+
+.philia-login-page .pl-lang button[aria-pressed="true"] {
+  color: var(--pl-fg);
+  font-weight: 700;
+}
+
+.philia-login-page .pl-form > *,
+.philia-login-page .pl-alt > * {
+  animation: pl-in 0.6s both;
+}
+
+.philia-login-page .pl-form > :nth-child(2) {
+  animation-delay: 0.08s;
+}
+
+.philia-login-page .pl-form > :nth-child(n + 3) {
+  animation-delay: 0.16s;
+}
+
+.philia-login-page .pl-alt > * {
+  animation-delay: 0.3s;
+}
+
+.philia-login-page .pl-title {
+  font-family: 'Zen Kaku Gothic New', sans-serif;
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1.25;
+  margin: 0 0 8px;
+  color: var(--pl-fg);
+}
+
+.philia-login-page .pl-title em {
+  display: inline-block;
+  font-style: normal;
+  white-space: pre;
+  animation: pl-letter 0.5s both;
+}
+
+.philia-login-page .pl-sub {
+  margin: 0;
+  color: var(--pl-mute);
+}
+
+.philia-login-page .pl-label {
+  margin-top: 28px;
+  font-weight: 700;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  color: var(--pl-fg);
+}
+
+.philia-login-page .pl-input {
+  width: 100%;
+  font: inherit;
+  font-size: 19px;
+  color: var(--pl-fg);
+  background: none;
+  border: 0;
+  border-bottom: 2px solid var(--pl-line);
+  border-radius: 0;
+  padding: 10px 0;
+  box-shadow: none;
+}
+
+.philia-login-page .pl-input::placeholder {
+  color: #6b7a94;
+}
+
+.philia-login-page .pl-input:focus {
+  outline: 0;
+  border-bottom: 4px solid #38bdf8;
+  padding-bottom: 8px;
+  box-shadow: none;
+}
+
+.philia-login-page .pl-hint {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--pl-mute);
+}
+
+.philia-login-page .pl-toggle-pw {
+  align-self: flex-end;
+  margin-top: 8px;
+}
+
+.philia-login-page :is(a, button):focus-visible {
+  outline: 3px solid #38bdf8;
+  outline-offset: 3px;
+}
+
+.philia-login-page .pl-go {
+  margin: 32px 0 14px;
+  background: #38bdf8;
+  color: #08111f;
+  border: 0;
+  border-radius: 999px;
+  padding: 16px;
+  font: 700 18px 'Zen Kaku Gothic New', sans-serif;
+  cursor: pointer;
+  transition: filter 0.15s ease;
+}
+
+.philia-login-page .pl-go:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.philia-login-page .pl-go:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.philia-login-page .pl-msg {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--pl-mute);
+}
+
+.philia-login-page .pl-msg:not(:empty) {
+  margin-bottom: 10px;
+}
+
+.philia-login-page .pl-msg--error {
+  color: #fda4af;
+}
+
+.philia-login-page .pl-msg--success {
+  color: #7dd3fc;
+}
+
+.philia-login-page .pl-alt {
+  margin-top: 36px;
+  gap: 6px;
+  align-items: flex-start;
+}
+
+.philia-login-page .pl-oauth {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 0;
+  color: var(--pl-link);
+  font-weight: 700;
+  text-decoration: none;
+  background: none;
+  border: 0;
+  font-family: inherit;
+  font-size: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.philia-login-page .pl-oauth:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.philia-login-page .pl-oauth img {
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+
+/* ===== OAuth Callback Loading Surface ===== */
+.philia-login-callback {
+  color-scheme: dark;
+  min-height: 100vh;
+  background: #111826;
+  color: #f1f5f9;
+  font-family: 'Zen Kaku Gothic New', sans-serif;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.philia-login-callback-card {
+  width: 100%;
+  max-width: 380px;
+  padding: 32px;
+  border-radius: 20px;
+  background: #152033;
+  border: 1px solid #38bdf840;
+  text-align: center;
+  box-shadow: 0 20px 50px #00000066;
+}
+
+.philia-login-callback-spinner {
+  width: 34px;
+  height: 34px;
+  margin: 0 auto 16px;
+  border-radius: 50%;
+  border: 2.5px solid #38bdf833;
+  border-top-color: #38bdf8;
+  animation: pl-spin 0.8s linear infinite;
+}
+
+.philia-login-callback-card h1 {
+  margin: 0 0 6px;
+  font-size: 19px;
+  font-weight: 700;
+  color: #f1f5f9;
+}
+
+.philia-login-callback-card p {
+  margin: 0;
+  font-size: 14px;
+  color: #a7b4c8;
+}
+
+/* ===== Mobile Layout ===== */
+@media (max-width: 800px) {
+  .philia-login-page {
+    display: block;
+  }
+
+  .philia-login-page .pl-stage {
+    position: relative;
+    height: 420px;
+  }
+
+  .philia-login-page .pl-girl {
+    height: 340px;
+    bottom: 28px;
+  }
+
+  .philia-login-page .pl-w {
+    left: 0;
+    top: 12%;
+    height: 58%;
+  }
+
+  .philia-login-page .pl-pc {
+    right: -6%;
+  }
+
+  .philia-login-page .pl-say {
+    right: 3%;
+    top: 5%;
+    padding: 8px 14px;
+  }
+
+  .philia-login-page .pl-nav {
+    margin-bottom: 32px;
+  }
+
+  .philia-login-page .pl-main {
+    padding: 28px 24px 48px;
+  }
+
+  .philia-login-page .pl-title {
+    font-size: 28px;
+  }
+}
+
+/* ===== Keyframes (all prefixed pl-*) ===== */
+@keyframes pl-tw {
+  50% {
+    opacity: 0.15;
+  }
+}
+
+@keyframes pl-fall {
+  to {
+    top: 105%;
+    rotate: 540deg;
+    translate: 80px 0;
+  }
+}
+
+@keyframes pl-in {
+  from {
+    opacity: 0;
+    translate: 0 18px;
+  }
+}
+
+@keyframes pl-bub {
+  from {
+    scale: 0;
+  }
+}
+
+@keyframes pl-letter {
+  from {
+    opacity: 0;
+    translate: 0 24px;
+    scale: 0.3;
+  }
+}
+
+@keyframes pl-wave {
+  0%,
+  40%,
+  100% {
+    transform: none;
+  }
+  20% {
+    transform: translateY(-7px);
+  }
+}
+
+@keyframes pl-cycle {
+  0% {
+    opacity: 0;
+    translate: 0 60px;
+  }
+  7%,
+  94% {
+    opacity: 1;
+    translate: 0 0;
+  }
+  100% {
+    opacity: 0;
+    translate: 0 -20px;
+  }
+}
+
+@keyframes pl-say {
+  0% {
+    opacity: 0;
+  }
+  5%,
+  94% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes pl-hero {
+  0% {
+    translate: -4% 40px;
+  }
+  8% {
+    translate: -4% 0;
+  }
+  30%,
+  70% {
+    translate: -4% -8px;
+  }
+  50%,
+  92% {
+    translate: -4% 0;
+  }
+  100% {
+    translate: -4% -24px;
+  }
+}
+
+@keyframes pl-ghostL {
+  0%,
+  4% {
+    opacity: 0;
+    translate: -40% 0;
+  }
+  16%,
+  86% {
+    opacity: 0.35;
+    translate: 0 0;
+  }
+  50% {
+    opacity: 0.35;
+    translate: 4% -14px;
+  }
+  97%,
+  100% {
+    opacity: 0;
+    translate: -20% -30px;
+  }
+}
+
+@keyframes pl-ghostR {
+  0%,
+  8% {
+    opacity: 0;
+    translate: 40% 0;
+  }
+  22%,
+  86% {
+    opacity: 0.6;
+    translate: 0 0;
+  }
+  50% {
+    opacity: 0.6;
+    translate: -4% -14px;
+  }
+  97%,
+  100% {
+    opacity: 0;
+    translate: 20% -30px;
+  }
+}
+
+@keyframes pl-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ===== Reduced Motion ===== */
+@media (prefers-reduced-motion: reduce) {
+  .philia-login-page *,
+  .philia-login-page *::before,
+  .philia-login-page *::after,
+  .philia-login-callback-spinner {
+    animation: none !important;
+  }
+}
