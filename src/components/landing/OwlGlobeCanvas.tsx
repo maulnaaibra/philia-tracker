@@ -1,27 +1,39 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { readLandingTheme, subscribeLandingTheme } from '../../lib/landingTheme';
 import { OWL_TRIANGLES } from './owlGeometryData';
 
-function remapOwlColor(verts: readonly number[], originalHex: string): string {
+type OwlSemanticKey =
+  | 'accentHigh'
+  | 'accentLow'
+  | 'accentDeep'
+  | 'bellyLow'
+  | 'bellyHigh'
+  | 'faceFront'
+  | 'faceSide'
+  | 'dark'
+  | 'beak';
+
+function classifyOwlRole(verts: readonly number[], originalHex: string): OwlSemanticKey | string {
   switch (originalHex.toLowerCase()) {
     case '#14a89a': {
       const avgY = ((verts[1] ?? 0) + (verts[4] ?? 0) + (verts[7] ?? 0)) / 3;
-      return avgY >= 0.2 ? '#38bdf8' : '#0284c7';
+      return avgY >= 0.2 ? 'accentHigh' : 'accentLow';
     }
     case '#0b6e68':
-      return '#0f2942';
+      return 'accentDeep';
     case '#f6ecd2': {
       const avgY = ((verts[1] ?? 0) + (verts[4] ?? 0) + (verts[7] ?? 0)) / 3;
-      return avgY < 0.05 ? '#64748b' : '#7c93ad';
+      return avgY < 0.05 ? 'bellyLow' : 'bellyHigh';
     }
     case '#ffffff': {
       const avgZ = ((verts[2] ?? 0) + (verts[5] ?? 0) + (verts[8] ?? 0)) / 3;
-      return avgZ > 1.1 ? '#b8cadb' : '#8da2b8';
+      return avgZ > 1.1 ? 'faceFront' : 'faceSide';
     }
     case '#17222b':
-      return '#0b1623';
+      return 'dark';
     case '#f59e2c':
-      return '#fbbf24';
+      return 'beak';
     default:
       return originalHex;
   }
@@ -86,12 +98,12 @@ function StaticWireframeSvg() {
       viewBox="0 0 320 320"
       className="w-56 h-56 sm:w-64 sm:h-64"
     >
-      <circle cx="160" cy="160" r="112" fill="none" stroke="#38bdf8" strokeOpacity="0.32" strokeWidth="1.5" />
-      <ellipse cx="160" cy="160" rx="112" ry="42" fill="none" stroke="#38bdf8" strokeOpacity="0.26" strokeWidth="1.5" />
-      <ellipse cx="160" cy="160" rx="112" ry="78" fill="none" stroke="#38bdf8" strokeOpacity="0.18" strokeWidth="1.2" />
-      <ellipse cx="160" cy="160" rx="44" ry="112" fill="none" stroke="#38bdf8" strokeOpacity="0.26" strokeWidth="1.5" />
-      <ellipse cx="160" cy="160" rx="82" ry="112" fill="none" stroke="#38bdf8" strokeOpacity="0.18" strokeWidth="1.2" />
-      <line x1="48" y1="160" x2="272" y2="160" stroke="#38bdf8" strokeOpacity="0.2" strokeWidth="1.2" />
+      <circle cx="160" cy="160" r="112" fill="none" stroke="var(--accent)" strokeOpacity="0.32" strokeWidth="1.5" />
+      <ellipse cx="160" cy="160" rx="112" ry="42" fill="none" stroke="var(--accent)" strokeOpacity="0.26" strokeWidth="1.5" />
+      <ellipse cx="160" cy="160" rx="112" ry="78" fill="none" stroke="var(--accent)" strokeOpacity="0.18" strokeWidth="1.2" />
+      <ellipse cx="160" cy="160" rx="44" ry="112" fill="none" stroke="var(--accent)" strokeOpacity="0.26" strokeWidth="1.5" />
+      <ellipse cx="160" cy="160" rx="82" ry="112" fill="none" stroke="var(--accent)" strokeOpacity="0.18" strokeWidth="1.2" />
+      <line x1="48" y1="160" x2="272" y2="160" stroke="var(--accent)" strokeOpacity="0.2" strokeWidth="1.2" />
     </svg>
   );
 }
@@ -157,31 +169,33 @@ export default function OwlGlobeCanvas() {
     const rootGroup = new THREE.Group();
     scene.add(rootGroup);
 
-    // Low-poly Owl centered at (0, 0, 0)
+    // Low-poly Owl centered at (0, 0, 0) with live semantic theme materials
     const owlGroup = new THREE.Group();
+    const roleMats = new Map<string, THREE.MeshStandardMaterial>();
     const grouped = new Map<string, number[]>();
     for (const [verts, colorHex] of OWL_TRIANGLES) {
-      const remapped = remapOwlColor(verts, colorHex);
-      let bucket = grouped.get(remapped);
+      const role = classifyOwlRole(verts, colorHex);
+      let bucket = grouped.get(role);
       if (!bucket) {
         bucket = [];
-        grouped.set(remapped, bucket);
+        grouped.set(role, bucket);
       }
       for (let i = 0; i < verts.length; i += 1) {
         bucket.push(verts[i]);
       }
     }
 
-    for (const [hex, positions] of grouped.entries()) {
+    for (const [role, positions] of grouped.entries()) {
       const geom = new THREE.BufferGeometry();
       geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
       geom.computeVertexNormals();
       const mat = new THREE.MeshStandardMaterial({
-        color: hex,
+        color: role.startsWith('#') ? role : '#38bdf8',
         flatShading: true,
         roughness: 0.55,
         metalness: 0.08,
       });
+      roleMats.set(role, mat);
       geometries.push(geom);
       materials.push(mat);
       owlGroup.add(new THREE.Mesh(geom, mat));
@@ -206,6 +220,25 @@ export default function OwlGlobeCanvas() {
     globeGroup.add(new THREE.LineSegments(globeGeom, globeMat));
 
     rootGroup.add(globeGroup);
+
+    const applyOwlTheme = (theme: ReturnType<typeof readLandingTheme>) => {
+      roleMats.get('accentHigh')?.color.set(theme.accent);
+      roleMats.get('accentLow')?.color.set(theme.accentStrong);
+      roleMats.get('accentDeep')?.color.set(theme.accentDeep);
+      roleMats.get('bellyLow')?.color.set(theme.isDark ? '#64748b' : '#94a3b8');
+      roleMats.get('bellyHigh')?.color.set(theme.isDark ? '#7c93ad' : '#cbd5e1');
+      roleMats.get('faceFront')?.color.set(theme.isDark ? '#b8cadb' : '#f1f5f9');
+      roleMats.get('faceSide')?.color.set(theme.isDark ? '#8da2b8' : '#e2e8f0');
+      roleMats.get('dark')?.color.set(theme.isDark ? '#0b1623' : '#1e293b');
+      roleMats.get('beak')?.color.set('#fbbf24');
+      globeMat.color.set(theme.accent);
+      globeMat.opacity = theme.isDark ? 0.3 : 0.42;
+      rimLight.color.set(theme.accent);
+      keyLight.color.set(theme.isDark ? '#e0f2fe' : '#ffffff');
+      hemi.groundColor.set(theme.isDark ? theme.bgPage : theme.accentLight);
+      ambient.intensity = theme.isDark ? 0.58 : 0.8;
+    };
+    applyOwlTheme(readLandingTheme());
 
     // Reduced motion preference
     const mq = window.matchMedia?.('(prefers-reduced-motion: reduce)');
@@ -356,11 +389,17 @@ export default function OwlGlobeCanvas() {
     canvas.addEventListener('pointercancel', onPointerUp);
     mq?.addEventListener?.('change', onMotionChange);
 
+    const unsubTheme = subscribeLandingTheme((nextTheme) => {
+      applyOwlTheme(nextTheme);
+      renderOnce();
+    });
+
     // Initial frame
     renderOnce();
 
     return () => {
       isDisposed = true;
+      unsubTheme();
       stopLoop();
       resizeObserver.disconnect();
       intersectionObserver.disconnect();

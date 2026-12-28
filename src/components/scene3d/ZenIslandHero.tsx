@@ -101,14 +101,14 @@ export function ZenIslandHero({
         aria-label="Tur Interaktif Philia Tracker"
         className="relative w-full h-[450vh]"
       >
-        <div className="sticky top-0 h-screen w-full overflow-hidden bg-[#07111c]">
-          {/* Ambient glow Sky Blue tipis di tengah pulau — memudar habis sebelum tepi atas/bawah */}
+        <div className="sticky top-0 h-screen w-full overflow-hidden bg-[var(--bg-page)]">
+          {/* Ambient glow aksen tipis di tengah pulau */}
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 z-0"
             style={{
               background:
-                'radial-gradient(circle at 60% 55%, rgba(56, 189, 248, 0.10) 0%, rgba(14, 165, 233, 0.04) 36%, transparent 66%)',
+                'radial-gradient(circle at 60% 55%, rgba(var(--accent-rgb), 0.11) 0%, rgba(var(--accent-rgb), 0.04) 36%, transparent 66%)',
             }}
           />
 
@@ -137,24 +137,34 @@ export function ZenIslandHero({
           {/* Edge-blend tipis atas & bawah agar transisi Hero ↔ Tur 3D ↔ Marquee tanpa garis potong */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 top-0 h-24 z-[6] bg-gradient-to-b from-[#07111c] to-transparent"
+            className="pointer-events-none absolute inset-x-0 top-0 h-24 z-[6]"
+            style={{ background: 'linear-gradient(to bottom, var(--bg-page), transparent)' }}
           />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-24 z-[6] bg-gradient-to-t from-[#07111c] to-transparent"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-24 z-[6]"
+            style={{ background: 'linear-gradient(to top, var(--bg-page), transparent)' }}
           />
 
           {/* Gradien tipis untuk keterbacaan teks (tanpa backdrop-filter blur) */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 z-[5] bg-gradient-to-b from-[#07111c]/85 via-[#07111c]/45 to-transparent lg:bg-none"
+            className="pointer-events-none absolute inset-0 z-[5] lg:hidden"
+            style={{
+              background:
+                'linear-gradient(to bottom, rgba(var(--bg-page-rgb), 0.86) 0%, rgba(var(--bg-page-rgb), 0.45) 45%, transparent 100%)',
+            }}
           />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 z-[5] hidden lg:block bg-gradient-to-r from-[#07111c]/80 via-[#07111c]/35 to-transparent"
+            className="pointer-events-none absolute inset-0 z-[5] hidden lg:block"
+            style={{
+              background:
+                'linear-gradient(to right, rgba(var(--bg-page-rgb), 0.82) 0%, rgba(var(--bg-page-rgb), 0.35) 45%, transparent 100%)',
+            }}
           />
 
-          {/* Balon chat oval organik melengkung (gaya Flaticon chat-bubble_1310190) */}
+          {/* Balon chat oval organik melengkung */}
           <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-[15]">
             <div
               ref={calloutElRef}
@@ -172,12 +182,12 @@ export function ZenIslandHero({
                   viewBox="0 0 240 120"
                   preserveAspectRatio="none"
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 w-full h-full overflow-visible drop-shadow-[0_10px_22px_rgba(2,10,20,0.45)]"
+                  className="pointer-events-none absolute inset-0 w-full h-full overflow-visible drop-shadow-[0_10px_22px_rgba(0,0,0,0.28)]"
                 >
                   <path
                     d="M 55,91.5 A 114,48 0 1,0 27,79.8 Q 24,99 14,114 Q 38,108 55,91.5 Z"
                     fill="#FFFFFF"
-                    stroke="#38BDF8"
+                    stroke="var(--accent)"
                     strokeWidth="2"
                     strokeLinejoin="round"
                     vectorEffect="non-scaling-stroke"
@@ -211,23 +221,23 @@ export function ZenIslandHero({
                     : 'opacity-0 translate-y-4 pointer-events-none absolute inset-x-0 top-0'
                 }`}
               >
-                <span className="inline-flex items-center justify-center lg:justify-start gap-2.5 text-[11px] sm:text-xs font-semibold tracking-[0.18em] uppercase text-[#38bdf8] tabular-nums">
-                  <span aria-hidden="true" className="w-5 h-[1px] bg-[#38bdf8]/70 shrink-0" />
+                <span className="inline-flex items-center justify-center lg:justify-start gap-2.5 text-[11px] sm:text-xs font-semibold tracking-[0.18em] uppercase text-[var(--accent-strong)] tabular-nums">
+                  <span aria-hidden="true" className="w-5 h-[1px] bg-[var(--accent)]/70 shrink-0" />
                   <span>01 · TUR INTERAKTIF</span>
                 </span>
 
                 <p
                   lang="ja"
-                  className="text-sm font-medium tracking-[0.2em] text-sky-400/90 mt-2 [font-family:'Noto_Sans_JP',sans-serif]"
+                  className="text-sm font-medium tracking-[0.2em] text-[var(--accent-strong)]/90 mt-2 [font-family:'Noto_Sans_JP',sans-serif]"
                 >
                   入口
                 </p>
 
-                <h2 className="[font-family:'Cormorant_Garamond','Noto_Serif_JP',Georgia,serif] text-[34px] sm:text-5xl lg:text-[3.5rem] leading-[1.08] font-semibold tracking-[-0.02em] text-white text-balance mt-1">
-                  Jelajahi <em className="italic font-medium text-sky-400">Pulau Philia</em>
+                <h2 className="[font-family:'Cormorant_Garamond','Noto_Serif_JP',Georgia,serif] text-[34px] sm:text-5xl lg:text-[3.5rem] leading-[1.08] font-semibold tracking-[-0.02em] text-[var(--text-primary)] text-balance mt-1">
+                  Jelajahi <em className="italic font-medium text-[var(--accent-strong)]">Pulau Philia</em>
                 </h2>
 
-                <p className="text-[13.5px] sm:text-base lg:text-lg leading-relaxed text-slate-300/90 max-w-[30ch] sm:max-w-md mx-auto lg:mx-0 mt-2.5">
+                <p className="text-[13.5px] sm:text-base lg:text-lg leading-relaxed text-[var(--text-secondary)] max-w-[30ch] sm:max-w-md mx-auto lg:mx-0 mt-2.5">
                   Gulir perlahan untuk mengikuti perjalanan immersion dari gerbang awal hingga target streak 180 hari.
                 </p>
               </div>
@@ -247,23 +257,23 @@ export function ZenIslandHero({
                         : 'opacity-0 translate-y-4 pointer-events-none absolute inset-x-0 top-0'
                     }`}
                   >
-                    <span className="inline-flex items-center justify-center lg:justify-start gap-2.5 text-[11px] sm:text-xs font-semibold tracking-[0.18em] uppercase text-[#38bdf8] tabular-nums">
-                      <span aria-hidden="true" className="w-5 h-[1px] bg-[#38bdf8]/70 shrink-0" />
+                    <span className="inline-flex items-center justify-center lg:justify-start gap-2.5 text-[11px] sm:text-xs font-semibold tracking-[0.18em] uppercase text-[var(--accent-strong)] tabular-nums">
+                      <span aria-hidden="true" className="w-5 h-[1px] bg-[var(--accent)]/70 shrink-0" />
                       <span>{item.badge}</span>
                     </span>
 
                     <p
                       lang="ja"
-                      className="text-sm font-medium tracking-[0.2em] text-sky-400/90 mt-2 [font-family:'Noto_Sans_JP',sans-serif]"
+                      className="text-sm font-medium tracking-[0.2em] text-[var(--accent-strong)]/90 mt-2 [font-family:'Noto_Sans_JP',sans-serif]"
                     >
                       {item.jp}
                     </p>
 
-                    <h2 className="[font-family:'Cormorant_Garamond','Noto_Serif_JP',Georgia,serif] text-[34px] sm:text-5xl lg:text-[3.5rem] leading-[1.08] font-semibold tracking-[-0.02em] text-white text-balance mt-1">
+                    <h2 className="[font-family:'Cormorant_Garamond','Noto_Serif_JP',Georgia,serif] text-[34px] sm:text-5xl lg:text-[3.5rem] leading-[1.08] font-semibold tracking-[-0.02em] text-[var(--text-primary)] text-balance mt-1">
                       {item.title}
                     </h2>
 
-                    <p className="text-[13.5px] sm:text-base lg:text-lg leading-relaxed text-slate-300/90 max-w-[30ch] sm:max-w-md mx-auto lg:mx-0 mt-2.5">
+                    <p className="text-[13.5px] sm:text-base lg:text-lg leading-relaxed text-[var(--text-secondary)] max-w-[30ch] sm:max-w-md mx-auto lg:mx-0 mt-2.5">
                       {item.desc}
                     </p>
 
@@ -275,7 +285,7 @@ export function ZenIslandHero({
                           tabIndex={active ? undefined : -1}
                           className={`${
                             active ? 'pointer-events-auto' : 'pointer-events-none'
-                          } bg-sky-400 hover:bg-sky-300 text-[#07111c] font-semibold rounded-full px-6 py-3 sm:py-3.5 text-sm inline-flex items-center justify-center gap-2 transition-colors duration-150 ease-out cursor-pointer`}
+                          } bg-[var(--accent)] hover:brightness-110 text-[var(--accent-contrast)] font-semibold rounded-full px-6 py-3 sm:py-3.5 text-sm inline-flex items-center justify-center gap-2 transition duration-150 ease-out cursor-pointer`}
                         >
                           <span>{ctaLabel}</span>
                           <ArrowRight className="w-4 h-4" />

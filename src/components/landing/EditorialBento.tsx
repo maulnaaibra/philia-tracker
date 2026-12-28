@@ -10,12 +10,12 @@ function StaticWireframeFallback() {
       viewBox="0 0 320 320"
       className="w-56 h-56 sm:w-64 sm:h-64"
     >
-      <circle cx="160" cy="160" r="112" fill="none" stroke="#38bdf8" strokeOpacity="0.32" strokeWidth="1.5" />
-      <ellipse cx="160" cy="160" rx="112" ry="42" fill="none" stroke="#38bdf8" strokeOpacity="0.26" strokeWidth="1.5" />
-      <ellipse cx="160" cy="160" rx="112" ry="78" fill="none" stroke="#38bdf8" strokeOpacity="0.18" strokeWidth="1.2" />
-      <ellipse cx="160" cy="160" rx="44" ry="112" fill="none" stroke="#38bdf8" strokeOpacity="0.26" strokeWidth="1.5" />
-      <ellipse cx="160" cy="160" rx="82" ry="112" fill="none" stroke="#38bdf8" strokeOpacity="0.18" strokeWidth="1.2" />
-      <line x1="48" y1="160" x2="272" y2="160" stroke="#38bdf8" strokeOpacity="0.2" strokeWidth="1.2" />
+      <circle cx="160" cy="160" r="112" fill="none" stroke="var(--accent)" strokeOpacity="0.32" strokeWidth="1.5" />
+      <ellipse cx="160" cy="160" rx="112" ry="42" fill="none" stroke="var(--accent)" strokeOpacity="0.26" strokeWidth="1.5" />
+      <ellipse cx="160" cy="160" rx="112" ry="78" fill="none" stroke="var(--accent)" strokeOpacity="0.18" strokeWidth="1.2" />
+      <ellipse cx="160" cy="160" rx="44" ry="112" fill="none" stroke="var(--accent)" strokeOpacity="0.26" strokeWidth="1.5" />
+      <ellipse cx="160" cy="160" rx="82" ry="112" fill="none" stroke="var(--accent)" strokeOpacity="0.18" strokeWidth="1.2" />
+      <line x1="48" y1="160" x2="272" y2="160" stroke="var(--accent)" strokeOpacity="0.2" strokeWidth="1.2" />
     </svg>
   );
 }
@@ -311,7 +311,7 @@ export function EditorialBento() {
     <section
       id="fitur"
       ref={sectionRef}
-      className="relative w-full bg-[#07111c] text-white py-16 sm:py-24 overflow-x-clip"
+      className="relative w-full bg-[var(--bg-page)] text-[var(--text-primary)] py-16 sm:py-24 overflow-x-clip"
     >
       <div className="max-w-7xl mx-auto px-5 sm:px-8 lg:px-10 space-y-10">
         {/* Header */}
@@ -320,8 +320,8 @@ export function EditorialBento() {
             visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-6'
           }`}
         >
-          <h2 className="[font-family:'Cormorant_Garamond','Noto_Serif_JP',Georgia,serif] font-semibold tracking-[-0.02em] leading-[1.04] text-[clamp(2.4rem,5.4vw,4.25rem)] text-white">
-            Apa yang <em className="italic font-medium text-sky-400">kamu dapat.</em>
+          <h2 className="[font-family:'Cormorant_Garamond','Noto_Serif_JP',Georgia,serif] font-semibold tracking-[-0.02em] leading-[1.04] text-[clamp(2.4rem,5.4vw,4.25rem)] text-[var(--text-primary)]">
+            Apa yang <em className="italic font-medium text-[var(--accent-strong)]">kamu dapat.</em>
           </h2>
         </div>
 
@@ -329,7 +329,7 @@ export function EditorialBento() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12">
           {/* Kartu Kiri Tinggi */}
           <article
-            className={`lg:col-span-5 lg:row-span-2 py-6 sm:py-8 text-white min-h-[360px] lg:min-h-[520px] flex flex-col justify-between relative overflow-hidden transition-[opacity,transform] duration-500 ease-out motion-reduce:transition-none ${
+            className={`lg:col-span-5 lg:row-span-2 py-6 sm:py-8 text-[var(--text-primary)] min-h-[360px] lg:min-h-[520px] flex flex-col justify-between relative overflow-hidden transition-[opacity,transform] duration-500 ease-out motion-reduce:transition-none ${
               visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-8'
             }`}
           >
@@ -341,10 +341,10 @@ export function EditorialBento() {
               </OwlErrorBoundary>
             </div>
             <div className="space-y-1.5 relative z-10">
-              <h3 className="text-2xl sm:text-[1.7rem] font-bold tracking-tight text-white">
+              <h3 className="text-2xl sm:text-[1.7rem] font-bold tracking-tight text-[var(--text-primary)]">
                 Immersion 3D &amp; Tracker
               </h3>
-              <p className="text-sm text-slate-300 leading-relaxed max-w-[34ch]">
+              <p className="text-sm text-[var(--text-secondary)] leading-relaxed max-w-[34ch]">
                 Visualisasi progres WebGL yang ringan, stopwatch persisten lintas tab, dan sinkronisasi cloud otomatis.
               </p>
             </div>
@@ -354,7 +354,7 @@ export function EditorialBento() {
           <article
             ref={chartCardRef}
             style={{ transitionDelay: '80ms' }}
-            className={`lg:col-span-4 py-6 sm:py-7 text-white min-h-[245px] flex flex-col justify-between overflow-hidden transition-[opacity,transform] duration-500 ease-out motion-reduce:transition-none ${
+            className={`lg:col-span-4 py-6 sm:py-7 text-[var(--text-primary)] min-h-[245px] flex flex-col justify-between overflow-hidden transition-[opacity,transform] duration-500 ease-out motion-reduce:transition-none ${
               visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-8'
             }`}
           >
@@ -365,26 +365,29 @@ export function EditorialBento() {
                   ref={(el) => {
                     barElsRef.current[i] = el;
                   }}
-                  style={{ height: `${h}%` }}
-                  className="flex-1 rounded-lg bg-gradient-to-t from-sky-600 to-sky-300 origin-bottom will-change-[transform,opacity]"
+                  style={{
+                    height: `${h}%`,
+                    background: 'linear-gradient(to top, var(--accent-strong), var(--accent-light))',
+                  }}
+                  className="flex-1 rounded-lg origin-bottom will-change-[transform,opacity]"
                 />
               ))}
             </div>
             <div className="space-y-1 pt-5">
-              <h3 className="text-2xl font-bold tracking-tight text-white">
+              <h3 className="text-2xl font-bold tracking-tight text-[var(--text-primary)]">
                 Statistik Bercerita
               </h3>
-              <p className="text-sm text-slate-300 leading-relaxed">
+              <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
                 Jam baca, dengar, dan target JLPT yang mudah dipahami dalam sekali lihat.
               </p>
             </div>
           </article>
 
-          {/* Kartu Kanan Atas: Ritme & Habit (2.4s speed graph + peak micro-pulse) */}
+          {/* Kartu Kanan Atas: Ritme & Habit */}
           <article
             ref={habitCardRef}
             style={{ transitionDelay: '160ms' }}
-            className={`lg:col-span-3 py-6 sm:py-7 text-white min-h-[245px] flex flex-col justify-between overflow-hidden transition-[opacity,transform] duration-500 ease-out motion-reduce:transition-none ${
+            className={`lg:col-span-3 py-6 sm:py-7 text-[var(--text-primary)] min-h-[245px] flex flex-col justify-between overflow-hidden transition-[opacity,transform] duration-500 ease-out motion-reduce:transition-none ${
               visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-8'
             }`}
           >
@@ -393,7 +396,7 @@ export function EditorialBento() {
               <path
                 d={HABIT_CURVE_PATH}
                 fill="none"
-                stroke="rgba(56, 189, 248, 0.16)"
+                stroke="rgba(var(--accent-rgb), 0.18)"
                 strokeWidth="4"
                 strokeLinecap="round"
               />
@@ -402,7 +405,7 @@ export function EditorialBento() {
                 ref={habitPathRef}
                 d={HABIT_CURVE_PATH}
                 fill="none"
-                stroke="#38bdf8"
+                stroke="var(--accent)"
                 strokeWidth="4.5"
                 strokeLinecap="round"
               />
@@ -413,7 +416,7 @@ export function EditorialBento() {
                 cy="0"
                 r="11"
                 fill="none"
-                stroke="#7dd3fc"
+                stroke="var(--accent-light)"
                 strokeWidth="2"
                 opacity="0"
               />
@@ -423,14 +426,14 @@ export function EditorialBento() {
                 cx="0"
                 cy="0"
                 r="8.5"
-                fill="#7dd3fc"
+                fill="var(--accent-light)"
               />
             </svg>
             <div className="space-y-1 pt-3">
-              <h3 className="text-2xl font-bold tracking-tight text-white">
+              <h3 className="text-2xl font-bold tracking-tight text-[var(--text-primary)]">
                 Ritme &amp; Habit
               </h3>
-              <p className="text-sm text-slate-300 leading-relaxed">
+              <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
                 Streak harian dan pace mingguan yang menjaga konsistensi.
               </p>
             </div>

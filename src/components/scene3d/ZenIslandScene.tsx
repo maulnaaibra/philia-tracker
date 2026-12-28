@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { readLandingTheme, subscribeLandingTheme } from '../../lib/landingTheme';
 import { ImmersionSceneController } from './ImmersionSceneController';
 import { SceneFallback } from './SceneFallback';
 
@@ -112,6 +113,7 @@ export default function ZenIslandScene({
           onContextLost: fail,
         });
         controller.init();
+        controller.applyTheme(readLandingTheme());
         controller.setVisible(inView);
         controllerRef.current = controller;
         setStatus('ready');
@@ -156,8 +158,13 @@ export default function ZenIslandScene({
     );
     intersection.observe(visibilityTarget);
 
+    const unsubTheme = subscribeLandingTheme((nextTheme) => {
+      controllerRef.current?.applyTheme(nextTheme);
+    });
+
     return () => {
       disposed = true;
+      unsubTheme();
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('pointermove', onPointerMove);
       document.documentElement.removeEventListener('mouseleave', onMouseLeave);

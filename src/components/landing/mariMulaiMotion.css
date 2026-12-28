@@ -11,22 +11,22 @@
 }
 
 .mm {
-  --mm-bg: #07111c;
-  --mm-surface-deep: #07111c;
-  --mm-surface-mid: #07111c;
-  --mm-wipe-dark: #07111c;
-  --mm-wipe-mid: #0a192b;
-  --mm-wipe-soft: #0d223a;
-  --mm-accent: #38bdf8;
-  --mm-accent-rgb: 56, 189, 248;
-  --mm-accent-secondary-rgb: 56, 189, 248;
-  --mm-accent-cobalt-rgb: 56, 189, 248;
-  --mm-accent-soft: #7dd3fc;
-  --mm-accent-deep: #0a2240;
-  --mm-ink-text: #ffffff;
-  --mm-btn-bg: #38bdf8;
-  --mm-btn-hover: #7dd3fc;
-  --mm-btn-ink: #07111c;
+  --mm-bg: var(--bg-page, #07111c);
+  --mm-surface-deep: var(--bg-page, #07111c);
+  --mm-surface-mid: var(--bg-surface, #07111c);
+  --mm-wipe-dark: var(--bg-page, #07111c);
+  --mm-wipe-mid: var(--bg-surface, #0a192b);
+  --mm-wipe-soft: var(--bg-elevated, #0d223a);
+  --mm-accent: var(--accent, #38bdf8);
+  --mm-accent-rgb: var(--accent-rgb, 56, 189, 248);
+  --mm-accent-secondary-rgb: var(--accent-rgb, 56, 189, 248);
+  --mm-accent-cobalt-rgb: var(--accent-rgb, 56, 189, 248);
+  --mm-accent-soft: var(--accent-light, #7dd3fc);
+  --mm-accent-deep: var(--accent-deep, #0a2240);
+  --mm-ink-text: var(--text-primary, #ffffff);
+  --mm-btn-bg: var(--accent, #38bdf8);
+  --mm-btn-hover: var(--accent-light, #7dd3fc);
+  --mm-btn-ink: var(--accent-contrast, #07111c);
 
   position: relative;
   width: 100%;
@@ -67,7 +67,7 @@
   font-family: 'Noto Sans JP', 'Yu Gothic', 'Hiragino Sans', sans-serif;
   font-weight: 700;
   line-height: 1;
-  color: rgb(56, 189, 248);
+  color: var(--accent, #38bdf8);
   pointer-events: none;
   user-select: none;
   will-change: transform, opacity;

@@ -8,12 +8,12 @@ const ROWS: MarqueeRow[] = [
   {
     text: 'IMMERSION · 読書 · LISTENING · 継続 · ANKI · KANJI · JLPT · STREAK · KONSISTEN · ',
     direction: 'left',
-    colorClass: 'text-slate-500/75',
+    colorClass: 'text-[var(--text-muted)]/60',
   },
   {
     text: 'JLPT · STREAK · KONSISTEN · IMMERSION · 読書 · LISTENING · 継続 · ANKI · KANJI · ',
     direction: 'right',
-    colorClass: 'text-sky-400/60',
+    colorClass: 'text-[var(--accent-strong)]/65',
   },
 ];
 
@@ -21,7 +21,7 @@ export function KineticMarquee() {
   return (
     <section
       aria-hidden="true"
-      className="relative w-full bg-[#07111c] py-8 sm:py-10 overflow-x-clip select-none"
+      className="relative w-full bg-[var(--bg-page)] py-8 sm:py-10 overflow-x-clip select-none"
     >
       <div className="space-y-1.5 sm:space-y-2">
         {ROWS.map((row, idx) => (

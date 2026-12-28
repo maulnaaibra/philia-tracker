@@ -255,14 +255,14 @@ export function JlptCalculatorSection({
     <section id="kalkulator" ref={sectionRef} className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div className="space-y-1.5">
-          <div className="inline-flex items-center gap-1.5 text-xs font-bold text-sky-400">
+          <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--accent-strong)]">
             <Calculator className="w-3.5 h-3.5" />
             SIMULASI RENCANA BELAJAR
           </div>
-          <h2 className="[font-family:'Cormorant_Garamond','Noto_Serif_JP',Georgia,serif] text-3xl sm:text-5xl font-semibold tracking-[-0.02em] leading-[1.08] text-white">
+          <h2 className="[font-family:'Cormorant_Garamond','Noto_Serif_JP',Georgia,serif] text-3xl sm:text-5xl font-semibold tracking-[-0.02em] leading-[1.08] text-[var(--text-primary)]">
             {title}
           </h2>
-          <p className="text-sm font-medium text-slate-400">
+          <p className="text-sm font-medium text-[var(--text-muted)]">
             Atur durasi immersion harian untuk menghitung perkiraan waktu
             mencapai level JLPT tujuanmu.
           </p>
@@ -273,12 +273,12 @@ export function JlptCalculatorSection({
         {/* 1. Milestone selector: N1 -> N5 */}
         <div className="space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
-            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400">
+            <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
               1. Pilih Target Milestone JLPT
             </label>
             {isDemoActive && (
-              <span className="inline-flex items-center gap-2 text-[11px] font-semibold tracking-[0.14em] uppercase text-[#38bdf8]/80 whitespace-nowrap">
-                <span aria-hidden="true" className="w-4 h-[1px] bg-[#38bdf8]/60 shrink-0" />
+              <span className="inline-flex items-center gap-2 text-[11px] font-semibold tracking-[0.14em] uppercase text-[var(--accent-strong)]/85 whitespace-nowrap">
+                <span aria-hidden="true" className="w-4 h-[1px] bg-[var(--accent)]/60 shrink-0" />
                 <span>Demo otomatis</span>
               </span>
             )}
@@ -288,7 +288,7 @@ export function JlptCalculatorSection({
             ref={milestoneGridRef}
             className="relative grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5"
           >
-            {/* Gliding active rail indicator (#38bdf8, GPU transform-only) */}
+            {/* Gliding active rail indicator */}
             <div
               aria-hidden="true"
               style={{
@@ -296,8 +296,11 @@ export function JlptCalculatorSection({
                 height: `${milestoneRail.h}px`,
                 transform: `translate3d(${milestoneRail.x}px, ${milestoneRail.y}px, 0)`,
                 opacity: milestoneRail.ready ? 1 : 0,
+                backgroundColor: 'var(--accent-soft)',
+                borderColor: 'var(--accent)',
+                boxShadow: 'inset 0 1px 0 rgba(var(--accent-rgb), 0.3)',
               }}
-              className="pointer-events-none absolute top-0 left-0 z-10 rounded-xl border-[1.5px] border-sky-400 bg-sky-500/12 shadow-[inset_0_1px_0_rgba(56,189,248,0.35)] transition-[transform,opacity] duration-[340ms] ease-[cubic-bezier(0.19,1,0.22,1)] motion-reduce:transition-none will-change-transform"
+              className="pointer-events-none absolute top-0 left-0 z-10 rounded-xl border-[1.5px] transition-[transform,opacity] duration-[340ms] ease-[cubic-bezier(0.19,1,0.22,1)] motion-reduce:transition-none will-change-transform"
             />
             {JLPT_MILESTONES.map((item, idx) => {
               const active = item.code === selectedMilestoneCode;
@@ -333,22 +336,22 @@ export function JlptCalculatorSection({
                   } ${
                     active
                       ? 'bg-transparent border-transparent'
-                      : 'bg-transparent border-transparent hover:bg-white/[0.04]'
+                      : 'bg-transparent border-transparent hover:bg-[var(--bg-surface)]'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2 min-w-0">
                     <span
                       className={`text-sm font-bold whitespace-nowrap transition-colors duration-200 ${
-                        active ? 'text-sky-300' : 'text-white'
+                        active ? 'text-[var(--accent-strong)]' : 'text-[var(--text-primary)]'
                       }`}
                     >
                       JLPT {item.code}
                     </span>
-                    <span className="text-[11px] font-semibold tabular-nums text-slate-400 shrink-0">
+                    <span className="text-[11px] font-semibold tabular-nums text-[var(--text-muted)] shrink-0">
                       {item.hours.toLocaleString('id-ID')}j
                     </span>
                   </div>
-                  <div className="text-[11px] font-medium text-slate-400 mt-0.5 truncate">
+                  <div className="text-[11px] font-medium text-[var(--text-muted)] mt-0.5 truncate">
                     {item.subtitle}
                   </div>
                 </button>
@@ -363,11 +366,11 @@ export function JlptCalculatorSection({
             <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
               <label
                 htmlFor="calc-daily-slider"
-                className="text-xs font-semibold uppercase tracking-wider text-slate-400"
+                className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]"
               >
                 2. Komitmen Immersion Harian
               </label>
-              <span className="text-sm font-semibold tabular-nums text-sky-300 whitespace-nowrap">
+              <span className="text-sm font-semibold tabular-nums text-[var(--accent-strong)] whitespace-nowrap">
                 {displayMinutes} menit / hari (
                 {(displayMinutes / 60).toFixed(1)} jam)
               </span>
@@ -407,7 +410,7 @@ export function JlptCalculatorSection({
                 setCalcRevision((r) => r + 1);
               }}
               style={{
-                background: `linear-gradient(to right, #38bdf8 0%, #38bdf8 ${sliderPct}%, rgba(255, 255, 255, 0.16) ${sliderPct}%, rgba(255, 255, 255, 0.16) 100%)`,
+                background: `linear-gradient(to right, var(--accent) 0%, var(--accent) ${sliderPct}%, var(--border-subtle) ${sliderPct}%, var(--border-subtle) 100%)`,
               }}
               className="landing-calc-slider w-full cursor-pointer"
             />
@@ -434,8 +437,8 @@ export function JlptCalculatorSection({
                     }}
                     className={`min-w-0 py-1.5 rounded-full text-xs font-semibold tabular-nums text-center border transition-[background-color,border-color,color] duration-200 cursor-pointer ${
                       active
-                        ? 'bg-sky-500/20 text-sky-200 border-sky-400'
-                        : 'bg-transparent text-slate-300 border-white/10 hover:bg-white/[0.06] hover:border-sky-400/35'
+                        ? 'bg-[var(--accent-soft)] text-[var(--accent-strong)] border-[var(--accent)]'
+                        : 'bg-transparent text-[var(--text-secondary)] border-[var(--border-subtle)] hover:bg-[var(--bg-surface)] hover:border-[var(--accent)]/45'
                     }`}
                   >
                     {preset}m
@@ -451,26 +454,30 @@ export function JlptCalculatorSection({
               <span
                 key={`sweep-${calcRevision}`}
                 aria-hidden="true"
-                className="editorial-calc-sweep pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-[linear-gradient(90deg,transparent_0%,rgba(56,189,248,0.24)_50%,transparent_100%)] will-change-transform"
+                style={{
+                  background:
+                    'linear-gradient(90deg, transparent 0%, rgba(var(--accent-rgb), 0.24) 50%, transparent 100%)',
+                }}
+                className="editorial-calc-sweep pointer-events-none absolute inset-y-0 left-0 w-1/3 will-change-transform"
               />
             )}
 
             <div className="relative z-10 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
               <div className="min-w-0 flex-1">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                   Estimasi Tercapai
                 </span>
                 <div
                   key={milestoneRevision > 0 ? `eta-${milestoneRevision}` : 'eta-init'}
                   className={`${
                     milestoneRevision > 0 ? 'editorial-eta-swap' : ''
-                  } whitespace-nowrap text-[clamp(1.35rem,6vw,1.875rem)] leading-tight font-bold text-white mt-0.5 tabular-nums min-h-[1.9rem] sm:min-h-[2.25rem] flex items-center will-change-[transform,opacity]`}
+                  } whitespace-nowrap text-[clamp(1.35rem,6vw,1.875rem)] leading-tight font-bold text-[var(--text-primary)] mt-0.5 tabular-nums min-h-[1.9rem] sm:min-h-[2.25rem] flex items-center will-change-[transform,opacity]`}
                 >
                   {calculatorResult.etaLabel}
                 </div>
-                <p className="text-xs font-medium text-slate-400 mt-1 tabular-nums min-h-[2.25rem] leading-relaxed">
+                <p className="text-xs font-medium text-[var(--text-muted)] mt-1 tabular-nums min-h-[2.25rem] leading-relaxed">
                   Sekitar{' '}
-                  <strong className="font-bold tabular-nums text-sky-300">
+                  <strong className="font-bold tabular-nums text-[var(--accent-strong)]">
                     {isDemoActive ? (
                       calculatorResult.daysNeeded.toLocaleString('id-ID')
                     ) : (
@@ -494,11 +501,11 @@ export function JlptCalculatorSection({
                   bulan) dengan {effectiveMinutes} mnt/hari.
                 </p>
               </div>
-              <div className="self-start sm:self-auto px-3 py-1.5 rounded-xl bg-sky-500/15 border border-sky-400/35 text-left sm:text-right shrink-0 min-w-0 max-w-full overflow-hidden">
-                <div className="text-[10px] font-semibold uppercase text-slate-300">
+              <div className="self-start sm:self-auto px-3 py-1.5 rounded-xl bg-[var(--accent-soft)] border border-[var(--accent)]/35 text-left sm:text-right shrink-0 min-w-0 max-w-full overflow-hidden">
+                <div className="text-[10px] font-semibold uppercase text-[var(--text-secondary)]">
                   Beban Mingguan
                 </div>
-                <div className="text-sm font-bold tabular-nums text-sky-300 whitespace-nowrap">
+                <div className="text-sm font-bold tabular-nums text-[var(--accent-strong)] whitespace-nowrap">
                   {isDemoActive ? (
                     `${calculatorResult.weeklyHours.toFixed(1)} jam/mgg`
                   ) : (
@@ -520,47 +527,47 @@ export function JlptCalculatorSection({
               }`}
             >
               <div className="min-w-0">
-                <div className="text-[10.5px] sm:text-[11px] font-medium text-slate-400 leading-tight">
+                <div className="text-[10.5px] sm:text-[11px] font-medium text-[var(--text-muted)] leading-tight">
                   Anime
                 </div>
-                <div className="text-[13.5px] sm:text-base font-bold tabular-nums text-white mt-0.5 whitespace-nowrap">
+                <div className="text-[13.5px] sm:text-base font-bold tabular-nums text-[var(--text-primary)] mt-0.5 whitespace-nowrap">
                   ~
                   <AnimatedNumber
                     value={calculatorResult.animeEpisodes}
                     durationMs={250}
                   />
                 </div>
-                <div className="text-[10px] font-medium text-slate-500">
+                <div className="text-[10px] font-medium text-[var(--text-muted)]">
                   episode
                 </div>
               </div>
               <div className="min-w-0">
-                <div className="text-[10.5px] sm:text-[11px] font-medium text-slate-400 leading-tight">
+                <div className="text-[10.5px] sm:text-[11px] font-medium text-[var(--text-muted)] leading-tight">
                   Manga
                 </div>
-                <div className="text-[13.5px] sm:text-base font-bold tabular-nums text-white mt-0.5 whitespace-nowrap">
+                <div className="text-[13.5px] sm:text-base font-bold tabular-nums text-[var(--text-primary)] mt-0.5 whitespace-nowrap">
                   ~
                   <AnimatedNumber
                     value={calculatorResult.mangaVolumes}
                     durationMs={250}
                   />
                 </div>
-                <div className="text-[10px] font-medium text-slate-500">
+                <div className="text-[10px] font-medium text-[var(--text-muted)]">
                   volume
                 </div>
               </div>
               <div className="min-w-0">
-                <div className="text-[10.5px] sm:text-[11px] font-medium text-slate-400 leading-tight">
+                <div className="text-[10.5px] sm:text-[11px] font-medium text-[var(--text-muted)] leading-tight">
                   Anki Mining
                 </div>
-                <div className="text-[13.5px] sm:text-base font-bold tabular-nums text-white mt-0.5 whitespace-nowrap">
+                <div className="text-[13.5px] sm:text-base font-bold tabular-nums text-[var(--text-primary)] mt-0.5 whitespace-nowrap">
                   ~
                   <AnimatedNumber
                     value={calculatorResult.estimatedCards}
                     durationMs={250}
                   />
                 </div>
-                <div className="text-[10px] font-medium text-slate-500">
+                <div className="text-[10px] font-medium text-[var(--text-muted)]">
                   kartu kosakata
                 </div>
               </div>
@@ -574,7 +581,7 @@ export function JlptCalculatorSection({
                 stopAutoDemo(true);
                 onApplyGoal(effectiveMinutes);
               }}
-              className="relative z-10 w-full py-3 rounded-full bg-sky-500 hover:bg-sky-400 text-[#06131f] text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              className="relative z-10 w-full py-3 rounded-full bg-[var(--accent)] hover:brightness-110 text-[var(--accent-contrast)] text-sm font-bold flex items-center justify-center gap-2 transition cursor-pointer"
             >
               Terapkan Target {effectiveMinutes} mnt/hari ke Dashboard
               <ArrowRight className="w-4 h-4" />

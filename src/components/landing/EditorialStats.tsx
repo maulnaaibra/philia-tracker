@@ -125,24 +125,24 @@ export function EditorialStats({ catalogTotal }: EditorialStatsProps) {
     {
       display: `${counts[0].toLocaleString('id-ID')}+`,
       label: 'Katalog media bergambar',
-      colorClass: 'text-sky-400',
+      colorClass: 'text-[var(--accent-strong)]',
     },
     {
       display: String(counts[1]),
       label: 'Target streak konsisten',
-      colorClass: 'text-sky-300',
+      colorClass: 'text-[var(--accent)]',
     },
     {
       display: `${counts[2]} FPS`,
       label: 'Dashboard ringan & mulus',
-      colorClass: 'text-white',
+      colorClass: 'text-[var(--text-primary)]',
     },
   ];
 
   return (
     <section
       ref={sectionRef}
-      className="relative w-full bg-[#07111c] text-white py-16 sm:py-20 overflow-x-clip overflow-y-hidden"
+      className="relative w-full bg-[var(--bg-page)] text-[var(--text-primary)] py-16 sm:py-20 overflow-x-clip overflow-y-hidden"
     >
       {/* Subtle orbital rings background */}
       <div
@@ -152,14 +152,17 @@ export function EditorialStats({ catalogTotal }: EditorialStatsProps) {
         {[0, 1, 2, 3].map((i) => (
           <div
             key={i}
-            style={{ animationDelay: `${i * 1.1}s` }}
-            className="editorial-anim-pulse absolute inset-0 rounded-full shadow-[inset_0_0_0_1px_rgba(56,189,248,0.14)]"
+            style={{
+              animationDelay: `${i * 1.1}s`,
+              boxShadow: 'inset 0 0 0 1px rgba(var(--accent-rgb), 0.16)',
+            }}
+            className="editorial-anim-pulse absolute inset-0 rounded-full"
           />
         ))}
       </div>
 
       <div className="relative z-10 max-w-7xl mx-auto px-5 sm:px-8 lg:px-10 space-y-6">
-        <p className="text-sm sm:text-base font-medium text-slate-400">
+        <p className="text-sm sm:text-base font-medium text-[var(--text-muted)]">
           Dirancang ringan untuk kebiasaan immersion jangka panjang.
         </p>
 
@@ -177,7 +180,7 @@ export function EditorialStats({ catalogTotal }: EditorialStatsProps) {
               >
                 {stat.display}
               </div>
-              <div className="text-lg sm:text-2xl lg:text-3xl font-semibold text-slate-200 sm:text-right">
+              <div className="text-lg sm:text-2xl lg:text-3xl font-semibold text-[var(--text-secondary)] sm:text-right">
                 {stat.label}
               </div>
             </div>

@@ -884,6 +884,89 @@ export function applyAppearanceToDocument(settings: AppearanceSettings): void {
       '--app-ink-muted',
     ].forEach((p) => root.style.removeProperty(p));
   }
+
+  // 5. Unified semantic theme tokens (consumed by Landing Page, 3D scenes & Canvas engines)
+  const fallbackBg = settings.darkMode
+    ? '#07111c'
+    : settings.preset === 'sakura-mist'
+      ? '#fff5f7'
+      : settings.preset === 'sky-breeze'
+        ? '#f0f9ff'
+        : settings.preset === 'warm-cream'
+          ? '#fffbeb'
+          : '#f8fafc';
+  const pageBgHex = bgHex || fallbackBg;
+  const pageBgRgb = parseHexRgb(pageBgHex) ?? { r: 7, g: 17, b: 28 };
+  const isDarkSurface = isHexColorDark(pageBgHex);
+
+  const surfaceHex =
+    effectiveCardBase ||
+    (isDarkSurface ? shiftHexLightness(pageBgHex, 5).hex : '#ffffff');
+  const surfaceRgb = parseHexRgb(surfaceHex) ?? { r: 14, g: 27, b: 42 };
+  const elevatedHex = isDarkSurface
+    ? shiftHexLightness(surfaceHex, 5).hex
+    : shiftHexLightness(pageBgHex, -4).hex;
+  const elevatedRgb = parseHexRgb(elevatedHex) ?? { r: 20, g: 38, b: 60 };
+
+  const primaryTextHex =
+    textHex || (isDarkSurface ? '#f8fafc' : '#0f172a');
+  const primaryTextRgb = parseHexRgb(primaryTextHex) ?? (isDarkSurface ? { r: 248, g: 250, b: 252 } : { r: 15, g: 23, b: 42 });
+  const secondaryTextColor = textHex
+    ? `rgba(${primaryTextRgb.r}, ${primaryTextRgb.g}, ${primaryTextRgb.b}, 0.78)`
+    : isDarkSurface
+      ? '#cbd5e1'
+      : '#334155';
+  const mutedTextColor = textHex
+    ? `rgba(${primaryTextRgb.r}, ${primaryTextRgb.g}, ${primaryTextRgb.b}, 0.58)`
+    : isDarkSurface
+      ? '#94a3b8'
+      : '#64748b';
+  const borderSubtle = isDarkSurface
+    ? 'rgba(255, 255, 255, 0.11)'
+    : 'rgba(15, 23, 42, 0.11)';
+
+  const fallbackAccent = isDarkSurface
+    ? '#38bdf8'
+    : settings.preset === 'sakura-mist'
+      ? '#e11d48'
+      : settings.preset === 'warm-cream'
+        ? '#d97706'
+        : '#0284c7';
+  const effectiveAccentHex = accentHex || fallbackAccent;
+  const accRgb = parseHexRgb(effectiveAccentHex) ?? { r: 56, g: 189, b: 248 };
+  const accHsl = rgbToHsl(accRgb.r, accRgb.g, accRgb.b);
+  const accLum = getRelativeLuminance(accRgb.r, accRgb.g, accRgb.b);
+  const accentContrast = accLum > 0.36 ? '#06131f' : '#ffffff';
+  const accentStrongHex = isDarkSurface
+    ? hslToHex(accHsl.h, Math.min(95, accHsl.s), Math.max(60, Math.min(78, accHsl.l)))
+    : hslToHex(accHsl.h, Math.min(92, Math.max(45, accHsl.s)), Math.min(40, Math.max(24, accHsl.l)));
+  const accentLightHex = isDarkSurface
+    ? hslToHex(accHsl.h, Math.min(96, accHsl.s), Math.max(76, Math.min(90, accHsl.l + 18)))
+    : hslToHex(accHsl.h, Math.min(88, accHsl.s), Math.min(54, Math.max(36, accHsl.l + 8)));
+  const accentLightRgb = parseHexRgb(accentLightHex) ?? { r: 186, g: 230, b: 253 };
+  const accentDeepHex = isDarkSurface
+    ? hslToHex(accHsl.h, Math.min(62, accHsl.s), 15)
+    : hslToHex(accHsl.h, Math.min(72, accHsl.s), 91);
+
+  root.style.setProperty('--bg-page', pageBgHex);
+  root.style.setProperty('--bg-page-rgb', `${pageBgRgb.r}, ${pageBgRgb.g}, ${pageBgRgb.b}`);
+  root.style.setProperty('--bg-surface', surfaceHex);
+  root.style.setProperty('--bg-surface-rgb', `${surfaceRgb.r}, ${surfaceRgb.g}, ${surfaceRgb.b}`);
+  root.style.setProperty('--bg-elevated', elevatedHex);
+  root.style.setProperty('--bg-elevated-rgb', `${elevatedRgb.r}, ${elevatedRgb.g}, ${elevatedRgb.b}`);
+  root.style.setProperty('--border-subtle', borderSubtle);
+  root.style.setProperty('--text-primary', primaryTextHex);
+  root.style.setProperty('--text-primary-rgb', `${primaryTextRgb.r}, ${primaryTextRgb.g}, ${primaryTextRgb.b}`);
+  root.style.setProperty('--text-secondary', secondaryTextColor);
+  root.style.setProperty('--text-muted', mutedTextColor);
+  root.style.setProperty('--accent', effectiveAccentHex);
+  root.style.setProperty('--accent-rgb', `${accRgb.r}, ${accRgb.g}, ${accRgb.b}`);
+  root.style.setProperty('--accent-strong', accentStrongHex);
+  root.style.setProperty('--accent-soft', `rgba(${accRgb.r}, ${accRgb.g}, ${accRgb.b}, ${isDarkSurface ? 0.15 : 0.12})`);
+  root.style.setProperty('--accent-contrast', accentContrast);
+  root.style.setProperty('--accent-light', accentLightHex);
+  root.style.setProperty('--accent-light-rgb', `${accentLightRgb.r}, ${accentLightRgb.g}, ${accentLightRgb.b}`);
+  root.style.setProperty('--accent-deep', accentDeepHex);
 }
 
 export function compressImageToDataUrl(

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowRight } from 'lucide-react';
 import * as THREE from 'three';
+import { readLandingTheme, subscribeLandingTheme } from '../../lib/landingTheme';
 
 export interface ShowcaseCatalogItem {
   id: string;
@@ -462,12 +463,13 @@ function selectShowcasePool(catalog: ShowcaseCatalogItem[]): ShowcasePool {
 }
 
 function paintPlaceholderCover(ctx: CanvasRenderingContext2D): void {
+  const lt = readLandingTheme();
   ctx.save();
   ctx.globalAlpha = 1;
   ctx.shadowBlur = 0;
-  ctx.fillStyle = '#0b1623';
+  ctx.fillStyle = lt.bgSurface;
   ctx.fillRect(0, 0, CARD_W, CARD_H);
-  ctx.strokeStyle = 'rgba(56, 189, 248, 0.14)';
+  ctx.strokeStyle = `rgba(${lt.accentRgb}, 0.22)`;
   ctx.lineWidth = 2;
   ctx.strokeRect(1, 1, CARD_W - 2, CARD_H - 2);
   ctx.restore();
@@ -900,8 +902,10 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
     renderer.domElement.setAttribute('aria-hidden', 'true');
     stage.appendChild(renderer.domElement);
 
+    const initialTheme = readLandingTheme();
     const scene = new THREE.Scene();
-    scene.fog = new THREE.Fog(0x07111c, 1, 2);
+    scene.fog = new THREE.Fog(initialTheme.bgPage, 1, 2);
+    const fogColorUniform = { value: new THREE.Color(initialTheme.bgPage) };
 
     const cam = new THREE.PerspectiveCamera(FOV, 1, 1, 20000);
     let W = window.innerWidth;
@@ -1010,11 +1014,12 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
         depthWrite: true,
         side: THREE.FrontSide,
       });
-      mat.customProgramCacheKey = () => 'im-3d-bend-lod-v4';
+      mat.customProgramCacheKey = () => 'im-3d-bend-lod-v5';
       mat.onBeforeCompile = (shader) => {
         shader.uniforms.uBend = bend;
         shader.uniforms.uDim = dimU;
         shader.uniforms.uSoft = softU;
+        shader.uniforms.uFogColor = fogColorUniform;
         shader.vertexShader =
           'uniform float uBend;\n' +
           shader.vertexShader.replace(
@@ -1023,7 +1028,7 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
             transformed.z += (position.y * position.y * 0.55 + position.x * position.x * 0.35 - 0.2) * uBend;`
           );
         shader.fragmentShader =
-          'uniform float uDim;\nuniform float uSoft;\n' +
+          'uniform float uDim;\nuniform float uSoft;\nuniform vec3 uFogColor;\n' +
           shader.fragmentShader.replace(
             '#include <map_fragment>',
             `#ifdef USE_MAP
@@ -1031,7 +1036,7 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
                 ? texture2D( map, vMapUv, uSoft * 2.6 )
                 : texture2D( map, vMapUv );
               if ( uDim > 0.001 ) {
-                sampledDiffuseColor.rgb = mix( sampledDiffuseColor.rgb, vec3( 0.027, 0.067, 0.110 ), uDim );
+                sampledDiffuseColor.rgb = mix( sampledDiffuseColor.rgb, uFogColor, uDim );
               }
               #ifdef DECODE_VIDEO_TEXTURE
                 sampledDiffuseColor = sRGBTransferEOTF( sampledDiffuseColor );
@@ -1089,13 +1094,23 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
     }
     pg.setAttribute('position', new THREE.BufferAttribute(pts, 3));
     const dustMat = new THREE.PointsMaterial({
-      color: 0x38bdf8,
+      color: new THREE.Color(initialTheme.accent),
       size: 5,
       transparent: true,
-      opacity: 0.45,
+      opacity: initialTheme.isDark ? 0.45 : 0.36,
     });
     const dust = new THREE.Points(pg, dustMat);
     scene.add(dust);
+
+    const unsubTheme = subscribeLandingTheme((nextTheme) => {
+      if (scene.fog instanceof THREE.Fog) {
+        scene.fog.color.set(nextTheme.bgPage);
+      }
+      fogColorUniform.value.set(nextTheme.bgPage);
+      dustMat.color.set(nextTheme.accent);
+      dustMat.opacity = nextTheme.isDark ? 0.45 : 0.36;
+      renderer.render(scene, cam);
+    });
 
     // Input state
     let px = 0;
@@ -1579,6 +1594,7 @@ export const ImmersionShowcase3D: React.FC<ImmersionShowcase3DProps> = ({
 
     return () => {
       stopLoop();
+      unsubTheme();
       window.cancelAnimationFrame(layoutMeasureRaf);
       window.clearTimeout(ringSettleTimer);
       stageIo.disconnect();

@@ -44,6 +44,7 @@ import '../components/landing/ImmersionLandingSections.css';
 import { useAuth } from '../context/AuthContext';
 import { PhiliaLogo } from '../components/PhiliaLogo';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
+import { WallpaperCustomizerDialog } from '../components/WallpaperCustomizerPopover';
 import { ZenIslandHero } from '../components/scene3d/ZenIslandHero';
 import { EditorialHero } from '../components/landing/EditorialHero';
 import { KineticMarquee } from '../components/landing/KineticMarquee';
@@ -62,6 +63,7 @@ export const LandingPage: React.FC = () => {
   const isCloudLoggedIn = Boolean(user);
 
   const [showAuthModal, setShowAuthModal] = useState(false);
+  const [themeDialogOpen, setThemeDialogOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const { items: loadedCatalog } = useCatalog<ShowcaseCatalogItem>();
 
@@ -274,10 +276,10 @@ export const LandingPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen overflow-x-clip flex flex-col relative font-editorial-body bg-[#07111c] text-white [color-scheme:dark]">
+    <div className="min-h-screen overflow-x-clip flex flex-col relative font-editorial-body bg-[var(--bg-page)] text-[var(--text-primary)] transition-colors duration-200">
       <header
         data-editorial-header="true"
-        className="sticky top-0 z-30 bg-[#07111c]/94 border-b border-sky-400/15 pt-[env(safe-area-inset-top)]"
+        className="sticky top-0 z-30 border-b border-[var(--border-subtle)] pt-[env(safe-area-inset-top)]"
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-8 h-16 flex items-center justify-between gap-2 sm:gap-4">
           <div className="flex items-center gap-2.5 min-w-0 shrink-0">
@@ -285,7 +287,7 @@ export const LandingPage: React.FC = () => {
               type="button"
               onClick={() => setMobileMenuOpen((prev) => !prev)}
               aria-label="Menu Navigasi Beranda"
-              className="lg:hidden p-2 rounded-full bg-white/[0.06] border border-white/10 text-slate-200 hover:bg-white/[0.12] transition-colors cursor-pointer shrink-0"
+              className="lg:hidden p-2 rounded-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer shrink-0"
             >
               {mobileMenuOpen ? (
                 <X className="w-4 h-4" />
@@ -295,44 +297,46 @@ export const LandingPage: React.FC = () => {
             </button>
             <PhiliaLogo className="w-8 h-8" withShadow={false} />
             <span className="font-extrabold text-base sm:text-lg tracking-tight leading-none whitespace-nowrap">
-              <span className="text-white">Philia</span>{' '}
-              <span className="text-sky-400">Tracker</span>
+              <span className="text-[var(--text-primary)]">Philia</span>{' '}
+              <span className="text-[var(--accent-strong)]">Tracker</span>
             </span>
           </div>
 
-          <nav className="hidden lg:flex items-center gap-7 text-[13px] font-semibold text-slate-300">
-            <a href="#tur-3d" className="hover:text-sky-300 transition-colors whitespace-nowrap">
+          <nav className="hidden lg:flex items-center gap-7 text-[13px] font-semibold text-[var(--text-secondary)]">
+            <a href="#tur-3d" className="hover:text-[var(--accent-strong)] transition-colors whitespace-nowrap">
               Tur 3D
             </a>
-            <a href="#fitur" className="hover:text-sky-300 transition-colors whitespace-nowrap">
+            <a href="#fitur" className="hover:text-[var(--accent-strong)] transition-colors whitespace-nowrap">
               {t('landing.navFeatures')}
             </a>
-            <a href="#preview" className="hover:text-sky-300 transition-colors whitespace-nowrap">
+            <a href="#preview" className="hover:text-[var(--accent-strong)] transition-colors whitespace-nowrap">
               {t('landing.navSummary')}
             </a>
-            <a href="#kalkulator" className="hover:text-sky-300 transition-colors whitespace-nowrap">
+            <a href="#kalkulator" className="hover:text-[var(--accent-strong)] transition-colors whitespace-nowrap">
               {t('landing.navCalculator')}
             </a>
-            <a href="#komunitas" className="hover:text-sky-300 transition-colors whitespace-nowrap">
+            <a href="#komunitas" className="hover:text-[var(--accent-strong)] transition-colors whitespace-nowrap">
               {t('landing.navLeaderboard')}
             </a>
           </nav>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <LanguageSwitcher compact className="hidden sm:inline-block" />
-            <Link
-              to="/settings"
-              title="Pengaturan & Background"
-              aria-label="Pengaturan & Background"
-              className="p-2 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-slate-200 inline-flex items-center justify-center transition-colors"
+            <button
+              type="button"
+              onClick={() => setThemeDialogOpen((prev) => !prev)}
+              aria-expanded={themeDialogOpen}
+              title="Ubah Tema & Warna"
+              aria-label="Ubah Tema & Warna"
+              className="p-2 rounded-full bg-[var(--bg-surface)] hover:bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] inline-flex items-center justify-center transition-colors cursor-pointer"
             >
               <Settings className="w-4 h-4 shrink-0" />
-            </Link>
+            </button>
 
             <button
               type="button"
               onClick={handleOpenDashboard}
-              className="rounded-full bg-sky-400 hover:bg-sky-300 text-[#07111c] px-4 sm:px-5 py-2 text-xs sm:text-[13px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+              className="rounded-full bg-[var(--accent)] hover:brightness-110 text-[var(--accent-contrast)] px-4 sm:px-5 py-2 text-xs sm:text-[13px] font-semibold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap"
             >
               <span className="hidden sm:inline">Ke Dashboard</span>
               <span className="sm:hidden">Dashboard</span>
@@ -343,51 +347,54 @@ export const LandingPage: React.FC = () => {
 
         {/* Mobile Navigation Dropdown */}
         {mobileMenuOpen && (
-          <div className="lg:hidden border-t border-sky-400/15 px-4 py-3 space-y-2 bg-[#0b1623]">
-            <div className="grid grid-cols-2 gap-1.5 text-xs font-bold text-slate-200">
+          <div className="lg:hidden border-t border-[var(--border-subtle)] px-4 py-3 space-y-2 bg-[var(--bg-surface)]">
+            <div className="grid grid-cols-2 gap-1.5 text-xs font-bold text-[var(--text-primary)]">
               <a
                 href="#tur-3d"
                 onClick={() => setMobileMenuOpen(false)}
-                className="px-3 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12]"
+                className="px-3 py-2 rounded-xl bg-[var(--bg-elevated)] hover:opacity-90"
               >
                 Tur 3D
               </a>
               <a
                 href="#fitur"
                 onClick={() => setMobileMenuOpen(false)}
-                className="px-3 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12]"
+                className="px-3 py-2 rounded-xl bg-[var(--bg-elevated)] hover:opacity-90"
               >
                 {t('landing.navFeatures')}
               </a>
               <a
                 href="#preview"
                 onClick={() => setMobileMenuOpen(false)}
-                className="px-3 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12]"
+                className="px-3 py-2 rounded-xl bg-[var(--bg-elevated)] hover:opacity-90"
               >
                 {t('landing.navSummary')}
               </a>
               <a
                 href="#kalkulator"
                 onClick={() => setMobileMenuOpen(false)}
-                className="px-3 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12]"
+                className="px-3 py-2 rounded-xl bg-[var(--bg-elevated)] hover:opacity-90"
               >
                 {t('landing.navCalculator')}
               </a>
               <a
                 href="#komunitas"
                 onClick={() => setMobileMenuOpen(false)}
-                className="px-3 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12]"
+                className="px-3 py-2 rounded-xl bg-[var(--bg-elevated)] hover:opacity-90"
               >
                 {t('landing.navLeaderboard')}
               </a>
-              <Link
-                to="/settings"
-                onClick={() => setMobileMenuOpen(false)}
-                className="px-3 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] inline-flex items-center gap-1.5"
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setThemeDialogOpen(true);
+                }}
+                className="px-3 py-2 rounded-xl bg-[var(--bg-elevated)] hover:opacity-90 inline-flex items-center gap-1.5 text-left cursor-pointer"
               >
-                <Settings className="w-3.5 h-3.5 text-sky-400" />
-                <span>Pengaturan</span>
-              </Link>
+                <Settings className="w-3.5 h-3.5 text-[var(--accent-strong)]" />
+                <span>Tema &amp; Warna</span>
+              </button>
             </div>
             <button
               type="button"
@@ -396,7 +403,7 @@ export const LandingPage: React.FC = () => {
                 setIsSignUp(false);
                 setShowAuthModal(true);
               }}
-              className="w-full py-2.5 px-3 rounded-full bg-sky-500 hover:bg-sky-400 text-xs font-bold text-[#06131f] flex items-center justify-center gap-1.5 cursor-pointer"
+              className="w-full py-2.5 px-3 rounded-full bg-[var(--accent)] hover:brightness-110 text-xs font-bold text-[var(--accent-contrast)] flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <LogIn className="w-3.5 h-3.5" />
               <span>
@@ -407,8 +414,13 @@ export const LandingPage: React.FC = () => {
         )}
       </header>
 
-      {/* 1 & 2. Kanvas Utuh Deep Navy: Hero + Full-Screen Sticky Scrollytelling 3D Pulau Philia */}
-      <div className="relative w-full bg-[#07111c]">
+      <WallpaperCustomizerDialog
+        open={themeDialogOpen}
+        onClose={() => setThemeDialogOpen(false)}
+      />
+
+      {/* 1 & 2. Kanvas Utuh Tema Aktif: Hero + Full-Screen Sticky Scrollytelling 3D Pulau Philia */}
+      <div className="relative w-full bg-[var(--bg-page)]">
         <EditorialHero
           isCloudLoggedIn={isCloudLoggedIn}
           loginLabel={t('landing.login')}
@@ -425,34 +437,34 @@ export const LandingPage: React.FC = () => {
         />
       </div>
 
-      {/* 2. Subtle Dark Navy Kinetic Marquee */}
+      {/* 2. Subtle Kinetic Marquee */}
       <KineticMarquee />
 
-      {/* 3. Bento Grid Fitur (Dark Navy) */}
+      {/* 3. Bento Grid Fitur */}
       <EditorialBento />
 
       {/* 4. Live Counter Statistik (Fixed 700ms count-up) */}
       <EditorialStats catalogTotal={CATALOG_TOTAL} />
 
-      {/* 5. Dark Navy Showcase: Preview, Kalkulator JLPT, Katalog, Leaderboard */}
-      <main className="flex-1 w-full bg-[#07111c] text-white [color-scheme:dark] relative z-10">
+      {/* 5. Showcase: Preview, Kalkulator JLPT, Katalog, Leaderboard */}
+      <main className="flex-1 w-full bg-[var(--bg-page)] text-[var(--text-primary)] relative z-10">
         <div className="max-w-6xl w-full mx-auto px-4 sm:px-6 pt-16 pb-24 space-y-24">
         {/* Dashboard Preview */}
         <section id="preview">
           <div className="w-full overflow-hidden">
             <div className="px-0 py-3.5 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 shrink-0">
-                <span className="w-2.5 h-2.5 rounded-full bg-sky-400/30" />
-                <span className="w-2.5 h-2.5 rounded-full bg-sky-400/60" />
-                <span className="w-2.5 h-2.5 rounded-full bg-sky-400" />
+                <span className="w-2.5 h-2.5 rounded-full bg-[var(--accent)]/35" />
+                <span className="w-2.5 h-2.5 rounded-full bg-[var(--accent)]/65" />
+                <span className="w-2.5 h-2.5 rounded-full bg-[var(--accent)]" />
               </div>
-              <div className="px-4 py-1 rounded-full bg-white/[0.03] border border-white/10 text-[11px] font-medium text-slate-300 truncate">
+              <div className="px-4 py-1 rounded-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[11px] font-medium text-[var(--text-secondary)] truncate">
                 philiatracker.my.id/dashboard
               </div>
               <button
                 type="button"
                 onClick={handleOpenDashboard}
-                className="text-[11px] font-bold text-sky-300 hover:text-sky-200 hover:underline cursor-pointer transition-colors shrink-0"
+                className="text-[11px] font-bold text-[var(--accent-strong)] hover:underline cursor-pointer transition-colors shrink-0"
               >
                 Masuk Workspace →
               </button>
@@ -482,27 +494,28 @@ export const LandingPage: React.FC = () => {
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                          <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                             Tahap Immersion
                           </span>
-                          <span className="text-xs font-semibold tabular-nums text-sky-300">
+                          <span className="text-xs font-semibold tabular-nums text-[var(--accent-strong)]">
                             34.3 / 150 Jam
                           </span>
                         </div>
-                        <div className="text-2xl font-bold text-white">
+                        <div className="text-2xl font-bold text-[var(--text-primary)]">
                           Tahap N5 · Dasar
                         </div>
-                        <div className="h-2 rounded-full bg-white/10 overflow-hidden">
+                        <div className="h-2 rounded-full bg-[var(--border-subtle)] overflow-hidden">
                           <div
                             style={{
                               transitionDelay: stageShown ? `${stageDelay + 180}ms` : '0ms',
+                              background: 'linear-gradient(to right, var(--accent-strong), var(--accent-light))',
                             }}
-                            className={`h-full w-1/4 bg-gradient-to-r from-sky-500 to-cyan-300 rounded-full origin-left will-change-transform transition-transform duration-[560ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:scale-x-100 motion-reduce:transition-none ${
+                            className={`h-full w-1/4 rounded-full origin-left will-change-transform transition-transform duration-[560ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:scale-x-100 motion-reduce:transition-none ${
                               stageShown ? 'scale-x-100' : 'scale-x-0'
                             }`}
                           />
                         </div>
-                        <div className="flex justify-between text-[11px] text-slate-400 tabular-nums">
+                        <div className="flex justify-between text-[11px] text-[var(--text-muted)] tabular-nums">
                           <span>Listening 19.8 jam</span>
                           <span>Reading 14.5 jam</span>
                         </div>
@@ -522,23 +535,23 @@ export const LandingPage: React.FC = () => {
                             : 'opacity-0 -translate-x-2 translate-y-3'
                         }`}
                       >
-                        <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                        <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                           <span>Streak Aktif</span>
                           <Flame
                             style={{
                               transitionDelay: streakShown ? `${streakDelay + 140}ms` : '0ms',
                             }}
-                            className={`w-4 h-4 text-sky-400 transition-[transform,opacity] duration-[420ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:opacity-100 motion-reduce:scale-100 motion-reduce:translate-y-0 motion-reduce:transition-none ${
+                            className={`w-4 h-4 text-[var(--accent-strong)] transition-[transform,opacity] duration-[420ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:opacity-100 motion-reduce:scale-100 motion-reduce:translate-y-0 motion-reduce:transition-none ${
                               streakShown
                                 ? 'opacity-100 scale-100 translate-y-0'
                                 : 'opacity-0 scale-75 translate-y-1'
                             }`}
                           />
                         </div>
-                        <div className="text-2xl font-bold tabular-nums text-sky-400 my-2">
+                        <div className="text-2xl font-bold tabular-nums text-[var(--accent-strong)] my-2">
                           12 Hari
                         </div>
-                        <p className="text-xs font-medium text-slate-400 tabular-nums">
+                        <p className="text-xs font-medium text-[var(--text-muted)] tabular-nums">
                           Rekor terbaik 24 hari • 34.3 jam total
                         </p>
                       </div>
@@ -555,13 +568,13 @@ export const LandingPage: React.FC = () => {
                           monthlyShown ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-[14px]'
                         }`}
                       >
-                        <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                        <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                           <span>Progres Bulan Ini</span>
                           <span
                             style={{
                               transitionDelay: monthlyShown ? `${monthlyDelay + 190}ms` : '0ms',
                             }}
-                            className={`text-[11px] font-bold tabular-nums text-sky-400 inline-block transition-[transform,opacity] duration-[360ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:opacity-100 motion-reduce:translate-y-0 motion-reduce:transition-none ${
+                            className={`text-[11px] font-bold tabular-nums text-[var(--accent-strong)] inline-block transition-[transform,opacity] duration-[360ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:opacity-100 motion-reduce:translate-y-0 motion-reduce:transition-none ${
                               monthlyShown ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-1.5'
                             }`}
                           >
@@ -572,13 +585,13 @@ export const LandingPage: React.FC = () => {
                           style={{
                             transitionDelay: monthlyShown ? `${monthlyDelay + 130}ms` : '0ms',
                           }}
-                          className={`text-2xl font-bold tabular-nums text-white my-2 transition-[transform,opacity] duration-[380ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:opacity-100 motion-reduce:translate-y-0 motion-reduce:transition-none ${
+                          className={`text-2xl font-bold tabular-nums text-[var(--text-primary)] my-2 transition-[transform,opacity] duration-[380ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:opacity-100 motion-reduce:translate-y-0 motion-reduce:transition-none ${
                             monthlyShown ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-2'
                           }`}
                         >
                           28.4 Jam
                         </div>
-                        <p className="text-xs font-medium text-slate-400 tabular-nums">
+                        <p className="text-xs font-medium text-[var(--text-muted)] tabular-nums">
                           Listening 15.8j • Reading 11.4j • Rasio 2 : 3
                         </p>
                       </div>
@@ -621,7 +634,7 @@ export const LandingPage: React.FC = () => {
                       data-pv-id={id}
                       data-pv-idx={3 + cardIdx}
                       style={{ transitionDelay: shown ? `${delay}ms` : '0ms' }}
-                      className={`py-2.5 px-1.5 rounded-lg hover:bg-white/[0.03] flex items-center gap-3 will-change-[transform,opacity] transition-[transform,opacity,background-color] duration-[460ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:opacity-100 motion-reduce:translate-y-0 motion-reduce:transition-none group ${
+                      className={`py-2.5 px-1.5 rounded-lg hover:bg-[var(--bg-surface)] flex items-center gap-3 will-change-[transform,opacity] transition-[transform,opacity,background-color] duration-[460ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:opacity-100 motion-reduce:translate-y-0 motion-reduce:transition-none group ${
                         shown ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'
                       }`}
                     >
@@ -635,13 +648,13 @@ export const LandingPage: React.FC = () => {
                         </div>
                       </div>
                       <div className="min-w-0 flex-1">
-                        <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                        <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                           {card.label}
                         </div>
-                        <div className="text-sm font-bold text-white truncate">
+                        <div className="text-sm font-bold text-[var(--text-primary)] truncate">
                           {card.title}
                         </div>
-                        <div className="text-[11px] font-medium tabular-nums text-slate-400">
+                        <div className="text-[11px] font-medium tabular-nums text-[var(--text-muted)]">
                           {card.stat}
                         </div>
                       </div>

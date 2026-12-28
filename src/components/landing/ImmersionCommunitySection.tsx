@@ -482,28 +482,28 @@ export const ImmersionCommunitySection: React.FC<ImmersionCommunitySectionProps>
                     textSizeClass="text-sm"
                   />
                   <div className="min-w-0 flex-1">
-                    <div className="text-sm font-bold text-[#f2f6fa] truncate">
+                    <div className="text-sm font-bold text-[var(--text-primary)] truncate">
                       {member.name}
                       {isSelf && (
-                        <span className="ml-1.5 text-xs font-normal text-[#8fa3bb]">
+                        <span className="ml-1.5 text-xs font-normal text-[var(--text-muted)]">
                           · Anda
                         </span>
                       )}
                     </div>
-                    <div className="text-xs text-[#8fa3bb] truncate">
+                    <div className="text-xs text-[var(--text-muted)] truncate">
                       {member.stageCode || 'N5'} · @{member.username || 'learner'} ·{' '}
                       {member.favoriteMedia}
                     </div>
                   </div>
                   <div className="text-right shrink-0 tabular-nums">
-                    <div className="text-sm font-bold text-[#f2f6fa]">
+                    <div className="text-sm font-bold text-[var(--text-primary)]">
                       <AnimatedHours
                         value={Number(member.totalHours) || 0}
                         active={active}
                         reduced={reduced}
                       />
                     </div>
-                    <div className="text-[11px] text-[#8fa3bb]">{member.streak}h</div>
+                    <div className="text-[11px] text-[var(--text-muted)]">{member.streak}h</div>
                   </div>
                 </Link>
               </div>
@@ -606,7 +606,7 @@ export const ImmersionCommunitySection: React.FC<ImmersionCommunitySectionProps>
                         className="pointer-events-none absolute inset-0"
                         style={{
                           background:
-                            'linear-gradient(to top, rgba(8, 17, 27, 0.72), transparent 55%)',
+                            'linear-gradient(to top, rgba(var(--bg-page-rgb), 0.72), transparent 55%)',
                         }}
                       />
                       {listening && (
@@ -629,12 +629,12 @@ export const ImmersionCommunitySection: React.FC<ImmersionCommunitySectionProps>
                           textSizeClass="text-[9px]"
                           ringClass=""
                         />
-                        <span className="text-xs text-[#8fa3bb] truncate">
+                        <span className="text-xs text-[var(--text-muted)] truncate">
                           {item.userName} {item.action}
                         </span>
                       </div>
                       <b className="im-act-title">{item.title}</b>
-                      <small className="text-xs text-[#8fa3bb] tabular-nums">
+                      <small className="text-xs text-[var(--text-muted)] tabular-nums">
                         +{item.minutes} mnt · {item.timeAgo}
                       </small>
                     </div>

@@ -51,7 +51,7 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
   }, []);
 
   return (
-    <div ref={regionRef} className="w-full bg-[#07111c]">
+    <div ref={regionRef} className="w-full bg-[var(--bg-page)]">
       {/* Kinetic Motion Graphic Final CTA (independent CSS ambient-float kanji behind canvas) */}
       <section
         ref={motionRef}
@@ -97,10 +97,10 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
         </button>
       </section>
 
-      {/* Seamless Compact Dark Navy Footer (no border-t, minimal gap, guaranteed visible wordmark) */}
+      {/* Seamless Compact Footer (guaranteed visible wordmark) */}
       <footer
         data-editorial-footer="true"
-        className="w-full overflow-x-clip bg-[#07111c] text-white pt-4 sm:pt-6 pb-10 px-5 sm:px-8"
+        className="w-full overflow-x-clip bg-[var(--bg-page)] text-[var(--text-primary)] pt-4 sm:pt-6 pb-10 px-5 sm:px-8"
       >
         <div className="max-w-7xl mx-auto text-center space-y-4">
           <div className="space-y-2">
@@ -109,7 +109,7 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
               aria-label="Philia Tracker"
               className="inline-flex items-baseline justify-center gap-2.5 sm:gap-3.5 whitespace-nowrap font-extrabold tracking-tight leading-none text-[clamp(2.2rem,8.5vw,5.25rem)] select-none py-1.5 overflow-visible"
             >
-              <span aria-hidden="true" className="inline-flex text-white">
+              <span aria-hidden="true" className="inline-flex text-[var(--text-primary)]">
                 {FOOTER_WORD_1.map((ch, idx) => (
                   <span
                     key={`p-${idx}`}
@@ -119,7 +119,7 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
                   </span>
                 ))}
               </span>
-              <span aria-hidden="true" className="inline-flex text-[#38bdf8]">
+              <span aria-hidden="true" className="inline-flex text-[var(--accent-strong)]">
                 {FOOTER_WORD_2.map((ch, idx) => (
                   <span
                     key={`t-${idx}`}
@@ -132,7 +132,7 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
             </div>
             <p
               ref={taglineRef}
-              className="mm-footer-tagline text-slate-400 text-sm sm:text-base font-medium"
+              className="mm-footer-tagline text-[var(--text-muted)] text-sm sm:text-base font-medium"
             >
               ruang immersion bahasa Jepang — konsisten tiap hari
             </p>
@@ -140,36 +140,36 @@ export function EditorialFooter({ onOpenDashboard }: EditorialFooterProps) {
 
           <nav
             aria-label="Navigasi footer"
-            className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 pt-1 text-xs sm:text-sm font-medium text-slate-400"
+            className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 pt-1 text-xs sm:text-sm font-medium text-[var(--text-secondary)]"
           >
-            <a href="#tur-3d" className="hover:text-sky-300 transition-colors">
+            <a href="#tur-3d" className="hover:text-[var(--accent-strong)] transition-colors">
               Tur 3D
             </a>
-            <a href="#fitur" className="hover:text-sky-300 transition-colors">
+            <a href="#fitur" className="hover:text-[var(--accent-strong)] transition-colors">
               Fitur
             </a>
-            <a href="#preview" className="hover:text-sky-300 transition-colors">
+            <a href="#preview" className="hover:text-[var(--accent-strong)] transition-colors">
               Preview
             </a>
-            <a href="#kalkulator" className="hover:text-sky-300 transition-colors">
+            <a href="#kalkulator" className="hover:text-[var(--accent-strong)] transition-colors">
               Kalkulator JLPT
             </a>
-            <a href="#komunitas" className="hover:text-sky-300 transition-colors">
+            <a href="#komunitas" className="hover:text-[var(--accent-strong)] transition-colors">
               Komunitas
             </a>
-            <Link to="/login" className="hover:text-sky-300 transition-colors">
+            <Link to="/login" className="hover:text-[var(--accent-strong)] transition-colors">
               Masuk / Daftar
             </Link>
             <button
               type="button"
               onClick={onOpenDashboard}
-              className="hover:text-sky-300 transition-colors cursor-pointer"
+              className="hover:text-[var(--accent-strong)] transition-colors cursor-pointer"
             >
               Dashboard
             </button>
           </nav>
 
-          <p className="text-[11px] font-medium text-slate-500 pt-1">
+          <p className="text-[11px] font-medium text-[var(--text-muted)] pt-1">
             philiatracker.my.id
           </p>
         </div>

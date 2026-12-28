@@ -222,16 +222,16 @@ export function ReviewMotionGraphic({
     const camGroup = createSvg('g', {}, worldSvg);
     const pwPath = createSvg(
       'path',
-      { stroke: '#38bdf8', 'stroke-width': 5, 'stroke-linecap': 'round' },
+      { stroke: 'var(--accent)', 'stroke-width': 5, 'stroke-linecap': 'round' },
       camGroup
     );
     const nodesGroup = createSvg('g', {}, camGroup);
     const haloCircle = createSvg(
       'circle',
-      { r: 26, fill: '#38bdf8', opacity: '.25' },
+      { r: 26, fill: 'var(--accent)', opacity: '.25' },
       worldSvg
     );
-    const headCircle = createSvg('circle', { r: 10, fill: '#fff' }, worldSvg);
+    const headCircle = createSvg('circle', { r: 10, fill: 'var(--text-primary)' }, worldSvg);
 
     const stationsContainer = createDiv('', '', stageEl);
 
@@ -241,7 +241,7 @@ export function ReviewMotionGraphic({
       'path',
       {
         d: 'M50 500 C110 490 130 480 190 480 C340 480 370 445 495 440 S690 385 800 375 S990 325 1105 315 S1300 245 1410 240 S1520 225 1560 215',
-        stroke: '#38bdf8',
+        stroke: 'var(--accent)',
         'stroke-width': 4,
         'stroke-linecap': 'round',
         pathLength: 1,
@@ -268,7 +268,7 @@ export function ReviewMotionGraphic({
 
     const nodes = D.map((_, i) => {
       const [x, y] = nodeCoord(i);
-      const strokeColor = i === 4 ? '#7dd3fc' : '#38bdf8';
+      const strokeColor = i === 4 ? 'var(--accent-light)' : 'var(--accent)';
       return [
         createSvg(
           'circle',
@@ -276,7 +276,7 @@ export function ReviewMotionGraphic({
             cx: x,
             cy: y,
             r: 16,
-            fill: '#07111c',
+            fill: 'var(--bg-page)',
             stroke: strokeColor,
             'stroke-width': 5,
           },
@@ -296,7 +296,7 @@ export function ReviewMotionGraphic({
       {
         x: nx + 34,
         y: ny + 44,
-        fill: '#bae6fd',
+        fill: 'var(--accent-strong)',
         'font-size': 26,
         'font-weight': 700,
         'font-family': 'Inter, sans-serif',
@@ -331,12 +331,12 @@ export function ReviewMotionGraphic({
     const journeyRings = [0, 1, 2].map(() =>
       createSvg(
         'circle',
-        { cx: 800, cy: 262, fill: 'none', stroke: '#38bdf8', 'stroke-width': 3 },
+        { cx: 800, cy: 262, fill: 'none', stroke: 'var(--accent)', 'stroke-width': 3 },
         ringSvg
       )
     );
     const journeySparks = Array.from({ length: 30 }, () =>
-      createSvg('circle', { r: 4, fill: '#bae6fd' }, ringSvg)
+      createSvg('circle', { r: 4, fill: 'var(--accent-light)' }, ringSvg)
     );
     const fws = D.map((x) =>
       createDiv(
@@ -362,7 +362,7 @@ export function ReviewMotionGraphic({
     );
     const syncEl = createDiv(
       `${styles.a} ${styles.center}`,
-      '<span style="font-size:46px;font-weight:700;letter-spacing:-.025em">Tersinkron ke <b>AnkiConnect</b> <span data-ck="true" style="display:inline-block;width:56px;height:56px;line-height:56px;border-radius:50%;background:#38bdf8;color:#07111c;font-size:34px;vertical-align:6px">✓</span></span>',
+      '<span style="font-size:46px;font-weight:700;letter-spacing:-.025em">Tersinkron ke <b>AnkiConnect</b> <span data-ck="true" style="display:inline-block;width:56px;height:56px;line-height:56px;border-radius:50%;background:var(--accent);color:var(--accent-contrast);font-size:34px;vertical-align:6px">✓</span></span>',
       topContainer
     );
     const ckEl = syncEl.querySelector<HTMLElement>('[data-ck="true"]')!;
@@ -558,7 +558,7 @@ export function ReviewMotionGraphic({
       {
         d: 'M4 2 L4 20 L9 15.5 L12.5 22 L16 20.3 L12.6 14 L19 13.5 Z',
         fill: '#fff',
-        stroke: '#07111c',
+        stroke: 'var(--bg-page)',
         'stroke-width': 1.5,
       },
       curSvg
@@ -566,7 +566,7 @@ export function ReviewMotionGraphic({
 
     const rendEl = createDiv(
       `${styles.a} ${styles.end}`,
-      'Masuk ke <b>Anki</b> <span data-rck="true" style="display:inline-block;width:56px;height:56px;line-height:56px;border-radius:50%;background:#38bdf8;color:#07111c;font-size:34px;vertical-align:6px">✓</span>',
+      'Masuk ke <b>Anki</b> <span data-rck="true" style="display:inline-block;width:56px;height:56px;line-height:56px;border-radius:50%;background:var(--accent);color:var(--accent-contrast);font-size:34px;vertical-align:6px">✓</span>',
       readerEl
     );
     const rckEl = rendEl.querySelector<HTMLElement>('[data-rck="true"]')!;
@@ -599,9 +599,9 @@ export function ReviewMotionGraphic({
       const h = f + 0.65;
       const d = createDiv(
         `${styles.a} ${styles.pop}`,
-        `<div lang="ja" style="top:14px;font-size:22px;color:#38bdf8;font-weight:700">${cfg.r}</div>` +
+        `<div lang="ja" style="top:14px;font-size:22px;color:var(--accent-strong);font-weight:700">${cfg.r}</div>` +
           `<div lang="ja" style="top:34px;font-size:54px;font-weight:900;line-height:84px">${cfg.k}</div>` +
-          `<div style="top:114px;font-size:28px;color:#cbd5e1">${cfg.m}</div>` +
+          `<div style="top:114px;font-size:28px;color:var(--text-secondary)">${cfg.m}</div>` +
           `<div class="${styles.add}"></div>`,
         popsContainer
       );
@@ -620,10 +620,10 @@ export function ReviewMotionGraphic({
     });
 
     const readerRings = [0, 1, 2].map(() =>
-      createSvg('circle', { stroke: '#38bdf8', 'stroke-width': 3 }, fxSvg)
+      createSvg('circle', { stroke: 'var(--accent)', 'stroke-width': 3 }, fxSvg)
     );
     const readerSparks = Array.from({ length: 30 }, () =>
-      createSvg('circle', { fill: '#bae6fd' }, fxSvg)
+      createSvg('circle', { fill: 'var(--accent-light)' }, fxSvg)
     );
 
     let bw = 260;
@@ -716,7 +716,7 @@ export function ReviewMotionGraphic({
       mined.forEach((o) => {
         const wEl = words[o.w];
         if (wEl) {
-          wEl.style.background = `rgba(56, 189, 248, ${0.35 * p(t, o.c, 0.15)})`;
+          wEl.style.background = `rgba(var(--accent-rgb), ${0.35 * p(t, o.c, 0.15)})`;
         }
         const k = sp(t, o.c + 0.05, 14, 9);
         const f = io(p(t, o.f, 0.7));
@@ -730,8 +730,8 @@ export function ReviewMotionGraphic({
         );
         const done = t > o.b + 0.08;
         o.addBtn.textContent = done ? '✓ Ditambahkan' : '+ Tambah ke Anki';
-        o.addBtn.style.background = done ? '#bae6fd' : '#38bdf8';
-        o.addBtn.style.color = '#07111c';
+        o.addBtn.style.background = done ? 'var(--accent-light)' : 'var(--accent)';
+        o.addBtn.style.color = 'var(--accent-contrast)';
         o.addBtn.style.transform = `scale(${1 - 0.07 * Math.sin(Math.PI * p(t, o.b - 0.08, 0.24))})`;
       });
 

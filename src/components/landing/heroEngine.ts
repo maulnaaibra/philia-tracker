@@ -1,4 +1,5 @@
 import { PILLS } from './heroPills';
+import { readLandingTheme, subscribeLandingTheme } from '../../lib/landingTheme';
 
 const CYCLE = 11; // detik per putaran orbit
 const clamp = (v: number) => Math.min(1, Math.max(0, v));
@@ -6,10 +7,13 @@ const prog = (t: number, start: number, dur: number) => clamp((t - start) / dur)
 const inOut = (x: number) => x * x * x * (x * (6 * x - 15) + 10);
 
 interface HeroThemePalette {
+  isDark: boolean;
   accent: string;
   accentRgb: string;
   accentLight: string;
   accentLightRgb: string;
+  textPrimaryRgb: string;
+  bgPageRgb: string;
   bgGlowAlpha: number;
 }
 
@@ -18,14 +22,23 @@ function readHeroTheme(root: HTMLElement): HeroThemePalette {
   const parsedGlow = Number.parseFloat(
     cs.getPropertyValue('--ph-bg-glow-alpha').trim()
   );
-  const bgGlowAlpha = Number.isFinite(parsedGlow) ? parsedGlow : 0.11;
+  const lt = readLandingTheme();
+  const bgGlowAlpha = Number.isFinite(parsedGlow)
+    ? lt.isDark
+      ? parsedGlow
+      : Math.min(0.14, parsedGlow)
+    : lt.isDark
+      ? 0.11
+      : 0.09;
 
-  // Locked to Philia Tracker landing palette: pure Sky Blue + Cobalt/Deep Sky + soft white specular
   return {
-    accent: '#38bdf8',
-    accentRgb: '56, 189, 248',
-    accentLight: '#e0f2fe',
-    accentLightRgb: '224, 242, 254',
+    isDark: lt.isDark,
+    accent: lt.accent,
+    accentRgb: lt.accentRgb,
+    accentLight: lt.accentLight,
+    accentLightRgb: lt.accentLightRgb,
+    textPrimaryRgb: lt.textPrimaryRgb,
+    bgPageRgb: lt.bgPageRgb,
     bgGlowAlpha,
   };
 }
@@ -447,30 +460,13 @@ export function initHero(
 
   const refreshTheme = () => {
     theme = readHeroTheme(root);
+    bg.redraw();
     if (reducedMotion) {
       draw(6);
-      bg.redraw();
-    } else if (!visible) {
-      bg.redraw();
     }
   };
 
-  window.addEventListener('immersiontrack:appearance-changed', refreshTheme, {
-    signal: events.signal,
-  });
-  const themeObserver = new MutationObserver(refreshTheme);
-  themeObserver.observe(document.documentElement, {
-    attributes: true,
-    attributeFilter: [
-      'style',
-      'data-theme',
-      'data-bg-preset',
-      'data-custom-accent',
-      'data-custom-bg',
-      'data-custom-card',
-      'data-custom-text',
-    ],
-  });
+  const unsubTheme = subscribeLandingTheme(refreshTheme);
 
   return function dispose() {
     bg.dispose();
@@ -479,7 +475,7 @@ export function initHero(
     cancelAnimationFrame(orbitResizeRaf);
     resize.disconnect();
     watch.disconnect();
-    themeObserver.disconnect();
+    unsubTheme();
     events.abort();
     orbit.removeEventListener('pointermove', move);
     orbit.removeEventListener('pointerleave', out);
@@ -528,9 +524,9 @@ function initBackground(
       h * 0.78,
       w * 0.42
     );
-    glow.addColorStop(0, `rgba(14, 165, 233, ${theme.bgGlowAlpha})`);
-    glow.addColorStop(0.52, 'rgba(2, 132, 199, 0.04)');
-    glow.addColorStop(1, 'rgba(7, 17, 28, 0)');
+    glow.addColorStop(0, `rgba(${theme.accentRgb}, ${theme.bgGlowAlpha})`);
+    glow.addColorStop(0.52, `rgba(${theme.accentRgb}, ${(theme.bgGlowAlpha * 0.36).toFixed(3)})`);
+    glow.addColorStop(1, `rgba(${theme.bgPageRgb}, 0)`);
     glowGrad = glow;
   };
 
@@ -601,13 +597,13 @@ function initBackground(
           if (x) g.lineTo(x, y);
           else g.moveTo(x, y);
         }
-        const waveAlpha = (0.36 - k * 0.04).toFixed(3);
+        const waveAlpha = (theme.isDark ? 0.36 - k * 0.04 : 0.28 - k * 0.03).toFixed(3);
         g.strokeStyle =
           k === 0
-            ? `rgba(255, 255, 255, 0.28)`
+            ? `rgba(${theme.textPrimaryRgb}, ${theme.isDark ? 0.28 : 0.2})`
             : k % 2 === 1
-              ? `rgba(56, 189, 248, ${waveAlpha})`
-              : `rgba(14, 165, 233, ${waveAlpha})`;
+              ? `rgba(${theme.accentRgb}, ${waveAlpha})`
+              : `rgba(${theme.accentLightRgb}, ${waveAlpha})`;
         g.lineWidth = k === 0 ? 1.5 : 1.35;
         g.stroke();
       }

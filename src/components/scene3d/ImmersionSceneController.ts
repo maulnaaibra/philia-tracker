@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { LandingThemeTokens } from '../../lib/landingTheme';
 
 /**
  * Engine Three.js untuk Full-Screen Sticky Scrollytelling "Pulau Philia" Philia Tracker.
@@ -106,6 +107,25 @@ export class ImmersionSceneController {
   private streakBars: Array<{ mesh: THREE.Mesh; fullH: number; delay: number }> = [];
   private lastRenderedStreakDay = -1;
 
+  // Dynamic theme handles (updated in-place without recreating WebGL context)
+  private hemiLight: THREE.HemisphereLight | null = null;
+  private sunLight: THREE.DirectionalLight | null = null;
+  private accentLamp: THREE.PointLight | null = null;
+  private starMat: THREE.MeshBasicMaterial | null = null;
+  private fenceGlowMat: THREE.MeshBasicMaterial | null = null;
+  private toriiAccentMat: THREE.MeshLambertMaterial | null = null;
+  private toriiPillarMat: THREE.MeshLambertMaterial | null = null;
+  private pathTubeMat: THREE.MeshBasicMaterial | null = null;
+  private altarRingMat: THREE.MeshLambertMaterial | null = null;
+  private screenFrameMat: THREE.MeshLambertMaterial | null = null;
+  private gemMat: THREE.MeshBasicMaterial | null = null;
+  private waveMats: THREE.MeshBasicMaterial[] = [];
+  private streakBarMats: THREE.MeshBasicMaterial[] = [];
+  private headphoneAccentMats: THREE.MeshLambertMaterial[] = [];
+  private activeAccentStrongHex = '#1d6ce0';
+  private activeAccentLightHex = '#7dd3fc';
+  private activeIsDark = true;
+
   private cur: CameraState | null = null;
   private visible = true;
   private dead = false;
@@ -191,20 +211,19 @@ export class ImmersionSceneController {
       { signal: this.abort.signal }
     );
 
-    // Pencahayaan: hemisphere terang agar karakter tetap cerah & bersih di suasana malam.
-    this.scene.add(new THREE.HemisphereLight('#EAF4FF', '#B8CBE0', 1.2));
-    const sun = new THREE.DirectionalLight('#ffe9c7', 1.6);
-    sun.position.set(6, 12, 9);
-    this.scene.add(sun);
-    const lamps: Array<[string, number, number, number, number]> = [
-      ['#FFE4A8', 18, -3, 2.4, 1.6],
-      ['#38BDF8', 20, 2.8, 3, -2],
-    ];
-    for (const [c, i, x, y, z] of lamps) {
-      const p = new THREE.PointLight(c, i, 11, 1.6);
-      p.position.set(x, y, z);
-      this.scene.add(p);
-    }
+    // Pencahayaan: hemisphere, key sun, warm lamp & accent lamp (diperbarui lewat applyTheme).
+    this.hemiLight = new THREE.HemisphereLight('#EAF4FF', '#B8CBE0', 1.2);
+    this.scene.add(this.hemiLight);
+    this.sunLight = new THREE.DirectionalLight('#ffe9c7', 1.6);
+    this.sunLight.position.set(6, 12, 9);
+    this.scene.add(this.sunLight);
+    const warmLamp = new THREE.PointLight('#FFE4A8', 18, 11, 1.6);
+    warmLamp.position.set(-3, 2.4, 1.6);
+    this.scene.add(warmLamp);
+    this.accentLamp = new THREE.PointLight('#38BDF8', 20, 11, 1.6);
+    this.accentLamp.position.set(2.8, 3, -2);
+    this.scene.add(this.accentLamp);
+    this.scene.fog = new THREE.Fog('#07111c', 36, 98);
 
     this.buildIsland();
     this.buildStations();
@@ -482,14 +501,18 @@ export class ImmersionSceneController {
       return [Math.sin(a) * 6.7, 0.35, Math.cos(a) * 6.7, 0.12, 0.7, 0.12, a];
     });
     this.inst(this.unit('box'), this.mat('#38456b'), posts);
+    this.fenceGlowMat = new THREE.MeshBasicMaterial({ color: '#56CCF7' });
+    this.mats.set('theme-fence-glow', this.fenceGlowMat);
     this.inst(
       this.unit('box'),
-      this.mat('#56CCF7', true),
+      this.fenceGlowMat,
       posts.map(([x, , z, , , , a]): InstanceSpec => [x, 0.74, z, 0.62, 0.05, 0.08, a])
     );
+    this.starMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.9 });
+    this.mats.set('theme-stars', this.starMat);
     this.inst(
       this.unit('ico'),
-      this.mat('#ffffff', true),
+      this.starMat,
       Array.from({ length: 240 }, (): InstanceSpec => {
         const a = this.rnd() * 6.283;
         const y = this.rnd() * 55 - 18;
@@ -498,12 +521,16 @@ export class ImmersionSceneController {
       })
     );
     // Torii modern.
+    this.toriiPillarMat = new THREE.MeshLambertMaterial({ color: '#1D6CE0' });
+    this.mats.set('theme-torii-pillar', this.toriiPillarMat);
+    this.toriiAccentMat = new THREE.MeshLambertMaterial({ color: '#38BDF8' });
+    this.mats.set('theme-torii-accent', this.toriiAccentMat);
     for (const x of [-1.7, 1.7]) {
-      this.cyl('#1D6CE0', [x, 1.6, 5], 0.14, 3.2);
+      this.mesh(this.unit('cyl'), this.toriiPillarMat, [x, 1.6, 5], [0.14, 3.2, 0.14]);
       this.cyl('#202842', [x, 0.15, 5], 0.24, 0.3);
     }
-    this.box('#38BDF8', [0, 3.3, 5], [4.6, 0.2, 0.34]);
-    this.box('#1D6CE0', [0, 2.75, 5], [3.8, 0.14, 0.2]);
+    this.mesh(this.unit('box'), this.toriiAccentMat, [0, 3.3, 5], [4.6, 0.2, 0.34]);
+    this.mesh(this.unit('box'), this.toriiPillarMat, [0, 2.75, 5], [3.8, 0.14, 0.2]);
   }
 
   /* ========== stasiun: reading, listening, vocab, streak ========== */
@@ -535,9 +562,14 @@ export class ImmersionSceneController {
     this.cyl('#38456b', [3.8, 0.15, 0.6], 1.5, 0.3);
     this.cyl(D, [3.8, 0.9, 0.6], 0.09, 1.3);
     this.mesh(this.geo('band', () => new THREE.TorusGeometry(0.95, 0.11, 8, 28, Math.PI)), this.mat('#e8e4da'), [3.8, 1.9, 0.6]);
+    const cupMat = new THREE.MeshLambertMaterial({ color: '#1D6CE0' });
+    const cupRingMat = new THREE.MeshLambertMaterial({ color: '#56CCF7' });
+    this.mats.set('theme-hp-cup', cupMat);
+    this.mats.set('theme-hp-ring', cupRingMat);
+    this.headphoneAccentMats = [cupMat, cupRingMat];
     for (const x of [2.85, 4.75]) {
-      this.cyl('#1D6CE0', [x, 1.75, 0.6], 0.46, 0.34).rotation.z = Math.PI / 2;
-      this.cyl('#56CCF7', [x + (x < 3.8 ? -0.2 : 0.2), 1.75, 0.6], 0.27, 0.06).rotation.z = Math.PI / 2;
+      this.mesh(this.unit('cyl'), cupMat, [x, 1.75, 0.6], [0.46, 0.34, 0.46]).rotation.z = Math.PI / 2;
+      this.mesh(this.unit('cyl'), cupRingMat, [x + (x < 3.8 ? -0.2 : 0.2), 1.75, 0.6], [0.27, 0.06, 0.27]).rotation.z = Math.PI / 2;
     }
     const rg = this.geo('wave', () => new THREE.RingGeometry(0.96, 1, 40));
     const waveMats = [0, 1, 2].map((i) => {
@@ -545,6 +577,7 @@ export class ImmersionSceneController {
       this.mats.set(`wave-${i}`, m);
       return m;
     });
+    this.waveMats = waveMats;
     const waves = waveMats.map((m) => this.mesh(rg, m, [3.8, 1.75, 0.5]));
     const pulse = (t: number) =>
       waves.forEach((w, i) => {
@@ -557,7 +590,9 @@ export class ImmersionSceneController {
 
     // Vocab: altar + kartu FSRS melayang.
     this.cyl('#38456b', [-2, 0.25, -3.4], 1.3, 0.5);
-    this.cyl('#56CCF7', [-2, 0.53, -3.4], 0.9, 0.05);
+    this.altarRingMat = new THREE.MeshLambertMaterial({ color: '#56CCF7' });
+    this.mats.set('theme-altar-ring', this.altarRingMat);
+    this.mesh(this.unit('cyl'), this.altarRingMat, [-2, 0.53, -3.4], [0.9, 0.05, 0.9]);
     const words: Array<[string, string]> = [['読', 'membaca'], ['聴', 'mendengar'], ['語', 'bahasa'], ['書', 'menulis']];
     const faces = words.map(([k, s]) =>
       this.textured(
@@ -603,7 +638,9 @@ export class ImmersionSceneController {
       this.streakTex = chartTex;
       this.mesh(this.unit('plane'), this.textured(chartTex), [screenX, screenY, -3.83], [screenW, screenH, 1]);
     }
-    this.box('#56CCF7', [screenX, screenY, -3.9], [3.4, 2.2, 0.1]);
+    this.screenFrameMat = new THREE.MeshLambertMaterial({ color: '#56CCF7' });
+    this.mats.set('theme-screen-frame', this.screenFrameMat);
+    this.mesh(this.unit('box'), this.screenFrameMat, [screenX, screenY, -3.9], [3.4, 2.2, 0.1]);
     for (const x of [1.6, 4]) this.box(D, [x, 0.55, -3.9], [0.14, 1.1, 0.14]);
 
     // Batang grafik dipisahkan sebagai mesh 3D ringan agar scale.y tumbuh tanpa redraw canvas.
@@ -614,12 +651,15 @@ export class ImmersionSceneController {
     });
     const baseY = screenY + (0.5 - 360 / 400) * screenH;
     const barHeights = [80, 120, 100, 170, 150, 220, 260];
+    this.streakBarMats = [];
     this.streakBars = barHeights.map((h, i) => {
       const xCenter = 40 + i * 82 + 27;
       const bx = screenX + (xCenter / 640 - 0.5) * screenW;
       const bw = (54 / 640) * screenW;
       const fullH = (h / 400) * screenH;
-      const mat = this.mat(i > 4 ? '#56CCF7' : '#1D6CE0', true);
+      const mat = new THREE.MeshBasicMaterial({ color: i > 4 ? '#56CCF7' : '#1D6CE0' });
+      this.mats.set(`theme-streak-bar-${i}`, mat);
+      this.streakBarMats.push(mat);
       const mesh = this.mesh(barGeo, mat, [bx, baseY, -3.815], [bw, fullH * 0.04, 1]);
       return { mesh, fullH, delay: i * 0.06 };
     });
@@ -680,7 +720,9 @@ export class ImmersionSceneController {
     const L = this.curve.getLengths(200);
     this.len = L[200];
     this.stops = STOPS.map((i) => L[(i * 200) / (WAY.length - 1)]);
-    this.mesh(this.geo('line', () => new THREE.TubeGeometry(this.curve, 200, 0.035, 5)), this.mat('#38BDF8', true), [0, 0.08, 0]);
+    this.pathTubeMat = new THREE.MeshBasicMaterial({ color: '#38BDF8' });
+    this.mats.set('theme-path-tube', this.pathTubeMat);
+    this.mesh(this.geo('line', () => new THREE.TubeGeometry(this.curve, 200, 0.035, 5)), this.pathTubeMat, [0, 0.08, 0]);
   }
 
   /* ========== karakter chibi + ransel ========== */
@@ -1021,12 +1063,60 @@ export class ImmersionSceneController {
     this.mats.set('blobShadow', shadowMat);
     const shadow = this.mesh(this.geo('blobShadow', () => new THREE.CircleGeometry(0.42, 24)), shadowMat, [0, 0.055, 0], [1, 1, 1], root);
     shadow.rotation.x = -PI / 2;
-    this.gem = this.mesh(this.geo('gem', () => new THREE.OctahedronGeometry(0.14)), this.mat('#56CCF7', true), [0, 2.5, 0], [1, 1.3, 1], root);
+    this.gemMat = new THREE.MeshBasicMaterial({ color: '#56CCF7' });
+    this.mats.set('theme-gem', this.gemMat);
+    this.gem = this.mesh(this.geo('gem', () => new THREE.OctahedronGeometry(0.14)), this.gemMat, [0, 2.5, 0], [1, 1.3, 1], root);
 
     this.d = this.progressToDistance(this.currentProgress);
     this.phase = 0;
     this.face = STAGES[this.activeZone].th;
     this.updateHero(0, 0);
+  }
+
+  /** Update warna, cahaya, kabut, dan partikel saat tema berubah tanpa membuat ulang WebGL context. */
+  applyTheme(theme: LandingThemeTokens): void {
+    if (this.dead) return;
+    this.activeAccentStrongHex = theme.accentStrong;
+    this.activeAccentLightHex = theme.accentLight;
+    this.activeIsDark = theme.isDark;
+
+    if (this.scene.fog instanceof THREE.Fog) {
+      this.scene.fog.color.set(theme.bgPage);
+    }
+    if (this.hemiLight) {
+      this.hemiLight.color.set(theme.isDark ? '#EAF4FF' : '#FFFFFF');
+      this.hemiLight.groundColor.set(theme.isDark ? '#B8CBE0' : theme.accentLight);
+      this.hemiLight.intensity = theme.isDark ? 1.2 : 1.55;
+    }
+    if (this.sunLight) {
+      this.sunLight.color.set(theme.isDark ? '#ffe9c7' : '#fff8ed');
+      this.sunLight.intensity = theme.isDark ? 1.6 : 1.85;
+    }
+    if (this.accentLamp) {
+      this.accentLamp.color.set(theme.accent);
+      this.accentLamp.intensity = theme.isDark ? 20 : 12;
+    }
+    if (this.starMat) {
+      this.starMat.color.set(theme.isDark ? '#ffffff' : theme.accent);
+      this.starMat.opacity = theme.isDark ? 0.9 : 0.35;
+    }
+    this.fenceGlowMat?.color.set(theme.accentLight);
+    this.toriiAccentMat?.color.set(theme.accent);
+    this.toriiPillarMat?.color.set(theme.accentStrong);
+    this.pathTubeMat?.color.set(theme.accent);
+    this.altarRingMat?.color.set(theme.accentLight);
+    this.screenFrameMat?.color.set(theme.accent);
+    this.gemMat?.color.set(theme.accentLight);
+    this.waveMats.forEach((m) => m.color.set(theme.accent));
+    if (this.headphoneAccentMats[0]) this.headphoneAccentMats[0].color.set(theme.accentStrong);
+    if (this.headphoneAccentMats[1]) this.headphoneAccentMats[1].color.set(theme.accentLight);
+    this.streakBarMats.forEach((m, i) => {
+      m.color.set(i > 4 ? theme.accentLight : theme.accent);
+    });
+    // Redraw streak screen canvas label color cleanly
+    this.lastRenderedStreakDay = -1;
+    this.updateStreakDisplay(this.currentProgress);
+    this.wake();
   }
 
   /* ========== sinkronisasi karakter terhadap scroll ========== */
@@ -1189,11 +1279,13 @@ export class ImmersionSceneController {
     if (this.streakCtx && this.streakTex && day !== this.lastRenderedStreakDay) {
       this.lastRenderedStreakDay = day;
       const g = this.streakCtx;
-      g.fillStyle = '#0d1b33';
+      g.fillStyle = this.activeIsDark ? '#0d1b33' : '#f1f5f9';
       g.fillRect(0, 0, 640, 400);
-      g.fillStyle = '#F2F5FA';
+      g.fillStyle = this.activeIsDark ? '#F2F5FA' : '#0f172a';
       g.font = '800 44px "Plus Jakarta Sans",sans-serif';
       g.fillText(`Streak ${day} hari`, 36, 70);
+      g.fillStyle = this.activeIsDark ? this.activeAccentLightHex : this.activeAccentStrongHex;
+      g.fillRect(36, 86, 96, 6);
       this.streakTex.needsUpdate = true;
     }
 

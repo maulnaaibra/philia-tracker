@@ -1,7 +1,9 @@
+import { readLandingTheme, subscribeLandingTheme, type LandingThemeTokens } from '../../lib/landingTheme';
+
 // Kinetic typography motion graphic "MARI / MULAI GRATIS!" synced with Footer "Philia Tracker"
 // Single master requestAnimationFrame loop (zero intro dot burst, zero blank startup delay,
 // zero getImageData readbacks, single-pass render, cached gradients, dpr <= 1.5, true offscreen pause)
-// locked to Philia Tracker deep-navy + pure sky-blue palette.
+// dynamically synced to active theme tokens.
 
 const DUR = 8.5; // total master loop duration (seconds)
 const BTN_AT = 4.25; // CTA button entrance timestamp (seconds)
@@ -15,27 +17,52 @@ const FOOTER_OUT_START = 8.0; // quick staggered exit right before cycle restart
 const CHAR_OUT_STAGGER = 0.015; // 15ms per character
 const CHAR_OUT_DUR = 0.22; // 220ms per character (last finishes at 8.40s)
 const FOOTER_OUT_END = 8.4; // max 100ms pause (<= 120ms) before next cycle at 8.50s
-const SHEEN_START = 4.7; // CTA "MULAI GRATIS!" soft white sheen
+const SHEEN_START = 4.7; // CTA "MULAI GRATIS!" soft sheen
 
 const ANTON = '"Philia Motion Anton", Impact, sans-serif';
 const MONT = '"Philia Motion Mont", "Montserrat", "Plus Jakarta Sans", sans-serif';
 
-const THEME = {
-  bg: '#07111c',
-  deep: '#07111c',
-  mid: '#07111c',
-  wipeDark: '#07111c',
-  wipeMid: '#0a192b',
-  wipeSoft: '#0d223a',
-  accent: '#38bdf8',
-  accentRgb: '56, 189, 248',
-  secondaryRgb: '56, 189, 248',
-  cobaltRgb: '56, 189, 248',
-  accentSoft: '#7dd3fc',
-  accentDeep: '#0a2240',
-  inkText: '#ffffff',
-  softWhite: 'rgba(255, 255, 255, 0.7)',
-} as const;
+interface MotionTheme {
+  isDark: boolean;
+  bg: string;
+  bgRgb: string;
+  deep: string;
+  mid: string;
+  wipeDark: string;
+  wipeMid: string;
+  wipeSoft: string;
+  accent: string;
+  accentRgb: string;
+  secondaryRgb: string;
+  cobaltRgb: string;
+  accentSoft: string;
+  accentDeep: string;
+  inkText: string;
+  inkRgb: string;
+  softInk: string;
+}
+
+function toMotionTheme(lt: LandingThemeTokens): MotionTheme {
+  return {
+    isDark: lt.isDark,
+    bg: lt.bgPage,
+    bgRgb: lt.bgPageRgb,
+    deep: lt.bgPage,
+    mid: lt.bgPage,
+    wipeDark: lt.bgPage,
+    wipeMid: lt.bgSurface,
+    wipeSoft: lt.bgElevated,
+    accent: lt.accent,
+    accentRgb: lt.accentRgb,
+    secondaryRgb: lt.accentRgb,
+    cobaltRgb: lt.accentRgb,
+    accentSoft: lt.accentLight,
+    accentDeep: lt.accentDeep,
+    inkText: lt.textPrimary,
+    inkRgb: lt.textPrimaryRgb,
+    softInk: `rgba(${lt.textPrimaryRgb}, ${lt.isDark ? 0.7 : 0.45})`,
+  };
+}
 
 export interface SyncedFooterElements {
   wordmark: HTMLElement | null;
@@ -139,11 +166,15 @@ export function initMariMulaiMotion(
   let backdropRadial: CanvasGradient | null = null;
   let gridFade: CanvasGradient | null = null;
 
+  let THEME: MotionTheme = toMotionTheme(readLandingTheme());
+
   const lamp = document.createElement('canvas');
   lamp.width = 128;
   lamp.height = 128;
   const lg = lamp.getContext('2d');
-  if (lg) {
+  const rebuildLamp = () => {
+    if (!lg) return;
+    lg.clearRect(0, 0, 128, 128);
     (
       [
         [0.3, 0.3],
@@ -152,13 +183,14 @@ export function initMariMulaiMotion(
       ] as const
     ).forEach(([x, y]) => {
       const gr = lg.createRadialGradient(x * 128, y * 128, 0, x * 128, y * 128, 60);
-      gr.addColorStop(0, `rgba(${THEME.accentRgb}, 0.08)`);
+      gr.addColorStop(0, `rgba(${THEME.accentRgb}, ${THEME.isDark ? 0.08 : 0.1})`);
       gr.addColorStop(0.55, `rgba(${THEME.accentRgb}, 0.03)`);
       gr.addColorStop(1, `rgba(${THEME.accentRgb}, 0)`);
       lg.fillStyle = gr;
       lg.fillRect(0, 0, 128, 128);
     });
-  }
+  };
+  rebuildLamp();
 
   const wordWidthCache = new Map<string, number>();
 
@@ -257,7 +289,7 @@ export function initMariMulaiMotion(
       const r = (0.18 + rnd(n + 6) * 0.28) * U * (1 - q * 0.55);
 
       g.globalAlpha = (1 - q) * 0.58;
-      g.fillStyle = i % 3 === 0 ? THEME.softWhite : THEME.accent;
+      g.fillStyle = i % 3 === 0 ? THEME.softInk : THEME.accent;
       g.beginPath();
       g.arc(x, y, r, 0, Math.PI * 2);
       g.fill();
@@ -290,7 +322,7 @@ export function initMariMulaiMotion(
       const s = (0.28 + rnd(i + 3) * 0.42 + hitBoost) * U;
       g.fillStyle =
         i % 3 === 0
-          ? `rgba(255, 255, 255, ${(0.22 + rnd(i + 5) * 0.2).toFixed(3)})`
+          ? `rgba(${THEME.inkRgb}, ${(0.22 + rnd(i + 5) * 0.2).toFixed(3)})`
           : `rgba(${THEME.accentRgb}, ${(0.2 + rnd(i + 5) * 0.2).toFixed(3)})`;
       g.beginPath();
       g.arc(x, y, s / 2, 0, Math.PI * 2);
@@ -408,7 +440,7 @@ export function initMariMulaiMotion(
         H / 2 - s * 0.6 * outExpo(prog(t, 0.05, 0.35)),
         W,
         s * 1.2 * outExpo(prog(t, 0.05, 0.35)),
-        'rgba(5, 13, 23, 0.48)'
+        `rgba(${THEME.bgRgb}, ${THEME.isDark ? 0.5 : 0.65})`
       );
       dust(
         'MARI',
@@ -561,7 +593,7 @@ export function initMariMulaiMotion(
     const starCount = W < 640 ? 18 : 28;
     for (let i = 0; i < starCount; i++) {
       g.globalAlpha = 0.16 + 0.34 * Math.abs(Math.sin(t * 1.2 + i));
-      g.fillStyle = i % 2 === 0 ? THEME.softWhite : THEME.accent;
+      g.fillStyle = i % 2 === 0 ? THEME.softInk : THEME.accent;
       const s = (0.14 + rnd(i + 3) * 0.24) * U;
       g.fillRect(rnd(i + 1) * W, rnd(i + 2) * H, s, s);
     }
@@ -834,6 +866,17 @@ export function initMariMulaiMotion(
       syncSize();
     });
 
+  const unsubTheme = subscribeLandingTheme((nextTheme) => {
+    THEME = toMotionTheme(nextTheme);
+    rebuildLamp();
+    rebuildBackdropCaches();
+    if (still) {
+      render(5.6);
+    } else if (!frame && visible) {
+      render(0.45);
+    }
+  });
+
   if (still) {
     sectionRoot.classList.add('mm-paused');
     render(5.6);
@@ -843,6 +886,7 @@ export function initMariMulaiMotion(
 
   return function dispose() {
     disposed = true;
+    unsubTheme();
     stopLoop();
     window.cancelAnimationFrame(resizeRaf);
     ro.disconnect();
