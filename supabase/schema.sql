@@ -672,6 +672,8 @@ begin
 end;
 $$;
 
+drop function if exists public.get_community_activity_feed(integer);
+
 create or replace function public.get_community_activity_feed(p_limit integer default 12)
 returns table (
   id uuid,
@@ -684,7 +686,8 @@ returns table (
   duration_minutes integer,
   cards_mined integer,
   logged_date text,
-  created_at timestamptz
+  created_at timestamptz,
+  source_url text
 )
 language plpgsql
 stable
@@ -692,7 +695,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_limit integer := greatest(1, least(50, coalesce(p_limit, 12)));
+  v_limit integer := greatest(1, least(100, coalesce(p_limit, 12)));
 begin
   return query
   select
@@ -706,7 +709,12 @@ begin
     l.duration_minutes,
     l.cards_mined,
     l.logged_date::text as logged_date,
-    l.created_at
+    l.created_at,
+    coalesce(
+      substring(l.notes from '(\[thumb:https?://[^\]]+\])'),
+      substring(l.notes from '(https?://(?:(?:www|m|music)\.)?(?:youtube\.com|youtu\.be|open\.spotify\.com)/[^\s\])"'']+)'),
+      substring(l.notes from '(\[site:[a-z0-9._-]+\])')
+    ) as source_url
   from public.immersion_logs l
   join public.profiles p on p.id = l.user_id
   where p.is_public = true
@@ -715,11 +723,11 @@ begin
 end;
 $$;
 
-revoke execute on function public.get_public_profile_showcase(text) from public;
+revoke all on function public.get_public_profile_showcase(text) from public;
 grant execute on function public.get_public_profile_showcase(text) to anon, authenticated;
 
-revoke execute on function public.get_community_leaderboard(integer) from public;
+revoke all on function public.get_community_leaderboard(integer) from public;
 grant execute on function public.get_community_leaderboard(integer) to anon, authenticated;
 
-revoke execute on function public.get_community_activity_feed(integer) from public;
+revoke all on function public.get_community_activity_feed(integer) from public;
 grant execute on function public.get_community_activity_feed(integer) to anon, authenticated;

@@ -9,7 +9,12 @@ import {
   sanitizeSocialLinks,
   type ProfileSocialLink,
 } from './socialPlatforms';
-import { supabase } from './supabase';
+import {
+  isSupabaseConfigured,
+  SUPABASE_ANON_KEY,
+  SUPABASE_URL,
+  supabase,
+} from './supabase';
 import {
   getCategoryMeta,
   PRIMARY_CATEGORIES,
@@ -1906,18 +1911,67 @@ export function buildPublicShowcaseFromRpc(
   };
 }
 
-export async function fetchCommunityLeaderboard(
-  limit = 50
-): Promise<CommunityLearner[]> {
-  const { data, error } = await supabase.rpc('get_community_leaderboard', {
-    p_limit: limit,
-  });
+async function callPublicCommunityRpc<T>(
+  fnName: 'get_community_leaderboard' | 'get_community_activity_feed',
+  params: Record<string, unknown>
+): Promise<T[]> {
+  if (!isSupabaseConfigured) return [];
 
-  if (error || !Array.isArray(data)) {
+  const { data, error } = await supabase.rpc(fnName, params);
+  if (!error && Array.isArray(data)) {
+    return data as T[];
+  }
+
+  const errMsg = error?.message || '';
+  const isGatewayQuotaBlock =
+    /402|exceed_|payment required|restricted/i.test(errMsg);
+  if (error) {
+    console.warn(`[Philia Community] RPC ${fnName} gagal:`, errMsg || error);
+  }
+  if (isGatewayQuotaBlock) {
     return [];
   }
 
-  return (data as RpcPublicProfileShowcase[]).map((row) => {
+  // Fallback: retry once using clean anon key without any stale user JWT
+  try {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fnName}`, {
+      method: 'POST',
+      headers: {
+        apikey: SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(params),
+    });
+    if (!res.ok) {
+      const bodyText = await res.text().catch(() => '');
+      console.warn(
+        `[Philia Community] Anon fallback ${fnName} HTTP ${res.status}:`,
+        bodyText.slice(0, 240)
+      );
+      return [];
+    }
+    const json = (await res.json()) as unknown;
+    return Array.isArray(json) ? (json as T[]) : [];
+  } catch (fallbackErr) {
+    console.warn(
+      `[Philia Community] Anon fallback ${fnName} error:`,
+      fallbackErr
+    );
+    return [];
+  }
+}
+
+export async function fetchCommunityLeaderboard(
+  limit = 50
+): Promise<CommunityLearner[]> {
+  const rows = await callPublicCommunityRpc<RpcPublicProfileShowcase>(
+    'get_community_leaderboard',
+    { p_limit: limit }
+  );
+  if (rows.length === 0) return [];
+
+  return rows.map((row) => {
     const snapshot = buildPublicShowcaseFromRpc(row);
     const totalMinutes = Math.max(0, Number(row.total_minutes) || 0);
     return {
@@ -2016,13 +2070,11 @@ export async function fetchReadingLeaderboard(
 export async function fetchCommunityActivityFeed(
   limit = 12
 ): Promise<CommunityFeedItem[]> {
-  const { data, error } = await supabase.rpc('get_community_activity_feed', {
-    p_limit: Math.min(100, Math.max(limit * 6, 60)),
-  });
-
-  if (error || !Array.isArray(data)) {
-    return [];
-  }
+  const rows = await callPublicCommunityRpc<RpcCommunityFeedRow>(
+    'get_community_activity_feed',
+    { p_limit: Math.min(100, Math.max(limit * 6, 60)) }
+  );
+  if (rows.length === 0) return [];
 
   const NON_MEDIA_FILE_RE =
     /\.(pdf|apk|exe|msi|zip|rar|7z|tar|gz|doc|docx|xls|xlsx|ppt|pptx|iso|dmg|bin|csv)\s*$/i;
@@ -2066,7 +2118,15 @@ export async function fetchCommunityActivityFeed(
     return EN_SIGNAL_RE.test(clean);
   };
 
-  return (data as RpcCommunityFeedRow[])
+  return rows
+    .filter((row) => {
+      const cat = toPrimaryMediaCategory(row.category);
+      const displayTitle = toRomajiTitle(row.title);
+      return (
+        isRealImmersionItem(row.title, cat) ||
+        isRealImmersionItem(displayTitle, cat)
+      );
+    })
     .map((row) => {
       const cat = toPrimaryMediaCategory(row.category);
       const meta = getCategoryMeta(cat);
@@ -2096,7 +2156,6 @@ export async function fetchCommunityActivityFeed(
         timeAgo: formatRelativeTimeId(row.created_at || row.logged_date),
       };
     })
-    .filter((item) => isRealImmersionItem(item.title, item.category))
     .slice(0, limit);
 }
 
