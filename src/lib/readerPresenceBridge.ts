@@ -15,7 +15,8 @@ const DISCORD_PREFS_STORAGE_KEY = 'philia_discord_companion_prefs_v1';
 const COMPANION_PROTOCOL_VERSION = 1;
 const HEALTH_PROBE_TIMEOUT_MS = 700;
 const HEALTH_CACHE_TTL_MS = 5000;
-const LOCAL_DISCORD_HEARTBEAT_MS = 15000;
+const LOCAL_DISCORD_HEARTBEAT_MS = 20000;
+const MIN_HEARTBEAT_GAP_MS = 10000;
 const PAUSE_DEBOUNCE_MS = 5000;
 
 export type DiscordPresenceAppMode = 'reader' | 'tracker';
@@ -413,6 +414,9 @@ let activeViaExtension = false;
 let lastProbeAt = 0;
 let inflightProbe: Promise<DiscordPresenceRuntimeState> | null = null;
 let bridgeHeartbeatTimer: number | null = null;
+let heartbeatWorker: Worker | null = null;
+let heartbeatWorkerUrl: string | null = null;
+let lastPresenceSentAt = 0;
 let pauseDebounceTimer: number | null = null;
 let rawBookPayload: PhiliaReaderPresencePayload | null = null;
 let rawWatchPayload: PhiliaReaderPresencePayload | null = null;
@@ -730,6 +734,7 @@ async function companionRequest(
 async function sendPresencePayload(
   activity: LocalDiscordBridgeActivity
 ): Promise<void> {
+  lastPresenceSentAt = Date.now();
   const ok = await companionRequest('/v1/presence', 'POST', {
     protocol: COMPANION_PROTOCOL_VERSION,
     sessionId: tabSessionId,
@@ -783,7 +788,70 @@ function sendClearRequest(keepalive: boolean): void {
   emitState({ isSharing: false });
 }
 
+function sendHeartbeatTick(force = false): void {
+  if (!latestBridgeActivity || !currentPrefs.enabled) return;
+  if (!force && Date.now() - lastPresenceSentAt < MIN_HEARTBEAT_GAP_MS) return;
+  latestBridgeActivity.updatedAtUnix = Math.floor(Date.now() / 1000);
+  void sendPresencePayload(latestBridgeActivity);
+}
+
+function startHeartbeat(): void {
+  if (typeof window === 'undefined') return;
+  if (heartbeatWorker || bridgeHeartbeatTimer !== null) return;
+
+  try {
+    if (
+      typeof Worker !== 'undefined' &&
+      typeof Blob !== 'undefined' &&
+      typeof URL !== 'undefined' &&
+      typeof URL.createObjectURL === 'function'
+    ) {
+      const code = `const id=setInterval(()=>postMessage('tick'),${LOCAL_DISCORD_HEARTBEAT_MS});self.onmessage=e=>{if(e.data==='stop')clearInterval(id);};`;
+      const blob = new Blob([code], { type: 'text/javascript' });
+      const url = URL.createObjectURL(blob);
+      const worker = new Worker(url);
+      worker.onmessage = () => sendHeartbeatTick(false);
+      worker.onerror = () => {
+        stopHeartbeat();
+        if (bridgeHeartbeatTimer === null) {
+          bridgeHeartbeatTimer = window.setInterval(
+            () => sendHeartbeatTick(false),
+            LOCAL_DISCORD_HEARTBEAT_MS
+          );
+        }
+      };
+      heartbeatWorkerUrl = url;
+      heartbeatWorker = worker;
+      return;
+    }
+  } catch {
+    // Fall back to main-thread interval if Blob Worker is blocked by CSP
+  }
+
+  bridgeHeartbeatTimer = window.setInterval(
+    () => sendHeartbeatTick(false),
+    LOCAL_DISCORD_HEARTBEAT_MS
+  );
+}
+
 function stopHeartbeat(): void {
+  if (heartbeatWorker) {
+    try {
+      heartbeatWorker.postMessage('stop');
+      heartbeatWorker.terminate();
+    } catch {
+      // ignore worker teardown errors
+    }
+    heartbeatWorker = null;
+  }
+  if (heartbeatWorkerUrl) {
+    try {
+      URL.revokeObjectURL(heartbeatWorkerUrl);
+    } catch {
+      // ignore revoke errors
+    }
+    heartbeatWorkerUrl = null;
+  }
   if (bridgeHeartbeatTimer !== null) {
     window.clearInterval(bridgeHeartbeatTimer);
     bridgeHeartbeatTimer = null;
@@ -825,15 +893,7 @@ function pushCurrentEffectiveState(): void {
   if (!activity) return;
   latestBridgeActivity = activity;
   void sendPresencePayload(activity);
-
-  if (bridgeHeartbeatTimer === null) {
-    bridgeHeartbeatTimer = window.setInterval(() => {
-      if (latestBridgeActivity && currentPrefs.enabled) {
-        latestBridgeActivity.updatedAtUnix = Math.floor(Date.now() / 1000);
-        void sendPresencePayload(latestBridgeActivity);
-      }
-    }, LOCAL_DISCORD_HEARTBEAT_MS);
-  }
+  startHeartbeat();
 }
 
 export function saveDiscordPresencePrefs(
@@ -1103,6 +1163,26 @@ if (typeof window !== 'undefined') {
   };
   window.addEventListener('pagehide', handlePageExit);
   window.addEventListener('beforeunload', handlePageExit);
+  document.addEventListener('visibilitychange', () => {
+    if (!currentPrefs.enabled || !latestBridgeActivity) return;
+    if (document.visibilityState === 'visible') {
+      sendHeartbeatTick(true);
+    } else if (
+      document.visibilityState === 'hidden' &&
+      Date.now() - lastPresenceSentAt >= 5000
+    ) {
+      sendHeartbeatTick(true);
+    }
+  });
+  window.addEventListener('focus', () => {
+    if (
+      currentPrefs.enabled &&
+      latestBridgeActivity &&
+      Date.now() - lastPresenceSentAt >= 5000
+    ) {
+      sendHeartbeatTick(true);
+    }
+  });
   window.addEventListener('storage', (ev) => {
     if (ev.key === DISCORD_PREFS_STORAGE_KEY) {
       currentPrefs = loadDiscordPresencePrefs();

@@ -1,8 +1,8 @@
 {
   "package": "philia_tracker_addon",
   "name": "Philia Tracker",
-  "mod": 1798452500,
+  "mod": 1798453500,
   "min_point_version": 231000,
-  "human_version": "1.2.0",
-  "changelog": "Dukungan tipe aktivitas Discord Rich Presence (Watching/Listening/Playing/Competing via args.activity.type) serta metadata video & thumbnail YouTube real-time pada tab Video Immersion."
+  "human_version": "1.2.1",
+  "changelog": "Perpanjang stale TTL Discord Rich Presence menjadi 300 detik (5 menit) agar tahan background tab throttling Chrome, plus auto-reassert IPC aman jika Discord sempat terputus."
 }

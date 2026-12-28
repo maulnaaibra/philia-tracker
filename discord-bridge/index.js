@@ -57,10 +57,10 @@ function isModeLogoUrl(url) {
 }
 
 const PROTOCOL_VERSION = 1;
-const COMPANION_VERSION = '1.0.2';
+const COMPANION_VERSION = '1.0.3';
 const RPC_RETRY_MS = 15000;
-const STALE_ACTIVITY_MS = 45000;
-const WATCHDOG_INTERVAL_MS = 10000;
+const STALE_ACTIVITY_MS = 300000;
+const WATCHDOG_INTERVAL_MS = 15000;
 const MAX_BODY_BYTES = 32 * 1024;
 
 let activePort = CANDIDATE_PORTS[0];
@@ -231,6 +231,11 @@ function buildHealthPayload() {
           smallImage: lastSnapshot.coverUrl ? lastSnapshot.smallImageKey : logoUrlForMode(lastSnapshot.appMode),
           smallText: lastSnapshot.smallText,
           updatedAtUnix: Math.floor(lastHeartbeatAt / 1000),
+          staleTtlSeconds: Math.round(STALE_ACTIVITY_MS / 1000),
+          heartbeatAgeSeconds:
+            lastHeartbeatAt > 0
+              ? Math.floor(Math.max(0, Date.now() - lastHeartbeatAt) / 1000)
+              : null,
         }
       : {
           active: false,
@@ -248,6 +253,8 @@ function buildHealthPayload() {
           smallImage: null,
           smallText: null,
           updatedAtUnix: null,
+          staleTtlSeconds: Math.round(STALE_ACTIVITY_MS / 1000),
+          heartbeatAgeSeconds: null,
         },
   };
 }
@@ -691,6 +698,8 @@ const watchdogTimer = setInterval(() => {
     lastActivity = null;
     lastHeartbeatAt = 0;
     void clearDiscordActivity();
+  } else if (lastActivity && lastSnapshot && !discordReady && !rpcConnecting) {
+    void applyDiscordActivity(lastActivity, clientIdForMode(lastSnapshot.appMode));
   }
 }, WATCHDOG_INTERVAL_MS);
 watchdogTimer.unref?.();

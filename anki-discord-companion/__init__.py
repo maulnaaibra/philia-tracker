@@ -24,7 +24,7 @@ from urllib.parse import unquote, urlparse
 
 APP_ID = "philia-companion"
 PROTOCOL_VERSION = 1
-ADDON_VERSION = "1.0.2"
+ADDON_VERSION = "1.0.3"
 TRACKER_CLIENT_ID = "1577000048607105204"
 READER_CLIENT_ID = "1586982843488141324"
 TRACKER_LOGO_URL = "https://philiatracker.my.id/philia-tracker-logo.png"
@@ -70,8 +70,8 @@ def _resolve_cover_and_small(
 
 BIND_HOST = "127.0.0.1"
 CANDIDATE_PORTS = (8766, 8767, 8768, 8769, 8770)
-WATCHDOG_INTERVAL_SEC = 10.0
-STALE_ACTIVITY_SEC = 45.0
+WATCHDOG_INTERVAL_SEC = 15.0
+STALE_ACTIVITY_SEC = 300.0
 MAX_BODY_BYTES = 32 * 1024
 
 EXACT_ALLOWED_ORIGINS = {
@@ -507,6 +507,8 @@ class PresenceState:
                     "largeText": None,
                     "smallImage": None,
                     "smallText": None,
+                    "staleTtlSeconds": int(STALE_ACTIVITY_SEC),
+                    "heartbeatAgeSeconds": None,
                 }
             app_mode = (
                 "tracker" if self._current_raw.get("appMode") == "tracker" else "reader"
@@ -544,6 +546,10 @@ class PresenceState:
                 "smallImage": small_url if cover_url else _logo_url_for_mode(app_mode),
                 "smallText": small_text,
                 "updatedAtUnix": int(self._last_heartbeat),
+                "staleTtlSeconds": int(STALE_ACTIVITY_SEC),
+                "heartbeatAgeSeconds": int(max(0, time.time() - self._last_heartbeat))
+                if self._last_heartbeat > 0
+                else None,
             }
 
     def health_payload(self, force_probe: bool = False) -> Dict[str, Any]:
@@ -671,6 +677,8 @@ class PresenceState:
 
     def clear_if_stale(self) -> None:
         stale = False
+        reassert_target: Optional[str] = None
+        reassert_act: Optional[Dict[str, Any]] = None
         with self._lock:
             if (
                 self._current_raw is not None
@@ -682,8 +690,19 @@ class PresenceState:
                 self._current_raw = None
                 self._last_heartbeat = 0.0
                 stale = True
+            elif (
+                self._current_raw is not None
+                and not self._switching
+                and not self._ipc.is_connected()
+            ):
+                reassert_target = _client_id_for_mode(
+                    self._current_raw.get("appMode", "reader")
+                )
+                reassert_act = self._to_discord_activity(self._current_raw)
         if stale:
             self._ipc.set_activity(None)
+        elif reassert_target and reassert_act is not None:
+            self._ipc.switch_and_set_activity(reassert_target, reassert_act)
 
 
 def _make_handler(state: PresenceState):

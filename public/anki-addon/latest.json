@@ -1,7 +1,7 @@
 {
-  "version": "1.2.0",
-  "sha256": "d30fc8aa2a059fb75cc2e6c9de0a3def846fa3ce89dda7391a2571f8b5102a4e",
+  "version": "1.2.1",
+  "sha256": "1d382ac098ff3b0adc83b71b68bd1797a44b1782314787d92e8f3b207242352f",
   "download_url": "https://philiatracker.my.id/anki-addon/philia-tracker.ankiaddon",
-  "changelog": "Dukungan tipe aktivitas Discord Rich Presence (Watching/Listening/Playing/Competing via args.activity.type) serta metadata video & thumbnail YouTube real-time pada tab Video Immersion.",
-  "updated_at": "2026-12-28T09:58:24.754Z"
+  "changelog": "Perpanjang stale TTL Discord Rich Presence menjadi 300 detik (5 menit) agar tahan background tab throttling Chrome, plus auto-reassert IPC aman jika Discord sempat terputus.",
+  "updated_at": "2026-12-28T10:05:27.113Z"
 }

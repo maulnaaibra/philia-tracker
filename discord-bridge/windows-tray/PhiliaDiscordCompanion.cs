@@ -16,8 +16,8 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("Philia Reader Discord Companion")]
 [assembly: AssemblyDescription("Local tray bridge for Philia Reader Discord Rich Presence (no user token).")]
 [assembly: AssemblyProduct("Philia Tracker")]
-[assembly: AssemblyVersion("1.0.2.0")]
-[assembly: AssemblyFileVersion("1.0.2.0")]
+[assembly: AssemblyVersion("1.0.3.0")]
+[assembly: AssemblyFileVersion("1.0.3.0")]
 
 namespace PhiliaDiscordCompanion
 {
@@ -25,7 +25,7 @@ namespace PhiliaDiscordCompanion
     {
         public const string AppId = "philia-companion";
         public const int ProtocolVersion = 1;
-        public const string Version = "1.0.2";
+        public const string Version = "1.0.3";
         public const string TrackerClientId = "1577000048607105204";
         public const string ReaderClientId = "1586982843488141324";
         public const string TrackerLogoUrl = "https://philiatracker.my.id/philia-tracker-logo.png";
@@ -41,7 +41,7 @@ namespace PhiliaDiscordCompanion
         public const string PhiliaUrl = "https://philiatracker.my.id/dashboard?tab=library";
         public const string RunRegistryPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
         public const string RunRegistryName = "PhiliaDiscordCompanion";
-        public const int StaleActivitySeconds = 45;
+        public const int StaleActivitySeconds = 300;
         public const int MaxBodyBytes = 32 * 1024;
         public static readonly int[] CandidatePorts = new[] { 8766, 8767, 8768, 8769, 8770 };
     }
@@ -506,6 +506,12 @@ namespace PhiliaDiscordCompanion
             bool switching;
             lock (_lock) { switching = _switching; }
             string fallbackLogo = snap != null ? Constants.LogoUrlForMode(snap.AppMode) : null;
+            int? heartbeatAgeSec = null;
+            lock (_lock)
+            {
+                if (_lastHeartbeatUtc != DateTime.MinValue)
+                    heartbeatAgeSec = (int)Math.Max(0, (DateTime.UtcNow - _lastHeartbeatUtc).TotalSeconds);
+            }
             var presenceDict = new Dictionary<string, object>
             {
                 { "active", snap != null && snap.Active },
@@ -523,7 +529,9 @@ namespace PhiliaDiscordCompanion
                 { "largeText", snap != null ? (object)snap.LargeText : null },
                 { "smallImage", snap != null ? (object)(!string.IsNullOrEmpty(snap.CoverUrl) ? (snap.SmallImage ?? fallbackLogo) : fallbackLogo) : null },
                 { "smallText", snap != null ? (object)snap.SmallText : null },
-                { "updatedAtUnix", snap != null ? (object)snap.UpdatedAtUnix : null }
+                { "updatedAtUnix", snap != null ? (object)snap.UpdatedAtUnix : null },
+                { "staleTtlSeconds", Constants.StaleActivitySeconds },
+                { "heartbeatAgeSeconds", heartbeatAgeSec.HasValue ? (object)heartbeatAgeSec.Value : null }
             };
             return new Dictionary<string, object>
             {
@@ -729,6 +737,7 @@ namespace PhiliaDiscordCompanion
         public void TickWatchdog()
         {
             bool stale = false;
+            PresenceSnapshot reassertSnap = null;
             lock (_lock)
             {
                 if (_current != null && _lastHeartbeatUtc != DateTime.MinValue &&
@@ -739,10 +748,18 @@ namespace PhiliaDiscordCompanion
                     _lastHeartbeatUtc = DateTime.MinValue;
                     stale = true;
                 }
+                else if (_current != null && !_switching && !_ipc.IsConnected)
+                {
+                    reassertSnap = GetSnapshot();
+                }
             }
             if (stale)
             {
                 _ipc.SetActivity(null);
+            }
+            else if (reassertSnap != null)
+            {
+                _ipc.SwitchAndSetActivity(reassertSnap.TargetClientId, BuildDiscordActivity(reassertSnap));
             }
             else
             {
