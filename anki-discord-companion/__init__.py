@@ -25,8 +25,11 @@ from urllib.parse import unquote, urlparse
 APP_ID = "philia-companion"
 PROTOCOL_VERSION = 1
 ADDON_VERSION = "1.0.0"
-DISCORD_CLIENT_ID = "1586982843488141324"
+TRACKER_CLIENT_ID = "1577000048607105204"
+READER_CLIENT_ID = "1586982843488141324"
 DEFAULT_LOGO_URL = "https://philiatracker.my.id/philia-reader-logo.png"
+MODE_SWITCH_DEBOUNCE_SEC = 1.5
+CLIENT_SWITCH_COOLDOWN_SEC = 0.5
 
 BIND_HOST = "127.0.0.1"
 CANDIDATE_PORTS = (8766, 8767, 8768, 8769, 8770)
@@ -125,6 +128,7 @@ class DiscordIpcClient:
 
     def __init__(self, client_id: str) -> None:
         self._client_id = client_id
+        self._active_client_id: Optional[str] = None
         self._lock = threading.RLock()
         self._pipe: Any = None
         self._sock: Optional[socket.socket] = None
@@ -134,7 +138,19 @@ class DiscordIpcClient:
 
     def status(self) -> Dict[str, Any]:
         with self._lock:
-            return {"state": self._state, "lastError": self._last_error}
+            return {
+                "state": self._state,
+                "activeClientId": self._active_client_id,
+                "lastError": self._last_error,
+            }
+
+    def active_client_id(self) -> Optional[str]:
+        with self._lock:
+            return self._active_client_id
+
+    def is_connected(self) -> bool:
+        with self._lock:
+            return self._is_connected()
 
     def _is_connected(self) -> bool:
         return self._pipe is not None or self._sock is not None
@@ -152,6 +168,7 @@ class DiscordIpcClient:
             except Exception:
                 pass
             self._sock = None
+        self._active_client_id = None
 
     def close(self) -> None:
         with self._lock:
@@ -221,6 +238,7 @@ class DiscordIpcClient:
                         )
                         return False
                     self._state = "ready"
+                    self._active_client_id = self._client_id
                     self._last_error = None
                     return True
                 except Exception as exc:
@@ -255,6 +273,7 @@ class DiscordIpcClient:
                     )
                     return False
                 self._state = "ready"
+                self._active_client_id = self._client_id
                 self._last_error = None
                 return True
             except Exception as exc:
@@ -274,36 +293,74 @@ class DiscordIpcClient:
             self._last_connect_attempt = now
             return self._try_connect_unlocked()
 
+    def _set_activity_unlocked(self, activity: Optional[Dict[str, Any]]) -> bool:
+        payload = {
+            "cmd": "SET_ACTIVITY",
+            "args": {
+                "pid": os.getpid(),
+                "activity": activity,
+            },
+            "nonce": str(uuid.uuid4()),
+        }
+        try:
+            self._send_packet_unlocked(OP_FRAME, payload)
+            op, resp = self._read_packet_unlocked()
+            if op == OP_FRAME and resp.get("evt") == "ERROR":
+                self._state = "rpc_error"
+                self._last_error = str(
+                    (resp.get("data") or {}).get("message")
+                    or "Discord rejected activity update"
+                )
+                return False
+            self._state = "ready"
+            self._last_error = None
+            return True
+        except Exception as exc:
+            self._close_unlocked()
+            self._state = "discord_not_running"
+            self._last_error = str(exc)
+            return False
+
     def set_activity(self, activity: Optional[Dict[str, Any]]) -> bool:
         with self._lock:
             if not self._is_connected() and not self.ensure_connected(force=True):
                 return False
-            payload = {
-                "cmd": "SET_ACTIVITY",
-                "args": {
-                    "pid": os.getpid(),
-                    "activity": activity,
-                },
-                "nonce": str(uuid.uuid4()),
-            }
-            try:
-                self._send_packet_unlocked(OP_FRAME, payload)
-                op, resp = self._read_packet_unlocked()
-                if op == OP_FRAME and resp.get("evt") == "ERROR":
-                    self._state = "rpc_error"
-                    self._last_error = str(
-                        (resp.get("data") or {}).get("message")
-                        or "Discord rejected activity update"
-                    )
-                    return False
-                self._state = "ready"
-                self._last_error = None
-                return True
-            except Exception as exc:
+            return self._set_activity_unlocked(activity)
+
+    def switch_and_set_activity(
+        self, target_client_id: str, activity: Optional[Dict[str, Any]]
+    ) -> bool:
+        with self._lock:
+            if self._is_connected() and self._active_client_id != target_client_id:
+                try:
+                    self._set_activity_unlocked(None)
+                except Exception:
+                    pass
                 self._close_unlocked()
-                self._state = "discord_not_running"
-                self._last_error = str(exc)
-                return False
+                time.sleep(CLIENT_SWITCH_COOLDOWN_SEC)
+                self._client_id = target_client_id
+                self._last_connect_attempt = time.time()
+                if not self._try_connect_unlocked():
+                    return False
+            elif not self._is_connected():
+                self._client_id = target_client_id
+                self._last_connect_attempt = time.time()
+                if not self._try_connect_unlocked():
+                    return False
+            return self._set_activity_unlocked(activity)
+
+
+def _normalize_app_mode(body: Dict[str, Any], raw_activity: Dict[str, Any]) -> str:
+    mode = body.get("appMode")
+    if not isinstance(mode, str) or not mode.strip():
+        mode = raw_activity.get("appMode")
+    if isinstance(mode, str) and mode.strip().lower() == "tracker":
+        return "tracker"
+    return "reader"
+
+
+def _client_id_for_mode(app_mode: str) -> str:
+    return TRACKER_CLIENT_ID if app_mode == "tracker" else READER_CLIENT_ID
 
 
 class PresenceState:
@@ -313,21 +370,41 @@ class PresenceState:
         self._session_id: Optional[str] = None
         self._current_raw: Optional[Dict[str, Any]] = None
         self._last_heartbeat = 0.0
+        self._switch_timer: Optional[threading.Timer] = None
+        self._switch_gen = 0
+        self._switching = False
         self.port = CANDIDATE_PORTS[0]
 
+    def _cancel_switch_timer_unlocked(self) -> None:
+        if self._switch_timer is not None:
+            try:
+                self._switch_timer.cancel()
+            except Exception:
+                pass
+            self._switch_timer = None
+        self._switch_gen += 1
+        self._switching = False
+
     def _to_discord_activity(self, raw: Dict[str, Any]) -> Dict[str, Any]:
-        details = _clamp_text(raw.get("details") or raw.get("title"), "Philia Reader")
+        app_mode = "tracker" if raw.get("appMode") == "tracker" else "reader"
+        brand_label = "Philia Tracker" if app_mode == "tracker" else "Philia Reader"
+        details = _clamp_text(raw.get("details") or raw.get("title"), brand_label)
         paused = bool(raw.get("paused") or raw.get("trackerPaused"))
-        state = _clamp_text(raw.get("state"), "Paused" if paused else "Reading")
+        default_state = (
+            "Tracking Immersion"
+            if app_mode == "tracker"
+            else ("Paused" if paused else "Reading")
+        )
+        state = _clamp_text(raw.get("state"), default_state)
         cover_url = _sanitize_cover_url(raw.get("coverUrl"))
 
         assets: Dict[str, str] = {
             "large_image": cover_url or DEFAULT_LOGO_URL,
-            "large_text": details if cover_url else "Philia Reader",
+            "large_text": details if cover_url else brand_label,
         }
         if cover_url:
             assets["small_image"] = DEFAULT_LOGO_URL
-            assets["small_text"] = "Philia Reader"
+            assets["small_text"] = brand_label
 
         act: Dict[str, Any] = {
             "details": details,
@@ -342,14 +419,50 @@ class PresenceState:
                 act["timestamps"] = {"start": start_ts}
         return act
 
+    def _run_debounced_switch(self, gen: int) -> None:
+        with self._lock:
+            if gen != self._switch_gen:
+                return
+            self._switch_timer = None
+            raw = dict(self._current_raw) if self._current_raw else None
+            if not raw:
+                self._switching = False
+                return
+            target_client_id = _client_id_for_mode(raw.get("appMode", "reader"))
+            discord_act = self._to_discord_activity(raw)
+        ok = False
+        try:
+            ok = self._ipc.switch_and_set_activity(target_client_id, discord_act)
+        finally:
+            with self._lock:
+                if gen == self._switch_gen:
+                    self._switching = False
+        _ = ok
+
     def snapshot(self) -> Dict[str, Any]:
         with self._lock:
             if not self._current_raw:
-                return {"active": False, "sessionId": None, "title": None, "state": None, "coverUrl": None, "largeImage": None}
+                return {
+                    "active": False,
+                    "sessionId": None,
+                    "appMode": None,
+                    "targetClientId": None,
+                    "switching": self._switching,
+                    "title": None,
+                    "state": None,
+                    "coverUrl": None,
+                    "largeImage": None,
+                }
+            app_mode = (
+                "tracker" if self._current_raw.get("appMode") == "tracker" else "reader"
+            )
             cover_url = _sanitize_cover_url(self._current_raw.get("coverUrl"))
             return {
                 "active": True,
                 "sessionId": self._session_id,
+                "appMode": app_mode,
+                "targetClientId": _client_id_for_mode(app_mode),
+                "switching": self._switching,
                 "title": self._current_raw.get("title")
                 or self._current_raw.get("details"),
                 "state": self._current_raw.get("state"),
@@ -377,19 +490,26 @@ class PresenceState:
         if body.get("enabled") is False:
             self.clear()
             return
+        app_mode = _normalize_app_mode(body, raw_activity)
+        brand_label = "Philia Tracker" if app_mode == "tracker" else "Philia Reader"
+        target_client_id = _client_id_for_mode(app_mode)
         session_id = body.get("sessionId")
         normalized = {
+            "appMode": app_mode,
             "title": _clamp_text(
                 raw_activity.get("title")
                 or raw_activity.get("bookTitle")
                 or raw_activity.get("details"),
-                "Philia Reader",
+                brand_label,
             ),
             "details": _clamp_text(
                 raw_activity.get("details") or raw_activity.get("title"),
-                "Philia Reader",
+                brand_label,
             ),
-            "state": _clamp_text(raw_activity.get("state"), "Reading"),
+            "state": _clamp_text(
+                raw_activity.get("state"),
+                "Tracking Immersion" if app_mode == "tracker" else "Reading",
+            ),
             "coverUrl": _sanitize_cover_url(raw_activity.get("coverUrl")),
             "paused": bool(
                 raw_activity.get("paused") or raw_activity.get("trackerPaused")
@@ -400,11 +520,33 @@ class PresenceState:
             ),
         }
         discord_act = self._to_discord_activity(normalized)
+        should_debounce = False
+        gen = 0
         with self._lock:
             self._session_id = str(session_id) if session_id else self._session_id
             self._current_raw = normalized
             self._last_heartbeat = time.time()
-        self._ipc.set_activity(discord_act)
+            active_cid = self._ipc.active_client_id()
+            if (
+                self._ipc.is_connected()
+                and active_cid is not None
+                and active_cid != target_client_id
+            ):
+                self._cancel_switch_timer_unlocked()
+                gen = self._switch_gen
+                self._switching = True
+                timer = threading.Timer(
+                    MODE_SWITCH_DEBOUNCE_SEC, self._run_debounced_switch, args=(gen,)
+                )
+                timer.daemon = True
+                self._switch_timer = timer
+                should_debounce = True
+            else:
+                self._cancel_switch_timer_unlocked()
+        if should_debounce:
+            timer.start()
+        else:
+            self._ipc.switch_and_set_activity(target_client_id, discord_act)
 
     def reset_timer(self, body: Dict[str, Any]) -> None:
         now_sec = _normalize_timestamp_sec(body.get("updatedAtUnix")) or int(time.time())
@@ -413,13 +555,19 @@ class PresenceState:
                 return
             self._current_raw["startTimestamp"] = now_sec
             self._last_heartbeat = time.time()
+            target_client_id = _client_id_for_mode(
+                self._current_raw.get("appMode", "reader")
+            )
             discord_act = self._to_discord_activity(self._current_raw)
-        self._ipc.set_activity(discord_act)
+            if self._switching:
+                return
+        self._ipc.switch_and_set_activity(target_client_id, discord_act)
 
     def clear(self, session_id: Optional[str] = None) -> None:
         with self._lock:
             if session_id and self._session_id and session_id != self._session_id:
                 return
+            self._cancel_switch_timer_unlocked()
             self._session_id = None
             self._current_raw = None
             self._last_heartbeat = 0.0
@@ -433,6 +581,7 @@ class PresenceState:
                 and self._last_heartbeat > 0
                 and (time.time() - self._last_heartbeat) > STALE_ACTIVITY_SEC
             ):
+                self._cancel_switch_timer_unlocked()
                 self._session_id = None
                 self._current_raw = None
                 self._last_heartbeat = 0.0
@@ -555,7 +704,7 @@ def _make_handler(state: PresenceState):
 
 class _CompanionRuntime:
     def __init__(self) -> None:
-        self.ipc = DiscordIpcClient(DISCORD_CLIENT_ID)
+        self.ipc = DiscordIpcClient(TRACKER_CLIENT_ID)
         self.state = PresenceState(self.ipc)
         self.server: Optional[ThreadingHTTPServer] = None
         self._stop_event = threading.Event()

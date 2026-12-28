@@ -3,9 +3,16 @@ import http from 'node:http';
 import { WebSocketServer } from 'ws';
 import { Client } from '@xhayper/discord-rpc';
 
-const CLIENT_ID = (
-  process.env.DISCORD_CLIENT_ID || '1586982843488141324'
+const TRACKER_CLIENT_ID = (
+  process.env.DISCORD_TRACKER_CLIENT_ID || '1577000048607105204'
 ).trim();
+const READER_CLIENT_ID = (
+  process.env.DISCORD_READER_CLIENT_ID ||
+  process.env.DISCORD_CLIENT_ID ||
+  '1586982843488141324'
+).trim();
+const MODE_SWITCH_DEBOUNCE_MS = 1500;
+const CLIENT_SWITCH_COOLDOWN_MS = 500;
 const BRIDGE_HOST = (process.env.BRIDGE_HOST || '127.0.0.1').trim();
 const INITIAL_PORT = Number(process.env.BRIDGE_PORT || 8766);
 const CANDIDATE_PORTS = Array.from(
@@ -132,15 +139,23 @@ function readJsonBody(req) {
 }
 
 let rpc = null;
+let activeClientId = null;
+let targetClientId = TRACKER_CLIENT_ID;
 let discordReady = false;
 let rpcConnecting = false;
 let rpcRetryTimer = null;
+let modeSwitchTimer = null;
+let rpcQueue = Promise.resolve();
 let lastRpcError = null;
 let lastSessionId = null;
 let lastSnapshot = null;
 let lastActivity = null;
 let lastHeartbeatAt = 0;
 let shuttingDown = false;
+
+function clientIdForMode(appMode) {
+  return appMode === 'tracker' ? TRACKER_CLIENT_ID : READER_CLIENT_ID;
+}
 
 function buildHealthPayload() {
   return {
@@ -162,23 +177,32 @@ function buildHealthPayload() {
         : lastRpcError
           ? 'rpc_error'
           : 'discord_not_running',
+      activeClientId,
       lastError: lastRpcError,
     },
     presence: lastSnapshot
       ? {
           active: true,
           sessionId: lastSessionId,
+          appMode: lastSnapshot.appMode,
+          targetClientId: clientIdForMode(lastSnapshot.appMode),
           title: lastSnapshot.title,
           state: lastSnapshot.state,
           paused: lastSnapshot.paused,
+          coverUrl: lastSnapshot.coverUrl,
+          largeImage: lastSnapshot.coverUrl || lastSnapshot.largeImageKey,
           updatedAtUnix: Math.floor(lastHeartbeatAt / 1000),
         }
       : {
           active: false,
           sessionId: null,
+          appMode: null,
+          targetClientId: null,
           title: null,
           state: null,
           paused: false,
+          coverUrl: null,
+          largeImage: null,
           updatedAtUnix: null,
         },
   };
@@ -210,36 +234,108 @@ async function clearDiscordActivity() {
   }
 }
 
-async function applyDiscordActivity(activity) {
-  if (!discordReady || !rpc?.user) return;
-  try {
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function enqueueRpc(fn) {
+  const next = rpcQueue.then(fn, fn);
+  rpcQueue = next.catch(() => {});
+  return next;
+}
+
+async function applyDiscordActivity(activity, desiredClientId = targetClientId) {
+  return enqueueRpc(async () => {
+    if (shuttingDown) return;
     if (!activity) {
-      await rpc.user.clearActivity();
+      if (discordReady && rpc?.user) {
+        try {
+          await rpc.user.clearActivity();
+        } catch (err) {
+          lastRpcError = err?.message || String(err);
+        }
+      }
       return;
     }
-    await rpc.user.setActivity(activity);
-    lastRpcError = null;
-  } catch (err) {
-    lastRpcError = err?.message || String(err);
-    console.warn('[Philia Bridge] Gagal update activity:', lastRpcError);
+
+    targetClientId = desiredClientId || targetClientId;
+    if (activeClientId && activeClientId !== targetClientId) {
+      if (discordReady && rpc?.user) {
+        try {
+          await rpc.user.clearActivity();
+        } catch {
+          // ignore clear errors while switching apps
+        }
+      }
+      const stale = rpc;
+      rpc = null;
+      discordReady = false;
+      activeClientId = null;
+      if (stale) {
+        try {
+          stale.removeAllListeners?.();
+          await stale.destroy();
+        } catch {
+          // ignore destroy errors
+        }
+      }
+      await sleep(CLIENT_SWITCH_COOLDOWN_MS);
+      await connectDiscordRpc(targetClientId);
+      return;
+    }
+
+    if (!discordReady || !rpc?.user) {
+      await connectDiscordRpc(targetClientId);
+      return;
+    }
+
+    try {
+      await rpc.user.setActivity(activity);
+      lastRpcError = null;
+    } catch (err) {
+      lastRpcError = err?.message || String(err);
+      console.warn('[Philia Bridge] Gagal update activity:', lastRpcError);
+    }
+  });
+}
+
+function schedulePresenceSync(activity, desiredClientId) {
+  if (activeClientId && desiredClientId && activeClientId !== desiredClientId) {
+    if (modeSwitchTimer) clearTimeout(modeSwitchTimer);
+    modeSwitchTimer = setTimeout(() => {
+      modeSwitchTimer = null;
+      if (lastActivity && lastSnapshot) {
+        void applyDiscordActivity(lastActivity, clientIdForMode(lastSnapshot.appMode));
+      }
+    }, MODE_SWITCH_DEBOUNCE_MS);
+    return;
   }
+  if (modeSwitchTimer) {
+    clearTimeout(modeSwitchTimer);
+    modeSwitchTimer = null;
+  }
+  void applyDiscordActivity(activity, desiredClientId);
 }
 
 function scheduleRpcReconnect() {
   if (shuttingDown || rpcRetryTimer) return;
   rpcRetryTimer = setTimeout(() => {
     rpcRetryTimer = null;
-    void connectDiscordRpc();
+    void connectDiscordRpc(targetClientId);
   }, RPC_RETRY_MS);
 }
 
-async function connectDiscordRpc() {
-  if (shuttingDown || rpcConnecting || discordReady) return;
+async function connectDiscordRpc(clientId = targetClientId) {
+  if (shuttingDown || rpcConnecting) return;
+  if (discordReady && activeClientId === clientId) return;
   rpcConnecting = true;
+  targetClientId = clientId;
 
   if (rpc) {
     const stale = rpc;
     rpc = null;
+    activeClientId = null;
+    discordReady = false;
     try {
       stale.removeAllListeners?.();
       await stale.destroy();
@@ -248,26 +344,30 @@ async function connectDiscordRpc() {
     }
   }
 
-  const client = new Client({ clientId: CLIENT_ID });
+  const client = new Client({ clientId });
   rpc = client;
 
   client.on('ready', () => {
     if (rpc !== client) return;
     discordReady = true;
+    activeClientId = clientId;
     rpcConnecting = false;
     lastRpcError = null;
     console.log(
-      `[Philia Bridge] Terhubung ke Discord RPC sebagai ${client.user?.username || 'user'}.`
+      `[Philia Bridge] Terhubung ke Discord RPC (${clientId}) sebagai ${client.user?.username || 'user'}.`
     );
     broadcastStatus();
-    if (lastActivity) {
-      void applyDiscordActivity(lastActivity);
+    if (lastActivity && clientIdForMode(lastSnapshot?.appMode) === clientId) {
+      void client.user?.setActivity(lastActivity).catch((err) => {
+        lastRpcError = err?.message || String(err);
+      });
     }
   });
 
   client.on('disconnected', () => {
     if (rpc !== client) return;
     discordReady = false;
+    activeClientId = null;
     rpcConnecting = false;
     console.log(
       '[Philia Bridge] Koneksi Discord terputus. Mencoba ulang dalam 15 detik...'
@@ -281,6 +381,7 @@ async function connectDiscordRpc() {
   } catch {
     if (rpc === client) {
       discordReady = false;
+      activeClientId = null;
       rpcConnecting = false;
       lastRpcError = null;
       console.log(
@@ -297,16 +398,30 @@ function buildNormalizedPresence(body) {
     body && typeof body.activity === 'object' && body.activity !== null
       ? body.activity
       : body || {};
+  const rawMode =
+    typeof body?.appMode === 'string' && body.appMode.trim()
+      ? body.appMode
+      : raw.appMode;
+  const appMode =
+    typeof rawMode === 'string' && rawMode.trim().toLowerCase() === 'tracker'
+      ? 'tracker'
+      : 'reader';
+  const brand = appMode === 'tracker' ? 'Philia Tracker' : 'Philia Reader';
   const paused = Boolean(raw.paused || raw.trackerPaused);
-  const title = sanitizeText(raw.title || raw.bookTitle || raw.details, 'Philia Reader', 128);
-  const details = sanitizeText(raw.details || title, 'Philia Reader', 128);
-  const state = sanitizeText(raw.state, paused ? 'Paused' : 'Reading', 128);
+  const title = sanitizeText(raw.title || raw.bookTitle || raw.details, brand, 128);
+  const details = sanitizeText(raw.details || title, brand, 128);
+  const state = sanitizeText(
+    raw.state,
+    appMode === 'tracker' ? 'Tracking Immersion' : paused ? 'Paused' : 'Reading',
+    128
+  );
   const coverUrl = sanitizePublicUrl(raw.coverUrl);
   const largeImageKey = sanitizeText(raw.largeImageKey, DEFAULT_ASSET_KEY, 256);
   const smallImageKey = sanitizeText(raw.smallImageKey, DEFAULT_ASSET_KEY, 256);
   const startMs = normalizeUnixMs(raw.startTimestamp ?? raw.timerStartedAtUnix);
 
   const snapshot = {
+    appMode,
     title,
     details,
     state,
@@ -321,12 +436,12 @@ function buildNormalizedPresence(body) {
     details,
     state,
     largeImageKey: coverUrl || largeImageKey,
-    largeImageText: coverUrl ? details : 'Philia Reader',
+    largeImageText: coverUrl ? details : brand,
   };
 
   if (coverUrl) {
     activity.smallImageKey = smallImageKey;
-    activity.smallImageText = 'Philia Reader';
+    activity.smallImageText = brand;
   }
 
   if (!paused && startMs) {
@@ -340,11 +455,15 @@ function clearPresenceForSession(sessionId) {
   if (sessionId && lastSessionId && sessionId !== lastSessionId) {
     return;
   }
+  if (modeSwitchTimer) {
+    clearTimeout(modeSwitchTimer);
+    modeSwitchTimer = null;
+  }
   lastSessionId = null;
   lastSnapshot = null;
   lastActivity = null;
   lastHeartbeatAt = 0;
-  void clearDiscordActivity();
+  void applyDiscordActivity(null);
 }
 
 const server = http.createServer(async (req, res) => {
@@ -414,7 +533,7 @@ const server = http.createServer(async (req, res) => {
         lastSnapshot = snapshot;
         lastActivity = activity;
         lastHeartbeatAt = Date.now();
-        void applyDiscordActivity(lastActivity);
+        schedulePresenceSync(lastActivity, clientIdForMode(snapshot.appMode));
       }
       sendJson(req, res, 200, buildHealthPayload());
       return;
@@ -428,7 +547,7 @@ const server = http.createServer(async (req, res) => {
           lastActivity.startTimestamp = new Date(nextMs);
         }
         lastHeartbeatAt = Date.now();
-        void applyDiscordActivity(lastActivity);
+        schedulePresenceSync(lastActivity, clientIdForMode(snapshot.appMode));
       }
       sendJson(req, res, 200, buildHealthPayload());
       return;

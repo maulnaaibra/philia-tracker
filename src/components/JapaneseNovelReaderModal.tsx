@@ -1630,6 +1630,7 @@ export const JapaneseNovelReaderModal: React.FC<
     );
     publishReaderPresence({
       active: true,
+      appMode: 'reader',
       title: (book.title || target.title || 'Philia Reader').trim(),
       chapter,
       totalChapters,

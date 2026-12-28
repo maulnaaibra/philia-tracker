@@ -15,12 +15,16 @@ const HEALTH_CACHE_TTL_MS = 5000;
 const LOCAL_DISCORD_HEARTBEAT_MS = 15000;
 const PAUSE_DEBOUNCE_MS = 5000;
 
+export type DiscordPresenceAppMode = 'reader' | 'tracker';
+
 export interface PhiliaReaderPresencePayload {
   active: boolean;
+  appMode?: DiscordPresenceAppMode;
   title?: string;
   chapter?: number;
   totalChapters?: number;
   state?: 'reading' | 'paused';
+  statusText?: string;
   startTimestamp?: number;
   coverUrl?: string;
 }
@@ -67,6 +71,7 @@ interface CompanionHealthResponse {
 }
 
 interface LocalDiscordBridgeActivity {
+  appMode: DiscordPresenceAppMode;
   title: string;
   details: string;
   state: string;
@@ -248,6 +253,8 @@ function applyPrivacyMask(
   overrideStartMs: number | null
 ): PhiliaReaderPresencePayload {
   if (payload.active !== true) return { active: false };
+  const appMode: DiscordPresenceAppMode =
+    payload.appMode === 'tracker' ? 'tracker' : 'reader';
   const startMs =
     !effectivePaused
       ? overrideStartMs ?? normalizeStartMs(payload.startTimestamp) ?? Date.now()
@@ -255,13 +262,18 @@ function applyPrivacyMask(
   if (currentPrefs.privacyMode) {
     return {
       active: true,
-      title: 'Membaca di Philia Reader',
+      appMode,
+      title:
+        appMode === 'tracker'
+          ? 'Aktif di Philia Tracker'
+          : 'Membaca di Philia Reader',
       state: effectivePaused ? 'paused' : 'reading',
       ...(startMs ? { startTimestamp: startMs } : {}),
     };
   }
   return {
     ...payload,
+    appMode,
     state: effectivePaused ? 'paused' : 'reading',
     ...(startMs ? { startTimestamp: startMs } : { startTimestamp: undefined }),
   };
@@ -274,7 +286,16 @@ function buildLocalDiscordActivity(
 ): LocalDiscordBridgeActivity | null {
   if (payload.active !== true) return null;
 
-  const statusLabel = effectivePaused ? 'Paused' : 'Reading';
+  const appMode: DiscordPresenceAppMode =
+    payload.appMode === 'tracker' ? 'tracker' : 'reader';
+  const statusLabel =
+    appMode === 'tracker'
+      ? effectivePaused
+        ? 'Paused'
+        : 'Tracking Immersion'
+      : effectivePaused
+        ? 'Paused'
+        : 'Reading';
   const nowSec = Math.floor(Date.now() / 1000);
   const startMs = effectivePaused
     ? null
@@ -282,9 +303,14 @@ function buildLocalDiscordActivity(
   const startSec = startMs ? Math.floor(startMs / 1000) : null;
 
   if (currentPrefs.privacyMode) {
+    const privacyTitle =
+      appMode === 'tracker'
+        ? 'Aktif di Philia Tracker'
+        : 'Membaca di Philia Reader';
     return {
-      title: 'Membaca di Philia Reader',
-      details: 'Membaca di Philia Reader',
+      appMode,
+      title: privacyTitle,
+      details: privacyTitle,
       state: statusLabel,
       coverUrl: null,
       paused: effectivePaused,
@@ -297,24 +323,29 @@ function buildLocalDiscordActivity(
     };
   }
 
-  const chapter =
-    typeof payload.chapter === 'number' &&
-    Number.isFinite(payload.chapter) &&
-    payload.chapter > 0
-      ? Math.floor(payload.chapter)
-      : 0;
-  const totalChapters =
-    typeof payload.totalChapters === 'number' &&
-    Number.isFinite(payload.totalChapters) &&
-    payload.totalChapters > 0
-      ? Math.floor(payload.totalChapters)
-      : 0;
+  let stateText =
+    typeof payload.statusText === 'string' && payload.statusText.trim()
+      ? payload.statusText.trim()
+      : statusLabel;
+  if (appMode === 'reader') {
+    const chapter =
+      typeof payload.chapter === 'number' &&
+      Number.isFinite(payload.chapter) &&
+      payload.chapter > 0
+        ? Math.floor(payload.chapter)
+        : 0;
+    const totalChapters =
+      typeof payload.totalChapters === 'number' &&
+      Number.isFinite(payload.totalChapters) &&
+      payload.totalChapters > 0
+        ? Math.floor(payload.totalChapters)
+        : 0;
 
-  let stateText = statusLabel;
-  if (chapter > 0 && totalChapters > 0) {
-    stateText = `Bab ${chapter}/${totalChapters} · ${statusLabel}`;
-  } else if (chapter > 0) {
-    stateText = `Bab ${chapter} · ${statusLabel}`;
+    if (chapter > 0 && totalChapters > 0) {
+      stateText = `Bab ${chapter}/${totalChapters} · ${statusLabel}`;
+    } else if (chapter > 0) {
+      stateText = `Bab ${chapter} · ${statusLabel}`;
+    }
   }
 
   const rawCover = sanitizeHttpsCoverUrl(payload.coverUrl);
@@ -323,8 +354,11 @@ function buildLocalDiscordActivity(
       ? rawCover
       : null;
 
-  const title = clampText(payload.title || 'Philia Reader', 128);
+  const fallbackTitle =
+    appMode === 'tracker' ? 'Philia Tracker' : 'Philia Reader';
+  const title = clampText(payload.title || fallbackTitle, 128);
   return {
+    appMode,
     title,
     details: title,
     state: clampText(stateText, 128),
@@ -346,9 +380,20 @@ let inflightProbe: Promise<DiscordPresenceRuntimeState> | null = null;
 let bridgeHeartbeatTimer: number | null = null;
 let pauseDebounceTimer: number | null = null;
 let rawBookPayload: PhiliaReaderPresencePayload | null = null;
+let rawTrackerPayload: PhiliaReaderPresencePayload | null = null;
 let effectivePausedState = false;
 let customStartMs: number | null = null;
 let latestBridgeActivity: LocalDiscordBridgeActivity | null = null;
+
+function getEffectivePayload(): PhiliaReaderPresencePayload | null {
+  if (rawBookPayload && rawBookPayload.active === true) {
+    return { ...rawBookPayload, appMode: 'reader' };
+  }
+  if (rawTrackerPayload && rawTrackerPayload.active === true) {
+    return { ...rawTrackerPayload, appMode: 'tracker' };
+  }
+  return null;
+}
 
 function mapHealthToStatus(health: CompanionHealthResponse): DiscordCompanionStatus {
   const discordState = health.discord?.state;
@@ -633,6 +678,7 @@ async function sendPresencePayload(
   const ok = await companionRequest('/v1/presence', 'POST', {
     protocol: COMPANION_PROTOCOL_VERSION,
     sessionId: tabSessionId,
+    appMode: activity.appMode,
     enabled: true,
     activity,
   });
@@ -697,7 +743,8 @@ function stopPauseDebounce(): void {
 
 function pushCurrentEffectiveState(): void {
   if (typeof window === 'undefined') return;
-  if (!currentPrefs.enabled || !rawBookPayload || rawBookPayload.active !== true) {
+  const effectivePayload = getEffectivePayload();
+  if (!currentPrefs.enabled || !effectivePayload) {
     writePresenceSnapshot({ active: false });
     latestBridgeActivity = null;
     stopHeartbeat();
@@ -705,17 +752,19 @@ function pushCurrentEffectiveState(): void {
     return;
   }
 
-  const masked = applyPrivacyMask(
-    rawBookPayload,
-    effectivePausedState,
-    customStartMs
-  );
+  const isTrackerFallback = effectivePayload.appMode === 'tracker';
+  const pausedFlag = isTrackerFallback
+    ? effectivePayload.state === 'paused'
+    : effectivePausedState;
+  const startOverride = isTrackerFallback ? null : customStartMs;
+
+  const masked = applyPrivacyMask(effectivePayload, pausedFlag, startOverride);
   writePresenceSnapshot(masked);
 
   const activity = buildLocalDiscordActivity(
-    rawBookPayload,
-    effectivePausedState,
-    customStartMs
+    effectivePayload,
+    pausedFlag,
+    startOverride
   );
   if (!activity) return;
   latestBridgeActivity = activity;
@@ -753,7 +802,7 @@ export function saveDiscordPresencePrefs(
     emitState({ status: 'disabled', isSharing: false });
   } else {
     void probeDiscordCompanion(true);
-    if (rawBookPayload && rawBookPayload.active === true) {
+    if (getEffectivePayload()) {
       pushCurrentEffectiveState();
     } else {
       emitState({});
@@ -789,13 +838,18 @@ export function publishReaderPresence(
     return;
   }
 
-  const titleChanged = rawBookPayload?.title !== payload.title;
+  const normalizedPayload: PhiliaReaderPresencePayload = {
+    ...payload,
+    appMode: 'reader',
+  };
+
+  const titleChanged = rawBookPayload?.title !== normalizedPayload.title;
   if (titleChanged) {
     customStartMs = null;
-    effectivePausedState = payload.state === 'paused';
+    effectivePausedState = normalizedPayload.state === 'paused';
     stopPauseDebounce();
   }
-  rawBookPayload = payload;
+  rawBookPayload = normalizedPayload;
 
   if (!currentPrefs.enabled) {
     writePresenceSnapshot({ active: false });
@@ -803,7 +857,7 @@ export function publishReaderPresence(
     return;
   }
 
-  const wantsPaused = payload.state === 'paused';
+  const wantsPaused = normalizedPayload.state === 'paused';
   if (wantsPaused && !effectivePausedState) {
     // Anti-kedip: tunda perubahan ke Paused selama 5 detik
     if (pauseDebounceTimer === null) {
@@ -830,10 +884,59 @@ export function clearReaderPresence(): void {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
 
   rawBookPayload = null;
-  latestBridgeActivity = null;
   customStartMs = null;
   effectivePausedState = false;
   stopPauseDebounce();
+
+  if (rawTrackerPayload && rawTrackerPayload.active === true && currentPrefs.enabled) {
+    // Seamless fallback back to Philia Tracker app when Reader closes
+    pushCurrentEffectiveState();
+    return;
+  }
+
+  latestBridgeActivity = null;
+  stopHeartbeat();
+  writePresenceSnapshot({ active: false });
+  sendClearRequest(false);
+}
+
+export function publishTrackerPresence(
+  payload: PhiliaReaderPresencePayload
+): void {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+
+  if (payload.active !== true) {
+    clearTrackerPresence();
+    return;
+  }
+
+  rawTrackerPayload = {
+    ...payload,
+    appMode: 'tracker',
+  };
+
+  if (!currentPrefs.enabled) {
+    return;
+  }
+
+  // Reader always takes priority while open
+  if (rawBookPayload && rawBookPayload.active === true) {
+    return;
+  }
+
+  pushCurrentEffectiveState();
+}
+
+export function clearTrackerPresence(): void {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+
+  rawTrackerPayload = null;
+
+  if (rawBookPayload && rawBookPayload.active === true && currentPrefs.enabled) {
+    return;
+  }
+
+  latestBridgeActivity = null;
   stopHeartbeat();
   writePresenceSnapshot({ active: false });
   sendClearRequest(false);

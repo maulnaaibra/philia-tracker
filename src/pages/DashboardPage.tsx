@@ -109,6 +109,11 @@ import {
   fetchAnkiTodayStats,
   loadAnkiSettings,
 } from '../lib/ankiConnect';
+import {
+  clearTrackerPresence,
+  publishTrackerPresence,
+  sanitizeHttpsCoverUrl,
+} from '../lib/readerPresenceBridge';
 import { MediaCover } from '../components/MediaCover';
 import { WallpaperCustomizerDialog } from '../components/WallpaperCustomizerPopover';
 import '../styles/dashboard.css';
@@ -1303,6 +1308,64 @@ export const DashboardPage: React.FC = () => {
     });
     setActiveTab('overview');
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  // Discord Rich Presence fallback: Philia Tracker (auto-switches back when Reader closes)
+  const trackerPresenceStartRef = useRef<number>(Date.now());
+  useEffect(() => {
+    if (!user) {
+      clearTrackerPresence();
+      return;
+    }
+    const live = extensionState?.liveSession;
+    if (live && live.active && live.title?.trim()) {
+      const site = (live.site || live.category || 'Immersion').trim();
+      const statusLabel = live.playing ? 'Playing' : 'Tracking';
+      const coverUrl = sanitizeHttpsCoverUrl(live.thumbnailUrl || null);
+      publishTrackerPresence({
+        active: true,
+        appMode: 'tracker',
+        title: live.title.trim(),
+        statusText: `Tracking ${site} · ${statusLabel}`,
+        state: live.playing ? 'reading' : 'paused',
+        startTimestamp: live.startedAt || trackerPresenceStartRef.current,
+        ...(coverUrl ? { coverUrl } : {}),
+      });
+      return;
+    }
+
+    const tabLabels: Record<DashboardTab, string> = {
+      overview: 'Dashboard Overview',
+      wrapped: 'Philia Wrapped',
+      leaderboard: 'Leaderboard Komunitas',
+      community: 'Log Komunitas',
+      feed: 'Feed Komunitas',
+      exercise: 'Latihan Bahasa',
+      kaiwa: 'Kaiwa AI',
+      profile: 'Profil Pelajar',
+      library: 'Perpustakaan Novel',
+      catalog: 'Katalog Media',
+      stats: 'Statistik Immersion',
+      goals: 'Target Immersion',
+      achievements: 'Achievements',
+      activity: 'Riwayat Aktivitas',
+      messages: 'Pesan',
+      devices: 'Devices & Integrasi',
+      texthooker: 'Texthooker',
+      watch: 'Video Immersion',
+    };
+    publishTrackerPresence({
+      active: true,
+      appMode: 'tracker',
+      title: 'Philia Tracker',
+      statusText: tabLabels[activeTab] || 'Tracking Immersion',
+      state: 'reading',
+      startTimestamp: trackerPresenceStartRef.current,
+    });
+  }, [user, activeTab, extensionState?.liveSession]);
+
+  useEffect(() => () => {
+    clearTrackerPresence();
   }, []);
 
   // Global keyboard shortcuts (Ctrl+K, /, ?, N, 1..8, Esc)

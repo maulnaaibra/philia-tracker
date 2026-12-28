@@ -26,8 +26,11 @@ namespace PhiliaDiscordCompanion
         public const string AppId = "philia-companion";
         public const int ProtocolVersion = 1;
         public const string Version = "1.0.0";
-        public const string DiscordClientId = "1586982843488141324";
+        public const string TrackerClientId = "1577000048607105204";
+        public const string ReaderClientId = "1586982843488141324";
         public const string DefaultLogoUrl = "https://philiatracker.my.id/philia-reader-logo.png";
+        public const int ModeSwitchDebounceMs = 1500;
+        public const int ClientSwitchCooldownMs = 500;
         public const string PhiliaUrl = "https://philiatracker.my.id/dashboard?tab=library";
         public const string RunRegistryPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
         public const string RunRegistryName = "PhiliaDiscordCompanion";
@@ -40,6 +43,8 @@ namespace PhiliaDiscordCompanion
     {
         public bool Active;
         public string SessionId;
+        public string AppMode;
+        public string TargetClientId;
         public string Title;
         public string Details;
         public string State;
@@ -51,7 +56,8 @@ namespace PhiliaDiscordCompanion
 
     internal sealed class DiscordIpcClient : IDisposable
     {
-        private readonly string _clientId;
+        private string _clientId;
+        private string _activeClientId;
         private readonly object _lock = new object();
         private NamedPipeClientStream _pipe;
         private string _state = "discord_not_running";
@@ -71,9 +77,20 @@ namespace PhiliaDiscordCompanion
                 return new Dictionary<string, object>
                 {
                     { "state", _state },
+                    { "activeClientId", _activeClientId },
                     { "lastError", _lastError }
                 };
             }
+        }
+
+        public string ActiveClientId
+        {
+            get { lock (_lock) { return _activeClientId; } }
+        }
+
+        public bool IsConnected
+        {
+            get { lock (_lock) { return _pipe != null && _pipe.IsConnected; } }
         }
 
         public string CurrentState
@@ -88,6 +105,7 @@ namespace PhiliaDiscordCompanion
                 try { _pipe.Dispose(); } catch { }
                 _pipe = null;
             }
+            _activeClientId = null;
         }
 
         private void SendPacketUnlocked(int op, object payload)
@@ -160,6 +178,7 @@ namespace PhiliaDiscordCompanion
                         return false;
                     }
                     _state = "ready";
+                    _activeClientId = _clientId;
                     _lastError = null;
                     return true;
                 }
@@ -186,45 +205,74 @@ namespace PhiliaDiscordCompanion
             }
         }
 
+        private bool SetActivityUnlocked(Dictionary<string, object> activity)
+        {
+            try
+            {
+                var args = new Dictionary<string, object>
+                {
+                    { "pid", Process.GetCurrentProcess().Id },
+                    { "activity", activity }
+                };
+                var payload = new Dictionary<string, object>
+                {
+                    { "cmd", "SET_ACTIVITY" },
+                    { "args", args },
+                    { "nonce", Guid.NewGuid().ToString() }
+                };
+                SendPacketUnlocked(1, payload);
+                var resp = ReadPacketUnlocked();
+                object evtObj;
+                if (resp.TryGetValue("evt", out evtObj) && string.Equals(Convert.ToString(evtObj), "ERROR", StringComparison.OrdinalIgnoreCase))
+                {
+                    _state = "rpc_error";
+                    _lastError = "Discord rejected activity update";
+                    return false;
+                }
+                _state = "ready";
+                _lastError = null;
+                return true;
+            }
+            catch (Exception ex)
+            {
+                CloseUnlocked();
+                _state = "discord_not_running";
+                _lastError = ex.Message;
+                return false;
+            }
+        }
+
         public bool SetActivity(Dictionary<string, object> activity)
         {
             lock (_lock)
             {
                 if ((_pipe == null || !_pipe.IsConnected) && !EnsureConnected(true))
                     return false;
-                try
+                return SetActivityUnlocked(activity);
+            }
+        }
+
+        public bool SwitchAndSetActivity(string targetClientId, Dictionary<string, object> activity)
+        {
+            lock (_lock)
+            {
+                bool connected = _pipe != null && _pipe.IsConnected;
+                if (connected && _activeClientId != targetClientId)
                 {
-                    var args = new Dictionary<string, object>
-                    {
-                        { "pid", Process.GetCurrentProcess().Id },
-                        { "activity", activity }
-                    };
-                    var payload = new Dictionary<string, object>
-                    {
-                        { "cmd", "SET_ACTIVITY" },
-                        { "args", args },
-                        { "nonce", Guid.NewGuid().ToString() }
-                    };
-                    SendPacketUnlocked(1, payload);
-                    var resp = ReadPacketUnlocked();
-                    object evtObj;
-                    if (resp.TryGetValue("evt", out evtObj) && string.Equals(Convert.ToString(evtObj), "ERROR", StringComparison.OrdinalIgnoreCase))
-                    {
-                        _state = "rpc_error";
-                        _lastError = "Discord rejected activity update";
-                        return false;
-                    }
-                    _state = "ready";
-                    _lastError = null;
-                    return true;
-                }
-                catch (Exception ex)
-                {
+                    try { SetActivityUnlocked(null); } catch { }
                     CloseUnlocked();
-                    _state = "discord_not_running";
-                    _lastError = ex.Message;
-                    return false;
+                    Thread.Sleep(Constants.ClientSwitchCooldownMs);
+                    _clientId = targetClientId;
+                    _lastConnectAttempt = DateTime.UtcNow;
+                    if (!TryConnectUnlocked()) return false;
                 }
+                else if (!connected)
+                {
+                    _clientId = targetClientId;
+                    _lastConnectAttempt = DateTime.UtcNow;
+                    if (!TryConnectUnlocked()) return false;
+                }
+                return SetActivityUnlocked(activity);
             }
         }
 
@@ -248,6 +296,9 @@ namespace PhiliaDiscordCompanion
         private volatile bool _running;
         private PresenceSnapshot _current;
         private DateTime _lastHeartbeatUtc = DateTime.MinValue;
+        private System.Threading.Timer _switchTimer;
+        private int _switchGen = 0;
+        private bool _switching = false;
         public int Port { get; private set; }
         public event Action StatusChanged;
 
@@ -285,6 +336,33 @@ namespace PhiliaDiscordCompanion
             if (handler != null) handler();
         }
 
+        private void CancelSwitchUnlocked()
+        {
+            if (_switchTimer != null)
+            {
+                try { _switchTimer.Dispose(); } catch { }
+                _switchTimer = null;
+            }
+            _switchGen++;
+            _switching = false;
+        }
+
+        private static string NormalizeAppMode(Dictionary<string, object> body, Dictionary<string, object> raw)
+        {
+            object modeObj = null;
+            if (!body.TryGetValue("appMode", out modeObj) || modeObj == null)
+                raw.TryGetValue("appMode", out modeObj);
+            string s = modeObj as string;
+            if (!string.IsNullOrWhiteSpace(s) && s.Trim().Equals("tracker", StringComparison.OrdinalIgnoreCase))
+                return "tracker";
+            return "reader";
+        }
+
+        private static string ClientIdForMode(string appMode)
+        {
+            return appMode == "tracker" ? Constants.TrackerClientId : Constants.ReaderClientId;
+        }
+
         public PresenceSnapshot GetSnapshot()
         {
             lock (_lock)
@@ -294,6 +372,8 @@ namespace PhiliaDiscordCompanion
                 {
                     Active = _current.Active,
                     SessionId = _current.SessionId,
+                    AppMode = _current.AppMode,
+                    TargetClientId = _current.TargetClientId,
                     Title = _current.Title,
                     Details = _current.Details,
                     State = _current.State,
@@ -358,15 +438,16 @@ namespace PhiliaDiscordCompanion
 
         private Dictionary<string, object> BuildDiscordActivity(PresenceSnapshot snap)
         {
+            string brand = snap.AppMode == "tracker" ? "Philia Tracker" : "Philia Reader";
             var assets = new Dictionary<string, object>
             {
                 { "large_image", snap.CoverUrl ?? Constants.DefaultLogoUrl },
-                { "large_text", !string.IsNullOrEmpty(snap.CoverUrl) ? snap.Details : "Philia Reader" }
+                { "large_text", !string.IsNullOrEmpty(snap.CoverUrl) ? snap.Details : brand }
             };
             if (!string.IsNullOrEmpty(snap.CoverUrl))
             {
                 assets["small_image"] = Constants.DefaultLogoUrl;
-                assets["small_text"] = "Philia Reader";
+                assets["small_text"] = brand;
             }
             var act = new Dictionary<string, object>
             {
@@ -388,10 +469,15 @@ namespace PhiliaDiscordCompanion
         {
             _ipc.EnsureConnected(forceProbe);
             PresenceSnapshot snap = GetSnapshot();
+            bool switching;
+            lock (_lock) { switching = _switching; }
             var presenceDict = new Dictionary<string, object>
             {
                 { "active", snap != null && snap.Active },
                 { "sessionId", snap != null ? (object)snap.SessionId : null },
+                { "appMode", snap != null ? (object)snap.AppMode : null },
+                { "targetClientId", snap != null ? (object)snap.TargetClientId : null },
+                { "switching", switching },
                 { "title", snap != null ? (object)snap.Title : null },
                 { "state", snap != null ? (object)snap.State : null },
                 { "paused", snap != null && snap.Paused },
@@ -451,28 +537,87 @@ namespace PhiliaDiscordCompanion
             object sessObj = null;
             body.TryGetValue("sessionId", out sessObj);
 
+            string appMode = NormalizeAppMode(body, raw);
+            string brand = appMode == "tracker" ? "Philia Tracker" : "Philia Reader";
+            string targetClientId = ClientIdForMode(appMode);
+
             var snap = new PresenceSnapshot
             {
                 Active = true,
                 SessionId = sessObj as string,
-                Title = Clamp(titleObj, "Philia Reader"),
-                Details = Clamp(detailsObj, "Philia Reader"),
-                State = Clamp(stateObj, paused ? "Paused" : "Reading"),
+                AppMode = appMode,
+                TargetClientId = targetClientId,
+                Title = Clamp(titleObj, brand),
+                Details = Clamp(detailsObj, brand),
+                State = Clamp(stateObj, appMode == "tracker" ? "Tracking Immersion" : (paused ? "Paused" : "Reading")),
                 CoverUrl = SanitizeCover(coverObj),
                 Paused = paused,
                 StartTimestampSec = NormalizeUnixSeconds(startObj),
                 UpdatedAtUnix = UnixNow()
             };
 
+            bool shouldDebounce = false;
+            int scheduledGen = 0;
             lock (_lock)
             {
                 if (string.IsNullOrEmpty(snap.SessionId) && _current != null)
                     snap.SessionId = _current.SessionId;
                 _current = snap;
                 _lastHeartbeatUtc = DateTime.UtcNow;
+
+                string activeCid = _ipc.ActiveClientId;
+                if (_ipc.IsConnected && !string.IsNullOrEmpty(activeCid) && activeCid != targetClientId)
+                {
+                    CancelSwitchUnlocked();
+                    scheduledGen = _switchGen;
+                    _switching = true;
+                    shouldDebounce = true;
+                    int genCopy = scheduledGen;
+                    _switchTimer = new System.Threading.Timer(_ => RunDebouncedSwitch(genCopy), null, Constants.ModeSwitchDebounceMs, Timeout.Infinite);
+                }
+                else
+                {
+                    CancelSwitchUnlocked();
+                }
             }
-            _ipc.SetActivity(BuildDiscordActivity(snap));
+            if (!shouldDebounce)
+            {
+                _ipc.SwitchAndSetActivity(targetClientId, BuildDiscordActivity(snap));
+            }
             RaiseStatusChanged();
+        }
+
+        private void RunDebouncedSwitch(int gen)
+        {
+            PresenceSnapshot copy = null;
+            lock (_lock)
+            {
+                if (gen != _switchGen) return;
+                if (_switchTimer != null)
+                {
+                    try { _switchTimer.Dispose(); } catch { }
+                    _switchTimer = null;
+                }
+                if (_current == null)
+                {
+                    _switching = false;
+                    return;
+                }
+                copy = GetSnapshot();
+            }
+            try
+            {
+                if (copy != null)
+                    _ipc.SwitchAndSetActivity(copy.TargetClientId, BuildDiscordActivity(copy));
+            }
+            finally
+            {
+                lock (_lock)
+                {
+                    if (gen == _switchGen) _switching = false;
+                }
+                RaiseStatusChanged();
+            }
         }
 
         private void ResetTimer(Dictionary<string, object> body)
@@ -481,16 +626,18 @@ namespace PhiliaDiscordCompanion
             body.TryGetValue("updatedAtUnix", out tsObj);
             long nextStart = NormalizeUnixSeconds(tsObj) ?? UnixNow();
             PresenceSnapshot copy = null;
+            bool switching = false;
             lock (_lock)
             {
                 if (_current == null) return;
                 _current.StartTimestampSec = nextStart;
                 _current.UpdatedAtUnix = UnixNow();
                 _lastHeartbeatUtc = DateTime.UtcNow;
+                switching = _switching;
                 copy = GetSnapshot();
             }
-            if (copy != null)
-                _ipc.SetActivity(BuildDiscordActivity(copy));
+            if (copy != null && !switching)
+                _ipc.SwitchAndSetActivity(copy.TargetClientId, BuildDiscordActivity(copy));
             RaiseStatusChanged();
         }
 
@@ -503,6 +650,7 @@ namespace PhiliaDiscordCompanion
                 {
                     return;
                 }
+                CancelSwitchUnlocked();
                 _current = null;
                 _lastHeartbeatUtc = DateTime.MinValue;
             }
@@ -518,6 +666,7 @@ namespace PhiliaDiscordCompanion
                 if (_current != null && _lastHeartbeatUtc != DateTime.MinValue &&
                     (DateTime.UtcNow - _lastHeartbeatUtc).TotalSeconds > Constants.StaleActivitySeconds)
                 {
+                    CancelSwitchUnlocked();
                     _current = null;
                     _lastHeartbeatUtc = DateTime.MinValue;
                     stale = true;
@@ -748,7 +897,7 @@ namespace PhiliaDiscordCompanion
         public TrayAppContext()
         {
             _uiCtx = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
-            _ipc = new DiscordIpcClient(Constants.DiscordClientId);
+            _ipc = new DiscordIpcClient(Constants.TrackerClientId);
             _server = new CompanionServer(_ipc);
             if (!_server.Start())
             {
