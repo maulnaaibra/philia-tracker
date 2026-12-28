@@ -22,12 +22,13 @@ from aqt.qt import (
 )
 from aqt.utils import tooltip
 
-from . import sync, updater
+from . import discord_rpc, sync, updater
 
 ADDON_KEY = __name__.split(".")[0]
 
 _submenu: QMenu | None = None
 _status_action: QAction | None = None
+_discord_rpc_action: QAction | None = None
 
 
 def _q_echo_mode(show: bool) -> Any:
@@ -52,6 +53,7 @@ def load_config() -> Dict[str, Any]:
         "sync_token": "",
         "auto_sync": True,
         "auto_check_update": True,
+        "discord_rpc_enabled": True,
         "sync_interval_minutes": 15,
         "sync_days_back": 7,
         "deck_filter": "",
@@ -69,16 +71,49 @@ def save_config(cfg: Dict[str, Any]) -> None:
     refresh_status_label(cfg)
 
 
+def apply_discord_rpc_setting(cfg: Dict[str, Any] | None = None) -> None:
+    c = cfg if cfg is not None else load_config()
+    enabled = bool(c.get("discord_rpc_enabled", True))
+    discord_rpc.set_enabled(enabled)
+    if _discord_rpc_action is not None:
+        _discord_rpc_action.blockSignals(True)
+        _discord_rpc_action.setChecked(enabled)
+        _discord_rpc_action.blockSignals(False)
+    refresh_status_label(c)
+
+
+def _on_toggle_discord_rpc(checked: bool) -> None:
+    latest = load_config()
+    latest["discord_rpc_enabled"] = bool(checked)
+    save_config(latest)
+    ok = discord_rpc.set_enabled(bool(checked))
+    refresh_status_label(latest)
+    if checked:
+        if ok:
+            port = discord_rpc.get_port()
+            tooltip(f"Philia Tracker: Discord RPC aktif di port {port}")
+        else:
+            QMessageBox.warning(
+                mw,
+                "Philia Tracker — Discord RPC",
+                "Tidak dapat membuka port lokal 8766–8770. Tutup companion Discord lain lalu coba lagi.",
+            )
+    else:
+        tooltip("Philia Tracker: Discord RPC dinonaktifkan")
+
+
 def refresh_status_label(cfg: Dict[str, Any] | None = None) -> None:
     if _status_action is None:
         return
     c = cfg if cfg is not None else load_config()
     ver = updater.get_local_version()
+    port = discord_rpc.get_port()
+    rpc_part = f"RPC :{port}" if port else ("RPC off" if not c.get("discord_rpc_enabled", True) else "RPC wait")
     last_at = str(c.get("last_sync_at") or "").strip()
     if last_at:
-        _status_action.setText(f"v{ver} · Sync terakhir: {last_at}")
+        _status_action.setText(f"v{ver} · {rpc_part} · Sync: {last_at}")
     else:
-        _status_action.setText(f"v{ver} · Belum pernah sync")
+        _status_action.setText(f"v{ver} · {rpc_part} · Belum sync")
 
 
 def run_sync(manual: bool) -> None:
@@ -275,6 +310,10 @@ def open_settings_dialog() -> None:
     auto_upd_cb.setChecked(bool(cfg.get("auto_check_update", True)))
     form.addRow("", auto_upd_cb)
 
+    rpc_cb = QCheckBox("Aktifkan Discord Rich Presence (Philia Reader ↔ Philia Tracker)")
+    rpc_cb.setChecked(bool(cfg.get("discord_rpc_enabled", True)))
+    form.addRow("", rpc_cb)
+
     root.addLayout(form)
 
     btns = QHBoxLayout()
@@ -296,7 +335,9 @@ def open_settings_dialog() -> None:
         latest["sync_interval_minutes"] = interval_spin.value()
         latest["sync_days_back"] = days_spin.value()
         latest["auto_check_update"] = auto_upd_cb.isChecked()
+        latest["discord_rpc_enabled"] = rpc_cb.isChecked()
         save_config(latest)
+        apply_discord_rpc_setting(latest)
 
     btn_cancel.clicked.connect(dlg.reject)
     btn_save.clicked.connect(lambda: (_persist(), dlg.accept()))
@@ -307,7 +348,7 @@ def open_settings_dialog() -> None:
 
 
 def install_menu() -> None:
-    global _submenu, _status_action
+    global _submenu, _status_action, _discord_rpc_action
     if _submenu is not None:
         refresh_status_label()
         return
@@ -322,6 +363,13 @@ def install_menu() -> None:
     act_sync = QAction("Sync Sekarang", mw)
     act_sync.triggered.connect(lambda: run_sync(manual=True))
     menu.addAction(act_sync)
+
+    act_rpc = QAction("Discord Rich Presence (Port 8766)", mw)
+    act_rpc.setCheckable(True)
+    act_rpc.setChecked(bool(load_config().get("discord_rpc_enabled", True)))
+    act_rpc.triggered.connect(_on_toggle_discord_rpc)
+    _discord_rpc_action = act_rpc
+    menu.addAction(act_rpc)
 
     act_update = QAction("Cek Update Add-on", mw)
     act_update.triggered.connect(lambda: check_for_updates(manual=True))

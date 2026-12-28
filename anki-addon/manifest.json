@@ -1,8 +1,8 @@
 {
   "package": "philia_tracker_addon",
   "name": "Philia Tracker",
-  "mod": 1798439000,
+  "mod": 1798440000,
   "min_point_version": 231000,
-  "human_version": "1.0.0",
-  "changelog": "Rilis perdana: sinkronisasi review harian, kartu baru, durasi belajar, dan streak Anki ke Philia Tracker via Personal Sync Token, lengkap dengan Auto-Update SHA-256 langsung dari dalam Anki."
+  "human_version": "1.1.0",
+  "changelog": "All-in-one: menggabungkan bridge Discord Rich Presence dual-app (Philia Reader + cover buku publik <-> Philia Tracker di port 8766) langsung ke dalam Philia Tracker Anki Add-on dengan toggle aktif/nonaktif di menu Tools -> Philia Tracker."
 }

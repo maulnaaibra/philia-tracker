@@ -222,12 +222,12 @@ export const DiscordPresenceControls: React.FC<DiscordPresenceControlsProps> = (
           Unduh Companion Windows (.exe)
         </a>
         <a
-          href={`${import.meta.env.BASE_URL}downloads/Philia-DiscordCompanion.ankiaddon`}
-          download="Philia-DiscordCompanion.ankiaddon"
+          href={`${import.meta.env.BASE_URL}anki-addon/philia-tracker.ankiaddon`}
+          download="philia-tracker.ankiaddon"
           className="db-btn-secondary shrink-0"
         >
           <Download className="w-3.5 h-3.5" strokeWidth={1.5} />
-          Unduh Add-on Anki (.ankiaddon)
+          Unduh Add-on Anki All-in-One (.ankiaddon)
         </a>
         <button
           type="button"
@@ -265,9 +265,9 @@ export const DiscordPresenceControls: React.FC<DiscordPresenceControlsProps> = (
                 <strong style={{ color: 'var(--db-ink)' }}>Pilih salah satu Companion:</strong>{' '}
                 di Windows cukup jalankan{' '}
                 <code className="font-mono">Philia-Discord-Companion.exe</code>{' '}
-                (ikon muncul di System Tray + opsi <em>Start at login</em>). Di macOS/Linux atau jika selalu membuka Anki, install{' '}
-                <code className="font-mono">Philia-DiscordCompanion.ankiaddon</code>{' '}
-                lewat <em>Tools → Add-ons → Install from file…</em> lalu restart Anki.
+                (ikon muncul di System Tray + opsi <em>Start at login</em>). Di macOS/Linux atau jika selalu membuka Anki, install add-on all-in-one{' '}
+                <code className="font-mono">philia-tracker.ankiaddon</code>{' '}
+                (Sync Stats + Discord Rich Presence + Auto-Update) lewat <em>Tools → Add-ons → Install from file…</em> lalu restart Anki.
               </li>
               <li>
                 Pastikan <strong style={{ color: 'var(--db-ink)' }}>Discord Desktop</strong> sedang terbuka di perangkat yang sama.

@@ -153,9 +153,11 @@ export const AnkiAddonCard: React.FC<AnkiAddonCardProps> = ({
           </span>
         </div>
         <p className="db-muted leading-relaxed">
-          Sinkronkan review harian, kartu baru, durasi belajar, dan streak Anki
-          langsung ke akun &amp; leaderboard Philia Tracker menggunakan Personal
-          Sync Token — tanpa password Google dan tanpa AnkiConnect manual.
+          Satu add-on all-in-one: sinkronkan review harian, kartu baru, durasi
+          belajar, dan streak Anki ke leaderboard, jalankan Discord Rich Presence
+          dual-app (<strong style={{ color: 'var(--db-ink)' }}>Philia Reader</strong> ↔{' '}
+          <strong style={{ color: 'var(--db-ink)' }}>Philia Tracker</strong>), plus
+          Auto-Update otomatis langsung dari dalam Anki.
         </p>
       </div>
 
