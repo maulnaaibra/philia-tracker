@@ -273,7 +273,7 @@ export const DiscordPresenceControls: React.FC<DiscordPresenceControlsProps> = (
                 Pastikan <strong style={{ color: 'var(--db-ink)' }}>Discord Desktop</strong> sedang terbuka di perangkat yang sama.
               </li>
               <li>
-                Buka novel apa pun di <strong style={{ color: 'var(--db-ink)' }}>Library → Reader</strong> — status langsung muncul di profil Discord! (Alternatif tanpa Companion: folder <code className="font-mono">premid/Philia Reader/</code> tetap didukung.)
+                Buka novel apa pun di <strong style={{ color: 'var(--db-ink)' }}>Library → Reader</strong> — status langsung muncul di profil Discord!
               </li>
             </ol>
           </div>
