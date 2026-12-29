@@ -3532,7 +3532,12 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
                           type="button"
                           disabled={syncingAiAudio || syncingSpotAudio}
                           onClick={() => void handleAiAudioSync()}
-                          className="col-span-2 py-1.5 px-2.5 rounded-xl border border-violet-400/40 bg-violet-500/20 hover:bg-violet-500/30 text-violet-100 text-[10px] font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+                          className="col-span-2 py-1.5 px-2.5 rounded-xl border text-[11px] font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 transition-opacity hover:opacity-90"
+                          style={{
+                            borderColor: 'var(--border-subtle, var(--db-border, #333537))',
+                            backgroundColor: 'var(--accent-soft, var(--db-accent-soft, rgba(168,199,250,0.12)))',
+                            color: 'var(--accent, var(--db-accent, #a8c7fa))',
+                          }}
                         >
                           {syncingAiAudio ? (
                             <Loader2 className="w-3 h-3 animate-spin shrink-0" />

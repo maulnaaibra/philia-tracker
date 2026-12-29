@@ -64,8 +64,14 @@ export const ExpClaimModal: React.FC<ExpClaimModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-[120] flex items-center justify-center p-4">
-      <div className="fixed inset-0 bg-[var(--bg-page,#131314)]/70 backdrop-blur-xs" onClick={claiming ? undefined : onClose} />
+    <div
+      data-app-surface="dashboard-portal"
+      className="fixed inset-0 z-[260] flex items-center justify-center p-4"
+    >
+      <div
+        className="fixed inset-0 bg-black/70 backdrop-blur-[4px]"
+        onClick={claiming ? undefined : onClose}
+      />
 
       {burst !== null ? (
         <div className="relative z-10 flex flex-col items-center justify-center gap-3 animate-scale-in">
@@ -78,26 +84,46 @@ export const ExpClaimModal: React.FC<ExpClaimModalProps> = ({
           <div className="text-xs font-bold text-amber-200">EXP diklaim!</div>
         </div>
       ) : (
-        <div className="relative w-full max-w-lg max-h-[85vh] card-pro overflow-hidden flex flex-col animate-scale-in">
-          <div className="flex items-center justify-between p-4 border-b border-slate-100">
+        <div
+          className="relative w-full max-w-lg max-h-[85vh] rounded-2xl border overflow-hidden flex flex-col animate-scale-in shadow-2xl"
+          style={{
+            backgroundColor: 'var(--bg-surface, var(--db-surface, #1e1f20))',
+            borderColor: 'var(--border-subtle, var(--db-border, #333537))',
+            color: 'var(--text-primary, var(--db-ink, #e3e3e3))',
+          }}
+        >
+          <div
+            className="flex items-center justify-between p-4 border-b"
+            style={{ borderColor: 'var(--border-subtle, var(--db-border, #333537))' }}
+          >
             <div>
-              <h2 className="text-sm font-extrabold text-slate-900">
+              <h2
+                className="text-sm font-semibold"
+                style={{ color: 'var(--text-primary, var(--db-ink, #e3e3e3))' }}
+              >
                 Klaim EXP
               </h2>
-              <p className="text-[11px] text-slate-500">
+              <p
+                className="text-xs"
+                style={{ color: 'var(--text-muted, var(--db-ink-muted, #9aa0a6))' }}
+              >
                 EXP diambil dari sesi immersion yang belum diklaim.
               </p>
             </div>
             <button
               type="button"
               onClick={onClose}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-900 hover:bg-slate-100 cursor-pointer"
+              className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated,var(--db-surface-subtle,#282a2c))] cursor-pointer"
+              style={{ color: 'var(--text-muted, var(--db-ink-muted, #9aa0a6))' }}
             >
               <X className="w-4 h-4" />
             </button>
           </div>
 
-          <div className="p-3 flex items-center justify-between gap-2 border-b border-slate-100">
+          <div
+            className="p-3 flex items-center justify-between gap-2 border-b"
+            style={{ borderColor: 'var(--border-subtle, var(--db-border, #333537))' }}
+          >
             <button
               type="button"
               onClick={() =>

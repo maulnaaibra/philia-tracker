@@ -378,21 +378,42 @@ export const JejakSettingsSection: React.FC<JejakSettingsSectionProps> = ({
         aria-checked={checked}
         data-testid={`settings-jejak-toggle-${key}`}
         onClick={() => update({ [key]: !checked })}
-        className="w-full py-3 flex items-center justify-between gap-4 text-left transition cursor-pointer"
-        style={{ borderBottom: '1px solid var(--db-border)' }}
+        className="w-full py-3.5 flex items-center justify-between gap-4 text-left transition cursor-pointer"
+        style={{ borderBottom: '1px solid var(--border-subtle, var(--db-border, #333537))' }}
       >
         <div className="min-w-0">
-          <div className="text-sm font-medium" style={{ color: 'var(--db-ink)' }}>
+          <div
+            className="text-sm font-medium"
+            style={{ color: 'var(--text-primary, var(--db-ink, #e3e3e3))' }}
+          >
             {label}
           </div>
-          <div className="db-muted mt-0.5">{desc}</div>
+          <div
+            className="text-xs mt-0.5"
+            style={{ color: 'var(--text-muted, var(--db-ink-muted, #9aa0a6))' }}
+          >
+            {desc}
+          </div>
         </div>
         <span
-          className="db-switch"
-          data-checked={checked ? 'true' : 'false'}
           aria-hidden="true"
+          className="relative w-10 h-5 rounded-full shrink-0 inline-flex items-center transition-colors"
+          style={{
+            backgroundColor: checked
+              ? 'var(--accent, var(--db-accent, #a8c7fa))'
+              : 'var(--bg-elevated, var(--db-surface-subtle, #282a2c))',
+            border: '1px solid var(--border-subtle, var(--db-border, #333537))',
+          }}
         >
-          <span className="db-switch-thumb" />
+          <span
+            className="block w-3.5 h-3.5 rounded-full transition-transform"
+            style={{
+              backgroundColor: checked
+                ? 'var(--accent-on, var(--db-accent-contrast, #062e6f))'
+                : 'var(--text-primary, var(--db-ink, #e3e3e3))',
+              transform: checked ? 'translateX(20px)' : 'translateX(3px)',
+            }}
+          />
         </span>
       </button>
     );
@@ -419,25 +440,49 @@ export const JejakSettingsSection: React.FC<JejakSettingsSectionProps> = ({
         </p>
       )}
 
-      {/* Mode Pemilihan Judul (flat segmented control) */}
+      {/* Mode Pemilihan Judul (self-contained segmented control) */}
       <div className="flex items-start sm:items-center justify-between gap-3 flex-wrap">
         <div className="min-w-0">
-          <div className="text-xs font-semibold" style={{ color: 'var(--db-ink)' }}>
+          <div
+            className="text-xs font-semibold"
+            style={{ color: 'var(--text-primary, var(--db-ink, #e3e3e3))' }}
+          >
             Mode pemilihan judul
           </div>
-          <p className="db-muted mt-0.5">
+          <p
+            className="text-xs mt-0.5"
+            style={{ color: 'var(--text-muted, var(--db-ink-muted, #9aa0a6))' }}
+          >
             {isManual
               ? 'Centang persis Anime, Novel, atau Manga yang ingin dipajang di profil.'
               : 'Tampilkan semua media nyata sesuai kategori & filter spam otomatis.'}
           </p>
         </div>
-        <div className="db-segmented shrink-0" role="group" aria-label="Mode pemilihan judul">
+        <div
+          className="inline-flex items-center gap-1 p-1 rounded-lg border shrink-0"
+          role="group"
+          aria-label="Mode pemilihan judul"
+          style={{
+            backgroundColor: 'var(--bg-elevated, var(--db-surface-subtle, #282a2c))',
+            borderColor: 'var(--border-subtle, var(--db-border, #333537))',
+          }}
+        >
           <button
             type="button"
             data-testid="settings-jejak-mode-auto"
             data-active={!isManual ? 'true' : undefined}
             onClick={() => update({ selectionMode: 'auto' })}
-            className="db-segmented-item"
+            className="px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer"
+            style={
+              !isManual
+                ? {
+                    backgroundColor: 'var(--accent, var(--db-accent, #a8c7fa))',
+                    color: 'var(--accent-on, var(--db-accent-contrast, #062e6f))',
+                  }
+                : {
+                    color: 'var(--text-secondary, var(--db-ink-muted, #c4c7c5))',
+                  }
+            }
           >
             Otomatis
           </button>
@@ -446,25 +491,43 @@ export const JejakSettingsSection: React.FC<JejakSettingsSectionProps> = ({
             data-testid="settings-jejak-mode-manual"
             data-active={isManual ? 'true' : undefined}
             onClick={() => update({ selectionMode: 'manual' })}
-            className="db-segmented-item"
+            className="px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer"
+            style={
+              isManual
+                ? {
+                    backgroundColor: 'var(--accent, var(--db-accent, #a8c7fa))',
+                    color: 'var(--accent-on, var(--db-accent-contrast, #062e6f))',
+                  }
+                : {
+                    color: 'var(--text-secondary, var(--db-ink-muted, #c4c7c5))',
+                  }
+            }
           >
             Manual
           </button>
         </div>
       </div>
 
-      {/* Quiet spam filter note (no emerald banner) */}
+      {/* Quiet spam filter note */}
       {spamFilteredCount > 0 && (
-        <div data-testid="settings-jejak-spam-count" className="db-note-bar">
-          <strong style={{ color: 'var(--db-ink)' }}>{spamFilteredCount}</strong> log
-          aplikasi/browser (seperti Fushi, Chrome, halaman login) disembunyikan otomatis
-          supaya profil tetap bersih.
+        <div
+          data-testid="settings-jejak-spam-count"
+          className="text-xs py-2 border-b"
+          style={{
+            color: 'var(--text-secondary, var(--db-ink-muted, #c4c7c5))',
+            borderColor: 'var(--border-subtle, var(--db-border, #333537))',
+          }}
+        >
+          <strong style={{ color: 'var(--text-primary, var(--db-ink, #e3e3e3))' }}>
+            {spamFilteredCount}
+          </strong>{' '}
+          log aplikasi/browser disembunyikan otomatis supaya profil tetap bersih.
         </div>
       )}
 
       {/* Auto Category Toggles (flat hairline rows) */}
       {!isManual && (
-        <div style={{ borderTop: '1px solid var(--db-border)' }}>
+        <div style={{ borderTop: '1px solid var(--border-subtle, var(--db-border, #333537))' }}>
           {AUTO_TOGGLE_ITEMS.map((item) =>
             renderToggleRow(item.key, item.label, item.desc)
           )}
@@ -475,17 +538,23 @@ export const JejakSettingsSection: React.FC<JejakSettingsSectionProps> = ({
       {isManual && (
         <div className="space-y-2.5">
           <div>
-            <div className="text-xs font-semibold" style={{ color: 'var(--db-ink)' }}>
+            <div
+              className="text-xs font-semibold"
+              style={{ color: 'var(--text-primary, var(--db-ink, #e3e3e3))' }}
+            >
               Tambah judul dari katalog
             </div>
-            <div className="db-muted">
+            <div
+              className="text-xs mt-0.5"
+              style={{ color: 'var(--text-muted, var(--db-ink-muted, #9aa0a6))' }}
+            >
               Cari judul Anime, Manga, atau Light Novel meski belum tercatat di riwayat log.
             </div>
           </div>
           <div className="relative">
             <Search
               className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-              style={{ color: 'var(--db-ink-muted)' }}
+              style={{ color: 'var(--text-muted, var(--db-ink-faint, #8e918f))' }}
             />
             <input
               type="text"
@@ -493,7 +562,12 @@ export const JejakSettingsSection: React.FC<JejakSettingsSectionProps> = ({
               onChange={(e) => setCatalogQuery(e.target.value)}
               placeholder="Ketik judul anime / novel / manga..."
               data-testid="settings-jejak-catalog-search"
-              className="db-input w-full !pl-8"
+              className="w-full pl-8 pr-3 py-2 rounded-lg border text-xs focus:outline-none focus:border-[var(--accent,var(--db-accent,#a8c7fa))]"
+              style={{
+                backgroundColor: 'var(--bg-elevated, var(--db-surface-subtle, #282a2c))',
+                borderColor: 'var(--border-subtle, var(--db-border, #333537))',
+                color: 'var(--text-primary, var(--db-ink, #e3e3e3))',
+              }}
             />
           </div>
           {catalogQuery.trim().length >= 2 && (
@@ -609,12 +683,12 @@ export const JejakSettingsSection: React.FC<JejakSettingsSectionProps> = ({
           </div>
         </div>
 
-        {/* Search + Underline Group Tabs */}
-        <div className="space-y-2.5">
+        {/* Search + Spaced Filter Chips */}
+        <div className="space-y-1">
           <div className="relative">
             <Search
               className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-              style={{ color: 'var(--db-ink-muted)' }}
+              style={{ color: 'var(--text-muted, var(--db-ink-faint, #8e918f))' }}
             />
             <input
               type="text"
@@ -622,34 +696,66 @@ export const JejakSettingsSection: React.FC<JejakSettingsSectionProps> = ({
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Cari judul di daftar..."
               data-testid="settings-jejak-search"
-              className="db-input w-full !pl-8"
+              className="w-full pl-8 pr-3 py-2 rounded-lg border text-xs focus:outline-none focus:border-[var(--accent,var(--db-accent,#a8c7fa))]"
+              style={{
+                backgroundColor: 'var(--bg-elevated, var(--db-surface-subtle, #282a2c))',
+                borderColor: 'var(--border-subtle, var(--db-border, #333537))',
+                color: 'var(--text-primary, var(--db-ink, #e3e3e3))',
+              }}
             />
           </div>
 
-          <div className="db-tabs" role="tablist" aria-label="Filter kategori judul">
+          <div
+            className="flex items-center gap-2 flex-wrap my-3"
+            role="tablist"
+            aria-label="Filter kategori judul"
+          >
             <button
               type="button"
               role="tab"
               aria-selected={groupFilter === 'all'}
               data-active={groupFilter === 'all' ? 'true' : undefined}
               onClick={() => setGroupFilter('all')}
-              className="db-tab tabular-nums"
+              className="px-3 py-1.5 rounded-lg text-xs font-medium tabular-nums transition-colors cursor-pointer"
+              style={
+                groupFilter === 'all'
+                  ? {
+                      backgroundColor: 'var(--accent-soft, var(--db-accent-soft, rgba(168,199,250,0.12)))',
+                      color: 'var(--accent, var(--db-accent, #a8c7fa))',
+                    }
+                  : {
+                      color: 'var(--text-secondary, var(--db-ink-muted, #c4c7c5))',
+                    }
+              }
             >
               Semua ({allMediaItems.length})
             </button>
-            {GROUP_ORDER.filter((g) => groupCounts[g] > 0).map((g) => (
-              <button
-                key={g}
-                type="button"
-                role="tab"
-                aria-selected={groupFilter === g}
-                data-active={groupFilter === g ? 'true' : undefined}
-                onClick={() => setGroupFilter(g)}
-                className="db-tab tabular-nums"
-              >
-                {GROUP_META[g].short} ({groupCounts[g]})
-              </button>
-            ))}
+            {GROUP_ORDER.filter((g) => groupCounts[g] > 0).map((g) => {
+              const active = groupFilter === g;
+              return (
+                <button
+                  key={g}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  data-active={active ? 'true' : undefined}
+                  onClick={() => setGroupFilter(g)}
+                  className="px-3 py-1.5 rounded-lg text-xs font-medium tabular-nums transition-colors cursor-pointer"
+                  style={
+                    active
+                      ? {
+                          backgroundColor: 'var(--accent-soft, var(--db-accent-soft, rgba(168,199,250,0.12)))',
+                          color: 'var(--accent, var(--db-accent, #a8c7fa))',
+                        }
+                      : {
+                          color: 'var(--text-secondary, var(--db-ink-muted, #c4c7c5))',
+                        }
+                  }
+                >
+                  {GROUP_META[g].short} ({groupCounts[g]})
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -660,32 +766,41 @@ export const JejakSettingsSection: React.FC<JejakSettingsSectionProps> = ({
               <div
                 key={i}
                 className="h-12 rounded-[6px] animate-pulse"
-                style={{ backgroundColor: 'var(--db-surface-subtle)' }}
+                style={{ backgroundColor: 'var(--bg-elevated, var(--db-surface-subtle, #282a2c))' }}
               />
             ))}
           </div>
         ) : filteredItems.length === 0 ? (
-          <p className="db-muted py-6 text-center">
+          <p
+            className="text-xs py-6 text-center"
+            style={{ color: 'var(--text-muted, var(--db-ink-muted, #9aa0a6))' }}
+          >
             {allMediaItems.length === 0
               ? 'Belum ada media terdeteksi dari Library atau riwayat log. Kamu bisa menambahkan judul dari katalog di mode Manual.'
               : 'Tidak ada judul yang cocok dengan pencarian.'}
           </p>
         ) : (
-          <div className="space-y-4 max-h-96 overflow-y-auto pr-1">
+          <div className="space-y-4 max-h-96 overflow-y-auto pr-1 pb-3">
             {GROUP_ORDER.map((g) => {
               const items = groupedItems[g];
               if (items.length === 0) return null;
               return (
                 <div key={g}>
                   <div className="flex items-center justify-between py-1.5">
-                    <span className="db-label font-semibold">
+                    <span
+                      className="text-xs font-semibold"
+                      style={{ color: 'var(--text-secondary, var(--db-ink-muted, #c4c7c5))' }}
+                    >
                       {GROUP_META[g].label}
                     </span>
-                    <span className="db-faint font-mono tabular-nums">
+                    <span
+                      className="text-xs tabular-nums"
+                      style={{ color: 'var(--text-muted, var(--db-ink-faint, #8e918f))' }}
+                    >
                       {items.length}
                     </span>
                   </div>
-                  <div style={{ borderTop: '1px solid var(--db-border)' }}>
+                  <div style={{ borderTop: '1px solid var(--border-subtle, var(--db-border, #333537))' }}>
                     {items.map((item) => {
                       const active = isManual
                         ? selectedSet.has(item.key)
@@ -705,24 +820,24 @@ export const JejakSettingsSection: React.FC<JejakSettingsSectionProps> = ({
                               handleToggleItem(item.key);
                             }
                           }}
-                          className={`py-2.5 px-1 flex items-center gap-3 text-left transition cursor-pointer hover:bg-[var(--db-surface-subtle)] ${
-                            active ? 'opacity-100' : 'opacity-60 hover:opacity-100'
+                          className={`py-2.5 px-1 flex items-center gap-3 text-left transition cursor-pointer hover:bg-[var(--bg-elevated,var(--db-surface-subtle,#282a2c))] ${
+                            active ? 'opacity-100' : 'opacity-55 hover:opacity-100'
                           }`}
-                          style={{ borderBottom: '1px solid var(--db-border)' }}
+                          style={{ borderBottom: '1px solid var(--border-subtle, var(--db-border, #333537))' }}
                         >
                           <span
                             className="w-4 h-4 rounded-[4px] flex items-center justify-center shrink-0 transition"
                             style={
                               active
                                 ? {
-                                    backgroundColor: 'var(--db-accent)',
-                                    border: '1px solid var(--db-accent)',
-                                    color: 'var(--db-accent-contrast)',
+                                    backgroundColor: 'var(--accent, var(--db-accent, #a8c7fa))',
+                                    border: '1px solid var(--accent, var(--db-accent, #a8c7fa))',
+                                    color: 'var(--accent-on, var(--db-accent-contrast, #062e6f))',
                                   }
                                 : {
                                     backgroundColor: 'transparent',
-                                    border: '1px solid var(--db-border)',
-                                    color: 'var(--db-ink-muted)',
+                                    border: '1px solid var(--border-subtle, var(--db-border, #333537))',
+                                    color: 'var(--text-muted, var(--db-ink-muted, #9aa0a6))',
                                   }
                             }
                           >
@@ -742,11 +857,14 @@ export const JejakSettingsSection: React.FC<JejakSettingsSectionProps> = ({
                           <div className="min-w-0 flex-1">
                             <div
                               className="text-xs font-medium truncate"
-                              style={{ color: 'var(--db-ink)' }}
+                              style={{ color: 'var(--text-primary, var(--db-ink, #e3e3e3))' }}
                             >
                               {item.title}
                             </div>
-                            <div className="db-faint truncate tabular-nums">
+                            <div
+                              className="text-[11px] truncate tabular-nums"
+                              style={{ color: 'var(--text-muted, var(--db-ink-faint, #8e918f))' }}
+                            >
                               {formatCompactMeta(item)}
                             </div>
                           </div>
@@ -756,7 +874,8 @@ export const JejakSettingsSection: React.FC<JejakSettingsSectionProps> = ({
                               title="Hapus dari daftar tambahan"
                               aria-label={`Hapus ${item.title}`}
                               onClick={(e) => handleRemovePinned(item.key, e)}
-                              className="db-icon-btn !w-7 !h-7 shrink-0"
+                              className="p-1 rounded-md hover:bg-[var(--bg-elevated,var(--db-surface-subtle))] shrink-0 cursor-pointer"
+                              style={{ color: 'var(--text-muted, var(--db-ink-muted, #9aa0a6))' }}
                             >
                               <X className="w-3.5 h-3.5" />
                             </button>
@@ -773,23 +892,37 @@ export const JejakSettingsSection: React.FC<JejakSettingsSectionProps> = ({
       </div>
 
       {/* Feed Post & Limit */}
-      <div style={{ borderTop: '1px solid var(--db-border)' }}>
+      <div style={{ borderTop: '1px solid var(--border-subtle, var(--db-border, #333537))' }}>
         {renderToggleRow(
           'showFeed',
           'Feed Post',
           'Screenshot sesi yang kamu upload di tab Feed.'
         )}
 
-        <div className="py-3 flex items-center justify-between gap-3 flex-wrap">
+        <div className="py-3.5 flex items-center justify-between gap-3 flex-wrap">
           <div className="min-w-0">
-            <div className="text-sm font-medium" style={{ color: 'var(--db-ink)' }}>
+            <div
+              className="text-sm font-medium"
+              style={{ color: 'var(--text-primary, var(--db-ink, #e3e3e3))' }}
+            >
               Maksimal judul per kategori
             </div>
-            <div className="db-muted mt-0.5">
+            <div
+              className="text-xs mt-0.5"
+              style={{ color: 'var(--text-muted, var(--db-ink-muted, #9aa0a6))' }}
+            >
               Supaya tiap rak di profil tetap ringkas dan tidak memanjang ke bawah.
             </div>
           </div>
-          <div className="db-segmented shrink-0" role="group" aria-label="Maksimal judul per kategori">
+          <div
+            className="inline-flex items-center gap-1 p-1 rounded-lg border shrink-0"
+            role="group"
+            aria-label="Maksimal judul per kategori"
+            style={{
+              backgroundColor: 'var(--bg-elevated, var(--db-surface-subtle, #282a2c))',
+              borderColor: 'var(--border-subtle, var(--db-border, #333537))',
+            }}
+          >
             {(
               [
                 { value: 5, label: '5' },
@@ -805,7 +938,17 @@ export const JejakSettingsSection: React.FC<JejakSettingsSectionProps> = ({
                   data-testid={`settings-jejak-limit-${opt.value}`}
                   data-active={active ? 'true' : undefined}
                   onClick={() => update({ maxItemsPerGroup: opt.value })}
-                  className="db-segmented-item tabular-nums"
+                  className="px-2.5 py-1 rounded-md text-xs font-medium tabular-nums transition-colors cursor-pointer"
+                  style={
+                    active
+                      ? {
+                          backgroundColor: 'var(--accent, var(--db-accent, #a8c7fa))',
+                          color: 'var(--accent-on, var(--db-accent-contrast, #062e6f))',
+                        }
+                      : {
+                          color: 'var(--text-secondary, var(--db-ink-muted, #c4c7c5))',
+                        }
+                  }
                 >
                   {opt.label}
                 </button>

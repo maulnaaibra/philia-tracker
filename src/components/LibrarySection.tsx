@@ -1088,16 +1088,17 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
 
       {/* YATSU-STYLE FLOATING PILL TOP TOOLBAR */}
       <div
-        className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2.5 pt-0.5"
+        className="flex flex-col sm:flex-row sm:flex-wrap sm:items-end justify-between gap-2.5 pt-0.5 border-b"
+        style={{ borderColor: 'var(--border-subtle, var(--db-border, #333537))' }}
       >
-        <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 max-w-full">
-          <div className="hidden sm:inline-flex items-center gap-2 shrink-0 pl-0.5">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0 max-w-full">
+          <div className="hidden sm:inline-flex items-center gap-2 shrink-0 pl-0.5 pb-2">
             <PhiliaLogo className="w-7 h-7 rounded-lg" withShadow={false} />
           </div>
 
           <nav
             aria-label="Menu Library"
-            className="yatsu-pill-tray rounded-full p-1 inline-flex items-center gap-0.5 flex-nowrap overflow-x-auto max-w-full"
+            className="flex items-center gap-5 flex-nowrap overflow-x-auto max-w-full -mb-px"
           >
             {(
               [
@@ -1142,14 +1143,23 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                     setSubTab(tab.id);
                     setOpenCardMenuKey(null);
                   }}
-                  className={`px-3 sm:px-3.5 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
-                    active ? 'yatsu-pill-active' : 'yatsu-pill-btn'
-                  }`}
+                  className="pb-2.5 pt-1 text-sm font-medium border-b-2 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
+                  style={
+                    active
+                      ? {
+                          borderColor: 'var(--accent, var(--db-accent, #a8c7fa))',
+                          color: 'var(--text-primary, var(--db-ink, #e3e3e3))',
+                        }
+                      : {
+                          borderColor: 'transparent',
+                          color: 'var(--text-secondary, var(--db-ink-muted, #c4c7c5))',
+                        }
+                  }
                 >
                   <Icon className="w-3.5 h-3.5 shrink-0" />
                   <span>{tab.label}</span>
                   {typeof tab.count === 'number' && tab.count > 0 && (
-                    <span className="text-[10px] font-mono opacity-75">
+                    <span className="text-xs tabular-nums opacity-70">
                       {tab.count}
                     </span>
                   )}
@@ -1159,8 +1169,8 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
           </nav>
         </div>
 
-        {/* Right Floating Action Pill Group */}
-        <div className="yatsu-pill-tray rounded-full p-1 inline-flex items-center gap-0.5 relative shrink-0">
+        {/* Right Flat Action Buttons (no outer capsule tray) */}
+        <div className="flex items-center gap-1.5 pb-1.5 relative shrink-0">
           <div className="relative" data-library-menu-root="true">
             <button
               type="button"
@@ -1170,7 +1180,11 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                 setImportMenuOpen((prev) => !prev);
                 setMoreMenuOpen(false);
               }}
-              className="yatsu-pill-btn px-3 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              className="h-8 px-3 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors hover:bg-[var(--bg-elevated,var(--db-surface-subtle,#282a2c))]"
+              style={{
+                borderColor: 'var(--border-subtle, var(--db-border, #333537))',
+                color: 'var(--text-primary, var(--db-ink, #e3e3e3))',
+              }}
             >
               {importing || restoring ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1184,7 +1198,12 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
             {importMenuOpen && (
               <div
                 data-testid="library-import-menu"
-                className="yatsu-popover animate-scale-in absolute right-0 top-full mt-2 w-56 rounded-2xl p-1.5 z-40 space-y-0.5"
+                className="animate-scale-in absolute right-0 top-full mt-2 w-56 rounded-xl border p-1.5 z-40 space-y-0.5 shadow-xl"
+                style={{
+                  backgroundColor: 'var(--bg-surface, var(--db-surface, #1e1f20))',
+                  borderColor: 'var(--border-subtle, var(--db-border, #333537))',
+                  color: 'var(--text-primary, var(--db-ink, #e3e3e3))',
+                }}
               >
                 <button
                   type="button"
@@ -1192,9 +1211,9 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                     setImportMenuOpen(false);
                     uploadInputRef.current?.click();
                   }}
-                  className="w-full px-3 py-2 rounded-xl text-xs font-bold text-left inline-flex items-center gap-2.5 hover:bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] cursor-pointer transition"
+                  className="w-full px-3 py-2 rounded-lg text-xs font-medium text-left inline-flex items-center gap-2.5 hover:bg-[var(--bg-elevated,var(--db-surface-subtle,#282a2c))] cursor-pointer transition"
                 >
-                  <Upload className="w-3.5 h-3.5 text-[var(--db-accent,var(--accent,#a8c7fa))] shrink-0" />
+                  <Upload className="w-3.5 h-3.5 text-[var(--accent,var(--db-accent,#a8c7fa))] shrink-0" />
                   <span>Tambah File (.EPUB / .TXT)</span>
                 </button>
                 <button
@@ -1203,9 +1222,9 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                     setImportMenuOpen(false);
                     setYatsuImportOpen(true);
                   }}
-                  className="w-full px-3 py-2 rounded-xl text-xs font-bold text-left inline-flex items-center gap-2.5 hover:bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] cursor-pointer transition"
+                  className="w-full px-3 py-2 rounded-lg text-xs font-medium text-left inline-flex items-center gap-2.5 hover:bg-[var(--bg-elevated,var(--db-surface-subtle,#282a2c))] cursor-pointer transition"
                 >
-                  <FileArchive className="w-3.5 h-3.5 text-[var(--db-accent,var(--accent,#a8c7fa))] shrink-0" />
+                  <FileArchive className="w-3.5 h-3.5 text-[var(--accent,var(--db-accent,#a8c7fa))] shrink-0" />
                   <span>Impor dari Yatsu</span>
                 </button>
                 <button
@@ -1214,21 +1233,24 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                     setImportMenuOpen(false);
                     backupInputRef.current?.click();
                   }}
-                  className="w-full px-3 py-2 rounded-xl text-xs font-bold text-left inline-flex items-center gap-2.5 hover:bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] cursor-pointer transition"
+                  className="w-full px-3 py-2 rounded-lg text-xs font-medium text-left inline-flex items-center gap-2.5 hover:bg-[var(--bg-elevated,var(--db-surface-subtle,#282a2c))] cursor-pointer transition"
                 >
-                  <FolderInput className="w-3.5 h-3.5 text-[var(--db-accent,var(--accent,#a8c7fa))] shrink-0" />
+                  <FolderInput className="w-3.5 h-3.5 text-[var(--accent,var(--db-accent,#a8c7fa))] shrink-0" />
                   <span>Pulihkan Backup (.json)</span>
                 </button>
-                <div className="my-1 h-px bg-current/10" />
+                <div
+                  className="my-1 h-px"
+                  style={{ backgroundColor: 'var(--border-subtle, var(--db-border, #333537))' }}
+                />
                 <button
                   type="button"
                   onClick={() => {
                     setImportMenuOpen(false);
                     onGoToCatalog();
                   }}
-                  className="w-full px-3 py-2 rounded-xl text-xs font-bold text-left inline-flex items-center gap-2.5 hover:bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] cursor-pointer transition"
+                  className="w-full px-3 py-2 rounded-lg text-xs font-medium text-left inline-flex items-center gap-2.5 hover:bg-[var(--bg-elevated,var(--db-surface-subtle,#282a2c))] cursor-pointer transition"
                 >
-                  <Compass className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                  <Compass className="w-3.5 h-3.5 text-[var(--accent,var(--db-accent,#a8c7fa))] shrink-0" />
                   <span>Jelajahi Katalog Novel</span>
                 </button>
               </div>
@@ -1241,10 +1263,11 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
             onClick={() => void handleSyncAndSaveNow()}
             title="Simpan & Sinkron ke Cloud"
             aria-label="Simpan dan Sinkron ke Cloud"
-            className="yatsu-pill-btn w-8 h-8 rounded-full inline-flex items-center justify-center cursor-pointer"
+            className="w-8 h-8 rounded-lg inline-flex items-center justify-center cursor-pointer transition-colors hover:bg-[var(--bg-elevated,var(--db-surface-subtle,#282a2c))]"
+            style={{ color: 'var(--text-secondary, var(--db-ink-muted, #c4c7c5))' }}
           >
             {syncingNow ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--db-accent,var(--accent,#a8c7fa))]" />
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--accent,var(--db-accent,#a8c7fa))]" />
             ) : (
               <Database className="w-3.5 h-3.5" />
             )}
@@ -1259,7 +1282,8 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                 : 'Ubah ke Tampilan Grid'
             }
             aria-label="Ganti tampilan Grid atau Daftar"
-            className="yatsu-pill-btn w-8 h-8 rounded-full inline-flex items-center justify-center cursor-pointer"
+            className="w-8 h-8 rounded-lg inline-flex items-center justify-center cursor-pointer transition-colors hover:bg-[var(--bg-elevated,var(--db-surface-subtle,#282a2c))]"
+            style={{ color: 'var(--text-secondary, var(--db-ink-muted, #c4c7c5))' }}
           >
             {viewMode === 'grid' ? (
               <List className="w-3.5 h-3.5" />
@@ -1277,14 +1301,25 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
               }}
               title="Urutkan & Backup"
               aria-label="Menu lainnya Library"
-              className="yatsu-pill-btn w-8 h-8 rounded-full inline-flex items-center justify-center cursor-pointer"
+              className="w-8 h-8 rounded-lg inline-flex items-center justify-center cursor-pointer transition-colors hover:bg-[var(--bg-elevated,var(--db-surface-subtle,#282a2c))]"
+              style={{ color: 'var(--text-secondary, var(--db-ink-muted, #c4c7c5))' }}
             >
               <MoreVertical className="w-3.5 h-3.5" />
             </button>
 
             {moreMenuOpen && (
-              <div className="yatsu-popover animate-scale-in absolute right-0 top-full mt-2 w-52 rounded-2xl p-1.5 z-40 space-y-0.5">
-                <div className="px-3 pt-1.5 pb-1 text-[10px] font-extrabold uppercase tracking-wider opacity-55">
+              <div
+                className="animate-scale-in absolute right-0 top-full mt-2 w-52 rounded-xl border p-1.5 z-40 space-y-0.5 shadow-xl"
+                style={{
+                  backgroundColor: 'var(--bg-surface, var(--db-surface, #1e1f20))',
+                  borderColor: 'var(--border-subtle, var(--db-border, #333537))',
+                  color: 'var(--text-primary, var(--db-ink, #e3e3e3))',
+                }}
+              >
+                <div
+                  className="px-3 pt-1.5 pb-1 text-[10px] font-semibold uppercase tracking-wider"
+                  style={{ color: 'var(--text-muted, var(--db-ink-faint, #8e918f))' }}
+                >
                   Urutkan Buku
                 </div>
                 {(
@@ -1301,24 +1336,27 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                       setSortMode(opt.id);
                       setMoreMenuOpen(false);
                     }}
-                    className="w-full px-3 py-1.5 rounded-xl text-xs font-bold text-left inline-flex items-center justify-between gap-2 hover:bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] cursor-pointer transition"
+                    className="w-full px-3 py-1.5 rounded-lg text-xs font-medium text-left inline-flex items-center justify-between gap-2 hover:bg-[var(--bg-elevated,var(--db-surface-subtle,#282a2c))] cursor-pointer transition"
                   >
                     <span>{opt.label}</span>
                     {sortMode === opt.id && (
-                      <Check className="w-3.5 h-3.5 text-[var(--db-accent,var(--accent,#a8c7fa))]" />
+                      <Check className="w-3.5 h-3.5 text-[var(--accent,var(--db-accent,#a8c7fa))]" />
                     )}
                   </button>
                 ))}
-                <div className="my-1 h-px bg-current/10" />
+                <div
+                  className="my-1 h-px"
+                  style={{ backgroundColor: 'var(--border-subtle, var(--db-border, #333537))' }}
+                />
                 <button
                   type="button"
                   onClick={() => {
                     setMoreMenuOpen(false);
                     void handleExportBackup();
                   }}
-                  className="w-full px-3 py-2 rounded-xl text-xs font-bold text-left inline-flex items-center gap-2.5 hover:bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] cursor-pointer transition"
+                  className="w-full px-3 py-2 rounded-lg text-xs font-medium text-left inline-flex items-center gap-2.5 hover:bg-[var(--bg-elevated,var(--db-surface-subtle,#282a2c))] cursor-pointer transition"
                 >
-                  <Download className="w-3.5 h-3.5 text-[var(--db-accent,var(--accent,#a8c7fa))] shrink-0" />
+                  <Download className="w-3.5 h-3.5 text-[var(--accent,var(--db-accent,#a8c7fa))] shrink-0" />
                   <span>Unduh Backup (.json)</span>
                 </button>
               </div>
@@ -1331,9 +1369,17 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
       {cloudSyncStatus.active && cloudSyncStatus.detail && (
         <div
           data-testid="library-cloud-sync-pill"
-          className="px-3.5 py-2 rounded-2xl bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] border border-[var(--db-border,var(--border-subtle,#333537))] text-[var(--db-accent,var(--accent,#a8c7fa))] text-xs font-semibold flex items-center gap-2"
+          className="px-3 py-2 rounded-lg border text-xs font-medium flex items-center gap-2"
+          style={{
+            backgroundColor: 'var(--bg-surface, var(--db-surface, #1e1f20))',
+            borderColor: 'var(--border-subtle, var(--db-border, #333537))',
+            color: 'var(--text-secondary, var(--db-ink-muted, #c4c7c5))',
+          }}
         >
-          <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--db-accent,var(--accent,#a8c7fa))] shrink-0" />
+          <Loader2
+            className="w-3.5 h-3.5 animate-spin shrink-0"
+            style={{ color: 'var(--accent, var(--db-accent, #a8c7fa))' }}
+          />
           <span className="truncate">{cloudSyncStatus.detail}</span>
         </div>
       )}
@@ -1346,7 +1392,10 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
               <div className="relative w-full sm:w-72">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Search
+                  className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                  style={{ color: 'var(--text-muted, var(--db-ink-faint, #8e918f))' }}
+                />
                 <input
                   type="text"
                   value={searchQuery}
@@ -1358,14 +1407,19 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                         ? 'Cari catatan atau bookmark...'
                         : 'Cari Daftar Saya...'
                   }
-                  className="yatsu-search-input w-full pl-9 pr-3.5 py-2 rounded-full text-xs font-semibold focus:outline-none transition"
+                  className="w-full pl-8 pr-3 py-1.5 rounded-lg border text-xs font-medium focus:outline-none focus:border-[var(--accent,var(--db-accent,#a8c7fa))] transition"
+                  style={{
+                    backgroundColor: 'var(--bg-surface, var(--db-surface, #1e1f20))',
+                    borderColor: 'var(--border-subtle, var(--db-border, #333537))',
+                    color: 'var(--text-primary, var(--db-ink, #e3e3e3))',
+                  }}
                 />
               </div>
 
               {subTab === 'novels' && savedNovels.length > 0 && (
                 <div
                   data-testid="library-completion-filter"
-                  className="yatsu-pill-tray p-1 rounded-full inline-flex items-center gap-0.5"
+                  className="flex items-center gap-1.5 flex-wrap"
                 >
                   {(
                     [
@@ -1379,7 +1433,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                       },
                       {
                         id: 'completed',
-                        label: `✓ Tamat (${completedNovelsCount})`,
+                        label: `Tamat (${completedNovelsCount})`,
                       },
                     ] as Array<{ id: NovelCompletionFilter; label: string }>
                   ).map((tab) => {
@@ -1389,13 +1443,17 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                         key={tab.id}
                         type="button"
                         onClick={() => setCompletionFilter(tab.id)}
-                        className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition cursor-pointer ${
+                        className="px-3 py-1.5 rounded-lg text-xs font-medium tabular-nums transition-colors cursor-pointer"
+                        style={
                           active
-                            ? tab.id === 'completed'
-                              ? 'bg-[var(--db-accent,var(--accent,#a8c7fa))] text-[var(--db-accent-contrast,var(--accent-on,#062e6f))] shadow-sm'
-                              : 'yatsu-pill-active'
-                            : 'yatsu-pill-btn opacity-80 hover:opacity-100'
-                        }`}
+                            ? {
+                                backgroundColor: 'var(--accent-soft, var(--db-accent-soft, rgba(168,199,250,0.12)))',
+                                color: 'var(--accent, var(--db-accent, #a8c7fa))',
+                              }
+                            : {
+                                color: 'var(--text-secondary, var(--db-ink-muted, #c4c7c5))',
+                              }
+                        }
                       >
                         {tab.label}
                       </button>
@@ -1406,11 +1464,17 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
             </div>
 
             {subTab === 'novels' && recentReadBooks.length > 0 && (
-              <span className="text-[11px] font-medium text-slate-500 app-canvas-subtitle inline-flex items-center gap-1.5 self-start sm:self-auto">
-                <Clock className="w-3.5 h-3.5 text-[var(--db-accent,var(--accent,#a8c7fa))] shrink-0" />
+              <span
+                className="text-xs inline-flex items-center gap-1.5 self-start sm:self-auto"
+                style={{ color: 'var(--text-muted, var(--db-ink-faint, #8e918f))' }}
+              >
+                <Clock
+                  className="w-3.5 h-3.5 shrink-0"
+                  style={{ color: 'var(--accent, var(--db-accent, #a8c7fa))' }}
+                />
                 <span>
                   Terakhir dibuka:{' '}
-                  <strong className="text-slate-700 app-canvas-title">
+                  <strong style={{ color: 'var(--text-primary, var(--db-ink, #e3e3e3))' }}>
                     {formatRelativeTimeId(recentReadBooks[0].updatedAt)}
                   </strong>
                 </span>
@@ -1419,7 +1483,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
           </div>
         )}
 
-      {/* YATSU-STYLE "TERAKHIR DIBACA" CONTINUE READING CARD */}
+      {/* "TERAKHIR DIBACA" CONTINUE READING CARD */}
       {!loading &&
         subTab === 'novels' &&
         lastOpenedBook &&
@@ -1441,9 +1505,19 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                   handleOpenBook(lastOpenedBook);
                 }
               }}
-              className="rounded-2xl bg-[var(--db-surface)] border border-[var(--db-border)] hover:border-[var(--db-border-strong)] p-3.5 sm:p-4 flex items-center gap-3.5 sm:gap-4 transition cursor-pointer group"
+              className="rounded-xl border p-3.5 sm:p-4 flex items-center gap-3.5 sm:gap-4 transition cursor-pointer group"
+              style={{
+                backgroundColor: 'var(--bg-surface, var(--db-surface, #1e1f20))',
+                borderColor: 'var(--border-subtle, var(--db-border, #333537))',
+              }}
             >
-              <div className="w-11 h-16 sm:w-12 sm:h-[70px] rounded-xl overflow-hidden border border-white/10 shadow-md shrink-0 bg-[var(--bg-surface,#1e1f20)]/50">
+              <div
+                className="w-11 h-16 sm:w-12 sm:h-[70px] rounded-lg overflow-hidden border shrink-0"
+                style={{
+                  borderColor: 'var(--border-subtle, var(--db-border, #333537))',
+                  backgroundColor: 'var(--bg-elevated, var(--db-surface-subtle, #282a2c))',
+                }}
+              >
                 {lastOpenedBook.coverDataUrl ? (
                   <img
                     src={lastOpenedBook.coverDataUrl}
@@ -1461,29 +1535,47 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
               </div>
 
               <div className="min-w-0 flex-1 space-y-1.5">
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10.5px] font-medium text-zinc-500 dark:text-zinc-400">
+                <div
+                  className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs"
+                  style={{ color: 'var(--text-muted, var(--db-ink-faint, #8e918f))' }}
+                >
                   <span>{lastCompleted ? 'Selesai dibaca' : 'Terakhir dibaca'}</span>
                   <span aria-hidden="true">·</span>
-                  <span>{trail.allDateKeys.length} hari baca</span>
+                  <span className="tabular-nums">{trail.allDateKeys.length} hari baca</span>
                   <span aria-hidden="true">·</span>
                   <span>{formatRelativeTimeId(lastOpenedBook.updatedAt)}</span>
                 </div>
 
-                <div className="text-sm font-semibold truncate text-slate-900 app-canvas-title transition-colors">
+                <div
+                  className="text-sm font-semibold truncate transition-colors"
+                  style={{ color: 'var(--text-primary, var(--db-ink, #e3e3e3))' }}
+                >
                   {lastOpenedBook.title}
                 </div>
 
                 <div className="flex items-center gap-2.5">
-                  <span className="text-[11px] font-normal text-zinc-500 dark:text-zinc-400 truncate max-w-[14rem] sm:max-w-sm">
+                  <span
+                    className="text-xs truncate max-w-[14rem] sm:max-w-sm"
+                    style={{ color: 'var(--text-secondary, var(--db-ink-muted, #c4c7c5))' }}
+                  >
                     {formatCheckpointParts(lastOpenedBook)}
                   </span>
-                  <div className="hidden sm:block flex-1 max-w-[14rem] h-1 rounded-full bg-zinc-200 dark:bg-white/[0.1] overflow-hidden">
+                  <div
+                    className="hidden sm:block flex-1 max-w-[14rem] h-1 rounded-full overflow-hidden"
+                    style={{ backgroundColor: 'var(--bg-elevated, var(--db-surface-subtle, #282a2c))' }}
+                  >
                     <div
-                      className="h-full rounded-full bg-zinc-800 dark:bg-zinc-200"
-                      style={{ width: `${Math.max(4, pct)}%` }}
+                      className="h-full rounded-full"
+                      style={{
+                        width: `${Math.max(4, pct)}%`,
+                        backgroundColor: 'var(--accent, var(--db-accent, #a8c7fa))',
+                      }}
                     />
                   </div>
-                  <span className="text-[10.5px] font-mono font-medium text-zinc-500 dark:text-zinc-400 shrink-0">
+                  <span
+                    className="text-xs font-medium tabular-nums shrink-0"
+                    style={{ color: 'var(--text-secondary, var(--db-ink-muted, #c4c7c5))' }}
+                  >
                     {lastCompleted ? '100%' : `${pct}%`}
                   </span>
                 </div>
@@ -1495,7 +1587,11 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                   e.stopPropagation();
                   handleOpenBook(lastOpenedBook);
                 }}
-                className="px-4 py-1.5 rounded-full bg-[var(--db-accent)] hover:brightness-105 text-[var(--db-accent-contrast)] text-xs font-medium inline-flex items-center gap-1.5 transition shrink-0 cursor-pointer"
+                className="px-3.5 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-opacity hover:opacity-90 shrink-0 cursor-pointer"
+                style={{
+                  backgroundColor: 'var(--accent, var(--db-accent, #a8c7fa))',
+                  color: 'var(--accent-on, var(--db-accent-contrast, #062e6f))',
+                }}
               >
                 <BookOpen className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">
@@ -1539,7 +1635,11 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                 type="button"
                 disabled={importing}
                 onClick={() => uploadInputRef.current?.click()}
-                className="px-4 py-2 rounded-full bg-[var(--db-accent,var(--accent,#a8c7fa))] hover:bg-[var(--db-accent,var(--accent,#a8c7fa))] text-[var(--db-accent-contrast,var(--accent-on,#062e6f))] text-xs font-extrabold inline-flex items-center gap-1.5 shadow-lg shadow-none transition cursor-pointer"
+                className="px-4 py-2 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-opacity hover:opacity-90 cursor-pointer"
+                style={{
+                  backgroundColor: 'var(--accent, var(--db-accent, #a8c7fa))',
+                  color: 'var(--accent-on, var(--db-accent-contrast, #062e6f))',
+                }}
               >
                 <Upload className="w-3.5 h-3.5" />
                 <span>Pilih File .EPUB / .TXT</span>
@@ -1547,7 +1647,11 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
               <button
                 type="button"
                 onClick={onGoToCatalog}
-                className="yatsu-pill-tray yatsu-pill-btn px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                className="px-4 py-2 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors hover:bg-[var(--bg-elevated,var(--db-surface-subtle,#282a2c))]"
+                style={{
+                  borderColor: 'var(--border-subtle, var(--db-border, #333537))',
+                  color: 'var(--text-primary, var(--db-ink, #e3e3e3))',
+                }}
               >
                 <Compass className="w-3.5 h-3.5" />
                 <span>Jelajahi Katalog</span>
@@ -2220,7 +2324,11 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
           <button
             type="button"
             onClick={onGoToCatalog}
-            className="yatsu-pill-tray yatsu-pill-btn px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            className="px-4 py-2 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors hover:bg-[var(--bg-elevated,var(--db-surface-subtle,#282a2c))]"
+            style={{
+              borderColor: 'var(--border-subtle, var(--db-border, #333537))',
+              color: 'var(--text-primary, var(--db-ink, #e3e3e3))',
+            }}
           >
             <Compass className="w-3.5 h-3.5" />
             <span>Jelajahi Katalog</span>

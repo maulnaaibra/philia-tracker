@@ -244,20 +244,39 @@ export const YatsuImportModal: React.FC<YatsuImportModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+    <div
+      data-app-surface="dashboard-portal"
+      className="fixed inset-0 z-[260] flex items-center justify-center p-4"
+    >
       <div
-        className="fixed inset-0 bg-[var(--bg-page,#131314)]/70 backdrop-blur-xs"
+        className="fixed inset-0 bg-black/70 backdrop-blur-[4px]"
         onClick={handleClose}
       />
-      <div className="relative w-full max-w-2xl max-h-[88vh] overflow-y-auto card-pro p-5 space-y-4 animate-scale-in">
+      <div
+        className="relative w-full max-w-2xl max-h-[88vh] overflow-y-auto rounded-2xl border p-5 space-y-4 animate-scale-in shadow-2xl"
+        style={{
+          backgroundColor: 'var(--bg-surface, var(--db-surface, #1e1f20))',
+          borderColor: 'var(--border-subtle, var(--db-border, #333537))',
+          color: 'var(--text-primary, var(--db-ink, #e3e3e3))',
+        }}
+      >
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2">
-            <FileArchive className="w-5 h-5 text-rose-600" />
+            <FileArchive
+              className="w-5 h-5 shrink-0"
+              style={{ color: 'var(--accent, var(--db-accent, #a8c7fa))' }}
+            />
             <div>
-              <h3 className="text-sm font-extrabold text-slate-900">
+              <h3
+                className="text-sm font-semibold"
+                style={{ color: 'var(--text-primary, var(--db-ink, #e3e3e3))' }}
+              >
                 Impor Progress Baca dari Yatsu
               </h3>
-              <p className="text-xs text-slate-500">
+              <p
+                className="text-xs"
+                style={{ color: 'var(--text-muted, var(--db-ink-muted, #9aa0a6))' }}
+              >
                 Ambil dari Yatsu: Library → More library actions → Get complete
                 local backup (.zip).
               </p>
@@ -267,7 +286,8 @@ export const YatsuImportModal: React.FC<YatsuImportModalProps> = ({
             type="button"
             onClick={handleClose}
             disabled={importing}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-900 hover:bg-slate-100 cursor-pointer disabled:opacity-50"
+            className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated,var(--db-surface-subtle,#282a2c))] cursor-pointer disabled:opacity-50"
+            style={{ color: 'var(--text-muted, var(--db-ink-muted, #9aa0a6))' }}
           >
             <X className="w-4 h-4" />
           </button>

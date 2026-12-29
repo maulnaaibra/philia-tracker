@@ -114,11 +114,17 @@ const ProfilePreviewModal: React.FC<{
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[85] bg-[var(--bg-page,#131314)]/70 backdrop-blur-sm flex items-center justify-center p-4"
+      data-app-surface="dashboard-portal"
+      className="fixed inset-0 z-[260] bg-black/70 backdrop-blur-[4px] flex items-center justify-center p-4"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-sm rounded-2xl app-surface shadow-2xl overflow-hidden"
+        className="w-full max-w-sm rounded-2xl border shadow-2xl overflow-hidden"
+        style={{
+          backgroundColor: 'var(--bg-surface, var(--db-surface, #1e1f20))',
+          borderColor: 'var(--border-subtle, var(--db-border, #333537))',
+          color: 'var(--text-primary, var(--db-ink, #e3e3e3))',
+        }}
         onClick={(event) => event.stopPropagation()}
       >
         <div className="relative h-20 bg-gradient-to-r from-rose-500 via-rose-600 to-[var(--bg-surface,#1e1f20)]">

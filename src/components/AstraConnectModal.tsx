@@ -192,23 +192,39 @@ export const AstraConnectModal: React.FC<AstraConnectModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div
+      data-app-surface="dashboard-portal"
+      className="fixed inset-0 z-[260] flex items-end sm:items-center justify-center p-0 sm:p-4"
+    >
       <div
-        className="absolute inset-0 bg-[var(--bg-page,#131314)]/50 backdrop-blur-sm"
+        className="absolute inset-0 bg-black/70 backdrop-blur-[4px]"
         onClick={onClose}
         aria-hidden="true"
       />
-      <div className="relative w-full sm:max-w-2xl max-h-[92vh] overflow-y-auto card-pro p-5 sm:p-6 space-y-5 animate-scale-in rounded-b-none sm:rounded-2xl">
+      <div
+        className="relative w-full sm:max-w-2xl max-h-[92vh] overflow-y-auto border p-5 sm:p-6 space-y-5 animate-scale-in rounded-b-none sm:rounded-2xl shadow-2xl"
+        style={{
+          backgroundColor: 'var(--bg-surface, var(--db-surface, #1e1f20))',
+          borderColor: 'var(--border-subtle, var(--db-border, #333537))',
+          color: 'var(--text-primary, var(--db-ink, #e3e3e3))',
+        }}
+      >
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-start gap-3">
             <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#5865F2] to-[#3f48c4] text-white flex items-center justify-center shrink-0">
               <Sparkles className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-base sm:text-lg font-extrabold text-slate-900">
+              <h2
+                className="text-base sm:text-lg font-semibold"
+                style={{ color: 'var(--text-primary, var(--db-ink, #e3e3e3))' }}
+              >
                 Hubungkan Discord / astraJLPT
               </h2>
-              <p className="text-[11px] text-slate-500">
+              <p
+                className="text-xs"
+                style={{ color: 'var(--text-muted, var(--db-ink-muted, #9aa0a6))' }}
+              >
                 Data tersimpan di profil Supabase-mu dan langsung tampil di
                 leaderboard komunitas.
               </p>
@@ -217,7 +233,8 @@ export const AstraConnectModal: React.FC<AstraConnectModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500 cursor-pointer"
+            className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated,var(--db-surface-subtle,#282a2c))] cursor-pointer"
+            style={{ color: 'var(--text-muted, var(--db-ink-muted, #9aa0a6))' }}
             aria-label="Tutup"
           >
             <X className="w-4 h-4" />

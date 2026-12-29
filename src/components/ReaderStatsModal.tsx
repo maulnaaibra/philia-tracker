@@ -373,18 +373,27 @@ export const ReaderStatsModal: React.FC<ReaderStatsModalProps> = ({
             </div>
 
             {/* ETA */}
-            <div className="rounded-2xl border border-violet-400/30 bg-violet-500/10 p-3 space-y-1">
-              <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-violet-300">
+            <div
+              className="rounded-xl border p-3 space-y-1"
+              style={{
+                borderColor: 'var(--border-subtle, var(--db-border, #333537))',
+                backgroundColor: 'var(--bg-elevated, var(--db-surface-subtle, #282a2c))',
+              }}
+            >
+              <div
+                className="flex items-center justify-between text-[11px] font-medium"
+                style={{ color: 'var(--accent, var(--db-accent, #a8c7fa))' }}
+              >
                 <span>Estimasi Selesai</span>
                 <BookOpen className="w-3.5 h-3.5" />
               </div>
-              <div className="text-base sm:text-lg font-black leading-snug">
+              <div className="text-base sm:text-lg font-semibold leading-snug tabular-nums">
                 {formatEstimatedRemaining(remainingBookChars, effectiveEtaCph)}
               </div>
-              <div className={`text-[10px] ${themeStyle.mutedText}`}>
+              <div className={`text-[11px] ${themeStyle.mutedText}`}>
                 Sisa buku: {remainingBookChars.toLocaleString('id-ID')} huruf
               </div>
-              <div className="text-[10px] font-semibold text-violet-200">
+              <div className={`text-[11px] font-medium ${themeStyle.mutedText}`}>
                 Bab ini: {formatEstimatedRemaining(chapterRemainingChars, effectiveEtaCph)}
               </div>
             </div>

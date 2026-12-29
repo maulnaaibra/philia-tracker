@@ -64,7 +64,49 @@ import type { CommunityLearner } from '../lib/publicShowcase';
 import {
   extractSafeMediaSourceFromNotes,
   getLanguageLevels,
+  getLevelLabel,
 } from '../utils/stats';
+
+const JLPT_TO_CEFR_MAP: Record<string, 'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'C2'> = {
+  N5: 'A1',
+  N4: 'A2',
+  N3: 'B1',
+  N2: 'B2',
+  N1: 'C1',
+  Native: 'C2',
+  A1: 'A1',
+  A2: 'A2',
+  B1: 'B1',
+  B2: 'B2',
+  C1: 'C1',
+  C2: 'C2',
+};
+
+const CEFR_DESC_MAP: Record<'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'C2', string> = {
+  A1: 'Pemula',
+  A2: 'Dasar',
+  B1: 'Menengah',
+  B2: 'Mahir',
+  C1: 'Fasih',
+  C2: 'Native',
+};
+
+const getReadableLanguageName = (raw?: string | null): string => {
+  const val = (raw || '').trim();
+  const key = val.toLowerCase();
+  if (!key || /jepang|japanese|\bjp\b|\bja\b|日本/.test(key)) return 'Bahasa Jepang';
+  if (/inggris|english|\ben\b/.test(key)) return 'Bahasa Inggris';
+  if (/korea|korean|한국/.test(key)) return 'Bahasa Korea';
+  if (/mandarin|chin|cina/.test(key)) return 'Bahasa Mandarin';
+  if (/spanyol|spanish/.test(key)) return 'Bahasa Spanyol';
+  if (/prancis|french/.test(key)) return 'Bahasa Prancis';
+  if (/jerman|german/.test(key)) return 'Bahasa Jerman';
+  if (/arab|arabic/.test(key)) return 'Bahasa Arab';
+  if (/rusia|russian/.test(key)) return 'Bahasa Rusia';
+  if (/portug/.test(key)) return 'Bahasa Portugis';
+  if (/ital/.test(key)) return 'Bahasa Italia';
+  return val;
+};
 
 const LEARNING_LANGUAGES = [
   'Japanese',
@@ -177,11 +219,18 @@ const AvatarFramePicker = React.memo(function AvatarFramePicker({
       <button
         type="button"
         onClick={() => onSelectFrame(null)}
-        className={`p-2 rounded-xl border flex flex-col items-center gap-1 transition-colors cursor-pointer ${
+        className="p-2 rounded-xl border flex flex-col items-center gap-1 transition-colors cursor-pointer"
+        style={
           !selectedFrame
-            ? 'border-rose-400 bg-rose-50'
-            : 'border-slate-200 bg-white hover:border-rose-300'
-        }`}
+            ? {
+                borderColor: 'var(--accent, var(--db-accent, #a8c7fa))',
+                backgroundColor: 'var(--accent-soft, var(--db-accent-soft, rgba(168,199,250,0.12)))',
+              }
+            : {
+                borderColor: 'var(--border-subtle, var(--db-border, #333537))',
+                backgroundColor: 'var(--bg-elevated, var(--db-surface-subtle, #282a2c))',
+              }
+        }
       >
         <UserAvatar
           name={name || 'User'}
@@ -191,19 +240,33 @@ const AvatarFramePicker = React.memo(function AvatarFramePicker({
           ringClass=""
           roundedClass="rounded-full"
         />
-        <span className="text-[9px] font-bold text-slate-600">Tanpa</span>
+        <span
+          className="text-[10px] font-medium"
+          style={{ color: 'var(--text-secondary, var(--db-ink-muted, #c4c7c5))' }}
+        >
+          Tanpa
+        </span>
       </button>
-      {AVATAR_FRAMES.map((frame) => (
+      {AVATAR_FRAMES.map((frame) => {
+        const isSelected = selectedFrame === frame.id;
+        return (
         <button
           key={frame.id}
           type="button"
           onClick={() => onSelectFrame(frame.id)}
           title={frame.label}
-          className={`p-2 rounded-xl border flex flex-col items-center gap-1 transition-colors cursor-pointer ${
-            selectedFrame === frame.id
-              ? 'border-rose-400 bg-rose-50'
-              : 'border-slate-200 bg-white hover:border-rose-300'
-          }`}
+          className="p-2 rounded-xl border flex flex-col items-center gap-1 transition-colors cursor-pointer"
+          style={
+            isSelected
+              ? {
+                  borderColor: 'var(--accent, var(--db-accent, #a8c7fa))',
+                  backgroundColor: 'var(--accent-soft, var(--db-accent-soft, rgba(168,199,250,0.12)))',
+                }
+              : {
+                  borderColor: 'var(--border-subtle, var(--db-border, #333537))',
+                  backgroundColor: 'var(--bg-elevated, var(--db-surface-subtle, #282a2c))',
+                }
+          }
         >
           <UserAvatar
             name={name || 'User'}
@@ -214,11 +277,15 @@ const AvatarFramePicker = React.memo(function AvatarFramePicker({
             ringClass=""
             roundedClass="rounded-full"
           />
-          <span className="text-[9px] font-bold text-slate-600 truncate max-w-full">
+          <span
+            className="text-[10px] font-medium truncate max-w-full"
+            style={{ color: 'var(--text-secondary, var(--db-ink-muted, #c4c7c5))' }}
+          >
             {frame.label}
           </span>
         </button>
-      ))}
+        );
+      })}
     </div>
   );
 });
@@ -269,7 +336,7 @@ export const ProfileDashboardSection: React.FC<
 
   const membersList = communityMembers ?? fetchedMembers;
   const [bannerUrlInput, setBannerUrlInput] = useState('');
-  const [catalogSearch, setCatalogSearch] = useState('');
+  const [levelDisplayScale, setLevelDisplayScale] = useState<'jlpt' | 'cefr'>('jlpt');
   const [savedProfile, setSavedProfile] = useState<ExtendedUserProfile | null>(
     null
   );
@@ -338,34 +405,17 @@ export const ProfileDashboardSection: React.FC<
   );
 
   const matchingCatalogSuggestions = useMemo(() => {
-    const q = catalogSearch.trim().toLowerCase();
-    if (q) {
-      return catalogQuickList.filter((item) =>
-        item.title.toLowerCase().includes(q)
-      );
-    }
-    // Campur semua kategori (round-robin) supaya tidak menumpuk di satu jenis.
-    const byCat = new Map<string, CatalogQuickItem[]>();
-    catalogQuickList.forEach((item) => {
-      const list = byCat.get(item.category) ?? [];
-      list.push(item);
-      byCat.set(item.category, list);
-    });
-    const groups = [...byCat.values()];
-    const out: CatalogQuickItem[] = [];
-    for (let i = 0; out.length < catalogQuickList.length; i += 1) {
-      let added = false;
-      groups.forEach((list) => {
-        const item = list[i];
-        if (item) {
-          out.push(item);
-          added = true;
-        }
-      });
-      if (!added) break;
-    }
-    return out;
-  }, [catalogSearch, catalogQuickList]);
+    const q = favDraft.trim().toLowerCase();
+    if (!q) return [];
+    const selected = new Set(splitFavorites(form.favorite_media).map((x) => x.toLowerCase()));
+    return catalogQuickList
+      .filter(
+        (item) =>
+          item.title.toLowerCase().includes(q) &&
+          !selected.has(item.title.toLowerCase())
+      )
+      .slice(0, 6);
+  }, [favDraft, catalogQuickList, form.favorite_media]);
 
   const showcaseMedia = useMemo(() => topMedia.slice(0, 5), [topMedia]);
 
@@ -409,7 +459,7 @@ export const ProfileDashboardSection: React.FC<
         ? editorBannerList[0]
         : ''
     );
-    setCatalogSearch('');
+    setFavDraft('');
     setEditTab(initialTab);
     setIsEditing(true);
   };
@@ -597,7 +647,6 @@ export const ProfileDashboardSection: React.FC<
       };
     });
     setFavDraft('');
-    setCatalogSearch('');
   };
 
   const removeFavorite = (title: string) => {
@@ -1281,12 +1330,13 @@ export const ProfileDashboardSection: React.FC<
         </div>
       </div>
 
-      {/* Lightweight Popup Modal for Edit Profil (no page scrolling, no heavy backdrop blur) */}
+      {/* Solid Opaque Popup Modal for Edit Profil */}
       {isOwnProfile &&
         isEditing &&
         typeof document !== 'undefined' &&
         createPortal(
           <div
+            data-app-surface="dashboard-portal"
             data-testid="edit-profile-modal"
             role="dialog"
             aria-modal="true"
@@ -1294,19 +1344,36 @@ export const ProfileDashboardSection: React.FC<
             onMouseDown={(e) => {
               if (e.target === e.currentTarget) setIsEditing(false);
             }}
-            className="fixed inset-0 z-[80] bg-[var(--bg-page,#131314)]/75 flex items-center justify-center p-3 sm:p-5"
+            className="fixed inset-0 z-[260] bg-black/72 backdrop-blur-[4px] flex items-center justify-center p-3 sm:p-5 overscroll-contain"
           >
             <form
               onSubmit={handleSubmitEdit}
-              className="card-pro w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden rounded-2xl border border-rose-500/35 shadow-2xl animate-scale-in"
+              className="w-full max-w-3xl max-h-[90dvh] flex flex-col overflow-hidden rounded-2xl border animate-scale-in"
+              style={{
+                backgroundColor: 'var(--bg-surface, var(--db-surface, #1e1f20))',
+                borderColor: 'var(--border-subtle, var(--db-border, #333537))',
+                color: 'var(--text-primary, var(--db-ink, #e3e3e3))',
+                boxShadow: '0 24px 64px rgba(0,0,0,0.55)',
+              }}
             >
               {/* Sticky Header */}
-              <div className="shrink-0 border-b border-slate-100">
+              <div
+                className="shrink-0"
+                style={{
+                  backgroundColor: 'var(--bg-surface, var(--db-surface, #1e1f20))',
+                }}
+              >
                 <div className="flex items-center justify-between gap-2 px-5 py-3.5">
                   <div className="flex items-center gap-2 min-w-0">
-                    <Edit3 className="w-4 h-4 text-rose-600 shrink-0" />
-                    <h3 className="font-extrabold text-sm sm:text-base text-slate-900 truncate">
-                      Edit Profil & Kustomisasi
+                    <Edit3
+                      className="w-4 h-4 shrink-0"
+                      style={{ color: 'var(--accent, var(--db-accent, #a8c7fa))' }}
+                    />
+                    <h3
+                      className="font-semibold text-sm sm:text-base truncate"
+                      style={{ color: 'var(--text-primary, var(--db-ink, #e3e3e3))' }}
+                    >
+                      Edit Profil &amp; Kustomisasi
                     </h3>
                   </div>
                   <button
@@ -1314,21 +1381,34 @@ export const ProfileDashboardSection: React.FC<
                     data-testid="edit-profile-close"
                     aria-label="Tutup Edit Profil"
                     onClick={() => setIsEditing(false)}
-                    className="p-1.5 rounded-lg text-slate-400 hover:text-slate-900 hover:bg-slate-100 cursor-pointer shrink-0"
+                    className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated,var(--db-surface-subtle,#282a2c))] cursor-pointer shrink-0 transition-colors"
+                    style={{ color: 'var(--text-muted, var(--db-ink-muted, #9aa0a6))' }}
                   >
                     <X className="w-4 h-4" />
                   </button>
                 </div>
-                <div className="flex items-center gap-1.5 px-5 pb-3">
+                <div
+                  className="flex items-center gap-6 px-5 border-b"
+                  style={{
+                    borderColor: 'var(--border-subtle, var(--db-border, #333537))',
+                  }}
+                >
                   <button
                     type="button"
                     data-testid="edit-profile-tab-profile"
                     onClick={() => setEditTab('profile')}
-                    className={`px-3.5 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer ${
+                    className="py-2.5 text-sm font-medium border-b-2 -mb-px transition-colors cursor-pointer"
+                    style={
                       editTab === 'profile'
-                        ? 'bg-rose-600 border-rose-500 text-white'
-                        : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-rose-300'
-                    }`}
+                        ? {
+                            borderColor: 'var(--accent, var(--db-accent, #a8c7fa))',
+                            color: 'var(--text-primary, var(--db-ink, #e3e3e3))',
+                          }
+                        : {
+                            borderColor: 'transparent',
+                            color: 'var(--text-muted, var(--db-ink-muted, #9aa0a6))',
+                          }
+                    }
                   >
                     Info Profil
                   </button>
@@ -1336,11 +1416,18 @@ export const ProfileDashboardSection: React.FC<
                     type="button"
                     data-testid="edit-profile-tab-media"
                     onClick={() => setEditTab('media')}
-                    className={`px-3.5 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer ${
+                    className="py-2.5 text-sm font-medium border-b-2 -mb-px transition-colors cursor-pointer"
+                    style={
                       editTab === 'media'
-                        ? 'bg-rose-600 border-rose-500 text-white'
-                        : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-rose-300'
-                    }`}
+                        ? {
+                            borderColor: 'var(--accent, var(--db-accent, #a8c7fa))',
+                            color: 'var(--text-primary, var(--db-ink, #e3e3e3))',
+                          }
+                        : {
+                            borderColor: 'transparent',
+                            color: 'var(--text-muted, var(--db-ink-muted, #9aa0a6))',
+                          }
+                    }
                   >
                     Tampilan Media
                   </button>
@@ -1348,28 +1435,24 @@ export const ProfileDashboardSection: React.FC<
               </div>
 
               {/* Scrollable Body */}
-              <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-5 space-y-5">
+              <div
+                className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-5 space-y-6"
+                style={{
+                  backgroundColor: 'var(--bg-surface, var(--db-surface, #1e1f20))',
+                }}
+              >
                 {editTab === 'media' ? (
                   <JejakSettingsSection embedded />
                 ) : (
                   <>
 
-          <div className="space-y-2">
-            <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
-              <Sparkles className="w-3.5 h-3.5 text-rose-600" />
-              Bingkai Avatar (gratis untuk member)
-            </div>
-            <AvatarFramePicker
-              name={form.full_name}
-              avatarUrl={form.avatar_url}
-              selectedFrame={form.avatar_frame}
-              onSelectFrame={handleSelectFrame}
-            />
-          </div>
-
+          {/* Basic Profile Fields */}
           <div className="grid sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
+              <label
+                className="block text-xs font-medium mb-1.5"
+                style={{ color: 'var(--text-secondary, var(--db-ink-muted, #c4c7c5))' }}
+              >
                 Nama Tampilan
               </label>
               <input
@@ -1380,16 +1463,27 @@ export const ProfileDashboardSection: React.FC<
                   setForm((prev) => ({ ...prev, full_name: e.target.value }))
                 }
                 placeholder="Nama lengkap atau panggilan"
-                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-semibold text-slate-900 focus:outline-none focus:border-rose-500 focus:bg-white"
+                className="w-full px-3.5 py-2 rounded-lg border text-sm font-medium focus:outline-none focus:border-[var(--accent,var(--db-accent,#a8c7fa))]"
+                style={{
+                  backgroundColor: 'var(--bg-elevated, var(--db-surface-subtle, #282a2c))',
+                  borderColor: 'var(--border-subtle, var(--db-border, #333537))',
+                  color: 'var(--text-primary, var(--db-ink, #e3e3e3))',
+                }}
               />
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
+              <label
+                className="block text-xs font-medium mb-1.5"
+                style={{ color: 'var(--text-secondary, var(--db-ink-muted, #c4c7c5))' }}
+              >
                 Username Publik (@handle)
               </label>
               <div className="relative">
-                <span className="absolute left-3.5 top-2.5 text-sm font-semibold text-slate-400">
+                <span
+                  className="absolute left-3.5 top-2 text-sm font-medium"
+                  style={{ color: 'var(--text-muted, var(--db-ink-faint, #8e918f))' }}
+                >
                   @
                 </span>
                 <input
@@ -1405,14 +1499,22 @@ export const ProfileDashboardSection: React.FC<
                     }))
                   }
                   placeholder="username"
-                  className="w-full pl-8 pr-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-semibold text-slate-900 focus:outline-none focus:border-rose-500 focus:bg-white"
+                  className="w-full pl-8 pr-3.5 py-2 rounded-lg border text-sm font-medium focus:outline-none focus:border-[var(--accent,var(--db-accent,#a8c7fa))]"
+                  style={{
+                    backgroundColor: 'var(--bg-elevated, var(--db-surface-subtle, #282a2c))',
+                    borderColor: 'var(--border-subtle, var(--db-border, #333537))',
+                    color: 'var(--text-primary, var(--db-ink, #e3e3e3))',
+                  }}
                 />
               </div>
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">
+            <label
+              className="block text-xs font-medium mb-1.5"
+              style={{ color: 'var(--text-secondary, var(--db-ink-muted, #c4c7c5))' }}
+            >
               Bio / Status Belajar
             </label>
             <textarea
@@ -1421,362 +1523,465 @@ export const ProfileDashboardSection: React.FC<
               onChange={(e) =>
                 setForm((prev) => ({ ...prev, bio: e.target.value }))
               }
-              placeholder="Ceritakan target bahasa Jepang, metode belajar, atau media favoritmu..."
-              className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm font-medium text-slate-900 focus:outline-none focus:border-rose-500 focus:bg-white"
+              placeholder="Target belajar bahasa, metode, atau media favorit..."
+              className="w-full px-3.5 py-2 rounded-lg border text-xs sm:text-sm focus:outline-none focus:border-[var(--accent,var(--db-accent,#a8c7fa))]"
+              style={{
+                backgroundColor: 'var(--bg-elevated, var(--db-surface-subtle, #282a2c))',
+                borderColor: 'var(--border-subtle, var(--db-border, #333537))',
+                color: 'var(--text-primary, var(--db-ink, #e3e3e3))',
+              }}
             />
           </div>
 
-          {/* 1. GAMBAR SAMPUL / BANNER HEADER DASHBOARD PROFIL */}
-          <div className="p-4 rounded-xl bg-rose-50/50 border border-rose-200/80 space-y-3.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <ImageIcon className="w-4 h-4 text-rose-600" />
-                <div>
-                  <span className="text-xs font-extrabold text-slate-900 block">
-                    Gambar Sampul / Banner Dashboard Profil
-                  </span>
-                  <span className="text-[11px] text-slate-500">
-                    Unggah gambar, atau tempel URL gambar / video (mp4/webm) / YouTube di bawah
-                  </span>
-                </div>
-              </div>
+          {/* Bahasa Belajar, Level Saat Ini & Target Level */}
+          {(() => {
+            const isJapaneseLang =
+              !form.target_language ||
+              /jepang|japanese|\bjp\b|\bja\b|日本/i.test(form.target_language);
+            const allLevels = getLanguageLevels(form.target_language);
+            const jlptGroup = isJapaneseLang
+              ? allLevels.filter((l) => /^N[1-5]$/.test(l.code))
+              : [];
+            const nonJlptGroup = isJapaneseLang
+              ? allLevels.filter((l) => !/^N[1-5]$/.test(l.code))
+              : allLevels;
+            const currentLvl =
+              form.jlpt_level && form.jlpt_level !== 'auto'
+                ? form.jlpt_level
+                : 'auto';
 
-              <div className="flex items-center gap-2 flex-wrap">
-                <button
-                  type="button"
-                  onClick={() => bannerInputRef.current?.click()}
-                  className="btn-crimson px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Upload className="w-3.5 h-3.5" />
-                  Unggah Gambar Banner dari Perangkat
-                </button>
-
-                {form.banner_url && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setForm((prev) => ({ ...prev, banner_url: null }));
-                      setBannerUrlInput('');
-                    }}
-                    className="px-3 py-2 rounded-xl bg-white border border-slate-200 hover:border-rose-300 text-xs font-bold text-slate-600 hover:text-rose-600 inline-flex items-center gap-1 cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    Hapus Gambar
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {/* Paste Banner URL */}
-            <div className="flex flex-col sm:flex-row gap-2">
-              <input
-                type="url"
-                value={bannerUrlInput}
-                onChange={(e) => setBannerUrlInput(e.target.value)}
-                placeholder="https://gambar.jpg (boleh beberapa, pisahkan baris baru)"
-                className="flex-1 px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-medium text-slate-900 focus:outline-none focus:border-rose-500"
-              />
-              <button
-                type="button"
-                onClick={handleApplyBannerUrl}
-                className="px-4 py-2 rounded-xl bg-white border border-slate-200 hover:border-rose-300 text-xs font-bold text-rose-600 cursor-pointer"
+            return (
+              <div
+                className="pt-5 border-t space-y-4"
+                style={{
+                  borderColor: 'var(--border-subtle, var(--db-border, #333537))',
+                }}
               >
-                Pasang Banner
-              </button>
-            </div>
-
-            {/* Slideshow banner aktif */}
-            {splitBannerUrls(form.banner_url).length > 0 && (
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-slate-600">
-                  <span>
-                    Slideshow banner aktif (
-                    {splitBannerUrls(form.banner_url).length}/
-                    {MAX_BANNER_SLIDES}):
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setForm((prev) => ({ ...prev, banner_url: '' }))}
-                    className="text-[11px] font-bold text-red-600 hover:underline cursor-pointer"
-                  >
-                    Hapus semua
-                  </button>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {splitBannerUrls(form.banner_url).map((url, index) => (
-                    <div
-                      key={`${url}-${index}`}
-                      className="relative w-20 h-12 rounded-lg overflow-hidden border border-slate-200 bg-slate-100"
+                <div className="grid sm:grid-cols-2 gap-4">
+                  <div>
+                    <label
+                      htmlFor="target-language"
+                      className="block text-xs font-medium mb-1.5"
+                      style={{
+                        color: 'var(--text-secondary, var(--db-ink-muted, #c4c7c5))',
+                      }}
                     >
-                      <div
-                        className="w-full h-full bg-cover bg-center"
-                        style={{ backgroundImage: `url("${url}")` }}
-                      />
-                      <span className="absolute bottom-0.5 left-1 px-1 rounded bg-black/55 text-white text-[9px] font-bold">
-                        {index + 1}
-                      </span>
-                      <button
-                        type="button"
-                        title="Hapus slide ini"
-                        onClick={() =>
-                          setForm((prev) => {
-                            const list = splitBannerUrls(prev.banner_url).filter(
-                              (item) => item !== url
-                            );
-                            return {
-                              ...prev,
-                              banner_url: list.length ? joinBannerUrls(list) : '',
-                            };
-                          })
-                        }
-                        className="absolute top-0.5 right-0.5 p-0.5 rounded-full bg-black/60 hover:bg-red-600 text-white cursor-pointer"
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
+                      Bahasa Belajar
+                    </label>
+                    <select
+                      id="target-language"
+                      value={form.target_language}
+                      onChange={(e) => {
+                        const next = e.target.value;
+                        const codes = getLanguageLevels(next).map((l) => l.code);
+                        setForm((prev) => ({
+                          ...prev,
+                          target_language: next,
+                          jlpt_level: codes.includes(prev.jlpt_level)
+                            ? prev.jlpt_level
+                            : ('auto' as typeof prev.jlpt_level),
+                          jlpt_target: (codes.includes(prev.jlpt_target)
+                            ? prev.jlpt_target
+                            : codes[0]) as typeof prev.jlpt_target,
+                        }));
+                      }}
+                      className="w-full px-3 py-2 rounded-lg border text-xs sm:text-sm font-medium focus:outline-none focus:border-[var(--accent,var(--db-accent,#a8c7fa))]"
+                      style={{
+                        backgroundColor: 'var(--bg-elevated, var(--db-surface-subtle, #282a2c))',
+                        borderColor: 'var(--border-subtle, var(--db-border, #333537))',
+                        color: 'var(--text-primary, var(--db-ink, #e3e3e3))',
+                      }}
+                    >
+                      {LEARNING_LANGUAGES.map((lang) => (
+                        <option key={lang} value={lang}>
+                          {lang}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
 
-            {/* Scenery Image Presets */}
-            <div className="space-y-1.5">
-              <div className="text-[11px] font-bold text-slate-600">
-                Preset Gambar Pemandangan Jepang (klik beberapa untuk slideshow):
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                {BANNER_IMAGE_PRESETS.map((preset) => {
-                  const selected = splitBannerUrls(form.banner_url).includes(
-                    preset.url
-                  );
-                  return (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      onClick={() =>
-                        setForm((prev) => {
-                          const list = splitBannerUrls(prev.banner_url);
-                          const next = list.includes(preset.url)
-                            ? list.filter((item) => item !== preset.url)
-                            : [...list, preset.url];
-                          return {
-                            ...prev,
-                            banner_url: next.length ? joinBannerUrls(next) : '',
-                          };
-                        })
+                  <div>
+                    <label
+                      className="block text-xs font-medium mb-1.5"
+                      style={{
+                        color: 'var(--text-secondary, var(--db-ink-muted, #c4c7c5))',
+                      }}
+                    >
+                      Target Level
+                    </label>
+                    <select
+                      value={form.jlpt_target}
+                      onChange={(e) =>
+                        setForm((prev) => ({
+                          ...prev,
+                          jlpt_target: e.target.value as typeof prev.jlpt_target,
+                        }))
                       }
-                      className={`p-1.5 rounded-xl border text-left transition cursor-pointer ${
-                        selected
-                          ? 'border-rose-600 bg-rose-50 ring-2 ring-rose-500/20'
-                          : 'border-slate-200 bg-white hover:border-rose-300'
-                      }`}
+                      className="w-full px-3 py-2 rounded-lg border text-xs sm:text-sm font-medium focus:outline-none focus:border-[var(--accent,var(--db-accent,#a8c7fa))]"
+                      style={{
+                        backgroundColor: 'var(--bg-elevated, var(--db-surface-subtle, #282a2c))',
+                        borderColor: 'var(--border-subtle, var(--db-border, #333537))',
+                        color: 'var(--text-primary, var(--db-ink, #e3e3e3))',
+                      }}
                     >
-                      <div
-                        className="h-12 rounded-lg bg-cover bg-center"
-                        style={{ backgroundImage: `url("${preset.url}")` }}
-                      />
-                      <div className="text-[11px] font-bold text-slate-800 mt-1 flex items-center justify-between">
-                        <span className="truncate">{preset.label}</span>
-                        {selected && (
-                          <CheckCircle2 className="w-3.5 h-3.5 text-rose-600 shrink-0" />
-                        )}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+                      {allLevels.map((l) => (
+                        <option key={l.code} value={l.code}>
+                          {l.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
 
-            {/* Color Gradient Themes */}
-            <div className="space-y-1.5 pt-1">
-              <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-600">
-                <Palette className="w-3.5 h-3.5 text-rose-600" />
-                Atau Pilih Tema Gradasi Warna Header:
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
-                {PROFILE_BANNER_THEMES.map((theme) => {
-                  const active =
-                    !form.banner_url && form.banner_theme === theme.id;
-                  return (
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <label
+                      className="text-xs font-medium"
+                      style={{
+                        color: 'var(--text-secondary, var(--db-ink-muted, #c4c7c5))',
+                      }}
+                    >
+                      Level Saat Ini
+                    </label>
+                    {isJapaneseLang && (
+                      <span
+                        className="text-[11px] tabular-nums"
+                        style={{
+                          color: 'var(--text-muted, var(--db-ink-faint, #8e918f))',
+                        }}
+                      >
+                        N5 ≈ A1 · N4 ≈ A2 · N3 ≈ B1 · N2 ≈ B2 · N1 ≈ C1 · Native ≈ C2
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <button
-                      key={theme.id}
                       type="button"
                       onClick={() =>
                         setForm((prev) => ({
                           ...prev,
-                          banner_url: null,
-                          banner_theme: theme.id as ProfileBannerThemeId,
+                          jlpt_level: 'auto' as ExtendedUserProfile['jlpt_level'],
                         }))
                       }
-                      className={`p-2 rounded-xl border text-left transition cursor-pointer ${
-                        active
-                          ? 'border-rose-600 bg-rose-50/70 ring-2 ring-rose-500/20'
-                          : 'border-slate-200 bg-white hover:border-slate-300'
-                      }`}
-                    >
-                      <div
-                        className="h-7 rounded-lg"
-                        style={{ background: theme.backgroundStyle }}
-                      />
-                      <div className="text-[11px] font-bold text-slate-800 mt-1.5 flex items-center justify-between">
-                        <span className="truncate">{theme.name}</span>
-                        {active && (
-                          <CheckCircle2 className="w-3.5 h-3.5 text-rose-600 shrink-0" />
-                        )}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-
-          {/* 2. FOTO PROFIL / AVATAR */}
-
-          {/* 3. BACKGROUND / WALLPAPER SELURUH HALAMAN DASHBOARD */}
-          <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <div className="text-xs font-bold text-slate-800">
-                Wallpaper / Background Seluruh Halaman Dashboard
-              </div>
-              <div className="text-[11px] text-slate-500">
-                Ganti gambar latar belakang utama di seluruh halaman website
-                Philia Tracker
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => wallpaperInputRef.current?.click()}
-                className="px-3.5 py-2 rounded-xl bg-[var(--bg-surface,#1e1f20)] hover:bg-[var(--bg-elevated,#282a2c)] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <Upload className="w-3.5 h-3.5" />
-                Unggah Wallpaper Seluruh Dashboard
-              </button>
-              {appearance.preset === 'custom' && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAppearance(DEFAULT_APPEARANCE);
-                    saveAppearanceSettings(DEFAULT_APPEARANCE);
-                    toast.success('Wallpaper dashboard direset ke default.');
-                  }}
-                  className="px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-600 hover:text-rose-600 cursor-pointer"
-                >
-                  Reset Wallpaper
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* Target bahasa yang sedang dipelajari */}
-          <div className="p-4 rounded-xl bg-rose-50/60 border border-rose-200/80 space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <label
-                htmlFor="target-language"
-                className="text-xs font-bold text-slate-800"
-              >
-                Target Bahasa
-              </label>
-              <span className="text-[11px] text-slate-500">
-                Level di bawah mengikuti bahasa ini
-              </span>
-            </div>
-            <select
-              id="target-language"
-              value={form.target_language}
-              onChange={(e) => {
-                const next = e.target.value;
-                const codes = getLanguageLevels(next).map((l) => l.code);
-                setForm((prev) => ({
-                  ...prev,
-                  target_language: next,
-                  jlpt_level: codes.includes(prev.jlpt_level)
-                    ? prev.jlpt_level
-                    : ('auto' as typeof prev.jlpt_level),
-                  jlpt_target: (codes.includes(prev.jlpt_target)
-                    ? prev.jlpt_target
-                    : codes[0]) as typeof prev.jlpt_target,
-                }));
-              }}
-              className="w-full sm:max-w-xs px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-slate-900 focus:outline-none focus:border-rose-500"
-            >
-              {LEARNING_LANGUAGES.map((lang) => (
-                <option key={lang} value={lang}>
-                  {lang}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Current JLPT Level, JLPT Target, Location, Discord */}
-          <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <label className="text-xs font-bold text-slate-800">
-                Level Bahasa Saat Ini — JLPT / CEFR
-              </label>
-              <span className="text-[11px] text-slate-500">
-                Pilih level JLPT atau CEFR (A1–C2)
-              </span>
-            </div>
-            <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
-              {getLanguageLevels(form.target_language).map(
-                ({ code: lvl }) => {
-                  const activeLvl =
-                    form.jlpt_level && form.jlpt_level !== 'auto'
-                      ? form.jlpt_level
-                      : stats.stageCode;
-                  return (
-                    <button
-                      key={lvl}
-                      type="button"
-                      onClick={() =>
-                        setForm((prev) => ({ ...prev, jlpt_level: lvl as ExtendedUserProfile['jlpt_level'] }))
+                      className="px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer"
+                      style={
+                        currentLvl === 'auto'
+                          ? {
+                              backgroundColor: 'var(--accent, var(--db-accent, #a8c7fa))',
+                              borderColor: 'var(--accent, var(--db-accent, #a8c7fa))',
+                              color: 'var(--accent-on, var(--db-accent-contrast, #062e6f))',
+                            }
+                          : {
+                              backgroundColor: 'var(--bg-elevated, var(--db-surface-subtle, #282a2c))',
+                              borderColor: 'var(--border-subtle, var(--db-border, #333537))',
+                              color: 'var(--text-secondary, var(--db-ink-muted, #c4c7c5))',
+                            }
                       }
-                      className={`py-2 rounded-xl text-xs font-semibold tabular-nums border transition cursor-pointer ${
-                        activeLvl === lvl
-                          ? 'bg-rose-600 text-white border-rose-600'
-                          : 'bg-white text-slate-700 border-slate-200 hover:border-rose-300'
-                      }`}
                     >
-                      {lvl}
+                      Auto
                     </button>
-                  );
-                }
-              )}
-            </div>
-          </div>
 
-          <div className="grid sm:grid-cols-3 gap-4">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
-                Target Level
+                    {jlptGroup.length > 0 && (
+                      <>
+                        <span
+                          className="text-[11px] px-1"
+                          style={{ color: 'var(--text-muted, var(--db-ink-faint, #8e918f))' }}
+                        >
+                          JLPT
+                        </span>
+                        {jlptGroup.map(({ code: lvl }) => {
+                          const selected = currentLvl === lvl;
+                          return (
+                            <button
+                              key={lvl}
+                              type="button"
+                              onClick={() =>
+                                setForm((prev) => ({
+                                  ...prev,
+                                  jlpt_level: lvl as ExtendedUserProfile['jlpt_level'],
+                                }))
+                              }
+                              className="px-2.5 py-1.5 rounded-lg border text-xs font-medium tabular-nums transition-colors cursor-pointer"
+                              style={
+                                selected
+                                  ? {
+                                      backgroundColor: 'var(--accent, var(--db-accent, #a8c7fa))',
+                                      borderColor: 'var(--accent, var(--db-accent, #a8c7fa))',
+                                      color: 'var(--accent-on, var(--db-accent-contrast, #062e6f))',
+                                    }
+                                  : {
+                                      backgroundColor: 'var(--bg-elevated, var(--db-surface-subtle, #282a2c))',
+                                      borderColor: 'var(--border-subtle, var(--db-border, #333537))',
+                                      color: 'var(--text-secondary, var(--db-ink-muted, #c4c7c5))',
+                                    }
+                              }
+                            >
+                              {lvl}
+                            </button>
+                          );
+                        })}
+                        <span
+                          className="text-[11px] px-1"
+                          style={{ color: 'var(--text-muted, var(--db-ink-faint, #8e918f))' }}
+                        >
+                          CEFR
+                        </span>
+                      </>
+                    )}
+
+                    {nonJlptGroup.map(({ code: lvl }) => {
+                      const selected = currentLvl === lvl;
+                      return (
+                        <button
+                          key={lvl}
+                          type="button"
+                          onClick={() =>
+                            setForm((prev) => ({
+                              ...prev,
+                              jlpt_level: lvl as ExtendedUserProfile['jlpt_level'],
+                            }))
+                          }
+                          className="px-2.5 py-1.5 rounded-lg border text-xs font-medium tabular-nums transition-colors cursor-pointer"
+                          style={
+                            selected
+                              ? {
+                                  backgroundColor: 'var(--accent, var(--db-accent, #a8c7fa))',
+                                  borderColor: 'var(--accent, var(--db-accent, #a8c7fa))',
+                                  color: 'var(--accent-on, var(--db-accent-contrast, #062e6f))',
+                                }
+                              : {
+                                  backgroundColor: 'var(--bg-elevated, var(--db-surface-subtle, #282a2c))',
+                                  borderColor: 'var(--border-subtle, var(--db-border, #333537))',
+                                  color: 'var(--text-secondary, var(--db-ink-muted, #c4c7c5))',
+                                }
+                          }
+                        >
+                          {lvl}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* Media Favorit */}
+          <div
+            className="pt-5 border-t grid sm:grid-cols-3 gap-4"
+            style={{
+              borderColor: 'var(--border-subtle, var(--db-border, #333537))',
+            }}
+          >
+            <div className="sm:col-span-2 space-y-2.5">
+              <label
+                className="block text-xs font-medium"
+                style={{ color: 'var(--text-secondary, var(--db-ink-muted, #c4c7c5))' }}
+              >
+                Media Favorit (Tampil di Header Profil)
               </label>
-              <div className="flex gap-1.5">
-                {getLanguageLevels(form.target_language).map(({ code: lvl }) => (
-                  <button
-                    key={lvl}
-                    type="button"
-                    onClick={() =>
+              <div className="relative">
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={favDraft}
+                    onChange={(e) => setFavDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        addFavorite(favDraft);
+                      }
+                    }}
+                    placeholder="Ketik judul media untuk mencari..."
+                    className="flex-1 min-w-0 px-3.5 py-2 rounded-lg border text-xs sm:text-sm focus:outline-none focus:border-[var(--accent,var(--db-accent,#a8c7fa))]"
+                    style={{
+                      backgroundColor: 'var(--bg-elevated, var(--db-surface-subtle, #282a2c))',
+                      borderColor: 'var(--border-subtle, var(--db-border, #333537))',
+                      color: 'var(--text-primary, var(--db-ink, #e3e3e3))',
+                    }}
+                  />
+                  <select
+                    value={form.favorite_category}
+                    onChange={(e) =>
                       setForm((prev) => ({
                         ...prev,
-                        jlpt_target: lvl as typeof prev.jlpt_target,
+                        favorite_category: e.target.value as PrimaryMediaCategory,
                       }))
                     }
-                    className={`flex-1 py-2 rounded-xl text-xs font-semibold tabular-nums border transition cursor-pointer ${
-                      form.jlpt_target === lvl
-                        ? 'bg-rose-600 text-white border-rose-600'
-                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-rose-300'
-                    }`}
+                    className="px-2.5 py-2 rounded-lg border text-xs font-medium shrink-0 focus:outline-none focus:border-[var(--accent,var(--db-accent,#a8c7fa))]"
+                    style={{
+                      backgroundColor: 'var(--bg-elevated, var(--db-surface-subtle, #282a2c))',
+                      borderColor: 'var(--border-subtle, var(--db-border, #333537))',
+                      color: 'var(--text-primary, var(--db-ink, #e3e3e3))',
+                    }}
                   >
-                    {lvl}
+                    {PRIMARY_CATEGORIES.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {getCategoryMeta(cat).shortLabel}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => addFavorite(favDraft)}
+                    className="px-3.5 py-2 rounded-lg text-xs font-medium cursor-pointer shrink-0 transition-opacity hover:opacity-90"
+                    style={{
+                      backgroundColor: 'var(--accent, var(--db-accent, #a8c7fa))',
+                      color: 'var(--accent-on, var(--db-accent-contrast, #062e6f))',
+                    }}
+                  >
+                    Tambah
                   </button>
-                ))}
+                </div>
+
+                {favDraft.trim().length > 0 && matchingCatalogSuggestions.length > 0 && (
+                  <div
+                    className="absolute left-0 right-0 top-full mt-1.5 rounded-xl border overflow-hidden z-20"
+                    style={{
+                      backgroundColor: 'var(--bg-elevated, var(--db-surface-subtle, #282a2c))',
+                      borderColor: 'var(--border-subtle, var(--db-border, #333537))',
+                      boxShadow: '0 12px 32px rgba(0,0,0,0.45)',
+                    }}
+                  >
+                    {matchingCatalogSuggestions.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => addFavorite(item.title, item.category)}
+                        className="w-full px-3.5 py-2 text-left text-xs flex items-center justify-between gap-2 hover:bg-[var(--accent-soft,var(--db-accent-soft,rgba(168,199,250,0.12)))] transition-colors cursor-pointer"
+                        style={{
+                          color: 'var(--text-primary, var(--db-ink, #e3e3e3))',
+                        }}
+                      >
+                        <span className="truncate font-medium">{item.title}</span>
+                        <span
+                          className="shrink-0 text-[11px]"
+                          style={{
+                            color: 'var(--text-muted, var(--db-ink-faint, #8e918f))',
+                          }}
+                        >
+                          {getCategoryMeta(item.category).shortLabel}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
+
+              {splitFavorites(form.favorite_media).length > 0 && (
+                <div className="flex flex-wrap gap-1.5 pt-0.5">
+                  {splitFavorites(form.favorite_media).map((title) => (
+                    <span
+                      key={title}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-medium"
+                      style={{
+                        backgroundColor: 'var(--bg-elevated, var(--db-surface-subtle, #282a2c))',
+                        borderColor: 'var(--border-subtle, var(--db-border, #333537))',
+                        color: 'var(--text-primary, var(--db-ink, #e3e3e3))',
+                      }}
+                    >
+                      <span className="truncate max-w-64">{title}</span>
+                      <button
+                        type="button"
+                        onClick={() => removeFavorite(title)}
+                        aria-label={`Hapus ${title}`}
+                        className="hover:opacity-100 opacity-65 cursor-pointer"
+                      >
+                        &times;
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
 
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
+            <div className="space-y-2.5">
+              <div>
+                <label
+                  className="block text-xs font-medium mb-1.5"
+                  style={{ color: 'var(--text-secondary, var(--db-ink-muted, #c4c7c5))' }}
+                >
+                  Target Harian (menit/hari)
+                </label>
+                <input
+                  type="number"
+                  min={5}
+                  max={1440}
+                  value={form.daily_goal_minutes}
+                  onChange={(e) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      daily_goal_minutes: Number(e.target.value),
+                    }))
+                  }
+                  className="w-full px-3.5 py-2 rounded-lg border text-xs sm:text-sm font-medium tabular-nums focus:outline-none focus:border-[var(--accent,var(--db-accent,#a8c7fa))]"
+                  style={{
+                    backgroundColor: 'var(--bg-elevated, var(--db-surface-subtle, #282a2c))',
+                    borderColor: 'var(--border-subtle, var(--db-border, #333537))',
+                    color: 'var(--text-primary, var(--db-ink, #e3e3e3))',
+                  }}
+                />
+              </div>
+
+              <label
+                className="flex items-start gap-2 pt-1 text-xs cursor-pointer"
+                style={{ color: 'var(--text-secondary, var(--db-ink-muted, #c4c7c5))' }}
+              >
+                <input
+                  type="checkbox"
+                  checked={form.is_public}
+                  onChange={(e) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      is_public: e.target.checked,
+                    }))
+                  }
+                  className="mt-0.5 rounded"
+                  style={{ accentColor: 'var(--accent, var(--db-accent, #a8c7fa))' }}
+                />
+                <span>Izinkan orang lain melihat profil saya</span>
+              </label>
+            </div>
+          </div>
+
+          {/* Bingkai Avatar */}
+          <div
+            className="pt-5 border-t space-y-2.5"
+            style={{
+              borderColor: 'var(--border-subtle, var(--db-border, #333537))',
+            }}
+          >
+            <div
+              className="flex items-center gap-1.5 text-xs font-medium"
+              style={{ color: 'var(--text-secondary, var(--db-ink-muted, #c4c7c5))' }}
+            >
+              <Sparkles
+                className="w-3.5 h-3.5"
+                style={{ color: 'var(--accent, var(--db-accent, #a8c7fa))' }}
+              />
+              Bingkai Avatar
+            </div>
+            <AvatarFramePicker
+              name={form.full_name}
+              avatarUrl={form.avatar_url}
+              selectedFrame={form.avatar_frame}
+              onSelectFrame={handleSelectFrame}
+            />
+          </div>
+
+          {/* Lokasi & Media Sosial */}
+          <div
+            className="pt-5 border-t grid sm:grid-cols-3 gap-4"
+            style={{
+              borderColor: 'var(--border-subtle, var(--db-border, #333537))',
+            }}
+          >
+            <div className="sm:col-span-3">
+              <label
+                className="block text-xs font-medium mb-1.5"
+                style={{ color: 'var(--text-secondary, var(--db-ink-muted, #c4c7c5))' }}
+              >
                 Lokasi / Kota
               </label>
               <input
@@ -1786,14 +1991,22 @@ export const ProfileDashboardSection: React.FC<
                   setForm((prev) => ({ ...prev, location: e.target.value }))
                 }
                 placeholder="Contoh: Jakarta, Indonesia"
-                className="w-full px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-slate-900 focus:outline-none focus:border-rose-500 focus:bg-white"
+                className="w-full sm:max-w-xs px-3.5 py-2 rounded-lg border text-xs sm:text-sm focus:outline-none focus:border-[var(--accent,var(--db-accent,#a8c7fa))]"
+                style={{
+                  backgroundColor: 'var(--bg-elevated, var(--db-surface-subtle, #282a2c))',
+                  borderColor: 'var(--border-subtle, var(--db-border, #333537))',
+                  color: 'var(--text-primary, var(--db-ink, #e3e3e3))',
+                }}
               />
             </div>
 
             <div className="sm:col-span-3 space-y-2.5" data-testid="edit-profile-socials">
               <div className="flex items-center justify-between gap-2">
-                <label className="block text-xs font-bold text-slate-700">
-                  Media Sosial (Bebas tambah berapa saja)
+                <label
+                  className="block text-xs font-medium"
+                  style={{ color: 'var(--text-secondary, var(--db-ink-muted, #c4c7c5))' }}
+                >
+                  Media Sosial
                 </label>
                 <button
                   type="button"
@@ -1816,18 +2029,24 @@ export const ProfileDashboardSection: React.FC<
                       };
                     });
                   }}
-                  className="px-2.5 py-1 rounded-lg bg-rose-50 border border-rose-200 hover:bg-rose-600 hover:text-white text-[11px] font-bold text-rose-700 inline-flex items-center gap-1 transition cursor-pointer"
+                  className="px-2.5 py-1.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1 transition-colors cursor-pointer"
+                  style={{
+                    backgroundColor: 'var(--bg-elevated, var(--db-surface-subtle, #282a2c))',
+                    borderColor: 'var(--border-subtle, var(--db-border, #333537))',
+                    color: 'var(--text-primary, var(--db-ink, #e3e3e3))',
+                  }}
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  Tambah Media Sosial
+                  Tambah
                 </button>
               </div>
 
               {(form.social_links ?? []).length === 0 ? (
-                <p className="text-[11px] text-slate-500 rounded-xl bg-slate-50 border border-dashed border-slate-200 px-3 py-2.5">
-                  Belum ada media sosial. Klik <b>+ Tambah Media Sosial</b> untuk
-                  menambahkan Discord, Instagram, X, TikTok, YouTube, GitHub, dan
-                  lainnya.
+                <p
+                  className="text-xs py-1"
+                  style={{ color: 'var(--text-muted, var(--db-ink-faint, #8e918f))' }}
+                >
+                  Belum ada tautan media sosial.
                 </p>
               ) : (
                 <div className="space-y-2">
@@ -1839,7 +2058,13 @@ export const ProfileDashboardSection: React.FC<
                         data-testid={`edit-social-row-${idx}`}
                         className="flex items-center gap-2"
                       >
-                        <div className="w-9 h-9 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-center shrink-0">
+                        <div
+                          className="w-9 h-9 rounded-lg border flex items-center justify-center shrink-0"
+                          style={{
+                            backgroundColor: 'var(--bg-elevated, var(--db-surface-subtle, #282a2c))',
+                            borderColor: 'var(--border-subtle, var(--db-border, #333537))',
+                          }}
+                        >
                           <img
                             src={meta.icon}
                             alt={meta.label}
@@ -1861,7 +2086,12 @@ export const ProfileDashboardSection: React.FC<
                               return { ...prev, social_links: arr };
                             });
                           }}
-                          className="w-36 px-2.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-800 shrink-0"
+                          className="w-36 px-2.5 py-2 rounded-lg border text-xs font-medium shrink-0 focus:outline-none focus:border-[var(--accent,var(--db-accent,#a8c7fa))]"
+                          style={{
+                            backgroundColor: 'var(--bg-elevated, var(--db-surface-subtle, #282a2c))',
+                            borderColor: 'var(--border-subtle, var(--db-border, #333537))',
+                            color: 'var(--text-primary, var(--db-ink, #e3e3e3))',
+                          }}
                         >
                           {SOCIAL_PLATFORMS.map((p) => (
                             <option key={p.id} value={p.id}>
@@ -1882,7 +2112,12 @@ export const ProfileDashboardSection: React.FC<
                             });
                           }}
                           placeholder={meta.placeholder}
-                          className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-rose-500 focus:bg-white"
+                          className="flex-1 min-w-0 px-3 py-2 rounded-lg border text-xs focus:outline-none focus:border-[var(--accent,var(--db-accent,#a8c7fa))]"
+                          style={{
+                            backgroundColor: 'var(--bg-elevated, var(--db-surface-subtle, #282a2c))',
+                            borderColor: 'var(--border-subtle, var(--db-border, #333537))',
+                            color: 'var(--text-primary, var(--db-ink, #e3e3e3))',
+                          }}
                         />
                         <button
                           type="button"
@@ -1896,7 +2131,12 @@ export const ProfileDashboardSection: React.FC<
                               ),
                             }));
                           }}
-                          className="p-2 rounded-xl bg-slate-50 border border-slate-200 text-slate-400 hover:text-red-600 hover:border-red-300 cursor-pointer shrink-0"
+                          className="p-2 rounded-lg border hover:opacity-100 opacity-70 cursor-pointer shrink-0"
+                          style={{
+                            backgroundColor: 'var(--bg-elevated, var(--db-surface-subtle, #282a2c))',
+                            borderColor: 'var(--border-subtle, var(--db-border, #333537))',
+                            color: 'var(--text-muted, var(--db-ink-muted, #9aa0a6))',
+                          }}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -1908,171 +2148,336 @@ export const ProfileDashboardSection: React.FC<
             </div>
           </div>
 
-          <div className="grid sm:grid-cols-3 gap-4">
-            <div className="sm:col-span-2 space-y-2">
-              <label className="block text-xs font-bold text-slate-700">
-                Media Favorit (Tampil di Header Profil)
-              </label>
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={favDraft}
-                  onChange={(e) => {
-                    setFavDraft(e.target.value);
-                    setCatalogSearch(e.target.value);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      addFavorite(favDraft);
-                    }
-                  }}
-                  placeholder="Ketik judul lalu Enter, atau klik saran di bawah"
-                  className="flex-1 px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-900 focus:outline-none focus:border-rose-500 focus:bg-white"
+          {/* 1. GAMBAR SAMPUL / BANNER HEADER DASHBOARD PROFIL */}
+          <div
+            className="pt-5 border-t space-y-3.5"
+            style={{
+              borderColor: 'var(--border-subtle, var(--db-border, #333537))',
+            }}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <ImageIcon
+                  className="w-4 h-4 shrink-0"
+                  style={{ color: 'var(--accent, var(--db-accent, #a8c7fa))' }}
                 />
-                <select
-                  value={form.favorite_category}
-                  onChange={(e) =>
-                    setForm((prev) => ({
-                      ...prev,
-                      favorite_category: e.target.value as PrimaryMediaCategory,
-                    }))
-                  }
-                  className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-700"
-                >
-                  {PRIMARY_CATEGORIES.map((cat) => (
-                    <option key={cat} value={cat}>
-                      {getCategoryMeta(cat).shortLabel}
-                    </option>
-                  ))}
-                </select>
+                <div>
+                  <span
+                    className="text-xs font-medium block"
+                    style={{ color: 'var(--text-primary, var(--db-ink, #e3e3e3))' }}
+                  >
+                    Banner Profil
+                  </span>
+                  <span
+                    className="text-[11px]"
+                    style={{ color: 'var(--text-muted, var(--db-ink-faint, #8e918f))' }}
+                  >
+                    Unggah gambar atau tempel URL gambar / video / YouTube
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 flex-wrap">
                 <button
                   type="button"
-                  onClick={() => addFavorite(favDraft)}
-                  className="px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer"
+                  onClick={() => bannerInputRef.current?.click()}
+                  className="px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-opacity hover:opacity-90"
+                  style={{
+                    backgroundColor: 'var(--accent, var(--db-accent, #a8c7fa))',
+                    color: 'var(--accent-on, var(--db-accent-contrast, #062e6f))',
+                  }}
                 >
-                  Tambah
+                  <Upload className="w-3.5 h-3.5" />
+                  Unggah Banner
                 </button>
-              </div>
 
-              {splitFavorites(form.favorite_media).length > 0 && (
-                <p className="text-[10px] font-semibold text-amber-600">
-                  Jangan lupa klik “Simpan Perubahan” di bawah agar media
-                  favorit tersimpan ke profil.
-                </p>
-              )}
-              {splitFavorites(form.favorite_media).length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {splitFavorites(form.favorite_media).map((title) => (
-                    <span
-                      key={title}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-rose-50 border border-rose-200 text-[11px] font-semibold text-rose-700"
-                    >
-                      <span className="truncate max-w-64">{title}</span>
-                      <button
-                        type="button"
-                        onClick={() => removeFavorite(title)}
-                        aria-label={`Hapus ${title}`}
-                        className="text-rose-500 hover:text-rose-800 cursor-pointer"
-                      >
-                        &times;
-                      </button>
-                    </span>
-                  ))}
-                </div>
-              )}
-
-              {splitFavorites(form.favorite_media).length > 0 && (
-                <div className="space-y-1">
-                  <div className="text-[10px] font-bold uppercase tracking-wide text-slate-500">
-                    Link dari katalog
-                  </div>
-                  {splitFavorites(form.favorite_media).map((title) => {
-                    const dest = getCatalogMediaDestinations({
-                      title,
-                      category: form.favorite_category,
-                    });
-                    return (
-                      <div
-                        key={title}
-                        className="flex items-center justify-between gap-2 text-[11px]"
-                      >
-                        <span className="truncate text-slate-600">{title}</span>
-                        {dest ? (
-                          <a
-                            href={dest.primary.url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="shrink-0 font-bold text-rose-600 hover:underline"
-                          >
-                            Buka di {dest.primary.shortLabel}
-                          </a>
-                        ) : (
-                          <span className="shrink-0 text-slate-400">
-                            belum ada link
-                          </span>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-
-              <div className="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto pr-1">
-                {matchingCatalogSuggestions.slice(0, 60).map((item) => (
+                {form.banner_url && (
                   <button
-                    key={item.id}
                     type="button"
-                    onClick={() => addFavorite(item.title, item.category)}
-                    className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-rose-50 border border-slate-200 hover:border-rose-300 text-[11px] font-semibold text-slate-700 hover:text-rose-700 inline-flex items-center gap-1.5 max-w-72 cursor-pointer"
+                    onClick={() => {
+                      setForm((prev) => ({ ...prev, banner_url: null }));
+                      setBannerUrlInput('');
+                    }}
+                    className="px-3 py-1.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
+                    style={{
+                      backgroundColor: 'var(--bg-elevated, var(--db-surface-subtle, #282a2c))',
+                      borderColor: 'var(--border-subtle, var(--db-border, #333537))',
+                      color: 'var(--text-secondary, var(--db-ink-muted, #c4c7c5))',
+                    }}
                   >
-                    <span className="truncate max-w-56">{item.title}</span>
-                    <span className="shrink-0 px-1 rounded bg-white border border-slate-200 text-[9px] font-bold uppercase tracking-wide text-slate-500">
-                      {getCategoryMeta(item.category).shortLabel}
-                    </span>
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Hapus
                   </button>
-                ))}
+                )}
               </div>
-              {matchingCatalogSuggestions.length > 60 && (
-                <p className="text-[10px] text-slate-400">
-                  {matchingCatalogSuggestions.length} judul cocok — ketik untuk
-                  mempersempit.
-                </p>
-              )}
             </div>
 
-            <div className="space-y-2">
-              <label className="block text-xs font-bold text-slate-700">
-                Target Harian (menit/hari)
-              </label>
+            <div className="flex flex-col sm:flex-row gap-2">
               <input
-                type="number"
-                min={5}
-                max={1440}
-                value={form.daily_goal_minutes}
-                onChange={(e) =>
-                  setForm((prev) => ({
-                    ...prev,
-                    daily_goal_minutes: Number(e.target.value),
-                  }))
-                }
-                className="w-full px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold tabular-nums text-slate-900 focus:outline-none focus:border-rose-500 focus:bg-white"
+                type="url"
+                value={bannerUrlInput}
+                onChange={(e) => setBannerUrlInput(e.target.value)}
+                placeholder="https://gambar.jpg (boleh beberapa, pisahkan baris baru)"
+                className="flex-1 px-3 py-2 rounded-lg border text-xs focus:outline-none focus:border-[var(--accent,var(--db-accent,#a8c7fa))]"
+                style={{
+                  backgroundColor: 'var(--bg-elevated, var(--db-surface-subtle, #282a2c))',
+                  borderColor: 'var(--border-subtle, var(--db-border, #333537))',
+                  color: 'var(--text-primary, var(--db-ink, #e3e3e3))',
+                }}
               />
+              <button
+                type="button"
+                onClick={handleApplyBannerUrl}
+                className="px-3.5 py-2 rounded-lg border text-xs font-medium cursor-pointer shrink-0"
+                style={{
+                  backgroundColor: 'var(--bg-elevated, var(--db-surface-subtle, #282a2c))',
+                  borderColor: 'var(--border-subtle, var(--db-border, #333537))',
+                  color: 'var(--text-primary, var(--db-ink, #e3e3e3))',
+                }}
+              >
+                Pasang Banner
+              </button>
+            </div>
 
-              <label className="flex items-center gap-2 pt-2 text-xs font-semibold text-slate-700 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={form.is_public}
-                  onChange={(e) =>
-                    setForm((prev) => ({
-                      ...prev,
-                      is_public: e.target.checked,
-                    }))
-                  }
-                  className="rounded border-slate-300 text-rose-600 focus:ring-rose-500"
+            {splitBannerUrls(form.banner_url).length > 0 && (
+              <div className="space-y-1.5">
+                <div
+                  className="flex items-center justify-between gap-2 text-[11px] font-medium"
+                  style={{ color: 'var(--text-secondary, var(--db-ink-muted, #c4c7c5))' }}
+                >
+                  <span>
+                    Slideshow banner aktif (
+                    {splitBannerUrls(form.banner_url).length}/
+                    {MAX_BANNER_SLIDES})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setForm((prev) => ({ ...prev, banner_url: '' }))}
+                    className="text-[11px] hover:underline cursor-pointer"
+                    style={{ color: 'var(--db-danger, #f2b8b5)' }}
+                  >
+                    Hapus semua
+                  </button>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {splitBannerUrls(form.banner_url).map((url, index) => (
+                    <div
+                      key={`${url}-${index}`}
+                      className="relative w-20 h-12 rounded-lg overflow-hidden border"
+                      style={{
+                        borderColor: 'var(--border-subtle, var(--db-border, #333537))',
+                        backgroundColor: 'var(--bg-elevated, var(--db-surface-subtle, #282a2c))',
+                      }}
+                    >
+                      <div
+                        className="w-full h-full bg-cover bg-center"
+                        style={{ backgroundImage: `url("${url}")` }}
+                      />
+                      <span className="absolute bottom-0.5 left-1 px-1 rounded bg-black/60 text-white text-[9px] font-medium">
+                        {index + 1}
+                      </span>
+                      <button
+                        type="button"
+                        title="Hapus slide ini"
+                        onClick={() =>
+                          setForm((prev) => {
+                            const list = splitBannerUrls(prev.banner_url).filter(
+                              (item) => item !== url
+                            );
+                            return {
+                              ...prev,
+                              banner_url: list.length ? joinBannerUrls(list) : '',
+                            };
+                          })
+                        }
+                        className="absolute top-0.5 right-0.5 p-0.5 rounded-full bg-black/65 hover:bg-red-600 text-white cursor-pointer"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="space-y-1.5">
+              <div
+                className="text-[11px] font-medium"
+                style={{ color: 'var(--text-muted, var(--db-ink-faint, #8e918f))' }}
+              >
+                Preset Pemandangan (klik beberapa untuk slideshow)
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {BANNER_IMAGE_PRESETS.map((preset) => {
+                  const selected = splitBannerUrls(form.banner_url).includes(
+                    preset.url
+                  );
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() =>
+                        setForm((prev) => {
+                          const list = splitBannerUrls(prev.banner_url);
+                          const next = list.includes(preset.url)
+                            ? list.filter((item) => item !== preset.url)
+                            : [...list, preset.url];
+                          return {
+                            ...prev,
+                            banner_url: next.length ? joinBannerUrls(next) : '',
+                          };
+                        })
+                      }
+                      className="p-1.5 rounded-xl border text-left transition-colors cursor-pointer"
+                      style={
+                        selected
+                          ? {
+                              borderColor: 'var(--accent, var(--db-accent, #a8c7fa))',
+                              backgroundColor: 'var(--accent-soft, var(--db-accent-soft, rgba(168,199,250,0.12)))',
+                            }
+                          : {
+                              borderColor: 'var(--border-subtle, var(--db-border, #333537))',
+                              backgroundColor: 'var(--bg-elevated, var(--db-surface-subtle, #282a2c))',
+                            }
+                      }
+                    >
+                      <div
+                        className="h-12 rounded-lg bg-cover bg-center"
+                        style={{ backgroundImage: `url("${preset.url}")` }}
+                      />
+                      <div
+                        className="text-[11px] font-medium mt-1 flex items-center justify-between"
+                        style={{ color: 'var(--text-primary, var(--db-ink, #e3e3e3))' }}
+                      >
+                        <span className="truncate">{preset.label}</span>
+                        {selected && (
+                          <CheckCircle2
+                            className="w-3.5 h-3.5 shrink-0"
+                            style={{ color: 'var(--accent, var(--db-accent, #a8c7fa))' }}
+                          />
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-1.5 pt-1">
+              <div
+                className="flex items-center gap-1.5 text-[11px] font-medium"
+                style={{ color: 'var(--text-muted, var(--db-ink-faint, #8e918f))' }}
+              >
+                <Palette
+                  className="w-3.5 h-3.5"
+                  style={{ color: 'var(--accent, var(--db-accent, #a8c7fa))' }}
                 />
-                Izinkan orang lain melihat dashboard profil saya
-              </label>
+                Gradasi Warna Header
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+                {PROFILE_BANNER_THEMES.map((theme) => {
+                  const active =
+                    !form.banner_url && form.banner_theme === theme.id;
+                  return (
+                    <button
+                      key={theme.id}
+                      type="button"
+                      onClick={() =>
+                        setForm((prev) => ({
+                          ...prev,
+                          banner_url: null,
+                          banner_theme: theme.id as ProfileBannerThemeId,
+                        }))
+                      }
+                      className="p-2 rounded-xl border text-left transition-colors cursor-pointer"
+                      style={
+                        active
+                          ? {
+                              borderColor: 'var(--accent, var(--db-accent, #a8c7fa))',
+                              backgroundColor: 'var(--accent-soft, var(--db-accent-soft, rgba(168,199,250,0.12)))',
+                            }
+                          : {
+                              borderColor: 'var(--border-subtle, var(--db-border, #333537))',
+                              backgroundColor: 'var(--bg-elevated, var(--db-surface-subtle, #282a2c))',
+                            }
+                      }
+                    >
+                      <div
+                        className="h-7 rounded-lg"
+                        style={{ background: theme.backgroundStyle }}
+                      />
+                      <div
+                        className="text-[11px] font-medium mt-1.5 flex items-center justify-between"
+                        style={{ color: 'var(--text-primary, var(--db-ink, #e3e3e3))' }}
+                      >
+                        <span className="truncate">{theme.name}</span>
+                        {active && (
+                          <CheckCircle2
+                            className="w-3.5 h-3.5 shrink-0"
+                            style={{ color: 'var(--accent, var(--db-accent, #a8c7fa))' }}
+                          />
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          {/* 3. BACKGROUND / WALLPAPER SELURUH HALAMAN DASHBOARD */}
+          <div
+            className="pt-5 border-t flex flex-wrap items-center justify-between gap-3"
+            style={{
+              borderColor: 'var(--border-subtle, var(--db-border, #333537))',
+            }}
+          >
+            <div>
+              <div
+                className="text-xs font-medium"
+                style={{ color: 'var(--text-primary, var(--db-ink, #e3e3e3))' }}
+              >
+                Wallpaper Dashboard
+              </div>
+              <div
+                className="text-[11px]"
+                style={{ color: 'var(--text-muted, var(--db-ink-faint, #8e918f))' }}
+              >
+                Gambar latar belakang utama di seluruh halaman dashboard
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => wallpaperInputRef.current?.click()}
+                className="px-3.5 py-2 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                style={{
+                  backgroundColor: 'var(--bg-elevated, var(--db-surface-subtle, #282a2c))',
+                  borderColor: 'var(--border-subtle, var(--db-border, #333537))',
+                  color: 'var(--text-primary, var(--db-ink, #e3e3e3))',
+                }}
+              >
+                <Upload className="w-3.5 h-3.5" />
+                Unggah Wallpaper
+              </button>
+              {appearance.preset === 'custom' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAppearance(DEFAULT_APPEARANCE);
+                    saveAppearanceSettings(DEFAULT_APPEARANCE);
+                    toast.success('Wallpaper dashboard direset ke default.');
+                  }}
+                  className="px-3 py-2 rounded-lg border text-xs font-medium cursor-pointer"
+                  style={{
+                    backgroundColor: 'transparent',
+                    borderColor: 'var(--border-subtle, var(--db-border, #333537))',
+                    color: 'var(--text-secondary, var(--db-ink-muted, #c4c7c5))',
+                  }}
+                >
+                  Reset
+                </button>
+              )}
             </div>
           </div>
 
@@ -2081,17 +2486,30 @@ export const ProfileDashboardSection: React.FC<
               </div>
 
               {/* Sticky Footer */}
-              <div className="shrink-0 flex items-center justify-between gap-2 px-5 py-3 border-t border-slate-100 bg-white">
+              <div
+                className="shrink-0 flex items-center justify-between gap-2 px-5 py-3 border-t"
+                style={{
+                  backgroundColor: 'var(--bg-surface, var(--db-surface, #1e1f20))',
+                  borderColor: 'var(--border-subtle, var(--db-border, #333537))',
+                }}
+              >
                 {editTab === 'media' ? (
                   <>
-                    <span className="text-[11px] text-slate-500">
+                    <span
+                      className="text-xs"
+                      style={{ color: 'var(--text-muted, var(--db-ink-faint, #8e918f))' }}
+                    >
                       Pilihan media langsung tersimpan otomatis.
                     </span>
                     <button
                       type="button"
                       data-testid="edit-profile-media-done"
                       onClick={() => setIsEditing(false)}
-                      className="btn-crimson px-5 py-2 rounded-xl text-xs font-bold cursor-pointer ml-auto"
+                      className="px-5 py-2 rounded-lg text-xs font-medium cursor-pointer ml-auto transition-opacity hover:opacity-90"
+                      style={{
+                        backgroundColor: 'var(--accent, var(--db-accent, #a8c7fa))',
+                        color: 'var(--accent-on, var(--db-accent-contrast, #062e6f))',
+                      }}
                     >
                       Selesai
                     </button>
@@ -2101,7 +2519,12 @@ export const ProfileDashboardSection: React.FC<
                     <button
                       type="button"
                       onClick={() => setIsEditing(false)}
-                      className="px-4 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-600 hover:text-slate-900 cursor-pointer"
+                      className="px-4 py-2 rounded-lg border text-xs font-medium cursor-pointer transition-colors"
+                      style={{
+                        backgroundColor: 'transparent',
+                        borderColor: 'var(--border-subtle, var(--db-border, #333537))',
+                        color: 'var(--text-secondary, var(--db-ink-muted, #c4c7c5))',
+                      }}
                     >
                       Batal
                     </button>
@@ -2109,10 +2532,14 @@ export const ProfileDashboardSection: React.FC<
                       type="submit"
                       data-testid="edit-profile-save"
                       disabled={saving}
-                      className="btn-crimson px-5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                      className="px-5 py-2 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 transition-opacity hover:opacity-90"
+                      style={{
+                        backgroundColor: 'var(--accent, var(--db-accent, #a8c7fa))',
+                        color: 'var(--accent-on, var(--db-accent-contrast, #062e6f))',
+                      }}
                     >
                       <Save className="w-3.5 h-3.5" />
-                      {saving ? 'Menyimpan...' : 'Simpan Perubahan Profil'}
+                      {saving ? 'Menyimpan...' : 'Simpan Perubahan'}
                     </button>
                   </div>
                 )}
@@ -2172,37 +2599,124 @@ export const ProfileDashboardSection: React.FC<
           </div>
         </div>
 
-        {/* Row 2: Level Bahasa (flat, single matching scale, zero 11 boxes) */}
+        {/* Row 2: Level Bahasa (flat, language label + JLPT | CEFR switcher + equivalence) */}
         {(() => {
           const isJapaneseTarget =
             !activeProfile.target_language ||
-            /jepang|japanese|\bjp\b|日本/i.test(activeProfile.target_language);
-          const scaleLevels = isJapaneseTarget
-            ? (['N5', 'N4', 'N3', 'N2', 'N1'] as const)
-            : (['A1', 'A2', 'B1', 'B2', 'C1', 'C2'] as const);
+            /jepang|japanese|\bjp\b|\bja\b|日本/i.test(activeProfile.target_language);
+          const targetLangLabel = getReadableLanguageName(activeProfile.target_language);
+          const cefrCode = JLPT_TO_CEFR_MAP[stats.stageCode] ?? 'A1';
+          const effectiveScale: 'jlpt' | 'cefr' = isJapaneseTarget
+            ? levelDisplayScale
+            : 'cefr';
+          const scaleLevels =
+            effectiveScale === 'jlpt'
+              ? (['N5', 'N4', 'N3', 'N2', 'N1'] as const)
+              : (['A1', 'A2', 'B1', 'B2', 'C1', 'C2'] as const);
           const activeLvl =
+            effectiveScale === 'jlpt' ? stats.stageCode : cefrCode;
+          const manualCode =
             activeProfile.jlpt_level && activeProfile.jlpt_level !== 'auto'
               ? activeProfile.jlpt_level
-              : stats.stageCode;
+              : null;
+          const isNonCefrManual =
+            !isJapaneseTarget &&
+            Boolean(manualCode && !/^[ABC][12]$/.test(manualCode));
+
+          const primaryLevelText = isJapaneseTarget
+            ? effectiveScale === 'jlpt'
+              ? stats.stageLabel
+              : `CEFR ${cefrCode} · ${CEFR_DESC_MAP[cefrCode]}`
+            : isNonCefrManual && manualCode
+              ? `${getLevelLabel(manualCode)} · ${CEFR_DESC_MAP[cefrCode]}`
+              : `CEFR ${cefrCode} · ${CEFR_DESC_MAP[cefrCode]}`;
+
+          const equivSublabel = isJapaneseTarget
+            ? effectiveScale === 'jlpt'
+              ? `Setara CEFR ${cefrCode}`
+              : `Setara ${stats.stageCode === 'Native' ? 'Native' : `JLPT ${stats.stageCode}`}`
+            : isNonCefrManual
+              ? `Setara CEFR ${cefrCode}`
+              : null;
 
           return (
             <div
               className="py-5 border-b space-y-2.5"
               style={{ borderColor: 'var(--border-subtle, #333537)' }}
             >
-              <div
-                className="text-xs font-medium"
-                style={{ color: 'var(--text-muted, #9aa0a6)' }}
-              >
-                Level Bahasa
-              </div>
-              <div className="flex items-baseline justify-between gap-2">
-                <span
-                  className="text-base sm:text-lg font-semibold"
-                  style={{ color: 'var(--text-primary, #e3e3e3)' }}
+              <div className="flex items-center justify-between gap-2">
+                <div
+                  className="text-xs font-medium"
+                  style={{ color: 'var(--text-muted, #9aa0a6)' }}
                 >
-                  {stats.stageLabel}
-                </span>
+                  Level Bahasa · {targetLangLabel}
+                </div>
+                {isJapaneseTarget && (
+                  <div
+                    className="inline-flex items-center gap-1.5 text-xs"
+                    role="group"
+                    aria-label="Skala tampilan level bahasa"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setLevelDisplayScale('jlpt')}
+                      className={`cursor-pointer transition-colors ${
+                        levelDisplayScale === 'jlpt'
+                          ? 'font-semibold'
+                          : 'hover:text-[var(--text-primary,#e3e3e3)]'
+                      }`}
+                      style={{
+                        color:
+                          levelDisplayScale === 'jlpt'
+                            ? 'var(--accent, #a8c7fa)'
+                            : 'var(--text-muted, #9aa0a6)',
+                      }}
+                    >
+                      JLPT
+                    </button>
+                    <span
+                      aria-hidden="true"
+                      style={{ color: 'var(--border-subtle, #333537)' }}
+                    >
+                      |
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setLevelDisplayScale('cefr')}
+                      className={`cursor-pointer transition-colors ${
+                        levelDisplayScale === 'cefr'
+                          ? 'font-semibold'
+                          : 'hover:text-[var(--text-primary,#e3e3e3)]'
+                      }`}
+                      style={{
+                        color:
+                          levelDisplayScale === 'cefr'
+                            ? 'var(--accent, #a8c7fa)'
+                            : 'var(--text-muted, #9aa0a6)',
+                      }}
+                    >
+                      CEFR
+                    </button>
+                  </div>
+                )}
+              </div>
+              <div className="flex items-baseline justify-between gap-3">
+                <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 min-w-0">
+                  <span
+                    className="text-base sm:text-lg font-semibold"
+                    style={{ color: 'var(--text-primary, #e3e3e3)' }}
+                  >
+                    {primaryLevelText}
+                  </span>
+                  {equivSublabel && (
+                    <span
+                      className="text-xs"
+                      style={{ color: 'var(--text-muted, #9aa0a6)' }}
+                    >
+                      {equivSublabel}
+                    </span>
+                  )}
+                </div>
                 <span
                   className="text-xs font-medium tabular-nums shrink-0"
                   style={{ color: 'var(--accent, #a8c7fa)' }}
