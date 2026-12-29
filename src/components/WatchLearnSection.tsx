@@ -1052,6 +1052,11 @@ export const WatchLearnSection: React.FC = () => {
     previewSec: number;
   } | null>(null);
   const seekBtnTapRef = useRef<{ x: number; y: number } | null>(null);
+  const captionScrollGestureRef = useRef<{ x: number; y: number; moved: boolean }>({
+    x: 0,
+    y: 0,
+    moved: false,
+  });
   const maskDragRef = useRef<{
     dir: string;
     x0: number;
@@ -5036,6 +5041,10 @@ export const WatchLearnSection: React.FC = () => {
       cue?: TranscriptCue
     ) => {
       e.stopPropagation();
+      if (captionScrollGestureRef.current.moved) {
+        captionScrollGestureRef.current.moved = false;
+        return;
+      }
       // Do not trigger dictionary popup when user just dragged to select a sentence for AI explain
       const selText = window.getSelection()?.toString().trim() || '';
       if (selText.length > 0) return;
@@ -5180,6 +5189,10 @@ export const WatchLearnSection: React.FC = () => {
       cue?: TranscriptCue
     ) => {
       e.stopPropagation();
+      if (captionScrollGestureRef.current.moved) {
+        captionScrollGestureRef.current.moved = false;
+        return;
+      }
       const selText = window.getSelection()?.toString().trim() || '';
       if (selText.length > 0) return;
       const cleanWord = rawWord
@@ -7774,136 +7787,193 @@ export const WatchLearnSection: React.FC = () => {
 
           {/* Caption Dock (flat, compact single-row header + single-line auto-fit subtitle) */}
           <div className="pt-2 space-y-1.5 relative">
-            {activeVideo && activeCue ? (
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-1.5 text-[11.5px] sm:text-xs flex-nowrap">
-                  <span className="inline-flex items-center gap-1 sm:gap-1.5 db-muted tabular-nums min-w-0 truncate">
-                    <span className="shrink-0" style={{ color: 'var(--db-ink)', fontWeight: 600 }}>
-                      {formatTimestamp(activeCue.startMs / 1000)}
+            {activeVideo && activeCue ? (() => {
+              const hasWordSync =
+                Boolean(activeCue && (cueWordRangesMap.get(activeCue.id)?.length ?? 0) > 0);
+              const statusControl = hasWordSync ? (
+                <button
+                  type="button"
+                  onClick={() => setOptionsOpen(true)}
+                  title="Timestamp per kata aktif — klik untuk kalibrasi manual"
+                  className="db-btn-text inline-flex items-center gap-1 !p-0 whitespace-nowrap shrink-0"
+                  style={{ color: 'var(--text-secondary, var(--db-ink-muted, #c4c7c5))' }}
+                >
+                  <span className="db-status-dot shrink-0" />
+                  <span>
+                    Sync kata
+                    {wordHighlightOffsetMs !== 0 &&
+                      ` (${wordHighlightOffsetMs > 0 ? '+' : ''}${wordHighlightOffsetMs}ms)`}
+                  </span>
+                </button>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={() => setOptionsOpen(true)}
+                    title="Pewarnaan memakai estimasi kecepatan bicara — klik untuk kalibrasi"
+                    className="db-btn-text inline-flex items-center gap-1 !p-0 whitespace-nowrap shrink-0"
+                    style={{ color: 'var(--text-secondary, var(--db-ink-muted, #c4c7c5))' }}
+                  >
+                    <span className="db-status-dot shrink-0" data-tone="warn" />
+                    <span>
+                      Estimasi
+                      {wordHighlightOffsetMs !== 0 &&
+                        ` (${wordHighlightOffsetMs > 0 ? '+' : ''}${wordHighlightOffsetMs}ms)`}
                     </span>
-                    <span className="shrink-0">
-                      · {activeCueIndex + 1}/{activeVideo.cues.length}
-                    </span>
-                    <span className="shrink-0">·</span>
-                    {(activeCue && (cueWordRangesMap.get(activeCue.id)?.length ?? 0) > 0) ? (
+                  </button>
+                  {!activeVideo.videoId.startsWith('local-') &&
+                    (Boolean(AI_SYNC_WORKER_URL) ||
+                      groqApiKey.trim().length > 0) && (
                       <button
                         type="button"
-                        onClick={() => setOptionsOpen(true)}
-                        title="Timestamp per kata aktif — klik untuk kalibrasi manual"
-                        className="db-btn-text inline-flex items-center gap-1 !p-0 truncate"
+                        disabled={aiTranscribing}
+                        onClick={() => void handleAiTranscribe()}
+                        title="Sinkronkan timestamp per kata"
+                        className="db-btn-text !p-0 inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+                        style={{ color: 'var(--accent, var(--db-accent, #a8c7fa))' }}
                       >
-                        <span className="db-status-dot shrink-0" />
-                        <span className="truncate">
-                          Sync kata
-                          {wordHighlightOffsetMs !== 0 &&
-                            ` (${wordHighlightOffsetMs > 0 ? '+' : ''}${wordHighlightOffsetMs}ms)`}
-                        </span>
+                        {aiTranscribing ? (
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                        ) : null}
+                        {aiTranscribing ? 'Sync...' : '· Sinkron'}
                       </button>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 min-w-0 truncate">
-                        <button
-                          type="button"
-                          onClick={() => setOptionsOpen(true)}
-                          title="Pewarnaan memakai estimasi kecepatan bicara — klik untuk kalibrasi"
-                          className="db-btn-text inline-flex items-center gap-1 !p-0 shrink-0"
-                        >
-                          <span className="db-status-dot shrink-0" data-tone="warn" />
-                          <span>
-                            Estimasi
-                            {wordHighlightOffsetMs !== 0 &&
-                              ` (${wordHighlightOffsetMs > 0 ? '+' : ''}${wordHighlightOffsetMs}ms)`}
-                          </span>
-                        </button>
-                        {!activeVideo.videoId.startsWith('local-') &&
-                          (Boolean(AI_SYNC_WORKER_URL) ||
-                            groqApiKey.trim().length > 0) && (
-                            <button
-                              type="button"
-                              disabled={aiTranscribing}
-                              onClick={() => void handleAiTranscribe()}
-                              title="Sinkronkan timestamp per kata"
-                              className="db-btn-text !p-0 shrink-0 hidden sm:inline-flex"
-                              style={{ color: 'var(--db-ink)' }}
-                            >
-                              {aiTranscribing ? (
-                                <Loader2 className="w-3 h-3 animate-spin" />
-                              ) : null}
-                              {aiTranscribing ? 'Sync...' : '· Sinkron'}
-                            </button>
-                          )}
-                      </span>
                     )}
-                  </span>
-                  <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
-                    <button
-                      type="button"
-                      disabled={aiExplainBusy}
-                      onClick={() => void handleExplainActiveCue()}
-                      title="Penjelasan kalimat"
-                      className="db-btn-secondary !h-7 !px-2.5 !text-[11.5px]"
-                    >
-                      {aiExplainBusy && aiExplainOpenCueId === activeCue.id ? (
-                        <Loader2 className="w-3 h-3 animate-spin" />
-                      ) : null}
-                      Jelaskan
-                    </button>
-                    <button
-                      ref={subTypoBtnRef}
-                      type="button"
-                      onClick={() => setSubTypoOpen((v) => !v)}
-                      aria-expanded={subTypoOpen}
-                      aria-label="Tipografi subtitle"
-                      title="Font & ukuran subtitle"
-                      className="db-icon-btn w-7 h-7 sm:w-8 sm:h-8 text-[12.5px] font-medium leading-none"
-                      style={
-                        subTypoOpen || isSubtitleTypoModified
-                          ? {
-                              backgroundColor: subTypoOpen
-                                ? 'var(--accent-soft, rgba(168, 199, 250, 0.12))'
-                                : undefined,
-                              color: 'var(--accent, #a8c7fa)',
-                            }
-                          : undefined
-                      }
-                    >
-                      Aa
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void speakJapanese(activeCue.text)}
-                      className="db-icon-btn w-7 h-7 sm:w-8 sm:h-8"
-                      title="Dengar kalimat"
-                    >
-                      <Volume2 className="w-3.5 h-3.5" strokeWidth={1.5} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleToggleSentence}
-                      className="db-icon-btn w-7 h-7 sm:w-8 sm:h-8"
-                      style={isSentenceSaved ? { color: 'var(--db-ink)' } : undefined}
-                      title="Simpan kalimat"
-                    >
-                      <Bookmark
-                        className={`w-3.5 h-3.5 ${
-                          isSentenceSaved ? 'fill-current' : ''
-                        }`}
-                        strokeWidth={1.5}
-                      />
-                    </button>
+                </span>
+              );
+
+              return (
+              <div className="space-y-1.5">
+                <div className="space-y-1">
+                  {/* Row 1: Timestamp + Index (left) | Action Buttons (right) */}
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center gap-1.5 min-w-0 tabular-nums">
+                      <span
+                        className="whitespace-nowrap shrink-0 font-semibold"
+                        style={{ color: 'var(--text-primary, var(--db-ink, #e3e3e3))' }}
+                      >
+                        {formatTimestamp(activeCue.startMs / 1000)}
+                      </span>
+                      <span
+                        className="whitespace-nowrap shrink-0"
+                        style={{ color: 'var(--text-secondary, var(--db-ink-muted, #c4c7c5))' }}
+                      >
+                        · {activeCueIndex + 1}/{activeVideo.cues.length}
+                      </span>
+                      <span className="hidden sm:inline-flex items-center gap-1.5 min-w-0">
+                        <span
+                          style={{ color: 'var(--text-secondary, var(--db-ink-muted, #c4c7c5))' }}
+                        >
+                          ·
+                        </span>
+                        {statusControl}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5 sm:gap-1 shrink-0">
+                      <button
+                        type="button"
+                        disabled={aiExplainBusy}
+                        onClick={() => void handleExplainActiveCue()}
+                        title="Penjelasan kalimat"
+                        className="db-btn-secondary !h-7 !px-2.5 !text-[11.5px] shrink-0"
+                      >
+                        {aiExplainBusy && aiExplainOpenCueId === activeCue.id ? (
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                        ) : null}
+                        Jelaskan
+                      </button>
+                      <button
+                        ref={subTypoBtnRef}
+                        type="button"
+                        onClick={() => setSubTypoOpen((v) => !v)}
+                        aria-expanded={subTypoOpen}
+                        aria-label="Tipografi subtitle"
+                        title="Font & ukuran subtitle"
+                        className="db-icon-btn w-7 h-7 sm:w-8 sm:h-8 text-[12.5px] font-medium leading-none shrink-0"
+                        style={
+                          subTypoOpen || isSubtitleTypoModified
+                            ? {
+                                backgroundColor: subTypoOpen
+                                  ? 'var(--accent-soft, rgba(168, 199, 250, 0.12))'
+                                  : undefined,
+                                color: 'var(--accent, #a8c7fa)',
+                              }
+                            : undefined
+                        }
+                      >
+                        Aa
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void speakJapanese(activeCue.text)}
+                        className="db-icon-btn w-7 h-7 sm:w-8 sm:h-8 shrink-0"
+                        title="Dengar kalimat"
+                      >
+                        <Volume2 className="w-3.5 h-3.5" strokeWidth={1.5} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleToggleSentence}
+                        className="db-icon-btn w-7 h-7 sm:w-8 sm:h-8 shrink-0"
+                        style={
+                          isSentenceSaved
+                            ? { color: 'var(--accent, var(--db-accent, #a8c7fa))' }
+                            : undefined
+                        }
+                        title="Simpan kalimat"
+                      >
+                        <Bookmark
+                          className={`w-3.5 h-3.5 ${
+                            isSentenceSaved ? 'fill-current' : ''
+                          }`}
+                          strokeWidth={1.5}
+                        />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Row 2 (mobile < 640px): Full uncut status badge */}
+                  <div className="sm:hidden flex items-center gap-1.5 flex-wrap text-xs">
+                    {statusControl}
                   </div>
                 </div>
 
-                <div ref={captionAreaRef} className="w-full py-0.5 space-y-1">
+                <div
+                  ref={captionAreaRef}
+                  onPointerDown={(e) => {
+                    captionScrollGestureRef.current = {
+                      x: e.clientX,
+                      y: e.clientY,
+                      moved: false,
+                    };
+                  }}
+                  onPointerMove={(e) => {
+                    const g = captionScrollGestureRef.current;
+                    if (!g.moved && Math.hypot(e.clientX - g.x, e.clientY - g.y) >= 8) {
+                      g.moved = true;
+                    }
+                  }}
+                  style={{
+                    minHeight: isMobileViewport ? 84 : undefined,
+                    maxHeight: isMobileViewport ? 'min(180px, 32dvh)' : '240px',
+                    WebkitOverflowScrolling: 'touch',
+                    touchAction: 'pan-y',
+                  }}
+                  className="w-full overflow-y-auto overscroll-contain py-2 pb-3 pr-1 space-y-2 scrollbar-thin"
+                >
                   <div
                     data-watch-selectable="true"
                     style={{
                       fontFamily: activeSubtitleFontFamily,
-                      fontSize: `${prefs.subtitleFontSize}px`,
+                      fontSize:
+                        isMobileViewport &&
+                        prefs.subtitleFontSize === DEFAULT_WATCH_PREFS.subtitleFontSize
+                          ? 'clamp(18px, 5vw, 22px)'
+                          : `${prefs.subtitleFontSize}px`,
                       letterSpacing: `${prefs.subtitleLetterSpacing}em`,
-                      lineHeight: prefs.showFurigana ? 2.05 : 1.5,
+                      lineHeight: prefs.showFurigana ? 2.05 : 1.55,
                       color: 'var(--text-primary, var(--db-ink, #e3e3e3))',
                     }}
-                    className="w-full font-medium select-text whitespace-normal break-words line-clamp-2"
+                    className="w-full font-medium select-text whitespace-normal break-words"
                   >
                     {renderTokens(activeCue, 'caption')}
                   </div>
@@ -7916,7 +7986,7 @@ export const WatchLearnSection: React.FC = () => {
                         lineHeight: 1.5,
                         color: 'var(--text-secondary, #c4c7c5)',
                       }}
-                      className="border-l-2 pl-2.5"
+                      className="mt-2 border-l-2 pl-2.5 whitespace-normal break-words"
                     >
                       {activeCue.translation}
                     </p>
@@ -7967,7 +8037,8 @@ export const WatchLearnSection: React.FC = () => {
                   </div>
                 )}
               </div>
-            ) : activeVideo && activeVideo.cues.length > 0 && activeCueIndex < 0 ? (
+              );
+            })() : activeVideo && activeVideo.cues.length > 0 && activeCueIndex < 0 ? (
               <div className="flex items-center justify-center gap-2 text-xs text-slate-500 dark:text-slate-400 py-2">
                 <span>
                   Intro · Subtitle pertama mulai pada{' '}
@@ -8067,7 +8138,7 @@ export const WatchLearnSection: React.FC = () => {
                   ? Math.min(totalDurSec, Math.max(0, Math.floor(currentTimeSec)))
                   : Math.max(0, Math.floor(currentTimeSec));
               return (
-                <div className="flex items-center gap-3 pt-1">
+                <div className="flex items-center gap-3 pt-2">
                   <span className="text-[11px] font-semibold text-[var(--text-secondary,#c4c7c5)] shrink-0 tabular-nums">
                     {formatTimestamp(clampedCurSec)} /{' '}
                     {knownTotalSec > 0 ? formatTimestamp(knownTotalSec) : '--:--'}
@@ -8681,7 +8752,21 @@ export const WatchLearnSection: React.FC = () => {
 
           <div
             ref={transcriptScrollRef}
-            className="flex-1 overflow-y-auto p-3.5 space-y-3"
+            onPointerDown={(e) => {
+              captionScrollGestureRef.current = {
+                x: e.clientX,
+                y: e.clientY,
+                moved: false,
+              };
+            }}
+            onPointerMove={(e) => {
+              const g = captionScrollGestureRef.current;
+              if (!g.moved && Math.hypot(e.clientX - g.x, e.clientY - g.y) >= 8) {
+                g.moved = true;
+              }
+            }}
+            style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-y' }}
+            className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3.5 space-y-3"
           >
             {sideTab === 'transcript' && (
               <>
