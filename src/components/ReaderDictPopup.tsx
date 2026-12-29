@@ -1415,12 +1415,12 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
   const bgAlpha = Math.max(0.55, Math.min(1, popupPrefs.opacityPercent / 100));
   const isSolidBg = bgAlpha >= 0.999;
   const watermarkSrc = popupPrefs.watermarkUrl.trim();
-  const hasWatermark =
-    !isSolidBg && popupPrefs.watermarkEnabled && watermarkSrc !== '';
+  const hasWatermark = popupPrefs.watermarkEnabled && watermarkSrc !== '';
+  const wmPct = Math.max(0, Math.min(100, popupPrefs.watermarkOpacityPercent));
   const watermarkOpacity =
     tone === 'light'
-      ? Math.min(0.08, (popupPrefs.watermarkOpacityPercent / 100) * 0.25)
-      : popupPrefs.watermarkOpacityPercent / 100;
+      ? Number(((wmPct / 100) * 0.34).toFixed(3))
+      : Number(((wmPct / 100) * 0.42).toFixed(3));
 
   const resolvedFontCss = resolveDictPopupFontCss(popupPrefs.fontFamily);
   const romajiScale = Math.max(
