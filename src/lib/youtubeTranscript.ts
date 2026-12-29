@@ -176,7 +176,7 @@ export function loadWatchPrefs(): WatchLearnPrefs {
     const rawSize = Number(parsed.subtitleFontSize);
     const subtitleFontSize =
       Number.isFinite(rawSize) && rawSize > 0
-        ? Math.round(Math.min(36, Math.max(16, rawSize)))
+        ? Math.round(Math.min(36, Math.max(18, rawSize)))
         : legacyLarge
           ? 24
           : DEFAULT_WATCH_PREFS.subtitleFontSize;

@@ -127,7 +127,6 @@ import {
   type WatchPracticeLog,
   type WatchSubtitleFontId,
   type WatchSubtitleMaskRect,
-  type WatchSubtitleShadowId,
   type YouTubeSearchResult,
 } from '../lib/youtubeTranscript';
 import {
@@ -804,6 +803,206 @@ const SUBTITLE_FONT_OPTIONS: Array<{
   },
 ];
 
+type PausedSuggestionItem = {
+  videoId: string;
+  title: string;
+  channel: string;
+  durationText: string;
+  thumbnailUrl: string;
+};
+
+const PausedRelatedCarousel: React.FC<{
+  suggestions: PausedSuggestionItem[];
+  onSelectVideo: (videoId: string) => void;
+}> = ({ suggestions, onSelectVideo }) => {
+  const scrollerRef = useRef<HTMLDivElement | null>(null);
+  const dragRef = useRef<{
+    active: boolean;
+    startX: number;
+    startScrollLeft: number;
+    moved: boolean;
+  }>({ active: false, startX: 0, startScrollLeft: 0, moved: false });
+  const [isDragging, setIsDragging] = useState(false);
+  const [canLeft, setCanLeft] = useState(false);
+  const [canRight, setCanRight] = useState(false);
+
+  const syncArrows = useCallback(() => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    setCanLeft(el.scrollLeft > 4);
+    setCanRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+  }, []);
+
+  useEffect(() => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    syncArrows();
+    const onScroll = () => syncArrows();
+    const onWheel = (e: WheelEvent) => {
+      if (el.scrollWidth <= el.clientWidth + 2) return;
+      const delta = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+      if (delta === 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      el.scrollLeft += delta;
+    };
+    el.addEventListener('scroll', onScroll, { passive: true });
+    el.addEventListener('wheel', onWheel, { passive: false });
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(syncArrows) : null;
+    ro?.observe(el);
+    return () => {
+      el.removeEventListener('scroll', onScroll);
+      el.removeEventListener('wheel', onWheel);
+      ro?.disconnect();
+    };
+  }, [suggestions.length, syncArrows]);
+
+  const handleMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    const el = scrollerRef.current;
+    if (!el) return;
+    dragRef.current = {
+      active: true,
+      startX: e.clientX,
+      startScrollLeft: el.scrollLeft,
+      moved: false,
+    };
+    setIsDragging(true);
+  };
+
+  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (!drag.active) return;
+    const el = scrollerRef.current;
+    if (!el) return;
+    const dx = e.clientX - drag.startX;
+    if (Math.abs(dx) > 6) {
+      drag.moved = true;
+    }
+    if (drag.moved) {
+      el.scrollLeft = drag.startScrollLeft - dx;
+    }
+  };
+
+  const endDrag = () => {
+    if (!dragRef.current.active) return;
+    dragRef.current.active = false;
+    setIsDragging(false);
+    // Keep dragRef.current.moved until after the click event fires in the same turn
+    window.setTimeout(() => {
+      dragRef.current.moved = false;
+    }, 0);
+  };
+
+  const scrollByAmount = (dir: -1 | 1) => {
+    scrollerRef.current?.scrollBy({ left: dir * 260, behavior: 'smooth' });
+  };
+
+  return (
+    <div
+      onClick={(e) => e.stopPropagation()}
+      className="space-y-1 sm:space-y-1.5 min-w-0 cursor-default"
+    >
+      <div
+        className="text-[10px] sm:text-[11px] font-semibold px-0.5"
+        style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+      >
+        Terkait dengan yang sedang ditonton
+      </div>
+      <div className="relative group/carousel">
+        {canLeft && (
+          <button
+            type="button"
+            aria-label="Geser ke kiri"
+            onClick={(e) => {
+              e.stopPropagation();
+              scrollByAmount(-1);
+            }}
+            className="watch-related-arrow hidden sm:inline-flex items-center justify-center w-7 h-7 rounded-full absolute left-1 top-1/2 -translate-y-1/2 z-10 opacity-0 group-hover/carousel:opacity-100 focus-visible:opacity-100 cursor-pointer shadow-md"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+        )}
+        <div
+          ref={scrollerRef}
+          onMouseDown={handleMouseDown}
+          onMouseMove={handleMouseMove}
+          onMouseUp={endDrag}
+          onMouseLeave={endDrag}
+          onDragStart={(e) => e.preventDefault()}
+          className={`watch-related-scroller flex gap-2 sm:gap-2.5 pb-1 select-none ${
+            isDragging ? 'cursor-grabbing' : 'cursor-grab'
+          }`}
+        >
+          {suggestions.map((item) => (
+            <button
+              key={item.videoId}
+              type="button"
+              draggable={false}
+              onDragStart={(e) => e.preventDefault()}
+              onClick={(e) => {
+                e.stopPropagation();
+                if (dragRef.current.moved) {
+                  e.preventDefault();
+                  return;
+                }
+                onSelectVideo(item.videoId);
+              }}
+              className="watch-related-card group w-28 sm:w-44 shrink-0 rounded-xl p-1 sm:p-1.5 text-left cursor-pointer select-none"
+            >
+              <div
+                className="relative aspect-video w-full rounded-lg overflow-hidden"
+                style={{ backgroundColor: 'var(--bg-elevated, #282a2c)' }}
+              >
+                <img
+                  src={item.thumbnailUrl}
+                  alt=""
+                  loading="lazy"
+                  draggable={false}
+                  onDragStart={(e) => e.preventDefault()}
+                  className="w-full h-full object-cover pointer-events-none select-none group-hover:scale-105 transition-transform duration-200"
+                />
+                {item.durationText && (
+                  <span className="absolute bottom-1 right-1 rounded bg-black/75 px-1 py-0.5 text-[8.5px] sm:text-[9px] font-semibold tabular-nums text-white pointer-events-none">
+                    {item.durationText}
+                  </span>
+                )}
+              </div>
+              <div
+                className="mt-1 sm:mt-1.5 text-[9.5px] sm:text-[10.5px] font-semibold line-clamp-1 sm:line-clamp-2 leading-snug"
+                style={{ color: 'var(--text-primary, #e3e3e3)' }}
+              >
+                {item.title}
+              </div>
+              {item.channel && (
+                <div
+                  className="hidden sm:block text-[9.5px] truncate mt-0.5"
+                  style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+                >
+                  {item.channel}
+                </div>
+              )}
+            </button>
+          ))}
+        </div>
+        {canRight && (
+          <button
+            type="button"
+            aria-label="Geser ke kanan"
+            onClick={(e) => {
+              e.stopPropagation();
+              scrollByAmount(1);
+            }}
+            className="watch-related-arrow hidden sm:inline-flex items-center justify-center w-7 h-7 rounded-full absolute right-1 top-1/2 -translate-y-1/2 z-10 opacity-0 group-hover/carousel:opacity-100 focus-visible:opacity-100 cursor-pointer shadow-md"
+          >
+            <ChevronRight className="w-4 h-4" />
+          </button>
+        )}
+      </div>
+    </div>
+  );
+};
+
 export const WatchLearnSection: React.FC = () => {
   const [prefs, setPrefs] = useState<WatchLearnPrefs>(() =>
     typeof window !== 'undefined' ? loadWatchPrefs() : DEFAULT_WATCH_PREFS
@@ -815,12 +1014,7 @@ export const WatchLearnSection: React.FC = () => {
   });
   const subTypoBtnRef = useRef<HTMLButtonElement | null>(null);
   const subTypoPopoverRef = useRef<HTMLDivElement | null>(null);
-  const captionFitWrapRef = useRef<HTMLDivElement | null>(null);
-  const captionFitInnerRef = useRef<HTMLDivElement | null>(null);
-  const overlayFitWrapRef = useRef<HTMLDivElement | null>(null);
-  const overlayFitInnerRef = useRef<HTMLDivElement | null>(null);
-  const [captionAutoFontPx, setCaptionAutoFontPx] = useState<number | null>(null);
-  const [overlayAutoFontPx, setOverlayAutoFontPx] = useState<number | null>(null);
+  const captionAreaRef = useRef<HTMLDivElement | null>(null);
   const playerStageRef = useRef<HTMLDivElement | null>(null);
   const pausedByLookupRef = useRef(false);
   const extSyncingRef = useRef(false);
@@ -1088,17 +1282,14 @@ export const WatchLearnSection: React.FC = () => {
   }, [prefs.subtitleFont]);
 
   const translationFontSizePx = useMemo(
-    () => Math.round(Math.max(12, Math.min(22, prefs.subtitleFontSize * 0.72))),
+    () => Math.round(Math.max(13, Math.min(16, prefs.subtitleFontSize * 0.55))),
     [prefs.subtitleFontSize]
   );
 
   const isSubtitleTypoModified =
     prefs.subtitleFont !== DEFAULT_WATCH_PREFS.subtitleFont ||
     prefs.subtitleFontSize !== DEFAULT_WATCH_PREFS.subtitleFontSize ||
-    Math.abs(prefs.subtitleLetterSpacing) >= 0.005 ||
-    !prefs.subtitleOverlayBackground ||
-    prefs.subtitleShadow !== DEFAULT_WATCH_PREFS.subtitleShadow ||
-    prefs.subtitleOutlineWidth > 0;
+    Math.abs(prefs.subtitleLetterSpacing) >= 0.005;
 
   const activeSubtitleShadowCss = useMemo(() => {
     if (prefs.subtitleShadow === 'none') return 'none';
@@ -1335,25 +1526,38 @@ export const WatchLearnSection: React.FC = () => {
   const updateSubTypoPopoverPosition = useCallback(() => {
     const btn = subTypoBtnRef.current;
     if (!btn || typeof window === 'undefined') return;
-    const rect = btn.getBoundingClientRect();
-    const popW = Math.min(296, window.innerWidth - 24);
-    const popH = Math.min(460, window.innerHeight - 24);
     const margin = 12;
+    const popW = Math.min(256, window.innerWidth - margin * 2);
+    const measuredH = subTypoPopoverRef.current?.offsetHeight || 205;
+    const popH = Math.min(measuredH, Math.floor(window.innerHeight * 0.45), 260);
+    const btnRect = btn.getBoundingClientRect();
+    const subRect = captionAreaRef.current?.getBoundingClientRect() || null;
+
+    if (window.innerWidth - btnRect.right >= popW + margin + 8) {
+      // Desktop side dock: sits to the right of the header without covering player or subtitle
+      const left = Math.min(window.innerWidth - popW - margin, btnRect.right + 8);
+      const top = Math.max(margin, Math.min(window.innerHeight - popH - margin, btnRect.top));
+      setSubTypoPos({ top, left });
+      return;
+    }
+
+    // Narrow / mobile fallback: right-aligned below subtitle area, strictly clamped to viewport
     const left = Math.max(
       margin,
-      Math.min(window.innerWidth - popW - margin, rect.right - popW)
+      Math.min(window.innerWidth - popW - margin, btnRect.right - popW)
     );
-    const spaceBelow = window.innerHeight - rect.bottom - margin;
-    const top =
-      spaceBelow >= popH || rect.top < popH + margin
-        ? Math.max(margin, Math.min(window.innerHeight - popH - margin, rect.bottom + 8))
-        : Math.max(margin, rect.top - popH - 8);
+    const anchorBottom = Math.max(btnRect.bottom, subRect ? subRect.bottom : btnRect.bottom);
+    const top = Math.max(
+      margin,
+      Math.min(window.innerHeight - popH - margin, anchorBottom + 8)
+    );
     setSubTypoPos({ top, left });
   }, []);
 
   useEffect(() => {
     if (!subTypoOpen) return;
     updateSubTypoPopoverPosition();
+    const rafId = window.requestAnimationFrame(() => updateSubTypoPopoverPosition());
     const onPointerDown = (e: PointerEvent) => {
       const target = e.target as Node | null;
       if (
@@ -1375,6 +1579,7 @@ export const WatchLearnSection: React.FC = () => {
     window.addEventListener('resize', onViewportChange, { passive: true });
     window.addEventListener('scroll', onViewportChange, { capture: true, passive: true });
     return () => {
+      window.cancelAnimationFrame(rafId);
       document.removeEventListener('pointerdown', onPointerDown);
       document.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('resize', onViewportChange);
@@ -2171,88 +2376,6 @@ export const WatchLearnSection: React.FC = () => {
       : null;
   activeCueIndexRef.current = activeCueIndex;
   activeCueRefObj.current = activeCue;
-
-  // Auto-fit active subtitle into 1 crisp single line (min 15px, then horizontal follow-scroll)
-  useLayoutEffect(() => {
-    const MIN_FONT_PX = 15;
-    const fitOne = (
-      wrap: HTMLDivElement | null,
-      inner: HTMLDivElement | null,
-      targetPx: number,
-      setter: React.Dispatch<React.SetStateAction<number | null>>
-    ) => {
-      if (!wrap || !inner) return;
-      const avail = wrap.clientWidth;
-      if (avail <= 0) return;
-      const prevSize = inner.style.fontSize;
-      inner.style.fontSize = `${targetPx}px`;
-      const natW = inner.scrollWidth;
-      inner.style.fontSize = prevSize;
-      const nextPx =
-        natW <= avail
-          ? targetPx
-          : Math.max(MIN_FONT_PX, Math.floor((targetPx * (avail - 8)) / natW));
-      setter((cur) => (cur === nextPx ? cur : nextPx));
-    };
-
-    const runFit = () => {
-      fitOne(
-        captionFitWrapRef.current,
-        captionFitInnerRef.current,
-        prefs.subtitleFontSize,
-        setCaptionAutoFontPx
-      );
-      fitOne(
-        overlayFitWrapRef.current,
-        overlayFitInnerRef.current,
-        isPhiliaFullscreen
-          ? Math.round(prefs.subtitleFontSize * 1.35)
-          : prefs.subtitleFontSize,
-        setOverlayAutoFontPx
-      );
-    };
-
-    runFit();
-    if (typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(runFit);
-    if (captionFitWrapRef.current) ro.observe(captionFitWrapRef.current);
-    if (overlayFitWrapRef.current) ro.observe(overlayFitWrapRef.current);
-    return () => ro.disconnect();
-  }, [
-    activeCue?.id,
-    activeCue?.text,
-    prefs.subtitleFont,
-    prefs.subtitleFontSize,
-    prefs.subtitleLetterSpacing,
-    prefs.showFurigana,
-    prefs.subtitleOverlayOnVideo,
-    isPhiliaFullscreen,
-  ]);
-
-  // Reset horizontal scroll when moving to a new cue
-  useEffect(() => {
-    if (captionFitWrapRef.current) captionFitWrapRef.current.scrollLeft = 0;
-    if (overlayFitWrapRef.current) overlayFitWrapRef.current.scrollLeft = 0;
-  }, [activeCue?.id]);
-
-  // Smoothly keep the actively spoken word centered when a very long cue overflows horizontally
-  const activeFollowTick = Math.floor(currentTimeSec * 4);
-  useEffect(() => {
-    if (!prefs.highlightActiveReading) return;
-    const centerIn = (wrap: HTMLDivElement | null) => {
-      if (!wrap || wrap.scrollWidth <= wrap.clientWidth + 4) return;
-      const activeEl = wrap.querySelector('[data-active-word="true"]') as HTMLElement | null;
-      if (!activeEl) return;
-      const targetLeft =
-        activeEl.offsetLeft - wrap.clientWidth / 2 + activeEl.offsetWidth / 2;
-      wrap.scrollTo({
-        left: Math.max(0, Math.min(wrap.scrollWidth - wrap.clientWidth, targetLeft)),
-        behavior: 'smooth',
-      });
-    };
-    centerIn(captionFitWrapRef.current);
-    centerIn(overlayFitWrapRef.current);
-  }, [activeCue?.id, activeFollowTick, prefs.highlightActiveReading]);
 
   useEffect(() => {
     if (!activeVideo || !isPlaying) return;
@@ -6142,12 +6265,12 @@ export const WatchLearnSection: React.FC = () => {
                   return (
                     <div
                       onClick={() => setDismissedPauseOverlay(true)}
-                      className="absolute inset-0 z-20 flex flex-col justify-between gap-2 bg-[#0c0d10]/88 p-2.5 sm:p-4 cursor-pointer"
+                      className="watch-pause-overlay absolute inset-0 z-20 flex flex-col justify-between gap-2 p-2.5 sm:p-4 cursor-pointer"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span
                           onClick={(e) => e.stopPropagation()}
-                          className="inline-flex items-center gap-1.5 rounded-full bg-[#13151a]/90 border border-white/[0.1] px-2.5 py-1 text-[10px] sm:text-[10.5px] font-medium text-zinc-200 shrink-0 cursor-default"
+                          className="watch-pause-pill inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] sm:text-[10.5px] font-medium shrink-0 cursor-default"
                         >
                           {isEnded ? 'Video selesai' : 'Video dijeda'}
                         </span>
@@ -6161,7 +6284,11 @@ export const WatchLearnSection: React.FC = () => {
                               if (isEnded) seekToSeconds(0, true);
                               else resumePlayback();
                             }}
-                            className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 font-semibold text-[11px] sm:text-xs px-3.5 sm:px-5 py-1.5 sm:py-2 transition cursor-pointer shrink-0"
+                            style={{
+                              backgroundColor: 'var(--accent, #a8c7fa)',
+                              color: 'var(--accent-on, #062e6f)',
+                            }}
+                            className="inline-flex items-center gap-1.5 rounded-lg hover:brightness-105 font-semibold text-[11px] sm:text-xs px-3.5 sm:px-5 py-1.5 sm:py-2 transition cursor-pointer shrink-0"
                           >
                             {isEnded ? (
                               <>
@@ -6185,61 +6312,30 @@ export const WatchLearnSection: React.FC = () => {
                           }}
                           title="Tutup overlay untuk melihat frame & kontrol YouTube"
                           aria-label="Tutup overlay"
-                          className="p-1.5 rounded-full bg-slate-900/90 border border-white/15 text-slate-300 hover:text-white hover:bg-slate-800 transition cursor-pointer shrink-0"
+                          className="watch-pause-icon-btn p-1.5 rounded-full cursor-pointer shrink-0"
                         >
                           <X className="w-3.5 h-3.5" />
                         </button>
                       </div>
 
                       {suggestions.length > 0 ? (
-                        <div
-                          onClick={(e) => e.stopPropagation()}
-                          className="space-y-1 sm:space-y-1.5 min-w-0 cursor-default"
-                        >
-                          <div className="text-[10px] sm:text-[11px] font-semibold text-slate-300 px-0.5">
-                            Terkait dengan yang sedang ditonton
-                          </div>
-                          <div className="flex gap-2 sm:gap-2.5 overflow-x-auto pb-1 snap-x">
-                            {suggestions.map((item) => (
-                              <button
-                                key={item.videoId}
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setDismissedPauseOverlay(false);
-                                  setUrlInput(`https://www.youtube.com/watch?v=${item.videoId}`);
-                                  void handleLoadYouTube(item.videoId);
-                                }}
-                                className="group w-28 sm:w-44 shrink-0 snap-start rounded-xl bg-slate-900/92 border border-white/12 hover:border-[var(--db-border,var(--border-subtle,#333537))] p-1 sm:p-1.5 text-left transition cursor-pointer"
-                              >
-                                <div className="relative aspect-video w-full rounded-lg overflow-hidden bg-slate-800">
-                                  <img
-                                    src={item.thumbnailUrl}
-                                    alt=""
-                                    loading="lazy"
-                                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
-                                  />
-                                  {item.durationText && (
-                                    <span className="absolute bottom-1 right-1 rounded bg-black/80 px-1 py-0.5 text-[8.5px] sm:text-[9px] font-semibold tabular-nums text-white">
-                                      {item.durationText}
-                                    </span>
-                                  )}
-                                </div>
-                                <div className="mt-1 sm:mt-1.5 text-[9.5px] sm:text-[10.5px] font-semibold text-white line-clamp-1 sm:line-clamp-2 leading-snug">
-                                  {item.title}
-                                </div>
-                                {item.channel && (
-                                  <div className="hidden sm:block text-[9.5px] text-slate-400 truncate mt-0.5">
-                                    {item.channel}
-                                  </div>
-                                )}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
+                        <PausedRelatedCarousel
+                          suggestions={suggestions}
+                          onSelectVideo={(videoId) => {
+                            setDismissedPauseOverlay(false);
+                            setUrlInput(`https://www.youtube.com/watch?v=${videoId}`);
+                            void handleLoadYouTube(videoId);
+                          }}
+                        />
                       ) : loadingRelatedVideos ? (
-                        <div className="flex items-center justify-center gap-2 text-xs text-slate-300 py-4">
-                          <Loader2 className="w-4 h-4 animate-spin text-[var(--db-accent,var(--accent,#a8c7fa))]" />
+                        <div
+                          className="flex items-center justify-center gap-2 text-xs py-4"
+                          style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+                        >
+                          <Loader2
+                            className="w-4 h-4 animate-spin"
+                            style={{ color: 'var(--accent, #a8c7fa)' }}
+                          />
                           <span>Memuat episode &amp; video terkait...</span>
                         </div>
                       ) : (
@@ -6252,7 +6348,11 @@ export const WatchLearnSection: React.FC = () => {
                               if (isEnded) seekToSeconds(0, true);
                               else resumePlayback();
                             }}
-                            className="inline-flex items-center gap-2 rounded-full bg-[var(--db-accent,var(--accent,#a8c7fa))] hover:brightness-105 text-[var(--db-accent-contrast,var(--accent-on,#062e6f))] font-bold text-xs sm:text-sm px-5 py-2.5 shadow-lg transition cursor-pointer"
+                            style={{
+                              backgroundColor: 'var(--accent, #a8c7fa)',
+                              color: 'var(--accent-on, #062e6f)',
+                            }}
+                            className="inline-flex items-center gap-2 rounded-full hover:brightness-105 font-bold text-xs sm:text-sm px-5 py-2.5 shadow-lg transition cursor-pointer"
                           >
                             {isEnded ? (
                               <>
@@ -6446,20 +6546,15 @@ export const WatchLearnSection: React.FC = () => {
                       : 'bottom-12'
                   }`}
                 >
-                  <div
-                    ref={overlayFitWrapRef}
-                    className="pointer-events-auto max-w-[94%] w-full flex justify-center db-sub-singleline"
-                  >
+                  <div className="pointer-events-auto max-w-[92%] w-full flex justify-center">
                     <div
-                      ref={overlayFitInnerRef}
                       data-watch-selectable="true"
                       style={{
                         fontFamily: activeSubtitleFontFamily,
                         fontSize: `${
-                          overlayAutoFontPx ??
-                          (isPhiliaFullscreen
-                            ? Math.round(prefs.subtitleFontSize * 1.35)
-                            : prefs.subtitleFontSize)
+                          isPhiliaFullscreen
+                            ? Math.round(prefs.subtitleFontSize * 1.2)
+                            : prefs.subtitleFontSize
                         }px`,
                         letterSpacing: `${prefs.subtitleLetterSpacing}em`,
                         lineHeight: prefs.showFurigana ? 1.95 : 1.5,
@@ -6472,9 +6567,8 @@ export const WatchLearnSection: React.FC = () => {
                         backgroundColor: prefs.subtitleOverlayBackground
                           ? 'rgba(19, 19, 20, 0.78)'
                           : 'transparent',
-                        whiteSpace: 'nowrap',
                       }}
-                      className="inline-block rounded-lg px-3.5 py-1.5 text-center font-medium text-[#f5f5f5] select-text whitespace-nowrap"
+                      className="inline-block max-w-full rounded-lg px-3.5 py-1.5 text-center font-medium text-[#f5f5f5] select-text whitespace-normal break-words"
                     >
                       {renderTokens(activeCue, 'caption')}
                     </div>
@@ -6482,17 +6576,15 @@ export const WatchLearnSection: React.FC = () => {
                   {prefs.showTranslation && activeCue.translation && (
                     <div
                       style={{
-                        fontSize: `${
-                          isPhiliaFullscreen
-                            ? Math.round(translationFontSizePx * 1.2)
-                            : translationFontSizePx
-                        }px`,
+                        fontSize: `${translationFontSizePx}px`,
+                        lineHeight: 1.45,
+                        color: '#c4c7c5',
                         textShadow: activeSubtitleShadowCss,
                         backgroundColor: prefs.subtitleOverlayBackground
                           ? 'rgba(19, 19, 20, 0.68)'
                           : 'transparent',
                       }}
-                      className="pointer-events-none mt-1 max-w-[88%] rounded-md px-2.5 py-0.5 text-center text-[#e3e3e3]/90"
+                      className="pointer-events-none mt-1 max-w-[88%] rounded-md px-2.5 py-0.5 text-center"
                     >
                       {activeCue.translation}
                     </div>
@@ -6723,38 +6815,35 @@ export const WatchLearnSection: React.FC = () => {
                   </div>
                 </div>
 
-                <div
-                  ref={captionFitWrapRef}
-                  className="w-full db-sub-singleline py-0.5"
-                >
+                <div ref={captionAreaRef} className="w-full py-0.5 space-y-1">
                   <div
-                    ref={captionFitInnerRef}
                     data-watch-selectable="true"
                     style={{
                       fontFamily: activeSubtitleFontFamily,
-                      fontSize: `${captionAutoFontPx ?? prefs.subtitleFontSize}px`,
+                      fontSize: `${prefs.subtitleFontSize}px`,
                       letterSpacing: `${prefs.subtitleLetterSpacing}em`,
-                      lineHeight: prefs.showFurigana ? 2.1 : 1.55,
-                      whiteSpace: 'nowrap',
+                      lineHeight: prefs.showFurigana ? 2.05 : 1.5,
+                      color: 'var(--text-primary, var(--db-ink, #e3e3e3))',
                     }}
-                    className="inline-block font-medium text-slate-900 dark:text-white select-text whitespace-nowrap"
+                    className="w-full font-medium select-text whitespace-normal break-words line-clamp-2"
                   >
                     {renderTokens(activeCue, 'caption')}
                   </div>
-                </div>
 
-                {prefs.showTranslation && activeCue.translation && (
-                  <p
-                    style={{
-                      borderColor: 'var(--accent, var(--app-accent-primary, #a8c7fa))',
-                      fontSize: `${translationFontSizePx}px`,
-                      lineHeight: 1.55,
-                    }}
-                    className="text-slate-600 dark:text-slate-300 border-l-2 pl-2.5"
-                  >
-                    {activeCue.translation}
-                  </p>
-                )}
+                  {prefs.showTranslation && activeCue.translation && (
+                    <p
+                      style={{
+                        borderColor: 'var(--accent, #a8c7fa)',
+                        fontSize: `${translationFontSizePx}px`,
+                        lineHeight: 1.5,
+                        color: 'var(--text-secondary, #c4c7c5)',
+                      }}
+                      className="border-l-2 pl-2.5"
+                    >
+                      {activeCue.translation}
+                    </p>
+                  )}
+                </div>
 
                 {aiExplainOpenCueId && !cleanMode && (
                   <div className="db-panel space-y-2 text-xs">
@@ -8768,13 +8857,13 @@ export const WatchLearnSection: React.FC = () => {
           (isPhiliaFullscreen && playerStageRef.current) || document.body
         )}
 
-      {/* Unified Subtitle Typography, Appearance, Mask & Offset Popover (Aa) */}
+      {/* Compact Subtitle Typography Popover (Aa) */}
       {subTypoOpen &&
         createPortal(
           <div
             ref={subTypoPopoverRef}
             role="dialog"
-            aria-label="Tipografi & pengaturan subtitle"
+            aria-label="Tipografi subtitle"
             data-app-surface="dashboard-portal"
             data-subtitle-typo-popover="true"
             style={{
@@ -8786,10 +8875,10 @@ export const WatchLearnSection: React.FC = () => {
               borderColor: 'var(--border-subtle, var(--db-border, #333537))',
               color: 'var(--text-primary, var(--db-ink, #e3e3e3))',
             }}
-            className="fixed z-[265] w-[296px] max-w-[calc(100vw-24px)] max-h-[72vh] overflow-y-auto scrollbar-thin rounded-2xl border shadow-xl p-4 space-y-3.5 animate-scale-in"
+            className="fixed z-[265] w-[256px] max-w-[calc(100vw-24px)] max-h-[min(260px,45vh)] overflow-y-auto scrollbar-thin rounded-xl border shadow-xl p-3 space-y-2.5 animate-scale-in"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[13px] font-medium">Tampilan &amp; Subtitle</span>
+              <span className="text-[12.5px] font-semibold">Tipografi</span>
               {isSubtitleTypoModified && (
                 <button
                   type="button"
@@ -8798,28 +8887,25 @@ export const WatchLearnSection: React.FC = () => {
                       subtitleFont: DEFAULT_WATCH_PREFS.subtitleFont,
                       subtitleFontSize: DEFAULT_WATCH_PREFS.subtitleFontSize,
                       subtitleLetterSpacing: DEFAULT_WATCH_PREFS.subtitleLetterSpacing,
-                      subtitleOverlayBackground: true,
-                      subtitleShadow: 'soft',
-                      subtitleOutlineWidth: 0,
                       largeText: false,
                     })
                   }
                   style={{ color: 'var(--accent, #a8c7fa)' }}
-                  className="text-xs font-medium hover:underline cursor-pointer"
+                  className="text-[11.5px] font-medium hover:underline cursor-pointer"
                 >
                   Reset
                 </button>
               )}
             </div>
 
-            <div className="space-y-1.5">
+            <div className="space-y-1">
               <span
-                className="block text-xs"
-                style={{ color: 'var(--text-muted, var(--db-ink-muted, #8e918f))' }}
+                className="block text-[11px]"
+                style={{ color: 'var(--text-secondary, var(--db-ink-muted, #c4c7c5))' }}
               >
                 Font
               </span>
-              <div className="grid grid-cols-2 gap-1.5">
+              <div className="grid grid-cols-4 gap-1">
                 {SUBTITLE_FONT_OPTIONS.map((opt) => {
                   const active = prefs.subtitleFont === opt.id;
                   return (
@@ -8830,16 +8916,16 @@ export const WatchLearnSection: React.FC = () => {
                       style={{
                         fontFamily: opt.family,
                         backgroundColor: active
-                          ? 'var(--accent-soft, rgba(168, 199, 250, 0.12))'
+                          ? 'var(--accent-soft, rgba(168, 199, 250, 0.14))'
                           : 'transparent',
                         color: active
                           ? 'var(--accent, #a8c7fa)'
                           : 'var(--text-primary, var(--db-ink, #e3e3e3))',
                         borderColor: active
-                          ? 'transparent'
+                          ? 'var(--accent, #a8c7fa)'
                           : 'var(--border-subtle, var(--db-border, #333537))',
                       }}
-                      className="h-8 rounded-full border text-[13px] font-medium transition cursor-pointer"
+                      className="h-7 rounded-lg border text-[11.5px] font-medium whitespace-nowrap transition cursor-pointer"
                     >
                       {opt.label}
                     </button>
@@ -8848,36 +8934,36 @@ export const WatchLearnSection: React.FC = () => {
               </div>
             </div>
 
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <span style={{ color: 'var(--text-muted, var(--db-ink-muted, #8e918f))' }}>
+            <div className="space-y-1">
+              <div className="flex items-center justify-between gap-2 text-[11px]">
+                <span style={{ color: 'var(--text-secondary, var(--db-ink-muted, #c4c7c5))' }}>
                   Ukuran
                 </span>
                 <span className="tabular-nums font-medium">
                   {prefs.subtitleFontSize}px
                 </span>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5">
                 <button
                   type="button"
                   aria-label="Perkecil ukuran subtitle"
                   onClick={() =>
                     updatePrefs({
-                      subtitleFontSize: Math.max(16, prefs.subtitleFontSize - 1),
+                      subtitleFontSize: Math.max(18, prefs.subtitleFontSize - 1),
                     })
                   }
                   style={{
                     borderColor: 'var(--border-subtle, var(--db-border, #333537))',
                     color: 'var(--text-primary, var(--db-ink, #e3e3e3))',
                   }}
-                  className="w-7 h-7 rounded-full border text-sm leading-none inline-flex items-center justify-center shrink-0 hover:opacity-80 cursor-pointer"
+                  className="w-6 h-6 rounded-full border text-xs leading-none inline-flex items-center justify-center shrink-0 hover:opacity-80 cursor-pointer"
                 >
                   −
                 </button>
                 <input
                   type="range"
                   aria-label="Ukuran subtitle"
-                  min={16}
+                  min={18}
                   max={36}
                   step={1}
                   value={prefs.subtitleFontSize}
@@ -8898,16 +8984,16 @@ export const WatchLearnSection: React.FC = () => {
                     borderColor: 'var(--border-subtle, var(--db-border, #333537))',
                     color: 'var(--text-primary, var(--db-ink, #e3e3e3))',
                   }}
-                  className="w-7 h-7 rounded-full border text-sm leading-none inline-flex items-center justify-center shrink-0 hover:opacity-80 cursor-pointer"
+                  className="w-6 h-6 rounded-full border text-xs leading-none inline-flex items-center justify-center shrink-0 hover:opacity-80 cursor-pointer"
                 >
                   +
                 </button>
               </div>
             </div>
 
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <span style={{ color: 'var(--text-muted, var(--db-ink-muted, #8e918f))' }}>
+            <div className="space-y-1">
+              <div className="flex items-center justify-between gap-2 text-[11px]">
+                <span style={{ color: 'var(--text-secondary, var(--db-ink-muted, #c4c7c5))' }}>
                   Jarak huruf
                 </span>
                 <span className="tabular-nums font-medium">
@@ -8931,149 +9017,6 @@ export const WatchLearnSection: React.FC = () => {
                 }
                 className="w-full db-range cursor-pointer"
               />
-            </div>
-
-            <div className="space-y-1.5">
-              <span
-                className="block text-xs"
-                style={{ color: 'var(--text-muted, var(--db-ink-muted, #8e918f))' }}
-              >
-                Bayangan
-              </span>
-              <div className="grid grid-cols-3 gap-1.5">
-                {(
-                  [
-                    ['none', 'Mati'],
-                    ['soft', 'Tipis'],
-                    ['strong', 'Tebal'],
-                  ] as Array<[WatchSubtitleShadowId, string]>
-                ).map(([id, label]) => {
-                  const active = prefs.subtitleShadow === id;
-                  return (
-                    <button
-                      key={id}
-                      type="button"
-                      onClick={() => updatePrefs({ subtitleShadow: id })}
-                      style={{
-                        backgroundColor: active
-                          ? 'var(--accent-soft, rgba(168, 199, 250, 0.12))'
-                          : 'transparent',
-                        color: active
-                          ? 'var(--accent, #a8c7fa)'
-                          : 'var(--text-primary, var(--db-ink, #e3e3e3))',
-                        borderColor: active
-                          ? 'transparent'
-                          : 'var(--border-subtle, var(--db-border, #333537))',
-                      }}
-                      className="h-7 rounded-full border text-xs font-medium transition cursor-pointer"
-                    >
-                      {label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <span style={{ color: 'var(--text-muted, var(--db-ink-muted, #8e918f))' }}>
-                  Outline
-                </span>
-                <span className="tabular-nums font-medium">{prefs.subtitleOutlineWidth}px</span>
-              </div>
-              <input
-                type="range"
-                aria-label="Outline subtitle"
-                min={0}
-                max={4}
-                step={0.5}
-                value={prefs.subtitleOutlineWidth}
-                onChange={(e) =>
-                  updatePrefs({ subtitleOutlineWidth: Number(e.target.value) })
-                }
-                className="w-full db-range cursor-pointer"
-              />
-            </div>
-
-            <div
-              className="pt-2.5 space-y-2 border-t text-xs"
-              style={{ borderColor: 'var(--border-subtle, var(--db-border, #333537))' }}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span style={{ color: 'var(--text-muted, var(--db-ink-muted, #8e918f))' }}>
-                  Offset waktu
-                </span>
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => updateSubOffset(subtitleOffsetSec - 0.1)}
-                    className="px-2 py-0.5 rounded-md border border-[#333537] text-[11px] tabular-nums cursor-pointer"
-                  >
-                    −0.1
-                  </button>
-                  <span className="min-w-[38px] text-center tabular-nums font-medium">
-                    {subtitleOffsetSec >= 0 ? '+' : ''}
-                    {subtitleOffsetSec.toFixed(1)}s
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => updateSubOffset(subtitleOffsetSec + 0.1)}
-                    className="px-2 py-0.5 rounded-md border border-[#333537] text-[11px] tabular-nums cursor-pointer"
-                  >
-                    +0.1
-                  </button>
-                </div>
-              </div>
-
-              {(
-                [
-                  ['subtitleOverlayOnVideo', 'Overlay di video'],
-                  ['subtitleOverlayBackground', 'Latar subtitle'],
-                  ['hideSubtitle', 'Sembunyikan subtitle'],
-                  ['pauseOnWordClick', 'Jeda saat lookup'],
-                  ['autoResumeAfterLookup', 'Lanjutkan otomatis'],
-                ] as Array<[keyof WatchLearnPrefs, string]>
-              ).map(([key, label]) => (
-                <label
-                  key={key}
-                  className="flex items-center justify-between gap-2 cursor-pointer"
-                >
-                  <span>{label}</span>
-                  <input
-                    type="checkbox"
-                    checked={Boolean(prefs[key])}
-                    onChange={(e) =>
-                      updatePrefs({ [key]: e.target.checked } as Partial<WatchLearnPrefs>)
-                    }
-                    className="accent-[#a8c7fa] w-3.5 h-3.5 cursor-pointer"
-                  />
-                </label>
-              ))}
-
-              <div className="flex items-center justify-between gap-2">
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={prefs.subtitleMaskEnabled}
-                    onChange={(e) =>
-                      updatePrefs({ subtitleMaskEnabled: e.target.checked })
-                    }
-                    className="accent-[#a8c7fa] w-3.5 h-3.5 cursor-pointer"
-                  />
-                  <span>Masker subtitle</span>
-                </label>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMaskEditing((v) => !v);
-                    setSubTypoOpen(false);
-                  }}
-                  style={{ color: 'var(--accent, #a8c7fa)' }}
-                  className="text-[11px] font-medium hover:underline cursor-pointer"
-                >
-                  {maskEditing ? 'Selesai' : 'Atur area'}
-                </button>
-              </div>
             </div>
           </div>,
           (isPhiliaFullscreen && playerStageRef.current) || document.body

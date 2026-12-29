@@ -496,18 +496,76 @@ html[data-theme="dark"] [data-app-surface="dashboard-portal"].db-mobile-drawer {
   -webkit-overflow-scrolling: touch;
 }
 
-/* Single-line auto-fit subtitle helper (hidden scrollbar, smooth touch follow) */
-.db-sub-singleline {
-  white-space: nowrap;
-  overflow-x: auto;
-  overflow-y: visible;
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-  -webkit-overflow-scrolling: touch;
+/* Theme-unified pause overlay & related videos carousel (Video Immersion) */
+.watch-pause-overlay {
+  background: color-mix(in srgb, var(--bg-surface, #1e1f20) 86%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
 }
 
-.db-sub-singleline::-webkit-scrollbar {
+.watch-pause-pill {
+  background: color-mix(in srgb, var(--bg-surface, #1e1f20) 92%, transparent);
+  border: 1px solid var(--border-subtle, #333537);
+  color: var(--text-primary, #e3e3e3);
+}
+
+.watch-pause-icon-btn {
+  background: color-mix(in srgb, var(--bg-surface, #1e1f20) 92%, transparent);
+  border: 1px solid var(--border-subtle, #333537);
+  color: var(--text-secondary, #c4c7c5);
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+
+.watch-pause-icon-btn:hover,
+.watch-pause-icon-btn:focus-visible {
+  background: var(--bg-elevated, #282a2c);
+  color: var(--text-primary, #e3e3e3);
+  border-color: var(--accent, #a8c7fa);
+  outline: none;
+}
+
+.watch-related-scroller {
+  overflow-x: auto;
+  touch-action: pan-x;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.watch-related-scroller::-webkit-scrollbar {
   display: none;
+}
+
+.watch-related-card {
+  background: color-mix(in srgb, var(--bg-surface, #1e1f20) 90%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid var(--border-subtle, #333537);
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.watch-related-card:hover,
+.watch-related-card:focus-visible {
+  background: var(--bg-elevated, #282a2c);
+  border-color: var(--accent, #a8c7fa);
+  outline: none;
+}
+
+.watch-related-arrow {
+  background: color-mix(in srgb, var(--bg-surface, #1e1f20) 92%, transparent);
+  border: 1px solid var(--border-subtle, #333537);
+  color: var(--text-primary, #e3e3e3);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease, opacity 150ms ease;
+}
+
+.watch-related-arrow:hover,
+.watch-related-arrow:focus-visible {
+  background: var(--bg-elevated, #282a2c);
+  border-color: var(--accent, #a8c7fa);
+  color: var(--accent, #a8c7fa);
+  outline: none;
 }
 
 [data-app-surface="dashboard-portal"] .db-mobile-tab {
