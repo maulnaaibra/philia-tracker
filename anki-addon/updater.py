@@ -9,6 +9,7 @@ import re
 import shutil
 import tempfile
 import threading
+import time
 import urllib.error
 import urllib.request
 import zipfile
@@ -27,6 +28,10 @@ REQUIRED_ENTRIES = {"__init__.py", "manifest.json"}
 SHA256_RE = re.compile(r"^[0-9a-fA-F]{64}$")
 
 
+_pending_restart_version: Optional[str] = None
+_BOOT_VERSION: Optional[str] = None
+
+
 def get_local_version() -> str:
     manifest_path = os.path.join(ADDON_DIR, "manifest.json")
     try:
@@ -38,6 +43,22 @@ def get_local_version() -> str:
     except Exception:
         pass
     return DEFAULT_VERSION
+
+
+_BOOT_VERSION = get_local_version()
+
+
+def get_running_version() -> str:
+    return _BOOT_VERSION or get_local_version()
+
+
+def get_pending_restart_version() -> Optional[str]:
+    return _pending_restart_version
+
+
+def _with_cache_bust(url: str) -> str:
+    sep = "&" if "?" in url else "?"
+    return f"{url}{sep}t={int(time.time())}"
 
 
 def parse_semver(raw: str) -> Tuple[int, int, int]:
@@ -149,10 +170,11 @@ def fetch_latest_manifest(manifest_url: str, timeout: int = MANIFEST_TIMEOUT_SEC
     if not _is_safe_https_url(manifest_url):
         raise ValueError("URL manifest update harus HTTPS.")
     req = urllib.request.Request(
-        manifest_url,
+        _with_cache_bust(manifest_url),
         headers={
-            "User-Agent": f"PhiliaTrackerAnkiAddon/{get_local_version()}",
+            "User-Agent": f"PhiliaTrackerAnkiAddon/{get_running_version()}",
             "Cache-Control": "no-cache",
+            "Pragma": "no-cache",
         },
         method="GET",
     )
@@ -188,8 +210,12 @@ def apply_update_from_manifest(
     backup_created = False
     try:
         req = urllib.request.Request(
-            download_url,
-            headers={"User-Agent": f"PhiliaTrackerAnkiAddon/{get_local_version()}"},
+            _with_cache_bust(download_url),
+            headers={
+                "User-Agent": f"PhiliaTrackerAnkiAddon/{get_running_version()}",
+                "Cache-Control": "no-cache",
+                "Pragma": "no-cache",
+            },
             method="GET",
         )
         total = 0
@@ -241,6 +267,8 @@ def apply_update_from_manifest(
                 os.makedirs(os.path.dirname(dst_f), exist_ok=True)
                 shutil.copy2(src_f, dst_f)
 
+        global _pending_restart_version
+        _pending_restart_version = new_version
         return new_version
     except Exception:
         if backup_created:
@@ -261,7 +289,7 @@ def check_for_update_async(
     on_error: Optional[Callable[[str], None]] = None,
 ) -> None:
     def _worker() -> None:
-        local_ver = get_local_version()
+        local_ver = get_running_version()
         try:
             manifest = fetch_latest_manifest(manifest_url or DEFAULT_UPDATE_MANIFEST_URL)
             remote_ver = str(manifest.get("version") or "").strip()

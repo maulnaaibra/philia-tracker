@@ -1,0 +1,7 @@
+{
+  "version": "1.3.1",
+  "sha256": "3425a1218c98d8d0218da76c99c2029cf9a99e044e9bbc9390a159fb29bbe589",
+  "download_url": "https://philiatracker.my.id/anki-addon/philia-tracker.ankiaddon",
+  "changelog": "Auto-updater cache-busting, update 1-klik dari halaman Devices (/v1/update), status versi & penanda restart Anki, serta manifest version.json.",
+  "updated_at": "2026-12-29T10:04:58.207Z"
+}

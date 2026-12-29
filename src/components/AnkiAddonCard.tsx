@@ -19,6 +19,7 @@ import {
   saveDiscordPresencePrefs,
   subscribeDiscordPresenceState,
   triggerLocalAnkiAddonSync,
+  triggerLocalAnkiAddonUpdate,
   type DiscordPresenceRuntimeState,
   type LocalAnkiAddonStatus,
 } from '../lib/readerPresenceBridge';
@@ -41,6 +42,30 @@ interface LatestAnkiLogRow {
 
 interface AnkiAddonCardProps {
   compact?: boolean;
+}
+
+interface RemoteAddonManifest {
+  version: string;
+  changelog: string;
+  download_url?: string;
+}
+
+function compareSemver(a: string, b: string): number {
+  const parse = (v: string) =>
+    v
+      .trim()
+      .replace(/^v/i, '')
+      .split('-')[0]
+      .split('.')
+      .slice(0, 3)
+      .map((n) => parseInt(n, 10) || 0);
+  const pa = parse(a);
+  const pb = parse(b);
+  for (let i = 0; i < 3; i += 1) {
+    const diff = (pa[i] || 0) - (pb[i] || 0);
+    if (diff !== 0) return diff;
+  }
+  return 0;
 }
 
 export const AnkiAddonCard: React.FC<AnkiAddonCardProps> = ({
@@ -68,6 +93,8 @@ export const AnkiAddonCard: React.FC<AnkiAddonCardProps> = ({
   const [loadingDevices, setLoadingDevices] = useState(false);
   const [pairing, setPairing] = useState(false);
   const [syncingNow, setSyncingNow] = useState(false);
+  const [updatingAddon, setUpdatingAddon] = useState(false);
+  const [latestManifest, setLatestManifest] = useState<RemoteAddonManifest | null>(null);
   const [creatingToken, setCreatingToken] = useState(false);
   const [generatedToken, setGeneratedToken] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -117,14 +144,35 @@ export const AnkiAddonCard: React.FC<AnkiAddonCardProps> = ({
     }
   }, []);
 
+  const loadLatestManifest = useCallback(async () => {
+    try {
+      const res = await fetch(`${baseUrl}anki-addon/latest.json?t=${Date.now()}`, {
+        cache: 'no-store',
+      });
+      if (!res.ok) return;
+      const data = (await res.json()) as Partial<RemoteAddonManifest>;
+      if (data && typeof data.version === 'string' && data.version.trim()) {
+        setLatestManifest({
+          version: data.version.trim(),
+          changelog: typeof data.changelog === 'string' ? data.changelog.trim() : '',
+          download_url:
+            typeof data.download_url === 'string' ? data.download_url.trim() : undefined,
+        });
+      }
+    } catch {
+      // ignore offline manifest check
+    }
+  }, [baseUrl]);
+
   const refreshAddonAndDiscord = useCallback(async (force = false) => {
     const [, addon] = await Promise.all([
       probeDiscordCompanion(force),
       probeLocalAnkiAddonStatus(),
+      loadLatestManifest(),
     ]);
     setAddonStatus(addon);
     return addon;
-  }, []);
+  }, [loadLatestManifest]);
 
   const performAutoOrOneClickPair = useCallback(
     async (silentIfGuest: boolean) => {
@@ -212,6 +260,51 @@ export const AnkiAddonCard: React.FC<AnkiAddonCardProps> = ({
   const isDetected = addonStatus.detected || rpcState?.status === 'ready';
   const isPaired = addonStatus.paired;
   const pendingCount = addonStatus.pendingQueueCount ?? 0;
+  const installedVersion = addonStatus.version || rpcState?.version || null;
+  const pendingRestartVersion = addonStatus.pendingRestartVersion || null;
+  const latestVersion = latestManifest?.version || null;
+  const hasUpdateAvailable = Boolean(
+    isDetected &&
+      !pendingRestartVersion &&
+      installedVersion &&
+      latestVersion &&
+      compareSemver(latestVersion, installedVersion) > 0
+  );
+
+  const handleUpdateAddon = async () => {
+    if (updatingAddon) return;
+    setUpdatingAddon(true);
+    try {
+      const res = await triggerLocalAnkiAddonUpdate();
+      if (res.unsupported) {
+        toast.error(
+          'Add-on lama: gunakan Tools → Philia Tracker → Cek Update Add-on di Anki, atau unduh add-on terbaru.'
+        );
+        return;
+      }
+      if (!res.ok) {
+        throw new Error(res.error || 'Gagal memperbarui add-on.');
+      }
+      if (res.updated) {
+        const nextVer = res.pendingRestartVersion || res.version || latestVersion;
+        setAddonStatus((prev) => ({
+          ...prev,
+          pendingRestartVersion: nextVer,
+        }));
+        toast.success(
+          res.message || `Berhasil diperbarui ke v${nextVer}. Restart Anki untuk menerapkan.`
+        );
+      } else {
+        toast.success(res.message || `Sudah versi terbaru (v${installedVersion || latestVersion}).`);
+      }
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : 'Gagal memperbarui add-on Anki.'
+      );
+    } finally {
+      setUpdatingAddon(false);
+    }
+  };
 
   const badgeText =
     isDetected && isPaired
@@ -525,6 +618,53 @@ export const AnkiAddonCard: React.FC<AnkiAddonCardProps> = ({
           </span>
         </button>
       </div>
+
+      {/* Version & Auto-Update Status */}
+      {(pendingRestartVersion || hasUpdateAvailable || (isDetected && installedVersion) || latestVersion) && (
+        <div
+          className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+          style={{ borderBottom: '1px solid var(--db-border)' }}
+        >
+          {pendingRestartVersion ? (
+            <span style={{ color: 'var(--db-accent)' }}>
+              Pembaruan v{pendingRestartVersion} terpasang · Restart Anki untuk menerapkan.
+            </span>
+          ) : hasUpdateAvailable ? (
+            <>
+              <div className="min-w-0 space-y-0.5">
+                <div className="font-medium tabular-nums" style={{ color: 'var(--db-ink)' }}>
+                  Pembaruan tersedia: v{latestVersion} (terpasang v{installedVersion})
+                </div>
+                {latestManifest?.changelog && (
+                  <p className="db-faint leading-relaxed truncate">
+                    {latestManifest.changelog}
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                disabled={updatingAddon}
+                onClick={() => void handleUpdateAddon()}
+                className="db-btn-primary shrink-0 justify-center"
+              >
+                <RefreshCw
+                  className={`w-3.5 h-3.5 ${updatingAddon ? 'animate-spin' : ''}`}
+                  strokeWidth={1.5}
+                />
+                <span>{updatingAddon ? 'Memperbarui…' : 'Perbarui Add-on'}</span>
+              </button>
+            </>
+          ) : isDetected && installedVersion ? (
+            <span className="db-muted tabular-nums">
+              Versi v{installedVersion} · Terbaru (Auto-update aktif)
+            </span>
+          ) : (
+            <span className="db-faint tabular-nums">
+              Versi terbaru v{latestVersion} · Auto-update otomatis di dalam Anki
+            </span>
+          )}
+        </div>
+      )}
 
       {/* Smart 3-State Action Area */}
       {!isDetected ? (

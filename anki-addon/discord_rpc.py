@@ -845,7 +845,8 @@ class PresenceState:
             "ok": True,
             "app": APP_ID,
             "protocol": PROTOCOL_VERSION,
-            "version": updater.get_local_version(),
+            "version": updater.get_running_version(),
+            "pendingRestartVersion": updater.get_pending_restart_version(),
             "kind": "anki-addon",
             "port": self.port,
             "voicePriority": self._voice_priority,
@@ -1179,6 +1180,15 @@ def _make_handler(state: PresenceState):
                     from . import ui as _addon_ui
 
                     res = _addon_ui.sync_now_from_web()
+                    self._send_json(200 if res.get("ok") else 400, res)
+                except Exception as exc:
+                    self._send_json(500, {"ok": False, "error": str(exc)})
+                return
+            if path in ("/v1/update", "/update"):
+                try:
+                    from . import ui as _addon_ui
+
+                    res = _addon_ui.update_now_from_web()
                     self._send_json(200 if res.get("ok") else 400, res)
                 except Exception as exc:
                     self._send_json(500, {"ok": False, "error": str(exc)})

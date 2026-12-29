@@ -80,6 +80,7 @@ interface CompanionHealthResponse {
   app?: string;
   protocol?: number;
   version?: string;
+  pendingRestartVersion?: string | null;
   kind?: string;
   bridge?: string;
   port?: number;
@@ -749,6 +750,7 @@ export interface LocalAnkiAddonStatus {
   port: number | null;
   kind: string | null;
   version: string | null;
+  pendingRestartVersion?: string | null;
   paired: boolean;
   accountLabel?: string | null;
   lastSyncedAt: string | null;
@@ -799,6 +801,7 @@ export async function probeLocalAnkiAddonStatus(): Promise<LocalAnkiAddonStatus>
       port: found.port,
       kind: found.health.kind || 'companion',
       version: found.health.version || null,
+      pendingRestartVersion: found.health.pendingRestartVersion ?? null,
       paired,
       accountLabel: found.health.accountLabel ?? null,
       lastSyncedAt: found.health.lastSyncedAt ?? null,
@@ -836,6 +839,7 @@ export async function probeLocalAnkiAddonStatus(): Promise<LocalAnkiAddonStatus>
         port: extFound.port,
         kind: extFound.health.kind || 'companion',
         version: extFound.health.version || null,
+        pendingRestartVersion: extFound.health.pendingRestartVersion ?? null,
         paired,
         accountLabel: extFound.health.accountLabel ?? null,
         lastSyncedAt: extFound.health.lastSyncedAt ?? null,
@@ -1021,6 +1025,52 @@ export async function triggerLocalAnkiAddonSync(): Promise<{
         : null,
     pendingQueueCount:
       typeof res.pendingQueueCount === 'number' ? res.pendingQueueCount : null,
+    error: res.error,
+  };
+}
+
+export async function triggerLocalAnkiAddonUpdate(): Promise<{
+  ok: boolean;
+  updated?: boolean;
+  needsRestart?: boolean;
+  version?: string | null;
+  previousVersion?: string | null;
+  pendingRestartVersion?: string | null;
+  changelog?: string | null;
+  message?: string;
+  error?: string;
+  unsupported?: boolean;
+}> {
+  const res = await postLocalAddonJson<{
+    ok?: boolean;
+    updated?: boolean;
+    needsRestart?: boolean;
+    version?: string | null;
+    previousVersion?: string | null;
+    pendingRestartVersion?: string | null;
+    changelog?: string | null;
+    message?: string;
+    error?: string;
+  }>('/v1/update', {}, 30000);
+  if (!res) {
+    return { ok: false, error: 'Add-on Anki tidak merespons.' };
+  }
+  if (res.ok === false && /not found/i.test(String(res.error || ''))) {
+    return {
+      ok: false,
+      unsupported: true,
+      error: 'Versi add-on lama belum mendukung update dari web.',
+    };
+  }
+  return {
+    ok: Boolean(res.ok),
+    updated: res.updated,
+    needsRestart: res.needsRestart,
+    version: res.version ?? null,
+    previousVersion: res.previousVersion ?? null,
+    pendingRestartVersion: res.pendingRestartVersion ?? null,
+    changelog: res.changelog ?? null,
+    message: res.message,
     error: res.error,
   };
 }

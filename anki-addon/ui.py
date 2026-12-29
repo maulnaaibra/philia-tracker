@@ -115,7 +115,11 @@ def refresh_status_label(cfg: Dict[str, Any] | None = None) -> None:
     if _status_action is None:
         return
     c = cfg if cfg is not None else load_config()
-    ver = updater.get_local_version()
+    pending_ver = updater.get_pending_restart_version()
+    if pending_ver:
+        _status_action.setText(f"Update siap (v{pending_ver} · restart Anki)")
+        return
+    ver = updater.get_running_version()
     port = discord_rpc.get_port()
     rpc_part = f"RPC :{port}" if port else ("RPC off" if not c.get("discord_rpc_enabled", True) else "RPC wait")
     last_at = str(c.get("last_sync_at") or "").strip()
@@ -157,6 +161,7 @@ def get_pairing_status() -> Dict[str, Any]:
         "lastDurationMinutes": int(cfg.get("last_sync_minutes") or 0),
         "lastSyncedDays": int(cfg.get("last_sync_days") or 0),
         "pendingQueueCount": sync.get_pending_queue_count(),
+        "pendingRestartVersion": updater.get_pending_restart_version(),
     }
 
 
@@ -387,6 +392,73 @@ def flush_sync_on_close() -> None:
         sync.flush_on_close(mw.col, load_config(), timeout_sec=3.0)
     except Exception:
         pass
+
+
+def update_now_from_web() -> Dict[str, Any]:
+    """Cek dan pasang update SHA-256 langsung saat dipicu dari halaman Devices web."""
+    running_ver = updater.get_running_version()
+    pending_ver = updater.get_pending_restart_version()
+    if pending_ver:
+        return {
+            "ok": True,
+            "updated": True,
+            "needsRestart": True,
+            "previousVersion": running_ver,
+            "version": pending_ver,
+            "pendingRestartVersion": pending_ver,
+            "message": f"Pembaruan v{pending_ver} sudah terpasang. Restart Anki untuk menerapkan.",
+        }
+
+    manifest_url = updater.DEFAULT_UPDATE_MANIFEST_URL
+    try:
+        cfg = load_config()
+        manifest_url = str(cfg.get("update_manifest_url") or manifest_url).strip()
+    except Exception:
+        pass
+
+    try:
+        manifest = updater.fetch_latest_manifest(manifest_url)
+    except Exception as exc:
+        return {"ok": False, "updated": False, "version": running_ver, "error": f"Gagal memeriksa update: {exc}"}
+
+    remote_ver = str(manifest.get("version") or "").strip()
+    changelog = str(manifest.get("changelog") or "").strip()
+    if not remote_ver or not updater.is_newer_version(remote_ver, running_ver):
+        return {
+            "ok": True,
+            "updated": False,
+            "needsRestart": False,
+            "version": running_ver,
+            "latestVersion": remote_ver or running_ver,
+            "changelog": changelog,
+            "message": f"Sudah versi terbaru (v{running_ver}).",
+        }
+
+    try:
+        installed_ver = updater.apply_update_from_manifest(manifest)
+    except Exception as exc:
+        return {
+            "ok": False,
+            "updated": False,
+            "version": running_ver,
+            "error": str(exc),
+        }
+
+    try:
+        mw.taskman.run_on_main(lambda: refresh_status_label())
+    except Exception:
+        pass
+
+    return {
+        "ok": True,
+        "updated": True,
+        "needsRestart": True,
+        "previousVersion": running_ver,
+        "version": installed_ver,
+        "pendingRestartVersion": installed_ver,
+        "changelog": changelog,
+        "message": f"Berhasil diperbarui ke v{installed_ver}. Restart Anki untuk menerapkan.",
+    }
 
 
 def prompt_update_dialog(local_ver: str, remote_ver: str, manifest: Dict[str, Any]) -> None:

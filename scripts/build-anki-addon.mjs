@@ -11,6 +11,8 @@ const addonDir = path.join(repoRoot, 'anki-addon');
 const outDir = path.join(repoRoot, 'public', 'anki-addon');
 const outAddon = path.join(outDir, 'philia-tracker.ankiaddon');
 const outManifest = path.join(outDir, 'latest.json');
+const outAltManifestDir = path.join(repoRoot, 'public', 'downloads', 'anki-addon');
+const outAltManifest = path.join(outAltManifestDir, 'version.json');
 
 const DOWNLOAD_URL = 'https://philiatracker.my.id/anki-addon/philia-tracker.ankiaddon';
 const EXCLUDED_NAMES = new Set(['meta.json', '.DS_Store', 'Thumbs.db', '__pycache__', 'user_files']);
@@ -93,6 +95,8 @@ async function main() {
     updated_at: new Date().toISOString(),
   };
   fs.writeFileSync(outManifest, `${JSON.stringify(latest, null, 2)}\n`, 'utf8');
+  fs.mkdirSync(outAltManifestDir, { recursive: true });
+  fs.writeFileSync(outAltManifest, `${JSON.stringify(latest, null, 2)}\n`, 'utf8');
 
   console.log(
     `[build-anki-addon] v${version} | ${files.length} files | ${zipBuffer.length} bytes | sha256=${sha256}`
