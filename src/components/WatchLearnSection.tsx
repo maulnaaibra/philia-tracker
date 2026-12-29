@@ -815,6 +815,12 @@ export const WatchLearnSection: React.FC = () => {
   });
   const subTypoBtnRef = useRef<HTMLButtonElement | null>(null);
   const subTypoPopoverRef = useRef<HTMLDivElement | null>(null);
+  const captionFitWrapRef = useRef<HTMLDivElement | null>(null);
+  const captionFitInnerRef = useRef<HTMLDivElement | null>(null);
+  const overlayFitWrapRef = useRef<HTMLDivElement | null>(null);
+  const overlayFitInnerRef = useRef<HTMLDivElement | null>(null);
+  const [captionAutoFontPx, setCaptionAutoFontPx] = useState<number | null>(null);
+  const [overlayAutoFontPx, setOverlayAutoFontPx] = useState<number | null>(null);
   const playerStageRef = useRef<HTMLDivElement | null>(null);
   const pausedByLookupRef = useRef(false);
   const extSyncingRef = useRef(false);
@@ -2165,6 +2171,88 @@ export const WatchLearnSection: React.FC = () => {
       : null;
   activeCueIndexRef.current = activeCueIndex;
   activeCueRefObj.current = activeCue;
+
+  // Auto-fit active subtitle into 1 crisp single line (min 15px, then horizontal follow-scroll)
+  useLayoutEffect(() => {
+    const MIN_FONT_PX = 15;
+    const fitOne = (
+      wrap: HTMLDivElement | null,
+      inner: HTMLDivElement | null,
+      targetPx: number,
+      setter: React.Dispatch<React.SetStateAction<number | null>>
+    ) => {
+      if (!wrap || !inner) return;
+      const avail = wrap.clientWidth;
+      if (avail <= 0) return;
+      const prevSize = inner.style.fontSize;
+      inner.style.fontSize = `${targetPx}px`;
+      const natW = inner.scrollWidth;
+      inner.style.fontSize = prevSize;
+      const nextPx =
+        natW <= avail
+          ? targetPx
+          : Math.max(MIN_FONT_PX, Math.floor((targetPx * (avail - 8)) / natW));
+      setter((cur) => (cur === nextPx ? cur : nextPx));
+    };
+
+    const runFit = () => {
+      fitOne(
+        captionFitWrapRef.current,
+        captionFitInnerRef.current,
+        prefs.subtitleFontSize,
+        setCaptionAutoFontPx
+      );
+      fitOne(
+        overlayFitWrapRef.current,
+        overlayFitInnerRef.current,
+        isPhiliaFullscreen
+          ? Math.round(prefs.subtitleFontSize * 1.35)
+          : prefs.subtitleFontSize,
+        setOverlayAutoFontPx
+      );
+    };
+
+    runFit();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(runFit);
+    if (captionFitWrapRef.current) ro.observe(captionFitWrapRef.current);
+    if (overlayFitWrapRef.current) ro.observe(overlayFitWrapRef.current);
+    return () => ro.disconnect();
+  }, [
+    activeCue?.id,
+    activeCue?.text,
+    prefs.subtitleFont,
+    prefs.subtitleFontSize,
+    prefs.subtitleLetterSpacing,
+    prefs.showFurigana,
+    prefs.subtitleOverlayOnVideo,
+    isPhiliaFullscreen,
+  ]);
+
+  // Reset horizontal scroll when moving to a new cue
+  useEffect(() => {
+    if (captionFitWrapRef.current) captionFitWrapRef.current.scrollLeft = 0;
+    if (overlayFitWrapRef.current) overlayFitWrapRef.current.scrollLeft = 0;
+  }, [activeCue?.id]);
+
+  // Smoothly keep the actively spoken word centered when a very long cue overflows horizontally
+  const activeFollowTick = Math.floor(currentTimeSec * 4);
+  useEffect(() => {
+    if (!prefs.highlightActiveReading) return;
+    const centerIn = (wrap: HTMLDivElement | null) => {
+      if (!wrap || wrap.scrollWidth <= wrap.clientWidth + 4) return;
+      const activeEl = wrap.querySelector('[data-active-word="true"]') as HTMLElement | null;
+      if (!activeEl) return;
+      const targetLeft =
+        activeEl.offsetLeft - wrap.clientWidth / 2 + activeEl.offsetWidth / 2;
+      wrap.scrollTo({
+        left: Math.max(0, Math.min(wrap.scrollWidth - wrap.clientWidth, targetLeft)),
+        behavior: 'smooth',
+      });
+    };
+    centerIn(captionFitWrapRef.current);
+    centerIn(overlayFitWrapRef.current);
+  }, [activeCue?.id, activeFollowTick, prefs.highlightActiveReading]);
 
   useEffect(() => {
     if (!activeVideo || !isPlaying) return;
@@ -4774,6 +4862,7 @@ export const WatchLearnSection: React.FC = () => {
             role="button"
             tabIndex={0}
             data-dict-word-trigger="true"
+            data-active-word={isSpeakingNow ? 'true' : undefined}
             onMouseDown={(e) => {
               if (e.button === 1) e.preventDefault();
             }}
@@ -4913,6 +5002,7 @@ export const WatchLearnSection: React.FC = () => {
           role="button"
           tabIndex={0}
           data-dict-word-trigger="true"
+          data-active-word={isSpeakingNow ? 'true' : undefined}
           onMouseDown={(e) => {
             if (e.button === 1) e.preventDefault();
           }}
@@ -4941,8 +5031,8 @@ export const WatchLearnSection: React.FC = () => {
         >
           {showRuby ? (
             <ruby
-              style={{ rubyPosition: 'over' }}
-              className="ruby-align-center"
+              style={{ rubyPosition: 'over', whiteSpace: 'nowrap' }}
+              className="ruby-align-center whitespace-nowrap"
             >
               {tok.surface}
               <rt
@@ -6357,29 +6447,37 @@ export const WatchLearnSection: React.FC = () => {
                   }`}
                 >
                   <div
-                    data-watch-selectable="true"
-                    style={{
-                      fontFamily: activeSubtitleFontFamily,
-                      fontSize: `${
-                        isPhiliaFullscreen
-                          ? Math.round(prefs.subtitleFontSize * 1.35)
-                          : prefs.subtitleFontSize
-                      }px`,
-                      letterSpacing: `${prefs.subtitleLetterSpacing}em`,
-                      lineHeight: prefs.showFurigana ? 1.95 : 1.5,
-                      textShadow: activeSubtitleShadowCss,
-                      WebkitTextStroke:
-                        prefs.subtitleOutlineWidth > 0
-                          ? `${prefs.subtitleOutlineWidth * 2}px #000000`
-                          : undefined,
-                      paintOrder: 'stroke fill',
-                      backgroundColor: prefs.subtitleOverlayBackground
-                        ? 'rgba(19, 19, 20, 0.78)'
-                        : 'transparent',
-                    }}
-                    className="pointer-events-auto max-w-[92%] rounded-lg px-3.5 py-1.5 text-center font-medium text-[#f5f5f5] select-text"
+                    ref={overlayFitWrapRef}
+                    className="pointer-events-auto max-w-[94%] w-full flex justify-center db-sub-singleline"
                   >
-                    {renderTokens(activeCue, 'caption')}
+                    <div
+                      ref={overlayFitInnerRef}
+                      data-watch-selectable="true"
+                      style={{
+                        fontFamily: activeSubtitleFontFamily,
+                        fontSize: `${
+                          overlayAutoFontPx ??
+                          (isPhiliaFullscreen
+                            ? Math.round(prefs.subtitleFontSize * 1.35)
+                            : prefs.subtitleFontSize)
+                        }px`,
+                        letterSpacing: `${prefs.subtitleLetterSpacing}em`,
+                        lineHeight: prefs.showFurigana ? 1.95 : 1.5,
+                        textShadow: activeSubtitleShadowCss,
+                        WebkitTextStroke:
+                          prefs.subtitleOutlineWidth > 0
+                            ? `${prefs.subtitleOutlineWidth * 2}px #000000`
+                            : undefined,
+                        paintOrder: 'stroke fill',
+                        backgroundColor: prefs.subtitleOverlayBackground
+                          ? 'rgba(19, 19, 20, 0.78)'
+                          : 'transparent',
+                        whiteSpace: 'nowrap',
+                      }}
+                      className="inline-block rounded-lg px-3.5 py-1.5 text-center font-medium text-[#f5f5f5] select-text whitespace-nowrap"
+                    >
+                      {renderTokens(activeCue, 'caption')}
+                    </div>
                   </div>
                   {prefs.showTranslation && activeCue.translation && (
                     <div
@@ -6504,42 +6602,42 @@ export const WatchLearnSection: React.FC = () => {
             )}
           </div>
 
-          {/* Caption Dock (flat, zero bordered box-in-box) */}
-          <div className="pt-3 space-y-3 relative">
+          {/* Caption Dock (flat, compact single-row header + single-line auto-fit subtitle) */}
+          <div className="pt-2 space-y-1.5 relative">
             {activeVideo && activeCue ? (
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2 text-xs flex-wrap">
-                  <span className="inline-flex items-center gap-2 db-muted tabular-nums">
-                    <span style={{ color: 'var(--db-ink)', fontWeight: 600 }}>
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-1.5 text-[11.5px] sm:text-xs flex-nowrap">
+                  <span className="inline-flex items-center gap-1 sm:gap-1.5 db-muted tabular-nums min-w-0 truncate">
+                    <span className="shrink-0" style={{ color: 'var(--db-ink)', fontWeight: 600 }}>
                       {formatTimestamp(activeCue.startMs / 1000)}
                     </span>
-                    <span>
+                    <span className="shrink-0">
                       · {activeCueIndex + 1}/{activeVideo.cues.length}
                     </span>
-                    <span>·</span>
+                    <span className="shrink-0">·</span>
                     {(activeCue && (cueWordRangesMap.get(activeCue.id)?.length ?? 0) > 0) ? (
                       <button
                         type="button"
                         onClick={() => setOptionsOpen(true)}
                         title="Timestamp per kata aktif — klik untuk kalibrasi manual"
-                        className="db-btn-text inline-flex items-center gap-1.5 !p-0"
+                        className="db-btn-text inline-flex items-center gap-1 !p-0 truncate"
                       >
-                        <span className="db-status-dot" />
-                        <span>
+                        <span className="db-status-dot shrink-0" />
+                        <span className="truncate">
                           Sync kata
                           {wordHighlightOffsetMs !== 0 &&
                             ` (${wordHighlightOffsetMs > 0 ? '+' : ''}${wordHighlightOffsetMs}ms)`}
                         </span>
                       </button>
                     ) : (
-                      <span className="inline-flex items-center gap-2">
+                      <span className="inline-flex items-center gap-1 min-w-0 truncate">
                         <button
                           type="button"
                           onClick={() => setOptionsOpen(true)}
                           title="Pewarnaan memakai estimasi kecepatan bicara — klik untuk kalibrasi"
-                          className="db-btn-text inline-flex items-center gap-1.5 !p-0"
+                          className="db-btn-text inline-flex items-center gap-1 !p-0 shrink-0"
                         >
-                          <span className="db-status-dot" data-tone="warn" />
+                          <span className="db-status-dot shrink-0" data-tone="warn" />
                           <span>
                             Estimasi
                             {wordHighlightOffsetMs !== 0 &&
@@ -6554,25 +6652,25 @@ export const WatchLearnSection: React.FC = () => {
                               disabled={aiTranscribing}
                               onClick={() => void handleAiTranscribe()}
                               title="Sinkronkan timestamp per kata"
-                              className="db-btn-text !p-0"
+                              className="db-btn-text !p-0 shrink-0 hidden sm:inline-flex"
                               style={{ color: 'var(--db-ink)' }}
                             >
                               {aiTranscribing ? (
                                 <Loader2 className="w-3 h-3 animate-spin" />
                               ) : null}
-                              {aiTranscribing ? 'Menyinkronkan...' : '· Sinkronkan'}
+                              {aiTranscribing ? 'Sync...' : '· Sinkron'}
                             </button>
                           )}
                       </span>
                     )}
                   </span>
-                  <div className="flex items-center gap-1">
+                  <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
                     <button
                       type="button"
                       disabled={aiExplainBusy}
                       onClick={() => void handleExplainActiveCue()}
                       title="Penjelasan kalimat"
-                      className="db-btn-secondary"
+                      className="db-btn-secondary !h-7 !px-2.5 !text-[11.5px]"
                     >
                       {aiExplainBusy && aiExplainOpenCueId === activeCue.id ? (
                         <Loader2 className="w-3 h-3 animate-spin" />
@@ -6586,7 +6684,7 @@ export const WatchLearnSection: React.FC = () => {
                       aria-expanded={subTypoOpen}
                       aria-label="Tipografi subtitle"
                       title="Font & ukuran subtitle"
-                      className="db-icon-btn w-8 h-8 text-[13px] font-medium leading-none"
+                      className="db-icon-btn w-7 h-7 sm:w-8 sm:h-8 text-[12.5px] font-medium leading-none"
                       style={
                         subTypoOpen || isSubtitleTypoModified
                           ? {
@@ -6603,7 +6701,7 @@ export const WatchLearnSection: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => void speakJapanese(activeCue.text)}
-                      className="db-icon-btn w-8 h-8"
+                      className="db-icon-btn w-7 h-7 sm:w-8 sm:h-8"
                       title="Dengar kalimat"
                     >
                       <Volume2 className="w-3.5 h-3.5" strokeWidth={1.5} />
@@ -6611,7 +6709,7 @@ export const WatchLearnSection: React.FC = () => {
                     <button
                       type="button"
                       onClick={handleToggleSentence}
-                      className="db-icon-btn w-8 h-8"
+                      className="db-icon-btn w-7 h-7 sm:w-8 sm:h-8"
                       style={isSentenceSaved ? { color: 'var(--db-ink)' } : undefined}
                       title="Simpan kalimat"
                     >
@@ -6626,16 +6724,23 @@ export const WatchLearnSection: React.FC = () => {
                 </div>
 
                 <div
-                  data-watch-selectable="true"
-                  style={{
-                    fontFamily: activeSubtitleFontFamily,
-                    fontSize: `${prefs.subtitleFontSize}px`,
-                    letterSpacing: `${prefs.subtitleLetterSpacing}em`,
-                    lineHeight: prefs.showFurigana ? 2.15 : 1.75,
-                  }}
-                  className="font-medium text-slate-900 dark:text-white select-text"
+                  ref={captionFitWrapRef}
+                  className="w-full db-sub-singleline py-0.5"
                 >
-                  {renderTokens(activeCue, 'caption')}
+                  <div
+                    ref={captionFitInnerRef}
+                    data-watch-selectable="true"
+                    style={{
+                      fontFamily: activeSubtitleFontFamily,
+                      fontSize: `${captionAutoFontPx ?? prefs.subtitleFontSize}px`,
+                      letterSpacing: `${prefs.subtitleLetterSpacing}em`,
+                      lineHeight: prefs.showFurigana ? 2.1 : 1.55,
+                      whiteSpace: 'nowrap',
+                    }}
+                    className="inline-block font-medium text-slate-900 dark:text-white select-text whitespace-nowrap"
+                  >
+                    {renderTokens(activeCue, 'caption')}
+                  </div>
                 </div>
 
                 {prefs.showTranslation && activeCue.translation && (

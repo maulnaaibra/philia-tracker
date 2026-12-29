@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, startTransition, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
@@ -531,6 +531,99 @@ export const DashboardPage: React.FC = () => {
 
   const [modalOpen, setModalOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const mainScrollRef = useRef<HTMLElement | null>(null);
+  const drawerScrollYRef = useRef(0);
+  const drawerTouchRef = useRef<{ x: number; y: number } | null>(null);
+
+  const handleMobileSelectTab = useCallback((tab: DashboardTab) => {
+    // Close drawer synchronously FIRST so touch close animation runs instantly at 60fps
+    setMobileNavOpen(false);
+    startTransition(() => {
+      setActiveTab(tab);
+    });
+  }, []);
+
+  // Strict iOS Safari / WebKit background scroll lock while mobile drawer is open
+  useEffect(() => {
+    if (!mobileNavOpen || typeof document === 'undefined') return;
+    const html = document.documentElement;
+    const body = document.body;
+    const mainEl = mainScrollRef.current;
+
+    const scrollY = window.scrollY || html.scrollTop || 0;
+    drawerScrollYRef.current = scrollY;
+
+    const prevBody = {
+      position: body.style.position,
+      top: body.style.top,
+      left: body.style.left,
+      right: body.style.right,
+      width: body.style.width,
+      overflow: body.style.overflow,
+      touchAction: body.style.touchAction,
+    };
+    const prevHtml = {
+      overflow: html.style.overflow,
+      overscrollBehavior: html.style.overscrollBehavior,
+    };
+    const prevMainOverflow = mainEl ? mainEl.style.overflow : '';
+
+    body.style.position = 'fixed';
+    body.style.top = `-${scrollY}px`;
+    body.style.left = '0';
+    body.style.right = '0';
+    body.style.width = '100%';
+    body.style.overflow = 'hidden';
+    body.style.touchAction = 'none';
+    html.style.overflow = 'hidden';
+    html.style.overscrollBehavior = 'none';
+    if (mainEl) mainEl.style.overflow = 'hidden';
+
+    let lastTouchY = 0;
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length > 0) lastTouchY = e.touches[0].clientY;
+    };
+    const onTouchMove = (e: TouchEvent) => {
+      const target = e.target as HTMLElement | null;
+      const scroller = target?.closest?.('[data-mobile-drawer-scroll="true"]') as HTMLElement | null;
+      if (!scroller) {
+        e.preventDefault();
+        return;
+      }
+      const curY = e.touches.length > 0 ? e.touches[0].clientY : lastTouchY;
+      const dy = curY - lastTouchY;
+      lastTouchY = curY;
+      const atTop = scroller.scrollTop <= 0 && dy > 0;
+      const atBottom =
+        scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1 &&
+        dy < 0;
+      if (scroller.scrollHeight <= scroller.clientHeight || atTop || atBottom) {
+        e.preventDefault();
+      }
+    };
+
+    document.addEventListener('touchstart', onTouchStart, { passive: true });
+    document.addEventListener('touchmove', onTouchMove, { passive: false });
+
+    return () => {
+      document.removeEventListener('touchstart', onTouchStart);
+      document.removeEventListener('touchmove', onTouchMove);
+      body.style.position = prevBody.position;
+      body.style.top = prevBody.top;
+      body.style.left = prevBody.left;
+      body.style.right = prevBody.right;
+      body.style.width = prevBody.width;
+      body.style.overflow = prevBody.overflow;
+      body.style.touchAction = prevBody.touchAction;
+      html.style.overflow = prevHtml.overflow;
+      html.style.overscrollBehavior = prevHtml.overscrollBehavior;
+      if (mainEl) mainEl.style.overflow = prevMainOverflow;
+      window.scrollTo({
+        top: drawerScrollYRef.current,
+        behavior: 'instant' as ScrollBehavior,
+      });
+    };
+  }, [mobileNavOpen]);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [wallpaperDialogOpen, setWallpaperDialogOpen] = useState(false);
   const profileTriggerRef = useRef<HTMLButtonElement | null>(null);
@@ -2120,9 +2213,12 @@ export const DashboardPage: React.FC = () => {
             </button>
 
             <Link to="/" className="flex items-center gap-2.5 min-w-0 overflow-hidden">
-              <PhiliaLogo className="w-7 h-7 shrink-0" />
+              <PhiliaLogo className="w-7 h-7 sm:w-8 sm:h-8 shrink-0" withShadow={false} />
               <div className="flex items-baseline gap-2 min-w-0">
-                <h1 className="db-brand-title truncate">Philia Tracker</h1>
+                <h1 className="db-brand-title font-extrabold text-base sm:text-lg tracking-tight leading-none whitespace-nowrap truncate">
+                  <span style={{ color: 'var(--text-primary, var(--db-ink))' }}>Philia</span>{' '}
+                  <span style={{ color: 'var(--accent, var(--db-accent))' }}>Tracker</span>
+                </h1>
                 <span className="hidden sm:inline db-brand-meta shrink-0">
                   · {profile?.target_language ?? 'Japanese'} {stats.stage.code}
                 </span>
@@ -2361,7 +2457,7 @@ export const DashboardPage: React.FC = () => {
           onOpenGuide={() => setGuideOpen(true)}
         />
 
-        <main className="flex-1 min-w-0 overflow-x-hidden max-w-6xl mx-auto px-3 sm:px-6 py-4 sm:py-7 pb-[calc(5.25rem+env(safe-area-inset-bottom))] lg:pb-10 space-y-5 sm:space-y-6">
+        <main ref={mainScrollRef} className="flex-1 min-w-0 overflow-x-hidden max-w-6xl mx-auto px-3 sm:px-6 py-4 sm:py-7 pb-[calc(5.25rem+env(safe-area-inset-bottom))] lg:pb-10 space-y-5 sm:space-y-6">
         <Suspense fallback={<TabLoadingFallback />}>
         {loadingLogs ? (
           <div className="grid sm:grid-cols-3 gap-4">
@@ -3598,10 +3694,7 @@ export const DashboardPage: React.FC = () => {
                   key={item.id}
                   type="button"
                   data-active={active ? 'true' : 'false'}
-                  onClick={() => {
-                    setActiveTab(item.id);
-                    setMobileNavOpen(false);
-                  }}
+                  onClick={() => handleMobileSelectTab(item.id)}
                   className="db-mobile-tab"
                 >
                   <item.icon className="w-4 h-4" />
@@ -3632,185 +3725,203 @@ export const DashboardPage: React.FC = () => {
         document.body
       )}
 
-      {/* MOBILE SLIDE-OVER NAVIGATION DRAWER */}
-      {mobileNavOpen &&
-        createPortal(
-          <div className="lg:hidden fixed inset-0 z-[80] flex">
-            <div
-              className="fixed inset-0 bg-slate-950/55 animate-fade-in"
-              onClick={() => setMobileNavOpen(false)}
-            />
-            <div
-              data-mobile-drawer="true"
-              data-app-surface="dashboard-portal"
-              className="db-mobile-drawer relative z-10 w-[280px] max-w-[85vw] h-[100dvh] flex flex-col justify-between pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]"
-            >
-              <div className="flex flex-col min-h-0 flex-1">
-                {/* User Header */}
-                <div
-                  className="px-4 py-3 flex items-center justify-between gap-2"
-                  style={{ borderBottom: '1px solid var(--db-border)' }}
-                >
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setInspectedMemberId(null);
-                      setActiveTab('profile');
-                      setMobileNavOpen(false);
-                    }}
-                    className="flex items-center gap-2.5 min-w-0 text-left cursor-pointer"
-                  >
-                    <UserAvatar
-                      name={ownExtProfile.full_name}
-                      avatarUrl={ownExtProfile.avatar_url}
-                      frame={ownExtProfile.avatar_frame}
-                      sizeClass="w-9 h-9"
-                      textSizeClass="text-xs"
-                    />
-                    <div className="min-w-0">
-                      <div
-                        className="text-[13px] font-semibold truncate"
-                        style={{ color: 'var(--db-ink)' }}
-                      >
-                        {ownExtProfile.full_name}
-                      </div>
-                      <div
-                        className="flex items-center gap-1.5 text-[12px]"
-                        style={{ color: 'var(--db-ink-muted)' }}
-                      >
-                        <span>{stats.stage.code}</span>
-                        <span>·</span>
-                        <span className="inline-flex items-center gap-1">
-                          <span className="db-status-dot" />
-                          <span>Cloud</span>
-                        </span>
-                      </div>
-                    </div>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setMobileNavOpen(false)}
-                    aria-label="Tutup menu"
-                    className="db-icon-btn shrink-0"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-
-                {/* 4 Ordered Groups (matches Desktop Sidebar) */}
-                <div className="px-2.5 py-3 overflow-y-auto flex-1 space-y-4">
-                  {DASHBOARD_NAV_GROUPS.map((group) => (
-                    <div key={group.id}>
-                      <div className="db-nav-group-label">{group.label}</div>
-                      <div className="space-y-0.5">
-                        {group.items.map((item) => {
-                          const active = activeTab === item.id;
-                          return (
-                            <button
-                              key={item.id}
-                              type="button"
-                              data-active={active ? 'true' : 'false'}
-                              aria-current={active ? 'page' : undefined}
-                              onClick={() => {
-                                setActiveTab(item.id);
-                                setMobileNavOpen(false);
-                              }}
-                              className="db-nav-item"
-                            >
-                              <span className="inline-flex items-center gap-2.5 min-w-0">
-                                <item.icon className="w-4 h-4 shrink-0" />
-                                <span className="truncate">{item.label}</span>
-                              </span>
-                              {item.id === 'messages' && unreadMessages > 0 && (
-                                <span className="db-nav-badge shrink-0">
-                                  {unreadMessages > 99 ? '99+' : unreadMessages}
-                                </span>
-                              )}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Drawer Footer Utilities */}
+      {/* MOBILE SLIDE-OVER NAVIGATION DRAWER (GPU-only transform + strict iOS scroll lock) */}
+      {createPortal(
+        <div
+          data-open={mobileNavOpen ? 'true' : 'false'}
+          aria-hidden={!mobileNavOpen}
+          className="db-mobile-drawer-root lg:hidden fixed inset-0 z-[120] flex"
+        >
+          <div
+            className="db-mobile-drawer-backdrop fixed inset-0 bg-slate-950/60"
+            onClick={() => setMobileNavOpen(false)}
+            onTouchMove={(e) => e.preventDefault()}
+          />
+          <div
+            data-mobile-drawer="true"
+            data-app-surface="dashboard-portal"
+            onTouchStart={(e) => {
+              if (e.touches.length > 0) {
+                drawerTouchRef.current = {
+                  x: e.touches[0].clientX,
+                  y: e.touches[0].clientY,
+                };
+              }
+            }}
+            onTouchEnd={(e) => {
+              const start = drawerTouchRef.current;
+              drawerTouchRef.current = null;
+              if (!start || !e.changedTouches.length) return;
+              const dx = e.changedTouches[0].clientX - start.x;
+              const dy = e.changedTouches[0].clientY - start.y;
+              if (dx < -55 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+                setMobileNavOpen(false);
+              }
+            }}
+            className="db-mobile-drawer relative z-10 w-[280px] max-w-[85vw] h-[100dvh] flex flex-col justify-between pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]"
+          >
+            <div className="flex flex-col min-h-0 flex-1">
+              {/* User Header */}
               <div
-                className="px-2.5 py-2.5 space-y-0.5 shrink-0"
-                style={{ borderTop: '1px solid var(--db-border)' }}
+                className="px-4 py-3 flex items-center justify-between gap-2"
+                style={{ borderBottom: '1px solid var(--db-border)' }}
               >
                 <button
                   type="button"
-                  data-active={activeTab === 'devices' ? 'true' : 'false'}
                   onClick={() => {
-                    setActiveTab('devices');
-                    setMobileNavOpen(false);
+                    setInspectedMemberId(null);
+                    handleMobileSelectTab('profile');
                   }}
-                  className="db-nav-item"
+                  className="flex items-center gap-2.5 min-w-0 text-left cursor-pointer"
                 >
-                  <span className="inline-flex items-center gap-2.5">
-                    <MonitorSmartphone className="w-4 h-4 shrink-0" />
-                    <span>Devices</span>
-                  </span>
-                  {companionConnected && <span className="db-status-dot" />}
+                  <UserAvatar
+                    name={ownExtProfile.full_name}
+                    avatarUrl={ownExtProfile.avatar_url}
+                    frame={ownExtProfile.avatar_frame}
+                    sizeClass="w-9 h-9"
+                    textSizeClass="text-xs"
+                  />
+                  <div className="min-w-0">
+                    <div
+                      className="text-[13px] font-semibold truncate"
+                      style={{ color: 'var(--db-ink)' }}
+                    >
+                      {ownExtProfile.full_name}
+                    </div>
+                    <div
+                      className="flex items-center gap-1.5 text-[12px]"
+                      style={{ color: 'var(--db-ink-muted)' }}
+                    >
+                      <span>{stats.stage.code}</span>
+                      <span>·</span>
+                      <span className="inline-flex items-center gap-1">
+                        <span className="db-status-dot" />
+                        <span>Cloud</span>
+                      </span>
+                    </div>
+                  </div>
                 </button>
+
                 <button
                   type="button"
-                  onClick={() => {
-                    setMobileNavOpen(false);
-                    setGuideOpen(true);
-                  }}
-                  className="db-nav-item"
+                  onClick={() => setMobileNavOpen(false)}
+                  aria-label="Tutup menu"
+                  className="db-icon-btn shrink-0"
                 >
-                  <span className="inline-flex items-center gap-2.5">
-                    <BookOpen className="w-4 h-4 shrink-0" />
-                    <span>Panduan Web</span>
-                  </span>
+                  <X className="w-4 h-4" />
                 </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileNavOpen(false);
-                    setShortcutsModalOpen(true);
-                  }}
-                  className="db-nav-item"
-                >
-                  <span className="inline-flex items-center gap-2.5">
-                    <Search className="w-4 h-4 shrink-0" />
-                    <span>Cari cepat</span>
-                  </span>
-                  <span className="db-kbd">Ctrl K</span>
-                </button>
-                <div className="db-nav-divider my-1.5" />
-                <div className="flex items-center gap-1">
-                  <Link
-                    to="/"
-                    onClick={() => setMobileNavOpen(false)}
-                    className="db-nav-item flex-1 !justify-center"
-                  >
-                    <Home className="w-3.5 h-3.5" />
-                    <span>Beranda</span>
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMobileNavOpen(false);
-                      void signOut();
-                    }}
-                    className="db-nav-item flex-1 !justify-center"
-                    style={{ color: 'var(--db-danger)' }}
-                  >
-                    <LogOut className="w-3.5 h-3.5" />
-                    <span>Keluar</span>
-                  </button>
-                </div>
+              </div>
+
+              {/* 4 Ordered Groups (matches Desktop Sidebar) */}
+              <div
+                data-mobile-drawer-scroll="true"
+                className="db-mobile-drawer-scroll px-2.5 py-3 overflow-y-auto flex-1 space-y-4"
+              >
+                {DASHBOARD_NAV_GROUPS.map((group) => (
+                  <div key={group.id}>
+                    <div className="db-nav-group-label">{group.label}</div>
+                    <div className="space-y-0.5">
+                      {group.items.map((item) => {
+                        const active = activeTab === item.id;
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            data-active={active ? 'true' : 'false'}
+                            aria-current={active ? 'page' : undefined}
+                            onClick={() => handleMobileSelectTab(item.id)}
+                            className="db-nav-item"
+                          >
+                            <span className="inline-flex items-center gap-2.5 min-w-0">
+                              <item.icon className="w-4 h-4 shrink-0" />
+                              <span className="truncate">{item.label}</span>
+                            </span>
+                            {item.id === 'messages' && unreadMessages > 0 && (
+                              <span className="db-nav-badge shrink-0">
+                                {unreadMessages > 99 ? '99+' : unreadMessages}
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
-          </div>,
-          document.body
-        )}
+
+            {/* Drawer Footer Utilities */}
+            <div
+              className="px-2.5 py-2.5 space-y-0.5 shrink-0"
+              style={{ borderTop: '1px solid var(--db-border)' }}
+            >
+              <button
+                type="button"
+                data-active={activeTab === 'devices' ? 'true' : 'false'}
+                onClick={() => handleMobileSelectTab('devices')}
+                className="db-nav-item"
+              >
+                <span className="inline-flex items-center gap-2.5">
+                  <MonitorSmartphone className="w-4 h-4 shrink-0" />
+                  <span>Devices</span>
+                </span>
+                {companionConnected && <span className="db-status-dot" />}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileNavOpen(false);
+                  setGuideOpen(true);
+                }}
+                className="db-nav-item"
+              >
+                <span className="inline-flex items-center gap-2.5">
+                  <BookOpen className="w-4 h-4 shrink-0" />
+                  <span>Panduan Web</span>
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileNavOpen(false);
+                  setShortcutsModalOpen(true);
+                }}
+                className="db-nav-item"
+              >
+                <span className="inline-flex items-center gap-2.5">
+                  <Search className="w-4 h-4 shrink-0" />
+                  <span>Cari cepat</span>
+                </span>
+                <span className="db-kbd">Ctrl K</span>
+              </button>
+              <div className="db-nav-divider my-1.5" />
+              <div className="flex items-center gap-1">
+                <Link
+                  to="/"
+                  onClick={() => setMobileNavOpen(false)}
+                  className="db-nav-item flex-1 !justify-center"
+                >
+                  <Home className="w-3.5 h-3.5" />
+                  <span>Beranda</span>
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileNavOpen(false);
+                    void signOut();
+                  }}
+                  className="db-nav-item flex-1 !justify-center"
+                  style={{ color: 'var(--db-danger)' }}
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span>Keluar</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
     </div>
     </ProfilePreviewProvider>
   );
