@@ -1,5 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { Language } from '../../lib/i18n';
+import {
+  loadLoginRigParts,
+  mountCharacterRig,
+  type RigCharacterKey,
+  type TalkState,
+} from './loginStageRig';
 
 interface GreetingLine {
   ja: string;
@@ -33,60 +39,67 @@ const GREETING_LINES: GreetingLine[] = [
   },
 ];
 
-// 10 lightweight twinkling stars (opacity only) + static rest
-const TWINKLE_STARS: Array<[number, number, number, string]> = [
+const STARS: Array<[number, number, number, string]> = [
   [105, 369, 2, '-0.7s'],
+  [92, 34, 1.5, '-1.4s'],
   [296, 30, 1.5, '-1.2s'],
-  [381, 44, 2.5, '-2.9s'],
-  [520, 99, 2, '-2.5s'],
-  [663, 241, 2.5, '-1.6s'],
-  [207, 325, 2.5, '-1.2s'],
+  [368, 141, 1.5, '-1.6s'],
+  [268, 109, 1.5, '-2.5s'],
+  [266, 139, 1.5, '-2.5s'],
+  [296, 321, 3, '-0.5s'],
+  [381, 44, 3, '-2.9s'],
+  [397, 259, 1.5, '-1.0s'],
+  [484, 143, 1.5, '-0.5s'],
+  [560, 153, 1.5, '-2.8s'],
   [586, 360, 2, '-2.7s'],
-  [621, 20, 2.5, '-2.9s'],
-  [454, 127, 2.5, '-0.7s'],
-  [284, 298, 2.5, '-2.1s'],
-];
-
-const STATIC_STARS: Array<[number, number, number]> = [
-  [92, 34, 1.5],
-  [268, 109, 1.5],
-  [266, 139, 1.5],
-  [397, 259, 1.5],
-  [560, 153, 1.5],
-  [295, 220, 2],
-  [312, 132, 1.5],
-  [689, 100, 1.5],
-  [188, 182, 2],
-  [331, 51, 1.5],
-  [125, 169, 1.5],
-  [26, 21, 2],
-  [18, 165, 2],
-  [156, 333, 2],
-  [635, 348, 1.5],
-  [196, 227, 2],
-  [390, 306, 1.5],
-  [9, 186, 1.5],
-  [373, 185, 2],
-  [449, 106, 2],
-  [116, 30, 1.5],
-  [255, 164, 1.5],
-  [541, 149, 2],
-  [205, 244, 1.5],
-  [420, 251, 1.5],
-  [220, 255, 1.5],
-  [260, 129, 1.5],
-  [790, 118, 2],
-  [145, 166, 1.5],
-  [322, 289, 1.5],
-  [734, 20, 2],
-  [440, 107, 2.5],
-  [169, 172, 2],
-  [657, 161, 2],
-  [670, 351, 2],
-  [401, 254, 1.5],
-  [704, 325, 2],
-  [764, 206, 2],
-  [3, 108, 1.5],
+  [520, 99, 2, '-2.5s'],
+  [295, 220, 2, '-1.3s'],
+  [312, 132, 1.5, '-0.5s'],
+  [473, 320, 2, '-0.2s'],
+  [663, 241, 3, '-1.6s'],
+  [689, 100, 1.5, '-1.0s'],
+  [207, 325, 3, '-1.2s'],
+  [188, 182, 2, '-1.3s'],
+  [328, 324, 3, '-2.2s'],
+  [331, 51, 1.5, '-0.6s'],
+  [284, 298, 3, '-2.1s'],
+  [125, 169, 1.5, '-2.6s'],
+  [26, 21, 2, '-0.9s'],
+  [292, 376, 3, '-2.1s'],
+  [18, 165, 2, '-2.9s'],
+  [156, 333, 2, '-1.0s'],
+  [635, 348, 1.5, '-2.6s'],
+  [196, 227, 2, '-0.9s'],
+  [390, 306, 1.5, '-0.4s'],
+  [9, 186, 1.5, '-1.0s'],
+  [373, 185, 2, '-1.4s'],
+  [449, 106, 2, '-1.7s'],
+  [116, 30, 1.5, '-2.7s'],
+  [172, 304, 3, '-0.2s'],
+  [621, 20, 3, '-2.9s'],
+  [255, 164, 1.5, '-1.5s'],
+  [541, 149, 2, '-0.4s'],
+  [205, 244, 1.5, '-2.0s'],
+  [420, 251, 1.5, '-0.7s'],
+  [454, 127, 3, '-0.7s'],
+  [220, 255, 1.5, '-2.7s'],
+  [260, 129, 1.5, '-0.1s'],
+  [790, 118, 2, '-1.6s'],
+  [145, 166, 1.5, '-2.6s'],
+  [322, 289, 1.5, '-2.7s'],
+  [412, 334, 3, '-3.0s'],
+  [734, 20, 2, '-2.6s'],
+  [440, 107, 3, '-1.2s'],
+  [169, 172, 2, '-2.7s'],
+  [657, 161, 2, '-2.0s'],
+  [670, 351, 2, '-1.6s'],
+  [401, 254, 1.5, '-1.0s'],
+  [286, 321, 3, '-2.6s'],
+  [404, 317, 1.5, '-0.6s'],
+  [275, 341, 1.5, '-2.3s'],
+  [704, 325, 2, '-2.6s'],
+  [764, 206, 2, '-1.7s'],
+  [3, 108, 1.5, '-0.7s'],
 ];
 
 const CITY_WINDOWS: Array<[number, number]> = [
@@ -116,9 +129,9 @@ const CITY_WINDOWS: Array<[number, number]> = [
 ];
 
 const STAGE_ARIA: Record<Language, string> = {
-  id: 'Panggung karakter 3D, geser atau arahkan kursor untuk memiringkan',
-  en: '3D character stage, hover or drag to tilt',
-  ja: '3Dキャラクターステージ（ホバー・ドラッグで傾きます）',
+  id: 'Panggung karakter, geser untuk memutar',
+  en: 'Character stage, drag to rotate',
+  ja: 'キャラクターステージ（ドラッグで回転）',
 };
 
 const MASCOT_ALT: Record<Language, string> = {
@@ -127,15 +140,16 @@ const MASCOT_ALT: Record<Language, string> = {
   ja: 'フィリアのマスコット',
 };
 
-function clamp(v: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, v));
+const MAX_ZOOM = 1.5;
+
+function clamp(v: number, a: number, b: number): number {
+  return Math.max(a, Math.min(b, v));
 }
 
 function usePrefersReducedMotion(): boolean {
-  const [reduced, setReduced] = useState(
-    () =>
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const [reduced, setReduced] = useState(() =>
+    typeof window !== 'undefined' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
   );
 
   useEffect(() => {
@@ -148,92 +162,353 @@ function usePrefersReducedMotion(): boolean {
   return reduced;
 }
 
-interface LoginGreetingBubbleProps {
+export interface LoginStage3DProps {
   lang: Language;
-  reducedMotion: boolean;
-  tabHidden: boolean;
+  onCycleReplay?: () => void;
 }
 
-const LoginGreetingBubble = React.memo<LoginGreetingBubbleProps>(
-  ({ lang, reducedMotion, tabHidden }) => {
-    const [lineIndex, setLineIndex] = useState(0);
+export const LoginStage3D: React.FC<LoginStage3DProps> = ({
+  lang,
+  onCycleReplay,
+}) => {
+  const baseUrl = import.meta.env.BASE_URL;
+  const reducedMotion = usePrefersReducedMotion();
 
-    useEffect(() => {
-      if (reducedMotion || tabHidden) return;
-      const timer = window.setInterval(() => {
-        setLineIndex((n) => (n + 1) % GREETING_LINES.length);
-      }, 6000);
-      return () => window.clearInterval(timer);
-    }, [reducedMotion, tabHidden]);
+  const stageRef = useRef<HTMLElement | null>(null);
+  const worldRef = useRef<HTMLDivElement | null>(null);
+  const hudRef = useRef<HTMLDivElement | null>(null);
 
-    const currentLine = GREETING_LINES[lineIndex % GREETING_LINES.length];
+  const girlCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const pcCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const wCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
-    return (
-      <div className="pl-hud" style={{ '--z': '80px' } as React.CSSProperties}>
-        <div className="pl-say">
-          <p key={`ja-${lineIndex}`} lang="ja" aria-label={currentLine.ja}>
-            {currentLine.ja}
-          </p>
-          <span key={`sub-${lineIndex}-${lang}`}>{currentLine.sub[lang]}</span>
-        </div>
-      </div>
-    );
-  }
-);
+  const talkRef = useRef<TalkState>({ from: 0, until: 0 });
+  const onCycleReplayRef = useRef(onCycleReplay);
+  onCycleReplayRef.current = onCycleReplay;
 
-interface LoginStage3DSceneProps {
-  baseUrl: string;
-  mascotAlt: string;
-  reducedMotion: boolean;
-  girlOpenRef: React.RefObject<HTMLImageElement | null>;
-  girlBlinkRef: React.RefObject<HTMLImageElement | null>;
-  pcOpenRef: React.RefObject<HTMLImageElement | null>;
-  pcBlinkRef: React.RefObject<HTMLImageElement | null>;
-}
+  const [rigReady, setRigReady] = useState<Record<RigCharacterKey, boolean>>({
+    girl: false,
+    pc: false,
+    w: false,
+  });
+  const [lineIndex, setLineIndex] = useState(0);
 
-const LoginStage3DScene = React.memo<LoginStage3DSceneProps>(
-  ({
-    baseUrl,
-    mascotAlt,
-    reducedMotion,
-    girlOpenRef,
-    girlBlinkRef,
-    pcOpenRef,
-    pcBlinkRef,
-  }) => {
-    const jumpSrc = `${baseUrl}login-assets/jump.webp`;
-    const jumpBlinkSrc = `${baseUrl}login-assets/jump-blink.webp`;
-    const peaceSrc = `${baseUrl}login-assets/peace.webp`;
-    const peaceBlinkSrc = `${baseUrl}login-assets/peace-blink.webp`;
-    const winkSrc = `${baseUrl}login-assets/wink.webp`;
+  const petals = useMemo(
+    () =>
+      Array.from({ length: 10 }, (_, idx) => ({
+        id: idx,
+        left: `${(idx * 10.3 + 4.7) % 98}%`,
+        duration: `${6 + ((idx * 3.17) % 7)}s`,
+        delay: `-${(idx * 1.43) % 12}s`,
+        scale: 0.6 + ((idx * 0.27) % 0.95),
+      })),
+    []
+  );
 
-    const petals = useMemo(
-      () =>
-        Array.from({ length: 8 }, (_, idx) => ({
-          id: idx,
-          left: `${(idx * 12.1 + 5.3) % 95}%`,
-          duration: `${7.5 + ((idx * 2.9) % 6)}s`,
-          delay: `-${(idx * 1.6) % 10}s`,
-          scale: (0.65 + ((idx * 0.23) % 0.65)).toFixed(2),
-        })),
-      []
-    );
+  // WebGL character rigs (strictly cleaned up on unmount / StrictMode remount)
+  useEffect(() => {
+    const partsPromise = loadLoginRigParts(baseUrl);
+    const cleanups: Array<() => void> = [];
 
-    return (
-      <>
-        {/* Layer 1: Sky & Stars — translateZ(0px) */}
+    const specs: Array<{
+      key: RigCharacterKey;
+      canvas: HTMLCanvasElement | null;
+      baseSrc: string;
+      blinkSrc?: string;
+    }> = [
+      {
+        key: 'girl',
+        canvas: girlCanvasRef.current,
+        baseSrc: `${baseUrl}login-assets/jump.webp`,
+        blinkSrc: `${baseUrl}login-assets/jump-blink.webp`,
+      },
+      {
+        key: 'pc',
+        canvas: pcCanvasRef.current,
+        baseSrc: `${baseUrl}login-assets/peace.webp`,
+        blinkSrc: `${baseUrl}login-assets/peace-blink.webp`,
+      },
+      {
+        key: 'w',
+        canvas: wCanvasRef.current,
+        baseSrc: `${baseUrl}login-assets/wink.webp`,
+      },
+    ];
+
+    for (const spec of specs) {
+      if (!spec.canvas) continue;
+      cleanups.push(
+        mountCharacterRig({
+          canvas: spec.canvas,
+          charKey: spec.key,
+          baseSrc: spec.baseSrc,
+          blinkSrc: spec.blinkSrc,
+          partsPromise,
+          talkRef: talkRef.current,
+          reducedMotion,
+          onReady: () => {
+            setRigReady((prev) =>
+              prev[spec.key] ? prev : { ...prev, [spec.key]: true }
+            );
+          },
+        })
+      );
+    }
+
+    return () => {
+      for (const cleanup of cleanups) cleanup();
+    };
+  }, [baseUrl, reducedMotion]);
+
+  // Interactive 3D camera (mouse/touch drag + inertia + wheel/pinch zoom + dblclick reset)
+  // No DeviceOrientationEvent / gyroscope listeners.
+  useEffect(() => {
+    const stage = stageRef.current;
+    const world = worldRef.current;
+    const hud = hudRef.current;
+    if (!stage || !world || !hud) return;
+
+    const goal = { ry: 0, rx: 0, z: 1, px: 0, py: 0 };
+    const cam = { ...goal };
+    const hover = { x: 0, y: 0, gx: 0, gy: 0 };
+    const vel = { x: 0, y: 0 };
+    const pts = new Map<number, { x: number; y: number }>();
+
+    let lastInput = -1e9;
+    let lastMove = 0;
+    let idle = 0;
+    let prev = performance.now();
+    let rafId = 0;
+
+    const touched = () => {
+      lastInput = performance.now();
+    };
+
+    const keepInside = () => {
+      const r = stage.getBoundingClientRect();
+      const mx = ((goal.z - 1) * r.width) / 2;
+      const my = ((goal.z - 1) * r.height) / 2;
+      goal.px = clamp(goal.px, -mx, mx);
+      goal.py = clamp(goal.py, -my, my);
+    };
+
+    const zoomAt = (cx: number, cy: number, f: number) => {
+      const r = stage.getBoundingClientRect();
+      const x = cx - r.left - r.width / 2;
+      const y = cy - r.top - r.height / 2;
+      const z = clamp(goal.z * f, 1, MAX_ZOOM);
+      const k = z / goal.z;
+      goal.px = x - (x - goal.px) * k;
+      goal.py = y - (y - goal.py) * k;
+      goal.z = z;
+      keepInside();
+    };
+
+    const turn = (dx: number, dy: number) => {
+      goal.ry = clamp(goal.ry + dx * 0.22, -35, 35);
+      goal.rx = clamp(goal.rx - dy * 0.16, -18, 18);
+    };
+
+    const two = () => {
+      const values = Array.from(pts.values());
+      const [a, b] = values;
+      return {
+        x: (a.x + b.x) / 2,
+        y: (a.y + b.y) / 2,
+        d: Math.hypot(a.x - b.x, a.y - b.y),
+      };
+    };
+
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.button) return;
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      try {
+        stage.setPointerCapture(e.pointerId);
+      } catch {
+        // ignore synthetic events
+      }
+      vel.x = 0;
+      vel.y = 0;
+      lastMove = performance.now();
+      touched();
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      const p = pts.get(e.pointerId);
+      if (!p) {
+        if (e.pointerType === 'mouse') {
+          const r = stage.getBoundingClientRect();
+          if (r.width > 0 && r.height > 0) {
+            hover.gx = ((e.clientX - r.left) / r.width - 0.5) * 8;
+            hover.gy = (0.5 - (e.clientY - r.top) / r.height) * 5;
+          }
+          touched();
+        }
+        return;
+      }
+      const dx = e.clientX - p.x;
+      const dy = e.clientY - p.y;
+      const before = pts.size === 2 ? two() : null;
+      p.x = e.clientX;
+      p.y = e.clientY;
+      touched();
+      if (before) {
+        const now = two();
+        if (before.d > 0) zoomAt(now.x, now.y, now.d / before.d);
+        goal.px += now.x - before.x;
+        goal.py += now.y - before.y;
+        keepInside();
+        return;
+      }
+      if (pts.size > 1) return;
+      const now = performance.now();
+      const dt = Math.max(8, now - lastMove) / 1000;
+      lastMove = now;
+      turn(dx, dy);
+      vel.x = clamp(dx / dt, -1200, 1200);
+      vel.y = clamp(dy / dt, -1200, 1200);
+    };
+
+    const onRelease = (e: PointerEvent) => {
+      if (!pts.delete(e.pointerId)) return;
+      touched();
+      if (performance.now() - lastMove > 80 || pts.size) {
+        vel.x = 0;
+        vel.y = 0;
+      }
+    };
+
+    const onPointerLeave = () => {
+      hover.gx = 0;
+      hover.gy = 0;
+    };
+
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      touched();
+      const d = e.deltaY * (e.deltaMode === 1 ? 16 : 1);
+      zoomAt(e.clientX, e.clientY, Math.exp(-clamp(d, -100, 100) * (e.ctrlKey ? 0.006 : 0.0008)));
+    };
+
+    const onDblClick = (e: MouseEvent) => {
+      touched();
+      vel.x = 0;
+      vel.y = 0;
+      if (goal.z > 1.05 || Math.abs(goal.ry) + Math.abs(goal.rx) > 4) {
+        Object.assign(goal, { ry: 0, rx: 0, z: 1, px: 0, py: 0 });
+      } else {
+        zoomAt(e.clientX, e.clientY, 1.3);
+      }
+    };
+
+    stage.addEventListener('pointerdown', onPointerDown);
+    stage.addEventListener('pointermove', onPointerMove);
+    stage.addEventListener('pointerup', onRelease);
+    stage.addEventListener('pointercancel', onRelease);
+    stage.addEventListener('lostpointercapture', onRelease);
+    stage.addEventListener('pointerleave', onPointerLeave);
+    stage.addEventListener('wheel', onWheel, { passive: false });
+    stage.addEventListener('dblclick', onDblClick);
+
+    const loop = () => {
+      const t = performance.now();
+      const dt = Math.min(0.05, Math.max(0, (t - prev) / 1000));
+      prev = t;
+      const ease = (k: number) => 1 - Math.exp(-dt * k);
+
+      if (!pts.size) {
+        turn(vel.x * dt, vel.y * dt);
+        const damp = Math.exp(-dt * 4);
+        vel.x *= damp;
+        vel.y *= damp;
+      }
+
+      hover.x += (hover.gx - hover.x) * ease(6);
+      hover.y += (hover.gy - hover.y) * ease(6);
+
+      const targetIdle = !reducedMotion && !pts.size && t - lastInput > 2500 ? 1 : 0;
+      idle += (targetIdle - idle) * ease(1.2);
+
+      cam.ry += (goal.ry - cam.ry) * ease(12);
+      cam.rx += (goal.rx - cam.rx) * ease(12);
+      cam.z += (goal.z - cam.z) * ease(12);
+      cam.px += (goal.px - cam.px) * ease(12);
+      cam.py += (goal.py - cam.py) * ease(12);
+
+      const ry = cam.ry + hover.x + Math.sin(t / 2800) * 5 * idle;
+      const rx = cam.rx + hover.y + Math.sin(t / 3900) * 2 * idle;
+
+      world.style.transform = `translate3d(${cam.px}px,${cam.py}px,0) rotateX(${rx}deg) rotateY(${ry}deg) scale3d(${cam.z},${cam.z},${cam.z})`;
+      hud.style.transform = `translateY(${(1 - cam.z) * 110}px) rotateX(${rx}deg) rotateY(${ry}deg)`;
+
+      rafId = requestAnimationFrame(loop);
+    };
+
+    rafId = requestAnimationFrame(loop);
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      stage.removeEventListener('pointerdown', onPointerDown);
+      stage.removeEventListener('pointermove', onPointerMove);
+      stage.removeEventListener('pointerup', onRelease);
+      stage.removeEventListener('pointercancel', onRelease);
+      stage.removeEventListener('lostpointercapture', onRelease);
+      stage.removeEventListener('pointerleave', onPointerLeave);
+      stage.removeEventListener('wheel', onWheel);
+      stage.removeEventListener('dblclick', onDblClick);
+    };
+  }, [reducedMotion]);
+
+  // Speech bubble lip-sync timing & 18s cycle replay
+  useEffect(() => {
+    const line = GREETING_LINES[lineIndex % GREETING_LINES.length];
+    const from = performance.now() + 200;
+    talkRef.current.from = from;
+    talkRef.current.until = from + Math.max(1100, line.ja.length * 180);
+  }, [lineIndex]);
+
+  useEffect(() => {
+    if (reducedMotion) return;
+    let count = 1;
+    const timer = window.setInterval(() => {
+      const next = count++;
+      if (next % GREETING_LINES.length === 0) {
+        const stage = stageRef.current;
+        if (stage && typeof stage.getAnimations === 'function') {
+          for (const anim of stage.getAnimations({ subtree: true })) {
+            const timing = anim.effect?.getTiming?.();
+            if (timing && timing.duration === 18000) {
+              anim.currentTime = 0;
+            }
+          }
+        }
+        onCycleReplayRef.current?.();
+      }
+      setLineIndex(next);
+    }, 6000);
+
+    return () => window.clearInterval(timer);
+  }, [reducedMotion]);
+
+  const currentLine = GREETING_LINES[lineIndex % GREETING_LINES.length];
+  const mascotAlt = MASCOT_ALT[lang];
+
+  return (
+    <aside
+      ref={stageRef}
+      className="pl-stage"
+      aria-label={STAGE_ARIA[lang]}
+    >
+      <div ref={worldRef} className="pl-world">
+        {/* Layer 1: Stars & Moon */}
         <div
           className="pl-layer pl-sc"
-          style={{ '--z': '0px' } as React.CSSProperties}
-          aria-hidden="true"
+          style={{ '--z': '-260px' } as React.CSSProperties}
         >
-          <svg viewBox="0 0 800 900" preserveAspectRatio="xMidYMax slice">
-            {STATIC_STARS.map(([cx, cy, r], i) => (
-              <circle key={`s-${i}`} cx={cx} cy={cy} r={r} fill="#fff" opacity="0.82" />
-            ))}
-            {TWINKLE_STARS.map(([cx, cy, r, delay], i) => (
+          <svg viewBox="0 0 800 900" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+            {STARS.map(([cx, cy, r, delay], i) => (
               <circle
-                key={`t-${i}`}
+                key={i}
                 className="pl-tw"
                 style={{ animationDelay: delay }}
                 cx={cx}
@@ -242,17 +517,16 @@ const LoginStage3DScene = React.memo<LoginStage3DSceneProps>(
                 fill="#fff"
               />
             ))}
+            <circle cx="400" cy="430" r="230" fill="#d8f1ff" />
           </svg>
         </div>
 
-        {/* Layer 2: Moon, Mt. Fuji & City Silhouette — translateZ(15px) */}
+        {/* Layer 2: Mt. Fuji */}
         <div
           className="pl-layer pl-sc"
-          style={{ '--z': '15px' } as React.CSSProperties}
-          aria-hidden="true"
+          style={{ '--z': '-190px' } as React.CSSProperties}
         >
-          <svg viewBox="0 0 800 900" preserveAspectRatio="xMidYMax slice">
-            <circle cx="400" cy="430" r="230" fill="#d8f1ff" />
+          <svg viewBox="0 0 800 900" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
             <path
               d="M-60 780 270 390Q300 360 330 370H470Q500 360 530 390L860 780L1100 1800H-300L-60 780Z"
               fill="#1e3a5f"
@@ -261,6 +535,15 @@ const LoginStage3DScene = React.memo<LoginStage3DSceneProps>(
               d="M270 390Q300 360 330 370H470Q500 360 530 390L590 460 540 445 505 485 455 440 400 490 350 440 300 480 265 445 215 455Z"
               fill="#fdf3f6"
             />
+          </svg>
+        </div>
+
+        {/* Layer 3: City Silhouette */}
+        <div
+          className="pl-layer pl-sc"
+          style={{ '--z': '-120px' } as React.CSSProperties}
+        >
+          <svg viewBox="0 0 800 900" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
             <path
               d="M-1200 1800V740H0H60V700H130V760H200V720H250V780H330V750H420V790H500V730H570V765H640V695H710V745H800H2000V1800Z"
               fill="#0d1628"
@@ -271,88 +554,13 @@ const LoginStage3DScene = React.memo<LoginStage3DSceneProps>(
           </svg>
         </div>
 
-        {/* Layer 3: Left & Right Ghost Mascots — translateZ(30px) */}
+        {/* Layer 4: Torii Gate */}
         <div
-          className="pl-layer"
-          style={{ '--z': '30px' } as React.CSSProperties}
-          aria-hidden="true"
+          className="pl-layer pl-sc"
+          style={{ '--z': '-50px' } as React.CSSProperties}
         >
-          <img
-            className="pl-char pl-ghost pl-w"
-            src={winkSrc}
-            width={632}
-            height={900}
-            alt=""
-            draggable={false}
-            loading="eager"
-            decoding="sync"
-          />
-          <img
-            ref={pcOpenRef}
-            className="pl-char pl-ghost pl-pc"
-            src={peaceSrc}
-            width={508}
-            height={1100}
-            alt=""
-            draggable={false}
-            loading="eager"
-            decoding="sync"
-          />
-          <img
-            ref={pcBlinkRef}
-            className="pl-char pl-ghost pl-pc pl-char-blink"
-            src={peaceBlinkSrc}
-            width={508}
-            height={1100}
-            alt=""
-            draggable={false}
-            loading="eager"
-            decoding="sync"
-          />
-        </div>
-
-        {/* Layer 4: Main Hero Mascot — translateZ(50px) */}
-        <div
-          className="pl-layer"
-          style={{ '--z': '50px' } as React.CSSProperties}
-        >
-          <img
-            ref={girlOpenRef}
-            className="pl-char pl-girl"
-            src={jumpSrc}
-            width={796}
-            height={1200}
-            alt={mascotAlt}
-            draggable={false}
-            loading="eager"
-            decoding="sync"
-          />
-          <img
-            ref={girlBlinkRef}
-            className="pl-char pl-girl pl-char-blink"
-            src={jumpBlinkSrc}
-            width={796}
-            height={1200}
-            alt=""
-            aria-hidden="true"
-            draggable={false}
-            loading="eager"
-            decoding="sync"
-          />
-        </div>
-
-        {/* Layer 5: Front Torii Gate — translateZ(65px) */}
-        <div
-          className="pl-layer pl-sc-torii"
-          style={{ '--z': '65px' } as React.CSSProperties}
-          aria-hidden="true"
-        >
-          <svg viewBox="0 0 800 900" preserveAspectRatio="xMidYMax slice">
-            <g
-              fill="#38bdf8"
-              opacity="0.92"
-              transform="translate(400 900) scale(.68 .6) translate(-400 -900)"
-            >
+          <svg viewBox="0 0 800 900" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+            <g fill="#38bdf8" transform="translate(400 900) scale(.68 .6) translate(-400 -900)">
               <path d="M30 500Q400 540 770 500L780 540Q400 575 20 540Z" />
               <rect x="80" y="600" width="640" height="22" />
               <path d="M100 540h38l8 900h-54zM662 540h38l8 900h-54z" />
@@ -360,316 +568,102 @@ const LoginStage3DScene = React.memo<LoginStage3DSceneProps>(
           </svg>
         </div>
 
-        {/* Layer 6: Lightweight Falling Petals — translateZ(72px) */}
+        {/* Character: Ghost Left (wink.webp) */}
+        <div
+          className="pl-layer"
+          style={{ '--z': '-90px' } as React.CSSProperties}
+        >
+          <img
+            className={`pl-char pl-ghost pl-w${rigReady.w ? ' pl-char-hidden' : ''}`}
+            src={`${baseUrl}login-assets/wink.webp`}
+            alt=""
+            draggable={false}
+          />
+          <canvas
+            ref={wCanvasRef}
+            className={`pl-char pl-ghost pl-w${rigReady.w ? '' : ' pl-char-hidden'}`}
+            aria-hidden="true"
+          />
+        </div>
+
+        {/* Character: Ghost Right (peace.webp) */}
+        <div
+          className="pl-layer"
+          style={{ '--z': '-30px' } as React.CSSProperties}
+        >
+          <img
+            className={`pl-char pl-ghost pl-pc${rigReady.pc ? ' pl-char-hidden' : ''}`}
+            src={`${baseUrl}login-assets/peace.webp`}
+            alt=""
+            draggable={false}
+          />
+          <canvas
+            ref={pcCanvasRef}
+            className={`pl-char pl-ghost pl-pc${rigReady.pc ? '' : ' pl-char-hidden'}`}
+            aria-hidden="true"
+          />
+        </div>
+
+        {/* Character: Main Hero (jump.webp) */}
+        <div
+          className="pl-layer"
+          style={{ '--z': '40px' } as React.CSSProperties}
+        >
+          <img
+            className={`pl-char pl-girl${rigReady.girl ? ' pl-char-hidden' : ''}`}
+            src={`${baseUrl}login-assets/jump.webp`}
+            alt={mascotAlt}
+            draggable={false}
+          />
+          <canvas
+            ref={girlCanvasRef}
+            className={`pl-char pl-girl${rigReady.girl ? '' : ' pl-char-hidden'}`}
+            role="img"
+            aria-label={mascotAlt}
+          />
+        </div>
+
+        {/* Falling Petals */}
         <div
           className="pl-layer pl-petals"
-          style={{ '--z': '72px' } as React.CSSProperties}
+          style={{ '--z': '140px' } as React.CSSProperties}
           aria-hidden="true"
         >
           {!reducedMotion &&
             petals.map((p) => (
               <b
                 key={p.id}
-                style={
-                  {
-                    left: p.left,
-                    animationDuration: p.duration,
-                    animationDelay: p.delay,
-                    '--s': p.scale,
-                  } as React.CSSProperties
-                }
+                style={{
+                  left: p.left,
+                  animationDuration: p.duration,
+                  animationDelay: p.delay,
+                  scale: String(p.scale),
+                }}
               />
             ))}
         </div>
-      </>
-    );
-  }
-);
+      </div>
 
-export interface LoginStage3DProps {
-  lang: Language;
-}
-
-const LoginStage3DInner: React.FC<LoginStage3DProps> = ({ lang }) => {
-  const baseUrl = import.meta.env.BASE_URL;
-  const reducedMotion = usePrefersReducedMotion();
-
-  const stageRef = useRef<HTMLElement | null>(null);
-  const scene3DRef = useRef<HTMLDivElement | null>(null);
-  const girlOpenRef = useRef<HTMLImageElement | null>(null);
-  const girlBlinkRef = useRef<HTMLImageElement | null>(null);
-  const pcOpenRef = useRef<HTMLImageElement | null>(null);
-  const pcBlinkRef = useRef<HTMLImageElement | null>(null);
-
-  const [tabHidden, setTabHidden] = useState(() =>
-    typeof document !== 'undefined' ? document.hidden : false
-  );
-
-  // Track tab visibility so timers & animations pause cleanly when hidden
-  useEffect(() => {
-    const onVisibility = () => setTabHidden(document.hidden);
-    document.addEventListener('visibilitychange', onVisibility);
-    return () => document.removeEventListener('visibilitychange', onVisibility);
-  }, []);
-
-  // Pre-warm all 5 mascot images once so textures never evict/flicker on blink
-  useEffect(() => {
-    const files = [
-      'wink.webp',
-      'peace.webp',
-      'peace-blink.webp',
-      'jump.webp',
-      'jump-blink.webp',
-    ];
-    const imgs = files.map((file) => {
-      const img = new Image();
-      img.decoding = 'sync';
-      img.src = `${baseUrl}login-assets/${file}`;
-      if (typeof img.decode === 'function') {
-        void img.decode().catch(() => {});
-      }
-      return img;
-    });
-    return () => {
-      imgs.length = 0;
-    };
-  }, [baseUrl]);
-
-  // Zero-re-render, zero-src-swap eye blink (opacity toggle on pre-mounted siblings)
-  useEffect(() => {
-    const resetEyes = () => {
-      if (girlOpenRef.current) girlOpenRef.current.style.opacity = '1';
-      if (girlBlinkRef.current) girlBlinkRef.current.style.opacity = '0';
-      if (pcOpenRef.current) pcOpenRef.current.style.opacity = '0.6';
-      if (pcBlinkRef.current) pcBlinkRef.current.style.opacity = '0';
-    };
-
-    if (reducedMotion || tabHidden) {
-      resetEyes();
-      return;
-    }
-
-    let cancelled = false;
-    const timers: number[] = [];
-
-    const scheduleBlink = (
-      openRef: React.RefObject<HTMLImageElement | null>,
-      blinkRef: React.RefObject<HTMLImageElement | null>,
-      openOpacity: string,
-      initialDelayMs: number,
-      intervalMs: number
-    ) => {
-      const blinkOnce = () => {
-        if (cancelled) return;
-        if (!document.hidden && openRef.current && blinkRef.current) {
-          blinkRef.current.style.opacity = openOpacity;
-          openRef.current.style.opacity = '0';
-        }
-        const openId = window.setTimeout(() => {
-          if (cancelled) return;
-          if (openRef.current && blinkRef.current) {
-            openRef.current.style.opacity = openOpacity;
-            blinkRef.current.style.opacity = '0';
-          }
-          const nextId = window.setTimeout(blinkOnce, intervalMs);
-          timers.push(nextId);
-        }, 145);
-        timers.push(openId);
-      };
-      timers.push(window.setTimeout(blinkOnce, initialDelayMs));
-    };
-
-    scheduleBlink(girlOpenRef, girlBlinkRef, '1', 2600, 3900);
-    scheduleBlink(pcOpenRef, pcBlinkRef, '0.6', 1500, 4500);
-
-    return () => {
-      cancelled = true;
-      for (const id of timers) window.clearTimeout(id);
-      resetEyes();
-    };
-  }, [reducedMotion, tabHidden]);
-
-  // Smooth 60fps desktop 3D tilt & drag-to-rotate (zero setState, on-demand rAF)
-  useEffect(() => {
-    const stage = stageRef.current;
-    const scene = scene3DRef.current;
-    if (!stage || !scene) return;
-
-    const isCoarsePointer = window.matchMedia('(pointer: coarse)').matches;
-    if (reducedMotion || isCoarsePointer) {
-      scene.style.transform = '';
-      return;
-    }
-
-    const isDesktop = () => window.innerWidth >= 1024;
-    let rect = stage.getBoundingClientRect();
-    let targetX = 0;
-    let targetY = 0;
-    let curX = 0;
-    let curY = 0;
-    let dragBaseX = 0;
-    let dragBaseY = 0;
-    let dragStartPx = 0;
-    let dragStartPy = 0;
-    let isDragging = false;
-    let activePointerId: number | null = null;
-    let rafId = 0;
-
-    const apply = () => {
-      if (!isDesktop()) {
-        scene.style.transform = '';
-        return;
-      }
-      scene.style.transform = `rotateX(${curX.toFixed(2)}deg) rotateY(${curY.toFixed(2)}deg)`;
-    };
-
-    const tick = () => {
-      rafId = 0;
-      if (document.hidden || !isDesktop()) {
-        if (!isDesktop()) scene.style.transform = '';
-        return;
-      }
-      curX += (targetX - curX) * 0.12;
-      curY += (targetY - curY) * 0.12;
-      apply();
-      if (Math.abs(targetX - curX) >= 0.01 || Math.abs(targetY - curY) >= 0.01) {
-        rafId = requestAnimationFrame(tick);
-      } else {
-        curX = targetX;
-        curY = targetY;
-        apply();
-      }
-    };
-
-    const wake = () => {
-      if (rafId || document.hidden || !isDesktop()) return;
-      rafId = requestAnimationFrame(tick);
-    };
-
-    const onResize = () => {
-      rect = stage.getBoundingClientRect();
-      if (!isDesktop()) {
-        targetX = 0;
-        targetY = 0;
-        curX = 0;
-        curY = 0;
-        dragBaseX = 0;
-        dragBaseY = 0;
-        scene.style.transform = '';
-      }
-    };
-
-    const onPointerEnter = () => {
-      rect = stage.getBoundingClientRect();
-    };
-
-    const onPointerDown = (e: PointerEvent) => {
-      if (e.button !== 0 || e.pointerType !== 'mouse' || !isDesktop()) return;
-      isDragging = true;
-      activePointerId = e.pointerId;
-      dragStartPx = e.clientX;
-      dragStartPy = e.clientY;
-      dragBaseX = targetX;
-      dragBaseY = targetY;
-      try {
-        stage.setPointerCapture(e.pointerId);
-      } catch {
-        // ignore synthetic events
-      }
-    };
-
-    const onPointerMove = (e: PointerEvent) => {
-      if (e.pointerType !== 'mouse' || !isDesktop()) return;
-      if (isDragging && activePointerId === e.pointerId) {
-        const dx = e.clientX - dragStartPx;
-        const dy = e.clientY - dragStartPy;
-        targetY = clamp(dragBaseY + dx * 0.06, -16, 16);
-        targetX = clamp(dragBaseX - dy * 0.045, -10, 10);
-        wake();
-        return;
-      }
-      if (rect.width <= 0 || rect.height <= 0) return;
-      const nx = clamp(((e.clientX - rect.left) / rect.width - 0.5) * 2, -1, 1);
-      const ny = clamp(((e.clientY - rect.top) / rect.height - 0.5) * 2, -1, 1);
-      targetY = nx * 10;
-      targetX = -ny * 7;
-      wake();
-    };
-
-    const onPointerUp = (e: PointerEvent) => {
-      if (activePointerId !== e.pointerId) return;
-      isDragging = false;
-      activePointerId = null;
-    };
-
-    const onPointerLeave = () => {
-      if (isDragging) return;
-      targetX = 0;
-      targetY = 0;
-      wake();
-    };
-
-    const onDblClick = () => {
-      if (!isDesktop()) return;
-      targetX = 0;
-      targetY = 0;
-      dragBaseX = 0;
-      dragBaseY = 0;
-      wake();
-    };
-
-    window.addEventListener('resize', onResize, { passive: true });
-    stage.addEventListener('pointerenter', onPointerEnter, { passive: true });
-    stage.addEventListener('pointerdown', onPointerDown, { passive: true });
-    stage.addEventListener('pointermove', onPointerMove, { passive: true });
-    stage.addEventListener('pointerup', onPointerUp, { passive: true });
-    stage.addEventListener('pointercancel', onPointerUp, { passive: true });
-    stage.addEventListener('lostpointercapture', onPointerUp, { passive: true });
-    stage.addEventListener('pointerleave', onPointerLeave, { passive: true });
-    stage.addEventListener('dblclick', onDblClick, { passive: true });
-
-    return () => {
-      if (rafId) cancelAnimationFrame(rafId);
-      window.removeEventListener('resize', onResize);
-      stage.removeEventListener('pointerenter', onPointerEnter);
-      stage.removeEventListener('pointerdown', onPointerDown);
-      stage.removeEventListener('pointermove', onPointerMove);
-      stage.removeEventListener('pointerup', onPointerUp);
-      stage.removeEventListener('pointercancel', onPointerUp);
-      stage.removeEventListener('lostpointercapture', onPointerUp);
-      stage.removeEventListener('pointerleave', onPointerLeave);
-      stage.removeEventListener('dblclick', onDblClick);
-    };
-  }, [reducedMotion]);
-
-  const mascotAlt = MASCOT_ALT[lang];
-
-  return (
-    <aside
-      ref={stageRef}
-      className={`pl-stage${tabHidden ? ' is-paused' : ''}`}
-      aria-label={STAGE_ARIA[lang]}
-    >
-      <div ref={scene3DRef} className="pl-world">
-        <LoginStage3DScene
-          baseUrl={baseUrl}
-          mascotAlt={mascotAlt}
-          reducedMotion={reducedMotion}
-          girlOpenRef={girlOpenRef}
-          girlBlinkRef={girlBlinkRef}
-          pcOpenRef={pcOpenRef}
-          pcBlinkRef={pcBlinkRef}
-        />
-
-        {/* Layer 7: Greeting Speech Bubble — translateZ(80px) on desktop, in-flow on mobile */}
-        <LoginGreetingBubble
-          lang={lang}
-          reducedMotion={reducedMotion}
-          tabHidden={tabHidden}
-        />
+      {/* 3D Greeting Bubble */}
+      <div ref={hudRef} className="pl-hud">
+        <div className="pl-say">
+          <p key={`ja-${lineIndex}`} lang="ja" aria-label={currentLine.ja}>
+            {Array.from(currentLine.ja).map((ch, i) => (
+              <em
+                key={`${lineIndex}-${i}`}
+                style={{
+                  animationDelay: reducedMotion
+                    ? '0s'
+                    : `${0.2 + i * 0.07}s, ${1.2 + i * 0.08}s`,
+                }}
+              >
+                {ch}
+              </em>
+            ))}
+          </p>
+          <span key={`sub-${lineIndex}-${lang}`}>{currentLine.sub[lang]}</span>
+        </div>
       </div>
     </aside>
   );
 };
-
-export const LoginStage3D = React.memo(LoginStage3DInner);
