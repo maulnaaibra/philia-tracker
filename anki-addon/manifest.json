@@ -3,6 +3,6 @@
   "name": "Philia Tracker",
   "mod": 1798479000,
   "min_point_version": 231000,
-  "human_version": "1.3.1",
-  "changelog": "Auto-updater cache-busting, update 1-klik dari halaman Devices (/v1/update), status versi & penanda restart Anki, serta manifest version.json."
+  "human_version": "1.3.2",
+  "changelog": "Koordinator tunggal Discord RPC: langsung clear aktivitas YouTube/Video/Anki saat Philia Reader aktif dan abaikan heartbeat YouTube sampai Reader ditutup atau idle > 3 menit."
 }

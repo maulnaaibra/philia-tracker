@@ -95,7 +95,7 @@ function isModeLogoUrl(url) {
 }
 
 const PROTOCOL_VERSION = 1;
-const COMPANION_VERSION = '1.0.5';
+const COMPANION_VERSION = '1.0.6';
 const JPOD101_PLACEHOLDER_MD5 = '7e2c2f954ef6051373ba916f000168dc';
 const JPOD101_PLACEHOLDER_SIZE = 52288;
 
@@ -348,7 +348,11 @@ function reconcileWinner(now = Date.now()) {
   lastSnapshot = { ...entry.snapshot, activityType: effectiveType };
   lastActivity = activity;
   lastHeartbeatAt = entry.updatedAt;
-  schedulePresenceSync(lastActivity, clientIdForMode(lastSnapshot.appMode));
+  schedulePresenceSync(
+    lastActivity,
+    clientIdForMode(lastSnapshot.appMode),
+    bestSrc === 'reader'
+  );
 }
 
 function buildHealthPayload() {
@@ -523,8 +527,8 @@ async function applyDiscordActivity(activity, desiredClientId = targetClientId) 
   });
 }
 
-function schedulePresenceSync(activity, desiredClientId) {
-  if (activeClientId && desiredClientId && activeClientId !== desiredClientId) {
+function schedulePresenceSync(activity, desiredClientId, immediate = false) {
+  if (!immediate && activeClientId && desiredClientId && activeClientId !== desiredClientId) {
     if (modeSwitchTimer) clearTimeout(modeSwitchTimer);
     modeSwitchTimer = setTimeout(() => {
       modeSwitchTimer = null;
@@ -694,12 +698,50 @@ function buildNormalizedPresence(body) {
   return { snapshot, activity };
 }
 
+function handlePresenceUpdate(payload) {
+  const { snapshot } = buildNormalizedPresence(payload);
+  let src = snapshot.source;
+  purgeExpiredSlots();
+  const readerActive = presenceSlots.has('reader');
+  if (src === 'youtube' || src === 'extension-youtube') {
+    if (readerActive || presenceSlots.has('watch')) {
+      return;
+    }
+    src = 'watch';
+    snapshot.source = 'watch';
+  }
+  if (src === 'watch' && readerActive) {
+    return;
+  }
+  if (src === 'reader') {
+    presenceSlots.delete('watch');
+    presenceSlots.delete('youtube');
+    presenceSlots.delete('extension-youtube');
+    presenceSlots.delete('anki');
+  }
+  const sid =
+    typeof payload?.sessionId === 'string' && payload.sessionId.trim()
+      ? payload.sessionId.trim()
+      : null;
+  presenceSlots.set(src, { snapshot, sessionId: sid, updatedAt: Date.now() });
+  reconcileWinner();
+}
+
 function clearPresenceForSession(sessionId, source = null) {
   const normSrc = typeof source === 'string' && source.trim() ? source.trim().toLowerCase() : null;
   if (normSrc) {
-    const existing = presenceSlots.get(normSrc);
-    if (existing && (!sessionId || !existing.sessionId || existing.sessionId === sessionId)) {
-      presenceSlots.delete(normSrc);
+    if (normSrc === 'youtube' || normSrc === 'extension-youtube' || normSrc === 'watch') {
+      for (const k of ['watch', 'youtube', 'extension-youtube']) {
+        const existing = presenceSlots.get(k);
+        if (existing && (!sessionId || !existing.sessionId || existing.sessionId === sessionId)) {
+          presenceSlots.delete(k);
+        }
+      }
+    } else {
+      const existing = presenceSlots.get(normSrc);
+      if (existing && (!sessionId || !existing.sessionId || existing.sessionId === sessionId)) {
+        presenceSlots.delete(normSrc);
+      }
     }
   } else if (sessionId) {
     for (const [src, entry] of presenceSlots.entries()) {
@@ -796,23 +838,7 @@ const server = http.createServer(async (req, res) => {
       if (payload?.enabled === false) {
         clearPresenceForSession(payload?.sessionId || null, payload?.source || null);
       } else {
-        const { snapshot } = buildNormalizedPresence(payload);
-        let src = snapshot.source;
-        purgeExpiredSlots();
-        if (src === 'youtube' || src === 'extension-youtube') {
-          if (presenceSlots.has('watch')) {
-            sendJson(req, res, 200, buildHealthPayload());
-            return;
-          }
-          src = 'watch';
-          snapshot.source = 'watch';
-        }
-        const sid =
-          typeof payload?.sessionId === 'string' && payload.sessionId.trim()
-            ? payload.sessionId.trim()
-            : null;
-        presenceSlots.set(src, { snapshot, sessionId: sid, updatedAt: Date.now() });
-        reconcileWinner();
+        handlePresenceUpdate(payload);
       }
       sendJson(req, res, 200, buildHealthPayload());
       return;
@@ -879,16 +905,12 @@ wss.on('connection', (ws) => {
     if (!payload || typeof payload !== 'object') return;
 
     if (payload.type === 'clear') {
-      clearPresenceForSession(payload.sessionId || null);
+      clearPresenceForSession(payload.sessionId || null, payload.source || null);
       return;
     }
 
     if (payload.type === 'presence') {
-      const { snapshot, activity } = buildNormalizedPresence(payload);
-      lastSnapshot = snapshot;
-      lastActivity = activity;
-      lastHeartbeatAt = Date.now();
-      void applyDiscordActivity(lastActivity);
+      handlePresenceUpdate(payload);
     }
   });
 });

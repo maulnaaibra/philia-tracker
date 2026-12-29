@@ -7,7 +7,7 @@
  * 4) Top frame (halaman Philia): jembatan postMessage <-> service worker.
  */
 
-const EXT_VERSION = '2.7.0';
+const EXT_VERSION = '2.7.1';
 
 const BLOCKED_HOST_RE =
   /(^|\.)(discord\.com|discordapp\.com|whatsapp\.com|telegram\.org|slack\.com|teams\.microsoft\.com|meet\.google\.com|zoom\.us|messenger\.com|facebook\.com|instagram\.com|threads\.net|x\.com|twitter\.com|tiktok\.com|reddit\.com|linkedin\.com|pinterest\.com|github\.com|gitlab\.com|bitbucket\.org|cloudflare\.com|supabase\.com|supabase\.co|vercel\.com|netlify\.com|render\.com|railway\.app|mail\.google\.com|docs\.google\.com|drive\.google\.com|sheets\.google\.com|slides\.google\.com|calendar\.google\.com|gemini\.google\.com|chatgpt\.com|openai\.com|claude\.ai|anthropic\.com|perplexity\.ai|notion\.so|figma\.com|canva\.com|trello\.com|linear\.app|stackoverflow\.com|npmjs\.com|bing\.com|duckduckgo\.com|search\.brave\.com|shopee\.co\.id|tokopedia\.com|lazada\.co\.id|bukalapak\.com|blibli\.com|philiatracker\.my\.id)$/i;
@@ -42,6 +42,9 @@ function detectBrowserName() {
   if (window === window.top && isBlockedTopHost(host)) return;
 
   const browser = detectBrowserName();
+  const isYouTubeHost = /(^|\.)(youtube\.com|youtu\.be)$/i.test(host);
+  let ytPausedSince = 0;
+  let ytClearSent = false;
 
   function pickVideo() {
     const videos = Array.from(document.querySelectorAll('video'));
@@ -53,13 +56,46 @@ function detectBrowserName() {
     );
   }
 
+  function sendYouTubeClear(reason) {
+    if (!isYouTubeHost || ytClearSent) return;
+    ytClearSent = true;
+    try {
+      chrome.runtime.sendMessage({
+        type: 'philia-youtube-rpc-clear',
+        reason: reason || 'youtube-idle',
+      });
+    } catch {
+      // extension context invalidated
+    }
+  }
+
   let lastSig = '';
+  let lastYtActiveState = null;
   function reportVideo(force = false) {
     const video = pickVideo();
-    const playing = Boolean(
-      video && !video.paused && !video.ended && video.readyState >= 2
-    );
-    const sig = `${playing}|${video ? Math.floor(video.currentTime) : -1}`;
+    const paused = !video || Boolean(video.paused || video.ended || video.readyState < 2);
+    const hidden = Boolean(document.hidden);
+    const playing = isYouTubeHost ? Boolean(!paused && !hidden) : !paused;
+
+    if (isYouTubeHost) {
+      if (paused || hidden) {
+        if (!ytPausedSince) ytPausedSince = Date.now();
+        if (hidden || Date.now() - ytPausedSince >= 10000) {
+          sendYouTubeClear(hidden ? 'hidden' : 'paused-10s');
+        }
+      } else {
+        ytPausedSince = 0;
+        ytClearSent = false;
+      }
+
+      const ytStateKey = `${playing}|${paused}|${hidden}`;
+      if (!force && (paused || hidden) && ytStateKey === lastYtActiveState) {
+        return;
+      }
+      lastYtActiveState = ytStateKey;
+    }
+
+    const sig = `${playing}|${paused}|${hidden}|${video ? Math.floor(video.currentTime) : -1}`;
     if (!force && sig === lastSig && !playing) return;
     lastSig = sig;
     try {
@@ -67,6 +103,8 @@ function detectBrowserName() {
         type: 'philia-frame-video',
         payload: {
           playing,
+          paused,
+          hidden,
           time: video ? Number(video.currentTime) || 0 : 0,
           duration:
             video && Number.isFinite(video.duration)
@@ -103,6 +141,12 @@ function detectBrowserName() {
     },
     true
   );
+  document.addEventListener('visibilitychange', () => reportVideo(true));
+  window.addEventListener('pagehide', () => {
+    if (isYouTubeHost) {
+      sendYouTubeClear('pagehide');
+    }
+  });
 
   setInterval(() => reportVideo(false), 3000);
   reportVideo(true);

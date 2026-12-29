@@ -17,7 +17,7 @@ try {
 const ANKI_CONNECT_URL = 'http://127.0.0.1:8765';
 const LOCAL_URL_RE = /^http:\/\/(127\.0\.0\.1|localhost):(8765|8766|8767|8768|8769|8770)(\/|$)/i;
 const FETCH_TIMEOUT_MS = 8000;
-const EXT_VERSION = '2.7.0';
+const EXT_VERSION = '2.7.1';
 const MAX_MEDIA_BYTES = 16 * 1024 * 1024;
 const ALLOWED_ANKI_ACTIONS = new Set([
   'version',
@@ -40,6 +40,56 @@ const ALLOWED_ANKI_ACTIONS = new Set([
   'requestPermission',
 ]);
 const TAB_STALE_MS = 35000;
+const IDLE_THRESHOLD_SEC = 180;
+const RPC_BRIDGE_PORTS = [8766, 8767, 8768, 8769, 8770];
+let activeRpcBridgePort = 8766;
+let lastYtBridgeClearAt = 0;
+
+function isPhiliaTabUrl(rawUrl) {
+  return /^https?:\/\/([^/]*\.)?philiatracker\.my\.id(\/|$)/i.test(String(rawUrl || ''));
+}
+
+function isReaderOrPhiliaActive(activeTab) {
+  const readerFresh =
+    readerPresence &&
+    readerPresence.active === true &&
+    Date.now() - (readerPresence.updatedAt || 0) <= 180000;
+  if (readerFresh) return true;
+  if (activeTab && isPhiliaTabUrl(activeTab.url)) return true;
+  return false;
+}
+
+async function clearYoutubePresenceOnBridge(reason = 'youtube-idle', force = false) {
+  const now = Date.now();
+  if (!force && now - lastYtBridgeClearAt < 2000) return;
+  lastYtBridgeClearAt = now;
+
+  const ports = [
+    activeRpcBridgePort,
+    ...RPC_BRIDGE_PORTS.filter((p) => p !== activeRpcBridgePort),
+  ];
+  const body = JSON.stringify({ source: 'youtube', reason });
+  for (const port of ports) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 1200);
+    try {
+      const res = await fetch(`http://127.0.0.1:${port}/v1/presence/clear`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body,
+        signal: controller.signal,
+      });
+      if (res.ok) {
+        activeRpcBridgePort = port;
+        return;
+      }
+    } catch {
+      // ignore if bridge port is offline
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+}
 
 function ensureAnkiOriginStripRules() {
   try {
@@ -641,7 +691,9 @@ function getTabRecord(tabId) {
     syncedWatchKey: null,
     active: false,
     manualPinned: false,
-    video: { playing: false, currentTime: 0, duration: 0, ts: 0 },
+    ytPausedSince: 0,
+    ytClearSent: false,
+    video: { playing: false, paused: true, hidden: false, currentTime: 0, duration: 0, ts: 0 },
     pageTs: 0,
     updatedAt: 0,
   };
@@ -767,17 +819,20 @@ async function selectWinningTabSnapshot() {
   }
 
   let activeTabId = null;
+  let activeTab = null;
   try {
     const activeTabs = await chrome.tabs.query({
       active: true,
       lastFocusedWindow: true,
     });
     if (activeTabs && activeTabs[0] && typeof activeTabs[0].id === 'number') {
+      activeTab = activeTabs[0];
       activeTabId = activeTabs[0].id;
     }
   } catch {
     // ignore tab query failures
   }
+  const philiaActive = isReaderOrPhiliaActive(activeTab);
 
   const candidates = [];
   for (const rec of tabStates.values()) {
@@ -786,6 +841,17 @@ async function selectWinningTabSnapshot() {
     if (!matchedSite && !rec.manualPinned) continue;
     const snap = computeTabSnapshot(rec, now);
     if (!snap.title || snap.mode === 'idle') continue;
+    if (matchedSite === 'youtube' || snap.site === 'youtube') {
+      if (
+        philiaActive ||
+        snap.tabId !== activeTabId ||
+        !snap.playing ||
+        rec.video?.paused ||
+        rec.video?.hidden
+      ) {
+        continue;
+      }
+    }
     if (snap.mode === 'video' && !settings.autoVideo && !snap.manualPinned) {
       continue;
     }
@@ -974,6 +1040,15 @@ async function runTicker() {
   const idleState = await queryIdleState();
   for (const rec of tabStates.values()) {
     checkBettermelonProgress(rec, now);
+    if (
+      rec.site === 'youtube' &&
+      rec.ytPausedSince > 0 &&
+      now - rec.ytPausedSince >= 10000 &&
+      !rec.ytClearSent
+    ) {
+      rec.ytClearSent = true;
+      void clearYoutubePresenceOnBridge('paused-10s');
+    }
   }
 
   let winner = await selectWinningTabSnapshot();
@@ -1053,10 +1128,19 @@ async function runTicker() {
     liveSession.active = false;
     liveSession.playing = false;
     const staleMs = now - (liveSession.updatedAt || liveSession.lastTickAt || now);
-    const staleLimit = idleState === 'active' ? 120000 : 60000;
+    const staleLimit =
+      liveSession.site === 'youtube'
+        ? 10000
+        : idleState === 'active'
+          ? 120000
+          : 60000;
     if (staleMs > staleLimit) {
+      const wasYouTube = liveSession.site === 'youtube';
       commitLiveSessionDelta(true);
       liveSession = null;
+      if (wasYouTube) {
+        void clearYoutubePresenceOnBridge('youtube-stale');
+      }
     }
   }
 
@@ -1066,6 +1150,51 @@ async function runTicker() {
 setInterval(() => {
   void runTicker();
 }, 4000);
+
+try {
+  if (chrome.tabs && chrome.tabs.onActivated) {
+    chrome.tabs.onActivated.addListener((activeInfo) => {
+      try {
+        const nextTabId = activeInfo && activeInfo.tabId;
+        if (typeof nextTabId !== 'number') return;
+
+        let backgroundedYouTube = false;
+        for (const [id, rec] of tabStates.entries()) {
+          if (id !== nextTabId && rec.site === 'youtube') {
+            if (rec.video && (rec.video.playing || !rec.video.hidden)) {
+              backgroundedYouTube = true;
+            }
+            rec.video.hidden = true;
+            rec.video.playing = false;
+          }
+        }
+
+        chrome.tabs.get(nextTabId, (tab) => {
+          if (chrome.runtime && chrome.runtime.lastError) return;
+          if (tab && isPhiliaTabUrl(tab.url)) {
+            if (liveSession && liveSession.site === 'youtube') {
+              void (async () => {
+                await ensureStorageLoaded();
+                if (liveSession && liveSession.site === 'youtube') {
+                  commitLiveSessionDelta(true);
+                  liveSession = null;
+                  await persistLiveAndPending();
+                }
+              })();
+            }
+            void clearYoutubePresenceOnBridge('tab-switch-philia', true);
+          } else if (backgroundedYouTube) {
+            void clearYoutubePresenceOnBridge('youtube-backgrounded');
+          }
+        });
+      } catch {
+        // ignore tab activation errors
+      }
+    });
+  }
+} catch {
+  // ignore tabs.onActivated setup errors
+}
 
 chrome.tabs.onRemoved.addListener((tabId) => {
   tabStates.delete(tabId);
@@ -1108,12 +1237,29 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       sendResponse({ ok: false, ignored: 'non-immersion-site' });
       return false;
     }
+    const isYouTube = detected?.site === 'youtube' || rec.site === 'youtube';
+    const isPaused = Boolean(p.paused || !p.playing);
+    const isHidden = Boolean(p.hidden);
     rec.video = {
-      playing: Boolean(p.playing),
+      playing: isYouTube ? Boolean(!isPaused && !isHidden) : Boolean(p.playing),
+      paused: isPaused,
+      hidden: isHidden,
       currentTime: Number(p.time) || 0,
       duration: Number(p.duration) || 0,
       ts: Date.now(),
     };
+    if (isYouTube) {
+      if (isPaused || isHidden) {
+        if (!rec.ytPausedSince) rec.ytPausedSince = Date.now();
+        if ((isHidden || Date.now() - rec.ytPausedSince >= 10000) && !rec.ytClearSent) {
+          rec.ytClearSent = true;
+          void clearYoutubePresenceOnBridge(isHidden ? 'hidden' : 'paused-10s');
+        }
+      } else {
+        rec.ytPausedSince = 0;
+        rec.ytClearSent = false;
+      }
+    }
     if (detected) {
       if (!rec.site) rec.site = detected.site;
       if (!rec.pageTs) rec.category = detected.category;
@@ -1122,9 +1268,40 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (!rec.url && topUrl) rec.url = topUrl.slice(0, 500);
     if (p.browser) rec.browser = String(p.browser);
     rec.updatedAt = Date.now();
-    if (p.playing) {
+    if (rec.video.playing) {
       void runTicker();
     }
+    sendResponse({ ok: true });
+    return false;
+  }
+
+  if (message.type === 'philia-youtube-rpc-clear') {
+    if (typeof senderTabId === 'number' && tabStates.has(senderTabId)) {
+      const rec = tabStates.get(senderTabId);
+      rec.video.playing = false;
+      rec.video.paused = true;
+      rec.ytClearSent = true;
+      rec.updatedAt = Date.now();
+    }
+    if (
+      liveSession &&
+      liveSession.site === 'youtube' &&
+      (typeof senderTabId !== 'number' || liveSession.tabId === senderTabId)
+    ) {
+      void (async () => {
+        await ensureStorageLoaded();
+        if (
+          liveSession &&
+          liveSession.site === 'youtube' &&
+          (typeof senderTabId !== 'number' || liveSession.tabId === senderTabId)
+        ) {
+          commitLiveSessionDelta(true);
+          liveSession = null;
+          await persistLiveAndPending();
+        }
+      })();
+    }
+    void clearYoutubePresenceOnBridge(message.reason || 'youtube-idle', true);
     sendResponse({ ok: true });
     return false;
   }
@@ -1406,6 +1583,19 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   if (message.type === 'philia-reader-presence-update') {
     readerPresence = sanitizeReaderPresence(message.presence, senderTabId);
+    if (readerPresence.active === true) {
+      if (liveSession && liveSession.site === 'youtube') {
+        void (async () => {
+          await ensureStorageLoaded();
+          if (liveSession && liveSession.site === 'youtube') {
+            commitLiveSessionDelta(true);
+            liveSession = null;
+            await persistLiveAndPending();
+          }
+        })();
+      }
+      void clearYoutubePresenceOnBridge('reader-active', true);
+    }
     try {
       chrome.storage.local
         .set({ [READER_PRESENCE_STORAGE_KEY]: readerPresence })

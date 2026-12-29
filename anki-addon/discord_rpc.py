@@ -724,6 +724,9 @@ class PresenceState:
             and active_cid != target_client_id
         ):
             self._cancel_switch_timer_unlocked()
+            if winner_src == "reader":
+                # Bypass debounce when Philia Reader takes priority so old activity clears immediately
+                return False, None, target_client_id, discord_act, False
             gen = self._switch_gen
             self._switching = True
             timer = threading.Timer(
@@ -895,13 +898,19 @@ class PresenceState:
 
         with self._lock:
             self._purge_expired_unlocked(now)
-            # Deduplicate raw YouTube extension events while Video Immersion is active
+            reader_active = "reader" in self._slots
+            # Strict single coordinator: ignore YouTube/watch heartbeats while Philia Reader is active (fresh <= 3 min)
             if source in ("youtube", "extension-youtube"):
-                if "watch" in self._slots:
+                if reader_active or "watch" in self._slots:
                     return
                 source = "watch"
+            if source == "watch" and reader_active:
+                return
             if source not in PRIORITY_ORDER:
                 source = "reader" if app_mode == "reader" else "tracker"
+            if source == "reader":
+                for competing in ("watch", "youtube", "extension-youtube", "anki"):
+                    self._slots.pop(competing, None)
 
         brand_label = "Philia Tracker" if app_mode == "tracker" else "Philia Reader"
         session_id = body.get("sessionId")
@@ -995,10 +1004,18 @@ class PresenceState:
         with self._lock:
             norm_src = source.strip().lower() if isinstance(source, str) and source.strip() else None
             if norm_src:
-                entry = self._slots.get(norm_src)
-                if entry is not None:
-                    if not session_id or not entry.get("sessionId") or entry.get("sessionId") == session_id:
-                        self._slots.pop(norm_src, None)
+                if norm_src in ("youtube", "extension-youtube", "watch"):
+                    for k in ("watch", "youtube", "extension-youtube"):
+                        entry = self._slots.get(k)
+                        if entry is None:
+                            continue
+                        if not session_id or not entry.get("sessionId") or entry.get("sessionId") == session_id:
+                            self._slots.pop(k, None)
+                else:
+                    entry = self._slots.get(norm_src)
+                    if entry is not None:
+                        if not session_id or not entry.get("sessionId") or entry.get("sessionId") == session_id:
+                            self._slots.pop(norm_src, None)
             elif session_id:
                 to_drop = [
                     s for s, e in self._slots.items() if e.get("sessionId") == session_id
