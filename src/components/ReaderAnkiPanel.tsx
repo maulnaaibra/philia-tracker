@@ -121,14 +121,16 @@ export const ReaderAnkiPanel: React.FC<ReaderAnkiPanelProps> = ({
       setDecks(fetchedDecks);
       setModels(fetchedModels);
 
+      // Never silently pick the first deck/model from Anki: that could be an unrelated deck
+      // (e.g. an English vocabulary deck) and reader cards would be mined into it by mistake.
       const nextDeck =
         config.deckName && fetchedDecks.includes(config.deckName)
           ? config.deckName
-          : fetchedDecks[0] ?? '';
+          : '';
       const nextModel =
         config.modelName && fetchedModels.includes(config.modelName)
           ? config.modelName
-          : fetchedModels[0] ?? '';
+          : '';
 
       let nextFields = config.cachedFields;
       let nextMappings = config.fieldMappings;
@@ -145,11 +147,14 @@ export const ReaderAnkiPanel: React.FC<ReaderAnkiPanelProps> = ({
         } catch {
           // keep previous cachedFields if field fetch fails
         }
+      } else {
+        nextFields = [];
+        nextMappings = {};
       }
 
       onUpdateConfig({
         ...config,
-        enabled: true,
+        enabled: Boolean(nextDeck && nextModel) && config.enabled,
         deckName: nextDeck,
         modelName: nextModel,
         cachedFields: nextFields,
@@ -157,11 +162,18 @@ export const ReaderAnkiPanel: React.FC<ReaderAnkiPanelProps> = ({
         lastConnectedVersion: ver,
       });
 
+      const ready = Boolean(nextDeck && nextModel);
       setStatusMsg({
         kind: 'ok',
-        text: `AnkiConnect v${ver} terhubung`,
+        text: ready
+          ? `AnkiConnect v${ver} terhubung`
+          : `AnkiConnect v${ver} terhubung — pilih Deck Tujuan & Note Type dulu`,
       });
-      toast.success(`AnkiConnect v${ver} terhubung`);
+      toast.success(
+        ready
+          ? `AnkiConnect v${ver} terhubung`
+          : 'AnkiConnect terhubung — pilih Deck & Note Type dulu'
+      );
     } catch (err) {
       const acErr = err instanceof AnkiConnectError ? err : null;
       setStatusMsg({
@@ -427,11 +439,16 @@ export const ReaderAnkiPanel: React.FC<ReaderAnkiPanelProps> = ({
             {decks.length === 0 ? (
               <option value="">-- Klik Tes Koneksi dulu --</option>
             ) : (
-              decks.map((d) => (
-                <option key={d} value={d} className="bg-[var(--bg-surface,#1e1f20)] text-slate-100">
-                  {d}
+              <>
+                <option value="" className="bg-[var(--bg-surface,#1e1f20)] text-slate-100">
+                  -- Pilih Deck Tujuan --
                 </option>
-              ))
+                {decks.map((d) => (
+                  <option key={d} value={d} className="bg-[var(--bg-surface,#1e1f20)] text-slate-100">
+                    {d}
+                  </option>
+                ))}
+              </>
             )}
           </select>
         </label>
@@ -449,11 +466,16 @@ export const ReaderAnkiPanel: React.FC<ReaderAnkiPanelProps> = ({
             {models.length === 0 ? (
               <option value="">-- Klik Tes Koneksi dulu --</option>
             ) : (
-              models.map((m) => (
-                <option key={m} value={m} className="bg-[var(--bg-surface,#1e1f20)] text-slate-100">
-                  {m}
+              <>
+                <option value="" className="bg-[var(--bg-surface,#1e1f20)] text-slate-100">
+                  -- Pilih Note Type --
                 </option>
-              ))
+                {models.map((m) => (
+                  <option key={m} value={m} className="bg-[var(--bg-surface,#1e1f20)] text-slate-100">
+                    {m}
+                  </option>
+                ))}
+              </>
             )}
           </select>
         </label>
