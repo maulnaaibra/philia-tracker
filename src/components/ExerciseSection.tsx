@@ -5,7 +5,6 @@ import {
   ChevronDown,
   ChevronUp,
   ExternalLink,
-  Flame,
   Globe,
   ImagePlus,
   Layers,
@@ -633,12 +632,17 @@ export const ExerciseSection: React.FC<ExerciseSectionProps> = ({ userId }) => {
       {/* Header */}
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <div>
-          <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 app-canvas-title">
+          <h2
+            className="text-xl sm:text-2xl font-semibold"
+            style={{ color: 'var(--text-primary, #e3e3e3)' }}
+          >
             Practice
           </h2>
-          <p className="text-xs sm:text-sm text-slate-500 app-canvas-subtitle">
-            Bank soal JLPT N5–N1 per tahun · penjadwalan FSRS-7 · dua tombol
-            Again / Good
+          <p
+            className="text-xs sm:text-sm"
+            style={{ color: 'var(--text-muted, #9aa0a6)' }}
+          >
+            Bank soal JLPT N5–N1 · FSRS
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -653,18 +657,28 @@ export const ExerciseSection: React.FC<ExerciseSectionProps> = ({ userId }) => {
                     ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                 }, 60);
               }}
-              className="px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 inline-flex items-center gap-1.5 hover:border-rose-300 cursor-pointer"
+              style={{
+                backgroundColor: 'var(--bg-surface, #1e1f20)',
+                borderColor: 'var(--border-subtle, #333537)',
+                color: 'var(--text-secondary, #c4c7c5)',
+              }}
+              className="px-3 py-1.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 hover:opacity-90 cursor-pointer transition"
             >
-              <Globe className="w-3.5 h-3.5 text-rose-600" />
+              <Globe className="w-3.5 h-3.5" />
               Sumber Web ({EXTERNAL_JLPT_SOURCES.length})
             </button>
           )}
           <button
             type="button"
             onClick={() => setLookOpen((v) => !v)}
-            className="px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 inline-flex items-center gap-1.5 hover:border-rose-300 cursor-pointer"
+            style={{
+              backgroundColor: 'var(--bg-surface, #1e1f20)',
+              borderColor: 'var(--border-subtle, #333537)',
+              color: 'var(--text-secondary, #c4c7c5)',
+            }}
+            className="px-3 py-1.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 hover:opacity-90 cursor-pointer transition"
           >
-            <Palette className="w-3.5 h-3.5 text-rose-600" />
+            <Palette className="w-3.5 h-3.5" />
             Tampilan
           </button>
         </div>
@@ -1051,57 +1065,102 @@ const HomeView: React.FC<{
 }) => {
   const max = Math.max(1, ...heatmap.map((d) => d.count));
   return (
-    <div className="space-y-4">
-      <div className="grid sm:grid-cols-3 gap-3">
-        <div className="card-pro p-4 space-y-1">
-          <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-            Hari ini
-          </div>
-          <div className="text-3xl font-extrabold font-mono text-slate-900">
+    <div className="space-y-6">
+      {/* Flat 3-column summary directly on canvas */}
+      <div
+        className="grid grid-cols-3 gap-4 py-4 border-b"
+        style={{ borderColor: 'var(--border-subtle, #333537)' }}
+      >
+        <div className="space-y-0.5 min-w-0">
+          <div
+            className="text-2xl sm:text-3xl font-semibold tabular-nums leading-tight"
+            style={{ color: 'var(--text-primary, #e3e3e3)' }}
+          >
             {today.answers}
           </div>
-          <div className="text-[11px] text-slate-500">
-            jawaban · {today.minutes} menit
+          <div
+            className="text-xs font-medium"
+            style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+          >
+            Hari ini
+          </div>
+          <div
+            className="text-[11px] tabular-nums"
+            style={{ color: 'var(--text-muted, #9aa0a6)' }}
+          >
+            {today.minutes}m
           </div>
         </div>
-        <div className="card-pro p-4 space-y-1">
-          <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-            Retensi 30 hari
-          </div>
-          <div className="text-3xl font-extrabold font-mono text-slate-900">
+
+        <div className="space-y-0.5 min-w-0">
+          <div
+            className="text-2xl sm:text-3xl font-semibold tabular-nums leading-tight"
+            style={{ color: 'var(--text-primary, #e3e3e3)' }}
+          >
             {retention === null ? '—' : `${retention}%`}
           </div>
-          <div className="text-[11px] text-slate-500">Good / (Again+Good)</div>
-        </div>
-        <div className="card-pro p-4 space-y-1">
-          <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 inline-flex items-center gap-1">
-            <Flame className="w-3 h-3 text-orange-500" />
-            Streak
+          <div
+            className="text-xs font-medium"
+            style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+          >
+            Retensi
           </div>
-          <div className="text-3xl font-extrabold font-mono text-slate-900">
+          <div
+            className="text-[11px]"
+            style={{ color: 'var(--text-muted, #9aa0a6)' }}
+          >
+            30 hari
+          </div>
+        </div>
+
+        <div className="space-y-0.5 min-w-0">
+          <div
+            className="text-2xl sm:text-3xl font-semibold tabular-nums leading-tight"
+            style={{ color: 'var(--text-primary, #e3e3e3)' }}
+          >
             {streak}
           </div>
-          <div className="text-[11px] text-slate-500">hari berturut-turut</div>
+          <div
+            className="text-xs font-medium"
+            style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+          >
+            Streak
+          </div>
+          <div
+            className="text-[11px]"
+            style={{ color: 'var(--text-muted, #9aa0a6)' }}
+          >
+            hari
+          </div>
         </div>
       </div>
 
-      <div className="card-pro p-4 space-y-2">
-        <div className="text-[11px] font-bold text-slate-600">
+      {/* Flat heatmap directly on canvas using active theme accent */}
+      <div
+        className="py-4 border-b space-y-2.5"
+        style={{ borderColor: 'var(--border-subtle, #333537)' }}
+      >
+        <div
+          className="text-xs font-medium"
+          style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+        >
           8 minggu terakhir
         </div>
         <div className="grid grid-flow-col grid-rows-7 gap-1 w-fit">
           {heatmap.map((day) => {
-            const intensity = day.count === 0 ? 0 : 0.2 + (day.count / max) * 0.8;
+            const intensity = day.count === 0 ? 0 : 0.25 + (day.count / max) * 0.75;
             return (
               <div
                 key={day.key}
                 title={`${day.key}: ${day.count} jawaban`}
-                className="w-3 h-3 rounded-[3px] border border-black/5"
+                className="w-3 h-3 rounded-[3px]"
                 style={{
                   backgroundColor:
                     day.count === 0
-                      ? 'rgba(148,163,184,0.18)'
-                      : `rgba(236,72,153,${intensity})`,
+                      ? 'var(--bg-elevated, #282a2c)'
+                      : `color-mix(in srgb, var(--accent, #a8c7fa) ${Math.round(
+                          intensity * 100
+                        )}%, var(--bg-elevated, #282a2c))`,
                 }}
               />
             );
@@ -1109,73 +1168,101 @@ const HomeView: React.FC<{
         </div>
       </div>
 
+      {/* Flat Deck List */}
       <div className="space-y-2">
-        <div className="flex items-center justify-between">
-          <h3 className="text-sm font-extrabold text-slate-900">
+        <div className="flex items-center justify-between gap-2">
+          <h3
+            className="text-sm font-semibold tabular-nums"
+            style={{ color: 'var(--text-primary, #e3e3e3)' }}
+          >
             Deck · {levelRows.reduce((n, r) => n + r.total, 0)} kartu
           </h3>
-          <span className="text-[11px] text-slate-500">N5 → N1</span>
-          {hiddenCount > 0 && (
-            <button
-              type="button"
-              onClick={onRestoreHidden}
-              className="text-[10px] font-bold text-rose-600 underline underline-offset-2 cursor-pointer"
+          <div className="flex items-center gap-3">
+            <span
+              className="text-xs"
+              style={{ color: 'var(--text-muted, #9aa0a6)' }}
             >
-              Pulihkan {hiddenCount} deck
-            </button>
-          )}
-        </div>
-        {levelRows.map((row) => {
-          const pct = row.total > 0 ? (row.learned / row.total) * 100 : 0;
-          const ready = row.due + Math.min(row.fresh, NEW_PER_SESSION);
-          return (
-            <div
-              key={row.level}
-              className="w-full card-pro p-3 flex items-center gap-2 hover:border-rose-300 transition"
-            >
+              N5 → N1
+            </span>
+            {hiddenCount > 0 && (
               <button
                 type="button"
-                onClick={() => onOpenLevel(row.level)}
-                className="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer"
+                onClick={onRestoreHidden}
+                style={{ color: 'var(--accent, #a8c7fa)' }}
+                className="text-xs font-medium hover:underline cursor-pointer"
               >
-                <div className="w-10 h-10 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 font-extrabold flex items-center justify-center shrink-0">
-                  {row.level}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-bold text-slate-900">
-                      {row.label}
-                    </span>
-                    <span className="text-[11px] font-mono text-slate-500">
-                      {row.learned}/{row.total}
-                    </span>
-                  </div>
-                  <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden mt-1.5">
-                    <div
-                      className="h-full rounded-full bg-gradient-to-r from-rose-500 to-pink-500"
-                      style={{ width: `${Math.max(2, pct)}%` }}
-                    />
-                  </div>
-                  <div className="flex items-center gap-2 mt-1.5 text-[10px] font-bold">
-                    <span className="px-1.5 py-0.5 rounded bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] text-[var(--db-accent,var(--accent,#a8c7fa))]">
-                      {row.fresh} baru
-                    </span>
-                    <span className="px-1.5 py-0.5 rounded bg-rose-50 text-rose-700">
-                      {row.due} due
-                    </span>
-                    <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">
-                      {row.learned} dipelajari
-                    </span>
-                  </div>
-                </div>
+                Pulihkan {hiddenCount} deck
               </button>
-              <span className="sr-only">{ready} siap</span>
-              <DeckMenuButton
-                onAction={(action) => onMenu(action, row.level, row.label)}
-              />
-            </div>
-          );
-        })}
+            )}
+          </div>
+        </div>
+        <div
+          className="divide-y"
+          style={{ borderColor: 'var(--border-subtle, #333537)' }}
+        >
+          {levelRows.map((row) => {
+            const pct = row.total > 0 ? (row.learned / row.total) * 100 : 0;
+            const ready = row.due + Math.min(row.fresh, NEW_PER_SESSION);
+            return (
+              <div
+                key={row.level}
+                className="w-full py-3 px-2 -mx-2 rounded-lg flex items-center gap-3 hover:bg-[var(--bg-elevated,#282a2c)]/60 transition"
+                style={{ borderColor: 'var(--border-subtle, #333537)' }}
+              >
+                <button
+                  type="button"
+                  onClick={() => onOpenLevel(row.level)}
+                  className="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer"
+                >
+                  <span
+                    className="w-8 text-sm font-semibold tabular-nums shrink-0"
+                    style={{ color: 'var(--accent, #a8c7fa)' }}
+                  >
+                    {row.level}
+                  </span>
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className="text-sm font-medium truncate"
+                        style={{ color: 'var(--text-primary, #e3e3e3)' }}
+                      >
+                        {row.label}
+                      </span>
+                      <span
+                        className="text-xs tabular-nums shrink-0"
+                        style={{ color: 'var(--text-muted, #9aa0a6)' }}
+                      >
+                        {row.learned}/{row.total}
+                      </span>
+                    </div>
+                    <div
+                      className="h-1 rounded-full overflow-hidden"
+                      style={{ backgroundColor: 'var(--bg-elevated, #282a2c)' }}
+                    >
+                      <div
+                        className="h-full rounded-full"
+                        style={{
+                          width: `${Math.max(row.learned > 0 ? 2 : 0, pct)}%`,
+                          backgroundColor: 'var(--accent, #a8c7fa)',
+                        }}
+                      />
+                    </div>
+                    <div
+                      className="text-xs tabular-nums"
+                      style={{ color: 'var(--text-muted, #9aa0a6)' }}
+                    >
+                      {row.fresh} baru · {row.due} due · {row.learned} dipelajari
+                    </div>
+                  </div>
+                </button>
+                <span className="sr-only">{ready} siap</span>
+                <DeckMenuButton
+                  onAction={(action) => onMenu(action, row.level, row.label)}
+                />
+              </div>
+            );
+          })}
+        </div>
       </div>
 
       <ExternalJlptSourcesSection />
@@ -1276,22 +1363,25 @@ const ExternalSourceIcon: React.FC<{ source: ExternalJlptSource }> = ({
   const src =
     stage === 0 ? source.icon : stage === 1 ? source.fallbackIcon : undefined;
   const plateClass = source.lightPlate
-    ? 'media-logo-light-plate border border-slate-200/90'
-    : 'bg-[var(--bg-surface,#1e1f20)]/5 border border-slate-200/80';
+    ? 'media-logo-light-plate border border-[var(--border-subtle,#333537)]'
+    : 'bg-[var(--bg-elevated,#282a2c)] border border-[var(--border-subtle,#333537)]';
 
   if (!src) {
     return (
       <div
-        className={`w-10 h-10 rounded-xl ${plateClass} flex items-center justify-center shrink-0`}
+        className={`w-8 h-8 rounded-lg ${plateClass} flex items-center justify-center shrink-0`}
       >
-        <Globe className="w-5 h-5 text-rose-600" />
+        <Globe
+          className="w-4 h-4"
+          style={{ color: 'var(--text-muted, #9aa0a6)' }}
+        />
       </div>
     );
   }
 
   return (
     <div
-      className={`w-10 h-10 rounded-xl ${plateClass} flex items-center justify-center overflow-hidden p-1.5 shrink-0`}
+      className={`w-8 h-8 rounded-lg ${plateClass} flex items-center justify-center overflow-hidden p-1 shrink-0`}
     >
       <img
         src={src}
@@ -1310,58 +1400,68 @@ const ExternalSourceIcon: React.FC<{ source: ExternalJlptSource }> = ({
 };
 
 const ExternalJlptSourcesSection: React.FC = () => (
-  <div id="exercise-web-sources" className="space-y-2.5 pt-2 scroll-mt-20">
-    <div className="flex items-center justify-between gap-2 flex-wrap">
-      <div>
-        <h3 className="text-sm font-extrabold text-slate-900 inline-flex items-center gap-1.5">
-          <Globe className="w-4 h-4 text-rose-600" />
-          Sumber Web Latihan JLPT
-        </h3>
-        <p className="text-[11px] text-slate-500">
-          Latihan &amp; simulasi ujian JLPT tambahan di luar bank soal FSRS —
-          klik untuk langsung membuka situs.
-        </p>
-      </div>
-      <span className="text-[11px] font-mono text-slate-500">
+  <section
+    id="exercise-web-sources"
+    style={{ borderColor: 'var(--border-subtle, #333537)' }}
+    className="pt-5 border-t space-y-2 scroll-mt-20"
+  >
+    <div className="flex items-baseline justify-between gap-2">
+      <h3
+        className="text-sm font-semibold"
+        style={{ color: 'var(--text-primary, #e3e3e3)' }}
+      >
+        Sumber Web Latihan JLPT
+      </h3>
+      <span
+        className="text-xs tabular-nums shrink-0"
+        style={{ color: 'var(--text-muted, #9aa0a6)' }}
+      >
         {EXTERNAL_JLPT_SOURCES.length} situs
       </span>
     </div>
 
-    <div className="grid sm:grid-cols-2 gap-2.5">
+    <div
+      className="divide-y"
+      style={{ borderColor: 'var(--border-subtle, #333537)' }}
+    >
       {EXTERNAL_JLPT_SOURCES.map((source) => (
         <a
           key={source.id}
           href={source.url}
           target="_blank"
           rel="noopener noreferrer"
-          className="card-pro p-3.5 flex items-start gap-3 hover:border-rose-300 transition group"
+          style={{ borderColor: 'var(--border-subtle, #333537)' }}
+          className="py-3 px-2 -mx-2 rounded-lg flex items-center gap-3 hover:bg-[var(--bg-elevated,#282a2c)]/60 transition group"
         >
           <ExternalSourceIcon source={source} />
-          <div className="min-w-0 flex-1 space-y-1">
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <div className="text-xs sm:text-sm font-bold text-slate-900 group-hover:text-rose-600 transition truncate">
-                  {source.name}
-                </div>
-                <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
-                  <span className="px-1.5 py-0.5 rounded bg-rose-50 border border-rose-200/80 text-[10px] font-bold text-rose-700">
-                    {source.badge}
-                  </span>
-                  <span className="text-[10px] font-mono text-slate-400 truncate">
-                    {source.domain}
-                  </span>
-                </div>
-              </div>
-              <ExternalLink className="w-3.5 h-3.5 text-slate-400 group-hover:text-rose-600 shrink-0 mt-0.5 transition" />
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <div
+              className="text-sm font-medium truncate group-hover:text-[var(--accent,#a8c7fa)] transition"
+              style={{ color: 'var(--text-primary, #e3e3e3)' }}
+            >
+              {source.name}
             </div>
-            <p className="text-[11px] text-slate-600 leading-relaxed line-clamp-2">
+            <p
+              className="text-xs truncate"
+              style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+            >
               {source.description}
             </p>
+            <div
+              className="text-[11px] truncate"
+              style={{ color: 'var(--text-muted, #9aa0a6)' }}
+            >
+              {source.domain}
+            </div>
           </div>
+          <ExternalLink
+            className="w-4 h-4 shrink-0 opacity-60 group-hover:opacity-100 transition"
+            style={{ color: 'var(--text-muted, #9aa0a6)' }}
+          />
         </a>
       ))}
     </div>
-  </div>
+  </section>
 );
 
 const LevelView: React.FC<{

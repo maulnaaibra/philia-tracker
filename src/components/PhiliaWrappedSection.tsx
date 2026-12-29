@@ -1082,36 +1082,30 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
 
             <div className="flex items-center gap-2 flex-wrap justify-end">
               <div
-                className={`px-3 py-1.5 rounded-xl border text-xs font-mono pw-t-strong ${
-                  isDark
-                    ? 'bg-black/55 border-white/12'
-                    : 'bg-white/85 border-slate-200 shadow-xs'
-                }`}
+                className="px-2.5 py-1 text-xs tabular-nums"
+                style={{ color: 'var(--text-secondary, #c4c7c5)' }}
               >
-                <span className="pw-t-dim">Jam:</span>{' '}
-                <strong className="pw-t-strong">{summary.totalHours}j</strong>
+                <span style={{ color: 'var(--text-muted, #9aa0a6)' }}>Jam:</span>{' '}
+                <strong style={{ color: 'var(--text-primary, #e3e3e3)' }}>{summary.totalHours}j</strong>
               </div>
               <div
-                className={`px-3 py-1.5 rounded-xl border text-xs font-mono pw-t-strong ${
-                  isDark
-                    ? 'bg-black/55 border-white/12'
-                    : 'bg-white/85 border-slate-200 shadow-xs'
-                }`}
+                className="px-2.5 py-1 text-xs tabular-nums"
+                style={{ color: 'var(--text-secondary, #c4c7c5)' }}
               >
-                <span className="pw-t-dim">Streak:</span>{' '}
-                <strong className="pw-t-strong">
+                <span style={{ color: 'var(--text-muted, #9aa0a6)' }}>Streak:</span>{' '}
+                <strong style={{ color: 'var(--text-primary, #e3e3e3)' }}>
                   {summary.longestStreak}h
                 </strong>
               </div>
               <div
-                className={`px-3 py-1.5 rounded-xl border text-xs font-mono pw-t-strong ${
-                  isDark
-                    ? 'bg-black/55 border-white/12'
-                    : 'bg-white/85 border-slate-200 shadow-xs'
-                }`}
+                className="px-2.5 py-1 text-xs tabular-nums"
+                style={{ color: 'var(--text-secondary, #c4c7c5)' }}
               >
-                <span className="pw-t-dim">Top:</span>{' '}
-                <strong className="pw-t-strong truncate max-w-[140px] inline-block align-bottom">
+                <span style={{ color: 'var(--text-muted, #9aa0a6)' }}>Top:</span>{' '}
+                <strong
+                  className="truncate max-w-[140px] inline-block align-bottom"
+                  style={{ color: 'var(--text-primary, #e3e3e3)' }}
+                >
                   {summary.topMedia[0]?.title || '-'}
                 </strong>
               </div>
@@ -1150,42 +1144,31 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
         )}
       </div>
 
-      {/* Hub Grid ("Lanjut jelajahi Wrapped-mu") — follows web Tema Terang / Tema Gelap */}
-      <div
+      {/* Hub Grid ("Lanjut jelajahi Wrapped-mu") — flat directly on canvas */}
+      <section
         data-testid="wrapped-hub-container"
-        className={`card-pro rounded-3xl border p-5 sm:p-7 space-y-5 ${
-          isDark ? 'pw-t-strong' : 'text-slate-900'
-        }`}
+        style={{ borderColor: 'var(--border-subtle, #333537)' }}
+        className="pt-6 border-t space-y-5"
       >
-        <div className="flex items-center justify-between gap-2 flex-wrap">
-          <div className="flex items-center gap-3">
-            <PhiliaLogo className="w-8 h-8 rounded-xl" />
-            <div>
-              <h3
-                className={`text-lg sm:text-xl font-black tracking-tight ${
-                  isDark ? 'pw-t-strong' : 'text-slate-900'
-                }`}
-              >
-                Lanjut jelajahi Wrapped-mu
-              </h3>
-              <p
-                className={`text-xs mt-0.5 ${
-                  isDark ? 'pw-t-dim' : 'text-slate-500'
-                }`}
-              >
-                Pilih kartu mana saja untuk memutar story layar penuh dengan
-                soundtrack pintar yang menyesuaikan tiap babak.
-              </p>
-            </div>
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <div className="flex items-center gap-3 min-w-0">
+            <PhiliaLogo className="w-7 h-7 rounded-lg shrink-0" />
+            <h3
+              className="text-lg sm:text-xl font-semibold tracking-tight truncate"
+              style={{ color: 'var(--text-primary, #e3e3e3)' }}
+            >
+              Lanjut jelajahi Wrapped-mu
+            </h3>
           </div>
           <button
             type="button"
             onClick={() => openStoryAt('pack-rip')}
-            className={`px-3.5 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition ${
-              isDark
-                ? 'bg-white/[0.06] border-white/15 pw-t-strong hover:bg-white/[0.12] hover:brightness-110'
-                : 'bg-slate-50 border-slate-200 text-slate-800 hover:bg-slate-100'
-            }`}
+            style={{
+              backgroundColor: 'var(--bg-surface, #1e1f20)',
+              borderColor: 'var(--border-subtle, #333537)',
+              color: 'var(--text-primary, #e3e3e3)',
+            }}
+            className="px-3.5 py-1.5 rounded-xl border text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition hover:opacity-90"
           >
             <Layers className="w-3.5 h-3.5" />
             Buka Kartu Koleksi
@@ -1214,18 +1197,17 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
           <button
             type="button"
             onClick={() => openStoryAt('intro')}
-            style={
-              isDark
-                ? { backgroundColor: '#f4f4f5', color: '#09090b' }
-                : { backgroundColor: '#0f172a', color: '#ffffff' }
-            }
-            className="px-6 py-2.5 rounded-full text-xs font-black shadow-lg hover:scale-[1.03] active:scale-[0.98] transition inline-flex items-center gap-2 cursor-pointer"
+            style={{
+              backgroundColor: 'var(--accent, #a8c7fa)',
+              color: 'var(--accent-on, #062e6f)',
+            }}
+            className="px-6 py-2.5 rounded-full text-xs font-semibold hover:opacity-90 active:scale-[0.98] transition inline-flex items-center gap-2 cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             Putar lagi
           </button>
         </div>
-      </div>
+      </section>
 
       {/* Fullscreen Windows Desktop Cinema Theater & Mobile Portrait Toggle */}
       {storyOpen &&

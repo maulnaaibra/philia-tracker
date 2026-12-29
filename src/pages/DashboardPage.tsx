@@ -2485,7 +2485,7 @@ export const DashboardPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setActiveTab('library')}
-                  className="db-btn-secondary"
+                  className="db-btn-secondary hidden md:inline-flex"
                 >
                   <Library className="w-3.5 h-3.5" strokeWidth={1.5} />
                   Library
@@ -2493,7 +2493,7 @@ export const DashboardPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setActiveTab('catalog')}
-                  className="db-btn-secondary"
+                  className="db-btn-secondary hidden md:inline-flex"
                 >
                   <Compass className="w-3.5 h-3.5" strokeWidth={1.5} />
                   Katalog
@@ -2516,32 +2516,33 @@ export const DashboardPage: React.FC = () => {
               </div>
             </section>
 
-            {/* Flat Wrapped strip (zero glow, zero gradient box) */}
+            {/* Slim flat Wrapped strip (no outer box card, no truncated text) */}
             <section
               data-testid="overview-wrapped-banner"
-              className="py-3 px-4 rounded-[6px] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-              style={{
-                backgroundColor: 'var(--db-surface)',
-                border: '1px solid var(--db-border)',
-              }}
+              className="py-3 border-y flex items-center justify-between gap-3"
+              style={{ borderColor: 'var(--border-subtle, #333537)' }}
             >
               <div className="min-w-0">
                 <div
-                  className="text-xs sm:text-sm font-semibold truncate"
-                  style={{ color: 'var(--db-ink)' }}
+                  className="text-sm font-medium"
+                  style={{ color: 'var(--text-primary, #e3e3e3)' }}
                 >
-                  Philia Wrapped {new Date().getFullYear()} siap dibuka
+                  Philia Wrapped {new Date().getFullYear()}
                 </div>
-                <div className="db-muted truncate">
-                  Kilas balik immersion &amp; soundtrack dari riwayat dengarmu.
+                <div
+                  className="text-xs"
+                  style={{ color: 'var(--text-muted, #9aa0a6)' }}
+                >
+                  Kilas balik immersion tahun ini.
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setActiveTab('wrapped')}
-                className="db-btn-secondary shrink-0 self-start sm:self-center"
+                style={{ color: 'var(--accent, #a8c7fa)' }}
+                className="text-xs font-medium px-3 py-1.5 rounded-lg hover:bg-[var(--bg-elevated,#282a2c)] transition shrink-0 cursor-pointer"
               >
-                Buka Wrapped
+                Buka
               </button>
             </section>
 

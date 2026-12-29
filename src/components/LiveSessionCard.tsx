@@ -561,7 +561,10 @@ export const LiveSessionCard: React.FC<LiveSessionCardProps> = ({
     });
 
     return (
-      <section className="db-panel space-y-3.5">
+      <section
+        className="py-5 border-b space-y-3.5"
+        style={{ borderColor: 'var(--border-subtle, #333537)' }}
+      >
         <div className="flex items-start justify-between gap-3 flex-wrap">
           <div className="min-w-0 space-y-1">
             <div className="flex items-center gap-2 flex-wrap db-muted tabular-nums">
@@ -716,7 +719,10 @@ export const LiveSessionCard: React.FC<LiveSessionCardProps> = ({
   }
 
   return (
-    <section className="db-panel space-y-4">
+    <section
+      className="py-5 border-b space-y-4"
+      style={{ borderColor: 'var(--border-subtle, #333537)' }}
+    >
       {/* Live Auto-Detected Browser / PC Tracking Strip */}
       {autoStrip && (
         <div
@@ -829,6 +835,11 @@ export const LiveSessionCard: React.FC<LiveSessionCardProps> = ({
             value={draftTitle}
             onChange={(e) => handleTitleChange(e.target.value)}
             placeholder="Judul media..."
+            style={{
+              backgroundColor: 'var(--bg-elevated, #282a2c)',
+              borderColor: 'var(--border-subtle, #333537)',
+              color: 'var(--text-primary, #e3e3e3)',
+            }}
             className="db-input w-full text-ellipsis"
           />
           <datalist id="philia-live-title-suggestions">
@@ -847,13 +858,22 @@ export const LiveSessionCard: React.FC<LiveSessionCardProps> = ({
                   type="button"
                   data-active={active ? 'true' : 'false'}
                   onClick={() => setDraftCategory(cat)}
-                  className="db-filter-btn"
+                  style={
+                    active
+                      ? {
+                          backgroundColor: 'var(--accent-soft, rgba(168, 199, 250, 0.14))',
+                          color: 'var(--accent, #a8c7fa)',
+                          borderColor: 'transparent',
+                        }
+                      : {
+                          backgroundColor: 'transparent',
+                          color: 'var(--text-secondary, #c4c7c5)',
+                          borderColor: 'transparent',
+                        }
+                  }
+                  className="px-2.5 py-1 rounded-md text-xs font-medium transition hover:bg-[var(--bg-elevated,#282a2c)] cursor-pointer"
                 >
-                  <span
-                    className="w-1.5 h-1.5 rounded-full shrink-0"
-                    style={{ backgroundColor: meta?.color ?? '#71717a' }}
-                  />
-                  <span>{meta?.shortLabel ?? cat}</span>
+                  {meta?.shortLabel ?? cat}
                 </button>
               );
             })}
@@ -882,6 +902,11 @@ export const LiveSessionCard: React.FC<LiveSessionCardProps> = ({
             }}
             placeholder={unitLabel}
             title={`${unitLabel} otomatis dari riwayat`}
+            style={{
+              backgroundColor: 'var(--bg-elevated, #282a2c)',
+              borderColor: 'var(--border-subtle, #333537)',
+              color: 'var(--text-primary, #e3e3e3)',
+            }}
             className="db-input w-24 tabular-nums disabled:opacity-50"
           />
         </div>

@@ -192,7 +192,7 @@ export const TagSelector: React.FC<TagSelectorProps> = ({
           <button
             type="button"
             onClick={() => setCreating(true)}
-            className="px-2 py-1 rounded-full text-[11px] font-bold border border-dashed border-slate-300 text-slate-500 hover:border-rose-400 hover:text-rose-600 inline-flex items-center gap-1 cursor-pointer"
+            className="px-2 py-1 rounded-md text-xs font-medium text-[var(--text-secondary,#c4c7c5)] hover:text-[var(--text-primary,#e3e3e3)] hover:bg-[var(--bg-elevated,#282a2c)] inline-flex items-center gap-1 transition cursor-pointer"
           >
             <Plus className="w-3 h-3" /> Tag
           </button>
