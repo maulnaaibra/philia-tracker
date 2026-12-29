@@ -85,6 +85,7 @@ import {
   saveDictPrefs,
   type DictImportProgress,
   type DictLookupResult,
+  type DictPopupPositionMode,
   type DictPrefs,
   type InstalledDictionary,
 } from '../lib/yomitanDictStore';
@@ -1022,7 +1023,17 @@ export const WatchLearnSection: React.FC = () => {
   const fsSettingsBtnRef = useRef<HTMLButtonElement | null>(null);
   const fsSettingsPopoverRef = useRef<HTMLDivElement | null>(null);
   const captionAreaRef = useRef<HTMLDivElement | null>(null);
+  const subtitleOverlayRef = useRef<HTMLDivElement | null>(null);
   const playerStageRef = useRef<HTMLDivElement | null>(null);
+  const lastNonZeroSubBgOpacityRef = useRef<number>(
+    prefs.subtitleBgOpacity > 0 ? prefs.subtitleBgOpacity : 75
+  );
+  const [lookupAvoidRect, setLookupAvoidRect] = useState<{
+    top: number;
+    bottom: number;
+    left: number;
+    right: number;
+  } | null>(null);
   const pausedByLookupRef = useRef(false);
   const extSyncingRef = useRef(false);
   const fsHideTimerRef = useRef<number | null>(null);
@@ -1300,6 +1311,51 @@ export const WatchLearnSection: React.FC = () => {
     });
   }, []);
 
+  const effectiveSubBgOpacity = prefs.subtitleOverlayBackground
+    ? Math.max(0, Math.min(100, prefs.subtitleBgOpacity))
+    : 0;
+
+  const setSubtitleBgOpacity = useCallback(
+    (nextOpacity: number) => {
+      const clamped = Math.round(Math.min(100, Math.max(0, nextOpacity)) / 5) * 5;
+      if (clamped > 0) {
+        lastNonZeroSubBgOpacityRef.current = clamped;
+        updatePrefs({
+          subtitleBgOpacity: clamped,
+          subtitleOverlayBackground: true,
+        });
+      } else {
+        updatePrefs({
+          subtitleBgOpacity: 0,
+          subtitleOverlayBackground: false,
+        });
+      }
+    },
+    [updatePrefs]
+  );
+
+  const toggleSubtitleBg = useCallback(
+    (nextOn: boolean) => {
+      if (nextOn) {
+        const restore =
+          prefs.subtitleBgOpacity > 0
+            ? prefs.subtitleBgOpacity
+            : lastNonZeroSubBgOpacityRef.current || 75;
+        lastNonZeroSubBgOpacityRef.current = restore;
+        updatePrefs({
+          subtitleOverlayBackground: true,
+          subtitleBgOpacity: restore,
+        });
+      } else {
+        if (prefs.subtitleBgOpacity > 0) {
+          lastNonZeroSubBgOpacityRef.current = prefs.subtitleBgOpacity;
+        }
+        updatePrefs({ subtitleOverlayBackground: false });
+      }
+    },
+    [prefs.subtitleBgOpacity, updatePrefs]
+  );
+
   const activeSubtitleFontFamily = useMemo(() => {
     return (
       SUBTITLE_FONT_OPTIONS.find((f) => f.id === prefs.subtitleFont)?.family ??
@@ -1315,7 +1371,9 @@ export const WatchLearnSection: React.FC = () => {
   const isSubtitleTypoModified =
     prefs.subtitleFont !== DEFAULT_WATCH_PREFS.subtitleFont ||
     prefs.subtitleFontSize !== DEFAULT_WATCH_PREFS.subtitleFontSize ||
-    Math.abs(prefs.subtitleLetterSpacing) >= 0.005;
+    Math.abs(prefs.subtitleLetterSpacing) >= 0.005 ||
+    prefs.subtitleBgOpacity !== DEFAULT_WATCH_PREFS.subtitleBgOpacity ||
+    prefs.subtitleOverlayBackground !== DEFAULT_WATCH_PREFS.subtitleOverlayBackground;
 
   const activeSubtitleShadowCss = useMemo(() => {
     if (prefs.subtitleShadow === 'none') return 'none';
@@ -4937,6 +4995,10 @@ export const WatchLearnSection: React.FC = () => {
         ]) || undefined;
       const sourceTitle = activeVideo?.title?.trim() || undefined;
 
+      const stageR =
+        isAnyFullscreen && !isRotatedLandscapeActive && playerStageRef.current
+          ? playerStageRef.current.getBoundingClientRect()
+          : null;
       const anchorRect = isRotatedLandscapeActive
         ? {
             top: viewportDims.w - rect.right,
@@ -4944,12 +5006,19 @@ export const WatchLearnSection: React.FC = () => {
             bottom: viewportDims.w - rect.left,
             width: rect.height,
           }
-        : {
-            top: rect.top,
-            left: rect.left,
-            bottom: rect.bottom,
-            width: rect.width,
-          };
+        : stageR
+          ? {
+              top: rect.top - stageR.top,
+              left: rect.left - stageR.left,
+              bottom: rect.bottom - stageR.top,
+              width: rect.width,
+            }
+          : {
+              top: rect.top,
+              left: rect.left,
+              bottom: rect.bottom,
+              width: rect.width,
+            };
 
       setActiveLookup({
         result:
@@ -4974,6 +5043,7 @@ export const WatchLearnSection: React.FC = () => {
       activeCue,
       activeVideo?.title,
       captureActiveVideoPictureSrc,
+      isAnyFullscreen,
       isRotatedLandscapeActive,
       viewportDims.w,
     ]
@@ -5069,6 +5139,10 @@ export const WatchLearnSection: React.FC = () => {
         undefined;
       const sourceTitle = activeVideo?.title?.trim() || undefined;
 
+      const stageR =
+        isAnyFullscreen && !isRotatedLandscapeActive && playerStageRef.current
+          ? playerStageRef.current.getBoundingClientRect()
+          : null;
       const anchorRect = isRotatedLandscapeActive
         ? {
             top: viewportDims.w - rect.right,
@@ -5076,12 +5150,19 @@ export const WatchLearnSection: React.FC = () => {
             bottom: viewportDims.w - rect.left,
             width: rect.height,
           }
-        : {
-            top: rect.top,
-            left: rect.left,
-            bottom: rect.bottom,
-            width: rect.width,
-          };
+        : stageR
+          ? {
+              top: rect.top - stageR.top,
+              left: rect.left - stageR.left,
+              bottom: rect.bottom - stageR.top,
+              width: rect.width,
+            }
+          : {
+              top: rect.top,
+              left: rect.left,
+              bottom: rect.bottom,
+              width: rect.width,
+            };
 
       setActiveLookup({
         result:
@@ -5106,6 +5187,7 @@ export const WatchLearnSection: React.FC = () => {
       activeCue,
       activeVideo?.title,
       captureActiveVideoPictureSrc,
+      isAnyFullscreen,
       isRotatedLandscapeActive,
       viewportDims.w,
     ]
@@ -5114,6 +5196,7 @@ export const WatchLearnSection: React.FC = () => {
   const closeActiveLookup = useCallback(() => {
     setActiveLookup(null);
     setSelectedTokenKey(null);
+    setLookupAvoidRect(null);
     if (pausedByLookupRef.current && prefs.autoResumeAfterLookup) {
       pausedByLookupRef.current = false;
       resumePlayback();
@@ -5121,6 +5204,63 @@ export const WatchLearnSection: React.FC = () => {
       pausedByLookupRef.current = false;
     }
   }, [prefs.autoResumeAfterLookup, resumePlayback]);
+
+  useLayoutEffect(() => {
+    if (!activeLookup) {
+      setLookupAvoidRect(null);
+      return;
+    }
+    const targetEl =
+      isAnyFullscreen || prefs.subtitleOverlayOnVideo
+        ? subtitleOverlayRef.current
+        : captionAreaRef.current;
+    if (!targetEl) {
+      setLookupAvoidRect(null);
+      return;
+    }
+    const r = targetEl.getBoundingClientRect();
+    if (r.width === 0 && r.height === 0) {
+      setLookupAvoidRect(null);
+      return;
+    }
+    if (isRotatedLandscapeActive) {
+      setLookupAvoidRect({
+        top: viewportDims.w - r.right,
+        bottom: viewportDims.w - r.left,
+        left: r.top,
+        right: r.bottom,
+      });
+      return;
+    }
+    if (isAnyFullscreen && playerStageRef.current) {
+      const stageR = playerStageRef.current.getBoundingClientRect();
+      setLookupAvoidRect({
+        top: r.top - stageR.top,
+        bottom: r.bottom - stageR.top,
+        left: r.left - stageR.left,
+        right: r.right - stageR.left,
+      });
+      return;
+    }
+    setLookupAvoidRect({
+      top: r.top,
+      bottom: r.bottom,
+      left: r.left,
+      right: r.right,
+    });
+  }, [
+    activeLookup,
+    isAnyFullscreen,
+    isRotatedLandscapeActive,
+    prefs.subtitleOverlayOnVideo,
+    prefs.subtitleBottomOffsetPx,
+    prefs.subtitleFontSize,
+    prefs.showTranslation,
+    prefs.showFurigana,
+    activeCue?.id,
+    viewportDims.w,
+    viewportDims.h,
+  ]);
 
   useEffect(() => {
     if (
@@ -6934,8 +7074,20 @@ export const WatchLearnSection: React.FC = () => {
                           : Math.max(24, prefs.subtitleBottomOffsetPx - 20)
                       }px`;
 
+                const overlayBgCss =
+                  effectiveSubBgOpacity <= 0
+                    ? 'transparent'
+                    : effectiveSubBgOpacity >= 100
+                      ? '#000000'
+                      : `rgba(0, 0, 0, ${(effectiveSubBgOpacity / 100).toFixed(2)})`;
+                const overlayShadowCss =
+                  effectiveSubBgOpacity <= 0
+                    ? '0 0 2px #000, 0 1px 4px #000, 1px 1px 2px #000, -1px -1px 2px #000, 1px -1px 2px #000, -1px 1px 2px #000'
+                    : activeSubtitleShadowCss;
+
                 return (
                 <div
+                  ref={subtitleOverlayRef}
                   style={{
                     bottom: overlayBottom,
                     maxHeight: isAnyFullscreen && isMobileViewport ? '30%' : undefined,
@@ -6944,8 +7096,8 @@ export const WatchLearnSection: React.FC = () => {
                       ? {
                           paddingLeft: 'calc(max(env(safe-area-inset-top, 0px), 44px) + 8px)',
                           paddingRight: 'calc(max(env(safe-area-inset-bottom, 0px), 24px) + 8px)',
-                          paddingTop: 10,
-                          paddingBottom: 10,
+                          paddingTop: 0,
+                          paddingBottom: 0,
                         }
                       : {}),
                   }}
@@ -6958,18 +7110,27 @@ export const WatchLearnSection: React.FC = () => {
                         fontFamily: activeSubtitleFontFamily,
                         fontSize: `${overlayJpFontSize}px`,
                         letterSpacing: `${prefs.subtitleLetterSpacing}em`,
-                        lineHeight: prefs.showFurigana ? 1.85 : 1.45,
-                        textShadow: activeSubtitleShadowCss,
+                        lineHeight:
+                          isAnyFullscreen && isMobileViewport
+                            ? prefs.showFurigana
+                              ? 1.65
+                              : 1.35
+                            : prefs.showFurigana
+                              ? 1.85
+                              : 1.45,
+                        textShadow: overlayShadowCss,
                         WebkitTextStroke:
                           prefs.subtitleOutlineWidth > 0
                             ? `${prefs.subtitleOutlineWidth * 2}px #000000`
                             : undefined,
                         paintOrder: 'stroke fill',
-                        backgroundColor: prefs.subtitleOverlayBackground
-                          ? 'rgba(19, 19, 20, 0.78)'
-                          : 'transparent',
+                        backgroundColor: overlayBgCss,
                       }}
-                      className="inline-block max-w-full rounded-lg px-3 py-1.5 text-center font-medium text-[#f5f5f5] select-text whitespace-normal break-words"
+                      className={`inline-block max-w-full rounded-lg text-center font-medium text-[#f5f5f5] select-text whitespace-normal break-words ${
+                        isAnyFullscreen && isMobileViewport
+                          ? 'px-2.5 py-1'
+                          : 'px-3 py-1.5'
+                      }`}
                     >
                       {renderTokens(activeCue, 'caption')}
                     </div>
@@ -6978,14 +7139,16 @@ export const WatchLearnSection: React.FC = () => {
                     <div
                       style={{
                         fontSize: `${overlayTrFontSize}px`,
-                        lineHeight: 1.4,
+                        lineHeight: 1.35,
                         color: '#c4c7c5',
-                        textShadow: activeSubtitleShadowCss,
-                        backgroundColor: prefs.subtitleOverlayBackground
-                          ? 'rgba(19, 19, 20, 0.68)'
-                          : 'transparent',
+                        textShadow: overlayShadowCss,
+                        backgroundColor: overlayBgCss,
                       }}
-                      className="pointer-events-none mt-1 max-w-[88%] rounded-md px-2.5 py-0.5 text-center line-clamp-2"
+                      className={`pointer-events-none max-w-[88%] rounded-md text-center line-clamp-2 ${
+                        isAnyFullscreen && isMobileViewport
+                          ? 'mt-0.5 px-2 py-0.5'
+                          : 'mt-1 px-2.5 py-0.5'
+                      }`}
                     >
                       {activeCue.translation}
                     </div>
@@ -9445,10 +9608,26 @@ export const WatchLearnSection: React.FC = () => {
               }}
               onClose={closeActiveLookup}
               portalTarget={isAnyFullscreen ? fullscreenPortalTarget : undefined}
-              containerAnchored={isPseudoFullscreen}
+              containerAnchored={isAnyFullscreen}
+              isRotated90={isRotatedLandscapeActive}
+              avoidRect={lookupAvoidRect}
+              safeInsets={
+                isAnyFullscreen
+                  ? isRotatedLandscapeActive
+                    ? { top: 10, right: 32, bottom: 10, left: 52 }
+                    : isMobileViewport
+                      ? { top: 12, right: 12, bottom: 12, left: 12 }
+                      : { top: 14, right: 16, bottom: 14, left: 16 }
+                  : undefined
+              }
               viewportBounds={
-                isRotatedLandscapeActive
-                  ? { width: viewportDims.h, height: viewportDims.w }
+                isAnyFullscreen
+                  ? isRotatedLandscapeActive
+                    ? { width: viewportDims.h, height: viewportDims.w }
+                    : {
+                        width: playerStageRef.current?.clientWidth || viewportDims.w,
+                        height: playerStageRef.current?.clientHeight || viewportDims.h,
+                      }
                   : undefined
               }
             />
@@ -9480,7 +9659,7 @@ export const WatchLearnSection: React.FC = () => {
             }}
             className={`${
               isAnyFullscreen ? 'absolute z-[65]' : 'fixed z-[10050]'
-            } w-[256px] max-w-[calc(100vw-24px)] max-h-[min(260px,45vh)] overflow-y-auto scrollbar-thin rounded-xl border shadow-xl p-3 space-y-2.5 animate-scale-in`}
+            } w-[256px] max-w-[calc(100vw-24px)] max-h-[min(320px,55vh)] overflow-y-auto scrollbar-thin rounded-xl border shadow-xl p-3 space-y-2.5 animate-scale-in`}
           >
             <div className="flex items-center justify-between gap-2">
               <span className="text-[12.5px] font-semibold">Tipografi</span>
@@ -9492,6 +9671,9 @@ export const WatchLearnSection: React.FC = () => {
                       subtitleFont: DEFAULT_WATCH_PREFS.subtitleFont,
                       subtitleFontSize: DEFAULT_WATCH_PREFS.subtitleFontSize,
                       subtitleLetterSpacing: DEFAULT_WATCH_PREFS.subtitleLetterSpacing,
+                      subtitleBgOpacity: DEFAULT_WATCH_PREFS.subtitleBgOpacity,
+                      subtitleOverlayBackground:
+                        DEFAULT_WATCH_PREFS.subtitleOverlayBackground,
                       largeText: false,
                     })
                   }
@@ -9623,6 +9805,28 @@ export const WatchLearnSection: React.FC = () => {
                 className="w-full db-range cursor-pointer"
               />
             </div>
+
+            <div className="space-y-1">
+              <div className="flex items-center justify-between gap-2 text-[11px]">
+                <span style={{ color: 'var(--text-secondary, var(--db-ink-muted, #c4c7c5))' }}>
+                  Opasitas latar
+                </span>
+                <span className="tabular-nums font-medium">
+                  {effectiveSubBgOpacity}%
+                </span>
+              </div>
+              <input
+                type="range"
+                aria-label="Opasitas latar subtitle"
+                min={0}
+                max={100}
+                step={5}
+                value={effectiveSubBgOpacity}
+                onChange={(e) => setSubtitleBgOpacity(Number(e.target.value))}
+                style={{ accentColor: 'var(--accent, #a8c7fa)' }}
+                className="w-full db-range cursor-pointer"
+              />
+            </div>
           </div>,
           fullscreenPortalTarget
         )}
@@ -9649,11 +9853,13 @@ export const WatchLearnSection: React.FC = () => {
               borderColor: 'var(--border-subtle, var(--db-border, #333537))',
               color: 'var(--text-primary, var(--db-ink, #e3e3e3))',
             }}
-            className="absolute z-[65] w-[260px] overflow-y-auto scrollbar-thin rounded-xl border shadow-2xl p-3 space-y-2.5 animate-scale-in"
+            className="absolute z-[65] w-[272px] overflow-y-auto scrollbar-thin rounded-xl border shadow-2xl p-3 space-y-2.5 animate-scale-in"
           >
             <div className="flex items-center justify-between gap-2">
               <span className="text-[12.5px] font-semibold">Pengaturan</span>
               {(prefs.subtitleBottomOffsetPx !== DEFAULT_WATCH_PREFS.subtitleBottomOffsetPx ||
+                prefs.subtitleBgOpacity !== DEFAULT_WATCH_PREFS.subtitleBgOpacity ||
+                prefs.subtitleOverlayBackground !== DEFAULT_WATCH_PREFS.subtitleOverlayBackground ||
                 prefs.subtitleMaskBlur !== DEFAULT_WATCH_PREFS.subtitleMaskBlur ||
                 prefs.subtitleMaskRect.left !== DEFAULT_WATCH_MASK_RECT.left ||
                 prefs.subtitleMaskRect.top !== DEFAULT_WATCH_MASK_RECT.top ||
@@ -9664,6 +9870,9 @@ export const WatchLearnSection: React.FC = () => {
                   onClick={() =>
                     updatePrefs({
                       subtitleBottomOffsetPx: DEFAULT_WATCH_PREFS.subtitleBottomOffsetPx,
+                      subtitleBgOpacity: DEFAULT_WATCH_PREFS.subtitleBgOpacity,
+                      subtitleOverlayBackground:
+                        DEFAULT_WATCH_PREFS.subtitleOverlayBackground,
                       subtitleMaskBlur: DEFAULT_WATCH_PREFS.subtitleMaskBlur,
                       subtitleMaskRect: DEFAULT_WATCH_MASK_RECT,
                     })
@@ -9706,9 +9915,15 @@ export const WatchLearnSection: React.FC = () => {
                   type="button"
                   role="switch"
                   aria-checked={item.checked}
-                  onClick={() =>
-                    updatePrefs({ [item.key]: !item.checked } as Partial<WatchLearnPrefs>)
-                  }
+                  onClick={() => {
+                    if (item.key === 'subtitleOverlayBackground') {
+                      toggleSubtitleBg(!item.checked);
+                    } else {
+                      updatePrefs({
+                        [item.key]: !item.checked,
+                      } as Partial<WatchLearnPrefs>);
+                    }
+                  }}
                   className="w-full flex items-center justify-between gap-2 py-0.5 text-xs cursor-pointer"
                 >
                   <span style={{ color: 'var(--text-secondary, #c4c7c5)' }}>
@@ -9735,6 +9950,28 @@ export const WatchLearnSection: React.FC = () => {
                   </span>
                 </button>
               ))}
+            </div>
+
+            <div className="space-y-1">
+              <div className="flex items-center justify-between gap-2 text-[11px]">
+                <span style={{ color: 'var(--text-secondary, #c4c7c5)' }}>
+                  Opasitas latar subtitle
+                </span>
+                <span className="tabular-nums font-medium">
+                  {effectiveSubBgOpacity}%
+                </span>
+              </div>
+              <input
+                type="range"
+                aria-label="Opasitas latar subtitle"
+                min={0}
+                max={100}
+                step={5}
+                value={effectiveSubBgOpacity}
+                onChange={(e) => setSubtitleBgOpacity(Number(e.target.value))}
+                style={{ accentColor: 'var(--accent, #a8c7fa)' }}
+                className="w-full db-range cursor-pointer"
+              />
             </div>
 
             <div
@@ -9764,6 +10001,121 @@ export const WatchLearnSection: React.FC = () => {
                 style={{ accentColor: 'var(--accent, #a8c7fa)' }}
                 className="w-full db-range cursor-pointer"
               />
+            </div>
+
+            <div
+              style={{ borderColor: 'var(--border-subtle, #333537)' }}
+              className="border-t pt-2 space-y-2"
+            >
+              <div className="text-[11px] font-semibold">Popup Kamus</div>
+              <div className="space-y-1">
+                <span
+                  className="block text-[11px]"
+                  style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+                >
+                  Posisi popup kamus
+                </span>
+                <div className="grid grid-cols-3 gap-1">
+                  {(
+                    [
+                      { id: 'auto', label: 'Auto Track' },
+                      { id: 'top-left', label: 'Kiri Atas' },
+                      { id: 'top-right', label: 'Kanan Atas' },
+                      { id: 'bottom-left', label: 'Kiri Bawah' },
+                      { id: 'bottom-right', label: 'Kanan Bawah' },
+                      { id: 'custom', label: 'Bebas' },
+                    ] as Array<{ id: DictPopupPositionMode; label: string }>
+                  ).map((opt) => {
+                    const active = dictPrefs.popup.positionMode === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() =>
+                          handleUpdateDictPrefs({
+                            ...dictPrefs,
+                            popup: { ...dictPrefs.popup, positionMode: opt.id },
+                          })
+                        }
+                        style={{
+                          backgroundColor: active
+                            ? 'var(--accent-soft, rgba(168, 199, 250, 0.14))'
+                            : 'transparent',
+                          borderColor: active
+                            ? 'var(--accent, #a8c7fa)'
+                            : 'var(--border-subtle, #333537)',
+                          color: active
+                            ? 'var(--accent, #a8c7fa)'
+                            : 'var(--text-primary, #e3e3e3)',
+                        }}
+                        className="px-1.5 py-1 rounded-lg border text-[10.5px] font-medium text-center leading-tight cursor-pointer transition"
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <div className="flex items-center justify-between gap-2 text-[11px]">
+                  <span style={{ color: 'var(--text-secondary, #c4c7c5)' }}>
+                    Lebar popup
+                  </span>
+                  <span className="tabular-nums font-medium">
+                    {dictPrefs.popup.widthPx}px
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  aria-label="Lebar popup kamus"
+                  min={240}
+                  max={760}
+                  step={10}
+                  value={dictPrefs.popup.widthPx}
+                  onChange={(e) =>
+                    handleUpdateDictPrefs({
+                      ...dictPrefs,
+                      popup: {
+                        ...dictPrefs.popup,
+                        widthPx: Number(e.target.value),
+                      },
+                    })
+                  }
+                  style={{ accentColor: 'var(--accent, #a8c7fa)' }}
+                  className="w-full db-range cursor-pointer"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <div className="flex items-center justify-between gap-2 text-[11px]">
+                  <span style={{ color: 'var(--text-secondary, #c4c7c5)' }}>
+                    Tinggi maksimum
+                  </span>
+                  <span className="tabular-nums font-medium">
+                    {dictPrefs.popup.heightPx}px
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  aria-label="Tinggi maksimum popup kamus"
+                  min={160}
+                  max={800}
+                  step={10}
+                  value={dictPrefs.popup.heightPx}
+                  onChange={(e) =>
+                    handleUpdateDictPrefs({
+                      ...dictPrefs,
+                      popup: {
+                        ...dictPrefs.popup,
+                        heightPx: Number(e.target.value),
+                      },
+                    })
+                  }
+                  style={{ accentColor: 'var(--accent, #a8c7fa)' }}
+                  className="w-full db-range cursor-pointer"
+                />
+              </div>
             </div>
 
             <div

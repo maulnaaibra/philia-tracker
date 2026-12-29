@@ -105,6 +105,7 @@ export interface WatchLearnPrefs {
   subtitleLetterSpacing: number;
   subtitleOverlayOnVideo: boolean;
   subtitleOverlayBackground: boolean;
+  subtitleBgOpacity: number;
   subtitleBottomOffsetPx: number;
   subtitleShadow: WatchSubtitleShadowId;
   subtitleOutlineWidth: number;
@@ -145,6 +146,7 @@ export const DEFAULT_WATCH_PREFS: WatchLearnPrefs = {
   subtitleLetterSpacing: 0,
   subtitleOverlayOnVideo: false,
   subtitleOverlayBackground: true,
+  subtitleBgOpacity: 75,
   subtitleBottomOffsetPx: 68,
   subtitleShadow: 'soft',
   subtitleOutlineWidth: 0,
@@ -196,6 +198,19 @@ export function loadWatchPrefs(): WatchLearnPrefs {
     const subtitleOutlineWidth = Number.isFinite(rawOutline)
       ? Math.round(Math.min(4, Math.max(0, rawOutline)) * 2) / 2
       : DEFAULT_WATCH_PREFS.subtitleOutlineWidth;
+    const subtitleOverlayBackground =
+      typeof parsed.subtitleOverlayBackground === 'boolean'
+        ? parsed.subtitleOverlayBackground
+        : true;
+    const rawBgOpacity =
+      parsed.subtitleBgOpacity !== undefined
+        ? Number(parsed.subtitleBgOpacity)
+        : subtitleOverlayBackground
+          ? DEFAULT_WATCH_PREFS.subtitleBgOpacity
+          : 0;
+    const subtitleBgOpacity = Number.isFinite(rawBgOpacity)
+      ? Math.round(Math.min(100, Math.max(0, rawBgOpacity)) / 5) * 5
+      : DEFAULT_WATCH_PREFS.subtitleBgOpacity;
     const rawBlur = Number(parsed.subtitleMaskBlur);
     const subtitleMaskBlur = Number.isFinite(rawBlur)
       ? Math.round(Math.min(32, Math.max(4, rawBlur)))
@@ -255,10 +270,8 @@ export function loadWatchPrefs(): WatchLearnPrefs {
       subtitleFontSize,
       subtitleLetterSpacing,
       subtitleOverlayOnVideo: Boolean(parsed.subtitleOverlayOnVideo),
-      subtitleOverlayBackground:
-        typeof parsed.subtitleOverlayBackground === 'boolean'
-          ? parsed.subtitleOverlayBackground
-          : true,
+      subtitleOverlayBackground,
+      subtitleBgOpacity,
       subtitleBottomOffsetPx:
         typeof parsed.subtitleBottomOffsetPx === 'number' &&
         Number.isFinite(parsed.subtitleBottomOffsetPx)

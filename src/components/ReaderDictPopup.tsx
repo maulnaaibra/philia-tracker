@@ -146,6 +146,9 @@ interface ReaderDictPopupProps {
   viewportBounds?: { width: number; height: number };
   portalTarget?: HTMLElement | null;
   containerAnchored?: boolean;
+  isRotated90?: boolean;
+  avoidRect?: { top: number; bottom: number; left: number; right: number } | null;
+  safeInsets?: { top: number; right: number; bottom: number; left: number };
 }
 
 const STATUS_ACTIONS: Array<{
@@ -665,6 +668,9 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
   viewportBounds,
   portalTarget,
   containerAnchored = false,
+  isRotated90 = false,
+  avoidRect = null,
+  safeInsets,
 }) => {
   const instanceId = useId();
   const [isActiveSingleton, setIsActiveSingleton] = useState(true);
@@ -1176,43 +1182,51 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
   } = resolveDictPopupDimensions(popupPrefs, vw, vh, resizeDims);
 
   const minTop = isMobile ? EDGE : 72;
+  const safeTop = safeInsets?.top ?? (containerAnchored ? 10 : minTop);
+  const safeRight = safeInsets?.right ?? EDGE;
+  const safeBottom = safeInsets?.bottom ?? EDGE;
+  const safeLeft = safeInsets?.left ?? EDGE;
 
-  let computedTop = minTop;
-  let computedLeft = EDGE;
-  let finalWidth = popWidth;
+  let computedTop = safeTop;
+  let computedLeft = safeLeft;
+  let finalWidth = Math.max(
+    isMobile ? 220 : 240,
+    Math.min(popWidth, vw - safeLeft - safeRight)
+  );
   let finalMaxHeight = popMaxHeight;
 
-  const placementKey = `${effectiveLookupKey}|${popupPrefs.positionMode}|${popupPrefs.widthPx}|${popupPrefs.heightPx}|${popupPrefs.scalePercent}|${popupPrefs.customLeftPct}|${popupPrefs.customTopPct}|${writingMode}|${isPreview ? 1 : 0}|${vw}x${vh}`;
+  const avoidKey = avoidRect
+    ? `${Math.round(avoidRect.top)},${Math.round(avoidRect.bottom)}`
+    : '';
+  const placementKey = `${effectiveLookupKey}|${popupPrefs.positionMode}|${popupPrefs.widthPx}|${popupPrefs.heightPx}|${popupPrefs.scalePercent}|${popupPrefs.customLeftPct}|${popupPrefs.customTopPct}|${writingMode}|${isPreview ? 1 : 0}|${containerAnchored ? 1 : 0}|${avoidKey}|${vw}x${vh}|${safeTop},${safeRight},${safeBottom},${safeLeft}`;
 
   if (dragPos) {
     computedLeft = dragPos.left;
     computedTop = dragPos.top;
   } else if (popupPrefs.positionMode === 'top-left') {
-    computedLeft = EDGE;
-    computedTop = minTop;
+    computedLeft = safeLeft;
+    computedTop = safeTop;
   } else if (popupPrefs.positionMode === 'top-right') {
-    computedLeft = vw - popWidth - EDGE;
-    computedTop = minTop;
+    computedLeft = vw - finalWidth - safeRight;
+    computedTop = safeTop;
   } else if (popupPrefs.positionMode === 'bottom-left') {
-    computedLeft = EDGE;
-    computedTop = vh - popMaxHeight - EDGE;
+    computedLeft = safeLeft;
+    computedTop = Math.max(safeTop, vh - popMaxHeight - safeBottom);
   } else if (popupPrefs.positionMode === 'bottom-right') {
-    computedLeft = vw - popWidth - EDGE;
-    computedTop = vh - popMaxHeight - EDGE;
+    computedLeft = vw - finalWidth - safeRight;
+    computedTop = Math.max(safeTop, vh - popMaxHeight - safeBottom);
   } else if (popupPrefs.positionMode === 'custom') {
-    // Mode "Bebas" hanya memilih salah satu dari 4 pojok, bukan posisi
-    // ngambang di tengah layar.
-    const snapRight = popupPrefs.customLeftPct > 50;
-    const snapBottom = popupPrefs.customTopPct > 50;
-    computedLeft = snapRight ? vw - popWidth - EDGE : EDGE;
-    computedTop = snapBottom
-      ? Math.max(minTop, vh - popMaxHeight - EDGE)
-      : minTop;
+    const availX = Math.max(0, vw - finalWidth - safeLeft - safeRight);
+    const availY = Math.max(0, vh - popMaxHeight - safeTop - safeBottom);
+    const pctX = Math.max(0, Math.min(100, popupPrefs.customLeftPct));
+    const pctY = Math.max(0, Math.min(100, popupPrefs.customTopPct));
+    computedLeft = Math.round(safeLeft + (pctX / 100) * availX);
+    computedTop = Math.round(safeTop + (pctY / 100) * availY);
   } else if (isPreview) {
     computedLeft = isMobile
-      ? Math.round((vw - popWidth) / 2)
-      : Math.max(EDGE, vw - 416 - popWidth);
-    computedTop = isMobile ? EDGE : 76;
+      ? Math.round((vw - finalWidth) / 2)
+      : Math.max(safeLeft, vw - 416 - finalWidth);
+    computedTop = isMobile ? safeTop : 76;
   } else if (
     !resizeDims &&
     lockedPlacementRef.current &&
@@ -1223,18 +1237,73 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
     computedLeft = lockedPlacementRef.current.left;
     finalWidth = lockedPlacementRef.current.width;
     finalMaxHeight = lockedPlacementRef.current.maxHeight;
+  } else if (avoidRect) {
+    // Avoid covering the active subtitle box (e.g. Video Immersion normal & fullscreen).
+    const GAP = 10;
+    const spaceAbove = avoidRect.top - safeTop - GAP;
+    const spaceBelow = vh - safeBottom - avoidRect.bottom - GAP;
+    const anchorMidX = lookup.anchorRect.left + lookup.anchorRect.width / 2;
+
+    if (spaceAbove >= spaceBelow || avoidRect.top >= vh * 0.42) {
+      if (spaceAbove >= 110) {
+        computedTop = safeTop;
+        finalMaxHeight = Math.max(
+          110,
+          Math.min(popMaxHeight, Math.floor(spaceAbove))
+        );
+        computedLeft = Math.max(
+          safeLeft,
+          Math.min(vw - finalWidth - safeRight, Math.round(anchorMidX - finalWidth / 2))
+        );
+      } else if (spaceBelow >= 130) {
+        computedTop = avoidRect.bottom + GAP;
+        finalMaxHeight = Math.min(popMaxHeight, Math.floor(spaceBelow));
+        computedLeft = Math.max(
+          safeLeft,
+          Math.min(vw - finalWidth - safeRight, Math.round(anchorMidX - finalWidth / 2))
+        );
+      } else {
+        computedTop = safeTop;
+        finalMaxHeight = Math.max(
+          100,
+          Math.min(popMaxHeight, Math.floor(Math.max(spaceAbove, vh * 0.45)))
+        );
+        computedLeft =
+          anchorMidX > vw / 2 ? safeLeft : vw - finalWidth - safeRight;
+      }
+    } else {
+      computedTop = avoidRect.bottom + GAP;
+      finalMaxHeight = Math.max(
+        110,
+        Math.min(popMaxHeight, Math.floor(spaceBelow))
+      );
+      computedLeft = Math.max(
+        safeLeft,
+        Math.min(vw - finalWidth - safeRight, Math.round(anchorMidX - finalWidth / 2))
+      );
+    }
+
+    if (!resizeDims) {
+      lockedPlacementRef.current = {
+        key: placementKey,
+        top: computedTop,
+        left: computedLeft,
+        width: finalWidth,
+        maxHeight: finalMaxHeight,
+      };
+    }
   } else {
     // Hachidori-style Auto Track: Smart Flip & Clamp so active kanji is NEVER covered
     const OFFSET = 12;
-    let safeRight = vw - EDGE;
+    let safeRightLimit = vw - safeRight;
     if (!isMobile && typeof document !== 'undefined') {
       const settingsPanel = document.querySelector<HTMLElement>(
         '[data-reader-settings-panel="true"]'
       );
       if (settingsPanel) {
         const sr = settingsPanel.getBoundingClientRect();
-        if (sr.width > 0 && sr.left > popWidth + 32) {
-          safeRight = Math.min(safeRight, sr.left - 12);
+        if (sr.width > 0 && sr.left > finalWidth + 32) {
+          safeRightLimit = Math.min(safeRightLimit, sr.left - 12);
         }
       }
     }
@@ -1243,49 +1312,49 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
 
     if (writingMode === 'vertical') {
       const anchorRight = lookup.anchorRect.left + lookup.anchorRect.width;
-      const spaceLeft = lookup.anchorRect.left - OFFSET - EDGE;
-      const spaceRight = safeRight - anchorRight - OFFSET;
-      if (spaceLeft >= popWidth || spaceLeft >= spaceRight) {
-        if (spaceLeft < popWidth) {
+      const spaceLeft = lookup.anchorRect.left - OFFSET - safeLeft;
+      const spaceRight = safeRightLimit - anchorRight - OFFSET;
+      if (spaceLeft >= finalWidth || spaceLeft >= spaceRight) {
+        if (spaceLeft < finalWidth) {
           finalWidth = Math.max(240, Math.floor(spaceLeft));
         }
-        computedLeft = Math.max(EDGE, lookup.anchorRect.left - finalWidth - OFFSET);
+        computedLeft = Math.max(safeLeft, lookup.anchorRect.left - finalWidth - OFFSET);
       } else {
-        if (spaceRight < popWidth) {
+        if (spaceRight < finalWidth) {
           finalWidth = Math.max(240, Math.floor(spaceRight));
         }
         computedLeft = Math.min(
-          Math.max(EDGE, safeRight - finalWidth),
+          Math.max(safeLeft, safeRightLimit - finalWidth),
           anchorRight + OFFSET
         );
       }
       const centerY = (lookup.anchorRect.top + lookup.anchorRect.bottom) / 2;
       computedTop = Math.max(
-        minTop,
-        Math.min(vh - actualH - EDGE, Math.round(centerY - actualH / 2))
+        safeTop,
+        Math.min(vh - actualH - safeBottom, Math.round(centerY - actualH / 2))
       );
     } else {
-      const spaceBelow = vh - lookup.anchorRect.bottom - OFFSET - EDGE;
-      const spaceAbove = lookup.anchorRect.top - minTop - OFFSET;
+      const spaceBelow = vh - lookup.anchorRect.bottom - OFFSET - safeBottom;
+      const spaceAbove = lookup.anchorRect.top - safeTop - OFFSET;
 
       if (spaceBelow >= actualH) {
         computedTop = lookup.anchorRect.bottom + OFFSET;
       } else if (spaceAbove >= actualH) {
-        computedTop = Math.max(minTop, lookup.anchorRect.top - actualH - OFFSET);
+        computedTop = Math.max(safeTop, lookup.anchorRect.top - actualH - OFFSET);
       } else if (spaceBelow >= spaceAbove) {
         finalMaxHeight = Math.max(180, Math.floor(spaceBelow));
         computedTop = lookup.anchorRect.bottom + OFFSET;
       } else {
         finalMaxHeight = Math.max(180, Math.floor(spaceAbove));
         computedTop = Math.max(
-          minTop,
+          safeTop,
           lookup.anchorRect.top - finalMaxHeight - OFFSET
         );
       }
 
-      const maxSafeLeft = Math.max(EDGE, safeRight - finalWidth);
+      const maxSafeLeft = Math.max(safeLeft, safeRightLimit - finalWidth);
       computedLeft = Math.max(
-        EDGE,
+        safeLeft,
         Math.min(
           maxSafeLeft,
           Math.round(
@@ -1308,12 +1377,31 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
 
   // Universal final viewport safety clamp so header AND footer NEVER clip past screen edges
   const minClampW = isMobile ? 220 : 240;
-  finalWidth = Math.max(minClampW, Math.min(finalWidth, vw - EDGE * 2));
-  computedLeft = Math.max(EDGE, Math.min(vw - finalWidth - EDGE, computedLeft));
-  computedTop = Math.max(EDGE, Math.min(vh - 160 - EDGE, computedTop));
+  finalWidth = Math.max(minClampW, Math.min(finalWidth, vw - safeLeft - safeRight));
+  computedLeft = Math.max(
+    safeLeft,
+    Math.min(vw - finalWidth - safeRight, computedLeft)
+  );
+  computedTop = Math.max(
+    safeTop,
+    Math.min(Math.max(safeTop, vh - 120 - safeBottom), computedTop)
+  );
+  const availHeightToBottom = Math.max(100, vh - computedTop - safeBottom);
+  finalMaxHeight = Math.min(finalMaxHeight, availHeightToBottom);
+  if (
+    avoidRect &&
+    popupPrefs.positionMode === 'auto' &&
+    !dragPos &&
+    computedTop < avoidRect.top
+  ) {
+    finalMaxHeight = Math.min(
+      finalMaxHeight,
+      Math.max(100, Math.floor(avoidRect.top - computedTop - 10))
+    );
+  }
   finalMaxHeight = Math.max(
-    140,
-    Math.min(finalMaxHeight, vh - computedTop - EDGE)
+    Math.min(140, availHeightToBottom),
+    finalMaxHeight
   );
 
   const top = computedTop;
@@ -1332,12 +1420,20 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
     let latestTop = startTop;
 
     const onMove = (ev: PointerEvent) => {
-      const dx = ev.clientX - startX;
-      const dy = ev.clientY - startY;
+      const rawDx = ev.clientX - startX;
+      const rawDy = ev.clientY - startY;
+      const dx = isRotated90 ? rawDy : rawDx;
+      const dy = isRotated90 ? -rawDx : rawDy;
       if (!moved && Math.abs(dx) < 3 && Math.abs(dy) < 3) return;
       moved = true;
-      latestLeft = Math.max(8, Math.min(vw - popWidth - 8, startLeft + dx));
-      latestTop = Math.max(8, Math.min(vh - 72, startTop + dy));
+      latestLeft = Math.max(
+        safeLeft,
+        Math.min(Math.max(safeLeft, vw - finalWidth - safeRight), startLeft + dx)
+      );
+      latestTop = Math.max(
+        safeTop,
+        Math.min(Math.max(safeTop, vh - 64 - safeBottom), startTop + dy)
+      );
       setDragPos({ left: latestLeft, top: latestTop });
     };
 
@@ -1353,18 +1449,33 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
     const onUp = () => {
       cleanup();
       if (moved) {
-        // Snap ke pojok terdekat (4 pojok) supaya popup tidak ngambang di tengah.
-        const popupHeight =
-          popupRef.current?.getBoundingClientRect().height || popMaxHeight;
-        const centerX = latestLeft + popWidth / 2;
-        const centerY = latestTop + popupHeight / 2;
-        const snapRight = centerX > vw / 2;
-        const snapBottom = centerY > vh / 2;
+        const popupH = popupRef.current?.offsetHeight || finalMaxHeight;
+        const clampedH = Math.min(finalMaxHeight, popupH);
+        const availX = Math.max(1, vw - finalWidth - safeLeft - safeRight);
+        const availY = Math.max(1, vh - clampedH - safeTop - safeBottom);
+        const distLeft = latestLeft - safeLeft;
+        const distRight = vw - safeRight - (latestLeft + finalWidth);
+        const distTop = latestTop - safeTop;
+        const distBottom = vh - safeBottom - (latestTop + clampedH);
+
+        const customLeftPct =
+          distLeft <= 22
+            ? 0
+            : distRight <= 22
+              ? 100
+              : Math.max(0, Math.min(100, Math.round((distLeft / availX) * 100)));
+        const customTopPct =
+          distTop <= 22
+            ? 0
+            : distBottom <= 22
+              ? 100
+              : Math.max(0, Math.min(100, Math.round((distTop / availY) * 100)));
+
         setDragPos(null);
         persistPopupPatch({
           positionMode: 'custom',
-          customLeftPct: snapRight ? 100 : 0,
-          customTopPct: snapBottom ? 100 : 0,
+          customLeftPct,
+          customTopPct,
         });
       }
     };
@@ -1382,19 +1493,23 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
     e.stopPropagation();
     const startX = e.clientX;
     const startY = e.clientY;
-    const startW = popWidth;
-    const startH = popupRef.current?.getBoundingClientRect().height || popMaxHeight;
+    const startW = finalWidth;
+    const startH = popupRef.current?.offsetHeight || finalMaxHeight;
     let latestW = Math.round(startW);
     let latestH = Math.round(startH);
 
     const onMove = (ev: PointerEvent) => {
+      const rawDx = ev.clientX - startX;
+      const rawDy = ev.clientY - startY;
+      const dx = isRotated90 ? rawDy : rawDx;
+      const dy = isRotated90 ? -rawDx : rawDy;
       latestW = Math.max(
-        260,
-        Math.min(Math.min(760, vw - 16), Math.round(startW + (ev.clientX - startX)))
+        240,
+        Math.min(Math.min(760, vw - safeLeft - safeRight), Math.round(startW + dx))
       );
       latestH = Math.max(
-        180,
-        Math.min(Math.min(800, vh - 40), Math.round(startH + (ev.clientY - startY)))
+        140,
+        Math.min(Math.min(800, vh - safeTop - safeBottom), Math.round(startH + dy))
       );
       setResizeDims({ width: latestW, height: latestH });
     };
@@ -1458,20 +1573,10 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
       onClick={(e) => e.stopPropagation()}
       onWheel={(e) => e.stopPropagation()}
       style={{
-        ...(containerAnchored
-          ? {
-              top: 12,
-              left: '50%',
-              transform: 'translateX(-50%)',
-              width: 'min(440px, calc(100% - 32px))',
-              maxHeight: 'calc(100% - 130px)',
-            }
-          : {
-              top,
-              left,
-              width: finalWidth,
-              maxHeight: finalMaxHeight,
-            }),
+        top,
+        left,
+        width: finalWidth,
+        maxHeight: finalMaxHeight,
         // Skala kotak mengatur padding/dimensi; ukuran teks murni dari textScalePercent & wordScalePercent.
         ['--pd-fs' as string]: popupPrefs.textScalePercent / 100,
         ['--pd-scale' as string]: paddingScale,
