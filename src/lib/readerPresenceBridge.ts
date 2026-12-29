@@ -59,12 +59,28 @@ export type DiscordCompanionStatus =
   | 'blocked'
   | 'error';
 
+export interface DiscordRpcActiveSource {
+  source: string;
+  slot: string;
+  label: string;
+  title: string | null;
+  pid: number | null;
+  clientId: string | null;
+  active: boolean;
+  paused?: boolean;
+  updatedAt?: number | null;
+}
+
 export interface DiscordPresenceRuntimeState {
   prefs: DiscordPresencePrefs;
   status: DiscordCompanionStatus;
   port: number | null;
   kind: string | null;
   version: string | null;
+  pid: number | null;
+  activeClientId: string | null;
+  exclusiveLock: string | null;
+  activeSources: DiscordRpcActiveSource[];
   paired: boolean | null;
   lastSyncedAt: string | null;
   lastSyncSummary: string | null;
@@ -86,6 +102,7 @@ interface CompanionHealthResponse {
   version?: string;
   pendingRestartVersion?: string | null;
   kind?: string;
+  pid?: number;
   bridge?: string;
   port?: number;
   voicePriority?: boolean;
@@ -97,7 +114,33 @@ interface CompanionHealthResponse {
   rpcConfigUpdatedAt?: number;
   rpc_config_updated_at?: number;
   activeSource?: DiscordPresenceSource | null;
+  activeOrigin?: string | null;
   activeLabel?: string | null;
+  exclusiveLock?: string | null;
+  active_sources?: Array<{
+    source?: string;
+    slot?: string;
+    label?: string;
+    title?: string | null;
+    pid?: number | null;
+    clientId?: string | null;
+    client_id?: string | null;
+    active?: boolean;
+    paused?: boolean;
+    updatedAt?: number | null;
+  }>;
+  activeSources?: Array<{
+    source?: string;
+    slot?: string;
+    label?: string;
+    title?: string | null;
+    pid?: number | null;
+    clientId?: string | null;
+    client_id?: string | null;
+    active?: boolean;
+    paused?: boolean;
+    updatedAt?: number | null;
+  }>;
   paired?: boolean;
   hasSyncToken?: boolean;
   accountLabel?: string | null;
@@ -110,12 +153,16 @@ interface CompanionHealthResponse {
   discordConnected?: boolean;
   discord?: {
     state?: string;
+    activeClientId?: string | null;
     lastError?: string | null;
   };
   presence?: {
     active?: boolean;
     activeSource?: DiscordPresenceSource | null;
+    activeOrigin?: string | null;
     activeLabel?: string | null;
+    targetClientId?: string | null;
+    paused?: boolean;
     voicePriority?: boolean;
     imageMode?: DiscordRpcImageMode;
     title?: string | null;
@@ -247,6 +294,10 @@ let runtimeState: DiscordPresenceRuntimeState = {
   port: null,
   kind: null,
   version: null,
+  pid: null,
+  activeClientId: null,
+  exclusiveLock: null,
+  activeSources: [],
   paired: null,
   lastSyncedAt: null,
   lastSyncSummary: null,
@@ -708,6 +759,10 @@ export async function probeDiscordCompanion(
       port: null,
       kind: null,
       version: null,
+      pid: null,
+      activeClientId: null,
+      exclusiveLock: null,
+      activeSources: [],
       viaExtension: false,
       lastError: null,
       checkedAt: Date.now(),
@@ -746,6 +801,10 @@ export async function probeDiscordCompanion(
           port: found.port,
           kind: found.health.kind || 'companion',
           version: found.health.version || null,
+          pid: typeof found.health.pid === 'number' ? found.health.pid : null,
+          activeClientId: found.health.discord?.activeClientId ?? null,
+          exclusiveLock: found.health.exclusiveLock ?? null,
+          activeSources: extractActiveSources(found.health),
           paired: hasPairedFlag
             ? Boolean(found.health.paired ?? found.health.hasSyncToken)
             : null,
@@ -779,6 +838,10 @@ export async function probeDiscordCompanion(
             port: extFound.port,
             kind: extFound.health.kind || 'companion',
             version: extFound.health.version || null,
+            pid: typeof extFound.health.pid === 'number' ? extFound.health.pid : null,
+            activeClientId: extFound.health.discord?.activeClientId ?? null,
+            exclusiveLock: extFound.health.exclusiveLock ?? null,
+            activeSources: extractActiveSources(extFound.health),
             paired: hasPairedFlag
               ? Boolean(extFound.health.paired ?? extFound.health.hasSyncToken)
               : null,
@@ -800,6 +863,10 @@ export async function probeDiscordCompanion(
         port: null,
         kind: null,
         version: null,
+        pid: null,
+        activeClientId: null,
+        exclusiveLock: null,
+        activeSources: [],
         paired: null,
         lastSyncedAt: null,
         lastSyncSummary: null,
@@ -862,6 +929,10 @@ export async function probeLocalAnkiAddonStatus(): Promise<LocalAnkiAddonStatus>
       port: found.port,
       kind: found.health.kind || 'companion',
       version: found.health.version || null,
+      pid: typeof found.health.pid === 'number' ? found.health.pid : null,
+      activeClientId: found.health.discord?.activeClientId ?? null,
+      exclusiveLock: found.health.exclusiveLock ?? null,
+      activeSources: extractActiveSources(found.health),
       paired:
         typeof found.health.paired === 'boolean' ||
         typeof found.health.hasSyncToken === 'boolean'
@@ -1221,11 +1292,52 @@ function syncPrefsFromBridgeHealth(health: CompanionHealthResponse): void {
   }
 }
 
+function extractActiveSources(
+  health: CompanionHealthResponse
+): DiscordRpcActiveSource[] {
+  const rawList = health.active_sources ?? health.activeSources;
+  const fallbackPid = typeof health.pid === 'number' ? health.pid : null;
+  if (Array.isArray(rawList)) {
+    return rawList.map((item) => ({
+      source: String(item.source || item.slot || 'unknown'),
+      slot: String(item.slot || item.source || 'unknown'),
+      label: String(item.label || item.source || 'Philia Tracker'),
+      title: item.title ?? null,
+      pid: typeof item.pid === 'number' ? item.pid : fallbackPid,
+      clientId: item.clientId ?? item.client_id ?? null,
+      active: Boolean(item.active),
+      paused: Boolean(item.paused),
+      updatedAt: typeof item.updatedAt === 'number' ? item.updatedAt : null,
+    }));
+  }
+  const pres = health.presence;
+  if (pres?.active) {
+    return [
+      {
+        source: String(pres.activeOrigin || health.activeOrigin || pres.activeSource || 'philia'),
+        slot: String(pres.activeSource || health.activeSource || 'tracker'),
+        label: String(pres.activeLabel || health.activeLabel || 'Philia Tracker'),
+        title: pres.title ?? pres.details ?? null,
+        pid: fallbackPid,
+        clientId: pres.targetClientId ?? health.discord?.activeClientId ?? null,
+        active: true,
+        paused: Boolean(pres.paused),
+        updatedAt: null,
+      },
+    ];
+  }
+  return [];
+}
+
 function applyHealthToState(health: CompanionHealthResponse): void {
   syncPrefsFromBridgeHealth(health);
   const pres = health.presence;
   emitState({
     status: mapHealthToStatus(health),
+    pid: typeof health.pid === 'number' ? health.pid : null,
+    activeClientId: health.discord?.activeClientId ?? null,
+    exclusiveLock: health.exclusiveLock ?? null,
+    activeSources: extractActiveSources(health),
     lastError: health.discord?.lastError || null,
     checkedAt: Date.now(),
     activeSource: (health.activeSource ?? pres?.activeSource ?? null) as DiscordPresenceSource | null,

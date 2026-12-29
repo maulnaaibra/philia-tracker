@@ -3,6 +3,6 @@
   "name": "Philia Tracker",
   "mod": 1798479000,
   "min_point_version": 231000,
-  "human_version": "1.3.7",
-  "changelog": "Paksa exclusive RPC lock (Philia Reader & Video Immersion langsung clear slot external-youtube) serta tambahkan logging sumber activity di console & /status."
+  "human_version": "1.3.8",
+  "changelog": "Tambahkan single-instance PID/lockfile dengan graceful handover (/v1/shutdown) dan tampilkan daftar active_sources (PID & Client ID) di /status dan halaman Devices."
 }

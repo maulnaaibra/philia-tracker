@@ -1,6 +1,9 @@
 import 'dotenv/config';
 import http from 'node:http';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { WebSocketServer } from 'ws';
 import { Client } from '@xhayper/discord-rpc';
 
@@ -107,7 +110,114 @@ function isModeLogoUrl(url) {
 }
 
 const PROTOCOL_VERSION = 1;
-const COMPANION_VERSION = '1.0.9';
+const COMPANION_VERSION = '1.0.10';
+const LOCK_FILE_PATH = path.join(os.tmpdir(), 'philia-discord-rpc-bridge.lock.json');
+
+function isPidAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return err?.code === 'EPERM';
+  }
+}
+
+function readLockfile() {
+  try {
+    if (!fs.existsSync(LOCK_FILE_PATH)) return null;
+    const parsed = JSON.parse(fs.readFileSync(LOCK_FILE_PATH, 'utf8'));
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeLockfile(port) {
+  const payload = {
+    pid: process.pid,
+    kind: 'node-bridge',
+    port: Number(port),
+    version: COMPANION_VERSION,
+    startedAt: Math.floor(Date.now() / 1000),
+  };
+  const tmpPath = `${LOCK_FILE_PATH}.${process.pid}.tmp`;
+  try {
+    fs.writeFileSync(tmpPath, JSON.stringify(payload), 'utf8');
+    fs.renameSync(tmpPath, LOCK_FILE_PATH);
+  } catch {
+    try {
+      if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+    } catch {
+      // ignore cleanup errors
+    }
+  }
+}
+
+function releaseLockfile() {
+  const data = readLockfile();
+  if (data && Number(data.pid) === process.pid) {
+    try {
+      fs.unlinkSync(LOCK_FILE_PATH);
+    } catch {
+      // ignore
+    }
+  }
+}
+
+function isLockOwnedBySelf() {
+  const data = readLockfile();
+  if (!data) return true;
+  const ownerPid = Number(data.pid) || 0;
+  if (ownerPid <= 0 || ownerPid === process.pid) return true;
+  return !isPidAlive(ownerPid);
+}
+
+async function requestGracefulShutdown(port) {
+  if (!CANDIDATE_PORTS.includes(Number(port))) return false;
+  try {
+    const res = await fetch(`http://${BRIDGE_HOST}:${port}/v1/shutdown`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        reason: 'single-instance-takeover',
+        newPid: process.pid,
+        newKind: 'node-bridge',
+      }),
+      signal: AbortSignal.timeout(1200),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+async function acquireSingleInstanceLock() {
+  const data = readLockfile();
+  if (!data) return;
+  const oldPid = Number(data.pid) || 0;
+  const oldPort = Number(data.port) || 0;
+  const oldKind = String(data.kind || '').trim().toLowerCase();
+  if (oldPid <= 0 || oldPid === process.pid || !isPidAlive(oldPid)) return;
+  if (CANDIDATE_PORTS.includes(oldPort)) {
+    await requestGracefulShutdown(oldPort);
+    const deadline = Date.now() + 1000;
+    while (Date.now() < deadline) {
+      const cur = readLockfile();
+      if (!cur || Number(cur.pid) !== oldPid || !isPidAlive(oldPid)) return;
+      await new Promise((r) => setTimeout(r, 150));
+    }
+  }
+  // Never kill Anki Desktop itself; only terminate stale standalone node-bridge daemons
+  if (oldKind === 'node-bridge' && isPidAlive(oldPid)) {
+    try {
+      process.kill(oldPid, 'SIGTERM');
+      await new Promise((r) => setTimeout(r, 350));
+    } catch {
+      // ignore
+    }
+  }
+}
 const JPOD101_PLACEHOLDER_MD5 = '7e2c2f954ef6051373ba916f000168dc';
 const JPOD101_PLACEHOLDER_SIZE = 52288;
 
@@ -442,15 +552,39 @@ function reconcileWinner(now = Date.now()) {
   );
 }
 
+function buildActiveSourcesList() {
+  purgeExpiredSlots();
+  return Array.from(presenceSlots.entries())
+    .sort(([a], [b]) => (PRIORITY_ORDER[a] ?? 99) - (PRIORITY_ORDER[b] ?? 99))
+    .map(([src, entry]) => {
+      const cid = clientIdForMode(entry.snapshot.appMode);
+      return {
+        source: ORIGIN_NAMES[src] || src,
+        slot: src,
+        label: SOURCE_LABELS[src] || 'Philia Tracker',
+        title: entry.snapshot.title || entry.snapshot.details || null,
+        pid: process.pid,
+        clientId: cid,
+        client_id: cid,
+        active: src === activeSource,
+        paused: Boolean(entry.snapshot.paused),
+        updatedAt: Math.floor(entry.updatedAt / 1000),
+      };
+    });
+}
+
 function buildHealthPayload() {
   purgeExpiredSlots();
   const activeLabel = activeSource ? (SOURCE_LABELS[activeSource] || 'Philia Tracker') : 'Idle';
+  const activeSources = buildActiveSourcesList();
   return {
     ok: true,
     app: 'philia-companion',
     protocol: PROTOCOL_VERSION,
     version: COMPANION_VERSION,
     kind: 'node-bridge',
+    pid: process.pid,
+    lockFile: LOCK_FILE_PATH,
     bridge: 'philia-reader',
     host: BRIDGE_HOST,
     port: activePort,
@@ -467,6 +601,8 @@ function buildHealthPayload() {
     activeLabel,
     exclusiveLock: getExclusiveLock(),
     detectedSources: Array.from(new Set(Array.from(presenceSlots.keys()).map((k) => ORIGIN_NAMES[k] || k))).sort(),
+    active_sources: activeSources,
+    activeSources,
     activityLog: activityLog.slice(-20),
     discordConnected: discordReady,
     discordUser: rpc?.user?.username || null,
@@ -1080,6 +1216,17 @@ const server = http.createServer(async (req, res) => {
       sendJson(req, res, 200, buildHealthPayload());
       return;
     }
+
+    if (cleanPath === '/v1/shutdown' || cleanPath === '/shutdown') {
+      const newPid = Number(payload?.newPid) || 0;
+      if (newPid === process.pid) {
+        sendJson(req, res, 200, { ok: true, stopping: false, pid: process.pid });
+        return;
+      }
+      sendJson(req, res, 200, { ok: true, stopping: true, pid: process.pid });
+      setTimeout(() => void shutdown(), 30);
+      return;
+    }
   }
 
   sendJson(req, res, 404, { ok: false, error: 'Not found' });
@@ -1135,6 +1282,11 @@ wss.on('connection', (ws) => {
 });
 
 const watchdogTimer = setInterval(() => {
+  if (!isLockOwnedBySelf()) {
+    console.log('[Philia Bridge] step-down: lockfile owned by newer bridge instance');
+    void shutdown();
+    return;
+  }
   if (purgeExpiredSlots()) {
     reconcileWinner();
   } else if (lastActivity && lastSnapshot && !discordReady && !rpcConnecting) {
@@ -1162,17 +1314,18 @@ function listenOnAvailablePort(index = 0) {
   server.listen(port, BRIDGE_HOST, () => {
     server.removeListener('error', onError);
     activePort = port;
+    writeLockfile(activePort);
     console.log(
-      `[Philia Bridge] HTTP & WS aktif di http://${BRIDGE_HOST}:${activePort}`
+      `[Philia Bridge] HTTP & WS aktif di http://${BRIDGE_HOST}:${activePort} (PID ${process.pid})`
     );
     console.log(
-      '[Philia Bridge] Endpoints: GET /v1/health | POST /v1/presence | POST /v1/presence/reset-timer | DELETE /v1/presence/:sessionId | POST /v1/presence/clear'
+      '[Philia Bridge] Endpoints: GET /v1/health | GET /status | POST /v1/presence | POST /v1/presence/reset-timer | DELETE /v1/presence/:sessionId | POST /v1/presence/clear | POST /v1/shutdown'
     );
     void connectDiscordRpc();
   });
 }
 
-listenOnAvailablePort(0);
+void acquireSingleInstanceLock().finally(() => listenOnAvailablePort(0));
 
 async function shutdown() {
   if (shuttingDown) return;
@@ -1188,6 +1341,7 @@ async function shutdown() {
   } catch {
     // ignore
   }
+  releaseLockfile();
   wss.close();
   server.close(() => process.exit(0));
   setTimeout(() => process.exit(0), 1500).unref();

@@ -12,13 +12,16 @@ from __future__ import annotations
 
 import atexit
 import base64
+import ctypes
 import hashlib
 import json
 import os
 import re
+import signal
 import socket
 import struct
 import sys
+import tempfile
 import threading
 import time
 import urllib.parse
@@ -343,7 +346,133 @@ def _resolve_cover_and_small(
 
 BIND_HOST = "127.0.0.1"
 CANDIDATE_PORTS = (8766, 8767, 8768, 8769, 8770)
+LOCK_FILE_PATH = os.path.join(tempfile.gettempdir(), "philia-discord-rpc-bridge.lock.json")
 WATCHDOG_INTERVAL_SEC = 10.0
+
+
+def _is_pid_alive(pid: int) -> bool:
+    if not isinstance(pid, int) or pid <= 0:
+        return False
+    if os.name == "nt":
+        PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+        STILL_ACTIVE = 259
+        try:
+            kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
+            handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+            if not handle:
+                return False
+            try:
+                exit_code = ctypes.c_ulong(0)
+                if kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code)):
+                    return int(exit_code.value) == STILL_ACTIVE
+                return True
+            finally:
+                kernel32.CloseHandle(handle)
+        except Exception:
+            return False
+    try:
+        os.kill(pid, 0)
+        return True
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+
+
+def _read_lockfile() -> Optional[Dict[str, Any]]:
+    try:
+        if not os.path.exists(LOCK_FILE_PATH):
+            return None
+        with open(LOCK_FILE_PATH, "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+        return data if isinstance(data, dict) else None
+    except Exception:
+        return None
+
+
+def _write_lockfile(port: int, kind: str = "anki-addon", version: str = "") -> None:
+    payload = {
+        "pid": os.getpid(),
+        "kind": kind,
+        "port": int(port),
+        "version": version or updater.get_running_version(),
+        "startedAt": int(time.time()),
+    }
+    tmp_path = f"{LOCK_FILE_PATH}.{os.getpid()}.tmp"
+    try:
+        with open(tmp_path, "w", encoding="utf-8") as fh:
+            json.dump(payload, fh)
+        os.replace(tmp_path, LOCK_FILE_PATH)
+    except Exception:
+        try:
+            if os.path.exists(tmp_path):
+                os.remove(tmp_path)
+        except OSError:
+            pass
+
+
+def _release_lockfile() -> None:
+    data = _read_lockfile()
+    if data and int(data.get("pid") or 0) == os.getpid():
+        try:
+            os.remove(LOCK_FILE_PATH)
+        except OSError:
+            pass
+
+
+def _is_lock_owned_by_self() -> bool:
+    data = _read_lockfile()
+    if not data:
+        return True
+    owner_pid = int(data.get("pid") or 0)
+    if owner_pid <= 0 or owner_pid == os.getpid():
+        return True
+    return not _is_pid_alive(owner_pid)
+
+
+def _request_graceful_shutdown(port: int, new_kind: str = "anki-addon") -> bool:
+    if port not in CANDIDATE_PORTS:
+        return False
+    body = json.dumps(
+        {"reason": "single-instance-takeover", "newPid": os.getpid(), "newKind": new_kind}
+    ).encode("utf-8")
+    try:
+        req = urllib.request.Request(
+            f"http://{BIND_HOST}:{port}/v1/shutdown",
+            data=body,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=1.2) as resp:
+            return 200 <= resp.status < 300
+    except Exception:
+        return False
+
+
+def _acquire_single_instance_lock() -> None:
+    data = _read_lockfile()
+    if not data:
+        return
+    old_pid = int(data.get("pid") or 0)
+    old_port = int(data.get("port") or 0)
+    old_kind = str(data.get("kind") or "").strip().lower()
+    if old_pid <= 0 or old_pid == os.getpid() or not _is_pid_alive(old_pid):
+        return
+    if old_port in CANDIDATE_PORTS:
+        _request_graceful_shutdown(old_port, "anki-addon")
+        deadline = time.time() + 1.0
+        while time.time() < deadline:
+            cur = _read_lockfile()
+            if not cur or int(cur.get("pid") or 0) != old_pid or not _is_pid_alive(old_pid):
+                return
+            time.sleep(0.15)
+    # Never kill Anki Desktop itself; only terminate stale standalone node-bridge daemons
+    if old_kind == "node-bridge" and _is_pid_alive(old_pid):
+        try:
+            os.kill(old_pid, signal.SIGTERM)
+            time.sleep(0.35)
+        except Exception:
+            pass
 STALE_ACTIVITY_SEC = 180.0
 MAX_BODY_BYTES = 32 * 1024
 
@@ -1011,6 +1140,36 @@ class PresenceState:
                 else None,
             }
 
+    def active_sources_list(self) -> List[Dict[str, Any]]:
+        with self._lock:
+            now = time.time()
+            self._purge_expired_unlocked(now)
+            ordered = sorted(
+                self._slots.keys(),
+                key=lambda s: PRIORITY_ORDER.get(s, 99),
+            )
+            my_pid = os.getpid()
+            out: List[Dict[str, Any]] = []
+            for src in ordered:
+                entry = self._slots[src]
+                data = entry.get("data") or {}
+                cid = _client_id_for_mode(str(data.get("appMode") or "reader"))
+                out.append(
+                    {
+                        "source": ORIGIN_NAMES.get(src, src),
+                        "slot": src,
+                        "label": SOURCE_LABELS.get(src, "Philia Tracker"),
+                        "title": data.get("title") or data.get("details"),
+                        "pid": my_pid,
+                        "clientId": cid,
+                        "client_id": cid,
+                        "active": src == self._active_source,
+                        "paused": bool(data.get("paused")),
+                        "updatedAt": int(entry.get("updatedAt") or 0),
+                    }
+                )
+            return out
+
     def health_payload(self, force_probe: bool = False) -> Dict[str, Any]:
         self._ipc.ensure_connected(force=force_probe)
         pairing = {
@@ -1032,6 +1191,7 @@ class PresenceState:
         except Exception:
             pass
         snap = self.snapshot()
+        sources = self.active_sources_list()
         return {
             "ok": True,
             "app": APP_ID,
@@ -1039,6 +1199,8 @@ class PresenceState:
             "version": updater.get_running_version(),
             "pendingRestartVersion": updater.get_pending_restart_version(),
             "kind": "anki-addon",
+            "pid": os.getpid(),
+            "lockFile": LOCK_FILE_PATH,
             "port": self.port,
             "voicePriority": self._voice_priority,
             "rpc_voice_priority": self._voice_priority,
@@ -1053,6 +1215,8 @@ class PresenceState:
             "activeLabel": snap.get("activeLabel"),
             "exclusiveLock": snap.get("exclusiveLock"),
             "detectedSources": snap.get("detectedSources", []),
+            "active_sources": sources,
+            "activeSources": sources,
             "activityLog": list(self._activity_log[-20:]),
             "paired": bool(pairing.get("paired")),
             "hasSyncToken": bool(pairing.get("hasSyncToken")),
@@ -1543,6 +1707,15 @@ def _make_handler(state: PresenceState):
                     self._send_json(500, {"ok": False, "error": str(exc)})
                 return
 
+            if path in ("/v1/shutdown", "/shutdown"):
+                new_pid = int(body.get("newPid") or 0) if isinstance(body.get("newPid"), (int, float)) else 0
+                if new_pid == os.getpid():
+                    self._send_json(200, {"ok": True, "stopping": False, "pid": os.getpid()})
+                    return
+                self._send_json(200, {"ok": True, "stopping": True, "pid": os.getpid()})
+                threading.Thread(target=stop, daemon=True).start()
+                return
+
             self._send_json(404, {"ok": False, "error": "Not found"})
 
         def do_DELETE(self) -> None:
@@ -1574,6 +1747,7 @@ class _CompanionRuntime:
     def start(self) -> bool:
         if self.server is not None:
             return True
+        _acquire_single_instance_lock()
         handler = _make_handler(self.state)
         for port in CANDIDATE_PORTS:
             try:
@@ -1587,6 +1761,7 @@ class _CompanionRuntime:
         if self.server is None:
             return False
 
+        _write_lockfile(self.state.port, "anki-addon", updater.get_running_version())
         self._stop_event.clear()
         self._server_thread = threading.Thread(
             target=self.server.serve_forever,
@@ -1605,6 +1780,13 @@ class _CompanionRuntime:
 
     def _watchdog_loop(self) -> None:
         while not self._stop_event.wait(WATCHDOG_INTERVAL_SEC):
+            if not _is_lock_owned_by_self():
+                try:
+                    print("[Philia RPC] step-down: lockfile owned by newer bridge instance", flush=True)
+                except Exception:
+                    pass
+                threading.Thread(target=stop, daemon=True).start()
+                return
             try:
                 self.state.clear_if_stale()
             except Exception:
@@ -1624,6 +1806,7 @@ class _CompanionRuntime:
                 pass
             self.server = None
         self.ipc.close()
+        _release_lockfile()
 
 
 _RUNTIME_LOCK = threading.Lock()

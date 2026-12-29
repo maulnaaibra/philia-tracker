@@ -258,6 +258,10 @@ export const AnkiAddonCard: React.FC<AnkiAddonCardProps> = ({
   const activityStyle = rpcState?.prefs.activityStyle ?? 'voice_icon';
   const isVoicePriority = activityStyle === 'voice_icon';
   const imageMode: DiscordRpcImageMode = rpcState?.prefs.imageMode ?? 'cover';
+  const activeSources = rpcState?.activeSources ?? [];
+  const bridgePid = rpcState?.pid ?? null;
+  const exclusiveLock = rpcState?.exclusiveLock ?? null;
+  const bridgePort = addonStatus.port ?? rpcState?.port ?? null;
   const isChecking = rpcState?.status === 'checking';
   const isDetected = addonStatus.detected || rpcState?.status === 'ready';
   const isPaired = addonStatus.paired;
@@ -681,6 +685,74 @@ export const AnkiAddonCard: React.FC<AnkiAddonCardProps> = ({
             })}
           </div>
         </div>
+
+        {(isDetected || activeSources.length > 0) && (
+          <div
+            className="py-3 space-y-2"
+            style={{ borderBottom: '1px solid var(--db-border)' }}
+          >
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <span
+                className="text-sm font-medium"
+                style={{ color: 'var(--db-ink)' }}
+              >
+                Sumber RPC Aktif
+              </span>
+              <span className="text-xs db-faint tabular-nums">
+                {[
+                  bridgePid ? `PID ${bridgePid}` : null,
+                  bridgePort ? `Port ${bridgePort}` : null,
+                  exclusiveLock ? `Lock: ${exclusiveLock}` : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </span>
+            </div>
+
+            {activeSources.length === 0 ? (
+              <p className="text-xs db-muted">Belum ada aktivitas RPC aktif.</p>
+            ) : (
+              <div className="space-y-1.5">
+                {activeSources.map((src) => (
+                  <div
+                    key={`${src.slot}-${src.source}`}
+                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span
+                        className="w-1.5 h-1.5 rounded-full shrink-0"
+                        style={{
+                          backgroundColor: src.active
+                            ? 'var(--db-accent)'
+                            : 'var(--db-ink-faint)',
+                        }}
+                        aria-hidden="true"
+                      />
+                      <span
+                        className="font-medium shrink-0"
+                        style={{ color: 'var(--db-ink)' }}
+                      >
+                        {src.label}
+                      </span>
+                      <span className="db-faint shrink-0">({src.source})</span>
+                      {src.title && (
+                        <span className="db-muted truncate">{src.title}</span>
+                      )}
+                    </div>
+                    <span className="db-faint tabular-nums shrink-0">
+                      {[
+                        src.pid ? `PID ${src.pid}` : null,
+                        src.clientId ? `Client ${src.clientId}` : null,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Version & Auto-Update Status */}
