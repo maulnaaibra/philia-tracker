@@ -6122,6 +6122,27 @@ export const WatchLearnSection: React.FC = () => {
                     {formatTimestamp(activeVideo.cues[0].startMs / 1000)}
                   </button>
                 </span>
+                <button
+                  ref={subTypoBtnRef}
+                  type="button"
+                  onClick={() => setSubTypoOpen((v) => !v)}
+                  aria-expanded={subTypoOpen}
+                  aria-label="Tipografi subtitle"
+                  title="Font & ukuran subtitle"
+                  className="db-icon-btn w-8 h-8 text-[13px] font-medium leading-none shrink-0"
+                  style={
+                    subTypoOpen || isSubtitleTypoModified
+                      ? {
+                          backgroundColor: subTypoOpen
+                            ? 'var(--accent-soft, rgba(168, 199, 250, 0.12))'
+                            : undefined,
+                          color: 'var(--accent, #a8c7fa)',
+                        }
+                      : undefined
+                  }
+                >
+                  Aa
+                </button>
               </div>
             ) : activeVideo &&
               !activeVideo.videoId.startsWith('local-') &&

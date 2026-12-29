@@ -474,6 +474,13 @@ function parseAppearanceObject(raw: unknown): AppearanceSettings {
     typeof parsed.darkMode === 'boolean' ? parsed.darkMode : true;
   const glassMode =
     typeof parsed.glassMode === 'boolean' ? parsed.glassMode : true;
+  const rawAccent = normalizeHexColor(parsed.customAccentColor);
+  const rawBg = normalizeHexColor(parsed.customBgColor);
+  const rawCard = normalizeHexColor(parsed.customCardColor);
+  const isLegacyDefaultNavy =
+    rawBg === '#0b121c' &&
+    rawCard === '#0f1826' &&
+    (rawAccent === '#38bdf8' || rawAccent === '');
   return {
     preset,
     customImageUrl:
@@ -505,9 +512,9 @@ function parseAppearanceObject(raw: unknown): AppearanceSettings {
       95,
       DEFAULT_APPEARANCE.themeGlassOpacity
     ),
-    customAccentColor: normalizeHexColor(parsed.customAccentColor),
-    customBgColor: normalizeHexColor(parsed.customBgColor),
-    customCardColor: normalizeHexColor(parsed.customCardColor),
+    customAccentColor: isLegacyDefaultNavy ? '' : rawAccent,
+    customBgColor: isLegacyDefaultNavy ? '' : rawBg,
+    customCardColor: isLegacyDefaultNavy ? '' : rawCard,
     customTextColor: normalizeHexColor(parsed.customTextColor),
   };
 }

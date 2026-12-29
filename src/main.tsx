@@ -22,6 +22,16 @@ if (typeof window !== 'undefined') {
     // ignore storage access errors
   }
 
+  // Hapus sisa service worker lama agar tidak menahan cache HTML/JS versi lama
+  if ('serviceWorker' in navigator) {
+    void navigator.serviceWorker
+      .getRegistrations()
+      .then((regs) => {
+        regs.forEach((r) => void r.unregister());
+      })
+      .catch(() => {});
+  }
+
   const currentSrc =
     document
       .querySelector('script[type="module"][src*="/assets/index-"]')
@@ -29,6 +39,18 @@ if (typeof window !== 'undefined') {
   const currentFile = currentSrc.split('/').pop() ?? '';
   const RELOAD_TARGET_KEY = 'philia_autoreload_target_v1';
   const NOTICE_KEY = 'philia_update_notice_v1';
+
+  // Bersihkan query ?_v=... jika bundle yang termuat sudah versi tersebut
+  try {
+    const cleanUrl = new URL(window.location.href);
+    const curVer = cleanUrl.searchParams.get('_v');
+    if (curVer && currentFile && curVer === currentFile.replace(/[^A-Za-z0-9_-]/g, '')) {
+      cleanUrl.searchParams.delete('_v');
+      window.history.replaceState(null, '', cleanUrl.toString());
+    }
+  } catch {
+    // abaikan
+  }
 
   const hasRunningLiveSession = () => {
     try {
@@ -49,8 +71,7 @@ if (typeof window !== 'undefined') {
 
   const hasOpenReader = () => {
     try {
-      if (document.querySelector('[data-novel-reader="true"]')) return true;
-      return Boolean(window.localStorage.getItem('philia_reader_open_v1'));
+      return Boolean(document.querySelector('[data-novel-reader="true"]'));
     } catch {
       return false;
     }
@@ -62,13 +83,24 @@ if (typeof window !== 'undefined') {
     } catch {
       // abaikan
     }
-    try {
-      const url = new URL(window.location.href);
-      url.searchParams.set('_v', targetFile.replace(/[^A-Za-z0-9_-]/g, ''));
-      window.location.replace(url.toString());
-    } catch {
-      window.location.reload();
+    const go = () => {
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.set('_v', targetFile.replace(/[^A-Za-z0-9_-]/g, ''));
+        window.location.replace(url.toString());
+      } catch {
+        window.location.reload();
+      }
+    };
+    if ('caches' in window && window.caches?.keys) {
+      void window.caches
+        .keys()
+        .then((keys) => Promise.all(keys.map((k) => window.caches.delete(k))))
+        .catch(() => {})
+        .finally(go);
+      return;
     }
+    go();
   };
 
   const showUpdateToast = (targetFile: string) => {
@@ -82,12 +114,13 @@ if (typeof window !== 'undefined') {
             alignItems: 'center',
             gap: '10px',
             padding: '10px 14px',
-            borderRadius: '12px',
-            background: '#0f172a',
-            color: '#fff',
-            fontSize: '12px',
-            fontWeight: 700,
-            boxShadow: '0 10px 30px rgba(0,0,0,0.35)',
+            borderRadius: '9999px',
+            background: '#1e1f20',
+            border: '1px solid #333537',
+            color: '#e3e3e3',
+            fontSize: '12.5px',
+            fontWeight: 500,
+            boxShadow: '0 10px 30px rgba(0,0,0,0.42)',
             opacity: t.visible ? 1 : 0,
             transition: 'opacity .2s ease',
           }}
@@ -100,13 +133,14 @@ if (typeof window !== 'undefined') {
               reloadWithCacheBust(targetFile);
             }}
             style={{
-              padding: '4px 10px',
-              borderRadius: '8px',
-              background: '#e11d48',
-              color: '#fff',
-              fontWeight: 800,
-              fontSize: '11px',
+              padding: '5px 12px',
+              borderRadius: '9999px',
+              background: '#a8c7fa',
+              color: '#062e6f',
+              fontWeight: 500,
+              fontSize: '12px',
               cursor: 'pointer',
+              border: 'none',
             }}
           >
             Muat ulang
@@ -201,7 +235,7 @@ if (typeof window !== 'undefined') {
     applyPendingWhenIdle();
     void checkForNewVersion();
   }, 45_000);
-  window.setTimeout(() => void checkForNewVersion(), 3_000);
+  window.setTimeout(() => void checkForNewVersion(), 600);
 }
 
 createRoot(document.getElementById('root')!).render(
