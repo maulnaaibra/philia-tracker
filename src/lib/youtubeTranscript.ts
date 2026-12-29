@@ -105,6 +105,7 @@ export interface WatchLearnPrefs {
   subtitleLetterSpacing: number;
   subtitleOverlayOnVideo: boolean;
   subtitleOverlayBackground: boolean;
+  subtitleBottomOffsetPx: number;
   subtitleShadow: WatchSubtitleShadowId;
   subtitleOutlineWidth: number;
   hideSubtitle: boolean;
@@ -144,6 +145,7 @@ export const DEFAULT_WATCH_PREFS: WatchLearnPrefs = {
   subtitleLetterSpacing: 0,
   subtitleOverlayOnVideo: false,
   subtitleOverlayBackground: true,
+  subtitleBottomOffsetPx: 68,
   subtitleShadow: 'soft',
   subtitleOutlineWidth: 0,
   hideSubtitle: false,
@@ -257,6 +259,11 @@ export function loadWatchPrefs(): WatchLearnPrefs {
         typeof parsed.subtitleOverlayBackground === 'boolean'
           ? parsed.subtitleOverlayBackground
           : true,
+      subtitleBottomOffsetPx:
+        typeof parsed.subtitleBottomOffsetPx === 'number' &&
+        Number.isFinite(parsed.subtitleBottomOffsetPx)
+          ? Math.min(240, Math.max(40, Math.round(parsed.subtitleBottomOffsetPx)))
+          : DEFAULT_WATCH_PREFS.subtitleBottomOffsetPx,
       subtitleShadow,
       subtitleOutlineWidth,
       hideSubtitle: Boolean(parsed.hideSubtitle),

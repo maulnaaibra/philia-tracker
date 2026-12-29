@@ -27,6 +27,7 @@ import {
   RotateCcw,
   Search,
   Send,
+  Settings,
   SlidersHorizontal,
   Sparkles,
   Square,
@@ -1009,12 +1010,16 @@ export const WatchLearnSection: React.FC = () => {
     typeof window !== 'undefined' ? loadWatchPrefs() : DEFAULT_WATCH_PREFS
   );
   const [subTypoOpen, setSubTypoOpen] = useState(false);
+  const [fsSettingsOpen, setFsSettingsOpen] = useState(false);
   const [subTypoPos, setSubTypoPos] = useState<{ top: number; left: number }>({
     top: 0,
     left: 12,
   });
   const subTypoBtnRef = useRef<HTMLButtonElement | null>(null);
+  const fsSubTypoBtnRef = useRef<HTMLButtonElement | null>(null);
   const subTypoPopoverRef = useRef<HTMLDivElement | null>(null);
+  const fsSettingsBtnRef = useRef<HTMLButtonElement | null>(null);
+  const fsSettingsPopoverRef = useRef<HTMLDivElement | null>(null);
   const captionAreaRef = useRef<HTMLDivElement | null>(null);
   const playerStageRef = useRef<HTMLDivElement | null>(null);
   const pausedByLookupRef = useRef(false);
@@ -1427,15 +1432,35 @@ export const WatchLearnSection: React.FC = () => {
       window.clearTimeout(fsHideTimerRef.current);
       fsHideTimerRef.current = null;
     }
-    if (isAnyFullscreen && isPlaying && !subTypoOpen && !activeLookup && !maskEditing) {
+    if (
+      isAnyFullscreen &&
+      isPlaying &&
+      !subTypoOpen &&
+      !fsSettingsOpen &&
+      !activeLookup &&
+      !maskEditing
+    ) {
       fsHideTimerRef.current = window.setTimeout(() => {
         setFsControlsVisible(false);
       }, 3000);
     }
-  }, [isAnyFullscreen, isPlaying, subTypoOpen, activeLookup, maskEditing]);
+  }, [isAnyFullscreen, isPlaying, subTypoOpen, fsSettingsOpen, activeLookup, maskEditing]);
 
   useEffect(() => {
-    if (!isAnyFullscreen || !isPlaying || subTypoOpen || activeLookup || maskEditing) {
+    if (!isAnyFullscreen) {
+      setFsSettingsOpen(false);
+    }
+  }, [isAnyFullscreen]);
+
+  useEffect(() => {
+    if (
+      !isAnyFullscreen ||
+      !isPlaying ||
+      subTypoOpen ||
+      fsSettingsOpen ||
+      activeLookup ||
+      maskEditing
+    ) {
       setFsControlsVisible(true);
       if (fsHideTimerRef.current) {
         window.clearTimeout(fsHideTimerRef.current);
@@ -1444,7 +1469,7 @@ export const WatchLearnSection: React.FC = () => {
       return;
     }
     bumpFsControls();
-  }, [isAnyFullscreen, isPlaying, subTypoOpen, activeLookup, maskEditing, bumpFsControls]);
+  }, [isAnyFullscreen, isPlaying, subTypoOpen, fsSettingsOpen, activeLookup, maskEditing, bumpFsControls]);
 
   const startMaskDrag = useCallback(
     (e: React.PointerEvent, dir: string) => {
@@ -1658,7 +1683,8 @@ export const WatchLearnSection: React.FC = () => {
       const target = e.target as Node | null;
       if (
         subTypoPopoverRef.current?.contains(target) ||
-        subTypoBtnRef.current?.contains(target)
+        subTypoBtnRef.current?.contains(target) ||
+        fsSubTypoBtnRef.current?.contains(target)
       ) {
         return;
       }
@@ -1682,6 +1708,24 @@ export const WatchLearnSection: React.FC = () => {
       window.removeEventListener('scroll', onViewportChange, true);
     };
   }, [subTypoOpen, updateSubTypoPopoverPosition]);
+
+  useEffect(() => {
+    if (!fsSettingsOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as Node | null;
+      if (
+        fsSettingsPopoverRef.current?.contains(target) ||
+        fsSettingsBtnRef.current?.contains(target)
+      ) {
+        return;
+      }
+      setFsSettingsOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+    };
+  }, [fsSettingsOpen]);
 
   useEffect(() => {
     return () => {
@@ -4977,6 +5021,8 @@ export const WatchLearnSection: React.FC = () => {
     if (
       !activeLookup &&
       !subTypoOpen &&
+      !fsSettingsOpen &&
+      !maskEditing &&
       !(isAnyFullscreen && aiExplainOpenCueId) &&
       !isPseudoFullscreen
     ) {
@@ -4992,6 +5038,14 @@ export const WatchLearnSection: React.FC = () => {
         e.preventDefault();
         e.stopPropagation();
         setSubTypoOpen(false);
+      } else if (fsSettingsOpen) {
+        e.preventDefault();
+        e.stopPropagation();
+        setFsSettingsOpen(false);
+      } else if (maskEditing) {
+        e.preventDefault();
+        e.stopPropagation();
+        setMaskEditing(false);
       } else if (isAnyFullscreen && aiExplainOpenCueId) {
         e.preventDefault();
         e.stopPropagation();
@@ -5007,6 +5061,8 @@ export const WatchLearnSection: React.FC = () => {
   }, [
     activeLookup,
     subTypoOpen,
+    fsSettingsOpen,
+    maskEditing,
     isAnyFullscreen,
     isPseudoFullscreen,
     aiExplainOpenCueId,
@@ -6615,10 +6671,11 @@ export const WatchLearnSection: React.FC = () => {
                       prefs.subtitleMaskMode === 'solid'
                         ? 'rgba(19, 19, 20, 0.90)'
                         : 'rgba(19, 19, 20, 0.16)',
+                    outlineColor: maskEditing ? 'var(--accent, #a8c7fa)' : undefined,
                   }}
                   className={`absolute rounded-md ${
                     maskEditing
-                      ? 'z-[42] pointer-events-auto cursor-move outline outline-2 outline-[#a8c7fa]'
+                      ? 'z-[42] pointer-events-auto cursor-move outline outline-2'
                       : 'z-[15] pointer-events-none'
                   }`}
                 >
@@ -6639,25 +6696,43 @@ export const WatchLearnSection: React.FC = () => {
                           <span
                             key={dir}
                             onPointerDown={(e) => startMaskDrag(e, dir)}
-                            className={`absolute w-3 h-3 rounded-full bg-[#a8c7fa] border-2 border-[#062e6f] ${posCls[dir]}`}
+                            style={{
+                              backgroundColor: 'var(--accent, #a8c7fa)',
+                              borderColor: 'var(--accent-on, #062e6f)',
+                            }}
+                            className={`absolute w-3 h-3 rounded-full border-2 ${posCls[dir]}`}
                           />
                         );
                       })}
                       <div
                         onPointerDown={(e) => e.stopPropagation()}
-                        className="absolute -top-10 left-1/2 -translate-x-1/2 flex items-center gap-1.5 rounded-lg bg-[#1e1f20] border border-[#333537] px-2 py-1 shadow-xl whitespace-nowrap"
+                        style={{
+                          backgroundColor: 'var(--bg-surface, #1e1f20)',
+                          borderColor: 'var(--border-subtle, #333537)',
+                        }}
+                        className={`absolute ${
+                          mr.top < 0.14 ? 'top-2' : '-top-10'
+                        } left-1/2 -translate-x-1/2 flex items-center gap-1.5 rounded-lg border px-2 py-1 shadow-xl whitespace-nowrap`}
                       >
                         <button
                           type="button"
                           onClick={() => updatePrefs({ subtitleMaskRect: DEFAULT_WATCH_MASK_RECT })}
-                          className="px-2 py-0.5 rounded bg-[#282a2c] text-[#e3e3e3] text-[11px] font-medium cursor-pointer"
+                          style={{
+                            backgroundColor: 'var(--bg-elevated, #282a2c)',
+                            color: 'var(--text-primary, #e3e3e3)',
+                          }}
+                          className="px-2 py-0.5 rounded text-[11px] font-medium cursor-pointer"
                         >
                           Reset
                         </button>
                         <button
                           type="button"
                           onClick={() => setMaskEditing(false)}
-                          className="px-2.5 py-0.5 rounded bg-[#a8c7fa] text-[#062e6f] text-[11px] font-semibold cursor-pointer"
+                          style={{
+                            backgroundColor: 'var(--accent, #a8c7fa)',
+                            color: 'var(--accent-on, #062e6f)',
+                          }}
+                          className="px-2.5 py-0.5 rounded text-[11px] font-semibold cursor-pointer"
                         >
                           Selesai
                         </button>
@@ -6674,9 +6749,14 @@ export const WatchLearnSection: React.FC = () => {
               activeVideo &&
               activeCue && (
                 <div
-                  className={`pointer-events-none absolute inset-x-0 z-20 flex flex-col items-center px-3 sm:px-6 transition-[bottom] duration-200 ${
-                    isAnyFullscreen ? 'bottom-[68px]' : 'bottom-[48px]'
-                  }`}
+                  style={{
+                    bottom: `${
+                      isAnyFullscreen
+                        ? prefs.subtitleBottomOffsetPx
+                        : Math.max(24, prefs.subtitleBottomOffsetPx - 20)
+                    }px`,
+                  }}
+                  className="pointer-events-none absolute inset-x-0 z-20 flex flex-col items-center px-3 sm:px-6 transition-[bottom] duration-150"
                 >
                   <div className="pointer-events-auto max-w-[92%] w-full flex justify-center">
                     <div
@@ -6813,21 +6893,30 @@ export const WatchLearnSection: React.FC = () => {
             {isAnyFullscreen && (
               <div
                 onClick={(e) => e.stopPropagation()}
-                className={`absolute bottom-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 rounded-xl bg-[#1e1f20]/95 border border-[#333537] px-2.5 py-1.5 text-[#e3e3e3] shadow-2xl transition-opacity duration-200 max-w-[95vw] overflow-x-auto ${
+                style={{
+                  backgroundColor: 'var(--bg-surface, #1e1f20)',
+                  borderColor: 'var(--border-subtle, #333537)',
+                  color: 'var(--text-primary, #e3e3e3)',
+                }}
+                className={`absolute bottom-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 shadow-2xl transition-opacity duration-200 max-w-[95vw] overflow-x-auto ${
                   fsControlsVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'
                 }`}
               >
                 <button
                   type="button"
                   onClick={() => seekToSeconds(currentTimeSec - 3, isPlaying)}
-                  className="px-2 py-1 rounded-lg hover:bg-[#282a2c] text-xs font-medium cursor-pointer shrink-0"
+                  className="px-2 py-1 rounded-lg hover:bg-[var(--bg-elevated,#282a2c)] text-xs font-medium cursor-pointer shrink-0"
                 >
                   −3s
                 </button>
                 <button
                   type="button"
                   onClick={togglePlayPause}
-                  className="w-8 h-8 rounded-lg bg-[#a8c7fa] text-[#062e6f] flex items-center justify-center cursor-pointer shrink-0"
+                  style={{
+                    backgroundColor: 'var(--accent, #a8c7fa)',
+                    color: 'var(--accent-on, #062e6f)',
+                  }}
+                  className="w-8 h-8 rounded-lg flex items-center justify-center cursor-pointer shrink-0 hover:opacity-90 transition"
                   aria-label="Putar / Jeda"
                 >
                   {isPlaying ? (
@@ -6839,69 +6928,120 @@ export const WatchLearnSection: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => seekToSeconds(currentTimeSec + 3, isPlaying)}
-                  className="px-2 py-1 rounded-lg hover:bg-[#282a2c] text-xs font-medium cursor-pointer shrink-0"
+                  className="px-2 py-1 rounded-lg hover:bg-[var(--bg-elevated,#282a2c)] text-xs font-medium cursor-pointer shrink-0"
                 >
                   +3s
                 </button>
-                <span className="h-4 w-px bg-[#333537] mx-0.5 shrink-0" />
+                <span
+                  style={{ backgroundColor: 'var(--border-subtle, #333537)' }}
+                  className="h-4 w-px mx-0.5 shrink-0"
+                />
                 <button
                   type="button"
                   onClick={() => updateSubOffset(subtitleOffsetSec - 0.1)}
-                  className="px-1.5 py-1 rounded-lg hover:bg-[#282a2c] text-xs tabular-nums cursor-pointer shrink-0"
+                  className="px-1.5 py-1 rounded-lg hover:bg-[var(--bg-elevated,#282a2c)] text-xs tabular-nums cursor-pointer shrink-0"
                   title="Offset −0.1s"
                 >
                   −0.1
                 </button>
-                <span className="text-xs tabular-nums text-[#c4c7c5] min-w-[36px] text-center shrink-0">
+                <span
+                  style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+                  className="text-xs tabular-nums min-w-[36px] text-center shrink-0"
+                >
                   {subtitleOffsetSec >= 0 ? '+' : ''}
                   {subtitleOffsetSec.toFixed(1)}s
                 </span>
                 <button
                   type="button"
                   onClick={() => updateSubOffset(subtitleOffsetSec + 0.1)}
-                  className="px-1.5 py-1 rounded-lg hover:bg-[#282a2c] text-xs tabular-nums cursor-pointer shrink-0"
+                  className="px-1.5 py-1 rounded-lg hover:bg-[var(--bg-elevated,#282a2c)] text-xs tabular-nums cursor-pointer shrink-0"
                   title="Offset +0.1s"
                 >
                   +0.1
                 </button>
-                <span className="h-4 w-px bg-[#333537] mx-0.5 shrink-0" />
+                <span
+                  style={{ backgroundColor: 'var(--border-subtle, #333537)' }}
+                  className="h-4 w-px mx-0.5 shrink-0"
+                />
                 <button
+                  ref={fsSubTypoBtnRef}
                   type="button"
-                  onClick={() => setSubTypoOpen((v) => !v)}
-                  className={`px-2 py-1 rounded-lg text-xs font-medium cursor-pointer shrink-0 ${
-                    subTypoOpen ? 'bg-[#a8c7fa]/20 text-[#a8c7fa]' : 'hover:bg-[#282a2c]'
-                  }`}
+                  onClick={() => {
+                    setFsSettingsOpen(false);
+                    setSubTypoOpen((v) => !v);
+                  }}
+                  style={
+                    subTypoOpen
+                      ? {
+                          backgroundColor: 'var(--accent-soft, rgba(168, 199, 250, 0.16))',
+                          color: 'var(--accent, #a8c7fa)',
+                        }
+                      : undefined
+                  }
+                  className="px-2 py-1 rounded-lg text-xs font-medium cursor-pointer shrink-0 hover:bg-[var(--bg-elevated,#282a2c)]"
                 >
                   Aa
                 </button>
                 <button
                   type="button"
-                  onClick={() =>
-                    updatePrefs({ subtitleMaskEnabled: !prefs.subtitleMaskEnabled })
-                  }
-                  className={`px-2 py-1 rounded-lg text-xs font-medium cursor-pointer shrink-0 ${
+                  onClick={() => {
+                    const next = !prefs.subtitleMaskEnabled;
+                    updatePrefs({ subtitleMaskEnabled: next });
+                    if (!next && maskEditing) setMaskEditing(false);
+                  }}
+                  style={
                     prefs.subtitleMaskEnabled
-                      ? 'bg-[#a8c7fa]/20 text-[#a8c7fa]'
-                      : 'hover:bg-[#282a2c]'
-                  }`}
+                      ? {
+                          backgroundColor: 'var(--accent-soft, rgba(168, 199, 250, 0.16))',
+                          color: 'var(--accent, #a8c7fa)',
+                        }
+                      : undefined
+                  }
+                  className="px-2 py-1 rounded-lg text-xs font-medium cursor-pointer shrink-0 hover:bg-[var(--bg-elevated,#282a2c)]"
                 >
                   Masker
                 </button>
                 <button
                   type="button"
                   onClick={() => updatePrefs({ hideSubtitle: !prefs.hideSubtitle })}
-                  className={`px-2 py-1 rounded-lg text-xs font-medium cursor-pointer shrink-0 ${
+                  style={
                     prefs.hideSubtitle
-                      ? 'bg-[#a8c7fa]/20 text-[#a8c7fa]'
-                      : 'hover:bg-[#282a2c]'
-                  }`}
+                      ? {
+                          backgroundColor: 'var(--accent-soft, rgba(168, 199, 250, 0.16))',
+                          color: 'var(--accent, #a8c7fa)',
+                        }
+                      : undefined
+                  }
+                  className="px-2 py-1 rounded-lg text-xs font-medium cursor-pointer shrink-0 hover:bg-[var(--bg-elevated,#282a2c)]"
                 >
                   {prefs.hideSubtitle ? 'Tampilkan' : 'Sembunyikan'}
                 </button>
                 <button
+                  ref={fsSettingsBtnRef}
+                  type="button"
+                  onClick={() => {
+                    setSubTypoOpen(false);
+                    setFsSettingsOpen((v) => !v);
+                  }}
+                  aria-expanded={fsSettingsOpen}
+                  aria-label="Pengaturan"
+                  title="Pengaturan"
+                  style={
+                    fsSettingsOpen
+                      ? {
+                          backgroundColor: 'var(--accent-soft, rgba(168, 199, 250, 0.16))',
+                          color: 'var(--accent, #a8c7fa)',
+                        }
+                      : undefined
+                  }
+                  className="p-1.5 rounded-lg cursor-pointer shrink-0 hover:bg-[var(--bg-elevated,#282a2c)]"
+                >
+                  <Settings className="w-4 h-4" />
+                </button>
+                <button
                   type="button"
                   onClick={() => void togglePhiliaFullscreen()}
-                  className="p-1.5 rounded-lg hover:bg-[#282a2c] cursor-pointer shrink-0"
+                  className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated,#282a2c)] cursor-pointer shrink-0"
                   title="Keluar Fullscreen"
                   aria-label="Keluar Fullscreen"
                 >
@@ -9083,6 +9223,7 @@ export const WatchLearnSection: React.FC = () => {
             aria-label="Tipografi subtitle"
             data-app-surface="dashboard-portal"
             data-subtitle-typo-popover="true"
+            onClick={(e) => e.stopPropagation()}
             style={{
               top: isAnyFullscreen ? 'auto' : subTypoPos.top,
               bottom: isAnyFullscreen ? 68 : 'auto',
@@ -9092,7 +9233,7 @@ export const WatchLearnSection: React.FC = () => {
               borderColor: 'var(--border-subtle, var(--db-border, #333537))',
               color: 'var(--text-primary, var(--db-ink, #e3e3e3))',
             }}
-            className="fixed z-[265] w-[256px] max-w-[calc(100vw-24px)] max-h-[min(260px,45vh)] overflow-y-auto scrollbar-thin rounded-xl border shadow-xl p-3 space-y-2.5 animate-scale-in"
+            className="fixed z-[10050] w-[256px] max-w-[calc(100vw-24px)] max-h-[min(260px,45vh)] overflow-y-auto scrollbar-thin rounded-xl border shadow-xl p-3 space-y-2.5 animate-scale-in"
           >
             <div className="flex items-center justify-between gap-2">
               <span className="text-[12.5px] font-semibold">Tipografi</span>
@@ -9234,6 +9375,200 @@ export const WatchLearnSection: React.FC = () => {
                 }
                 className="w-full db-range cursor-pointer"
               />
+            </div>
+          </div>,
+          portalContainer || document.body
+        )}
+
+      {/* Compact Fullscreen Settings Popover (⚙) */}
+      {fsSettingsOpen &&
+        isAnyFullscreen &&
+        createPortal(
+          <div
+            ref={fsSettingsPopoverRef}
+            role="dialog"
+            aria-label="Pengaturan fullscreen"
+            data-app-surface="dashboard-portal"
+            data-fs-settings-popover="true"
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              bottom: 68,
+              left: '50%',
+              transform: 'translateX(-50%)',
+              backgroundColor: 'var(--bg-surface, var(--db-surface, #1e1f20))',
+              borderColor: 'var(--border-subtle, var(--db-border, #333537))',
+              color: 'var(--text-primary, var(--db-ink, #e3e3e3))',
+            }}
+            className="fixed z-[10050] w-[260px] max-w-[calc(100vw-24px)] max-h-[min(360px,62vh)] overflow-y-auto scrollbar-thin rounded-xl border shadow-2xl p-3 space-y-2.5 animate-scale-in"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[12.5px] font-semibold">Pengaturan</span>
+              {(prefs.subtitleBottomOffsetPx !== DEFAULT_WATCH_PREFS.subtitleBottomOffsetPx ||
+                prefs.subtitleMaskBlur !== DEFAULT_WATCH_PREFS.subtitleMaskBlur ||
+                prefs.subtitleMaskRect.left !== DEFAULT_WATCH_MASK_RECT.left ||
+                prefs.subtitleMaskRect.top !== DEFAULT_WATCH_MASK_RECT.top ||
+                prefs.subtitleMaskRect.width !== DEFAULT_WATCH_MASK_RECT.width ||
+                prefs.subtitleMaskRect.height !== DEFAULT_WATCH_MASK_RECT.height) && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    updatePrefs({
+                      subtitleBottomOffsetPx: DEFAULT_WATCH_PREFS.subtitleBottomOffsetPx,
+                      subtitleMaskBlur: DEFAULT_WATCH_PREFS.subtitleMaskBlur,
+                      subtitleMaskRect: DEFAULT_WATCH_MASK_RECT,
+                    })
+                  }
+                  style={{ color: 'var(--accent, #a8c7fa)' }}
+                  className="text-[11.5px] font-medium hover:underline cursor-pointer"
+                >
+                  Reset
+                </button>
+              )}
+            </div>
+
+            <div className="space-y-2">
+              {(
+                [
+                  {
+                    key: 'showFurigana',
+                    label: 'Furigana',
+                    checked: prefs.showFurigana,
+                  },
+                  {
+                    key: 'showTranslation',
+                    label: 'Sub Indo',
+                    checked: prefs.showTranslation,
+                  },
+                  {
+                    key: 'subtitleOverlayBackground',
+                    label: 'Latar subtitle',
+                    checked: prefs.subtitleOverlayBackground,
+                  },
+                  {
+                    key: 'pauseOnWordClick',
+                    label: 'Jeda saat lookup',
+                    checked: prefs.pauseOnWordClick,
+                  },
+                ] as const
+              ).map((item) => (
+                <button
+                  key={item.key}
+                  type="button"
+                  role="switch"
+                  aria-checked={item.checked}
+                  onClick={() =>
+                    updatePrefs({ [item.key]: !item.checked } as Partial<WatchLearnPrefs>)
+                  }
+                  className="w-full flex items-center justify-between gap-2 py-0.5 text-xs cursor-pointer"
+                >
+                  <span style={{ color: 'var(--text-secondary, #c4c7c5)' }}>
+                    {item.label}
+                  </span>
+                  <span
+                    style={{
+                      backgroundColor: item.checked
+                        ? 'var(--accent, #a8c7fa)'
+                        : 'var(--bg-elevated, #282a2c)',
+                    }}
+                    className="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors"
+                  >
+                    <span
+                      style={{
+                        backgroundColor: item.checked
+                          ? 'var(--accent-on, #062e6f)'
+                          : 'var(--text-muted, #9aa0a6)',
+                      }}
+                      className={`inline-block h-3.5 w-3.5 rounded-full transition-transform ${
+                        item.checked ? 'translate-x-4.5' : 'translate-x-1'
+                      }`}
+                    />
+                  </span>
+                </button>
+              ))}
+            </div>
+
+            <div
+              style={{ borderColor: 'var(--border-subtle, #333537)' }}
+              className="border-t pt-2 space-y-1"
+            >
+              <div className="flex items-center justify-between gap-2 text-[11px]">
+                <span style={{ color: 'var(--text-secondary, #c4c7c5)' }}>
+                  Posisi subtitle
+                </span>
+                <span className="tabular-nums font-medium">
+                  {prefs.subtitleBottomOffsetPx}px
+                </span>
+              </div>
+              <input
+                type="range"
+                aria-label="Posisi vertikal subtitle"
+                min={40}
+                max={240}
+                step={4}
+                value={prefs.subtitleBottomOffsetPx}
+                onChange={(e) =>
+                  updatePrefs({
+                    subtitleBottomOffsetPx: Math.round(Number(e.target.value)),
+                  })
+                }
+                style={{ accentColor: 'var(--accent, #a8c7fa)' }}
+                className="w-full db-range cursor-pointer"
+              />
+            </div>
+
+            <div
+              style={{ borderColor: 'var(--border-subtle, #333537)' }}
+              className="border-t pt-2 space-y-2"
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  updatePrefs({
+                    subtitleMaskEnabled: true,
+                    subtitleMaskMode: 'blur',
+                  });
+                  setMaskEditing(true);
+                  setFsSettingsOpen(false);
+                }}
+                style={{
+                  backgroundColor: maskEditing
+                    ? 'var(--accent-soft, rgba(168, 199, 250, 0.16))'
+                    : 'var(--bg-elevated, #282a2c)',
+                  color: maskEditing
+                    ? 'var(--accent, #a8c7fa)'
+                    : 'var(--text-primary, #e3e3e3)',
+                }}
+                className="w-full py-1.5 px-2.5 rounded-lg text-xs font-medium text-center cursor-pointer hover:opacity-90 transition"
+              >
+                Atur area masker
+              </button>
+
+              <div className="space-y-1">
+                <div className="flex items-center justify-between gap-2 text-[11px]">
+                  <span style={{ color: 'var(--text-secondary, #c4c7c5)' }}>
+                    Blur masker
+                  </span>
+                  <span className="tabular-nums font-medium">
+                    {prefs.subtitleMaskBlur}px
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  aria-label="Intensitas blur masker"
+                  min={4}
+                  max={28}
+                  step={1}
+                  value={prefs.subtitleMaskBlur}
+                  onChange={(e) =>
+                    updatePrefs({
+                      subtitleMaskMode: 'blur',
+                      subtitleMaskBlur: Math.round(Number(e.target.value)),
+                    })
+                  }
+                  style={{ accentColor: 'var(--accent, #a8c7fa)' }}
+                  className="w-full db-range cursor-pointer"
+                />
+              </div>
             </div>
           </div>,
           portalContainer || document.body
