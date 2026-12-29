@@ -5589,7 +5589,10 @@ export const WatchLearnSection: React.FC = () => {
       {browseMode ? (
         <div className="space-y-4">
           {/* Compact cozy Japanese dusk hero banner */}
-          <div className="relative rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-950 min-h-[175px] sm:min-h-[205px] flex items-end p-4 sm:p-6">
+          <div
+            className="relative rounded-2xl overflow-hidden border bg-black min-h-[168px] sm:min-h-[195px] flex items-end p-4 sm:p-6"
+            style={{ borderColor: 'var(--border-subtle, #333537)' }}
+          >
             <picture>
               <source
                 media="(max-width: 639px)"
@@ -5597,32 +5600,20 @@ export const WatchLearnSection: React.FC = () => {
               />
               <img
                 src={`${import.meta.env.BASE_URL}images/video-immersion-hero.jpg?v=5`}
-                alt="Philia Video Immersion Studio"
+                alt="Video Immersion"
                 className="absolute inset-0 w-full h-full object-cover object-[50%_55%] sm:object-center"
               />
             </picture>
-            <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-slate-950/90 via-slate-950/60 to-slate-950/20" />
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-black/80 via-black/45 to-black/15" />
             <div className="relative z-10 w-full flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-              <div className="space-y-1.5 max-w-xl">
-                <span
-                  style={{
-                    backgroundColor: 'var(--app-accent-soft, rgba(56,189,248,0.18))',
-                    borderColor: 'var(--app-accent-border, rgba(56,189,248,0.35))',
-                    color: 'var(--app-accent-light, #7dd3fc)',
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-bold backdrop-blur-sm"
-                >
-                  <Sparkles className="w-3 h-3" />
-                  Philia Immersion Studio
-                </span>
-                <h2 className="text-lg sm:text-2xl font-extrabold text-white tracking-tight">
+              <div className="space-y-1 max-w-xl">
+                <h2 className="text-lg sm:text-2xl font-bold text-white tracking-tight">
                   {prefs.lang === 'en'
-                    ? 'Jelajah video Inggris, langsung belajar dari transkrip'
-                    : 'Jelajah video Jepang, langsung belajar dari transkrip'}
+                    ? 'Jelajah video Inggris dengan transkrip'
+                    : 'Jelajah video Jepang dengan transkrip'}
                 </h2>
-                <p className="text-xs text-slate-200/85">
-                  Pilih video dari beranda di bawah, cari topik di bar atas,
-                  atau putar file lokal &amp; subtitle milikmu.
+                <p className="text-xs text-white/80">
+                  Pilih video di bawah, cari di bar atas, atau putar file lokal.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -5633,7 +5624,7 @@ export const WatchLearnSection: React.FC = () => {
                       setBrowseMode(false);
                       setScrollResetNonce((n) => n + 1);
                     }}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white text-xs font-bold px-3.5 py-2 backdrop-blur-md cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white text-xs font-medium px-3.5 py-2 backdrop-blur-md cursor-pointer"
                   >
                     <Play className="w-3.5 h-3.5 fill-white" />
                     Kembali ke Video
@@ -5643,10 +5634,10 @@ export const WatchLearnSection: React.FC = () => {
                   type="button"
                   onClick={() => localVideoRef.current?.click()}
                   style={{
-                    backgroundColor: 'var(--app-accent-primary, #38bdf8)',
-                    color: 'var(--app-accent-contrast, #06131f)',
+                    backgroundColor: 'var(--accent, #a8c7fa)',
+                    color: 'var(--accent-on, #062e6f)',
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-xl hover:brightness-110 text-xs font-extrabold px-3.5 py-2 cursor-pointer transition"
+                  className="inline-flex items-center gap-1.5 rounded-xl hover:brightness-105 text-xs font-semibold px-3.5 py-2 cursor-pointer transition"
                 >
                   <Upload className="w-3.5 h-3.5" />
                   Video Lokal
@@ -5654,7 +5645,7 @@ export const WatchLearnSection: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => localSubRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-slate-950/60 hover:bg-slate-900 border border-white/20 text-white text-xs font-semibold px-3.5 py-2 backdrop-blur-md cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-black/55 hover:bg-black/70 border border-white/20 text-white text-xs font-medium px-3.5 py-2 backdrop-blur-md cursor-pointer"
                 >
                   <FileText className="w-3.5 h-3.5" />
                   Upload .srt/.vtt
@@ -5681,7 +5672,7 @@ export const WatchLearnSection: React.FC = () => {
                     onClick={() => handleOpenSavedVideo(v)}
                     className="group card-pro rounded-xl overflow-hidden flex items-center gap-2.5 p-2 hover:border-[var(--db-border,var(--border-subtle,#333537))] cursor-pointer transition"
                   >
-                    <div className="relative w-20 aspect-video rounded-lg overflow-hidden bg-slate-800 shrink-0">
+                    <div className="relative w-20 aspect-video rounded-lg overflow-hidden bg-[var(--bg-elevated,#282a2c)] shrink-0">
                       <img
                         src={v.thumbnailUrl}
                         alt=""
@@ -5727,17 +5718,17 @@ export const WatchLearnSection: React.FC = () => {
                 style={
                   activeCategory === 'Siap Instan'
                     ? {
-                        backgroundColor: 'var(--app-accent-primary, #38bdf8)',
-                        borderColor: 'var(--app-accent-primary, #38bdf8)',
-                        color: 'var(--app-accent-contrast, #06131f)',
+                        backgroundColor: 'var(--accent, #a8c7fa)',
+                        borderColor: 'var(--accent, #a8c7fa)',
+                        color: 'var(--accent-on, #062e6f)',
                       }
-                    : undefined
+                    : {
+                        backgroundColor: 'var(--bg-surface, #1e1f20)',
+                        borderColor: 'var(--border-subtle, #333537)',
+                        color: 'var(--text-primary, #e3e3e3)',
+                      }
                 }
-                className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-bold border transition cursor-pointer ${
-                  activeCategory === 'Siap Instan'
-                    ? 'shadow-sm'
-                    : 'bg-slate-100 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-slate-400 dark:hover:border-slate-500'
-                }`}
+                className="shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-medium border transition cursor-pointer hover:opacity-90"
               >
                 ✓ Siap Instan ({cloudCatalogCounts[prefs.lang] ?? CURATED_VIDEOS_BY_LANG[prefs.lang].length})
               </button>
@@ -5749,17 +5740,17 @@ export const WatchLearnSection: React.FC = () => {
                     style={
                       activeCategory === 'Subscriptions'
                         ? {
-                            backgroundColor: 'var(--app-accent-primary, #38bdf8)',
-                            borderColor: 'var(--app-accent-primary, #38bdf8)',
-                            color: 'var(--app-accent-contrast, #06131f)',
+                            backgroundColor: 'var(--accent, #a8c7fa)',
+                            borderColor: 'var(--accent, #a8c7fa)',
+                            color: 'var(--accent-on, #062e6f)',
                           }
-                        : undefined
+                        : {
+                            backgroundColor: 'var(--bg-surface, #1e1f20)',
+                            borderColor: 'var(--border-subtle, #333537)',
+                            color: 'var(--text-primary, #e3e3e3)',
+                          }
                     }
-                    className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-bold border transition cursor-pointer ${
-                      activeCategory === 'Subscriptions'
-                        ? 'shadow-sm'
-                        : 'bg-slate-100 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-slate-400 dark:hover:border-slate-500'
-                    }`}
+                    className="shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-medium border transition cursor-pointer hover:opacity-90"
                   >
                     <YouTubeIcon className="w-3.5 h-2.5 shrink-0" />
                     Subscriptions
@@ -5770,17 +5761,17 @@ export const WatchLearnSection: React.FC = () => {
                     style={
                       activeCategory === 'Disukai'
                         ? {
-                            backgroundColor: 'var(--app-accent-primary, #38bdf8)',
-                            borderColor: 'var(--app-accent-primary, #38bdf8)',
-                            color: 'var(--app-accent-contrast, #06131f)',
+                            backgroundColor: 'var(--accent, #a8c7fa)',
+                            borderColor: 'var(--accent, #a8c7fa)',
+                            color: 'var(--accent-on, #062e6f)',
                           }
-                        : undefined
+                        : {
+                            backgroundColor: 'var(--bg-surface, #1e1f20)',
+                            borderColor: 'var(--border-subtle, #333537)',
+                            color: 'var(--text-primary, #e3e3e3)',
+                          }
                     }
-                    className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-bold border transition cursor-pointer ${
-                      activeCategory === 'Disukai'
-                        ? 'shadow-sm'
-                        : 'bg-slate-100 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-slate-400 dark:hover:border-slate-500'
-                    }`}
+                    className="shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-medium border transition cursor-pointer hover:opacity-90"
                   >
                     Disukai
                   </button>
@@ -5790,17 +5781,17 @@ export const WatchLearnSection: React.FC = () => {
                     style={
                       activeCategory === 'Playlist'
                         ? {
-                            backgroundColor: 'var(--app-accent-primary, #38bdf8)',
-                            borderColor: 'var(--app-accent-primary, #38bdf8)',
-                            color: 'var(--app-accent-contrast, #06131f)',
+                            backgroundColor: 'var(--accent, #a8c7fa)',
+                            borderColor: 'var(--accent, #a8c7fa)',
+                            color: 'var(--accent-on, #062e6f)',
                           }
-                        : undefined
+                        : {
+                            backgroundColor: 'var(--bg-surface, #1e1f20)',
+                            borderColor: 'var(--border-subtle, #333537)',
+                            color: 'var(--text-primary, #e3e3e3)',
+                          }
                     }
-                    className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-bold border transition cursor-pointer ${
-                      activeCategory === 'Playlist'
-                        ? 'shadow-sm'
-                        : 'bg-slate-100 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-slate-400 dark:hover:border-slate-500'
-                    }`}
+                    className="shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-medium border transition cursor-pointer hover:opacity-90"
                   >
                     Playlist
                   </button>
@@ -5826,17 +5817,17 @@ export const WatchLearnSection: React.FC = () => {
                     style={
                       isActive
                         ? {
-                            backgroundColor: 'var(--app-accent-primary, #38bdf8)',
-                            borderColor: 'var(--app-accent-primary, #38bdf8)',
-                            color: 'var(--app-accent-contrast, #06131f)',
+                            backgroundColor: 'var(--accent, #a8c7fa)',
+                            borderColor: 'var(--accent, #a8c7fa)',
+                            color: 'var(--accent-on, #062e6f)',
                           }
-                        : undefined
+                        : {
+                            backgroundColor: 'var(--bg-surface, #1e1f20)',
+                            borderColor: 'var(--border-subtle, #333537)',
+                            color: 'var(--text-primary, #e3e3e3)',
+                          }
                     }
-                    className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-bold border transition cursor-pointer ${
-                      isActive
-                        ? 'shadow-sm'
-                        : 'bg-slate-100 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-slate-400 dark:hover:border-slate-500'
-                    }`}
+                    className="shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-medium border transition cursor-pointer hover:opacity-90"
                   >
                     {cat.label}
                   </button>
@@ -5866,7 +5857,7 @@ export const WatchLearnSection: React.FC = () => {
                     ? `Muat ulang hasil "${browseQueryLabel}"`
                     : 'Cari media acak lain seperti beranda YouTube'
               }
-              className="inline-flex items-center gap-1 pl-2.5 py-1 border-l border-slate-200/70 dark:border-slate-700/70 text-[11px] font-semibold text-slate-500 hover:text-slate-800 dark:hover:text-white disabled:opacity-60 cursor-pointer shrink-0 whitespace-nowrap"
+              className="inline-flex items-center gap-1 pl-2.5 py-1 border-l border-slate-200/70 dark:border-[var(--border-subtle,#333537)]/70 text-[11px] font-semibold text-slate-500 hover:text-slate-800 dark:hover:text-white disabled:opacity-60 cursor-pointer shrink-0 whitespace-nowrap"
             >
               <RotateCcw className={`w-3.5 h-3.5 ${searching ? 'animate-spin' : ''}`} />
               Muat ulang
@@ -5881,7 +5872,7 @@ export const WatchLearnSection: React.FC = () => {
                   key={pl.playlistId}
                   type="button"
                   onClick={() => void handleOpenYtPlaylist(pl)}
-                  className="inline-flex items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/80 hover:border-red-500/50 px-3 py-1.5 text-xs font-semibold cursor-pointer"
+                  className="inline-flex items-center gap-2 rounded-xl border border-slate-200 dark:border-[var(--border-subtle,#333537)] bg-slate-100 dark:bg-[var(--bg-elevated,#282a2c)]/80 hover:border-red-500/50 px-3 py-1.5 text-xs font-semibold cursor-pointer"
                 >
                   <span className="truncate max-w-[180px]">{pl.title}</span>
                   <span className="text-[10px] font-mono text-slate-400">
@@ -5902,7 +5893,7 @@ export const WatchLearnSection: React.FC = () => {
                   onClick={() =>
                     void handleSearchYouTube(s.title, { openHome: true })
                   }
-                  className="inline-flex items-center gap-2 rounded-full border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/80 hover:border-red-500/50 pl-1 pr-3 py-1 text-xs font-semibold cursor-pointer"
+                  className="inline-flex items-center gap-2 rounded-full border border-slate-200 dark:border-[var(--border-subtle,#333537)] bg-slate-100 dark:bg-[var(--bg-elevated,#282a2c)]/80 hover:border-red-500/50 pl-1 pr-3 py-1 text-xs font-semibold cursor-pointer"
                 >
                   {s.thumbnailUrl && (
                     <img
@@ -5934,7 +5925,7 @@ export const WatchLearnSection: React.FC = () => {
               {favChannels.map((ch) => (
                 <span
                   key={ch}
-                  className="shrink-0 whitespace-nowrap inline-flex items-center gap-1 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 pl-2.5 pr-1 py-0.5 text-slate-700 dark:text-slate-200"
+                  className="shrink-0 whitespace-nowrap inline-flex items-center gap-1 rounded-full bg-slate-100 dark:bg-[var(--bg-elevated,#282a2c)] border border-slate-200 dark:border-[var(--border-subtle,#333537)] pl-2.5 pr-1 py-0.5 text-slate-700 dark:text-slate-200"
                 >
                   <button
                     type="button"
@@ -5978,10 +5969,10 @@ export const WatchLearnSection: React.FC = () => {
                   key={i}
                   className="card-pro rounded-2xl overflow-hidden animate-pulse"
                 >
-                  <div className="aspect-video bg-slate-200 dark:bg-slate-800" />
+                  <div className="aspect-video bg-slate-200 dark:bg-[var(--bg-elevated,#282a2c)]" />
                   <div className="p-3 space-y-2">
-                    <div className="h-3.5 w-4/5 rounded bg-slate-200 dark:bg-slate-800" />
-                    <div className="h-3 w-1/2 rounded bg-slate-200 dark:bg-slate-800" />
+                    <div className="h-3.5 w-4/5 rounded bg-slate-200 dark:bg-[var(--bg-elevated,#282a2c)]" />
+                    <div className="h-3 w-1/2 rounded bg-slate-200 dark:bg-[var(--bg-elevated,#282a2c)]" />
                   </div>
                 </div>
               ))}
@@ -6011,7 +6002,7 @@ export const WatchLearnSection: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => localVideoRef.current?.click()}
-                  className="rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold px-4 py-2 cursor-pointer"
+                  className="rounded-xl border border-slate-300 dark:border-[var(--border-subtle,#333537)] text-xs font-bold px-4 py-2 cursor-pointer"
                 >
                   Putar Video Lokal
                 </button>
@@ -6046,7 +6037,7 @@ export const WatchLearnSection: React.FC = () => {
                     }}
                     className="group card-pro rounded-2xl overflow-hidden text-left hover:border-[var(--db-border,var(--border-subtle,#333537))] hover:-translate-y-0.5 transition-all cursor-pointer flex flex-col"
                   >
-                    <div className="relative aspect-video w-full overflow-hidden bg-slate-900">
+                    <div className="relative aspect-video w-full overflow-hidden bg-[var(--bg-surface,#1e1f20)]">
                       <img
                         src={v.thumbnailUrl}
                         alt={v.title}
@@ -6089,7 +6080,7 @@ export const WatchLearnSection: React.FC = () => {
                             className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold border transition cursor-pointer ${
                               isFollowed
                                 ? 'bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] border-[var(--db-border,var(--border-subtle,#333537))] text-[var(--db-accent,var(--accent,#a8c7fa))] dark:text-[var(--db-accent,var(--accent,#a8c7fa))]'
-                                : 'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-[var(--db-border,var(--border-subtle,#333537))] hover:text-[var(--db-accent,var(--accent,#a8c7fa))]'
+                                : 'bg-slate-100 dark:bg-[var(--bg-elevated,#282a2c)] border-slate-300 dark:border-[var(--border-subtle,#333537)] text-slate-600 dark:text-slate-300 hover:border-[var(--db-border,var(--border-subtle,#333537))] hover:text-[var(--db-accent,var(--accent,#a8c7fa))]'
                             }`}
                           >
                             {isFollowed ? 'Diikuti' : '+ Ikuti'}
@@ -6107,7 +6098,7 @@ export const WatchLearnSection: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setGridVisibleCount((n) => n + 24)}
-                      className="rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/80 hover:border-[var(--db-border,var(--border-subtle,#333537))] hover:text-[var(--db-accent,var(--accent,#a8c7fa))] px-5 py-2 text-xs font-bold cursor-pointer transition"
+                      className="rounded-xl border border-slate-300 dark:border-[var(--border-subtle,#333537)] bg-slate-100 dark:bg-[var(--bg-elevated,#282a2c)]/80 hover:border-[var(--db-border,var(--border-subtle,#333537))] hover:text-[var(--db-accent,var(--accent,#a8c7fa))] px-5 py-2 text-xs font-bold cursor-pointer transition"
                     >
                       Tampilkan 24 lagi (sisa {searchResults.length - gridVisibleCount})
                     </button>
@@ -6116,7 +6107,7 @@ export const WatchLearnSection: React.FC = () => {
                       type="button"
                       disabled={loadingMoreSearch}
                       onClick={() => void handleLoadMoreYouTube()}
-                      className="inline-flex items-center gap-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/80 hover:border-[var(--app-accent-border)] hover:text-[var(--app-accent-text)] px-5 py-2 text-xs font-bold cursor-pointer transition disabled:opacity-60"
+                      className="inline-flex items-center gap-2 rounded-xl border border-slate-300 dark:border-[var(--border-subtle,#333537)] bg-slate-100 dark:bg-[var(--bg-elevated,#282a2c)]/80 hover:border-[var(--app-accent-border)] hover:text-[var(--app-accent-text)] px-5 py-2 text-xs font-bold cursor-pointer transition disabled:opacity-60"
                     >
                       {loadingMoreSearch && (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -6159,7 +6150,7 @@ export const WatchLearnSection: React.FC = () => {
             className={
               isPhiliaFullscreen
                 ? 'relative w-screen h-screen bg-black flex items-center justify-center overflow-hidden'
-                : 'relative rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-950 shadow-sm'
+                : 'relative rounded-2xl overflow-hidden border border-slate-200 dark:border-[var(--border-subtle,#333537)] bg-[var(--bg-page,#131314)] shadow-sm'
             }
           >
             {localVideoUrl ? (
@@ -6199,7 +6190,7 @@ export const WatchLearnSection: React.FC = () => {
                 className={
                   isPhiliaFullscreen
                     ? 'relative w-full h-full bg-black overflow-hidden'
-                    : 'relative aspect-video w-full max-h-[52vh] mx-auto bg-slate-950 overflow-hidden'
+                    : 'relative aspect-video w-full max-h-[52vh] mx-auto bg-[var(--bg-page,#131314)] overflow-hidden'
                 }
               >
                 <div
@@ -6373,8 +6364,8 @@ export const WatchLearnSection: React.FC = () => {
                 })()}
               </div>
             ) : (
-              /* Original Pinterest-inspired cozy Japanese dusk study hero stage */
-              <div className="relative aspect-video w-full overflow-hidden bg-slate-950 flex flex-col items-center justify-end p-5 sm:p-8 text-center">
+              /* Empty watch stage */
+              <div className="relative aspect-video w-full overflow-hidden bg-black flex flex-col items-center justify-end p-5 sm:p-8 text-center">
                 <picture>
                   <source
                     media="(max-width: 639px)"
@@ -6382,30 +6373,20 @@ export const WatchLearnSection: React.FC = () => {
                   />
                   <img
                     src={`${import.meta.env.BASE_URL}images/video-immersion-hero.jpg?v=5`}
-                    alt="Cozy Japanese evening study immersion scene"
+                    alt="Video Immersion"
                     className="absolute inset-0 w-full h-full object-cover object-[50%_55%] sm:object-center scale-[1.01] transition-transform duration-700"
                   />
                 </picture>
-                {/* Soft cinematic scrim for effortless text readability */}
-                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/92 via-slate-950/50 to-slate-950/20" />
-                <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,transparent_25%,rgba(2,6,23,0.55)_100%)]" />
-
-                {/* Top-left subtle pill badge */}
-                <div className="absolute top-4 left-4 z-10 inline-flex items-center gap-1.5 rounded-full bg-slate-950/55 border border-white/15 backdrop-blur-md px-3 py-1 text-[11px] font-semibold text-[var(--db-accent,var(--accent,#a8c7fa))]">
-                  <Sparkles className="w-3 h-3 text-amber-300" />
-                  Philia Immersion Studio
-                </div>
+                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-black/45 to-black/15" />
 
                 {/* Bottom glass content dock */}
-                <div className="relative z-10 w-full max-w-lg rounded-2xl bg-slate-950/55 border border-white/15 backdrop-blur-md p-4 sm:p-5 space-y-3 shadow-2xl">
+                <div className="relative z-10 w-full max-w-lg rounded-2xl bg-black/55 border border-white/15 backdrop-blur-md p-4 sm:p-5 space-y-3 shadow-2xl">
                   <div className="space-y-1">
-                    <h2 className="text-base sm:text-xl font-extrabold text-white tracking-tight">
+                    <h2 className="text-base sm:text-xl font-bold text-white tracking-tight">
                       Mulai sesi Video Immersion
                     </h2>
-                    <p className="text-xs text-slate-200/85 leading-relaxed">
-                      Tempel link YouTube di bar atas untuk tarik transkrip &amp;
-                      Sub Indo otomatis, atau putar file lokal langsung dari
-                      perangkatmu.
+                    <p className="text-xs text-white/80 leading-relaxed">
+                      Tempel link YouTube di bar atas atau putar file lokal.
                     </p>
                   </div>
 
@@ -6418,7 +6399,7 @@ export const WatchLearnSection: React.FC = () => {
                       <img
                         src={history[0].thumbnailUrl}
                         alt=""
-                        className="w-16 h-10 rounded-lg object-cover bg-slate-800 shrink-0"
+                        className="w-16 h-10 rounded-lg object-cover bg-[var(--bg-elevated,#282a2c)] shrink-0"
                       />
                       <div className="min-w-0 flex-1">
                         <div className="text-[10px] font-semibold text-[var(--db-accent,var(--accent,#a8c7fa))] uppercase tracking-wider">
@@ -7005,14 +6986,14 @@ export const WatchLearnSection: React.FC = () => {
                       seekToSeconds(Number(e.target.value), isPlaying)
                     }
                     style={{ accentColor: 'var(--app-accent-primary, #38bdf8)' }}
-                    className="flex-1 h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 cursor-pointer disabled:opacity-50"
+                    className="flex-1 h-1.5 rounded-full bg-slate-200 dark:bg-[var(--bg-elevated,#282a2c)] cursor-pointer disabled:opacity-50"
                   />
                 </div>
               );
             })()}
 
             {/* Centered Playback Transport Bar */}
-            <div className="flex items-center justify-center gap-2 pt-2 border-t border-slate-200/80 dark:border-slate-800">
+            <div className="flex items-center justify-center gap-2 pt-2 border-t border-slate-200/80 dark:border-[var(--border-subtle,#333537)]">
               <button
                 type="button"
                 disabled={!activeVideo || activeVideo.cues.length === 0}
@@ -7024,7 +7005,7 @@ export const WatchLearnSection: React.FC = () => {
                     isPlaying
                   );
                 }}
-                className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800/90 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-40 cursor-pointer transition"
+                className="p-2 rounded-xl bg-slate-100 dark:bg-[var(--bg-elevated,#282a2c)]/90 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-40 cursor-pointer transition"
                 title="Kalimat sebelumnya (←)"
               >
                 <ChevronLeft className="w-4 h-4" />
@@ -7033,7 +7014,7 @@ export const WatchLearnSection: React.FC = () => {
                 type="button"
                 disabled={!activeVideo}
                 onClick={() => seekToSeconds(currentTimeSec - 3, isPlaying)}
-                className="px-2.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800/90 hover:bg-slate-200 dark:hover:bg-slate-700 text-[11px] font-bold disabled:opacity-40 cursor-pointer transition"
+                className="px-2.5 py-2 rounded-xl bg-slate-100 dark:bg-[var(--bg-elevated,#282a2c)]/90 hover:bg-slate-200 dark:hover:bg-slate-700 text-[11px] font-bold disabled:opacity-40 cursor-pointer transition"
                 title="Mundur 3 dtk (J)"
               >
                 −3s
@@ -7061,7 +7042,7 @@ export const WatchLearnSection: React.FC = () => {
                 onClick={() => {
                   if (activeCue) seekToSeconds(activeCue.startMs / 1000, true);
                 }}
-                className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800/90 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-40 cursor-pointer transition"
+                className="p-2 rounded-xl bg-slate-100 dark:bg-[var(--bg-elevated,#282a2c)]/90 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-40 cursor-pointer transition"
                 title="Ulang kalimat (R)"
               >
                 <RotateCcw className="w-4 h-4" />
@@ -7069,7 +7050,7 @@ export const WatchLearnSection: React.FC = () => {
               <button
                 type="button"
                 onClick={cycleSpeed}
-                className="px-2.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800/90 hover:bg-slate-200 dark:hover:bg-slate-700 text-[11px] font-bold cursor-pointer transition"
+                className="px-2.5 py-2 rounded-xl bg-slate-100 dark:bg-[var(--bg-elevated,#282a2c)]/90 hover:bg-slate-200 dark:hover:bg-slate-700 text-[11px] font-bold cursor-pointer transition"
                 title="Kecepatan putar"
               >
                 {prefs.playbackRate}×
@@ -7088,7 +7069,7 @@ export const WatchLearnSection: React.FC = () => {
                     isPlaying
                   );
                 }}
-                className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800/90 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-40 cursor-pointer transition"
+                className="p-2 rounded-xl bg-slate-100 dark:bg-[var(--bg-elevated,#282a2c)]/90 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-40 cursor-pointer transition"
                 title="Kalimat berikutnya (→)"
               >
                 <ChevronRight className="w-4 h-4" />
@@ -7309,7 +7290,7 @@ export const WatchLearnSection: React.FC = () => {
                 </div>
 
                 {/* Independent manual word-highlight sync (saved per video) */}
-                <div className="space-y-2 pt-2 border-t border-slate-200/70 dark:border-slate-800">
+                <div className="space-y-2 pt-2 border-t border-slate-200/70 dark:border-[var(--border-subtle,#333537)]">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
                       Geser pewarnaan kata ({wordHighlightOffsetMs >= 0 ? '+' : ''}
@@ -7329,7 +7310,7 @@ export const WatchLearnSection: React.FC = () => {
                       className={`px-2 py-1 rounded-md text-[10.5px] font-bold border cursor-pointer transition ${
                         tapSyncMode
                           ? 'bg-amber-500 text-slate-950 border-amber-400'
-                          : 'bg-slate-200 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                          : 'bg-slate-200 dark:bg-[var(--bg-elevated,#282a2c)] border-slate-300 dark:border-[var(--border-subtle,#333537)] text-slate-700 dark:text-slate-200'
                       }`}
                     >
                       {tapSyncMode ? 'Batal Kalibrasi' : 'Kalibrasi Klik'}
@@ -7349,10 +7330,10 @@ export const WatchLearnSection: React.FC = () => {
                     aria-label="Geser pewarnaan kata"
                     onChange={(e) => updateWordOffset(Number(e.target.value))}
                     style={{ accentColor: prefs.activeHighlightColor || '#38bdf8' }}
-                    className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 cursor-pointer"
+                    className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-[var(--bg-elevated,#282a2c)] cursor-pointer"
                   />
                 {/* Optional BYOK Groq API key (stored only in this browser) */}
-                <div className="space-y-1.5 pt-2 border-t border-slate-200/70 dark:border-slate-800">
+                <div className="space-y-1.5 pt-2 border-t border-slate-200/70 dark:border-[var(--border-subtle,#333537)]">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
                       Key Groq Sendiri (Opsional · Unlimited Cepat)
@@ -7377,7 +7358,7 @@ export const WatchLearnSection: React.FC = () => {
                       }}
                       placeholder="gsk_... (disimpan hanya di browser ini)"
                       autoComplete="off"
-                      className="flex-1 min-w-0 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1.5 text-[11px] text-slate-800 dark:text-slate-100"
+                      className="flex-1 min-w-0 rounded-lg border border-slate-300 dark:border-[var(--border-subtle,#333537)] bg-white dark:bg-[var(--bg-page,#131314)] px-2.5 py-1.5 text-[11px] text-slate-800 dark:text-slate-100"
                     />
                     <button
                       type="button"
@@ -7411,7 +7392,7 @@ export const WatchLearnSection: React.FC = () => {
                           saveGroqApiKey('');
                           toast('Key Groq dihapus dari browser ini.');
                         }}
-                        className="px-2 py-1.5 rounded-lg bg-slate-200 dark:bg-slate-800 text-[10.5px] font-semibold cursor-pointer shrink-0"
+                        className="px-2 py-1.5 rounded-lg bg-slate-200 dark:bg-[var(--bg-elevated,#282a2c)] text-[10.5px] font-semibold cursor-pointer shrink-0"
                       >
                         Hapus
                       </button>
@@ -7427,7 +7408,7 @@ export const WatchLearnSection: React.FC = () => {
                         key={d}
                         type="button"
                         onClick={() => updateWordOffset(wordHighlightOffsetMs + d)}
-                        className="px-2 py-1 rounded-md bg-slate-200 dark:bg-slate-800 text-[11px] font-bold cursor-pointer"
+                        className="px-2 py-1 rounded-md bg-slate-200 dark:bg-[var(--bg-elevated,#282a2c)] text-[11px] font-bold cursor-pointer"
                       >
                         {d}ms
                       </button>
@@ -7435,7 +7416,7 @@ export const WatchLearnSection: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => updateWordOffset(0)}
-                      className="px-2 py-1 rounded-md bg-slate-200 dark:bg-slate-800 text-[11px] font-semibold cursor-pointer"
+                      className="px-2 py-1 rounded-md bg-slate-200 dark:bg-[var(--bg-elevated,#282a2c)] text-[11px] font-semibold cursor-pointer"
                     >
                       Reset
                     </button>
@@ -7444,7 +7425,7 @@ export const WatchLearnSection: React.FC = () => {
                         key={d}
                         type="button"
                         onClick={() => updateWordOffset(wordHighlightOffsetMs + d)}
-                        className="px-2 py-1 rounded-md bg-slate-200 dark:bg-slate-800 text-[11px] font-bold cursor-pointer"
+                        className="px-2 py-1 rounded-md bg-slate-200 dark:bg-[var(--bg-elevated,#282a2c)] text-[11px] font-bold cursor-pointer"
                       >
                         +{d}ms
                       </button>
@@ -7453,7 +7434,7 @@ export const WatchLearnSection: React.FC = () => {
                 </div>
 
                 {/* Subtitle line offset control (saved per video) */}
-                <div className="space-y-2 pt-2 border-t border-slate-200/70 dark:border-slate-800">
+                <div className="space-y-2 pt-2 border-t border-slate-200/70 dark:border-[var(--border-subtle,#333537)]">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
                       Geser baris subtitle ({subtitleOffsetSec >= 0 ? '+' : ''}
@@ -7463,35 +7444,35 @@ export const WatchLearnSection: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => updateSubOffset(subtitleOffsetSec - 0.5)}
-                        className="px-2 py-1 rounded-md bg-slate-200 dark:bg-slate-800 text-[11px] font-bold cursor-pointer"
+                        className="px-2 py-1 rounded-md bg-slate-200 dark:bg-[var(--bg-elevated,#282a2c)] text-[11px] font-bold cursor-pointer"
                       >
                         −0.5s
                       </button>
                       <button
                         type="button"
                         onClick={() => updateSubOffset(subtitleOffsetSec - 0.1)}
-                        className="px-2 py-1 rounded-md bg-slate-200 dark:bg-slate-800 text-[11px] font-bold cursor-pointer"
+                        className="px-2 py-1 rounded-md bg-slate-200 dark:bg-[var(--bg-elevated,#282a2c)] text-[11px] font-bold cursor-pointer"
                       >
                         −0.1s
                       </button>
                       <button
                         type="button"
                         onClick={() => updateSubOffset(0)}
-                        className="px-2 py-1 rounded-md bg-slate-200 dark:bg-slate-800 text-[11px] font-semibold cursor-pointer"
+                        className="px-2 py-1 rounded-md bg-slate-200 dark:bg-[var(--bg-elevated,#282a2c)] text-[11px] font-semibold cursor-pointer"
                       >
                         Reset
                       </button>
                       <button
                         type="button"
                         onClick={() => updateSubOffset(subtitleOffsetSec + 0.1)}
-                        className="px-2 py-1 rounded-md bg-slate-200 dark:bg-slate-800 text-[11px] font-bold cursor-pointer"
+                        className="px-2 py-1 rounded-md bg-slate-200 dark:bg-[var(--bg-elevated,#282a2c)] text-[11px] font-bold cursor-pointer"
                       >
                         +0.1s
                       </button>
                       <button
                         type="button"
                         onClick={() => updateSubOffset(subtitleOffsetSec + 0.5)}
-                        className="px-2 py-1 rounded-md bg-slate-200 dark:bg-slate-800 text-[11px] font-bold cursor-pointer"
+                        className="px-2 py-1 rounded-md bg-slate-200 dark:bg-[var(--bg-elevated,#282a2c)] text-[11px] font-bold cursor-pointer"
                       >
                         +0.5s
                       </button>
@@ -7506,7 +7487,7 @@ export const WatchLearnSection: React.FC = () => {
                     aria-label="Geser baris subtitle"
                     onChange={(e) => updateSubOffset(Number(e.target.value))}
                     style={{ accentColor: 'var(--app-accent-primary, #38bdf8)' }}
-                    className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 cursor-pointer"
+                    className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-[var(--bg-elevated,#282a2c)] cursor-pointer"
                   />
                   <p className="text-[10px] text-slate-500 dark:text-slate-400">
                     Nilai positif memajukan subtitle/warna, negatif memundurkan. Tersimpan otomatis per video.
@@ -7639,7 +7620,7 @@ export const WatchLearnSection: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => localSubRef.current?.click()}
-                        className="rounded-xl border border-slate-300 dark:border-slate-700 hover:border-[var(--db-border,var(--border-subtle,#333537))] text-xs font-bold px-4 py-2 cursor-pointer"
+                        className="rounded-xl border border-slate-300 dark:border-[var(--border-subtle,#333537)] hover:border-[var(--db-border,var(--border-subtle,#333537))] text-xs font-bold px-4 py-2 cursor-pointer"
                       >
                         Upload .srt / .vtt / .ass
                       </button>
@@ -7648,7 +7629,7 @@ export const WatchLearnSection: React.FC = () => {
                 ) : (
                   <>
                     <div className="flex items-center gap-1.5">
-                      <div className="flex-1 flex items-center gap-2 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 px-2.5 py-1.5">
+                      <div className="flex-1 flex items-center gap-2 rounded-xl bg-slate-100 dark:bg-[var(--bg-elevated,#282a2c)]/80 border border-slate-200 dark:border-[var(--border-subtle,#333537)] px-2.5 py-1.5">
                         <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                         <input
                           type="text"
@@ -7692,7 +7673,7 @@ export const WatchLearnSection: React.FC = () => {
                             e.target.value
                           )
                         }
-                        className="w-full rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2.5 py-1.5 text-xs outline-none"
+                        className="w-full rounded-xl bg-slate-100 dark:bg-[var(--bg-elevated,#282a2c)] border border-slate-200 dark:border-[var(--border-subtle,#333537)] px-2.5 py-1.5 text-xs outline-none"
                       >
                         {tracks.map((tr, i) => (
                           <option
@@ -7818,7 +7799,7 @@ export const WatchLearnSection: React.FC = () => {
               <div className="space-y-4">
                 {/* Context-aware recommendations matching the currently playing video */}
                 {isEmbeddableYouTube && activeVideo && (
-                  <div className="space-y-2 pb-3 border-b border-slate-200 dark:border-slate-800">
+                  <div className="space-y-2 pb-3 border-b border-slate-200 dark:border-[var(--border-subtle,#333537)]">
                     <div className="flex items-center justify-between gap-2">
                       <div className="text-xs font-bold text-slate-800 dark:text-slate-100">
                         Rekomendasi Terkait Video Ini
@@ -7850,9 +7831,9 @@ export const WatchLearnSection: React.FC = () => {
                               );
                               void handleLoadYouTube(v.videoId);
                             }}
-                            className="w-full flex items-center gap-2.5 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-[var(--db-border,var(--border-subtle,#333537))] bg-slate-50/50 dark:bg-slate-800/40 p-2 text-left transition cursor-pointer"
+                            className="w-full flex items-center gap-2.5 rounded-xl border border-slate-200 dark:border-[var(--border-subtle,#333537)] hover:border-[var(--db-border,var(--border-subtle,#333537))] bg-slate-50/50 dark:bg-[var(--bg-elevated,#282a2c)]/40 p-2 text-left transition cursor-pointer"
                           >
-                            <div className="relative w-24 aspect-video rounded-lg overflow-hidden bg-slate-800 shrink-0">
+                            <div className="relative w-24 aspect-video rounded-lg overflow-hidden bg-[var(--bg-elevated,#282a2c)] shrink-0">
                               <img
                                 src={v.thumbnailUrl || getYouTubeThumbnailUrl(v.videoId)}
                                 alt=""
@@ -7894,7 +7875,7 @@ export const WatchLearnSection: React.FC = () => {
                           setUrlInput(cat.query);
                           void handleSearchYouTube(cat.query);
                         }}
-                        className="rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] hover:text-[var(--db-accent,var(--accent,#a8c7fa))] dark:hover:text-[var(--db-accent,var(--accent,#a8c7fa))] border border-slate-200 dark:border-slate-700 px-2.5 py-1 text-[11px] font-semibold cursor-pointer transition"
+                        className="rounded-full bg-slate-100 dark:bg-[var(--bg-elevated,#282a2c)] hover:bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] hover:text-[var(--db-accent,var(--accent,#a8c7fa))] dark:hover:text-[var(--db-accent,var(--accent,#a8c7fa))] border border-slate-200 dark:border-[var(--border-subtle,#333537)] px-2.5 py-1 text-[11px] font-semibold cursor-pointer transition"
                       >
                         {cat.label}
                       </button>
@@ -7920,9 +7901,9 @@ export const WatchLearnSection: React.FC = () => {
                             );
                             void handleLoadYouTube(v.videoId);
                           }}
-                          className="w-full flex items-center gap-2.5 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-[var(--db-border,var(--border-subtle,#333537))] bg-slate-50/50 dark:bg-slate-800/40 p-2 text-left transition cursor-pointer"
+                          className="w-full flex items-center gap-2.5 rounded-xl border border-slate-200 dark:border-[var(--border-subtle,#333537)] hover:border-[var(--db-border,var(--border-subtle,#333537))] bg-slate-50/50 dark:bg-[var(--bg-elevated,#282a2c)]/40 p-2 text-left transition cursor-pointer"
                         >
-                          <div className="relative w-24 aspect-video rounded-lg overflow-hidden bg-slate-800 shrink-0">
+                          <div className="relative w-24 aspect-video rounded-lg overflow-hidden bg-[var(--bg-elevated,#282a2c)] shrink-0">
                             <img
                               src={v.thumbnailUrl}
                               alt=""
@@ -7948,14 +7929,14 @@ export const WatchLearnSection: React.FC = () => {
                   )}
                 </div>
 
-                <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+                <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-[var(--border-subtle,#333537)]">
                   <div className="text-xs font-bold text-slate-800 dark:text-slate-100">
                     Media &amp; Subtitle Lokal
                   </div>
                   <button
                     type="button"
                     onClick={() => localVideoRef.current?.click()}
-                    className="w-full flex items-center justify-between rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 hover:border-[var(--db-border,var(--border-subtle,#333537))] px-3 py-2 text-left cursor-pointer"
+                    className="w-full flex items-center justify-between rounded-xl border border-slate-200 dark:border-[var(--border-subtle,#333537)] bg-slate-50 dark:bg-[var(--bg-elevated,#282a2c)]/50 hover:border-[var(--db-border,var(--border-subtle,#333537))] px-3 py-2 text-left cursor-pointer"
                   >
                     <div className="min-w-0">
                       <div className="text-xs font-semibold">File video</div>
@@ -7968,7 +7949,7 @@ export const WatchLearnSection: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => localSubRef.current?.click()}
-                    className="w-full flex items-center justify-between rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 hover:border-[var(--db-border,var(--border-subtle,#333537))] px-3 py-2 text-left cursor-pointer"
+                    className="w-full flex items-center justify-between rounded-xl border border-slate-200 dark:border-[var(--border-subtle,#333537)] bg-slate-50 dark:bg-[var(--bg-elevated,#282a2c)]/50 hover:border-[var(--db-border,var(--border-subtle,#333537))] px-3 py-2 text-left cursor-pointer"
                   >
                     <div className="min-w-0">
                       <div className="text-xs font-semibold">
@@ -7983,7 +7964,7 @@ export const WatchLearnSection: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => localIdSubRef.current?.click()}
-                    className="w-full flex items-center justify-between rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 hover:border-[var(--db-border,var(--border-subtle,#333537))] px-3 py-2 text-left cursor-pointer"
+                    className="w-full flex items-center justify-between rounded-xl border border-slate-200 dark:border-[var(--border-subtle,#333537)] bg-slate-50 dark:bg-[var(--bg-elevated,#282a2c)]/50 hover:border-[var(--db-border,var(--border-subtle,#333537))] px-3 py-2 text-left cursor-pointer"
                   >
                     <div className="min-w-0">
                       <div className="text-xs font-semibold">
@@ -7998,13 +7979,13 @@ export const WatchLearnSection: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setPasteOpen(true)}
-                    className="w-full rounded-xl border border-dashed border-slate-300 dark:border-slate-700 hover:border-[var(--db-border,var(--border-subtle,#333537))] py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer"
+                    className="w-full rounded-xl border border-dashed border-slate-300 dark:border-[var(--border-subtle,#333537)] hover:border-[var(--db-border,var(--border-subtle,#333537))] py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer"
                   >
                     Tempel transkrip teks manual…
                   </button>
                 </div>
 
-                <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+                <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-[var(--border-subtle,#333537)]">
                   <div className="text-xs font-bold text-slate-800 dark:text-slate-100">
                     Riwayat Video
                   </div>
@@ -8018,12 +7999,12 @@ export const WatchLearnSection: React.FC = () => {
                         <div
                           key={v.videoId}
                           onClick={() => handleOpenSavedVideo(v)}
-                          className="flex items-center gap-2.5 rounded-xl border border-slate-200 dark:border-slate-800 p-2 hover:border-[var(--db-border,var(--border-subtle,#333537))] cursor-pointer"
+                          className="flex items-center gap-2.5 rounded-xl border border-slate-200 dark:border-[var(--border-subtle,#333537)] p-2 hover:border-[var(--db-border,var(--border-subtle,#333537))] cursor-pointer"
                         >
                           <img
                             src={v.thumbnailUrl}
                             alt=""
-                            className="w-16 h-10 rounded-lg object-cover bg-slate-800 shrink-0"
+                            className="w-16 h-10 rounded-lg object-cover bg-[var(--bg-elevated,#282a2c)] shrink-0"
                           />
                           <div className="min-w-0 flex-1">
                             <div className="text-xs font-semibold truncate">
@@ -8058,7 +8039,7 @@ export const WatchLearnSection: React.FC = () => {
 
             {sideTab === 'vocab' && (
               <div className="space-y-3">
-                <div className="flex items-center gap-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2.5 py-1.5">
+                <div className="flex items-center gap-2 rounded-xl bg-slate-100 dark:bg-[var(--bg-elevated,#282a2c)] border border-slate-200 dark:border-[var(--border-subtle,#333537)] px-2.5 py-1.5">
                   <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                   <input
                     type="text"
@@ -8084,7 +8065,7 @@ export const WatchLearnSection: React.FC = () => {
                       className={`px-2.5 py-1 rounded-full text-[11px] font-bold border cursor-pointer ${
                         vocabFilter === id
                           ? 'bg-[var(--db-accent,var(--accent,#a8c7fa))] text-[var(--db-accent-contrast,var(--accent-on,#062e6f))] border-[var(--db-border,var(--border-subtle,#333537))]'
-                          : 'border-slate-200 dark:border-slate-700 text-slate-500'
+                          : 'border-slate-200 dark:border-[var(--border-subtle,#333537)] text-slate-500'
                       }`}
                     >
                       {label}
@@ -8105,7 +8086,7 @@ export const WatchLearnSection: React.FC = () => {
                       return (
                         <div
                           key={word}
-                          className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-slate-800 px-3 py-2"
+                          className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-[var(--border-subtle,#333537)] px-3 py-2"
                         >
                           <div className="min-w-0">
                             <div className="text-sm font-bold truncate">
@@ -8150,7 +8131,7 @@ export const WatchLearnSection: React.FC = () => {
                         {savedSentences.map((s) => (
                           <div
                             key={s.id}
-                            className="rounded-xl border border-slate-200 dark:border-slate-800 p-2.5 space-y-1 text-xs"
+                            className="rounded-xl border border-slate-200 dark:border-[var(--border-subtle,#333537)] p-2.5 space-y-1 text-xs"
                           >
                             <div className="flex items-start justify-between gap-2">
                               <span className="font-medium">{s.text}</span>
@@ -8208,7 +8189,7 @@ export const WatchLearnSection: React.FC = () => {
                         key={m.id}
                         type="button"
                         onClick={() => setDrillMode(m.id)}
-                        className="w-full flex items-center gap-3 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-[var(--db-border,var(--border-subtle,#333537))] p-3 text-left cursor-pointer"
+                        className="w-full flex items-center gap-3 rounded-xl border border-slate-200 dark:border-[var(--border-subtle,#333537)] hover:border-[var(--db-border,var(--border-subtle,#333537))] p-3 text-left cursor-pointer"
                       >
                         <div className="w-9 h-9 rounded-lg bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] text-[var(--db-accent,var(--accent,#a8c7fa))] dark:text-[var(--db-accent,var(--accent,#a8c7fa))] flex items-center justify-center shrink-0">
                           <m.icon className="w-4 h-4" />
@@ -8223,7 +8204,7 @@ export const WatchLearnSection: React.FC = () => {
                       </button>
                     ))}
 
-                    <div className="rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/60 p-3 space-y-3">
+                    <div className="rounded-xl bg-slate-50 dark:bg-[var(--bg-elevated,#282a2c)]/50 border border-slate-200/80 dark:border-[var(--border-subtle,#333537)]/60 p-3 space-y-3">
                       <div className="grid grid-cols-3 gap-2 text-center">
                         <div>
                           <div className="text-sm font-extrabold flex items-center justify-center gap-1">
@@ -8317,7 +8298,7 @@ export const WatchLearnSection: React.FC = () => {
                                 setDictationChecked(false);
                               }}
                               placeholder="Tulis kalimat yang kamu dengar..."
-                              className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent p-2.5 text-sm outline-none"
+                              className="w-full rounded-xl border border-slate-300 dark:border-[var(--border-subtle,#333537)] bg-transparent p-2.5 text-sm outline-none"
                             />
                             <button
                               type="button"
@@ -8327,7 +8308,7 @@ export const WatchLearnSection: React.FC = () => {
                               Cek Jawaban
                             </button>
                             {dictationChecked && (
-                              <div className="rounded-xl bg-slate-100 dark:bg-slate-800 p-3 text-xs space-y-1">
+                              <div className="rounded-xl bg-slate-100 dark:bg-[var(--bg-elevated,#282a2c)] p-3 text-xs space-y-1">
                                 <div className="font-bold text-sm">
                                   {activeCue.text}
                                 </div>
@@ -8351,13 +8332,13 @@ export const WatchLearnSection: React.FC = () => {
                           </p>
                         ) : (
                           <>
-                            <div className="rounded-xl bg-slate-100 dark:bg-slate-800 p-3 text-sm font-medium">
+                            <div className="rounded-xl bg-slate-100 dark:bg-[var(--bg-elevated,#282a2c)] p-3 text-sm font-medium">
                               {activeCue.text}
                             </div>
                             <button
                               type="button"
                               onClick={() => void speakJapanese(activeCue.text)}
-                              className="w-full rounded-xl border border-slate-300 dark:border-slate-700 py-2 text-xs font-bold cursor-pointer"
+                              className="w-full rounded-xl border border-slate-300 dark:border-[var(--border-subtle,#333537)] py-2 text-xs font-bold cursor-pointer"
                             >
                               Dengar Contoh
                             </button>
@@ -8408,7 +8389,7 @@ export const WatchLearnSection: React.FC = () => {
                             const ok = clozeInput.trim() === item.word.trim();
                             return (
                               <>
-                                <div className="rounded-xl bg-slate-100 dark:bg-slate-800 p-3 text-sm">
+                                <div className="rounded-xl bg-slate-100 dark:bg-[var(--bg-elevated,#282a2c)] p-3 text-sm">
                                   {clozeRevealed ? item.sentence : item.blanked}
                                 </div>
                                 <input
@@ -8419,7 +8400,7 @@ export const WatchLearnSection: React.FC = () => {
                                     setClozeRevealed(false);
                                   }}
                                   placeholder="Isi kata yang kosong..."
-                                  className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2 text-sm outline-none"
+                                  className="w-full rounded-xl border border-slate-300 dark:border-[var(--border-subtle,#333537)] bg-transparent px-3 py-2 text-sm outline-none"
                                 />
                                 <div className="grid grid-cols-2 gap-2">
                                   <button
@@ -8436,7 +8417,7 @@ export const WatchLearnSection: React.FC = () => {
                                       setClozeInput('');
                                       setClozeRevealed(false);
                                     }}
-                                    className="rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold py-2 cursor-pointer"
+                                    className="rounded-xl border border-slate-300 dark:border-[var(--border-subtle,#333537)] text-xs font-bold py-2 cursor-pointer"
                                   >
                                     Lanjut
                                   </button>
@@ -8473,7 +8454,7 @@ export const WatchLearnSection: React.FC = () => {
         {cleanMode && aiExplainOpenCueId && (
           <div className="lg:col-span-5 relative min-h-[260px] lg:min-h-[480px]">
             <aside className="card-pro rounded-2xl overflow-hidden flex flex-col h-full lg:absolute lg:inset-0">
-              <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 shrink-0">
+              <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-slate-200 dark:border-[var(--border-subtle,#333537)] bg-slate-50/70 dark:bg-[var(--bg-surface,#1e1f20)]/60 shrink-0">
                 <div className="inline-flex items-center gap-2 text-xs font-extrabold text-slate-900 dark:text-white">
                   <Sparkles
                     className="w-4 h-4 shrink-0"
@@ -8486,7 +8467,7 @@ export const WatchLearnSection: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => void handleExplainActiveCue()}
-                      className="px-2 py-1 rounded-lg text-[10px] font-bold border border-slate-300 dark:border-slate-700 hover:border-[var(--app-accent-border)] text-slate-600 dark:text-slate-300 cursor-pointer transition"
+                      className="px-2 py-1 rounded-lg text-[10px] font-bold border border-slate-300 dark:border-[var(--border-subtle,#333537)] hover:border-[var(--app-accent-border)] text-slate-600 dark:text-slate-300 cursor-pointer transition"
                     >
                       Baris Aktif
                     </button>
@@ -8550,7 +8531,7 @@ export const WatchLearnSection: React.FC = () => {
                       className={`max-w-[90%] rounded-2xl px-3 py-2 whitespace-pre-wrap leading-relaxed border ${
                         msg.role === 'user'
                           ? 'text-slate-900 dark:text-white font-medium'
-                          : 'bg-slate-100/80 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700/80 text-slate-800 dark:text-slate-100'
+                          : 'bg-slate-100/80 dark:bg-[var(--bg-elevated,#282a2c)]/70 border-slate-200 dark:border-[var(--border-subtle,#333537)]/80 text-slate-800 dark:text-slate-100'
                       }`}
                     >
                       {msg.content ? (
@@ -8576,7 +8557,7 @@ export const WatchLearnSection: React.FC = () => {
                   e.preventDefault();
                   void handleSendAiFollowUp();
                 }}
-                className="shrink-0 p-2.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 flex items-center gap-2"
+                className="shrink-0 p-2.5 border-t border-slate-200 dark:border-[var(--border-subtle,#333537)] bg-slate-50/70 dark:bg-[var(--bg-surface,#1e1f20)]/60 flex items-center gap-2"
               >
                 <input
                   type="text"
@@ -8584,7 +8565,7 @@ export const WatchLearnSection: React.FC = () => {
                   onChange={(e) => setAiChatInput(e.target.value)}
                   disabled={aiChatBusy || aiExplainBusy}
                   placeholder="Tanya lanjutan... (mis: bedanya かね vs かな?)"
-                  className="flex-1 min-w-0 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950/70 px-3 py-2 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[var(--app-accent-primary,#38bdf8)]"
+                  className="flex-1 min-w-0 rounded-xl border border-slate-300 dark:border-[var(--border-subtle,#333537)] bg-white dark:bg-[var(--bg-page,#131314)]/70 px-3 py-2 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[var(--app-accent-primary,#38bdf8)]"
                 />
                 <button
                   type="submit"
@@ -8656,13 +8637,13 @@ export const WatchLearnSection: React.FC = () => {
               value={pasteText}
               onChange={(e) => setPasteText(e.target.value)}
               placeholder="Tempel .SRT, .VTT, .ASS, atau teks Jepang (1 kalimat per baris)..."
-              className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent p-3 text-xs outline-none"
+              className="w-full rounded-xl border border-slate-300 dark:border-[var(--border-subtle,#333537)] bg-transparent p-3 text-xs outline-none"
             />
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setPasteOpen(false)}
-                className="rounded-xl border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-xs font-semibold cursor-pointer"
+                className="rounded-xl border border-slate-300 dark:border-[var(--border-subtle,#333537)] px-3 py-1.5 text-xs font-semibold cursor-pointer"
               >
                 Batal
               </button>
@@ -8734,7 +8715,7 @@ export const WatchLearnSection: React.FC = () => {
                     dictSettingsTab === 'anki'
                       ? 'bg-[var(--db-accent,var(--accent,#a8c7fa))] text-[var(--db-accent-contrast,var(--accent-on,#062e6f))] border-[var(--db-border,var(--border-subtle,#333537))]'
                       : isDarkMode
-                        ? 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700'
+                        ? 'bg-[var(--bg-elevated,#282a2c)] hover:bg-slate-700 text-slate-300 border-[var(--border-subtle,#333537)]'
                         : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200'
                   }`}
                 >
@@ -8747,7 +8728,7 @@ export const WatchLearnSection: React.FC = () => {
                   onUpdateConfig={handleUpdateAnkiConfig}
                   themeStyle={{
                     subtleBtn: isDarkMode
-                      ? 'bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700'
+                      ? 'bg-[var(--bg-elevated,#282a2c)] hover:bg-slate-700 text-slate-200 border border-[var(--border-subtle,#333537)]'
                       : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200',
                     mutedText: isDarkMode ? 'text-slate-400' : 'text-slate-500',
                     accentText: isDarkMode ? 'text-[var(--db-accent,var(--accent,#a8c7fa))]' : 'text-[var(--db-accent,var(--accent,#a8c7fa))]',
@@ -8759,7 +8740,7 @@ export const WatchLearnSection: React.FC = () => {
                   onUpdateDictPrefs={handleUpdateDictPrefs}
                   themeStyle={{
                     subtleBtn: isDarkMode
-                      ? 'bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700'
+                      ? 'bg-[var(--bg-elevated,#282a2c)] hover:bg-slate-700 text-slate-200 border border-[var(--border-subtle,#333537)]'
                       : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200',
                     mutedText: isDarkMode ? 'text-slate-400' : 'text-slate-500',
                     accentText: isDarkMode ? 'text-[var(--db-accent,var(--accent,#a8c7fa))]' : 'text-[var(--db-accent,var(--accent,#a8c7fa))]',
@@ -8812,12 +8793,12 @@ export const WatchLearnSection: React.FC = () => {
               lookup={activeLookup}
               panelClassName={
                 isDarkMode
-                  ? 'bg-slate-900/95 border border-slate-700 text-slate-100 shadow-2xl rounded-2xl'
+                  ? 'bg-[var(--bg-surface,#1e1f20)]/95 border border-[var(--border-subtle,#333537)] text-slate-100 shadow-2xl rounded-2xl'
                   : 'bg-white/95 border border-slate-200 text-slate-900 shadow-2xl rounded-2xl'
               }
               subtleBtnClass={
                 isDarkMode
-                  ? 'hover:bg-slate-800 text-slate-300'
+                  ? 'hover:bg-[var(--bg-elevated,#282a2c)] text-slate-300'
                   : 'hover:bg-slate-100 text-slate-600'
               }
               mutedTextClass={isDarkMode ? 'text-slate-400' : 'text-slate-500'}

@@ -393,7 +393,7 @@ export const LogModal: React.FC<LogModalProps> = ({
   return createPortal(
     <div
       data-app-surface="dashboard-portal"
-      className="fixed inset-0 z-[260] bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 overscroll-contain animate-fade-in"
+      className="fixed inset-0 z-[260] bg-[var(--bg-page,#131314)]/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 overscroll-contain animate-fade-in"
       onClick={(e) => {
         if (e.target === e.currentTarget && !submitting) onClose();
       }}

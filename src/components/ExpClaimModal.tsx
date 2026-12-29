@@ -65,7 +65,7 @@ export const ExpClaimModal: React.FC<ExpClaimModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-[120] flex items-center justify-center p-4">
-      <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs" onClick={claiming ? undefined : onClose} />
+      <div className="fixed inset-0 bg-[var(--bg-page,#131314)]/70 backdrop-blur-xs" onClick={claiming ? undefined : onClose} />
 
       {burst !== null ? (
         <div className="relative z-10 flex flex-col items-center justify-center gap-3 animate-scale-in">

@@ -194,7 +194,7 @@ export const AstraConnectModal: React.FC<AstraConnectModalProps> = ({
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
       <div
-        className="absolute inset-0 bg-slate-950/50 backdrop-blur-sm"
+        className="absolute inset-0 bg-[var(--bg-page,#131314)]/50 backdrop-blur-sm"
         onClick={onClose}
         aria-hidden="true"
       />

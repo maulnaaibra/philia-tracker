@@ -911,16 +911,12 @@ export const LiveSessionCard: React.FC<LiveSessionCardProps> = ({
         />
       </div>
 
-      <p className="db-faint">
-        Tekan Mulai timer saat belajar, atau biarkan ekstensi browser v2.0 mendeteksi otomatis.
-        {episodeAllowed && draftTitle.trim() && (
-          <>
-            {' '}
-            {unitLabel} terdeteksi:{' '}
-            <strong style={{ color: 'var(--db-ink)' }}>{autoEpisode}</strong>
-          </>
-        )}
-      </p>
+      {episodeAllowed && draftTitle.trim() && (
+        <p className="db-faint tabular-nums">
+          {unitLabel} terdeteksi:{' '}
+          <strong style={{ color: 'var(--db-ink)' }}>{autoEpisode}</strong>
+        </p>
+      )}
     </section>
   );
 };

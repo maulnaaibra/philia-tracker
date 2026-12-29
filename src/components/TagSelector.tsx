@@ -117,11 +117,6 @@ export const TagSelector: React.FC<TagSelectorProps> = ({
   return (
     <div className={compact ? 'space-y-1.5' : 'space-y-2'}>
       <div className="flex flex-wrap items-center gap-1.5">
-        {chips.length === 0 && !creating && (
-          <span className="text-[11px] text-slate-400">
-            Belum ada tag. Bikin tag sendiri (mis. {`"Listening N3"`}).
-          </span>
-        )}
         {chips.map((tag) => {
           const active = selected.some(
             (name) => name.toLowerCase() === tag.name.toLowerCase()

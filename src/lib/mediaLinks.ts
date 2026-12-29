@@ -565,6 +565,25 @@ export function getCatalogMediaDestinations(
     };
   }
 
+  // 10. Video (YouTube / general video immersion)
+  if (category === 'video') {
+    const videoUrl =
+      params.directUrl ||
+      params.sourceUrl ||
+      `https://www.youtube.com/results?search_query=${q}`;
+
+    return {
+      primary: {
+        label: 'Buka Video di YouTube',
+        shortLabel: 'Buka Video',
+        siteName: 'YouTube',
+        url: videoUrl,
+        description: 'Buka video ini di YouTube.',
+      },
+      alternatives: [],
+    };
+  }
+
   // Default fallback for general anime
   return {
     primary: {

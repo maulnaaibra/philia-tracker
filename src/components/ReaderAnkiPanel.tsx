@@ -428,7 +428,7 @@ export const ReaderAnkiPanel: React.FC<ReaderAnkiPanelProps> = ({
               <option value="">-- Klik Tes Koneksi dulu --</option>
             ) : (
               decks.map((d) => (
-                <option key={d} value={d} className="bg-slate-900 text-slate-100">
+                <option key={d} value={d} className="bg-[var(--bg-surface,#1e1f20)] text-slate-100">
                   {d}
                 </option>
               ))
@@ -450,7 +450,7 @@ export const ReaderAnkiPanel: React.FC<ReaderAnkiPanelProps> = ({
               <option value="">-- Klik Tes Koneksi dulu --</option>
             ) : (
               models.map((m) => (
-                <option key={m} value={m} className="bg-slate-900 text-slate-100">
+                <option key={m} value={m} className="bg-[var(--bg-surface,#1e1f20)] text-slate-100">
                   {m}
                 </option>
               ))
@@ -650,14 +650,14 @@ export const ReaderAnkiPanel: React.FC<ReaderAnkiPanelProps> = ({
                       }}
                       className="rounded-lg border border-current/15 bg-black/30 px-1.5 py-0.5 text-[10px] font-bold cursor-pointer"
                     >
-                      <option value="" className="bg-slate-900">
+                      <option value="" className="bg-[var(--bg-surface,#1e1f20)]">
                         + Pilih token...
                       </option>
                       {ANKI_FIELD_TOKENS.map((t) => (
                         <option
                           key={t.token}
                           value={t.token}
-                          className="bg-slate-900 text-slate-100"
+                          className="bg-[var(--bg-surface,#1e1f20)] text-slate-100"
                         >
                           {t.token} — {t.label}
                         </option>

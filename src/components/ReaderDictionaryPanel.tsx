@@ -675,26 +675,26 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
                 }}
                 className="flex-1 min-w-0 rounded-lg border border-current/15 bg-black/25 px-2.5 py-1.5 text-[11px] font-semibold focus:outline-none focus:border-[var(--db-border,var(--border-subtle,#333537))]"
               >
-                <option value="none" className="bg-slate-900 text-slate-100">
+                <option value="none" className="bg-[var(--bg-surface,#1e1f20)] text-slate-100">
                   No key (selalu scan saat hover)
                 </option>
-                <optgroup label="Keys" className="bg-slate-900 text-slate-100">
+                <optgroup label="Keys" className="bg-[var(--bg-surface,#1e1f20)] text-slate-100">
                   {DICT_ACTIVATION_KEY_OPTIONS.map((opt) => (
                     <option
                       key={opt.value}
                       value={opt.value}
-                      className="bg-slate-900 text-slate-100"
+                      className="bg-[var(--bg-surface,#1e1f20)] text-slate-100"
                     >
                       {opt.label}
                     </option>
                   ))}
                 </optgroup>
-                <optgroup label="Mouse buttons" className="bg-slate-900 text-slate-100">
+                <optgroup label="Mouse buttons" className="bg-[var(--bg-surface,#1e1f20)] text-slate-100">
                   {DICT_ACTIVATION_MOUSE_OPTIONS.map((opt) => (
                     <option
                       key={opt.value}
                       value={opt.value}
-                      className="bg-slate-900 text-slate-100"
+                      className="bg-[var(--bg-surface,#1e1f20)] text-slate-100"
                     >
                       {opt.label}
                     </option>
@@ -703,7 +703,7 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
                 {isCustomCapturedKey && (
                   <option
                     value={activationKey}
-                    className="bg-slate-900 text-slate-100"
+                    className="bg-[var(--bg-surface,#1e1f20)] text-slate-100"
                   >
                     {formatActivationKeyLabel(activationKey)}
                   </option>
@@ -764,10 +764,10 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
               }
               className="rounded-lg border border-current/15 bg-black/25 px-2.5 py-1 text-[11px] font-semibold focus:outline-none focus:border-[var(--db-border,var(--border-subtle,#333537))]"
             >
-              <option value="word" className="bg-slate-900 text-slate-100">
+              <option value="word" className="bg-[var(--bg-surface,#1e1f20)] text-slate-100">
                 Word
               </option>
-              <option value="character" className="bg-slate-900 text-slate-100">
+              <option value="character" className="bg-[var(--bg-surface,#1e1f20)] text-slate-100">
                 Character
               </option>
             </select>

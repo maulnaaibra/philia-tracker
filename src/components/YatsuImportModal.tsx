@@ -246,7 +246,7 @@ export const YatsuImportModal: React.FC<YatsuImportModalProps> = ({
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
       <div
-        className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs"
+        className="fixed inset-0 bg-[var(--bg-page,#131314)]/70 backdrop-blur-xs"
         onClick={handleClose}
       />
       <div className="relative w-full max-w-2xl max-h-[88vh] overflow-y-auto card-pro p-5 space-y-4 animate-scale-in">

@@ -1072,8 +1072,8 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
       />
 
       {draggingOver && (
-        <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-6 pointer-events-none">
-          <div className="p-8 rounded-3xl border-2 border-dashed border-[var(--db-border,var(--border-subtle,#333537))] bg-slate-900/90 text-center space-y-2 shadow-2xl max-w-md">
+        <div className="fixed inset-0 z-50 bg-[var(--bg-page,#131314)]/75 backdrop-blur-sm flex items-center justify-center p-6 pointer-events-none">
+          <div className="p-8 rounded-3xl border-2 border-dashed border-[var(--db-border,var(--border-subtle,#333537))] bg-[var(--bg-surface,#1e1f20)]/90 text-center space-y-2 shadow-2xl max-w-md">
             <FileUp className="w-10 h-10 text-[var(--db-accent,var(--accent,#a8c7fa))] mx-auto" />
             <div className="text-base font-extrabold text-white">
               Lepaskan File Novel (.EPUB / .TXT)
@@ -1443,7 +1443,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
               }}
               className="rounded-2xl bg-[var(--db-surface)] border border-[var(--db-border)] hover:border-[var(--db-border-strong)] p-3.5 sm:p-4 flex items-center gap-3.5 sm:gap-4 transition cursor-pointer group"
             >
-              <div className="w-11 h-16 sm:w-12 sm:h-[70px] rounded-xl overflow-hidden border border-white/10 shadow-md shrink-0 bg-slate-900/50">
+              <div className="w-11 h-16 sm:w-12 sm:h-[70px] rounded-xl overflow-hidden border border-white/10 shadow-md shrink-0 bg-[var(--bg-surface,#1e1f20)]/50">
                 {lastOpenedBook.coverDataUrl ? (
                   <img
                     src={lastOpenedBook.coverDataUrl}
@@ -1599,7 +1599,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                     className="w-full text-left cursor-pointer flex flex-col gap-2 focus:outline-none"
                   >
                     <div
-                      className={`relative w-full aspect-[2/3] rounded-2xl overflow-hidden border shadow-lg bg-slate-900/50 transition-shadow duration-200 group-hover:shadow-xl ${
+                      className={`relative w-full aspect-[2/3] rounded-2xl overflow-hidden border shadow-lg bg-[var(--bg-surface,#1e1f20)]/50 transition-shadow duration-200 group-hover:shadow-xl ${
                         completed
                           ? 'border-[var(--db-border,var(--border-subtle,#333537))] group-hover:border-[var(--db-border,var(--border-subtle,#333537))]'
                           : 'border-white/10 group-hover:border-[var(--db-border,var(--border-subtle,#333537))]'
@@ -1819,7 +1819,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                     onClick={() => void handleOpenCloudNovel(snap)}
                     className="flex flex-col gap-2 text-left cursor-pointer disabled:opacity-75"
                   >
-                    <div className="relative w-full aspect-[2/3] rounded-2xl overflow-hidden border-2 border-dashed border-[var(--db-border,var(--border-subtle,#333537))] bg-slate-900/40 flex flex-col items-center justify-center p-3 text-center gap-2 group-hover:border-[var(--db-border,var(--border-subtle,#333537))] transition">
+                    <div className="relative w-full aspect-[2/3] rounded-2xl overflow-hidden border-2 border-dashed border-[var(--db-border,var(--border-subtle,#333537))] bg-[var(--bg-surface,#1e1f20)]/40 flex flex-col items-center justify-center p-3 text-center gap-2 group-hover:border-[var(--db-border,var(--border-subtle,#333537))] transition">
                       {snapDone && (
                         <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-full bg-[#131314]/85 text-white text-[9px] font-extrabold uppercase tracking-wider inline-flex items-center gap-1 leading-none">
                           <Check className="w-2.5 h-2.5 stroke-[3]" />
@@ -1863,7 +1863,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
                       e.stopPropagation();
                       void handleDeleteCloudOnlyBook(snap);
                     }}
-                    className="absolute top-2.5 right-2.5 z-10 w-7 h-7 rounded-full bg-slate-950/80 hover:bg-rose-600 border border-white/15 hover:border-rose-400 text-slate-300 hover:text-white inline-flex items-center justify-center shadow-md transition cursor-pointer"
+                    className="absolute top-2.5 right-2.5 z-10 w-7 h-7 rounded-full bg-[var(--bg-page,#131314)]/80 hover:bg-rose-600 border border-white/15 hover:border-rose-400 text-slate-300 hover:text-white inline-flex items-center justify-center shadow-md transition cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -2441,7 +2441,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
         typeof document !== 'undefined' &&
         createPortal(
           <div
-            className="fixed inset-0 z-[120] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4"
+            className="fixed inset-0 z-[120] bg-[var(--bg-page,#131314)]/70 backdrop-blur-sm flex items-center justify-center p-4"
             onClick={() => setMissingBook(null)}
           >
           <div
@@ -2537,7 +2537,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({
       {readerTarget && (
         <Suspense
           fallback={
-            <div className="fixed inset-0 z-[120] bg-slate-950/75 flex items-center justify-center text-white gap-2 text-sm font-bold animate-fade-in">
+            <div className="fixed inset-0 z-[120] bg-[var(--bg-page,#131314)]/75 flex items-center justify-center text-white gap-2 text-sm font-bold animate-fade-in">
               <Loader2 className="w-5 h-5 animate-spin" />
               <span>Membuka reader...</span>
             </div>

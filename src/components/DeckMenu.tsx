@@ -114,7 +114,7 @@ const Modal: React.FC<{
   wide?: boolean;
 }> = ({ title, onClose, children, wide }) => (
   <div
-    className="fixed inset-0 z-[90] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-3"
+    className="fixed inset-0 z-[90] bg-[var(--bg-page,#131314)]/60 backdrop-blur-sm flex items-center justify-center p-3"
     onClick={onClose}
   >
     <div
@@ -506,7 +506,7 @@ export const PromptModal: React.FC<{
 };
 
 export const LoadingModal: React.FC<{ label: string }> = ({ label }) => (
-  <div className="fixed inset-0 z-[95] bg-slate-950/50 backdrop-blur-sm flex items-center justify-center">
+  <div className="fixed inset-0 z-[95] bg-[var(--bg-page,#131314)]/50 backdrop-blur-sm flex items-center justify-center">
     <div className="bg-white rounded-xl px-4 py-3 text-xs font-bold text-slate-700 inline-flex items-center gap-2">
       <Loader2 className="w-4 h-4 animate-spin" />
       {label}

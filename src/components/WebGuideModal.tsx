@@ -199,7 +199,7 @@ export const WebGuideModal: React.FC<WebGuideModalProps> = ({
       className="fixed inset-0 z-[260] flex items-center justify-center p-0 sm:p-6"
     >
       <div
-        className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs"
+        className="fixed inset-0 bg-[var(--bg-page,#131314)]/70 backdrop-blur-xs"
         onClick={onClose}
       />
       <div className="relative w-full h-[100dvh] sm:h-auto sm:max-h-[88vh] sm:max-w-4xl rounded-none sm:rounded-2xl bg-[var(--db-surface,#ffffff)] border-0 sm:border border-[var(--db-border,#e4e4e7)] shadow-2xl overflow-hidden flex flex-col animate-scale-in pb-[max(0px,env(safe-area-inset-bottom))] sm:pb-0">

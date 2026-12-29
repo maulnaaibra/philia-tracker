@@ -330,7 +330,7 @@ export const FeedGallery: React.FC<FeedGalleryProps> = ({
         }`}
       >
         <div
-          className={`relative w-full overflow-hidden bg-slate-900 ${
+          className={`relative w-full overflow-hidden bg-[var(--bg-surface,#1e1f20)] ${
             item.group === 'other' ? 'aspect-square' : 'aspect-[2/3]'
           }`}
         >

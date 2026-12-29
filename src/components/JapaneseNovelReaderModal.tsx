@@ -6511,7 +6511,7 @@ export const JapaneseNovelReaderModal: React.FC<
           };
           toast.custom(
             () => (
-              <div className="max-w-sm w-[calc(100vw-24px)] rounded-2xl border border-white/15 bg-slate-900/95 text-slate-100 shadow-2xl p-3.5 pointer-events-auto">
+              <div className="max-w-sm w-[calc(100vw-24px)] rounded-2xl border border-white/15 bg-[var(--bg-surface,#1e1f20)]/95 text-slate-100 shadow-2xl p-3.5 pointer-events-auto">
                 <p className="text-[12.5px] font-extrabold">
                   Pasang kamus bawaan?
                 </p>
@@ -10544,7 +10544,7 @@ export const JapaneseNovelReaderModal: React.FC<
                                   <span
                                     className={`text-[9px] px-1.5 py-0.2 rounded font-mono shrink-0 ${
                                       active
-                                        ? 'bg-slate-950/15 text-slate-950'
+                                        ? 'bg-[var(--bg-page,#131314)]/15 text-slate-950'
                                         : 'bg-black/20 opacity-75'
                                     }`}
                                   >
@@ -12076,7 +12076,7 @@ export const JapaneseNovelReaderModal: React.FC<
                     className={`px-2.5 py-1 rounded-full border text-[11px] font-bold backdrop-blur-md shadow-lg inline-flex items-center gap-1.5 transition cursor-pointer ${
                       audioTrackingState.isPlaying
                         ? 'bg-[#071829]/88 border-[var(--border-subtle,#333537)] text-[var(--accent,#a8c7fa)] hover:bg-[#0b233b]'
-                        : 'bg-slate-950/75 border-white/15 text-slate-300 hover:text-white hover:border-[var(--border-subtle,#333537)]'
+                        : 'bg-[var(--bg-page,#131314)]/75 border-white/15 text-slate-300 hover:text-white hover:border-[var(--border-subtle,#333537)]'
                     }`}
                   >
                     <Radio
@@ -12132,7 +12132,7 @@ export const JapaneseNovelReaderModal: React.FC<
                     className={`px-2.5 py-1 rounded-full border text-[11px] font-bold backdrop-blur-md shadow-lg inline-flex items-center gap-1 transition cursor-pointer ${
                       calibrateClickMode
                         ? 'bg-amber-400 text-slate-950 border-amber-300 animate-pulse'
-                        : 'bg-slate-950/75 border-amber-400/35 text-amber-200 hover:bg-amber-500/20'
+                        : 'bg-[var(--bg-page,#131314)]/75 border-amber-400/35 text-amber-200 hover:bg-amber-500/20'
                     }`}
                   >
                     <Crosshair className="w-3 h-3 shrink-0" />

@@ -973,7 +973,7 @@ export const PhiliaWrappedSection: React.FC<PhiliaWrappedSectionProps> = ({
                     forceSample
                       ? isDark
                         ? 'bg-white/20 pw-t-strong border-white/35'
-                        : 'bg-slate-900/10 pw-t-strong border-slate-400'
+                        : 'bg-[var(--bg-surface,#1e1f20)]/10 pw-t-strong border-slate-400'
                       : isDark
                         ? 'bg-black/45 pw-t-dim border-white/15 hover:brightness-110'
                         : 'bg-white/75 pw-t-dim border-slate-200 hover:bg-white'

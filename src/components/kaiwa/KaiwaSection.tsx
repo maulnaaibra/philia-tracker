@@ -10,7 +10,6 @@ import {
   RefreshCw,
   Send,
   Settings2,
-  Sparkles,
   Square,
   Trash2,
   Volume2,
@@ -124,14 +123,24 @@ const KaiwaChatBubble = React.memo<KaiwaChatBubbleProps>(
     return (
       <div className={`flex flex-col ${isUser ? 'items-end' : 'items-start'}`}>
         <div
-          className={`max-w-[90%] sm:max-w-[82%] rounded-2xl px-3.5 py-2.5 space-y-1 ${
+          style={
             isUser
-              ? 'bg-sky-500 text-[#06131f] font-semibold'
-              : 'bg-slate-100/80 dark:bg-white/[0.06] text-slate-900 dark:text-slate-100 border border-slate-200/60 dark:border-white/10'
+              ? {
+                  backgroundColor: 'var(--accent, #a8c7fa)',
+                  color: 'var(--accent-on, #062e6f)',
+                }
+              : {
+                  backgroundColor: 'var(--bg-elevated, #282a2c)',
+                  borderColor: 'var(--border-subtle, #333537)',
+                  color: 'var(--text-primary, #e3e3e3)',
+                }
+          }
+          className={`max-w-[90%] sm:max-w-[82%] rounded-2xl px-3.5 py-2.5 space-y-1 ${
+            isUser ? 'font-medium' : 'border'
           }`}
         >
           <div className="flex items-start justify-between gap-2">
-            <p className="text-sm sm:text-[15px] leading-relaxed font-semibold">
+            <p className="text-sm sm:text-[15px] leading-relaxed font-medium">
               {turn.jp}
             </p>
             {!isUser && (
@@ -139,25 +148,38 @@ const KaiwaChatBubble = React.memo<KaiwaChatBubbleProps>(
                 type="button"
                 onClick={() => onSpeak(turn.jp)}
                 aria-label="Putar ulang suara"
-                className="p-1 rounded-lg hover:bg-sky-500/20 text-sky-600 dark:text-sky-400 shrink-0 cursor-pointer"
+                style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+                className="p-1 rounded-lg hover:bg-current/[0.08] shrink-0 cursor-pointer transition"
               >
                 <Volume2 className="w-4 h-4" />
               </button>
             )}
           </div>
           {!isUser && language === 'jp' && showReading && turn.reading && (
-            <p className="text-[11px] text-sky-700 dark:text-sky-300 leading-snug">
+            <p
+              className="text-[11px] leading-snug"
+              style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+            >
               {turn.reading}
             </p>
           )}
           {!isUser && showTranslation && turn.idText && (
-            <p className="text-xs text-slate-500 dark:text-slate-300/85 leading-snug pt-0.5">
+            <p
+              className="text-xs leading-snug pt-0.5"
+              style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+            >
               {turn.idText}
             </p>
           )}
           {!isUser && showTip && turn.tip && (
-            <p className="text-[11px] text-slate-600 dark:text-slate-300 pt-1.5 border-t border-slate-200/40 dark:border-white/10">
-              💡 {turn.tip}
+            <p
+              className="text-[11px] pt-1.5 border-t"
+              style={{
+                color: 'var(--text-secondary, #c4c7c5)',
+                borderColor: 'var(--border-subtle, #333537)',
+              }}
+            >
+              {turn.tip}
             </p>
           )}
         </div>
@@ -369,8 +391,6 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
   const activeVoices = language === 'en' ? enVoices : jpVoices;
   const activeStarters =
     language === 'en' ? activeScenario.enStarters : activeScenario.jpStarters;
-  const activeScenarioSub =
-    language === 'en' ? activeScenario.enLabel : activeScenario.jpLabel;
 
   // Warm up browser TTS voices immediately on mount so first reply speaks with zero lag
   useEffect(() => {
@@ -1551,33 +1571,33 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
           : 'Siap mengobrol';
 
   return (
-    <div className="space-y-3 pb-16 sm:pb-14">
-      {/* Header */}
-      <div className="card-pro p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="space-y-0.5 min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
-              <Mic className="w-5 h-5 text-sky-600 dark:text-sky-400 shrink-0" />
-              Kaiwa AI — Latihan Percakapan
-            </h2>
-            <span className="px-2 py-0.5 rounded-full bg-sky-500/15 border border-sky-400/30 text-[10px] font-bold text-sky-700 dark:text-sky-300 whitespace-nowrap">
-              {byok.provider === 'relay' ? 'Philia AI Gratis' : activePreset.label}
-            </span>
-          </div>
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-            {language === 'jp'
-              ? `Mode Jepang (ja-JP) · TTS ${voicevox.engine === 'voicevox' ? 'VOICEVOX Lokal' : 'Browser'}`
-              : 'Mode Inggris (en-US) · TTS Browser'}
-          </p>
-        </div>
+    <div className="space-y-3 pb-20 sm:pb-16">
+      {/* Header directly on canvas (no wrapper card border) */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-1">
+        <h2
+          className="text-lg sm:text-xl font-bold flex items-center gap-2 min-w-0"
+          style={{ color: 'var(--text-primary, #e3e3e3)' }}
+        >
+          <Mic
+            className="w-5 h-5 shrink-0"
+            style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+          />
+          <span>Kaiwa AI</span>
+        </h2>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           {/* JP / EN Language Toggle */}
-          <div className="inline-flex items-center p-1 rounded-xl bg-slate-100 dark:bg-white/[0.06] border border-slate-200 dark:border-white/15">
+          <div
+            style={{
+              backgroundColor: 'var(--bg-surface, #1e1f20)',
+              borderColor: 'var(--border-subtle, #333537)',
+            }}
+            className="inline-flex items-center p-0.5 rounded-xl border"
+          >
             {(
               [
-                { id: 'jp', label: '日本語 (JP)' },
-                { id: 'en', label: 'English (EN)' },
+                { id: 'jp', label: 'JP' },
+                { id: 'en', label: 'EN' },
               ] as const
             ).map((opt) => {
               const active = language === opt.id;
@@ -1586,11 +1606,15 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
                   key={opt.id}
                   type="button"
                   onClick={() => handleLanguageChange(opt.id)}
-                  className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition cursor-pointer whitespace-nowrap ${
+                  style={
                     active
-                      ? 'bg-sky-500 text-[#06131f]'
-                      : 'text-slate-700 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white'
-                  }`}
+                      ? {
+                          backgroundColor: 'var(--accent-soft, rgba(168,199,250,0.14))',
+                          color: 'var(--accent, #a8c7fa)',
+                        }
+                      : { color: 'var(--text-secondary, #c4c7c5)' }
+                  }
+                  className="px-3 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer whitespace-nowrap"
                 >
                   {opt.label}
                 </button>
@@ -1601,11 +1625,20 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
           <button
             type="button"
             onClick={() => setShowSettings((prev) => !prev)}
-            className={`px-3 py-2 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition ${
+            style={
               showSettings
-                ? 'bg-sky-500/15 border-sky-400/40 text-sky-700 dark:text-sky-300'
-                : 'bg-slate-100 dark:bg-white/[0.07] border-slate-200 dark:border-white/15 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-white/[0.14]'
-            }`}
+                ? {
+                    backgroundColor: 'var(--accent-soft, rgba(168,199,250,0.14))',
+                    borderColor: 'var(--accent, #a8c7fa)',
+                    color: 'var(--accent, #a8c7fa)',
+                  }
+                : {
+                    backgroundColor: 'var(--bg-surface, #1e1f20)',
+                    borderColor: 'var(--border-subtle, #333537)',
+                    color: 'var(--text-primary, #e3e3e3)',
+                  }
+            }
+            className="px-3 py-1.5 rounded-xl border text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition"
           >
             <Settings2 className="w-3.5 h-3.5" />
             <span>Pengaturan</span>
@@ -1617,14 +1650,20 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
       {showSettings && (
         <div className="card-pro p-4 sm:p-5 grid md:grid-cols-2 gap-5 animate-fade-in">
           <div className="space-y-3">
-            <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            <h3
+              className="text-[11px] font-semibold uppercase tracking-wider"
+              style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+            >
               Suara &amp; Tampilan
             </h3>
 
             {/* TTS Engine Toggle (JP supports Browser & VOICEVOX) */}
             {language === 'jp' && (
               <div className="space-y-1.5">
-                <span className="block text-xs font-bold text-slate-700 dark:text-slate-200">
+                <span
+                  className="block text-xs font-medium"
+                  style={{ color: 'var(--text-primary, #e3e3e3)' }}
+                >
                   Mesin Suara (TTS)
                 </span>
                 <div className="grid grid-cols-2 gap-1.5">
@@ -1633,32 +1672,47 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
                       { id: 'browser', label: 'Browser (Cepat)' },
                       { id: 'voicevox', label: 'VOICEVOX (Lokal PC)' },
                     ] as const
-                  ).map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() =>
-                        setVoicevox((prev) => ({
-                          ...prev,
-                          engine: opt.id as KaiwaTtsEngine,
-                        }))
-                      }
-                      className={`py-2 px-2.5 rounded-xl border text-[11px] font-bold transition cursor-pointer ${
-                        voicevox.engine === opt.id
-                          ? 'bg-sky-500/20 border-sky-400/50 text-sky-700 dark:text-sky-300'
-                          : 'bg-slate-100 dark:bg-white/[0.06] border-slate-200 dark:border-white/15 text-slate-700 dark:text-slate-200'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
+                  ).map((opt) => {
+                    const active = voicevox.engine === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() =>
+                          setVoicevox((prev) => ({
+                            ...prev,
+                            engine: opt.id as KaiwaTtsEngine,
+                          }))
+                        }
+                        style={
+                          active
+                            ? {
+                                backgroundColor: 'var(--accent-soft, rgba(168,199,250,0.14))',
+                                borderColor: 'var(--accent, #a8c7fa)',
+                                color: 'var(--accent, #a8c7fa)',
+                              }
+                            : {
+                                backgroundColor: 'var(--bg-elevated, #282a2c)',
+                                borderColor: 'var(--border-subtle, #333537)',
+                                color: 'var(--text-primary, #e3e3e3)',
+                              }
+                        }
+                        className="py-2 px-2.5 rounded-xl border text-xs font-medium transition cursor-pointer"
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             )}
 
             {/* VOICEVOX Settings */}
             {language === 'jp' && voicevox.engine === 'voicevox' ? (
-              <div className="space-y-2.5 p-3 rounded-xl border border-sky-400/25 bg-sky-500/5">
+              <div
+                className="space-y-2.5 pt-2 border-t"
+                style={{ borderColor: 'var(--border-subtle, #333537)' }}
+              >
                 <div className="flex gap-2">
                   <input
                     type="text"
@@ -1668,32 +1722,42 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
                     }
                     placeholder={DEFAULT_VOICEVOX_URL}
                     aria-label="URL Endpoint VOICEVOX"
-                    className="flex-1 min-w-0 px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-white/[0.06] border border-slate-200 dark:border-white/15 text-[11px] font-mono text-slate-900 dark:text-white"
+                    style={{
+                      backgroundColor: 'var(--bg-elevated, #282a2c)',
+                      borderColor: 'var(--border-subtle, #333537)',
+                      color: 'var(--text-primary, #e3e3e3)',
+                    }}
+                    className="flex-1 min-w-0 px-2.5 py-2 rounded-xl border text-xs"
                   />
                   <button
                     type="button"
                     disabled={vvLoading}
                     onClick={() => void handleLoadVoicevoxSpeakers()}
-                    className="px-3 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 disabled:opacity-60 text-[#06131f] text-[11px] font-extrabold inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                    style={{
+                      backgroundColor: 'var(--accent, #a8c7fa)',
+                      color: 'var(--accent-on, #062e6f)',
+                    }}
+                    className="px-3 py-2 rounded-xl disabled:opacity-60 text-xs font-medium inline-flex items-center gap-1 shrink-0 cursor-pointer"
                   >
                     {vvLoading ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
                     ) : (
                       <PlugZap className="w-3.5 h-3.5" />
                     )}
-                    <span>Tes &amp; Muat Suara</span>
+                    <span>Tes &amp; Muat</span>
                   </button>
                 </div>
 
                 {vvError && (
-                  <div className="p-2 rounded-lg border border-red-400/35 bg-red-500/10 text-[10.5px] text-red-600 dark:text-red-300 leading-snug">
+                  <div className="p-2 rounded-lg border border-red-400/35 bg-red-500/10 text-[10.5px] text-red-400 leading-snug">
                     {vvError}
                   </div>
                 )}
 
                 <div className="space-y-1">
                   <label
-                    className="text-[11px] font-bold text-slate-700 dark:text-slate-200"
+                    className="text-xs font-medium"
+                    style={{ color: 'var(--text-primary, #e3e3e3)' }}
                     htmlFor="kaiwa-vv-speaker"
                   >
                     Karakter / Style VOICEVOX
@@ -1710,11 +1774,16 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
                           speakerId: Number(e.target.value),
                         }));
                       }}
-                      className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#0d1828] border border-slate-200 dark:border-white/15 text-xs font-semibold text-slate-900 dark:text-white"
+                      style={{
+                        backgroundColor: 'var(--bg-elevated, #282a2c)',
+                        borderColor: 'var(--border-subtle, #333537)',
+                        color: 'var(--text-primary, #e3e3e3)',
+                      }}
+                      className="flex-1 min-w-0 px-3 py-2 rounded-xl border text-xs font-medium"
                     >
                       {voicevox.cachedStyles.length === 0 ? (
                         <option value={voicevox.speakerId}>
-                          ID {voicevox.speakerId} (klik Tes &amp; Muat Suara)
+                          ID {voicevox.speakerId} (klik Tes &amp; Muat)
                         </option>
                       ) : (
                         voicevox.cachedStyles.map((s) => (
@@ -1727,10 +1796,19 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
                     <button
                       type="button"
                       onClick={handleToggleVoiceTest}
-                      className={`px-3 py-2 rounded-xl border text-[11px] font-extrabold inline-flex items-center gap-1 shrink-0 cursor-pointer transition ${
+                      style={
                         testingVoice
-                          ? 'bg-red-500/20 border-red-400/50 text-red-500 dark:text-red-300'
-                          : 'bg-sky-500/15 border-sky-400/40 text-sky-700 dark:text-sky-300 hover:bg-sky-500/25'
+                          ? undefined
+                          : {
+                              backgroundColor: 'var(--bg-elevated, #282a2c)',
+                              borderColor: 'var(--border-subtle, #333537)',
+                              color: 'var(--text-primary, #e3e3e3)',
+                            }
+                      }
+                      className={`px-3 py-2 rounded-xl border text-xs font-medium inline-flex items-center gap-1 shrink-0 cursor-pointer transition ${
+                        testingVoice
+                          ? 'bg-red-500/20 border-red-400/50 text-red-400'
+                          : ''
                       }`}
                     >
                       {testingVoice ? (
@@ -1747,16 +1825,22 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
                     </button>
                   </div>
                   {voiceTestError && (
-                    <p className="text-[10.5px] text-red-500 dark:text-red-300 leading-snug pt-0.5">
+                    <p className="text-[10.5px] text-red-400 leading-snug pt-0.5">
                       {voiceTestError}
                     </p>
                   )}
                 </div>
 
                 <div className="space-y-1">
-                  <div className="flex items-center justify-between text-[11px] font-bold text-slate-700 dark:text-slate-200">
-                    <label htmlFor="kaiwa-vv-speed">Kecepatan (speedScale)</label>
-                    <span className="tabular-nums text-sky-600 dark:text-sky-400">
+                  <div
+                    className="flex items-center justify-between text-xs"
+                    style={{ color: 'var(--text-primary, #e3e3e3)' }}
+                  >
+                    <label htmlFor="kaiwa-vv-speed">Kecepatan</label>
+                    <span
+                      className="tabular-nums"
+                      style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+                    >
                       {voicevox.speedScale.toFixed(2)}x
                     </span>
                   </div>
@@ -1773,7 +1857,8 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
                         speedScale: Number(e.target.value),
                       }))
                     }
-                    className="w-full accent-sky-400 cursor-pointer"
+                    style={{ accentColor: 'var(--accent, #a8c7fa)' }}
+                    className="w-full cursor-pointer"
                   />
                 </div>
               </div>
@@ -1781,12 +1866,11 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
               <>
                 <div className="space-y-1">
                   <label
-                    className="text-xs font-bold text-slate-700 dark:text-slate-200"
+                    className="text-xs font-medium"
+                    style={{ color: 'var(--text-primary, #e3e3e3)' }}
                     htmlFor="kaiwa-voice"
                   >
-                    {language === 'en'
-                      ? 'Suara Inggris (TTS Browser)'
-                      : 'Suara Jepang (TTS Browser)'}
+                    {language === 'en' ? 'Suara Inggris' : 'Suara Jepang'}
                   </label>
                   <div className="flex items-center gap-1.5">
                     <select
@@ -1797,7 +1881,12 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
                         setVoiceTestError('');
                         setSelectedVoiceUri(e.target.value);
                       }}
-                      className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#0d1828] border border-slate-200 dark:border-white/15 text-xs font-semibold text-slate-900 dark:text-white"
+                      style={{
+                        backgroundColor: 'var(--bg-elevated, #282a2c)',
+                        borderColor: 'var(--border-subtle, #333537)',
+                        color: 'var(--text-primary, #e3e3e3)',
+                      }}
+                      className="flex-1 min-w-0 px-3 py-2 rounded-xl border text-xs font-medium"
                     >
                       {activeVoices.length === 0 ? (
                         <option value="">
@@ -1816,10 +1905,19 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
                     <button
                       type="button"
                       onClick={handleToggleVoiceTest}
-                      className={`px-3 py-2 rounded-xl border text-[11px] font-extrabold inline-flex items-center gap-1 shrink-0 cursor-pointer transition ${
+                      style={
                         testingVoice
-                          ? 'bg-red-500/20 border-red-400/50 text-red-500 dark:text-red-300'
-                          : 'bg-sky-500/15 border-sky-400/40 text-sky-700 dark:text-sky-300 hover:bg-sky-500/25'
+                          ? undefined
+                          : {
+                              backgroundColor: 'var(--bg-elevated, #282a2c)',
+                              borderColor: 'var(--border-subtle, #333537)',
+                              color: 'var(--text-primary, #e3e3e3)',
+                            }
+                      }
+                      className={`px-3 py-2 rounded-xl border text-xs font-medium inline-flex items-center gap-1 shrink-0 cursor-pointer transition ${
+                        testingVoice
+                          ? 'bg-red-500/20 border-red-400/50 text-red-400'
+                          : ''
                       }`}
                     >
                       {testingVoice ? (
@@ -1836,16 +1934,22 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
                     </button>
                   </div>
                   {voiceTestError && (
-                    <p className="text-[10.5px] text-red-500 dark:text-red-300 leading-snug pt-0.5">
+                    <p className="text-[10.5px] text-red-400 leading-snug pt-0.5">
                       {voiceTestError}
                     </p>
                   )}
                 </div>
 
                 <div className="space-y-1">
-                  <div className="flex items-center justify-between text-xs font-bold text-slate-700 dark:text-slate-200">
+                  <div
+                    className="flex items-center justify-between text-xs"
+                    style={{ color: 'var(--text-primary, #e3e3e3)' }}
+                  >
                     <label htmlFor="kaiwa-rate">Kecepatan Bicara</label>
-                    <span className="tabular-nums text-sky-600 dark:text-sky-400">
+                    <span
+                      className="tabular-nums"
+                      style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+                    >
                       {speechRate.toFixed(2)}x
                     </span>
                   </div>
@@ -1857,16 +1961,23 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
                     step={0.05}
                     value={speechRate}
                     onChange={(e) => setSpeechRate(Number(e.target.value))}
-                    className="w-full accent-sky-400 cursor-pointer"
+                    style={{ accentColor: 'var(--accent, #a8c7fa)' }}
+                    className="w-full cursor-pointer"
                   />
                 </div>
               </>
             )}
 
             <div className="space-y-1.5 pt-1">
-              <div className="flex items-center justify-between text-xs font-bold text-slate-700 dark:text-slate-200">
-                <span>Jeda Auto-Kirim Mic</span>
-                <span className="text-[10.5px] font-semibold text-sky-600 dark:text-sky-400 tabular-nums">
+              <div
+                className="flex items-center justify-between text-xs"
+                style={{ color: 'var(--text-primary, #e3e3e3)' }}
+              >
+                <span className="font-medium">Jeda Auto-Kirim Mic</span>
+                <span
+                  className="text-[11px] tabular-nums"
+                  style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+                >
                   {KAIWA_MIC_SILENCE_OPTIONS.find((o) => o.id === micSilencePreset)?.hint ?? '2.2 dtk'}
                 </span>
               </div>
@@ -1878,24 +1989,30 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
                       key={opt.id}
                       type="button"
                       onClick={() => setMicSilencePreset(opt.id)}
-                      className={`py-1.5 px-2 rounded-xl border text-[11px] font-bold transition cursor-pointer flex flex-col items-center leading-tight ${
+                      style={
                         active
-                          ? 'bg-sky-500/20 border-sky-400/50 text-sky-700 dark:text-sky-300'
-                          : 'bg-slate-100 dark:bg-white/[0.06] border-slate-200 dark:border-white/15 text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-white/[0.12]'
-                      }`}
+                          ? {
+                              backgroundColor: 'var(--accent-soft, rgba(168,199,250,0.14))',
+                              borderColor: 'var(--accent, #a8c7fa)',
+                              color: 'var(--accent, #a8c7fa)',
+                            }
+                          : {
+                              backgroundColor: 'var(--bg-elevated, #282a2c)',
+                              borderColor: 'var(--border-subtle, #333537)',
+                              color: 'var(--text-secondary, #c4c7c5)',
+                            }
+                      }
+                      className="py-1.5 px-2 rounded-xl border text-[11px] font-medium transition cursor-pointer flex flex-col items-center leading-tight"
                     >
                       <span>{opt.label}</span>
-                      <span className="text-[9.5px] font-medium opacity-75">{opt.hint}</span>
+                      <span className="text-[9.5px] opacity-75">{opt.hint}</span>
                     </button>
                   );
                 })}
               </div>
-              <p className="text-[10.5px] text-slate-500 dark:text-slate-400 leading-snug">
-                Waktu tunggu diam sebelum ucapan otomatis terkirim. Pilih <strong>Manual</strong> agar hanya terkirim saat klik Kirim.
-              </p>
             </div>
 
-            <div className="flex flex-wrap gap-2 pt-1">
+            <div className="flex flex-wrap gap-1.5 pt-1">
               {[
                 { label: 'Auto-Bicara', checked: autoSpeak, toggle: () => setAutoSpeak((v) => !v) },
                 ...(language === 'jp'
@@ -1908,11 +2025,20 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
                   key={opt.label}
                   type="button"
                   onClick={opt.toggle}
-                  className={`px-3 py-1.5 rounded-full text-[11px] font-bold border transition cursor-pointer ${
+                  style={
                     opt.checked
-                      ? 'bg-sky-500/20 border-sky-400/50 text-sky-700 dark:text-sky-300'
-                      : 'bg-slate-100 dark:bg-white/[0.06] border-slate-200 dark:border-white/15 text-slate-500 dark:text-slate-300'
-                  }`}
+                      ? {
+                          backgroundColor: 'var(--accent-soft, rgba(168,199,250,0.14))',
+                          borderColor: 'var(--accent, #a8c7fa)',
+                          color: 'var(--accent, #a8c7fa)',
+                        }
+                      : {
+                          backgroundColor: 'var(--bg-elevated, #282a2c)',
+                          borderColor: 'var(--border-subtle, #333537)',
+                          color: 'var(--text-secondary, #c4c7c5)',
+                        }
+                  }
+                  className="px-3 py-1.5 rounded-full text-[11px] font-medium border transition cursor-pointer"
                 >
                   {opt.label}
                 </button>
@@ -1921,13 +2047,17 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
           </div>
 
           <div className="space-y-3">
-            <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Provider Otak AI (Relay / BYOK)
+            <h3
+              className="text-[11px] font-semibold uppercase tracking-wider"
+              style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+            >
+              Provider AI
             </h3>
 
             <div className="space-y-1">
               <label
-                className="text-xs font-bold text-slate-700 dark:text-slate-200"
+                className="text-xs font-medium"
+                style={{ color: 'var(--text-primary, #e3e3e3)' }}
                 htmlFor="kaiwa-provider"
               >
                 Pilih Provider
@@ -1936,7 +2066,12 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
                 id="kaiwa-provider"
                 value={byok.provider}
                 onChange={(e) => handleProviderChange(e.target.value as KaiwaProviderMode)}
-                className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#0d1828] border border-slate-200 dark:border-white/15 text-xs font-semibold text-slate-900 dark:text-white"
+                style={{
+                  backgroundColor: 'var(--bg-elevated, #282a2c)',
+                  borderColor: 'var(--border-subtle, #333537)',
+                  color: 'var(--text-primary, #e3e3e3)',
+                }}
+                className="w-full px-3 py-2 rounded-xl border text-xs font-medium"
               >
                 {KAIWA_PROVIDER_PRESETS.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -1944,7 +2079,10 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
                   </option>
                 ))}
               </select>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+              <p
+                className="text-[11px] leading-relaxed"
+                style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+              >
                 {activePreset.hint}
               </p>
             </div>
@@ -1953,7 +2091,8 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
               <div className="grid sm:grid-cols-2 gap-2.5">
                 <div className="space-y-1">
                   <label
-                    className="text-xs font-bold text-slate-700 dark:text-slate-200"
+                    className="text-xs font-medium"
+                    style={{ color: 'var(--text-primary, #e3e3e3)' }}
                     htmlFor="kaiwa-apikey"
                   >
                     API Key (Lokal Browser)
@@ -1975,12 +2114,18 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
                     }}
                     placeholder="Isi key pribadi kamu..."
                     autoComplete="off"
-                    className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-white/[0.06] border border-slate-200 dark:border-white/15 text-xs font-semibold text-slate-900 dark:text-white"
+                    style={{
+                      backgroundColor: 'var(--bg-elevated, #282a2c)',
+                      borderColor: 'var(--border-subtle, #333537)',
+                      color: 'var(--text-primary, #e3e3e3)',
+                    }}
+                    className="w-full px-3 py-2 rounded-xl border text-xs"
                   />
                 </div>
                 <div className="space-y-1">
                   <label
-                    className="text-xs font-bold text-slate-700 dark:text-slate-200"
+                    className="text-xs font-medium"
+                    style={{ color: 'var(--text-primary, #e3e3e3)' }}
                     htmlFor="kaiwa-model"
                   >
                     Model
@@ -1991,7 +2136,12 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
                     value={byok.model}
                     onChange={(e) => setByok((prev) => ({ ...prev, model: e.target.value }))}
                     placeholder={activePreset.defaultModel}
-                    className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-white/[0.06] border border-slate-200 dark:border-white/15 text-xs font-semibold text-slate-900 dark:text-white"
+                    style={{
+                      backgroundColor: 'var(--bg-elevated, #282a2c)',
+                      borderColor: 'var(--border-subtle, #333537)',
+                      color: 'var(--text-primary, #e3e3e3)',
+                    }}
+                    className="w-full px-3 py-2 rounded-xl border text-xs"
                   />
                 </div>
               </div>
@@ -2001,49 +2151,60 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
       )}
 
       {!sttSupported && (
-        <div className="card-pro p-3 flex items-start gap-2.5 text-xs text-slate-600 dark:text-slate-300">
-          <AlertCircle className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
+        <div
+          className="flex items-start gap-2 text-xs px-1"
+          style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+        >
+          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 opacity-75" />
           <span>
-            Browser ini tidak mendukung <strong>Web SpeechRecognition</strong>. Kamu tetap bisa
-            mengetik balasan dan mendengarkan suara Philia — gunakan <strong>Chrome / Edge</strong> untuk mode telepon suara penuh.
+            Browser ini tidak mendukung <strong>Web SpeechRecognition</strong>. Kamu tetap bisa mengetik balasan — gunakan Chrome / Edge untuk mode telepon suara penuh.
           </span>
         </div>
       )}
 
       {/* Main 2-column Viewport-Fit Kaiwa Studio */}
-      <div className="grid lg:grid-cols-12 gap-4 items-stretch lg:h-[calc(100vh-140px)] lg:max-h-[720px] min-h-[520px]">
+      <div className="grid lg:grid-cols-12 gap-4 items-stretch lg:h-[calc(100vh-165px)] lg:max-h-[700px] min-h-[520px]">
         {/* Left: Avatar & Call Controls */}
         <div className="lg:col-span-5 card-pro p-4 flex flex-col justify-between gap-3 lg:h-full lg:overflow-y-auto min-h-0">
           <div className="space-y-3">
             <PhiliaAvatarCanvas mood={mood} state={visualState} energy={energy} />
 
-            <div className="flex flex-col items-center gap-1">
-              <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-500/12 border border-sky-400/25 text-xs font-bold text-sky-700 dark:text-sky-300">
-                {visualState === 'thinking' ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : visualState === 'listening' ? (
-                  <Mic className="w-3.5 h-3.5" />
-                ) : visualState === 'speaking' ? (
-                  <Volume2 className="w-3.5 h-3.5" />
-                ) : (
-                  <Sparkles className="w-3.5 h-3.5" />
-                )}
+            <div className="flex items-center justify-center gap-1.5">
+              {visualState === 'thinking' ? (
+                <Loader2
+                  className="w-3.5 h-3.5 animate-spin"
+                  style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+                />
+              ) : (
+                <span
+                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                    visualState === 'listening' || visualState === 'speaking'
+                      ? 'animate-pulse'
+                      : ''
+                  }`}
+                  style={{ backgroundColor: 'var(--accent, #a8c7fa)' }}
+                />
+              )}
+              <span
+                className="text-xs font-medium"
+                style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+              >
                 {statusText}
-              </span>
-              <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400 text-center">
-                {whisperReady && hasValidGroqWhisper
-                  ? 'Mic Auto-Detect aktif (Groq Whisper)'
-                  : whisperReady && hasValidOpenAIWhisper
-                    ? 'Mic Auto-Detect aktif (OpenAI Whisper)'
-                    : 'Mic Browser aktif (fallback)'}
               </span>
             </div>
 
             {(interimText || whisperRecording) && (
-              <div className="px-3 py-2 rounded-xl bg-sky-500/10 border border-sky-400/25 text-xs font-semibold text-sky-700 dark:text-sky-200 space-y-2">
+              <div
+                style={{
+                  backgroundColor: 'var(--bg-elevated, #282a2c)',
+                  borderColor: 'var(--border-subtle, #333537)',
+                  color: 'var(--text-primary, #e3e3e3)',
+                }}
+                className="px-3 py-2 rounded-xl border text-xs space-y-2"
+              >
                 <p className="text-center break-words">
                   {whisperRecording
-                    ? 'Merekam audio (Auto-Detect Whisper)...'
+                    ? 'Merekam audio...'
                     : `“${interimText}”`}
                 </p>
                 {visualState === 'listening' && (
@@ -2051,7 +2212,11 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
                     <button
                       type="button"
                       onClick={whisperRecording ? finishWhisperAndSend : flushMicAndSend}
-                      className="px-3 py-1 rounded-lg bg-sky-500 hover:bg-sky-400 text-[#06131f] text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer transition"
+                      style={{
+                        backgroundColor: 'var(--accent, #a8c7fa)',
+                        color: 'var(--accent-on, #062e6f)',
+                      }}
+                      className="px-3 py-1 rounded-lg text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer transition"
                     >
                       <Send className="w-3 h-3" />
                       <span>Kirim Sekarang</span>
@@ -2059,7 +2224,11 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
                     <button
                       type="button"
                       onClick={discardMicBuffer}
-                      className="px-2.5 py-1 rounded-lg border border-slate-300/60 dark:border-white/20 text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-white/10 cursor-pointer transition"
+                      style={{
+                        borderColor: 'var(--border-subtle, #333537)',
+                        color: 'var(--text-secondary, #c4c7c5)',
+                      }}
+                      className="px-2.5 py-1 rounded-lg border text-[11px] font-medium hover:bg-current/[0.06] cursor-pointer transition"
                     >
                       Hapus
                     </button>
@@ -2073,21 +2242,29 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
               <button
                 type="button"
                 onClick={toggleCall}
-                className={`px-5 py-2.5 rounded-full text-xs sm:text-sm font-extrabold inline-flex items-center gap-2 cursor-pointer transition ${
+                style={
+                  callActive
+                    ? undefined
+                    : {
+                        backgroundColor: 'var(--accent, #a8c7fa)',
+                        color: 'var(--accent-on, #062e6f)',
+                      }
+                }
+                className={`px-5 py-2.5 rounded-full text-xs sm:text-sm font-semibold inline-flex items-center gap-2 cursor-pointer transition ${
                   callActive
                     ? 'bg-red-500 hover:bg-red-400 text-white'
-                    : 'bg-sky-400 hover:bg-sky-300 text-[#06131f]'
+                    : 'hover:brightness-105'
                 }`}
               >
                 {callActive ? (
                   <>
                     <PhoneOff className="w-4 h-4" />
-                    <span>{language === 'en' ? 'End Call' : '通話終了 / Selesai'}</span>
+                    <span>{language === 'en' ? 'End Call' : 'Selesai'}</span>
                   </>
                 ) : (
                   <>
                     <Phone className="w-4 h-4" />
-                    <span>{language === 'en' ? 'Start Voice Call' : '電話する / Mulai Ngobrol'}</span>
+                    <span>{language === 'en' ? 'Start Call' : 'Mulai Ngobrol'}</span>
                   </>
                 )}
               </button>
@@ -2096,7 +2273,12 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
                 <button
                   type="button"
                   onClick={handleInterrupt}
-                  className="px-3.5 py-2.5 rounded-full bg-slate-100 hover:bg-slate-200 dark:bg-white/[0.08] dark:hover:bg-white/[0.15] border border-slate-200 dark:border-white/15 text-xs font-bold text-slate-800 dark:text-slate-100 inline-flex items-center gap-1.5 cursor-pointer"
+                  style={{
+                    backgroundColor: 'var(--bg-elevated, #282a2c)',
+                    borderColor: 'var(--border-subtle, #333537)',
+                    color: 'var(--text-primary, #e3e3e3)',
+                  }}
+                  className="px-3.5 py-2.5 rounded-full border text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   {visualState === 'speaking' ? (
                     <>
@@ -2115,8 +2297,14 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
           </div>
 
           {/* Scenario Selector */}
-          <div className="space-y-2 pt-2 border-t border-slate-200/20 dark:border-white/10 shrink-0">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+          <div
+            className="space-y-2 pt-2.5 border-t shrink-0"
+            style={{ borderColor: 'var(--border-subtle, #333537)' }}
+          >
+            <div
+              className="text-[11px] font-medium uppercase tracking-wider"
+              style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+            >
               Skenario Obrolan
             </div>
             <div className="flex flex-wrap gap-1.5">
@@ -2127,11 +2315,20 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
                     key={sc.id}
                     type="button"
                     onClick={() => setScenarioId(sc.id)}
-                    className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition cursor-pointer ${
+                    style={
                       active
-                        ? 'bg-sky-500/20 border-sky-400/50 text-sky-700 dark:text-sky-300'
-                        : 'bg-slate-100/80 dark:bg-white/[0.07] border-slate-200 dark:border-white/15 text-slate-700 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/80 dark:hover:bg-white/[0.14]'
-                    }`}
+                        ? {
+                            backgroundColor: 'var(--accent-soft, rgba(168,199,250,0.14))',
+                            borderColor: 'var(--accent, #a8c7fa)',
+                            color: 'var(--accent, #a8c7fa)',
+                          }
+                        : {
+                            backgroundColor: 'var(--bg-elevated, #282a2c)',
+                            borderColor: 'var(--border-subtle, #333537)',
+                            color: 'var(--text-primary, #e3e3e3)',
+                          }
+                    }
+                    className="px-2.5 py-1.5 rounded-xl text-[11px] font-medium border transition cursor-pointer hover:opacity-90"
                   >
                     {sc.label}
                   </button>
@@ -2143,23 +2340,34 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
 
         {/* Right: Viewport-Fit Chat Panel (internal scroll only) */}
         <div className="lg:col-span-7 card-pro p-4 sm:p-5 flex flex-col min-h-[460px] max-h-[70vh] lg:max-h-none lg:min-h-0 lg:h-full overflow-hidden">
-          <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-200/20 dark:border-white/10 shrink-0">
+          <div
+            className="flex items-center justify-between gap-2 pb-3 border-b shrink-0"
+            style={{ borderColor: 'var(--border-subtle, #333537)' }}
+          >
             <div className="min-w-0">
-              <div className="text-sm font-extrabold text-slate-900 dark:text-white truncate">
-                {activeScenario.label}{' '}
-                <span className="text-sky-600 dark:text-sky-400 font-semibold text-xs">
-                  {activeScenarioSub}
-                </span>
+              <div
+                className="text-sm font-semibold truncate"
+                style={{ color: 'var(--text-primary, #e3e3e3)' }}
+              >
+                {activeScenario.label}
               </div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                {language === 'en' ? 'English' : '日本語'} • {turns.length} pesan tersimpan lokal
+              <div
+                className="text-[11px] tabular-nums truncate"
+                style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+              >
+                {turns.length} pesan
               </div>
             </div>
             {turns.length > 0 && (
               <button
                 type="button"
                 onClick={handleClear}
-                className="px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-white/[0.07] hover:bg-red-500/15 text-[11px] font-bold text-slate-600 dark:text-slate-200 hover:text-red-400 inline-flex items-center gap-1 cursor-pointer shrink-0"
+                style={{
+                  backgroundColor: 'var(--bg-elevated, #282a2c)',
+                  borderColor: 'var(--border-subtle, #333537)',
+                  color: 'var(--text-secondary, #c4c7c5)',
+                }}
+                className="px-2.5 py-1.5 rounded-lg border hover:text-red-400 text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer shrink-0 transition"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 <span>Hapus</span>
@@ -2173,10 +2381,13 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
           >
             {turns.length === 0 ? (
               <div className="py-8 text-center space-y-4">
-                <p className="text-xs sm:text-sm font-medium text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+                <p
+                  className="text-xs sm:text-sm max-w-md mx-auto"
+                  style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+                >
                   {language === 'en'
-                    ? 'Press Start Voice Call or pick a starter phrase below to practice English with Philia.'
-                    : 'Tekan 電話する / Mulai Ngobrol atau pilih kalimat pembuka di bawah untuk mulai berlatih bersama Philia.'}
+                    ? 'Press Start Call or pick a starter phrase below to practice with Philia.'
+                    : 'Tekan Mulai Ngobrol atau pilih kalimat pembuka di bawah.'}
                 </p>
                 <div className="flex flex-wrap justify-center gap-2">
                   {activeStarters.map((phrase) => (
@@ -2184,7 +2395,12 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
                       key={phrase}
                       type="button"
                       onClick={() => void handleSendText(phrase)}
-                      className="px-3.5 py-2 rounded-2xl bg-sky-500/10 hover:bg-sky-500/20 border border-sky-400/30 text-xs font-semibold text-sky-700 dark:text-sky-300 transition cursor-pointer"
+                      style={{
+                        backgroundColor: 'var(--bg-elevated, #282a2c)',
+                        borderColor: 'var(--border-subtle, #333537)',
+                        color: 'var(--text-primary, #e3e3e3)',
+                      }}
+                      className="px-3.5 py-2 rounded-2xl border hover:opacity-90 text-xs font-medium transition cursor-pointer"
                     >
                       {phrase}
                     </button>
@@ -2208,7 +2424,7 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
 
           {/* Diagnostic Banners (always visible above chat input) */}
           {errorMsg && (
-            <div className="mt-2 p-2.5 rounded-xl border border-red-400/40 bg-red-500/10 flex flex-wrap items-center justify-between gap-2 text-xs text-red-600 dark:text-red-300 shrink-0">
+            <div className="mt-2 p-2.5 rounded-xl border border-red-400/40 bg-red-500/10 flex flex-wrap items-center justify-between gap-2 text-xs text-red-400 shrink-0">
               <div className="flex items-start gap-2 flex-1 min-w-[180px]">
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                 <span className="flex-1 leading-snug break-words">{errorMsg}</span>
@@ -2218,7 +2434,7 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
                   type="button"
                   disabled={visualState === 'thinking'}
                   onClick={() => void handleSendText(lastFailedText, { skipAppendUser: true })}
-                  className="px-2.5 py-1 rounded-lg border border-red-400/40 bg-red-500/15 hover:bg-red-500/25 disabled:opacity-50 text-[11px] font-bold text-red-700 dark:text-red-200 inline-flex items-center gap-1 shrink-0 cursor-pointer transition"
+                  className="px-2.5 py-1 rounded-lg border border-red-400/40 bg-red-500/15 hover:bg-red-500/25 disabled:opacity-50 text-[11px] font-medium text-red-300 inline-flex items-center gap-1 shrink-0 cursor-pointer transition"
                 >
                   <RefreshCw className="w-3 h-3" />
                   <span>Coba Lagi</span>
@@ -2228,7 +2444,7 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
           )}
 
           {parseWarnMsg && !errorMsg && (
-            <div className="mt-2 px-2.5 py-2 rounded-xl border border-amber-400/35 bg-amber-500/10 flex items-center justify-between gap-2 text-[11px] text-amber-700 dark:text-amber-300 shrink-0">
+            <div className="mt-2 px-2.5 py-2 rounded-xl border border-amber-400/35 bg-amber-500/10 flex items-center justify-between gap-2 text-[11px] text-amber-300 shrink-0">
               <div className="flex items-center gap-2 min-w-0">
                 <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                 <span className="truncate">{parseWarnMsg}</span>
@@ -2236,14 +2452,14 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
               <button
                 type="button"
                 onClick={() => setParseWarnMsg('')}
-                className="text-[10.5px] font-bold underline shrink-0 cursor-pointer"
+                className="text-[10.5px] font-medium underline shrink-0 cursor-pointer"
               >
                 Tutup
               </button>
             </div>
           )}
 
-          {/* Text Input + Live Mic Send */}
+          {/* Text Input + Live Mic Send (safe bottom-right padding) */}
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -2256,7 +2472,8 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
                 flushMicAndSend();
               }
             }}
-            className="pt-3 border-t border-slate-200/20 dark:border-white/10 flex items-center gap-2 shrink-0"
+            style={{ borderColor: 'var(--border-subtle, #333537)' }}
+            className="pt-3 pr-2 sm:pr-4 pb-1 border-t flex items-center gap-2 shrink-0"
           >
             <input
               type="text"
@@ -2267,10 +2484,15 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
                 visualState === 'listening'
                   ? `Mendengarkan (${activeMicLabel})... ucapkan kalimat lengkapmu`
                   : language === 'en'
-                    ? 'Ketik Inggris atau Indonesia (atau pakai mikrofon)...'
-                    : 'Ketik Jepang atau Indonesia (atau pakai mikrofon)...'
+                    ? 'Ketik Inggris atau Indonesia...'
+                    : 'Ketik Jepang atau Indonesia...'
               }
-              className="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-white/[0.06] border border-slate-200 dark:border-white/15 text-xs sm:text-sm font-medium text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-sky-400"
+              style={{
+                backgroundColor: 'var(--bg-elevated, #282a2c)',
+                borderColor: 'var(--border-subtle, #333537)',
+                color: 'var(--text-primary, #e3e3e3)',
+              }}
+              className="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl border text-xs sm:text-sm font-medium focus:outline-none"
             />
             <button
               type="submit"
@@ -2278,7 +2500,11 @@ export const KaiwaSection: React.FC<KaiwaSectionProps> = ({ userId }) => {
                 (!inputText.trim() && !interimText.trim() && !whisperRecording) ||
                 visualState === 'thinking'
               }
-              className="px-4 py-2.5 rounded-xl bg-sky-400 hover:bg-sky-300 disabled:opacity-50 text-[#06131f] text-xs font-extrabold inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition"
+              style={{
+                backgroundColor: 'var(--accent, #a8c7fa)',
+                color: 'var(--accent-on, #062e6f)',
+              }}
+              className="px-4 py-2.5 rounded-xl hover:brightness-105 disabled:opacity-50 text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition"
             >
               <Send className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">

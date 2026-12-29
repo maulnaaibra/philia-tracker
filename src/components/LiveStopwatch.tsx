@@ -475,7 +475,7 @@ export const LiveStopwatch: React.FC<LiveStopwatchProps> = ({
               type="button"
               disabled={busy}
               onClick={() => void handleLockSelectedWindow()}
-              className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-rose-600 text-white text-xs font-bold inline-flex items-center gap-1 transition cursor-pointer"
+              className="px-3 py-1.5 rounded-lg bg-[var(--bg-surface,#1e1f20)] hover:bg-rose-600 text-white text-xs font-bold inline-flex items-center gap-1 transition cursor-pointer"
             >
               {pinnedTarget ? (
                 <>

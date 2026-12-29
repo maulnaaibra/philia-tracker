@@ -3733,7 +3733,7 @@ export const DashboardPage: React.FC = () => {
           className="db-mobile-drawer-root lg:hidden fixed inset-0 z-[120] flex"
         >
           <div
-            className="db-mobile-drawer-backdrop fixed inset-0 bg-slate-950/60"
+            className="db-mobile-drawer-backdrop fixed inset-0 bg-[var(--bg-page,#131314)]/60"
             onClick={() => setMobileNavOpen(false)}
             onTouchMove={(e) => e.preventDefault()}
           />

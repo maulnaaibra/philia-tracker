@@ -606,7 +606,7 @@ export const ShortcutsHubModal: React.FC<ShortcutsHubModalProps> = ({
   return createPortal(
     <div
       data-app-surface="dashboard-portal"
-      className="fixed inset-0 z-[260] bg-slate-950/60 backdrop-blur-xs flex items-start justify-center p-0 sm:p-4 sm:pt-20 animate-fade-in"
+      className="fixed inset-0 z-[260] bg-[var(--bg-page,#131314)]/60 backdrop-blur-xs flex items-start justify-center p-0 sm:p-4 sm:pt-20 animate-fade-in"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

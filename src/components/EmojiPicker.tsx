@@ -89,7 +89,7 @@ export const EmojiPicker: React.FC<EmojiPickerProps> = ({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[95] bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-6"
+      className="fixed inset-0 z-[95] bg-[var(--bg-page,#131314)]/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-6"
       onClick={onClose}
     >
       <div

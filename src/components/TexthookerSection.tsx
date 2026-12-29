@@ -11,7 +11,6 @@ import {
   BookOpen,
   ClipboardCheck,
   ClipboardList,
-  Clock,
   Copy,
   Eraser,
   Loader2,
@@ -22,12 +21,9 @@ import {
   Plug,
   PlugZap,
   Save,
-  Sparkles,
   Timer as TimerIcon,
   Trash2,
-  Type,
   Undo2,
-  WholeWord,
 } from 'lucide-react';
 import {
   Area,
@@ -751,63 +747,87 @@ export const TexthookerSection: React.FC<TexthookerSectionProps> = ({
   return (
     <div className="space-y-4 animate-tab-in">
       {/* Header & Live Connections */}
-      <div className="card-pro p-5 space-y-4">
+      <div className="space-y-4">
         <div className="flex items-start justify-between gap-3 flex-wrap">
           <div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <h2 className="text-sm sm:text-base font-extrabold text-slate-900">
-                Texthooker &amp; OCR Manga Live Reader
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <h2
+                className="text-base sm:text-lg font-semibold"
+                style={{ color: 'var(--text-primary, #e3e3e3)' }}
+              >
+                Texthooker &amp; OCR
               </h2>
               <span
-                className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                  wsStatus === 'connected'
-                    ? 'bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] border-[var(--db-border,var(--border-subtle,#333537))] text-[var(--db-accent,var(--accent,#a8c7fa))]'
-                    : wsStatus === 'connecting'
-                      ? 'bg-amber-50 border-amber-200 text-amber-700'
-                      : 'bg-slate-100 border-slate-200 text-slate-600'
-                }`}
+                className="inline-flex items-center gap-1.5 text-[11px] font-medium"
+                style={{
+                  color:
+                    wsStatus === 'connected'
+                      ? 'var(--accent, #a8c7fa)'
+                      : 'var(--text-secondary, #c4c7c5)',
+                }}
               >
                 <span
-                  className={`w-1.5 h-1.5 rounded-full ${
-                    wsStatus === 'connected'
-                      ? 'bg-[var(--db-accent,var(--accent,#a8c7fa))] animate-pulse'
-                      : wsStatus === 'connecting'
-                        ? 'bg-amber-500 animate-pulse'
-                        : 'bg-slate-400'
-                  }`}
+                  className={`w-1.5 h-1.5 rounded-full ${wsStatus === 'connected' || wsStatus === 'connecting' ? 'animate-pulse' : ''}`}
+                  style={{
+                    backgroundColor:
+                      wsStatus === 'connected'
+                        ? 'var(--accent, #a8c7fa)'
+                        : wsStatus === 'connecting'
+                          ? '#f59e0b'
+                          : 'rgba(148, 163, 184, 0.55)',
+                  }}
                 />
                 {wsStatus === 'connected'
-                  ? 'WebSocket Aktif'
+                  ? 'WebSocket aktif'
                   : wsStatus === 'connecting'
-                    ? 'Menyambung WS...'
-                    : 'WebSocket Off'}
+                    ? 'Menyambung...'
+                    : 'WebSocket mati'}
               </span>
               {autoPausedNotice && (
-                <span className="px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold">
-                  Dijeda otomatis (idle) — lanjut saat teks baru masuk
+                <span
+                  className="text-[11px] font-medium"
+                  style={{ color: '#f59e0b' }}
+                >
+                  · Dijeda otomatis (idle)
                 </span>
               )}
             </div>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Tangkap teks otomatis lewat WebSocket (Textractor / Agent / Mokuro),
-              Clipboard OCR (Fushi / Yomitan), atau Ctrl+V. Arahkan kursor ke
-              kalimat di bawah untuk lookup Yomitan.
+            <p
+              className="text-xs mt-0.5"
+              style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+            >
+              Tangkap teks lewat WebSocket, Clipboard OCR, atau Ctrl+V.
             </p>
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-mono font-bold inline-flex items-center gap-1.5">
-              <TimerIcon className="w-3.5 h-3.5" />
+            <span
+              style={{
+                backgroundColor: 'var(--bg-elevated, #282a2c)',
+                borderColor: 'var(--border-subtle, #333537)',
+                color: 'var(--text-primary, #e3e3e3)',
+              }}
+              className="h-8 px-3 rounded-lg border text-xs font-medium tabular-nums inline-flex items-center gap-1.5"
+            >
+              <TimerIcon className="w-3.5 h-3.5 opacity-75" />
               {formatDuration(elapsedMs)}
             </span>
             <button
               type="button"
               onClick={handleToggleTimer}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer ${
-                runStart !== null
-                  ? 'bg-amber-500 hover:bg-amber-600 text-white'
-                  : 'bg-[var(--db-accent,var(--accent,#a8c7fa))] hover:bg-emerald-700 text-[var(--db-accent-contrast,var(--accent-on,#062e6f))]'
-              }`}
+              style={{
+                backgroundColor:
+                  runStart !== null
+                    ? 'var(--bg-elevated, #282a2c)'
+                    : 'var(--accent, #a8c7fa)',
+                color:
+                  runStart !== null
+                    ? 'var(--text-primary, #e3e3e3)'
+                    : 'var(--accent-on, #062e6f)',
+                borderColor:
+                  runStart !== null ? 'var(--border-subtle, #333537)' : 'transparent',
+              }}
+              className="h-8 px-3 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer hover:brightness-105 transition"
             >
               {runStart !== null ? (
                 <Pause className="w-3.5 h-3.5" />
@@ -820,7 +840,12 @@ export const TexthookerSection: React.FC<TexthookerSectionProps> = ({
               <button
                 type="button"
                 onClick={handleUndoDelete}
-                className="px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:border-rose-300 text-xs font-bold text-slate-700 inline-flex items-center gap-1 cursor-pointer"
+                style={{
+                  backgroundColor: 'var(--bg-surface, #1e1f20)',
+                  borderColor: 'var(--border-subtle, #333537)',
+                  color: 'var(--text-primary, #e3e3e3)',
+                }}
+                className="h-8 px-3 rounded-lg border text-xs font-medium inline-flex items-center gap-1 cursor-pointer hover:opacity-90"
                 title="Kembalikan baris terakhir yang dihapus"
               >
                 <Undo2 className="w-3.5 h-3.5" />
@@ -830,7 +855,12 @@ export const TexthookerSection: React.FC<TexthookerSectionProps> = ({
             <button
               type="button"
               onClick={handleClear}
-              className="px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:border-rose-300 text-xs font-bold text-slate-600 inline-flex items-center gap-1.5 cursor-pointer"
+              style={{
+                backgroundColor: 'var(--bg-surface, #1e1f20)',
+                borderColor: 'var(--border-subtle, #333537)',
+                color: 'var(--text-secondary, #c4c7c5)',
+              }}
+              className="h-8 px-3 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer hover:opacity-100"
             >
               <Eraser className="w-3.5 h-3.5" />
               Reset
@@ -838,8 +868,11 @@ export const TexthookerSection: React.FC<TexthookerSectionProps> = ({
           </div>
         </div>
 
-        {/* WebSocket & Clipboard OCR Toolbar */}
-        <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex flex-col lg:flex-row gap-2.5 lg:items-center justify-between">
+        {/* Flat WebSocket & Clipboard OCR Toolbar (no nested wrapper box) */}
+        <div
+          className="flex flex-col lg:flex-row gap-2.5 lg:items-center justify-between pt-3 border-t"
+          style={{ borderColor: 'var(--border-subtle, #333537)' }}
+        >
           <div className="flex items-center gap-2 flex-wrap flex-1">
             <input
               type="text"
@@ -847,16 +880,28 @@ export const TexthookerSection: React.FC<TexthookerSectionProps> = ({
               onChange={(e) => setWsUrl(e.target.value)}
               disabled={wsEnabled}
               aria-label="URL WebSocket Texthooker"
-              className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-mono text-slate-800 w-44 focus:outline-none focus:border-rose-500 disabled:opacity-60"
+              style={{
+                backgroundColor: 'var(--bg-elevated, #282a2c)',
+                borderColor: 'var(--border-subtle, #333537)',
+                color: 'var(--text-primary, #e3e3e3)',
+              }}
+              className="h-8 px-2.5 rounded-lg border text-xs w-44 focus:outline-none disabled:opacity-60"
             />
             <button
               type="button"
               onClick={() => setWsEnabled((v) => !v)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer ${
-                wsEnabled
-                  ? 'bg-rose-600 hover:bg-rose-700 text-white'
-                  : 'bg-slate-900 hover:bg-slate-800 text-white'
-              }`}
+              style={{
+                backgroundColor: wsEnabled
+                  ? 'var(--accent-soft, rgba(168,199,250,0.14))'
+                  : 'var(--bg-elevated, #282a2c)',
+                borderColor: wsEnabled
+                  ? 'var(--accent, #a8c7fa)'
+                  : 'var(--border-subtle, #333537)',
+                color: wsEnabled
+                  ? 'var(--accent, #a8c7fa)'
+                  : 'var(--text-primary, #e3e3e3)',
+              }}
+              className="h-8 px-3 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition"
             >
               {wsEnabled ? (
                 <>
@@ -868,12 +913,16 @@ export const TexthookerSection: React.FC<TexthookerSectionProps> = ({
                 </>
               )}
             </button>
-            <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 cursor-pointer">
+            <label
+              className="inline-flex items-center gap-1.5 text-xs cursor-pointer"
+              style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+            >
               <input
                 type="checkbox"
                 checked={wsAutoReconnect}
                 onChange={(e) => setWsAutoReconnect(e.target.checked)}
-                className="rounded accent-rose-600"
+                style={{ accentColor: 'var(--accent, #a8c7fa)' }}
+                className="rounded cursor-pointer"
               />
               Auto-reconnect
             </label>
@@ -883,123 +932,169 @@ export const TexthookerSection: React.FC<TexthookerSectionProps> = ({
             <button
               type="button"
               onClick={() => void handleToggleClipboardWatch()}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 border transition cursor-pointer ${
-                clipboardWatch
-                  ? 'bg-[var(--db-accent,var(--accent,#a8c7fa))] border-[var(--db-border,var(--border-subtle,#333537))] text-[var(--db-accent-contrast,var(--accent-on,#062e6f))] shadow-xs'
-                  : 'bg-white border-slate-200 text-slate-700 hover:border-rose-300'
-              }`}
+              style={{
+                backgroundColor: clipboardWatch
+                  ? 'var(--accent, #a8c7fa)'
+                  : 'var(--bg-surface, #1e1f20)',
+                borderColor: clipboardWatch
+                  ? 'var(--accent, #a8c7fa)'
+                  : 'var(--border-subtle, #333537)',
+                color: clipboardWatch
+                  ? 'var(--accent-on, #062e6f)'
+                  : 'var(--text-primary, #e3e3e3)',
+              }}
+              className="h-8 px-3 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer"
             >
               {clipboardWatch ? (
                 <ClipboardCheck className="w-3.5 h-3.5" />
               ) : (
-                <ClipboardList className="w-3.5 h-3.5 text-rose-600" />
+                <ClipboardList className="w-3.5 h-3.5 opacity-75" />
               )}
-              {clipboardWatch
-                ? 'Pantau Clipboard OCR: ON'
-                : 'Pantau Clipboard (OCR Manga)'}
+              {clipboardWatch ? 'Pantau Clipboard: ON' : 'Pantau Clipboard'}
             </button>
 
             <button
               type="button"
               onClick={() => setShowManualBox((v) => !v)}
-              className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:border-rose-300 text-xs font-bold text-slate-700 cursor-pointer"
+              style={{
+                backgroundColor: 'var(--bg-surface, #1e1f20)',
+                borderColor: 'var(--border-subtle, #333537)',
+                color: 'var(--text-primary, #e3e3e3)',
+              }}
+              className="h-8 px-3 rounded-lg border text-xs font-medium cursor-pointer hover:opacity-90"
             >
-              {showManualBox ? 'Tutup Input Manual' : '+ Tempel Teks'}
+              {showManualBox ? 'Tutup Input' : '+ Tempel Teks'}
             </button>
           </div>
         </div>
 
-        {/* Live Metrics KPI Grid */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
-          <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
-            <div className="text-[10px] font-bold uppercase text-slate-500 flex items-center gap-1">
-              <Type className="w-3 h-3 text-rose-600" />
+        {/* Single Flat Inline Metrics Strip (no 6 boxes, no sparkles, no font-mono) */}
+        <div
+          className="flex flex-wrap items-center gap-x-6 gap-y-2 py-2.5 border-y"
+          style={{ borderColor: 'var(--border-subtle, #333537)' }}
+        >
+          <div className="flex items-baseline gap-1.5">
+            <span className="text-[11px]" style={{ color: 'var(--text-secondary, #c4c7c5)' }}>
               Karakter JP
-            </div>
-            <div className="text-sm font-extrabold font-mono text-slate-900">
+            </span>
+            <span
+              className="text-sm font-semibold tabular-nums"
+              style={{ color: 'var(--text-primary, #e3e3e3)' }}
+            >
               {metrics.chars.toLocaleString('id-ID')}
-            </div>
+            </span>
           </div>
 
-          <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
-            <div className="text-[10px] font-bold uppercase text-slate-500 flex items-center gap-1">
-              <WholeWord className="w-3 h-3 text-[var(--db-accent,var(--accent,#a8c7fa))]" />
-              Kata Dibaca
-            </div>
-            <div className="text-sm font-extrabold font-mono text-slate-900">
+          <div className="flex items-baseline gap-1.5">
+            <span className="text-[11px]" style={{ color: 'var(--text-secondary, #c4c7c5)' }}>
+              Kata
+            </span>
+            <span
+              className="text-sm font-semibold tabular-nums"
+              style={{ color: 'var(--text-primary, #e3e3e3)' }}
+            >
               {metrics.words.toLocaleString('id-ID')}
-            </div>
+            </span>
           </div>
 
-          <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
-            <div className="text-[10px] font-bold uppercase text-slate-500">
-              Baris / Kanji Unik
-            </div>
-            <div className="text-sm font-extrabold font-mono text-slate-900">
-              {lines.length} <span className="text-xs text-slate-500">({metrics.uniqueChars}u)</span>
-            </div>
-          </div>
-
-          <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
-            <div className="text-[10px] font-bold uppercase text-slate-500">
-              Halaman
-            </div>
-            <div className="flex items-center gap-1.5 mt-0.5">
-              <button
-                type="button"
-                onClick={() => setPagesRead((p) => Math.max(0, p - 1))}
-                aria-label="Kurangi halaman"
-                className="w-5 h-5 rounded bg-white border border-slate-200 flex items-center justify-center text-slate-600 hover:text-slate-900 cursor-pointer"
-              >
-                <Minus className="w-3 h-3" />
-              </button>
-              <span className="text-sm font-extrabold font-mono text-slate-900 min-w-[2ch] text-center">
-                {pagesRead}
+          <div className="flex items-baseline gap-1.5">
+            <span className="text-[11px]" style={{ color: 'var(--text-secondary, #c4c7c5)' }}>
+              Baris / Kanji unik
+            </span>
+            <span
+              className="text-sm font-semibold tabular-nums"
+              style={{ color: 'var(--text-primary, #e3e3e3)' }}
+            >
+              {lines.length}{' '}
+              <span className="text-xs font-normal" style={{ color: 'var(--text-secondary, #c4c7c5)' }}>
+                ({metrics.uniqueChars})
               </span>
-              <button
-                type="button"
-                onClick={() => setPagesRead((p) => p + 1)}
-                aria-label="Tambah halaman"
-                className="w-5 h-5 rounded bg-white border border-slate-200 flex items-center justify-center text-slate-600 hover:text-slate-900 cursor-pointer"
-              >
-                <Plus className="w-3 h-3" />
-              </button>
-            </div>
+            </span>
           </div>
 
-          <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
-            <div className="text-[10px] font-bold uppercase text-slate-500 flex items-center gap-1">
-              <Clock className="w-3 h-3 text-[var(--db-accent,var(--accent,#a8c7fa))]" />
+          <div className="flex items-center gap-1.5">
+            <span className="text-[11px]" style={{ color: 'var(--text-secondary, #c4c7c5)' }}>
+              Halaman
+            </span>
+            <button
+              type="button"
+              onClick={() => setPagesRead((p) => Math.max(0, p - 1))}
+              aria-label="Kurangi halaman"
+              style={{
+                backgroundColor: 'var(--bg-elevated, #282a2c)',
+                borderColor: 'var(--border-subtle, #333537)',
+                color: 'var(--text-primary, #e3e3e3)',
+              }}
+              className="w-5 h-5 rounded border flex items-center justify-center cursor-pointer"
+            >
+              <Minus className="w-3 h-3" />
+            </button>
+            <span
+              className="text-sm font-semibold tabular-nums min-w-[2ch] text-center"
+              style={{ color: 'var(--text-primary, #e3e3e3)' }}
+            >
+              {pagesRead}
+            </span>
+            <button
+              type="button"
+              onClick={() => setPagesRead((p) => p + 1)}
+              aria-label="Tambah halaman"
+              style={{
+                backgroundColor: 'var(--bg-elevated, #282a2c)',
+                borderColor: 'var(--border-subtle, #333537)',
+                color: 'var(--text-primary, #e3e3e3)',
+              }}
+              className="w-5 h-5 rounded border flex items-center justify-center cursor-pointer"
+            >
+              <Plus className="w-3 h-3" />
+            </button>
+          </div>
+
+          <div className="flex items-baseline gap-1.5">
+            <span className="text-[11px]" style={{ color: 'var(--text-secondary, #c4c7c5)' }}>
               Kecepatan
-            </div>
-            <div className="text-sm font-extrabold font-mono text-rose-600">
+            </span>
+            <span
+              className="text-sm font-semibold tabular-nums"
+              style={{ color: 'var(--text-primary, #e3e3e3)' }}
+            >
               {metrics.charsPerHour.toLocaleString('id-ID')}{' '}
-              <span className="text-[10px] text-slate-500 font-normal">
+              <span className="text-[11px] font-normal" style={{ color: 'var(--text-secondary, #c4c7c5)' }}>
                 kar/j
               </span>
-            </div>
+            </span>
           </div>
 
-          <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
-            <div className="text-[10px] font-bold uppercase text-slate-500 flex items-center gap-1">
-              <Sparkles className="w-3 h-3 text-amber-500" />
+          <div className="flex items-baseline gap-1.5">
+            <span className="text-[11px]" style={{ color: 'var(--text-secondary, #c4c7c5)' }}>
               Estimasi EXP
-            </div>
-            <div className="text-sm font-extrabold font-mono text-amber-700">
-              +{metrics.previewXp} EXP
-            </div>
+            </span>
+            <span
+              className="text-sm font-semibold tabular-nums"
+              style={{ color: 'var(--accent, #a8c7fa)' }}
+            >
+              +{metrics.previewXp}
+            </span>
           </div>
         </div>
 
         {/* Display & Reader Controls */}
         <div className="flex items-center justify-between gap-2 flex-wrap text-xs">
-          <div className="flex items-center gap-2 flex-wrap">
-            <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600">
-              Font:
+          <div className="flex items-center gap-3 flex-wrap">
+            <label
+              className="inline-flex items-center gap-1.5 text-xs"
+              style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+            >
+              Font
               <select
                 value={fontId}
                 onChange={(e) => setFontId(e.target.value)}
-                className="px-2 py-1 rounded-lg bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700"
+                style={{
+                  backgroundColor: 'var(--bg-elevated, #282a2c)',
+                  borderColor: 'var(--border-subtle, #333537)',
+                  color: 'var(--text-primary, #e3e3e3)',
+                }}
+                className="h-7 px-2 rounded-lg border text-xs font-medium"
               >
                 {FONT_OPTIONS.map((f) => (
                   <option key={f.id} value={f.id}>
@@ -1009,24 +1104,36 @@ export const TexthookerSection: React.FC<TexthookerSectionProps> = ({
               </select>
             </label>
 
-            <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600">
-              Ukuran ({fontSize}px):
+            <label
+              className="inline-flex items-center gap-1.5 text-xs tabular-nums"
+              style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+            >
+              Ukuran {fontSize}px
               <input
                 type="range"
                 min={14}
                 max={32}
                 value={fontSize}
                 onChange={(e) => setFontSize(Number(e.target.value))}
-                className="w-20 accent-rose-600"
+                style={{ accentColor: 'var(--accent, #a8c7fa)' }}
+                className="w-20 cursor-pointer"
               />
             </label>
 
-            <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600">
-              Auto-pause idle:
+            <label
+              className="inline-flex items-center gap-1.5 text-xs"
+              style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+            >
+              Auto-pause idle
               <select
                 value={idlePauseSec}
                 onChange={(e) => setIdlePauseSec(Number(e.target.value))}
-                className="px-2 py-1 rounded-lg bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700"
+                style={{
+                  backgroundColor: 'var(--bg-elevated, #282a2c)',
+                  borderColor: 'var(--border-subtle, #333537)',
+                  color: 'var(--text-primary, #e3e3e3)',
+                }}
+                className="h-7 px-2 rounded-lg border text-xs font-medium"
               >
                 <option value={30}>30 dtk</option>
                 <option value={60}>60 dtk</option>
@@ -1040,21 +1147,33 @@ export const TexthookerSection: React.FC<TexthookerSectionProps> = ({
             <button
               type="button"
               onClick={() => setNewestFirst((v) => !v)}
-              className="px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 text-[11px] font-bold text-slate-700 inline-flex items-center gap-1 cursor-pointer"
+              style={{
+                backgroundColor: 'var(--bg-surface, #1e1f20)',
+                borderColor: 'var(--border-subtle, #333537)',
+                color: 'var(--text-primary, #e3e3e3)',
+              }}
+              className="h-7 px-2.5 rounded-lg border text-[11.5px] font-medium inline-flex items-center gap-1 cursor-pointer"
             >
-              <ArrowUpDown className="w-3 h-3" />
+              <ArrowUpDown className="w-3 h-3 opacity-75" />
               {newestFirst ? 'Terbaru di Atas' : 'Terbaru di Bawah'}
             </button>
             <button
               type="button"
               onClick={() => setShowSpeedChart((v) => !v)}
-              className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer ${
-                showSpeedChart
-                  ? 'bg-rose-50 border-rose-300 text-rose-700'
-                  : 'bg-slate-50 border-slate-200 text-slate-700'
-              }`}
+              style={{
+                backgroundColor: showSpeedChart
+                  ? 'var(--accent-soft, rgba(168,199,250,0.14))'
+                  : 'var(--bg-surface, #1e1f20)',
+                borderColor: showSpeedChart
+                  ? 'var(--accent, #a8c7fa)'
+                  : 'var(--border-subtle, #333537)',
+                color: showSpeedChart
+                  ? 'var(--accent, #a8c7fa)'
+                  : 'var(--text-primary, #e3e3e3)',
+              }}
+              className="h-7 px-2.5 rounded-lg border text-[11.5px] font-medium inline-flex items-center gap-1 cursor-pointer"
             >
-              <Activity className="w-3 h-3" />
+              <Activity className="w-3 h-3 opacity-75" />
               Grafik Kecepatan
             </button>
           </div>
@@ -1062,14 +1181,20 @@ export const TexthookerSection: React.FC<TexthookerSectionProps> = ({
 
         {/* Session Speed Chart */}
         {showSpeedChart && speedBuckets.length > 0 && (
-          <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-            <div className="text-[11px] font-bold text-slate-600 mb-2">
-              Session Intelligence — Kecepatan Karakter / Jam
+          <div
+            className="pt-3 border-t"
+            style={{ borderColor: 'var(--border-subtle, #333537)' }}
+          >
+            <div
+              className="text-xs font-medium mb-2"
+              style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+            >
+              Kecepatan Karakter / Jam
             </div>
             <div className="h-36">
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={speedBuckets}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.2)" />
                   <XAxis dataKey="minute" tick={{ fontSize: 10 }} />
                   <YAxis tick={{ fontSize: 10 }} width={46} />
                   <Tooltip />
@@ -1077,9 +1202,9 @@ export const TexthookerSection: React.FC<TexthookerSectionProps> = ({
                     type="monotone"
                     dataKey="speedHour"
                     name="Karakter/jam"
-                    stroke="#e11d48"
-                    fill="#fecdd3"
-                    fillOpacity={0.45}
+                    stroke="var(--accent, #a8c7fa)"
+                    fill="var(--accent, #a8c7fa)"
+                    fillOpacity={0.2}
                   />
                 </AreaChart>
               </ResponsiveContainer>
@@ -1094,13 +1219,22 @@ export const TexthookerSection: React.FC<TexthookerSectionProps> = ({
               rows={3}
               value={manualDraft}
               onChange={(e) => setManualDraft(e.target.value)}
-              placeholder="Tempel satu atau beberapa baris teks Jepang di sini..."
-              className="w-full p-3 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-rose-500 focus:bg-white font-japanese"
+              placeholder="Tempel teks Jepang di sini..."
+              style={{
+                backgroundColor: 'var(--bg-elevated, #282a2c)',
+                borderColor: 'var(--border-subtle, #333537)',
+                color: 'var(--text-primary, #e3e3e3)',
+              }}
+              className="w-full p-3 rounded-xl border text-sm focus:outline-none font-japanese"
             />
             <div className="flex justify-end">
               <button
                 type="submit"
-                className="btn-crimson px-3.5 py-1.5 rounded-xl text-xs font-bold cursor-pointer"
+                style={{
+                  backgroundColor: 'var(--accent, #a8c7fa)',
+                  color: 'var(--accent-on, #062e6f)',
+                }}
+                className="h-8 px-3.5 rounded-lg text-xs font-medium cursor-pointer"
               >
                 Tambahkan ke Sesi
               </button>
@@ -1108,36 +1242,48 @@ export const TexthookerSection: React.FC<TexthookerSectionProps> = ({
           </form>
         )}
 
-        {/* Yomitan-Friendly Interactive Lines Feed */}
-        <div className="rounded-2xl bg-slate-50 border border-slate-200 min-h-[260px] max-h-[420px] overflow-y-auto p-3 space-y-2">
+        {/* Interactive Lines Feed */}
+        <div
+          style={{
+            backgroundColor: 'var(--bg-surface, #1e1f20)',
+            borderColor: 'var(--border-subtle, #333537)',
+          }}
+          className="rounded-xl border min-h-[260px] max-h-[420px] overflow-y-auto p-3 divide-y"
+        >
           {displayedLines.length === 0 ? (
-            <div className="py-14 text-center space-y-2 text-slate-400">
-              <p className="text-sm font-semibold">
+            <div
+              className="py-16 text-center space-y-1.5"
+              style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+            >
+              <p className="text-sm font-medium" style={{ color: 'var(--text-primary, #e3e3e3)' }}>
                 Belum ada teks masuk di sesi ini.
               </p>
-              <p className="text-xs max-w-md mx-auto">
-                Aktifkan <strong>Pantau Clipboard (OCR Manga)</strong> untuk
-                menangkap teks dari Fushi/Mokuro secara real-time, hubungkan
-                WebSocket, atau tekan <strong>Ctrl+V</strong> di sini.
+              <p className="text-xs">
+                Aktifkan Pantau Clipboard, hubungkan WebSocket, atau tekan Ctrl+V.
               </p>
             </div>
           ) : (
             displayedLines.map((line) => (
               <div
                 key={line.id}
-                className="group p-3 rounded-xl bg-white border border-slate-200/80 hover:border-rose-200 flex items-start justify-between gap-2 transition"
+                style={{ borderColor: 'var(--border-subtle, #333537)' }}
+                className="group py-2.5 px-1.5 flex items-start justify-between gap-2 transition"
               >
                 <p
-                  className="text-slate-900 leading-relaxed select-text break-words flex-1 font-japanese"
+                  className="leading-relaxed select-text break-words flex-1 font-japanese"
                   style={{
                     fontSize: `${fontSize}px`,
                     fontFamily: activeFontStack,
+                    color: 'var(--text-primary, #e3e3e3)',
                   }}
                 >
                   {line.text}
                 </p>
-                <div className="flex items-center gap-1 shrink-0 opacity-75 group-hover:opacity-100">
-                  <span className="text-[10px] font-mono text-slate-400 mr-1">
+                <div className="flex items-center gap-1 shrink-0 opacity-70 group-hover:opacity-100">
+                  <span
+                    className="text-[11px] tabular-nums mr-1"
+                    style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+                  >
                     {line.chars}k
                   </span>
                   <button
@@ -1147,7 +1293,8 @@ export const TexthookerSection: React.FC<TexthookerSectionProps> = ({
                       toast.success('Disalin');
                     }}
                     title="Salin baris"
-                    className="p-1 rounded-md text-slate-400 hover:text-slate-800 hover:bg-slate-100 cursor-pointer"
+                    style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+                    className="p-1 rounded-md hover:bg-current/[0.08] cursor-pointer"
                   >
                     <Copy className="w-3.5 h-3.5" />
                   </button>
@@ -1155,7 +1302,8 @@ export const TexthookerSection: React.FC<TexthookerSectionProps> = ({
                     type="button"
                     onClick={() => handleDeleteLine(line.id)}
                     title="Hapus baris"
-                    className="p-1 rounded-md text-slate-400 hover:text-red-600 hover:bg-red-50 cursor-pointer"
+                    style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+                    className="p-1 rounded-md hover:text-red-400 hover:bg-red-500/10 cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -1168,7 +1316,10 @@ export const TexthookerSection: React.FC<TexthookerSectionProps> = ({
         {/* Save Bar with Media Autocomplete */}
         <div className="flex flex-col sm:flex-row gap-2 sm:items-end">
           <div className="flex-1 space-y-1 relative">
-            <span className="text-[11px] font-bold text-slate-600">
+            <span
+              className="text-[11px] font-medium"
+              style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+            >
               Judul Manga / Novel / VN
             </span>
             <input
@@ -1181,11 +1332,22 @@ export const TexthookerSection: React.FC<TexthookerSectionProps> = ({
                 setTitle(e.target.value);
                 setTitleFocused(true);
               }}
-              placeholder="Mis. よつばと! / Steins;Gate — Chapter 3"
-              className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:outline-none focus:border-rose-500 focus:bg-white"
+              placeholder="Mis. よつばと! / Steins;Gate"
+              style={{
+                backgroundColor: 'var(--bg-elevated, #282a2c)',
+                borderColor: 'var(--border-subtle, #333537)',
+                color: 'var(--text-primary, #e3e3e3)',
+              }}
+              className="w-full h-9 px-3 rounded-lg border text-xs focus:outline-none"
             />
             {titleFocused && titleSuggestions.length > 0 && (
-              <div className="philia-solid-popover absolute z-30 left-0 right-0 bottom-full mb-1 rounded-xl bg-white border border-slate-200 shadow-xl max-h-48 overflow-y-auto divide-y divide-slate-100">
+              <div
+                style={{
+                  backgroundColor: 'var(--bg-surface, #1e1f20)',
+                  borderColor: 'var(--border-subtle, #333537)',
+                }}
+                className="philia-solid-popover absolute z-30 left-0 right-0 bottom-full mb-1 rounded-xl border shadow-xl max-h-48 overflow-y-auto divide-y"
+              >
                 {titleSuggestions.map((s) => (
                   <button
                     key={s.id}
@@ -1196,10 +1358,17 @@ export const TexthookerSection: React.FC<TexthookerSectionProps> = ({
                       setCategory(s.category);
                       setTitleFocused(false);
                     }}
-                    className="w-full px-3 py-2 text-left text-xs font-semibold text-slate-800 hover:bg-rose-50 flex items-center justify-between gap-2 cursor-pointer"
+                    style={{
+                      color: 'var(--text-primary, #e3e3e3)',
+                      borderColor: 'var(--border-subtle, #333537)',
+                    }}
+                    className="w-full px-3 py-2 text-left text-xs font-medium hover:bg-current/[0.06] flex items-center justify-between gap-2 cursor-pointer"
                   >
                     <span className="truncate">{s.title}</span>
-                    <span className="text-[10px] font-mono text-slate-400 shrink-0">
+                    <span
+                      className="text-[10.5px] shrink-0"
+                      style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+                    >
                       {s.category}
                     </span>
                   </button>
@@ -1209,7 +1378,10 @@ export const TexthookerSection: React.FC<TexthookerSectionProps> = ({
           </div>
 
           <label className="space-y-1">
-            <span className="text-[11px] font-bold text-slate-600">
+            <span
+              className="block text-[11px] font-medium"
+              style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+            >
               Kategori
             </span>
             <select
@@ -1217,7 +1389,12 @@ export const TexthookerSection: React.FC<TexthookerSectionProps> = ({
               onChange={(e) =>
                 setCategory(e.target.value as PrimaryMediaCategory)
               }
-              className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-700 focus:outline-none focus:border-rose-500 cursor-pointer"
+              style={{
+                backgroundColor: 'var(--bg-elevated, #282a2c)',
+                borderColor: 'var(--border-subtle, #333537)',
+                color: 'var(--text-primary, #e3e3e3)',
+              }}
+              className="h-9 px-3 rounded-lg border text-xs font-medium focus:outline-none cursor-pointer"
             >
               {CATEGORIES.map((item) => (
                 <option key={item.id} value={item.id}>
@@ -1231,7 +1408,11 @@ export const TexthookerSection: React.FC<TexthookerSectionProps> = ({
             type="button"
             disabled={saving || metrics.chars < 1}
             onClick={() => void handleSave()}
-            className="btn-crimson px-4 py-2 rounded-xl text-xs font-extrabold inline-flex items-center justify-center gap-1.5 disabled:opacity-60 cursor-pointer"
+            style={{
+              backgroundColor: 'var(--accent, #a8c7fa)',
+              color: 'var(--accent-on, #062e6f)',
+            }}
+            className="h-9 px-4 rounded-lg text-xs font-medium inline-flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer hover:brightness-105 transition"
           >
             {saving ? (
               <Loader2 className="w-4 h-4 animate-spin" />

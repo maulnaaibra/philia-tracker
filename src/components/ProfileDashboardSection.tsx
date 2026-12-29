@@ -798,7 +798,7 @@ export const ProfileDashboardSection: React.FC<
                   />
                 )}
               </div>
-              <div className="absolute inset-0 bg-gradient-to-b from-slate-950/35 via-slate-950/15 to-slate-950/75" />
+              <div className="absolute inset-0 bg-gradient-to-b from-[var(--bg-page,#131314)]/35 via-[var(--bg-page,#131314)]/15 to-[var(--bg-page,#131314)]/75" />
 
               {!embedded && bannerSlides.length > 1 && (
                 <>
@@ -844,7 +844,7 @@ export const ProfileDashboardSection: React.FC<
 
         {/* 1-Click Quick Background Gallery Drawer */}
         {isOwnProfile && showQuickBgGallery && (
-          <div className="p-5 bg-slate-900 text-white border-b border-slate-800 space-y-4 animate-fade-in">
+          <div className="p-5 bg-[var(--bg-surface,#1e1f20)] text-white border-b border-[var(--border-subtle,#333537)] space-y-4 animate-fade-in">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h4 className="text-sm font-extrabold text-white flex items-center gap-2">
@@ -997,7 +997,7 @@ export const ProfileDashboardSection: React.FC<
                     type="button"
                     onClick={() => avatarInputRef.current?.click()}
                     title="Ganti foto profil"
-                    className="absolute bottom-0.5 right-0.5 z-30 p-1.5 rounded-full bg-slate-900/90 hover:bg-rose-600 text-white shadow-md ring-2 ring-white transition cursor-pointer"
+                    className="absolute bottom-0.5 right-0.5 z-30 p-1.5 rounded-full bg-[var(--bg-surface,#1e1f20)]/90 hover:bg-rose-600 text-white shadow-md ring-2 ring-white transition cursor-pointer"
                   >
                     <Camera className="w-3.5 h-3.5" />
                   </button>
@@ -1239,7 +1239,7 @@ export const ProfileDashboardSection: React.FC<
                   {!isOwnProfile && !blockedByMe && (
                     <Link
                       to={`/dashboard?tab=messages&to=${activeProfile.id}`}
-                      className="px-3 py-1.5 rounded-xl bg-slate-900/85 hover:bg-rose-600 text-white border border-white/20 text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition"
+                      className="px-3 py-1.5 rounded-xl bg-[var(--bg-surface,#1e1f20)]/85 hover:bg-rose-600 text-white border border-white/20 text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition"
                     >
                       <MessageSquare className="w-3.5 h-3.5" />
                       Kirim Pesan
@@ -1260,7 +1260,7 @@ export const ProfileDashboardSection: React.FC<
                       type="button"
                       data-testid="edit-profile-btn"
                       onClick={() => handleOpenEditor('profile')}
-                      className="px-3.5 py-1.5 rounded-xl bg-slate-900/85 hover:bg-slate-900 text-white border border-white/20 text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition cursor-pointer"
+                      className="px-3.5 py-1.5 rounded-xl bg-[var(--bg-surface,#1e1f20)]/85 hover:bg-[var(--bg-surface,#1e1f20)] text-white border border-white/20 text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition cursor-pointer"
                     >
                       <Edit3 className="w-3.5 h-3.5" />
                       {t('profile.edit')}
@@ -1370,7 +1370,7 @@ export const ProfileDashboardSection: React.FC<
             onMouseDown={(e) => {
               if (e.target === e.currentTarget) setIsEditing(false);
             }}
-            className="fixed inset-0 z-[80] bg-slate-950/75 flex items-center justify-center p-3 sm:p-5"
+            className="fixed inset-0 z-[80] bg-[var(--bg-page,#131314)]/75 flex items-center justify-center p-3 sm:p-5"
           >
             <form
               onSubmit={handleSubmitEdit}
@@ -1724,7 +1724,7 @@ export const ProfileDashboardSection: React.FC<
               <button
                 type="button"
                 onClick={() => wallpaperInputRef.current?.click()}
-                className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                className="px-3.5 py-2 rounded-xl bg-[var(--bg-surface,#1e1f20)] hover:bg-[var(--bg-elevated,#282a2c)] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Upload className="w-3.5 h-3.5" />
                 Unggah Wallpaper Seluruh Dashboard
@@ -2402,26 +2402,38 @@ export const ProfileDashboardSection: React.FC<
         >
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="min-w-0">
-              <h3 className="font-extrabold text-slate-900 text-sm truncate">
+              <h3
+                className="font-semibold text-sm truncate"
+                style={{ color: 'var(--text-primary, #e3e3e3)' }}
+              >
                 {t('profile.mediaLearned', { name: activeProfile.full_name })}
               </h3>
-              <p className="text-xs text-slate-500">
-                Daftar anime, novel, manga, dan media dengan akumulasi jam
-                tertinggi.
+              <p
+                className="text-xs mt-0.5"
+                style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+              >
+                Daftar anime, novel, manga, dan media dengan akumulasi jam tertinggi.
               </p>
             </div>
-            <span className="text-xs font-mono text-rose-600 font-bold">
+            <span
+              className="text-xs tabular-nums font-medium shrink-0"
+              style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+            >
               {showcaseMedia.length} / {topMedia.length} Judul
             </span>
           </div>
 
           {topMedia.length === 0 ? (
-            <div className="p-8 text-center text-xs text-slate-400 bg-slate-50 rounded-xl border border-slate-200/70">
+            <div
+              className="py-8 text-center text-xs"
+              style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+            >
               Belum ada media tercatat. Mulai catat sesi dari Katalog Media!
             </div>
           ) : (
             <div
-              className={`grid ${embedded ? 'grid-cols-1' : 'sm:grid-cols-2'} gap-3`}
+              className={`grid ${embedded ? 'grid-cols-1' : 'sm:grid-cols-2'} gap-x-4 divide-y sm:divide-y-0`}
+              style={{ borderColor: 'var(--border-subtle, #333537)' }}
             >
               {showcaseMedia.map((media) => {
                 const meta = getCategoryMeta(media.category);
@@ -2436,31 +2448,43 @@ export const ProfileDashboardSection: React.FC<
                   media.title,
                   media.category
                 );
+                const linkLabel =
+                  media.category === 'video' ? 'Buka Video' : dest?.primary.shortLabel;
                 return (
                   <div
                     key={`${media.title}-${media.category}`}
-                    className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center gap-3 min-w-0 overflow-hidden"
+                    className="flex items-center gap-3 py-2.5 px-2 -mx-2 rounded-lg transition min-w-0 overflow-hidden sm:border-b hover:bg-[var(--bg-elevated,rgba(255,255,255,0.04))]"
+                    style={{ borderColor: 'var(--border-subtle, #333537)' }}
                   >
                     <MediaCover
                       title={media.title}
                       category={media.category}
-                      className="w-12 h-17 rounded-lg shrink-0"
+                      className="w-11 h-16 rounded-md shrink-0"
                     />
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-rose-600">
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <span
+                        className="text-[10.5px] font-medium uppercase tracking-wider"
+                        style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+                      >
                         {meta.shortLabel}
                       </span>
-                      <div className="text-xs font-bold text-slate-900 truncate">
+                      <div
+                        className="text-xs font-semibold truncate"
+                        style={{ color: 'var(--text-primary, #e3e3e3)' }}
+                      >
                         {toRomajiTitle(media.title)}
                       </div>
-                      <div className="text-[11px] font-mono text-slate-500">
-                        {(media.totalMinutes / 60).toFixed(1)} jam •{' '}
-                        {media.sessions} sesi
+                      <div
+                        className="text-[11px] tabular-nums"
+                        style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+                      >
+                        {(media.totalMinutes / 60).toFixed(1)} jam · {media.sessions} sesi
                       </div>
                       {readerUrl ? (
                         <Link
                           to={readerUrl}
-                          className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-600 hover:underline"
+                          className="inline-flex items-center gap-1 text-[11px] font-medium hover:underline"
+                          style={{ color: 'var(--accent, #a8c7fa)' }}
                         >
                           <BookOpen className="w-3 h-3" />
                           Baca di Philia
@@ -2471,10 +2495,11 @@ export const ProfileDashboardSection: React.FC<
                             href={dest.primary.url}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-600 hover:underline"
+                            className="inline-flex items-center gap-1 text-[11px] font-medium hover:underline"
+                            style={{ color: 'var(--accent, #a8c7fa)' }}
                           >
                             <ExternalLink className="w-3 h-3" />
-                            {dest.primary.shortLabel}
+                            {linkLabel}
                           </a>
                         )
                       )}

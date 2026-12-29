@@ -135,7 +135,7 @@ export const AstraLiveLeaderboard: React.FC<AstraLiveLeaderboardProps> = ({
               onClick={() => setLevel('')}
               className={`px-2 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
                 level === ''
-                  ? 'bg-slate-900 text-white border-slate-900'
+                  ? 'bg-[var(--bg-surface,#1e1f20)] text-white border-slate-900'
                   : 'bg-white text-slate-600 border-slate-200 hover:border-rose-300'
               }`}
             >

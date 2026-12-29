@@ -114,7 +114,7 @@ export const MediaCover: React.FC<MediaCoverProps> = ({
       ? 'bg-transparent'
       : activeLogo.lightPlate
         ? 'media-logo-light-plate border border-slate-200/90'
-        : 'bg-slate-900/5 border border-slate-200/70';
+        : 'bg-[var(--bg-surface,#1e1f20)]/5 border border-slate-200/70';
     return (
       <div
         ref={containerRef}

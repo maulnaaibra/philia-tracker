@@ -1277,7 +1277,7 @@ const ExternalSourceIcon: React.FC<{ source: ExternalJlptSource }> = ({
     stage === 0 ? source.icon : stage === 1 ? source.fallbackIcon : undefined;
   const plateClass = source.lightPlate
     ? 'media-logo-light-plate border border-slate-200/90'
-    : 'bg-slate-900/5 border border-slate-200/80';
+    : 'bg-[var(--bg-surface,#1e1f20)]/5 border border-slate-200/80';
 
   if (!src) {
     return (

@@ -3454,7 +3454,7 @@ export const ReaderAudiobookDock: React.FC<ReaderAudiobookDockProps> = ({
                                 <option
                                   key={`sync-ch-${idx}`}
                                   value={idx}
-                                  className="bg-slate-900 text-white"
+                                  className="bg-[var(--bg-surface,#1e1f20)] text-white"
                                 >
                                   Bab {idx + 1}: {title || `Bagian ${idx + 1}`}
                                 </option>

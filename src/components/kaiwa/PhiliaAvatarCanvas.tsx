@@ -104,17 +104,21 @@ export const PhiliaAvatarCanvas: React.FC<PhiliaAvatarCanvasProps> = ({
     <div
       onPointerMove={handlePointerMove}
       onPointerLeave={handlePointerLeave}
-      className="relative w-full max-w-[300px] aspect-square mx-auto flex items-center justify-center select-none overflow-hidden rounded-3xl bg-gradient-to-b from-[#0b192b] via-[#081526] to-[#050d17]"
+      style={{
+        backgroundColor: 'var(--bg-elevated, #282a2c)',
+        border: '1px solid var(--border-subtle, #333537)',
+      }}
+      className="relative w-full max-w-[300px] aspect-square mx-auto flex items-center justify-center select-none overflow-hidden rounded-3xl"
     >
       {/* State-reactive ambient pulse rings */}
       <div
         aria-hidden="true"
         className={`pointer-events-none absolute w-56 h-56 rounded-full border transition-[transform,opacity] duration-500 ${
           state === 'listening'
-            ? 'border-sky-400/55 scale-105 opacity-100 animate-ping'
+            ? 'scale-105 opacity-100 animate-ping'
             : state === 'speaking'
-              ? 'border-sky-300/45 opacity-90'
-              : 'border-sky-400/15 opacity-50'
+              ? 'opacity-90'
+              : 'opacity-40'
         }`}
         style={
           state === 'speaking'
@@ -354,7 +358,12 @@ export const PhiliaAvatarCanvas: React.FC<PhiliaAvatarCanvasProps> = ({
       {badgeSymbol && (
         <span
           aria-hidden="true"
-          className="absolute top-4 right-5 z-20 px-2.5 py-1 rounded-full bg-[#07111c]/85 border border-sky-400/35 text-xs font-bold text-sky-300 shadow-lg"
+          style={{
+            backgroundColor: 'var(--bg-surface, #1e1f20)',
+            borderColor: 'var(--border-subtle, #333537)',
+            color: 'var(--text-primary, #e3e3e3)',
+          }}
+          className="absolute top-4 right-5 z-20 px-2.5 py-1 rounded-full border text-xs font-semibold shadow-sm"
         >
           {badgeSymbol}
         </span>

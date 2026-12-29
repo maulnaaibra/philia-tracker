@@ -114,18 +114,18 @@ const ProfilePreviewModal: React.FC<{
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[85] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-[85] bg-[var(--bg-page,#131314)]/70 backdrop-blur-sm flex items-center justify-center p-4"
       onClick={onClose}
     >
       <div
         className="w-full max-w-sm rounded-2xl app-surface shadow-2xl overflow-hidden"
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="relative h-20 bg-gradient-to-r from-rose-500 via-rose-600 to-slate-900">
+        <div className="relative h-20 bg-gradient-to-r from-rose-500 via-rose-600 to-[var(--bg-surface,#1e1f20)]">
           <button
             type="button"
             onClick={onClose}
-            className="absolute top-2 right-2 p-1.5 rounded-lg bg-slate-950/40 text-white hover:bg-slate-950/70 cursor-pointer"
+            className="absolute top-2 right-2 p-1.5 rounded-lg bg-[var(--bg-page,#131314)]/40 text-white hover:bg-[var(--bg-page,#131314)]/70 cursor-pointer"
             aria-label="Tutup"
           >
             <X className="w-4 h-4" />

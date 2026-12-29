@@ -764,7 +764,7 @@ export const LibraryReadingStats: React.FC<LibraryReadingStatsProps> = ({
                     : 'yatsu-pill-tray yatsu-pill-btn border-white/10 opacity-85 hover:opacity-100'
                 }`}
               >
-                <span className="w-5 h-5 rounded-full overflow-hidden bg-slate-800 shrink-0 inline-flex items-center justify-center border border-white/15">
+                <span className="w-5 h-5 rounded-full overflow-hidden bg-[var(--bg-elevated,#282a2c)] shrink-0 inline-flex items-center justify-center border border-white/15">
                   {item.coverDataUrl ? (
                     <img
                       src={item.coverDataUrl}
@@ -798,7 +798,7 @@ export const LibraryReadingStats: React.FC<LibraryReadingStatsProps> = ({
           className="card-pro p-4 flex flex-col sm:flex-row sm:items-center gap-4 border border-indigo-400/30"
         >
           <div className="flex items-start gap-3.5 min-w-0 flex-1">
-            <div className="w-16 h-24 rounded-xl overflow-hidden border border-white/15 shadow-md shrink-0 bg-slate-900/60">
+            <div className="w-16 h-24 rounded-xl overflow-hidden border border-white/15 shadow-md shrink-0 bg-[var(--bg-surface,#1e1f20)]/60">
               {selectedNovel.coverDataUrl ? (
                 <img
                   src={selectedNovel.coverDataUrl}
@@ -1014,7 +1014,7 @@ export const LibraryReadingStats: React.FC<LibraryReadingStatsProps> = ({
                 onClick={() => selectKey(book.key)}
                 className="w-full text-left p-3 rounded-2xl border border-white/10 bg-white/[0.03] hover:bg-indigo-500/10 hover:border-indigo-400/40 transition flex items-start gap-3 cursor-pointer group"
               >
-                <div className="w-12 h-[72px] rounded-xl overflow-hidden border border-white/10 shrink-0 bg-slate-900/60">
+                <div className="w-12 h-[72px] rounded-xl overflow-hidden border border-white/10 shrink-0 bg-[var(--bg-surface,#1e1f20)]/60">
                   {book.coverDataUrl ? (
                     <img
                       src={book.coverDataUrl}
