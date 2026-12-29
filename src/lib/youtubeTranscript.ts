@@ -107,6 +107,9 @@ export interface WatchLearnPrefs {
   subtitleOverlayBackground: boolean;
   subtitleBgOpacity: number;
   subtitleBottomOffsetPx: number;
+  subtitleNormalBottomOffsetPx: number;
+  subtitleTextColor: string;
+  subtitleFuriganaColor: string;
   subtitleShadow: WatchSubtitleShadowId;
   subtitleOutlineWidth: number;
   hideSubtitle: boolean;
@@ -270,7 +273,10 @@ export const DEFAULT_WATCH_PREFS: WatchLearnPrefs = {
   subtitleOverlayOnVideo: false,
   subtitleOverlayBackground: true,
   subtitleBgOpacity: 75,
-  subtitleBottomOffsetPx: 68,
+  subtitleBottomOffsetPx: 76,
+  subtitleNormalBottomOffsetPx: 24,
+  subtitleTextColor: 'auto',
+  subtitleFuriganaColor: 'auto',
   subtitleShadow: 'soft',
   subtitleOutlineWidth: 0,
   hideSubtitle: false,
@@ -398,8 +404,25 @@ export function loadWatchPrefs(): WatchLearnPrefs {
       subtitleBottomOffsetPx:
         typeof parsed.subtitleBottomOffsetPx === 'number' &&
         Number.isFinite(parsed.subtitleBottomOffsetPx)
-          ? Math.min(240, Math.max(40, Math.round(parsed.subtitleBottomOffsetPx)))
+          ? Math.min(320, Math.max(16, Math.round(parsed.subtitleBottomOffsetPx)))
           : DEFAULT_WATCH_PREFS.subtitleBottomOffsetPx,
+      subtitleNormalBottomOffsetPx:
+        typeof parsed.subtitleNormalBottomOffsetPx === 'number' &&
+        Number.isFinite(parsed.subtitleNormalBottomOffsetPx)
+          ? Math.min(180, Math.max(8, Math.round(parsed.subtitleNormalBottomOffsetPx)))
+          : DEFAULT_WATCH_PREFS.subtitleNormalBottomOffsetPx,
+      subtitleTextColor:
+        typeof parsed.subtitleTextColor === 'string' &&
+        (parsed.subtitleTextColor === 'auto' ||
+          /^#[0-9a-fA-F]{6}$/.test(parsed.subtitleTextColor))
+          ? parsed.subtitleTextColor
+          : 'auto',
+      subtitleFuriganaColor:
+        typeof parsed.subtitleFuriganaColor === 'string' &&
+        (parsed.subtitleFuriganaColor === 'auto' ||
+          /^#[0-9a-fA-F]{6}$/.test(parsed.subtitleFuriganaColor))
+          ? parsed.subtitleFuriganaColor
+          : 'auto',
       subtitleShadow,
       subtitleOutlineWidth,
       hideSubtitle: Boolean(parsed.hideSubtitle),

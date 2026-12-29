@@ -851,11 +851,13 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
       if (!el) return;
       const target = e.target as Node | null;
       if (target && !el.contains(target)) {
-        // Ignore clicks on another word button or inside the Reader Settings panel so live edits stay open
+        // Ignore clicks on another word button or inside settings popovers so live edits stay open
         if (
           target instanceof Element &&
           (target.closest('[data-dict-word-trigger="true"]') ||
-            target.closest('[data-reader-settings-panel="true"]'))
+            target.closest('[data-reader-settings-panel="true"]') ||
+            target.closest('[data-fs-settings-popover="true"]') ||
+            target.closest('[data-subtitle-typo-popover="true"]'))
         ) {
           return;
         }
@@ -894,6 +896,10 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
   const effectiveLookupKey =
     lookup.lookupKey ||
     `${primaryWord}:${Math.round(lookup.anchorRect.left)}:${Math.round(lookup.anchorRect.top)}`;
+
+  useEffect(() => {
+    setDragPos(null);
+  }, [popupPrefs.positionMode, effectiveLookupKey]);
 
   const ankiEntry = ankiStatusMap[effectiveLookupKey];
   const ankiState = ankiEntry?.state ?? 'ready';
@@ -1246,11 +1252,7 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
   );
   let finalMaxHeight = popMaxHeight;
 
-  const avoidKey =
-    containerAnchored && avoidRect
-      ? `${Math.round(avoidRect.top)},${Math.round(avoidRect.bottom)}`
-      : '';
-  const placementKey = `${effectiveLookupKey}|${popupPrefs.positionMode}|${popupPrefs.widthPx}|${popupPrefs.heightPx}|${popupPrefs.scalePercent}|${popupPrefs.customLeftPct}|${popupPrefs.customTopPct}|${writingMode}|${isPreview ? 1 : 0}|${containerAnchored ? 1 : 0}|${avoidKey}|${vw}x${vh}|${Math.round(safeTop)},${Math.round(safeRight)},${Math.round(safeBottom)},${Math.round(safeLeft)}`;
+  const placementKey = `${effectiveLookupKey}|${popupPrefs.positionMode}|${popupPrefs.widthPx}|${popupPrefs.heightPx}|${popupPrefs.scalePercent}|${popupPrefs.customLeftPct}|${popupPrefs.customTopPct}|${writingMode}|${isPreview ? 1 : 0}|${containerAnchored ? 1 : 0}|${vw}x${vh}|${Math.round(safeTop)},${Math.round(safeRight)},${Math.round(safeBottom)},${Math.round(safeLeft)}`;
 
   if (dragPos) {
     computedLeft = dragPos.left;
