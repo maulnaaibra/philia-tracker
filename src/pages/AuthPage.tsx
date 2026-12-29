@@ -22,6 +22,11 @@ import {
 import { saveStoredYouTubeToken } from '../lib/youtubeApi';
 import { LANGUAGES, type Language, useI18n } from '../lib/i18n';
 import { useAuth } from '../context/AuthContext';
+import {
+  applyAppearanceToDocument,
+  loadAppearanceSettings,
+  subscribeAppearanceChanges,
+} from '../lib/appearance';
 import { LoginStage3D } from '../components/login/LoginStage3D';
 import '../components/login/PhiliaLoginPage.css';
 
@@ -371,6 +376,13 @@ export const AuthPage: React.FC = () => {
 
   const handleCycleReplay = useCallback(() => {
     setTitleCycle((n) => n + 1);
+  }, []);
+
+  useEffect(() => {
+    applyAppearanceToDocument(loadAppearanceSettings());
+    return subscribeAppearanceChanges((next) => {
+      applyAppearanceToDocument(next);
+    });
   }, []);
 
   // Check if Discord OAuth is enabled on the live Supabase backend

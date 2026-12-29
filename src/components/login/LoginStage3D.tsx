@@ -514,10 +514,9 @@ export const LoginStage3D: React.FC<LoginStage3DProps> = ({
                 cx={cx}
                 cy={cy}
                 r={r}
-                fill="#fff"
               />
             ))}
-            <circle cx="400" cy="430" r="230" fill="#d8f1ff" />
+            <circle className="pl-moon" cx="400" cy="430" r="230" />
           </svg>
         </div>
 
@@ -528,8 +527,8 @@ export const LoginStage3D: React.FC<LoginStage3DProps> = ({
         >
           <svg viewBox="0 0 800 900" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
             <path
+              className="pl-fuji-body"
               d="M-60 780 270 390Q300 360 330 370H470Q500 360 530 390L860 780L1100 1800H-300L-60 780Z"
-              fill="#1e3a5f"
             />
             <path
               d="M270 390Q300 360 330 370H470Q500 360 530 390L590 460 540 445 505 485 455 440 400 490 350 440 300 480 265 445 215 455Z"
@@ -545,11 +544,11 @@ export const LoginStage3D: React.FC<LoginStage3DProps> = ({
         >
           <svg viewBox="0 0 800 900" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
             <path
+              className="pl-city-body"
               d="M-1200 1800V740H0H60V700H130V760H200V720H250V780H330V750H420V790H500V730H570V765H640V695H710V745H800H2000V1800Z"
-              fill="#0d1628"
             />
             {CITY_WINDOWS.map(([x, y], i) => (
-              <rect key={i} x={x} y={y} width="8" height="10" fill="#7dd3fc" />
+              <rect key={i} className="pl-city-win" x={x} y={y} width="8" height="10" />
             ))}
           </svg>
         </div>
@@ -560,7 +559,7 @@ export const LoginStage3D: React.FC<LoginStage3DProps> = ({
           style={{ '--z': '-50px' } as React.CSSProperties}
         >
           <svg viewBox="0 0 800 900" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
-            <g fill="#38bdf8" transform="translate(400 900) scale(.68 .6) translate(-400 -900)">
+            <g className="pl-torii" transform="translate(400 900) scale(.68 .6) translate(-400 -900)">
               <path d="M30 500Q400 540 770 500L780 540Q400 575 20 540Z" />
               <rect x="80" y="600" width="640" height="22" />
               <path d="M100 540h38l8 900h-54zM662 540h38l8 900h-54z" />
