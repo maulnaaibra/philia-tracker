@@ -206,8 +206,8 @@ export function resolveDictPopupDimensions(
   vh: number,
   resizeDims?: { width: number; height: number } | null
 ): { scaleFactor: number; width: number; maxHeight: number; paddingScale: number } {
-  const isMobile = vw < 640;
-  const EDGE = isMobile ? 8 : 16;
+  const isMobile = vw < 768;
+  const EDGE = isMobile ? 12 : 16;
   const scaleFactor = Math.max(
     0.5,
     Math.min(1.4, (popupPrefs.scalePercent ?? 100) / 100)
@@ -221,7 +221,7 @@ export function resolveDictPopupDimensions(
   const effectiveHeightPref = resizeDims?.height ?? scaledHeight;
   const minW = isMobile ? 220 : 240;
   const minH = isMobile ? 160 : 180;
-  const mobileCapH = Math.round(vh * 0.45);
+  const mobileCapH = Math.max(160, Math.min(Math.round(vh * 0.52), vh - 148));
   const width = Math.max(minW, Math.min(effectiveWidthPref, vw - EDGE * 2));
   const maxHeight = Math.max(
     minH,

@@ -5206,14 +5206,11 @@ export const WatchLearnSection: React.FC = () => {
   }, [prefs.autoResumeAfterLookup, resumePlayback]);
 
   useLayoutEffect(() => {
-    if (!activeLookup) {
+    if (!activeLookup || !isAnyFullscreen) {
       setLookupAvoidRect(null);
       return;
     }
-    const targetEl =
-      isAnyFullscreen || prefs.subtitleOverlayOnVideo
-        ? subtitleOverlayRef.current
-        : captionAreaRef.current;
+    const targetEl = subtitleOverlayRef.current;
     if (!targetEl) {
       setLookupAvoidRect(null);
       return;
@@ -5232,7 +5229,7 @@ export const WatchLearnSection: React.FC = () => {
       });
       return;
     }
-    if (isAnyFullscreen && playerStageRef.current) {
+    if (playerStageRef.current) {
       const stageR = playerStageRef.current.getBoundingClientRect();
       setLookupAvoidRect({
         top: r.top - stageR.top,
@@ -5242,17 +5239,11 @@ export const WatchLearnSection: React.FC = () => {
       });
       return;
     }
-    setLookupAvoidRect({
-      top: r.top,
-      bottom: r.bottom,
-      left: r.left,
-      right: r.right,
-    });
+    setLookupAvoidRect(null);
   }, [
     activeLookup,
     isAnyFullscreen,
     isRotatedLandscapeActive,
-    prefs.subtitleOverlayOnVideo,
     prefs.subtitleBottomOffsetPx,
     prefs.subtitleFontSize,
     prefs.showTranslation,
@@ -9610,7 +9601,7 @@ export const WatchLearnSection: React.FC = () => {
               portalTarget={isAnyFullscreen ? fullscreenPortalTarget : undefined}
               containerAnchored={isAnyFullscreen}
               isRotated90={isRotatedLandscapeActive}
-              avoidRect={lookupAvoidRect}
+              avoidRect={isAnyFullscreen ? lookupAvoidRect : null}
               safeInsets={
                 isAnyFullscreen
                   ? isRotatedLandscapeActive
