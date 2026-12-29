@@ -74,6 +74,15 @@ const MAX_SAVED_VIDEOS = 12;
 const MAX_SAVED_SENTENCES = 200;
 
 export type WatchSubtitleFontId = 'default' | 'mincho' | 'maru' | 'kaku';
+export type WatchSubtitleShadowId = 'none' | 'soft' | 'strong';
+export type WatchSubtitleMaskMode = 'blur' | 'solid';
+
+export interface WatchSubtitleMaskRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
 
 export interface WatchLearnPrefs {
   lang: 'ja' | 'en';
@@ -85,6 +94,7 @@ export interface WatchLearnPrefs {
   showChunkBreakdown: boolean;
   showGlossInline: boolean;
   pauseOnWordClick: boolean;
+  autoResumeAfterLookup: boolean;
   showTimestampOnSub: boolean;
   colorizeWords: boolean;
   highlightActiveReading: boolean;
@@ -93,9 +103,25 @@ export interface WatchLearnPrefs {
   subtitleFont: WatchSubtitleFontId;
   subtitleFontSize: number;
   subtitleLetterSpacing: number;
+  subtitleOverlayOnVideo: boolean;
+  subtitleOverlayBackground: boolean;
+  subtitleShadow: WatchSubtitleShadowId;
+  subtitleOutlineWidth: number;
+  hideSubtitle: boolean;
+  subtitleMaskEnabled: boolean;
+  subtitleMaskMode: WatchSubtitleMaskMode;
+  subtitleMaskBlur: number;
+  subtitleMaskRect: WatchSubtitleMaskRect;
   autoScroll: boolean;
   playbackRate: number;
 }
+
+export const DEFAULT_WATCH_MASK_RECT: WatchSubtitleMaskRect = {
+  left: 0.15,
+  top: 0.8,
+  width: 0.7,
+  height: 0.13,
+};
 
 export const DEFAULT_WATCH_PREFS: WatchLearnPrefs = {
   lang: 'ja',
@@ -107,6 +133,7 @@ export const DEFAULT_WATCH_PREFS: WatchLearnPrefs = {
   showChunkBreakdown: true,
   showGlossInline: false,
   pauseOnWordClick: false,
+  autoResumeAfterLookup: true,
   showTimestampOnSub: false,
   colorizeWords: true,
   highlightActiveReading: true,
@@ -115,6 +142,15 @@ export const DEFAULT_WATCH_PREFS: WatchLearnPrefs = {
   subtitleFont: 'default',
   subtitleFontSize: 18,
   subtitleLetterSpacing: 0,
+  subtitleOverlayOnVideo: false,
+  subtitleOverlayBackground: true,
+  subtitleShadow: 'soft',
+  subtitleOutlineWidth: 0,
+  hideSubtitle: false,
+  subtitleMaskEnabled: false,
+  subtitleMaskMode: 'blur',
+  subtitleMaskBlur: 14,
+  subtitleMaskRect: DEFAULT_WATCH_MASK_RECT,
   autoScroll: true,
   playbackRate: 1,
 };
@@ -148,6 +184,37 @@ export function loadWatchPrefs(): WatchLearnPrefs {
     const subtitleLetterSpacing = Number.isFinite(rawSpacing)
       ? Math.round(Math.min(0.25, Math.max(-0.02, rawSpacing)) * 100) / 100
       : DEFAULT_WATCH_PREFS.subtitleLetterSpacing;
+    const subtitleShadow: WatchSubtitleShadowId =
+      parsed.subtitleShadow === 'none' ||
+      parsed.subtitleShadow === 'soft' ||
+      parsed.subtitleShadow === 'strong'
+        ? parsed.subtitleShadow
+        : DEFAULT_WATCH_PREFS.subtitleShadow;
+    const rawOutline = Number(parsed.subtitleOutlineWidth);
+    const subtitleOutlineWidth = Number.isFinite(rawOutline)
+      ? Math.round(Math.min(4, Math.max(0, rawOutline)) * 2) / 2
+      : DEFAULT_WATCH_PREFS.subtitleOutlineWidth;
+    const rawBlur = Number(parsed.subtitleMaskBlur);
+    const subtitleMaskBlur = Number.isFinite(rawBlur)
+      ? Math.round(Math.min(32, Math.max(4, rawBlur)))
+      : DEFAULT_WATCH_PREFS.subtitleMaskBlur;
+    const rawRect = parsed.subtitleMaskRect;
+    const maskW =
+      rawRect && Number.isFinite(Number(rawRect.width))
+        ? Math.min(1, Math.max(0.06, Number(rawRect.width)))
+        : DEFAULT_WATCH_MASK_RECT.width;
+    const maskH =
+      rawRect && Number.isFinite(Number(rawRect.height))
+        ? Math.min(1, Math.max(0.04, Number(rawRect.height)))
+        : DEFAULT_WATCH_MASK_RECT.height;
+    const maskL =
+      rawRect && Number.isFinite(Number(rawRect.left))
+        ? Math.min(1 - maskW, Math.max(0, Number(rawRect.left)))
+        : DEFAULT_WATCH_MASK_RECT.left;
+    const maskT =
+      rawRect && Number.isFinite(Number(rawRect.top))
+        ? Math.min(1 - maskH, Math.max(0, Number(rawRect.top)))
+        : DEFAULT_WATCH_MASK_RECT.top;
     return {
       lang: parsed.lang === 'en' ? 'en' : 'ja',
       pausePerSentence: Boolean(parsed.pausePerSentence),
@@ -165,6 +232,10 @@ export function loadWatchPrefs(): WatchLearnPrefs {
           : true,
       showGlossInline: Boolean(parsed.showGlossInline),
       pauseOnWordClick: Boolean(parsed.pauseOnWordClick),
+      autoResumeAfterLookup:
+        typeof parsed.autoResumeAfterLookup === 'boolean'
+          ? parsed.autoResumeAfterLookup
+          : true,
       showTimestampOnSub: Boolean(parsed.showTimestampOnSub),
       colorizeWords:
         typeof parsed.colorizeWords === 'boolean' ? parsed.colorizeWords : true,
@@ -181,6 +252,23 @@ export function loadWatchPrefs(): WatchLearnPrefs {
       subtitleFont,
       subtitleFontSize,
       subtitleLetterSpacing,
+      subtitleOverlayOnVideo: Boolean(parsed.subtitleOverlayOnVideo),
+      subtitleOverlayBackground:
+        typeof parsed.subtitleOverlayBackground === 'boolean'
+          ? parsed.subtitleOverlayBackground
+          : true,
+      subtitleShadow,
+      subtitleOutlineWidth,
+      hideSubtitle: Boolean(parsed.hideSubtitle),
+      subtitleMaskEnabled: Boolean(parsed.subtitleMaskEnabled),
+      subtitleMaskMode: parsed.subtitleMaskMode === 'solid' ? 'solid' : 'blur',
+      subtitleMaskBlur,
+      subtitleMaskRect: {
+        left: Math.round(maskL * 10000) / 10000,
+        top: Math.round(maskT * 10000) / 10000,
+        width: Math.round(maskW * 10000) / 10000,
+        height: Math.round(maskH * 10000) / 10000,
+      },
       autoScroll:
         typeof parsed.autoScroll === 'boolean' ? parsed.autoScroll : true,
       playbackRate:

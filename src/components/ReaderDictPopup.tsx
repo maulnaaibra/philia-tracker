@@ -65,9 +65,40 @@ function notifyPopupListeners(): void {
   popupListeners.forEach((fn) => fn());
 }
 
+let popupFsListenerAttached = false;
+
+function resolvePopupParent(): HTMLElement | null {
+  if (typeof document === 'undefined') return null;
+  const fs = document.fullscreenElement;
+  if (
+    fs instanceof HTMLElement &&
+    fs.tagName !== 'VIDEO' &&
+    fs.tagName !== 'IFRAME'
+  ) {
+    return fs;
+  }
+  return document.body;
+}
+
 function getSingletonPopupHost(): HTMLElement | null {
   if (typeof document === 'undefined') return null;
-  if (popupHostEl && document.body.contains(popupHostEl)) {
+  const targetParent = resolvePopupParent();
+  if (!targetParent) return null;
+
+  if (!popupFsListenerAttached) {
+    popupFsListenerAttached = true;
+    document.addEventListener('fullscreenchange', () => {
+      const nextParent = resolvePopupParent();
+      if (popupHostEl && nextParent && popupHostEl.parentNode !== nextParent) {
+        nextParent.appendChild(popupHostEl);
+      }
+    });
+  }
+
+  if (popupHostEl && popupHostEl.isConnected) {
+    if (popupHostEl.parentNode !== targetParent) {
+      targetParent.appendChild(popupHostEl);
+    }
     return popupHostEl;
   }
   const existing = document.getElementById(
@@ -75,11 +106,14 @@ function getSingletonPopupHost(): HTMLElement | null {
   ) as HTMLDivElement | null;
   if (existing) {
     popupHostEl = existing;
+    if (existing.parentNode !== targetParent) {
+      targetParent.appendChild(existing);
+    }
     return existing;
   }
   const host = document.createElement('div');
   host.id = 'philia-dict-popup-root';
-  document.body.appendChild(host);
+  targetParent.appendChild(host);
   popupHostEl = host;
   return host;
 }

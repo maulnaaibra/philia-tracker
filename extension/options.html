@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Pengaturan Philia</title>
+    <link rel="stylesheet" href="options.css" />
+  </head>
+  <body>
+    <div class="layout">
+      <aside class="sidebar">
+        <div class="brand">
+          <img src="icons/icon48.png" alt="Philia" />
+          <div>
+            <div class="brand-name">Philia</div>
+            <div class="brand-ver" id="extVer">v2.6.0</div>
+          </div>
+        </div>
+
+        <div class="status-box">
+          <div class="status-head">
+            <span>Status</span>
+            <button type="button" class="btn-link" id="btnRefreshStatus">Cek ulang</button>
+          </div>
+          <div class="status-row">
+            <span><span class="dot" id="dotPhilia"></span>Philia Tracker</span>
+            <span class="status-val" id="txtPhilia">Mengecek...</span>
+          </div>
+          <div class="status-row">
+            <span><span class="dot" id="dotAnki"></span>AnkiConnect</span>
+            <span class="status-val" id="txtAnki">Mengecek...</span>
+          </div>
+        </div>
+
+        <nav class="nav" aria-label="Kategori pengaturan">
+          <button type="button" class="nav-btn active" data-tab="lookup">Lookup</button>
+          <button type="button" class="nav-btn" data-tab="subtitle">Subtitle</button>
+          <button type="button" class="nav-btn" data-tab="style">Gaya</button>
+          <button type="button" class="nav-btn" data-tab="shortcuts">Pintasan</button>
+        </nav>
+      </aside>
+
+      <main class="main">
+        <h1 class="page-title" id="pageTitle">Lookup</h1>
+
+        <!-- Tab: Lookup -->
+        <section class="tab-panel active" id="tab-lookup">
+          <div class="section">
+            <div class="section-title">Kamus &amp; Pemutaran</div>
+            <div class="row">
+              <div class="row-info">
+                <div class="row-label">Aktifkan kamus popup</div>
+                <div class="row-desc">Tampilkan arti kata Jepang saat diklik atau di-hover.</div>
+              </div>
+              <label class="switch"><input type="checkbox" id="optLookupEnabled" /><span class="slider"></span></label>
+            </div>
+            <div class="row">
+              <div class="row-info">
+                <div class="row-label">Hover kata di subtitle</div>
+                <div class="row-desc">Buka kamus cukup dengan mengarahkan kursor ke subtitle.</div>
+              </div>
+              <label class="switch"><input type="checkbox" id="optHoverSub" /><span class="slider"></span></label>
+            </div>
+            <div class="row">
+              <div class="row-info">
+                <div class="row-label">Shift + hover di halaman web</div>
+                <div class="row-desc">Lookup teks Jepang di artikel, novel, atau situs lain.</div>
+              </div>
+              <label class="switch"><input type="checkbox" id="optShiftHover" /><span class="slider"></span></label>
+            </div>
+            <div class="row">
+              <div class="row-info">
+                <div class="row-label">Jeda otomatis saat lookup</div>
+                <div class="row-desc">Jeda video YouTube ketika popup kamus terbuka.</div>
+              </div>
+              <label class="switch"><input type="checkbox" id="optAutoPause" /><span class="slider"></span></label>
+            </div>
+            <div class="row">
+              <div class="row-info">
+                <div class="row-label">Lanjutkan otomatis saat ditutup</div>
+                <div class="row-desc">Putar ulang video ketika popup kamus ditutup.</div>
+              </div>
+              <label class="switch"><input type="checkbox" id="optAutoResume" /><span class="slider"></span></label>
+            </div>
+            <div class="row">
+              <div class="row-info">
+                <div class="row-label">Putar audio otomatis</div>
+                <div class="row-desc">Langsung bacakan kata saat kamus terbuka.</div>
+              </div>
+              <label class="switch"><input type="checkbox" id="optAutoAudio" /><span class="slider"></span></label>
+            </div>
+          </div>
+
+          <div class="section">
+            <div class="section-title">Target Anki</div>
+            <div class="row">
+              <div class="row-info">
+                <div class="row-label">Deck tujuan</div>
+                <div class="row-desc">Kosongkan untuk memilih otomatis dari Anki.</div>
+              </div>
+              <select id="optAnkiDeck">
+                <option value="">Otomatis</option>
+              </select>
+            </div>
+            <div class="row">
+              <div class="row-info">
+                <div class="row-label">Note Type</div>
+                <div class="row-desc">Otomatis memetakan kata, bacaan, arti, kalimat, dan audio.</div>
+              </div>
+              <select id="optAnkiModel">
+                <option value="">Otomatis</option>
+              </select>
+            </div>
+          </div>
+        </section>
+
+        <!-- Tab: Subtitle -->
+        <section class="tab-panel" id="tab-subtitle">
+          <div class="section">
+            <div class="section-title">YouTube Overlay</div>
+            <div class="row">
+              <div class="row-info">
+                <div class="row-label">Subtitle Philia</div>
+                <div class="row-desc">Tampilkan subtitle interaktif di atas video YouTube.</div>
+              </div>
+              <label class="switch"><input type="checkbox" id="optOverlayEnabled" /><span class="slider"></span></label>
+            </div>
+            <div class="row">
+              <div class="row-info">
+                <div class="row-label">Ganti subtitle YouTube</div>
+                <div class="row-desc">Sembunyikan caption bawaan agar tidak menumpuk.</div>
+              </div>
+              <label class="switch"><input type="checkbox" id="optReplaceNative" /><span class="slider"></span></label>
+            </div>
+            <div class="row">
+              <div class="row-info">
+                <div class="row-label">Gabung auto-caption</div>
+                <div class="row-desc">Satukan potongan auto-caption menjadi kalimat utuh.</div>
+              </div>
+              <label class="switch"><input type="checkbox" id="optMergeAsr" /><span class="slider"></span></label>
+            </div>
+            <div class="row">
+              <div class="row-info">
+                <div class="row-label">Sembunyikan subtitle</div>
+                <div class="row-desc">Sementara tidak menampilkan teks subtitle di layar.</div>
+              </div>
+              <label class="switch"><input type="checkbox" id="optHideSub" /><span class="slider"></span></label>
+            </div>
+            <div class="row">
+              <div class="row-info">
+                <div class="row-label">Catat waktu belajar</div>
+                <div class="row-desc">Hitung durasi menonton ke statistik Philia Tracker.</div>
+              </div>
+              <label class="switch"><input type="checkbox" id="optStudyTrack" /><span class="slider"></span></label>
+            </div>
+          </div>
+
+          <div class="section">
+            <div class="section-title">
+              <span>Masker Subtitle</span>
+              <button type="button" class="btn-link" id="btnResetMask">Reset posisi</button>
+            </div>
+            <div class="row">
+              <div class="row-info">
+                <div class="row-label">Aktifkan masker</div>
+                <div class="row-desc">Tutup subtitle bawaan video (hardsub).</div>
+              </div>
+              <label class="switch"><input type="checkbox" id="optMaskEnabled" /><span class="slider"></span></label>
+            </div>
+            <div class="row">
+              <div class="row-info">
+                <div class="row-label">Mode masker</div>
+              </div>
+              <div class="seg" id="segMaskMode">
+                <button type="button" class="seg-btn" data-val="blur">Blur</button>
+                <button type="button" class="seg-btn" data-val="solid">Solid</button>
+              </div>
+            </div>
+            <div class="row" id="rowMaskBlur">
+              <div class="row-info">
+                <div class="row-label">Intensitas blur</div>
+              </div>
+              <div class="range-wrap">
+                <input type="range" id="optMaskBlur" min="4" max="32" step="1" />
+                <span class="range-val" id="valMaskBlur">14px</span>
+              </div>
+            </div>
+            <div class="row" id="rowMaskOpacity">
+              <div class="row-info">
+                <div class="row-label">Opasitas solid</div>
+              </div>
+              <div class="range-wrap">
+                <input type="range" id="optMaskOpacity" min="20" max="100" step="2" />
+                <span class="range-val" id="valMaskOpacity">88%</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Tab: Gaya -->
+        <section class="tab-panel" id="tab-style">
+          <div class="section">
+            <div class="preview-stage">
+              <div class="preview-pill with-bg" id="previewPill">こんなふうに字幕が表示されます。</div>
+            </div>
+            <div class="section-title">
+              <span>Tampilan Subtitle</span>
+              <button type="button" class="btn-link" id="btnResetStyle">Reset gaya</button>
+            </div>
+            <div class="row">
+              <div class="row-info"><div class="row-label">Font</div></div>
+              <div class="seg" id="segFont"></div>
+            </div>
+            <div class="row">
+              <div class="row-info"><div class="row-label">Ukuran</div></div>
+              <div class="range-wrap">
+                <input type="range" id="optFontScale" min="60" max="220" step="5" />
+                <span class="range-val" id="valFontScale">100%</span>
+              </div>
+            </div>
+            <div class="row">
+              <div class="row-info"><div class="row-label">Jarak huruf</div></div>
+              <div class="range-wrap">
+                <input type="range" id="optLetterSpacing" min="-0.02" max="0.25" step="0.01" />
+                <span class="range-val" id="valLetterSpacing">Normal</span>
+              </div>
+            </div>
+            <div class="row">
+              <div class="row-info"><div class="row-label">Latar subtitle</div></div>
+              <label class="switch"><input type="checkbox" id="optShowBg" /><span class="slider"></span></label>
+            </div>
+            <div class="row">
+              <div class="row-info"><div class="row-label">Bayangan</div></div>
+              <div class="seg" id="segShadow">
+                <button type="button" class="seg-btn" data-val="none">Mati</button>
+                <button type="button" class="seg-btn" data-val="soft">Tipis</button>
+                <button type="button" class="seg-btn" data-val="strong">Tebal</button>
+              </div>
+            </div>
+            <div class="row">
+              <div class="row-info"><div class="row-label">Outline</div></div>
+              <div class="range-wrap">
+                <input type="range" id="optOutline" min="0" max="4" step="0.5" />
+                <span class="range-val" id="valOutline">0px</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Tab: Pintasan -->
+        <section class="tab-panel" id="tab-shortcuts">
+          <div class="section">
+            <div class="section-title">
+              <span>Pintasan Keyboard di YouTube</span>
+              <button type="button" class="btn-link" id="btnResetShortcuts">Reset pintasan</button>
+            </div>
+            <div id="shortcutRows"></div>
+          </div>
+        </section>
+
+        <div class="save-note" id="saveNote">Perubahan tersimpan otomatis dan langsung diterapkan ke tab YouTube yang terbuka.</div>
+      </main>
+    </div>
+
+    <script src="philia-sub-core.js"></script>
+    <script src="options.js"></script>
+  </body>
+</html>

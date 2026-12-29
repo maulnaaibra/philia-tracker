@@ -9,9 +9,9 @@
         width: 340px;
         margin: 0;
         padding: 14px;
-        background: #0b121c;
-        color: #f8fafc;
-        font-family: system-ui, -apple-system, sans-serif;
+        background: #131314;
+        color: #e3e3e3;
+        font-family: 'Inter', 'Noto Sans JP', system-ui, -apple-system, sans-serif;
         font-size: 12px;
       }
       .header {
@@ -21,47 +21,47 @@
         margin-bottom: 12px;
       }
       .brand {
-        font-weight: 800;
+        font-weight: 600;
         font-size: 14px;
-        color: #fff;
+        color: #e3e3e3;
       }
       .badge {
-        font-size: 10px;
-        font-weight: 700;
+        font-size: 10.5px;
+        font-weight: 600;
         padding: 2px 8px;
         border-radius: 99px;
-        background: rgba(16, 185, 129, 0.16);
-        color: #34d399;
-        border: 1px solid rgba(16, 185, 129, 0.35);
+        background: rgba(168, 199, 250, 0.14);
+        color: #a8c7fa;
+        border: 1px solid #333537;
       }
       .card {
-        background: #111c2d;
-        border: 1px solid rgba(148, 163, 184, 0.22);
+        background: #1e1f20;
+        border: 1px solid #333537;
         border-radius: 12px;
         padding: 11px;
         margin-bottom: 10px;
       }
       .title {
-        font-weight: 700;
+        font-weight: 600;
         font-size: 13px;
         margin-bottom: 4px;
         word-break: break-word;
       }
       .muted {
-        color: #94a3b8;
+        color: #8e918f;
         font-size: 11px;
       }
       .timer {
-        font-family: monospace;
-        font-weight: 800;
+        font-variant-numeric: tabular-nums;
+        font-weight: 600;
         font-size: 22px;
-        color: #38bdf8;
+        color: #a8c7fa;
         margin: 4px 0;
       }
       .stats {
-        font-family: monospace;
+        font-variant-numeric: tabular-nums;
         font-size: 11px;
-        color: #e2e8f0;
+        color: #c4c7c5;
         margin-top: 4px;
       }
       .row {
@@ -75,19 +75,28 @@
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        border: 1px solid rgba(148, 163, 184, 0.28);
-        background: #1e293b;
-        color: #f8fafc;
-        border-radius: 9px;
+        border: 1px solid #333537;
+        background: #282a2c;
+        color: #e3e3e3;
+        border-radius: 8px;
         padding: 7px 10px;
-        font-weight: 700;
-        font-size: 11px;
+        font-weight: 500;
+        font-size: 11.5px;
         cursor: pointer;
         text-decoration: none;
       }
+      button:hover,
+      a.btn:hover {
+        background: #333537;
+      }
       button.primary {
-        background: #e11d48;
-        border-color: #e11d48;
+        background: #a8c7fa;
+        border-color: #a8c7fa;
+        color: #062e6f;
+        font-weight: 600;
+      }
+      button.primary:hover {
+        filter: brightness(0.95);
       }
       button:disabled {
         opacity: 0.45;
@@ -98,11 +107,12 @@
         align-items: center;
         justify-content: space-between;
         padding: 6px 0;
-        font-size: 11px;
+        font-size: 11.5px;
+        color: #c4c7c5;
         cursor: pointer;
       }
       input[type='checkbox'] {
-        accent-color: #e11d48;
+        accent-color: #a8c7fa;
         width: 15px;
         height: 15px;
       }
@@ -110,7 +120,7 @@
   </head>
   <body>
     <div class="header">
-      <span class="brand">Philia Tracker v2.3</span>
+      <span class="brand">Philia Tracker v2.6</span>
       <span class="badge" id="statusBadge">Memuat...</span>
     </div>
 
@@ -123,13 +133,13 @@
       <div class="stats" id="sessionStats"></div>
       <div class="row">
         <button type="button" class="primary" id="btnFlush" disabled>
-          Simpan Log Sekarang
+          Simpan Log
         </button>
         <button type="button" id="btnPinTab">Track Tab Ini</button>
       </div>
       <div class="row">
         <button type="button" id="btnMarkEpisode" disabled>
-          Tandai Episode Ini Selesai di Philia
+          Tandai Episode Selesai
         </button>
       </div>
       <div class="muted" id="episodeNote" style="margin-top: 6px"></div>
@@ -141,19 +151,19 @@
         <input type="checkbox" id="optVideo" checked />
       </label>
       <label class="toggle">
-        <span>Auto-track Manga &amp; Novel (Kar/Kata)</span>
+        <span>Auto-track Manga &amp; Novel</span>
         <input type="checkbox" id="optReading" checked />
       </label>
       <label class="toggle">
-        <span>Auto-track Review Anki (AnkiConnect)</span>
+        <span>Auto-track Review Anki</span>
         <input type="checkbox" id="optAnkiReview" checked />
       </label>
       <label class="toggle">
-        <span>Sinkron Progres Nonton Bettermelon → Philia</span>
+        <span>Sync Progres Bettermelon</span>
         <input type="checkbox" id="optBettermelonSync" checked />
       </label>
       <label class="toggle">
-        <span>Tampilkan Floating HUD Melayang</span>
+        <span>Floating HUD Melayang</span>
         <input type="checkbox" id="optHud" checked />
       </label>
     </div>
@@ -166,8 +176,9 @@
         class="btn"
         id="btnOpenApp"
       >
-        Buka Dashboard Philia Tracker
+        Buka Dashboard
       </a>
+      <button type="button" id="btnOpenOptions">Pengaturan</button>
     </div>
     <div class="muted" id="pendingNote" style="margin-top: 8px; text-align: center"></div>
 

@@ -160,4 +160,11 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('optAnkiReview').addEventListener('change', saveSettings);
   document.getElementById('optBettermelonSync').addEventListener('change', saveSettings);
   document.getElementById('optHud').addEventListener('change', saveSettings);
+
+  const btnOptions = document.getElementById('btnOpenOptions');
+  if (btnOptions) {
+    btnOptions.addEventListener('click', () => {
+      chrome.runtime.openOptionsPage();
+    });
+  }
 });

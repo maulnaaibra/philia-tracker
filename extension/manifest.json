@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Philia — Immersion Tracker",
-  "version": "2.5.1",
-  "description": "Live tracking otomatis video anime & bacaan manga/novel Jepang (karakter & kata) dengan deteksi idle, tracking review Anki opsional, sync progres nonton Bettermelon ke Philia Tracker, floating HUD, dan jembatan AnkiConnect + media langsung.",
+  "version": "2.6.0",
+  "description": "Subtitle YouTube interaktif (termasuk Fullscreen), lookup kamus JP-ID & + Anki, masker subtitle, tracking otomatis anime/manga/novel, sync Bettermelon, dan jembatan AnkiConnect.",
   "permissions": ["storage", "tabs", "idle", "declarativeNetRequestWithHostAccess"],
   "host_permissions": [
     "http://127.0.0.1:8765/*",
@@ -21,10 +21,29 @@
   },
   "content_scripts": [
     {
+      "matches": ["*://*.youtube.com/*"],
+      "js": ["yt-caption-bridge.js"],
+      "world": "MAIN",
+      "run_at": "document_start",
+      "all_frames": false
+    },
+    {
       "matches": ["http://*/*", "https://*/*"],
       "js": ["content.js"],
       "run_at": "document_idle",
       "all_frames": true
+    },
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["philia-sub-core.js", "philia-lookup.js"],
+      "run_at": "document_idle",
+      "all_frames": false
+    },
+    {
+      "matches": ["*://*.youtube.com/*"],
+      "js": ["philia-yt-overlay.js"],
+      "run_at": "document_idle",
+      "all_frames": false
     },
     {
       "matches": [
@@ -38,6 +57,7 @@
       "all_frames": false
     }
   ],
+  "options_page": "options.html",
   "action": {
     "default_title": "Philia Tracker — Live Immersion",
     "default_popup": "popup.html",

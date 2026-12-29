@@ -495,3 +495,86 @@ export async function bridgeAnkiStoreMediaFromUrl(
   }
   return res as unknown as BridgeStoreMediaResponse;
 }
+
+export interface ExtensionSyncedSubPrefs {
+  font?: 'default' | 'mincho' | 'maru' | 'kaku';
+  letterSpacing?: number;
+  showBackground?: boolean;
+  shadow?: 'none' | 'soft' | 'strong';
+  outlineWidth?: number;
+  hideSubtitle?: boolean;
+  maskEnabled?: boolean;
+  maskMode?: 'blur' | 'solid';
+  maskBlur?: number;
+  maskRect?: { left: number; top: number; width: number; height: number };
+  autoPauseOnLookup?: boolean;
+  autoResumeOnClose?: boolean;
+}
+
+export async function getExtensionSubPrefs(): Promise<Partial<ExtensionSyncedSubPrefs> | null> {
+  if (typeof window === 'undefined' || !hasExtensionAnkiMarker()) return null;
+  ensureListener();
+  const id = `subget-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      window.removeEventListener('message', onReply);
+      resolve(null);
+    }, 900);
+    function onReply(event: MessageEvent) {
+      if (event.source !== window) return;
+      const d = event.data as Record<string, unknown> | null;
+      if (!d || d.type !== 'PHILIA_SUB_PREFS_RESPONSE' || d.id !== id) return;
+      clearTimeout(timer);
+      window.removeEventListener('message', onReply);
+      resolve(
+        d.ok && d.prefs && typeof d.prefs === 'object'
+          ? (d.prefs as Partial<ExtensionSyncedSubPrefs>)
+          : null
+      );
+    }
+    window.addEventListener('message', onReply);
+    window.postMessage({ type: 'PHILIA_SUB_PREFS_GET', id }, window.location.origin);
+  });
+}
+
+export async function syncExtensionSubPrefs(
+  prefs: Partial<ExtensionSyncedSubPrefs>
+): Promise<boolean> {
+  if (typeof window === 'undefined' || !hasExtensionAnkiMarker()) return false;
+  const id = `subset-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      window.removeEventListener('message', onReply);
+      resolve(false);
+    }, 900);
+    function onReply(event: MessageEvent) {
+      if (event.source !== window) return;
+      const d = event.data as Record<string, unknown> | null;
+      if (!d || d.type !== 'PHILIA_SUB_PREFS_RESPONSE' || d.id !== id) return;
+      clearTimeout(timer);
+      window.removeEventListener('message', onReply);
+      resolve(Boolean(d.ok));
+    }
+    window.addEventListener('message', onReply);
+    window.postMessage(
+      { type: 'PHILIA_SUB_PREFS_SET', id, prefs },
+      window.location.origin
+    );
+  });
+}
+
+export function subscribeExtensionSubPrefs(
+  cb: (prefs: Partial<ExtensionSyncedSubPrefs>) => void
+): () => void {
+  if (typeof window === 'undefined') return () => {};
+  const handler = (event: MessageEvent) => {
+    if (event.source !== window) return;
+    const d = event.data as Record<string, unknown> | null;
+    if (!d || d.type !== 'PHILIA_SUB_PREFS_CHANGED') return;
+    if (d.prefs && typeof d.prefs === 'object') {
+      cb(d.prefs as Partial<ExtensionSyncedSubPrefs>);
+    }
+  };
+  window.addEventListener('message', handler);
+  return () => window.removeEventListener('message', handler);
+}

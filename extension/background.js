@@ -10,7 +10,7 @@
 const ANKI_CONNECT_URL = 'http://127.0.0.1:8765';
 const LOCAL_URL_RE = /^http:\/\/(127\.0\.0\.1|localhost):(8765|8766|8767|8768|8769|8770)(\/|$)/i;
 const FETCH_TIMEOUT_MS = 8000;
-const EXT_VERSION = '2.5.1';
+const EXT_VERSION = '2.6.0';
 const MAX_MEDIA_BYTES = 16 * 1024 * 1024;
 const ALLOWED_ANKI_ACTIONS = new Set([
   'version',
@@ -1418,5 +1418,434 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
+  /* ---- v2.6: Dictionary lookup, Audio, Anki Mining, Status & Options ---- */
+  if (message.type === 'philia-dict-lookup') {
+    handlePhiliaDictLookup(message).then(sendResponse);
+    return true;
+  }
+
+  if (message.type === 'philia-audio-lookup') {
+    handlePhiliaAudioLookup(message).then(sendResponse);
+    return true;
+  }
+
+  if (message.type === 'philia-mine-anki') {
+    handlePhiliaMineAnki(message.payload || {}).then(sendResponse);
+    return true;
+  }
+
+  if (message.type === 'philia-open-options') {
+    try {
+      chrome.runtime.openOptionsPage();
+      sendResponse({ ok: true });
+    } catch (err) {
+      sendResponse({ ok: false, error: String(err) });
+    }
+    return false;
+  }
+
+  if (message.type === 'philia-check-status') {
+    handlePhiliaCheckStatus().then(sendResponse);
+    return true;
+  }
+
+  if (message.type === 'philia-get-sub-prefs') {
+    chrome.storage.local.get(['philiaSubSettings'], (res) => {
+      sendResponse({
+        ok: true,
+        prefs: (res && res.philiaSubSettings) || null,
+      });
+    });
+    return true;
+  }
+
+  if (message.type === 'philia-set-sub-prefs') {
+    chrome.storage.local.get(['philiaSubSettings'], (res) => {
+      const prev = (res && res.philiaSubSettings && typeof res.philiaSubSettings === 'object')
+        ? res.philiaSubSettings
+        : {};
+      const next = { ...prev, ...(message.prefs || {}) };
+      chrome.storage.local.set({ philiaSubSettings: next }, () => {
+        sendResponse({ ok: true, prefs: next });
+      });
+    });
+    return true;
+  }
+
   return false;
 });
+
+/* ---------------- v2.6 Dictionary, Audio & Mining Helpers ---------------- */
+const DICT_CACHE_LIMIT = 300;
+const dictCache = new Map();
+const audioCache = new Map();
+
+function putLruCache(map, key, value) {
+  map.delete(key);
+  map.set(key, value);
+  while (map.size > DICT_CACHE_LIMIT) {
+    const first = map.keys().next();
+    if (first.done) break;
+    map.delete(first.value);
+  }
+}
+
+async function fetchWithTimeout(url, init, timeoutMs) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...(init || {}), signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function tryWebJitendexLookup(text, candidates) {
+  try {
+    const tabs = await chrome.tabs.query({
+      url: ['https://philiatracker.my.id/*', 'https://www.philiatracker.my.id/*'],
+    });
+    for (const tab of tabs || []) {
+      if (typeof tab.id !== 'number') continue;
+      const res = await new Promise((resolve) => {
+        const timer = setTimeout(() => resolve(null), 400);
+        try {
+          chrome.tabs.sendMessage(
+            tab.id,
+            { type: 'philia-web-jitendex-lookup', text, candidates },
+            (resp) => {
+              clearTimeout(timer);
+              if (chrome.runtime.lastError || !resp || !resp.ok) {
+                resolve(null);
+                return;
+              }
+              resolve(resp);
+            }
+          );
+        } catch {
+          clearTimeout(timer);
+          resolve(null);
+        }
+      });
+      if (res && Array.isArray(res.entries) && res.entries.length > 0) {
+        return res.entries;
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
+async function translateGlossesEnToId(lines) {
+  if (!Array.isArray(lines) || !lines.length) return [];
+  const joined = lines.join('\n');
+  try {
+    const url =
+      'https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=id&dt=t&q=' +
+      encodeURIComponent(joined);
+    const res = await fetchWithTimeout(url, { method: 'GET' }, 1800);
+    if (!res.ok) return lines;
+    const data = await res.json();
+    const parts = Array.isArray(data && data[0]) ? data[0] : [];
+    const translated = parts.map((p) => (Array.isArray(p) ? String(p[0] || '') : '')).join('');
+    const out = translated.split('\n').map((s) => s.trim());
+    return out.length === lines.length ? out : lines;
+  } catch {
+    return lines;
+  }
+}
+
+async function handlePhiliaDictLookup(message) {
+  const rawText = String(message && message.text ? message.text : '').trim();
+  if (!rawText) return { ok: false, error: 'Kata kosong' };
+
+  const cached = dictCache.get(rawText);
+  if (cached) return cached;
+
+  const candidates = Array.isArray(message.candidates) && message.candidates.length
+    ? message.candidates.map((c) => String(c || '').trim()).filter(Boolean)
+    : [rawText];
+
+  // 1) Utamakan Jitendex JP-ID lokal jika tab philiatracker.my.id sedang terbuka
+  const webEntries = await tryWebJitendexLookup(rawText, candidates);
+  if (webEntries && webEntries.length) {
+    const out = { ok: true, source: 'jitendex', query: rawText, entries: webEntries };
+    putLruCache(dictCache, rawText, out);
+    return out;
+  }
+
+  // 2) Fallback Jisho API + terjemahan cepat ke Bahasa Indonesia
+  let items = [];
+  const tried = new Set();
+  for (const cand of candidates.slice(0, 3)) {
+    if (!cand || tried.has(cand)) continue;
+    tried.add(cand);
+    try {
+      const url = 'https://jisho.org/api/v1/search/words?keyword=' + encodeURIComponent(cand);
+      const res = await fetchWithTimeout(url, { method: 'GET' }, 3500);
+      if (!res.ok) continue;
+      const json = await res.json();
+      if (json && Array.isArray(json.data) && json.data.length > 0) {
+        items = json.data.slice(0, 4);
+        break;
+      }
+    } catch {
+      // try next candidate
+    }
+  }
+
+  if (!items.length) {
+    const out = { ok: true, source: 'jisho', query: rawText, entries: [] };
+    putLruCache(dictCache, rawText, out);
+    return out;
+  }
+
+  const entries = items.map((item) => {
+    const jp = Array.isArray(item.japanese) && item.japanese[0] ? item.japanese[0] : {};
+    const senses = Array.isArray(item.senses) ? item.senses : [];
+    const englishMeanings = [];
+    const partsOfSpeech = [];
+    for (const s of senses.slice(0, 4)) {
+      if (Array.isArray(s.english_definitions) && s.english_definitions.length) {
+        englishMeanings.push(s.english_definitions.slice(0, 3).join(', '));
+      }
+      if (Array.isArray(s.parts_of_speech)) {
+        for (const p of s.parts_of_speech) {
+          if (p && !partsOfSpeech.includes(p)) partsOfSpeech.push(p);
+        }
+      }
+    }
+    return {
+      word: jp.word || jp.reading || rawText,
+      reading: jp.reading || '',
+      jlpt: Array.isArray(item.jlpt) && item.jlpt[0] ? String(item.jlpt[0]) : '',
+      isCommon: Boolean(item.is_common),
+      partsOfSpeech: partsOfSpeech.slice(0, 3),
+      englishMeanings,
+      meanings: englishMeanings.slice(),
+    };
+  });
+
+  // Translate top glosses in a single batched call
+  const flatEn = [];
+  const sliceMap = [];
+  for (const e of entries) {
+    const count = Math.min(3, e.englishMeanings.length);
+    sliceMap.push({ start: flatEn.length, count });
+    for (let i = 0; i < count; i++) flatEn.push(e.englishMeanings[i]);
+  }
+  if (flatEn.length > 0) {
+    const flatId = await translateGlossesEnToId(flatEn);
+    entries.forEach((e, idx) => {
+      const m = sliceMap[idx];
+      if (m.count > 0) {
+        e.meanings = flatId.slice(m.start, m.start + m.count);
+      }
+    });
+  }
+
+  const out = { ok: true, source: 'jisho', query: rawText, entries };
+  putLruCache(dictCache, rawText, out);
+  return out;
+}
+
+async function handlePhiliaAudioLookup(message) {
+  const term = String((message && message.term) || '').trim();
+  const reading = String((message && message.reading) || term).trim();
+  if (!term) return { ok: false, error: 'Kata kosong' };
+  const cacheKey = `${term}|${reading}`;
+  const cached = audioCache.get(cacheKey);
+  if (cached) return { ok: true, audioUrl: cached };
+
+  const fallbackTts =
+    'https://audio.philiaspace.my.id/audio?text=' +
+    encodeURIComponent(reading || term) +
+    '&speed=1';
+
+  try {
+    const url =
+      'https://audio.philiaspace.my.id/?term=' +
+      encodeURIComponent(term) +
+      '&reading=' +
+      encodeURIComponent(reading || term);
+    const res = await fetchWithTimeout(url, { method: 'GET' }, 4000);
+    if (!res.ok) throw new Error('audio-http-error');
+    const json = await res.json();
+    const sources = Array.isArray(json && json.audioSources)
+      ? json.audioSources.filter((s) => s && typeof s.url === 'string' && s.url)
+      : [];
+    const preferred =
+      sources.find((s) => !/local\s*tts/i.test(String(s.name || ''))) || sources[0];
+    const audioUrl = (preferred && preferred.url) || fallbackTts;
+    putLruCache(audioCache, cacheKey, audioUrl);
+    return { ok: true, audioUrl };
+  } catch {
+    return { ok: true, audioUrl: fallbackTts };
+  }
+}
+
+async function callAnkiJson(action, params, timeoutMs = 4000) {
+  const res = await handleAnkiConnectRequest({
+    url: ANKI_CONNECT_URL,
+    ankiAction: action,
+    params: params || {},
+    version: 6,
+    timeoutMs,
+  });
+  if (!res || !res.ok || !res.text) {
+    throw new Error((res && res.error) || 'AnkiConnect tidak merespons');
+  }
+  const parsed = JSON.parse(res.text);
+  if (parsed.error) throw new Error(String(parsed.error));
+  return parsed.result;
+}
+
+function pickBestField(fields, patterns) {
+  const lower = fields.map((f) => ({ raw: f, lc: f.toLowerCase() }));
+  for (const pat of patterns) {
+    const hit = lower.find((f) => pat.test(f.lc));
+    if (hit) return hit.raw;
+  }
+  return '';
+}
+
+async function handlePhiliaMineAnki(payload) {
+  try {
+    const word = String(payload.word || '').trim();
+    if (!word) return { ok: false, error: 'Kata kosong' };
+
+    const decks = await callAnkiJson('deckNames', {});
+    const models = await callAnkiJson('modelNames', {});
+    if (!Array.isArray(decks) || !decks.length) {
+      return { ok: false, error: 'Tidak ada deck di Anki.' };
+    }
+    if (!Array.isArray(models) || !models.length) {
+      return { ok: false, error: 'Tidak ada Note Type di Anki.' };
+    }
+
+    const deck = payload.deck && decks.includes(payload.deck)
+      ? payload.deck
+      : decks.find((d) => !/^default$/i.test(d)) || decks[0];
+
+    const preferredModels = [/senren/i, /lapis/i, /kiku/i, /japanese/i, /mining/i, /basic/i];
+    let model = payload.model && models.includes(payload.model) ? payload.model : '';
+    if (!model) {
+      for (const re of preferredModels) {
+        const hit = models.find((m) => re.test(m));
+        if (hit) {
+          model = hit;
+          break;
+        }
+      }
+      if (!model) model = models[0];
+    }
+
+    const fieldNames = await callAnkiJson('modelFieldNames', { modelName: model });
+    if (!Array.isArray(fieldNames) || !fieldNames.length) {
+      return { ok: false, error: 'Field Note Type tidak terbaca.' };
+    }
+
+    const fields = {};
+    const exprField = pickBestField(fieldNames, [/^word$/, /expression/, /vocab/, /front/, /kanji/, /term/]) || fieldNames[0];
+    const readField = pickBestField(fieldNames, [/reading/, /furigana/, /kana/, /pronunciation/]);
+    const meanField = pickBestField(fieldNames, [/glossary/, /meaning/, /definition/, /back/, /translation/, /arti/]);
+    const sentField = pickBestField(fieldNames, [/^sentence$/, /sentence/, /example/, /context/]);
+    const audioField = pickBestField(fieldNames, [/word.?audio/, /^audio$/, /sound/, /pronunciation.?audio/]);
+    const srcField = pickBestField(fieldNames, [/misc/, /source/, /reference/, /notes/]);
+
+    fields[exprField] = word;
+    if (readField && readField !== exprField && payload.reading) {
+      fields[readField] = String(payload.reading);
+    }
+    if (meanField && meanField !== exprField) {
+      fields[meanField] = String(payload.meaning || '').replace(/\n/g, '<br>');
+    } else if (fieldNames[1] && fieldNames[1] !== exprField) {
+      fields[fieldNames[1]] = [payload.reading, payload.meaning].filter(Boolean).join('<br>');
+    }
+    if (sentField && payload.sentence) {
+      fields[sentField] = String(payload.sentence);
+    }
+    if (srcField && payload.sourceTitle) {
+      fields[srcField] = String(payload.sourceTitle);
+    }
+
+    let audioStored = false;
+    if (audioField) {
+      let audioUrl = String(payload.audioUrl || '').trim();
+      if (!audioUrl) {
+        const audioRes = await handlePhiliaAudioLookup({ term: word, reading: payload.reading || word });
+        if (audioRes && audioRes.ok && audioRes.audioUrl) audioUrl = audioRes.audioUrl;
+      }
+      if (audioUrl) {
+        const stored = await handleBridgeStoreMedia({
+          url: ANKI_CONNECT_URL,
+          mediaUrl: audioUrl,
+          mediaKind: 'audio',
+          filenamePrefix: 'philia_ext',
+          timeoutMs: 10000,
+        });
+        if (stored && stored.ok && stored.storedFilename) {
+          fields[audioField] = `[sound:${stored.storedFilename}]`;
+          audioStored = true;
+        }
+      }
+    }
+
+    const noteId = await callAnkiJson('addNote', {
+      note: {
+        deckName: deck,
+        modelName: model,
+        fields,
+        options: { allowDuplicate: false },
+        tags: ['philia', 'philia-ext'],
+      },
+    });
+    return { ok: true, noteId, deck, model, audioStored };
+  } catch (err) {
+    const msg = String(err && err.message ? err.message : err);
+    if (/duplicate/i.test(msg)) {
+      return { ok: false, error: 'Kata sudah ada di deck Anki.' };
+    }
+    return { ok: false, error: msg };
+  }
+}
+
+async function handlePhiliaCheckStatus() {
+  let philiaConnected = false;
+  try {
+    const tabs = await chrome.tabs.query({
+      url: ['https://philiatracker.my.id/*', 'https://www.philiatracker.my.id/*'],
+    });
+    philiaConnected = Boolean(tabs && tabs.length > 0);
+  } catch {
+    philiaConnected = false;
+  }
+
+  let ankiConnected = false;
+  let ankiVersion = null;
+  let decks = [];
+  let models = [];
+  try {
+    ankiVersion = await callAnkiJson('version', {}, 1500);
+    ankiConnected = true;
+    const [d, m] = await Promise.all([
+      callAnkiJson('deckNames', {}, 2000).catch(() => []),
+      callAnkiJson('modelNames', {}, 2000).catch(() => []),
+    ]);
+    decks = Array.isArray(d) ? d : [];
+    models = Array.isArray(m) ? m : [];
+  } catch {
+    ankiConnected = false;
+  }
+
+  return {
+    ok: true,
+    version: EXT_VERSION,
+    philiaConnected,
+    ankiConnected,
+    ankiVersion,
+    decks,
+    models,
+  };
+}

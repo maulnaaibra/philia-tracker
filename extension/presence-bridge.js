@@ -137,5 +137,112 @@
   document.addEventListener('visibilitychange', syncPresence);
   window.addEventListener('pagehide', () => sendPresence({ active: false }));
 
+  /* ---- v2.6: Sync subtitle/lookup preferences & optional Jitendex bridge ---- */
+  const SUB_PREFS_KEY = 'philiaSubSettings';
+
+  window.addEventListener('message', (event) => {
+    if (event.source !== window) return;
+    const data = event.data;
+    if (!data || typeof data !== 'object') return;
+
+    if (data.type === 'PHILIA_SUB_PREFS_GET' && data.id) {
+      try {
+        chrome.runtime.sendMessage({ type: 'philia-get-sub-prefs' }, (res) => {
+          window.postMessage(
+            {
+              type: 'PHILIA_SUB_PREFS_RESPONSE',
+              id: data.id,
+              ok: Boolean(res && res.ok),
+              prefs: (res && res.prefs) || null,
+            },
+            location.origin
+          );
+        });
+      } catch {
+        window.postMessage(
+          { type: 'PHILIA_SUB_PREFS_RESPONSE', id: data.id, ok: false, prefs: null },
+          location.origin
+        );
+      }
+      return;
+    }
+
+    if (data.type === 'PHILIA_SUB_PREFS_SET' && data.id) {
+      try {
+        chrome.runtime.sendMessage(
+          { type: 'philia-set-sub-prefs', prefs: data.prefs || {} },
+          (res) => {
+            window.postMessage(
+              {
+                type: 'PHILIA_SUB_PREFS_RESPONSE',
+                id: data.id,
+                ok: Boolean(res && res.ok),
+                prefs: (res && res.prefs) || null,
+              },
+              location.origin
+            );
+          }
+        );
+      } catch {
+        window.postMessage(
+          { type: 'PHILIA_SUB_PREFS_RESPONSE', id: data.id, ok: false, prefs: null },
+          location.origin
+        );
+      }
+      return;
+    }
+  });
+
+  try {
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area === 'local' && changes[SUB_PREFS_KEY]) {
+        window.postMessage(
+          {
+            type: 'PHILIA_SUB_PREFS_CHANGED',
+            prefs: changes[SUB_PREFS_KEY].newValue || null,
+          },
+          location.origin
+        );
+      }
+    });
+  } catch {
+    // ignore
+  }
+
+  // Forward optional Jitendex JP-ID lookup requests from background worker to Web Philia
+  try {
+    chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+      if (!msg || msg.type !== 'philia-web-jitendex-lookup') return false;
+      const reqId = 'jtd-' + Date.now() + '-' + Math.random().toString(16).slice(2);
+      const timer = setTimeout(() => {
+        window.removeEventListener('message', onReply);
+        sendResponse({ ok: false, entries: [] });
+      }, 360);
+      function onReply(ev) {
+        if (ev.source !== window || !ev.data) return;
+        if (ev.data.type !== 'PHILIA_WEB_JITENDEX_RESPONSE' || ev.data.id !== reqId) return;
+        clearTimeout(timer);
+        window.removeEventListener('message', onReply);
+        sendResponse({
+          ok: Boolean(ev.data.ok),
+          entries: Array.isArray(ev.data.entries) ? ev.data.entries : [],
+        });
+      }
+      window.addEventListener('message', onReply);
+      window.postMessage(
+        {
+          type: 'PHILIA_WEB_JITENDEX_REQUEST',
+          id: reqId,
+          text: msg.text,
+          candidates: msg.candidates,
+        },
+        location.origin
+      );
+      return true;
+    });
+  } catch {
+    // ignore
+  }
+
   syncPresence();
 })();

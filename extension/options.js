@@ -1,0 +1,318 @@
+(function () {
+  'use strict';
+  var core = window.PhiliaSubCore;
+  if (!core) return;
+
+  var settings = core.normalizeSubSettings(null);
+  var studyTrackVideo = true;
+  var recordingKey = '';
+
+  var TAB_TITLES = {
+    lookup: 'Lookup',
+    subtitle: 'Subtitle',
+    style: 'Gaya',
+    shortcuts: 'Pintasan',
+  };
+
+  var SHORTCUT_ITEMS = [
+    { key: 'toggleSubtitle', label: 'Sembunyikan / tampilkan subtitle' },
+    { key: 'toggleMask', label: 'Aktifkan / matikan masker subtitle' },
+    { key: 'togglePanel', label: 'Buka / tutup panel transkrip' },
+    { key: 'offsetMinus', label: 'Geser waktu −0.1 detik' },
+    { key: 'offsetPlus', label: 'Geser waktu +0.1 detik' },
+  ];
+
+  function save(patch) {
+    settings = core.normalizeSubSettings(Object.assign({}, settings, patch));
+    var payload = {};
+    payload[core.STORAGE_KEY] = settings;
+    chrome.storage.local.set(payload, function () {
+      var note = document.getElementById('saveNote');
+      if (note) note.textContent = 'Tersimpan otomatis.';
+    });
+    render();
+  }
+
+  function refreshStatus() {
+    var dotP = document.getElementById('dotPhilia');
+    var txtP = document.getElementById('txtPhilia');
+    var dotA = document.getElementById('dotAnki');
+    var txtA = document.getElementById('txtAnki');
+    txtP.textContent = 'Mengecek...';
+    txtA.textContent = 'Mengecek...';
+
+    chrome.runtime.sendMessage({ type: 'philia-check-status' }, function (res) {
+      if (chrome.runtime.lastError || !res || !res.ok) {
+        dotP.className = 'dot off';
+        txtP.textContent = 'Tidak aktif';
+        dotA.className = 'dot off';
+        txtA.textContent = 'Tidak aktif';
+        return;
+      }
+      document.getElementById('extVer').textContent = 'v' + (res.version || '2.6.0');
+      dotP.className = 'dot ' + (res.philiaConnected ? 'ok' : 'off');
+      txtP.textContent = res.philiaConnected ? 'Terhubung' : 'Tab tertutup';
+      dotA.className = 'dot ' + (res.ankiConnected ? 'ok' : 'off');
+      txtA.textContent = res.ankiConnected ? 'Terhubung' : 'Offline';
+
+      fillSelect('optAnkiDeck', res.decks || [], settings.ankiDeck);
+      fillSelect('optAnkiModel', res.models || [], settings.ankiModel);
+    });
+  }
+
+  function fillSelect(id, options, selected) {
+    var sel = document.getElementById(id);
+    if (!sel) return;
+    sel.innerHTML = '';
+    var autoOpt = document.createElement('option');
+    autoOpt.value = '';
+    autoOpt.textContent = 'Otomatis';
+    sel.appendChild(autoOpt);
+    options.forEach(function (val) {
+      var opt = document.createElement('option');
+      opt.value = val;
+      opt.textContent = val;
+      sel.appendChild(opt);
+    });
+    if (selected && !options.includes(selected)) {
+      var custom = document.createElement('option');
+      custom.value = selected;
+      custom.textContent = selected;
+      sel.appendChild(custom);
+    }
+    sel.value = selected || '';
+  }
+
+  function renderPreview() {
+    var pill = document.getElementById('previewPill');
+    if (!pill) return;
+    pill.style.fontFamily = core.FONT_STACKS[settings.font] || core.FONT_STACKS.default;
+    pill.style.fontSize = Math.round(22 * (settings.fontScale / 100)) + 'px';
+    pill.style.letterSpacing = settings.letterSpacing + 'em';
+    pill.style.textShadow = core.SHADOW_CSS[settings.shadow] || core.SHADOW_CSS.soft;
+    pill.style.webkitTextStroke =
+      settings.outlineWidth > 0 ? settings.outlineWidth * 2 + 'px #000000' : '0px transparent';
+    pill.classList.toggle('with-bg', Boolean(settings.showBackground));
+  }
+
+  function renderShortcuts() {
+    var wrap = document.getElementById('shortcutRows');
+    if (!wrap) return;
+    wrap.innerHTML = '';
+    SHORTCUT_ITEMS.forEach(function (item) {
+      var row = document.createElement('div');
+      row.className = 'row';
+      var info = document.createElement('div');
+      info.className = 'row-info';
+      var lbl = document.createElement('div');
+      lbl.className = 'row-label';
+      lbl.textContent = item.label;
+      info.appendChild(lbl);
+
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      var isRec = recordingKey === item.key;
+      btn.className = 'key-btn' + (isRec ? ' recording' : '');
+      btn.textContent = isRec ? 'Tekan...' : core.formatShortcutCode(settings.shortcuts[item.key]);
+      btn.addEventListener('click', function () {
+        recordingKey = isRec ? '' : item.key;
+        renderShortcuts();
+      });
+
+      row.appendChild(info);
+      row.appendChild(btn);
+      wrap.appendChild(row);
+    });
+  }
+
+  function render() {
+    document.getElementById('optLookupEnabled').checked = settings.lookupEnabled;
+    document.getElementById('optHoverSub').checked = settings.hoverLookupSubtitle;
+    document.getElementById('optShiftHover').checked = settings.shiftHoverWebpage;
+    document.getElementById('optAutoPause').checked = settings.autoPauseOnLookup;
+    document.getElementById('optAutoResume').checked = settings.autoResumeOnClose;
+    document.getElementById('optAutoAudio').checked = settings.autoPlayAudio;
+    document.getElementById('optAnkiDeck').value = settings.ankiDeck || '';
+    document.getElementById('optAnkiModel').value = settings.ankiModel || '';
+
+    document.getElementById('optOverlayEnabled').checked = settings.overlayEnabled;
+    document.getElementById('optReplaceNative').checked = settings.replaceNative;
+    document.getElementById('optMergeAsr').checked = settings.mergeAsr;
+    document.getElementById('optHideSub').checked = settings.hideSubtitle;
+    document.getElementById('optStudyTrack').checked = studyTrackVideo;
+
+    document.getElementById('optMaskEnabled').checked = settings.maskEnabled;
+    document.getElementById('optMaskBlur').value = String(settings.maskBlur);
+    document.getElementById('valMaskBlur').textContent = settings.maskBlur + 'px';
+    document.getElementById('optMaskOpacity').value = String(settings.maskOpacity);
+    document.getElementById('valMaskOpacity').textContent = settings.maskOpacity + '%';
+    document.getElementById('rowMaskBlur').style.display = settings.maskMode === 'blur' ? 'flex' : 'none';
+    document.getElementById('rowMaskOpacity').style.display = settings.maskMode === 'solid' ? 'flex' : 'none';
+    document.querySelectorAll('#segMaskMode .seg-btn').forEach(function (b) {
+      b.classList.toggle('active', b.getAttribute('data-val') === settings.maskMode);
+    });
+
+    document.getElementById('optFontScale').value = String(settings.fontScale);
+    document.getElementById('valFontScale').textContent = settings.fontScale + '%';
+    document.getElementById('optLetterSpacing').value = String(settings.letterSpacing);
+    document.getElementById('valLetterSpacing').textContent =
+      Math.abs(settings.letterSpacing) < 0.005 ? 'Normal' : settings.letterSpacing.toFixed(2) + 'em';
+    document.getElementById('optShowBg').checked = settings.showBackground;
+    document.getElementById('optOutline').value = String(settings.outlineWidth);
+    document.getElementById('valOutline').textContent = settings.outlineWidth + 'px';
+
+    document.querySelectorAll('#segFont .seg-btn').forEach(function (b) {
+      b.classList.toggle('active', b.getAttribute('data-val') === settings.font);
+    });
+    document.querySelectorAll('#segShadow .seg-btn').forEach(function (b) {
+      b.classList.toggle('active', b.getAttribute('data-val') === settings.shadow);
+    });
+
+    renderPreview();
+    renderShortcuts();
+  }
+
+  function bindEvents() {
+    // Tabs
+    document.querySelectorAll('.nav-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var tab = btn.getAttribute('data-tab');
+        document.querySelectorAll('.nav-btn').forEach(function (b) {
+          b.classList.toggle('active', b === btn);
+        });
+        document.querySelectorAll('.tab-panel').forEach(function (p) {
+          p.classList.toggle('active', p.id === 'tab-' + tab);
+        });
+        document.getElementById('pageTitle').textContent = TAB_TITLES[tab] || 'Pengaturan';
+      });
+    });
+
+    // Font buttons
+    var segFont = document.getElementById('segFont');
+    core.FONT_OPTIONS.forEach(function (opt) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'seg-btn';
+      b.setAttribute('data-val', opt.id);
+      b.style.fontFamily = opt.stack;
+      b.textContent = opt.label;
+      b.addEventListener('click', function () {
+        save({ font: opt.id });
+      });
+      segFont.appendChild(b);
+    });
+
+    document.getElementById('btnRefreshStatus').addEventListener('click', refreshStatus);
+
+    // Lookup switches
+    var boolBindings = [
+      ['optLookupEnabled', 'lookupEnabled'],
+      ['optHoverSub', 'hoverLookupSubtitle'],
+      ['optShiftHover', 'shiftHoverWebpage'],
+      ['optAutoPause', 'autoPauseOnLookup'],
+      ['optAutoResume', 'autoResumeOnClose'],
+      ['optAutoAudio', 'autoPlayAudio'],
+      ['optOverlayEnabled', 'overlayEnabled'],
+      ['optReplaceNative', 'replaceNative'],
+      ['optMergeAsr', 'mergeAsr'],
+      ['optHideSub', 'hideSubtitle'],
+      ['optMaskEnabled', 'maskEnabled'],
+      ['optShowBg', 'showBackground'],
+    ];
+    boolBindings.forEach(function (pair) {
+      document.getElementById(pair[0]).addEventListener('change', function (e) {
+        var p = {};
+        p[pair[1]] = e.target.checked;
+        save(p);
+      });
+    });
+
+    document.getElementById('optStudyTrack').addEventListener('change', function (e) {
+      studyTrackVideo = e.target.checked;
+      chrome.runtime.sendMessage({ type: 'philia-update-settings', settings: { autoVideo: studyTrackVideo } });
+    });
+
+    document.getElementById('optAnkiDeck').addEventListener('change', function (e) {
+      save({ ankiDeck: e.target.value });
+    });
+    document.getElementById('optAnkiModel').addEventListener('change', function (e) {
+      save({ ankiModel: e.target.value });
+    });
+
+    document.querySelectorAll('#segMaskMode .seg-btn').forEach(function (b) {
+      b.addEventListener('click', function () {
+        save({ maskMode: b.getAttribute('data-val') });
+      });
+    });
+    document.querySelectorAll('#segShadow .seg-btn').forEach(function (b) {
+      b.addEventListener('click', function () {
+        save({ shadow: b.getAttribute('data-val') });
+      });
+    });
+
+    document.getElementById('optMaskBlur').addEventListener('input', function (e) {
+      save({ maskBlur: Number(e.target.value) });
+    });
+    document.getElementById('optMaskOpacity').addEventListener('input', function (e) {
+      save({ maskOpacity: Number(e.target.value) });
+    });
+    document.getElementById('optFontScale').addEventListener('input', function (e) {
+      save({ fontScale: Number(e.target.value) });
+    });
+    document.getElementById('optLetterSpacing').addEventListener('input', function (e) {
+      save({ letterSpacing: Number(e.target.value) });
+    });
+    document.getElementById('optOutline').addEventListener('input', function (e) {
+      save({ outlineWidth: Number(e.target.value) });
+    });
+
+    document.getElementById('btnResetMask').addEventListener('click', function () {
+      save({ maskRect: core.DEFAULT_MASK_RECT });
+    });
+    document.getElementById('btnResetStyle').addEventListener('click', function () {
+      save({
+        font: 'default',
+        fontScale: 100,
+        letterSpacing: 0,
+        showBackground: true,
+        shadow: 'soft',
+        outlineWidth: 0,
+      });
+    });
+    document.getElementById('btnResetShortcuts').addEventListener('click', function () {
+      save({ shortcuts: core.DEFAULT_SHORTCUTS });
+    });
+
+    document.addEventListener('keydown', function (e) {
+      if (!recordingKey) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.key === 'Escape') {
+        recordingKey = '';
+        renderShortcuts();
+        return;
+      }
+      var nextSc = Object.assign({}, settings.shortcuts);
+      nextSc[recordingKey] = e.code;
+      recordingKey = '';
+      save({ shortcuts: nextSc });
+    });
+  }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    bindEvents();
+    chrome.storage.local.get([core.STORAGE_KEY], function (res) {
+      if (res && res[core.STORAGE_KEY]) {
+        settings = core.normalizeSubSettings(res[core.STORAGE_KEY]);
+      }
+      render();
+      refreshStatus();
+    });
+    chrome.runtime.sendMessage({ type: 'philia-get-live-state' }, function (res) {
+      if (!chrome.runtime.lastError && res && res.settings) {
+        studyTrackVideo = res.settings.autoVideo !== false;
+        render();
+      }
+    });
+  });
+})();

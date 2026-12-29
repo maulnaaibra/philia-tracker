@@ -19,7 +19,9 @@ import {
   Languages,
   Layers,
   Loader2,
+  Maximize2,
   Mic,
+  Minimize2,
   Pause,
   Play,
   RotateCcw,
@@ -86,6 +88,7 @@ import {
 import {
   AI_SYNC_WORKER_URL,
   CURATED_VIDEOS_BY_LANG,
+  DEFAULT_WATCH_MASK_RECT,
   DEFAULT_WATCH_PREFS,
   addWatchPracticeSeconds,
   clearAllWatchData,
@@ -123,8 +126,15 @@ import {
   type WatchLearnPrefs,
   type WatchPracticeLog,
   type WatchSubtitleFontId,
+  type WatchSubtitleMaskRect,
+  type WatchSubtitleShadowId,
   type YouTubeSearchResult,
 } from '../lib/youtubeTranscript';
+import {
+  getExtensionSubPrefs,
+  subscribeExtensionSubPrefs,
+  syncExtensionSubPrefs,
+} from '../lib/localBridge';
 import {
   clearStoredYouTubeToken,
   fetchMyYouTubeLikedVideos,
@@ -805,6 +815,23 @@ export const WatchLearnSection: React.FC = () => {
   });
   const subTypoBtnRef = useRef<HTMLButtonElement | null>(null);
   const subTypoPopoverRef = useRef<HTMLDivElement | null>(null);
+  const playerStageRef = useRef<HTMLDivElement | null>(null);
+  const pausedByLookupRef = useRef(false);
+  const extSyncingRef = useRef(false);
+  const fsHideTimerRef = useRef<number | null>(null);
+  const maskDragRef = useRef<{
+    dir: string;
+    x0: number;
+    y0: number;
+    start: WatchSubtitleMaskRect;
+    cw: number;
+    ch: number;
+    rect: WatchSubtitleMaskRect;
+  } | null>(null);
+  const [isPhiliaFullscreen, setIsPhiliaFullscreen] = useState(false);
+  const [fsControlsVisible, setFsControlsVisible] = useState(true);
+  const [maskEditing, setMaskEditing] = useState(false);
+  const [maskDragRect, setMaskDragRect] = useState<WatchSubtitleMaskRect | null>(null);
   const [sideTab, setSideTab] = useState<SideTab>('media');
   const [urlInput, setUrlInput] = useState('');
   const [loading, setLoading] = useState(false);
@@ -1062,14 +1089,249 @@ export const WatchLearnSection: React.FC = () => {
   const isSubtitleTypoModified =
     prefs.subtitleFont !== DEFAULT_WATCH_PREFS.subtitleFont ||
     prefs.subtitleFontSize !== DEFAULT_WATCH_PREFS.subtitleFontSize ||
-    Math.abs(prefs.subtitleLetterSpacing) >= 0.005;
+    Math.abs(prefs.subtitleLetterSpacing) >= 0.005 ||
+    !prefs.subtitleOverlayBackground ||
+    prefs.subtitleShadow !== DEFAULT_WATCH_PREFS.subtitleShadow ||
+    prefs.subtitleOutlineWidth > 0;
+
+  const activeSubtitleShadowCss = useMemo(() => {
+    if (prefs.subtitleShadow === 'none') return 'none';
+    if (prefs.subtitleShadow === 'strong') {
+      return '0 0 3px #000, 0 2px 6px #000, 1px 1px 2px #000, -1px -1px 2px #000';
+    }
+    return '0 1px 3px rgba(0, 0, 0, 0.92), 0 0 8px rgba(0, 0, 0, 0.55)';
+  }, [prefs.subtitleShadow]);
+
+  const togglePhiliaFullscreen = useCallback(async () => {
+    const el = playerStageRef.current;
+    if (!el || typeof document === 'undefined') return;
+    try {
+      if (document.fullscreenElement === el) {
+        await document.exitFullscreen();
+      } else {
+        await el.requestFullscreen();
+      }
+    } catch {
+      toast.error('Browser tidak mengizinkan mode fullscreen.');
+    }
+  }, []);
+
+  useEffect(() => {
+    const onFsChange = () => {
+      const active =
+        Boolean(playerStageRef.current) &&
+        document.fullscreenElement === playerStageRef.current;
+      setIsPhiliaFullscreen(active);
+      setFsControlsVisible(true);
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, []);
+
+  const bumpFsControls = useCallback(() => {
+    setFsControlsVisible(true);
+    if (fsHideTimerRef.current) {
+      window.clearTimeout(fsHideTimerRef.current);
+      fsHideTimerRef.current = null;
+    }
+    if (isPhiliaFullscreen && isPlaying && !subTypoOpen && !activeLookup && !maskEditing) {
+      fsHideTimerRef.current = window.setTimeout(() => {
+        setFsControlsVisible(false);
+      }, 3000);
+    }
+  }, [isPhiliaFullscreen, isPlaying, subTypoOpen, activeLookup, maskEditing]);
+
+  useEffect(() => {
+    if (!isPhiliaFullscreen || !isPlaying || subTypoOpen || activeLookup || maskEditing) {
+      setFsControlsVisible(true);
+      if (fsHideTimerRef.current) {
+        window.clearTimeout(fsHideTimerRef.current);
+        fsHideTimerRef.current = null;
+      }
+      return;
+    }
+    bumpFsControls();
+  }, [isPhiliaFullscreen, isPlaying, subTypoOpen, activeLookup, maskEditing, bumpFsControls]);
+
+  const startMaskDrag = useCallback(
+    (e: React.PointerEvent, dir: string) => {
+      if (!maskEditing || !playerStageRef.current) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const bounds = playerStageRef.current.getBoundingClientRect();
+      if (bounds.width <= 0 || bounds.height <= 0) return;
+      const start = { ...prefs.subtitleMaskRect };
+      maskDragRef.current = {
+        dir,
+        x0: e.clientX,
+        y0: e.clientY,
+        start,
+        cw: bounds.width,
+        ch: bounds.height,
+        rect: start,
+      };
+      setMaskDragRect(start);
+    },
+    [maskEditing, prefs.subtitleMaskRect]
+  );
+
+  useEffect(() => {
+    if (!maskEditing) return;
+    const onMove = (e: PointerEvent) => {
+      const d = maskDragRef.current;
+      if (!d) return;
+      const dx = (e.clientX - d.x0) / d.cw;
+      const dy = (e.clientY - d.y0) / d.ch;
+      let left = d.start.left;
+      let right = d.start.left + d.start.width;
+      let top = d.start.top;
+      let bottom = d.start.top + d.start.height;
+      const minW = 0.06;
+      const minH = 0.04;
+      if (d.dir === 'move') {
+        const l = Math.min(1 - d.start.width, Math.max(0, d.start.left + dx));
+        const t = Math.min(1 - d.start.height, Math.max(0, d.start.top + dy));
+        const next = {
+          left: Math.round(l * 10000) / 10000,
+          top: Math.round(t * 10000) / 10000,
+          width: d.start.width,
+          height: d.start.height,
+        };
+        d.rect = next;
+        setMaskDragRect(next);
+        return;
+      }
+      if (d.dir.includes('w')) left = Math.min(right - minW, Math.max(0, d.start.left + dx));
+      if (d.dir.includes('e')) right = Math.max(left + minW, Math.min(1, right + dx));
+      if (d.dir.includes('n')) top = Math.min(bottom - minH, Math.max(0, d.start.top + dy));
+      if (d.dir.includes('s')) bottom = Math.max(top + minH, Math.min(1, bottom + dy));
+      const next = {
+        left: Math.round(left * 10000) / 10000,
+        top: Math.round(top * 10000) / 10000,
+        width: Math.round((right - left) * 10000) / 10000,
+        height: Math.round((bottom - top) * 10000) / 10000,
+      };
+      d.rect = next;
+      setMaskDragRect(next);
+    };
+    const onUp = () => {
+      const d = maskDragRef.current;
+      if (!d) return;
+      const finalRect = d.rect;
+      maskDragRef.current = null;
+      setMaskDragRect(null);
+      updatePrefs({ subtitleMaskRect: finalRect });
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+  }, [maskEditing, updatePrefs]);
+
+  // Bidirectional preference sync with Philia Chrome Extension (if installed)
+  useEffect(() => {
+    const applyFromExt = (ext: Record<string, unknown> | null) => {
+      if (!ext) return;
+      const patch: Partial<WatchLearnPrefs> = {};
+      if (
+        ext.font === 'default' ||
+        ext.font === 'mincho' ||
+        ext.font === 'maru' ||
+        ext.font === 'kaku'
+      ) {
+        patch.subtitleFont = ext.font;
+      }
+      if (typeof ext.letterSpacing === 'number' && Number.isFinite(ext.letterSpacing)) {
+        patch.subtitleLetterSpacing = ext.letterSpacing;
+      }
+      if (typeof ext.showBackground === 'boolean') {
+        patch.subtitleOverlayBackground = ext.showBackground;
+      }
+      if (ext.shadow === 'none' || ext.shadow === 'soft' || ext.shadow === 'strong') {
+        patch.subtitleShadow = ext.shadow;
+      }
+      if (typeof ext.outlineWidth === 'number' && Number.isFinite(ext.outlineWidth)) {
+        patch.subtitleOutlineWidth = ext.outlineWidth;
+      }
+      if (typeof ext.hideSubtitle === 'boolean') patch.hideSubtitle = ext.hideSubtitle;
+      if (typeof ext.maskEnabled === 'boolean') patch.subtitleMaskEnabled = ext.maskEnabled;
+      if (ext.maskMode === 'blur' || ext.maskMode === 'solid') patch.subtitleMaskMode = ext.maskMode;
+      if (typeof ext.maskBlur === 'number' && Number.isFinite(ext.maskBlur)) {
+        patch.subtitleMaskBlur = ext.maskBlur;
+      }
+      if (ext.maskRect && typeof ext.maskRect === 'object') {
+        const r = ext.maskRect as WatchSubtitleMaskRect;
+        if (
+          Number.isFinite(Number(r.left)) &&
+          Number.isFinite(Number(r.top)) &&
+          Number.isFinite(Number(r.width)) &&
+          Number.isFinite(Number(r.height))
+        ) {
+          patch.subtitleMaskRect = {
+            left: Number(r.left),
+            top: Number(r.top),
+            width: Number(r.width),
+            height: Number(r.height),
+          };
+        }
+      }
+      if (typeof ext.autoPauseOnLookup === 'boolean') {
+        patch.pauseOnWordClick = ext.autoPauseOnLookup;
+      }
+      if (typeof ext.autoResumeOnClose === 'boolean') {
+        patch.autoResumeAfterLookup = ext.autoResumeOnClose;
+      }
+      if (Object.keys(patch).length > 0) {
+        extSyncingRef.current = true;
+        updatePrefs(patch);
+        window.setTimeout(() => {
+          extSyncingRef.current = false;
+        }, 120);
+      }
+    };
+    void getExtensionSubPrefs().then((p) => applyFromExt(p as Record<string, unknown> | null));
+    return subscribeExtensionSubPrefs((p) => applyFromExt(p as Record<string, unknown>));
+  }, [updatePrefs]);
+
+  useEffect(() => {
+    if (extSyncingRef.current) return;
+    void syncExtensionSubPrefs({
+      font: prefs.subtitleFont,
+      letterSpacing: prefs.subtitleLetterSpacing,
+      showBackground: prefs.subtitleOverlayBackground,
+      shadow: prefs.subtitleShadow,
+      outlineWidth: prefs.subtitleOutlineWidth,
+      hideSubtitle: prefs.hideSubtitle,
+      maskEnabled: prefs.subtitleMaskEnabled,
+      maskMode: prefs.subtitleMaskMode,
+      maskBlur: prefs.subtitleMaskBlur,
+      maskRect: prefs.subtitleMaskRect,
+      autoPauseOnLookup: prefs.pauseOnWordClick,
+      autoResumeOnClose: prefs.autoResumeAfterLookup,
+    });
+  }, [
+    prefs.subtitleFont,
+    prefs.subtitleLetterSpacing,
+    prefs.subtitleOverlayBackground,
+    prefs.subtitleShadow,
+    prefs.subtitleOutlineWidth,
+    prefs.hideSubtitle,
+    prefs.subtitleMaskEnabled,
+    prefs.subtitleMaskMode,
+    prefs.subtitleMaskBlur,
+    prefs.subtitleMaskRect,
+    prefs.pauseOnWordClick,
+    prefs.autoResumeAfterLookup,
+  ]);
 
   const updateSubTypoPopoverPosition = useCallback(() => {
     const btn = subTypoBtnRef.current;
     if (!btn || typeof window === 'undefined') return;
     const rect = btn.getBoundingClientRect();
-    const popW = Math.min(268, window.innerWidth - 24);
-    const popH = 248;
+    const popW = Math.min(296, window.innerWidth - 24);
+    const popH = Math.min(460, window.innerHeight - 24);
     const margin = 12;
     const left = Math.max(
       margin,
@@ -1181,6 +1443,54 @@ export const WatchLearnSection: React.FC = () => {
   const isJitendexReady =
     Boolean(jitendexInstalled) &&
     jitendexInstalled?.revision === '2026.12.21.0';
+
+  // Allow Philia extension to tap local Jitendex JP-ID when this tab is open
+  useEffect(() => {
+    const onMsg = async (event: MessageEvent) => {
+      if (event.source !== window) return;
+      const d = event.data as Record<string, unknown> | null;
+      if (!d || d.type !== 'PHILIA_WEB_JITENDEX_REQUEST' || !d.id) return;
+      const reqId = String(d.id);
+      if (!isJitendexReady) {
+        window.postMessage(
+          { type: 'PHILIA_WEB_JITENDEX_RESPONSE', id: reqId, ok: false, entries: [] },
+          window.location.origin
+        );
+        return;
+      }
+      const query = String(d.text || '').trim();
+      const cands = Array.isArray(d.candidates) ? (d.candidates as string[]) : [query];
+      try {
+        for (const c of cands.slice(0, 3)) {
+          if (!c) continue;
+          const res = await lookupWordInDictionaries(c, { maxResults: 4 });
+          if (res.entries.length > 0) {
+            const entries = res.entries.slice(0, 4).map((e) => ({
+              word: e.expression || c,
+              reading: e.reading || '',
+              jlpt: e.tags.find((t) => /^n[1-5]$/i.test(t)) || '',
+              partsOfSpeech: e.tags.slice(0, 3),
+              meanings: e.glossary.slice(0, 4),
+              englishMeanings: [],
+            }));
+            window.postMessage(
+              { type: 'PHILIA_WEB_JITENDEX_RESPONSE', id: reqId, ok: true, entries },
+              window.location.origin
+            );
+            return;
+          }
+        }
+      } catch {
+        // fallback handled by extension
+      }
+      window.postMessage(
+        { type: 'PHILIA_WEB_JITENDEX_RESPONSE', id: reqId, ok: false, entries: [] },
+        window.location.origin
+      );
+    };
+    window.addEventListener('message', onMsg);
+    return () => window.removeEventListener('message', onMsg);
+  }, [isJitendexReady]);
 
   const enDictInstalled = useMemo(
     () =>
@@ -4106,7 +4416,10 @@ export const WatchLearnSection: React.FC = () => {
       // Do not trigger dictionary popup when user just dragged to select a sentence for AI explain
       const selText = window.getSelection()?.toString().trim() || '';
       if (selText.length > 0) return;
-      if (prefs.pauseOnWordClick && isPlaying) pausePlayback();
+      if (prefs.pauseOnWordClick && isPlaying) {
+        pausedByLookupRef.current = true;
+        pausePlayback();
+      }
       setSelectedTokenKey(domKey);
       const rect = e.currentTarget.getBoundingClientRect();
       const key = tok.lemma || tok.surface;
@@ -4227,7 +4540,10 @@ export const WatchLearnSection: React.FC = () => {
         .trim()
         .replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9'’-]+$/g, '');
       if (!cleanWord) return;
-      if (prefs.pauseOnWordClick && isPlaying) pausePlayback();
+      if (prefs.pauseOnWordClick && isPlaying) {
+        pausedByLookupRef.current = true;
+        pausePlayback();
+      }
       setSelectedTokenKey(domKey);
       const rect = e.currentTarget.getBoundingClientRect();
       const existingStatus = vocabMap[cleanWord.toLowerCase()]?.status ?? 'new';
@@ -4329,6 +4645,17 @@ export const WatchLearnSection: React.FC = () => {
       captureActiveVideoPictureSrc,
     ]
   );
+
+  const closeActiveLookup = useCallback(() => {
+    setActiveLookup(null);
+    setSelectedTokenKey(null);
+    if (pausedByLookupRef.current && prefs.autoResumeAfterLookup) {
+      pausedByLookupRef.current = false;
+      resumePlayback();
+    } else {
+      pausedByLookupRef.current = false;
+    }
+  }, [prefs.autoResumeAfterLookup, resumePlayback]);
 
   const handleSetVocabStatus = useCallback(
     (lemma: string, status: VocabStatus) => {
@@ -5608,12 +5935,29 @@ export const WatchLearnSection: React.FC = () => {
               : 'lg:col-span-7 space-y-3 min-w-0'
           }
         >
-          <div className="rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-950 shadow-sm">
+          <div
+            ref={playerStageRef}
+            onMouseMove={() => {
+              if (isPhiliaFullscreen) bumpFsControls();
+            }}
+            onTouchStart={() => {
+              if (isPhiliaFullscreen) bumpFsControls();
+            }}
+            className={
+              isPhiliaFullscreen
+                ? 'relative w-screen h-screen bg-black flex items-center justify-center overflow-hidden'
+                : 'relative rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-950 shadow-sm'
+            }
+          >
             {localVideoUrl ? (
               <div
-                className={`relative aspect-video w-full mx-auto bg-black ${
-                  cleanMode && !aiExplainOpenCueId ? 'max-h-[62vh]' : 'max-h-[52vh]'
-                }`}
+                className={
+                  isPhiliaFullscreen
+                    ? 'relative w-full h-full bg-black'
+                    : `relative aspect-video w-full mx-auto bg-black ${
+                        cleanMode && !aiExplainOpenCueId ? 'max-h-[62vh]' : 'max-h-[52vh]'
+                      }`
+                }
               >
                 <video
                   ref={htmlVideoRef}
@@ -5638,7 +5982,13 @@ export const WatchLearnSection: React.FC = () => {
                 />
               </div>
             ) : isEmbeddableYouTube && activeVideo ? (
-              <div className="relative aspect-video w-full max-h-[52vh] mx-auto bg-slate-950 overflow-hidden">
+              <div
+                className={
+                  isPhiliaFullscreen
+                    ? 'relative w-full h-full bg-black overflow-hidden'
+                    : 'relative aspect-video w-full max-h-[52vh] mx-auto bg-slate-950 overflow-hidden'
+                }
+              >
                 <div
                   ref={ytHostRef}
                   className="absolute inset-0 w-full h-full [&>div]:w-full [&>div]:h-full [&>div>iframe]:w-full [&>div>iframe]:h-full [&>div>iframe]:border-0"
@@ -5913,6 +6263,243 @@ export const WatchLearnSection: React.FC = () => {
                     </button>
                   </div>
                 </div>
+              </div>
+            )}
+
+            {/* Draggable / Resizable Subtitle Mask (covers hardsubs) */}
+            {(prefs.subtitleMaskEnabled || maskEditing) && (() => {
+              const mr = maskDragRect ?? prefs.subtitleMaskRect;
+              return (
+                <div
+                  onPointerDown={(e) => startMaskDrag(e, 'move')}
+                  style={{
+                    left: `${mr.left * 100}%`,
+                    top: `${mr.top * 100}%`,
+                    width: `${mr.width * 100}%`,
+                    height: `${mr.height * 100}%`,
+                    backdropFilter:
+                      prefs.subtitleMaskMode === 'blur'
+                        ? `blur(${prefs.subtitleMaskBlur}px)`
+                        : undefined,
+                    WebkitBackdropFilter:
+                      prefs.subtitleMaskMode === 'blur'
+                        ? `blur(${prefs.subtitleMaskBlur}px)`
+                        : undefined,
+                    backgroundColor:
+                      prefs.subtitleMaskMode === 'solid'
+                        ? 'rgba(19, 19, 20, 0.90)'
+                        : 'rgba(19, 19, 20, 0.16)',
+                  }}
+                  className={`absolute rounded-md ${
+                    maskEditing
+                      ? 'z-[42] pointer-events-auto cursor-move outline outline-2 outline-[#a8c7fa]'
+                      : 'z-[15] pointer-events-none'
+                  }`}
+                >
+                  {maskEditing && (
+                    <>
+                      {(['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'] as const).map((dir) => {
+                        const posCls: Record<string, string> = {
+                          nw: '-top-1.5 -left-1.5 cursor-nwse-resize',
+                          n: '-top-1.5 left-1/2 -translate-x-1/2 cursor-ns-resize',
+                          ne: '-top-1.5 -right-1.5 cursor-nesw-resize',
+                          e: 'top-1/2 -right-1.5 -translate-y-1/2 cursor-ew-resize',
+                          se: '-bottom-1.5 -right-1.5 cursor-nwse-resize',
+                          s: '-bottom-1.5 left-1/2 -translate-x-1/2 cursor-ns-resize',
+                          sw: '-bottom-1.5 -left-1.5 cursor-nesw-resize',
+                          w: 'top-1/2 -left-1.5 -translate-y-1/2 cursor-ew-resize',
+                        };
+                        return (
+                          <span
+                            key={dir}
+                            onPointerDown={(e) => startMaskDrag(e, dir)}
+                            className={`absolute w-3 h-3 rounded-full bg-[#a8c7fa] border-2 border-[#062e6f] ${posCls[dir]}`}
+                          />
+                        );
+                      })}
+                      <div
+                        onPointerDown={(e) => e.stopPropagation()}
+                        className="absolute -top-10 left-1/2 -translate-x-1/2 flex items-center gap-1.5 rounded-lg bg-[#1e1f20] border border-[#333537] px-2 py-1 shadow-xl whitespace-nowrap"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => updatePrefs({ subtitleMaskRect: DEFAULT_WATCH_MASK_RECT })}
+                          className="px-2 py-0.5 rounded bg-[#282a2c] text-[#e3e3e3] text-[11px] font-medium cursor-pointer"
+                        >
+                          Reset
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setMaskEditing(false)}
+                          className="px-2.5 py-0.5 rounded bg-[#a8c7fa] text-[#062e6f] text-[11px] font-semibold cursor-pointer"
+                        >
+                          Selesai
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              );
+            })()}
+
+            {/* Interactive Subtitle Overlay directly over the video */}
+            {(prefs.subtitleOverlayOnVideo || isPhiliaFullscreen) &&
+              !prefs.hideSubtitle &&
+              activeVideo &&
+              activeCue && (
+                <div
+                  className={`pointer-events-none absolute inset-x-0 z-[25] flex flex-col items-center px-3 sm:px-6 transition-[bottom] duration-200 ${
+                    isPhiliaFullscreen
+                      ? fsControlsVisible
+                        ? 'bottom-20'
+                        : 'bottom-7'
+                      : 'bottom-12'
+                  }`}
+                >
+                  <div
+                    data-watch-selectable="true"
+                    style={{
+                      fontFamily: activeSubtitleFontFamily,
+                      fontSize: `${
+                        isPhiliaFullscreen
+                          ? Math.round(prefs.subtitleFontSize * 1.35)
+                          : prefs.subtitleFontSize
+                      }px`,
+                      letterSpacing: `${prefs.subtitleLetterSpacing}em`,
+                      lineHeight: prefs.showFurigana ? 1.95 : 1.5,
+                      textShadow: activeSubtitleShadowCss,
+                      WebkitTextStroke:
+                        prefs.subtitleOutlineWidth > 0
+                          ? `${prefs.subtitleOutlineWidth * 2}px #000000`
+                          : undefined,
+                      paintOrder: 'stroke fill',
+                      backgroundColor: prefs.subtitleOverlayBackground
+                        ? 'rgba(19, 19, 20, 0.78)'
+                        : 'transparent',
+                    }}
+                    className="pointer-events-auto max-w-[92%] rounded-lg px-3.5 py-1.5 text-center font-medium text-[#f5f5f5] select-text"
+                  >
+                    {renderTokens(activeCue, 'caption')}
+                  </div>
+                  {prefs.showTranslation && activeCue.translation && (
+                    <div
+                      style={{
+                        fontSize: `${
+                          isPhiliaFullscreen
+                            ? Math.round(translationFontSizePx * 1.2)
+                            : translationFontSizePx
+                        }px`,
+                        textShadow: activeSubtitleShadowCss,
+                        backgroundColor: prefs.subtitleOverlayBackground
+                          ? 'rgba(19, 19, 20, 0.68)'
+                          : 'transparent',
+                      }}
+                      className="pointer-events-none mt-1 max-w-[88%] rounded-md px-2.5 py-0.5 text-center text-[#e3e3e3]/90"
+                    >
+                      {activeCue.translation}
+                    </div>
+                  )}
+                </div>
+              )}
+
+            {/* Philia Fullscreen Floating Controls */}
+            {isPhiliaFullscreen && (
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className={`absolute bottom-3 left-1/2 -translate-x-1/2 z-[45] flex items-center gap-1.5 rounded-xl bg-[#1e1f20]/95 border border-[#333537] px-2.5 py-1.5 text-[#e3e3e3] shadow-2xl transition-opacity duration-200 max-w-[95vw] overflow-x-auto ${
+                  fsControlsVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => seekToSeconds(currentTimeSec - 3, isPlaying)}
+                  className="px-2 py-1 rounded-lg hover:bg-[#282a2c] text-xs font-medium cursor-pointer shrink-0"
+                >
+                  −3s
+                </button>
+                <button
+                  type="button"
+                  onClick={togglePlayPause}
+                  className="w-8 h-8 rounded-lg bg-[#a8c7fa] text-[#062e6f] flex items-center justify-center cursor-pointer shrink-0"
+                  aria-label="Putar / Jeda"
+                >
+                  {isPlaying ? (
+                    <Pause className="w-4 h-4 fill-current" />
+                  ) : (
+                    <Play className="w-4 h-4 fill-current ml-0.5" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => seekToSeconds(currentTimeSec + 3, isPlaying)}
+                  className="px-2 py-1 rounded-lg hover:bg-[#282a2c] text-xs font-medium cursor-pointer shrink-0"
+                >
+                  +3s
+                </button>
+                <span className="h-4 w-px bg-[#333537] mx-0.5 shrink-0" />
+                <button
+                  type="button"
+                  onClick={() => updateSubOffset(subtitleOffsetSec - 0.1)}
+                  className="px-1.5 py-1 rounded-lg hover:bg-[#282a2c] text-xs tabular-nums cursor-pointer shrink-0"
+                  title="Offset −0.1s"
+                >
+                  −0.1
+                </button>
+                <span className="text-xs tabular-nums text-[#c4c7c5] min-w-[36px] text-center shrink-0">
+                  {subtitleOffsetSec >= 0 ? '+' : ''}
+                  {subtitleOffsetSec.toFixed(1)}s
+                </span>
+                <button
+                  type="button"
+                  onClick={() => updateSubOffset(subtitleOffsetSec + 0.1)}
+                  className="px-1.5 py-1 rounded-lg hover:bg-[#282a2c] text-xs tabular-nums cursor-pointer shrink-0"
+                  title="Offset +0.1s"
+                >
+                  +0.1
+                </button>
+                <span className="h-4 w-px bg-[#333537] mx-0.5 shrink-0" />
+                <button
+                  type="button"
+                  onClick={() => setSubTypoOpen((v) => !v)}
+                  className={`px-2 py-1 rounded-lg text-xs font-medium cursor-pointer shrink-0 ${
+                    subTypoOpen ? 'bg-[#a8c7fa]/20 text-[#a8c7fa]' : 'hover:bg-[#282a2c]'
+                  }`}
+                >
+                  Aa
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    updatePrefs({ subtitleMaskEnabled: !prefs.subtitleMaskEnabled })
+                  }
+                  className={`px-2 py-1 rounded-lg text-xs font-medium cursor-pointer shrink-0 ${
+                    prefs.subtitleMaskEnabled
+                      ? 'bg-[#a8c7fa]/20 text-[#a8c7fa]'
+                      : 'hover:bg-[#282a2c]'
+                  }`}
+                >
+                  Masker
+                </button>
+                <button
+                  type="button"
+                  onClick={() => updatePrefs({ hideSubtitle: !prefs.hideSubtitle })}
+                  className={`px-2 py-1 rounded-lg text-xs font-medium cursor-pointer shrink-0 ${
+                    prefs.hideSubtitle
+                      ? 'bg-[#a8c7fa]/20 text-[#a8c7fa]'
+                      : 'hover:bg-[#282a2c]'
+                  }`}
+                >
+                  {prefs.hideSubtitle ? 'Tampilkan' : 'Sembunyikan'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void togglePhiliaFullscreen()}
+                  className="p-1.5 rounded-lg hover:bg-[#282a2c] cursor-pointer shrink-0"
+                  title="Keluar Fullscreen"
+                  aria-label="Keluar Fullscreen"
+                >
+                  <Minimize2 className="w-4 h-4" />
+                </button>
               </div>
             )}
           </div>
@@ -6362,6 +6949,47 @@ export const WatchLearnSection: React.FC = () => {
               </div>
 
               <div className="flex items-center gap-1">
+                {activeVideo && (
+                  <>
+                    <button
+                      type="button"
+                      data-active={prefs.subtitleOverlayOnVideo ? 'true' : 'false'}
+                      onClick={() =>
+                        updatePrefs({
+                          subtitleOverlayOnVideo: !prefs.subtitleOverlayOnVideo,
+                        })
+                      }
+                      className="db-filter-btn"
+                      title="Tampilkan subtitle di atas video"
+                    >
+                      <Subtitles className="w-3.5 h-3.5" strokeWidth={1.5} />
+                      <span>Overlay</span>
+                    </button>
+                    <button
+                      type="button"
+                      data-active={prefs.subtitleMaskEnabled ? 'true' : 'false'}
+                      onClick={() =>
+                        updatePrefs({
+                          subtitleMaskEnabled: !prefs.subtitleMaskEnabled,
+                        })
+                      }
+                      className="db-filter-btn"
+                      title="Tutup subtitle bawaan video (hardsub)"
+                    >
+                      <Layers className="w-3.5 h-3.5" strokeWidth={1.5} />
+                      <span>Masker</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void togglePhiliaFullscreen()}
+                      className="db-filter-btn"
+                      title="Fullscreen interaktif dengan subtitle & kamus"
+                    >
+                      <Maximize2 className="w-3.5 h-3.5" strokeWidth={1.5} />
+                      <span>Fullscreen</span>
+                    </button>
+                  </>
+                )}
                 <button
                   type="button"
                   data-active={cleanMode ? 'true' : 'false'}
@@ -7974,20 +8602,17 @@ export const WatchLearnSection: React.FC = () => {
           >
             Jelaskan
           </button>,
-          document.body
+          (isPhiliaFullscreen && playerStageRef.current) || document.body
         )}
 
-      {/* Existing Yomitan Dictionary Popup rendered via Portal above navbar */}
+      {/* Existing Yomitan Dictionary Popup rendered via Portal above navbar / inside Fullscreen */}
       {activeLookup &&
         createPortal(
           <>
             <div
               className="fixed inset-0 z-[255] bg-transparent"
               aria-hidden="true"
-              onClick={() => {
-                setActiveLookup(null);
-                setSelectedTokenKey(null);
-              }}
+              onClick={closeActiveLookup}
             />
             <ReaderDictPopup
               lookup={activeLookup}
@@ -8032,35 +8657,34 @@ export const WatchLearnSection: React.FC = () => {
                 setDictSettingsTab('anki');
                 setDictSettingsOpen(true);
               }}
-              onClose={() => {
-                setActiveLookup(null);
-                setSelectedTokenKey(null);
-              }}
+              onClose={closeActiveLookup}
             />
           </>,
-          document.body
+          (isPhiliaFullscreen && playerStageRef.current) || document.body
         )}
 
-      {/* Minimal Subtitle Typography Popover (Aa) */}
+      {/* Unified Subtitle Typography, Appearance, Mask & Offset Popover (Aa) */}
       {subTypoOpen &&
         createPortal(
           <div
             ref={subTypoPopoverRef}
             role="dialog"
-            aria-label="Tipografi subtitle"
+            aria-label="Tipografi & pengaturan subtitle"
             data-app-surface="dashboard-portal"
             data-subtitle-typo-popover="true"
             style={{
-              top: subTypoPos.top,
-              left: subTypoPos.left,
+              top: isPhiliaFullscreen ? 'auto' : subTypoPos.top,
+              bottom: isPhiliaFullscreen ? 68 : 'auto',
+              left: isPhiliaFullscreen ? '50%' : subTypoPos.left,
+              transform: isPhiliaFullscreen ? 'translateX(-50%)' : undefined,
               backgroundColor: 'var(--bg-surface, var(--db-surface, #1e1f20))',
               borderColor: 'var(--border-subtle, var(--db-border, #333537))',
               color: 'var(--text-primary, var(--db-ink, #e3e3e3))',
             }}
-            className="fixed z-[265] w-[268px] max-w-[calc(100vw-24px)] rounded-2xl border shadow-xl p-4 space-y-4 animate-scale-in"
+            className="fixed z-[265] w-[296px] max-w-[calc(100vw-24px)] max-h-[72vh] overflow-y-auto scrollbar-thin rounded-2xl border shadow-xl p-4 space-y-3.5 animate-scale-in"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[13px] font-medium">Teks</span>
+              <span className="text-[13px] font-medium">Tampilan &amp; Subtitle</span>
               {isSubtitleTypoModified && (
                 <button
                   type="button"
@@ -8069,6 +8693,9 @@ export const WatchLearnSection: React.FC = () => {
                       subtitleFont: DEFAULT_WATCH_PREFS.subtitleFont,
                       subtitleFontSize: DEFAULT_WATCH_PREFS.subtitleFontSize,
                       subtitleLetterSpacing: DEFAULT_WATCH_PREFS.subtitleLetterSpacing,
+                      subtitleOverlayBackground: true,
+                      subtitleShadow: 'soft',
+                      subtitleOutlineWidth: 0,
                       largeText: false,
                     })
                   }
@@ -8080,7 +8707,7 @@ export const WatchLearnSection: React.FC = () => {
               )}
             </div>
 
-            <div className="space-y-2">
+            <div className="space-y-1.5">
               <span
                 className="block text-xs"
                 style={{ color: 'var(--text-muted, var(--db-ink-muted, #8e918f))' }}
@@ -8116,7 +8743,7 @@ export const WatchLearnSection: React.FC = () => {
               </div>
             </div>
 
-            <div className="space-y-2">
+            <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2 text-xs">
                 <span style={{ color: 'var(--text-muted, var(--db-ink-muted, #8e918f))' }}>
                   Ukuran
@@ -8173,7 +8800,7 @@ export const WatchLearnSection: React.FC = () => {
               </div>
             </div>
 
-            <div className="space-y-2">
+            <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2 text-xs">
                 <span style={{ color: 'var(--text-muted, var(--db-ink-muted, #8e918f))' }}>
                   Jarak huruf
@@ -8200,8 +8827,151 @@ export const WatchLearnSection: React.FC = () => {
                 className="w-full db-range cursor-pointer"
               />
             </div>
+
+            <div className="space-y-1.5">
+              <span
+                className="block text-xs"
+                style={{ color: 'var(--text-muted, var(--db-ink-muted, #8e918f))' }}
+              >
+                Bayangan
+              </span>
+              <div className="grid grid-cols-3 gap-1.5">
+                {(
+                  [
+                    ['none', 'Mati'],
+                    ['soft', 'Tipis'],
+                    ['strong', 'Tebal'],
+                  ] as Array<[WatchSubtitleShadowId, string]>
+                ).map(([id, label]) => {
+                  const active = prefs.subtitleShadow === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => updatePrefs({ subtitleShadow: id })}
+                      style={{
+                        backgroundColor: active
+                          ? 'var(--accent-soft, rgba(168, 199, 250, 0.12))'
+                          : 'transparent',
+                        color: active
+                          ? 'var(--accent, #a8c7fa)'
+                          : 'var(--text-primary, var(--db-ink, #e3e3e3))',
+                        borderColor: active
+                          ? 'transparent'
+                          : 'var(--border-subtle, var(--db-border, #333537))',
+                      }}
+                      className="h-7 rounded-full border text-xs font-medium transition cursor-pointer"
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span style={{ color: 'var(--text-muted, var(--db-ink-muted, #8e918f))' }}>
+                  Outline
+                </span>
+                <span className="tabular-nums font-medium">{prefs.subtitleOutlineWidth}px</span>
+              </div>
+              <input
+                type="range"
+                aria-label="Outline subtitle"
+                min={0}
+                max={4}
+                step={0.5}
+                value={prefs.subtitleOutlineWidth}
+                onChange={(e) =>
+                  updatePrefs({ subtitleOutlineWidth: Number(e.target.value) })
+                }
+                className="w-full db-range cursor-pointer"
+              />
+            </div>
+
+            <div
+              className="pt-2.5 space-y-2 border-t text-xs"
+              style={{ borderColor: 'var(--border-subtle, var(--db-border, #333537))' }}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span style={{ color: 'var(--text-muted, var(--db-ink-muted, #8e918f))' }}>
+                  Offset waktu
+                </span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => updateSubOffset(subtitleOffsetSec - 0.1)}
+                    className="px-2 py-0.5 rounded-md border border-[#333537] text-[11px] tabular-nums cursor-pointer"
+                  >
+                    −0.1
+                  </button>
+                  <span className="min-w-[38px] text-center tabular-nums font-medium">
+                    {subtitleOffsetSec >= 0 ? '+' : ''}
+                    {subtitleOffsetSec.toFixed(1)}s
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => updateSubOffset(subtitleOffsetSec + 0.1)}
+                    className="px-2 py-0.5 rounded-md border border-[#333537] text-[11px] tabular-nums cursor-pointer"
+                  >
+                    +0.1
+                  </button>
+                </div>
+              </div>
+
+              {(
+                [
+                  ['subtitleOverlayOnVideo', 'Overlay di video'],
+                  ['subtitleOverlayBackground', 'Latar subtitle'],
+                  ['hideSubtitle', 'Sembunyikan subtitle'],
+                  ['pauseOnWordClick', 'Jeda saat lookup'],
+                  ['autoResumeAfterLookup', 'Lanjutkan otomatis'],
+                ] as Array<[keyof WatchLearnPrefs, string]>
+              ).map(([key, label]) => (
+                <label
+                  key={key}
+                  className="flex items-center justify-between gap-2 cursor-pointer"
+                >
+                  <span>{label}</span>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(prefs[key])}
+                    onChange={(e) =>
+                      updatePrefs({ [key]: e.target.checked } as Partial<WatchLearnPrefs>)
+                    }
+                    className="accent-[#a8c7fa] w-3.5 h-3.5 cursor-pointer"
+                  />
+                </label>
+              ))}
+
+              <div className="flex items-center justify-between gap-2">
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={prefs.subtitleMaskEnabled}
+                    onChange={(e) =>
+                      updatePrefs({ subtitleMaskEnabled: e.target.checked })
+                    }
+                    className="accent-[#a8c7fa] w-3.5 h-3.5 cursor-pointer"
+                  />
+                  <span>Masker subtitle</span>
+                </label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMaskEditing((v) => !v);
+                    setSubTypoOpen(false);
+                  }}
+                  style={{ color: 'var(--accent, #a8c7fa)' }}
+                  className="text-[11px] font-medium hover:underline cursor-pointer"
+                >
+                  {maskEditing ? 'Selesai' : 'Atur area'}
+                </button>
+              </div>
+            </div>
           </div>,
-          document.body
+          (isPhiliaFullscreen && playerStageRef.current) || document.body
         )}
     </div>
   );
