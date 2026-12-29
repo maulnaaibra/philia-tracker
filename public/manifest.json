@@ -4,6 +4,7 @@
   "description": "Catat, ukur, dan analisis progres immersion bahasamu di PC & HP.",
   "start_url": "./",
   "display": "standalone",
+  "orientation": "any",
   "background_color": "#131314",
   "theme_color": "#131314",
   "icons": [

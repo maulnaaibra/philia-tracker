@@ -1372,7 +1372,34 @@ html[data-theme="light"] [data-app-surface="dashboard"] .card-pro-interactive {
   font-weight: 500;
 }
 
-/* Hide mobile bottom nav while CSS pseudo-fullscreen is active (iOS Safari/PWA) */
-html[data-philia-pseudo-fs="true"] [data-mobile-bottom-nav="true"] {
+/* Hide mobile bottom nav, top header, floating audio tab, and strip ancestor containing-blocks during fullscreen video */
+html[data-philia-pseudo-fs="true"] [data-mobile-bottom-nav="true"],
+html.philia-video-fullscreen .db-header,
+html.philia-video-fullscreen [data-mobile-bottom-nav="true"],
+html.philia-video-fullscreen [data-floating-audio-control="true"],
+html.philia-video-fullscreen [data-floating-audio-restore="true"] {
   display: none !important;
+}
+
+html.philia-video-fullscreen,
+body.philia-video-fullscreen {
+  overflow: hidden !important;
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100dvh !important;
+  overscroll-behavior: none !important;
+}
+
+html.philia-video-fullscreen [data-app-surface="dashboard"],
+html.philia-video-fullscreen [data-app-surface="dashboard"] .animate-tab-in,
+html.philia-video-fullscreen [data-app-surface="dashboard"] main,
+html.philia-video-fullscreen [data-philia-watch-root="true"] {
+  transform: none !important;
+  animation: none !important;
+  filter: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  perspective: none !important;
+  contain: none !important;
 }

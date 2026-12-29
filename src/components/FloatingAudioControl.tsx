@@ -592,6 +592,7 @@ function FloatingAudioControlInner() {
         <button
           ref={restoreTabRef}
           type="button"
+          data-floating-audio-restore="true"
           onPointerDown={handleRestorePointerDown}
           onPointerMove={handleRestorePointerMove}
           onPointerUp={handleRestorePointerEnd}

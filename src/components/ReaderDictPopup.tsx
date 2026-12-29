@@ -143,6 +143,7 @@ interface ReaderDictPopupProps {
   onClose: () => void;
   ankiConfig?: AnkiMiningConfig;
   onOpenAnkiSettings?: () => void;
+  viewportBounds?: { width: number; height: number };
 }
 
 const STATUS_ACTIONS: Array<{
@@ -659,6 +660,7 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
   onClose,
   ankiConfig,
   onOpenAnkiSettings,
+  viewportBounds,
 }) => {
   const instanceId = useId();
   const [isActiveSingleton, setIsActiveSingleton] = useState(true);
@@ -1154,8 +1156,12 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
     onSpeakWord(wordText);
   };
 
-  const vw = typeof window !== 'undefined' ? window.innerWidth : 1024;
-  const vh = typeof window !== 'undefined' ? window.innerHeight : 768;
+  const vw =
+    viewportBounds?.width ??
+    (typeof window !== 'undefined' ? window.innerWidth : 1024);
+  const vh =
+    viewportBounds?.height ??
+    (typeof window !== 'undefined' ? window.innerHeight : 768);
   const isMobile = vw < 640;
   const EDGE = isMobile ? 8 : 16;
   const {

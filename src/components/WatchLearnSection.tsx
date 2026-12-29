@@ -25,6 +25,7 @@ import {
   Pause,
   Play,
   RotateCcw,
+  RotateCw,
   Search,
   Send,
   Settings,
@@ -1036,7 +1037,19 @@ export const WatchLearnSection: React.FC = () => {
   } | null>(null);
   const [isPhiliaFullscreen, setIsPhiliaFullscreen] = useState(false);
   const [isPseudoFullscreen, setIsPseudoFullscreen] = useState(false);
+  const [isRotatedLandscape, setIsRotatedLandscape] = useState(false);
+  const [viewportDims, setViewportDims] = useState<{ w: number; h: number }>(() =>
+    typeof window !== 'undefined'
+      ? { w: window.innerWidth, h: window.innerHeight }
+      : { w: 1280, h: 720 }
+  );
   const isAnyFullscreen = isPhiliaFullscreen || isPseudoFullscreen;
+  const isMobileViewport = Math.min(viewportDims.w, viewportDims.h) < 768;
+  const isViewportPortrait = viewportDims.h > viewportDims.w;
+  const isRotatedLandscapeActive =
+    isPseudoFullscreen && isRotatedLandscape && isViewportPortrait;
+  const isLandscapeLayout =
+    isAnyFullscreen && (!isViewportPortrait || isRotatedLandscapeActive);
   const localThumbCapturedRef = useRef<{ url: string; stage: 0 | 1 | 2 }>({
     url: '',
     stage: 0,
@@ -1357,13 +1370,47 @@ export const WatchLearnSection: React.FC = () => {
     [localVideoName]
   );
 
+  const tryLockLandscape = async () => {
+    try {
+      const ori = (
+        screen as unknown as {
+          orientation?: { lock?: (mode: string) => Promise<void> };
+        }
+      ).orientation;
+      if (ori && typeof ori.lock === 'function') {
+        await ori.lock('landscape');
+      }
+    } catch {
+      // iOS Safari / desktop reject orientation lock silently
+    }
+  };
+
+  const tryUnlockOrientation = () => {
+    try {
+      const ori = (
+        screen as unknown as {
+          orientation?: { unlock?: () => void };
+        }
+      ).orientation;
+      if (ori && typeof ori.unlock === 'function') {
+        ori.unlock();
+      }
+    } catch {
+      // ignore unsupported unlock
+    }
+  };
+
   const togglePhiliaFullscreen = useCallback(async () => {
     const el = playerStageRef.current;
     if (!el || typeof document === 'undefined') return;
     if (isPseudoFullscreen) {
       setIsPseudoFullscreen(false);
+      setIsRotatedLandscape(false);
+      tryUnlockOrientation();
       return;
     }
+    const mobileNow = Math.min(window.innerWidth, window.innerHeight) < 768;
+    const portraitNow = window.innerHeight > window.innerWidth;
     try {
       const docWithWebkit = document as unknown as {
         webkitExitFullscreen?: () => Promise<void> | void;
@@ -1372,6 +1419,8 @@ export const WatchLearnSection: React.FC = () => {
         webkitRequestFullscreen?: () => Promise<void> | void;
       };
       if (getDocFullscreenEl()) {
+        setIsRotatedLandscape(false);
+        tryUnlockOrientation();
         if (typeof document.exitFullscreen === 'function') {
           await document.exitFullscreen();
         } else {
@@ -1379,31 +1428,61 @@ export const WatchLearnSection: React.FC = () => {
         }
       } else if (typeof el.requestFullscreen === 'function') {
         await el.requestFullscreen();
+        if (mobileNow) void tryLockLandscape();
       } else if (typeof elWithWebkit.webkitRequestFullscreen === 'function') {
         await elWithWebkit.webkitRequestFullscreen();
+        if (mobileNow) void tryLockLandscape();
       } else {
         // iOS Safari / PWA fallback: CSS pseudo-fullscreen without error toast
         setIsPseudoFullscreen(true);
+        if (mobileNow && portraitNow) setIsRotatedLandscape(true);
       }
     } catch {
       // Native fullscreen rejected or unsupported (iOS Safari/PWA) -> pseudo-fullscreen
       setIsPseudoFullscreen(true);
+      if (mobileNow && portraitNow) setIsRotatedLandscape(true);
     }
   }, [isPseudoFullscreen]);
 
+  // Keep viewport dimensions synced & auto-disable CSS 90° rotation when phone physically turns landscape
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onResize = () => {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      setViewportDims({ w, h });
+      if (w > h) {
+        setIsRotatedLandscape(false);
+      }
+    };
+    window.addEventListener('resize', onResize, { passive: true });
+    window.addEventListener('orientationchange', onResize, { passive: true });
+    return () => {
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('orientationchange', onResize);
+    };
+  }, []);
+
   useEffect(() => {
     if (!isPseudoFullscreen || typeof document === 'undefined') return;
+    const savedScrollY = window.scrollY;
     const prevHtmlOverflow = document.documentElement.style.overflow;
     const prevBodyOverflow = document.body.style.overflow;
+    document.documentElement.classList.add('philia-video-fullscreen');
+    document.body.classList.add('philia-video-fullscreen');
+    document.documentElement.setAttribute('data-philia-pseudo-fs', 'true');
     document.documentElement.style.overflow = 'hidden';
     document.body.style.overflow = 'hidden';
-    document.documentElement.setAttribute('data-philia-pseudo-fs', 'true');
     setPortalContainer(playerStageRef.current || document.body);
     setFsControlsVisible(true);
     return () => {
+      document.documentElement.classList.remove('philia-video-fullscreen');
+      document.body.classList.remove('philia-video-fullscreen');
+      document.documentElement.removeAttribute('data-philia-pseudo-fs');
       document.documentElement.style.overflow = prevHtmlOverflow;
       document.body.style.overflow = prevBodyOverflow;
-      document.documentElement.removeAttribute('data-philia-pseudo-fs');
+      tryUnlockOrientation();
+      window.scrollTo(0, savedScrollY);
       const fsEl = getDocFullscreenEl();
       setPortalContainer(fsEl instanceof HTMLElement ? fsEl : document.body);
     };
@@ -1415,6 +1494,10 @@ export const WatchLearnSection: React.FC = () => {
       const active =
         Boolean(playerStageRef.current) && fsEl === playerStageRef.current;
       setIsPhiliaFullscreen(active);
+      if (!active) {
+        tryUnlockOrientation();
+        setIsRotatedLandscape(false);
+      }
       setPortalContainer(fsEl instanceof HTMLElement ? fsEl : document.body);
       setFsControlsVisible(true);
     };
@@ -4854,17 +4937,26 @@ export const WatchLearnSection: React.FC = () => {
         ]) || undefined;
       const sourceTitle = activeVideo?.title?.trim() || undefined;
 
+      const anchorRect = isRotatedLandscapeActive
+        ? {
+            top: viewportDims.w - rect.right,
+            left: rect.top,
+            bottom: viewportDims.w - rect.left,
+            width: rect.height,
+          }
+        : {
+            top: rect.top,
+            left: rect.left,
+            bottom: rect.bottom,
+            width: rect.width,
+          };
+
       setActiveLookup({
         result:
           contextSentence && contextSentence.includes(tok.surface)
             ? { ...dictResult, matchedText: tok.surface }
             : dictResult,
-        anchorRect: {
-          top: rect.top,
-          left: rect.left,
-          bottom: rect.bottom,
-          width: rect.width,
-        },
+        anchorRect,
         selectedStatus: existingStatus,
         lookupKey: `${domKey}:${key}`,
         contextSentence,
@@ -4882,6 +4974,8 @@ export const WatchLearnSection: React.FC = () => {
       activeCue,
       activeVideo?.title,
       captureActiveVideoPictureSrc,
+      isRotatedLandscapeActive,
+      viewportDims.w,
     ]
   );
 
@@ -4975,17 +5069,26 @@ export const WatchLearnSection: React.FC = () => {
         undefined;
       const sourceTitle = activeVideo?.title?.trim() || undefined;
 
+      const anchorRect = isRotatedLandscapeActive
+        ? {
+            top: viewportDims.w - rect.right,
+            left: rect.top,
+            bottom: viewportDims.w - rect.left,
+            width: rect.height,
+          }
+        : {
+            top: rect.top,
+            left: rect.left,
+            bottom: rect.bottom,
+            width: rect.width,
+          };
+
       setActiveLookup({
         result:
           contextSentence && contextSentence.includes(cleanWord)
             ? { ...dictResult, matchedText: cleanWord }
             : dictResult,
-        anchorRect: {
-          top: rect.top,
-          left: rect.left,
-          bottom: rect.bottom,
-          width: rect.width,
-        },
+        anchorRect,
         selectedStatus: existingStatus,
         lookupKey: `${domKey}:${cleanWord.toLowerCase()}`,
         contextSentence,
@@ -5003,6 +5106,8 @@ export const WatchLearnSection: React.FC = () => {
       activeCue,
       activeVideo?.title,
       captureActiveVideoPictureSrc,
+      isRotatedLandscapeActive,
+      viewportDims.w,
     ]
   );
 
@@ -5603,7 +5708,7 @@ export const WatchLearnSection: React.FC = () => {
   }, [browseMode, activeVideo?.videoId, localVideoUrl, scrollResetNonce, scrollWatchPageToTop]);
 
   return (
-    <div ref={watchRootRef} className="space-y-4">
+    <div ref={watchRootRef} data-philia-watch-root="true" className="space-y-4">
       {/* Clean Flat Studio Top Bar */}
       <div
         className={`pb-4 flex flex-col gap-3 ${
@@ -6342,15 +6447,46 @@ export const WatchLearnSection: React.FC = () => {
         >
           <div
             ref={playerStageRef}
+            data-philia-watch-stage="true"
             onMouseMove={() => {
               if (isAnyFullscreen) bumpFsControls();
             }}
             onTouchStart={() => {
               if (isAnyFullscreen) bumpFsControls();
             }}
+            style={
+              isRotatedLandscapeActive
+                ? {
+                    position: 'fixed',
+                    top: '50%',
+                    left: '50%',
+                    width: '100dvh',
+                    height: '100dvw',
+                    transform: 'translate(-50%, -50%) rotate(90deg)',
+                    transformOrigin: 'center center',
+                    zIndex: 99999,
+                    backgroundColor: '#000',
+                    borderRadius: 0,
+                    margin: 0,
+                    padding: 0,
+                  }
+                : isPseudoFullscreen
+                  ? {
+                      position: 'fixed',
+                      inset: 0,
+                      width: '100dvw',
+                      height: '100dvh',
+                      zIndex: 99999,
+                      backgroundColor: '#000',
+                      borderRadius: 0,
+                      margin: 0,
+                      padding: 0,
+                    }
+                  : undefined
+            }
             className={
               isPseudoFullscreen
-                ? 'fixed inset-0 z-[9999] w-screen h-[100dvh] bg-black flex items-center justify-center overflow-hidden'
+                ? 'flex items-center justify-center overflow-hidden bg-black'
                 : isPhiliaFullscreen
                   ? 'relative w-screen h-screen bg-black flex items-center justify-center overflow-hidden'
                   : 'relative rounded-2xl overflow-hidden border border-slate-200 dark:border-[var(--border-subtle,#333537)] bg-[var(--bg-page,#131314)] shadow-sm'
@@ -6359,11 +6495,13 @@ export const WatchLearnSection: React.FC = () => {
             {localVideoUrl ? (
               <div
                 className={
-                  isAnyFullscreen
+                  isLandscapeLayout
                     ? 'relative w-full h-full bg-black'
-                    : `relative aspect-video w-full mx-auto bg-black ${
-                        cleanMode && !aiExplainOpenCueId ? 'max-h-[62vh]' : 'max-h-[52vh]'
-                      }`
+                    : isAnyFullscreen
+                      ? 'relative aspect-video w-full bg-black'
+                      : `relative aspect-video w-full mx-auto bg-black ${
+                          cleanMode && !aiExplainOpenCueId ? 'max-h-[62vh]' : 'max-h-[52vh]'
+                        }`
                 }
               >
                 <video
@@ -6399,9 +6537,11 @@ export const WatchLearnSection: React.FC = () => {
             ) : isEmbeddableYouTube && activeVideo ? (
               <div
                 className={
-                  isAnyFullscreen
+                  isLandscapeLayout
                     ? 'relative z-0 w-full h-full bg-black overflow-hidden'
-                    : 'relative z-0 aspect-video w-full max-h-[52vh] mx-auto bg-[var(--bg-page,#131314)] overflow-hidden'
+                    : isAnyFullscreen
+                      ? 'relative z-0 aspect-video w-full bg-black overflow-hidden'
+                      : 'relative z-0 aspect-video w-full max-h-[52vh] mx-auto bg-[var(--bg-page,#131314)] overflow-hidden'
                 }
               >
                 <div
@@ -6747,14 +6887,37 @@ export const WatchLearnSection: React.FC = () => {
             {(prefs.subtitleOverlayOnVideo || isAnyFullscreen) &&
               !prefs.hideSubtitle &&
               activeVideo &&
-              activeCue && (
+              activeCue && (() => {
+                const effH = isRotatedLandscapeActive ? viewportDims.w : viewportDims.h;
+                const overlayJpFontSize =
+                  isAnyFullscreen && isMobileViewport
+                    ? isLandscapeLayout
+                      ? Math.round(Math.min(26, Math.max(16, Math.min(prefs.subtitleFontSize, effH * 0.068))))
+                      : Math.round(Math.min(22, Math.max(14, Math.min(prefs.subtitleFontSize, viewportDims.w * 0.042))))
+                    : isAnyFullscreen
+                      ? Math.round(prefs.subtitleFontSize * 1.2)
+                      : prefs.subtitleFontSize;
+                const overlayTrFontSize =
+                  isAnyFullscreen && isMobileViewport
+                    ? Math.round(Math.min(15, Math.max(12, overlayJpFontSize * 0.62)))
+                    : translationFontSizePx;
+                const overlayBottom =
+                  isAnyFullscreen && isMobileViewport
+                    ? `calc(${Math.max(56, prefs.subtitleBottomOffsetPx)}px + ${
+                        isRotatedLandscapeActive ? '0px' : 'env(safe-area-inset-bottom, 0px)'
+                      })`
+                    : `${
+                        isAnyFullscreen
+                          ? prefs.subtitleBottomOffsetPx
+                          : Math.max(24, prefs.subtitleBottomOffsetPx - 20)
+                      }px`;
+
+                return (
                 <div
                   style={{
-                    bottom: `${
-                      isAnyFullscreen
-                        ? prefs.subtitleBottomOffsetPx
-                        : Math.max(24, prefs.subtitleBottomOffsetPx - 20)
-                    }px`,
+                    bottom: overlayBottom,
+                    maxHeight: isAnyFullscreen && isMobileViewport ? '30%' : undefined,
+                    overflow: isAnyFullscreen && isMobileViewport ? 'hidden' : undefined,
                   }}
                   className="pointer-events-none absolute inset-x-0 z-20 flex flex-col items-center px-3 sm:px-6 transition-[bottom] duration-150"
                 >
@@ -6763,13 +6926,9 @@ export const WatchLearnSection: React.FC = () => {
                       data-watch-selectable="true"
                       style={{
                         fontFamily: activeSubtitleFontFamily,
-                        fontSize: `${
-                          isAnyFullscreen
-                            ? Math.round(prefs.subtitleFontSize * 1.2)
-                            : prefs.subtitleFontSize
-                        }px`,
+                        fontSize: `${overlayJpFontSize}px`,
                         letterSpacing: `${prefs.subtitleLetterSpacing}em`,
-                        lineHeight: prefs.showFurigana ? 1.95 : 1.5,
+                        lineHeight: prefs.showFurigana ? 1.85 : 1.45,
                         textShadow: activeSubtitleShadowCss,
                         WebkitTextStroke:
                           prefs.subtitleOutlineWidth > 0
@@ -6780,7 +6939,7 @@ export const WatchLearnSection: React.FC = () => {
                           ? 'rgba(19, 19, 20, 0.78)'
                           : 'transparent',
                       }}
-                      className="inline-block max-w-full rounded-lg px-3.5 py-1.5 text-center font-medium text-[#f5f5f5] select-text whitespace-normal break-words"
+                      className="inline-block max-w-full rounded-lg px-3 py-1.5 text-center font-medium text-[#f5f5f5] select-text whitespace-normal break-words"
                     >
                       {renderTokens(activeCue, 'caption')}
                     </div>
@@ -6788,21 +6947,22 @@ export const WatchLearnSection: React.FC = () => {
                   {prefs.showTranslation && activeCue.translation && (
                     <div
                       style={{
-                        fontSize: `${translationFontSizePx}px`,
-                        lineHeight: 1.45,
+                        fontSize: `${overlayTrFontSize}px`,
+                        lineHeight: 1.4,
                         color: '#c4c7c5',
                         textShadow: activeSubtitleShadowCss,
                         backgroundColor: prefs.subtitleOverlayBackground
                           ? 'rgba(19, 19, 20, 0.68)'
                           : 'transparent',
                       }}
-                      className="pointer-events-none mt-1 max-w-[88%] rounded-md px-2.5 py-0.5 text-center"
+                      className="pointer-events-none mt-1 max-w-[88%] rounded-md px-2.5 py-0.5 text-center line-clamp-2"
                     >
                       {activeCue.translation}
                     </div>
                   )}
                 </div>
-              )}
+                );
+              })()}
 
             {/* Clear Philia Fullscreen Button (replaces disabled native YouTube fullscreen) */}
             {!isAnyFullscreen &&
@@ -6821,23 +6981,66 @@ export const WatchLearnSection: React.FC = () => {
                 </button>
               )}
 
-            {/* Top-right quick exit button for Fullscreen (always easy 1-tap exit on iOS) */}
+            {/* Top-right quick actions for Fullscreen (Putar Layar ↻ + Keluar Fullscreen, safe-area aware) */}
             {isAnyFullscreen && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  void togglePhiliaFullscreen();
+              <div
+                style={{
+                  top: isRotatedLandscapeActive
+                    ? '12px'
+                    : 'max(14px, env(safe-area-inset-top))',
+                  right: isRotatedLandscapeActive
+                    ? 'max(14px, env(safe-area-inset-bottom))'
+                    : 'max(14px, env(safe-area-inset-right))',
                 }}
-                aria-label="Keluar Fullscreen"
-                title="Keluar Fullscreen"
-                style={{ top: 'max(14px, env(safe-area-inset-top))', right: 'max(14px, env(safe-area-inset-right))' }}
-                className={`absolute z-40 w-9 h-9 rounded-full bg-black/70 hover:bg-black/90 border border-white/20 text-white flex items-center justify-center backdrop-blur-sm transition-opacity duration-200 cursor-pointer ${
+                className={`absolute z-40 flex items-center gap-2 transition-opacity duration-200 ${
                   fsControlsVisible ? 'opacity-100' : 'opacity-40'
                 }`}
               >
-                <Minimize2 className="w-4 h-4" />
-              </button>
+                {isPseudoFullscreen && isViewportPortrait && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setIsRotatedLandscape((v) => !v);
+                      bumpFsControls();
+                    }}
+                    aria-label={
+                      isRotatedLandscapeActive
+                        ? 'Kembali ke Potret'
+                        : 'Putar ke Landscape'
+                    }
+                    title={
+                      isRotatedLandscapeActive
+                        ? 'Kembali ke Potret'
+                        : 'Putar ke Landscape'
+                    }
+                    style={
+                      isRotatedLandscapeActive
+                        ? {
+                            backgroundColor: 'var(--accent-soft, rgba(168, 199, 250, 0.22))',
+                            borderColor: 'var(--accent, #a8c7fa)',
+                            color: 'var(--accent, #a8c7fa)',
+                          }
+                        : undefined
+                    }
+                    className="w-9 h-9 rounded-full bg-black/70 hover:bg-black/90 border border-white/20 text-white flex items-center justify-center backdrop-blur-sm cursor-pointer transition"
+                  >
+                    <RotateCw className="w-4 h-4" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void togglePhiliaFullscreen();
+                  }}
+                  aria-label="Keluar Fullscreen"
+                  title="Keluar Fullscreen"
+                  className="w-9 h-9 rounded-full bg-black/70 hover:bg-black/90 border border-white/20 text-white flex items-center justify-center backdrop-blur-sm cursor-pointer transition"
+                >
+                  <Minimize2 className="w-4 h-4" />
+                </button>
+              </div>
             )}
 
             {/* Floating Jelaskan AI card inside Fullscreen so it stays visible */}
@@ -6894,11 +7097,15 @@ export const WatchLearnSection: React.FC = () => {
               <div
                 onClick={(e) => e.stopPropagation()}
                 style={{
+                  bottom: isRotatedLandscapeActive
+                    ? '10px'
+                    : 'max(12px, env(safe-area-inset-bottom))',
+                  maxWidth: 'calc(100% - 24px)',
                   backgroundColor: 'var(--bg-surface, #1e1f20)',
                   borderColor: 'var(--border-subtle, #333537)',
                   color: 'var(--text-primary, #e3e3e3)',
                 }}
-                className={`absolute bottom-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 shadow-2xl transition-opacity duration-200 max-w-[95vw] overflow-x-auto ${
+                className={`absolute left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 shadow-2xl transition-opacity duration-200 overflow-x-auto ${
                   fsControlsVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'
                 }`}
               >
@@ -9209,6 +9416,11 @@ export const WatchLearnSection: React.FC = () => {
                 setDictSettingsOpen(true);
               }}
               onClose={closeActiveLookup}
+              viewportBounds={
+                isRotatedLandscapeActive
+                  ? { width: viewportDims.h, height: viewportDims.w }
+                  : undefined
+              }
             />
           </>,
           portalContainer || document.body
