@@ -112,9 +112,9 @@ function RangeSetting({
 }) {
   return (
     <label className="block space-y-1">
-      <span className="flex items-center justify-between gap-2 text-[11px] font-bold">
-        <span>{label}</span>
-        <span className="font-mono text-[10.5px] px-1.5 py-0.5 rounded bg-current/10">
+      <span className="flex items-center justify-between gap-2 text-xs">
+        <span className="font-medium">{label}</span>
+        <span className={`tabular-nums text-[11px] ${mutedTextClass}`}>
           {value}
           {suffix}
         </span>
@@ -126,10 +126,11 @@ function RangeSetting({
         step={step}
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
-        className="w-full accent-[var(--db-accent,var(--accent,#a8c7fa))] cursor-pointer"
+        style={{ accentColor: 'var(--accent, #a8c7fa)' }}
+        className="w-full cursor-pointer"
       />
       {hint && (
-        <span className={`block text-[10px] leading-snug ${mutedTextClass}`}>
+        <span className={`block text-[10.5px] leading-snug ${mutedTextClass}`}>
           {hint}
         </span>
       )}
@@ -142,14 +143,13 @@ function ToggleSetting({
   desc,
   checked,
   onChange,
-  subtleBtnClass,
   mutedTextClass,
 }: {
   label: string;
   desc?: string;
   checked: boolean;
   onChange: (next: boolean) => void;
-  subtleBtnClass: string;
+  subtleBtnClass?: string;
   mutedTextClass: string;
 }) {
   return (
@@ -158,28 +158,27 @@ function ToggleSetting({
       role="switch"
       aria-checked={checked}
       onClick={() => onChange(!checked)}
-      className={`flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border text-left transition cursor-pointer ${
-        checked
-          ? 'border-[var(--db-border,var(--border-subtle,#333537))] bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))]'
-          : subtleBtnClass
-      }`}
+      className="w-full flex items-center justify-between gap-3 py-2 text-left transition cursor-pointer"
     >
       <span className="min-w-0">
-        <span className="block text-[11px] font-bold leading-tight">{label}</span>
+        <span className="block text-xs font-medium leading-snug">{label}</span>
         {desc && (
-          <span className={`block text-[10px] leading-snug mt-0.5 ${mutedTextClass}`}>
+          <span className={`block text-[10.5px] leading-snug mt-0.5 ${mutedTextClass}`}>
             {desc}
           </span>
         )}
       </span>
       <span
-        className={`w-8 h-4 rounded-full p-0.5 transition shrink-0 ${
-          checked ? 'bg-[var(--db-accent,var(--accent,#a8c7fa))]' : 'bg-current/20'
-        }`}
+        style={{
+          backgroundColor: checked
+            ? 'var(--accent, #a8c7fa)'
+            : 'rgba(128, 128, 128, 0.28)',
+        }}
+        className="relative inline-flex items-center w-8 h-[18px] rounded-full p-0.5 transition-colors shrink-0"
       >
         <span
-          className={`block w-3 h-3 rounded-full bg-white transition ${
-            checked ? 'translate-x-4' : ''
+          className={`block w-3.5 h-3.5 rounded-full bg-white shadow-sm transition-transform ${
+            checked ? 'translate-x-3.5' : 'translate-x-0'
           }`}
         />
       </span>
@@ -834,9 +833,9 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
       </div>
 
       {/* Overall Popup Box Size Control */}
-      <div className="rounded-xl border border-current/12 bg-white/[0.03] p-3 space-y-2.5">
+      <div className="pt-3 border-t border-current/10 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[11.5px] font-extrabold">Ukuran Popup Kamus</span>
+          <span className="text-xs font-medium">Ukuran Popup Kamus</span>
           <div className="flex items-center gap-1">
             {DICT_POPUP_SIZE_PRESETS.map((preset) => {
               const isPresetActive =
@@ -854,9 +853,9 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
                       heightPx: preset.heightPx,
                     })
                   }
-                  className={`px-2 py-0.5 rounded-md border text-[10px] font-bold transition cursor-pointer ${
+                  className={`px-2 py-0.5 rounded-md border text-[10.5px] font-medium transition cursor-pointer ${
                     isPresetActive
-                      ? 'bg-[var(--db-accent,var(--accent,#a8c7fa))] text-[var(--db-accent-contrast,var(--accent-on,#062e6f))] border-[var(--db-border,var(--border-subtle,#333537))]'
+                      ? 'bg-current/[0.12] border-current/25 opacity-100'
                       : themeStyle.subtleBtn
                   }`}
                 >
@@ -880,37 +879,32 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
       </div>
 
       {/* Auto-Audio Toggle */}
-      <div className="space-y-1.5">
-        <span className={`block text-[11px] font-bold ${themeStyle.mutedText}`}>
-          Audio Otomatis
-        </span>
+      <div className="pt-2 border-t border-current/10">
         <ToggleSetting
           label="Putar Suara Otomatis"
-          desc="Otomatis putar pelafalan (kamus / TTS) saat lookup kata"
           checked={Boolean(dictPrefs.autoAudio)}
           onChange={(autoAudio) =>
             onUpdateDictPrefs({ ...dictPrefs, autoAudio })
           }
-          subtleBtnClass={themeStyle.subtleBtn}
           mutedTextClass={themeStyle.mutedText}
         />
       </div>
 
-      {/* Popup Design Settings — diadaptasi dari halaman Design Hachidori */}
-      <div className="rounded-xl border border-current/12 bg-white/[0.03] overflow-hidden">
+      {/* Popup Design Settings */}
+      <div className="pt-3 border-t border-current/10">
         <button
           type="button"
           onClick={() => setDesignOpen((v) => !v)}
           aria-expanded={designOpen}
-          className="w-full flex items-center justify-between gap-2 px-3 py-2.5 text-left cursor-pointer hover:bg-current/[0.04] transition"
+          className="w-full flex items-center justify-between gap-2 py-1 text-left cursor-pointer hover:opacity-90 transition"
         >
           <span className="inline-flex items-center gap-2 min-w-0">
-            <Palette className="w-3.5 h-3.5 text-[var(--db-accent,var(--accent,#a8c7fa))] shrink-0" />
+            <Palette className="w-3.5 h-3.5 opacity-75 shrink-0" />
             <span className="min-w-0">
-              <span className="block text-[11.5px] font-extrabold leading-tight">
+              <span className="block text-xs font-medium leading-tight">
                 Tampilan Popup
               </span>
-              <span className={`block text-[10px] leading-tight mt-0.5 ${themeStyle.mutedText}`}>
+              <span className={`block text-[10.5px] leading-tight mt-0.5 ${themeStyle.mutedText}`}>
                 {popupPrefs.widthPx}×{popupPrefs.heightPx}px ·{' '}
                 {popupPrefs.textScalePercent}% ·{' '}
                 {popupPrefs.theme === 'auto'
@@ -922,14 +916,14 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
             </span>
           </span>
           <ChevronDown
-            className={`w-4 h-4 shrink-0 transition-transform ${
+            className={`w-4 h-4 opacity-70 shrink-0 transition-transform ${
               designOpen ? 'rotate-180' : ''
             }`}
           />
         </button>
 
         {designOpen && (
-          <div className="px-3 pb-3 space-y-3 border-t border-current/10 pt-3">
+          <div className="pt-3 space-y-3">
             {onToggleMobilePreview && (
               <div className="md:hidden flex justify-end">
                 <button
@@ -1092,12 +1086,9 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
             </div>
 
             {/* Content toggles */}
-            <div className="space-y-2">
-              <span className={`block text-[11px] font-bold ${themeStyle.mutedText}`}>
-                Font Kamus &amp; Romaji
-              </span>
+            <div className="pt-2 border-t border-current/10 space-y-2">
               <label className="block space-y-1">
-                <span className={`block text-[10.5px] font-bold ${themeStyle.mutedText}`}>
+                <span className={`block text-[11px] font-medium ${themeStyle.mutedText}`}>
                   Font Kamus / Popup
                 </span>
                 <select
@@ -1107,123 +1098,115 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
                       fontFamily: e.target.value as DictPopupPrefs['fontFamily'],
                     })
                   }
-                  className="w-full rounded-lg border border-current/15 bg-black/25 px-2.5 py-1.5 text-[11px] font-semibold focus:outline-none focus:border-[var(--db-border,var(--border-subtle,#333537))]"
+                  className="w-full rounded-lg border border-current/15 bg-black/20 px-2.5 py-1.5 text-xs font-medium focus:outline-none focus:border-current/35"
                 >
                   {DICT_POPUP_FONT_OPTIONS.map((opt) => (
                     <option
                       key={opt.value}
                       value={opt.value}
-                      className="bg-slate-900 text-slate-100"
+                      className="bg-zinc-900 text-zinc-100"
                     >
                       {opt.label}
                     </option>
                   ))}
                 </select>
               </label>
-              <ToggleSetting
-                label="Tampilkan Romaji"
-                desc="Tampilkan konversi romaji tepat di bawah bacaan kana (mis. sugoi)"
-                checked={Boolean(popupPrefs.showRomaji)}
-                onChange={(showRomaji) => updatePopupPrefs({ showRomaji })}
-                subtleBtnClass={themeStyle.subtleBtn}
-                mutedTextClass={themeStyle.mutedText}
-              />
-              {popupPrefs.showRomaji && (
-                <RangeSetting
-                  label="Ukuran Romaji"
-                  value={popupPrefs.romajiScalePercent ?? 100}
-                  min={70}
-                  max={150}
-                  step={5}
-                  suffix="%"
-                  onChange={(romajiScalePercent) =>
-                    updatePopupPrefs({ romajiScalePercent })
-                  }
-                  mutedTextClass={themeStyle.mutedText}
-                />
-              )}
-            </div>
-
-            <div className="space-y-1">
-              <span className={`block text-[11px] font-bold ${themeStyle.mutedText}`}>
-                Isi Popup
-              </span>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+              <div className="divide-y divide-current/[0.08]">
                 <ToggleSetting
-                  label="Ringkasan di Header"
-                  desc="Arti singkat di samping kata"
-                  checked={popupPrefs.showSummary}
-                  onChange={(showSummary) => updatePopupPrefs({ showSummary })}
-                  subtleBtnClass={themeStyle.subtleBtn}
+                  label="Tampilkan Romaji"
+                  checked={Boolean(popupPrefs.showRomaji)}
+                  onChange={(showRomaji) => updatePopupPrefs({ showRomaji })}
                   mutedTextClass={themeStyle.mutedText}
                 />
-                <ToggleSetting
-                  label="Sembunyikan Tag Grammar"
-                  desc="Tag jenis kata disembunyikan"
-                  checked={popupPrefs.hideGrammarTags}
-                  onChange={(hideGrammarTags) =>
-                    updatePopupPrefs({ hideGrammarTags })
-                  }
-                  subtleBtnClass={themeStyle.subtleBtn}
-                  mutedTextClass={themeStyle.mutedText}
-                />
-                <ToggleSetting
-                  label="Grafik Pitch Accent"
-                  desc="Diagram tinggi-rendah mora"
-                  checked={popupPrefs.showPitchGraph}
-                  onChange={(showPitchGraph) =>
-                    updatePopupPrefs({ showPitchGraph })
-                  }
-                  subtleBtnClass={themeStyle.subtleBtn}
-                  mutedTextClass={themeStyle.mutedText}
-                />
-                <ToggleSetting
-                  label="Teks Bacaan Pitch"
-                  desc="Tampilkan bacaan di pitch accent"
-                  checked={popupPrefs.showPitchText}
-                  onChange={(showPitchText) =>
-                    updatePopupPrefs({ showPitchText })
-                  }
-                  subtleBtnClass={themeStyle.subtleBtn}
-                  mutedTextClass={themeStyle.mutedText}
-                />
-                <ToggleSetting
-                  label="Angka Posisi Pitch"
-                  desc="Tampilkan angka seperti [0]"
-                  checked={popupPrefs.showPitchNumber}
-                  onChange={(showPitchNumber) =>
-                    updatePopupPrefs({ showPitchNumber })
-                  }
-                  subtleBtnClass={themeStyle.subtleBtn}
-                  mutedTextClass={themeStyle.mutedText}
-                />
-                {popupPrefs.showSummary && (
-                  <RangeSetting
-                    label="Jumlah Arti Ringkasan"
-                    value={popupPrefs.summaryCount}
-                    min={1}
-                    max={4}
-                    step={1}
-                    suffix=""
-                    onChange={(summaryCount) =>
-                      updatePopupPrefs({ summaryCount })
-                    }
-                    mutedTextClass={themeStyle.mutedText}
-                  />
+                {popupPrefs.showRomaji && (
+                  <div className="py-2">
+                    <RangeSetting
+                      label="Ukuran Romaji"
+                      value={popupPrefs.romajiScalePercent ?? 100}
+                      min={70}
+                      max={150}
+                      step={5}
+                      suffix="%"
+                      onChange={(romajiScalePercent) =>
+                        updatePopupPrefs({ romajiScalePercent })
+                      }
+                      mutedTextClass={themeStyle.mutedText}
+                    />
+                  </div>
                 )}
               </div>
             </div>
 
+            <div className="pt-2 border-t border-current/10 space-y-1">
+              <span className={`block text-[11px] font-medium ${themeStyle.mutedText}`}>
+                Isi Popup
+              </span>
+              <div className="divide-y divide-current/[0.08]">
+                <ToggleSetting
+                  label="Ringkasan di Header"
+                  checked={popupPrefs.showSummary}
+                  onChange={(showSummary) => updatePopupPrefs({ showSummary })}
+                  mutedTextClass={themeStyle.mutedText}
+                />
+                {popupPrefs.showSummary && (
+                  <div className="py-2">
+                    <RangeSetting
+                      label="Jumlah Arti Ringkasan"
+                      value={popupPrefs.summaryCount}
+                      min={1}
+                      max={4}
+                      step={1}
+                      suffix=""
+                      onChange={(summaryCount) =>
+                        updatePopupPrefs({ summaryCount })
+                      }
+                      mutedTextClass={themeStyle.mutedText}
+                    />
+                  </div>
+                )}
+                <ToggleSetting
+                  label="Sembunyikan Tag Grammar"
+                  checked={popupPrefs.hideGrammarTags}
+                  onChange={(hideGrammarTags) =>
+                    updatePopupPrefs({ hideGrammarTags })
+                  }
+                  mutedTextClass={themeStyle.mutedText}
+                />
+                <ToggleSetting
+                  label="Grafik Pitch Accent"
+                  checked={popupPrefs.showPitchGraph}
+                  onChange={(showPitchGraph) =>
+                    updatePopupPrefs({ showPitchGraph })
+                  }
+                  mutedTextClass={themeStyle.mutedText}
+                />
+                <ToggleSetting
+                  label="Teks Bacaan Pitch"
+                  checked={popupPrefs.showPitchText}
+                  onChange={(showPitchText) =>
+                    updatePopupPrefs({ showPitchText })
+                  }
+                  mutedTextClass={themeStyle.mutedText}
+                />
+                <ToggleSetting
+                  label="Angka Posisi Pitch"
+                  checked={popupPrefs.showPitchNumber}
+                  onChange={(showPitchNumber) =>
+                    updatePopupPrefs({ showPitchNumber })
+                  }
+                  mutedTextClass={themeStyle.mutedText}
+                />
+              </div>
+            </div>
+
             {/* Watermark pojok popup */}
-            <div className="space-y-2 rounded-xl border border-current/12 px-2.5 py-2">
+            <div className="pt-3 border-t border-current/10 space-y-2.5">
               <ToggleSetting
                 label="Watermark Gambar"
-                desc="Gambar hias di pojok kanan bawah popup"
                 checked={popupPrefs.watermarkEnabled}
                 onChange={(watermarkEnabled) =>
                   updatePopupPrefs({ watermarkEnabled })
                 }
-                subtleBtnClass={themeStyle.subtleBtn}
                 mutedTextClass={themeStyle.mutedText}
               />
               {popupPrefs.watermarkEnabled && (
@@ -1239,9 +1222,9 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
                     spellCheck={false}
                     placeholder="https://.../gambar.png"
                     aria-label="URL gambar watermark"
-                    className="w-full rounded-lg border border-current/15 bg-black/25 px-2.5 py-1.5 text-[11px] font-mono leading-relaxed focus:outline-none focus:border-[var(--db-border,var(--border-subtle,#333537))]"
+                    className="w-full rounded-lg border border-current/15 bg-black/20 px-2.5 py-1.5 text-[11px] font-mono leading-relaxed focus:outline-none focus:border-current/35"
                   />
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-2">
+                  <div className="space-y-2.5">
                     <RangeSetting
                       label="Ukuran Watermark"
                       value={popupPrefs.watermarkSizePx}
@@ -1272,7 +1255,7 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
             </div>
 
             {/* Custom CSS */}
-            <details className="rounded-xl border border-current/12 px-2.5 py-2">
+            <details className="pt-3 border-t border-current/10">
               <summary className="cursor-pointer text-[11px] font-bold select-none">
                 CSS Kustom (lanjutan)
               </summary>

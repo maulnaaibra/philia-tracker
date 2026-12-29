@@ -123,7 +123,7 @@ export const ReaderBgSlideshowPanel: React.FC<ReaderBgSlideshowPanelProps> = ({
     slides.length > 0 ? Math.min(slides.length - 1, Math.max(0, activeSlideIndex)) : 0;
 
   return (
-    <div className="space-y-3 rounded-xl border border-[var(--db-border,var(--border-subtle,#333537))] bg-sky-500/8 p-3">
+    <div className="space-y-3 pt-3 border-t border-current/10">
       <input
         ref={multiFileRef}
         type="file"

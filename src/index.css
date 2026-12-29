@@ -1856,9 +1856,8 @@ html[data-reader-open="true"] [data-dashboard-shell="true"] {
 .jp-chapter-divider {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
-  margin-block: 2rem 1.15rem;
-  opacity: 0.92;
+  gap: 0.85rem;
+  margin-block: 2rem 1.25rem;
   break-inside: avoid;
   page-break-inside: avoid;
   break-after: avoid;
@@ -1866,7 +1865,7 @@ html[data-reader-open="true"] [data-dashboard-shell="true"] {
 }
 
 .jp-chapter-section:first-child .jp-chapter-divider {
-  margin-block-start: 0.15rem;
+  margin-block-start: 0.25rem;
 }
 
 .jp-chapter-divider::before,
@@ -1874,7 +1873,7 @@ html[data-reader-open="true"] [data-dashboard-shell="true"] {
   content: '';
   flex: 1;
   block-size: 1px;
-  background: rgba(148, 163, 184, 0.28);
+  background: var(--border-subtle, color-mix(in srgb, currentColor 18%, transparent));
 }
 
 .jp-writing-vertical .jp-chapter-divider::before,
@@ -1887,28 +1886,49 @@ html[data-reader-open="true"] [data-dashboard-shell="true"] {
 .jp-chapter-badge {
   display: inline-flex;
   align-items: center;
-  gap: 0.45rem;
-  padding: 0.25rem 0.75rem;
-  border-radius: 9999px;
-  border: 1px solid rgba(56, 189, 248, 0.26);
-  background: rgba(15, 23, 42, 0.78);
-  color: rgba(186, 230, 253, 0.95);
-  font-size: 0.75rem;
-  font-weight: 600;
+  gap: 0.4rem;
+  padding: 0 0.25rem;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: color-mix(in srgb, currentColor 58%, transparent);
+  font-size: 12px;
+  font-weight: 500;
   letter-spacing: 0.02em;
   white-space: nowrap;
 }
 
+.jp-chapter-prev-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.25rem 0.65rem;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: color-mix(in srgb, currentColor 64%, transparent);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.jp-chapter-prev-btn:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: currentColor;
+}
+
 .jp-clean-mode .jp-chapter-divider {
   margin-block: 1.5rem 0.9rem;
-  opacity: 0.55;
+  opacity: 0.6;
 }
 
 .jp-clean-mode .jp-chapter-badge {
-  border-color: rgba(148, 163, 184, 0.2);
+  border: none;
   background: transparent;
   color: inherit;
-  opacity: 0.75;
+  opacity: 0.65;
 }
 
 /* Horizontal CSS multi-column Page mode: outer frame owns padding so viewport stays zero-pad */

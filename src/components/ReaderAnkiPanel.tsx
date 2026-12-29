@@ -1,7 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  AlertCircle,
-  CheckCircle2,
   ChevronDown,
   Copy,
   Loader2,
@@ -16,12 +14,10 @@ import {
   DEFAULT_ANKI_CONNECT_URL,
   autoMapAnkiFields,
   deckNames,
-  getLastAnkiTransport,
   modelFieldNames,
   modelNames,
   testAnkiStoreMediaFile,
   version as getAnkiVersion,
-  type AnkiConnectionTransport,
   type AnkiMiningConfig,
 } from '../services/ankiConnect';
 
@@ -58,14 +54,11 @@ export const ReaderAnkiPanel: React.FC<ReaderAnkiPanelProps> = ({
     config.lastConnectedVersion
       ? {
           kind: 'ok',
-          text: `Terhubung sebelumnya · AnkiConnect v${config.lastConnectedVersion}`,
+          text: `AnkiConnect v${config.lastConnectedVersion} terhubung`,
         }
       : null
   );
   const [extensionDetected, setExtensionDetected] = useState(false);
-  const [transport, setTransport] = useState<AnkiConnectionTransport | null>(
-    getLastAnkiTransport
-  );
   const [showAdvanced, setShowAdvanced] = useState(false);
 
   useEffect(() => {
@@ -164,11 +157,9 @@ export const ReaderAnkiPanel: React.FC<ReaderAnkiPanelProps> = ({
         lastConnectedVersion: ver,
       });
 
-      const nextTransport = getLastAnkiTransport();
-      setTransport(nextTransport);
       setStatusMsg({
         kind: 'ok',
-        text: `Terhubung via ${nextTransport === 'extension' ? 'Extension Bridge' : 'Direct'} · AnkiConnect v${ver} (${fetchedDecks.length} deck, ${fetchedModels.length} Note Type)`,
+        text: `AnkiConnect v${ver} terhubung`,
       });
       toast.success(`AnkiConnect v${ver} terhubung`);
     } catch (err) {
@@ -195,7 +186,6 @@ export const ReaderAnkiPanel: React.FC<ReaderAnkiPanelProps> = ({
         apiKey: config.apiKey.trim(),
       });
       if (res.ok && res.filename) {
-        setTransport(res.transport ?? getLastAnkiTransport());
         const detail = res.verified
           ? `Audio MP3 terverifikasi (${res.bytes} B)`
           : `Audio MP3 tersimpan (${res.bytes} B)`;
@@ -298,9 +288,9 @@ export const ReaderAnkiPanel: React.FC<ReaderAnkiPanelProps> = ({
   return (
     <div className="space-y-4">
       {/* Enable toggle */}
-      <div className="p-3 rounded-xl border border-current/12 bg-white/[0.03] flex items-center justify-between gap-3">
+      <div className="flex items-center justify-between gap-3 py-1">
         <div className="min-w-0">
-          <div className="text-xs font-semibold">
+          <div className="text-xs font-medium">
             Integrasi AnkiConnect
           </div>
           <p className={`text-[11px] leading-snug ${themeStyle.mutedText}`}>
@@ -312,53 +302,37 @@ export const ReaderAnkiPanel: React.FC<ReaderAnkiPanelProps> = ({
           role="switch"
           aria-checked={config.enabled}
           onClick={() => update({ enabled: !config.enabled })}
-          className={`relative w-10 h-6 rounded-full border transition shrink-0 cursor-pointer ${
-            config.enabled
-              ? 'bg-white/25 border-white/30'
-              : 'bg-current/12 border-current/15'
-          }`}
+          style={{
+            backgroundColor: config.enabled
+              ? 'var(--accent, #a8c7fa)'
+              : 'rgba(128, 128, 128, 0.28)',
+          }}
+          className="relative inline-flex items-center w-9 h-5 rounded-full p-0.5 transition-colors shrink-0 cursor-pointer"
         >
           <span
-            className={`block w-4 h-4 rounded-full bg-white shadow transition-transform ${
-              config.enabled ? 'translate-x-5' : 'translate-x-0.5'
+            className={`block w-4 h-4 rounded-full bg-white shadow-sm transition-transform ${
+              config.enabled ? 'translate-x-4' : 'translate-x-0'
             }`}
           />
         </button>
       </div>
 
-      {/* Endpoint & Tes Koneksi (simple default view) */}
-      <div className="space-y-2.5">
+      {/* Endpoint & Tes Koneksi */}
+      <div className="space-y-2.5 pt-2 border-t border-current/10">
         <div className="space-y-1">
-          <div className="flex items-center justify-between gap-2">
-            <label
-              htmlFor="reader-anki-url"
-              className={`text-[11px] font-bold ${themeStyle.mutedText}`}
-            >
-              URL AnkiConnect
-            </label>
-            <span
-              className={`px-1.5 py-0.5 rounded-full text-[9.5px] font-bold border ${
-                transport === 'extension' || extensionDetected
-                  ? 'border-[var(--db-border,var(--border-subtle,#333537))] bg-emerald-500/12 text-[var(--db-accent,var(--accent,#a8c7fa))]'
-                  : 'border-current/15 bg-black/20 text-slate-400'
-              }`}
-            >
-              {transport === 'extension'
-                ? 'Extension Bridge'
-                : transport === 'direct'
-                  ? 'Direct'
-                  : extensionDetected
-                    ? 'Extension Bridge Siap'
-                    : 'Direct'}
-            </span>
-          </div>
+          <label
+            htmlFor="reader-anki-url"
+            className={`block text-[11px] font-medium ${themeStyle.mutedText}`}
+          >
+            URL AnkiConnect
+          </label>
           <input
             id="reader-anki-url"
             type="text"
             value={config.url}
             onChange={(e) => update({ url: e.target.value })}
             placeholder={DEFAULT_ANKI_CONNECT_URL}
-            className="w-full rounded-xl border border-current/15 bg-black/15 px-3 py-2 text-xs font-mono focus:outline-none focus:border-white/35"
+            className="w-full rounded-lg border border-current/15 bg-black/15 px-3 py-1.5 text-xs font-mono focus:outline-none focus:border-current/35"
           />
         </div>
 
@@ -367,7 +341,11 @@ export const ReaderAnkiPanel: React.FC<ReaderAnkiPanelProps> = ({
             type="button"
             disabled={testing}
             onClick={() => void handleTestConnection()}
-            className="flex-1 py-2 px-3 rounded-xl bg-zinc-100 hover:bg-white disabled:opacity-60 text-zinc-950 text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition"
+            style={{
+              backgroundColor: 'var(--accent, #a8c7fa)',
+              color: 'var(--accent-on, #062e6f)',
+            }}
+            className="flex-1 h-8 px-3 rounded-lg hover:brightness-105 disabled:opacity-60 text-xs font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer transition"
           >
             {testing ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -381,7 +359,7 @@ export const ReaderAnkiPanel: React.FC<ReaderAnkiPanelProps> = ({
             disabled={testingMedia}
             onClick={() => void handleTestMedia()}
             title="Uji simpan 1 file PNG dummy (70 B) lewat storeMediaFile"
-            className={`py-2 px-2.5 rounded-xl border text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer transition disabled:opacity-60 shrink-0 ${themeStyle.subtleBtn}`}
+            className="h-8 px-3 rounded-lg border border-current/15 hover:bg-current/[0.06] text-xs font-medium inline-flex items-center justify-center gap-1 cursor-pointer transition disabled:opacity-60 shrink-0"
           >
             {testingMedia ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -392,24 +370,20 @@ export const ReaderAnkiPanel: React.FC<ReaderAnkiPanelProps> = ({
         </div>
 
         {statusMsg && (
-          <div
-            className={`p-2.5 rounded-xl border text-[11px] leading-snug flex items-start gap-2 ${
-              statusMsg.kind === 'ok'
-                ? 'border-[var(--db-border,var(--border-subtle,#333537))] bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] text-[var(--db-accent,var(--accent,#a8c7fa))]'
-                : 'border-red-400/35 bg-red-500/10 text-red-300'
-            }`}
-          >
-            {statusMsg.kind === 'ok' ? (
-              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
-            ) : (
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-            )}
-            <div className="space-y-1 min-w-0">
-              <div className="font-bold">{statusMsg.text}</div>
-              {statusMsg.hint && (
-                <div className="opacity-85 text-[10.5px]">{statusMsg.hint}</div>
-              )}
+          <div className="space-y-0.5 text-[11px] leading-snug">
+            <div className="flex items-center gap-1.5">
+              <span
+                className="w-1.5 h-1.5 rounded-full shrink-0"
+                style={{
+                  backgroundColor:
+                    statusMsg.kind === 'ok' ? 'var(--accent, #81c995)' : '#f28b82',
+                }}
+              />
+              <span className={themeStyle.mutedText}>{statusMsg.text}</span>
             </div>
+            {statusMsg.kind === 'err' && statusMsg.hint && (
+              <div className="pl-3 opacity-75 text-[10.5px]">{statusMsg.hint}</div>
+            )}
           </div>
         )}
 
@@ -497,29 +471,23 @@ export const ReaderAnkiPanel: React.FC<ReaderAnkiPanelProps> = ({
           />
         </label>
 
-        <div className="p-2.5 rounded-xl border border-current/12 bg-white/[0.03] flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <div className="text-[11px] font-bold leading-tight">
-              Izinkan kartu duplikat (Allow Duplicates)
-            </div>
-            <p className={`text-[10px] leading-snug mt-0.5 ${themeStyle.mutedText}`}>
-              Default OFF menampilkan penanda ! Ada jika kata sudah ada di deck tujuan (tetap bisa diklik untuk menambah kartu baru).
-            </p>
-          </div>
+        <div className="flex items-center justify-between gap-3 py-1.5">
+          <span className="text-xs font-medium">Izinkan duplikat</span>
           <button
             type="button"
             role="switch"
             aria-checked={config.allowDuplicate}
             onClick={() => update({ allowDuplicate: !config.allowDuplicate })}
-            className={`relative w-9 h-5 rounded-full border transition shrink-0 cursor-pointer ${
-              config.allowDuplicate
-                ? 'bg-[var(--db-accent,var(--accent,#a8c7fa))] border-[var(--db-border,var(--border-subtle,#333537))]'
-                : 'bg-current/15 border-current/20'
-            }`}
+            style={{
+              backgroundColor: config.allowDuplicate
+                ? 'var(--accent, #a8c7fa)'
+                : 'rgba(128, 128, 128, 0.28)',
+            }}
+            className="relative inline-flex items-center w-8 h-[18px] rounded-full p-0.5 transition-colors shrink-0 cursor-pointer"
           >
             <span
-              className={`block w-3.5 h-3.5 rounded-full bg-white shadow transition-transform ${
-                config.allowDuplicate ? 'translate-x-4' : 'translate-x-0.5'
+              className={`block w-3.5 h-3.5 rounded-full bg-white shadow-sm transition-transform ${
+                config.allowDuplicate ? 'translate-x-3.5' : 'translate-x-0'
               }`}
             />
           </button>
