@@ -1371,3 +1371,8 @@ html[data-theme="light"] [data-app-surface="dashboard"] .card-pro-interactive {
   color: var(--db-accent);
   font-weight: 500;
 }
+
+/* Hide mobile bottom nav while CSS pseudo-fullscreen is active (iOS Safari/PWA) */
+html[data-philia-pseudo-fs="true"] [data-mobile-bottom-nav="true"] {
+  display: none !important;
+}

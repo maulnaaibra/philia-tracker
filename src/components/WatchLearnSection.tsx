@@ -55,6 +55,7 @@ import {
   loadAppearanceSettings,
   subscribeAppearanceChanges,
 } from '../lib/appearance';
+import { saveLocalVideoThumbnail } from '../lib/mediaCovers';
 import {
   loadYouTubeIframeApi,
   YT_PLAYER_STATE,
@@ -1029,6 +1030,12 @@ export const WatchLearnSection: React.FC = () => {
     rect: WatchSubtitleMaskRect;
   } | null>(null);
   const [isPhiliaFullscreen, setIsPhiliaFullscreen] = useState(false);
+  const [isPseudoFullscreen, setIsPseudoFullscreen] = useState(false);
+  const isAnyFullscreen = isPhiliaFullscreen || isPseudoFullscreen;
+  const localThumbCapturedRef = useRef<{ url: string; stage: 0 | 1 | 2 }>({
+    url: '',
+    stage: 0,
+  });
   const [portalContainer, setPortalContainer] = useState<HTMLElement | null>(null);
   const [fsControlsVisible, setFsControlsVisible] = useState(true);
   const [maskEditing, setMaskEditing] = useState(false);
@@ -1310,9 +1317,48 @@ export const WatchLearnSection: React.FC = () => {
     );
   };
 
+  const captureLocalVideoFrame = useCallback(
+    (video: HTMLVideoElement, urlKey: string, stage: 1 | 2) => {
+      if (!urlKey) return;
+      if (
+        localThumbCapturedRef.current.url === urlKey &&
+        localThumbCapturedRef.current.stage >= stage
+      ) {
+        return;
+      }
+      if (!video.videoWidth || !video.videoHeight) return;
+      try {
+        const targetW = Math.min(320, video.videoWidth);
+        const targetH = Math.max(
+          1,
+          Math.round((video.videoHeight / video.videoWidth) * targetW)
+        );
+        const canvas = document.createElement('canvas');
+        canvas.width = targetW;
+        canvas.height = targetH;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        ctx.drawImage(video, 0, 0, targetW, targetH);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.7);
+        const label = localVideoName.trim() || activeVideoRef.current?.title || '';
+        if (label && dataUrl.startsWith('data:image/jpeg')) {
+          saveLocalVideoThumbnail(label, dataUrl);
+          localThumbCapturedRef.current = { url: urlKey, stage };
+        }
+      } catch {
+        // ignore tainted/unsupported video frame capture
+      }
+    },
+    [localVideoName]
+  );
+
   const togglePhiliaFullscreen = useCallback(async () => {
     const el = playerStageRef.current;
     if (!el || typeof document === 'undefined') return;
+    if (isPseudoFullscreen) {
+      setIsPseudoFullscreen(false);
+      return;
+    }
     try {
       const docWithWebkit = document as unknown as {
         webkitExitFullscreen?: () => Promise<void> | void;
@@ -1331,12 +1377,32 @@ export const WatchLearnSection: React.FC = () => {
       } else if (typeof elWithWebkit.webkitRequestFullscreen === 'function') {
         await elWithWebkit.webkitRequestFullscreen();
       } else {
-        toast.error('Browser tidak mendukung mode fullscreen container.');
+        // iOS Safari / PWA fallback: CSS pseudo-fullscreen without error toast
+        setIsPseudoFullscreen(true);
       }
     } catch {
-      toast.error('Browser tidak mengizinkan mode fullscreen.');
+      // Native fullscreen rejected or unsupported (iOS Safari/PWA) -> pseudo-fullscreen
+      setIsPseudoFullscreen(true);
     }
-  }, []);
+  }, [isPseudoFullscreen]);
+
+  useEffect(() => {
+    if (!isPseudoFullscreen || typeof document === 'undefined') return;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    const prevBodyOverflow = document.body.style.overflow;
+    document.documentElement.style.overflow = 'hidden';
+    document.body.style.overflow = 'hidden';
+    document.documentElement.setAttribute('data-philia-pseudo-fs', 'true');
+    setPortalContainer(playerStageRef.current || document.body);
+    setFsControlsVisible(true);
+    return () => {
+      document.documentElement.style.overflow = prevHtmlOverflow;
+      document.body.style.overflow = prevBodyOverflow;
+      document.documentElement.removeAttribute('data-philia-pseudo-fs');
+      const fsEl = getDocFullscreenEl();
+      setPortalContainer(fsEl instanceof HTMLElement ? fsEl : document.body);
+    };
+  }, [isPseudoFullscreen]);
 
   useEffect(() => {
     const onFsChange = () => {
@@ -1361,15 +1427,15 @@ export const WatchLearnSection: React.FC = () => {
       window.clearTimeout(fsHideTimerRef.current);
       fsHideTimerRef.current = null;
     }
-    if (isPhiliaFullscreen && isPlaying && !subTypoOpen && !activeLookup && !maskEditing) {
+    if (isAnyFullscreen && isPlaying && !subTypoOpen && !activeLookup && !maskEditing) {
       fsHideTimerRef.current = window.setTimeout(() => {
         setFsControlsVisible(false);
       }, 3000);
     }
-  }, [isPhiliaFullscreen, isPlaying, subTypoOpen, activeLookup, maskEditing]);
+  }, [isAnyFullscreen, isPlaying, subTypoOpen, activeLookup, maskEditing]);
 
   useEffect(() => {
-    if (!isPhiliaFullscreen || !isPlaying || subTypoOpen || activeLookup || maskEditing) {
+    if (!isAnyFullscreen || !isPlaying || subTypoOpen || activeLookup || maskEditing) {
       setFsControlsVisible(true);
       if (fsHideTimerRef.current) {
         window.clearTimeout(fsHideTimerRef.current);
@@ -1378,7 +1444,7 @@ export const WatchLearnSection: React.FC = () => {
       return;
     }
     bumpFsControls();
-  }, [isPhiliaFullscreen, isPlaying, subTypoOpen, activeLookup, maskEditing, bumpFsControls]);
+  }, [isAnyFullscreen, isPlaying, subTypoOpen, activeLookup, maskEditing, bumpFsControls]);
 
   const startMaskDrag = useCallback(
     (e: React.PointerEvent, dir: string) => {
@@ -4908,7 +4974,14 @@ export const WatchLearnSection: React.FC = () => {
   }, [prefs.autoResumeAfterLookup, resumePlayback]);
 
   useEffect(() => {
-    if (!activeLookup && !subTypoOpen && !(isPhiliaFullscreen && aiExplainOpenCueId)) return;
+    if (
+      !activeLookup &&
+      !subTypoOpen &&
+      !(isAnyFullscreen && aiExplainOpenCueId) &&
+      !isPseudoFullscreen
+    ) {
+      return;
+    }
     const onEscCapture = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       if (activeLookup) {
@@ -4919,15 +4992,26 @@ export const WatchLearnSection: React.FC = () => {
         e.preventDefault();
         e.stopPropagation();
         setSubTypoOpen(false);
-      } else if (isPhiliaFullscreen && aiExplainOpenCueId) {
+      } else if (isAnyFullscreen && aiExplainOpenCueId) {
         e.preventDefault();
         e.stopPropagation();
         setAiExplainOpenCueId(null);
+      } else if (isPseudoFullscreen) {
+        e.preventDefault();
+        e.stopPropagation();
+        setIsPseudoFullscreen(false);
       }
     };
     document.addEventListener('keydown', onEscCapture, true);
     return () => document.removeEventListener('keydown', onEscCapture, true);
-  }, [activeLookup, subTypoOpen, isPhiliaFullscreen, aiExplainOpenCueId, closeActiveLookup]);
+  }, [
+    activeLookup,
+    subTypoOpen,
+    isAnyFullscreen,
+    isPseudoFullscreen,
+    aiExplainOpenCueId,
+    closeActiveLookup,
+  ]);
 
   const handleSetVocabStatus = useCallback(
     (lemma: string, status: VocabStatus) => {
@@ -5739,7 +5823,7 @@ export const WatchLearnSection: React.FC = () => {
                         alt=""
                         className="w-full h-full object-cover"
                       />
-                      <span className="absolute bottom-0.5 right-0.5 rounded bg-black/80 px-1 py-0.5 text-[9px] font-mono text-white">
+                      <span className="absolute bottom-0.5 right-0.5 rounded bg-black/80 px-1 py-0.5 text-[9px] tabular-nums text-white">
                         {formatTimestamp(v.lastPositionSec)}
                       </span>
                     </div>
@@ -5936,7 +6020,7 @@ export const WatchLearnSection: React.FC = () => {
                   className="inline-flex items-center gap-2 rounded-xl border border-slate-200 dark:border-[var(--border-subtle,#333537)] bg-slate-100 dark:bg-[var(--bg-elevated,#282a2c)]/80 hover:border-red-500/50 px-3 py-1.5 text-xs font-semibold cursor-pointer"
                 >
                   <span className="truncate max-w-[180px]">{pl.title}</span>
-                  <span className="text-[10px] font-mono text-slate-400">
+                  <span className="text-[10px] tabular-nums text-slate-400">
                     {pl.itemCount}
                   </span>
                 </button>
@@ -6106,7 +6190,7 @@ export const WatchLearnSection: React.FC = () => {
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                       />
                       {v.durationText && (
-                        <span className="absolute bottom-2 right-2 rounded-md bg-black/85 px-1.5 py-0.5 text-[10px] font-mono font-bold text-white">
+                        <span className="absolute bottom-2 right-2 rounded-md bg-black/85 px-1.5 py-0.5 text-[10px] tabular-nums font-bold text-white">
                           {v.durationText}
                         </span>
                       )}
@@ -6203,21 +6287,23 @@ export const WatchLearnSection: React.FC = () => {
           <div
             ref={playerStageRef}
             onMouseMove={() => {
-              if (isPhiliaFullscreen) bumpFsControls();
+              if (isAnyFullscreen) bumpFsControls();
             }}
             onTouchStart={() => {
-              if (isPhiliaFullscreen) bumpFsControls();
+              if (isAnyFullscreen) bumpFsControls();
             }}
             className={
-              isPhiliaFullscreen
-                ? 'relative w-screen h-screen bg-black flex items-center justify-center overflow-hidden'
-                : 'relative rounded-2xl overflow-hidden border border-slate-200 dark:border-[var(--border-subtle,#333537)] bg-[var(--bg-page,#131314)] shadow-sm'
+              isPseudoFullscreen
+                ? 'fixed inset-0 z-[9999] w-screen h-[100dvh] bg-black flex items-center justify-center overflow-hidden'
+                : isPhiliaFullscreen
+                  ? 'relative w-screen h-screen bg-black flex items-center justify-center overflow-hidden'
+                  : 'relative rounded-2xl overflow-hidden border border-slate-200 dark:border-[var(--border-subtle,#333537)] bg-[var(--bg-page,#131314)] shadow-sm'
             }
           >
             {localVideoUrl ? (
               <div
                 className={
-                  isPhiliaFullscreen
+                  isAnyFullscreen
                     ? 'relative w-full h-full bg-black'
                     : `relative aspect-video w-full mx-auto bg-black ${
                         cleanMode && !aiExplainOpenCueId ? 'max-h-[62vh]' : 'max-h-[52vh]'
@@ -6234,9 +6320,16 @@ export const WatchLearnSection: React.FC = () => {
                       setVideoDurationSec(e.currentTarget.duration);
                     }
                   }}
-                  onTimeUpdate={(e) =>
-                    setCurrentTimeSec(e.currentTarget.currentTime)
-                  }
+                  onLoadedData={(e) => {
+                    captureLocalVideoFrame(e.currentTarget, localVideoUrl, 1);
+                  }}
+                  onTimeUpdate={(e) => {
+                    const t = e.currentTarget.currentTime;
+                    setCurrentTimeSec(t);
+                    if (t >= 2) {
+                      captureLocalVideoFrame(e.currentTarget, localVideoUrl, 2);
+                    }
+                  }}
                   onPlay={() => setIsPlaying(true)}
                   onPause={() => setIsPlaying(false)}
                   onRateChange={(e) =>
@@ -6250,7 +6343,7 @@ export const WatchLearnSection: React.FC = () => {
             ) : isEmbeddableYouTube && activeVideo ? (
               <div
                 className={
-                  isPhiliaFullscreen
+                  isAnyFullscreen
                     ? 'relative z-0 w-full h-full bg-black overflow-hidden'
                     : 'relative z-0 aspect-video w-full max-h-[52vh] mx-auto bg-[var(--bg-page,#131314)] overflow-hidden'
                 }
@@ -6576,13 +6669,13 @@ export const WatchLearnSection: React.FC = () => {
             })()}
 
             {/* Interactive Subtitle Overlay directly over the video */}
-            {(prefs.subtitleOverlayOnVideo || isPhiliaFullscreen) &&
+            {(prefs.subtitleOverlayOnVideo || isAnyFullscreen) &&
               !prefs.hideSubtitle &&
               activeVideo &&
               activeCue && (
                 <div
                   className={`pointer-events-none absolute inset-x-0 z-20 flex flex-col items-center px-3 sm:px-6 transition-[bottom] duration-200 ${
-                    isPhiliaFullscreen ? 'bottom-[64px]' : 'bottom-[48px]'
+                    isAnyFullscreen ? 'bottom-[68px]' : 'bottom-[48px]'
                   }`}
                 >
                   <div className="pointer-events-auto max-w-[92%] w-full flex justify-center">
@@ -6591,7 +6684,7 @@ export const WatchLearnSection: React.FC = () => {
                       style={{
                         fontFamily: activeSubtitleFontFamily,
                         fontSize: `${
-                          isPhiliaFullscreen
+                          isAnyFullscreen
                             ? Math.round(prefs.subtitleFontSize * 1.2)
                             : prefs.subtitleFontSize
                         }px`,
@@ -6632,7 +6725,7 @@ export const WatchLearnSection: React.FC = () => {
               )}
 
             {/* Clear Philia Fullscreen Button (replaces disabled native YouTube fullscreen) */}
-            {!isPhiliaFullscreen &&
+            {!isAnyFullscreen &&
               ((isEmbeddableYouTube && activeVideo) || Boolean(localVideoUrl)) && (
                 <button
                   type="button"
@@ -6648,8 +6741,27 @@ export const WatchLearnSection: React.FC = () => {
                 </button>
               )}
 
+            {/* Top-right quick exit button for Fullscreen (always easy 1-tap exit on iOS) */}
+            {isAnyFullscreen && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void togglePhiliaFullscreen();
+                }}
+                aria-label="Keluar Fullscreen"
+                title="Keluar Fullscreen"
+                style={{ top: 'max(14px, env(safe-area-inset-top))', right: 'max(14px, env(safe-area-inset-right))' }}
+                className={`absolute z-40 w-9 h-9 rounded-full bg-black/70 hover:bg-black/90 border border-white/20 text-white flex items-center justify-center backdrop-blur-sm transition-opacity duration-200 cursor-pointer ${
+                  fsControlsVisible ? 'opacity-100' : 'opacity-40'
+                }`}
+              >
+                <Minimize2 className="w-4 h-4" />
+              </button>
+            )}
+
             {/* Floating Jelaskan AI card inside Fullscreen so it stays visible */}
-            {isPhiliaFullscreen && aiExplainOpenCueId && (
+            {isAnyFullscreen && aiExplainOpenCueId && (
               <div
                 onClick={(e) => e.stopPropagation()}
                 style={{
@@ -6698,7 +6810,7 @@ export const WatchLearnSection: React.FC = () => {
             )}
 
             {/* Philia Fullscreen Floating Controls */}
-            {isPhiliaFullscreen && (
+            {isAnyFullscreen && (
               <div
                 onClick={(e) => e.stopPropagation()}
                 className={`absolute bottom-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 rounded-xl bg-[#1e1f20]/95 border border-[#333537] px-2.5 py-1.5 text-[#e3e3e3] shadow-2xl transition-opacity duration-200 max-w-[95vw] overflow-x-auto ${
@@ -7003,7 +7115,7 @@ export const WatchLearnSection: React.FC = () => {
                     onClick={() =>
                       seekToSeconds(activeVideo.cues[0].startMs / 1000, true)
                     }
-                    className="font-mono font-semibold text-[var(--db-accent,var(--accent,#a8c7fa))] dark:text-[var(--db-accent,var(--accent,#a8c7fa))] hover:underline cursor-pointer"
+                    className="tabular-nums font-semibold text-[var(--db-accent,var(--accent,#a8c7fa))] dark:text-[var(--db-accent,var(--accent,#a8c7fa))] hover:underline cursor-pointer"
                   >
                     {formatTimestamp(activeVideo.cues[0].startMs / 1000)}
                   </button>
@@ -7095,7 +7207,7 @@ export const WatchLearnSection: React.FC = () => {
                   : Math.max(0, Math.floor(currentTimeSec));
               return (
                 <div className="flex items-center gap-3 pt-1">
-                  <span className="text-[11px] font-mono font-semibold text-slate-500 dark:text-slate-400 shrink-0 tabular-nums">
+                  <span className="text-[11px] font-semibold text-[var(--text-secondary,#c4c7c5)] shrink-0 tabular-nums">
                     {formatTimestamp(clampedCurSec)} /{' '}
                     {knownTotalSec > 0 ? formatTimestamp(knownTotalSec) : '--:--'}
                   </span>
@@ -8034,7 +8146,7 @@ export const WatchLearnSection: React.FC = () => {
                               className="w-full h-full object-cover"
                             />
                             {v.durationText && (
-                              <span className="absolute bottom-1 right-1 rounded bg-black/80 px-1 py-0.5 text-[9px] font-mono text-white">
+                              <span className="absolute bottom-1 right-1 rounded bg-black/80 px-1 py-0.5 text-[9px] tabular-nums text-white">
                                 {v.durationText}
                               </span>
                             )}
@@ -8972,10 +9084,10 @@ export const WatchLearnSection: React.FC = () => {
             data-app-surface="dashboard-portal"
             data-subtitle-typo-popover="true"
             style={{
-              top: isPhiliaFullscreen ? 'auto' : subTypoPos.top,
-              bottom: isPhiliaFullscreen ? 68 : 'auto',
-              left: isPhiliaFullscreen ? '50%' : subTypoPos.left,
-              transform: isPhiliaFullscreen ? 'translateX(-50%)' : undefined,
+              top: isAnyFullscreen ? 'auto' : subTypoPos.top,
+              bottom: isAnyFullscreen ? 68 : 'auto',
+              left: isAnyFullscreen ? '50%' : subTypoPos.left,
+              transform: isAnyFullscreen ? 'translateX(-50%)' : undefined,
               backgroundColor: 'var(--bg-surface, var(--db-surface, #1e1f20))',
               borderColor: 'var(--border-subtle, var(--db-border, #333537))',
               color: 'var(--text-primary, var(--db-ink, #e3e3e3))',

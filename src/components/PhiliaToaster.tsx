@@ -14,9 +14,9 @@ function normalizeToastCopy(raw: string): string {
 }
 
 function getDotColor(type: Toast['type']): string {
-  if (type === 'success') return '#34d399';
-  if (type === 'error') return '#f87171';
-  return '#38bdf8';
+  if (type === 'success') return '#81c995';
+  if (type === 'error') return '#f28b82';
+  return 'var(--accent, #a8c7fa)';
 }
 
 export function PhiliaToaster() {
@@ -27,13 +27,29 @@ export function PhiliaToaster() {
   });
   const { startPause, endPause } = handlers;
 
-  // Cap simultaneous visible toasts so notifications never stack up and feel noisy.
+  // Deduplicate identical visible messages and cap simultaneous visible toasts.
   useEffect(() => {
     const visible = toasts.filter((t) => t.visible);
-    if (visible.length <= MAX_VISIBLE_TOASTS) return;
-    const overflow = visible.length - MAX_VISIBLE_TOASTS;
+    const seen = new Map<string, string>();
+    const kept: Toast[] = [];
+    for (let i = visible.length - 1; i >= 0; i -= 1) {
+      const t = visible[i];
+      const resolved = resolveValue(t.message, t);
+      const key =
+        typeof resolved === 'string'
+          ? normalizeToastCopy(resolved).toLowerCase()
+          : '';
+      if (key && seen.has(key)) {
+        toast.dismiss(t.id);
+        continue;
+      }
+      if (key) seen.set(key, t.id);
+      kept.unshift(t);
+    }
+    if (kept.length <= MAX_VISIBLE_TOASTS) return;
+    const overflow = kept.length - MAX_VISIBLE_TOASTS;
     for (let i = 0; i < overflow; i += 1) {
-      toast.dismiss(visible[i].id);
+      toast.dismiss(kept[i].id);
     }
   }, [toasts]);
 
@@ -85,14 +101,18 @@ export function PhiliaToaster() {
           font-weight: 500;
           line-height: 1.35;
           letter-spacing: -0.005em;
-          color: #e2e8f0;
-          background: rgba(17, 24, 39, 0.94);
-          border: 1px solid rgba(148, 163, 184, 0.18);
-          box-shadow: 0 10px 26px -10px rgba(2, 6, 23, 0.65);
+          color: var(--text-primary, #e3e3e3) !important;
+          background: var(--bg-surface, #1e1f20) !important;
+          border: 1px solid var(--border-subtle, #333537) !important;
+          box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28) !important;
           backdrop-filter: blur(8px);
           -webkit-backdrop-filter: blur(8px);
           cursor: pointer;
           word-break: break-word;
+        }
+        .philia-toast-item:hover {
+          background: var(--bg-elevated, #282a2c) !important;
+          color: var(--text-primary, #e3e3e3) !important;
         }
         .philia-toast-item[data-visible='true'] {
           animation: philiaToastIn 160ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
@@ -110,8 +130,8 @@ export function PhiliaToaster() {
           width: 13px;
           height: 13px;
           border-radius: 9999px;
-          border: 1.5px solid rgba(148, 163, 184, 0.28);
-          border-top-color: #38bdf8;
+          border: 1.5px solid var(--border-subtle, #333537);
+          border-top-color: var(--accent, #a8c7fa);
           flex-shrink: 0;
           animation: philiaToastSpin 700ms linear infinite;
         }

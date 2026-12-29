@@ -1,5 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { findLocalCatalogCover, useMediaCover } from '../lib/mediaCovers';
+import { BookOpen, Film, GraduationCap, Headphones, Tv } from 'lucide-react';
+import {
+  findLocalCatalogCover,
+  isAnkiMedia,
+  useMediaCover,
+} from '../lib/mediaCovers';
 import {
   detectMediaLogo,
   looksLikeLiveTvTitle,
@@ -13,6 +18,28 @@ interface MediaCoverProps {
   coverImage?: string;
   source?: string;
   className?: string;
+}
+
+function renderNeutralIcon(title: string, category: ImmersionCategory | string) {
+  const iconClass = 'w-1/3 h-1/3 max-w-6 max-h-6 min-w-4 min-h-4 opacity-70';
+  if (isAnkiMedia(title, category)) {
+    return <GraduationCap className={iconClass} strokeWidth={1.6} />;
+  }
+  if (looksLikeLiveTvTitle(title)) {
+    return <Tv className={iconClass} strokeWidth={1.6} />;
+  }
+  if (category === 'audio' || category === 'listening') {
+    return <Headphones className={iconClass} strokeWidth={1.6} />;
+  }
+  if (
+    category === 'manga' ||
+    category === 'light_novel' ||
+    category === 'book' ||
+    category === 'reading'
+  ) {
+    return <BookOpen className={iconClass} strokeWidth={1.6} />;
+  }
+  return <Film className={iconClass} strokeWidth={1.6} />;
 }
 
 export const MediaCover: React.FC<MediaCoverProps> = ({
@@ -34,14 +61,21 @@ export const MediaCover: React.FC<MediaCoverProps> = ({
     key: string;
     stage: 0 | 1 | 2;
   }>({ key: '', stage: 0 });
+  const [imgErrorState, setImgErrorState] = useState<{
+    src: string;
+    stage: 'mq' | 'failed';
+  } | null>(null);
 
   // Respect known catalog media (e.g. "NHKにようこそ!" / anime covers) before app/TV logos
   const hasExplicitOrCatalogCover = Boolean(
     coverImage || findLocalCatalogCover(title)
   );
-  const staticLogo = hasExplicitOrCatalogCover
+  const detectedLogo = hasExplicitOrCatalogCover
     ? null
     : detectMediaLogo(title, source, category);
+  // Never replace a missing media cover with a giant red YouTube logo.
+  const staticLogo =
+    detectedLogo && detectedLogo.label === 'YouTube' ? null : detectedLogo;
 
   const dynamicTvLogoUrl =
     dynamicTvState.title === title ? dynamicTvState.url : null;
@@ -86,7 +120,7 @@ export const MediaCover: React.FC<MediaCoverProps> = ({
     };
   }, [inView, staticLogo, hasExplicitOrCatalogCover, title]);
 
-  const { coverUrl, fallbackUrl, hasRemoteCover } = useMediaCover(
+  const { coverUrl, hasRemoteCover } = useMediaCover(
     title,
     category,
     inView,
@@ -113,12 +147,12 @@ export const MediaCover: React.FC<MediaCoverProps> = ({
     const surfaceClass = fullBleed
       ? 'bg-transparent'
       : activeLogo.lightPlate
-        ? 'media-logo-light-plate border border-slate-200/90'
-        : 'bg-[var(--bg-surface,#1e1f20)]/5 border border-slate-200/70';
+        ? 'media-logo-light-plate border border-[var(--border-subtle,#333537)]'
+        : 'bg-[var(--bg-elevated,#282a2c)] border border-[var(--border-subtle,#333537)]';
     return (
       <div
         ref={containerRef}
-        className={`relative overflow-hidden shrink-0 flex items-center justify-center shadow-xs ${surfaceClass} ${className}`}
+        className={`relative overflow-hidden shrink-0 flex items-center justify-center ${surfaceClass} ${className}`}
       >
         <img
           src={effectiveLogoSrc}
@@ -145,25 +179,49 @@ export const MediaCover: React.FC<MediaCoverProps> = ({
     );
   }
 
+  const errStage =
+    imgErrorState && imgErrorState.src === coverUrl ? imgErrorState.stage : null;
+  const effectiveCoverSrc =
+    errStage === 'mq' && coverUrl.includes('/hqdefault.jpg')
+      ? coverUrl.replace('/hqdefault.jpg', '/mqdefault.jpg')
+      : coverUrl;
+  const showNeutralPlaceholder =
+    !hasRemoteCover || errStage === 'failed' || !effectiveCoverSrc;
+
+  if (showNeutralPlaceholder) {
+    return (
+      <div
+        ref={containerRef}
+        aria-label={title}
+        className={`relative overflow-hidden shrink-0 flex items-center justify-center bg-[var(--bg-elevated,#282a2c)] border border-[var(--border-subtle,#333537)] text-[var(--text-muted,#9aa0a6)] ${className}`}
+      >
+        {renderNeutralIcon(title, category)}
+      </div>
+    );
+  }
+
   return (
     <div
       ref={containerRef}
-      className={`relative overflow-hidden shrink-0 bg-slate-100 border border-slate-200 shadow-xs ${className}`}
+      className={`relative overflow-hidden shrink-0 bg-[var(--bg-elevated,#282a2c)] border border-[var(--border-subtle,#333537)] ${className}`}
     >
       <img
-        src={coverUrl}
+        src={effectiveCoverSrc}
         alt={title}
         loading="lazy"
         draggable={false}
         referrerPolicy="no-referrer"
-        onError={(e) => {
-          if (e.currentTarget.src !== fallbackUrl) {
-            e.currentTarget.src = fallbackUrl;
-          }
+        onError={() => {
+          setImgErrorState((prev) => {
+            const isHq = coverUrl.includes('/hqdefault.jpg');
+            if (isHq && !(prev && prev.src === coverUrl && prev.stage === 'mq')) {
+              return { src: coverUrl, stage: 'mq' };
+            }
+            return { src: coverUrl, stage: 'failed' };
+          });
         }}
         className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-105"
       />
-      <div className="pointer-events-none absolute inset-0 ring-1 ring-inset ring-black/[0.04] rounded-[inherit]" />
     </div>
   );
 };

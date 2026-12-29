@@ -353,11 +353,9 @@ export const FeedGallery: React.FC<FeedGalleryProps> = ({
           )}
 
           {typeof item.progressPct === 'number' && (
-            <div className="absolute inset-x-0 bottom-0 h-1.5 bg-black/35">
+            <div className="absolute inset-x-0 bottom-0 h-1 bg-black/35">
               <div
-                className={`h-full transition-all ${
-                  item.completed ? 'bg-[var(--db-accent,var(--accent,#a8c7fa))]' : 'bg-violet-400'
-                }`}
+                className="h-full transition-all bg-[var(--accent,#a8c7fa)]"
                 style={{
                   width: `${Math.min(100, Math.max(0, item.progressPct))}%`,
                 }}
@@ -402,11 +400,11 @@ export const FeedGallery: React.FC<FeedGalleryProps> = ({
       >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            <Icon className="w-3.5 h-3.5 text-rose-500 shrink-0" />
-            <h4 className="text-xs font-extrabold text-slate-900 tracking-tight truncate">
+            <Icon className="w-3.5 h-3.5 text-[var(--text-muted,#9aa0a6)] shrink-0" />
+            <h4 className="text-xs font-semibold text-[var(--text-primary,#e3e3e3)] tracking-tight truncate">
               {meta.label}
             </h4>
-            <span className="text-[10.5px] font-mono text-slate-500">
+            <span className="text-[11px] tabular-nums text-[var(--text-muted,#9aa0a6)]">
               {items.length}
             </span>
           </div>
@@ -450,11 +448,11 @@ export const FeedGallery: React.FC<FeedGalleryProps> = ({
       <div data-testid="jejak-shelf-feed" className="space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            <Images className="w-3.5 h-3.5 text-rose-500 shrink-0" />
-            <h4 className="text-xs font-extrabold text-slate-900 tracking-tight">
+            <Images className="w-3.5 h-3.5 text-[var(--text-muted,#9aa0a6)] shrink-0" />
+            <h4 className="text-xs font-semibold text-[var(--text-primary,#e3e3e3)] tracking-tight">
               Feed Post
             </h4>
-            <span className="text-[10.5px] font-mono text-slate-500">
+            <span className="text-[11px] tabular-nums text-[var(--text-muted,#9aa0a6)]">
               {visiblePosts.length}
             </span>
           </div>
@@ -470,15 +468,15 @@ export const FeedGallery: React.FC<FeedGalleryProps> = ({
             ))}
           </div>
         ) : visiblePosts.length === 0 ? (
-          <div className="rounded-xl bg-slate-50 border border-dashed border-slate-200 px-4 py-3 flex items-center justify-between gap-2 flex-wrap">
-            <p className="text-[11px] text-slate-500">
-              Belum ada screenshot sesi di tab <b>Feed</b>.
+          <div className="py-2 flex items-center justify-between gap-2 flex-wrap">
+            <p className="text-xs text-[var(--text-muted,#9aa0a6)]">
+              Belum ada post di Feed.
             </p>
             {isOwn && (
               <button
                 type="button"
                 onClick={handleUploadClick}
-                className="px-2.5 py-1 rounded-lg bg-rose-50 border border-rose-200 text-[10.5px] font-bold text-rose-700 hover:bg-rose-600 hover:text-white transition cursor-pointer"
+                className="text-xs font-medium text-[var(--accent,#a8c7fa)] hover:underline transition cursor-pointer"
               >
                 + Upload Jejak
               </button>
@@ -502,13 +500,13 @@ export const FeedGallery: React.FC<FeedGalleryProps> = ({
 
   if (loadingPosts && visibleMediaCount === 0) {
     return (
-      <div className="card-pro p-5 space-y-3 mt-4">
-        <div className="h-4 w-32 rounded bg-slate-100 animate-pulse" />
+      <div className="pt-5 mt-5 border-t border-[var(--border-subtle,#333537)] space-y-3">
+        <div className="h-4 w-32 rounded bg-[var(--bg-elevated,#282a2c)] animate-pulse" />
         <div className="grid gap-3 grid-cols-2 sm:grid-cols-3 lg:grid-cols-5">
           {[1, 2, 3, 4].map((i) => (
             <div
               key={i}
-              className="aspect-[2/3] rounded-xl bg-slate-100 animate-pulse"
+              className="aspect-[2/3] rounded-xl bg-[var(--bg-elevated,#282a2c)] animate-pulse"
             />
           ))}
         </div>
@@ -550,16 +548,13 @@ export const FeedGallery: React.FC<FeedGalleryProps> = ({
     <ProfilePreviewProvider>
       <div
         data-testid="jejak-immersion-section"
-        className="card-pro p-5 space-y-4 mt-4"
+        className="pt-5 mt-5 border-t border-[var(--border-subtle,#333537)] space-y-4"
       >
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-600">
-              <Images className="w-4 h-4" />
-            </div>
             <div>
-              <h3 className="font-bold text-sm text-slate-900">{title}</h3>
-              <p className="text-[11px] text-slate-500">
+              <h3 className="font-semibold text-sm text-[var(--text-primary,#e3e3e3)]">{title}</h3>
+              <p className="text-xs text-[var(--text-muted,#9aa0a6)] tabular-nums">
                 {totalVisible > 0
                   ? `${visibleMediaCount} media${
                       visibleCompletedCount > 0

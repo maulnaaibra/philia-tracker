@@ -292,20 +292,6 @@ export function detectMediaLogo(
     };
   }
 
-  // Video bergaya episode/podcast tanpa sumber eksplisit hampir selalu dari
-  // YouTube — tampilkan logonya, bukan kotak play generik.
-  if (
-    category === 'video' &&
-    /(\bep\.?\s*\d+|\bepisode\s*\d+|\bpodcast\b|ラジオ|\bradio\b)/i.test(title)
-  ) {
-    return {
-      src: localAppIcon('youtube.svg'),
-      label: 'YouTube',
-      kind: 'app',
-      lightPlate: false,
-    };
-  }
-
   return null;
 }
 

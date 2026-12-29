@@ -4,22 +4,23 @@ import { Link } from 'react-router-dom';
 import {
   Award,
   BookOpen,
+  Calendar,
   Camera,
   CheckCircle2,
   Clock,
-  Copy,
   Edit3,
   ExternalLink,
   Flame,
   Globe,
   Image as ImageIcon,
-  Link2,
+  MapPin,
   MessageSquare,
   Palette,
   Plus,
   Save,
   Share2,
   Sparkles,
+  Target,
   Trash2,
   Upload,
   Users,
@@ -40,7 +41,6 @@ import { getCatalogMediaDestinations, getPhiliaReaderUrl } from '../lib/mediaLin
 import {
   formatSocialDisplayValue,
   getSocialPlatformMeta,
-  PROFILE_META_ICONS,
   sanitizeSocialLinks,
   SOCIAL_PLATFORMS,
   type ProfileSocialLink,
@@ -753,12 +753,12 @@ export const ProfileDashboardSection: React.FC<
         </>
       )}
 
-      {/* Profile Hero Banner & Identity Card — Proportional Widescreen Banner (Never stretched/gepeng) */}
-      <div className="card-pro overflow-hidden shadow-xl border border-slate-200/90">
+      {/* Profile Hero Banner & Identity — directly on canvas (no outer box) */}
+      <div className="overflow-hidden border-b border-[var(--border-subtle,#333537)] pb-6">
         <div
           className={`relative w-full ${
             embedded ? 'h-44' : 'h-40 sm:h-56 lg:h-64'
-          } overflow-hidden flex flex-col justify-between p-3.5 sm:p-6`}
+          } overflow-hidden rounded-2xl flex flex-col justify-between p-3.5 sm:p-6`}
           style={
             !hasCustomBanner
               ? {
@@ -828,14 +828,25 @@ export const ProfileDashboardSection: React.FC<
               )}
             </>
           )}
+          {!embedded && isOwnProfile && (
+            <button
+              type="button"
+              onClick={() => setShowQuickBgGallery((prev) => !prev)}
+              title="Ubah background banner"
+              aria-label="Ubah background banner"
+              className="absolute top-3 right-3 z-20 w-8 h-8 rounded-full bg-black/50 hover:bg-black/75 text-white backdrop-blur-sm border border-white/20 flex items-center justify-center transition cursor-pointer"
+            >
+              <Camera className="w-3.5 h-3.5" />
+            </button>
+          )}
           {!embedded && (
           <div className="mt-auto flex items-center justify-end gap-2 flex-wrap relative z-10 pl-32 sm:pl-40">
-            <div className="flex items-center gap-2 text-white text-xs font-mono">
-              <span className="px-2.5 py-0.5 rounded-md bg-black/55 backdrop-blur-xs border border-white/20 font-bold">
+            <div className="flex items-center gap-2 text-white text-xs tabular-nums">
+              <span className="px-2.5 py-0.5 rounded-md bg-black/50 backdrop-blur-xs border border-white/15 font-medium">
                 Level {stats.stageCode}
               </span>
-              <span className="px-2.5 py-0.5 rounded-md bg-black/55 backdrop-blur-xs border border-white/20 font-bold">
-                Target JLPT {activeProfile.jlpt_target}
+              <span className="px-2.5 py-0.5 rounded-md bg-black/50 backdrop-blur-xs border border-white/15 font-medium">
+                Target {activeProfile.jlpt_target}
               </span>
             </div>
           </div>
@@ -958,7 +969,7 @@ export const ProfileDashboardSection: React.FC<
           </div>
         )}
 
-        <div className={`${embedded ? 'px-3 pb-4 pt-3' : 'px-5 sm:px-7 pb-6 pt-3'}`}>
+        <div className={`${embedded ? 'px-2 pb-2 pt-3' : 'px-1 sm:px-2 pb-1 pt-3'}`}>
           <div
             className={`${
               embedded
@@ -975,8 +986,8 @@ export const ProfileDashboardSection: React.FC<
                 className={`relative group z-30 ${
                   embedded
                     ? 'w-20 h-20 -mt-12'
-                    : 'w-24 h-24 sm:w-28 sm:h-28 -mt-12 sm:-mt-16'
-                } rounded-full bg-white p-1 shadow-xl border border-slate-200 shrink-0`}
+                    : 'w-24 h-24 sm:w-28 sm:h-28 -mt-12 sm:-mt-16 ml-3 sm:ml-4'
+                } rounded-full bg-[var(--bg-page,#131314)] p-1 border border-[var(--border-subtle,#333537)] shrink-0`}
               >
                 <UserAvatar
                   name={activeProfile.full_name}
@@ -1004,51 +1015,38 @@ export const ProfileDashboardSection: React.FC<
                 )}
               </div>
 
-              <div className="space-y-1 pt-0.5">
+              <div className="space-y-1.5 pt-0.5 min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <h2 className={`${embedded ? 'text-lg' : 'text-xl sm:text-2xl'} font-extrabold text-slate-900`}>
+                  <h2 className={`${embedded ? 'text-lg' : 'text-xl sm:text-2xl'} font-semibold text-[var(--text-primary,#e3e3e3)]`}>
                     {activeProfile.full_name}
                   </h2>
-                  <span className="text-xs font-mono font-bold text-rose-600 bg-rose-50 border border-rose-200 px-2.5 py-0.5 rounded-full">
+                  <span className="text-xs font-medium text-[var(--text-muted,#9aa0a6)] tabular-nums">
                     @{activeProfile.username}
                   </span>
                   {embedded && (
-                    <>
-                      <span className="text-[10px] font-mono font-bold text-white bg-rose-600 px-2 py-0.5 rounded-md">
-                        Level {stats.stageCode}
-                      </span>
-                      <span className="text-[10px] font-mono font-bold text-slate-700 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-md">
-                        Target {activeProfile.jlpt_target}
-                      </span>
-                    </>
+                    <span className="text-xs text-[var(--text-muted,#9aa0a6)] tabular-nums">
+                      · Level {stats.stageCode} · Target {activeProfile.jlpt_target}
+                    </span>
                   )}
                 </div>
 
                 {shownXp && (
-                  <div className="flex items-center gap-2 flex-wrap pt-1">
-                    <span
-                      className="px-2 py-0.5 rounded-md text-white text-[10px] font-extrabold"
-                      style={{
-                        background:
-                          'linear-gradient(90deg, var(--app-accent-grad-from, #f43f5e), var(--app-accent-grad-to, #be123c))',
-                      }}
-                    >
-                      Lv {shownXp.level} • {shownXp.title}
+                  <div className="flex items-center gap-2.5 flex-wrap pt-0.5">
+                    <span className="text-xs font-medium text-[var(--accent,#a8c7fa)] tabular-nums">
+                      Lv {shownXp.level} · {shownXp.title}
                     </span>
-                    <span className="text-[10px] font-mono text-slate-500">
+                    <span className="text-xs text-[var(--text-muted,#9aa0a6)] tabular-nums">
                       {shownXp.xp.toLocaleString('id-ID')} EXP
                     </span>
-                    <div className="h-1.5 w-28 rounded-full bg-slate-100 overflow-hidden">
+                    <div className="h-1.5 w-24 rounded-full bg-[var(--bg-elevated,#282a2c)] overflow-hidden">
                       <div
-                        className="h-full"
+                        className="h-full rounded-full bg-[var(--accent,#a8c7fa)]"
                         style={{
                           width: `${shownXp.progressPct}%`,
-                          background:
-                            'linear-gradient(90deg, var(--app-accent-grad-from, #f43f5e), var(--app-accent-grad-to, #be123c))',
                         }}
                       />
                     </div>
-                    <span className="text-[10px] font-mono text-slate-400">
+                    <span className="text-[11px] text-[var(--text-muted,#9aa0a6)] tabular-nums">
                       {shownXp.level >= 100
                         ? 'MAX'
                         : `${shownXp.currentLevelXp}/${shownXp.nextLevelXp}`}
@@ -1056,46 +1054,30 @@ export const ProfileDashboardSection: React.FC<
                   </div>
                 )}
 
-                <p className="text-xs sm:text-sm text-slate-600 max-w-2xl leading-relaxed">
+                <p className="text-xs sm:text-sm text-[var(--text-secondary,#c4c7c5)] max-w-2xl leading-relaxed">
                   {activeProfile.bio ||
                     'Fokus membangun kebiasaan immersion bahasa Jepang setiap hari.'}
                 </p>
 
-                <div className="flex flex-wrap items-center gap-3 pt-1 text-xs font-medium text-slate-500">
-                  <span className="inline-flex items-center gap-1.5 text-slate-700 font-semibold">
-                    <img
-                      src={PROFILE_META_ICONS.language}
-                      alt="Bahasa"
-                      className="w-4 h-4 object-contain shrink-0"
-                    />
-                    Bahasa: {activeProfile.target_language}
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-0.5 text-xs text-[var(--text-muted,#9aa0a6)]">
+                  <span className="inline-flex items-center gap-1.5 text-[var(--text-secondary,#c4c7c5)]">
+                    <Globe className="w-3.5 h-3.5 shrink-0 opacity-75" strokeWidth={1.7} />
+                    {activeProfile.target_language}
                   </span>
                   {activeProfile.location && (
                     <span className="inline-flex items-center gap-1.5">
-                      <img
-                        src={PROFILE_META_ICONS.location}
-                        alt="Lokasi"
-                        className="w-4 h-4 object-contain shrink-0"
-                      />
+                      <MapPin className="w-3.5 h-3.5 shrink-0 opacity-75" strokeWidth={1.7} />
                       {activeProfile.location}
                     </span>
                   )}
-                  <span className="inline-flex items-center gap-1.5 font-mono">
-                    <img
-                      src={PROFILE_META_ICONS.target}
-                      alt="Target"
-                      className="w-4 h-4 object-contain shrink-0"
-                    />
-                    Target: {activeProfile.daily_goal_minutes} mnt/hari
+                  <span className="inline-flex items-center gap-1.5 tabular-nums">
+                    <Target className="w-3.5 h-3.5 shrink-0 opacity-75" strokeWidth={1.7} />
+                    Target {activeProfile.daily_goal_minutes} mnt/hari
                   </span>
                   {joinedLabel && (
                     <span className="inline-flex items-center gap-1.5">
-                      <img
-                        src={PROFILE_META_ICONS.calendar}
-                        alt="Bergabung"
-                        className="w-4 h-4 object-contain shrink-0"
-                      />
-                      Bergabung sejak {joinedLabel}
+                      <Calendar className="w-3.5 h-3.5 shrink-0 opacity-75" strokeWidth={1.7} />
+                      Bergabung {joinedLabel}
                     </span>
                   )}
                 </div>
@@ -1180,93 +1162,53 @@ export const ProfileDashboardSection: React.FC<
                 })()}
 
                 {!embedded && (
-              <div className="flex flex-wrap items-center gap-2 relative z-10">
-                <div className="flex items-center gap-2 flex-wrap">
-                  {isOwnProfile && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => setShowQuickBgGallery((prev) => !prev)}
-                        className="px-3 py-1.5 rounded-xl bg-rose-600/90 hover:bg-rose-600 backdrop-blur-md text-white border border-rose-400/40 text-xs font-bold inline-flex items-center gap-1.5 shadow-md transition cursor-pointer"
-                      >
-                        <ImageIcon className="w-3.5 h-3.5" />
-                        Pilih Background Profil
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => bannerInputRef.current?.click()}
-                        className="px-3 py-1.5 rounded-xl bg-black/55 hover:bg-black/75 backdrop-blur-md text-white border border-white/25 text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition cursor-pointer"
-                      >
-                        <Camera className="w-3.5 h-3.5 text-rose-400" />
-                        Upload Gambar
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowQuickBgGallery(true);
-                          window.setTimeout(() => {
-                            const el = document.getElementById('banner-url-input');
-                            el?.scrollIntoView({ block: 'center' });
-                            (el as HTMLInputElement | null)?.focus();
-                          }, 250);
-                        }}
-                        className="px-3 py-1.5 rounded-xl bg-black/55 hover:bg-black/75 backdrop-blur-md text-white border border-white/25 text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition cursor-pointer"
-                      >
-                        <Link2 className="w-3.5 h-3.5 text-rose-400" />
-                        Pakai Link / Video
-                      </button>
-                    </>
-                  )}
-
-                  {!isOwnProfile && myId && (
-                    <button
-                      type="button"
-                      disabled={blockBusy}
-                      onClick={() => void handleToggleBlock()}
-                      className={`px-3 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition cursor-pointer disabled:opacity-60 ${
-                        blockedByMe
-                          ? 'bg-[#131314]/85 hover:bg-[var(--db-accent,var(--accent,#a8c7fa))] text-[var(--db-accent-contrast,var(--accent-on,#062e6f))] border-[var(--db-border,var(--border-subtle,#333537))]'
-                          : 'bg-black/55 hover:bg-red-600/90 text-white border-white/25'
-                      }`}
-                    >
-                      <Ban className="w-3.5 h-3.5" />
-                      {blockedByMe ? 'Buka Blokir' : 'Blokir'}
-                    </button>
-                  )}
-
-                  {!isOwnProfile && !blockedByMe && (
-                    <Link
-                      to={`/dashboard?tab=messages&to=${activeProfile.id}`}
-                      className="px-3 py-1.5 rounded-xl bg-[var(--bg-surface,#1e1f20)]/85 hover:bg-rose-600 text-white border border-white/20 text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition"
-                    >
-                      <MessageSquare className="w-3.5 h-3.5" />
-                      Kirim Pesan
-                    </Link>
-                  )}
-
+              <div className="flex flex-wrap items-center gap-2 pt-2 relative z-10">
+                {!isOwnProfile && myId && (
                   <button
                     type="button"
-                    onClick={handleCopyShareLink}
-                    className="px-3 py-1.5 rounded-xl bg-white/95 hover:bg-white text-slate-900 text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition cursor-pointer"
+                    disabled={blockBusy}
+                    onClick={() => void handleToggleBlock()}
+                    className={`px-3 py-1.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-60 ${
+                      blockedByMe
+                        ? 'bg-[var(--accent,#a8c7fa)] text-[var(--accent-on,#062e6f)] border-transparent'
+                        : 'bg-transparent hover:bg-[var(--bg-elevated,#282a2c)] text-[var(--text-secondary,#c4c7c5)] border-[var(--border-subtle,#333537)]'
+                    }`}
                   >
-                    <Share2 className="w-3.5 h-3.5 text-rose-600" />
-                    Bagikan Link Profil
+                    <Ban className="w-3.5 h-3.5" />
+                    {blockedByMe ? 'Buka Blokir' : 'Blokir'}
                   </button>
+                )}
 
-                  {isOwnProfile && !isEditing && (
-                    <button
-                      type="button"
-                      data-testid="edit-profile-btn"
-                      onClick={() => handleOpenEditor('profile')}
-                      className="px-3.5 py-1.5 rounded-xl bg-[var(--bg-surface,#1e1f20)]/85 hover:bg-[var(--bg-surface,#1e1f20)] text-white border border-white/20 text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition cursor-pointer"
-                    >
-                      <Edit3 className="w-3.5 h-3.5" />
-                      {t('profile.edit')}
-                    </button>
-                  )}
-                </div>
+                {!isOwnProfile && !blockedByMe && (
+                  <Link
+                    to={`/dashboard?tab=messages&to=${activeProfile.id}`}
+                    className="px-3 py-1.5 rounded-lg bg-[var(--bg-surface,#1e1f20)] hover:bg-[var(--bg-elevated,#282a2c)] text-[var(--text-primary,#e3e3e3)] border border-[var(--border-subtle,#333537)] text-xs font-medium inline-flex items-center gap-1.5 transition"
+                  >
+                    <MessageSquare className="w-3.5 h-3.5" />
+                    Kirim Pesan
+                  </Link>
+                )}
+
+                {isOwnProfile && !isEditing && (
+                  <button
+                    type="button"
+                    data-testid="edit-profile-btn"
+                    onClick={() => handleOpenEditor('profile')}
+                    className="px-3.5 py-1.5 rounded-lg bg-[var(--bg-surface,#1e1f20)] hover:bg-[var(--bg-elevated,#282a2c)] text-[var(--text-primary,#e3e3e3)] border border-[var(--border-subtle,#333537)] text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                    {t('profile.edit')}
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={handleCopyShareLink}
+                  className="px-3.5 py-1.5 rounded-lg bg-transparent hover:bg-[var(--bg-surface,#1e1f20)] text-[var(--text-secondary,#c4c7c5)] border border-[var(--border-subtle,#333537)] text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer"
+                >
+                  <Share2 className="w-3.5 h-3.5" />
+                  Bagikan
+                </button>
               </div>
                 )}
               </div>
@@ -1275,15 +1217,15 @@ export const ProfileDashboardSection: React.FC<
           </div>
 
           {splitFavorites(activeProfile.favorite_media).length > 0 && (
-            <div className="mt-3 space-y-1.5">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-rose-600">
+            <div className="mt-5 pt-4 border-t border-[var(--border-subtle,#333537)] space-y-2">
+              <div className="text-xs font-medium text-[var(--text-muted,#9aa0a6)]">
                 Media Favorit
               </div>
               <div className="flex flex-wrap gap-2">
                 {splitFavorites(activeProfile.favorite_media).map((title) => (
                   <div
                     key={title}
-                    className="flex items-center gap-2 pl-1.5 pr-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200/80"
+                    className="flex items-center gap-2 pl-1.5 pr-3 py-1.5 rounded-xl bg-[var(--bg-surface,#1e1f20)] border border-[var(--border-subtle,#333537)]"
                   >
                     <MediaCover
                       title={title}
@@ -1295,7 +1237,7 @@ export const ProfileDashboardSection: React.FC<
                       className="w-8 h-11 rounded-md"
                     />
                     <span
-                      className="text-[11px] font-bold text-slate-800 truncate max-w-44"
+                      className="text-xs font-medium text-[var(--text-primary,#e3e3e3)] truncate max-w-44"
                       title={title}
                     >
                       {toRomajiTitle(title)}
@@ -1317,43 +1259,6 @@ export const ProfileDashboardSection: React.FC<
               isOwnProfile ? () => handleOpenEditor('media') : undefined
             }
           />
-
-          {/* Public Share Link Bar */}
-          {!embedded && (
-          <div className="mt-5 p-3 rounded-xl bg-rose-50/70 border border-rose-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-            <div className="flex items-center gap-2 min-w-0">
-              <Globe className="w-4 h-4 text-rose-600 shrink-0" />
-              <div className="text-xs text-slate-700 truncate">
-                <span className="font-bold text-slate-900">
-                  Link Dashboard Publik:
-                </span>{' '}
-                <span className="font-mono text-rose-700">
-                  {window.location.origin}
-                  {import.meta.env.BASE_URL}u/{activeProfile.username}
-                </span>
-              </div>
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={handleCopyShareLink}
-                className="px-3 py-1.5 rounded-lg bg-white hover:bg-rose-600 hover:text-white border border-rose-200 text-rose-700 text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer"
-              >
-                <Copy className="w-3.5 h-3.5" />
-                Salin Link
-              </button>
-              <a
-                href={shareUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold inline-flex items-center gap-1.5 transition"
-              >
-                <ExternalLink className="w-3.5 h-3.5" />
-                Buka Tampilan Publik
-              </a>
-            </div>
-          </div>
-          )}
         </div>
       </div>
 
@@ -1465,7 +1370,7 @@ export const ProfileDashboardSection: React.FC<
                 Username Publik (@handle)
               </label>
               <div className="relative">
-                <span className="absolute left-3.5 top-2.5 text-sm font-mono font-bold text-slate-400">
+                <span className="absolute left-3.5 top-2.5 text-sm font-semibold text-slate-400">
                   @
                 </span>
                 <input
@@ -1481,7 +1386,7 @@ export const ProfileDashboardSection: React.FC<
                     }))
                   }
                   placeholder="username"
-                  className="w-full pl-8 pr-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-mono font-semibold text-slate-900 focus:outline-none focus:border-rose-500 focus:bg-white"
+                  className="w-full pl-8 pr-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-semibold text-slate-900 focus:outline-none focus:border-rose-500 focus:bg-white"
                 />
               </div>
             </div>
@@ -1809,7 +1714,7 @@ export const ProfileDashboardSection: React.FC<
                       onClick={() =>
                         setForm((prev) => ({ ...prev, jlpt_level: lvl as ExtendedUserProfile['jlpt_level'] }))
                       }
-                      className={`py-2 rounded-xl text-xs font-mono font-bold border transition cursor-pointer ${
+                      className={`py-2 rounded-xl text-xs font-semibold tabular-nums border transition cursor-pointer ${
                         activeLvl === lvl
                           ? 'bg-rose-600 text-white border-rose-600'
                           : 'bg-white text-slate-700 border-slate-200 hover:border-rose-300'
@@ -1839,7 +1744,7 @@ export const ProfileDashboardSection: React.FC<
                         jlpt_target: lvl as typeof prev.jlpt_target,
                       }))
                     }
-                    className={`flex-1 py-2 rounded-xl text-xs font-mono font-bold border transition cursor-pointer ${
+                    className={`flex-1 py-2 rounded-xl text-xs font-semibold tabular-nums border transition cursor-pointer ${
                       form.jlpt_target === lvl
                         ? 'bg-rose-600 text-white border-rose-600'
                         : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-rose-300'
@@ -1958,7 +1863,7 @@ export const ProfileDashboardSection: React.FC<
                             });
                           }}
                           placeholder={meta.placeholder}
-                          className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-mono text-slate-900 focus:outline-none focus:border-rose-500 focus:bg-white"
+                          className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-rose-500 focus:bg-white"
                         />
                         <button
                           type="button"
@@ -2132,7 +2037,7 @@ export const ProfileDashboardSection: React.FC<
                     daily_goal_minutes: Number(e.target.value),
                   }))
                 }
-                className="w-full px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-mono font-bold text-slate-900 focus:outline-none focus:border-rose-500 focus:bg-white"
+                className="w-full px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold tabular-nums text-slate-900 focus:outline-none focus:border-rose-500 focus:bg-white"
               />
 
               <label className="flex items-center gap-2 pt-2 text-xs font-semibold text-slate-700 cursor-pointer">
@@ -2198,60 +2103,60 @@ export const ProfileDashboardSection: React.FC<
           document.getElementById('root') ?? document.body
         )}
 
-      {/* 4 Public Dashboard Stat Cards */}
+      {/* 4 Public Dashboard Stat Cards — flat single-surface */}
       <div
         className={`grid ${
           embedded ? 'grid-cols-2' : 'sm:grid-cols-2 lg:grid-cols-4'
         } gap-3 sm:gap-4`}
       >
-        <div className="card-pro p-5 space-y-2">
+        <div className="rounded-xl bg-[var(--bg-surface,#1e1f20)] border border-[var(--border-subtle,#333537)] p-4 space-y-1.5">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+            <span className="text-xs font-medium text-[var(--text-muted,#9aa0a6)]">
               Total Immersion
             </span>
-            <Clock className="w-4 h-4 text-rose-600" />
+            <Clock className="w-4 h-4 text-[var(--text-muted,#9aa0a6)]" />
           </div>
-          <div className="text-2xl font-extrabold font-mono text-slate-900 tabular-nums">
+          <div className="text-2xl font-semibold text-[var(--text-primary,#e3e3e3)] tabular-nums">
             {stats.totalHours.toFixed(1)} Jam
           </div>
-          <div className="text-xs font-medium text-slate-500">
-            {stats.totalSessions} sesi tercatat • Hari ini {stats.todayMinutes}m
+          <div className="text-xs text-[var(--text-muted,#9aa0a6)] tabular-nums">
+            {stats.totalSessions} sesi · Hari ini {stats.todayMinutes}m
           </div>
         </div>
 
-        <div className="card-pro p-5 space-y-2">
+        <div className="rounded-xl bg-[var(--bg-surface,#1e1f20)] border border-[var(--border-subtle,#333537)] p-4 space-y-1.5">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+            <span className="text-xs font-medium text-[var(--text-muted,#9aa0a6)]">
               {t('profile.streakConsistency')}
             </span>
-            <Flame className="w-4 h-4 text-rose-600" />
+            <Flame className="w-4 h-4 text-[var(--text-muted,#9aa0a6)]" />
           </div>
-          <div className="text-2xl font-extrabold font-mono text-slate-900 tabular-nums">
+          <div className="text-2xl font-semibold text-[var(--text-primary,#e3e3e3)] tabular-nums">
             {stats.streak} Hari
           </div>
-          <div className="text-xs font-medium text-slate-500">
+          <div className="text-xs text-[var(--text-muted,#9aa0a6)] tabular-nums">
             {t('profile.bestStreakLine', { days: stats.longestStreak })}
           </div>
         </div>
 
-        <div className="card-pro p-5 space-y-2.5">
+        <div className="rounded-xl bg-[var(--bg-surface,#1e1f20)] border border-[var(--border-subtle,#333537)] p-4 space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+            <span className="text-xs font-medium text-[var(--text-muted,#9aa0a6)]">
               Level Bahasa
             </span>
-            <Award className="w-4 h-4 text-rose-600" />
+            <Award className="w-4 h-4 text-[var(--text-muted,#9aa0a6)]" />
           </div>
           <div className="flex items-baseline justify-between gap-2">
-            <span className="text-lg font-extrabold text-slate-900">
+            <span className="text-lg font-semibold text-[var(--text-primary,#e3e3e3)]">
               {stats.stageLabel}
             </span>
-            <span className="text-xs font-mono text-rose-600 font-bold shrink-0">
+            <span className="text-xs text-[var(--accent,#a8c7fa)] font-medium tabular-nums shrink-0">
               {stats.stageProgressPct}%
             </span>
           </div>
-          <div className="h-2 rounded-full bg-rose-100 overflow-hidden">
+          <div className="h-1.5 rounded-full bg-[var(--bg-elevated,#282a2c)] overflow-hidden">
             <div
-              className="h-full bg-gradient-to-r from-rose-600 to-rose-400 rounded-full"
+              className="h-full bg-[var(--accent,#a8c7fa)] rounded-full"
               style={{ width: `${stats.stageProgressPct}%` }}
             />
           </div>
@@ -2277,10 +2182,10 @@ export const ProfileDashboardSection: React.FC<
                           toast.success(`Level JLPT diubah ke ${lvl}`);
                         }
                       }}
-                      className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold border transition cursor-pointer ${
+                      className={`px-1.5 py-0.5 rounded text-[11px] font-medium tabular-nums border transition cursor-pointer ${
                         selected
-                          ? 'bg-rose-600 border-rose-600 text-white'
-                          : 'bg-slate-50 border-slate-200 text-slate-600 hover:border-rose-300'
+                          ? 'bg-[var(--accent,#a8c7fa)] border-transparent text-[var(--accent-on,#062e6f)]'
+                          : 'bg-transparent border-[var(--border-subtle,#333537)] text-[var(--text-secondary,#c4c7c5)] hover:bg-[var(--bg-elevated,#282a2c)]'
                       }`}
                     >
                       {lvl}
@@ -2315,32 +2220,32 @@ export const ProfileDashboardSection: React.FC<
             (inputSum > 0 ? Math.max(0, 100 - inLPct) : 0);
 
           return (
-            <div className="card-pro p-5 space-y-2.5">
+            <div className="rounded-xl bg-[var(--bg-surface,#1e1f20)] border border-[var(--border-subtle,#333537)] p-4 space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                <span className="text-xs font-medium text-[var(--text-muted,#9aa0a6)]">
                   Distribusi Input
                 </span>
-                <span className="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-[10px] font-mono font-bold text-slate-700">
+                <span className="text-[11px] font-medium tabular-nums text-[var(--text-secondary,#c4c7c5)]">
                   L/R {inLPct}%/{inRPct}%
                 </span>
               </div>
 
-              <div className="h-2 rounded-full bg-slate-200 overflow-hidden flex">
+              <div className="h-1.5 rounded-full bg-[var(--bg-elevated,#282a2c)] overflow-hidden flex">
                 {lPct > 0 && (
                   <div
-                    className="h-full bg-[var(--db-accent,var(--accent,#a8c7fa))]"
+                    className="h-full bg-[var(--accent,#a8c7fa)]"
                     style={{ width: `${lPct}%` }}
                   />
                 )}
                 {rPct > 0 && (
                   <div
-                    className="h-full bg-indigo-400"
+                    className="h-full bg-[#9aa0a6]"
                     style={{ width: `${rPct}%` }}
                   />
                 )}
                 {sPct > 0 && (
                   <div
-                    className="h-full bg-[var(--db-accent,var(--accent,#a8c7fa))]"
+                    className="h-full bg-[#5f6368]"
                     style={{ width: `${sPct}%` }}
                   />
                 )}
@@ -2348,43 +2253,43 @@ export const ProfileDashboardSection: React.FC<
 
               <div className="space-y-1 text-xs">
                 <div className="flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1.5 text-slate-600 font-medium">
-                    <span className="w-2 h-2 rounded-full bg-[var(--db-accent,var(--accent,#a8c7fa))]" />
+                  <span className="inline-flex items-center gap-1.5 text-[var(--text-secondary,#c4c7c5)]">
+                    <span className="w-2 h-2 rounded-full bg-[var(--accent,#a8c7fa)]" />
                     Listening
                   </span>
-                  <span className="font-mono font-bold text-slate-900">
+                  <span className="font-medium tabular-nums text-[var(--text-primary,#e3e3e3)]">
                     {stats.listeningHours}j{' '}
-                    <span className="text-slate-500 font-normal">({lPct}%)</span>
+                    <span className="text-[var(--text-muted,#9aa0a6)] font-normal">({lPct}%)</span>
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1.5 text-slate-600 font-medium">
-                    <span className="w-2 h-2 rounded-full bg-indigo-400" />
+                  <span className="inline-flex items-center gap-1.5 text-[var(--text-secondary,#c4c7c5)]">
+                    <span className="w-2 h-2 rounded-full bg-[#9aa0a6]" />
                     Reading
                   </span>
-                  <span className="font-mono font-bold text-slate-900">
+                  <span className="font-medium tabular-nums text-[var(--text-primary,#e3e3e3)]">
                     {stats.readingHours}j{' '}
-                    <span className="text-slate-500 font-normal">({rPct}%)</span>
+                    <span className="text-[var(--text-muted,#9aa0a6)] font-normal">({rPct}%)</span>
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1.5 text-slate-600 font-medium">
-                    <span className="w-2 h-2 rounded-full bg-[var(--db-accent,var(--accent,#a8c7fa))]" />
+                  <span className="inline-flex items-center gap-1.5 text-[var(--text-secondary,#c4c7c5)]">
+                    <span className="w-2 h-2 rounded-full bg-[#5f6368]" />
                     Anki / Study
                   </span>
-                  <span className="font-mono font-bold text-slate-900">
+                  <span className="font-medium tabular-nums text-[var(--text-primary,#e3e3e3)]">
                     {stats.studyHours}j{' '}
-                    <span className="text-slate-500 font-normal">({sPct}%)</span>
+                    <span className="text-[var(--text-muted,#9aa0a6)] font-normal">({sPct}%)</span>
                   </span>
                 </div>
               </div>
 
-              <div className="pt-1 border-t border-slate-100 flex items-center justify-between text-[11px] font-medium text-slate-500">
-                <span className="inline-flex items-center gap-1">
-                  <BookOpen className="w-3 h-3 text-rose-600" />
+              <div className="pt-1.5 border-t border-[var(--border-subtle,#333537)] flex items-center justify-between text-xs text-[var(--text-muted,#9aa0a6)]">
+                <span className="inline-flex items-center gap-1.5">
+                  <BookOpen className="w-3.5 h-3.5" />
                   Kartu Anki
                 </span>
-                <span className="font-mono font-bold text-slate-900">
+                <span className="font-medium tabular-nums text-[var(--text-primary,#e3e3e3)]">
                   +{stats.totalCards.toLocaleString('id-ID')}
                 </span>
               </div>
@@ -2573,146 +2478,135 @@ export const ProfileDashboardSection: React.FC<
         />
       )}
 
-      {/* Recent Immersion Activity Log on Profile */}
+      {/* Recent Immersion Activity Log on Profile — flat list on canvas */}
       {recentLogs.length > 0 && (
-        <div className="card-pro p-5 space-y-3.5">
-          <h3 className="font-extrabold text-slate-900 text-sm">
-            Riwayat Sesi Terbaru ({activeProfile.full_name})
+        <section className="pt-5 border-t border-[var(--border-subtle,#333537)] space-y-2.5">
+          <h3 className="font-semibold text-sm text-[var(--text-primary,#e3e3e3)]">
+            Riwayat Sesi Terbaru
           </h3>
-          <div className="divide-y divide-slate-100">
+          <div className="divide-y divide-[var(--border-subtle,#333537)]">
             {recentLogs.map((log) => {
               const meta = getCategoryMeta(log.category);
               return (
                 <div
                   key={log.id}
-                  className="py-2.5 flex items-center justify-between gap-3"
+                  className="py-2.5 flex items-center justify-between gap-3 min-w-0"
                 >
-                  <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
                     <MediaCover
                       title={log.title}
                       category={log.category}
                       source={log.notes ?? ''}
                       className="w-10 h-14 rounded-lg shrink-0"
                     />
-                    <div className="min-w-0">
-                      <div className="text-xs sm:text-sm font-bold text-slate-900 truncate">
+                    <div className="min-w-0 flex-1">
+                      <div className="text-xs sm:text-sm font-medium text-[var(--text-primary,#e3e3e3)] truncate">
                         {log.title}
                       </div>
-                      <div className="text-[11px] font-mono text-slate-500">
-                        {meta.shortLabel} • {log.logged_date}
+                      <div className="text-xs text-[var(--text-muted,#9aa0a6)] tabular-nums truncate">
+                        {meta.shortLabel} · {log.logged_date}
                         {log.cards_mined > 0
-                          ? ` • +${log.cards_mined} kartu`
+                          ? ` · +${log.cards_mined} kartu`
                           : ''}
                       </div>
                     </div>
                   </div>
-                  <span className="px-2.5 py-1 rounded-full bg-rose-50 border border-rose-200 text-xs font-mono font-bold text-rose-700 shrink-0">
+                  <span className="text-xs font-medium tabular-nums text-[var(--text-secondary,#c4c7c5)] shrink-0">
                     {log.duration_minutes} mnt
                   </span>
                 </div>
               );
             })}
           </div>
-        </div>
+        </section>
       )}
 
-      {/* Community Directory: Inspect Other Learners' Real Profile Dashboards */}
-      <div className="card-pro p-5 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Users className="w-4 h-4 text-rose-600" />
-            <div>
-              <h3 className="font-extrabold text-slate-900 text-sm">
-                Direktori Profil Pelajar Aktif (Cek Dashboard Komunitas)
-              </h3>
-              <p className="text-xs text-slate-500">
-                Data asli pengguna yang terhubung di database — klik untuk melihat
-                foto profil, streak, dan media favorit mereka.
-              </p>
-            </div>
+      {/* Community Directory — clean flat list on canvas */}
+      <section className="pt-5 border-t border-[var(--border-subtle,#333537)] space-y-3">
+        <div className="flex items-baseline justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-2 min-w-0">
+            <Users className="w-4 h-4 text-[var(--text-muted,#9aa0a6)] shrink-0" />
+            <h3 className="font-semibold text-sm text-[var(--text-primary,#e3e3e3)] truncate">
+              Komunitas Pelajar
+            </h3>
           </div>
-          <span className="text-[11px] font-mono font-bold text-slate-500 shrink-0">
-            {membersList.length} Pelajar
+          <span className="text-xs text-[var(--text-muted,#9aa0a6)] tabular-nums shrink-0">
+            {membersList.length} pelajar
           </span>
         </div>
 
         {loadingMembers && membersList.length === 0 ? (
-          <div
-            className={`grid ${
-              embedded ? 'grid-cols-1' : 'sm:grid-cols-2 lg:grid-cols-3'
-            } gap-3`}
-          >
+          <div className="divide-y divide-[var(--border-subtle,#333537)]">
             {[1, 2, 3].map((i) => (
-              <div
-                key={i}
-                className="h-20 rounded-xl bg-slate-100/80 animate-pulse border border-slate-200/70"
-              />
+              <div key={i} className="py-3">
+                <div className="h-10 rounded-lg bg-[var(--bg-surface,#1e1f20)] animate-pulse" />
+              </div>
             ))}
           </div>
         ) : membersList.length === 0 ? (
-          <div className="p-6 text-center text-xs text-slate-500 bg-slate-50 rounded-xl border border-slate-200/70">
-            Belum ada profil publik lainnya yang terdaftar di database.
-          </div>
+          <p className="py-4 text-xs text-[var(--text-muted,#9aa0a6)]">
+            Belum ada profil publik lainnya yang terdaftar.
+          </p>
         ) : (
-          <div
-            className={`grid ${
-              embedded ? 'grid-cols-1' : 'sm:grid-cols-2 lg:grid-cols-3'
-            } gap-3`}
-          >
+          <div className="divide-y divide-[var(--border-subtle,#333537)]">
             {membersList.map((member) => {
               const targetHandle = member.username || member.id;
-              return (
-                <div
-                  key={member.id}
-                  className="p-3.5 rounded-xl bg-slate-50 hover:bg-rose-50/50 border border-slate-200/80 hover:border-rose-300 flex items-center justify-between gap-3 transition"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
+              const rowContent = (
+                <>
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
                     <UserAvatar
                       name={member.name}
                       avatarUrl={member.avatarUrl}
-                      sizeClass="w-12 h-12"
+                      sizeClass="w-10 h-10 shrink-0"
                     />
-                    <div className="min-w-0">
-                      <div className="text-xs font-extrabold text-slate-900 truncate flex items-center gap-1.5">
-                        <span className="truncate">{member.name}</span>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-sm font-medium text-[var(--text-primary,#e3e3e3)] truncate">
+                        {member.name}
                         {member.stageCode && (
-                          <span className="px-1.5 py-0.2 rounded bg-rose-50 border border-rose-200 text-[9px] font-mono text-rose-700 shrink-0">
-                            {member.stageCode}
+                          <span className="ml-1.5 text-xs font-normal text-[var(--text-muted,#9aa0a6)]">
+                            · {member.stageCode}
                           </span>
                         )}
                       </div>
-                      <div className="text-[10px] font-mono text-slate-500 truncate">
-                        @{member.username || 'learner'} • {member.favoriteMedia}
-                      </div>
-                      <div className="text-[11px] font-mono text-rose-600 font-bold">
-                        {member.totalHours.toLocaleString('id-ID')}j • {member.streak}h streak •{' '}
-                        {member.totalSessions ?? 0} sesi
+                      <div className="text-xs text-[var(--text-muted,#9aa0a6)] truncate">
+                        @{member.username || 'learner'} · {member.favoriteMedia}
                       </div>
                     </div>
                   </div>
 
-                  {onInspectMember ? (
-                    <button
-                      type="button"
-                      onClick={() => onInspectMember(member.id)}
-                      className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-rose-600 hover:text-white border border-slate-200 text-[11px] font-bold text-rose-600 transition shrink-0 cursor-pointer"
-                    >
-                      Cek Profil
-                    </button>
-                  ) : (
-                    <Link
-                      to={`/u/${encodeURIComponent(targetHandle)}`}
-                      className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-rose-600 hover:text-white border border-slate-200 text-[11px] font-bold text-rose-600 transition shrink-0"
-                    >
-                      Cek Profil
-                    </Link>
-                  )}
-                </div>
+                  <div className="text-right shrink-0 tabular-nums">
+                    <div className="text-xs font-medium text-[var(--text-primary,#e3e3e3)]">
+                      {member.totalHours.toLocaleString('id-ID')}j
+                    </div>
+                    <div className="text-[11px] text-[var(--text-muted,#9aa0a6)]">
+                      {member.streak}h · {member.totalSessions ?? 0} sesi
+                    </div>
+                  </div>
+                </>
+              );
+
+              return onInspectMember ? (
+                <button
+                  key={member.id}
+                  type="button"
+                  onClick={() => onInspectMember(member.id)}
+                  className="w-full py-3 px-1 flex items-center justify-between gap-3 text-left hover:bg-[var(--bg-surface,#1e1f20)]/60 rounded-lg transition cursor-pointer"
+                >
+                  {rowContent}
+                </button>
+              ) : (
+                <Link
+                  key={member.id}
+                  to={`/u/${encodeURIComponent(targetHandle)}`}
+                  className="w-full py-3 px-1 flex items-center justify-between gap-3 text-left hover:bg-[var(--bg-surface,#1e1f20)]/60 rounded-lg transition"
+                >
+                  {rowContent}
+                </Link>
               );
             })}
           </div>
         )}
-      </div>
+      </section>
     </div>
   );
 };
