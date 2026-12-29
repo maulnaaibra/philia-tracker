@@ -1,4 +1,4 @@
-/* Philia Tracker v2.7.3 - Background Service Worker
+/* Philia Tracker v2.7.4 - Background Service Worker
  * 1) Menggabungkan state video (termasuk iframe) + bacaan manga/novel per tab.
  * 2) Deteksi idle otomatis (chrome.idle) agar waktu tidak tercatat saat AFK/layar terkunci.
  * 3) Tracking sesi review Anki opsional lewat AnkiConnect (127.0.0.1:8765) dengan backoff hening.
@@ -22,7 +22,7 @@ const EXT_VERSION =
     chrome.runtime &&
     chrome.runtime.getManifest &&
     chrome.runtime.getManifest().version) ||
-  '2.7.3';
+  '2.7.4';
 const MAX_MEDIA_BYTES = 16 * 1024 * 1024;
 const ALLOWED_ANKI_ACTIONS = new Set([
   'version',

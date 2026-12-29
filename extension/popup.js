@@ -109,7 +109,7 @@ document.addEventListener('DOMContentLoaded', () => {
       (chrome.runtime &&
         chrome.runtime.getManifest &&
         chrome.runtime.getManifest().version) ||
-      '2.7.3';
+      '2.7.4';
     const brandEl = document.getElementById('popupBrand');
     if (brandEl) brandEl.textContent = `Philia Tracker v${ver}`;
   } catch {

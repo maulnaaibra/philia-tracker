@@ -15,7 +15,7 @@
             <div class="brand-text">
               <div class="brand-title-row">
                 <span class="brand-name">Philia</span>
-                <span class="brand-ver" id="extVer">v2.7.3</span>
+                <span class="brand-ver" id="extVer">v2.7.4</span>
               </div>
               <div class="save-note" id="saveNote">Perubahan tersimpan otomatis</div>
             </div>
@@ -78,6 +78,12 @@
             </svg>
             <span>Gaya</span>
           </button>
+          <button type="button" class="nav-btn" data-tab="tracking">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
+            </svg>
+            <span>Tracking</span>
+          </button>
           <button type="button" class="nav-btn" data-tab="shortcuts">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <rect width="20" height="16" x="2" y="4" rx="2" />
@@ -135,7 +141,7 @@
               aria-expanded="false"
               aria-controls="moreLookupPanel"
             >
-              <span>More options</span>
+              <span>Opsi lanjutan</span>
               <svg class="chev" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="m6 9 6 6 6-6" />
               </svg>
@@ -172,13 +178,19 @@
               <div class="row-info">
                 <div class="row-label">Jitendex JP-ID</div>
                 <div class="row-desc" id="txtDictStatus">Mengecek status kamus...</div>
+                <div class="dict-progress" id="dictProgressWrap">
+                  <div class="dict-progress-bar" id="dictProgressBar"></div>
+                </div>
               </div>
               <button type="button" class="btn" id="btnInstallDict">Pasang / Perbarui</button>
             </div>
           </div>
 
           <div class="section">
-            <div class="section-title">Target Anki</div>
+            <div class="section-title">
+              <span>Target Anki</span>
+              <button type="button" class="btn-link" id="btnTestAnki">Tes Koneksi</button>
+            </div>
             <div class="row">
               <div class="row-info">
                 <div class="row-label">Deck tujuan</div>
@@ -192,6 +204,7 @@
               <div class="row-info">
                 <div class="row-label">Note Type</div>
                 <div class="row-desc">Otomatis memetakan kata, bacaan, arti, kalimat, dan audio.</div>
+                <div class="inline-status" id="txtAnkiTest" hidden></div>
               </div>
               <select id="optAnkiModel">
                 <option value="">Otomatis</option>
@@ -234,10 +247,15 @@
             </div>
             <div class="row">
               <div class="row-info">
-                <div class="row-label">Catat waktu belajar</div>
-                <div class="row-desc">Hitung durasi menonton ke statistik Philia Tracker.</div>
+                <div class="row-label">Offset waktu default</div>
+                <div class="row-desc">Geser sinkronisasi subtitle YouTube secara global.</div>
               </div>
-              <label class="switch"><input type="checkbox" id="optStudyTrack" /><span class="slider"></span></label>
+              <div class="offset-ctrls">
+                <button type="button" class="btn sm" id="btnOffsetMinus">−0.1s</button>
+                <span class="offset-val" id="valOffsetMs">0.0s</span>
+                <button type="button" class="btn sm" id="btnOffsetPlus">+0.1s</button>
+                <button type="button" class="btn-link" id="btnResetOffset">Reset</button>
+              </div>
             </div>
           </div>
 
@@ -329,6 +347,66 @@
                 <input type="range" id="optOutline" min="0" max="4" step="0.5" />
                 <span class="range-val" id="valOutline">0px</span>
               </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Tab: Tracking -->
+        <section class="tab-panel" id="tab-tracking">
+          <div class="section">
+            <div class="section-title">Pelacakan Otomatis</div>
+            <div class="row">
+              <div class="row-info">
+                <div class="row-label">Auto-track Anime &amp; Video</div>
+                <div class="row-desc">Hitung durasi menonton di YouTube, Netflix, Bettermelon, dan situs anime.</div>
+              </div>
+              <label class="switch"><input type="checkbox" id="optStudyTrack" /><span class="slider"></span></label>
+            </div>
+            <div class="row">
+              <div class="row-info">
+                <div class="row-label">Auto-track Manga &amp; Novel</div>
+                <div class="row-desc">Catat durasi, karakter, dan halaman di MangaDex, Mokuro, Syosetu, atau Ttsu.</div>
+              </div>
+              <label class="switch"><input type="checkbox" id="optTrackReading" /><span class="slider"></span></label>
+            </div>
+            <div class="row">
+              <div class="row-info">
+                <div class="row-label">Auto-track Review Anki</div>
+                <div class="row-desc">Pantau sesi review Anki secara hening melalui AnkiConnect.</div>
+              </div>
+              <label class="switch"><input type="checkbox" id="optTrackAnki" /><span class="slider"></span></label>
+            </div>
+            <div class="row">
+              <div class="row-info">
+                <div class="row-label">Sync Progres Bettermelon</div>
+                <div class="row-desc">Tandai episode selesai otomatis di katalog Philia Tracker.</div>
+              </div>
+              <label class="switch"><input type="checkbox" id="optSyncBettermelon" /><span class="slider"></span></label>
+            </div>
+            <div class="row">
+              <div class="row-info">
+                <div class="row-label">Floating HUD (situs bacaan saja)</div>
+                <div class="row-desc">Tampilkan pill timer kecil yang bisa digeser di situs manga/novel.</div>
+              </div>
+              <label class="switch"><input type="checkbox" id="optShowHud" /><span class="slider"></span></label>
+            </div>
+          </div>
+
+          <div class="section">
+            <div class="section-title">Philia Tracker Web</div>
+            <div class="row">
+              <div class="row-info">
+                <div class="row-label">Dashboard &amp; Riwayat</div>
+                <div class="row-desc">Lihat grafik immersion, riwayat sesi, dan pengaturan akun.</div>
+              </div>
+              <a
+                href="https://philiatracker.my.id/dashboard"
+                target="_blank"
+                rel="noreferrer"
+                class="btn"
+              >
+                Buka Dashboard
+              </a>
             </div>
           </div>
         </section>

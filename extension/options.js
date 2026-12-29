@@ -4,7 +4,13 @@
   if (!core) return;
 
   var settings = core.normalizeSubSettings(null);
-  var studyTrackVideo = true;
+  var trackingSettings = {
+    autoVideo: true,
+    autoReading: true,
+    autoAnkiReview: true,
+    autoSyncBettermelon: true,
+    showHud: false,
+  };
   var recordingKey = '';
   var dictPollTimer = null;
   var lastDictState = { status: 'idle', progressPct: 0, termCount: 0, revision: '', error: '' };
@@ -17,13 +23,18 @@
     },
     subtitle: {
       title: 'Subtitle',
-      subtitle: 'Overlay interaktif YouTube, penggabungan auto-caption, dan masker hardsub.',
+      subtitle: 'Overlay interaktif YouTube, offset waktu, dan masker hardsub.',
       icon: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="14" x="3" y="5" rx="2"/><path d="M7 15h4m4 0h2M7 11h2m4 0h4"/></svg>',
     },
     style: {
       title: 'Gaya',
       subtitle: 'Font Jepang, ukuran, jarak huruf, latar, bayangan, dan outline subtitle.',
       icon: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" x2="15" y1="20" y2="20"/><line x1="12" x2="12" y1="4" y2="20"/></svg>',
+    },
+    tracking: {
+      title: 'Tracking',
+      subtitle: 'Pelacakan otomatis video, bacaan manga/novel, Anki, dan Bettermelon.',
+      icon: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>',
     },
     shortcuts: {
       title: 'Pintasan',
@@ -109,12 +120,19 @@
     payload[core.STORAGE_KEY] = settings;
     chrome.storage.local.set(payload, function () {
       var note = document.getElementById('saveNote');
-      if (note) note.textContent = 'Tersimpan otomatis';
+      if (note) note.textContent = 'Perubahan tersimpan otomatis';
     });
     render();
   }
 
-  function refreshStatus() {
+  function saveTracking(patch) {
+    trackingSettings = Object.assign({}, trackingSettings, patch);
+    chrome.runtime.sendMessage({ type: 'philia-update-settings', settings: patch });
+    var note = document.getElementById('saveNote');
+    if (note) note.textContent = 'Perubahan tersimpan otomatis';
+  }
+
+  function refreshStatus(onDone) {
     var dotP = document.getElementById('dotPhilia');
     var txtP = document.getElementById('txtPhilia');
     var dotA = document.getElementById('dotAnki');
@@ -133,10 +151,11 @@
         txtP.textContent = 'Tidak aktif';
         dotA.className = 'dot off';
         txtA.textContent = 'Tidak aktif';
+        if (typeof onDone === 'function') onDone(null);
         return;
       }
       var verEl = document.getElementById('extVer');
-      if (verEl) verEl.textContent = 'v' + (res.version || '2.7.3');
+      if (verEl) verEl.textContent = 'v' + (res.version || '2.7.4');
       dotP.className = 'dot ' + (res.philiaConnected ? 'ok' : 'off');
       txtP.textContent = res.philiaConnected ? 'Terhubung' : 'Tab tertutup';
       dotA.className = 'dot ' + (res.ankiConnected ? 'ok' : 'off');
@@ -149,6 +168,7 @@
 
       fillSelect('optAnkiDeck', res.decks || [], settings.ankiDeck);
       fillSelect('optAnkiModel', res.models || [], settings.ankiModel);
+      if (typeof onDone === 'function') onDone(res);
     });
     refreshDictStatus();
   }
@@ -156,10 +176,18 @@
   function renderDictStatus(dict) {
     var txt = document.getElementById('txtDictStatus');
     var btn = document.getElementById('btnInstallDict');
+    var progWrap = document.getElementById('dictProgressWrap');
+    var progBar = document.getElementById('dictProgressBar');
     if (!txt || !btn) return;
     lastDictState = dict || { status: 'idle', progressPct: 0, termCount: 0, revision: '', error: '' };
     var st = lastDictState.status;
     var pct = Math.max(0, Math.min(100, Number(lastDictState.progressPct) || 0));
+
+    if (progWrap && progBar) {
+      var showProg = st === 'downloading' || st === 'indexing';
+      progWrap.classList.toggle('active', showProg);
+      progBar.style.width = pct + '%';
+    }
 
     if (st === 'ready') {
       var cnt = Number(lastDictState.termCount) || 0;
@@ -297,7 +325,13 @@
     document.getElementById('optReplaceNative').checked = settings.replaceNative;
     document.getElementById('optMergeAsr').checked = settings.mergeAsr;
     document.getElementById('optHideSub').checked = settings.hideSubtitle;
-    document.getElementById('optStudyTrack').checked = studyTrackVideo;
+    document.getElementById('valOffsetMs').textContent = core.formatOffsetSec(settings.offsetMs || 0) + 's';
+
+    document.getElementById('optStudyTrack').checked = trackingSettings.autoVideo;
+    document.getElementById('optTrackReading').checked = trackingSettings.autoReading;
+    document.getElementById('optTrackAnki').checked = trackingSettings.autoAnkiReview;
+    document.getElementById('optSyncBettermelon').checked = trackingSettings.autoSyncBettermelon;
+    document.getElementById('optShowHud').checked = trackingSettings.showHud;
 
     document.getElementById('optMaskEnabled').checked = settings.maskEnabled;
     document.getElementById('optMaskBlur').value = String(settings.maskBlur);
@@ -351,7 +385,7 @@
       });
     });
 
-    // Collapsible More options in Lookup
+    // Collapsible Opsi lanjutan in Lookup
     var btnMoreLookup = document.getElementById('btnMoreLookup');
     var moreLookupPanel = document.getElementById('moreLookupPanel');
     if (btnMoreLookup && moreLookupPanel) {
@@ -376,7 +410,30 @@
       segFont.appendChild(b);
     });
 
-    document.getElementById('btnRefreshStatus').addEventListener('click', refreshStatus);
+    document.getElementById('btnRefreshStatus').addEventListener('click', function () {
+      refreshStatus();
+    });
+
+    var btnTestAnki = document.getElementById('btnTestAnki');
+    var txtAnkiTest = document.getElementById('txtAnkiTest');
+    if (btnTestAnki && txtAnkiTest) {
+      btnTestAnki.addEventListener('click', function () {
+        txtAnkiTest.hidden = false;
+        txtAnkiTest.className = 'inline-status';
+        txtAnkiTest.textContent = 'Menguji koneksi ke AnkiConnect...';
+        refreshStatus(function (res) {
+          if (res && res.ankiConnected) {
+            txtAnkiTest.className = 'inline-status ok';
+            var deckCount = Array.isArray(res.decks) ? res.decks.length : 0;
+            txtAnkiTest.textContent = 'Terhubung · ' + deckCount + ' deck ditemukan.';
+          } else {
+            txtAnkiTest.className = 'inline-status err';
+            txtAnkiTest.textContent = 'Offline — pastikan Anki Desktop & AnkiConnect terbuka.';
+          }
+        });
+      });
+    }
+
     var btnInstallDict = document.getElementById('btnInstallDict');
     if (btnInstallDict) {
       btnInstallDict.addEventListener('click', function () {
@@ -396,7 +453,7 @@
       });
     }
 
-    // Lookup switches
+    // Subtitle/Lookup/Mask switches
     var boolBindings = [
       ['optLookupEnabled', 'lookupEnabled'],
       ['optHoverSub', 'hoverLookupSubtitle'],
@@ -419,9 +476,31 @@
       });
     });
 
-    document.getElementById('optStudyTrack').addEventListener('change', function (e) {
-      studyTrackVideo = e.target.checked;
-      chrome.runtime.sendMessage({ type: 'philia-update-settings', settings: { autoVideo: studyTrackVideo } });
+    // Global tracking switches (background.js settings)
+    var trackingBindings = [
+      ['optStudyTrack', 'autoVideo'],
+      ['optTrackReading', 'autoReading'],
+      ['optTrackAnki', 'autoAnkiReview'],
+      ['optSyncBettermelon', 'autoSyncBettermelon'],
+      ['optShowHud', 'showHud'],
+    ];
+    trackingBindings.forEach(function (pair) {
+      document.getElementById(pair[0]).addEventListener('change', function (e) {
+        var p = {};
+        p[pair[1]] = e.target.checked;
+        saveTracking(p);
+      });
+    });
+
+    // Offset buttons
+    document.getElementById('btnOffsetMinus').addEventListener('click', function () {
+      save({ offsetMs: (settings.offsetMs || 0) - 100 });
+    });
+    document.getElementById('btnOffsetPlus').addEventListener('click', function () {
+      save({ offsetMs: (settings.offsetMs || 0) + 100 });
+    });
+    document.getElementById('btnResetOffset').addEventListener('click', function () {
+      save({ offsetMs: 0 });
     });
 
     document.getElementById('optAnkiDeck').addEventListener('change', function (e) {
@@ -510,7 +589,13 @@
     });
     chrome.runtime.sendMessage({ type: 'philia-get-live-state' }, function (res) {
       if (!chrome.runtime.lastError && res && res.settings) {
-        studyTrackVideo = res.settings.autoVideo !== false;
+        trackingSettings = {
+          autoVideo: res.settings.autoVideo !== false,
+          autoReading: res.settings.autoReading !== false,
+          autoAnkiReview: res.settings.autoAnkiReview !== false,
+          autoSyncBettermelon: res.settings.autoSyncBettermelon !== false,
+          showHud: res.settings.showHud === true,
+        };
         render();
       }
     });

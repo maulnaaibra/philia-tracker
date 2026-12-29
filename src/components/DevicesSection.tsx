@@ -38,7 +38,7 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
 }
 
-const EXTENSION_VERSION = '2.7.3';
+const EXTENSION_VERSION = '2.7.4';
 const SHOW_MOBILE_TIMER_SECTION = false;
 
 interface DevicesSectionProps {

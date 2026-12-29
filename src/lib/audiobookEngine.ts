@@ -326,9 +326,11 @@ export function loadAiTtsSettings(): AiTtsSettings {
           ? parsed.geminiStylePrompt
           : DEFAULT_AI_TTS_SETTINGS.geminiStylePrompt,
       openaiApiKey: parsedOpenAiKey,
-      openaiBaseUrl: isUnconfiguredLegacy
-        ? READER_AI_RELAY_URL
-        : parsedBaseUrl || DEFAULT_AI_TTS_SETTINGS.openaiBaseUrl,
+      openaiBaseUrl:
+        isUnconfiguredLegacy ||
+        isLegacySupabaseRelayUrl(parsedBaseUrl)
+          ? READER_AI_RELAY_URL
+          : parsedBaseUrl || DEFAULT_AI_TTS_SETTINGS.openaiBaseUrl,
       openaiModel:
         typeof parsed.openaiModel === 'string' && parsed.openaiModel.trim()
           ? parsed.openaiModel.trim()
@@ -1215,8 +1217,7 @@ export function isDirectOpenCodeBaseUrl(baseUrl: string): boolean {
   }
 }
 
-/** Relay Supabase Edge Function milik Philia (OpenCode Go gratis + key sendiri). */
-export function isPhiliaAiRelayBaseUrl(baseUrl: string): boolean {
+function isLegacySupabaseRelayUrl(baseUrl: string): boolean {
   try {
     const parsed = new URL(baseUrl.trim());
     return (
@@ -1225,6 +1226,56 @@ export function isPhiliaAiRelayBaseUrl(baseUrl: string): boolean {
     );
   } catch {
     return false;
+  }
+}
+
+/** Relay Supabase Edge Function milik Philia (self-hosted maupun legacy supabase.co). */
+export function isPhiliaAiRelayBaseUrl(baseUrl: string): boolean {
+  try {
+    const parsed = new URL(baseUrl.trim());
+    if (parsed.pathname.replace(/\/+$/, '') !== '/functions/v1/reader-ai') {
+      return false;
+    }
+    const host = parsed.hostname.toLowerCase();
+    let supabaseHost = '';
+    try {
+      supabaseHost = new URL(SUPABASE_URL).hostname.toLowerCase();
+    } catch {
+      supabaseHost = '';
+    }
+    return (
+      (Boolean(supabaseHost) && host === supabaseHost) ||
+      /(^|\.)philiatracker\.my\.id$/i.test(host) ||
+      /(^|\.)supabase\.co$/i.test(host)
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** Ambil access token Supabase aktif; refresh otomatis bila hampir kedaluwarsa atau forceRefresh. */
+export async function getFreshPhiliaAccessToken(
+  forceRefresh = false
+): Promise<string> {
+  try {
+    const { data: sessionData } = await supabase.auth.getSession();
+    const session = sessionData.session;
+    const nowSec = Math.floor(Date.now() / 1000);
+    const expiresAt = typeof session?.expires_at === 'number' ? session.expires_at : 0;
+    const expiringSoon = Boolean(expiresAt && expiresAt - nowSec <= 60);
+    const shouldRefresh =
+      forceRefresh ||
+      (!session?.access_token && Boolean(session?.refresh_token)) ||
+      (expiringSoon && Boolean(session?.refresh_token));
+    if (shouldRefresh) {
+      const { data: refreshed } = await supabase.auth.refreshSession();
+      if (refreshed.session?.access_token) {
+        return refreshed.session.access_token;
+      }
+    }
+    return session?.access_token ?? '';
+  } catch {
+    return '';
   }
 }
 
@@ -1932,11 +1983,12 @@ export async function askJapaneseAiTutor(
   const configuredBaseUrl = (
     freeSettings.openaiBaseUrl.trim() || 'https://api.openai.com/v1'
   ).replace(/\/+$/, '');
-  // OpenCode (opencode.ai/zen/...) diblokir CORS di browser, dan proxy lokal
-  // lama cuma jalan di PC owner. Arahkan otomatis ke relay Supabase publik.
+  // OpenCode (opencode.ai/zen/...) diblokir CORS di browser, proxy lokal lama cuma
+  // jalan di PC owner, dan relay legacy *.supabase.co diarahkan ke endpoint aktif.
   const baseUrl =
     isDirectOpenCodeBaseUrl(configuredBaseUrl) ||
-    isLocalOpenCodeProxyUrl(configuredBaseUrl)
+    isLocalOpenCodeProxyUrl(configuredBaseUrl) ||
+    isLegacySupabaseRelayUrl(configuredBaseUrl)
       ? READER_AI_RELAY_URL
       : configuredBaseUrl;
   const isRelay = isPhiliaAiRelayBaseUrl(baseUrl);
@@ -1987,8 +2039,7 @@ export async function askJapaneseAiTutor(
   let endpointUrl = `${baseUrl}/chat/completions`;
   if (isRelay) {
     endpointUrl = baseUrl;
-    const { data: sessionData } = await supabase.auth.getSession();
-    const accessToken = sessionData.session?.access_token ?? '';
+    const accessToken = await getFreshPhiliaAccessToken(false);
     if (!accessToken) {
       throw new AiTutorError(
         'Login akun Philia dulu untuk memakai Tanya AI gratis (atau isi API key OpenCode sendiri).',
@@ -2006,27 +2057,37 @@ export async function askJapaneseAiTutor(
     requestHeaders.Authorization = `Bearer ${openaiKey}`;
   }
 
-  const res = await aiFetchWithNetworkError(
-    endpointUrl,
-    {
-      method: 'POST',
-      signal: params.signal,
-      headers: requestHeaders,
-      body: JSON.stringify({
-        model: chatModel,
-        messages: [
-          { role: 'system', content: systemPrompt },
-          ...normalizedHistory.map((m) => ({ role: m.role, content: m.content })),
-          { role: 'user', content: currentPrompt },
-        ],
-        temperature: 0.3,
-        max_tokens: isOpenCodeGo ? 4096 : 2048,
-        ...(reasoningEffort ? { reasoning_effort: reasoningEffort } : {}),
-        ...(useOpenAiStream ? { stream: true } : {}),
-      }),
-    },
-    providerLabel
-  );
+  const sendRequest = () =>
+    aiFetchWithNetworkError(
+      endpointUrl,
+      {
+        method: 'POST',
+        signal: params.signal,
+        headers: requestHeaders,
+        body: JSON.stringify({
+          model: chatModel,
+          messages: [
+            { role: 'system', content: systemPrompt },
+            ...normalizedHistory.map((m) => ({ role: m.role, content: m.content })),
+            { role: 'user', content: currentPrompt },
+          ],
+          temperature: 0.3,
+          max_tokens: isOpenCodeGo ? 4096 : 2048,
+          ...(reasoningEffort ? { reasoning_effort: reasoningEffort } : {}),
+          ...(useOpenAiStream ? { stream: true } : {}),
+        }),
+      },
+      providerLabel
+    );
+
+  let res = await sendRequest();
+  if (isRelay && res.status === 401) {
+    const refreshedToken = await getFreshPhiliaAccessToken(true);
+    if (refreshedToken) {
+      requestHeaders.Authorization = `Bearer ${refreshedToken}`;
+      res = await sendRequest();
+    }
+  }
 
   if (!res.ok) {
     const detail = await readApiErrorMessage(res);

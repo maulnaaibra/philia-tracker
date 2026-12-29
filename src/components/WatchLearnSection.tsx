@@ -156,7 +156,10 @@ import {
   type YouTubeSubscriptionItem,
 } from '../lib/youtubeApi';
 import { SUPABASE_ANON_KEY, supabase } from '../lib/supabase';
-import { READER_AI_RELAY_URL } from '../lib/audiobookEngine';
+import {
+  getFreshPhiliaAccessToken,
+  READER_AI_RELAY_URL,
+} from '../lib/audiobookEngine';
 import {
   clearWatchPresence,
   publishWatchPresence,
@@ -1182,6 +1185,12 @@ export const WatchLearnSection: React.FC = () => {
     null
   );
   const [aiExplainQuote, setAiExplainQuote] = useState<string>('');
+  const [aiExplainError, setAiExplainError] = useState<string>('');
+  const [aiExplainTarget, setAiExplainTarget] = useState<{
+    text: string;
+    cacheKey: string;
+    useCueContext: boolean;
+  } | null>(null);
   const [aiChatMap, setAiChatMap] = useState<
     Record<string, Array<{ role: 'user' | 'assistant'; content: string }>>
   >({});
@@ -4439,17 +4448,16 @@ export const WatchLearnSection: React.FC = () => {
       const targetText = rawText.trim();
       if (!targetText) return;
       setAiExplainQuote(targetText);
+      setAiExplainTarget({ text: targetText, cacheKey, useCueContext });
       setAiExplainOpenCueId(cacheKey);
+      setAiExplainError('');
       if (aiExplainMap[cacheKey]) return;
 
       setAiExplainBusy(true);
       try {
-        const { data: sessData } = await supabase.auth.getSession();
-        const accessToken = sessData.session?.access_token;
+        let accessToken = await getFreshPhiliaAccessToken(false);
         if (!accessToken) {
-          setAiExplainOpenCueId(null);
-          toast.error('Login akun Philia dulu untuk memakai Jelaskan AI.');
-          return;
+          throw new Error('Login akun Philia dulu untuk memakai Jelaskan AI.');
         }
         const prevCue =
           useCueContext && activeCueIndex > 0 && activeVideo
@@ -4471,28 +4479,38 @@ export const WatchLearnSection: React.FC = () => {
           .filter(Boolean)
           .join('\n');
 
-        const res = await fetch(READER_AI_RELAY_URL, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            apikey: SUPABASE_ANON_KEY,
-            Authorization: `Bearer ${accessToken}`,
-          },
-          body: JSON.stringify({
-            model: 'deepseek-v4.1-flash',
-            reasoning_effort: 'none',
-            stream: true,
-            max_tokens: 2048,
-            temperature: 0.3,
-            messages: [
-              {
-                role: 'system',
-                content: `Kamu tutor bahasa ${langLabel} untuk pelajar Indonesia. Jawab singkat, padat, rapi tanpa basa-basi. Format:\nTerjemahan natural: ...\nPoin penting:\n- ... (2-3 poin tata bahasa / nuansa)\nKosakata kunci:\n- kata (bacaan) = arti`,
-              },
-              { role: 'user', content: contextLines },
-            ],
-          }),
-        });
+        const sendExplain = (token: string) =>
+          fetch(READER_AI_RELAY_URL, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              apikey: SUPABASE_ANON_KEY,
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+              model: 'deepseek-v4.1-flash',
+              reasoning_effort: 'none',
+              stream: true,
+              max_tokens: 2048,
+              temperature: 0.3,
+              messages: [
+                {
+                  role: 'system',
+                  content: `Kamu tutor bahasa ${langLabel} untuk pelajar Indonesia. Jawab singkat, padat, rapi tanpa basa-basi. Format:\nTerjemahan natural: ...\nPoin penting:\n- ... (2-3 poin tata bahasa / nuansa)\nKosakata kunci:\n- kata (bacaan) = arti`,
+                },
+                { role: 'user', content: contextLines },
+              ],
+            }),
+          });
+
+        let res = await sendExplain(accessToken);
+        if (res.status === 401) {
+          const refreshed = await getFreshPhiliaAccessToken(true);
+          if (refreshed) {
+            accessToken = refreshed;
+            res = await sendExplain(refreshed);
+          }
+        }
         if (!res.ok) {
           const errRaw = await res.text().catch(() => '');
           let errMsg = `Server AI error (HTTP ${res.status})`;
@@ -4587,12 +4605,12 @@ export const WatchLearnSection: React.FC = () => {
         }
         setAiExplainMap((prev) => ({ ...prev, [cacheKey]: text }));
       } catch (err) {
-        setAiExplainOpenCueId(null);
         const rawMsg = err instanceof Error ? err.message : '';
         const friendlyMsg =
           /failed to fetch|failed to send|networkerror|load failed/i.test(rawMsg)
             ? 'Tidak dapat terhubung ke layanan AI. Periksa koneksi lalu coba lagi.'
             : rawMsg || 'Layanan AI sedang sibuk. Coba lagi sebentar.';
+        setAiExplainError(friendlyMsg);
         toast.error(friendlyMsg, { id: 'watch-ai-explain-err' });
       } finally {
         setAiExplainBusy(false);
@@ -4636,8 +4654,7 @@ export const WatchLearnSection: React.FC = () => {
     }, 30);
 
     try {
-      const { data: sessData } = await supabase.auth.getSession();
-      const accessToken = sessData.session?.access_token;
+      let accessToken = await getFreshPhiliaAccessToken(false);
       if (!accessToken) {
         throw new Error('Login akun Philia dulu untuk melanjutkan chat AI.');
       }
@@ -4655,22 +4672,31 @@ export const WatchLearnSection: React.FC = () => {
         ...prevTurns.map((m) => ({ role: m.role, content: m.content })),
         { role: 'user', content: question },
       ];
-      const res = await fetch(READER_AI_RELAY_URL, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          apikey: SUPABASE_ANON_KEY,
-          Authorization: `Bearer ${accessToken}`,
-        },
-        body: JSON.stringify({
-          model: 'deepseek-v4.1-flash',
-          reasoning_effort: 'none',
-          stream: true,
-          max_tokens: 1600,
-          temperature: 0.3,
-          messages,
-        }),
-      });
+      const sendFollowUp = (token: string) =>
+        fetch(READER_AI_RELAY_URL, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            apikey: SUPABASE_ANON_KEY,
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            model: 'deepseek-v4.1-flash',
+            reasoning_effort: 'none',
+            stream: true,
+            max_tokens: 1600,
+            temperature: 0.3,
+            messages,
+          }),
+        });
+      let res = await sendFollowUp(accessToken);
+      if (res.status === 401) {
+        const refreshed = await getFreshPhiliaAccessToken(true);
+        if (refreshed) {
+          accessToken = refreshed;
+          res = await sendFollowUp(refreshed);
+        }
+      }
       if (!res.ok) {
         const errRaw = await res.text().catch(() => '');
         let errMsg = `Layanan AI sedang error (HTTP ${res.status}).`;
@@ -4699,6 +4725,7 @@ export const WatchLearnSection: React.FC = () => {
 
       const ctype = (res.headers.get('content-type') || '').toLowerCase();
       let acc = '';
+      let reasonAcc = '';
       if (!res.body || ctype.includes('application/json')) {
         const j = (await res.json()) as {
           choices?: Array<{
@@ -4724,18 +4751,21 @@ export const WatchLearnSection: React.FC = () => {
           try {
             const chunk = JSON.parse(payload) as {
               choices?: Array<{
-                delta?: { content?: string };
-                message?: { content?: string };
+                delta?: { content?: string; reasoning_content?: string };
+                message?: { content?: string; reasoning_content?: string };
               }>;
             };
-            const piece =
-              chunk?.choices?.[0]?.delta?.content ||
-              chunk?.choices?.[0]?.message?.content ||
+            const ch = chunk?.choices?.[0];
+            const piece = ch?.delta?.content || ch?.message?.content || '';
+            const rPiece =
+              ch?.delta?.reasoning_content ||
+              ch?.message?.reasoning_content ||
               '';
             if (piece) {
               acc += piece;
               updateLastAssistant(acc);
             }
+            if (rPiece) reasonAcc += rPiece;
           } catch {
             // partial frame
           }
@@ -4750,8 +4780,11 @@ export const WatchLearnSection: React.FC = () => {
         }
         if (buffer.trim()) processLine(buffer);
       }
-      if (!acc.trim()) {
+      const finalFollowUp = (acc || reasonAcc).trim();
+      if (!finalFollowUp) {
         updateLastAssistant('Maaf, AI tidak mengembalikan jawaban. Coba tanya lagi.');
+      } else if (!acc.trim()) {
+        updateLastAssistant(finalFollowUp);
       }
       window.setTimeout(() => {
         aiChatScrollRef.current?.scrollTo({
@@ -7608,6 +7641,33 @@ export const WatchLearnSection: React.FC = () => {
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
                     Menganalisis...
                   </div>
+                ) : aiExplainError && !aiExplainMap[aiExplainOpenCueId] ? (
+                  <div
+                    className="rounded-lg border p-2.5 space-y-2 text-[11.5px]"
+                    style={{
+                      borderColor: 'rgba(248, 113, 113, 0.35)',
+                      backgroundColor: 'rgba(248, 113, 113, 0.08)',
+                      color: '#fca5a5',
+                    }}
+                  >
+                    <p>{aiExplainError}</p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const tgt = aiExplainTarget;
+                        if (tgt) {
+                          void handleExplainText(tgt.text, tgt.cacheKey, tgt.useCueContext);
+                        }
+                      }}
+                      className="px-2.5 py-1 rounded-md text-[11px] font-medium cursor-pointer"
+                      style={{
+                        backgroundColor: 'var(--bg-elevated, #282a2c)',
+                        color: 'var(--text-primary, #e3e3e3)',
+                      }}
+                    >
+                      Coba lagi
+                    </button>
+                  </div>
                 ) : (
                   <div
                     className="space-y-0.5 leading-relaxed"
@@ -7616,6 +7676,78 @@ export const WatchLearnSection: React.FC = () => {
                     {renderFormattedAiText(aiExplainMap[aiExplainOpenCueId] || '')}
                   </div>
                 )}
+
+                {(aiChatMap[aiExplainOpenCueId] || []).map((msg, idx) => (
+                  <div
+                    key={idx}
+                    className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
+                  >
+                    <div
+                      className="max-w-[90%] rounded-xl px-2.5 py-1.5 whitespace-pre-wrap leading-relaxed text-[11.5px]"
+                      style={
+                        msg.role === 'user'
+                          ? {
+                              backgroundColor: 'var(--accent-soft, rgba(168, 199, 250, 0.16))',
+                              color: 'var(--text-primary, #e3e3e3)',
+                            }
+                          : {
+                              backgroundColor: 'var(--bg-elevated, #282a2c)',
+                              color: 'var(--text-secondary, #c4c7c5)',
+                            }
+                      }
+                    >
+                      {msg.content ? (
+                        msg.role === 'assistant'
+                          ? renderFormattedAiText(msg.content)
+                          : msg.content
+                      ) : (
+                        <span className="inline-flex items-center gap-1 opacity-75">
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                          Menjawab...
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                ))}
+
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void handleSendAiFollowUp();
+                  }}
+                  className="pt-2 border-t flex items-center gap-1.5"
+                  style={{ borderColor: 'var(--border-subtle, #333537)' }}
+                >
+                  <input
+                    type="text"
+                    value={aiChatInput}
+                    onChange={(e) => setAiChatInput(e.target.value)}
+                    disabled={aiChatBusy || aiExplainBusy}
+                    placeholder="Tanya lanjutan..."
+                    className="flex-1 min-w-0 rounded-lg border px-2.5 py-1.5 text-[11.5px] focus:outline-none"
+                    style={{
+                      backgroundColor: 'var(--bg-page, #131314)',
+                      borderColor: 'var(--border-subtle, #333537)',
+                      color: 'var(--text-primary, #e3e3e3)',
+                    }}
+                  />
+                  <button
+                    type="submit"
+                    disabled={!aiChatInput.trim() || aiChatBusy || aiExplainBusy}
+                    style={{
+                      backgroundColor: 'var(--accent, #a8c7fa)',
+                      color: 'var(--accent-on, #062e6f)',
+                    }}
+                    className="shrink-0 w-7 h-7 rounded-lg flex items-center justify-center cursor-pointer disabled:opacity-40"
+                    title="Kirim pertanyaan"
+                  >
+                    {aiChatBusy ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Send className="w-3.5 h-3.5" />
+                    )}
+                  </button>
+                </form>
               </div>
             )}
 
@@ -8241,11 +8373,108 @@ export const WatchLearnSection: React.FC = () => {
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
                         Menganalisis teks terpilih...
                       </div>
+                    ) : aiExplainError && !aiExplainMap[aiExplainOpenCueId] ? (
+                      <div
+                        className="rounded-lg border p-2.5 space-y-2 text-xs"
+                        style={{
+                          borderColor: 'rgba(248, 113, 113, 0.35)',
+                          backgroundColor: 'rgba(248, 113, 113, 0.08)',
+                          color: '#fca5a5',
+                        }}
+                      >
+                        <p>{aiExplainError}</p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const tgt = aiExplainTarget;
+                            if (tgt) {
+                              void handleExplainText(tgt.text, tgt.cacheKey, tgt.useCueContext);
+                            }
+                          }}
+                          className="db-btn-secondary !py-1 !px-2.5 text-xs"
+                        >
+                          Coba lagi
+                        </button>
+                      </div>
                     ) : (
                       <div className="space-y-0.5 leading-relaxed" style={{ color: 'var(--db-ink-muted)' }}>
                         {renderFormattedAiText(aiExplainMap[aiExplainOpenCueId] || '')}
                       </div>
                     )}
+
+                    {(aiChatMap[aiExplainOpenCueId] || []).map((msg, idx) => (
+                      <div
+                        key={idx}
+                        className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
+                      >
+                        <div
+                          className="max-w-[90%] rounded-xl px-3 py-2 whitespace-pre-wrap leading-relaxed border"
+                          style={
+                            msg.role === 'user'
+                              ? {
+                                  backgroundColor: 'var(--accent-soft, rgba(168, 199, 250, 0.14))',
+                                  borderColor: 'var(--accent, #a8c7fa)',
+                                  color: 'var(--db-ink)',
+                                }
+                              : {
+                                  backgroundColor: 'var(--db-surface-subtle)',
+                                  borderColor: 'var(--db-border)',
+                                  color: 'var(--db-ink-muted)',
+                                }
+                          }
+                        >
+                          {msg.content ? (
+                            msg.role === 'assistant'
+                              ? renderFormattedAiText(msg.content)
+                              : msg.content
+                          ) : (
+                            <span className="inline-flex items-center gap-1.5 db-muted">
+                              <Loader2 className="w-3 h-3 animate-spin" />
+                              Menjawab...
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        void handleSendAiFollowUp();
+                      }}
+                      className="pt-2 flex items-center gap-2"
+                      style={{ borderTop: '1px solid var(--db-border)' }}
+                    >
+                      <input
+                        type="text"
+                        value={aiChatInput}
+                        onChange={(e) => setAiChatInput(e.target.value)}
+                        disabled={aiChatBusy || aiExplainBusy}
+                        placeholder="Tanya lanjutan..."
+                        className="flex-1 min-w-0 rounded-lg border px-2.5 py-1.5 text-xs focus:outline-none"
+                        style={{
+                          backgroundColor: 'var(--bg-page, #131314)',
+                          borderColor: 'var(--db-border)',
+                          color: 'var(--db-ink)',
+                        }}
+                      />
+                      <button
+                        type="submit"
+                        disabled={!aiChatInput.trim() || aiChatBusy || aiExplainBusy}
+                        style={{
+                          backgroundColor: 'var(--accent, #a8c7fa)',
+                          color: 'var(--accent-on, #062e6f)',
+                        }}
+                        className="shrink-0 w-8 h-8 rounded-lg flex items-center justify-center cursor-pointer disabled:opacity-40"
+                        title="Kirim pertanyaan"
+                      >
+                        {aiChatBusy ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Send className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+                    </form>
                   </div>
                 )}
               </div>
@@ -9936,6 +10165,33 @@ export const WatchLearnSection: React.FC = () => {
                   <div className="flex items-center gap-2 text-slate-500 dark:text-slate-400 py-4">
                     <Loader2 className="w-4 h-4 animate-spin" />
                     Menganalisis kalimat...
+                  </div>
+                ) : aiExplainError && !aiExplainMap[aiExplainOpenCueId] ? (
+                  <div
+                    className="rounded-xl border p-3 space-y-2 text-xs"
+                    style={{
+                      borderColor: 'rgba(248, 113, 113, 0.35)',
+                      backgroundColor: 'rgba(248, 113, 113, 0.08)',
+                      color: '#fca5a5',
+                    }}
+                  >
+                    <p>{aiExplainError}</p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const tgt = aiExplainTarget;
+                        if (tgt) {
+                          void handleExplainText(tgt.text, tgt.cacheKey, tgt.useCueContext);
+                        }
+                      }}
+                      className="px-3 py-1 rounded-lg text-xs font-medium cursor-pointer"
+                      style={{
+                        backgroundColor: 'var(--bg-elevated, #282a2c)',
+                        color: 'var(--text-primary, #e3e3e3)',
+                      }}
+                    >
+                      Coba lagi
+                    </button>
                   </div>
                 ) : (
                   <div className="space-y-0.5 leading-relaxed">

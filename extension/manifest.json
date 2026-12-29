@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Philia — Immersion Tracker",
-  "version": "2.7.3",
+  "version": "2.7.4",
   "description": "Subtitle YouTube interaktif dengan logo Philia (Full Screen), kamus Jitendex JP-ID asli offline & + Anki, masker subtitle, tracking otomatis diam-diam di background, dan jembatan AnkiConnect.",
   "permissions": ["storage", "unlimitedStorage", "tabs", "idle", "declarativeNetRequestWithHostAccess"],
   "host_permissions": [
