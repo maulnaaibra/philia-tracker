@@ -104,6 +104,17 @@ function refresh() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+  try {
+    const ver =
+      (chrome.runtime &&
+        chrome.runtime.getManifest &&
+        chrome.runtime.getManifest().version) ||
+      '2.7.3';
+    const brandEl = document.getElementById('popupBrand');
+    if (brandEl) brandEl.textContent = `Philia Tracker v${ver}`;
+  } catch {
+    // ignore
+  }
   refresh();
   refreshActiveTabInfo();
   setInterval(refresh, 2000);

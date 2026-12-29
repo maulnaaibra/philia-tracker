@@ -136,7 +136,7 @@
         return;
       }
       var verEl = document.getElementById('extVer');
-      if (verEl) verEl.textContent = 'v' + (res.version || '2.7.2');
+      if (verEl) verEl.textContent = 'v' + (res.version || '2.7.3');
       dotP.className = 'dot ' + (res.philiaConnected ? 'ok' : 'off');
       txtP.textContent = res.philiaConnected ? 'Terhubung' : 'Tab tertutup';
       dotA.className = 'dot ' + (res.ankiConnected ? 'ok' : 'off');

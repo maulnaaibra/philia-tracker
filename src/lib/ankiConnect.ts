@@ -354,8 +354,8 @@ export async function checkAnkiConnection(
     if (status === 403) {
       kind = 'cors';
       hint = extDetected
-        ? 'Origin ditolak oleh AnkiConnect. Pastikan Ekstensi Philia sudah diperbarui ke v2.5.0 dan di-reload di chrome://extensions (atau pasang .ankiaddon sebagai alternatif).'
-        : 'Origin web ini ditolak AnkiConnect. Pasang Ekstensi Philia v2.5 untuk bypass CORS otomatis tanpa edit Anki, atau gunakan file setup (.ankiaddon) sebagai alternatif.';
+        ? 'Origin ditolak oleh AnkiConnect. Pastikan Ekstensi Philia sudah diperbarui ke v2.7.3 dan di-reload di chrome://extensions (atau pasang .ankiaddon sebagai alternatif).'
+        : 'Origin web ini ditolak AnkiConnect. Pasang Ekstensi Philia v2.7.3 untuk bypass CORS otomatis tanpa edit Anki, atau gunakan file setup (.ankiaddon) sebagai alternatif.';
     } else if (status === 401) {
       kind = 'apikey';
       hint =
@@ -376,7 +376,7 @@ export async function checkAnkiConnection(
     ) {
       kind = 'permission';
       hint =
-        'Browser memblokir akses ke jaringan lokal (Chrome 141+). Pasang Ekstensi Philia v2.5 atau klik ikon di kiri address bar lalu pilih "Izinkan" pada jaringan lokal.';
+        'Browser memblokir akses ke jaringan lokal (Chrome 141+). Pasang Ekstensi Philia v2.7.3 atau klik ikon di kiri address bar lalu pilih "Izinkan" pada jaringan lokal.';
     } else if (httpsPage && /^http:\/\//i.test(ankiUrl) && !loopback) {
       kind = 'insecure-remote';
       hint =
@@ -388,7 +388,7 @@ export async function checkAnkiConnection(
     } else if (!companionUrl) {
       kind = 'closed';
       hint =
-        'Tidak bisa menghubungi AnkiConnect. Pastikan Anki terbuka dan add-on AnkiConnect (2055492159) aktif. Pasang Ekstensi Philia v2.5 agar langsung terhubung tanpa setup .ankiaddon.';
+        'Tidak bisa menghubungi AnkiConnect. Pastikan Anki terbuka dan add-on AnkiConnect (2055492159) aktif. Pasang Ekstensi Philia v2.7.3 agar langsung terhubung tanpa setup .ankiaddon.';
     } else {
       kind = 'closed';
       hint = `Gagal via Agent juga. Anki mungkin tertutup atau add-on AnkiConnect belum aktif. (${raw})`;

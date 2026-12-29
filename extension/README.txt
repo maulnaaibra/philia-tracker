@@ -1,4 +1,4 @@
-PHILIA BROWSER EXTENSION v2.3 (Chrome / Edge / Brave)
+PHILIA BROWSER EXTENSION v2.7.3 (Chrome / Edge / Brave)
 
 Fungsi:
 - Mendeteksi pemutaran video anime (termasuk player iframe di Bettermelon/HiAnime/Miruro/YouTube/Netflix) secara live per tab.
@@ -20,5 +20,5 @@ Cara pasang:
 7. Buka situs anime, YouTube, Netflix, MangaDex, Mokuro, atau Syosetu untuk mulai tracking otomatis. Untuk aplikasi desktop native seperti MPV/VLC, catat sesi manual lewat tombol "+ Catat Sesi".
 
 Catatan:
-- Setelah update ke v2.3, klik ikon "Reload" di halaman chrome://extensions.
+- Setelah update ke v2.7.3, klik ikon "Reload" di halaman chrome://extensions.
 - Episode yang sudah terlanjur ditonton sebelum ekstensi terpasang bisa ditandai manual di timeline katalog Philia.

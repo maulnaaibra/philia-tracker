@@ -38,6 +38,9 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
 }
 
+const EXTENSION_VERSION = '2.7.3';
+const SHOW_MOBILE_TIMER_SECTION = false;
+
 interface DevicesSectionProps {
   onSyncAnkiToday: (payload: {
     deckLabel: string;
@@ -384,13 +387,13 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
           <div className="space-y-1.5 max-w-2xl">
             <div className="flex items-center gap-2 flex-wrap">
               <Sparkles className="w-4 h-4 shrink-0" strokeWidth={1.5} style={{ color: 'var(--db-ink-muted)' }} />
-              <h3 className="db-section-title">Ekstensi Browser (Philia v2.5)</h3>
+              <h3 className="db-section-title">Ekstensi Browser (Philia v{EXTENSION_VERSION})</h3>
               <span className="inline-flex items-center gap-1.5 db-muted">
                 <span
                   className="db-status-dot"
                   data-tone={
                     extState?.ok
-                      ? (extState.version || '').startsWith('2.')
+                      ? extState.version === EXTENSION_VERSION
                         ? undefined
                         : 'warn'
                       : undefined
@@ -403,9 +406,9 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
                 />
                 <span>
                   {extState?.ok
-                    ? (extState.version || '').startsWith('2.')
+                    ? extState.version === EXTENSION_VERSION
                       ? `Terhubung · v${extState.version}`
-                      : `Versi lama (${extState.version || 'v1.x'})`
+                      : `Versi lama (v${extState.version || '1.x'}) — update ke v${EXTENSION_VERSION}`
                     : 'Belum terdeteksi'}
                 </span>
               </span>
@@ -424,12 +427,12 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
           </div>
 
           <a
-            href={`${import.meta.env.BASE_URL}downloads/Philia-Browser-Extension.zip`}
+            href={`${import.meta.env.BASE_URL}downloads/Philia-Browser-Extension.zip?v=${EXTENSION_VERSION}`}
             download="Philia-Browser-Extension.zip"
             className="db-btn-secondary shrink-0"
           >
             <Download className="w-3.5 h-3.5" strokeWidth={1.5} />
-            Unduh ekstensi v2.5
+            Unduh ekstensi v{EXTENSION_VERSION}
           </a>
         </div>
 
@@ -971,6 +974,7 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
           <AnkiAddonCard compact />
         </section>
 
+        {SHOW_MOBILE_TIMER_SECTION && (
         <section className="db-section space-y-4">
           <div className="space-y-1">
             <div className="flex items-center gap-2 flex-wrap">
@@ -1037,6 +1041,7 @@ export const DevicesSection: React.FC<DevicesSectionProps> = ({
             </p>
           )}
         </section>
+        )}
       </div>
     </div>
   );
