@@ -35,13 +35,15 @@ const PRIORITY_ORDER = {
   reader: 1,
   watch: 2,
   audio: 3,
-  anki: 4,
-  tracker: 5,
+  youtube: 4,
+  anki: 5,
+  tracker: 6,
 };
 const SLOT_TTL_MS = {
   reader: 180000,
   watch: 180000,
   audio: 180000,
+  youtube: 60000,
   anki: 60000,
   tracker: 180000,
 };
@@ -49,8 +51,18 @@ const SOURCE_LABELS = {
   reader: 'Philia Reader',
   watch: 'Video Immersion',
   audio: 'Audio Immersion',
+  youtube: 'External YouTube',
   anki: 'Anki',
   tracker: 'Philia Tracker',
+};
+const ORIGIN_NAMES = {
+  reader: 'philia-reader',
+  watch: 'philia-video',
+  audio: 'philia-audio',
+  youtube: 'external-youtube',
+  'extension-youtube': 'external-youtube',
+  anki: 'philia-anki',
+  tracker: 'philia-tracker',
 };
 
 function logoUrlForMode(appMode) {
@@ -95,7 +107,7 @@ function isModeLogoUrl(url) {
 }
 
 const PROTOCOL_VERSION = 1;
-const COMPANION_VERSION = '1.0.8';
+const COMPANION_VERSION = '1.0.9';
 const JPOD101_PLACEHOLDER_MD5 = '7e2c2f954ef6051373ba916f000168dc';
 const JPOD101_PLACEHOLDER_SIZE = 52288;
 
@@ -277,7 +289,27 @@ let rpcConfigUpdatedAt = 0;
 const alternateChoiceByKey = new Map();
 let alternateNextUseLogo = false;
 const presenceSlots = new Map();
+const activityLog = [];
+let lastLoggedActiveKey = '';
 let shuttingDown = false;
+
+function recordRpcEvent(origin, action, detail = '') {
+  const cleanDetail = String(detail || '').slice(0, 120);
+  activityLog.push({
+    ts: Math.floor(Date.now() / 1000),
+    source: origin,
+    action,
+    detail: cleanDetail,
+  });
+  if (activityLog.length > 20) activityLog.splice(0, activityLog.length - 20);
+  console.log(`[Philia Bridge RPC] ${action} source=${origin} detail=${cleanDetail}`);
+}
+
+function getExclusiveLock() {
+  if (presenceSlots.has('reader')) return 'philia-reader';
+  if (presenceSlots.has('watch')) return 'philia-video';
+  return null;
+}
 
 function normalizeImageMode(raw) {
   if (typeof raw === 'string') {
@@ -377,6 +409,7 @@ function reconcileWinner(now = Date.now()) {
     lastSnapshot = null;
     lastActivity = null;
     lastHeartbeatAt = 0;
+    lastLoggedActiveKey = '';
     void applyDiscordActivity(null);
     return;
   }
@@ -396,10 +429,16 @@ function reconcileWinner(now = Date.now()) {
   lastSnapshot = { ...entry.snapshot, activityType: effectiveType };
   lastActivity = activity;
   lastHeartbeatAt = entry.updatedAt;
+  const origin = ORIGIN_NAMES[bestSrc] || bestSrc;
+  const activeKey = `${origin}|${lastSnapshot.details || lastSnapshot.title || ''}`;
+  if (activeKey !== lastLoggedActiveKey) {
+    lastLoggedActiveKey = activeKey;
+    recordRpcEvent(origin, 'active', lastSnapshot.details || lastSnapshot.title || '');
+  }
   schedulePresenceSync(
     lastActivity,
     clientIdForMode(lastSnapshot.appMode),
-    bestSrc === 'reader'
+    bestSrc === 'reader' || bestSrc === 'watch'
   );
 }
 
@@ -424,7 +463,11 @@ function buildHealthPayload() {
     rpcConfigUpdatedAt,
     rpc_config_updated_at: rpcConfigUpdatedAt,
     activeSource,
+    activeOrigin: activeSource ? (ORIGIN_NAMES[activeSource] || activeSource) : null,
     activeLabel,
+    exclusiveLock: getExclusiveLock(),
+    detectedSources: Array.from(new Set(Array.from(presenceSlots.keys()).map((k) => ORIGIN_NAMES[k] || k))).sort(),
+    activityLog: activityLog.slice(-20),
     discordConnected: discordReady,
     discordUser: rpc?.user?.username || null,
     logoAssetKey: READER_LOGO_URL,
@@ -447,6 +490,7 @@ function buildHealthPayload() {
             sessionId: lastSessionId,
             appMode: lastSnapshot.appMode,
             activeSource,
+            activeOrigin: activeSource ? (ORIGIN_NAMES[activeSource] || activeSource) : null,
             activeLabel,
             voicePriority,
             imageMode,
@@ -797,52 +841,88 @@ function handlePresenceUpdate(payload) {
   const { snapshot } = buildNormalizedPresence(payload);
   let src = snapshot.source;
   purgeExpiredSlots();
+  const prevActive = activeSource;
   const readerActive = presenceSlots.has('reader');
+  const videoActive = presenceSlots.has('watch');
   if (src === 'youtube' || src === 'extension-youtube') {
-    if (readerActive || presenceSlots.has('watch')) {
+    if (readerActive) {
+      recordRpcEvent('external-youtube', 'dropped', 'locked-by-philia-reader');
       return;
     }
-    src = 'watch';
-    snapshot.source = 'watch';
-  }
-  if (src === 'watch' && readerActive) {
+    if (videoActive) {
+      recordRpcEvent('external-youtube', 'dropped', 'locked-by-philia-video');
+      return;
+    }
+    src = 'youtube';
+    snapshot.source = 'youtube';
+  } else if (src === 'watch' && readerActive) {
+    recordRpcEvent('philia-video', 'dropped', 'locked-by-philia-reader');
     return;
   }
+
+  let forceClearPrev = false;
   if (src === 'reader') {
-    presenceSlots.delete('watch');
-    presenceSlots.delete('youtube');
-    presenceSlots.delete('extension-youtube');
-    presenceSlots.delete('anki');
+    for (const k of ['watch', 'youtube', 'extension-youtube', 'anki']) {
+      if (presenceSlots.delete(k)) {
+        recordRpcEvent('philia-reader', 'evicted', `cleared ${ORIGIN_NAMES[k] || k}`);
+      }
+    }
+    if (prevActive && ['watch', 'youtube', 'extension-youtube', 'anki', 'tracker'].includes(prevActive)) {
+      forceClearPrev = true;
+    }
+  } else if (src === 'watch') {
+    for (const k of ['youtube', 'extension-youtube', 'anki']) {
+      if (presenceSlots.delete(k)) {
+        recordRpcEvent('philia-video', 'evicted', `cleared ${ORIGIN_NAMES[k] || k}`);
+      }
+    }
+    if (prevActive === 'youtube' || prevActive === 'extension-youtube') {
+      forceClearPrev = true;
+    }
   }
+
   const sid =
     typeof payload?.sessionId === 'string' && payload.sessionId.trim()
       ? payload.sessionId.trim()
       : null;
   presenceSlots.set(src, { snapshot, sessionId: sid, updatedAt: Date.now() });
+  if (forceClearPrev) {
+    void applyDiscordActivity(null);
+  }
   reconcileWinner();
 }
 
 function clearPresenceForSession(sessionId, source = null) {
   const normSrc = typeof source === 'string' && source.trim() ? source.trim().toLowerCase() : null;
   if (normSrc) {
-    if (normSrc === 'youtube' || normSrc === 'extension-youtube' || normSrc === 'watch') {
-      for (const k of ['watch', 'youtube', 'extension-youtube']) {
+    let removedAny = false;
+    if (normSrc === 'youtube' || normSrc === 'extension-youtube') {
+      for (const k of ['youtube', 'extension-youtube']) {
         const existing = presenceSlots.get(k);
         if (existing && (!sessionId || !existing.sessionId || existing.sessionId === sessionId)) {
           presenceSlots.delete(k);
+          removedAny = true;
         }
       }
     } else {
       const existing = presenceSlots.get(normSrc);
       if (existing && (!sessionId || !existing.sessionId || existing.sessionId === sessionId)) {
         presenceSlots.delete(normSrc);
+        removedAny = true;
       }
+    }
+    if (removedAny) {
+      recordRpcEvent(ORIGIN_NAMES[normSrc] || normSrc, 'cleared', sessionId || 'manual');
     }
   } else if (sessionId) {
     for (const [src, entry] of presenceSlots.entries()) {
-      if (entry.sessionId === sessionId) presenceSlots.delete(src);
+      if (entry.sessionId === sessionId) {
+        presenceSlots.delete(src);
+        recordRpcEvent(ORIGIN_NAMES[src] || src, 'cleared', sessionId);
+      }
     }
   } else {
+    if (presenceSlots.size > 0) recordRpcEvent('all', 'cleared', 'reset');
     presenceSlots.clear();
   }
   reconcileWinner();

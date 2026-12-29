@@ -3,6 +3,6 @@
   "name": "Philia Tracker",
   "mod": 1798479000,
   "min_point_version": 231000,
-  "human_version": "1.3.6",
-  "changelog": "Perbaiki HTTP 403 / Cloudflare Error 1010 saat sync Anki dengan header User-Agent resmi, validasi anon key, timeout 15s, dan retry terbatas khusus error transient."
+  "human_version": "1.3.7",
+  "changelog": "Paksa exclusive RPC lock (Philia Reader & Video Immersion langsung clear slot external-youtube) serta tambahkan logging sumber activity di console & /status."
 }

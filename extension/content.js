@@ -7,7 +7,7 @@
  * 4) Top frame (halaman Philia): jembatan postMessage <-> service worker.
  */
 
-const EXT_VERSION = '2.7.1';
+const EXT_VERSION = '2.7.2';
 
 const BLOCKED_HOST_RE =
   /(^|\.)(discord\.com|discordapp\.com|whatsapp\.com|telegram\.org|slack\.com|teams\.microsoft\.com|meet\.google\.com|zoom\.us|messenger\.com|facebook\.com|instagram\.com|threads\.net|x\.com|twitter\.com|tiktok\.com|reddit\.com|linkedin\.com|pinterest\.com|github\.com|gitlab\.com|bitbucket\.org|cloudflare\.com|supabase\.com|supabase\.co|vercel\.com|netlify\.com|render\.com|railway\.app|mail\.google\.com|docs\.google\.com|drive\.google\.com|sheets\.google\.com|slides\.google\.com|calendar\.google\.com|gemini\.google\.com|chatgpt\.com|openai\.com|claude\.ai|anthropic\.com|perplexity\.ai|notion\.so|figma\.com|canva\.com|trello\.com|linear\.app|stackoverflow\.com|npmjs\.com|bing\.com|duckduckgo\.com|search\.brave\.com|shopee\.co\.id|tokopedia\.com|lazada\.co\.id|bukalapak\.com|blibli\.com|philiatracker\.my\.id)$/i;
@@ -80,19 +80,18 @@ function detectBrowserName() {
     if (isYouTubeHost) {
       if (paused || hidden) {
         if (!ytPausedSince) ytPausedSince = Date.now();
-        if (hidden || Date.now() - ytPausedSince >= 10000) {
-          sendYouTubeClear(hidden ? 'hidden' : 'paused-10s');
+        // Immediately stop YouTube RPC heartbeat and clear when paused or hidden
+        sendYouTubeClear(hidden ? 'hidden' : 'paused');
+        const ytStateKey = `${playing}|${paused}|${hidden}`;
+        if (!force && ytStateKey === lastYtActiveState) {
+          return;
         }
+        lastYtActiveState = ytStateKey;
       } else {
         ytPausedSince = 0;
         ytClearSent = false;
+        lastYtActiveState = `${playing}|${paused}|${hidden}`;
       }
-
-      const ytStateKey = `${playing}|${paused}|${hidden}`;
-      if (!force && (paused || hidden) && ytStateKey === lastYtActiveState) {
-        return;
-      }
-      lastYtActiveState = ytStateKey;
     }
 
     const sig = `${playing}|${paused}|${hidden}|${video ? Math.floor(video.currentTime) : -1}`;
@@ -928,8 +927,26 @@ function detectBrowserName() {
     scanReadableElements();
     const prof = detectSiteProfile();
     if (!prof && !manualPinned) return;
+    const isYouTube = prof?.site === 'youtube';
+    let ytVideoPlaying = true;
+    if (isYouTube) {
+      const vids = Array.from(document.querySelectorAll('video'));
+      ytVideoPlaying = vids.some((v) => !v.paused && !v.ended && v.readyState >= 2);
+    }
     const isActive =
-      !document.hidden && Date.now() - lastInputAt < 65000;
+      !document.hidden &&
+      (!isYouTube || ytVideoPlaying) &&
+      Date.now() - lastInputAt < 65000;
+    if (isYouTube && !isActive) {
+      try {
+        chrome.runtime.sendMessage({
+          type: 'philia-youtube-rpc-clear',
+          reason: document.hidden ? 'hidden' : 'paused',
+        });
+      } catch {
+        // extension invalidated
+      }
+    }
     const bettermelon = parseBettermelonWatch();
     const bettermelonTitle = bettermelon
       ? extractBettermelonAnimeTitle(bettermelon.anilistId)

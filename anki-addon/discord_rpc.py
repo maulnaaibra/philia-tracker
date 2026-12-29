@@ -156,13 +156,15 @@ PRIORITY_ORDER: Dict[str, int] = {
     "reader": 1,
     "watch": 2,
     "audio": 3,
-    "anki": 4,
-    "tracker": 5,
+    "youtube": 4,
+    "anki": 5,
+    "tracker": 6,
 }
 SLOT_TTL_SEC: Dict[str, float] = {
     "reader": 180.0,
     "watch": 180.0,
     "audio": 180.0,
+    "youtube": 60.0,
     "anki": 60.0,
     "tracker": 180.0,
 }
@@ -170,8 +172,18 @@ SOURCE_LABELS: Dict[str, str] = {
     "reader": "Philia Reader",
     "watch": "Video Immersion",
     "audio": "Audio Immersion",
+    "youtube": "External YouTube",
     "anki": "Anki",
     "tracker": "Philia Tracker",
+}
+ORIGIN_NAMES: Dict[str, str] = {
+    "reader": "philia-reader",
+    "watch": "philia-video",
+    "audio": "philia-audio",
+    "youtube": "external-youtube",
+    "extension-youtube": "external-youtube",
+    "anki": "philia-anki",
+    "tracker": "philia-tracker",
 }
 
 
@@ -671,6 +683,8 @@ class PresenceState:
         self._config_updated_at: int = _normalize_ts_ms(saved_cfg.get("updated_at_ms"))
         self._alt_choice_by_key: Dict[str, bool] = {}
         self._alt_next_use_logo: bool = False
+        self._activity_log: List[Dict[str, Any]] = []
+        self._last_logged_active_key: Optional[Tuple[str, str]] = None
         self._active_source: Optional[str] = None
         self._session_id: Optional[str] = None
         self._current_raw: Optional[Dict[str, Any]] = None
@@ -679,6 +693,33 @@ class PresenceState:
         self._switch_gen = 0
         self._switching = False
         self.port = CANDIDATE_PORTS[0]
+
+    def _record_event_unlocked(self, origin: str, action: str, detail: str) -> None:
+        clean_detail = str(detail or "")[:120]
+        self._activity_log.append(
+            {
+                "ts": int(time.time()),
+                "source": origin,
+                "action": action,
+                "detail": clean_detail,
+            }
+        )
+        if len(self._activity_log) > 20:
+            self._activity_log = self._activity_log[-20:]
+        try:
+            print(
+                f"[Philia RPC] {action} source={origin} detail={clean_detail[:100]}",
+                flush=True,
+            )
+        except Exception:
+            pass
+
+    def _exclusive_lock_unlocked(self) -> Optional[str]:
+        if "reader" in self._slots:
+            return "philia-reader"
+        if "watch" in self._slots:
+            return "philia-video"
+        return None
 
     def _cancel_switch_timer_unlocked(self) -> None:
         if self._switch_timer is not None:
@@ -837,12 +878,19 @@ class PresenceState:
             self._session_id = None
             self._current_raw = None
             self._last_heartbeat = 0.0
+            self._last_logged_active_key = None
             return False, None, None, None, True
 
         self._active_source = winner_src
         self._current_raw = winner_data
         self._last_heartbeat = float(self._slots[winner_src].get("updatedAt") or now)
         self._session_id = self._slots[winner_src].get("sessionId")
+        origin = ORIGIN_NAMES.get(winner_src, winner_src)
+        detail = str(winner_data.get("details") or winner_data.get("title") or "")
+        active_key = (origin, detail)
+        if active_key != self._last_logged_active_key:
+            self._last_logged_active_key = active_key
+            self._record_event_unlocked(origin, "active", detail)
         target_client_id = _client_id_for_mode(winner_data.get("appMode", "reader"))
         discord_act = self._to_discord_activity(winner_data)
 
@@ -853,8 +901,8 @@ class PresenceState:
             and active_cid != target_client_id
         ):
             self._cancel_switch_timer_unlocked()
-            if winner_src == "reader":
-                # Bypass debounce when Philia Reader takes priority so old activity clears immediately
+            if winner_src in ("reader", "watch"):
+                # Bypass debounce when Philia Reader or Video Immersion takes lock so old activity clears immediately
                 return False, None, target_client_id, discord_act, False
             gen = self._switch_gen
             self._switching = True
@@ -878,7 +926,10 @@ class PresenceState:
                     "sessionId": None,
                     "appMode": None,
                     "activeSource": None,
+                    "activeOrigin": None,
                     "activeLabel": "Idle",
+                    "exclusiveLock": None,
+                    "detectedSources": [],
                     "voicePriority": self._voice_priority,
                     "imageMode": self._image_mode,
                     "activityType": 0,
@@ -928,7 +979,10 @@ class PresenceState:
                 "sessionId": self._session_id,
                 "appMode": app_mode,
                 "activeSource": source,
+                "activeOrigin": ORIGIN_NAMES.get(source, source),
                 "activeLabel": active_label,
+                "exclusiveLock": self._exclusive_lock_unlocked(),
+                "detectedSources": sorted({ORIGIN_NAMES.get(k, k) for k in self._slots.keys()}),
                 "voicePriority": self._voice_priority,
                 "imageMode": self._image_mode,
                 "activityType": activity_type,
@@ -995,7 +1049,11 @@ class PresenceState:
             "rpcConfigUpdatedAt": self._config_updated_at,
             "rpc_config_updated_at": self._config_updated_at,
             "activeSource": snap.get("activeSource"),
+            "activeOrigin": snap.get("activeOrigin"),
             "activeLabel": snap.get("activeLabel"),
+            "exclusiveLock": snap.get("exclusiveLock"),
+            "detectedSources": snap.get("detectedSources", []),
+            "activityLog": list(self._activity_log[-20:]),
             "paired": bool(pairing.get("paired")),
             "hasSyncToken": bool(pairing.get("hasSyncToken")),
             "accountLabel": pairing.get("accountLabel"),
@@ -1115,24 +1173,54 @@ class PresenceState:
             self.clear()
             return
         app_mode = _normalize_app_mode(body, raw_activity)
-        source = _normalize_source(body, raw_activity, app_mode)
+        raw_source = _normalize_source(body, raw_activity, app_mode)
+        origin = ORIGIN_NAMES.get(raw_source, raw_source)
         now = time.time()
+        force_clear_prev = False
 
         with self._lock:
             self._purge_expired_unlocked(now)
+            prev_active = self._active_source
             reader_active = "reader" in self._slots
-            # Strict single coordinator: ignore YouTube/watch heartbeats while Philia Reader is active (fresh <= 3 min)
-            if source in ("youtube", "extension-youtube"):
-                if reader_active or "watch" in self._slots:
+            video_active = "watch" in self._slots
+            # Strict exclusive lock: keep external YouTube distinct from Philia Video Immersion
+            if raw_source in ("youtube", "extension-youtube"):
+                if reader_active:
+                    self._record_event_unlocked("external-youtube", "dropped", "locked-by-philia-reader")
                     return
-                source = "watch"
-            if source == "watch" and reader_active:
+                if video_active:
+                    self._record_event_unlocked("external-youtube", "dropped", "locked-by-philia-video")
+                    return
+                source = "youtube"
+            elif raw_source == "watch" and reader_active:
+                self._record_event_unlocked("philia-video", "dropped", "locked-by-philia-reader")
                 return
+            else:
+                source = raw_source
+
             if source not in PRIORITY_ORDER:
                 source = "reader" if app_mode == "reader" else "tracker"
+
             if source == "reader":
                 for competing in ("watch", "youtube", "extension-youtube", "anki"):
-                    self._slots.pop(competing, None)
+                    if self._slots.pop(competing, None) is not None:
+                        self._record_event_unlocked(
+                            "philia-reader",
+                            "evicted",
+                            f"cleared {ORIGIN_NAMES.get(competing, competing)}",
+                        )
+                if prev_active in ("watch", "youtube", "extension-youtube", "anki", "tracker"):
+                    force_clear_prev = True
+            elif source == "watch":
+                for competing in ("youtube", "extension-youtube", "anki"):
+                    if self._slots.pop(competing, None) is not None:
+                        self._record_event_unlocked(
+                            "philia-video",
+                            "evicted",
+                            f"cleared {ORIGIN_NAMES.get(competing, competing)}",
+                        )
+                if prev_active in ("youtube", "extension-youtube"):
+                    force_clear_prev = True
 
         brand_label = "Philia Tracker" if app_mode == "tracker" else "Philia Reader"
         session_id = body.get("sessionId")
@@ -1198,6 +1286,11 @@ class PresenceState:
             should_debounce, timer, target_cid, discord_act, should_clear = (
                 self._apply_winner_unlocked(now)
             )
+        if force_clear_prev and not should_clear:
+            try:
+                self._ipc.set_activity(None)
+            except Exception:
+                pass
         if should_clear:
             self._ipc.set_activity(None)
         elif should_debounce and timer is not None:
@@ -1227,25 +1320,41 @@ class PresenceState:
         with self._lock:
             norm_src = source.strip().lower() if isinstance(source, str) and source.strip() else None
             if norm_src:
-                if norm_src in ("youtube", "extension-youtube", "watch"):
-                    for k in ("watch", "youtube", "extension-youtube"):
+                removed_any = False
+                if norm_src in ("youtube", "extension-youtube"):
+                    for k in ("youtube", "extension-youtube"):
                         entry = self._slots.get(k)
                         if entry is None:
                             continue
                         if not session_id or not entry.get("sessionId") or entry.get("sessionId") == session_id:
                             self._slots.pop(k, None)
+                            removed_any = True
                 else:
                     entry = self._slots.get(norm_src)
                     if entry is not None:
                         if not session_id or not entry.get("sessionId") or entry.get("sessionId") == session_id:
                             self._slots.pop(norm_src, None)
+                            removed_any = True
+                if removed_any:
+                    self._record_event_unlocked(
+                        ORIGIN_NAMES.get(norm_src, norm_src),
+                        "cleared",
+                        session_id or "manual",
+                    )
             elif session_id:
                 to_drop = [
                     s for s, e in self._slots.items() if e.get("sessionId") == session_id
                 ]
                 for s in to_drop:
                     self._slots.pop(s, None)
+                    self._record_event_unlocked(
+                        ORIGIN_NAMES.get(s, s),
+                        "cleared",
+                        session_id,
+                    )
             else:
+                if self._slots:
+                    self._record_event_unlocked("all", "cleared", "reset")
                 self._slots.clear()
 
             should_debounce, timer, target_cid, discord_act, should_clear = (

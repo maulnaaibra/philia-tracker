@@ -17,7 +17,7 @@ try {
 const ANKI_CONNECT_URL = 'http://127.0.0.1:8765';
 const LOCAL_URL_RE = /^http:\/\/(127\.0\.0\.1|localhost):(8765|8766|8767|8768|8769|8770)(\/|$)/i;
 const FETCH_TIMEOUT_MS = 8000;
-const EXT_VERSION = '2.7.1';
+const EXT_VERSION = '2.7.2';
 const MAX_MEDIA_BYTES = 16 * 1024 * 1024;
 const ALLOWED_ANKI_ACTIONS = new Set([
   'version',
@@ -69,6 +69,11 @@ async function clearYoutubePresenceOnBridge(reason = 'youtube-idle', force = fal
     ...RPC_BRIDGE_PORTS.filter((p) => p !== activeRpcBridgePort),
   ];
   const body = JSON.stringify({ source: 'youtube', reason });
+  try {
+    console.info(`[Philia Ext RPC] clear source=external-youtube reason=${reason}`);
+  } catch {
+    // ignore console errors
+  }
   for (const port of ports) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 1200);
@@ -1130,16 +1135,16 @@ async function runTicker() {
     const staleMs = now - (liveSession.updatedAt || liveSession.lastTickAt || now);
     const staleLimit =
       liveSession.site === 'youtube'
-        ? 10000
+        ? 0
         : idleState === 'active'
           ? 120000
           : 60000;
-    if (staleMs > staleLimit) {
+    if (staleMs >= staleLimit) {
       const wasYouTube = liveSession.site === 'youtube';
       commitLiveSessionDelta(true);
       liveSession = null;
       if (wasYouTube) {
-        void clearYoutubePresenceOnBridge('youtube-stale');
+        void clearYoutubePresenceOnBridge('youtube-idle');
       }
     }
   }
@@ -1150,6 +1155,33 @@ async function runTicker() {
 setInterval(() => {
   void runTicker();
 }, 4000);
+
+try {
+  if (chrome.tabs && chrome.tabs.onUpdated) {
+    chrome.tabs.onUpdated.addListener((_tabId, changeInfo, tab) => {
+      try {
+        if (!changeInfo || !changeInfo.url) return;
+        if (tab && tab.active && isPhiliaTabUrl(changeInfo.url)) {
+          if (liveSession && liveSession.site === 'youtube') {
+            void (async () => {
+              await ensureStorageLoaded();
+              if (liveSession && liveSession.site === 'youtube') {
+                commitLiveSessionDelta(true);
+                liveSession = null;
+                await persistLiveAndPending();
+              }
+            })();
+          }
+          void clearYoutubePresenceOnBridge('navigated-to-philia', true);
+        }
+      } catch {
+        // ignore tab update errors
+      }
+    });
+  }
+} catch {
+  // ignore tabs.onUpdated setup errors
+}
 
 try {
   if (chrome.tabs && chrome.tabs.onActivated) {
@@ -1240,8 +1272,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     const isYouTube = detected?.site === 'youtube' || rec.site === 'youtube';
     const isPaused = Boolean(p.paused || !p.playing);
     const isHidden = Boolean(p.hidden);
+    const readerLocked = isYouTube && isReaderOrPhiliaActive(null);
     rec.video = {
-      playing: isYouTube ? Boolean(!isPaused && !isHidden) : Boolean(p.playing),
+      playing: isYouTube ? Boolean(!isPaused && !isHidden && !readerLocked) : Boolean(p.playing),
       paused: isPaused,
       hidden: isHidden,
       currentTime: Number(p.time) || 0,
@@ -1249,11 +1282,22 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       ts: Date.now(),
     };
     if (isYouTube) {
-      if (isPaused || isHidden) {
+      if (readerLocked || isPaused || isHidden) {
         if (!rec.ytPausedSince) rec.ytPausedSince = Date.now();
-        if ((isHidden || Date.now() - rec.ytPausedSince >= 10000) && !rec.ytClearSent) {
+        if (liveSession && liveSession.site === 'youtube' && liveSession.tabId === senderTabId) {
+          void (async () => {
+            await ensureStorageLoaded();
+            if (liveSession && liveSession.site === 'youtube' && liveSession.tabId === senderTabId) {
+              commitLiveSessionDelta(true);
+              liveSession = null;
+              await persistLiveAndPending();
+            }
+          })();
+        }
+        if (!rec.ytClearSent) {
           rec.ytClearSent = true;
-          void clearYoutubePresenceOnBridge(isHidden ? 'hidden' : 'paused-10s');
+          const reason = readerLocked ? 'reader-active' : (isHidden ? 'hidden' : 'paused');
+          void clearYoutubePresenceOnBridge(reason, true);
         }
       } else {
         rec.ytPausedSince = 0;
@@ -1353,6 +1397,20 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         : null;
     rec.pageTs = Date.now();
     rec.updatedAt = Date.now();
+    if (rec.site === 'youtube' && !rec.active) {
+      rec.video.playing = false;
+      if (liveSession && liveSession.site === 'youtube' && liveSession.tabId === senderTabId) {
+        void (async () => {
+          await ensureStorageLoaded();
+          if (liveSession && liveSession.site === 'youtube' && liveSession.tabId === senderTabId) {
+            commitLiveSessionDelta(true);
+            liveSession = null;
+            await persistLiveAndPending();
+          }
+        })();
+      }
+      void clearYoutubePresenceOnBridge('youtube-inactive');
+    }
     sendResponse({ ok: true });
     return false;
   }
