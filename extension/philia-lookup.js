@@ -1,5 +1,7 @@
-/* Philia Tracker — Dictionary Lookup Popup (Shadow DOM, Fullscreen-aware)
- * Material 3 Neutral Dark (#1e1f20 / #333537 / #a8c7fa).
+/* Philia Tracker — Spacious Jitendex JP-ID Dictionary Lookup Popup
+ * Shadow DOM dipasang di document.fullscreenElement || document.documentElement.
+ * Material 3 Neutral Dark (#1e1f20 / #282a2c / #333537 / #a8c7fa).
+ * Lebar 390px, teks utama 25px, arti Indonesia 14.5px — lega & nyaman dibaca.
  * Tidak aktif di philiatracker.my.id / localhost supaya tidak pernah bentrok dobel.
  */
 (function () {
@@ -35,6 +37,7 @@
   var hoverCloseTimer = null;
   var openedByHover = false;
   var lastQueryToken = 0;
+  var onCloseCb = null;
 
   var segmenter = null;
   try {
@@ -63,86 +66,103 @@
       shadow.innerHTML = [
         '<style>',
         ':host{all:initial;font-family:"Inter","Noto Sans JP",system-ui,sans-serif;}',
+        '*{box-sizing:border-box;}',
         '.popup{',
-        '  position:fixed;width:320px;max-width:calc(100vw - 24px);max-height:360px;',
+        '  position:fixed;width:396px;max-width:calc(100vw - 24px);max-height:420px;',
         '  display:flex;flex-direction:column;pointer-events:auto;',
-        '  background:#1e1f20;color:#e3e3e3;border:1px solid #333537;border-radius:12px;',
-        '  box-shadow:0 12px 32px rgba(0,0,0,0.58);overflow:hidden;font-size:13px;line-height:1.45;',
-        '  box-sizing:border-box;',
+        '  background:#1e1f20;color:#e3e3e3;border:1px solid #333537;border-radius:14px;',
+        '  box-shadow:0 18px 44px rgba(0,0,0,0.68);overflow:hidden;font-size:14px;line-height:1.55;',
         '}',
-        '.popup *{box-sizing:border-box;}',
         '.head{',
-        '  display:flex;align-items:flex-start;justify-content:space-between;gap:8px;',
-        '  padding:12px 12px 10px;border-bottom:1px solid #2b2d30;',
+        '  display:flex;align-items:flex-start;justify-content:space-between;gap:12px;',
+        '  padding:14px 16px 12px;border-bottom:1px solid #2b2d30;background:#1a1b1d;',
         '}',
         '.head-left{min-width:0;flex:1;}',
-        '.reading{font-size:11.5px;color:#a8c7fa;margin-bottom:2px;font-family:"Noto Sans JP","Inter",sans-serif;}',
-        '.word-row{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;}',
-        '.word{font-size:20px;font-weight:600;color:#e3e3e3;font-family:"Noto Sans JP","Inter",sans-serif;line-height:1.25;}',
-        '.jlpt{',
-        '  font-size:10.5px;font-weight:600;color:#c4c7c5;background:#282a2c;',
-        '  border:1px solid #333537;border-radius:6px;padding:1px 6px;',
+        '.reading{font-size:13.5px;color:#a8c7fa;margin-bottom:2px;font-family:"Noto Sans JP","Inter",sans-serif;line-height:1.3;}',
+        '.word-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}',
+        '.word{font-size:25px;font-weight:700;color:#f5f5f5;font-family:"Noto Sans JP","Inter",sans-serif;line-height:1.2;letter-spacing:0.01em;}',
+        '.badge{',
+        '  font-size:11px;font-weight:600;color:#c4c7c5;background:#282a2c;',
+        '  border:1px solid #3a3d40;border-radius:6px;padding:2px 7px;line-height:1.25;',
         '}',
-        '.actions{display:flex;align-items:center;gap:4px;flex-shrink:0;}',
+        '.badge.prio{color:#a8c7fa;border-color:rgba(168,199,250,0.35);background:rgba(168,199,250,0.1);}',
+        '.actions{display:flex;align-items:center;gap:6px;flex-shrink:0;padding-top:2px;}',
         '.btn-icon{',
-        '  width:28px;height:28px;border:1px solid transparent;border-radius:8px;',
+        '  width:32px;height:32px;border:1px solid transparent;border-radius:8px;',
         '  background:transparent;color:#c4c7c5;cursor:pointer;display:inline-flex;',
         '  align-items:center;justify-content:center;padding:0;transition:background .15s,color .15s;',
         '}',
-        '.btn-icon:hover{background:#282a2c;color:#e3e3e3;}',
+        '.btn-icon:hover{background:#282a2c;color:#f5f5f5;}',
         '.btn-anki{',
-        '  height:28px;padding:0 9px;border-radius:8px;border:1px solid #333537;',
-        '  background:#282a2c;color:#a8c7fa;font-size:11.5px;font-weight:600;',
+        '  height:32px;padding:0 12px;border-radius:8px;border:1px solid #3a3d40;',
+        '  background:#282a2c;color:#a8c7fa;font-size:12.5px;font-weight:600;',
         '  cursor:pointer;white-space:nowrap;transition:background .15s;',
         '}',
         '.btn-anki:hover{background:#333537;}',
         '.btn-anki:disabled{opacity:.55;cursor:default;}',
-        '.body{padding:10px 12px 12px;overflow-y:auto;flex:1;min-height:0;}',
+        '.body{padding:14px 16px 16px;overflow-y:auto;flex:1;min-height:0;display:flex;flex-direction:column;gap:14px;}',
         '.body::-webkit-scrollbar{width:6px;}',
-        '.body::-webkit-scrollbar-thumb{background:#333537;border-radius:99px;}',
-        '.pos{font-size:11px;color:#8e918f;margin-bottom:4px;}',
-        '.gloss-list{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px;}',
-        '.gloss-id{color:#e3e3e3;font-size:13px;}',
-        '.gloss-en{color:#8e918f;font-size:11.5px;margin-top:2px;}',
-        '.entry{padding-bottom:10px;margin-bottom:10px;border-bottom:1px solid #2b2d30;}',
-        '.entry:last-child{padding-bottom:0;margin-bottom:0;border-bottom:none;}',
-        '.alt-head{display:flex;align-items:baseline;gap:6px;margin-bottom:3px;}',
-        '.alt-word{font-size:14px;font-weight:600;color:#e3e3e3;font-family:"Noto Sans JP","Inter",sans-serif;}',
-        '.alt-read{font-size:11.5px;color:#a8c7fa;font-family:"Noto Sans JP","Inter",sans-serif;}',
-        '.state{color:#8e918f;font-size:12.5px;padding:10px 0;}',
+        '.body::-webkit-scrollbar-thumb{background:#3a3d40;border-radius:99px;}',
+        '.konsep{',
+        '  background:#26282b;border-left:3px solid #a8c7fa;border-radius:8px;',
+        '  padding:9px 12px;font-size:14px;color:#ececec;line-height:1.55;',
+        '}',
+        '.konsep-lbl{font-size:11px;font-weight:600;color:#a8c7fa;margin-bottom:3px;letter-spacing:0.03em;}',
+        '.sense-list{display:flex;flex-direction:column;gap:10px;}',
+        '.sense-item{display:flex;flex-direction:column;gap:4px;}',
+        '.pos-row{display:flex;gap:5px;flex-wrap:wrap;}',
+        '.pos-tag{font-size:11.5px;color:#b8bcba;background:#282a2c;border-radius:5px;padding:1px 7px;}',
+        '.gloss-ol{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:5px;}',
+        '.gloss-id{color:#ececec;font-size:14.5px;line-height:1.55;}',
+        '.gloss-en{color:#9aa0a6;font-size:12px;margin-top:2px;}',
+        '.note-box{font-size:12.5px;color:#c4c7c5;background:#242629;border-radius:6px;padding:6px 10px;line-height:1.45;}',
+        '.ex-box{border-left:2px solid #3a3d40;padding-left:9px;margin-top:3px;}',
+        '.ex-ja{font-size:13.5px;color:#e3e3e3;font-family:"Noto Sans JP","Inter",sans-serif;}',
+        '.ex-id{font-size:12.5px;color:#9aa0a6;}',
+        '.entry{padding-bottom:14px;border-bottom:1px solid #2b2d30;display:flex;flex-direction:column;gap:9px;}',
+        '.entry:last-child{padding-bottom:0;border-bottom:none;}',
+        '.alt-head{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;}',
+        '.alt-word{font-size:17px;font-weight:600;color:#f0f0f0;font-family:"Noto Sans JP","Inter",sans-serif;}',
+        '.alt-read{font-size:13px;color:#a8c7fa;font-family:"Noto Sans JP","Inter",sans-serif;}',
+        '.state{color:#9aa0a6;font-size:13.5px;padding:8px 0;}',
+        '.src-note{',
+        '  padding:6px 16px;border-top:1px solid #2b2d30;font-size:11.5px;color:#8e918f;',
+        '  background:#18191b;display:flex;justify-content:space-between;align-items:center;gap:8px;',
+        '}',
         '.toast{',
-        '  padding:6px 12px;border-top:1px solid #2b2d30;font-size:11.5px;color:#c4c7c5;background:#18191b;',
+        '  padding:8px 16px;border-top:1px solid #2b2d30;font-size:12.5px;color:#c4c7c5;background:#18191b;',
         '}',
         '.toast.err{color:#f2b8b5;}',
         '.toast.ok{color:#81c995;}',
         '</style>',
-        '<div class="popup" id="popup" role="dialog" aria-label="Kamus Philia">',
+        '<div class="popup" id="popup" role="dialog" aria-label="Kamus Jitendex JP-ID">',
         '  <div class="head">',
         '    <div class="head-left">',
         '      <div class="reading" id="reading"></div>',
         '      <div class="word-row">',
         '        <span class="word" id="word"></span>',
-        '        <span class="jlpt" id="jlpt" hidden></span>',
+        '        <span class="badge" id="jlpt" hidden></span>',
+        '        <span class="badge prio" id="prio" hidden>Umum</span>',
         '      </div>',
         '    </div>',
         '    <div class="actions">',
-        '      <button type="button" class="btn-icon" id="btnAudio" title="Putar audio" aria-label="Putar audio">',
-        '        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>',
+        '      <button type="button" class="btn-icon" id="btnAudio" title="Putar pelafalan" aria-label="Putar audio">',
+        '        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>',
         '      </button>',
         '      <button type="button" class="btn-anki" id="btnAnki" title="Simpan ke Anki">+ Anki</button>',
         '      <button type="button" class="btn-icon" id="btnClose" title="Tutup" aria-label="Tutup">',
-        '        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>',
+        '        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>',
         '      </button>',
         '    </div>',
         '  </div>',
-        '  <div class="body" id="body"><div class="state">Mencari...</div></div>',
+        '  <div class="body" id="body"><div class="state">Mencari di Jitendex JP-ID...</div></div>',
         '  <div class="toast" id="toast" hidden></div>',
+        '  <div class="src-note" id="srcNote"><span>Jitendex JP-ID</span><span id="dictBadge"></span></div>',
         '</div>',
       ].join('');
 
       popupEl = shadow.getElementById('popup');
 
-      // Stop event leaking to YouTube / host players
       ['mousedown', 'mouseup', 'pointerdown', 'pointerup', 'click', 'dblclick', 'keydown', 'keyup', 'wheel'].forEach(
         function (evt) {
           popupEl.addEventListener(evt, function (e) {
@@ -158,21 +178,15 @@
         }
       });
       popupEl.addEventListener('pointerleave', function () {
-        if (openedByHover) {
-          scheduleHoverClose();
-        }
+        if (openedByHover) scheduleHoverClose();
       });
 
-      shadow.getElementById('btnClose').addEventListener('click', function () {
-        close();
-      });
+      shadow.getElementById('btnClose').addEventListener('click', close);
       shadow.getElementById('btnAudio').addEventListener('click', function () {
         if (!currentEntry) return;
         playWordAudio(currentEntry.word || currentEntry.reading, currentEntry.reading);
       });
-      shadow.getElementById('btnAnki').addEventListener('click', function () {
-        mineCurrentToAnki();
-      });
+      shadow.getElementById('btnAnki').addEventListener('click', mineCurrentToAnki);
     }
 
     if (parent && shadowHost.parentNode !== parent) {
@@ -199,20 +213,29 @@
     var el = ensurePopup();
     var vw = window.innerWidth || 1280;
     var vh = window.innerHeight || 720;
-    var w = Math.min(320, vw - 24);
-    var h = Math.min(340, vh - 24);
-    var r = rect || { left: vw / 2, right: vw / 2, top: vh / 2, bottom: vh / 2 };
-    var left = Math.max(12, Math.min(vw - w - 12, r.left - 8));
+    var w = Math.min(396, vw - 24);
+    var h = Math.min(420, vh - 32);
+    var r = rect || { left: vw / 2 - w / 2, right: vw / 2 + w / 2, top: vh - 120, bottom: vh - 80 };
+
+    // Center horizontally around anchor, strictly clamped inside viewport
+    var anchorCx = (r.left + r.right) / 2;
+    var left = Math.max(12, Math.min(vw - w - 12, anchorCx - w / 2));
+
+    // Prefer opening cleanly ABOVE the subtitle/anchor word
     var top;
-    if (r.top > h + 20) {
-      top = r.top - h - 10;
-    } else if (vh - r.bottom > h + 20) {
-      top = r.bottom + 10;
+    if (r.top > 240) {
+      var desiredH = Math.min(h, r.top - 22);
+      top = Math.max(12, r.top - desiredH - 12);
+      el.style.maxHeight = Math.max(220, desiredH) + 'px';
+    } else if (vh - r.bottom > 220) {
+      top = Math.min(vh - 220 - 12, r.bottom + 12);
+      el.style.maxHeight = Math.min(h, vh - top - 16) + 'px';
     } else {
-      top = Math.max(12, Math.min(vh - h - 12, r.top - h / 2));
+      top = Math.max(12, Math.round((vh - h) / 2));
+      el.style.maxHeight = h + 'px';
     }
+
     el.style.width = w + 'px';
-    el.style.maxHeight = h + 'px';
     el.style.left = Math.round(left) + 'px';
     el.style.top = Math.round(top) + 'px';
   }
@@ -263,24 +286,38 @@
     }
   }
 
-  function renderEntries(entries, query) {
+  function renderEntries(res, query) {
     if (!shadow) return;
+    var entries = (res && Array.isArray(res.entries) && res.entries) || [];
+    var sourceLabel = res && res.source === 'jitendex' ? 'Jitendex JP-ID' : 'Jisho (exact)';
     var wordEl = shadow.getElementById('word');
     var readingEl = shadow.getElementById('reading');
     var jlptEl = shadow.getElementById('jlpt');
+    var prioEl = shadow.getElementById('prio');
     var bodyEl = shadow.getElementById('body');
     var btnAnki = shadow.getElementById('btnAnki');
+    var srcNote = shadow.getElementById('srcNote');
+    var dictBadge = shadow.getElementById('dictBadge');
+    srcNote.firstChild.textContent = sourceLabel;
+    dictBadge.textContent =
+      res && res.dictStatus === 'downloading'
+        ? 'Mengunduh kamus offline...'
+        : res && res.dictStatus === 'indexing'
+          ? 'Mengindeks kamus offline...'
+          : '';
+
     bodyEl.innerHTML = '';
 
-    if (!Array.isArray(entries) || !entries.length) {
+    if (!entries.length) {
       currentEntry = { word: query, reading: '', meanings: [] };
       wordEl.textContent = query;
       readingEl.textContent = '';
       jlptEl.hidden = true;
+      prioEl.hidden = true;
       btnAnki.disabled = true;
       var empty = document.createElement('div');
       empty.className = 'state';
-      empty.textContent = 'Arti belum ditemukan.';
+      empty.textContent = 'Entri persis belum ditemukan di kamus.';
       bodyEl.appendChild(empty);
       return;
     }
@@ -296,6 +333,7 @@
     } else {
       jlptEl.hidden = true;
     }
+    prioEl.hidden = !first.isPriority;
     btnAnki.disabled = false;
     btnAnki.textContent = '+ Anki';
 
@@ -316,38 +354,114 @@
           ar.textContent = entry.reading;
           ah.appendChild(ar);
         }
+        if (entry.jlpt) {
+          var jb = document.createElement('span');
+          jb.className = 'badge';
+          jb.textContent = String(entry.jlpt).toUpperCase().replace(/^JLPT-?/, '');
+          ah.appendChild(jb);
+        }
         wrap.appendChild(ah);
       }
 
-      if (Array.isArray(entry.partsOfSpeech) && entry.partsOfSpeech.length) {
-        var pos = document.createElement('div');
-        pos.className = 'pos';
-        pos.textContent = entry.partsOfSpeech.slice(0, 3).join(' · ');
-        wrap.appendChild(pos);
+      if (entry.konsep) {
+        var kp = document.createElement('div');
+        kp.className = 'konsep';
+        var kl = document.createElement('div');
+        kl.className = 'konsep-lbl';
+        kl.textContent = 'Konsep';
+        var kt = document.createElement('div');
+        kt.textContent = entry.konsep;
+        kp.appendChild(kl);
+        kp.appendChild(kt);
+        wrap.appendChild(kp);
       }
 
-      var list = document.createElement('ol');
-      list.className = 'gloss-list';
-      var meanings = Array.isArray(entry.meanings) && entry.meanings.length
-        ? entry.meanings
-        : entry.englishMeanings || [];
-      meanings.slice(0, 4).forEach(function (m) {
-        var li = document.createElement('li');
-        var idSpan = document.createElement('div');
-        idSpan.className = 'gloss-id';
-        idSpan.textContent = m;
-        li.appendChild(idSpan);
-        list.appendChild(li);
-      });
-      wrap.appendChild(list);
+      if (Array.isArray(entry.senses) && entry.senses.length) {
+        var sList = document.createElement('div');
+        sList.className = 'sense-list';
+        entry.senses.slice(0, 4).forEach(function (sense) {
+          var sItem = document.createElement('div');
+          sItem.className = 'sense-item';
+          if (Array.isArray(sense.tags) && sense.tags.length) {
+            var pRow = document.createElement('div');
+            pRow.className = 'pos-row';
+            sense.tags.slice(0, 3).forEach(function (tg) {
+              var pt = document.createElement('span');
+              pt.className = 'pos-tag';
+              pt.textContent = tg;
+              pRow.appendChild(pt);
+            });
+            sItem.appendChild(pRow);
+          }
+          if (Array.isArray(sense.glosses) && sense.glosses.length) {
+            var ol = document.createElement('ol');
+            ol.className = 'gloss-ol';
+            sense.glosses.slice(0, 4).forEach(function (g) {
+              var li = document.createElement('li');
+              li.className = 'gloss-id';
+              li.textContent = g;
+              ol.appendChild(li);
+            });
+            sItem.appendChild(ol);
+          }
+          if (Array.isArray(sense.notes) && sense.notes.length) {
+            sense.notes.slice(0, 1).forEach(function (nt) {
+              var nb = document.createElement('div');
+              nb.className = 'note-box';
+              nb.textContent = nt;
+              sItem.appendChild(nb);
+            });
+          }
+          if (Array.isArray(sense.examples) && sense.examples.length) {
+            sense.examples.slice(0, 1).forEach(function (ex) {
+              var eb = document.createElement('div');
+              eb.className = 'ex-box';
+              var ej = document.createElement('div');
+              ej.className = 'ex-ja';
+              ej.textContent = ex.ja;
+              eb.appendChild(ej);
+              if (ex.id) {
+                var ei = document.createElement('div');
+                ei.className = 'ex-id';
+                ei.textContent = ex.id;
+                eb.appendChild(ei);
+              }
+              sItem.appendChild(eb);
+            });
+          }
+          sList.appendChild(sItem);
+        });
+        wrap.appendChild(sList);
+      } else {
+        if (Array.isArray(entry.partsOfSpeech) && entry.partsOfSpeech.length) {
+          var pos = document.createElement('div');
+          pos.className = 'pos-row';
+          entry.partsOfSpeech.slice(0, 3).forEach(function (p) {
+            var pt2 = document.createElement('span');
+            pt2.className = 'pos-tag';
+            pt2.textContent = p;
+            pos.appendChild(pt2);
+          });
+          wrap.appendChild(pos);
+        }
+        var meanings =
+          Array.isArray(entry.meanings) && entry.meanings.length
+            ? entry.meanings
+            : entry.englishMeanings || [];
+        if (meanings.length) {
+          var list = document.createElement('ol');
+          list.className = 'gloss-ol';
+          meanings.slice(0, 4).forEach(function (m) {
+            var li = document.createElement('li');
+            li.className = 'gloss-id';
+            li.textContent = m;
+            list.appendChild(li);
+          });
+          wrap.appendChild(list);
+        }
+      }
 
-      if (
-        entry.englishMeanings &&
-        entry.englishMeanings.length &&
-        entry.meanings &&
-        entry.meanings.length &&
-        entry.englishMeanings[0] !== entry.meanings[0]
-      ) {
+      if (Array.isArray(entry.englishMeanings) && entry.englishMeanings.length && sourceLabel !== 'Jitendex JP-ID') {
         var en = document.createElement('div');
         en.className = 'gloss-en';
         en.textContent = entry.englishMeanings.slice(0, 2).join('; ');
@@ -362,15 +476,27 @@
     }
   }
 
+  function buildAnkiMeaningHtml(entry) {
+    var parts = [];
+    if (entry.konsep) parts.push('<b>Konsep:</b> ' + entry.konsep);
+    if (Array.isArray(entry.senses) && entry.senses.length) {
+      entry.senses.slice(0, 4).forEach(function (s) {
+        if (Array.isArray(s.glosses) && s.glosses.length) {
+          parts.push(s.glosses.slice(0, 3).join('; '));
+        }
+      });
+    } else if (Array.isArray(entry.meanings) && entry.meanings.length) {
+      parts.push(entry.meanings.slice(0, 4).join('; '));
+    }
+    return parts.join('\n');
+  }
+
   function mineCurrentToAnki() {
     if (!currentEntry || !shadow) return;
     var btn = shadow.getElementById('btnAnki');
     btn.disabled = true;
     btn.textContent = 'Menyimpan...';
     showToast('');
-    var meanings = Array.isArray(currentEntry.meanings) && currentEntry.meanings.length
-      ? currentEntry.meanings
-      : currentEntry.englishMeanings || [];
     try {
       chrome.runtime.sendMessage(
         {
@@ -378,7 +504,7 @@
           payload: {
             word: currentEntry.word || currentEntry.reading || '',
             reading: currentEntry.reading || '',
-            meaning: meanings.slice(0, 4).join('; '),
+            meaning: buildAnkiMeaningHtml(currentEntry),
             sentence: currentSentence || '',
             sourceTitle: currentSourceTitle || document.title || '',
             audioUrl: currentAudioUrl || '',
@@ -409,20 +535,20 @@
 
   function scheduleHoverClose() {
     if (hoverCloseTimer) clearTimeout(hoverCloseTimer);
-    hoverCloseTimer = setTimeout(function () {
-      close();
-    }, 260);
+    hoverCloseTimer = setTimeout(close, 260);
   }
 
   function openAt(opts) {
     if (!settings.lookupEnabled) return;
     var text = String((opts && opts.text) || '').trim();
+    var sliceText = String((opts && opts.sliceText) || text).trim();
     if (!text) return;
     if (hoverCloseTimer) {
       clearTimeout(hoverCloseTimer);
       hoverCloseTimer = null;
     }
 
+    onCloseCb = typeof opts.onClose === 'function' ? opts.onClose : null;
     openedByHover = Boolean(opts.byHover);
     currentSentence = String(opts.sentence || '').trim();
     currentSourceTitle = String(opts.sourceTitle || document.title || '').trim();
@@ -441,29 +567,36 @@
     shadow.getElementById('word').textContent = text;
     shadow.getElementById('reading').textContent = '';
     shadow.getElementById('jlpt').hidden = true;
+    shadow.getElementById('prio').hidden = true;
     shadow.getElementById('btnAnki').disabled = true;
     shadow.getElementById('btnAnki').textContent = '+ Anki';
-    shadow.getElementById('body').innerHTML = '<div class="state">Mencari...</div>';
+    shadow.getElementById('body').innerHTML = '<div class="state">Mencari di Jitendex JP-ID...</div>';
+    shadow.getElementById('dictBadge').textContent = '';
     showToast('');
     positionPopup(opts.rect);
 
     var token = ++lastQueryToken;
-    var candidates = core.deinflectJapanese(text);
+    var candidates = core.buildLookupCandidates
+      ? core.buildLookupCandidates(text, sliceText)
+      : core.deinflectJapanese(text);
+
     try {
       chrome.runtime.sendMessage(
-        { type: 'philia-dict-lookup', text: text, candidates: candidates },
+        { type: 'philia-dict-lookup', text: text, sliceText: sliceText, candidates: candidates },
         function (res) {
           if (token !== lastQueryToken || !isOpenFlag) return;
           if (chrome.runtime.lastError || !res || !res.ok) {
-            renderEntries([], text);
+            renderEntries({ entries: [], source: 'jitendex' }, text);
             showToast((res && res.error) || 'Lookup gagal.', 'err');
             return;
           }
-          renderEntries(res.entries || [], text);
+          renderEntries(res, text);
+          // Re-clamp vertical height now that full content is rendered
+          positionPopup(opts.rect);
         }
       );
     } catch (_) {
-      if (token === lastQueryToken) renderEntries([], text);
+      if (token === lastQueryToken) renderEntries({ entries: [], source: 'jitendex' }, text);
     }
   }
 
@@ -481,8 +614,13 @@
       } catch (_) {}
       currentAudioObj = null;
     }
-    if (shadowHost) {
-      shadowHost.style.display = 'none';
+    if (shadowHost) shadowHost.style.display = 'none';
+    if (onCloseCb) {
+      var cb = onCloseCb;
+      onCloseCb = null;
+      try {
+        cb();
+      } catch (_) {}
     }
     if (settings.autoResumeOnClose && pausedVideoRef) {
       var v = pausedVideoRef;
@@ -521,16 +659,12 @@
   document.addEventListener('fullscreenchange', function () {
     if (shadowHost && isOpenFlag) {
       var parent = getParentTarget();
-      if (parent && shadowHost.parentNode !== parent) {
-        parent.appendChild(shadowHost);
-      }
+      if (parent && shadowHost.parentNode !== parent) parent.appendChild(shadowHost);
     }
   });
 
   document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape' && isOpenFlag) {
-      close();
-    }
+    if (e.key === 'Escape' && isOpenFlag) close();
   });
 
   document.addEventListener(
@@ -580,8 +714,7 @@
     var start = offset;
     var end = offset;
     if (segmenter) {
-      var segs = segmenter.segment(raw);
-      for (var seg of segs) {
+      for (var seg of segmenter.segment(raw)) {
         var sIdx = seg.index;
         var eIdx = sIdx + seg.segment.length;
         if (offset >= sIdx && offset <= eIdx) {
@@ -600,7 +733,12 @@
     range.setEnd(node, Math.min(raw.length, end));
     var rect = range.getBoundingClientRect();
     if (!rect || rect.width === 0) return null;
-    return { word: word, rect: rect, sentence: raw.trim().slice(0, 140) };
+    return {
+      word: word,
+      sliceText: raw.slice(start, start + 16),
+      rect: rect,
+      sentence: raw.trim().slice(0, 140),
+    };
   }
 
   document.addEventListener(
@@ -624,6 +762,7 @@
         lastHoverKey = key;
         openAt({
           text: hit.word,
+          sliceText: hit.sliceText,
           rect: hit.rect,
           sentence: hit.sentence,
           sourceTitle: document.title,

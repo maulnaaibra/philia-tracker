@@ -238,6 +238,18 @@
   function joinAsrText(a, b) {
     if (!a) return b;
     if (!b) return a;
+    // Deduplicate progressive prefix (e.g. "このポッ" + "このポッドキャストは")
+    if (b.indexOf(a) === 0) return b;
+    if (a.indexOf(b) >= 0 && a.length >= b.length) return a;
+    // Trim shared boundary overlap (length 2..18)
+    var maxOv = Math.min(18, a.length, b.length);
+    for (var len = maxOv; len >= 2; len--) {
+      if (a.slice(a.length - len) === b.slice(0, len)) {
+        b = b.slice(len).trim();
+        if (!b) return a;
+        break;
+      }
+    }
     if (CJK_RE.test(a[a.length - 1]) || CJK_RE.test(b[0])) return a + b;
     return a + ' ' + b;
   }
@@ -443,7 +455,35 @@
         }
       }
     }
-    return out.slice(0, 8);
+    return out.slice(0, 10);
+  }
+
+  function buildLookupCandidates(clickedText, sliceText) {
+    var seen = new Set();
+    var out = [];
+    function push(s) {
+      var clean = String(s || '').trim();
+      if (!clean || seen.has(clean)) return;
+      seen.add(clean);
+      out.push(clean);
+    }
+    var base = String(clickedText || '').trim();
+    var slice = String(sliceText || base).trim();
+    // Prioritize exact clicked token + its deinflections first
+    if (base) {
+      deinflectJapanese(base).forEach(push);
+    }
+    // Then scan longest-to-shortest substrings from sliceText (like Yomitan / Philia Reader)
+    if (slice) {
+      var maxLen = Math.min(14, slice.length);
+      for (var l = maxLen; l >= 1; l--) {
+        var sub = slice.slice(0, l).trim();
+        if (!sub || /^[、。？！…,.?!\s「」『』（）()]+$/.test(sub)) continue;
+        deinflectJapanese(sub).forEach(push);
+        if (out.length >= 28) break;
+      }
+    }
+    return out.slice(0, 28);
   }
 
   function formatOffsetSec(ms) {
@@ -500,6 +540,7 @@
     findCueIndexAt: findCueIndexAt,
     mergeAsrCues: mergeAsrCues,
     deinflectJapanese: deinflectJapanese,
+    buildLookupCandidates: buildLookupCandidates,
     formatOffsetSec: formatOffsetSec,
     formatTimestamp: formatTimestamp,
     formatShortcutCode: formatShortcutCode,

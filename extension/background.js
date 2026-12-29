@@ -1,16 +1,23 @@
-/* Philia Tracker v2.3 - Background Service Worker
+/* Philia Tracker v2.7.0 - Background Service Worker
  * 1) Menggabungkan state video (termasuk iframe) + bacaan manga/novel per tab.
  * 2) Deteksi idle otomatis (chrome.idle) agar waktu tidak tercatat saat AFK/layar terkunci.
  * 3) Tracking sesi review Anki opsional lewat AnkiConnect (127.0.0.1:8765) dengan backoff hening.
  * 4) Menyimpan sesi live & pending logs di chrome.storage.local dan mengirim ke tab Philia.
  * 5) Antrean tanda episode selesai dari Bettermelon untuk disinkronkan ke timeline Philia.
  * 6) Jembatan request AnkiConnect langsung untuk Chrome 141+.
+ * 7) Kamus offline Jitendex JP-ID (IndexedDB) + exact-match lookup & audio fallback.
  */
+
+try {
+  importScripts('philia-dict-db.js');
+} catch {
+  // ignore if unavailable
+}
 
 const ANKI_CONNECT_URL = 'http://127.0.0.1:8765';
 const LOCAL_URL_RE = /^http:\/\/(127\.0\.0\.1|localhost):(8765|8766|8767|8768|8769|8770)(\/|$)/i;
 const FETCH_TIMEOUT_MS = 8000;
-const EXT_VERSION = '2.6.0';
+const EXT_VERSION = '2.7.0';
 const MAX_MEDIA_BYTES = 16 * 1024 * 1024;
 const ALLOWED_ANKI_ACTIONS = new Set([
   'version',
@@ -67,11 +74,24 @@ function ensureAnkiOriginStripRules() {
 
 ensureAnkiOriginStripRules();
 try {
+  if (self.PhiliaDictDb && typeof self.PhiliaDictDb.initStatus === 'function') {
+    self.PhiliaDictDb.initStatus().catch(() => {});
+  }
   if (chrome.runtime && chrome.runtime.onInstalled) {
-    chrome.runtime.onInstalled.addListener(() => ensureAnkiOriginStripRules());
+    chrome.runtime.onInstalled.addListener(() => {
+      ensureAnkiOriginStripRules();
+      if (self.PhiliaDictDb && typeof self.PhiliaDictDb.installOrUpdate === 'function') {
+        self.PhiliaDictDb.installOrUpdate(false).catch(() => {});
+      }
+    });
   }
   if (chrome.runtime && chrome.runtime.onStartup) {
-    chrome.runtime.onStartup.addListener(() => ensureAnkiOriginStripRules());
+    chrome.runtime.onStartup.addListener(() => {
+      ensureAnkiOriginStripRules();
+      if (self.PhiliaDictDb && typeof self.PhiliaDictDb.initStatus === 'function') {
+        self.PhiliaDictDb.initStatus().catch(() => {});
+      }
+    });
   }
 } catch {
   // ignore runtime hook errors
@@ -163,7 +183,7 @@ try {
 const DEFAULT_SETTINGS = {
   autoVideo: true,
   autoReading: true,
-  showHud: true,
+  showHud: false,
   autoSyncBettermelon: true,
   autoAnkiReview: true,
 };
@@ -1418,7 +1438,54 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
-  /* ---- v2.6: Dictionary lookup, Audio, Anki Mining, Status & Options ---- */
+  /* ---- v2.7: Dictionary lookup, Offline Jitendex, Audio, Anki Mining, Status & Options ---- */
+  if (message.type === 'philia-dict-status') {
+    void (async () => {
+      try {
+        if (!self.PhiliaDictDb || typeof self.PhiliaDictDb.initStatus !== 'function') {
+          sendResponse({ ok: false, error: 'Modul kamus offline tidak tersedia' });
+          return;
+        }
+        const dict = await self.PhiliaDictDb.initStatus();
+        sendResponse({ ok: true, dict });
+      } catch (err) {
+        sendResponse({ ok: false, error: String(err) });
+      }
+    })();
+    return true;
+  }
+
+  if (message.type === 'philia-dict-install') {
+    void (async () => {
+      try {
+        const db = self.PhiliaDictDb;
+        if (!db || typeof db.installOrUpdate !== 'function') {
+          sendResponse({ ok: false, error: 'Modul kamus offline tidak tersedia' });
+          return;
+        }
+        const cur = await db.initStatus();
+        const force = Boolean(message.force);
+        if (force || cur.status === 'idle' || cur.status === 'error') {
+          void db.installOrUpdate(force);
+          sendResponse({
+            ok: true,
+            dict: {
+              ...cur,
+              status: 'downloading',
+              progressPct: Math.max(5, cur.progressPct || 0),
+              error: '',
+            },
+          });
+          return;
+        }
+        sendResponse({ ok: true, dict: cur });
+      } catch (err) {
+        sendResponse({ ok: false, error: String(err) });
+      }
+    })();
+    return true;
+  }
+
   if (message.type === 'philia-dict-lookup') {
     handlePhiliaDictLookup(message).then(sendResponse);
     return true;
@@ -1556,29 +1623,87 @@ async function translateGlossesEnToId(lines) {
   }
 }
 
+function isExcludedJishoSense(sense) {
+  const pos = Array.isArray(sense && sense.parts_of_speech) ? sense.parts_of_speech : [];
+  return pos.some((p) => /^(wikipedia definition|place)$/i.test(String(p || '').trim()));
+}
+
 async function handlePhiliaDictLookup(message) {
   const rawText = String(message && message.text ? message.text : '').trim();
   if (!rawText) return { ok: false, error: 'Kata kosong' };
 
-  const cached = dictCache.get(rawText);
+  const candidates = [];
+  const seenCand = new Set();
+  const rawCandidates =
+    Array.isArray(message.candidates) && message.candidates.length
+      ? message.candidates
+      : [rawText];
+  for (const c of rawCandidates) {
+    const clean = String(c || '').trim();
+    if (clean && !seenCand.has(clean)) {
+      seenCand.add(clean);
+      candidates.push(clean);
+    }
+  }
+  if (!candidates.length) candidates.push(rawText);
+
+  const cacheKey = candidates.slice(0, 4).join('|');
+  const cached = dictCache.get(cacheKey);
   if (cached) return cached;
 
-  const candidates = Array.isArray(message.candidates) && message.candidates.length
-    ? message.candidates.map((c) => String(c || '').trim()).filter(Boolean)
-    : [rawText];
+  const db = self.PhiliaDictDb || null;
+  let dictReady = false;
+  let dictStatus = 'idle';
 
-  // 1) Utamakan Jitendex JP-ID lokal jika tab philiatracker.my.id sedang terbuka
+  // 1) Utamakan kamus offline Jitendex JP-ID bawaan ekstensi (exact match terperingkat)
+  if (db) {
+    try {
+      dictReady = await db.isReady();
+      const st = db.getStatus();
+      dictStatus = (st && st.status) || (dictReady ? 'ready' : 'idle');
+      if (dictReady) {
+        const localEntries = await db.lookupExact(candidates);
+        if (Array.isArray(localEntries) && localEntries.length > 0) {
+          const out = {
+            ok: true,
+            source: 'jitendex',
+            dictStatus: 'ready',
+            query: rawText,
+            entries: localEntries,
+          };
+          putLruCache(dictCache, cacheKey, out);
+          return out;
+        }
+      } else {
+        // Picu unduh & indeks Jitendex di background tanpa memblokir lookup saat ini
+        if (dictStatus === 'idle' || dictStatus === 'error') {
+          void db.installOrUpdate(false);
+          dictStatus = 'downloading';
+        }
+      }
+    } catch {
+      dictReady = false;
+    }
+  }
+
+  // 2) Alternatif Jitendex JP-ID jika tab philiatracker.my.id sedang terbuka
   const webEntries = await tryWebJitendexLookup(rawText, candidates);
   if (webEntries && webEntries.length) {
-    const out = { ok: true, source: 'jitendex', query: rawText, entries: webEntries };
-    putLruCache(dictCache, rawText, out);
+    const out = {
+      ok: true,
+      source: 'jitendex',
+      dictStatus: dictReady ? 'ready' : dictStatus,
+      query: rawText,
+      entries: webEntries,
+    };
+    if (dictReady) putLruCache(dictCache, cacheKey, out);
     return out;
   }
 
-  // 2) Fallback Jisho API + terjemahan cepat ke Bahasa Indonesia
-  let items = [];
+  // 3) Fallback Jisho API dengan filter STRICT exact match (tolak Wikipedia/Place & prefix ngawur)
+  let matchedItems = [];
   const tried = new Set();
-  for (const cand of candidates.slice(0, 3)) {
+  for (const cand of candidates.slice(0, 4)) {
     if (!cand || tried.has(cand)) continue;
     tried.add(cand);
     try {
@@ -1586,8 +1711,34 @@ async function handlePhiliaDictLookup(message) {
       const res = await fetchWithTimeout(url, { method: 'GET' }, 3500);
       if (!res.ok) continue;
       const json = await res.json();
-      if (json && Array.isArray(json.data) && json.data.length > 0) {
-        items = json.data.slice(0, 4);
+      const rows = json && Array.isArray(json.data) ? json.data : [];
+      const exactRows = rows
+        .map((item) => {
+          const jpList = Array.isArray(item && item.japanese) ? item.japanese : [];
+          const hasExactWord = jpList.some((j) => j && j.word === cand);
+          const hasExactReading = jpList.some((j) => j && j.reading === cand);
+          if (!hasExactWord && !hasExactReading) return null;
+          const validSenses = (Array.isArray(item && item.senses) ? item.senses : []).filter(
+            (s) => s && !isExcludedJishoSense(s) && Array.isArray(s.english_definitions) && s.english_definitions.length > 0
+          );
+          if (!validSenses.length) return null;
+          return {
+            item,
+            validSenses,
+            cand,
+            exactWord: hasExactWord ? 1 : 0,
+            isCommon: item.is_common ? 1 : 0,
+          };
+        })
+        .filter(Boolean);
+
+      if (exactRows.length > 0) {
+        exactRows.sort((a, b) => {
+          if (b.exactWord !== a.exactWord) return b.exactWord - a.exactWord;
+          if (b.isCommon !== a.isCommon) return b.isCommon - a.isCommon;
+          return b.cand.length - a.cand.length;
+        });
+        matchedItems = exactRows.slice(0, 4);
         break;
       }
     } catch {
@@ -1595,21 +1746,23 @@ async function handlePhiliaDictLookup(message) {
     }
   }
 
-  if (!items.length) {
-    const out = { ok: true, source: 'jisho', query: rawText, entries: [] };
-    putLruCache(dictCache, rawText, out);
+  if (!matchedItems.length) {
+    const out = { ok: true, source: 'jisho', dictStatus, query: rawText, entries: [] };
+    if (dictReady) putLruCache(dictCache, cacheKey, out);
     return out;
   }
 
-  const entries = items.map((item) => {
-    const jp = Array.isArray(item.japanese) && item.japanese[0] ? item.japanese[0] : {};
-    const senses = Array.isArray(item.senses) ? item.senses : [];
+  const entries = matchedItems.map(({ item, validSenses, cand }) => {
+    const jpList = Array.isArray(item.japanese) ? item.japanese : [];
+    const jp =
+      jpList.find((j) => j && j.word === cand) ||
+      jpList.find((j) => j && j.reading === cand) ||
+      jpList[0] ||
+      {};
     const englishMeanings = [];
     const partsOfSpeech = [];
-    for (const s of senses.slice(0, 4)) {
-      if (Array.isArray(s.english_definitions) && s.english_definitions.length) {
-        englishMeanings.push(s.english_definitions.slice(0, 3).join(', '));
-      }
+    for (const s of validSenses.slice(0, 4)) {
+      englishMeanings.push(s.english_definitions.slice(0, 3).join(', '));
       if (Array.isArray(s.parts_of_speech)) {
         for (const p of s.parts_of_speech) {
           if (p && !partsOfSpeech.includes(p)) partsOfSpeech.push(p);
@@ -1621,6 +1774,7 @@ async function handlePhiliaDictLookup(message) {
       reading: jp.reading || '',
       jlpt: Array.isArray(item.jlpt) && item.jlpt[0] ? String(item.jlpt[0]) : '',
       isCommon: Boolean(item.is_common),
+      isPriority: Boolean(item.is_common),
       partsOfSpeech: partsOfSpeech.slice(0, 3),
       englishMeanings,
       meanings: englishMeanings.slice(),
@@ -1645,8 +1799,9 @@ async function handlePhiliaDictLookup(message) {
     });
   }
 
-  const out = { ok: true, source: 'jisho', query: rawText, entries };
-  putLruCache(dictCache, rawText, out);
+  const out = { ok: true, source: 'jisho', dictStatus, query: rawText, entries };
+  // Jangan cache hasil Jisho sementara Jitendex offline masih mengunduh/mengindeks
+  if (dictReady) putLruCache(dictCache, cacheKey, out);
   return out;
 }
 
@@ -1677,12 +1832,41 @@ async function handlePhiliaAudioLookup(message) {
       : [];
     const preferred =
       sources.find((s) => !/local\s*tts/i.test(String(s.name || ''))) || sources[0];
-    const audioUrl = (preferred && preferred.url) || fallbackTts;
-    putLruCache(audioCache, cacheKey, audioUrl);
-    return { ok: true, audioUrl };
+    if (preferred && preferred.url) {
+      putLruCache(audioCache, cacheKey, preferred.url);
+      return { ok: true, audioUrl: preferred.url };
+    }
   } catch {
-    return { ok: true, audioUrl: fallbackTts };
+    // try Anki Add-on local audio helper next
   }
+
+  try {
+    const localUrl =
+      'http://127.0.0.1:8766/v1/audio?mode=word&kanji=' +
+      encodeURIComponent(term) +
+      '&kana=' +
+      encodeURIComponent(reading || term);
+    const localRes = await fetchWithTimeout(localUrl, { method: 'GET' }, 1500);
+    if (localRes.ok) {
+      const ct = String(localRes.headers.get('content-type') || '').toLowerCase();
+      if (ct.startsWith('audio/')) {
+        putLruCache(audioCache, cacheKey, localUrl);
+        return { ok: true, audioUrl: localUrl };
+      }
+      if (ct.includes('json')) {
+        const localJson = await localRes.json();
+        const foundUrl = (localJson && (localJson.audioUrl || localJson.url)) || '';
+        if (typeof foundUrl === 'string' && foundUrl) {
+          putLruCache(audioCache, cacheKey, foundUrl);
+          return { ok: true, audioUrl: foundUrl };
+        }
+      }
+    }
+  } catch {
+    // fall through to TTS
+  }
+
+  return { ok: true, audioUrl: fallbackTts };
 }
 
 async function callAnkiJson(action, params, timeoutMs = 4000) {

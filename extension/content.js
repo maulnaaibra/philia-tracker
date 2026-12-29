@@ -7,7 +7,7 @@
  * 4) Top frame (halaman Philia): jembatan postMessage <-> service worker.
  */
 
-const EXT_VERSION = '2.5.1';
+const EXT_VERSION = '2.7.0';
 
 const BLOCKED_HOST_RE =
   /(^|\.)(discord\.com|discordapp\.com|whatsapp\.com|telegram\.org|slack\.com|teams\.microsoft\.com|meet\.google\.com|zoom\.us|messenger\.com|facebook\.com|instagram\.com|threads\.net|x\.com|twitter\.com|tiktok\.com|reddit\.com|linkedin\.com|pinterest\.com|github\.com|gitlab\.com|bitbucket\.org|cloudflare\.com|supabase\.com|supabase\.co|vercel\.com|netlify\.com|render\.com|railway\.app|mail\.google\.com|docs\.google\.com|drive\.google\.com|sheets\.google\.com|slides\.google\.com|calendar\.google\.com|gemini\.google\.com|chatgpt\.com|openai\.com|claude\.ai|anthropic\.com|perplexity\.ai|notion\.so|figma\.com|canva\.com|trello\.com|linear\.app|stackoverflow\.com|npmjs\.com|bing\.com|duckduckgo\.com|search\.brave\.com|shopee\.co\.id|tokopedia\.com|lazada\.co\.id|bukalapak\.com|blibli\.com|philiatracker\.my\.id)$/i;
@@ -632,7 +632,54 @@ function detectBrowserName() {
     return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
   }
 
+  function shouldSuppressHud() {
+    if (/(^|\.)(youtube\.com|youtu\.be)$/i.test(location.hostname)) return true;
+    try {
+      if (document.fullscreenElement) return true;
+    } catch {
+      // ignore
+    }
+    const prof = detectSiteProfile();
+    if (prof && prof.mode === 'video') return true;
+    try {
+      const vids = document.querySelectorAll('video');
+      for (const v of vids) {
+        if (!v.paused && !v.ended && v.readyState >= 2) return true;
+      }
+    } catch {
+      // ignore
+    }
+    return false;
+  }
+
+  function removeHudIfPresent() {
+    if (hudHost) {
+      try {
+        hudHost.remove();
+      } catch {
+        // ignore
+      }
+      hudHost = null;
+      hudTitleEl = null;
+      hudMetaEl = null;
+      hudTimerEl = null;
+      hudStatsEl = null;
+    }
+    const stray = document.getElementById('philia-live-hud-host');
+    if (stray) {
+      try {
+        stray.remove();
+      } catch {
+        // ignore
+      }
+    }
+  }
+
   function ensureHud() {
+    if (shouldSuppressHud()) {
+      removeHudIfPresent();
+      return;
+    }
     if (hudHost || hudHiddenByUser || !document.body) return;
     hudHost = document.createElement('div');
     hudHost.id = 'philia-live-hud-host';
@@ -758,13 +805,17 @@ function detectBrowserName() {
   }
 
   function updateHud(stateRes) {
-    if (!stateRes || !stateRes.settings || stateRes.settings.showHud === false) {
-      if (hudHost) hudHost.style.display = 'none';
+    if (shouldSuppressHud()) {
+      removeHudIfPresent();
+      return;
+    }
+    if (!stateRes || !stateRes.settings || stateRes.settings.showHud !== true) {
+      removeHudIfPresent();
       return;
     }
     const sess = stateRes.tabSession || stateRes.liveSession;
-    if (!sess || !sess.active) {
-      if (hudHost) hudHost.style.display = 'none';
+    if (!sess || !sess.active || sess.mode === 'video') {
+      removeHudIfPresent();
       return;
     }
     ensureHud();
@@ -891,6 +942,10 @@ function detectBrowserName() {
     }
   }, 1000);
 
+  document.addEventListener('fullscreenchange', () => {
+    if (shouldSuppressHud()) removeHudIfPresent();
+  });
   document.addEventListener('visibilitychange', () => pushPageState(true));
+  if (shouldSuppressHud()) removeHudIfPresent();
   pushPageState(true);
 })();

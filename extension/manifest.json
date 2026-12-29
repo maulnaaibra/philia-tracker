@@ -1,12 +1,14 @@
 {
   "manifest_version": 3,
   "name": "Philia — Immersion Tracker",
-  "version": "2.6.0",
-  "description": "Subtitle YouTube interaktif (termasuk Fullscreen), lookup kamus JP-ID & + Anki, masker subtitle, tracking otomatis anime/manga/novel, sync Bettermelon, dan jembatan AnkiConnect.",
-  "permissions": ["storage", "tabs", "idle", "declarativeNetRequestWithHostAccess"],
+  "version": "2.7.0",
+  "description": "Subtitle YouTube interaktif dengan logo Philia (Full Screen), kamus Jitendex JP-ID asli offline & + Anki, masker subtitle, tracking otomatis diam-diam di background, dan jembatan AnkiConnect.",
+  "permissions": ["storage", "unlimitedStorage", "tabs", "idle", "declarativeNetRequestWithHostAccess"],
   "host_permissions": [
     "http://127.0.0.1:8765/*",
     "http://localhost:8765/*",
+    "http://127.0.0.1:8766/*",
+    "http://localhost:8766/*",
     "https://*/*",
     "http://*/*"
   ],
@@ -19,6 +21,12 @@
     "48": "icons/icon48.png",
     "128": "icons/icon128.png"
   },
+  "web_accessible_resources": [
+    {
+      "resources": ["icons/icon48.png", "icons/icon32.png"],
+      "matches": ["*://*.youtube.com/*"]
+    }
+  ],
   "content_scripts": [
     {
       "matches": ["*://*.youtube.com/*"],

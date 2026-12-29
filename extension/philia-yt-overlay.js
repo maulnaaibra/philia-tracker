@@ -107,16 +107,24 @@
     );
   }
 
-  /* ---- Hide native YouTube captions ---- */
+  /* ---- Hide native YouTube captions (separate rules matching Fushi's Chrome fix) ---- */
   function syncNativeCaptionVisibility() {
-    var shouldHide = settings.overlayEnabled && settings.replaceNative && activeCues.length > 0;
+    var shouldHide =
+      (settings.overlayEnabled && settings.replaceNative && activeCues.length > 0) ||
+      settings.hideSubtitle;
     var styleEl = document.getElementById(HIDE_NATIVE_STYLE_ID);
     if (shouldHide) {
+      var css =
+        '.ytp-caption-window-container,.caption-window,.captions-text{visibility:hidden!important;opacity:0!important;pointer-events:none!important;}' +
+        'video::cue{visibility:hidden!important;}' +
+        'video::-webkit-media-text-track-container{visibility:hidden!important;}';
       if (!styleEl) {
         styleEl = document.createElement('style');
         styleEl.id = HIDE_NATIVE_STYLE_ID;
-        styleEl.textContent = '.ytp-caption-window-container{display:none!important;}';
+        styleEl.textContent = css;
         (document.head || document.documentElement).appendChild(styleEl);
+      } else if (styleEl.textContent !== css) {
+        styleEl.textContent = css;
       }
     } else if (styleEl) {
       styleEl.remove();
@@ -206,9 +214,9 @@
         '.sub-wrap.visible{display:flex;}',
         '.sub-pill{',
         '  pointer-events:auto;max-width:92%;text-align:center;',
-        '  color:#f5f5f5;border-radius:8px;padding:6px 14px;line-height:1.45;',
+        '  color:#f5f5f5;border-radius:8px;padding:7px 16px;line-height:1.45;',
         '  font-family:var(--sub-font,"Noto Sans JP","Inter",sans-serif);',
-        '  font-size:calc(clamp(16px,2.1vw,30px) * var(--sub-scale,1));',
+        '  font-size:calc(var(--sub-base-px,clamp(18px,2.2vw,32px)) * var(--sub-scale,1));',
         '  letter-spacing:var(--sub-spacing,0em);',
         '  font-weight:500;',
         '  text-shadow:var(--sub-shadow,0 1px 3px rgba(0,0,0,0.92),0 0 8px rgba(0,0,0,0.55));',
@@ -219,6 +227,7 @@
         '.sub-pill.with-bg{background:rgba(19,19,20,0.78);}',
         '.tok{cursor:pointer;border-radius:4px;padding:0 1px;transition:background .12s,color .12s;}',
         '.tok:hover{background:rgba(168,199,250,0.22);color:#fff;}',
+        '.tok.active{background:rgba(168,199,250,0.32);color:#fff;}',
         /* Quick Menu */
         '.menu{',
         '  position:fixed;display:none;flex-direction:column;width:272px;max-height:76vh;',
@@ -452,10 +461,14 @@
     var parts = [];
     if (segmenter) {
       for (var seg of segmenter.segment(raw)) {
-        parts.push({ text: seg.segment, wordLike: Boolean(seg.isWordLike && JP_RE.test(seg.segment)) });
+        parts.push({
+          text: seg.segment,
+          index: seg.index,
+          wordLike: Boolean(seg.isWordLike && JP_RE.test(seg.segment)),
+        });
       }
     } else {
-      parts.push({ text: raw, wordLike: JP_RE.test(raw) });
+      parts.push({ text: raw, index: 0, wordLike: JP_RE.test(raw) });
     }
     parts.forEach(function (part) {
       if (!part.wordLike) {
@@ -465,17 +478,28 @@
       var span = document.createElement('span');
       span.className = 'tok';
       span.textContent = part.text;
+      var sliceText = raw.slice(part.index, part.index + 16);
+      function clearActiveTok() {
+        var prev = shadow && shadow.querySelectorAll ? shadow.querySelectorAll('.tok.active') : [];
+        for (var k = 0; k < prev.length; k++) prev[k].classList.remove('active');
+      }
       span.addEventListener('click', function (e) {
         e.stopPropagation();
         e.preventDefault();
         if (!window.PhiliaLookup) return;
+        clearActiveTok();
+        span.classList.add('active');
         window.PhiliaLookup.openAt({
           text: part.text,
+          sliceText: sliceText,
           rect: span.getBoundingClientRect(),
           sentence: sentence,
           sourceTitle: getCleanVideoTitle(),
           videoEl: getMainVideo(),
           byHover: false,
+          onClose: function () {
+            span.classList.remove('active');
+          },
         });
       });
       if (onWordHover) {
@@ -483,13 +507,19 @@
           if (!settings.hoverLookupSubtitle || !window.PhiliaLookup) return;
           if (hoverLookupTimer) clearTimeout(hoverLookupTimer);
           hoverLookupTimer = setTimeout(function () {
+            clearActiveTok();
+            span.classList.add('active');
             window.PhiliaLookup.openAt({
               text: part.text,
+              sliceText: sliceText,
               rect: span.getBoundingClientRect(),
               sentence: sentence,
               sourceTitle: getCleanVideoTitle(),
               videoEl: getMainVideo(),
               byHover: true,
+              onClose: function () {
+                span.classList.remove('active');
+              },
             });
           }, 160);
         });
@@ -599,6 +629,9 @@
     }
     var isFs = Boolean(document.fullscreenElement);
     var bottomPad = isFs ? 78 : 58;
+    // Scale base font size proportionally with the actual video width (like Fushi/MPV)
+    var basePx = Math.round(Math.max(18, Math.min(36, vr.width * 0.026)));
+    if (subPillEl) subPillEl.style.setProperty('--sub-base-px', basePx + 'px');
     subWrapEl.style.left = Math.round(vr.left) + 'px';
     subWrapEl.style.width = Math.round(vr.width) + 'px';
     subWrapEl.style.bottom = Math.round(Math.max(12, window.innerHeight - vr.bottom + bottomPad)) + 'px';
@@ -966,31 +999,66 @@
     }
   }
 
-  /* ---- YouTube player control button ---- */
+  /* ---- YouTube player control button (real Philia logo + ON/OFF state, like Fushi) ---- */
   function updateControlBtnTint() {
     var btn = document.getElementById(BTN_ID);
     if (!btn) return;
-    btn.style.color = settings.overlayEnabled ? '#a8c7fa' : '#ffffff';
-    btn.style.opacity = settings.overlayEnabled ? '1' : '0.72';
+    var active = settings.overlayEnabled && !settings.hideSubtitle;
+    var img = btn.querySelector('.philia-yt-logo');
+    var st = btn.querySelector('.philia-yt-state');
+    if (img) {
+      img.style.filter = active ? 'none' : 'grayscale(1)';
+      img.style.opacity = active ? '1' : '0.58';
+    }
+    if (st) {
+      st.textContent = active ? 'ON' : 'OFF';
+      st.style.color = active ? '#a8c7fa' : 'rgba(255,255,255,0.68)';
+    }
+    btn.title = active ? 'Philia Subtitle (Aktif)' : 'Philia Subtitle (Nonaktif)';
   }
 
   function ensureControlButton() {
-    if (document.getElementById(BTN_ID)) return;
     var controls = document.querySelector('#movie_player .ytp-right-controls');
     if (!controls) return;
+    var existing = document.getElementById(BTN_ID);
+    if (existing) {
+      // Guard matching Fushi: never detach/reinsert if already mounted inside controls!
+      if (existing.parentNode !== controls) {
+        var anchor = controls.querySelector('.ytp-subtitles-button');
+        controls.insertBefore(existing, anchor || controls.firstChild || null);
+      }
+      updateControlBtnTint();
+      return;
+    }
+
     var btn = document.createElement('button');
     btn.id = BTN_ID;
     btn.type = 'button';
     btn.className = 'ytp-button';
     btn.title = 'Philia Subtitle';
     btn.setAttribute('aria-label', 'Philia Subtitle');
+    btn.setAttribute('aria-haspopup', 'true');
     btn.style.cssText =
-      'display:inline-flex;align-items:center;justify-content:center;vertical-align:top;cursor:pointer;';
-    btn.innerHTML =
-      '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">' +
-      '<rect x="3" y="5" width="18" height="14" rx="3"></rect>' +
-      '<path d="M7 12h4"></path><path d="M13 12h4"></path><path d="M7 15.5h6"></path><path d="M15.5 15.5h1.5"></path>' +
-      '</svg>';
+      'display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;vertical-align:top;width:44px;height:100%;padding:0;cursor:pointer;line-height:1;';
+
+    var img = document.createElement('img');
+    img.className = 'philia-yt-logo';
+    img.alt = '';
+    img.setAttribute('aria-hidden', 'true');
+    try {
+      img.src = chrome.runtime.getURL('icons/icon48.png');
+    } catch (_) {}
+    img.style.cssText =
+      'display:block;width:22px;height:22px;border-radius:6px;object-fit:cover;border:0;transition:filter .15s,opacity .15s;';
+
+    var stateLbl = document.createElement('span');
+    stateLbl.className = 'philia-yt-state';
+    stateLbl.style.cssText =
+      'display:block;font-family:"Inter",system-ui,sans-serif;font-size:8px;font-weight:700;letter-spacing:0.06em;line-height:1;';
+
+    btn.appendChild(img);
+    btn.appendChild(stateLbl);
+
     btn.addEventListener('click', function (e) {
       e.stopPropagation();
       e.preventDefault();
@@ -1011,11 +1079,7 @@
     });
 
     var subBtn = controls.querySelector('.ytp-subtitles-button');
-    if (subBtn && subBtn.parentNode === controls) {
-      controls.insertBefore(btn, subBtn);
-    } else {
-      controls.insertBefore(btn, controls.firstChild || null);
-    }
+    controls.insertBefore(btn, subBtn || controls.firstChild || null);
     updateControlBtnTint();
   }
 

@@ -6,6 +6,8 @@
   var settings = core.normalizeSubSettings(null);
   var studyTrackVideo = true;
   var recordingKey = '';
+  var dictPollTimer = null;
+  var lastDictState = { status: 'idle', progressPct: 0, termCount: 0, revision: '', error: '' };
 
   var TAB_TITLES = {
     lookup: 'Lookup',
@@ -49,7 +51,7 @@
         txtA.textContent = 'Tidak aktif';
         return;
       }
-      document.getElementById('extVer').textContent = 'v' + (res.version || '2.6.0');
+      document.getElementById('extVer').textContent = 'v' + (res.version || '2.7.0');
       dotP.className = 'dot ' + (res.philiaConnected ? 'ok' : 'off');
       txtP.textContent = res.philiaConnected ? 'Terhubung' : 'Tab tertutup';
       dotA.className = 'dot ' + (res.ankiConnected ? 'ok' : 'off');
@@ -57,6 +59,72 @@
 
       fillSelect('optAnkiDeck', res.decks || [], settings.ankiDeck);
       fillSelect('optAnkiModel', res.models || [], settings.ankiModel);
+    });
+    refreshDictStatus();
+  }
+
+  function renderDictStatus(dict) {
+    var txt = document.getElementById('txtDictStatus');
+    var btn = document.getElementById('btnInstallDict');
+    if (!txt || !btn) return;
+    lastDictState = dict || { status: 'idle', progressPct: 0, termCount: 0, revision: '', error: '' };
+    var st = lastDictState.status;
+    var pct = Math.max(0, Math.min(100, Number(lastDictState.progressPct) || 0));
+
+    if (st === 'ready') {
+      var cnt = Number(lastDictState.termCount) || 0;
+      var rev = lastDictState.revision ? ' · ' + lastDictState.revision : '';
+      txt.textContent = 'Terpasang · ' + cnt.toLocaleString('id-ID') + ' entri' + rev;
+      btn.disabled = false;
+      btn.textContent = 'Perbarui';
+      stopDictPoll();
+    } else if (st === 'downloading') {
+      txt.textContent = 'Mengunduh Jitendex JP-ID... ' + pct + '%';
+      btn.disabled = true;
+      btn.textContent = 'Mengunduh...';
+      startDictPoll();
+    } else if (st === 'indexing') {
+      txt.textContent = 'Mengindeks kamus offline... ' + pct + '%';
+      btn.disabled = true;
+      btn.textContent = 'Mengindeks...';
+      startDictPoll();
+    } else if (st === 'error') {
+      txt.textContent = 'Gagal: ' + (lastDictState.error || 'tidak diketahui');
+      btn.disabled = false;
+      btn.textContent = 'Coba lagi';
+      stopDictPoll();
+    } else {
+      txt.textContent = 'Belum dipasang. Klik untuk mengunduh kamus Bahasa Indonesia.';
+      btn.disabled = false;
+      btn.textContent = 'Pasang';
+      stopDictPoll();
+    }
+  }
+
+  function stopDictPoll() {
+    if (dictPollTimer) {
+      clearTimeout(dictPollTimer);
+      dictPollTimer = null;
+    }
+  }
+
+  function startDictPoll() {
+    if (dictPollTimer) return;
+    dictPollTimer = setTimeout(function () {
+      dictPollTimer = null;
+      refreshDictStatus();
+    }, 1500);
+  }
+
+  function refreshDictStatus() {
+    var txt = document.getElementById('txtDictStatus');
+    chrome.runtime.sendMessage({ type: 'philia-dict-status' }, function (res) {
+      if (chrome.runtime.lastError || !res || !res.ok) {
+        if (txt) txt.textContent = 'Status kamus tidak terbaca.';
+        stopDictPoll();
+        return;
+      }
+      renderDictStatus(res.dict);
     });
   }
 
@@ -203,6 +271,24 @@
     });
 
     document.getElementById('btnRefreshStatus').addEventListener('click', refreshStatus);
+    var btnInstallDict = document.getElementById('btnInstallDict');
+    if (btnInstallDict) {
+      btnInstallDict.addEventListener('click', function () {
+        var force = lastDictState && lastDictState.status === 'ready';
+        btnInstallDict.disabled = true;
+        btnInstallDict.textContent = 'Menyiapkan...';
+        chrome.runtime.sendMessage({ type: 'philia-dict-install', force: force }, function (res) {
+          if (chrome.runtime.lastError || !res || !res.ok) {
+            renderDictStatus({
+              status: 'error',
+              error: (res && res.error) || 'Gagal memulai unduhan',
+            });
+            return;
+          }
+          renderDictStatus(res.dict);
+        });
+      });
+    }
 
     // Lookup switches
     var boolBindings = [

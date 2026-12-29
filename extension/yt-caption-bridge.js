@@ -218,26 +218,56 @@
     }
   }
 
+  var CJK_RE = /[\u3000-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff00-\uffef]/;
+
+  function normalizeSegText(raw) {
+    var s = String(raw || '').replace(/\r/g, '');
+    if (CJK_RE.test(s)) {
+      return s.replace(/\n+/g, '').replace(/[ \t\u3000]+/g, ' ').trim();
+    }
+    return s.replace(/\s+/g, ' ').trim();
+  }
+
+  function stripBoundaryOverlap(prevText, nextText) {
+    if (!prevText || !nextText) return nextText;
+    var maxOv = Math.min(18, prevText.length, nextText.length);
+    for (var len = maxOv; len >= 2; len--) {
+      if (prevText.slice(prevText.length - len) === nextText.slice(0, len)) {
+        return nextText.slice(len).trim();
+      }
+    }
+    return nextText;
+  }
+
   function parseJson3(payload, keepWords) {
     var events = payload && Array.isArray(payload.events) ? payload.events : [];
     var cues = [];
     for (var i = 0; i < events.length; i++) {
       var ev = events[i];
-      if (!ev || !Array.isArray(ev.segs)) continue;
-      var text = ev.segs
+      if (!ev) continue;
+      var start = Number(ev.tStartMs);
+      if (!Number.isFinite(start)) continue;
+
+      // YouTube rolling ASR newline-only events act as end-markers for the previous cue
+      if (!Array.isArray(ev.segs)) continue;
+      var rawJoined = ev.segs
         .map(function (seg) {
           return (seg && seg.utf8) || '';
         })
-        .join('')
-        .replace(/\s+/g, ' ')
-        .trim();
-      var start = Number(ev.tStartMs);
+        .join('');
+      var text = normalizeSegText(rawJoined);
+      if (!text) {
+        if (keepWords && cues.length > 0 && start > cues[cues.length - 1].startMs) {
+          cues[cues.length - 1].endMs = Math.min(cues[cues.length - 1].endMs, Math.round(start));
+        }
+        continue;
+      }
+
       var dur = Number(ev.dDurationMs);
-      if (!text || !Number.isFinite(start)) continue;
       if (!Number.isFinite(dur) || dur <= 0) {
         var next = events[i + 1];
         dur = next && Number.isFinite(Number(next.tStartMs))
-          ? Math.max(1, Number(next.tStartMs) - start)
+          ? Math.max(200, Number(next.tStartMs) - start)
           : 1500;
       }
       var cue = { startMs: Math.round(start), endMs: Math.round(start + dur), text: text };
@@ -246,7 +276,7 @@
           .map(function (seg) {
             return {
               offsetMs: Number(seg && seg.tOffsetMs) || 0,
-              text: (seg && seg.utf8) || '',
+              text: String((seg && seg.utf8) || '').replace(/\r|\n/g, ''),
             };
           })
           .filter(function (w) {
@@ -267,14 +297,49 @@
 
   function clampAsrOverlaps(cues) {
     var sorted = sortCues(cues);
-    for (var i = 0; i < sorted.length - 1; i++) {
+    var deduped = [];
+    for (var i = 0; i < sorted.length; i++) {
       var cur = sorted[i];
-      var nextStart = sorted[i + 1].startMs;
-      if (nextStart > cur.startMs && cur.endMs > nextStart) {
-        cur.endMs = nextStart;
+      if (!cur || !cur.text) continue;
+      if (deduped.length > 0) {
+        var prev = deduped[deduped.length - 1];
+        var gap = cur.startMs - prev.startMs;
+        // Drop exact duplicate rolling snapshots
+        if (cur.text === prev.text && (gap < 1500 || cur.startMs <= prev.endMs + 200)) {
+          prev.endMs = Math.max(prev.endMs, cur.endMs);
+          continue;
+        }
+        // Replace partial rolling prefix (e.g. "このポッ" -> "このポッドキャストは...")
+        if (gap <= 2800 && cur.text.indexOf(prev.text) === 0) {
+          prev.text = cur.text;
+          prev.endMs = Math.max(prev.endMs, cur.endMs);
+          if (cur.words) prev.words = cur.words;
+          continue;
+        }
+        // Drop shorter trailing echo strictly contained in previous rolling line
+        if (gap <= 1500 && prev.text.indexOf(cur.text) >= 0) {
+          prev.endMs = Math.max(prev.endMs, cur.endMs);
+          continue;
+        }
+        // Trim duplicated boundary suffix/prefix (e.g. "今日は" + "今日はいい天気")
+        if (cur.startMs <= prev.endMs + 350) {
+          var trimmed = stripBoundaryOverlap(prev.text, cur.text);
+          if (!trimmed) {
+            prev.endMs = Math.max(prev.endMs, cur.endMs);
+            continue;
+          }
+          if (trimmed !== cur.text) {
+            cur = { startMs: cur.startMs, endMs: cur.endMs, text: trimmed };
+          }
+        }
+        // Clamp previous rolling cue's endMs strictly to current cue's startMs
+        if (cur.startMs > prev.startMs && prev.endMs > cur.startMs) {
+          prev.endMs = cur.startMs;
+        }
       }
+      deduped.push(cur);
     }
-    return sorted;
+    return deduped;
   }
 
   async function fetchTrackCues(track) {
