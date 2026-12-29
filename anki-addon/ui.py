@@ -729,14 +729,47 @@ def open_rpc_settings_dialog() -> None:
     status_lbl.setWordWrap(True)
     root.addWidget(status_lbl)
 
+    test_status_lbl = QLabel("")
+    test_status_lbl.setWordWrap(True)
+    root.addWidget(test_status_lbl)
+
     btns = QHBoxLayout()
+    btn_test = QPushButton("Tes RPC Sekarang")
     btn_cancel = QPushButton("Batal")
     btn_save = QPushButton("Simpan")
     btn_save.setDefault(True)
+    btns.addWidget(btn_test)
     btns.addStretch(1)
     btns.addWidget(btn_cancel)
     btns.addWidget(btn_save)
     root.addLayout(btns)
+
+    def _run_rpc_test() -> None:
+        selected_mode = str(mode_combo.currentData() or "cover")
+        voice_val = voice_cb.isChecked()
+        btn_test.setEnabled(False)
+        btn_test.setText("Menguji…")
+        test_status_lbl.setStyleSheet("")
+        test_status_lbl.setText("Mengirim payload uji coba ke bridge lokal…")
+
+        def _worker() -> None:
+            ok, msg = discord_rpc.send_test_rpc(selected_mode, voice_val)
+
+            def _finish_ui() -> None:
+                try:
+                    if not dlg.isVisible():
+                        return
+                    btn_test.setEnabled(True)
+                    btn_test.setText("Tes RPC Sekarang")
+                    color = "#16a34a" if ok else "#dc2626"
+                    test_status_lbl.setStyleSheet(f"color: {color};")
+                    test_status_lbl.setText(msg)
+                except RuntimeError:
+                    pass
+
+            mw.taskman.run_on_main(_finish_ui)
+
+        threading.Thread(target=_worker, daemon=True).start()
 
     def _persist_rpc() -> None:
         selected_mode = str(mode_combo.currentData() or "cover")
@@ -766,6 +799,7 @@ def open_rpc_settings_dialog() -> None:
         else:
             tooltip("Philia Tracker: Pengaturan RPC disimpan (restart/aktifkan RPC untuk menerapkan).")
 
+    btn_test.clicked.connect(_run_rpc_test)
     btn_cancel.clicked.connect(dlg.reject)
     btn_save.clicked.connect(lambda: (_persist_rpc(), dlg.accept()))
 

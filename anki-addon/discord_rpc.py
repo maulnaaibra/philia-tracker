@@ -1682,6 +1682,92 @@ def report_anki_browsing() -> None:
         pass
 
 
+TEST_RPC_COVER_URL = "https://philiatracker.my.id/anki.png"
+_TEST_RPC_CHAPTER = 0
+
+
+def send_test_rpc(image_mode: str, voice_priority: bool) -> Tuple[bool, str]:
+    """Send a one-shot test presence payload to the local RPC bridge."""
+    global _TEST_RPC_CHAPTER
+    clean_mode = _normalize_image_mode(image_mode)
+    clean_voice = bool(voice_priority)
+    _TEST_RPC_CHAPTER += 1
+    chap = _TEST_RPC_CHAPTER
+    now_sec = int(time.time())
+    now_ms = int(time.time() * 1000)
+    mode_desc = f"{clean_mode} · {'Playing' if clean_voice else 'Watching'}"
+
+    payload: Dict[str, Any] = {
+        "appMode": "reader",
+        "source": "reader",
+        "sessionId": "anki-rpc-test",
+        "voicePriority": clean_voice,
+        "rpc_voice_priority": clean_voice,
+        "imageMode": clean_mode,
+        "rpc_image_mode": clean_mode,
+        "rpcConfigUpdatedAt": now_ms,
+        "rpc_config_updated_at": now_ms,
+        "activityType": 0 if clean_voice else 3,
+        "enabled": True,
+        "activity": {
+            "appMode": "reader",
+            "source": "reader",
+            "activityType": 0 if clean_voice else 3,
+            "title": "Tes RPC — Philia Reader",
+            "details": "Tes RPC — Philia Reader",
+            "state": f"Membaca · Bab {chap}/12 (Uji Coba)",
+            "chapter": chap,
+            "coverUrl": TEST_RPC_COVER_URL,
+            "startTimestamp": now_sec,
+            "largeText": "Philia Reader · Uji Coba RPC",
+            "smallText": "Philia Reader",
+        },
+    }
+
+    with _RUNTIME_LOCK:
+        runtime = _RUNTIME
+    if runtime is not None and runtime.server is not None:
+        try:
+            runtime.state.set_config(
+                {
+                    "voicePriority": clean_voice,
+                    "rpc_voice_priority": clean_voice,
+                    "imageMode": clean_mode,
+                    "rpc_image_mode": clean_mode,
+                    "rpcConfigUpdatedAt": now_ms,
+                    "rpc_config_updated_at": now_ms,
+                },
+                persist=False,
+            )
+            runtime.state.update(payload)
+            st = runtime.ipc.status()
+            port = runtime.state.port
+            if st.get("state") == "ready":
+                return True, f"Terkirim ke bridge (127.0.0.1:{port}) · {mode_desc}"
+            return (
+                True,
+                f"Terkirim ke bridge (127.0.0.1:{port}) · {mode_desc} · Discord belum terbuka",
+            )
+        except Exception:
+            return False, "Bridge tidak aktif — cek daemon lokal"
+
+    raw = json.dumps(payload).encode("utf-8")
+    for port in CANDIDATE_PORTS:
+        try:
+            req = urllib.request.Request(
+                f"http://{BIND_HOST}:{port}/v1/presence",
+                data=raw,
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=1.2) as resp:
+                if 200 <= resp.status < 300:
+                    return True, f"Terkirim ke bridge (127.0.0.1:{port}) · {mode_desc}"
+        except Exception:
+            continue
+    return False, "Bridge tidak aktif — cek daemon lokal"
+
+
 def clear_anki_activity() -> None:
     """Immediately drop Anki slot when user leaves card review or goes idle."""
     with _RUNTIME_LOCK:

@@ -1,7 +1,7 @@
 {
-  "version": "1.3.4",
-  "sha256": "4510890a18d110aca2ae62fb8ec6405dfc4eb61baa7ecd72287b779a4f0a1e95",
+  "version": "1.3.5",
+  "sha256": "5c805e1ed32e5b61a6a922d6bbc7dda4845c9de2ed7efc87003e99be92e2d1a0",
   "download_url": "https://philiatracker.my.id/anki-addon/philia-tracker.ankiaddon",
-  "changelog": "Tambah dialog Pengaturan RPC di menu Tools > Philia Tracker dengan sinkronisasi dua arah (last-writer-wins) bersama web Devices.",
-  "updated_at": "2026-12-29T10:25:08.620Z"
+  "changelog": "Tambah tombol Tes RPC Sekarang di dialog Pengaturan RPC untuk menguji payload ke bridge lokal beserta status inline tanpa popup error.",
+  "updated_at": "2026-12-29T10:37:21.588Z"
 }
