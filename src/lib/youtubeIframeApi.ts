@@ -51,6 +51,7 @@ export interface YTErrorEvent {
 export interface YTPlayerVars {
   autoplay?: 0 | 1;
   controls?: 0 | 1;
+  fs?: 0 | 1;
   rel?: 0 | 1;
   modestbranding?: 0 | 1;
   playsinline?: 0 | 1;
@@ -115,6 +116,7 @@ function buildDirectEmbedUrl(
   }
   params.set('autoplay', String(playerVars?.autoplay ? 1 : 0));
   params.set('controls', String(playerVars?.controls === 0 ? 0 : 1));
+  if (playerVars?.fs === 0) params.set('fs', '0');
   params.set('rel', '0');
   params.set('modestbranding', '1');
   params.set('playsinline', '1');
@@ -177,7 +179,12 @@ class DirectYouTubePlayer implements YTPlayer {
       'allow',
       'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture'
     );
-    iframe.allowFullscreen = true;
+    if (options.playerVars?.fs === 0) {
+      iframe.allowFullscreen = false;
+      iframe.removeAttribute('allowfullscreen');
+    } else {
+      iframe.allowFullscreen = true;
+    }
     iframe.style.border = '0';
     iframe.style.width = '100%';
     iframe.style.height = '100%';

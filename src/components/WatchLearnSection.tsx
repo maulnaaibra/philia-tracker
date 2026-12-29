@@ -1029,6 +1029,7 @@ export const WatchLearnSection: React.FC = () => {
     rect: WatchSubtitleMaskRect;
   } | null>(null);
   const [isPhiliaFullscreen, setIsPhiliaFullscreen] = useState(false);
+  const [portalContainer, setPortalContainer] = useState<HTMLElement | null>(null);
   const [fsControlsVisible, setFsControlsVisible] = useState(true);
   const [maskEditing, setMaskEditing] = useState(false);
   const [maskDragRect, setMaskDragRect] = useState<WatchSubtitleMaskRect | null>(null);
@@ -1299,14 +1300,38 @@ export const WatchLearnSection: React.FC = () => {
     return '0 1px 3px rgba(0, 0, 0, 0.92), 0 0 8px rgba(0, 0, 0, 0.55)';
   }, [prefs.subtitleShadow]);
 
+  const getDocFullscreenEl = () => {
+    if (typeof document === 'undefined') return null;
+    return (
+      document.fullscreenElement ||
+      (document as unknown as { webkitFullscreenElement?: Element | null })
+        .webkitFullscreenElement ||
+      null
+    );
+  };
+
   const togglePhiliaFullscreen = useCallback(async () => {
     const el = playerStageRef.current;
     if (!el || typeof document === 'undefined') return;
     try {
-      if (document.fullscreenElement === el) {
-        await document.exitFullscreen();
-      } else {
+      const docWithWebkit = document as unknown as {
+        webkitExitFullscreen?: () => Promise<void> | void;
+      };
+      const elWithWebkit = el as unknown as {
+        webkitRequestFullscreen?: () => Promise<void> | void;
+      };
+      if (getDocFullscreenEl()) {
+        if (typeof document.exitFullscreen === 'function') {
+          await document.exitFullscreen();
+        } else {
+          await docWithWebkit.webkitExitFullscreen?.();
+        }
+      } else if (typeof el.requestFullscreen === 'function') {
         await el.requestFullscreen();
+      } else if (typeof elWithWebkit.webkitRequestFullscreen === 'function') {
+        await elWithWebkit.webkitRequestFullscreen();
+      } else {
+        toast.error('Browser tidak mendukung mode fullscreen container.');
       }
     } catch {
       toast.error('Browser tidak mengizinkan mode fullscreen.');
@@ -1315,14 +1340,19 @@ export const WatchLearnSection: React.FC = () => {
 
   useEffect(() => {
     const onFsChange = () => {
+      const fsEl = getDocFullscreenEl();
       const active =
-        Boolean(playerStageRef.current) &&
-        document.fullscreenElement === playerStageRef.current;
+        Boolean(playerStageRef.current) && fsEl === playerStageRef.current;
       setIsPhiliaFullscreen(active);
+      setPortalContainer(fsEl instanceof HTMLElement ? fsEl : document.body);
       setFsControlsVisible(true);
     };
     document.addEventListener('fullscreenchange', onFsChange);
-    return () => document.removeEventListener('fullscreenchange', onFsChange);
+    document.addEventListener('webkitfullscreenchange', onFsChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFsChange);
+      document.removeEventListener('webkitfullscreenchange', onFsChange);
+    };
   }, []);
 
   const bumpFsControls = useCallback(() => {
@@ -2214,6 +2244,7 @@ export const WatchLearnSection: React.FC = () => {
         playerVars: {
           autoplay: 0,
           controls: 1,
+          fs: 0,
           rel: 0,
           modestbranding: 1,
           playsinline: 1,
@@ -2446,8 +2477,16 @@ export const WatchLearnSection: React.FC = () => {
   // of tearing down & re-attaching the listener 10x/sec during playback.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) return;
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'f') {
+        if (activeVideoRef.current || localVideoUrl) {
+          e.preventDefault();
+          void togglePhiliaFullscreen();
+        }
+        return;
+      }
       const vid = activeVideoRef.current;
       if (!vid) return;
       if (e.key === ' ') {
@@ -2467,7 +2506,7 @@ export const WatchLearnSection: React.FC = () => {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [togglePlayPause, seekToSeconds]);
+  }, [togglePlayPause, seekToSeconds, togglePhiliaFullscreen, localVideoUrl]);
 
   // Lookahead-prefetch active cue + next 8 cues immediately on playback/seek
   // (NEVER blocked by background batchTranslating so jumping ahead shows Sub Indo right away).
@@ -4868,6 +4907,28 @@ export const WatchLearnSection: React.FC = () => {
     }
   }, [prefs.autoResumeAfterLookup, resumePlayback]);
 
+  useEffect(() => {
+    if (!activeLookup && !subTypoOpen && !(isPhiliaFullscreen && aiExplainOpenCueId)) return;
+    const onEscCapture = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (activeLookup) {
+        e.preventDefault();
+        e.stopPropagation();
+        closeActiveLookup();
+      } else if (subTypoOpen) {
+        e.preventDefault();
+        e.stopPropagation();
+        setSubTypoOpen(false);
+      } else if (isPhiliaFullscreen && aiExplainOpenCueId) {
+        e.preventDefault();
+        e.stopPropagation();
+        setAiExplainOpenCueId(null);
+      }
+    };
+    document.addEventListener('keydown', onEscCapture, true);
+    return () => document.removeEventListener('keydown', onEscCapture, true);
+  }, [activeLookup, subTypoOpen, isPhiliaFullscreen, aiExplainOpenCueId, closeActiveLookup]);
+
   const handleSetVocabStatus = useCallback(
     (lemma: string, status: VocabStatus) => {
       const next = setWordVocabStatus(lemma, status);
@@ -6167,6 +6228,7 @@ export const WatchLearnSection: React.FC = () => {
                   ref={htmlVideoRef}
                   src={localVideoUrl}
                   controls
+                  controlsList="nofullscreen"
                   onLoadedMetadata={(e) => {
                     if (Number.isFinite(e.currentTarget.duration)) {
                       setVideoDurationSec(e.currentTarget.duration);
@@ -6189,13 +6251,13 @@ export const WatchLearnSection: React.FC = () => {
               <div
                 className={
                   isPhiliaFullscreen
-                    ? 'relative w-full h-full bg-black overflow-hidden'
-                    : 'relative aspect-video w-full max-h-[52vh] mx-auto bg-[var(--bg-page,#131314)] overflow-hidden'
+                    ? 'relative z-0 w-full h-full bg-black overflow-hidden'
+                    : 'relative z-0 aspect-video w-full max-h-[52vh] mx-auto bg-[var(--bg-page,#131314)] overflow-hidden'
                 }
               >
                 <div
                   ref={ytHostRef}
-                  className="absolute inset-0 w-full h-full [&>div]:w-full [&>div]:h-full [&>div>iframe]:w-full [&>div>iframe]:h-full [&>div>iframe]:border-0"
+                  className="absolute inset-0 z-0 w-full h-full [&>div]:w-full [&>div]:h-full [&>div>iframe]:w-full [&>div>iframe]:h-full [&>div>iframe]:border-0"
                 />
 
                 {/* In-app Pause (after 5s) / Ended (instant) overlay — click empty area to close */}
@@ -6519,12 +6581,8 @@ export const WatchLearnSection: React.FC = () => {
               activeVideo &&
               activeCue && (
                 <div
-                  className={`pointer-events-none absolute inset-x-0 z-[25] flex flex-col items-center px-3 sm:px-6 transition-[bottom] duration-200 ${
-                    isPhiliaFullscreen
-                      ? fsControlsVisible
-                        ? 'bottom-20'
-                        : 'bottom-7'
-                      : 'bottom-12'
+                  className={`pointer-events-none absolute inset-x-0 z-20 flex flex-col items-center px-3 sm:px-6 transition-[bottom] duration-200 ${
+                    isPhiliaFullscreen ? 'bottom-[64px]' : 'bottom-[48px]'
                   }`}
                 >
                   <div className="pointer-events-auto max-w-[92%] w-full flex justify-center">
@@ -6573,11 +6631,77 @@ export const WatchLearnSection: React.FC = () => {
                 </div>
               )}
 
+            {/* Clear Philia Fullscreen Button (replaces disabled native YouTube fullscreen) */}
+            {!isPhiliaFullscreen &&
+              ((isEmbeddableYouTube && activeVideo) || Boolean(localVideoUrl)) && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void togglePhiliaFullscreen();
+                  }}
+                  title="Layar penuh dengan subtitle & kamus (F)"
+                  aria-label="Layar penuh Philia"
+                  className="absolute bottom-2.5 right-2.5 z-30 w-8 h-8 rounded-lg bg-black/75 hover:bg-black/90 border border-white/20 text-white flex items-center justify-center backdrop-blur-sm transition cursor-pointer shadow-md"
+                >
+                  <Maximize2 className="w-4 h-4" />
+                </button>
+              )}
+
+            {/* Floating Jelaskan AI card inside Fullscreen so it stays visible */}
+            {isPhiliaFullscreen && aiExplainOpenCueId && (
+              <div
+                onClick={(e) => e.stopPropagation()}
+                style={{
+                  backgroundColor: 'var(--bg-surface, #1e1f20)',
+                  borderColor: 'var(--border-subtle, #333537)',
+                  color: 'var(--text-primary, #e3e3e3)',
+                }}
+                className="absolute top-4 right-4 z-40 w-[340px] max-w-[calc(100vw-32px)] max-h-[55vh] overflow-y-auto rounded-xl border p-3.5 shadow-2xl space-y-2 text-xs"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold">Penjelasan AI Philia</span>
+                  <button
+                    type="button"
+                    onClick={() => setAiExplainOpenCueId(null)}
+                    aria-label="Tutup penjelasan AI"
+                    className="p-1 rounded-lg hover:bg-white/10 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                {aiExplainQuote && (
+                  <p
+                    className="px-2 py-1 rounded text-[11.5px]"
+                    style={{
+                      backgroundColor: 'var(--bg-elevated, #282a2c)',
+                      color: 'var(--text-primary, #e3e3e3)',
+                    }}
+                  >
+                    &ldquo;{aiExplainQuote}&rdquo;
+                  </p>
+                )}
+                {aiExplainBusy && !aiExplainMap[aiExplainOpenCueId] ? (
+                  <div className="flex items-center gap-2 opacity-75">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    Menganalisis...
+                  </div>
+                ) : (
+                  <div
+                    className="space-y-0.5 leading-relaxed"
+                    style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+                  >
+                    {renderFormattedAiText(aiExplainMap[aiExplainOpenCueId] || '')}
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Philia Fullscreen Floating Controls */}
             {isPhiliaFullscreen && (
               <div
                 onClick={(e) => e.stopPropagation()}
-                className={`absolute bottom-3 left-1/2 -translate-x-1/2 z-[45] flex items-center gap-1.5 rounded-xl bg-[#1e1f20]/95 border border-[#333537] px-2.5 py-1.5 text-[#e3e3e3] shadow-2xl transition-opacity duration-200 max-w-[95vw] overflow-x-auto ${
+                className={`absolute bottom-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 rounded-xl bg-[#1e1f20]/95 border border-[#333537] px-2.5 py-1.5 text-[#e3e3e3] shadow-2xl transition-opacity duration-200 max-w-[95vw] overflow-x-auto ${
                   fsControlsVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'
                 }`}
               >
@@ -8750,7 +8874,7 @@ export const WatchLearnSection: React.FC = () => {
               )}
             </div>
           </div>,
-          document.body
+          portalContainer || document.body
         )}
 
       {/* Floating "Jelaskan AI" button when user selects/blocks text */}
@@ -8777,7 +8901,7 @@ export const WatchLearnSection: React.FC = () => {
           >
             Jelaskan
           </button>,
-          (isPhiliaFullscreen && playerStageRef.current) || document.body
+          portalContainer || document.body
         )}
 
       {/* Existing Yomitan Dictionary Popup rendered via Portal above navbar / inside Fullscreen */}
@@ -8835,7 +8959,7 @@ export const WatchLearnSection: React.FC = () => {
               onClose={closeActiveLookup}
             />
           </>,
-          (isPhiliaFullscreen && playerStageRef.current) || document.body
+          portalContainer || document.body
         )}
 
       {/* Compact Subtitle Typography Popover (Aa) */}
@@ -9000,7 +9124,7 @@ export const WatchLearnSection: React.FC = () => {
               />
             </div>
           </div>,
-          (isPhiliaFullscreen && playerStageRef.current) || document.body
+          portalContainer || document.body
         )}
     </div>
   );

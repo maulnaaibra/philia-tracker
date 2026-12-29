@@ -69,7 +69,11 @@ let popupFsListenerAttached = false;
 
 function resolvePopupParent(): HTMLElement | null {
   if (typeof document === 'undefined') return null;
-  const fs = document.fullscreenElement;
+  const fs =
+    document.fullscreenElement ||
+    (document as unknown as { webkitFullscreenElement?: Element | null })
+      .webkitFullscreenElement ||
+    null;
   if (
     fs instanceof HTMLElement &&
     fs.tagName !== 'VIDEO' &&
@@ -87,12 +91,14 @@ function getSingletonPopupHost(): HTMLElement | null {
 
   if (!popupFsListenerAttached) {
     popupFsListenerAttached = true;
-    document.addEventListener('fullscreenchange', () => {
+    const syncHostParent = () => {
       const nextParent = resolvePopupParent();
       if (popupHostEl && nextParent && popupHostEl.parentNode !== nextParent) {
         nextParent.appendChild(popupHostEl);
       }
-    });
+    };
+    document.addEventListener('fullscreenchange', syncHostParent);
+    document.addEventListener('webkitfullscreenchange', syncHostParent);
   }
 
   if (popupHostEl && popupHostEl.isConnected) {
