@@ -119,11 +119,134 @@ export interface WatchLearnPrefs {
 }
 
 export const DEFAULT_WATCH_MASK_RECT: WatchSubtitleMaskRect = {
-  left: 0.15,
-  top: 0.8,
-  width: 0.7,
-  height: 0.13,
+  left: 0,
+  top: 0.74,
+  width: 1,
+  height: 0.22,
 };
+
+export interface WatchMaskPreset {
+  id: 'full-bottom' | 'wide-bottom' | 'left-bottom' | 'full-top';
+  label: string;
+  rect: WatchSubtitleMaskRect;
+}
+
+export const WATCH_MASK_PRESETS: WatchMaskPreset[] = [
+  {
+    id: 'full-bottom',
+    label: 'Bawah Penuh',
+    rect: { left: 0, top: 0.74, width: 1, height: 0.22 },
+  },
+  {
+    id: 'wide-bottom',
+    label: 'Bawah Lebar',
+    rect: { left: 0, top: 0.66, width: 1, height: 0.30 },
+  },
+  {
+    id: 'left-bottom',
+    label: 'Bawah Kiri',
+    rect: { left: 0, top: 0.70, width: 0.62, height: 0.26 },
+  },
+  {
+    id: 'full-top',
+    label: 'Atas Penuh',
+    rect: { left: 0, top: 0.03, width: 1, height: 0.20 },
+  },
+];
+
+const MASK_PROFILES_STORAGE_KEY = 'philia_watch_mask_profiles_v1';
+
+export interface WatchMaskProfile {
+  rect: WatchSubtitleMaskRect;
+  blur: number;
+  updatedAt: number;
+}
+
+function clampMaskRect(raw: WatchSubtitleMaskRect): WatchSubtitleMaskRect {
+  const width = Math.min(1, Math.max(0.06, Number(raw.width) || DEFAULT_WATCH_MASK_RECT.width));
+  const height = Math.min(1, Math.max(0.04, Number(raw.height) || DEFAULT_WATCH_MASK_RECT.height));
+  const left = Math.min(1 - width, Math.max(0, Number(raw.left) || 0));
+  const top = Math.min(1 - height, Math.max(0, Number(raw.top) || 0));
+  return {
+    left: Math.round(left * 10000) / 10000,
+    top: Math.round(top * 10000) / 10000,
+    width: Math.round(width * 10000) / 10000,
+    height: Math.round(height * 10000) / 10000,
+  };
+}
+
+export function normalizeMaskChannelKey(channel?: string | null): string {
+  const clean = String(channel || '').trim().toLowerCase();
+  if (!clean || clean === 'youtube' || clean === 'local' || clean === 'unknown') {
+    return '';
+  }
+  return clean.slice(0, 120);
+}
+
+function readAllMaskProfiles(): Record<string, WatchMaskProfile> {
+  try {
+    const raw = localStorage.getItem(MASK_PROFILES_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, WatchMaskProfile>;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+export function loadWatchMaskProfile(opts: {
+  videoId?: string | null;
+  channel?: string | null;
+}): WatchMaskProfile | null {
+  try {
+    const all = readAllMaskProfiles();
+    const vid = String(opts.videoId || '').trim();
+    const chKey = normalizeMaskChannelKey(opts.channel);
+    const hit =
+      (vid && all[`video:${vid}`]) ||
+      (chKey && all[`channel:${chKey}`]) ||
+      null;
+    if (!hit || !hit.rect) return null;
+    const blur = Number.isFinite(Number(hit.blur))
+      ? Math.round(Math.min(32, Math.max(4, Number(hit.blur))))
+      : DEFAULT_WATCH_PREFS.subtitleMaskBlur;
+    return {
+      rect: clampMaskRect(hit.rect),
+      blur,
+      updatedAt: Number(hit.updatedAt) || 0,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function saveWatchMaskProfile(opts: {
+  videoId?: string | null;
+  channel?: string | null;
+  rect: WatchSubtitleMaskRect;
+  blur: number;
+}): void {
+  try {
+    const all = readAllMaskProfiles();
+    const now = Date.now();
+    const profile: WatchMaskProfile = {
+      rect: clampMaskRect(opts.rect),
+      blur: Math.round(Math.min(32, Math.max(4, Number(opts.blur) || DEFAULT_WATCH_PREFS.subtitleMaskBlur))),
+      updatedAt: now,
+    };
+    const vid = String(opts.videoId || '').trim();
+    const chKey = normalizeMaskChannelKey(opts.channel);
+    if (vid) all[`video:${vid}`] = profile;
+    if (chKey) all[`channel:${chKey}`] = profile;
+    const entries = Object.entries(all).sort(
+      (a, b) => (b[1]?.updatedAt || 0) - (a[1]?.updatedAt || 0)
+    );
+    const trimmed = Object.fromEntries(entries.slice(0, 120));
+    localStorage.setItem(MASK_PROFILES_STORAGE_KEY, JSON.stringify(trimmed));
+  } catch {
+    // ignore storage quota errors
+  }
+}
 
 export const DEFAULT_WATCH_PREFS: WatchLearnPrefs = {
   lang: 'ja',

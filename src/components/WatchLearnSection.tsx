@@ -9,6 +9,7 @@ import React, {
 import { createPortal } from 'react-dom';
 import {
   Bookmark,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clapperboard,
@@ -94,6 +95,7 @@ import {
   CURATED_VIDEOS_BY_LANG,
   DEFAULT_WATCH_MASK_RECT,
   DEFAULT_WATCH_PREFS,
+  WATCH_MASK_PRESETS,
   addWatchPracticeSeconds,
   clearAllWatchData,
   computeWatchPracticeSummary,
@@ -105,6 +107,7 @@ import {
   loadFavoriteChannels,
   loadSavedSentences,
   loadWatchHistory,
+  loadWatchMaskProfile,
   loadWatchPracticeLog,
   loadWatchPrefs,
   mergeTranslationCues,
@@ -114,6 +117,7 @@ import {
   loadGroqApiKey,
   saveFavoriteChannels,
   saveGroqApiKey,
+  saveWatchMaskProfile,
   saveWatchPrefs,
   searchYouTubePageViaCompanion,
   searchYouTubeViaCompanion,
@@ -133,6 +137,7 @@ import {
   type WatchSubtitleMaskRect,
   type YouTubeSearchResult,
 } from '../lib/youtubeTranscript';
+import { detectVideoHardsubArea } from '../lib/hardsubDetector';
 import {
   getExtensionSubPrefs,
   subscribeExtensionSubPrefs,
@@ -1037,6 +1042,16 @@ export const WatchLearnSection: React.FC = () => {
   const pausedByLookupRef = useRef(false);
   const extSyncingRef = useRef(false);
   const fsHideTimerRef = useRef<number | null>(null);
+  const shieldTapRef = useRef<{ x: number; y: number; active: boolean } | null>(null);
+  const scrubberTrackRef = useRef<HTMLDivElement | null>(null);
+  const scrubGestureRef = useRef<{
+    pointerId: number;
+    x0: number;
+    y0: number;
+    dragged: boolean;
+    previewSec: number;
+  } | null>(null);
+  const seekBtnTapRef = useRef<{ x: number; y: number } | null>(null);
   const maskDragRef = useRef<{
     dir: string;
     x0: number;
@@ -1044,6 +1059,7 @@ export const WatchLearnSection: React.FC = () => {
     start: WatchSubtitleMaskRect;
     cw: number;
     ch: number;
+    rotated: boolean;
     rect: WatchSubtitleMaskRect;
   } | null>(null);
   const [isPhiliaFullscreen, setIsPhiliaFullscreen] = useState(false);
@@ -1067,8 +1083,11 @@ export const WatchLearnSection: React.FC = () => {
   });
   const [portalContainer, setPortalContainer] = useState<HTMLElement | null>(null);
   const [fsControlsVisible, setFsControlsVisible] = useState(true);
+  const [scrubPreviewSec, setScrubPreviewSec] = useState<number | null>(null);
   const [maskEditing, setMaskEditing] = useState(false);
   const [maskDragRect, setMaskDragRect] = useState<WatchSubtitleMaskRect | null>(null);
+  const [detectingHardsub, setDetectingHardsub] = useState(false);
+  const [hardsubStatusMsg, setHardsubStatusMsg] = useState<string | null>(null);
   const [sideTab, setSideTab] = useState<SideTab>('media');
   const [urlInput, setUrlInput] = useState('');
   const [loading, setLoading] = useState(false);
@@ -1567,6 +1586,16 @@ export const WatchLearnSection: React.FC = () => {
     };
   }, []);
 
+  const hideFsControlsNow = useCallback(() => {
+    if (fsHideTimerRef.current) {
+      window.clearTimeout(fsHideTimerRef.current);
+      fsHideTimerRef.current = null;
+    }
+    setSubTypoOpen(false);
+    setFsSettingsOpen(false);
+    setFsControlsVisible(false);
+  }, []);
+
   const bumpFsControls = useCallback(() => {
     setFsControlsVisible(true);
     if (fsHideTimerRef.current) {
@@ -1583,34 +1612,122 @@ export const WatchLearnSection: React.FC = () => {
     ) {
       fsHideTimerRef.current = window.setTimeout(() => {
         setFsControlsVisible(false);
-      }, 3000);
+      }, 3500);
     }
   }, [isAnyFullscreen, isPlaying, subTypoOpen, fsSettingsOpen, activeLookup, maskEditing]);
 
   useEffect(() => {
     if (!isAnyFullscreen) {
       setFsSettingsOpen(false);
+      if (fsHideTimerRef.current) {
+        window.clearTimeout(fsHideTimerRef.current);
+        fsHideTimerRef.current = null;
+      }
     }
   }, [isAnyFullscreen]);
 
+  // Keep controls visible while popovers/mask editing are open; when paused, do NOT force-show
+  // so the user can manually hide/show HUD at any time (even while paused).
   useEffect(() => {
-    if (
-      !isAnyFullscreen ||
-      !isPlaying ||
-      subTypoOpen ||
-      fsSettingsOpen ||
-      activeLookup ||
-      maskEditing
-    ) {
+    if (!isAnyFullscreen) return;
+    if (subTypoOpen || fsSettingsOpen || maskEditing) {
+      if (fsHideTimerRef.current) {
+        window.clearTimeout(fsHideTimerRef.current);
+        fsHideTimerRef.current = null;
+      }
       setFsControlsVisible(true);
+      return;
+    }
+    if (!isPlaying) {
       if (fsHideTimerRef.current) {
         window.clearTimeout(fsHideTimerRef.current);
         fsHideTimerRef.current = null;
       }
       return;
     }
-    bumpFsControls();
-  }, [isAnyFullscreen, isPlaying, subTypoOpen, fsSettingsOpen, activeLookup, maskEditing, bumpFsControls]);
+    if (fsControlsVisible && !activeLookup) {
+      if (fsHideTimerRef.current) {
+        window.clearTimeout(fsHideTimerRef.current);
+      }
+      fsHideTimerRef.current = window.setTimeout(() => {
+        setFsControlsVisible(false);
+      }, 3500);
+    }
+    return () => {
+      if (fsHideTimerRef.current) {
+        window.clearTimeout(fsHideTimerRef.current);
+        fsHideTimerRef.current = null;
+      }
+    };
+  }, [isAnyFullscreen, isPlaying, subTypoOpen, fsSettingsOpen, activeLookup, maskEditing, fsControlsVisible]);
+
+  const applyAndSaveMask = useCallback(
+    (rect: WatchSubtitleMaskRect, blur?: number, enable = true) => {
+      const nextBlur = Math.round(
+        Math.min(32, Math.max(4, blur ?? prefs.subtitleMaskBlur))
+      );
+      updatePrefs({
+        subtitleMaskRect: rect,
+        subtitleMaskBlur: nextBlur,
+        ...(enable ? { subtitleMaskEnabled: true, subtitleMaskMode: 'blur' } : {}),
+      });
+      saveWatchMaskProfile({
+        videoId: activeVideo?.videoId,
+        channel: activeVideo?.author,
+        rect,
+        blur: nextBlur,
+      });
+    },
+    [activeVideo?.author, activeVideo?.videoId, prefs.subtitleMaskBlur, updatePrefs]
+  );
+
+  // Auto-load saved per-video or per-channel Masker profile when switching videos
+  useEffect(() => {
+    if (!activeVideo) return;
+    setHardsubStatusMsg(null);
+    const saved = loadWatchMaskProfile({
+      videoId: activeVideo.videoId,
+      channel: activeVideo.author,
+    });
+    if (saved) {
+      updatePrefs({
+        subtitleMaskRect: saved.rect,
+        subtitleMaskBlur: saved.blur,
+      });
+    }
+  }, [activeVideo?.videoId, activeVideo?.author, updatePrefs]);
+
+  const handleAutoDetectHardsub = useCallback(async () => {
+    if (detectingHardsub) return;
+    setDetectingHardsub(true);
+    setHardsubStatusMsg('Memindai area teks...');
+    try {
+      const res = await detectVideoHardsubArea({
+        videoId: localVideoUrl ? undefined : activeVideo?.videoId,
+        timestampSec: currentTimeSec,
+        localVideoEl: localVideoUrl ? htmlVideoRef.current : null,
+      });
+      if (res.found && res.rect) {
+        applyAndSaveMask(res.rect, prefs.subtitleMaskBlur, true);
+        setHardsubStatusMsg('Area teks terdeteksi');
+        toast.success('Area teks terdeteksi');
+      } else {
+        setHardsubStatusMsg('Tidak ada teks bawaan terdeteksi');
+        toast('Tidak ada teks bawaan terdeteksi');
+      }
+    } catch {
+      setHardsubStatusMsg('Tidak ada teks bawaan terdeteksi');
+    } finally {
+      setDetectingHardsub(false);
+    }
+  }, [
+    activeVideo?.videoId,
+    applyAndSaveMask,
+    currentTimeSec,
+    detectingHardsub,
+    localVideoUrl,
+    prefs.subtitleMaskBlur,
+  ]);
 
   const startMaskDrag = useCallback(
     (e: React.PointerEvent, dir: string) => {
@@ -1625,13 +1742,14 @@ export const WatchLearnSection: React.FC = () => {
         x0: e.clientX,
         y0: e.clientY,
         start,
-        cw: bounds.width,
-        ch: bounds.height,
+        cw: isRotatedLandscapeActive ? bounds.height : bounds.width,
+        ch: isRotatedLandscapeActive ? bounds.width : bounds.height,
+        rotated: isRotatedLandscapeActive,
         rect: start,
       };
       setMaskDragRect(start);
     },
-    [maskEditing, prefs.subtitleMaskRect]
+    [isRotatedLandscapeActive, maskEditing, prefs.subtitleMaskRect]
   );
 
   useEffect(() => {
@@ -1639,8 +1757,10 @@ export const WatchLearnSection: React.FC = () => {
     const onMove = (e: PointerEvent) => {
       const d = maskDragRef.current;
       if (!d) return;
-      const dx = (e.clientX - d.x0) / d.cw;
-      const dy = (e.clientY - d.y0) / d.ch;
+      const rawDx = e.clientX - d.x0;
+      const rawDy = e.clientY - d.y0;
+      const dx = (d.rotated ? rawDy : rawDx) / d.cw;
+      const dy = (d.rotated ? -rawDx : rawDy) / d.ch;
       let left = d.start.left;
       let right = d.start.left + d.start.width;
       let top = d.start.top;
@@ -1679,15 +1799,17 @@ export const WatchLearnSection: React.FC = () => {
       const finalRect = d.rect;
       maskDragRef.current = null;
       setMaskDragRect(null);
-      updatePrefs({ subtitleMaskRect: finalRect });
+      applyAndSaveMask(finalRect, prefs.subtitleMaskBlur, false);
     };
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
     return () => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
     };
-  }, [maskEditing, updatePrefs]);
+  }, [applyAndSaveMask, maskEditing, prefs.subtitleMaskBlur]);
 
   // Bidirectional preference sync with Philia Chrome Extension (if installed)
   useEffect(() => {
@@ -6583,23 +6705,13 @@ export const WatchLearnSection: React.FC = () => {
           <div
             ref={playerStageRef}
             data-philia-watch-stage="true"
-            onMouseMove={() => {
-              if (isAnyFullscreen) bumpFsControls();
-            }}
-            onTouchStart={() => {
-              if (isAnyFullscreen) bumpFsControls();
-            }}
-            onClick={() => {
-              if (!isAnyFullscreen || activeLookup || subTypoOpen || fsSettingsOpen || maskEditing) {
-                return;
-              }
-              if (isPlaying) {
-                if (fsControlsVisible) {
-                  setFsControlsVisible(false);
-                } else {
-                  bumpFsControls();
-                }
-              } else {
+            onMouseMove={(e) => {
+              if (
+                isAnyFullscreen &&
+                !isMobileViewport &&
+                isPlaying &&
+                (Math.abs(e.movementX) > 0 || Math.abs(e.movementY) > 0)
+              ) {
                 bumpFsControls();
               }
             }}
@@ -6656,7 +6768,7 @@ export const WatchLearnSection: React.FC = () => {
                 <video
                   ref={htmlVideoRef}
                   src={localVideoUrl}
-                  controls
+                  controls={!isAnyFullscreen}
                   controlsList="nofullscreen"
                   onLoadedMetadata={(e) => {
                     if (Number.isFinite(e.currentTarget.duration)) {
@@ -6941,6 +7053,47 @@ export const WatchLearnSection: React.FC = () => {
               </div>
             )}
 
+            {/* Transparent Fullscreen Touch Shield (blocks accidental YouTube timeline/double-tap seek & toggles HUD on single tap anytime) */}
+            {isAnyFullscreen && (isEmbeddableYouTube || Boolean(localVideoUrl)) && (
+              <div
+                data-philia-touch-shield="true"
+                className="absolute inset-0 z-[12] bg-transparent touch-none select-none"
+                onPointerDown={(e) => {
+                  if (e.button !== 0 && e.pointerType === 'mouse') return;
+                  shieldTapRef.current = { x: e.clientX, y: e.clientY, active: true };
+                }}
+                onPointerMove={(e) => {
+                  const s = shieldTapRef.current;
+                  if (!s || !s.active) return;
+                  if (Math.hypot(e.clientX - s.x, e.clientY - s.y) >= 10) {
+                    s.active = false;
+                  }
+                }}
+                onPointerUp={(e) => {
+                  const s = shieldTapRef.current;
+                  shieldTapRef.current = null;
+                  if (!s || !s.active) return;
+                  e.stopPropagation();
+                  if (activeLookup) {
+                    closeActiveLookup();
+                  } else if (subTypoOpen || fsSettingsOpen) {
+                    setSubTypoOpen(false);
+                    setFsSettingsOpen(false);
+                  } else if (!maskEditing) {
+                    if (fsControlsVisible) hideFsControlsNow();
+                    else bumpFsControls();
+                  }
+                }}
+                onPointerCancel={() => {
+                  shieldTapRef.current = null;
+                }}
+                onDoubleClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                }}
+              />
+            )}
+
             {/* Draggable / Resizable Subtitle Mask (covers hardsubs) */}
             {(prefs.subtitleMaskEnabled || maskEditing) && (() => {
               const mr = maskDragRect ?? prefs.subtitleMaskRect;
@@ -6968,7 +7121,7 @@ export const WatchLearnSection: React.FC = () => {
                   }}
                   className={`absolute rounded-md ${
                     maskEditing
-                      ? 'z-[42] pointer-events-auto cursor-move outline outline-2'
+                      ? 'z-[42] pointer-events-auto touch-none cursor-move outline outline-2'
                       : 'z-[15] pointer-events-none'
                   }`}
                 >
@@ -7009,7 +7162,7 @@ export const WatchLearnSection: React.FC = () => {
                       >
                         <button
                           type="button"
-                          onClick={() => updatePrefs({ subtitleMaskRect: DEFAULT_WATCH_MASK_RECT })}
+                          onClick={() => applyAndSaveMask(DEFAULT_WATCH_MASK_RECT)}
                           style={{
                             backgroundColor: 'var(--bg-elevated, #282a2c)',
                             color: 'var(--text-primary, #e3e3e3)',
@@ -7094,7 +7247,11 @@ export const WatchLearnSection: React.FC = () => {
                   }}
                   className="pointer-events-none absolute inset-x-0 z-[25] flex flex-col items-center px-3 sm:px-6 transition-[bottom] duration-150"
                 >
-                  <div className="pointer-events-auto max-w-[92%] w-full flex justify-center">
+                  <div
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onTouchStart={(e) => e.stopPropagation()}
+                    className="pointer-events-auto max-w-[92%] w-full flex justify-center"
+                  >
                     <div
                       data-watch-selectable="true"
                       style={{
@@ -7168,6 +7325,8 @@ export const WatchLearnSection: React.FC = () => {
             {/* Top-right quick actions for Fullscreen (Putar Layar ↻ + Keluar Fullscreen, safe-area aware) */}
             {isAnyFullscreen && (
               <div
+                onPointerDown={(e) => e.stopPropagation()}
+                onTouchStart={(e) => e.stopPropagation()}
                 style={{
                   top: isRotatedLandscapeActive
                     ? '10px'
@@ -7177,7 +7336,7 @@ export const WatchLearnSection: React.FC = () => {
                     : 'max(14px, env(safe-area-inset-right))',
                 }}
                 className={`absolute z-40 flex items-center gap-2 transition-opacity duration-200 ${
-                  fsControlsVisible ? 'opacity-100' : 'opacity-40'
+                  fsControlsVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'
                 }`}
               >
                 {isPseudoFullscreen && isViewportPortrait && (
@@ -7276,10 +7435,57 @@ export const WatchLearnSection: React.FC = () => {
               </div>
             )}
 
-            {/* Philia Fullscreen Floating Controls */}
-            {isAnyFullscreen && (
+            {/* Mini unobtrusive tap pill to reveal hidden HUD */}
+            {isAnyFullscreen && !fsControlsVisible && !activeLookup && !maskEditing && (
+              <button
+                type="button"
+                aria-label="Tampilkan kontrol"
+                title="Tampilkan kontrol"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  bumpFsControls();
+                }}
+                style={{
+                  bottom: isRotatedLandscapeActive
+                    ? '6px'
+                    : 'max(6px, env(safe-area-inset-bottom))',
+                }}
+                className="absolute left-1/2 -translate-x-1/2 z-30 w-12 h-2 rounded-full bg-white/25 hover:bg-white/55 transition cursor-pointer"
+              />
+            )}
+
+            {/* Philia Fullscreen Floating Controls (Scrubber anti-skip + Safe Buttons + Hide Bar) */}
+            {isAnyFullscreen && (() => {
+              const displaySec = scrubPreviewSec ?? currentTimeSec;
+              const scrubPct =
+                videoDurationSec > 0
+                  ? Math.max(0, Math.min(100, (displaySec / videoDurationSec) * 100))
+                  : 0;
+              const ratioFromPointer = (ev: React.PointerEvent<HTMLDivElement>) => {
+                const track = scrubberTrackRef.current;
+                if (!track) return 0;
+                const r = track.getBoundingClientRect();
+                const raw = isRotatedLandscapeActive
+                  ? (ev.clientY - r.top) / Math.max(1, r.height)
+                  : (ev.clientX - r.left) / Math.max(1, r.width);
+                return Math.max(0, Math.min(1, raw));
+              };
+              const runSafeSeekTap = (delta: number, e: React.PointerEvent<HTMLButtonElement>) => {
+                const start = seekBtnTapRef.current;
+                seekBtnTapRef.current = null;
+                if (!start) return;
+                if (Math.hypot(e.clientX - start.x, e.clientY - start.y) >= 10) return;
+                e.stopPropagation();
+                seekToSeconds(currentTimeSec + delta, isPlaying);
+                bumpFsControls();
+              };
+
+              return (
               <div
                 onClick={(e) => e.stopPropagation()}
+                onPointerDown={(e) => e.stopPropagation()}
+                onTouchStart={(e) => e.stopPropagation()}
                 style={{
                   bottom: isRotatedLandscapeActive
                     ? '10px'
@@ -7291,148 +7497,279 @@ export const WatchLearnSection: React.FC = () => {
                   borderColor: 'var(--border-subtle, #333537)',
                   color: 'var(--text-primary, #e3e3e3)',
                 }}
-                className={`absolute left-1/2 -translate-x-1/2 z-40 flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 shadow-2xl transition-opacity duration-200 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
+                className={`absolute left-1/2 -translate-x-1/2 z-40 flex flex-col gap-2.5 rounded-xl border px-2.5 py-2 shadow-2xl transition-opacity duration-200 ${
                   fsControlsVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'
                 }`}
               >
-                <button
-                  type="button"
-                  onClick={() => seekToSeconds(currentTimeSec - 3, isPlaying)}
-                  className="px-2 py-1 rounded-lg hover:bg-[var(--bg-elevated,#282a2c)] text-xs font-medium cursor-pointer shrink-0"
-                >
-                  −3s
-                </button>
-                <button
-                  type="button"
-                  onClick={togglePlayPause}
-                  style={{
-                    backgroundColor: 'var(--accent, #a8c7fa)',
-                    color: 'var(--accent-on, #062e6f)',
-                  }}
-                  className="w-8 h-8 rounded-lg flex items-center justify-center cursor-pointer shrink-0 hover:opacity-90 transition"
-                  aria-label="Putar / Jeda"
-                >
-                  {isPlaying ? (
-                    <Pause className="w-4 h-4 fill-current" />
-                  ) : (
-                    <Play className="w-4 h-4 fill-current ml-0.5" />
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => seekToSeconds(currentTimeSec + 3, isPlaying)}
-                  className="px-2 py-1 rounded-lg hover:bg-[var(--bg-elevated,#282a2c)] text-xs font-medium cursor-pointer shrink-0"
-                >
-                  +3s
-                </button>
-                <span
-                  style={{ backgroundColor: 'var(--border-subtle, #333537)' }}
-                  className="h-4 w-px mx-0.5 shrink-0"
-                />
-                <button
-                  type="button"
-                  onClick={() => updateSubOffset(subtitleOffsetSec - 0.1)}
-                  className="px-1.5 py-1 rounded-lg hover:bg-[var(--bg-elevated,#282a2c)] text-xs tabular-nums cursor-pointer shrink-0"
-                  title="Offset −0.1s"
-                >
-                  −0.1
-                </button>
-                <span
-                  style={{ color: 'var(--text-secondary, #c4c7c5)' }}
-                  className="text-xs tabular-nums min-w-[36px] text-center shrink-0"
-                >
-                  {subtitleOffsetSec >= 0 ? '+' : ''}
-                  {subtitleOffsetSec.toFixed(1)}s
-                </span>
-                <button
-                  type="button"
-                  onClick={() => updateSubOffset(subtitleOffsetSec + 0.1)}
-                  className="px-1.5 py-1 rounded-lg hover:bg-[var(--bg-elevated,#282a2c)] text-xs tabular-nums cursor-pointer shrink-0"
-                  title="Offset +0.1s"
-                >
-                  +0.1
-                </button>
-                <span
-                  style={{ backgroundColor: 'var(--border-subtle, #333537)' }}
-                  className="h-4 w-px mx-0.5 shrink-0"
-                />
-                <button
-                  ref={fsSubTypoBtnRef}
-                  type="button"
-                  onClick={() => {
-                    setFsSettingsOpen(false);
-                    setSubTypoOpen((v) => !v);
-                  }}
-                  style={
-                    subTypoOpen
-                      ? {
-                          backgroundColor: 'var(--accent-soft, rgba(168, 199, 250, 0.16))',
-                          color: 'var(--accent, #a8c7fa)',
+                {videoDurationSec > 0 && (
+                  <div className="flex items-center gap-2 px-0.5 select-none">
+                    <span
+                      style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+                      className="text-[10.5px] tabular-nums shrink-0 min-w-[34px]"
+                    >
+                      {formatTimestamp(displaySec)}
+                    </span>
+                    <div
+                      ref={scrubberTrackRef}
+                      role="slider"
+                      aria-label="Timeline video"
+                      aria-valuemin={0}
+                      aria-valuemax={Math.round(videoDurationSec)}
+                      aria-valuenow={Math.round(displaySec)}
+                      onPointerDown={(e) => {
+                        e.stopPropagation();
+                        try {
+                          e.currentTarget.setPointerCapture(e.pointerId);
+                        } catch {
+                          // ignore capture error
                         }
-                      : undefined
-                  }
-                  className="px-2 py-1 rounded-lg text-xs font-medium cursor-pointer shrink-0 hover:bg-[var(--bg-elevated,#282a2c)]"
-                >
-                  Aa
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const next = !prefs.subtitleMaskEnabled;
-                    updatePrefs({ subtitleMaskEnabled: next });
-                    if (!next && maskEditing) setMaskEditing(false);
-                  }}
-                  style={
-                    prefs.subtitleMaskEnabled
-                      ? {
-                          backgroundColor: 'var(--accent-soft, rgba(168, 199, 250, 0.16))',
-                          color: 'var(--accent, #a8c7fa)',
+                        scrubGestureRef.current = {
+                          pointerId: e.pointerId,
+                          x0: e.clientX,
+                          y0: e.clientY,
+                          dragged: false,
+                          previewSec: currentTimeSec,
+                        };
+                      }}
+                      onPointerMove={(e) => {
+                        const g = scrubGestureRef.current;
+                        if (!g || g.pointerId !== e.pointerId) return;
+                        e.stopPropagation();
+                        if (!g.dragged && Math.hypot(e.clientX - g.x0, e.clientY - g.y0) > 8) {
+                          g.dragged = true;
                         }
-                      : undefined
-                  }
-                  className="px-2 py-1 rounded-lg text-xs font-medium cursor-pointer shrink-0 hover:bg-[var(--bg-elevated,#282a2c)]"
-                >
-                  Masker
-                </button>
-                <button
-                  type="button"
-                  onClick={() => updatePrefs({ hideSubtitle: !prefs.hideSubtitle })}
-                  style={
-                    prefs.hideSubtitle
-                      ? {
-                          backgroundColor: 'var(--accent-soft, rgba(168, 199, 250, 0.16))',
-                          color: 'var(--accent, #a8c7fa)',
+                        if (g.dragged) {
+                          const targetSec = ratioFromPointer(e) * videoDurationSec;
+                          g.previewSec = targetSec;
+                          setScrubPreviewSec(targetSec);
                         }
-                      : undefined
-                  }
-                  className="px-2 py-1 rounded-lg text-xs font-medium cursor-pointer shrink-0 hover:bg-[var(--bg-elevated,#282a2c)]"
-                >
-                  {prefs.hideSubtitle ? 'Tampilkan' : 'Sembunyikan'}
-                </button>
-                <button
-                  ref={fsSettingsBtnRef}
-                  type="button"
-                  onClick={() => {
-                    setSubTypoOpen(false);
-                    setFsSettingsOpen((v) => !v);
-                  }}
-                  aria-expanded={fsSettingsOpen}
-                  aria-label="Pengaturan"
-                  title="Pengaturan"
-                  style={
-                    fsSettingsOpen
-                      ? {
-                          backgroundColor: 'var(--accent-soft, rgba(168, 199, 250, 0.16))',
-                          color: 'var(--accent, #a8c7fa)',
+                      }}
+                      onPointerUp={(e) => {
+                        const g = scrubGestureRef.current;
+                        if (!g || g.pointerId !== e.pointerId) return;
+                        e.stopPropagation();
+                        try {
+                          e.currentTarget.releasePointerCapture(e.pointerId);
+                        } catch {
+                          // ignore
                         }
-                      : undefined
-                  }
-                  className="p-1.5 rounded-lg cursor-pointer shrink-0 hover:bg-[var(--bg-elevated,#282a2c)]"
-                >
-                  <Settings className="w-4 h-4" />
-                </button>
+                        const targetSec = g.dragged
+                          ? g.previewSec
+                          : ratioFromPointer(e) * videoDurationSec;
+                        scrubGestureRef.current = null;
+                        setScrubPreviewSec(null);
+                        seekToSeconds(targetSec, isPlaying);
+                        bumpFsControls();
+                      }}
+                      onPointerCancel={() => {
+                        scrubGestureRef.current = null;
+                        setScrubPreviewSec(null);
+                      }}
+                      className="relative flex-1 h-6 flex items-center cursor-pointer touch-none"
+                    >
+                      <div className="relative w-full h-1.5 rounded-full bg-white/20 overflow-visible">
+                        <div
+                          style={{
+                            width: `${scrubPct}%`,
+                            backgroundColor: 'var(--accent, #a8c7fa)',
+                          }}
+                          className="h-full rounded-full"
+                        />
+                        <span
+                          style={{
+                            left: `${scrubPct}%`,
+                            backgroundColor: 'var(--accent, #a8c7fa)',
+                          }}
+                          className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-3 h-3 rounded-full shadow"
+                        />
+                      </div>
+                    </div>
+                    <span
+                      style={{ color: 'var(--text-muted, #9aa0a6)' }}
+                      className="text-[10.5px] tabular-nums shrink-0 min-w-[34px] text-right"
+                    >
+                      {formatTimestamp(videoDurationSec)}
+                    </span>
+                  </div>
+                )}
+
+                <div className="flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                  <button
+                    type="button"
+                    onPointerDown={(e) => {
+                      e.stopPropagation();
+                      seekBtnTapRef.current = { x: e.clientX, y: e.clientY };
+                    }}
+                    onPointerUp={(e) => runSafeSeekTap(-3, e)}
+                    onPointerCancel={() => {
+                      seekBtnTapRef.current = null;
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        seekToSeconds(currentTimeSec - 3, isPlaying);
+                      }
+                    }}
+                    className="px-2 py-1 rounded-lg hover:bg-[var(--bg-elevated,#282a2c)] text-xs font-medium cursor-pointer shrink-0 touch-manipulation"
+                  >
+                    −3s
+                  </button>
+                  <button
+                    type="button"
+                    onClick={togglePlayPause}
+                    style={{
+                      backgroundColor: 'var(--accent, #a8c7fa)',
+                      color: 'var(--accent-on, #062e6f)',
+                    }}
+                    className="w-8 h-8 rounded-lg flex items-center justify-center cursor-pointer shrink-0 hover:opacity-90 transition touch-manipulation"
+                    aria-label="Putar / Jeda"
+                  >
+                    {isPlaying ? (
+                      <Pause className="w-4 h-4 fill-current" />
+                    ) : (
+                      <Play className="w-4 h-4 fill-current ml-0.5" />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onPointerDown={(e) => {
+                      e.stopPropagation();
+                      seekBtnTapRef.current = { x: e.clientX, y: e.clientY };
+                    }}
+                    onPointerUp={(e) => runSafeSeekTap(3, e)}
+                    onPointerCancel={() => {
+                      seekBtnTapRef.current = null;
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        seekToSeconds(currentTimeSec + 3, isPlaying);
+                      }
+                    }}
+                    className="px-2 py-1 rounded-lg hover:bg-[var(--bg-elevated,#282a2c)] text-xs font-medium cursor-pointer shrink-0 touch-manipulation"
+                  >
+                    +3s
+                  </button>
+                  <span
+                    style={{ backgroundColor: 'var(--border-subtle, #333537)' }}
+                    className="h-4 w-px mx-0.5 shrink-0"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => updateSubOffset(subtitleOffsetSec - 0.1)}
+                    className="px-1.5 py-1 rounded-lg hover:bg-[var(--bg-elevated,#282a2c)] text-xs tabular-nums cursor-pointer shrink-0 touch-manipulation"
+                    title="Offset −0.1s"
+                  >
+                    −0.1
+                  </button>
+                  <span
+                    style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+                    className="text-xs tabular-nums min-w-[36px] text-center shrink-0"
+                  >
+                    {subtitleOffsetSec >= 0 ? '+' : ''}
+                    {subtitleOffsetSec.toFixed(1)}s
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => updateSubOffset(subtitleOffsetSec + 0.1)}
+                    className="px-1.5 py-1 rounded-lg hover:bg-[var(--bg-elevated,#282a2c)] text-xs tabular-nums cursor-pointer shrink-0 touch-manipulation"
+                    title="Offset +0.1s"
+                  >
+                    +0.1
+                  </button>
+                  <span
+                    style={{ backgroundColor: 'var(--border-subtle, #333537)' }}
+                    className="h-4 w-px mx-0.5 shrink-0"
+                  />
+                  <button
+                    ref={fsSubTypoBtnRef}
+                    type="button"
+                    onClick={() => {
+                      setFsSettingsOpen(false);
+                      setSubTypoOpen((v) => !v);
+                    }}
+                    style={
+                      subTypoOpen
+                        ? {
+                            backgroundColor: 'var(--accent-soft, rgba(168, 199, 250, 0.16))',
+                            color: 'var(--accent, #a8c7fa)',
+                          }
+                        : undefined
+                    }
+                    className="px-2 py-1 rounded-lg text-xs font-medium cursor-pointer shrink-0 hover:bg-[var(--bg-elevated,#282a2c)] touch-manipulation"
+                  >
+                    Aa
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = !prefs.subtitleMaskEnabled;
+                      updatePrefs({ subtitleMaskEnabled: next });
+                      if (!next && maskEditing) setMaskEditing(false);
+                    }}
+                    style={
+                      prefs.subtitleMaskEnabled
+                        ? {
+                            backgroundColor: 'var(--accent-soft, rgba(168, 199, 250, 0.16))',
+                            color: 'var(--accent, #a8c7fa)',
+                          }
+                        : undefined
+                    }
+                    className="px-2 py-1 rounded-lg text-xs font-medium cursor-pointer shrink-0 hover:bg-[var(--bg-elevated,#282a2c)] touch-manipulation"
+                  >
+                    Masker
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => updatePrefs({ hideSubtitle: !prefs.hideSubtitle })}
+                    title={prefs.hideSubtitle ? 'Tampilkan subtitle' : 'Sembunyikan subtitle'}
+                    style={
+                      !prefs.hideSubtitle
+                        ? {
+                            backgroundColor: 'var(--accent-soft, rgba(168, 199, 250, 0.16))',
+                            color: 'var(--accent, #a8c7fa)',
+                          }
+                        : undefined
+                    }
+                    className="px-2 py-1 rounded-lg text-xs font-medium cursor-pointer shrink-0 hover:bg-[var(--bg-elevated,#282a2c)] touch-manipulation"
+                  >
+                    Sub
+                  </button>
+                  <button
+                    ref={fsSettingsBtnRef}
+                    type="button"
+                    onClick={() => {
+                      setSubTypoOpen(false);
+                      setFsSettingsOpen((v) => !v);
+                    }}
+                    aria-expanded={fsSettingsOpen}
+                    aria-label="Pengaturan"
+                    title="Pengaturan"
+                    style={
+                      fsSettingsOpen
+                        ? {
+                            backgroundColor: 'var(--accent-soft, rgba(168, 199, 250, 0.16))',
+                            color: 'var(--accent, #a8c7fa)',
+                          }
+                        : undefined
+                    }
+                    className="p-1.5 rounded-lg cursor-pointer shrink-0 hover:bg-[var(--bg-elevated,#282a2c)] touch-manipulation"
+                  >
+                    <Settings className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => hideFsControlsNow()}
+                    aria-label="Sembunyikan kontrol"
+                    title="Sembunyikan kontrol"
+                    className="p-1.5 rounded-lg cursor-pointer shrink-0 hover:bg-[var(--bg-elevated,#282a2c)] touch-manipulation"
+                  >
+                    <ChevronDown className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
-            )}
+              );
+            })()}
           </div>
 
           {/* Caption Dock (flat, compact single-row header + single-line auto-fit subtitle) */}
@@ -10113,6 +10450,70 @@ export const WatchLearnSection: React.FC = () => {
               style={{ borderColor: 'var(--border-subtle, #333537)' }}
               className="border-t pt-2 space-y-2"
             >
+              <div className="text-[11px] font-semibold">Masker</div>
+
+              <button
+                type="button"
+                disabled={detectingHardsub}
+                onClick={() => void handleAutoDetectHardsub()}
+                style={{
+                  backgroundColor: 'var(--accent-soft, rgba(168, 199, 250, 0.14))',
+                  color: 'var(--accent, #a8c7fa)',
+                  borderColor: 'var(--accent, #a8c7fa)',
+                }}
+                className="w-full py-1.5 px-2.5 rounded-lg border text-xs font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer hover:opacity-90 transition disabled:opacity-60"
+              >
+                {detectingHardsub ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                ) : (
+                  <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                )}
+                <span>
+                  {detectingHardsub ? 'Mendeteksi...' : 'Deteksi otomatis (AI)'}
+                </span>
+              </button>
+
+              {hardsubStatusMsg && (
+                <div
+                  className="text-[11px] text-center"
+                  style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+                >
+                  {hardsubStatusMsg}
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-1">
+                {WATCH_MASK_PRESETS.map((preset) => {
+                  const mr = prefs.subtitleMaskRect;
+                  const active =
+                    Math.abs(mr.left - preset.rect.left) < 0.02 &&
+                    Math.abs(mr.top - preset.rect.top) < 0.02 &&
+                    Math.abs(mr.width - preset.rect.width) < 0.02 &&
+                    Math.abs(mr.height - preset.rect.height) < 0.02;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => applyAndSaveMask(preset.rect)}
+                      style={{
+                        backgroundColor: active
+                          ? 'var(--accent-soft, rgba(168, 199, 250, 0.14))'
+                          : 'transparent',
+                        borderColor: active
+                          ? 'var(--accent, #a8c7fa)'
+                          : 'var(--border-subtle, #333537)',
+                        color: active
+                          ? 'var(--accent, #a8c7fa)'
+                          : 'var(--text-primary, #e3e3e3)',
+                      }}
+                      className="px-1.5 py-1 rounded-lg border text-[10.5px] font-medium text-center cursor-pointer transition"
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
+              </div>
+
               <button
                 type="button"
                 onClick={() => {
@@ -10152,12 +10553,19 @@ export const WatchLearnSection: React.FC = () => {
                   max={28}
                   step={1}
                   value={prefs.subtitleMaskBlur}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    const blur = Math.round(Number(e.target.value));
                     updatePrefs({
                       subtitleMaskMode: 'blur',
-                      subtitleMaskBlur: Math.round(Number(e.target.value)),
-                    })
-                  }
+                      subtitleMaskBlur: blur,
+                    });
+                    saveWatchMaskProfile({
+                      videoId: activeVideo?.videoId,
+                      channel: activeVideo?.author,
+                      rect: prefs.subtitleMaskRect,
+                      blur,
+                    });
+                  }}
                   style={{ accentColor: 'var(--accent, #a8c7fa)' }}
                   className="w-full db-range cursor-pointer"
                 />

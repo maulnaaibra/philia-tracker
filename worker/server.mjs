@@ -1163,6 +1163,124 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
+  if (req.method === 'POST' && reqPath === '/api/watch/detect-hardsub') {
+    if (!GROQ_API_KEY) {
+      sendJson(req, res, 503, { ok: false, error: 'GROQ_API_KEY belum diset.' });
+      return;
+    }
+    let payload;
+    try {
+      payload = JSON.parse(await readBody(req, 4 * 1024 * 1024));
+    } catch {
+      sendJson(req, res, 400, { ok: false, error: 'JSON tidak valid.' });
+      return;
+    }
+    const videoId = String(payload.videoId || '').trim();
+    const frames = Array.isArray(payload.frames)
+      ? payload.frames
+          .filter((f) => typeof f === 'string' && f.startsWith('data:image/'))
+          .slice(0, 3)
+      : [];
+    if (frames.length === 0 && /^[A-Za-z0-9_-]{11}$/.test(videoId)) {
+      for (const idx of [1, 2, 3]) {
+        try {
+          const fr = await fetch(`https://i.ytimg.com/vi/${videoId}/hq${idx}.jpg`);
+          if (!fr.ok) continue;
+          const ab = Buffer.from(await fr.arrayBuffer());
+          if (ab.length >= 1000 && ab.length <= 2_000_000) {
+            frames.push(`data:image/jpeg;base64,${ab.toString('base64')}`);
+          }
+        } catch {
+          // skip failed frame
+        }
+      }
+    }
+    if (frames.length === 0) {
+      sendJson(req, res, 400, { ok: false, error: 'Tidak ada frame untuk dianalisis.' });
+      return;
+    }
+    try {
+      const visionRes = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${GROQ_API_KEY}`,
+        },
+        body: JSON.stringify({
+          model: 'meta-llama/llama-4-scout-17b-16e-instruct',
+          messages: [
+            {
+              role: 'user',
+              content: [
+                {
+                  type: 'text',
+                  text: 'Inspect these video frames. Locate any burned-in/hardcoded speech subtitles (captions) and return ONLY strict JSON: {"found":boolean,"topPct":number,"leftPct":number,"widthPct":number,"heightPct":number}. Coordinates are percentages 0-100 of the full image. Ignore channel logos, watermarks, or background objects. If there are no speech subtitles, return {"found":false,"topPct":0,"leftPct":0,"widthPct":0,"heightPct":0}.',
+                },
+                ...frames.slice(0, 3).map((url) => ({
+                  type: 'image_url',
+                  image_url: { url },
+                })),
+              ],
+            },
+          ],
+          temperature: 0,
+          max_tokens: 180,
+        }),
+      });
+      if (!visionRes.ok) {
+        sendJson(req, res, 502, { ok: false, error: `Vision HTTP ${visionRes.status}` });
+        return;
+      }
+      const data = await visionRes.json();
+      const text = String(data?.choices?.[0]?.message?.content || '');
+      const m = text.match(/\{[\s\S]*?\}/);
+      if (!m) {
+        sendJson(req, res, 502, { ok: false, error: 'Respons Vision tidak valid.' });
+        return;
+      }
+      const parsed = JSON.parse(m[0]);
+      if (!parsed.found) {
+        sendJson(req, res, 200, {
+          ok: true,
+          found: false,
+          topPct: 0,
+          leftPct: 0,
+          widthPct: 0,
+          heightPct: 0,
+          engine: 'ai-vision',
+        });
+        return;
+      }
+      const margin = 3;
+      const t = Math.max(0, Math.min(96, (Number(parsed.topPct) || 74) - margin));
+      const l = Math.max(0, Math.min(94, (Number(parsed.leftPct) || 0) - margin));
+      const r = Math.min(
+        100,
+        Math.max(l + 6, (Number(parsed.leftPct) || 0) + (Number(parsed.widthPct) || 100) + margin)
+      );
+      const b = Math.min(
+        100,
+        Math.max(t + 4, (Number(parsed.topPct) || 74) + (Number(parsed.heightPct) || 22) + margin)
+      );
+      const fullW = r - l >= 55;
+      sendJson(req, res, 200, {
+        ok: true,
+        found: true,
+        topPct: Math.round(t * 10) / 10,
+        leftPct: Math.round((fullW ? 0 : l) * 10) / 10,
+        widthPct: Math.round((fullW ? 100 : r - l) * 10) / 10,
+        heightPct: Math.round((b - t) * 10) / 10,
+        engine: 'ai-vision',
+      });
+    } catch (err) {
+      sendJson(req, res, 502, {
+        ok: false,
+        error: String(err?.message || err).slice(0, 200),
+      });
+    }
+    return;
+  }
+
   if (req.method === 'POST' && reqPath === '/youtube-ai-transcribe') {
     const rawUserKey = String(req.headers['x-groq-user-key'] || '').trim();
     const userGroqKey =
