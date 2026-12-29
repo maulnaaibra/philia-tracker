@@ -469,6 +469,48 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
 
   return (
     <div className="space-y-4" data-no-autotranslate="true">
+      {/* Top-level Kamus Popup ON/OFF Switch (synced with Reader toolbar) */}
+      <button
+        type="button"
+        role="switch"
+        data-testid="reader-dict-enabled-switch"
+        aria-checked={dictPrefs.lookupTrigger !== 'off'}
+        onClick={() =>
+          onUpdateDictPrefs({
+            ...dictPrefs,
+            lookupTrigger: dictPrefs.lookupTrigger === 'off' ? 'click' : 'off',
+          })
+        }
+        className="w-full py-2.5 flex items-center justify-between gap-3 text-left cursor-pointer border-b border-current/12"
+      >
+        <span className="min-w-0">
+          <span className="block text-xs font-semibold">
+            Aktifkan Kamus Popup
+          </span>
+          <span className={`block text-[11px] leading-snug mt-0.5 ${themeStyle.mutedText}`}>
+            {dictPrefs.lookupTrigger === 'off'
+              ? 'Nonaktif — klik/tap kata tidak membuka kamus'
+              : 'Aktif — 1x klik atau tap kata untuk lihat arti'}
+          </span>
+        </span>
+        <span
+          aria-hidden="true"
+          className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+            dictPrefs.lookupTrigger !== 'off'
+              ? 'bg-[var(--accent,#a8c7fa)]'
+              : 'bg-current/20'
+          }`}
+        >
+          <span
+            className={`inline-block h-4 w-4 rounded-full transition-transform ${
+              dictPrefs.lookupTrigger !== 'off'
+                ? 'translate-x-6 bg-[var(--accent-on,#062e6f)]'
+                : 'translate-x-1 bg-white'
+            }`}
+          />
+        </span>
+      </button>
+
       {/* Compact Scannable Header */}
       <div className="p-3 rounded-xl bg-white/[0.03] border border-current/12 space-y-1.5">
         <div className="flex items-center justify-between gap-2 flex-wrap">

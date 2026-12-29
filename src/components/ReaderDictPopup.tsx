@@ -1659,7 +1659,7 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
           : {}),
       }}
       className={`philia-dict-popup ${
-        containerAnchored ? 'absolute z-[60]' : 'fixed z-[260]'
+        containerAnchored ? 'absolute z-[60]' : 'fixed z-[9999]'
       } flex flex-col overflow-hidden rounded-2xl`}
     >
       {(() => {

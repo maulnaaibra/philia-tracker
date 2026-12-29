@@ -202,6 +202,7 @@ import {
   lookupWordInDictionaries,
   saveDictPrefs,
   setBuiltinInstallDeclined,
+  type DictLookupTrigger,
   type DictPrefs,
   type InstalledDictionary,
 } from '../lib/yomitanDictStore';
@@ -236,7 +237,10 @@ import {
   getLocalDateKey,
   type ReaderSpeedSample,
 } from '../lib/readerStatsStore';
-import { annotateChapterHtmlWithTokens } from '../lib/japaneseTextAnalyzer';
+import {
+  annotateChapterHtmlWithTokens,
+  tokenizeJapaneseText,
+} from '../lib/japaneseTextAnalyzer';
 import {
   VOCAB_CHANGED_EVENT,
   cycleWordVocabStatus,
@@ -1445,6 +1449,10 @@ export const JapaneseNovelReaderModal: React.FC<
   const activeDictHighlightElsRef = useRef<HTMLElement[]>([]);
   const activeDictHighlightRangeRef = useRef<Range | null>(null);
   const dictOwnedSelectionRef = useRef(false);
+  const articlePointerRef = useRef({ x: 0, y: 0, dragged: false });
+  const lastActiveDictTriggerRef = useRef<DictLookupTrigger>(
+    dictPrefs.lookupTrigger !== 'off' ? dictPrefs.lookupTrigger : 'click'
+  );
   const hoverPointerRef = useRef<{ x: number; y: number } | null>(null);
   const pressedKeysRef = useRef<Set<string>>(new Set());
   const pressedMouseBtnsRef = useRef<Set<number>>(new Set());
@@ -6564,6 +6572,13 @@ export const JapaneseNovelReaderModal: React.FC<
     () => installedDicts.some((d) => d.enabled && d.termCount > 0),
     [installedDicts]
   );
+  const isDictEnabled = dictPrefs.lookupTrigger !== 'off';
+
+  useEffect(() => {
+    if (dictPrefs.lookupTrigger !== 'off') {
+      lastActiveDictTriggerRef.current = dictPrefs.lookupTrigger;
+    }
+  }, [dictPrefs.lookupTrigger]);
 
   // Popup kamus Yomitan adalah satu-satunya popup lookup kata; popover
   const clearDictWordHighlight = useCallback(() => {
@@ -6718,17 +6733,13 @@ export const JapaneseNovelReaderModal: React.FC<
   // Info & Status lama sudah dipensiunkan sepenuhnya.
   const runDictLookupAtPoint = useCallback(
     async (clientX: number, clientY: number, isHover = false) => {
-      if (!hasEnabledTermDict) return false;
+      if (dictPrefs.lookupTrigger === 'off') return false;
+      if (isHover && !hasEnabledTermDict) return false;
       const articleEl = articleRef.current;
       if (!articleEl) return false;
       if (!isHover) {
-        // Klik harus benar-benar mengenai token kata, bukan ruang kosong
-        // di sekitar teks (terutama di reader yang sudah ditokenisasi).
         const hit = document.elementFromPoint(clientX, clientY) as HTMLElement | null;
         if (!hit || !articleEl.contains(hit)) return false;
-        if (articleEl.querySelector('.jp-tok') && !hit.closest('.jp-tok')) {
-          return false;
-        }
       } else if (
         activeDictLookupRef.current &&
         isPointInActiveHighlight(clientX, clientY, 4)
@@ -6757,7 +6768,7 @@ export const JapaneseNovelReaderModal: React.FC<
         return true;
       }
       const seq = (dictLookupSeqRef.current += 1);
-      const res = await lookupWordInDictionaries(extracted.text, {
+      let res = await lookupWordInDictionaries(extracted.text, {
         maxResults: dictPrefs.maxResults,
       });
       if (dictLookupSeqRef.current !== seq) return true;
@@ -6770,6 +6781,60 @@ export const JapaneseNovelReaderModal: React.FC<
         ) {
           return false;
         }
+      }
+
+      // Fallback jujur jika kamus offline belum terpasang / kata belum ada di kamus aktif
+      if (!isHover && res.entries.length === 0) {
+        const isJa = /[\u3040-\u30ff\u3400-\u9fff]/.test(extracted.text);
+        const tokens = isJa ? tokenizeJapaneseText(extracted.text.slice(0, 16)) : [];
+        const tok =
+          tokens.find((t) => t.surface.trim().length > 0 && t.isWord) ??
+          tokens[0];
+        const surface = tok?.surface || extracted.text.slice(0, isJa ? 4 : 24);
+        const lemma = tok?.lemma || surface;
+        const reading = tok?.reading || surface;
+        const fallbackMsg = tok?.meaning
+          ? tok.meaning
+          : !hasEnabledTermDict
+            ? 'Kamus offline Jitendex JP-ID belum terpasang di perangkat ini. Buka ikon pengaturan (⚙) di kanan atas popup untuk memasangnya.'
+            : 'Kata tidak ditemukan di kamus aktif.';
+        res = {
+          ...res,
+          matchedText: surface,
+          entries: [
+            {
+              expression: lemma,
+              reading,
+              matchedSurface: surface,
+              dictId: 'philia-core',
+              dictTitle: hasEnabledTermDict
+                ? 'Core Lexicon (Philia)'
+                : 'Kamus Dasar (Philia)',
+              dictPriority: 0,
+              tags: tok?.pos ? [tok.pos] : [],
+              rules: [],
+              score: 0,
+              glossary: [fallbackMsg],
+              display: {
+                info: [],
+                senses: [
+                  {
+                    tags: tok?.pos ? [tok.pos] : [],
+                    glosses: [fallbackMsg],
+                    notes: [],
+                    examples: [],
+                    xrefs: [],
+                  },
+                ],
+                notes: [],
+                examples: [],
+                xrefs: [],
+              },
+              pitches: typeof tok?.pitchNum === 'number' ? [tok.pitchNum] : [],
+              freqs: [],
+            },
+          ],
+        };
       }
       const resolvedWord =
         res.matchedText ||
@@ -6867,6 +6932,7 @@ export const JapaneseNovelReaderModal: React.FC<
       return true;
     },
     [
+      dictPrefs.lookupTrigger,
       hasEnabledTermDict,
       dictPrefs.maxResults,
       dictPrefs.scanLength,
@@ -6957,11 +7023,34 @@ export const JapaneseNovelReaderModal: React.FC<
     }
   }, [showSettings, settingsTab]);
 
+  const handleToggleDictEnabled = useCallback(() => {
+    setDictPrefs((prev) => {
+      const turningOff = prev.lookupTrigger !== 'off';
+      if (turningOff) {
+        lastActiveDictTriggerRef.current = prev.lookupTrigger;
+        const next: DictPrefs = { ...prev, lookupTrigger: 'off' };
+        saveDictPrefs(next);
+        closeDictLookup(false);
+        toast('Kamus dimatikan', { duration: 1500 });
+        return next;
+      }
+      const next: DictPrefs = {
+        ...prev,
+        lookupTrigger: lastActiveDictTriggerRef.current || 'click',
+      };
+      saveDictPrefs(next);
+      toast.success('Kamus aktif (klik kata untuk lihat arti)', {
+        duration: 1800,
+      });
+      return next;
+    });
+  }, [closeDictLookup]);
+
   useEffect(() => {
-    if (!hasEnabledTermDict || dictPrefs.lookupTrigger === 'off') {
+    if (dictPrefs.lookupTrigger === 'off') {
       closeDictLookup(false);
     }
-  }, [hasEnabledTermDict, dictPrefs.lookupTrigger, closeDictLookup]);
+  }, [dictPrefs.lookupTrigger, closeDictLookup]);
 
   // Hover / Activation Key: tutup popup otomatis hanya saat kursor keluar
   // dari kata, koridor jembatan, DAN popup — dan hanya jika mode hover bebas
@@ -7663,9 +7752,38 @@ export const JapaneseNovelReaderModal: React.FC<
     [isWordMarkerActive, prefs.wordClickAction]
   );
 
+  const handleArticlePointerDown = useCallback(
+    (e: React.PointerEvent<HTMLElement>) => {
+      articlePointerRef.current = {
+        x: e.clientX,
+        y: e.clientY,
+        dragged: false,
+      };
+    },
+    []
+  );
+
+  const handleArticlePointerMove = useCallback(
+    (e: React.PointerEvent<HTMLElement>) => {
+      const st = articlePointerRef.current;
+      if (st.dragged) return;
+      if (Math.hypot(e.clientX - st.x, e.clientY - st.y) > 8) {
+        st.dragged = true;
+      }
+    },
+    []
+  );
+
   const handleArticleClickForAudio = useCallback(
     (e: React.MouseEvent<HTMLElement>) => {
-      if (window.getSelection()?.toString().trim()) return;
+      const curSelText = window.getSelection()?.toString().trim() || '';
+      if (
+        !dictOwnedSelectionRef.current &&
+        articlePointerRef.current.dragged &&
+        curSelText.length > 0
+      ) {
+        return;
+      }
       // Klik yang baru saja dipakai untuk menutup popup jangan memicu lookup lagi.
       if (Date.now() - dictPopupDismissClickRef.current < 600) {
         dictPopupDismissClickRef.current = 0;
@@ -7680,31 +7798,33 @@ export const JapaneseNovelReaderModal: React.FC<
       ) {
         return;
       }
-      if (!calibrateClickMode && !e.shiftKey && prefs.wordClickAction !== 'off') {
-        const isTouchDevice =
-          typeof window !== 'undefined' &&
-          typeof window.matchMedia === 'function' &&
-          window.matchMedia('(pointer: coarse)').matches;
-        // Di HP / layar sentuh, tap kata SELALU membuka kamus walau mode desktop sedang Hover/Shift+Hover.
+      if (!calibrateClickMode && !e.shiftKey) {
+        // Saat Kamus ON, 1x klik kiri (Desktop) atau 1x tap (Mobile) selalu memicu lookup.
         const shouldLookupOnTap =
-          hasEnabledTermDict &&
-          prefs.wordClickAction !== 'cycle' &&
-          (dictPrefs.lookupTrigger === 'click' ||
-            (isTouchDevice && dictPrefs.lookupTrigger !== 'off'));
-        if (
-          shouldLookupOnTap &&
-          extractLookupTextAtPoint(
-            e.clientX,
-            e.clientY,
-            articleRef.current,
-            true,
-            dictPrefs.scanLength,
-            dictPrefs.scanResolution ?? 'word'
-          )
-        ) {
-          void runDictLookupAtPoint(e.clientX, e.clientY, false);
-          e.stopPropagation();
-          return;
+          isDictEnabled && prefs.wordClickAction !== 'cycle';
+        if (shouldLookupOnTap) {
+          if (dictOwnedSelectionRef.current) {
+            dictOwnedSelectionRef.current = false;
+            try {
+              window.getSelection()?.removeAllRanges();
+            } catch {
+              // ignore
+            }
+          }
+          if (
+            extractLookupTextAtPoint(
+              e.clientX,
+              e.clientY,
+              articleRef.current,
+              true,
+              dictPrefs.scanLength,
+              dictPrefs.scanResolution ?? 'word'
+            )
+          ) {
+            void runDictLookupAtPoint(e.clientX, e.clientY, false);
+            e.stopPropagation();
+            return;
+          }
         }
         if (tryHandleWordClick(targetEl)) {
           e.stopPropagation();
@@ -7739,8 +7859,9 @@ export const JapaneseNovelReaderModal: React.FC<
       calibrateClickMode,
       book,
       tryHandleWordClick,
-      hasEnabledTermDict,
-      dictPrefs.lookupTrigger,
+      isDictEnabled,
+      dictPrefs.scanLength,
+      dictPrefs.scanResolution,
       prefs.wordClickAction,
       runDictLookupAtPoint,
     ]
@@ -9128,6 +9249,37 @@ export const JapaneseNovelReaderModal: React.FC<
                     : activeYatsuTheme.label}
                 </span>
                 <ChevronDown className="w-3 h-3 opacity-70 shrink-0" />
+              </button>
+
+              {/* Quick Kamus ON/OFF toggle (always visible on Desktop & Mobile) */}
+              <button
+                type="button"
+                data-testid="reader-dict-toggle"
+                aria-pressed={isDictEnabled}
+                aria-label={isDictEnabled ? 'Matikan kamus popup' : 'Aktifkan kamus popup'}
+                title={
+                  isDictEnabled
+                    ? 'Kamus aktif — klik kata untuk lihat arti (klik untuk matikan)'
+                    : 'Kamus nonaktif (klik untuk aktifkan)'
+                }
+                onClick={handleToggleDictEnabled}
+                style={
+                  isDictEnabled
+                    ? {
+                        backgroundColor: 'var(--accent-soft, rgba(168, 199, 250, 0.14))',
+                        color: 'var(--accent, #a8c7fa)',
+                        borderColor: 'color-mix(in srgb, var(--accent, #a8c7fa) 38%, transparent)',
+                      }
+                    : undefined
+                }
+                className={`h-8 px-2 sm:px-2.5 rounded-full border text-[11px] font-medium inline-flex items-center gap-1 transition cursor-pointer shrink-0 ${
+                  isDictEnabled ? '' : `${themeStyle.subtleBtn} opacity-75`
+                }`}
+              >
+                <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                <span className="hidden sm:inline whitespace-nowrap">
+                  {isDictEnabled ? 'Kamus ON' : 'Kamus OFF'}
+                </span>
               </button>
 
               {book && (
@@ -12820,6 +12972,8 @@ export const JapaneseNovelReaderModal: React.FC<
                     key={`vn-card-${book.currentChapter}-${vnIndex}-${prefs.writingMode}-${prefs.vnParagraphsPerStep}`}
                     data-reader-zoom="1"
                     ref={articleRef}
+                    onPointerDown={handleArticlePointerDown}
+                    onPointerMove={handleArticlePointerMove}
                     onClick={handleArticleClickForAudio}
                     data-furigana={prefs.furigana}
                     {...wordColorDataProps}
@@ -12947,6 +13101,8 @@ export const JapaneseNovelReaderModal: React.FC<
               >
                 <article data-reader-zoom="1"
                   ref={articleRef}
+                  onPointerDown={handleArticlePointerDown}
+                  onPointerMove={handleArticlePointerMove}
                   onClick={handleArticleClickForAudio}
                   data-furigana={prefs.furigana}
                   {...wordColorDataProps}
@@ -13041,6 +13197,8 @@ export const JapaneseNovelReaderModal: React.FC<
           >
             <article data-reader-zoom="1"
               ref={articleRef}
+              onPointerDown={handleArticlePointerDown}
+              onPointerMove={handleArticlePointerMove}
               onClick={handleArticleClickForAudio}
               data-furigana={prefs.furigana}
               {...wordColorDataProps}

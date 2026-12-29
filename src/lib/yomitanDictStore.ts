@@ -3488,10 +3488,63 @@ export function extractLookupTextAtPoint(
   }
 
   if (!node || !rootEl.contains(node)) return null;
-  if (node.nodeType !== Node.TEXT_NODE) {
-    // Klik di area kosong / elemen non-teks jangan sampai "lompat" ke
-    // karakter pertama paragraf dan memicu lookup palsu.
-    return null;
+
+  let resolvedFromRuby = false;
+
+  // Klik pada furigana (<rt>/<rp>) otomatis diarahkan ke teks kanji dasar di dalam <ruby>.
+  const startParentEl =
+    node.nodeType === Node.TEXT_NODE
+      ? node.parentElement
+      : (node as HTMLElement);
+  if (startParentEl?.closest('button, a, input, select, textarea')) return null;
+
+  const findFirstBaseTextNode = (container: Element): Text | null => {
+    const w = document.createTreeWalker(container, NodeFilter.SHOW_TEXT, {
+      acceptNode(candidate) {
+        const p = candidate.parentElement;
+        if (!p || p.closest('rt, rp, button, a, input, select, textarea')) {
+          return NodeFilter.FILTER_REJECT;
+        }
+        return (candidate.textContent ?? '').trim().length > 0
+          ? NodeFilter.FILTER_ACCEPT
+          : NodeFilter.FILTER_SKIP;
+      },
+    });
+    return w.nextNode() as Text | null;
+  };
+
+  if (startParentEl?.closest('rt, rp')) {
+    const rubyEl = startParentEl.closest('ruby');
+    const baseText = rubyEl ? findFirstBaseTextNode(rubyEl) : null;
+    if (!baseText) return null;
+    node = baseText;
+    offset = 0;
+    resolvedFromRuby = true;
+  } else if (node.nodeType !== Node.TEXT_NODE) {
+    const el = node as Element;
+    const hitEl = document.elementFromPoint(clientX, clientY);
+    const candidateRuby =
+      hitEl?.closest('ruby') || (el.tagName === 'RUBY' ? el : null);
+    const candidateTok =
+      hitEl?.closest('.jp-tok') || (el.classList?.contains('jp-tok') ? el : null);
+    let resolved: Text | null = null;
+    if (candidateRuby && rootEl.contains(candidateRuby)) {
+      resolved = findFirstBaseTextNode(candidateRuby);
+      resolvedFromRuby = Boolean(resolved);
+    } else if (candidateTok && rootEl.contains(candidateTok)) {
+      resolved = findFirstBaseTextNode(candidateTok);
+    } else if (el.childNodes[offset]?.nodeType === Node.TEXT_NODE) {
+      resolved = el.childNodes[offset] as Text;
+    } else if (
+      el.tagName === 'RB' ||
+      el.tagName === 'SPAN' ||
+      el.tagName === 'RUBY'
+    ) {
+      resolved = findFirstBaseTextNode(el);
+    }
+    if (!resolved || !rootEl.contains(resolved)) return null;
+    node = resolved;
+    offset = 0;
   }
 
   const parentEl = node.parentElement;
@@ -3530,16 +3583,38 @@ export function extractLookupTextAtPoint(
     startIdx = fullText.length - 1;
   }
 
+  const LATIN_CHAR_RE = /[A-Za-z]/;
+  const LATIN_WORD_RE = /[A-Za-z'-]/;
+
   // If clicked between characters / slightly after a word, nudge back 1 char if needed
   let ch = fullText[startIdx] ?? '';
+  let isLatin = false;
   if (!JP_CHAR_RE.test(ch) && startIdx > 0 && JP_CHAR_RE.test(fullText[startIdx - 1] ?? '')) {
     startIdx -= 1;
     ch = fullText[startIdx] ?? '';
   }
-  if (!JP_CHAR_RE.test(ch)) return null;
+  if (!JP_CHAR_RE.test(ch)) {
+    if (LATIN_CHAR_RE.test(ch)) {
+      isLatin = true;
+    } else if (startIdx > 0 && LATIN_CHAR_RE.test(fullText[startIdx - 1] ?? '')) {
+      startIdx -= 1;
+      isLatin = true;
+    } else {
+      return null;
+    }
+  }
 
-  // Word resolution: snap to token / Japanese word boundary so scanning anywhere inside a word starts cleanly.
-  if (scanResolution === 'word') {
+  let latinEndIdx = startIdx;
+  if (isLatin) {
+    while (startIdx > 0 && LATIN_WORD_RE.test(fullText[startIdx - 1] ?? '')) {
+      startIdx -= 1;
+    }
+    latinEndIdx = startIdx;
+    while (latinEndIdx < fullText.length && LATIN_WORD_RE.test(fullText[latinEndIdx] ?? '')) {
+      latinEndIdx += 1;
+    }
+  } else if (scanResolution === 'word') {
+    // Word resolution: snap to token / Japanese word boundary so scanning anywhere inside a word starts cleanly.
     const tokEl = parentEl?.closest('.jp-tok');
     if (tokEl && blockEl.contains(tokEl)) {
       const firstSeg = segments.find((seg) => tokEl.contains(seg.node));
@@ -3564,7 +3639,11 @@ export function extractLookupTextAtPoint(
   }
 
   const safeScanLen = Math.min(40, Math.max(4, Math.round(scanLength || 16)));
-  const slice = fullText.slice(startIdx, startIdx + safeScanLen);
+  const slice = isLatin
+    ? fullText.slice(startIdx, latinEndIdx).replace(/^['-]+|['-]+$/g, '')
+    : fullText.slice(startIdx, startIdx + safeScanLen);
+  if (!slice) return null;
+
   const range = document.createRange();
   const safeOffset = Math.min(offset, Math.max(0, (node.textContent?.length ?? 1) - 1));
   const safeEnd = Math.min(node.textContent?.length ?? safeOffset + 1, safeOffset + 1);
@@ -3572,17 +3651,15 @@ export function extractLookupTextAtPoint(
   range.setEnd(node, Math.max(safeOffset, safeEnd));
   const rect = range.getBoundingClientRect();
 
-  // Pastikan titik klik/hover memang dekat dengan karakter yang terdeteksi.
-  // Tanpa ini, klik di ruang kosong masih bisa "nyangkut" ke karakter terdekat.
+  // Toleransi klik yang nyaman agar tap pada tepi huruf maupun furigana tidak gagal.
   if (rect.width > 0 || rect.height > 0) {
-    const padX = strict ? 3 : 8;
-    const padY = strict ? 3 : 6;
-    if (
-      clientX < rect.left - padX ||
-      clientX > rect.right + padX ||
-      clientY < rect.top - padY ||
-      clientY > rect.bottom + padY
-    ) {
+    const padX = strict ? 14 : 16;
+    const padY = strict ? 18 : 16;
+    const outX = clientX < rect.left - padX || clientX > rect.right + padX;
+    const outY =
+      !resolvedFromRuby &&
+      (clientY < rect.top - padY || clientY > rect.bottom + padY);
+    if (outX || outY) {
       return null;
     }
   }
