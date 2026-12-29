@@ -540,6 +540,7 @@ export const DashboardPage: React.FC = () => {
   const handleMobileSelectTab = useCallback((tab: DashboardTab) => {
     // Close drawer synchronously FIRST so touch close animation runs instantly at 60fps
     setMobileNavOpen(false);
+    mainScrollRef.current?.scrollTo({ top: 0 });
     startTransition(() => {
       setActiveTab(tab);
     });
@@ -551,6 +552,51 @@ export const DashboardPage: React.FC = () => {
     const html = document.documentElement;
     const body = document.body;
     const mainEl = mainScrollRef.current;
+    const isMobileShell = window.innerWidth < 1024;
+
+    if (isMobileShell) {
+      const prevMainOverflowY = mainEl ? mainEl.style.overflowY : '';
+      const prevMainTouchAction = mainEl ? mainEl.style.touchAction : '';
+      if (mainEl) {
+        mainEl.style.overflowY = 'hidden';
+        mainEl.style.touchAction = 'none';
+      }
+
+      let lastTouchY = 0;
+      const onTouchStart = (e: TouchEvent) => {
+        if (e.touches.length > 0) lastTouchY = e.touches[0].clientY;
+      };
+      const onTouchMove = (e: TouchEvent) => {
+        const target = e.target as HTMLElement | null;
+        const scroller = target?.closest?.('[data-mobile-drawer-scroll="true"]') as HTMLElement | null;
+        if (!scroller) {
+          e.preventDefault();
+          return;
+        }
+        const curY = e.touches.length > 0 ? e.touches[0].clientY : lastTouchY;
+        const dy = curY - lastTouchY;
+        lastTouchY = curY;
+        const atTop = scroller.scrollTop <= 0 && dy > 0;
+        const atBottom =
+          scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1 &&
+          dy < 0;
+        if (scroller.scrollHeight <= scroller.clientHeight || atTop || atBottom) {
+          e.preventDefault();
+        }
+      };
+
+      document.addEventListener('touchstart', onTouchStart, { passive: true });
+      document.addEventListener('touchmove', onTouchMove, { passive: false });
+
+      return () => {
+        document.removeEventListener('touchstart', onTouchStart);
+        document.removeEventListener('touchmove', onTouchMove);
+        if (mainEl) {
+          mainEl.style.overflowY = prevMainOverflowY;
+          mainEl.style.touchAction = prevMainTouchAction;
+        }
+      };
+    }
 
     const scrollY = window.scrollY || html.scrollTop || 0;
     drawerScrollYRef.current = scrollY;
@@ -2451,7 +2497,7 @@ export const DashboardPage: React.FC = () => {
         onClose={() => setWallpaperDialogOpen(false)}
       />
 
-      <div className="flex items-start">
+      <div className="db-shell-body flex items-start">
         <LeftSidebarNavigation
           activeTab={activeTab}
           onSelectTab={(t) => setActiveTab(t)}
@@ -2462,7 +2508,7 @@ export const DashboardPage: React.FC = () => {
           onOpenGuide={() => setGuideOpen(true)}
         />
 
-        <main ref={mainScrollRef} className="flex-1 min-w-0 overflow-x-hidden max-w-6xl mx-auto px-3 sm:px-6 py-4 sm:py-7 pb-[calc(5.25rem+env(safe-area-inset-bottom))] lg:pb-10 space-y-5 sm:space-y-6">
+        <main ref={mainScrollRef} className="db-shell-main flex-1 min-w-0 overflow-x-hidden max-w-6xl mx-auto px-3 sm:px-6 py-4 sm:py-7 pb-6 lg:pb-10 space-y-5 sm:space-y-6">
         <Suspense fallback={<TabLoadingFallback />}>
         {loadingLogs ? (
           <div className="grid sm:grid-cols-3 gap-4">
@@ -3677,59 +3723,55 @@ export const DashboardPage: React.FC = () => {
         </Suspense>
       )}
 
-      {/* MOBILE BOTTOM NAVIGATION BAR */}
-      {createPortal(
-        <nav
-          data-mobile-bottom-nav="true"
-          data-app-surface="dashboard-portal"
-          aria-label="Navigasi Cepat HP"
-          className="db-mobile-bottom-nav lg:hidden fixed bottom-0 inset-x-0 z-40 pb-[env(safe-area-inset-bottom)]"
-        >
-          <div className="grid grid-cols-5 h-14 px-1">
-            {(
-              [
-                { id: 'overview', label: t('nav.overview'), icon: LayoutDashboard },
-                { id: 'watch', label: 'Video', icon: Clapperboard },
-                { id: 'library', label: t('nav.library'), icon: Library },
-                { id: 'catalog', label: t('nav.catalog'), icon: Compass },
-              ] as const
-            ).map((item) => {
-              const active = activeTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  data-active={active ? 'true' : 'false'}
-                  onClick={() => handleMobileSelectTab(item.id)}
-                  className="db-mobile-tab"
-                >
-                  <item.icon className="w-4 h-4" />
-                  <span className="truncate max-w-full px-0.5">{item.label}</span>
-                </button>
-              );
-            })}
+      {/* MOBILE BOTTOM NAVIGATION BAR (flex sibling locked at bottom on <1024px) */}
+      <nav
+        data-mobile-bottom-nav="true"
+        aria-label="Navigasi Cepat HP"
+        className="db-mobile-bottom-nav lg:hidden shrink-0 z-30 pb-[env(safe-area-inset-bottom)]"
+      >
+        <div className="grid grid-cols-5 h-14 px-1">
+          {(
+            [
+              { id: 'overview', label: t('nav.overview'), icon: LayoutDashboard },
+              { id: 'watch', label: 'Video', icon: Clapperboard },
+              { id: 'library', label: t('nav.library'), icon: Library },
+              { id: 'catalog', label: t('nav.catalog'), icon: Compass },
+            ] as const
+          ).map((item) => {
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                data-active={active ? 'true' : 'false'}
+                onClick={() => handleMobileSelectTab(item.id)}
+                className="db-mobile-tab"
+              >
+                <item.icon className="w-4 h-4" />
+                <span className="truncate max-w-full px-0.5">{item.label}</span>
+              </button>
+            );
+          })}
 
-            <button
-              type="button"
-              data-active={mobileNavOpen || isMoreTabActive ? 'true' : 'false'}
-              onClick={() => setMobileNavOpen((prev) => !prev)}
-              className="db-mobile-tab"
-            >
-              <span className="relative inline-flex">
-                <Menu className="w-4 h-4" />
-                {unreadMessages > 0 && (
-                  <span
-                    className="absolute -top-1 -right-1.5 w-2 h-2 rounded-full"
-                    style={{ backgroundColor: 'var(--db-accent)' }}
-                  />
-                )}
-              </span>
-              <span>Menu</span>
-            </button>
-          </div>
-        </nav>,
-        document.body
-      )}
+          <button
+            type="button"
+            data-active={mobileNavOpen || isMoreTabActive ? 'true' : 'false'}
+            onClick={() => setMobileNavOpen((prev) => !prev)}
+            className="db-mobile-tab"
+          >
+            <span className="relative inline-flex">
+              <Menu className="w-4 h-4" />
+              {unreadMessages > 0 && (
+                <span
+                  className="absolute -top-1 -right-1.5 w-2 h-2 rounded-full"
+                  style={{ backgroundColor: 'var(--db-accent)' }}
+                />
+              )}
+            </span>
+            <span>Menu</span>
+          </button>
+        </div>
+      </nav>
 
       {/* MOBILE SLIDE-OVER NAVIGATION DRAWER (GPU-only transform + strict iOS scroll lock) */}
       {createPortal(

@@ -439,7 +439,9 @@ html[data-bg-preset="custom"][data-theme="dark"] #root [data-app-surface="dashbo
 
 /* Mobile bottom bar & drawer overriding legacy glass rules */
 html[data-theme="light"] [data-app-surface="dashboard-portal"].db-mobile-bottom-nav,
-html[data-theme="dark"] [data-app-surface="dashboard-portal"].db-mobile-bottom-nav {
+html[data-theme="dark"] [data-app-surface="dashboard-portal"].db-mobile-bottom-nav,
+html[data-theme="light"] #root [data-app-surface="dashboard"] .db-mobile-bottom-nav,
+html[data-theme="dark"] #root [data-app-surface="dashboard"] .db-mobile-bottom-nav {
   background-color: var(--db-surface) !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
@@ -568,7 +570,8 @@ html[data-theme="dark"] [data-app-surface="dashboard-portal"].db-mobile-drawer {
   outline: none;
 }
 
-[data-app-surface="dashboard-portal"] .db-mobile-tab {
+[data-app-surface="dashboard-portal"] .db-mobile-tab,
+[data-app-surface="dashboard"] .db-mobile-tab {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -586,12 +589,14 @@ html[data-theme="dark"] [data-app-surface="dashboard-portal"].db-mobile-drawer {
   transition: color 120ms ease;
 }
 
-[data-app-surface="dashboard-portal"] .db-mobile-tab[data-active="true"] {
+[data-app-surface="dashboard-portal"] .db-mobile-tab[data-active="true"],
+[data-app-surface="dashboard"] .db-mobile-tab[data-active="true"] {
   color: var(--db-ink);
   font-weight: 600;
 }
 
-[data-app-surface="dashboard-portal"] .db-mobile-tab[data-active="true"]::before {
+[data-app-surface="dashboard-portal"] .db-mobile-tab[data-active="true"]::before,
+[data-app-surface="dashboard"] .db-mobile-tab[data-active="true"]::before {
   content: '';
   position: absolute;
   top: 0;
@@ -602,7 +607,8 @@ html[data-theme="dark"] [data-app-surface="dashboard-portal"].db-mobile-drawer {
   border-radius: 1px;
 }
 
-[data-app-surface="dashboard-portal"] .db-mobile-tab[data-active="true"] svg {
+[data-app-surface="dashboard-portal"] .db-mobile-tab[data-active="true"] svg,
+[data-app-surface="dashboard"] .db-mobile-tab[data-active="true"] svg {
   color: var(--db-accent);
 }
 
@@ -1367,9 +1373,63 @@ html[data-theme="light"] [data-app-surface="dashboard"] .card-pro-interactive {
 }
 
 /* Eliminate loud mobile bottom-nav / drawer contrast */
-[data-app-surface="dashboard-portal"] .db-mobile-tab[data-active="true"] {
+[data-app-surface="dashboard-portal"] .db-mobile-tab[data-active="true"],
+[data-app-surface="dashboard"] .db-mobile-tab[data-active="true"] {
   color: var(--db-accent);
   font-weight: 500;
+}
+
+/* Mobile Flex App Shell (< 1024px): locks top header + bottom nav permanently on iOS Safari/PWA */
+@media (max-width: 1023px) {
+  html:has([data-dashboard-shell="true"]),
+  html:has([data-dashboard-shell="true"]) body {
+    height: 100dvh;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+
+  [data-dashboard-shell="true"].philia-dashboard-shell {
+    height: 100dvh;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  [data-dashboard-shell="true"] .db-header {
+    position: relative;
+    top: auto;
+    flex-shrink: 0;
+    padding-top: env(safe-area-inset-top, 0px);
+    z-index: 30;
+  }
+
+  [data-dashboard-shell="true"] .db-shell-body {
+    flex: 1 1 0%;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    overflow: hidden;
+  }
+
+  [data-dashboard-shell="true"] .db-shell-main {
+    flex: 1 1 0%;
+    width: 100%;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: contain;
+    padding-bottom: 24px;
+  }
+
+  [data-dashboard-shell="true"] .db-mobile-bottom-nav {
+    position: relative;
+    flex-shrink: 0;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    z-index: 30;
+  }
 }
 
 /* Hide mobile bottom nav, top header, floating audio tab, and strip ancestor containing-blocks during fullscreen video */
@@ -1392,9 +1452,12 @@ body.philia-video-fullscreen {
 }
 
 html.philia-video-fullscreen [data-app-surface="dashboard"],
+html.philia-video-fullscreen [data-dashboard-shell="true"] .db-shell-body,
+html.philia-video-fullscreen [data-dashboard-shell="true"] .db-shell-main,
 html.philia-video-fullscreen [data-app-surface="dashboard"] .animate-tab-in,
 html.philia-video-fullscreen [data-app-surface="dashboard"] main,
 html.philia-video-fullscreen [data-philia-watch-root="true"] {
+  overflow: visible !important;
   transform: none !important;
   animation: none !important;
   filter: none !important;

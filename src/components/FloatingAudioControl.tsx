@@ -44,6 +44,16 @@ const FLOAT_HIDDEN_STORAGE_KEY = 'philia_audio_float_hidden_v1';
 const FLOAT_EDGE_MARGIN = 8;
 const DRAG_THRESHOLD_PX = 5;
 
+function getMinBottomInset(onDashboard: boolean, readerIsOpen: boolean): number {
+  if (typeof window === 'undefined') return FLOAT_EDGE_MARGIN;
+  if (onDashboard && !readerIsOpen && window.innerWidth < 1024) {
+    const navEl = document.querySelector('[data-mobile-bottom-nav="true"]');
+    const navHeight = navEl ? navEl.getBoundingClientRect().height : 0;
+    return Math.max(88, Math.ceil(navHeight) + 14);
+  }
+  return FLOAT_EDGE_MARGIN;
+}
+
 function readFloatHidden(): boolean {
   try {
     return window.localStorage.getItem(FLOAT_HIDDEN_STORAGE_KEY) === '1';
@@ -211,12 +221,13 @@ function FloatingAudioControlInner() {
       if (rect.width === 0 || rect.height === 0) return;
       const vw = window.innerWidth;
       const vh = window.innerHeight;
+      const minBottom = getMinBottomInset(onDashboardRoute, readerOpen);
       const maxRight = Math.max(
         FLOAT_EDGE_MARGIN,
         vw - rect.width - FLOAT_EDGE_MARGIN
       );
       const maxBottom = Math.max(
-        FLOAT_EDGE_MARGIN,
+        minBottom,
         vh - rect.height - FLOAT_EDGE_MARGIN
       );
       const currentRight = vw - rect.right;
@@ -226,7 +237,7 @@ function FloatingAudioControlInner() {
         maxRight
       );
       const nextBottom = Math.min(
-        Math.max(currentBottom, FLOAT_EDGE_MARGIN),
+        Math.max(currentBottom, minBottom),
         maxBottom
       );
       if (
@@ -284,12 +295,13 @@ function FloatingAudioControlInner() {
     }
     const vw = window.innerWidth;
     const vh = window.innerHeight;
+    const minBottom = getMinBottomInset(onDashboardRoute, readerOpen);
     const maxRight = Math.max(
       FLOAT_EDGE_MARGIN,
       vw - drag.width - FLOAT_EDGE_MARGIN
     );
     const maxBottom = Math.max(
-      FLOAT_EDGE_MARGIN,
+      minBottom,
       vh - drag.height - FLOAT_EDGE_MARGIN
     );
     const nextRight = Math.min(
@@ -297,7 +309,7 @@ function FloatingAudioControlInner() {
       maxRight
     );
     const nextBottom = Math.min(
-      Math.max(drag.baseBottom - dy, FLOAT_EDGE_MARGIN),
+      Math.max(drag.baseBottom - dy, minBottom),
       maxBottom
     );
     setFloatPos({
@@ -340,12 +352,13 @@ function FloatingAudioControlInner() {
       if (rect.width === 0 || rect.height === 0) return;
       const vw = window.innerWidth;
       const vh = window.innerHeight;
+      const minBottom = getMinBottomInset(onDashboardRoute, readerOpen);
       const maxRight = Math.max(
         FLOAT_EDGE_MARGIN,
         vw - rect.width - FLOAT_EDGE_MARGIN
       );
       const maxBottom = Math.max(
-        FLOAT_EDGE_MARGIN,
+        minBottom,
         vh - rect.height - FLOAT_EDGE_MARGIN
       );
       const currentRight = vw - rect.right;
@@ -355,7 +368,7 @@ function FloatingAudioControlInner() {
         maxRight
       );
       const nextBottom = Math.min(
-        Math.max(currentBottom, FLOAT_EDGE_MARGIN),
+        Math.max(currentBottom, minBottom),
         maxBottom
       );
       if (
@@ -371,7 +384,7 @@ function FloatingAudioControlInner() {
     clamp();
     window.addEventListener('resize', clamp);
     return () => window.removeEventListener('resize', clamp);
-  }, [floatHidden, restorePos]);
+  }, [floatHidden, restorePos, onDashboardRoute, readerOpen]);
 
   const handleRestorePointerDown = (
     e: ReactPointerEvent<HTMLButtonElement>
@@ -410,12 +423,13 @@ function FloatingAudioControlInner() {
     }
     const vw = window.innerWidth;
     const vh = window.innerHeight;
+    const minBottom = getMinBottomInset(onDashboardRoute, readerOpen);
     const maxRight = Math.max(
       FLOAT_EDGE_MARGIN,
       vw - drag.width - FLOAT_EDGE_MARGIN
     );
     const maxBottom = Math.max(
-      FLOAT_EDGE_MARGIN,
+      minBottom,
       vh - drag.height - FLOAT_EDGE_MARGIN
     );
     const nextRight = Math.min(
@@ -423,7 +437,7 @@ function FloatingAudioControlInner() {
       maxRight
     );
     const nextBottom = Math.min(
-      Math.max(drag.baseBottom - dy, FLOAT_EDGE_MARGIN),
+      Math.max(drag.baseBottom - dy, minBottom),
       maxBottom
     );
     setRestorePos({
@@ -645,7 +659,7 @@ function FloatingAudioControlInner() {
                 readerOpen
                   ? 'bottom-[calc(5rem+env(safe-area-inset-bottom,0px))]'
                   : onDashboardRoute
-                    ? 'bottom-[calc(4.35rem+env(safe-area-inset-bottom,0px))] lg:bottom-5'
+                    ? 'bottom-[calc(6rem+env(safe-area-inset-bottom,0px))] lg:bottom-5'
                     : 'bottom-4 sm:bottom-5'
               }`
         }
