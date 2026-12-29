@@ -101,17 +101,38 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.decoding = 'async';
+    let settled = false;
+    const finishOk = () => {
+      if (settled) return;
+      if (!img.complete || img.naturalWidth <= 0 || img.naturalHeight <= 0) {
+        settled = true;
+        reject(new Error('Image dimensions unavailable'));
+        return;
+      }
+      settled = true;
+      resolve(img);
+    };
+    const finishErr = () => {
+      if (settled) return;
+      settled = true;
+      reject(new Error('Image decode failed'));
+    };
+    img.onload = () => {
+      if (typeof img.decode === 'function') {
+        img.decode().catch(() => {}).finally(finishOk);
+      } else {
+        finishOk();
+      }
+    };
+    img.onerror = finishErr;
     img.src = src;
-    img
-      .decode()
-      .then(() => resolve(img))
-      .catch(() => {
-        if (img.complete && img.naturalWidth > 0) {
-          resolve(img);
-        } else {
-          reject(new Error('Image decode failed'));
-        }
-      });
+    if (img.complete && img.naturalWidth > 0 && img.naturalHeight > 0) {
+      if (typeof img.decode === 'function') {
+        img.decode().catch(() => {}).finally(finishOk);
+      } else {
+        finishOk();
+      }
+    }
   });
 }
 
@@ -154,9 +175,9 @@ function createCompositor(
   loadedMap: Map<string, HTMLImageElement>,
   getBlinkImg: () => HTMLImageElement | null,
   talkRef: TalkState
-): ((T: number, wantShut: boolean) => { canvas: HTMLCanvasElement; dirty: Rect[] } | null) | null {
+): ((T: number, wantShut: boolean) => { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; dirty: Rect[] } | null) | null {
   const c = document.createElement('canvas');
-  const g = c.getContext('2d');
+  const g = c.getContext('2d', { willReadFrequently: true });
   if (!g) return null;
   c.width = baseImg.naturalWidth;
   c.height = baseImg.naturalHeight;
@@ -295,7 +316,7 @@ function createCompositor(
       }
     }
 
-    return { canvas: c, dirty };
+    return { canvas: c, ctx: g, dirty };
   };
 }
 
@@ -308,6 +329,7 @@ export interface MountCharacterRigOptions {
   talkRef: TalkState;
   reducedMotion: boolean;
   onReady: () => void;
+  onLost?: () => void;
 }
 
 export function mountCharacterRig({
@@ -319,6 +341,7 @@ export function mountCharacterRig({
   talkRef,
   reducedMotion,
   onReady,
+  onLost,
 }: MountCharacterRigOptions): () => void {
   let cancelled = false;
   let rafId = 0;
@@ -328,19 +351,29 @@ export function mountCharacterRig({
     .then((baseImg) => {
       if (cancelled) return;
 
-      const gl = canvas.getContext('webgl', { premultipliedAlpha: true });
-      if (!gl) return;
+      if (!baseImg.complete || !baseImg.naturalWidth || !baseImg.naturalHeight) return;
 
       const W = baseImg.naturalWidth;
       const H = baseImg.naturalHeight;
-      if (!W || !H) return;
+
+      canvas.width = W;
+      canvas.height = H;
+
+      const gl = canvas.getContext('webgl', {
+        alpha: true,
+        premultipliedAlpha: true,
+        depth: false,
+        stencil: false,
+        antialias: false,
+        preserveDrawingBuffer: true,
+        powerPreference: 'default',
+      });
+      if (!gl) return;
 
       const asp = W / H;
       const N = 48;
       const uv: number[] = [];
       const idx: number[] = [];
-      canvas.width = W;
-      canvas.height = H;
 
       for (let j = 0; j <= N; j++) {
         for (let i = 0; i <= N; i++) {
@@ -390,11 +423,26 @@ export function mountCharacterRig({
         'precision mediump float;varying vec2 v;uniform sampler2D s;void main(){gl_FragColor=texture2D(s,v);}'
       );
       const program = gl.createProgram();
-      if (!vs || !fs || !program) return;
+      if (!vs || !fs || !program) {
+        if (vs) gl.deleteShader(vs);
+        if (fs) gl.deleteShader(fs);
+        if (program) gl.deleteProgram(program);
+        return;
+      }
       gl.attachShader(program, vs);
       gl.attachShader(program, fs);
       gl.linkProgram(program);
+      if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+        gl.deleteShader(vs);
+        gl.deleteShader(fs);
+        gl.deleteProgram(program);
+        return;
+      }
       gl.useProgram(program);
+      gl.disable(gl.DEPTH_TEST);
+      gl.disable(gl.CULL_FACE);
+      gl.disable(gl.BLEND);
+      gl.colorMask(true, true, true, true);
 
       const createArrayBuffer = (name: string, data: Float32Array, usage: number) => {
         const b = gl.createBuffer();
@@ -420,6 +468,7 @@ export function mountCharacterRig({
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
 
       let blinkImg: HTMLImageElement | null = null;
       let compose: ReturnType<typeof createCompositor> = null;
@@ -466,26 +515,36 @@ export function mountCharacterRig({
           // fall back gracefully to base mesh animation
         });
 
-      const tile = document.createElement('canvas');
-      const tg = tile.getContext('2d');
-      const upload = (frame: { canvas: HTMLCanvasElement; dirty: Rect[] }) => {
-        if (!tg) return;
+      const upload = (frame: {
+        canvas: HTMLCanvasElement;
+        ctx: CanvasRenderingContext2D;
+        dirty: Rect[];
+      }) => {
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
         for (const [a, b, x, y] of frame.dirty) {
           const l = Math.max(0, Math.floor(a));
           const t = Math.max(0, Math.floor(b));
           const w = Math.min(W, Math.ceil(x)) - l;
           const h = Math.min(H, Math.ceil(y)) - t;
           if (w <= 0 || h <= 0) continue;
-          tile.width = w;
-          tile.height = h;
-          tg.clearRect(0, 0, w, h);
-          tg.drawImage(frame.canvas, l, t, w, h, 0, 0, w, h);
-          gl.bindTexture(gl.TEXTURE_2D, tex);
-          gl.texSubImage2D(gl.TEXTURE_2D, 0, l, t, gl.RGBA, gl.UNSIGNED_BYTE, tile);
+          const pixels = frame.ctx.getImageData(l, t, w, h);
+          gl.texSubImage2D(gl.TEXTURE_2D, 0, l, t, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
         }
       };
 
+      const onContextLost = (e: Event) => {
+        e.preventDefault();
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+        onLost?.();
+      };
+      canvas.addEventListener('webglcontextlost', onContextLost);
+
       disposeGl = () => {
+        canvas.removeEventListener('webglcontextlost', onContextLost);
         if (tex) gl.deleteTexture(tex);
         if (uvBuffer) gl.deleteBuffer(uvBuffer);
         if (posBuffer) gl.deleteBuffer(posBuffer);
@@ -499,6 +558,10 @@ export function mountCharacterRig({
       let readyFired = false;
       const draw = (ms: number) => {
         if (cancelled) return;
+        if (gl.isContextLost()) {
+          onLost?.();
+          return;
+        }
         const T = reducedMotion ? 0 : ms / 1000;
         const breath = Math.sin(T * 1.9);
         const sway = Math.sin(T * 0.95);

@@ -251,6 +251,11 @@ export const LoginStage3D: React.FC<LoginStage3DProps> = ({
               prev[spec.key] ? prev : { ...prev, [spec.key]: true }
             );
           },
+          onLost: () => {
+            setRigReady((prev) =>
+              prev[spec.key] ? { ...prev, [spec.key]: false } : prev
+            );
+          },
         })
       );
     }
@@ -576,6 +581,8 @@ export const LoginStage3D: React.FC<LoginStage3DProps> = ({
             className={`pl-char pl-ghost pl-w${rigReady.w ? ' pl-char-hidden' : ''}`}
             src={`${baseUrl}login-assets/wink.webp`}
             alt=""
+            loading="eager"
+            decoding="async"
             draggable={false}
           />
           <canvas
@@ -594,6 +601,8 @@ export const LoginStage3D: React.FC<LoginStage3DProps> = ({
             className={`pl-char pl-ghost pl-pc${rigReady.pc ? ' pl-char-hidden' : ''}`}
             src={`${baseUrl}login-assets/peace.webp`}
             alt=""
+            loading="eager"
+            decoding="async"
             draggable={false}
           />
           <canvas
@@ -612,6 +621,8 @@ export const LoginStage3D: React.FC<LoginStage3DProps> = ({
             className={`pl-char pl-girl${rigReady.girl ? ' pl-char-hidden' : ''}`}
             src={`${baseUrl}login-assets/jump.webp`}
             alt={mascotAlt}
+            loading="eager"
+            decoding="async"
             draggable={false}
           />
           <canvas

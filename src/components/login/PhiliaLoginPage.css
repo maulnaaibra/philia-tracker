@@ -56,6 +56,7 @@
 }
 
 .philia-login-page .pl-layer {
+  background: transparent;
   transform: translateZ(var(--z, 0px));
   pointer-events: none;
   display: flex;
@@ -65,10 +66,6 @@
 
 .philia-login-page .pl-world > .pl-layer {
   animation: pl-cycle 18s ease-in-out infinite both;
-}
-
-.philia-login-page .pl-world > .pl-layer:not(.pl-sc) {
-  will-change: transform;
 }
 
 .philia-login-page .pl-sc {
@@ -121,6 +118,7 @@
 }
 
 .philia-login-page .pl-char {
+  background: transparent;
   position: absolute;
   left: 0;
   right: 0;
@@ -131,6 +129,8 @@
   transform: none;
   transform-origin: 50% 100%;
   filter: none;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
   pointer-events: none;
 }
 
