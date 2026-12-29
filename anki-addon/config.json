@@ -3,12 +3,18 @@
   "api_key": "",
   "update_manifest_url": "https://philiatracker.my.id/anki-addon/latest.json",
   "sync_token": "",
+  "user_id": "",
+  "account_label": "",
   "auto_sync": true,
   "auto_check_update": true,
   "discord_rpc_enabled": true,
-  "sync_interval_minutes": 15,
+  "sync_interval_minutes": 5,
   "sync_days_back": 7,
   "deck_filter": "",
   "last_sync_at": "",
-  "last_sync_summary": ""
+  "last_sync_summary": "",
+  "last_sync_cards": 0,
+  "last_sync_new_cards": 0,
+  "last_sync_minutes": 0,
+  "last_sync_days": 0
 }

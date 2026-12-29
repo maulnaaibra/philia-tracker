@@ -27,6 +27,13 @@ function readPublicAnonKey() {
       if (m) return m[1].trim().replace(/^["']|["']$/g, '');
     }
   }
+
+  const supabaseTsPath = path.join(repoRoot, 'src', 'lib', 'supabase.ts');
+  if (fs.existsSync(supabaseTsPath)) {
+    const src = fs.readFileSync(supabaseTsPath, 'utf8');
+    const m = src.match(/DEFAULT_SUPABASE_ANON_KEY\s*=\s*['"]([^'"]+)['"]/);
+    if (m) return m[1].trim();
+  }
   return '';
 }
 

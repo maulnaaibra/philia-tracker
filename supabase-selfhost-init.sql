@@ -1918,6 +1918,7 @@ declare
   v_cards integer;
   v_duration integer;
   v_deck text;
+  v_dedupe_key text;
   v_title text;
   v_notes text;
   v_existing_id uuid;
@@ -1965,11 +1966,13 @@ begin
 
     v_duration := greatest(1, least(1440, v_duration));
     v_deck := left(btrim(coalesce(v_item->>'deck_label', '')), 80);
+    v_dedupe_key := left(btrim(coalesce(v_item->>'dedupe_key', '')), 96);
     v_title := case
       when v_deck <> '' then 'Anki: ' || v_deck
       else 'Anki Review'
     end;
-    v_notes := 'Anki Add-on sync · ' || v_reviews || ' review · ' || v_cards || ' kartu baru · streak ' || v_streak || ' hari';
+    v_notes := 'Anki Add-on sync · ' || v_reviews || ' review · ' || v_cards || ' kartu baru · streak ' || v_streak || ' hari [app:anki]'
+      || case when v_dedupe_key <> '' then ' [dedupe:' || v_dedupe_key || ']' else '' end;
 
     select id into v_existing_id
     from public.immersion_logs
@@ -1977,7 +1980,8 @@ begin
       and logged_date = v_date
       and category = 'study'
       and (
-        coalesce(notes, '') like 'Anki Add-on sync%'
+        (v_dedupe_key <> '' and coalesce(notes, '') like '%[dedupe:' || v_dedupe_key || ']%')
+        or coalesce(notes, '') like 'Anki Add-on sync%'
         or coalesce(notes, '') like 'AnkiConnect sync%'
         or lower(title) like 'anki%'
       )

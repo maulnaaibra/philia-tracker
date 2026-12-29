@@ -1,8 +1,8 @@
 {
   "package": "philia_tracker_addon",
   "name": "Philia Tracker",
-  "mod": 1798470000,
+  "mod": 1798476000,
   "min_point_version": 231000,
-  "human_version": "1.2.5",
-  "changelog": "Koordinator prioritas tunggal Discord RPC (Philia Reader > Video Immersion > Anki Review), auto-clear saat Anki idle, ikon rpc-reading.png, dan toggle Prioritas Voice Channel."
+  "human_version": "1.3.0",
+  "changelog": "Auto-connect permanen, auto-sync saat startup/tutup/selesai review/AnkiDroid (sync_did_finish), timer periodik 5 menit, batas AFK 60s/kartu, nama deck utama otomatis, dedupe_key idempotent, dan antrean offline exponential backoff."
 }

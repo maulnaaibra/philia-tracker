@@ -1,7 +1,7 @@
 {
-  "version": "1.2.5",
-  "sha256": "e9d93dfb3384773d992f90595003d39ba9beed6db123a0f021d10f1f1e3ab597",
+  "version": "1.3.0",
+  "sha256": "54fd8eb0b8aee331a048fff24ab78d9d82a8119507a4b9aec2bb9a48edf04eed",
   "download_url": "https://philiatracker.my.id/anki-addon/philia-tracker.ankiaddon",
-  "changelog": "Koordinator prioritas tunggal Discord RPC (Philia Reader > Video Immersion > Anki Review), auto-clear saat Anki idle, ikon rpc-reading.png, dan toggle Prioritas Voice Channel.",
-  "updated_at": "2026-12-29T09:04:02.598Z"
+  "changelog": "Auto-connect permanen, auto-sync saat startup/tutup/selesai review/AnkiDroid (sync_did_finish), timer periodik 5 menit, batas AFK 60s/kartu, nama deck utama otomatis, dedupe_key idempotent, dan antrean offline exponential backoff.",
+  "updated_at": "2026-12-29T10:02:21.796Z"
 }

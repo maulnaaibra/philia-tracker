@@ -825,8 +825,14 @@ class PresenceState:
         pairing = {
             "paired": False,
             "hasSyncToken": False,
+            "accountLabel": None,
             "lastSyncedAt": None,
             "lastSyncSummary": None,
+            "lastReviewedCards": 0,
+            "lastNewCards": 0,
+            "lastDurationMinutes": 0,
+            "lastSyncedDays": 0,
+            "pendingQueueCount": 0,
         }
         try:
             from . import ui as _addon_ui
@@ -847,8 +853,14 @@ class PresenceState:
             "activeLabel": snap.get("activeLabel"),
             "paired": bool(pairing.get("paired")),
             "hasSyncToken": bool(pairing.get("hasSyncToken")),
+            "accountLabel": pairing.get("accountLabel"),
             "lastSyncedAt": pairing.get("lastSyncedAt"),
             "lastSyncSummary": pairing.get("lastSyncSummary"),
+            "lastReviewedCards": int(pairing.get("lastReviewedCards") or 0),
+            "lastNewCards": int(pairing.get("lastNewCards") or 0),
+            "lastDurationMinutes": int(pairing.get("lastDurationMinutes") or 0),
+            "lastSyncedDays": int(pairing.get("lastSyncedDays") or 0),
+            "pendingQueueCount": int(pairing.get("pendingQueueCount") or 0),
             "discord": self._ipc.status(),
             "presence": snap,
         }
@@ -1140,10 +1152,11 @@ def _make_handler(state: PresenceState):
                 state.clear(body.get("sessionId"), body.get("source"))
                 self._send_json(200, state.health_payload(force_probe=False))
                 return
-            if path == "/v1/pair":
+            if path in ("/v1/pair", "/pair"):
                 sync_token = str(body.get("syncToken") or "").strip()
                 api_base_url = str(body.get("apiBaseUrl") or "").strip()
                 account_label = str(body.get("accountLabel") or "").strip()
+                user_id = str(body.get("userId") or "").strip()
                 if not sync_token:
                     self._send_json(400, {"ok": False, "error": "syncToken wajib diisi"})
                     return
@@ -1154,13 +1167,14 @@ def _make_handler(state: PresenceState):
                         sync_token=sync_token,
                         api_base_url=api_base_url,
                         account_label=account_label,
+                        user_id=user_id,
                     )
                     res["version"] = updater.get_local_version()
                     self._send_json(200 if res.get("ok") else 400, res)
                 except Exception as exc:
                     self._send_json(500, {"ok": False, "error": str(exc)})
                 return
-            if path == "/v1/sync-now":
+            if path in ("/v1/sync-now", "/sync-now"):
                 try:
                     from . import ui as _addon_ui
 

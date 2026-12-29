@@ -88,8 +88,13 @@ interface CompanionHealthResponse {
   activeLabel?: string | null;
   paired?: boolean;
   hasSyncToken?: boolean;
+  accountLabel?: string | null;
   lastSyncedAt?: string | null;
   lastSyncSummary?: string | null;
+  lastReviewedCards?: number | null;
+  lastNewCards?: number | null;
+  lastDurationMinutes?: number | null;
+  pendingQueueCount?: number | null;
   discordConnected?: boolean;
   discord?: {
     state?: string;
@@ -745,8 +750,13 @@ export interface LocalAnkiAddonStatus {
   kind: string | null;
   version: string | null;
   paired: boolean;
+  accountLabel?: string | null;
   lastSyncedAt: string | null;
   lastSyncSummary: string | null;
+  lastReviewedCards?: number | null;
+  lastNewCards?: number | null;
+  lastDurationMinutes?: number | null;
+  pendingQueueCount?: number | null;
   viaExtension: boolean;
 }
 
@@ -790,8 +800,25 @@ export async function probeLocalAnkiAddonStatus(): Promise<LocalAnkiAddonStatus>
       kind: found.health.kind || 'companion',
       version: found.health.version || null,
       paired,
+      accountLabel: found.health.accountLabel ?? null,
       lastSyncedAt: found.health.lastSyncedAt ?? null,
       lastSyncSummary: found.health.lastSyncSummary ?? null,
+      lastReviewedCards:
+        typeof found.health.lastReviewedCards === 'number'
+          ? found.health.lastReviewedCards
+          : null,
+      lastNewCards:
+        typeof found.health.lastNewCards === 'number'
+          ? found.health.lastNewCards
+          : null,
+      lastDurationMinutes:
+        typeof found.health.lastDurationMinutes === 'number'
+          ? found.health.lastDurationMinutes
+          : null,
+      pendingQueueCount:
+        typeof found.health.pendingQueueCount === 'number'
+          ? found.health.pendingQueueCount
+          : null,
       viaExtension: false,
     };
   }
@@ -810,8 +837,25 @@ export async function probeLocalAnkiAddonStatus(): Promise<LocalAnkiAddonStatus>
         kind: extFound.health.kind || 'companion',
         version: extFound.health.version || null,
         paired,
+        accountLabel: extFound.health.accountLabel ?? null,
         lastSyncedAt: extFound.health.lastSyncedAt ?? null,
         lastSyncSummary: extFound.health.lastSyncSummary ?? null,
+        lastReviewedCards:
+          typeof extFound.health.lastReviewedCards === 'number'
+            ? extFound.health.lastReviewedCards
+            : null,
+        lastNewCards:
+          typeof extFound.health.lastNewCards === 'number'
+            ? extFound.health.lastNewCards
+            : null,
+        lastDurationMinutes:
+          typeof extFound.health.lastDurationMinutes === 'number'
+            ? extFound.health.lastDurationMinutes
+            : null,
+        pendingQueueCount:
+          typeof extFound.health.pendingQueueCount === 'number'
+            ? extFound.health.pendingQueueCount
+            : null,
         viaExtension: true,
       };
     }
@@ -878,11 +922,16 @@ export async function pairLocalAnkiAddon(payload: {
   syncToken: string;
   apiBaseUrl?: string;
   accountLabel?: string;
+  userId?: string;
 }): Promise<{
   ok: boolean;
   paired?: boolean;
   lastSyncedAt?: string | null;
   lastSyncSummary?: string | null;
+  lastReviewedCards?: number | null;
+  lastNewCards?: number | null;
+  lastDurationMinutes?: number | null;
+  pendingQueueCount?: number | null;
   error?: string;
 }> {
   const res = await postLocalAddonJson<{
@@ -890,6 +939,10 @@ export async function pairLocalAnkiAddon(payload: {
     paired?: boolean;
     lastSyncedAt?: string | null;
     lastSyncSummary?: string | null;
+    lastReviewedCards?: number | null;
+    lastNewCards?: number | null;
+    lastDurationMinutes?: number | null;
+    pendingQueueCount?: number | null;
     error?: string;
   }>('/v1/pair', payload, 8000);
   if (!res) {
@@ -907,6 +960,16 @@ export async function pairLocalAnkiAddon(payload: {
     paired: res.paired,
     lastSyncedAt: res.lastSyncedAt ?? null,
     lastSyncSummary: res.lastSyncSummary ?? null,
+    lastReviewedCards:
+      typeof res.lastReviewedCards === 'number' ? res.lastReviewedCards : null,
+    lastNewCards:
+      typeof res.lastNewCards === 'number' ? res.lastNewCards : null,
+    lastDurationMinutes:
+      typeof res.lastDurationMinutes === 'number'
+        ? res.lastDurationMinutes
+        : null,
+    pendingQueueCount:
+      typeof res.pendingQueueCount === 'number' ? res.pendingQueueCount : null,
     error: res.error,
   };
 }
@@ -916,6 +979,10 @@ export async function triggerLocalAnkiAddonSync(): Promise<{
   message?: string;
   lastSyncedAt?: string | null;
   lastSyncSummary?: string | null;
+  lastReviewedCards?: number | null;
+  lastNewCards?: number | null;
+  lastDurationMinutes?: number | null;
+  pendingQueueCount?: number | null;
   error?: string;
 }> {
   const res = await postLocalAddonJson<{
@@ -923,6 +990,10 @@ export async function triggerLocalAnkiAddonSync(): Promise<{
     message?: string;
     lastSyncedAt?: string | null;
     lastSyncSummary?: string | null;
+    lastReviewedCards?: number | null;
+    lastNewCards?: number | null;
+    lastDurationMinutes?: number | null;
+    pendingQueueCount?: number | null;
     error?: string;
   }>('/v1/sync-now', {}, 16000);
   if (!res) {
@@ -940,6 +1011,16 @@ export async function triggerLocalAnkiAddonSync(): Promise<{
     message: res.message,
     lastSyncedAt: res.lastSyncedAt ?? null,
     lastSyncSummary: res.lastSyncSummary ?? null,
+    lastReviewedCards:
+      typeof res.lastReviewedCards === 'number' ? res.lastReviewedCards : null,
+    lastNewCards:
+      typeof res.lastNewCards === 'number' ? res.lastNewCards : null,
+    lastDurationMinutes:
+      typeof res.lastDurationMinutes === 'number'
+        ? res.lastDurationMinutes
+        : null,
+    pendingQueueCount:
+      typeof res.pendingQueueCount === 'number' ? res.pendingQueueCount : null,
     error: res.error,
   };
 }

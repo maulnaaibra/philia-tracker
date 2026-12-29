@@ -19,6 +19,7 @@ from aqt.qt import (
     QMessageBox,
     QPushButton,
     QSpinBox,
+    QTimer,
     QVBoxLayout,
 )
 from aqt.utils import tooltip
@@ -30,6 +31,7 @@ ADDON_KEY = __name__.split(".")[0]
 _submenu: QMenu | None = None
 _status_action: QAction | None = None
 _discord_rpc_action: QAction | None = None
+_bg_timer: QTimer | None = None
 
 
 def _q_echo_mode(show: bool) -> Any:
@@ -52,14 +54,20 @@ def load_config() -> Dict[str, Any]:
         "api_key": "",
         "update_manifest_url": updater.DEFAULT_UPDATE_MANIFEST_URL,
         "sync_token": "",
+        "user_id": "",
+        "account_label": "",
         "auto_sync": True,
         "auto_check_update": True,
         "discord_rpc_enabled": True,
-        "sync_interval_minutes": 15,
+        "sync_interval_minutes": 5,
         "sync_days_back": 7,
         "deck_filter": "",
         "last_sync_at": "",
         "last_sync_summary": "",
+        "last_sync_cards": 0,
+        "last_sync_new_cards": 0,
+        "last_sync_minutes": 0,
+        "last_sync_days": 0,
     }
     raw = mw.addonManager.getConfig(ADDON_KEY)
     if isinstance(raw, dict):
@@ -125,24 +133,53 @@ def get_pairing_status() -> Dict[str, Any]:
         return {
             "paired": False,
             "hasSyncToken": False,
+            "accountLabel": None,
             "lastSyncedAt": None,
             "lastSyncSummary": None,
+            "lastReviewedCards": 0,
+            "lastNewCards": 0,
+            "lastDurationMinutes": 0,
+            "lastSyncedDays": 0,
+            "pendingQueueCount": sync.get_pending_queue_count(),
         }
     token = str(cfg.get("sync_token") or "").strip()
     last_at = str(cfg.get("last_sync_at") or "").strip() or None
     last_sum = str(cfg.get("last_sync_summary") or "").strip() or None
+    acc_lbl = str(cfg.get("account_label") or "").strip() or None
     return {
         "paired": bool(token),
         "hasSyncToken": bool(token),
+        "accountLabel": acc_lbl,
         "lastSyncedAt": last_at,
         "lastSyncSummary": last_sum,
+        "lastReviewedCards": int(cfg.get("last_sync_cards") or 0),
+        "lastNewCards": int(cfg.get("last_sync_new_cards") or 0),
+        "lastDurationMinutes": int(cfg.get("last_sync_minutes") or 0),
+        "lastSyncedDays": int(cfg.get("last_sync_days") or 0),
+        "pendingQueueCount": sync.get_pending_queue_count(),
     }
+
+
+def _apply_sync_success_to_config(message: str, data: Any) -> Dict[str, Any]:
+    now_str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
+    latest = load_config()
+    latest["last_sync_at"] = now_str
+    latest["last_sync_summary"] = message
+    stats = data.get("_stats") if isinstance(data, dict) else None
+    if isinstance(stats, dict):
+        latest["last_sync_cards"] = int(stats.get("reviews") or 0)
+        latest["last_sync_new_cards"] = int(stats.get("new_cards") or 0)
+        latest["last_sync_minutes"] = int(stats.get("duration_minutes") or 0)
+        latest["last_sync_days"] = int(stats.get("synced_days") or 0)
+    save_config(latest)
+    return latest
 
 
 def pair_from_web(
     sync_token: str,
     api_base_url: str = "",
     account_label: str = "",
+    user_id: str = "",
 ) -> Dict[str, Any]:
     """Simpan token pairing dari web (main thread) dan picu 1x sync di background."""
     token = str(sync_token or "").strip()
@@ -151,6 +188,7 @@ def pair_from_web(
 
     clean_api = str(api_base_url or "").strip().rstrip("/")
     clean_label = str(account_label or "").strip()[:80]
+    clean_uid = str(user_id or "").strip()[:64]
     done = threading.Event()
     result: Dict[str, Any] = {"ok": False, "error": "Timeout menyimpan konfigurasi."}
 
@@ -158,24 +196,32 @@ def pair_from_web(
         try:
             latest = load_config()
             latest["sync_token"] = token
+            if clean_uid:
+                latest["user_id"] = clean_uid
             if clean_api.startswith("https://"):
                 latest["api_url"] = clean_api
             if clean_label:
                 latest["account_label"] = clean_label
             save_config(latest)
+            sync.reset_backoff()
             result.clear()
             result.update(
                 {
                     "ok": True,
                     "paired": True,
                     "hasSyncToken": True,
+                    "accountLabel": str(latest.get("account_label") or "").strip() or None,
                     "lastSyncedAt": str(latest.get("last_sync_at") or "").strip() or None,
                     "lastSyncSummary": str(latest.get("last_sync_summary") or "").strip() or None,
+                    "lastReviewedCards": int(latest.get("last_sync_cards") or 0),
+                    "lastNewCards": int(latest.get("last_sync_new_cards") or 0),
+                    "lastDurationMinutes": int(latest.get("last_sync_minutes") or 0),
+                    "pendingQueueCount": sync.get_pending_queue_count(),
                 }
             )
             # Trigger immediate background sync after pairing
             if getattr(mw, "col", None):
-                run_sync(manual=False, force=True)
+                run_sync(manual=False, force=True, min_gap_sec=0.0)
         except Exception as exc:
             result.clear()
             result.update({"ok": False, "error": str(exc)})
@@ -222,22 +268,12 @@ def sync_now_from_web() -> Dict[str, Any]:
 
         cfg = load_config()
 
-        def _on_done(ok: bool, message: str, _data: Any) -> None:
+        def _on_done(ok: bool, message: str, data: Any) -> None:
             def _finish_main() -> None:
-                latest_at: str | None = None
-                latest_sum: str | None = None
                 if ok:
-                    now_str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
-                    latest = load_config()
-                    latest["last_sync_at"] = now_str
-                    latest["last_sync_summary"] = message
-                    save_config(latest)
-                    latest_at = now_str
-                    latest_sum = message
+                    latest = _apply_sync_success_to_config(message, data)
                 else:
-                    cur = load_config()
-                    latest_at = str(cur.get("last_sync_at") or "").strip() or None
-                    latest_sum = str(cur.get("last_sync_summary") or "").strip() or None
+                    latest = load_config()
                 result.clear()
                 result.update(
                     {
@@ -245,8 +281,12 @@ def sync_now_from_web() -> Dict[str, Any]:
                         "paired": True,
                         "hasSyncToken": True,
                         "message": message,
-                        "lastSyncedAt": latest_at,
-                        "lastSyncSummary": latest_sum,
+                        "lastSyncedAt": str(latest.get("last_sync_at") or "").strip() or None,
+                        "lastSyncSummary": str(latest.get("last_sync_summary") or "").strip() or None,
+                        "lastReviewedCards": int(latest.get("last_sync_cards") or 0),
+                        "lastNewCards": int(latest.get("last_sync_new_cards") or 0),
+                        "lastDurationMinutes": int(latest.get("last_sync_minutes") or 0),
+                        "pendingQueueCount": sync.get_pending_queue_count(),
                         **({} if ok else {"error": message}),
                     }
                 )
@@ -254,7 +294,7 @@ def sync_now_from_web() -> Dict[str, Any]:
 
             mw.taskman.run_on_main(_finish_main)
 
-        started = sync.trigger_sync(mw.col, cfg, manual=False, force=True, on_done=_on_done)
+        started = sync.trigger_sync(mw.col, cfg, manual=False, force=True, min_gap_sec=0.0, on_done=_on_done)
         if not started and not done.is_set():
             result.clear()
             result.update(
@@ -272,21 +312,17 @@ def sync_now_from_web() -> Dict[str, Any]:
     return result
 
 
-def run_sync(manual: bool, force: bool = False) -> None:
+def run_sync(manual: bool, force: bool = False, min_gap_sec: float = 0.0) -> None:
     if not getattr(mw, "col", None):
         if manual:
             tooltip("Buka profil Anki terlebih dahulu.")
         return
     cfg = load_config()
 
-    def _on_done(ok: bool, message: str, _data: Any) -> None:
+    def _on_done(ok: bool, message: str, data: Any) -> None:
         def _apply_main() -> None:
             if ok:
-                now_str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
-                latest = load_config()
-                latest["last_sync_at"] = now_str
-                latest["last_sync_summary"] = message
-                save_config(latest)
+                _apply_sync_success_to_config(message, data)
                 if manual:
                     tooltip(f"Philia Tracker: Sync berhasil ({message})")
             else:
@@ -295,7 +331,62 @@ def run_sync(manual: bool, force: bool = False) -> None:
 
         mw.taskman.run_on_main(_apply_main)
 
-    sync.trigger_sync(mw.col, cfg, manual=manual, on_done=_on_done, force=force)
+    sync.trigger_sync(
+        mw.col,
+        cfg,
+        manual=manual,
+        on_done=_on_done,
+        force=force,
+        min_gap_sec=min_gap_sec,
+    )
+
+
+def _on_bg_timer_tick() -> None:
+    if not getattr(mw, "col", None):
+        return
+    try:
+        # 1) Retry offline queue quietly with exponential backoff
+        if sync.should_retry_now():
+            run_sync(manual=False, force=True, min_gap_sec=25.0)
+            return
+        # 2) Periodic 5-minute sync while actively reviewing
+        if getattr(mw, "state", "") == "review":
+            run_sync(manual=False, force=False)
+    except Exception:
+        pass
+
+
+def start_background_timers() -> None:
+    global _bg_timer
+    if _bg_timer is not None:
+        if not _bg_timer.isActive():
+            _bg_timer.start(60_000)
+        return
+    timer = QTimer(mw)
+    timer.setInterval(60_000)
+    timer.timeout.connect(_on_bg_timer_tick)
+    timer.start()
+    _bg_timer = timer
+
+
+def stop_background_timers() -> None:
+    global _bg_timer
+    if _bg_timer is not None:
+        try:
+            _bg_timer.stop()
+            _bg_timer.deleteLater()
+        except Exception:
+            pass
+        _bg_timer = None
+
+
+def flush_sync_on_close() -> None:
+    if not getattr(mw, "col", None):
+        return
+    try:
+        sync.flush_on_close(mw.col, load_config(), timeout_sec=3.0)
+    except Exception:
+        pass
 
 
 def prompt_update_dialog(local_ver: str, remote_ver: str, manifest: Dict[str, Any]) -> None:

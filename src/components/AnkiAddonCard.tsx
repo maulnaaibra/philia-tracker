@@ -31,6 +31,14 @@ interface PairedDeviceRow {
   last_seen_at: string | null;
 }
 
+interface LatestAnkiLogRow {
+  title: string;
+  logged_date: string;
+  duration_minutes: number;
+  cards_mined: number;
+  notes: string | null;
+}
+
 interface AnkiAddonCardProps {
   compact?: boolean;
 }
@@ -56,6 +64,7 @@ export const AnkiAddonCard: React.FC<AnkiAddonCardProps> = ({
     viaExtension: false,
   });
   const [devices, setDevices] = useState<PairedDeviceRow[]>([]);
+  const [latestAnkiLog, setLatestAnkiLog] = useState<LatestAnkiLogRow | null>(null);
   const [loadingDevices, setLoadingDevices] = useState(false);
   const [pairing, setPairing] = useState(false);
   const [syncingNow, setSyncingNow] = useState(false);
@@ -71,17 +80,35 @@ export const AnkiAddonCard: React.FC<AnkiAddonCardProps> = ({
     setLoadingDevices(true);
     try {
       const { data: sessionData } = await supabase.auth.getSession();
-      if (!sessionData.session?.user) {
+      const userId = sessionData.session?.user?.id;
+      if (!userId) {
         setDevices([]);
+        setLatestAnkiLog(null);
         return;
       }
-      const { data, error } = await supabase
-        .from('tracker_devices')
-        .select('id, name, created_at, last_seen_at')
-        .ilike('name', '%anki%')
-        .order('created_at', { ascending: false });
-      if (!error && Array.isArray(data)) {
-        setDevices(data as PairedDeviceRow[]);
+      const [devRes, logRes] = await Promise.all([
+        supabase
+          .from('tracker_devices')
+          .select('id, name, created_at, last_seen_at')
+          .ilike('name', '%anki%')
+          .order('created_at', { ascending: false }),
+        supabase
+          .from('immersion_logs')
+          .select('title, logged_date, duration_minutes, cards_mined, notes')
+          .eq('user_id', userId)
+          .eq('category', 'study')
+          .ilike('title', 'anki%')
+          .order('logged_date', { ascending: false })
+          .order('created_at', { ascending: false })
+          .limit(1),
+      ]);
+      if (!devRes.error && Array.isArray(devRes.data)) {
+        setDevices(devRes.data as PairedDeviceRow[]);
+      }
+      if (!logRes.error && Array.isArray(logRes.data) && logRes.data[0]) {
+        setLatestAnkiLog(logRes.data[0] as LatestAnkiLogRow);
+      } else if (!logRes.error) {
+        setLatestAnkiLog(null);
       }
     } catch {
       // ignore fetch error
@@ -122,6 +149,7 @@ export const AnkiAddonCard: React.FC<AnkiAddonCardProps> = ({
         }
         const pairRes = await pairLocalAnkiAddon({
           syncToken: payload.token,
+          userId: user.id,
           apiBaseUrl: String(import.meta.env.VITE_SUPABASE_URL || '').trim() || undefined,
           accountLabel:
             String(user.user_metadata?.full_name || user.email || '').trim() ||
@@ -136,6 +164,13 @@ export const AnkiAddonCard: React.FC<AnkiAddonCardProps> = ({
           paired: true,
           lastSyncedAt: pairRes.lastSyncedAt ?? prev.lastSyncedAt,
           lastSyncSummary: pairRes.lastSyncSummary ?? prev.lastSyncSummary,
+          lastReviewedCards:
+            pairRes.lastReviewedCards ?? prev.lastReviewedCards ?? null,
+          lastNewCards: pairRes.lastNewCards ?? prev.lastNewCards ?? null,
+          lastDurationMinutes:
+            pairRes.lastDurationMinutes ?? prev.lastDurationMinutes ?? null,
+          pendingQueueCount:
+            pairRes.pendingQueueCount ?? prev.pendingQueueCount ?? 0,
         }));
         toast.success(
           silentIfGuest ? 'Anki terhubung otomatis' : 'Berhasil terhubung ke Anki'
@@ -176,29 +211,37 @@ export const AnkiAddonCard: React.FC<AnkiAddonCardProps> = ({
   const isChecking = rpcState?.status === 'checking';
   const isDetected = addonStatus.detected || rpcState?.status === 'ready';
   const isPaired = addonStatus.paired;
-
-  const activeBroadcastText =
-    rpcState?.activeLabel && rpcState.activeLabel !== 'Idle'
-      ? `Aktif: ${rpcState.activeLabel}`
-      : isDetected
-        ? 'Idle'
-        : 'Nonaktif';
+  const pendingCount = addonStatus.pendingQueueCount ?? 0;
 
   const badgeText =
     isDetected && isPaired
-      ? activeBroadcastText
+      ? 'Terhubung otomatis'
       : isDetected
-        ? `${activeBroadcastText} · Belum terhubung`
-        : 'Nonaktif';
+        ? 'Belum terhubung'
+        : devices.length > 0
+          ? 'Belum terdeteksi lokal'
+          : 'Belum terhubung';
 
   const statusTitle =
     rpcState?.status === 'discord_not_running'
-      ? 'Discord belum terbuka'
+      ? 'Add-on aktif, Discord belum terbuka'
       : rpcState?.status === 'blocked'
         ? 'Akses jaringan lokal diblokir browser'
         : rpcState?.status === 'error'
           ? 'Gagal terhubung ke Discord'
           : badgeText;
+
+  const lastSyncDisplay =
+    addonStatus.lastSyncedAt ||
+    (devices[0]?.last_seen_at
+      ? new Date(devices[0].last_seen_at).toLocaleString('id-ID')
+      : null);
+
+  const lastSessionDisplay =
+    addonStatus.lastSyncSummary ||
+    (latestAnkiLog
+      ? `${latestAnkiLog.title} · ${latestAnkiLog.duration_minutes} mnt · ${latestAnkiLog.cards_mined} kartu baru (${latestAnkiLog.logged_date})`
+      : null);
 
   const handleProbe = async () => {
     const addon = await refreshAddonAndDiscord(true);
@@ -225,6 +268,13 @@ export const AnkiAddonCard: React.FC<AnkiAddonCardProps> = ({
         ...prev,
         lastSyncedAt: res.lastSyncedAt ?? prev.lastSyncedAt,
         lastSyncSummary: res.lastSyncSummary ?? prev.lastSyncSummary,
+        lastReviewedCards:
+          res.lastReviewedCards ?? prev.lastReviewedCards ?? null,
+        lastNewCards: res.lastNewCards ?? prev.lastNewCards ?? null,
+        lastDurationMinutes:
+          res.lastDurationMinutes ?? prev.lastDurationMinutes ?? null,
+        pendingQueueCount:
+          res.pendingQueueCount ?? prev.pendingQueueCount ?? 0,
       }));
       toast.success(
         res.message ? `Sinkron berhasil: ${res.message}` : 'Sinkronisasi Anki berhasil'
@@ -478,31 +528,67 @@ export const AnkiAddonCard: React.FC<AnkiAddonCardProps> = ({
 
       {/* Smart 3-State Action Area */}
       {!isDetected ? (
-        <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-          <a
-            href={addonDownloadHref}
-            download="philia-tracker.ankiaddon"
-            className="db-btn-primary justify-center"
-          >
-            <Download className="w-3.5 h-3.5" strokeWidth={1.5} />
-            <span>Unduh Add-on Anki</span>
-          </a>
-        </div>
-      ) : !isPaired ? (
-        <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+        <div className="space-y-2.5">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+            <a
+              href={addonDownloadHref}
+              download="philia-tracker.ankiaddon"
+              className="db-btn-primary justify-center"
+            >
+              <Download className="w-3.5 h-3.5" strokeWidth={1.5} />
+              <span>Unduh Add-on Anki</span>
+            </a>
+            <button
+              type="button"
+              disabled={pairing}
+              onClick={() => void performAutoOrOneClickPair(false)}
+              className="db-btn-secondary justify-center"
+            >
+              <Link2 className="w-3.5 h-3.5" strokeWidth={1.5} />
+              <span>Hubungkan Anki Otomatis</span>
+            </button>
+          </div>
+          {(lastSyncDisplay || lastSessionDisplay) && (
+            <p className="text-xs db-faint leading-relaxed">
+              {lastSyncDisplay ? `Terakhir sync: ${lastSyncDisplay}` : ''}
+              {lastSyncDisplay && lastSessionDisplay ? ' · ' : ''}
+              {lastSessionDisplay || ''}
+            </p>
+          )}
           <button
             type="button"
-            disabled={pairing}
-            onClick={() => void performAutoOrOneClickPair(false)}
-            className="db-btn-primary justify-center"
+            onClick={() => setShowManualToken((v) => !v)}
+            className="text-xs underline underline-offset-2 transition hover:opacity-80 cursor-pointer"
+            style={{ color: 'var(--db-ink-muted)' }}
           >
-            {pairing ? (
-              <RefreshCw className="w-3.5 h-3.5 animate-spin" strokeWidth={1.5} />
-            ) : (
-              <Link2 className="w-3.5 h-3.5" strokeWidth={1.5} />
-            )}
-            <span>{pairing ? 'Menghubungkan…' : 'Hubungkan ke Anki'}</span>
+            Atur token manual
           </button>
+        </div>
+      ) : !isPaired ? (
+        <div className="space-y-2">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+            <button
+              type="button"
+              disabled={pairing}
+              onClick={() => void performAutoOrOneClickPair(false)}
+              className="db-btn-primary justify-center"
+            >
+              {pairing ? (
+                <RefreshCw className="w-3.5 h-3.5 animate-spin" strokeWidth={1.5} />
+              ) : (
+                <Link2 className="w-3.5 h-3.5" strokeWidth={1.5} />
+              )}
+              <span>{pairing ? 'Menghubungkan…' : 'Hubungkan Anki Otomatis'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowManualToken((v) => !v)}
+              className="text-xs underline underline-offset-2 transition hover:opacity-80 cursor-pointer"
+              style={{ color: 'var(--db-ink-muted)' }}
+            >
+              Atur token manual
+            </button>
+          </div>
         </div>
       ) : (
         <div className="space-y-2.5">
@@ -517,14 +603,26 @@ export const AnkiAddonCard: React.FC<AnkiAddonCardProps> = ({
                 className={`w-3.5 h-3.5 ${syncingNow ? 'animate-spin' : ''}`}
                 strokeWidth={1.5}
               />
-              <span>{syncingNow ? 'Menyinkronkan…' : 'Sinkronkan sekarang'}</span>
+              <span>{syncingNow ? 'Menyinkronkan…' : 'Sinkronkan Sekarang'}</span>
             </button>
-            {addonStatus.lastSyncedAt && (
+            {lastSyncDisplay && (
               <span className="text-xs db-faint">
-                Terakhir sync: {addonStatus.lastSyncedAt}
+                Terakhir sync: {lastSyncDisplay}
               </span>
             )}
           </div>
+
+          {lastSessionDisplay && (
+            <p className="text-xs db-muted leading-relaxed">
+              {lastSessionDisplay}
+            </p>
+          )}
+
+          {pendingCount > 0 && (
+            <p className="text-xs" style={{ color: 'var(--db-accent)' }}>
+              {pendingCount} hari menunggu retry otomatis saat koneksi kembali.
+            </p>
+          )}
 
           <div className="flex flex-wrap items-center gap-3 text-xs db-faint">
             <a
@@ -533,7 +631,7 @@ export const AnkiAddonCard: React.FC<AnkiAddonCardProps> = ({
               className="underline underline-offset-2 transition hover:opacity-80"
               style={{ color: 'var(--db-ink-muted)' }}
             >
-              Unduh ulang add-on
+              Unduh add-on terbaru
             </a>
             <button
               type="button"

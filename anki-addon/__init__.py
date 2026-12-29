@@ -1,14 +1,15 @@
 """Philia Tracker Official Anki Add-on (All-in-One).
 
 Menyinkronkan statistik review harian, kartu baru, durasi belajar, dan streak
-Anki ke Self-Hosted Supabase Philia Tracker menggunakan Personal Sync Token,
-menjalankan bridge Discord Rich Presence dual-app (Philia Reader <-> Philia Tracker),
-serta menyediakan Auto-Update SHA-256 langsung dari dalam Anki.
+Anki ke Self-Hosted Supabase Philia Tracker menggunakan pairing otomatis 1-klik,
+mendukung riwayat AnkiDroid/AnkiWeb (sync_did_finish), antrean offline retry,
+bridge Discord Rich Presence dual-app (review-only untuk Anki), serta Auto-Update SHA-256.
 """
 
 from __future__ import annotations
 
 from aqt import gui_hooks, mw
+from aqt.qt import QTimer
 
 from . import discord_rpc, ui
 
@@ -16,11 +17,17 @@ from . import discord_rpc, ui
 def _on_profile_did_open() -> None:
     ui.install_menu()
     ui.apply_discord_rpc_setting()
+    ui.start_background_timers()
+    # Verifikasi & sync diam-diam setelah Anki selesai membuka UI utama
+    QTimer.singleShot(2500, lambda: ui.run_sync(manual=False, force=True, min_gap_sec=5.0))
     ui.check_for_updates(manual=False)
 
 
 def _on_profile_will_close() -> None:
+    ui.stop_background_timers()
+    discord_rpc.clear_anki_activity()
     discord_rpc.stop()
+    ui.flush_sync_on_close()
 
 
 def _current_deck_name() -> str:
@@ -40,7 +47,7 @@ def _on_state_did_change(new_state: str, old_state: str) -> None:
         # Never hold Discord RPC / Voice Channel while browsing decks or idle
         discord_rpc.clear_anki_activity()
     if old_state == "review" and new_state != "review":
-        ui.run_sync(manual=False)
+        ui.run_sync(manual=False, force=True, min_gap_sec=8.0)
 
 
 def _on_reviewer_did_show_question(_card) -> None:
@@ -49,11 +56,13 @@ def _on_reviewer_did_show_question(_card) -> None:
 
 def _on_reviewer_did_answer_card(_reviewer, _card, _ease) -> None:
     discord_rpc.report_anki_review(_current_deck_name())
-    ui.run_sync(manual=False)
+    # Periodik (default tiap 5 menit selama aktif review)
+    ui.run_sync(manual=False, force=False)
 
 
 def _on_sync_did_finish() -> None:
-    ui.run_sync(manual=False)
+    # Tangkap review dari AnkiDroid / iOS setelah sinkron AnkiWeb selesai
+    ui.run_sync(manual=False, force=True, min_gap_sec=5.0)
 
 
 def _register() -> None:
