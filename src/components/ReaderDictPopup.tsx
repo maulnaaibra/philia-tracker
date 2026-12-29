@@ -144,6 +144,8 @@ interface ReaderDictPopupProps {
   ankiConfig?: AnkiMiningConfig;
   onOpenAnkiSettings?: () => void;
   viewportBounds?: { width: number; height: number };
+  portalTarget?: HTMLElement | null;
+  containerAnchored?: boolean;
 }
 
 const STATUS_ACTIONS: Array<{
@@ -661,6 +663,8 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
   ankiConfig,
   onOpenAnkiSettings,
   viewportBounds,
+  portalTarget,
+  containerAnchored = false,
 }) => {
   const instanceId = useId();
   const [isActiveSingleton, setIsActiveSingleton] = useState(true);
@@ -1421,7 +1425,7 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
   };
 
   if (!isActiveSingleton) return null;
-  const portalHost = getSingletonPopupHost();
+  const portalHost = portalTarget ?? getSingletonPopupHost();
   if (!portalHost) return null;
 
   const bgAlpha = Math.max(0.55, Math.min(1, popupPrefs.opacityPercent / 100));
@@ -1453,29 +1457,39 @@ export const ReaderDictPopup: React.FC<ReaderDictPopupProps> = ({
       data-has-watermark={hasWatermark ? 'true' : undefined}
       onClick={(e) => e.stopPropagation()}
       onWheel={(e) => e.stopPropagation()}
-      style={
-        {
-          top,
-          left,
-          width: finalWidth,
-          maxHeight: finalMaxHeight,
-          // Skala kotak mengatur padding/dimensi; ukuran teks murni dari textScalePercent & wordScalePercent.
-          '--pd-fs': popupPrefs.textScalePercent / 100,
-          '--pd-scale': paddingScale,
-          '--pd-word-scale': popupPrefs.wordScalePercent / 100,
-          '--pd-romaji-scale': romajiScale,
-          '--pd-font': resolvedFontCss,
-          '--pd-bg-alpha': bgAlpha,
-          ...(tone === 'dark'
-            ? {
-                '--pd-bg': 'var(--app-bg-base, #181a1f)',
-                '--pd-bg-rgb': 'var(--app-card-rgb, 24, 26, 31)',
-                '--pd-bg-elev-rgb': 'var(--app-inner-rgb, 33, 36, 42)',
-              }
-            : {}),
-        } as React.CSSProperties
-      }
-      className="philia-dict-popup fixed z-[260] flex flex-col overflow-hidden rounded-2xl"
+      style={{
+        ...(containerAnchored
+          ? {
+              top: 12,
+              left: '50%',
+              transform: 'translateX(-50%)',
+              width: 'min(440px, calc(100% - 32px))',
+              maxHeight: 'calc(100% - 130px)',
+            }
+          : {
+              top,
+              left,
+              width: finalWidth,
+              maxHeight: finalMaxHeight,
+            }),
+        // Skala kotak mengatur padding/dimensi; ukuran teks murni dari textScalePercent & wordScalePercent.
+        ['--pd-fs' as string]: popupPrefs.textScalePercent / 100,
+        ['--pd-scale' as string]: paddingScale,
+        ['--pd-word-scale' as string]: popupPrefs.wordScalePercent / 100,
+        ['--pd-romaji-scale' as string]: romajiScale,
+        ['--pd-font' as string]: resolvedFontCss,
+        ['--pd-bg-alpha' as string]: bgAlpha,
+        ...(tone === 'dark'
+          ? {
+              ['--pd-bg' as string]: 'var(--app-bg-base, #181a1f)',
+              ['--pd-bg-rgb' as string]: 'var(--app-card-rgb, 24, 26, 31)',
+              ['--pd-bg-elev-rgb' as string]: 'var(--app-inner-rgb, 33, 36, 42)',
+            }
+          : {}),
+      }}
+      className={`philia-dict-popup ${
+        containerAnchored ? 'absolute z-[60]' : 'fixed z-[260]'
+      } flex flex-col overflow-hidden rounded-2xl`}
     >
       {(() => {
         const safeCss = sanitizeCustomCss(popupPrefs.customCss);

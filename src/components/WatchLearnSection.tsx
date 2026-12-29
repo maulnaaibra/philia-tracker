@@ -5707,6 +5707,10 @@ export const WatchLearnSection: React.FC = () => {
     };
   }, [browseMode, activeVideo?.videoId, localVideoUrl, scrollResetNonce, scrollWatchPageToTop]);
 
+  const fullscreenPortalTarget = isAnyFullscreen
+    ? playerStageRef.current || portalContainer || (typeof document !== 'undefined' ? document.body : null)
+    : portalContainer || (typeof document !== 'undefined' ? document.body : null);
+
   return (
     <div ref={watchRootRef} data-philia-watch-root="true" className="space-y-4">
       {/* Clean Flat Studio Top Bar */}
@@ -6454,6 +6458,20 @@ export const WatchLearnSection: React.FC = () => {
             onTouchStart={() => {
               if (isAnyFullscreen) bumpFsControls();
             }}
+            onClick={() => {
+              if (!isAnyFullscreen || activeLookup || subTypoOpen || fsSettingsOpen || maskEditing) {
+                return;
+              }
+              if (isPlaying) {
+                if (fsControlsVisible) {
+                  setFsControlsVisible(false);
+                } else {
+                  bumpFsControls();
+                }
+              } else {
+                bumpFsControls();
+              }
+            }}
             style={
               isRotatedLandscapeActive
                 ? {
@@ -6549,8 +6567,12 @@ export const WatchLearnSection: React.FC = () => {
                   className="absolute inset-0 z-0 w-full h-full [&>div]:w-full [&>div]:h-full [&>div>iframe]:w-full [&>div>iframe]:h-full [&>div>iframe]:border-0"
                 />
 
-                {/* In-app Pause (after 5s) / Ended (instant) overlay — click empty area to close */}
+                {/* In-app Pause (after 5s) / Ended (instant) overlay — hidden during lookup, popovers, or fullscreen */}
                 {!dismissedPauseOverlay &&
+                  !activeLookup &&
+                  !subTypoOpen &&
+                  !fsSettingsOpen &&
+                  !isAnyFullscreen &&
                   (ytPlayerState === 0 || (ytPlayerState === 2 && pauseDelayElapsed)) && (() => {
                   const activeId = activeVideo.videoId;
                   const seen = new Set<string>([activeId]);
@@ -6903,12 +6925,12 @@ export const WatchLearnSection: React.FC = () => {
                     : translationFontSizePx;
                 const overlayBottom =
                   isAnyFullscreen && isMobileViewport
-                    ? `calc(${Math.max(56, prefs.subtitleBottomOffsetPx)}px + ${
-                        isRotatedLandscapeActive ? '0px' : 'env(safe-area-inset-bottom, 0px)'
-                      })`
+                    ? isRotatedLandscapeActive
+                      ? `${Math.max(58, prefs.subtitleBottomOffsetPx)}px`
+                      : `calc(${Math.max(58, prefs.subtitleBottomOffsetPx)}px + env(safe-area-inset-bottom, 0px))`
                     : `${
                         isAnyFullscreen
-                          ? prefs.subtitleBottomOffsetPx
+                          ? Math.max(58, prefs.subtitleBottomOffsetPx)
                           : Math.max(24, prefs.subtitleBottomOffsetPx - 20)
                       }px`;
 
@@ -6918,8 +6940,16 @@ export const WatchLearnSection: React.FC = () => {
                     bottom: overlayBottom,
                     maxHeight: isAnyFullscreen && isMobileViewport ? '30%' : undefined,
                     overflow: isAnyFullscreen && isMobileViewport ? 'hidden' : undefined,
+                    ...(isRotatedLandscapeActive
+                      ? {
+                          paddingLeft: 'calc(max(env(safe-area-inset-top, 0px), 44px) + 8px)',
+                          paddingRight: 'calc(max(env(safe-area-inset-bottom, 0px), 24px) + 8px)',
+                          paddingTop: 10,
+                          paddingBottom: 10,
+                        }
+                      : {}),
                   }}
-                  className="pointer-events-none absolute inset-x-0 z-20 flex flex-col items-center px-3 sm:px-6 transition-[bottom] duration-150"
+                  className="pointer-events-none absolute inset-x-0 z-[25] flex flex-col items-center px-3 sm:px-6 transition-[bottom] duration-150"
                 >
                   <div className="pointer-events-auto max-w-[92%] w-full flex justify-center">
                     <div
@@ -6986,10 +7016,10 @@ export const WatchLearnSection: React.FC = () => {
               <div
                 style={{
                   top: isRotatedLandscapeActive
-                    ? '12px'
+                    ? '10px'
                     : 'max(14px, env(safe-area-inset-top))',
                   right: isRotatedLandscapeActive
-                    ? 'max(14px, env(safe-area-inset-bottom))'
+                    ? 'calc(max(env(safe-area-inset-bottom, 0px), 24px) + 8px)'
                     : 'max(14px, env(safe-area-inset-right))',
                 }}
                 className={`absolute z-40 flex items-center gap-2 transition-opacity duration-200 ${
@@ -7099,13 +7129,15 @@ export const WatchLearnSection: React.FC = () => {
                 style={{
                   bottom: isRotatedLandscapeActive
                     ? '10px'
-                    : 'max(12px, env(safe-area-inset-bottom))',
-                  maxWidth: 'calc(100% - 24px)',
+                    : 'max(10px, env(safe-area-inset-bottom))',
+                  maxWidth: isRotatedLandscapeActive
+                    ? 'calc(100% - 120px)'
+                    : 'calc(100% - 24px)',
                   backgroundColor: 'var(--bg-surface, #1e1f20)',
                   borderColor: 'var(--border-subtle, #333537)',
                   color: 'var(--text-primary, #e3e3e3)',
                 }}
-                className={`absolute left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 shadow-2xl transition-opacity duration-200 overflow-x-auto ${
+                className={`absolute left-1/2 -translate-x-1/2 z-40 flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 shadow-2xl transition-opacity duration-200 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
                   fsControlsVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'
                 }`}
               >
@@ -7244,15 +7276,6 @@ export const WatchLearnSection: React.FC = () => {
                   className="p-1.5 rounded-lg cursor-pointer shrink-0 hover:bg-[var(--bg-elevated,#282a2c)]"
                 >
                   <Settings className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void togglePhiliaFullscreen()}
-                  className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated,#282a2c)] cursor-pointer shrink-0"
-                  title="Keluar Fullscreen"
-                  aria-label="Keluar Fullscreen"
-                >
-                  <Minimize2 className="w-4 h-4" />
                 </button>
               </div>
             )}
@@ -9365,10 +9388,15 @@ export const WatchLearnSection: React.FC = () => {
 
       {/* Existing Yomitan Dictionary Popup rendered via Portal above navbar / inside Fullscreen */}
       {activeLookup &&
+        fullscreenPortalTarget &&
         createPortal(
           <>
             <div
-              className="fixed inset-0 z-[255] bg-transparent"
+              className={
+                isAnyFullscreen
+                  ? 'absolute inset-0 z-[55] bg-transparent'
+                  : 'fixed inset-0 z-[255] bg-transparent'
+              }
               aria-hidden="true"
               onClick={closeActiveLookup}
             />
@@ -9416,6 +9444,8 @@ export const WatchLearnSection: React.FC = () => {
                 setDictSettingsOpen(true);
               }}
               onClose={closeActiveLookup}
+              portalTarget={isAnyFullscreen ? fullscreenPortalTarget : undefined}
+              containerAnchored={isPseudoFullscreen}
               viewportBounds={
                 isRotatedLandscapeActive
                   ? { width: viewportDims.h, height: viewportDims.w }
@@ -9423,11 +9453,12 @@ export const WatchLearnSection: React.FC = () => {
               }
             />
           </>,
-          portalContainer || document.body
+          fullscreenPortalTarget
         )}
 
       {/* Compact Subtitle Typography Popover (Aa) */}
       {subTypoOpen &&
+        fullscreenPortalTarget &&
         createPortal(
           <div
             ref={subTypoPopoverRef}
@@ -9438,14 +9469,18 @@ export const WatchLearnSection: React.FC = () => {
             onClick={(e) => e.stopPropagation()}
             style={{
               top: isAnyFullscreen ? 'auto' : subTypoPos.top,
-              bottom: isAnyFullscreen ? 68 : 'auto',
+              bottom: isAnyFullscreen ? 62 : 'auto',
               left: isAnyFullscreen ? '50%' : subTypoPos.left,
               transform: isAnyFullscreen ? 'translateX(-50%)' : undefined,
+              maxWidth: isAnyFullscreen ? 'calc(100% - 32px)' : undefined,
+              maxHeight: isAnyFullscreen ? 'calc(100% - 96px)' : undefined,
               backgroundColor: 'var(--bg-surface, var(--db-surface, #1e1f20))',
               borderColor: 'var(--border-subtle, var(--db-border, #333537))',
               color: 'var(--text-primary, var(--db-ink, #e3e3e3))',
             }}
-            className="fixed z-[10050] w-[256px] max-w-[calc(100vw-24px)] max-h-[min(260px,45vh)] overflow-y-auto scrollbar-thin rounded-xl border shadow-xl p-3 space-y-2.5 animate-scale-in"
+            className={`${
+              isAnyFullscreen ? 'absolute z-[65]' : 'fixed z-[10050]'
+            } w-[256px] max-w-[calc(100vw-24px)] max-h-[min(260px,45vh)] overflow-y-auto scrollbar-thin rounded-xl border shadow-xl p-3 space-y-2.5 animate-scale-in`}
           >
             <div className="flex items-center justify-between gap-2">
               <span className="text-[12.5px] font-semibold">Tipografi</span>
@@ -9589,12 +9624,13 @@ export const WatchLearnSection: React.FC = () => {
               />
             </div>
           </div>,
-          portalContainer || document.body
+          fullscreenPortalTarget
         )}
 
       {/* Compact Fullscreen Settings Popover (⚙) */}
       {fsSettingsOpen &&
         isAnyFullscreen &&
+        fullscreenPortalTarget &&
         createPortal(
           <div
             ref={fsSettingsPopoverRef}
@@ -9604,14 +9640,16 @@ export const WatchLearnSection: React.FC = () => {
             data-fs-settings-popover="true"
             onClick={(e) => e.stopPropagation()}
             style={{
-              bottom: 68,
+              bottom: 62,
               left: '50%',
               transform: 'translateX(-50%)',
+              maxWidth: 'calc(100% - 32px)',
+              maxHeight: 'calc(100% - 96px)',
               backgroundColor: 'var(--bg-surface, var(--db-surface, #1e1f20))',
               borderColor: 'var(--border-subtle, var(--db-border, #333537))',
               color: 'var(--text-primary, var(--db-ink, #e3e3e3))',
             }}
-            className="fixed z-[10050] w-[260px] max-w-[calc(100vw-24px)] max-h-[min(360px,62vh)] overflow-y-auto scrollbar-thin rounded-xl border shadow-2xl p-3 space-y-2.5 animate-scale-in"
+            className="absolute z-[65] w-[260px] overflow-y-auto scrollbar-thin rounded-xl border shadow-2xl p-3 space-y-2.5 animate-scale-in"
           >
             <div className="flex items-center justify-between gap-2">
               <span className="text-[12.5px] font-semibold">Pengaturan</span>
@@ -9783,7 +9821,7 @@ export const WatchLearnSection: React.FC = () => {
               </div>
             </div>
           </div>,
-          portalContainer || document.body
+          fullscreenPortalTarget
         )}
     </div>
   );
