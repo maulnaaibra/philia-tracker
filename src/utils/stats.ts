@@ -1,4 +1,8 @@
 import {
+  extractSourceUrlFromNotes,
+  extractThumbUrlFromNotes,
+} from '../lib/mediaLogos';
+import {
   getCategoryMeta,
   type AchievementItem,
   type CustomGoal,
@@ -555,6 +559,23 @@ export interface RecentMediaCard {
   totalCards: number;
   sessions: number;
   lastDate: string;
+  source?: string | null;
+}
+
+/**
+ * Extracts only public-safe media tags ([thumb:...] and [url:...]/YouTube/Spotify URL)
+ * from a session's notes string without exposing freeform private notes.
+ */
+export function extractSafeMediaSourceFromNotes(
+  notes?: string | null
+): string | null {
+  if (!notes) return null;
+  const thumb = extractThumbUrlFromNotes(notes);
+  const url = extractSourceUrlFromNotes(notes);
+  const parts: string[] = [];
+  if (thumb && /^https?:\/\//i.test(thumb)) parts.push(`[thumb:${thumb}]`);
+  if (url && /^https?:\/\//i.test(url)) parts.push(`[url:${url}]`);
+  return parts.length > 0 ? parts.join(' ') : null;
 }
 
 export const getRecentMediaCards = (
@@ -573,12 +594,20 @@ export const getRecentMediaCards = (
   for (const log of sorted) {
     const key = log.title.trim().toLowerCase();
     if (!key) continue;
+    const safeSrc = extractSafeMediaSourceFromNotes(log.notes);
 
     const existing = map.get(key);
     if (existing) {
       existing.totalMinutes += log.duration_minutes;
       existing.totalCards += log.cards_mined;
       existing.sessions += 1;
+      if (
+        safeSrc &&
+        (!existing.source ||
+          (!existing.source.includes('[thumb:') && safeSrc.includes('[thumb:')))
+      ) {
+        existing.source = safeSrc;
+      }
     } else {
       map.set(key, {
         title: log.title,
@@ -587,6 +616,7 @@ export const getRecentMediaCards = (
         totalCards: log.cards_mined,
         sessions: 1,
         lastDate: log.logged_date,
+        source: safeSrc,
       });
     }
   }

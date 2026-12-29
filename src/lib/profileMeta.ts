@@ -29,6 +29,7 @@ import {
   computeAchievements,
   getImmersionStage,
   getLocalDateString,
+  extractSafeMediaSourceFromNotes,
   getReadingListeningBalance,
   getRecentMediaCards,
   type JlptLevelSetting,
@@ -360,6 +361,7 @@ export interface PublicProfileSnapshot {
     totalMinutes: number;
     sessions: number;
     totalCards: number;
+    source?: string | null;
   }>;
   recentLogs: Array<{
     id: string;
@@ -1390,7 +1392,7 @@ export function buildPublicProfileSnapshot(
       duration_minutes: l.duration_minutes,
       cards_mined: l.cards_mined,
       logged_date: l.logged_date,
-      notes: null,
+      notes: extractSafeMediaSourceFromNotes(l.notes),
     })),
     unlockedBadges: achievements,
   };

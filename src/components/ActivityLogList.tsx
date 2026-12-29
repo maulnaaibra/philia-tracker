@@ -261,7 +261,13 @@ export const ActivityLogList: React.FC<ActivityLogListProps> = ({
                 title={log.title}
                 category={log.category}
                 source={log.notes ?? ''}
-                className="w-9 h-12 rounded-[6px] shrink-0"
+                className={
+                  log.category === 'video'
+                    ? 'w-16 h-10 rounded-[6px] shrink-0'
+                    : log.category === 'study'
+                      ? 'w-10 h-10 rounded-[6px] shrink-0'
+                      : 'w-9 h-12 rounded-[6px] shrink-0'
+                }
               />
             )}
 

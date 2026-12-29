@@ -97,6 +97,8 @@ import {
   buildPhiliaReaderAutoNotes,
   composeLogNotesWithMeta,
   extractCharsFromNotes,
+  extractSourceUrlFromNotes,
+  extractThumbUrlFromNotes,
   parseLogSourceAndMeta,
 } from '../lib/mediaLogos';
 import {
@@ -1193,15 +1195,6 @@ export const DashboardPage: React.FC = () => {
         const wordsRead = Math.max(0, Math.round(Number(item.words || 0)));
         const pagesRead = Math.max(0, Math.round(Number(item.pages || 0)));
 
-        const notes = composeLogNotesWithMeta('Auto-tracked ekstensi browser', {
-          appId: item.appId || 'browser',
-          siteId: item.siteId || undefined,
-          wordsRead: wordsRead > 0 ? wordsRead : undefined,
-          pagesRead: pagesRead > 0 ? pagesRead : undefined,
-          thumbUrl: item.thumbnailUrl || undefined,
-          sourceUrl: item.url || undefined,
-        });
-
         const existingAutoLog = logsRef.current.find(
           (l) =>
             l.logged_date === item.logged_date &&
@@ -1209,6 +1202,18 @@ export const DashboardPage: React.FC = () => {
             l.title === item.title &&
             (l.notes ?? '').startsWith('Auto-tracked')
         );
+
+        const prevThumb = extractThumbUrlFromNotes(existingAutoLog?.notes);
+        const prevUrl = extractSourceUrlFromNotes(existingAutoLog?.notes);
+
+        const notes = composeLogNotesWithMeta('Auto-tracked ekstensi browser', {
+          appId: item.appId || 'browser',
+          siteId: item.siteId || undefined,
+          wordsRead: wordsRead > 0 ? wordsRead : undefined,
+          pagesRead: pagesRead > 0 ? pagesRead : undefined,
+          thumbUrl: item.thumbnailUrl || prevThumb || undefined,
+          sourceUrl: item.url || prevUrl || undefined,
+        });
 
         if (existingAutoLog) {
           const nextDuration = Math.min(

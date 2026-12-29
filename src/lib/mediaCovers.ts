@@ -8,7 +8,11 @@ import {
 } from './catalogLoader';
 import { listStoredNovelBooks } from './epubReaderStore';
 import { LIBRARY_DATA_CHANGED_EVENT } from './mediaCinematicDetails';
-import { loadWatchHistory } from './youtubeTranscript';
+import {
+  CURATED_VIDEOS_BY_LANG,
+  loadWatchHistory,
+  searchYouTubeViaCompanion,
+} from './youtubeTranscript';
 import { type ImmersionCategory } from '../types';
 import {
   detectMediaLogo,
@@ -384,7 +388,7 @@ function normalizeReaderCoverKey(title: string): string {
   return (title || '')
     .normalize('NFKC')
     .toLowerCase()
-    .replace(/\.(?:mp4|mkv|webm|avi|mov|m4v)$/i, '')
+    .replace(/\.(?:mp4|mkv|webm|avi|mov|m4v|epub)$/i, '')
     .replace(/[\s\p{P}\p{S}]+/gu, '');
 }
 
@@ -478,6 +482,120 @@ function findWatchHistoryThumbnail(title: string): string | null {
   return null;
 }
 
+let curatedYtItemsCache: Array<{ norm: string; thumb: string }> | null = null;
+
+function findCuratedYouTubeThumbnail(title: string): string | null {
+  if (!title) return null;
+  if (!curatedYtItemsCache) {
+    const all = [...CURATED_VIDEOS_BY_LANG.ja, ...CURATED_VIDEOS_BY_LANG.en];
+    curatedYtItemsCache = all
+      .filter((v) => v?.videoId && YOUTUBE_VIDEO_ID_RE.test(v.videoId) && v.title)
+      .map((v) => ({
+        norm: normalizeReaderCoverKey(v.title),
+        thumb: `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`,
+      }))
+      .filter((x) => x.norm.length > 0);
+  }
+  const key = normalizeReaderCoverKey(title);
+  if (!key) return null;
+  const exact = curatedYtItemsCache.find((x) => x.norm === key);
+  if (exact) return exact.thumb;
+  if (key.length >= 6) {
+    const partial = curatedYtItemsCache.find(
+      (x) =>
+        x.norm.length >= 6 &&
+        (x.norm.startsWith(key) || key.startsWith(x.norm))
+    );
+    if (partial) return partial.thumb;
+  }
+  return null;
+}
+
+function cleanYouTubeLookupTitle(raw: string): string {
+  return String(raw || '')
+    .replace(/\[[^\]]*\]/g, ' ')
+    .replace(/\s*[-–—|]\s*youtube\s*$/i, '')
+    .replace(/\s*(?:…|\.{2,})\s*$/u, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
+async function resolveYouTubeVideoThumbnail(title: string): Promise<string | null> {
+  if (isGenericPlatformOnlyTitle(title) || looksLikeLiveTvTitle(title)) return null;
+  if (/\.(?:mp4|mkv|webm|avi|mov|m4v|epub)$/i.test(title.trim())) return null;
+
+  const cleanQuery = cleanYouTubeLookupTitle(title);
+  const normQuery = normalizeReaderCoverKey(cleanQuery);
+  if (cleanQuery.length < 4 || normQuery.length < 4) return null;
+
+  const cacheKey = `yt:${normQuery}`;
+  const cache = readCoverCache();
+  if (cacheKey in cache) return cache[cacheKey] || null;
+  const existing = inflightRequests.get(cacheKey);
+  if (existing) return existing;
+
+  const isJapanese = /[\u3040-\u30ff\u4e00-\u9faf]/.test(cleanQuery);
+  const reqPromise = (async () => {
+    try {
+      const results = await searchYouTubeViaCompanion(
+        cleanQuery,
+        isJapanese ? 'ja' : 'en'
+      );
+      const validResults = results.filter(
+        (r) => r?.videoId && YOUTUBE_VIDEO_ID_RE.test(r.videoId)
+      );
+      if (validResults.length === 0) {
+        const next = readCoverCache();
+        next[cacheKey] = '';
+        writeCoverCache(next);
+        return null;
+      }
+
+      const queryTokens = tokenizeTitle(cleanQuery);
+      let best = validResults.find((r) => {
+        const normCand = normalizeReaderCoverKey(r.title || '');
+        if (!normCand) return false;
+        if (normCand === normQuery) return true;
+        if (
+          normQuery.length >= 6 &&
+          normCand.length >= 6 &&
+          (normCand.startsWith(normQuery) || normQuery.startsWith(normCand))
+        ) {
+          return true;
+        }
+        if (queryTokens.length >= 2) {
+          const candTokens = new Set(tokenizeTitle(r.title || ''));
+          let hits = 0;
+          for (const tok of queryTokens) {
+            if (candTokens.has(tok)) hits += 1;
+          }
+          if (hits >= Math.ceil(queryTokens.length * 0.5)) return true;
+        }
+        return false;
+      });
+
+      if (!best && (isJapanese || cleanQuery.length >= 8)) {
+        best = validResults[0];
+      }
+
+      const thumbUrl = best
+        ? `https://i.ytimg.com/vi/${best.videoId}/hqdefault.jpg`
+        : '';
+      const next = readCoverCache();
+      next[cacheKey] = thumbUrl;
+      writeCoverCache(next);
+      return thumbUrl || null;
+    } catch {
+      return null;
+    } finally {
+      inflightRequests.delete(cacheKey);
+    }
+  })();
+
+  inflightRequests.set(cacheKey, reqPromise);
+  return reqPromise;
+}
+
 function ensureLocalThumbListenerBound(): void {
   if (typeof window === 'undefined' || localVideoThumbEventBound) return;
   localVideoThumbEventBound = true;
@@ -524,6 +642,9 @@ export function resolveMediaThumbnail(params: {
   // 5. Legacy YouTube logs matched against Video Immersion watch history
   const historyThumb = findWatchHistoryThumbnail(title);
   if (historyThumb) return historyThumb;
+  // 5b. Curated Video Immersion catalog match
+  const curatedYtThumb = findCuratedYouTubeThumbnail(title);
+  if (curatedYtThumb) return curatedYtThumb;
   // 6. Local Library EPUB cover
   const isReadingCategory =
     category === 'light_novel' || category === 'book' || category === 'reading';
@@ -593,7 +714,7 @@ export function findLocalCatalogCover(title: string): string | null {
   const exact = CATALOG_COVER_BY_TITLE.get(key);
   if (exact) return resolveCoverUrl(exact);
   const cleanedFile = title
-    .replace(/\.(?:mp4|mkv|webm|avi|mov|m4v)$/i, '')
+    .replace(/\.(?:mp4|mkv|webm|avi|mov|m4v|epub)$/i, '')
     .replace(/[_-]+/g, ' ')
     .replace(/\s{2,}/g, ' ')
     .trim()
@@ -798,7 +919,7 @@ function getAniListMediaType(
 
 function cleanSearchTitle(rawTitle: string): string {
   return rawTitle
-    .replace(/\.(?:mp4|mkv|webm|avi|mov|m4v)$/i, '')
+    .replace(/\.(?:mp4|mkv|webm|avi|mov|m4v|epub)$/i, '')
     .replace(
       /\s*\((?:episode|episodes|ep\.?|eps\.?|season|part|vol\.?|volume|1080[pi]|720p|480p|not\s*24\/7)[^)]*\)/gi,
       ''
@@ -1129,6 +1250,7 @@ export function useMediaCover(
 
   const cacheKeyForLookup = spotifyUrl ? `sp:${spotifyUrl}` : key;
   const audioLookupKey = `it:${cleanAudioSearchQuery(title).toLowerCase()}`;
+  const ytLookupKey = `yt:${normalizeReaderCoverKey(cleanYouTubeLookupTitle(title))}`;
 
   const [resolved, setResolved] = useState<{ key: string; url: string } | null>(
     () => {
@@ -1138,6 +1260,9 @@ export function useMediaCover(
         return { key: cacheKeyForLookup, url: cache[`sp:${spotifyUrl}`] };
       }
       if (cache[key]) return { key, url: cache[key] };
+      if (category === 'video' && ytLookupKey.length > 3 && cache[ytLookupKey]) {
+        return { key: cacheKeyForLookup, url: cache[ytLookupKey] };
+      }
       if (
         shouldTryAudioArtworkSearch(title, category, sourceNotes) &&
         cache[audioLookupKey]
@@ -1188,14 +1313,24 @@ export function useMediaCover(
       }
 
       // 4. AniList lookup for genuine Anime / Movie / Manga / Light Novel / Book (and Episode-tagged Video)
+      const aniListType = getAniListMediaType(category, title);
       if (
-        getAniListMediaType(category, title) &&
+        aniListType &&
         !isGenericPlatformOnlyTitle(title) &&
         title.trim().length >= 2
       ) {
         const url = await resolveAniListCover(title, category, sourceNotes);
         if (active && url) {
           setResolved({ key: cacheKeyForLookup, url });
+        }
+        return;
+      }
+
+      // 5. Async YouTube thumbnail auto-lookup for legacy video logs missing URL/thumbnail
+      if (category === 'video' && !isGenericPlatformOnlyTitle(title)) {
+        const ytUrl = await resolveYouTubeVideoThumbnail(title);
+        if (active && ytUrl) {
+          setResolved({ key: cacheKeyForLookup, url: ytUrl });
         }
       }
     };
@@ -1222,6 +1357,7 @@ export function useMediaCover(
   const cachedUrl = cacheNow
     ? (spotifyUrl ? cacheNow[`sp:${spotifyUrl}`] : '') ||
       cacheNow[key] ||
+      (category === 'video' && ytLookupKey.length > 3 ? cacheNow[ytLookupKey] : '') ||
       (shouldTryAudioArtworkSearch(title, category, sourceNotes)
         ? cacheNow[audioLookupKey]
         : '') ||

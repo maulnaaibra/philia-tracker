@@ -3872,7 +3872,7 @@ export const WatchLearnSection: React.FC = () => {
       const isLocal = vid.videoId.startsWith('local-');
       const notes = isLocal
         ? 'Video Immersion [app:philia]'
-        : `Video Immersion [app:philia] [site:youtube] https://www.youtube.com/watch?v=${vid.videoId}`;
+        : `Video Immersion [app:philia] [site:youtube] [thumb:https://i.ytimg.com/vi/${vid.videoId}/hqdefault.jpg] https://www.youtube.com/watch?v=${vid.videoId}`;
       const cleanTitle = (vid.title || `YouTube ${vid.videoId}`)
         .replace(/^YouTube \([A-Za-z0-9_-]{11}\)$/, `YouTube ${vid.videoId}`)
         .trim()

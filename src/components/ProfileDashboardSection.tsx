@@ -2,15 +2,12 @@
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import {
-  Award,
   BookOpen,
   Calendar,
   Camera,
   CheckCircle2,
-  Clock,
   Edit3,
   ExternalLink,
-  Flame,
   Globe,
   Image as ImageIcon,
   MapPin,
@@ -64,7 +61,10 @@ import {
 import { useI18n } from '../lib/i18n';
 import { supabase } from '../lib/supabase';
 import type { CommunityLearner } from '../lib/publicShowcase';
-import { getLanguageLevels } from '../utils/stats';
+import {
+  extractSafeMediaSourceFromNotes,
+  getLanguageLevels,
+} from '../utils/stats';
 
 const LEARNING_LANGUAGES = [
   'Japanese',
@@ -368,6 +368,25 @@ export const ProfileDashboardSection: React.FC<
   }, [catalogSearch, catalogQuickList]);
 
   const showcaseMedia = useMemo(() => topMedia.slice(0, 5), [topMedia]);
+
+  const mediaSourceByTitle = useMemo(() => {
+    const map = new Map<string, string>();
+    const addSource = (rawTitle: string, rawNotes?: string | null) => {
+      const k = (rawTitle || '').trim().toLowerCase();
+      if (!k) return;
+      const safe = extractSafeMediaSourceFromNotes(rawNotes);
+      if (!safe) return;
+      const prev = map.get(k);
+      if (!prev || (!prev.includes('[thumb:') && safe.includes('[thumb:'))) {
+        map.set(k, safe);
+      }
+    };
+    if (logs) {
+      for (const l of logs) addSource(l.title, l.notes);
+    }
+    for (const l of recentLogs) addSource(l.title, l.notes);
+    return map;
+  }, [logs, recentLogs]);
 
   const handleSelectFrame = useCallback((frameId: string | null) => {
     setForm((prev) =>
@@ -2103,100 +2122,164 @@ export const ProfileDashboardSection: React.FC<
           document.getElementById('root') ?? document.body
         )}
 
-      {/* 4 Public Dashboard Stat Cards — flat single-surface */}
-      <div
-        className={`grid ${
-          embedded ? 'grid-cols-2' : 'sm:grid-cols-2 lg:grid-cols-4'
-        } gap-3 sm:gap-4`}
-      >
-        <div className="rounded-xl bg-[var(--bg-surface,#1e1f20)] border border-[var(--border-subtle,#333537)] p-4 space-y-1.5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-[var(--text-muted,#9aa0a6)]">
-              Total Immersion
-            </span>
-            <Clock className="w-4 h-4 text-[var(--text-muted,#9aa0a6)]" />
-          </div>
-          <div className="text-2xl font-semibold text-[var(--text-primary,#e3e3e3)] tabular-nums">
-            {stats.totalHours.toFixed(1)} Jam
-          </div>
-          <div className="text-xs text-[var(--text-muted,#9aa0a6)] tabular-nums">
-            {stats.totalSessions} sesi · Hari ini {stats.todayMinutes}m
-          </div>
-        </div>
-
-        <div className="rounded-xl bg-[var(--bg-surface,#1e1f20)] border border-[var(--border-subtle,#333537)] p-4 space-y-1.5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-[var(--text-muted,#9aa0a6)]">
-              {t('profile.streakConsistency')}
-            </span>
-            <Flame className="w-4 h-4 text-[var(--text-muted,#9aa0a6)]" />
-          </div>
-          <div className="text-2xl font-semibold text-[var(--text-primary,#e3e3e3)] tabular-nums">
-            {stats.streak} Hari
-          </div>
-          <div className="text-xs text-[var(--text-muted,#9aa0a6)] tabular-nums">
-            {t('profile.bestStreakLine', { days: stats.longestStreak })}
-          </div>
-        </div>
-
-        <div className="rounded-xl bg-[var(--bg-surface,#1e1f20)] border border-[var(--border-subtle,#333537)] p-4 space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium text-[var(--text-muted,#9aa0a6)]">
-              Level Bahasa
-            </span>
-            <Award className="w-4 h-4 text-[var(--text-muted,#9aa0a6)]" />
-          </div>
-          <div className="flex items-baseline justify-between gap-2">
-            <span className="text-lg font-semibold text-[var(--text-primary,#e3e3e3)]">
-              {stats.stageLabel}
-            </span>
-            <span className="text-xs text-[var(--accent,#a8c7fa)] font-medium tabular-nums shrink-0">
-              {stats.stageProgressPct}%
-            </span>
-          </div>
-          <div className="h-1.5 rounded-full bg-[var(--bg-elevated,#282a2c)] overflow-hidden">
+      {/* Flat Stats Overview directly on canvas (no stacked card borders) */}
+      <div>
+        {/* Row 1: Total Immersion & Streak */}
+        <div
+          className="grid grid-cols-2 gap-6 py-5 border-b"
+          style={{ borderColor: 'var(--border-subtle, #333537)' }}
+        >
+          <div className="space-y-1 min-w-0">
             <div
-              className="h-full bg-[var(--accent,#a8c7fa)] rounded-full"
-              style={{ width: `${stats.stageProgressPct}%` }}
-            />
-          </div>
-          {isOwnProfile && onSaveProfile && (
-            <div className="flex items-center gap-1 flex-wrap pt-0.5">
-              {(['A1', 'A2', 'B1', 'B2', 'C1', 'C2', 'N5', 'N4', 'N3', 'N2', 'N1'] as const).map(
-                (lvl) => {
-                  const activeLvl =
-                    activeProfile.jlpt_level &&
-                    activeProfile.jlpt_level !== 'auto'
-                      ? activeProfile.jlpt_level
-                      : stats.stageCode;
-                  const selected = activeLvl === lvl;
-                  return (
-                    <button
-                      key={lvl}
-                      type="button"
-                      onClick={async () => {
-                        const updated = { ...activeProfile, jlpt_level: lvl as ExtendedUserProfile['jlpt_level'] };
-                        setForm(updated);
-                        const res = await onSaveProfile(updated);
-                        if (res.ok) {
-                          toast.success(`Level JLPT diubah ke ${lvl}`);
-                        }
-                      }}
-                      className={`px-1.5 py-0.5 rounded text-[11px] font-medium tabular-nums border transition cursor-pointer ${
-                        selected
-                          ? 'bg-[var(--accent,#a8c7fa)] border-transparent text-[var(--accent-on,#062e6f)]'
-                          : 'bg-transparent border-[var(--border-subtle,#333537)] text-[var(--text-secondary,#c4c7c5)] hover:bg-[var(--bg-elevated,#282a2c)]'
-                      }`}
-                    >
-                      {lvl}
-                    </button>
-                  );
-                }
-              )}
+              className="text-xs font-medium"
+              style={{ color: 'var(--text-muted, #9aa0a6)' }}
+            >
+              Total Immersion
             </div>
-          )}
+            <div
+              className="text-2xl sm:text-3xl font-semibold tabular-nums tracking-tight"
+              style={{ color: 'var(--text-primary, #e3e3e3)' }}
+            >
+              {stats.totalHours.toFixed(1)} Jam
+            </div>
+            <div
+              className="text-xs tabular-nums"
+              style={{ color: 'var(--text-muted, #9aa0a6)' }}
+            >
+              {stats.totalSessions} sesi · Hari ini {stats.todayMinutes}m
+            </div>
+          </div>
+
+          <div className="space-y-1 min-w-0">
+            <div
+              className="text-xs font-medium"
+              style={{ color: 'var(--text-muted, #9aa0a6)' }}
+            >
+              {t('profile.streakConsistency')}
+            </div>
+            <div
+              className="text-2xl sm:text-3xl font-semibold tabular-nums tracking-tight"
+              style={{ color: 'var(--text-primary, #e3e3e3)' }}
+            >
+              {stats.streak} Hari
+            </div>
+            <div
+              className="text-xs tabular-nums"
+              style={{ color: 'var(--text-muted, #9aa0a6)' }}
+            >
+              {t('profile.bestStreakLine', { days: stats.longestStreak })}
+            </div>
+          </div>
         </div>
 
+        {/* Row 2: Level Bahasa (flat, single matching scale, zero 11 boxes) */}
+        {(() => {
+          const isJapaneseTarget =
+            !activeProfile.target_language ||
+            /jepang|japanese|\bjp\b|日本/i.test(activeProfile.target_language);
+          const scaleLevels = isJapaneseTarget
+            ? (['N5', 'N4', 'N3', 'N2', 'N1'] as const)
+            : (['A1', 'A2', 'B1', 'B2', 'C1', 'C2'] as const);
+          const activeLvl =
+            activeProfile.jlpt_level && activeProfile.jlpt_level !== 'auto'
+              ? activeProfile.jlpt_level
+              : stats.stageCode;
+
+          return (
+            <div
+              className="py-5 border-b space-y-2.5"
+              style={{ borderColor: 'var(--border-subtle, #333537)' }}
+            >
+              <div
+                className="text-xs font-medium"
+                style={{ color: 'var(--text-muted, #9aa0a6)' }}
+              >
+                Level Bahasa
+              </div>
+              <div className="flex items-baseline justify-between gap-2">
+                <span
+                  className="text-base sm:text-lg font-semibold"
+                  style={{ color: 'var(--text-primary, #e3e3e3)' }}
+                >
+                  {stats.stageLabel}
+                </span>
+                <span
+                  className="text-xs font-medium tabular-nums shrink-0"
+                  style={{ color: 'var(--accent, #a8c7fa)' }}
+                >
+                  {stats.stageProgressPct}%
+                </span>
+              </div>
+              <div
+                className="h-1 rounded-full overflow-hidden"
+                style={{ backgroundColor: 'var(--bg-elevated, #282a2c)' }}
+              >
+                <div
+                  className="h-full rounded-full"
+                  style={{
+                    width: `${stats.stageProgressPct}%`,
+                    backgroundColor: 'var(--accent, #a8c7fa)',
+                  }}
+                />
+              </div>
+              <div
+                className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs tabular-nums"
+                style={{ color: 'var(--text-muted, #9aa0a6)' }}
+              >
+                {scaleLevels.map((lvl, idx) => {
+                  const selected = activeLvl === lvl;
+                  const canEdit = Boolean(isOwnProfile && onSaveProfile);
+                  return (
+                    <React.Fragment key={lvl}>
+                      {idx > 0 && <span aria-hidden="true">·</span>}
+                      {canEdit ? (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const updated = {
+                              ...activeProfile,
+                              jlpt_level: lvl as ExtendedUserProfile['jlpt_level'],
+                            };
+                            setForm(updated);
+                            const res = await onSaveProfile!(updated);
+                            if (res.ok) {
+                              toast.success(`Level diubah ke ${lvl}`);
+                            }
+                          }}
+                          className={`cursor-pointer transition-colors ${
+                            selected
+                              ? 'font-semibold'
+                              : 'hover:text-[var(--text-primary,#e3e3e3)]'
+                          }`}
+                          style={
+                            selected
+                              ? { color: 'var(--accent, #a8c7fa)' }
+                              : undefined
+                          }
+                        >
+                          {lvl}
+                        </button>
+                      ) : (
+                        <span
+                          className={selected ? 'font-semibold' : undefined}
+                          style={
+                            selected
+                              ? { color: 'var(--accent, #a8c7fa)' }
+                              : undefined
+                          }
+                        >
+                          {lvl}
+                        </span>
+                      )}
+                    </React.Fragment>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* Row 3: Distribusi Input (flat directly on canvas) */}
         {(() => {
           const splitSum = Math.max(
             0.01,
@@ -2220,21 +2303,36 @@ export const ProfileDashboardSection: React.FC<
             (inputSum > 0 ? Math.max(0, 100 - inLPct) : 0);
 
           return (
-            <div className="rounded-xl bg-[var(--bg-surface,#1e1f20)] border border-[var(--border-subtle,#333537)] p-4 space-y-2">
+            <div
+              className="py-5 border-b space-y-2.5"
+              style={{ borderColor: 'var(--border-subtle, #333537)' }}
+            >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-[var(--text-muted,#9aa0a6)]">
+                <span
+                  className="text-xs font-medium"
+                  style={{ color: 'var(--text-muted, #9aa0a6)' }}
+                >
                   Distribusi Input
                 </span>
-                <span className="text-[11px] font-medium tabular-nums text-[var(--text-secondary,#c4c7c5)]">
+                <span
+                  className="text-xs font-medium tabular-nums"
+                  style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+                >
                   L/R {inLPct}%/{inRPct}%
                 </span>
               </div>
 
-              <div className="h-1.5 rounded-full bg-[var(--bg-elevated,#282a2c)] overflow-hidden flex">
+              <div
+                className="h-1 rounded-full overflow-hidden flex"
+                style={{ backgroundColor: 'var(--bg-elevated, #282a2c)' }}
+              >
                 {lPct > 0 && (
                   <div
-                    className="h-full bg-[var(--accent,#a8c7fa)]"
-                    style={{ width: `${lPct}%` }}
+                    className="h-full"
+                    style={{
+                      width: `${lPct}%`,
+                      backgroundColor: 'var(--accent, #a8c7fa)',
+                    }}
                   />
                 )}
                 {rPct > 0 && (
@@ -2251,97 +2349,134 @@ export const ProfileDashboardSection: React.FC<
                 )}
               </div>
 
-              <div className="space-y-1 text-xs">
+              <div className="space-y-1.5 text-xs pt-0.5">
                 <div className="flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1.5 text-[var(--text-secondary,#c4c7c5)]">
-                    <span className="w-2 h-2 rounded-full bg-[var(--accent,#a8c7fa)]" />
+                  <span
+                    className="inline-flex items-center gap-2"
+                    style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+                  >
+                    <span
+                      className="w-2 h-2 rounded-full"
+                      style={{ backgroundColor: 'var(--accent, #a8c7fa)' }}
+                    />
                     Listening
                   </span>
-                  <span className="font-medium tabular-nums text-[var(--text-primary,#e3e3e3)]">
+                  <span
+                    className="font-medium tabular-nums"
+                    style={{ color: 'var(--text-primary, #e3e3e3)' }}
+                  >
                     {stats.listeningHours}j{' '}
-                    <span className="text-[var(--text-muted,#9aa0a6)] font-normal">({lPct}%)</span>
+                    <span
+                      className="font-normal"
+                      style={{ color: 'var(--text-muted, #9aa0a6)' }}
+                    >
+                      ({lPct}%)
+                    </span>
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1.5 text-[var(--text-secondary,#c4c7c5)]">
+                  <span
+                    className="inline-flex items-center gap-2"
+                    style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+                  >
                     <span className="w-2 h-2 rounded-full bg-[#9aa0a6]" />
                     Reading
                   </span>
-                  <span className="font-medium tabular-nums text-[var(--text-primary,#e3e3e3)]">
+                  <span
+                    className="font-medium tabular-nums"
+                    style={{ color: 'var(--text-primary, #e3e3e3)' }}
+                  >
                     {stats.readingHours}j{' '}
-                    <span className="text-[var(--text-muted,#9aa0a6)] font-normal">({rPct}%)</span>
+                    <span
+                      className="font-normal"
+                      style={{ color: 'var(--text-muted, #9aa0a6)' }}
+                    >
+                      ({rPct}%)
+                    </span>
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1.5 text-[var(--text-secondary,#c4c7c5)]">
+                  <span
+                    className="inline-flex items-center gap-2"
+                    style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+                  >
                     <span className="w-2 h-2 rounded-full bg-[#5f6368]" />
                     Anki / Study
                   </span>
-                  <span className="font-medium tabular-nums text-[var(--text-primary,#e3e3e3)]">
+                  <span
+                    className="font-medium tabular-nums"
+                    style={{ color: 'var(--text-primary, #e3e3e3)' }}
+                  >
                     {stats.studyHours}j{' '}
-                    <span className="text-[var(--text-muted,#9aa0a6)] font-normal">({sPct}%)</span>
+                    <span
+                      className="font-normal"
+                      style={{ color: 'var(--text-muted, #9aa0a6)' }}
+                    >
+                      ({sPct}%)
+                    </span>
                   </span>
                 </div>
-              </div>
-
-              <div className="pt-1.5 border-t border-[var(--border-subtle,#333537)] flex items-center justify-between text-xs text-[var(--text-muted,#9aa0a6)]">
-                <span className="inline-flex items-center gap-1.5">
-                  <BookOpen className="w-3.5 h-3.5" />
-                  Kartu Anki
-                </span>
-                <span className="font-medium tabular-nums text-[var(--text-primary,#e3e3e3)]">
-                  +{stats.totalCards.toLocaleString('id-ID')}
-                </span>
+                <div
+                  className="pt-2 flex items-center justify-between border-t"
+                  style={{
+                    borderColor: 'var(--border-subtle, #333537)',
+                    color: 'var(--text-muted, #9aa0a6)',
+                  }}
+                >
+                  <span>Kartu Anki</span>
+                  <span
+                    className="font-medium tabular-nums"
+                    style={{ color: 'var(--text-primary, #e3e3e3)' }}
+                  >
+                    +{stats.totalCards.toLocaleString('id-ID')}
+                  </span>
+                </div>
               </div>
             </div>
           );
         })()}
       </div>
 
-      {/* Media Showcase & Unlocked Achievements */}
-      <div className={`grid gap-5 ${embedded ? 'grid-cols-1' : 'lg:grid-cols-12'}`}>
-        <div
+      {/* Media Showcase & Unlocked Achievements — flat directly on canvas */}
+      <div className={`grid gap-6 ${embedded ? 'grid-cols-1' : 'lg:grid-cols-12'}`}>
+        <section
           className={`${
             embedded ? '' : 'lg:col-span-7'
-          } card-pro p-5 space-y-4 min-w-0 overflow-hidden`}
+          } py-5 space-y-3 min-w-0 overflow-hidden`}
         >
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <div className="min-w-0">
-              <h3
-                className="font-semibold text-sm truncate"
-                style={{ color: 'var(--text-primary, #e3e3e3)' }}
-              >
-                {t('profile.mediaLearned', { name: activeProfile.full_name })}
-              </h3>
-              <p
-                className="text-xs mt-0.5"
-                style={{ color: 'var(--text-secondary, #c4c7c5)' }}
-              >
-                Daftar anime, novel, manga, dan media dengan akumulasi jam tertinggi.
-              </p>
-            </div>
+          <div className="flex items-baseline justify-between gap-2">
+            <h3
+              className="font-semibold text-sm truncate"
+              style={{ color: 'var(--text-primary, #e3e3e3)' }}
+            >
+              Media Dipelajari
+            </h3>
             <span
               className="text-xs tabular-nums font-medium shrink-0"
-              style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+              style={{ color: 'var(--text-muted, #9aa0a6)' }}
             >
-              {showcaseMedia.length} / {topMedia.length} Judul
+              {showcaseMedia.length} / {topMedia.length}
             </span>
           </div>
 
           {topMedia.length === 0 ? (
             <div
-              className="py-8 text-center text-xs"
-              style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+              className="py-6 text-xs"
+              style={{ color: 'var(--text-muted, #9aa0a6)' }}
             >
               Belum ada media tercatat. Mulai catat sesi dari Katalog Media!
             </div>
           ) : (
             <div
-              className={`grid ${embedded ? 'grid-cols-1' : 'sm:grid-cols-2'} gap-x-4 divide-y sm:divide-y-0`}
+              className="divide-y"
               style={{ borderColor: 'var(--border-subtle, #333537)' }}
             >
               {showcaseMedia.map((media) => {
                 const meta = getCategoryMeta(media.category);
+                const resolvedSrc =
+                  media.source ||
+                  mediaSourceByTitle.get(media.title.trim().toLowerCase()) ||
+                  '';
                 const dest =
                   media.category !== 'study'
                     ? getCatalogMediaDestinations({
@@ -2355,40 +2490,47 @@ export const ProfileDashboardSection: React.FC<
                 );
                 const linkLabel =
                   media.category === 'video' ? 'Buka Video' : dest?.primary.shortLabel;
+                const coverClass =
+                  media.category === 'video'
+                    ? 'w-20 h-12 rounded-md shrink-0'
+                    : media.category === 'study'
+                      ? 'w-12 h-12 rounded-md shrink-0'
+                      : 'w-11 h-16 rounded-md shrink-0';
                 return (
                   <div
                     key={`${media.title}-${media.category}`}
-                    className="flex items-center gap-3 py-2.5 px-2 -mx-2 rounded-lg transition min-w-0 overflow-hidden sm:border-b hover:bg-[var(--bg-elevated,rgba(255,255,255,0.04))]"
+                    className="flex items-center gap-3 py-3 min-w-0 overflow-hidden"
                     style={{ borderColor: 'var(--border-subtle, #333537)' }}
                   >
                     <MediaCover
                       title={media.title}
                       category={media.category}
-                      className="w-11 h-16 rounded-md shrink-0"
+                      source={resolvedSrc}
+                      className={coverClass}
                     />
                     <div className="min-w-0 flex-1 space-y-0.5">
                       <span
                         className="text-[10.5px] font-medium uppercase tracking-wider"
-                        style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+                        style={{ color: 'var(--text-muted, #9aa0a6)' }}
                       >
                         {meta.shortLabel}
                       </span>
                       <div
-                        className="text-xs font-semibold truncate"
+                        className="text-xs sm:text-sm font-medium truncate"
                         style={{ color: 'var(--text-primary, #e3e3e3)' }}
                       >
                         {toRomajiTitle(media.title)}
                       </div>
                       <div
-                        className="text-[11px] tabular-nums"
-                        style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+                        className="text-xs tabular-nums"
+                        style={{ color: 'var(--text-muted, #9aa0a6)' }}
                       >
                         {(media.totalMinutes / 60).toFixed(1)} jam · {media.sessions} sesi
                       </div>
                       {readerUrl ? (
                         <Link
                           to={readerUrl}
-                          className="inline-flex items-center gap-1 text-[11px] font-medium hover:underline"
+                          className="inline-flex items-center gap-1 text-xs font-medium hover:underline"
                           style={{ color: 'var(--accent, #a8c7fa)' }}
                         >
                           <BookOpen className="w-3 h-3" />
@@ -2400,7 +2542,7 @@ export const ProfileDashboardSection: React.FC<
                             href={dest.primary.url}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 text-[11px] font-medium hover:underline"
+                            className="inline-flex items-center gap-1 text-xs font-medium hover:underline"
                             style={{ color: 'var(--accent, #a8c7fa)' }}
                           >
                             <ExternalLink className="w-3 h-3" />
@@ -2414,7 +2556,7 @@ export const ProfileDashboardSection: React.FC<
               })}
             </div>
           )}
-        </div>
+        </section>
 
         <section
           className={`${embedded ? '' : 'lg:col-span-5'} db-section space-y-3`}
@@ -2497,7 +2639,13 @@ export const ProfileDashboardSection: React.FC<
                       title={log.title}
                       category={log.category}
                       source={log.notes ?? ''}
-                      className="w-10 h-14 rounded-lg shrink-0"
+                      className={
+                        log.category === 'video'
+                          ? 'w-20 h-11 rounded-md shrink-0'
+                          : log.category === 'study'
+                            ? 'w-11 h-11 rounded-md shrink-0'
+                            : 'w-10 h-14 rounded-md shrink-0'
+                      }
                     />
                     <div className="min-w-0 flex-1">
                       <div className="text-xs sm:text-sm font-medium text-[var(--text-primary,#e3e3e3)] truncate">
