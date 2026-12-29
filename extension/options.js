@@ -9,11 +9,27 @@
   var dictPollTimer = null;
   var lastDictState = { status: 'idle', progressPct: 0, termCount: 0, revision: '', error: '' };
 
-  var TAB_TITLES = {
-    lookup: 'Lookup',
-    subtitle: 'Subtitle',
-    style: 'Gaya',
-    shortcuts: 'Pintasan',
+  var TAB_META = {
+    lookup: {
+      title: 'Lookup',
+      subtitle: 'Kamus popup, kamus offline Jitendex JP-ID, dan target kartu Anki.',
+      icon: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>',
+    },
+    subtitle: {
+      title: 'Subtitle',
+      subtitle: 'Overlay interaktif YouTube, penggabungan auto-caption, dan masker hardsub.',
+      icon: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="14" x="3" y="5" rx="2"/><path d="M7 15h4m4 0h2M7 11h2m4 0h4"/></svg>',
+    },
+    style: {
+      title: 'Gaya',
+      subtitle: 'Font Jepang, ukuran, jarak huruf, latar, bayangan, dan outline subtitle.',
+      icon: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" x2="15" y1="20" y2="20"/><line x1="12" x2="12" y1="4" y2="20"/></svg>',
+    },
+    shortcuts: {
+      title: 'Pintasan',
+      subtitle: 'Atur tombol cepat keyboard untuk mengendalikan subtitle di YouTube.',
+      icon: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="M6 8h.01M10 8h.01M14 8h.01M18 8h.01M8 12h.01M12 12h.01M16 12h.01M7 16h10"/></svg>',
+    },
   };
 
   var SHORTCUT_ITEMS = [
@@ -24,13 +40,76 @@
     { key: 'offsetPlus', label: 'Geser waktu +0.1 detik' },
   ];
 
+  function computeContrastInk(hex) {
+    var clean = String(hex || '').replace('#', '');
+    if (!/^[0-9a-fA-F]{6}$/.test(clean)) return '#062e6f';
+    var r = parseInt(clean.slice(0, 2), 16);
+    var g = parseInt(clean.slice(2, 4), 16);
+    var b = parseInt(clean.slice(4, 6), 16);
+    var luma = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    return luma > 0.56 ? '#0f172a' : '#ffffff';
+  }
+
+  function hexToRgba(hex, alpha) {
+    var clean = String(hex || '').replace('#', '');
+    if (!/^[0-9a-fA-F]{6}$/.test(clean)) return '';
+    var r = parseInt(clean.slice(0, 2), 16);
+    var g = parseInt(clean.slice(2, 4), 16);
+    var b = parseInt(clean.slice(4, 6), 16);
+    return 'rgba(' + r + ', ' + g + ', ' + b + ', ' + alpha + ')';
+  }
+
+  function applyThemeObject(rawTheme) {
+    if (!rawTheme || typeof rawTheme !== 'object') return;
+    var root = document.documentElement;
+    var isDark = rawTheme.darkMode !== false;
+    root.setAttribute('data-theme', isDark ? 'dark' : 'light');
+
+    if (typeof rawTheme.customAccentColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(rawTheme.customAccentColor)) {
+      root.style.setProperty('--accent', rawTheme.customAccentColor);
+      root.style.setProperty('--accent-on', computeContrastInk(rawTheme.customAccentColor));
+      root.style.setProperty('--accent-soft', hexToRgba(rawTheme.customAccentColor, isDark ? 0.14 : 0.11));
+    }
+    if (isDark && typeof rawTheme.customBgColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(rawTheme.customBgColor)) {
+      root.style.setProperty('--bg', rawTheme.customBgColor);
+    }
+    if (isDark && typeof rawTheme.customCardColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(rawTheme.customCardColor)) {
+      root.style.setProperty('--surface', rawTheme.customCardColor);
+    }
+  }
+
+  function applyActiveTheme() {
+    try {
+      var rawLocal = localStorage.getItem('immersiontrack_appearance_v2');
+      if (rawLocal) {
+        applyThemeObject(JSON.parse(rawLocal));
+      }
+    } catch (_) {}
+    try {
+      chrome.storage.local.get(['immersiontrack_appearance_v2', 'philia_theme'], function (res) {
+        if (chrome.runtime.lastError || !res) return;
+        var candidate = res.immersiontrack_appearance_v2 || res.philia_theme;
+        if (typeof candidate === 'string') {
+          try {
+            candidate = JSON.parse(candidate);
+          } catch (_) {
+            candidate = null;
+          }
+        }
+        if (candidate && typeof candidate === 'object') {
+          applyThemeObject(candidate);
+        }
+      });
+    } catch (_) {}
+  }
+
   function save(patch) {
     settings = core.normalizeSubSettings(Object.assign({}, settings, patch));
     var payload = {};
     payload[core.STORAGE_KEY] = settings;
     chrome.storage.local.set(payload, function () {
       var note = document.getElementById('saveNote');
-      if (note) note.textContent = 'Tersimpan otomatis.';
+      if (note) note.textContent = 'Tersimpan otomatis';
     });
     render();
   }
@@ -40,10 +119,15 @@
     var txtP = document.getElementById('txtPhilia');
     var dotA = document.getElementById('dotAnki');
     var txtA = document.getElementById('txtAnki');
+    var btnRef = document.getElementById('btnRefreshStatus');
+    var bridgeEl = document.getElementById('bridgeEndpoint');
+
     txtP.textContent = 'Mengecek...';
     txtA.textContent = 'Mengecek...';
+    if (btnRef) btnRef.classList.add('spinning');
 
     chrome.runtime.sendMessage({ type: 'philia-check-status' }, function (res) {
+      if (btnRef) btnRef.classList.remove('spinning');
       if (chrome.runtime.lastError || !res || !res.ok) {
         dotP.className = 'dot off';
         txtP.textContent = 'Tidak aktif';
@@ -51,11 +135,17 @@
         txtA.textContent = 'Tidak aktif';
         return;
       }
-      document.getElementById('extVer').textContent = 'v' + (res.version || '2.7.0');
+      var verEl = document.getElementById('extVer');
+      if (verEl) verEl.textContent = 'v' + (res.version || '2.7.2');
       dotP.className = 'dot ' + (res.philiaConnected ? 'ok' : 'off');
       txtP.textContent = res.philiaConnected ? 'Terhubung' : 'Tab tertutup';
       dotA.className = 'dot ' + (res.ankiConnected ? 'ok' : 'off');
       txtA.textContent = res.ankiConnected ? 'Terhubung' : 'Offline';
+      if (bridgeEl) {
+        bridgeEl.textContent = res.ankiConnected
+          ? '127.0.0.1:8765 · 127.0.0.1:8766'
+          : '127.0.0.1:8765 (offline) · :8766';
+      }
 
       fillSelect('optAnkiDeck', res.decks || [], settings.ankiDeck);
       fillSelect('optAnkiModel', res.models || [], settings.ankiModel);
@@ -245,15 +335,31 @@
     document.querySelectorAll('.nav-btn').forEach(function (btn) {
       btn.addEventListener('click', function () {
         var tab = btn.getAttribute('data-tab');
+        var meta = TAB_META[tab] || TAB_META.lookup;
         document.querySelectorAll('.nav-btn').forEach(function (b) {
           b.classList.toggle('active', b === btn);
         });
         document.querySelectorAll('.tab-panel').forEach(function (p) {
           p.classList.toggle('active', p.id === 'tab-' + tab);
         });
-        document.getElementById('pageTitle').textContent = TAB_TITLES[tab] || 'Pengaturan';
+        var titleEl = document.getElementById('pageTitle');
+        var subEl = document.getElementById('pageSubtitle');
+        var iconEl = document.getElementById('pageIcon');
+        if (titleEl) titleEl.textContent = meta.title;
+        if (subEl) subEl.textContent = meta.subtitle;
+        if (iconEl) iconEl.innerHTML = meta.icon;
       });
     });
+
+    // Collapsible More options in Lookup
+    var btnMoreLookup = document.getElementById('btnMoreLookup');
+    var moreLookupPanel = document.getElementById('moreLookupPanel');
+    if (btnMoreLookup && moreLookupPanel) {
+      btnMoreLookup.addEventListener('click', function () {
+        var isOpen = moreLookupPanel.classList.toggle('open');
+        btnMoreLookup.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+      });
+    }
 
     // Font buttons
     var segFont = document.getElementById('segFont');
@@ -386,6 +492,14 @@
   }
 
   document.addEventListener('DOMContentLoaded', function () {
+    applyActiveTheme();
+    try {
+      var manifestVer = chrome.runtime.getManifest && chrome.runtime.getManifest().version;
+      if (manifestVer) {
+        var verEl = document.getElementById('extVer');
+        if (verEl) verEl.textContent = 'v' + manifestVer;
+      }
+    } catch (_) {}
     bindEvents();
     chrome.storage.local.get([core.STORAGE_KEY], function (res) {
       if (res && res[core.STORAGE_KEY]) {

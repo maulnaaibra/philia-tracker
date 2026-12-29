@@ -9,39 +9,98 @@
   <body>
     <div class="layout">
       <aside class="sidebar">
-        <div class="brand">
-          <img src="icons/icon48.png" alt="Philia" />
-          <div>
-            <div class="brand-name">Philia</div>
-            <div class="brand-ver" id="extVer">v2.7.0</div>
+        <div class="brand-block">
+          <div class="brand">
+            <img src="icons/icon48.png" alt="Philia" />
+            <div class="brand-text">
+              <div class="brand-title-row">
+                <span class="brand-name">Philia</span>
+                <span class="brand-ver" id="extVer">v2.7.0</span>
+              </div>
+              <div class="save-note" id="saveNote">Perubahan tersimpan otomatis</div>
+            </div>
           </div>
         </div>
 
-        <div class="status-box">
+        <div class="status-box" aria-label="Status koneksi">
           <div class="status-head">
-            <span>Status</span>
-            <button type="button" class="btn-link" id="btnRefreshStatus">Cek ulang</button>
+            <span>Koneksi</span>
+            <button
+              type="button"
+              class="icon-btn"
+              id="btnRefreshStatus"
+              title="Cek ulang koneksi"
+              aria-label="Cek ulang koneksi"
+            >
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                <path d="M3 3v5h5" />
+                <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
+                <path d="M16 16h5v5" />
+              </svg>
+            </button>
           </div>
-          <div class="status-row">
-            <span><span class="dot" id="dotPhilia"></span>Philia Tracker</span>
-            <span class="status-val" id="txtPhilia">Mengecek...</span>
+          <div class="status-list">
+            <div class="status-row">
+              <span class="status-label"><span class="dot" id="dotPhilia"></span>Philia Tracker</span>
+              <span class="status-val" id="txtPhilia">Mengecek...</span>
+            </div>
+            <div class="status-row">
+              <span class="status-label"><span class="dot" id="dotAnki"></span>AnkiConnect</span>
+              <span class="status-val" id="txtAnki">Mengecek...</span>
+            </div>
           </div>
-          <div class="status-row">
-            <span><span class="dot" id="dotAnki"></span>AnkiConnect</span>
-            <span class="status-val" id="txtAnki">Mengecek...</span>
+          <div class="bridge-box" id="bridgeEndpoint" title="Endpoint bridge lokal">
+            127.0.0.1:8765 · 127.0.0.1:8766
           </div>
         </div>
 
         <nav class="nav" aria-label="Kategori pengaturan">
-          <button type="button" class="nav-btn active" data-tab="lookup">Lookup</button>
-          <button type="button" class="nav-btn" data-tab="subtitle">Subtitle</button>
-          <button type="button" class="nav-btn" data-tab="style">Gaya</button>
-          <button type="button" class="nav-btn" data-tab="shortcuts">Pintasan</button>
+          <button type="button" class="nav-btn active" data-tab="lookup">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8" />
+              <path d="m21 21-4.3-4.3" />
+            </svg>
+            <span>Lookup</span>
+          </button>
+          <button type="button" class="nav-btn" data-tab="subtitle">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect width="18" height="14" x="3" y="5" rx="2" />
+              <path d="M7 15h4m4 0h2M7 11h2m4 0h4" />
+            </svg>
+            <span>Subtitle</span>
+          </button>
+          <button type="button" class="nav-btn" data-tab="style">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="4 7 4 4 20 4 20 7" />
+              <line x1="9" x2="15" y1="20" y2="20" />
+              <line x1="12" x2="12" y1="4" y2="20" />
+            </svg>
+            <span>Gaya</span>
+          </button>
+          <button type="button" class="nav-btn" data-tab="shortcuts">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect width="20" height="16" x="2" y="4" rx="2" />
+              <path d="M6 8h.01M10 8h.01M14 8h.01M18 8h.01M8 12h.01M12 12h.01M16 12h.01M7 16h10" />
+            </svg>
+            <span>Pintasan</span>
+          </button>
         </nav>
       </aside>
 
       <main class="main">
-        <h1 class="page-title" id="pageTitle">Lookup</h1>
+        <header class="page-header">
+          <div class="page-icon" id="pageIcon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="8" />
+              <path d="m21 21-4.3-4.3" />
+            </svg>
+          </div>
+          <div class="page-heading-text">
+            <h1 class="page-title" id="pageTitle">Lookup</h1>
+            <p class="page-subtitle" id="pageSubtitle">Kamus popup, kamus offline Jitendex JP-ID, dan target kartu Anki.</p>
+          </div>
+        </header>
 
         <!-- Tab: Lookup -->
         <section class="tab-panel active" id="tab-lookup">
@@ -63,31 +122,47 @@
             </div>
             <div class="row">
               <div class="row-info">
-                <div class="row-label">Shift + hover di halaman web</div>
-                <div class="row-desc">Lookup teks Jepang di artikel, novel, atau situs lain.</div>
-              </div>
-              <label class="switch"><input type="checkbox" id="optShiftHover" /><span class="slider"></span></label>
-            </div>
-            <div class="row">
-              <div class="row-info">
                 <div class="row-label">Jeda otomatis saat lookup</div>
                 <div class="row-desc">Jeda video YouTube ketika popup kamus terbuka.</div>
               </div>
               <label class="switch"><input type="checkbox" id="optAutoPause" /><span class="slider"></span></label>
             </div>
-            <div class="row">
-              <div class="row-info">
-                <div class="row-label">Lanjutkan otomatis saat ditutup</div>
-                <div class="row-desc">Putar ulang video ketika popup kamus ditutup.</div>
+
+            <button
+              type="button"
+              class="more-toggle"
+              id="btnMoreLookup"
+              aria-expanded="false"
+              aria-controls="moreLookupPanel"
+            >
+              <span>More options</span>
+              <svg class="chev" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </button>
+
+            <div class="more-panel" id="moreLookupPanel">
+              <div class="row">
+                <div class="row-info">
+                  <div class="row-label">Shift + hover di halaman web</div>
+                  <div class="row-desc">Lookup teks Jepang di artikel, novel, atau situs lain.</div>
+                </div>
+                <label class="switch"><input type="checkbox" id="optShiftHover" /><span class="slider"></span></label>
               </div>
-              <label class="switch"><input type="checkbox" id="optAutoResume" /><span class="slider"></span></label>
-            </div>
-            <div class="row">
-              <div class="row-info">
-                <div class="row-label">Putar audio otomatis</div>
-                <div class="row-desc">Langsung bacakan kata saat kamus terbuka.</div>
+              <div class="row">
+                <div class="row-info">
+                  <div class="row-label">Lanjutkan otomatis saat ditutup</div>
+                  <div class="row-desc">Putar ulang video ketika popup kamus ditutup.</div>
+                </div>
+                <label class="switch"><input type="checkbox" id="optAutoResume" /><span class="slider"></span></label>
               </div>
-              <label class="switch"><input type="checkbox" id="optAutoAudio" /><span class="slider"></span></label>
+              <div class="row">
+                <div class="row-info">
+                  <div class="row-label">Putar audio otomatis</div>
+                  <div class="row-desc">Langsung bacakan kata saat kamus terbuka.</div>
+                </div>
+                <label class="switch"><input type="checkbox" id="optAutoAudio" /><span class="slider"></span></label>
+              </div>
             </div>
           </div>
 
@@ -268,8 +343,6 @@
             <div id="shortcutRows"></div>
           </div>
         </section>
-
-        <div class="save-note" id="saveNote">Perubahan tersimpan otomatis dan langsung diterapkan ke tab YouTube yang terbuka.</div>
       </main>
     </div>
 
