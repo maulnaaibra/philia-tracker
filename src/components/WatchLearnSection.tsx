@@ -5379,6 +5379,7 @@ export const WatchLearnSection: React.FC = () => {
     activeLookup,
     isAnyFullscreen,
     isRotatedLandscapeActive,
+    fsControlsVisible,
     prefs.subtitleBottomOffsetPx,
     prefs.subtitleFontSize,
     prefs.showTranslation,
@@ -5653,7 +5654,7 @@ export const WatchLearnSection: React.FC = () => {
             key={`${cue.id}-${i}`}
             className={`inline px-0.5 border-b-2 border-transparent font-inherit ${
               isDarkMode ? 'text-slate-100' : 'text-slate-900'
-            } ${mode === 'caption' ? 'leading-[1.95]' : 'leading-[1.75]'}`}
+            } ${mode === 'caption' ? 'leading-[inherit]' : 'leading-[1.75]'}`}
           >
             {tok.surface}
           </span>
@@ -5716,13 +5717,15 @@ export const WatchLearnSection: React.FC = () => {
             }
           }}
           style={tokenStyle}
-          className={`inline rounded px-0.5 select-text cursor-pointer transition-colors duration-150 ${
+          className={`${
+            tok.surface.length <= 10 ? 'inline-block whitespace-nowrap' : 'inline'
+          } rounded px-0.5 select-text cursor-pointer transition-colors duration-150 ${
             selected
               ? 'bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))] ring-1 ring-[var(--db-accent,var(--accent,#a8c7fa))]/40'
               : isSpeakingNow
                 ? ''
                 : 'hover:bg-[var(--db-accent-soft,var(--accent-soft,rgba(168,199,250,0.12)))]'
-          } ${mode === 'caption' ? 'leading-[1.95]' : 'leading-[1.75]'}`}
+          } ${mode === 'caption' ? 'leading-[inherit]' : 'leading-[1.75]'}`}
         >
           {showRuby ? (
             <ruby
@@ -7208,28 +7211,44 @@ export const WatchLearnSection: React.FC = () => {
               activeVideo &&
               activeCue && (() => {
                 const effH = isRotatedLandscapeActive ? viewportDims.w : viewportDims.h;
-                const overlayJpFontSize =
-                  isAnyFullscreen && isMobileViewport
+                const isCompactOverlay =
+                  isAnyFullscreen && (isRotatedLandscapeActive || effH < 500);
+                const jpCharLen = (activeCue.text || '').replace(/\s+/g, '').length;
+                const aaScale =
+                  prefs.subtitleFontSize / DEFAULT_WATCH_PREFS.subtitleFontSize;
+                const baseCompactJp =
+                  jpCharLen <= 18
+                    ? Math.min(22, Math.max(17, effH * 0.046))
+                    : jpCharLen <= 30
+                      ? Math.min(18.5, Math.max(14.5, effH * 0.039))
+                      : Math.min(16, Math.max(12.5, effH * 0.034));
+                const overlayJpFontSize = isCompactOverlay
+                  ? Math.round(Math.min(28, Math.max(11.5, baseCompactJp * aaScale)) * 10) / 10
+                  : isAnyFullscreen && isMobileViewport
                     ? isLandscapeLayout
                       ? Math.round(Math.min(26, Math.max(16, Math.min(prefs.subtitleFontSize, effH * 0.068))))
                       : Math.round(Math.min(22, Math.max(14, Math.min(prefs.subtitleFontSize, viewportDims.w * 0.042))))
                     : isAnyFullscreen
                       ? Math.round(prefs.subtitleFontSize * 1.2)
                       : prefs.subtitleFontSize;
-                const overlayTrFontSize =
-                  isAnyFullscreen && isMobileViewport
+                const overlayTrFontSize = isCompactOverlay
+                  ? Math.round(Math.min(14, Math.max(11, effH * 0.031)) * 10) / 10
+                  : isAnyFullscreen && isMobileViewport
                     ? Math.round(Math.min(15, Math.max(12, overlayJpFontSize * 0.62)))
                     : translationFontSizePx;
-                const overlayBottom =
-                  isAnyFullscreen && isMobileViewport
+                const overlayBottom = isAnyFullscreen
+                  ? !fsControlsVisible
                     ? isRotatedLandscapeActive
+                      ? '12px'
+                      : isMobileViewport
+                        ? 'calc(12px + env(safe-area-inset-bottom, 0px))'
+                        : '16px'
+                    : isRotatedLandscapeActive
                       ? `${Math.max(58, prefs.subtitleBottomOffsetPx)}px`
-                      : `calc(${Math.max(58, prefs.subtitleBottomOffsetPx)}px + env(safe-area-inset-bottom, 0px))`
-                    : `${
-                        isAnyFullscreen
-                          ? Math.max(58, prefs.subtitleBottomOffsetPx)
-                          : Math.max(24, prefs.subtitleBottomOffsetPx - 20)
-                      }px`;
+                      : isMobileViewport
+                        ? `calc(${Math.max(58, prefs.subtitleBottomOffsetPx)}px + env(safe-area-inset-bottom, 0px))`
+                        : `${Math.max(58, prefs.subtitleBottomOffsetPx)}px`
+                  : `${Math.max(24, prefs.subtitleBottomOffsetPx - 20)}px`;
 
                 const overlayBgCss =
                   effectiveSubBgOpacity <= 0
@@ -7247,12 +7266,15 @@ export const WatchLearnSection: React.FC = () => {
                   ref={subtitleOverlayRef}
                   style={{
                     bottom: overlayBottom,
-                    maxHeight: isAnyFullscreen && isMobileViewport ? '30%' : undefined,
-                    overflow: isAnyFullscreen && isMobileViewport ? 'hidden' : undefined,
+                    maxHeight: isCompactOverlay
+                      ? `${Math.min(Math.round(effH * 0.46), 185)}px`
+                      : isAnyFullscreen && isMobileViewport
+                        ? '42%'
+                        : undefined,
                     ...(isRotatedLandscapeActive
                       ? {
-                          paddingLeft: 'calc(max(env(safe-area-inset-top, 0px), 44px) + 8px)',
-                          paddingRight: 'calc(max(env(safe-area-inset-bottom, 0px), 24px) + 8px)',
+                          paddingLeft: 'calc(max(env(safe-area-inset-top, 0px), 44px) + 6px)',
+                          paddingRight: 'calc(max(env(safe-area-inset-bottom, 0px), 24px) + 6px)',
                           paddingTop: 0,
                           paddingBottom: 0,
                         }
@@ -7261,9 +7283,32 @@ export const WatchLearnSection: React.FC = () => {
                   className="pointer-events-none absolute inset-x-0 z-[25] flex flex-col items-center px-3 sm:px-6 transition-[bottom] duration-150"
                 >
                   <div
-                    onPointerDown={(e) => e.stopPropagation()}
+                    onPointerDown={(e) => {
+                      e.stopPropagation();
+                      captionScrollGestureRef.current = {
+                        x: e.clientX,
+                        y: e.clientY,
+                        moved: false,
+                      };
+                    }}
+                    onPointerMove={(e) => {
+                      const g = captionScrollGestureRef.current;
+                      if (!g.moved && Math.hypot(e.clientX - g.x, e.clientY - g.y) >= 8) {
+                        g.moved = true;
+                      }
+                    }}
                     onTouchStart={(e) => e.stopPropagation()}
-                    className="pointer-events-auto max-w-[92%] w-full flex justify-center"
+                    style={{
+                      maxWidth: isCompactOverlay ? 'calc(100% - 28px)' : '92%',
+                      maxHeight: '100%',
+                      backgroundColor: overlayBgCss,
+                      padding: isCompactOverlay
+                        ? '6px 14px'
+                        : isAnyFullscreen && isMobileViewport
+                          ? '6px 12px'
+                          : '8px 14px',
+                    }}
+                    className="pointer-events-auto flex flex-col items-center gap-1 rounded-lg"
                   >
                     <div
                       data-watch-selectable="true"
@@ -7271,49 +7316,44 @@ export const WatchLearnSection: React.FC = () => {
                         fontFamily: activeSubtitleFontFamily,
                         fontSize: `${overlayJpFontSize}px`,
                         letterSpacing: `${prefs.subtitleLetterSpacing}em`,
-                        lineHeight:
-                          isAnyFullscreen && isMobileViewport
-                            ? prefs.showFurigana
-                              ? 1.65
-                              : 1.35
-                            : prefs.showFurigana
-                              ? 1.85
-                              : 1.45,
+                        lineHeight: isCompactOverlay
+                          ? prefs.showFurigana
+                            ? 1.7
+                            : 1.35
+                          : prefs.showFurigana
+                            ? 1.85
+                            : 1.45,
                         textShadow: overlayShadowCss,
                         WebkitTextStroke:
                           prefs.subtitleOutlineWidth > 0
                             ? `${prefs.subtitleOutlineWidth * 2}px #000000`
                             : undefined,
                         paintOrder: 'stroke fill',
-                        backgroundColor: overlayBgCss,
+                        WebkitOverflowScrolling: 'touch',
+                        touchAction: 'pan-y',
                       }}
-                      className={`inline-block max-w-full rounded-lg text-center font-medium text-[#f5f5f5] select-text whitespace-normal break-words ${
-                        isAnyFullscreen && isMobileViewport
-                          ? 'px-2.5 py-1'
-                          : 'px-3 py-1.5'
-                      }`}
+                      className="min-h-0 w-full overflow-y-auto overscroll-contain text-center font-medium text-[#f5f5f5] select-text whitespace-normal [overflow-wrap:break-word] scrollbar-thin"
                     >
                       {renderTokens(activeCue, 'caption')}
                     </div>
+                    {prefs.showTranslation && activeCue.translation && (
+                      <div
+                        style={{
+                          fontSize: `${overlayTrFontSize}px`,
+                          lineHeight: 1.3,
+                          color: '#f1f5f9',
+                          textShadow: overlayShadowCss,
+                          maxHeight: isCompactOverlay ? '56px' : undefined,
+                          overflowY: isCompactOverlay ? 'auto' : undefined,
+                          WebkitOverflowScrolling: 'touch',
+                          touchAction: 'pan-y',
+                        }}
+                        className="shrink-0 w-full text-center whitespace-normal [overflow-wrap:break-word] scrollbar-thin"
+                      >
+                        {activeCue.translation}
+                      </div>
+                    )}
                   </div>
-                  {prefs.showTranslation && activeCue.translation && (
-                    <div
-                      style={{
-                        fontSize: `${overlayTrFontSize}px`,
-                        lineHeight: 1.35,
-                        color: '#c4c7c5',
-                        textShadow: overlayShadowCss,
-                        backgroundColor: overlayBgCss,
-                      }}
-                      className={`pointer-events-none max-w-[88%] rounded-md text-center line-clamp-2 ${
-                        isAnyFullscreen && isMobileViewport
-                          ? 'mt-0.5 px-2 py-0.5'
-                          : 'mt-1 px-2.5 py-0.5'
-                      }`}
-                    >
-                      {activeCue.translation}
-                    </div>
-                  )}
                 </div>
                 );
               })()}
