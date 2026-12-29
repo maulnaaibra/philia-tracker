@@ -532,7 +532,8 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
           </div>
         </div>
         <p className={`text-[11px] leading-snug ${themeStyle.mutedText}`}>
-          Format .zip (Yomitan)
+          Format .zip (Yomitan) — kamus bawaan termasuk Jitendex JP-ID, JLPT,{' '}
+          Bee&apos;s Ultimate Grammar Dictionary (asli &amp; Inggris), dan EN-IDict.
         </p>
       </div>
 
@@ -612,7 +613,9 @@ export const ReaderDictionaryPanel: React.FC<ReaderDictionaryPanelProps> = ({
             ) : (
               <Download className="w-3.5 h-3.5" />
             )}
-            <span>Pasang Kamus Inggris (EN-IDict WTY+)</span>
+            <span>
+              Pasang Kamus Inggris ({missingEnBuiltins.map((m) => m.title).join(', ')})
+            </span>
           </button>
         )}
 

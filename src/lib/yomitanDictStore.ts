@@ -2277,6 +2277,22 @@ export const BUILTIN_DICTIONARIES: BuiltinDictionarySpec[] = [
     legacyTitles: ['EN-IDict WTY+ [2026-12-24]'],
     lang: 'en',
   },
+  {
+    id: 'bees-ultimate-grammar',
+    title: "Bee's Ultimate Grammar Dictionary",
+    fileName: 'bees-ultimate-grammar-dictionary.zip',
+    url: `${DICT_BASE_URL}dicts/bees-ultimate-grammar-dictionary.zip`,
+    revision: '2026.12.25',
+    lang: 'ja',
+  },
+  {
+    id: 'bees-ultimate-grammar-en',
+    title: "Bee's Ultimate Grammar Dictionary (English)",
+    fileName: 'bees-ultimate-grammar-dictionary-en.zip',
+    url: `${DICT_BASE_URL}dicts/bees-ultimate-grammar-dictionary-en.zip`,
+    revision: '2026.12.25',
+    lang: 'en',
+  },
 ];
 
 /** Kamus bawaan yang dulu ikut terpasang otomatis lalu dihentikan. */
