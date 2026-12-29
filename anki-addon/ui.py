@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime
+import threading
 from typing import Any, Callable, Dict
 
 from aqt import mw
@@ -116,7 +117,162 @@ def refresh_status_label(cfg: Dict[str, Any] | None = None) -> None:
         _status_action.setText(f"v{ver} · {rpc_part} · Belum sync")
 
 
-def run_sync(manual: bool) -> None:
+def get_pairing_status() -> Dict[str, Any]:
+    """Kembalikan status pairing tanpa pernah mengekspos sync_token mentah."""
+    try:
+        cfg = load_config()
+    except Exception:
+        return {
+            "paired": False,
+            "hasSyncToken": False,
+            "lastSyncedAt": None,
+            "lastSyncSummary": None,
+        }
+    token = str(cfg.get("sync_token") or "").strip()
+    last_at = str(cfg.get("last_sync_at") or "").strip() or None
+    last_sum = str(cfg.get("last_sync_summary") or "").strip() or None
+    return {
+        "paired": bool(token),
+        "hasSyncToken": bool(token),
+        "lastSyncedAt": last_at,
+        "lastSyncSummary": last_sum,
+    }
+
+
+def pair_from_web(
+    sync_token: str,
+    api_base_url: str = "",
+    account_label: str = "",
+) -> Dict[str, Any]:
+    """Simpan token pairing dari web (main thread) dan picu 1x sync di background."""
+    token = str(sync_token or "").strip()
+    if not token or len(token) < 8:
+        return {"ok": False, "error": "Token tidak valid."}
+
+    clean_api = str(api_base_url or "").strip().rstrip("/")
+    clean_label = str(account_label or "").strip()[:80]
+    done = threading.Event()
+    result: Dict[str, Any] = {"ok": False, "error": "Timeout menyimpan konfigurasi."}
+
+    def _save_on_main() -> None:
+        try:
+            latest = load_config()
+            latest["sync_token"] = token
+            if clean_api.startswith("https://"):
+                latest["api_url"] = clean_api
+            if clean_label:
+                latest["account_label"] = clean_label
+            save_config(latest)
+            result.clear()
+            result.update(
+                {
+                    "ok": True,
+                    "paired": True,
+                    "hasSyncToken": True,
+                    "lastSyncedAt": str(latest.get("last_sync_at") or "").strip() or None,
+                    "lastSyncSummary": str(latest.get("last_sync_summary") or "").strip() or None,
+                }
+            )
+            # Trigger immediate background sync after pairing
+            if getattr(mw, "col", None):
+                run_sync(manual=False, force=True)
+        except Exception as exc:
+            result.clear()
+            result.update({"ok": False, "error": str(exc)})
+        finally:
+            done.set()
+
+    mw.taskman.run_on_main(_save_on_main)
+    done.wait(timeout=5.0)
+    return result
+
+
+def sync_now_from_web() -> Dict[str, Any]:
+    """Picu sinkronisasi statistik Anki dari web (dipanggil dari thread HTTP)."""
+    status = get_pairing_status()
+    if not status.get("paired"):
+        return {
+            "ok": False,
+            "paired": False,
+            "hasSyncToken": False,
+            "error": "Add-on belum terhubung ke akun Philia.",
+        }
+
+    done = threading.Event()
+    result: Dict[str, Any] = {
+        "ok": False,
+        "paired": True,
+        "hasSyncToken": True,
+        "error": "Sinkronisasi melebihi batas waktu.",
+    }
+
+    def _start_on_main() -> None:
+        if not getattr(mw, "col", None):
+            result.clear()
+            result.update(
+                {
+                    "ok": False,
+                    "paired": True,
+                    "hasSyncToken": True,
+                    "error": "Buka profil Anki terlebih dahulu.",
+                }
+            )
+            done.set()
+            return
+
+        cfg = load_config()
+
+        def _on_done(ok: bool, message: str, _data: Any) -> None:
+            def _finish_main() -> None:
+                latest_at: str | None = None
+                latest_sum: str | None = None
+                if ok:
+                    now_str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
+                    latest = load_config()
+                    latest["last_sync_at"] = now_str
+                    latest["last_sync_summary"] = message
+                    save_config(latest)
+                    latest_at = now_str
+                    latest_sum = message
+                else:
+                    cur = load_config()
+                    latest_at = str(cur.get("last_sync_at") or "").strip() or None
+                    latest_sum = str(cur.get("last_sync_summary") or "").strip() or None
+                result.clear()
+                result.update(
+                    {
+                        "ok": ok,
+                        "paired": True,
+                        "hasSyncToken": True,
+                        "message": message,
+                        "lastSyncedAt": latest_at,
+                        "lastSyncSummary": latest_sum,
+                        **({} if ok else {"error": message}),
+                    }
+                )
+                done.set()
+
+            mw.taskman.run_on_main(_finish_main)
+
+        started = sync.trigger_sync(mw.col, cfg, manual=False, force=True, on_done=_on_done)
+        if not started and not done.is_set():
+            result.clear()
+            result.update(
+                {
+                    "ok": False,
+                    "paired": True,
+                    "hasSyncToken": True,
+                    "error": "Sinkronisasi tidak dapat dimulai.",
+                }
+            )
+            done.set()
+
+    mw.taskman.run_on_main(_start_on_main)
+    done.wait(timeout=15.0)
+    return result
+
+
+def run_sync(manual: bool, force: bool = False) -> None:
     if not getattr(mw, "col", None):
         if manual:
             tooltip("Buka profil Anki terlebih dahulu.")
@@ -139,7 +295,7 @@ def run_sync(manual: bool) -> None:
 
         mw.taskman.run_on_main(_apply_main)
 
-    sync.trigger_sync(mw.col, cfg, manual=manual, on_done=_on_done)
+    sync.trigger_sync(mw.col, cfg, manual=manual, on_done=_on_done, force=force)
 
 
 def prompt_update_dialog(local_ver: str, remote_ver: str, manifest: Dict[str, Any]) -> None:

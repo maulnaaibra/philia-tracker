@@ -671,6 +671,18 @@ class PresenceState:
 
     def health_payload(self, force_probe: bool = False) -> Dict[str, Any]:
         self._ipc.ensure_connected(force=force_probe)
+        pairing = {
+            "paired": False,
+            "hasSyncToken": False,
+            "lastSyncedAt": None,
+            "lastSyncSummary": None,
+        }
+        try:
+            from . import ui as _addon_ui
+
+            pairing = _addon_ui.get_pairing_status()
+        except Exception:
+            pass
         return {
             "ok": True,
             "app": APP_ID,
@@ -678,6 +690,10 @@ class PresenceState:
             "version": updater.get_local_version(),
             "kind": "anki-addon",
             "port": self.port,
+            "paired": bool(pairing.get("paired")),
+            "hasSyncToken": bool(pairing.get("hasSyncToken")),
+            "lastSyncedAt": pairing.get("lastSyncedAt"),
+            "lastSyncSummary": pairing.get("lastSyncSummary"),
             "discord": self._ipc.status(),
             "presence": self.snapshot(),
         }
@@ -892,7 +908,7 @@ def _make_handler(state: PresenceState):
                 return
             parsed = urlparse(self.path)
             path = parsed.path.rstrip("/") or "/"
-            if path in ("/v1/health", "/health"):
+            if path in ("/", "/status", "/v1/status", "/v1/health", "/health"):
                 self._send_json(200, state.health_payload(force_probe=True))
                 return
             if path in ("/v1/audio", "/audio"):
@@ -926,6 +942,35 @@ def _make_handler(state: PresenceState):
             if path in ("/v1/presence/clear", "/clear"):
                 state.clear(body.get("sessionId"))
                 self._send_json(200, state.health_payload(force_probe=False))
+                return
+            if path == "/v1/pair":
+                sync_token = str(body.get("syncToken") or "").strip()
+                api_base_url = str(body.get("apiBaseUrl") or "").strip()
+                account_label = str(body.get("accountLabel") or "").strip()
+                if not sync_token:
+                    self._send_json(400, {"ok": False, "error": "syncToken wajib diisi"})
+                    return
+                try:
+                    from . import ui as _addon_ui
+
+                    res = _addon_ui.pair_from_web(
+                        sync_token=sync_token,
+                        api_base_url=api_base_url,
+                        account_label=account_label,
+                    )
+                    res["version"] = updater.get_local_version()
+                    self._send_json(200 if res.get("ok") else 400, res)
+                except Exception as exc:
+                    self._send_json(500, {"ok": False, "error": str(exc)})
+                return
+            if path == "/v1/sync-now":
+                try:
+                    from . import ui as _addon_ui
+
+                    res = _addon_ui.sync_now_from_web()
+                    self._send_json(200 if res.get("ok") else 400, res)
+                except Exception as exc:
+                    self._send_json(500, {"ok": False, "error": str(exc)})
                 return
 
             self._send_json(404, {"ok": False, "error": "Not found"})

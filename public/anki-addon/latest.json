@@ -1,7 +1,7 @@
 {
-  "version": "1.2.3",
-  "sha256": "1fbda0e3c80edbc6baee18a916d7680da43f8e26b70bd5f5a408c7e205df31c0",
+  "version": "1.2.4",
+  "sha256": "0a3bd7cf99faae117d1b5117192c2d1ef0d88ad36f29d4007ea8edf438950fd9",
   "download_url": "https://philiatracker.my.id/anki-addon/philia-tracker.ankiaddon",
-  "changelog": "Perbaikan logo kecil Philia Tracker pada mode Watching, penghentian timer saat Reader dijeda (Paused), dan opsi tampilan Discord (Otomatis / Ikon Voice Channel).",
-  "updated_at": "2026-12-28T12:34:14.168Z"
+  "changelog": "Koneksi otomatis 1-klik dari web Philia Tracker (auto-pairing dan sinkronisasi langsung tanpa salin token manual).",
+  "updated_at": "2026-12-29T05:26:27.050Z"
 }

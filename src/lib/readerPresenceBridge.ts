@@ -59,6 +59,9 @@ export interface DiscordPresenceRuntimeState {
   port: number | null;
   kind: string | null;
   version: string | null;
+  paired: boolean | null;
+  lastSyncedAt: string | null;
+  lastSyncSummary: string | null;
   viaExtension: boolean;
   lastError: string | null;
   checkedAt: number | null;
@@ -73,6 +76,10 @@ interface CompanionHealthResponse {
   kind?: string;
   bridge?: string;
   port?: number;
+  paired?: boolean;
+  hasSyncToken?: boolean;
+  lastSyncedAt?: string | null;
+  lastSyncSummary?: string | null;
   discordConnected?: boolean;
   discord?: {
     state?: string;
@@ -162,6 +169,9 @@ let runtimeState: DiscordPresenceRuntimeState = {
   port: null,
   kind: null,
   version: null,
+  paired: null,
+  lastSyncedAt: null,
+  lastSyncSummary: null,
   viaExtension: false,
   lastError: null,
   checkedAt: null,
@@ -604,11 +614,19 @@ export async function probeDiscordCompanion(
         activePort = found.port;
         activeViaExtension = false;
         lastProbeAt = Date.now();
+        const hasPairedFlag =
+          typeof found.health.paired === 'boolean' ||
+          typeof found.health.hasSyncToken === 'boolean';
         emitState({
           status: mapHealthToStatus(found.health),
           port: found.port,
           kind: found.health.kind || 'companion',
           version: found.health.version || null,
+          paired: hasPairedFlag
+            ? Boolean(found.health.paired ?? found.health.hasSyncToken)
+            : null,
+          lastSyncedAt: found.health.lastSyncedAt ?? null,
+          lastSyncSummary: found.health.lastSyncSummary ?? null,
           viaExtension: false,
           lastError: found.health.discord?.lastError || null,
           checkedAt: lastProbeAt,
@@ -628,11 +646,19 @@ export async function probeDiscordCompanion(
           activePort = extFound.port;
           activeViaExtension = true;
           lastProbeAt = Date.now();
+          const hasPairedFlag =
+            typeof extFound.health.paired === 'boolean' ||
+            typeof extFound.health.hasSyncToken === 'boolean';
           emitState({
             status: mapHealthToStatus(extFound.health),
             port: extFound.port,
             kind: extFound.health.kind || 'companion',
             version: extFound.health.version || null,
+            paired: hasPairedFlag
+              ? Boolean(extFound.health.paired ?? extFound.health.hasSyncToken)
+              : null,
+            lastSyncedAt: extFound.health.lastSyncedAt ?? null,
+            lastSyncSummary: extFound.health.lastSyncSummary ?? null,
             viaExtension: true,
             lastError: extFound.health.discord?.lastError || null,
             checkedAt: lastProbeAt,
@@ -649,6 +675,9 @@ export async function probeDiscordCompanion(
         port: null,
         kind: null,
         version: null,
+        paired: null,
+        lastSyncedAt: null,
+        lastSyncSummary: null,
         viaExtension: false,
         lastError: sawBlocked
           ? 'Browser memblokir akses ke 127.0.0.1. Izinkan jaringan lokal atau pasang Ekstensi Philia.'
@@ -662,6 +691,211 @@ export async function probeDiscordCompanion(
   })();
 
   return inflightProbe;
+}
+
+export interface LocalAnkiAddonStatus {
+  detected: boolean;
+  port: number | null;
+  kind: string | null;
+  version: string | null;
+  paired: boolean;
+  lastSyncedAt: string | null;
+  lastSyncSummary: string | null;
+  viaExtension: boolean;
+}
+
+export async function probeLocalAnkiAddonStatus(): Promise<LocalAnkiAddonStatus> {
+  if (typeof window === 'undefined') {
+    return {
+      detected: false,
+      port: null,
+      kind: null,
+      version: null,
+      paired: false,
+      lastSyncedAt: null,
+      lastSyncSummary: null,
+      viaExtension: false,
+    };
+  }
+  const results = await Promise.all(
+    LOCAL_DISCORD_PORTS.map((port) => fetchHealthDirect(port))
+  );
+  const found = results.find(
+    (r): r is { health: CompanionHealthResponse; port: number } =>
+      Boolean(r && 'health' in r)
+  );
+  if (found) {
+    const paired = Boolean(found.health.paired ?? found.health.hasSyncToken);
+    emitState({
+      port: found.port,
+      kind: found.health.kind || 'companion',
+      version: found.health.version || null,
+      paired:
+        typeof found.health.paired === 'boolean' ||
+        typeof found.health.hasSyncToken === 'boolean'
+          ? paired
+          : null,
+      lastSyncedAt: found.health.lastSyncedAt ?? null,
+      lastSyncSummary: found.health.lastSyncSummary ?? null,
+    });
+    return {
+      detected: true,
+      port: found.port,
+      kind: found.health.kind || 'companion',
+      version: found.health.version || null,
+      paired,
+      lastSyncedAt: found.health.lastSyncedAt ?? null,
+      lastSyncSummary: found.health.lastSyncSummary ?? null,
+      viaExtension: false,
+    };
+  }
+  if (await hasPhiliaExtension()) {
+    const extResults = await Promise.all(
+      LOCAL_DISCORD_PORTS.map((port) => fetchHealthViaExtension(port))
+    );
+    const extFound = extResults.find((r) => Boolean(r));
+    if (extFound) {
+      const paired = Boolean(
+        extFound.health.paired ?? extFound.health.hasSyncToken
+      );
+      return {
+        detected: true,
+        port: extFound.port,
+        kind: extFound.health.kind || 'companion',
+        version: extFound.health.version || null,
+        paired,
+        lastSyncedAt: extFound.health.lastSyncedAt ?? null,
+        lastSyncSummary: extFound.health.lastSyncSummary ?? null,
+        viaExtension: true,
+      };
+    }
+  }
+  return {
+    detected: false,
+    port: null,
+    kind: null,
+    version: null,
+    paired: false,
+    lastSyncedAt: null,
+    lastSyncSummary: null,
+    viaExtension: false,
+  };
+}
+
+async function postLocalAddonJson<T extends Record<string, unknown>>(
+  path: string,
+  payload: Record<string, unknown>,
+  timeoutMs = 10000
+): Promise<T | null> {
+  const probed = await probeLocalAnkiAddonStatus();
+  if (!probed.detected || !probed.port) return null;
+  const url = `http://127.0.0.1:${probed.port}${path}`;
+  const body = JSON.stringify(payload);
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    Accept: 'application/json',
+    'X-Philia-Companion-Protocol': String(COMPANION_PROTOCOL_VERSION),
+  };
+
+  if (probed.viaExtension) {
+    const bridged = await bridgeFetch(url, { method: 'POST', headers, body }, timeoutMs);
+    if (!bridged || !bridged.text) return null;
+    try {
+      return JSON.parse(bridged.text) as T;
+    } catch {
+      return null;
+    }
+  }
+
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      cache: 'no-store',
+      credentials: 'omit',
+      headers,
+      body,
+      signal: controller.signal,
+    });
+    const text = await res.text();
+    if (!text) return null;
+    return JSON.parse(text) as T;
+  } catch {
+    return null;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
+export async function pairLocalAnkiAddon(payload: {
+  syncToken: string;
+  apiBaseUrl?: string;
+  accountLabel?: string;
+}): Promise<{
+  ok: boolean;
+  paired?: boolean;
+  lastSyncedAt?: string | null;
+  lastSyncSummary?: string | null;
+  error?: string;
+}> {
+  const res = await postLocalAddonJson<{
+    ok?: boolean;
+    paired?: boolean;
+    lastSyncedAt?: string | null;
+    lastSyncSummary?: string | null;
+    error?: string;
+  }>('/v1/pair', payload, 8000);
+  if (!res) {
+    return { ok: false, error: 'Add-on Anki tidak merespons.' };
+  }
+  if (res.ok) {
+    emitState({
+      paired: true,
+      lastSyncedAt: res.lastSyncedAt ?? null,
+      lastSyncSummary: res.lastSyncSummary ?? null,
+    });
+  }
+  return {
+    ok: Boolean(res.ok),
+    paired: res.paired,
+    lastSyncedAt: res.lastSyncedAt ?? null,
+    lastSyncSummary: res.lastSyncSummary ?? null,
+    error: res.error,
+  };
+}
+
+export async function triggerLocalAnkiAddonSync(): Promise<{
+  ok: boolean;
+  message?: string;
+  lastSyncedAt?: string | null;
+  lastSyncSummary?: string | null;
+  error?: string;
+}> {
+  const res = await postLocalAddonJson<{
+    ok?: boolean;
+    message?: string;
+    lastSyncedAt?: string | null;
+    lastSyncSummary?: string | null;
+    error?: string;
+  }>('/v1/sync-now', {}, 16000);
+  if (!res) {
+    return { ok: false, error: 'Add-on Anki tidak merespons.' };
+  }
+  if (res.ok) {
+    emitState({
+      paired: true,
+      lastSyncedAt: res.lastSyncedAt ?? null,
+      lastSyncSummary: res.lastSyncSummary ?? null,
+    });
+  }
+  return {
+    ok: Boolean(res.ok),
+    message: res.message,
+    lastSyncedAt: res.lastSyncedAt ?? null,
+    lastSyncSummary: res.lastSyncSummary ?? null,
+    error: res.error,
+  };
 }
 
 async function companionRequest(

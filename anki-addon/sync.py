@@ -232,17 +232,18 @@ def trigger_sync(
     cfg: Dict[str, Any],
     manual: bool,
     on_done: Callable[[bool, str, Optional[Dict[str, Any]]], None],
+    force: bool = False,
 ) -> bool:
     """Mulai sinkronisasi di background thread. Return False jika di-skip (throttle/busy/no token)."""
     global _sync_in_flight, _last_auto_sync_ts
 
     token = str(cfg.get("sync_token") or "").strip()
     if not token:
-        if manual:
+        if manual or force:
             on_done(False, "Sync Token belum diisi. Buka Tools → Philia Tracker → Pengaturan & Token.", None)
         return False
 
-    if not manual:
+    if not manual and not force:
         if not bool(cfg.get("auto_sync", True)):
             return False
         interval_min = max(1, int(cfg.get("sync_interval_minutes") or 15))
@@ -251,7 +252,7 @@ def trigger_sync(
 
     with _sync_lock:
         if _sync_in_flight:
-            if manual:
+            if manual or force:
                 on_done(False, "Sinkronisasi sedang berjalan, mohon tunggu sebentar.", None)
             return False
         _sync_in_flight = True
@@ -265,7 +266,7 @@ def trigger_sync(
     except Exception as exc:
         with _sync_lock:
             _sync_in_flight = False
-        if manual:
+        if manual or force:
             on_done(False, f"Gagal membaca statistik Anki: {exc}", None)
         return False
 
@@ -273,7 +274,7 @@ def trigger_sync(
         with _sync_lock:
             _sync_in_flight = False
         _last_auto_sync_ts = time.time()
-        if manual:
+        if manual or force:
             on_done(True, "Belum ada review Anki dalam periode sync yang dipilih.", {"synced_days": 0, "streak": streak})
         return True
 

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Check,
   ChevronDown,
@@ -6,16 +6,21 @@ import {
   Copy,
   Download,
   KeyRound,
+  Link2,
   RefreshCw,
   Trash2,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import {
+  pairLocalAnkiAddon,
   probeDiscordCompanion,
+  probeLocalAnkiAddonStatus,
   resetDiscordPresenceTimer,
   saveDiscordPresencePrefs,
   subscribeDiscordPresenceState,
+  triggerLocalAnkiAddonSync,
   type DiscordPresenceRuntimeState,
+  type LocalAnkiAddonStatus,
 } from '../lib/readerPresenceBridge';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 
@@ -40,12 +45,26 @@ export const AnkiAddonCard: React.FC<AnkiAddonCardProps> = ({
   const [rpcState, setRpcState] = useState<DiscordPresenceRuntimeState | null>(
     null
   );
+  const [addonStatus, setAddonStatus] = useState<LocalAnkiAddonStatus>({
+    detected: false,
+    port: null,
+    kind: null,
+    version: null,
+    paired: false,
+    lastSyncedAt: null,
+    lastSyncSummary: null,
+    viaExtension: false,
+  });
   const [devices, setDevices] = useState<PairedDeviceRow[]>([]);
   const [loadingDevices, setLoadingDevices] = useState(false);
+  const [pairing, setPairing] = useState(false);
+  const [syncingNow, setSyncingNow] = useState(false);
   const [creatingToken, setCreatingToken] = useState(false);
   const [generatedToken, setGeneratedToken] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [showGuide, setShowGuide] = useState(false);
+  const [showManualToken, setShowManualToken] = useState(false);
+  const autoPairAttemptedRef = useRef(false);
 
   const loadDevices = useCallback(async () => {
     if (!isSupabaseConfigured) return;
@@ -71,18 +90,98 @@ export const AnkiAddonCard: React.FC<AnkiAddonCardProps> = ({
     }
   }, []);
 
+  const refreshAddonAndDiscord = useCallback(async (force = false) => {
+    const [, addon] = await Promise.all([
+      probeDiscordCompanion(force),
+      probeLocalAnkiAddonStatus(),
+    ]);
+    setAddonStatus(addon);
+    return addon;
+  }, []);
+
+  const performAutoOrOneClickPair = useCallback(
+    async (silentIfGuest: boolean) => {
+      if (!isSupabaseConfigured || pairing) return;
+      const { data: sessionData } = await supabase.auth.getSession();
+      const user = sessionData.session?.user;
+      if (!user) {
+        if (!silentIfGuest) {
+          toast.error('Silakan masuk ke akun Philia terlebih dahulu.');
+        }
+        return;
+      }
+      setPairing(true);
+      try {
+        const { data, error } = await supabase.rpc('tracker_pair', {
+          p_name: 'Anki Add-on',
+        });
+        if (error) throw error;
+        const payload = data as { ok?: boolean; token?: string } | null;
+        if (!payload?.ok || !payload.token) {
+          throw new Error('Gagal menyiapkan koneksi akun.');
+        }
+        const pairRes = await pairLocalAnkiAddon({
+          syncToken: payload.token,
+          apiBaseUrl: String(import.meta.env.VITE_SUPABASE_URL || '').trim() || undefined,
+          accountLabel:
+            String(user.user_metadata?.full_name || user.email || '').trim() ||
+            undefined,
+        });
+        if (!pairRes.ok) {
+          throw new Error(pairRes.error || 'Gagal menghubungkan ke add-on Anki.');
+        }
+        setAddonStatus((prev) => ({
+          ...prev,
+          detected: true,
+          paired: true,
+          lastSyncedAt: pairRes.lastSyncedAt ?? prev.lastSyncedAt,
+          lastSyncSummary: pairRes.lastSyncSummary ?? prev.lastSyncSummary,
+        }));
+        toast.success(
+          silentIfGuest ? 'Anki terhubung otomatis' : 'Berhasil terhubung ke Anki'
+        );
+        void loadDevices();
+      } catch (err) {
+        if (!silentIfGuest) {
+          toast.error(
+            err instanceof Error
+              ? err.message
+              : 'Gagal menghubungkan ke add-on Anki.'
+          );
+        }
+      } finally {
+        setPairing(false);
+      }
+    },
+    [pairing, loadDevices]
+  );
+
   useEffect(() => {
     const unsub = subscribeDiscordPresenceState((next) => setRpcState(next));
-    void probeDiscordCompanion(false);
-    void loadDevices();
+    void (async () => {
+      const addon = await refreshAddonAndDiscord(false);
+      void loadDevices();
+      if (addon.detected && !addon.paired && !autoPairAttemptedRef.current) {
+        autoPairAttemptedRef.current = true;
+        void performAutoOrOneClickPair(true);
+      }
+    })();
     return unsub;
-  }, [loadDevices]);
+  }, [refreshAddonAndDiscord, loadDevices, performAutoOrOneClickPair]);
 
   const isEnabled = rpcState?.prefs.enabled ?? true;
   const isPrivacy = rpcState?.prefs.privacyMode ?? false;
   const activityStyle = rpcState?.prefs.activityStyle ?? 'auto';
   const isChecking = rpcState?.status === 'checking';
-  const isActive = Boolean(rpcState?.prefs.enabled && rpcState?.status === 'ready');
+  const isDetected = addonStatus.detected || rpcState?.status === 'ready';
+  const isPaired = addonStatus.paired;
+
+  const badgeText =
+    isDetected && isPaired
+      ? 'Aktif · Terhubung'
+      : isDetected
+        ? 'Aktif · Belum terhubung'
+        : 'Nonaktif';
 
   const statusTitle =
     rpcState?.status === 'discord_not_running'
@@ -91,20 +190,44 @@ export const AnkiAddonCard: React.FC<AnkiAddonCardProps> = ({
         ? 'Akses jaringan lokal diblokir browser'
         : rpcState?.status === 'error'
           ? 'Gagal terhubung ke Discord'
-          : isActive
-            ? 'Aktif'
-            : 'Nonaktif';
+          : badgeText;
 
   const handleProbe = async () => {
-    const res = await probeDiscordCompanion(true);
-    if (res.status === 'ready') {
-      toast.success('Terhubung ke Discord');
-    } else if (res.status === 'discord_not_running') {
-      toast('Discord belum terbuka');
-    } else if (res.status === 'blocked') {
+    const addon = await refreshAddonAndDiscord(true);
+    if (addon.detected && addon.paired) {
+      toast.success('Add-on aktif & terhubung');
+    } else if (addon.detected) {
+      toast('Add-on aktif, siap dihubungkan');
+    } else if (rpcState?.status === 'blocked') {
       toast.error('Izinkan akses jaringan lokal di browser');
-    } else if (res.status === 'not_detected') {
+    } else {
       toast('Add-on belum terdeteksi');
+    }
+  };
+
+  const handleSyncNow = async () => {
+    if (syncingNow) return;
+    setSyncingNow(true);
+    try {
+      const res = await triggerLocalAnkiAddonSync();
+      if (!res.ok) {
+        throw new Error(res.error || 'Gagal menyinkronkan statistik Anki.');
+      }
+      setAddonStatus((prev) => ({
+        ...prev,
+        lastSyncedAt: res.lastSyncedAt ?? prev.lastSyncedAt,
+        lastSyncSummary: res.lastSyncSummary ?? prev.lastSyncSummary,
+      }));
+      toast.success(
+        res.message ? `Sinkron berhasil: ${res.message}` : 'Sinkronisasi Anki berhasil'
+      );
+      void loadDevices();
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : 'Gagal menyinkronkan Anki.'
+      );
+    } finally {
+      setSyncingNow(false);
     }
   };
 
@@ -135,7 +258,7 @@ export const AnkiAddonCard: React.FC<AnkiAddonCardProps> = ({
     );
   };
 
-  const handleCreateToken = async () => {
+  const handleCreateManualToken = async () => {
     if (!isSupabaseConfigured) {
       toast.error('Layanan backend belum tersedia.');
       return;
@@ -148,15 +271,15 @@ export const AnkiAddonCard: React.FC<AnkiAddonCardProps> = ({
       if (error) throw error;
       const payload = data as { ok?: boolean; token?: string } | null;
       if (!payload?.ok || !payload.token) {
-        throw new Error('Gagal membuat Sync Token.');
+        throw new Error('Gagal membuat token manual.');
       }
       setGeneratedToken(payload.token);
       setCopied(false);
-      toast.success('Sync Token dibuat');
+      toast.success('Token manual dibuat');
       void loadDevices();
     } catch (err) {
       toast.error(
-        err instanceof Error ? err.message : 'Gagal membuat Sync Token.'
+        err instanceof Error ? err.message : 'Gagal membuat token manual.'
       );
     } finally {
       setCreatingToken(false);
@@ -183,9 +306,9 @@ export const AnkiAddonCard: React.FC<AnkiAddonCardProps> = ({
         .eq('id', id);
       if (error) throw error;
       setDevices((prev) => prev.filter((d) => d.id !== id));
-      toast.success('Token dicabut');
+      toast.success('Perangkat dicabut');
     } catch {
-      toast.error('Gagal mencabut token.');
+      toast.error('Gagal mencabut perangkat.');
     }
   };
 
@@ -199,22 +322,26 @@ export const AnkiAddonCard: React.FC<AnkiAddonCardProps> = ({
           <div className="flex items-center gap-2.5 flex-wrap">
             <span
               className="inline-flex items-center gap-1.5 text-xs"
-              style={{ color: isActive ? 'var(--db-ink)' : 'var(--db-ink-muted)' }}
+              style={{
+                color: isDetected ? 'var(--db-ink)' : 'var(--db-ink-muted)',
+              }}
               title={statusTitle}
             >
               <span
                 className="db-status-dot"
-                data-state={isActive ? 'ok' : undefined}
+                data-state={isDetected && isPaired ? 'ok' : undefined}
                 style={
-                  isActive
+                  isDetected && isPaired
                     ? undefined
-                    : { backgroundColor: 'var(--db-ink-faint)' }
+                    : isDetected
+                      ? { backgroundColor: 'var(--db-accent)' }
+                      : { backgroundColor: 'var(--db-ink-faint)' }
                 }
               />
-              <span>{isActive ? 'Aktif' : 'Nonaktif'}</span>
+              <span>{badgeText}</span>
             </span>
 
-            {isActive && (
+            {rpcState?.status === 'ready' && isEnabled && (
               <button
                 type="button"
                 onClick={handleResetTimer}
@@ -227,7 +354,7 @@ export const AnkiAddonCard: React.FC<AnkiAddonCardProps> = ({
 
             <button
               type="button"
-              disabled={isChecking || !isEnabled}
+              disabled={isChecking}
               onClick={() => void handleProbe()}
               aria-label="Cek status"
               title="Cek status"
@@ -349,120 +476,182 @@ export const AnkiAddonCard: React.FC<AnkiAddonCardProps> = ({
         </div>
       </div>
 
-      {/* Primary + Secondary Actions */}
-      <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2">
-        <a
-          href={addonDownloadHref}
-          download="philia-tracker.ankiaddon"
-          className="db-btn-primary justify-center"
-        >
-          <Download className="w-3.5 h-3.5" strokeWidth={1.5} />
-          <span>Unduh Add-on Anki</span>
-        </a>
-
-        <button
-          type="button"
-          onClick={() => void handleCreateToken()}
-          disabled={creatingToken}
-          className="db-btn-secondary justify-center"
-        >
-          {creatingToken ? (
-            <RefreshCw className="w-3.5 h-3.5 animate-spin" strokeWidth={1.5} />
-          ) : (
-            <KeyRound className="w-3.5 h-3.5" strokeWidth={1.5} />
-          )}
-          <span>Buat Sync Token</span>
-        </button>
-      </div>
-
-      {generatedToken && (
-        <div
-          className="rounded-[8px] p-3 space-y-2"
-          style={{
-            backgroundColor: 'var(--db-surface-subtle)',
-            border: '1px solid var(--db-border)',
-          }}
-        >
-          <div className="text-xs font-medium" style={{ color: 'var(--db-ink)' }}>
-            Salin token ini sekarang (hanya tampil sekali)
-          </div>
-          <div className="flex items-center gap-2 flex-wrap">
-            <span
-              className="flex-1 min-w-[180px] px-2.5 py-1.5 rounded-[6px] text-xs break-all select-all"
-              style={{
-                backgroundColor: 'var(--db-bg)',
-                border: '1px solid var(--db-border)',
-                color: 'var(--db-ink)',
-              }}
-            >
-              {generatedToken}
-            </span>
+      {/* Smart 3-State Action Area */}
+      {!isDetected ? (
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+          <a
+            href={addonDownloadHref}
+            download="philia-tracker.ankiaddon"
+            className="db-btn-primary justify-center"
+          >
+            <Download className="w-3.5 h-3.5" strokeWidth={1.5} />
+            <span>Unduh Add-on Anki</span>
+          </a>
+        </div>
+      ) : !isPaired ? (
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+          <button
+            type="button"
+            disabled={pairing}
+            onClick={() => void performAutoOrOneClickPair(false)}
+            className="db-btn-primary justify-center"
+          >
+            {pairing ? (
+              <RefreshCw className="w-3.5 h-3.5 animate-spin" strokeWidth={1.5} />
+            ) : (
+              <Link2 className="w-3.5 h-3.5" strokeWidth={1.5} />
+            )}
+            <span>{pairing ? 'Menghubungkan…' : 'Hubungkan ke Anki'}</span>
+          </button>
+        </div>
+      ) : (
+        <div className="space-y-2.5">
+          <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
-              onClick={() => void handleCopyToken()}
-              className="db-btn-outline shrink-0"
+              disabled={syncingNow}
+              onClick={() => void handleSyncNow()}
+              className="db-btn-secondary justify-center"
             >
-              {copied ? (
-                <Check className="w-3.5 h-3.5" strokeWidth={1.5} />
-              ) : (
-                <Copy className="w-3.5 h-3.5" strokeWidth={1.5} />
-              )}
-              <span>{copied ? 'Disalin' : 'Salin Token'}</span>
+              <RefreshCw
+                className={`w-3.5 h-3.5 ${syncingNow ? 'animate-spin' : ''}`}
+                strokeWidth={1.5}
+              />
+              <span>{syncingNow ? 'Menyinkronkan…' : 'Sinkronkan sekarang'}</span>
+            </button>
+            {addonStatus.lastSyncedAt && (
+              <span className="text-xs db-faint">
+                Terakhir sync: {addonStatus.lastSyncedAt}
+              </span>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 text-xs db-faint">
+            <a
+              href={addonDownloadHref}
+              download="philia-tracker.ankiaddon"
+              className="underline underline-offset-2 transition hover:opacity-80"
+              style={{ color: 'var(--db-ink-muted)' }}
+            >
+              Unduh ulang add-on
+            </a>
+            <button
+              type="button"
+              onClick={() => setShowManualToken((v) => !v)}
+              className="underline underline-offset-2 transition hover:opacity-80 cursor-pointer"
+              style={{ color: 'var(--db-ink-muted)' }}
+            >
+              Atur token manual
             </button>
           </div>
         </div>
       )}
 
-      {/* Active tokens */}
-      {devices.length > 0 && (
-        <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="db-label">Token aktif</span>
+      {/* Hidden manual fallback for other devices */}
+      {showManualToken && (
+        <div
+          className="rounded-[10px] p-3.5 space-y-3"
+          style={{
+            backgroundColor: 'var(--db-surface-subtle)',
+            border: '1px solid var(--db-border)',
+          }}
+        >
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <span className="text-xs font-medium" style={{ color: 'var(--db-ink)' }}>
+              Hubungkan perangkat lain secara manual
+            </span>
             <button
               type="button"
-              onClick={() => void loadDevices()}
-              disabled={loadingDevices}
-              className="db-btn-text text-xs"
+              onClick={() => void handleCreateManualToken()}
+              disabled={creatingToken}
+              className="db-btn-outline"
             >
-              Segarkan
+              {creatingToken ? (
+                <RefreshCw className="w-3.5 h-3.5 animate-spin" strokeWidth={1.5} />
+              ) : (
+                <KeyRound className="w-3.5 h-3.5" strokeWidth={1.5} />
+              )}
+              <span>Buat token</span>
             </button>
           </div>
-          <div className="space-y-1.5">
-            {devices.map((dev) => (
-              <div
-                key={dev.id}
-                className="flex items-center justify-between gap-2 px-3 py-2 rounded-[6px] text-xs"
+
+          {generatedToken && (
+            <div className="flex items-center gap-2 flex-wrap">
+              <span
+                className="flex-1 min-w-[180px] px-2.5 py-1.5 rounded-[6px] text-xs break-all select-all"
                 style={{
-                  backgroundColor: 'var(--db-surface-subtle)',
+                  backgroundColor: 'var(--db-bg)',
                   border: '1px solid var(--db-border)',
+                  color: 'var(--db-ink)',
                 }}
               >
-                <div className="min-w-0">
-                  <div
-                    className="font-medium truncate"
-                    style={{ color: 'var(--db-ink)' }}
-                  >
-                    {dev.name}
-                  </div>
-                  <div className="db-faint">
-                    {dev.last_seen_at
-                      ? `Terakhir sync: ${new Date(dev.last_seen_at).toLocaleString('id-ID')}`
-                      : 'Belum pernah sync'}
-                  </div>
-                </div>
+                {generatedToken}
+              </span>
+              <button
+                type="button"
+                onClick={() => void handleCopyToken()}
+                className="db-btn-outline shrink-0"
+              >
+                {copied ? (
+                  <Check className="w-3.5 h-3.5" strokeWidth={1.5} />
+                ) : (
+                  <Copy className="w-3.5 h-3.5" strokeWidth={1.5} />
+                )}
+                <span>{copied ? 'Disalin' : 'Salin'}</span>
+              </button>
+            </div>
+          )}
+
+          {devices.length > 0 && (
+            <div className="space-y-1.5 pt-1">
+              <div className="flex items-center justify-between">
+                <span className="text-xs db-faint">Perangkat terdaftar</span>
                 <button
                   type="button"
-                  onClick={() => void handleRevokeDevice(dev.id)}
-                  className="db-btn-text shrink-0"
-                  style={{ color: 'var(--db-danger)' }}
-                  title="Cabut token"
-                  aria-label="Cabut token"
+                  onClick={() => void loadDevices()}
+                  disabled={loadingDevices}
+                  className="text-xs underline underline-offset-2 cursor-pointer"
+                  style={{ color: 'var(--db-ink-muted)' }}
                 >
-                  <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />
+                  Segarkan
                 </button>
               </div>
-            ))}
-          </div>
+              {devices.map((dev) => (
+                <div
+                  key={dev.id}
+                  className="flex items-center justify-between gap-2 px-3 py-2 rounded-[6px] text-xs"
+                  style={{
+                    backgroundColor: 'var(--db-bg)',
+                    border: '1px solid var(--db-border)',
+                  }}
+                >
+                  <div className="min-w-0">
+                    <div
+                      className="font-medium truncate"
+                      style={{ color: 'var(--db-ink)' }}
+                    >
+                      {dev.name}
+                    </div>
+                    <div className="db-faint">
+                      {dev.last_seen_at
+                        ? `Terakhir sync: ${new Date(dev.last_seen_at).toLocaleString('id-ID')}`
+                        : 'Belum pernah sync'}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleRevokeDevice(dev.id)}
+                    className="db-btn-text shrink-0"
+                    style={{ color: 'var(--db-danger)' }}
+                    title="Cabut perangkat"
+                    aria-label="Cabut perangkat"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -489,8 +678,7 @@ export const AnkiAddonCard: React.FC<AnkiAddonCardProps> = ({
         {showGuide && (
           <ol className="list-decimal pl-4 space-y-1.5 text-xs db-muted leading-relaxed">
             <li>Unduh dan buka file add-on, lalu restart Anki.</li>
-            <li>Klik Buat Sync Token lalu salin kodenya.</li>
-            <li>Buka Tools → Philia Tracker di Anki, lalu tempel tokennya.</li>
+            <li>Buka kembali halaman ini untuk menghubungkan otomatis.</li>
           </ol>
         )}
 
