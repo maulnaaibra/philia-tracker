@@ -20,7 +20,8 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 DEFAULT_API_URL = "https://api.philiatracker.my.id"
 DEFAULT_ANON_KEY = "__PHILIA_PUBLIC_ANON_KEY__"
-SYNC_TIMEOUT_SEC = 12
+SYNC_TIMEOUT_SEC = 15
+TRANSIENT_HTTP_CODES = (429, 500, 502, 503, 504)
 MAX_DAYS_BACK = 31
 MAX_CARD_MS = 60000  # Anti-AFK cap: maks 60 detik aktif per kartu
 BACKOFF_STEPS_SEC = (30.0, 60.0, 120.0, 300.0, 600.0)
@@ -46,6 +47,20 @@ def _effective_anon_key(cfg: Dict[str, Any]) -> str:
     if DEFAULT_ANON_KEY and not DEFAULT_ANON_KEY.startswith("__PHILIA_"):
         return DEFAULT_ANON_KEY
     return ""
+
+
+def _get_addon_version() -> str:
+    try:
+        from . import updater
+
+        return str(updater.get_running_version() or "1.3.6").strip()
+    except Exception:
+        return "1.3.6"
+
+
+def _build_user_agent(version: Optional[str] = None) -> str:
+    ver = version or _get_addon_version()
+    return f"Mozilla/5.0 (Windows NT 10.0; Win64; x64) PhiliaTrackerAnkiAddon/{ver} (+https://philiatracker.my.id)"
 
 
 def _parse_deck_filters(raw_filter: str) -> List[str]:
@@ -409,6 +424,13 @@ def post_sync_payload(
     streak: int,
     timeout_sec: float = SYNC_TIMEOUT_SEC,
 ) -> Dict[str, Any]:
+    if not str(anon_key or "").strip():
+        raise RuntimeError(
+            "API key publik tidak tersedia di add-on. Unduh ulang versi terbaru atau isi api_key di config."
+        )
+
+    clean_key = str(anon_key).strip()
+    ver = _get_addon_version()
     endpoint = api_url.rstrip("/") + "/rest/v1/rpc/anki_addon_sync"
     body = json.dumps(
         {
@@ -419,27 +441,49 @@ def post_sync_payload(
     ).encode("utf-8")
 
     headers = {
-        "Content-Type": "application/json",
+        "User-Agent": _build_user_agent(ver),
+        "Content-Type": "application/json; charset=utf-8",
         "Accept": "application/json",
+        "Accept-Language": "id-ID,id;q=0.9,en-US;q=0.8,en;q=0.7",
+        "X-Client-Info": f"philia-anki-addon/{ver}",
+        "apikey": clean_key,
+        "Authorization": f"Bearer {clean_key}",
     }
-    if anon_key:
-        headers["apikey"] = anon_key
-        headers["Authorization"] = f"Bearer {anon_key}"
 
-    req = urllib.request.Request(endpoint, data=body, headers=headers, method="POST")
-    try:
-        with urllib.request.urlopen(req, timeout=timeout_sec) as resp:
-            raw = resp.read(256 * 1024).decode("utf-8", errors="replace")
-            data = json.loads(raw) if raw.strip() else {}
-    except urllib.error.HTTPError as exc:
-        err_body = ""
+    max_attempts = 2 if timeout_sec > 4.0 else 1
+    data: Any = None
+    for attempt in range(1, max_attempts + 1):
+        req = urllib.request.Request(endpoint, data=body, headers=headers, method="POST")
         try:
-            err_body = exc.read(4096).decode("utf-8", errors="replace")
-        except Exception:
-            pass
-        raise RuntimeError(f"HTTP {exc.code}: {err_body[:180] or exc.reason}") from exc
-    except urllib.error.URLError as exc:
-        raise RuntimeError(f"Tidak bisa terhubung ke server: {exc.reason}") from exc
+            with urllib.request.urlopen(req, timeout=timeout_sec) as resp:
+                raw = resp.read(256 * 1024).decode("utf-8", errors="replace")
+                data = json.loads(raw) if raw.strip() else {}
+            break
+        except urllib.error.HTTPError as exc:
+            err_body = ""
+            try:
+                err_body = exc.read(4096).decode("utf-8", errors="replace")
+            except Exception:
+                pass
+            if exc.code in TRANSIENT_HTTP_CODES and attempt < max_attempts:
+                time.sleep(1.0)
+                continue
+            low_body = err_body.lower()
+            if exc.code == 403 and (
+                "1010" in err_body
+                or "cloudflare" in low_body
+                or "access denied" in low_body
+            ):
+                raise RuntimeError(
+                    "HTTP 403 (Cloudflare Error 1010): Permintaan diblokir Browser Integrity Check Cloudflare. "
+                    "Perbarui add-on ke versi terbaru atau periksa WAF exception untuk api.philiatracker.my.id."
+                ) from exc
+            raise RuntimeError(f"HTTP {exc.code}: {err_body[:180] or exc.reason}") from exc
+        except urllib.error.URLError as exc:
+            if attempt < max_attempts:
+                time.sleep(1.0)
+                continue
+            raise RuntimeError(f"Tidak bisa terhubung ke server: {exc.reason}") from exc
 
     if not isinstance(data, dict):
         raise RuntimeError("Respons server tidak valid.")

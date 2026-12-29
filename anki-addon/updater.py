@@ -61,6 +61,17 @@ def _with_cache_bust(url: str) -> str:
     return f"{url}{sep}t={int(time.time())}"
 
 
+def _build_updater_headers(accept: str) -> Dict[str, str]:
+    ver = get_running_version()
+    return {
+        "User-Agent": f"Mozilla/5.0 (Windows NT 10.0; Win64; x64) PhiliaTrackerAnkiAddon/{ver} (+https://philiatracker.my.id)",
+        "Accept": accept,
+        "Accept-Language": "id-ID,id;q=0.9,en-US;q=0.8,en;q=0.7",
+        "Cache-Control": "no-cache",
+        "Pragma": "no-cache",
+    }
+
+
 def parse_semver(raw: str) -> Tuple[int, int, int]:
     cleaned = str(raw or "").strip().lstrip("vV")
     core = cleaned.split("-", 1)[0].split("+", 1)[0]
@@ -171,11 +182,7 @@ def fetch_latest_manifest(manifest_url: str, timeout: int = MANIFEST_TIMEOUT_SEC
         raise ValueError("URL manifest update harus HTTPS.")
     req = urllib.request.Request(
         _with_cache_bust(manifest_url),
-        headers={
-            "User-Agent": f"PhiliaTrackerAnkiAddon/{get_running_version()}",
-            "Cache-Control": "no-cache",
-            "Pragma": "no-cache",
-        },
+        headers=_build_updater_headers("application/json"),
         method="GET",
     )
     with urllib.request.urlopen(req, timeout=timeout) as resp:
@@ -211,11 +218,7 @@ def apply_update_from_manifest(
     try:
         req = urllib.request.Request(
             _with_cache_bust(download_url),
-            headers={
-                "User-Agent": f"PhiliaTrackerAnkiAddon/{get_running_version()}",
-                "Cache-Control": "no-cache",
-                "Pragma": "no-cache",
-            },
+            headers=_build_updater_headers("application/octet-stream, */*"),
             method="GET",
         )
         total = 0
